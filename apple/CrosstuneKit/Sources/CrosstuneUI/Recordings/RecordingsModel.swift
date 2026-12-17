@@ -184,7 +184,9 @@ public final class RecordingsModel {
 
     private func shown(_ recordings: [ArrangeableRecording]) -> [ArrangeableRecording] {
         let filters = filters
-        return filters.setCount == 0 ? recordings : recordings.filter { filters.matches($0.view.recording) }
+        guard filters.setCount > 0 else { return recordings }
+        let matches = filters.matcher()
+        return recordings.filter { matches($0.view.recording) }
     }
 
     /// Lists every recording again, whatever the filters.

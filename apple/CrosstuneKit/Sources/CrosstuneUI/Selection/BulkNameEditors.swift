@@ -20,14 +20,25 @@ final class BulkNameEditors {
     /// Limits each editor to the names the fullest selected tune can still take. Call it as the
     /// sheet opens and after a Change Everywhere, which can change the tunes' lists.
     func limitRoom(to form: BulkEditForm) {
-        composer.room = { form.room(.composer, editing: $0) }
-        learnedFrom.room = { form.room(.learnedFrom, editing: $0) }
+        composer.room = Self.lastAnswerKept { form.room(.composer, editing: $0) }
+        learnedFrom.room = Self.lastAnswerKept { form.room(.learnedFrom, editing: $0) }
+    }
+
+    /// `room` that answers again for the same list without asking `room`, since an editor asks
+    /// several times for each list it shows and each answer reads every selected tune.
+    private static func lastAnswerKept(_ room: @escaping ([String]) -> Int) -> ([String]) -> Int {
+        var last: (names: [String], room: Int)?
+        return { names in
+            if let last, last.names == names { return last.room }
+            let answer = room(names)
+            last = (names, answer)
+            return answer
+        }
     }
 
     /// Reads both editors' suggestions again. Call it after a Change Everywhere, so neither
     /// offers the old spelling.
     func reloadIndexes(from store: CrosstuneStore?) async {
-        await composer.loadIndex(from: store)
-        await learnedFrom.loadIndex(from: store)
+        await NameListEditorModel.loadIndex(from: store, into: [composer, learnedFrom])
     }
 }

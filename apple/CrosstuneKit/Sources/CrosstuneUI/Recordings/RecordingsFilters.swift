@@ -12,10 +12,17 @@ public enum RecordingsFilterPick: Hashable, Sendable {
     /// Whether a recording holding `values` passes. A value matches when the name rule calls it
     /// the same, so case and accents never split a filter.
     func matches(_ values: [String]) -> Bool {
+        matcher()(values)
+    }
+
+    /// ``matches(_:)`` with the picked value folded once, for a pass over many recordings.
+    func matcher() -> ([String]) -> Bool {
         switch self {
-        case .any: true
-        case .notSet: values.isEmpty
-        case .is(let picked): values.contains { sameText($0, picked) }
+        case .any: return { _ in true }
+        case .notSet: return { $0.isEmpty }
+        case .is(let picked):
+            let key = FoldedText(picked)
+            return { values in values.contains { sameText(FoldedText($0), key) } }
         }
     }
 }
@@ -134,7 +141,14 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
     /// Whether the recording passes every set filter. A players filter keeps a recording that
     /// lists the name anywhere.
     public func matches(_ recording: Recording) -> Bool {
-        RecordingsFilterField.allCases.allSatisfy { self[$0].matches($0.values(of: recording)) }
+        matcher()(recording)
+    }
+
+    /// ``matches(_:)`` with each picked value folded once, for a pass over many recordings. A
+    /// field left at Any is never read.
+    func matcher() -> (Recording) -> Bool {
+        let tests = RecordingsFilterField.allCases.filter { self[$0] != .any }.map { ($0, self[$0].matcher()) }
+        return { recording in tests.allSatisfy { field, test in test(field.values(of: recording)) } }
     }
 
     /// Whether a recording with every filtered field empty passes, as a capture never saved does.

@@ -614,7 +614,11 @@ enum Schema {
                     """,
                 arguments: [V31MigrationRules.slipperyHillSourceName])
             try db.execute(
-                sql: "UPDATE recordings SET extra = json_remove(extra, '$.source_name', '$.source_url', '$.key')")
+                sql: """
+                    UPDATE recordings SET extra = json_remove(extra, '$.source_name', '$.source_url', '$.key')
+                    WHERE json_type(extra, '$.source_name') IS NOT NULL OR json_type(extra, '$.source_url') IS NOT NULL
+                        OR json_type(extra, '$.key') IS NOT NULL
+                    """)
             try fillNameList(
                 db, table: .recordings, list: "player_names", text: "players",
                 limit: V31MigrationRules.playersLength)
@@ -639,7 +643,11 @@ enum Schema {
                     UPDATE recordings SET mode = json_extract(extra, '$.mode')
                     WHERE json_type(extra, '$.mode') = 'text'
                     """)
-            try db.execute(sql: "UPDATE recordings SET extra = json_remove(extra, '$.mode')")
+            try db.execute(
+                sql: """
+                    UPDATE recordings SET extra = json_remove(extra, '$.mode')
+                    WHERE json_type(extra, '$.mode') IS NOT NULL
+                    """)
         }
         return migrator
     }()
@@ -651,12 +659,20 @@ enum Schema {
     private static func fillNameList(
         _ db: Database, table: SyncTable, list: String, text: String, limit: Int
     ) throws {
-        let rows = try Row.fetchAll(db, sql: "SELECT id, \(text) AS text, extra FROM \(table.rawValue)")
+        // A row with neither text nor a pulled list gets no names.
+        let rows = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT id, \(text) AS text, extra FROM \(table.rawValue)
+                WHERE \(text) IS NOT NULL OR json_type(extra, '$.\(list)') IS NOT NULL
+                """)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .withoutEscapingSlashes
+        let decoder = JSONDecoder()
+        let update = try db.makeStatement(sql: "UPDATE \(table.rawValue) SET \(list) = ? WHERE id = ?")
         for row in rows {
             let storedText = row["text"] as String?
-            let extra = try JSONDecoder().decode(JSONObject.self, from: Data((row["extra"] as String).utf8))
+            let extra = try decoder.decode(JSONObject.self, from: Data((row["extra"] as String).utf8))
             let names: [String]
             if let pulled = pulledNames(extra[list]), V31MigrationRules.text(pulled, limit: limit) == storedText {
                 names = pulled
@@ -665,10 +681,13 @@ enum Schema {
             }
             guard !names.isEmpty else { continue }
             let encoded = String(decoding: try encoder.encode(names), as: UTF8.self)
-            try db.execute(
-                sql: "UPDATE \(table.rawValue) SET \(list) = ? WHERE id = ?", arguments: [encoded, row["id"] as String])
+            try update.execute(arguments: [encoded, row["id"] as String])
         }
-        try db.execute(sql: "UPDATE \(table.rawValue) SET extra = json_remove(extra, '$.\(list)')")
+        try db.execute(
+            sql: """
+                UPDATE \(table.rawValue) SET extra = json_remove(extra, '$.\(list)')
+                WHERE json_type(extra, '$.\(list)') IS NOT NULL
+                """)
     }
 
     /// The names in a pulled list value, nil unless it is an array of strings.

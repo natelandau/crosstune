@@ -161,8 +161,7 @@ public final class TuneFormModel {
             values[keyPath: field] = rename.applied(to: values[keyPath: field])
             opened[keyPath: field] = rename.applied(to: opened[keyPath: field])
         }
-        await composerEditor.loadIndex(from: store)
-        await learnedFromEditor.loadIndex(from: store)
+        await NameListEditorModel.loadIndex(from: store, into: [composerEditor, learnedFromEditor])
     }
 
     /// Sets the type, filling a time signature the tune lacks.

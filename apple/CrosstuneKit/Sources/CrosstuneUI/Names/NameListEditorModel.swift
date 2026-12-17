@@ -3,7 +3,6 @@ import CrosstuneCommands
 import CrosstuneStore
 import CrosstuneVocabulary
 import Foundation
-import GRDB
 import Observation
 import os
 
@@ -256,24 +255,29 @@ final class NameListEditorModel {
     /// suggested that the library lacks follows the names used before, and joins All Names and
     /// the matches as any name does.
     func suggestions(excluding listed: [String]) -> NameSuggestions {
-        let unstored = alwaysSuggested.filter { name in !index.contains { sameText($0.name, name) } }
-            .map { NameUse(name: $0, recordings: 0, tunes: 0, lastUsedAt: .distantPast) }
+        let excluded = NameIndex.foldedNames(listed)
+        let unstored = alwaysSuggested.map { NameUse(name: $0, recordings: 0, tunes: 0, lastUsedAt: .distantPast) }
+            .filter { name in !index.contains { $0.foldedName == name.foldedName } }
         let offered = index + unstored
         let query = Names.tidy([text]).first
         guard let query else {
-            let all = NameIndex.all(offered, excluding: listed)
-            if showsAllNames { return NameSuggestions(heading: .allNames, names: all.map(\.name)) }
+            if showsAllNames {
+                return NameSuggestions(
+                    heading: .allNames, names: NameIndex.all(offered, excluding: excluded).map(\.name))
+            }
             let recent =
-                NameIndex.recent(index, excluding: listed, limit: Self.recentLimit)
-                + NameIndex.all(unstored, excluding: listed)
+                NameIndex.recent(index, excluding: excluded, limit: Self.recentLimit)
+                + NameIndex.all(unstored, excluding: excluded)
+            let allCount = NameIndex.count(offered, excluding: excluded)
             return NameSuggestions(
                 heading: .usedBefore, names: recent.map(\.name),
-                showAllCount: all.count > recent.count ? all.count : nil)
+                showAllCount: allCount > recent.count ? allCount : nil)
         }
-        let isKnown = (offered.map(\.name) + listed).contains { sameText($0, query) }
+        let queryKey = FoldedText(query)
+        let isKnown = excluded.contains(queryKey) || offered.contains { $0.foldedName == queryKey }
         return NameSuggestions(
             heading: .matches, addText: isKnown ? nil : query,
-            names: NameIndex.matches(offered, query: query, excluding: listed).map(\.name))
+            names: NameIndex.matches(offered, query: query, excluding: excluded).map(\.name))
     }
 
     // MARK: - Rename
@@ -281,7 +285,8 @@ final class NameListEditorModel {
     /// Opens the Rename alert for a capsule's name in `names`, filled with that name.
     func beginRename(_ name: String, in names: [String]) {
         selectedName = nil
-        let use = index.first { sameText($0.name, name) }
+        let key = FoldedText(name)
+        let use = index.first { $0.foldedName == key }
         renaming = NameRenameDraft(
             original: name, text: name, recordings: use?.recordings ?? 0, tunes: use?.tunes ?? 0,
             knownNames: names + index.map(\.name))
@@ -326,21 +331,22 @@ final class NameListEditorModel {
     /// Reads the name index from `store`. A failed read logs and keeps the index it had, so the
     /// editor still adds and removes names without suggestions.
     func loadIndex(from store: CrosstuneStore?) async {
+        await Self.loadIndex(from: store, into: [self])
+    }
+
+    /// Reads the name index from `store` once and gives it to every editor in `editors`, so
+    /// editors that share a form stay in step for one read. A failed read logs and keeps each
+    /// editor's index.
+    static func loadIndex(from store: CrosstuneStore?, into editors: [NameListEditorModel]) async {
         guard let store else { return }
         do {
-            index = try await store.read(Self.readIndex)
+            let index = try await store.read(NameIndex.read)
+            for editor in editors { editor.index = index }
         } catch is CancellationError {
             return
         } catch {
             Self.logger.warning("Could not read the names for suggestions: \(error, privacy: .public)")
         }
-    }
-
-    nonisolated static func readIndex(_ db: Database) throws -> [NameUse] {
-        NameIndex.build(
-            recordings: try Recording.filter(Recording.CodingKeys.deletedAt == nil).fetchAll(db),
-            tunes: try Tune.filter(Tune.CodingKeys.deletedAt == nil).fetchAll(db),
-            userTunes: try UserTune.filter(UserTune.CodingKeys.deletedAt == nil).fetchAll(db))
     }
 
     // MARK: - Helpers

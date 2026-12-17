@@ -255,8 +255,9 @@ struct NameListEditor: View {
         /// under a composer's Used Before. The field stays in view, since the person is typing in
         /// it.
         private func revealSuggestions(_ proxy: ScrollViewProxy) {
-            guard fieldFocused, !model.suggestions(excluding: names).isEmpty, let suggestionsBottom,
-                let keyboardTop, suggestionsBottom > keyboardTop
+            // The suggestions are built last, only when the keyboard covers their end.
+            guard fieldFocused, let suggestionsBottom, let keyboardTop, suggestionsBottom > keyboardTop,
+                !model.suggestions(excluding: names).isEmpty
             else { return }
             withAnimation { proxy.scrollTo(Self.fieldID, anchor: .top) }
         }
