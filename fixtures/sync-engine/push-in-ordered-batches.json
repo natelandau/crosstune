@@ -227,7 +227,6 @@
               "op": "delete",
               "id": "list-5",
               "updated_at": "2026-11-02T12:00:00.000Z",
-              "data": null,
               "cascaded": []
             }
           ]

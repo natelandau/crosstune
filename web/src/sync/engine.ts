@@ -270,7 +270,7 @@ export function createSyncEngine({
         op: entry.op,
         id: entry.row_id,
         updated_at: entry.updated_at,
-        data: entry.data,
+        ...(entry.data !== null && { data: entry.data }),
         ...(entry.op === 'upsert' && {
           base_server_seq: baseServerSeqs.get(rowKey(entry.table, entry.row_id)) ?? 0,
         }),
