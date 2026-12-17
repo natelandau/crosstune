@@ -5,9 +5,6 @@ import Foundation
 /// What the tune form suggests for the open vocabularies, drawn from the vocabulary and from the
 /// catalog's own use. Values that differ only in case or accents count as one.
 public enum TuneSuggestions {
-    /// The composer a player writes for a tune with no known author.
-    public static let traditional = "Traditional"
-
     /// Type suggestions for a tune: its genre's types, else the catalog's by use, then the rest
     /// alphabetically.
     public static func types(genre: String, tunes: [Tune]) -> [String] {
@@ -26,19 +23,6 @@ public enum TuneSuggestions {
     /// The types the catalog uses, most used first.
     public static func catalogTypes(_ tunes: [Tune]) -> [String] {
         mostFirst(tally(tunes.map(\.tuneType), canonical: Vocabulary.tuneTypes))
-    }
-
-    /// Composer suggestions: Traditional first, then every composer the catalog holds,
-    /// alphabetically.
-    public static func composers(_ tunes: [Tune]) -> [String] {
-        let named = tally(tunes.map(\.composer), canonical: []).map(\.value)
-        return [traditional] + without(named, [traditional]).sorted(by: ordered)
-    }
-
-    /// Learned-from suggestions: every name the musician's tunes hold, archived ones included,
-    /// alphabetically.
-    public static func learnedFrom(_ userTunes: [UserTune]) -> [String] {
-        tally(userTunes.map(\.learnedFrom), canonical: []).map(\.value).sorted(by: ordered)
     }
 
     /// The one time signature a type is written in, or nil when it has none or several.

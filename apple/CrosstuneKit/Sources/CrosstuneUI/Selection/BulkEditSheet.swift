@@ -13,9 +13,10 @@ struct BulkEditSheet: View {
     let onSaved: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.analytics) private var analytics
     @State private var form: BulkEditForm
-    @State private var composers: [String] = []
-    @State private var learnedFrom: [String] = []
+    @State private var composerEditor = NameListEditorModel()
+    @State private var learnedFromEditor = NameListEditorModel()
 
     init(entries: [CatalogEntry], instruments: Set<String>, bulk: BulkActions, onSaved: @escaping () -> Void) {
         self.entries = entries
@@ -34,7 +35,7 @@ struct BulkEditSheet: View {
             ) {
                 macForm
             }
-            .modifier(BulkEditLifecycle(form: form, bulk: bulk, composers: $composers, learnedFrom: $learnedFrom))
+            .modifier(BulkEditLifecycle(form: form, bulk: bulk))
             .shellSheet()
         #else
             phoneBody
@@ -61,6 +62,9 @@ struct BulkEditSheet: View {
                 }
                 MacFormSection(TuneFieldLabels.details) {
                     ForEach(details, id: \.self) { row($0) }
+                }
+                ForEach(nameFields, id: \.self) { field in
+                    MacFormSection(field.label, card: false) { names(field) }
                 }
             }
         }
@@ -112,6 +116,9 @@ struct BulkEditSheet: View {
                     Section(TuneFieldLabels.details) {
                         ForEach(details, id: \.self) { row($0) }
                     }
+                    ForEach(nameFields, id: \.self) { field in
+                        Section(field.label) { names(field) }
+                    }
                 }
                 .navigationTitle(BulkActionText.editTitle(entries.count))
                 .navigationBarTitleDisplayMode(.inline)
@@ -127,20 +134,57 @@ struct BulkEditSheet: View {
                     }
                 }
             }
-            .modifier(BulkEditLifecycle(form: form, bulk: bulk, composers: $composers, learnedFrom: $learnedFrom))
+            .modifier(BulkEditLifecycle(form: form, bulk: bulk))
             .shellSheet()
         }
     #endif
 
     private var details: [EditField] {
-        form.fields.filter { $0 != .status && $0 != .key && $0.instrument == nil }
+        form.fields.filter { $0 != .status && $0 != .key && $0.instrument == nil && $0.kind != .names }
+    }
+
+    /// The lists of names, each in a section of its own after Details, since each holds a list.
+    private var nameFields: [EditField] {
+        form.fields.filter { $0.kind == .names }
+    }
+
+    /// A list of names over the names every selected tune has, with no Mixed: a name added goes
+    /// on every tune, a name removed comes off every tune, and a name only some hold stays.
+    @ViewBuilder private func names(_ field: EditField) -> some View {
+        if let editor = editor(field), let reported = reportedField(field) {
+            NameListEditor(
+                label: field.label,
+                names: Binding {
+                    form.names(field)
+                } set: {
+                    form.setNames($0, for: field)
+                },
+                model: editor, focusesOnAppear: false,
+                onRenamed: { analytics.send(.nameRenamed(scope: $0, field: reported)) })
+        }
+    }
+
+    private func editor(_ field: EditField) -> NameListEditorModel? {
+        switch field {
+        case .composer: composerEditor
+        case .learnedFrom: learnedFromEditor
+        default: nil
+        }
+    }
+
+    private func reportedField(_ field: EditField) -> NameListField? {
+        switch field {
+        case .composer: .composer
+        case .learnedFrom: .learnedFrom
+        default: nil
+        }
     }
 
     @ViewBuilder private func row(_ field: EditField) -> some View {
         switch field {
-        case .status, .key:
-            // Never rows: `details` leaves out the status and the key, which have sections of
-            // their own above.
+        case .status, .key, .composer, .learnedFrom:
+            // Never rows: `details` leaves out the status, the key, and the lists of names, which
+            // have sections of their own.
             EmptyView()
         case .mode:
             BulkChoiceRow(field: field, form: $form, options: Vocabulary.modes, emptyChoice: BulkEditForm.clear)
@@ -162,16 +206,10 @@ struct BulkEditSheet: View {
             BulkSuggestionRow(
                 field: field, form: $form, suggestions: Vocabulary.partStructures,
                 maxLength: Vocabulary.Limits.Tune.partStructure, kind: .capitals)
-        case .composer:
-            BulkSuggestionRow(
-                field: field, form: $form, suggestions: composers, maxLength: Vocabulary.Limits.Tune.composer)
         case .isCrooked:
             BulkChoiceRow(
                 field: field, form: $form, options: [BulkEditForm.yes, BulkEditForm.no],
                 emptyChoice: BulkEditForm.keep)
-        case .learnedFrom:
-            BulkSuggestionRow(
-                field: field, form: $form, suggestions: learnedFrom, maxLength: Vocabulary.Limits.Tune.learnedFrom)
         case .learnedOn:
             BulkDateRow(field: field, form: $form)
         }
@@ -189,8 +227,12 @@ struct BulkEditSheet: View {
         Task { await store() }
     }
 
-    /// Writes what a row changed and closes; with nothing changed it closes with no write.
+    /// Writes what a row changed and closes; with nothing changed it closes with no write. A name
+    /// still typed in a list of names is added first.
     private func store() async {
+        for field in nameFields {
+            if let editor = editor(field) { form.commitPending(editor, for: field) }
+        }
         let edited = form.isEdited
         guard await bulk.save(entries, form: form) else { return }
         if edited { onSaved() }
@@ -201,19 +243,12 @@ struct BulkEditSheet: View {
 private struct BulkEditLifecycle: ViewModifier {
     let form: BulkEditForm
     let bulk: BulkActions
-    @Binding var composers: [String]
-    @Binding var learnedFrom: [String]
 
     func body(content: Content) -> some View {
         content
             // A touched row leaves only through Cancel, and nothing leaves while the save runs.
             .interactiveDismissDisabled(form.isEdited || bulk.isPending)
             .onAppear { bulk.beginEditing() }
-            .task {
-                let suggestions = await bulk.suggestions()
-                composers = suggestions.composers
-                learnedFrom = suggestions.learnedFrom
-            }
     }
 }
 

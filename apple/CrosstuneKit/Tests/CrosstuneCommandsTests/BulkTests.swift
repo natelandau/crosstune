@@ -84,6 +84,29 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
         #expect(try await fetchUserTune(store, b.userTuneID).learnedFromNames == [])
     }
 
+    @Test func keepsNoMoreNamesThanATuneHolds() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let full = (1...Vocabulary.Limits.Tune.composerNamesCount).map { "Name \($0)" }
+        let a = try await commands.createTune(
+            TuneInput(title: "Say Old Man", composerNames: full),
+            userTune: UserTuneInput(status: "learning", learnedFromNames: full))
+        let b = try await commands.createTune(
+            TuneInput(title: "Lost Indian", composerNames: ["Ed Haley"]), userTune: UserTuneInput(status: "learning"))
+
+        let snapshots = try await commands.updateTunes(
+            [a.userTuneID, b.userTuneID],
+            patch: BulkPatch(
+                tune: BulkTunePatch(composerNames: NameListChange(add: ["Bruce Molsky"])),
+                userTune: BulkUserTunePatch(learnedFromNames: NameListChange(add: ["Bruce Molsky"]))))
+
+        #expect(try await fetchTune(store, a.tuneID).composerNames == full)
+        #expect(try await fetchUserTune(store, a.userTuneID).learnedFromNames == full)
+        #expect(try await fetchTune(store, b.tuneID).composerNames == ["Ed Haley", "Bruce Molsky"])
+        #expect(snapshots.count == 2, "the full tune is left alone; the other's tune and user tune change")
+    }
+
     @Test func leavesATuneAloneWhenTheNameChangeChangesNothing() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

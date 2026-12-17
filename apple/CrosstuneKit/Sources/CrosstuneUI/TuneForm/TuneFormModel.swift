@@ -83,11 +83,10 @@ public final class TuneFormModel {
     /// Type suggestions for the genre the form holds.
     public var typeOptions: [String] { TuneSuggestions.types(genre: values.genre, catalogTypes: catalogTypes) }
 
-    /// Counted when the form opens rather than on each read, since every keystroke redraws the
-    /// form and the count walks the whole catalog.
-    public private(set) var composerOptions: [String] = []
-
-    public private(set) var learnedFromOptions: [String] = []
+    /// The Composer and Learned From editors, kept here so a save adds a name still typed in
+    /// either field.
+    let composerEditor = NameListEditorModel()
+    let learnedFromEditor = NameListEditorModel()
 
     /// Reads what the form opens on. Runs once.
     public func load() async {
@@ -121,8 +120,6 @@ public final class TuneFormModel {
         // Live user tunes joined to live tunes, as the web reads the suggestions.
         let catalog = CatalogSearch.entries(tunes: opening.tunes, userTunes: opening.userTunes)
         catalogTypes = TuneSuggestions.catalogTypes(catalog.map(\.tune))
-        composerOptions = TuneSuggestions.composers(catalog.map(\.tune))
-        learnedFromOptions = TuneSuggestions.learnedFrom(catalog.map(\.userTune))
         guard let (tune, userTune) = opening.editing else {
             phase = .gone
             return
@@ -175,6 +172,8 @@ public final class TuneFormModel {
         isSaving = true
         failure = nil
         validation = nil
+        composerEditor.commitPending(names: &values.composerNames)
+        learnedFromEditor.commitPending(names: &values.learnedFromNames)
         defer { isSaving = false }
         let commands = Commands(store: store)
         do {

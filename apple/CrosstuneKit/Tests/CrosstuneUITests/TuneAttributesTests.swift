@@ -20,6 +20,7 @@ struct TuneAttributesTests {
 
     private static let everyFieldSet = Tune(
         createdAt: noon, title: "Every", alternateTitles: ["Love Somebody"], composer: "Traditional",
+        composerNames: ["Traditional"],
         genre: "Old-Time", tuneType: "Reel", key: "D", modes: ["major", "minor", "dorian", "mixolydian"],
         timeSignature: "2/4",
         partStructure: "AABB", isCrooked: true,
@@ -35,7 +36,8 @@ struct TuneAttributesTests {
         TuneDetail(
             tune: tune,
             userTune: UserTune(
-                createdAt: noon, tuneID: tune.id, status: "known", learnedFrom: learnedFrom, learnedOn: learnedOn),
+                createdAt: noon, tuneID: tune.id, status: "known", learnedFrom: learnedFrom,
+                learnedFromNames: learnedFrom.map { [$0] } ?? [], learnedOn: learnedOn),
             instruments: instruments)
     }
 
@@ -127,7 +129,9 @@ struct TuneAttributesTests {
         arguments: [
             (
                 "key, type, composer, and learned from",
-                Tune(createdAt: noon, title: "T", composer: "Traditional", tuneType: "Reel", key: "D"),
+                Tune(
+                    createdAt: noon, title: "T", composer: "Traditional", composerNames: ["Traditional"],
+                    tuneType: "Reel", key: "D"),
                 "Tommy Jarrell", false, [AttributeID.status, .tuneType, .key, .composer, .learnedFrom]
             ),
             ("nothing", Tune(createdAt: noon, title: "T"), nil, false, [.status]),
@@ -153,6 +157,24 @@ struct TuneAttributesTests {
     ) {
         let detail = tuneDetail(tune, learnedFrom: learnedFrom, learnedOn: learned ? "2025-03-03" : nil)
         #expect(TuneDetails.rows(for: detail).map(\.id) == ids, "\(name)")
+    }
+
+    /// Composer and Learned From show their names as capsules and read as the names in order.
+    @Test func nameListsShowTheirNames() throws {
+        let tune = Tune(
+            createdAt: noon, title: "T", composer: "Ed Reavy, Paddy Fahey", composerNames: ["Ed Reavy", "Paddy Fahey"])
+        let rows = TuneDetails.rows(for: tuneDetail(tune, learnedFrom: "Kevin Burke"))
+        let composer = try #require(rows.first { $0.id == .composer }).columnRow
+        #expect(composer.names == ["Ed Reavy", "Paddy Fahey"])
+        #expect(composer.accessibilityLabel(emptyText: "") == "Composer, Ed Reavy, Paddy Fahey")
+        #expect(try #require(rows.first { $0.id == .learnedFrom }).columnRow.names == ["Kevin Burke"])
+    }
+
+    /// A stored text with no names, as from a build before the lists, shows no row.
+    @Test func aNameListWithNoNamesIsEmpty() {
+        let detail = tuneDetail(Tune(createdAt: noon, title: "T", composer: "Ed Reavy"))
+        #expect(TuneDetails.rows(for: detail).map(\.id).contains(.composer) == false)
+        #expect(TuneDetails.addableFields(for: detail).map(\.id).contains(.composer))
     }
 
     /// Add Detail… offers every empty field in the usual order, a tuning for each instrument

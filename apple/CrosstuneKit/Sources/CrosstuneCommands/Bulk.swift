@@ -101,13 +101,14 @@ private func applyIfChanged<Value: Equatable>(
     return true
 }
 
-/// Applies `change` to `names` and, when the list changes, hands the old and new lists to
-/// `write`. Returns whether it changed.
+/// Applies `change` to `names`, keeping the first `limit` names, and, when the list changes,
+/// hands the old and new lists to `write`. Returns whether it changed. The limit keeps a name
+/// added to many tunes from pushing one tune past the names a row may hold.
 private func applyNameChange(
-    _ change: NameListChange?, to names: [String], write: ([String], [String]) -> Void
+    _ change: NameListChange?, to names: [String], limit: Int, write: ([String], [String]) -> Void
 ) -> Bool {
     guard let change else { return false }
-    let next = Names.applying(change, to: names)
+    let next = Array(Names.applying(change, to: names).prefix(limit))
     guard next != names else { return false }
     write(names, next)
     return true
@@ -166,7 +167,9 @@ extension StoreWriter {
             let keyChanged = applyIfChanged(patch.tune.key, to: &tune.key, before: &tuneBefore.key)
             let tuneTypeChanged = applyIfChanged(patch.tune.tuneType, to: &tune.tuneType, before: &tuneBefore.tuneType)
             let modesChanged = applyIfChanged(patch.tune.modes, to: &tune.modes, before: &tuneBefore.modes)
-            let composerChanged = applyNameChange(patch.tune.composerNames, to: tune.composerNames) { before, after in
+            let composerChanged = applyNameChange(
+                patch.tune.composerNames, to: tune.composerNames, limit: Vocabulary.Limits.Tune.composerNamesCount
+            ) { before, after in
                 tuneBefore.composerNames = .value(before)
                 tune.setComposerNames(after)
             }
@@ -191,8 +194,10 @@ extension StoreWriter {
             var userTuneBefore = UserTunePatch()
             let statusChanged = applyIfChanged(
                 patch.userTune.status, to: &userTune.status, before: &userTuneBefore.status)
-            let learnedFromChanged = applyNameChange(patch.userTune.learnedFromNames, to: userTune.learnedFromNames) {
-                before, after in
+            let learnedFromChanged = applyNameChange(
+                patch.userTune.learnedFromNames, to: userTune.learnedFromNames,
+                limit: Vocabulary.Limits.Tune.learnedFromNamesCount
+            ) { before, after in
                 userTuneBefore.learnedFromNames = .value(before)
                 userTune.setLearnedFromNames(after)
             }

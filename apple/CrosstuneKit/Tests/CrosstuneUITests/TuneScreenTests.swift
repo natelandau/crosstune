@@ -425,11 +425,11 @@ struct TuneDetailTests {
         let root = TemporaryRoot()
         let (store, model) = try await attributeModel([Tune(id: "t1", createdAt: noon, title: "Sally Ann")], root: root)
 
-        model.write { $0.composer = "  Jay Ungar \n" }
+        model.write { $0.genre = "  Irish \n" }
 
         try await eventually { !sink.captures.isEmpty }
-        #expect(sink.captures == [edited(["composer"])])
-        #expect(try await storedTune(store, "t1").composer == "Jay Ungar")
+        #expect(sink.captures == [edited(["genre"])])
+        #expect(try await storedTune(store, "t1").genre == "Irish")
     }
 
     @Test func refusesEmptyTitle() async throws {
@@ -599,7 +599,7 @@ struct TuneDetailTests {
         model.noteEditing(began: true)
         model.write {
             $0.notes = "Drive the B part hard"
-            $0.composer = "Trad"
+            $0.composerNames = ["Trad"]
         }
         try await eventually { sink.captures.count == 3 }
         #expect(sink.captures.last == edited(["composer"]))

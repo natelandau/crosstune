@@ -25,7 +25,7 @@ public struct TuneFormValues: Hashable, Sendable {
     public var alternateTitles = ""
     public var key = ""
     public var modes: [String] = []
-    public var composer = ""
+    public var composerNames: [String] = []
     /// Per instrument; an instrument missing here is unset.
     public var tunings: [String: TuningValues] = [:]
     public var genre = ""
@@ -40,7 +40,7 @@ public struct TuneFormValues: Hashable, Sendable {
     public var isCrooked = false
     public var lyrics = ""
     public var status = "want_to_learn"
-    public var learnedFrom = ""
+    public var learnedFromNames: [String] = []
     /// A calendar date, `YYYY-MM-DD`, or empty.
     public var learnedOn = ""
     public var notes = ""
@@ -56,7 +56,7 @@ public struct TuneFormValues: Hashable, Sendable {
         alternateTitles = tune.alternateTitles.joined(separator: ", ")
         key = tune.key ?? ""
         modes = tune.modes.filter(Vocabulary.modes.contains)
-        composer = tune.composer ?? ""
+        composerNames = tune.composerNames
         tunings = Dictionary(
             uniqueKeysWithValues: Vocabulary.instruments.map { instrument in
                 let entry = tuningEntry(tune.tunings, instrument: instrument)
@@ -70,7 +70,7 @@ public struct TuneFormValues: Hashable, Sendable {
         isCrooked = tune.isCrooked
         lyrics = tune.lyrics ?? ""
         status = StatusStyle.normalized(userTune.status)
-        learnedFrom = userTune.learnedFrom ?? ""
+        learnedFromNames = userTune.learnedFromNames
         learnedOn = userTune.learnedOn ?? ""
         notes = userTune.notes ?? ""
     }
@@ -148,7 +148,8 @@ public struct TuneFormValues: Hashable, Sendable {
         TuneInput(
             title: trimmed(title), alternateTitles: splitTitles(alternateTitles), genre: genre.nilIfBlank,
             lyrics: lyrics.nilIfBlank, key: key.nilIfBlank, tuneType: tuneType.nilIfBlank,
-            modes: modes.filter { !$0.isEmpty }, composerNames: Names.split(composer), tunings: tuningsMap(stored: [:]),
+            modes: modes.filter { !$0.isEmpty }, composerNames: Names.tidy(composerNames),
+            tunings: tuningsMap(stored: [:]),
             partStructure: partStructure.nilIfBlank,
             timeSignature: timeSignature.isEmpty ? unknownTimeSignature : timeSignature, isCrooked: isCrooked)
     }
@@ -156,7 +157,8 @@ public struct TuneFormValues: Hashable, Sendable {
     /// The musician's own row fields as the form holds them, trimmed.
     public var userTuneInput: UserTuneInput {
         UserTuneInput(
-            status: status, learnedFromNames: Names.split(learnedFrom), learnedOn: learnedOn.isEmpty ? nil : learnedOn,
+            status: status, learnedFromNames: Names.tidy(learnedFromNames),
+            learnedOn: learnedOn.isEmpty ? nil : learnedOn,
             notes: notes.nilIfBlank)
     }
 

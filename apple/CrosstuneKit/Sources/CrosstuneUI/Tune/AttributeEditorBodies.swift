@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneVocabulary
@@ -35,9 +36,7 @@ extension AttributeEdit where Value == String {
     static func timeSignature(_ detail: TuneDetail) -> Self { text(detail, \.timeSignature) }
     static func partStructure(_ detail: TuneDetail) -> Self { text(detail, \.partStructure) }
     static func genre(_ detail: TuneDetail) -> Self { text(detail, \.genre) }
-    static func composer(_ detail: TuneDetail) -> Self { text(detail, \.composer) }
     static func alternateTitles(_ detail: TuneDetail) -> Self { text(detail, \.alternateTitles) }
-    static func learnedFrom(_ detail: TuneDetail) -> Self { text(detail, \.learnedFrom) }
     static func learnedOn(_ detail: TuneDetail) -> Self { text(detail, \.learnedOn) }
     /// The write fills a time signature the tune lacks, under the form's type rule.
     static func tuneType(_ detail: TuneDetail) -> Self { text(detail, \.tuneType) }
@@ -48,6 +47,34 @@ extension AttributeEdit where Value == String {
         return Self(session: .text(modes.indices.contains(part) ? modes[part] : "")) { mode in
             { $0.setPartMode(mode.isEmpty ? nil : mode, part: part) }
         }
+    }
+}
+
+extension AttributeEdit where Value == [String] {
+    /// A list of names. A name still typed in `editor`'s field when the editor closes is added on
+    /// a save and dropped on Escape.
+    @MainActor
+    private static func names(
+        _ detail: TuneDetail, _ field: WritableKeyPath<TuneFormValues, [String]> & Sendable,
+        editor: NameListEditorModel
+    ) -> Self {
+        Self(
+            session: AttributeEditSession(
+                stored: values(detail)[keyPath: field],
+                willEnd: { names, saves in
+                    if saves { editor.commitPending(names: &names) } else { editor.discardPending() }
+                })
+        ) { names in { $0[keyPath: field] = names } }
+    }
+
+    @MainActor
+    static func composer(_ detail: TuneDetail, editor: NameListEditorModel) -> Self {
+        names(detail, \.composerNames, editor: editor)
+    }
+
+    @MainActor
+    static func learnedFrom(_ detail: TuneDetail, editor: NameListEditorModel) -> Self {
+        names(detail, \.learnedFromNames, editor: editor)
     }
 }
 
@@ -196,19 +223,18 @@ private struct AttributeEditing: ViewModifier {
                     suggestions: .fixed(Vocabulary.genres))
             }
         case .composer:
-            editing(content, .composer(detail)) { controls in
-                SuggestionEditor(
-                    label: TuneFieldLabels.composer, maxLength: Vocabulary.Limits.Tune.composer, controls: controls,
-                    suggestions: .catalog { TuneSuggestions.composers($0.tunes) })
-            }
+            content.modifier(
+                NameListEditing(
+                    id: id, field: .composer, detail: detail, isPresented: $isPresented, anchor: anchor, label: label,
+                    write: write))
         case .alternateTitles:
             editing(content, .alternateTitles(detail)) { controls in AlternateTitlesEditor(controls: controls) }
         case .learnedFrom:
-            editing(content, .learnedFrom(detail)) { controls in
-                SuggestionEditor(
-                    label: TuneFieldLabels.learnedFrom, maxLength: Vocabulary.Limits.Tune.learnedFrom,
-                    controls: controls, suggestions: .catalog { TuneSuggestions.learnedFrom($0.userTunes) })
-            }
+            content.modifier(
+                NameListEditing(
+                    id: id, field: .learnedFrom, detail: detail, isPresented: $isPresented, anchor: anchor,
+                    label: label,
+                    write: write))
         case .learnedOn:
             editing(content, .learnedOn(detail)) { controls in
                 CalendarDayEditor(day: controls.draft.wrappedValue) { controls.pick($0) }
@@ -225,6 +251,39 @@ private struct AttributeEditing: ViewModifier {
             isPresented: $isPresented, anchor: anchor, label: label, session: edit.session,
             layout: id.editorLayout, onCommit: { write(edit.patch($0)) },
             content: { controls in AttributeEditorStack { body(controls) } })
+    }
+}
+
+/// Composer or Learned From, which owns the name editor's model for as long as the row shows, so
+/// the session can add or drop a name still typed in its field as the editor closes.
+private struct NameListEditing: ViewModifier {
+    let id: AttributeID
+    let field: NameListField
+    let detail: TuneDetail
+    @Binding var isPresented: Bool
+    let anchor: PopoverAttachmentAnchor
+    let label: String
+    let write: @MainActor (@escaping AttributePatch) -> Void
+
+    @Environment(\.analytics) private var analytics
+    @State private var editor = NameListEditorModel()
+
+    func body(content: Content) -> some View {
+        let edit: AttributeEdit<[String]> =
+            field == .composer ? .composer(detail, editor: editor) : .learnedFrom(detail, editor: editor)
+        let write = write
+        let analytics = analytics
+        let field = field
+        content.attributeEditor(
+            isPresented: $isPresented, anchor: anchor, label: label, session: edit.session,
+            layout: id.editorLayout, onCommit: { write(edit.patch($0)) },
+            content: { controls in
+                AttributeEditorStack {
+                    NameListEditor(
+                        label: label, names: controls.draft, model: editor,
+                        onRenamed: { analytics.send(.nameRenamed(scope: $0, field: field)) })
+                }
+            })
     }
 }
 

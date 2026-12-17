@@ -15,7 +15,8 @@ struct NameListEditor: View {
     let onRenamed: (NameRenameScope) -> Void
 
     private let model: NameListEditorModel
-    @State private var fieldFocused = true
+    private let focusesOnAppear: Bool
+    @State private var fieldFocused: Bool
     #if os(macOS)
         @FocusState private var macFieldFocused: Bool
         /// The Mac field's text, written back from the model after each edit, so a comma that
@@ -34,13 +35,17 @@ struct NameListEditor: View {
     ///   - model: The editor's model, which the host owns: it adds the text still in the field as
     ///     the editor saves (``NameListEditorModel/commitPending(names:)``) and drops it on Escape
     ///     (``NameListEditorModel/discardPending()``).
+    ///   - focusesOnAppear: Whether the Name field takes focus as it appears, as in an editor that
+    ///     opens to add a name. False in a form, where it is one field of many.
     init(
-        label: String, names: Binding<[String]>, model: NameListEditorModel,
+        label: String, names: Binding<[String]>, model: NameListEditorModel, focusesOnAppear: Bool = true,
         onRenamed: @escaping (NameRenameScope) -> Void
     ) {
         self.label = label
         _names = names
         self.model = model
+        self.focusesOnAppear = focusesOnAppear
+        _fieldFocused = State(initialValue: focusesOnAppear)
         self.onRenamed = onRenamed
     }
 
@@ -64,7 +69,7 @@ struct NameListEditor: View {
         #if os(macOS)
             .onAppear {
                 macText = model.text
-                macFieldFocused = true
+                if focusesOnAppear { macFieldFocused = true }
             }
         #endif
     }

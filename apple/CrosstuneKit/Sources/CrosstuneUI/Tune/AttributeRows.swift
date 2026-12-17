@@ -58,12 +58,15 @@ public struct AttributeRow: Hashable, Sendable, Identifiable {
     public let label: String
     /// Nil when the tune holds no value, so the row can offer to add one.
     public let text: String?
+    /// The names of a list of names, such as Composer, which the row shows as capsules. Nil for
+    /// any other attribute.
+    public var names: [String]? = nil
 }
 
 extension AttributeRow {
     /// The row as an attribute row button draws it.
     var columnRow: AttributeColumnRow<AttributeID> {
-        AttributeColumnRow(id: id, label: label, text: text)
+        AttributeColumnRow(id: id, label: label, text: text, names: names)
     }
 }
 
@@ -74,6 +77,10 @@ public enum AttributeRows {
         let userTune = detail.userTune
         func row(_ id: AttributeID, _ text: String?) -> AttributeRow {
             AttributeRow(id: id, label: id.label, text: text?.isEmpty == false ? text : nil)
+        }
+        func names(_ id: AttributeID, _ names: [String]) -> AttributeRow {
+            AttributeRow(
+                id: id, label: id.label, text: names.isEmpty ? nil : names.joined(separator: ", "), names: names)
         }
         let tunings = detail.tuningInstruments.flatMap { instrument in
             let entry = tuningEntry(tune.tunings, instrument: instrument)
@@ -98,8 +105,8 @@ public enum AttributeRows {
             row(.alternateTitles, detail.alternateTitles),
         ] + tunings + [row(.timeSignature, tune.timeSignature)] + partModes + [
             row(.genre, tune.genre),
-            row(.composer, tune.composer),
-            row(.learnedFrom, userTune.learnedFrom),
+            names(.composer, tune.composerNames),
+            names(.learnedFrom, userTune.learnedFromNames),
             row(
                 .learnedOn,
                 userTune.learnedOn.flatMap { $0.isEmpty ? nil : TuneDetail.learnedOn($0, locale: locale) }),

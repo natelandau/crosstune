@@ -49,7 +49,6 @@ struct BatchEditSummaryTests {
         #expect(summary[.key] == .shared(.text("A")))
         #expect(summary[.tuning("violin")] == .mixed)
         #expect(summary[.genre] == .empty)
-        #expect(summary[.composer] == .empty)
         #expect(summary[.status] == .mixed)
         #expect(summary[.isCrooked] == .shared(.flag(false)))
     }
@@ -123,20 +122,15 @@ struct BatchEditPatchTests {
         let patch = BatchEdit.patch([
             .tuning("violin"): .text(" Cross A (AEAE) "),
             .genre: .text(""),
-            .composer: .text(" Ed Reavy "),
             .mode: .clear,
             .isCrooked: .flag(true),
             .status: .text("known"),
-            .learnedFrom: .text("Bruce Molsky"),
         ])
         #expect(
             patch
                 == BulkPatch(
-                    tune: BulkTunePatch(
-                        genre: .value(nil), modes: .value([]), composerNames: NameListChange(add: ["Ed Reavy"]),
-                        isCrooked: .value(true)),
-                    userTune: BulkUserTunePatch(
-                        status: .value("known"), learnedFromNames: NameListChange(add: ["Bruce Molsky"])),
+                    tune: BulkTunePatch(genre: .value(nil), modes: .value([]), isCrooked: .value(true)),
+                    userTune: BulkUserTunePatch(status: .value("known")),
                     tunings: ["violin": .value("Cross A (AEAE)")]))
     }
 
@@ -163,6 +157,68 @@ struct BatchEditPatchTests {
 
     @Test func neverClearsStatus() {
         #expect(BatchEdit.patch([.status: .clear]) == BulkPatch())
+    }
+}
+
+private func named(_ id: String, composers: [String] = [], learnedFrom: [String] = []) -> CatalogEntry {
+    let plain = entry(id)
+    var tune = plain.tune
+    var userTune = plain.userTune
+    tune.composerNames = composers
+    userTune.learnedFromNames = learnedFrom
+    return CatalogEntry(tune: tune, userTune: userTune)
+}
+
+struct BatchEditNamesTests {
+    @Test(
+        arguments: [
+            ([["A", "B"], ["A", "C"]], ["A"]),
+            ([["Ed Haley", "Bruce Molsky"], ["bruce molsky", "ED HALEY"]], ["Ed Haley", "Bruce Molsky"]),
+            ([["A"], []], []),
+            ([], []),
+        ] as [([[String]], [String])])
+    func sharesOnlyTheNamesEveryListHasInTheFirstListsOrder(_ lists: [[String]], _ shared: [String]) {
+        #expect(BatchEdit.commonNames(lists) == shared)
+    }
+
+    @Test func showsTheCommonNamesAndNeverMixed() {
+        let form = BulkEditForm(
+            entries: [named("one", composers: ["A", "B"]), named("two", composers: ["A", "C"])], instruments: [])
+        #expect(form.names(.composer) == ["A"])
+        #expect(form.names(.learnedFrom) == [])
+        #expect(form.isMixed(.composer) == false)
+    }
+
+    @Test func removingAndAddingANameWritesTheChangeAgainstTheCommonNames() {
+        var form = BulkEditForm(
+            entries: [named("one", composers: ["A", "B"]), named("two", composers: ["A", "C"])], instruments: [])
+        form.setNames(["D"], for: .composer)
+        #expect(form.isEdited)
+        #expect(form.names(.composer) == ["D"])
+        #expect(form.patch == BulkPatch(tune: BulkTunePatch(composerNames: NameListChange(add: ["D"], remove: ["A"]))))
+        #expect(Names.applying(NameListChange(add: ["D"], remove: ["A"]), to: ["A", "B"]) == ["B", "D"])
+    }
+
+    @Test func anEditThatEndsOnTheCommonNamesChangesNothing() {
+        var form = BulkEditForm(
+            entries: [named("one", learnedFrom: ["A", "B"]), named("two", learnedFrom: ["B", "A"])], instruments: [])
+        form.setNames(["B", "A", "C"], for: .learnedFrom)
+        form.setNames(["b", "a"], for: .learnedFrom)
+        #expect(form.isEdited == false)
+        #expect(form.patch == BulkPatch())
+        #expect(form.patch.userTune.learnedFromNames == nil)
+    }
+
+    @MainActor @Test func aNameStillTypedIsAddedOnSave() {
+        var form = BulkEditForm(entries: [named("one"), named("two")], instruments: [])
+        let editor = NameListEditorModel()
+        var names = form.names(.composer)
+        editor.setText("Ed Haley", names: &names)
+        form.setNames(names, for: .composer)
+        #expect(form.isEdited == false, "a name typed but not added changes nothing yet")
+        form.commitPending(editor, for: .composer)
+        #expect(form.patch.tune.composerNames == NameListChange(add: ["Ed Haley"]))
+        #expect(editor.text.isEmpty)
     }
 }
 
@@ -585,33 +641,6 @@ struct BulkActionTextTests {
         let bulk = BulkActions(store: store)
         #expect((await bulk.setArchived(false, [sample("Tam Lin")])) == false)
         #expect(bulk.undoBannerItem == nil)
-    }
-
-    @Test func suggestsTheCatalogsComposersAndLearnedFromNames() async throws {
-        let store = try await SampleCatalog.copiedStore(root: root.url)
-        let butterfly = sample("The Butterfly")
-        let farewell = sample("Elzic's Farewell")
-        let tamLin = sample("Tam Lin")
-        try await store.write { writer in
-            var tune = butterfly.tune
-            tune.composer = "Ed Reavy"
-            try writer.put(tune, at: noon)
-            var kept = farewell.userTune
-            kept.learnedFrom = "Kevin"
-            try writer.put(kept, at: noon)
-            var removed = tamLin.userTune
-            removed.learnedFrom = "Zed"
-            removed.deletedAt = noon
-            try writer.put(removed, at: noon)
-            // A live user tune whose tune is deleted is not in the catalog, so suggests nothing.
-            let deleted = Tune(deletedAt: Timestamp.now, title: "Deleted", composer: "Lost Composer")
-            try writer.put(deleted, at: noon)
-            try writer.put(
-                UserTune(tuneID: deleted.id, status: "known", learnedFrom: "Orphan"), at: noon)
-        }
-        let suggestions = await BulkActions(store: store).suggestions()
-        #expect(suggestions.composers == [TuneSuggestions.traditional, "Ed Reavy", "Jay Ungar"])
-        #expect(suggestions.learnedFrom == ["Kevin", "Tommy Jarrell"])
     }
 
     @Test func keepsTheSelectionWhenAWriteFails() async throws {
