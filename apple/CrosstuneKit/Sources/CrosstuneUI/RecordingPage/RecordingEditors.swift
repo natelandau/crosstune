@@ -228,6 +228,7 @@ private struct RecordingSourceEditor: View {
 
     @Environment(\.store) private var store
     @State private var suggestions: [String] = []
+    @FocusState private var linkFocused: Bool
 
     var body: some View {
         let link = controls.draft.link
@@ -248,13 +249,21 @@ private struct RecordingSourceEditor: View {
                         .multilineTextAlignment(.trailing)
                     #endif
                     .characterLimit(Vocabulary.Limits.Recording.sourceUrl, text: link)
+                    .focused($linkFocused)
             } label: {
                 Text(RecordingPageCopy.link)
             }
+            #if os(iOS)
+                .contentShape(.rect)
+                .onTapGesture { linkFocused = true }
+            #endif
             Text(RecordingPageCopy.sourceHelp)
                 .font(.platform(.footnote))
                 .foregroundStyle(.textSecondary)
         }
+        #if os(iOS)
+            .labeledContentStyle(EditorFieldRowStyle())
+        #endif
         .onSubmit { controls.done() }
         .task {
             suggestions = await AttributeCatalog.load(from: store, fallback: []) { [recordingID] db in
@@ -273,6 +282,19 @@ private struct RecordingSourceEditor: View {
         #endif
     }
 }
+
+#if os(iOS)
+    /// A field row in an editor outside a form: the label, then the field, apart by the gap the
+    /// Name field keeps, so long text that fills the field never runs into the label.
+    private struct EditorFieldRowStyle: LabeledContentStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                configuration.label.layoutPriority(1)
+                configuration.content
+            }
+        }
+    }
+#endif
 
 /// The recorded date: a Day, Month, or Year choice on top, and under it the calendar, the month
 /// grid, or the year grid. Picking a day, month, or year keeps the editor open; every way it
