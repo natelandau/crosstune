@@ -588,6 +588,88 @@ async def test_two_imports_from_one_page_each_queue_a_job(
     assert await _job_kinds(verify_session, second) == ["import"]
 
 
+# The players and year the import job fills on a row after the client created it.
+_FILLED_NAMES = ["Tommy Jarrell", "Fred Cockerham"]
+_FILLED_TEXT = "Tommy Jarrell, Fred Cockerham"
+_FILLED_YEAR = datetime(1965, 1, 1, tzinfo=UTC)
+
+
+async def _filled_recording(client, headers: dict, verify_session, *, imported: bool) -> str:
+    rec = uid()
+    no_date = {"recorded_at": None, "recorded_precision": None}
+    await push(client, headers, _import(rec) if imported else recording(rec, **no_date))
+    await verify_session.execute(
+        update(Recording)
+        .where(Recording.id == uuid.UUID(rec))
+        .values(
+            players=_FILLED_TEXT,
+            player_names=_FILLED_NAMES,
+            recorded_at=_FILLED_YEAR,
+            recorded_precision="year",
+        )
+    )
+    await verify_session.commit()
+    return rec
+
+
+@pytest.mark.parametrize("imported", [True, False], ids=["import", "own"])
+@pytest.mark.parametrize(
+    ("pushed", "replaced"),
+    [
+        ({"player_names": []}, None),
+        ({"player_names": [], "players": None}, None),
+        ({"players": None}, None),
+        ({"players": None, "player_names": _FILLED_NAMES}, None),
+        ({"player_names": ["Ed Haley"]}, (["Ed Haley"], "Ed Haley")),
+        ({"players": "Ed Haley"}, (["Ed Haley"], "Ed Haley")),
+    ],
+    ids=[
+        "empty-list",
+        "empty-list-and-text",
+        "older-push-of-no-text",
+        "older-push-of-no-text-beside-the-echoed-list",
+        "other-names",
+        "older-push-of-other-names",
+    ],
+)
+async def test_a_push_clears_the_players_of_an_own_recording_but_not_of_an_import(
+    client, auth_headers, verify_session, *, imported: bool, pushed: dict, replaced: tuple | None
+) -> None:
+    headers = auth_headers("user_a")
+    rec = await _filled_recording(client, headers, verify_session, imported=imported)
+    [result] = await push(client, headers, recording(rec, T1, label="Renamed", **pushed))
+    assert result["status"] == "applied"
+    row = await _pulled_recording(client, headers, rec)
+    expected = replaced or ((_FILLED_NAMES, _FILLED_TEXT) if imported else ([], None))
+    assert (row["player_names"], row["players"]) == expected
+    assert row["label"] == "Renamed"
+
+
+@pytest.mark.parametrize("imported", [True, False], ids=["import", "own"])
+@pytest.mark.parametrize(
+    ("pushed", "replaced"),
+    [
+        ({"recorded_at": None, "recorded_precision": None}, None),
+        (
+            {"recorded_at": "1998-05-01T00:00:00Z", "recorded_precision": "month"},
+            (datetime(1998, 5, 1, tzinfo=UTC), "month"),
+        ),
+    ],
+    ids=["no-date", "other-date"],
+)
+async def test_a_push_clears_the_date_of_an_own_recording_but_not_of_an_import(
+    client, auth_headers, verify_session, *, imported: bool, pushed: dict, replaced: tuple | None
+) -> None:
+    headers = auth_headers("user_a")
+    rec = await _filled_recording(client, headers, verify_session, imported=imported)
+    [result] = await push(client, headers, recording(rec, T1, **pushed))
+    assert result["status"] == "applied"
+    row = await _pulled_recording(client, headers, rec)
+    recorded_at = row["recorded_at"] and datetime.fromisoformat(row["recorded_at"])
+    expected = replaced or ((_FILLED_YEAR, "year") if imported else (None, None))
+    assert (recorded_at, row["recorded_precision"]) == expected
+
+
 @pytest.mark.parametrize(
     ("recorded_at", "precision"),
     [(None, "year"), (T0.isoformat(), None)],

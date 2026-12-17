@@ -72,6 +72,7 @@ from crosstune.vocabulary import (
     SPLIT_REPLACED,
     SPLIT_UNNAMED,
     PlaceOrigin,
+    RecordingOrigin,
     RecordingSource,
     TableName,
 )
@@ -505,6 +506,20 @@ def _keep_stored(data: dict[str, Any], stored: Recording, columns: tuple[str, ..
         data[column] = getattr(stored, column)
 
 
+def _keep_import_fills(data: dict[str, Any], stored: Recording) -> None:
+    """Keep the stored players and recorded date of an import that a push would clear, in place.
+
+    The import job fills these after the client created the row, so a client that edits before
+    it pulls the job's result pushes them empty. A push can still replace them with other values.
+    """
+    if not data["player_names"] and stored.player_names:
+        data["player_names"] = list(stored.player_names)
+        data["players"] = stored.players
+    if data["recorded_at"] is None and stored.recorded_at is not None:
+        data["recorded_at"] = stored.recorded_at
+        data["recorded_precision"] = stored.recorded_precision
+
+
 def _changes_trim(stored: Recording, data: dict[str, Any]) -> bool:
     """Whether the change's clamped trim differs from the stored one."""
     return any(data[column] != getattr(stored, column) for column in _TRIM_COLUMNS)
@@ -557,6 +572,8 @@ class RecordingRules(RowRules):
             text_column="players",
             list_column="player_names",
         )
+        if self.stored is not None and self.stored.origin != RecordingOrigin.OWN:
+            _keep_import_fills(data, self.stored)
         # Before every check that asks whether the push brings a split, so a split that
         # loses the merge never counts as one.
         self._merge_split(data)
