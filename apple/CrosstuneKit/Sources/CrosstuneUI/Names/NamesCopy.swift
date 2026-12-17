@@ -16,6 +16,8 @@ public enum NamesCopy {
     public static let cancel = "Cancel"
     /// A capsule's name button, for VoiceOver.
     public static let renameHint = "Opens Rename."
+    /// Heard only: why the Name field takes no more names once the list holds the most it can.
+    public static let listFull = "No more names fit. Remove names to add another."
     public static let everywhereNote = "Change Everywhere fixes it on all of them."
 
     /// The last suggestion row, which lists every name A to Z.
@@ -31,6 +33,16 @@ public enum NamesCopy {
     /// A capsule's remove button, for VoiceOver.
     public static func removeName(_ name: String) -> String {
         "Remove \(name)"
+    }
+
+    /// Heard only: the capsule a Backspace in the empty field picked, which a second removes.
+    public static func nameSelected(_ name: String) -> String {
+        "\(name) selected"
+    }
+
+    /// Heard only: the name a removal took out of the list.
+    public static func nameRemoved(_ name: String) -> String {
+        "\(name) removed"
     }
 
     public static func renameTitle(_ name: String) -> String {

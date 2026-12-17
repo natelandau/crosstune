@@ -76,6 +76,9 @@ struct NameListEditor: View {
             model: model, canChangeEverywhere: commands != nil, onChangeEverywhere: changeEverywhere,
             onChangeHereOnly: changeHereOnly
         )
+        .onChange(of: model.announcement) { _, announcement in
+            if let announcement { AccessibilityNotification.Announcement(announcement.text).post() }
+        }
         .task { await model.loadIndex(from: store) }
         #if os(macOS)
             .onAppear {
@@ -112,6 +115,7 @@ struct NameListEditor: View {
                     .labelsHidden()
                     .textFieldStyle(.macField)
                     .focused($macFieldFocused)
+                    .accessibilityHint(model.isFull(names) ? NamesCopy.listFull : "")
                     .onSubmit { model.submit(names: &names) }
                     .onKeyPress(.delete, phases: .down) { _ in
                         model.deleteBackward(names: &names) ? .handled : .ignored
@@ -141,6 +145,7 @@ struct NameListEditor: View {
                     onDeleteBackwardWhenEmpty: { model.deleteBackward(names: &names) }
                 )
                 .contentMask()
+                .accessibilityHint(model.isFull(names) ? NamesCopy.listFull : "")
             }
             .filledFieldFrame(isFocused: fieldFocused)
             .onTapGesture { fieldFocused = true }
@@ -151,7 +156,7 @@ struct NameListEditor: View {
 
     @ViewBuilder private var suggestionList: some View {
         let suggestions = model.suggestions(excluding: names)
-        if !suggestions.isEmpty {
+        if !suggestions.isEmpty, !model.isFull(names) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title(suggestions.heading))
                     .font(.platform(.footnote).weight(.semibold))

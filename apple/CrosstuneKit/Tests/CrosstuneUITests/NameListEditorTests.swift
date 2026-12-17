@@ -168,6 +168,55 @@ struct NameListEditorTests {
         #expect(names == ["Rayna Gellert"])
     }
 
+    // MARK: - Announcements
+
+    @Test func backspaceAnnouncesTheSelectionThenTheRemoval() {
+        let model = NameListEditorModel()
+        var names = ["Bruce Molsky", "Rayna Gellert"]
+        #expect(model.announcement == nil)
+        model.deleteBackward(names: &names)
+        #expect(model.announcement?.text == NamesCopy.nameSelected("Rayna Gellert"))
+        let selected = model.announcement
+        model.deleteBackward(names: &names)
+        #expect(model.announcement?.text == NamesCopy.nameRemoved("Rayna Gellert"))
+        #expect(model.announcement != selected)
+    }
+
+    @Test func theRemoveButtonAnnouncesTheRemoval() {
+        let model = NameListEditorModel()
+        var names = ["Bruce Molsky", "Rayna Gellert"]
+        model.remove("Bruce Molsky", names: &names)
+        #expect(model.announcement?.text == NamesCopy.nameRemoved("Bruce Molsky"))
+    }
+
+    @Test func removingTheSameNameTwiceAnnouncesBothTimes() {
+        let model = NameListEditorModel()
+        var names = ["Ed"]
+        model.remove("Ed", names: &names)
+        let first = model.announcement
+        names = ["Ed"]
+        model.remove("Ed", names: &names)
+        #expect(model.announcement?.text == first?.text)
+        #expect(model.announcement != first)
+    }
+
+    @Test func backspaceOnAnEmptyListOrWithTextAnnouncesNothing() {
+        let model = NameListEditorModel()
+        var names: [String] = []
+        model.deleteBackward(names: &names)
+        names = ["Ed"]
+        model.setText("A", names: &names)
+        model.deleteBackward(names: &names)
+        #expect(model.announcement == nil)
+    }
+
+    @Test func aListAtTheLimitIsFull() {
+        let model = NameListEditorModel()
+        let names = (1...NameListEditorModel.maxNames).map { "Player \($0)" }
+        #expect(model.isFull(names))
+        #expect(model.isFull(Array(names.dropLast())) == false)
+    }
+
     // MARK: - Suggestions
 
     @Test func theEmptyFieldOffersFiveRecentNamesThenShowAll() {
@@ -393,6 +442,7 @@ struct NamesCopyWebTests {
                 ("CHANGE_HERE_ONLY", NamesCopy.changeHereOnly),
                 ("EVERYWHERE_NOTE", NamesCopy.everywhereNote),
                 ("NO_NAMES", NamesCopy.noNames),
+                ("LIST_FULL", NamesCopy.listFull),
             ])
         let showAll = try #require(try webTemplate("showAllNames", in: Self.path))
         #expect(NamesCopy.showAllNames(12) == showAll.replacing("${count}", with: "12"))
@@ -401,6 +451,8 @@ struct NamesCopyWebTests {
             ("removeName", NamesCopy.removeName("${name}")),
             ("renameTitle", NamesCopy.renameTitle("${name}")),
             ("mergeNote", NamesCopy.mergeNote("${name}")),
+            ("nameSelected", NamesCopy.nameSelected("${name}")),
+            ("nameRemoved", NamesCopy.nameRemoved("${name}")),
         ]
         for (name, value) in templates {
             #expect(try webTemplate(name, in: Self.path) == value, "\(name)")

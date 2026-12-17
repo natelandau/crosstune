@@ -25,6 +25,13 @@ struct NameSuggestions: Equatable {
     var isEmpty: Bool { addText == nil && names.isEmpty }
 }
 
+/// Something VoiceOver says about the list, never shown. The id changes with each one, so the
+/// same words said twice still post twice.
+struct NameAnnouncement: Equatable {
+    let id: Int
+    let text: String
+}
+
 /// A rename the Rename alert is asking about.
 struct NameRenameDraft: Equatable {
     /// The name as the list holds it.
@@ -108,6 +115,8 @@ final class NameListEditorModel {
     var renaming: NameRenameDraft?
     /// What went wrong with the last Change Everywhere, shown beside the field.
     private(set) var failure: String?
+    /// The last selection or removal, for the view to post to VoiceOver.
+    private(set) var announcement: NameAnnouncement?
 
     init(index: [NameUse] = [], alwaysSuggested: [String] = []) {
         self.index = index
@@ -186,6 +195,7 @@ final class NameListEditorModel {
             remove(selectedName, names: &names)
         } else {
             selectedName = names.last
+            if let last = names.last { announce(NamesCopy.nameSelected(last)) }
         }
         return true
     }
@@ -193,6 +203,14 @@ final class NameListEditorModel {
     func remove(_ name: String, names: inout [String]) {
         names = Names.applying(NameListChange(remove: [name]), to: names)
         if let selectedName, Names.same(selectedName, name) { self.selectedName = nil }
+        announce(NamesCopy.nameRemoved(name))
+    }
+
+    /// Whether `names` holds the most names a list can, so the Name field takes no more.
+    func isFull(_ names: [String]) -> Bool { names.count >= Self.maxNames }
+
+    private func announce(_ text: String) {
+        announcement = NameAnnouncement(id: (announcement?.id ?? 0) + 1, text: text)
     }
 
     /// A suggestion or the Add row picked: adds it and empties the field.
