@@ -13,7 +13,6 @@ import {
   LINK_NOT_FOUND,
   RECORDED_DATE_FUTURE,
   RECORDED_DATE_INVALID,
-  RECORDED_DATE_MISMATCH,
   RECORDED_DATE_OFF_PERIOD,
   RECORDING_HELD,
   TUNE_NOT_FOUND,
@@ -514,30 +513,6 @@ describe('uploads and edits', () => {
     await updateRecording(db, id, date)
     expect(await db.recordings.get(id)).toMatchObject({ ...date, added_at: AT })
     expect((await pendingFor(db, 'recordings', id))?.data).toMatchObject({ ...date, added_at: AT })
-  })
-
-  it('updateRecording clears the recorded date and keeps when it was added', async () => {
-    const id = await captured()
-    await updateRecording(db, id, { recorded_at: null, recorded_precision: null })
-    expect(await db.recordings.get(id)).toMatchObject({
-      added_at: AT,
-      recorded_at: null,
-      recorded_precision: null,
-    })
-  })
-
-  it('updateRecording refuses a recorded date without its precision or the reverse', async () => {
-    const id = await captured()
-    const before = await db.recordings.get(id)
-    for (const patch of [
-      { recorded_at: '1937-01-01T00:00:00.000Z' },
-      { recorded_precision: 'year' },
-      { recorded_at: null, recorded_precision: 'year' },
-      { recorded_at: '1937-01-01T00:00:00.000Z', recorded_precision: null },
-    ] as const) {
-      await expect(updateRecording(db, id, patch)).rejects.toThrow(RECORDED_DATE_MISMATCH)
-    }
-    expect(await db.recordings.get(id)).toEqual(before)
   })
 
   it('updateRecording refuses a partial date off the start of its period', async () => {

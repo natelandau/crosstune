@@ -86,25 +86,10 @@ type Edit = AttributeEdit<RecordingPatch>
 /** The values the row editors compare their drafts with. The tune row opens the tune sheet. */
 function storedPatch(
   view: RecordingView,
-): Required<
-  Pick<
-    RecordingPatch,
-    | 'player_names'
-    | 'recorded_at'
-    | 'recorded_precision'
-    | 'key'
-    | 'mode'
-    | 'source_name'
-    | 'source_url'
-  >
-> {
+): Required<Pick<RecordingPatch, 'player_names' | 'key' | 'mode' | 'source_name' | 'source_url'>> {
   const { recording } = view
   return {
     player_names: recording.player_names,
-    recorded_at: recording.recorded_at,
-    recorded_precision: isRecordingPrecision(recording.recorded_precision)
-      ? recording.recorded_precision
-      : null,
     key: recording.key ?? null,
     mode: isMode(recording.mode) ? recording.mode : null,
     source_name: recording.source_name ?? null,

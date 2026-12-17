@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { RecordingRow } from '../../api/types'
 import { RECORDING_NOT_FOUND } from '../../commands/messages'
-import { updateRecording } from '../../commands/recordings'
+import { updateRecording, type RecordedDatePatch } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
 import type { LocalRecording } from '../../db/types'
 import { messageFor } from '../../ui/useAction'
@@ -12,21 +12,13 @@ import { recordingOrigin } from '../../usage/origin'
 import { reportRecordingFiled, reportRecordingUnfiled } from '../recordings/reportRecordingFiled'
 
 /** The fields a recording's row editors write. */
-export type RecordingPatch = Partial<
-  Pick<
-    RecordingRow,
-    | 'label'
-    | 'tune_id'
-    | 'player_names'
-    | 'source_name'
-    | 'source_url'
-    | 'key'
-    | 'mode'
-    | 'notes'
-    | 'recorded_at'
-    | 'recorded_precision'
+export type RecordingPatch = RecordedDatePatch &
+  Partial<
+    Pick<
+      RecordingRow,
+      'label' | 'tune_id' | 'player_names' | 'source_name' | 'source_url' | 'key' | 'mode' | 'notes'
+    >
   >
->
 
 export interface RecordingAttributeWrite {
   /** Writes the patch to the recording the hook was opened for. */

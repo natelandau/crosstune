@@ -25,7 +25,6 @@ import {
   LINK_NOT_FOUND,
   RECORDED_DATE_FUTURE,
   RECORDED_DATE_INVALID,
-  RECORDED_DATE_MISMATCH,
   RECORDED_DATE_OFF_PERIOD,
   RECORDING_HELD,
   RECORDING_NOT_FOUND,
@@ -339,6 +338,14 @@ export async function addRecordingFromLink(db: CrosstuneDb, linkId: string): Pro
   return id
 }
 
+/**
+ * A recorded date and its precision, both or neither. An existing recording's date is never
+ * cleared: the server keeps a date it holds.
+ */
+export type RecordedDatePatch =
+  | { recorded_at: string; recorded_precision: RecordingPrecision }
+  | { recorded_at?: undefined; recorded_precision?: undefined }
+
 export async function updateRecording(
   db: CrosstuneDb,
   id: string,
@@ -349,8 +356,6 @@ export async function updateRecording(
     trim_end_ms?: number | null
     speed_percent?: number
     pitch_cents?: number
-    recorded_at?: string | null
-    recorded_precision?: RecordingPrecision | null
     notes?: string | null
     player_names?: string[]
     source_name?: string | null
@@ -367,7 +372,7 @@ export async function updateRecording(
     isolate_pan_end?: number
     isolate_low_hz?: number
     isolate_high_hz?: number
-  },
+  } & RecordedDatePatch,
 ): Promise<void> {
   checkRecordedDate(patch)
   await recordingTx(db, async () => {
@@ -449,20 +454,12 @@ export async function requeueFailedUpload(db: CrosstuneDb, id: string): Promise<
 export const RECORDED_AT_LEEWAY_MS = 24 * 60 * 60 * 1000
 
 /**
- * Refuses a recorded date push would refuse: a date and its precision come together, a
- * partial date is no more than a day ahead of now, and a partial date is UTC midnight at the
- * start of its year, month, or day.
+ * Refuses a recorded date push would refuse: a partial date is no more than a day ahead of
+ * now, and a partial date is UTC midnight at the start of its year, month, or day.
  */
-function checkRecordedDate(patch: {
-  recorded_at?: string | null
-  recorded_precision?: RecordingPrecision | null
-}) {
+function checkRecordedDate(patch: RecordedDatePatch) {
   const { recorded_at: at, recorded_precision: precision } = patch
-  if (at === undefined && precision === undefined) return
-  if (at === undefined || precision === undefined || (at === null) !== (precision === null)) {
-    throw new Error(RECORDED_DATE_MISMATCH)
-  }
-  if (at === null) return
+  if (at === undefined) return
   const date = new Date(at)
   if (Number.isNaN(date.getTime())) throw new Error(RECORDED_DATE_INVALID)
   // A time is a device's capture, so a fast clock must still sync; only a partial date is typed.
