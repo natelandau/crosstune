@@ -588,7 +588,8 @@ async def test_two_imports_from_one_page_each_queue_a_job(
     assert await _job_kinds(verify_session, second) == ["import"]
 
 
-# The players and year the import job fills on a row after the client created it.
+# The players an import job fills, and the year an import or transcode job fills, on a row
+# after the client created it.
 _FILLED_NAMES = ["Tommy Jarrell", "Fred Cockerham"]
 _FILLED_TEXT = "Tommy Jarrell, Fred Cockerham"
 _FILLED_YEAR = datetime(1965, 1, 1, tzinfo=UTC)
@@ -657,7 +658,7 @@ async def test_a_push_clears_the_players_of_an_own_recording_but_not_of_an_impor
     ],
     ids=["no-date", "other-date"],
 )
-async def test_a_push_clears_the_date_of_an_own_recording_but_not_of_an_import(
+async def test_a_push_replaces_but_never_clears_a_recorded_date(
     client, auth_headers, verify_session, *, imported: bool, pushed: dict, replaced: tuple | None
 ) -> None:
     headers = auth_headers("user_a")
@@ -666,8 +667,7 @@ async def test_a_push_clears_the_date_of_an_own_recording_but_not_of_an_import(
     assert result["status"] == "applied"
     row = await _pulled_recording(client, headers, rec)
     recorded_at = row["recorded_at"] and datetime.fromisoformat(row["recorded_at"])
-    expected = replaced or ((_FILLED_YEAR, "year") if imported else (None, None))
-    assert (recorded_at, row["recorded_precision"]) == expected
+    assert (recorded_at, row["recorded_precision"]) == (replaced or (_FILLED_YEAR, "year"))
 
 
 @pytest.mark.parametrize(
@@ -769,25 +769,6 @@ async def test_an_update_keeps_the_date_added(client, auth_headers, verify_sessi
     assert datetime.fromisoformat(result["row"]["added_at"]) == T0
     stored = await verify_session.get(Recording, uuid.UUID(rec))
     assert stored.added_at == T0
-
-
-async def test_an_update_can_change_and_clear_the_recorded_date(client, auth_headers) -> None:
-    rec = uid()
-    await push(client, auth_headers("user_a"), recording(rec))
-    month = datetime(1998, 5, 1, tzinfo=UTC)
-    [result] = await push(
-        client,
-        auth_headers("user_a"),
-        recording(rec, T1, recorded_at=month.isoformat(), recorded_precision="month"),
-    )
-    assert datetime.fromisoformat(result["row"]["recorded_at"]) == month
-    assert result["row"]["recorded_precision"] == "month"
-    [result] = await push(
-        client,
-        auth_headers("user_a"),
-        recording(rec, T2, recorded_at=None, recorded_precision=None),
-    )
-    assert (result["row"]["recorded_at"], result["row"]["recorded_precision"]) == (None, None)
 
 
 @pytest.mark.parametrize(
