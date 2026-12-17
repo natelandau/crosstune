@@ -154,7 +154,8 @@ it('edits Composer and Learned From from their Details rows, and saves them with
     .toHaveAccessibleName(`${DETAIL_LABELS.composer}, Ed Haley, John Salyer`)
   await namesRow(DETAIL_LABELS.learned_from).click()
   await expect.element(nameField(DETAIL_LABELS.learned_from)).toHaveFocus()
-  await userEvent.keyboard('Henry Reed{Enter}')
+  // Typed and not added, the name is kept as Done closes the editor.
+  await userEvent.keyboard('Henry Reed')
   await closeEditor(DETAIL_LABELS.learned_from)
   expect((await db.tunes.get(tuneId))?.composer_names).toEqual([])
   await primary(EDIT_TUNE_TITLE, SAVE_TUNE).click()

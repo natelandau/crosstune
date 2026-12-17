@@ -56,37 +56,23 @@ async function seedNames(names: string[]) {
   )
 }
 
-function Field({
-  initial,
-  onRenamed,
-  alwaysSuggest,
-}: {
-  initial: string[]
+interface FieldOptions {
   onRenamed?: (rename: NameRenamed) => void
   alwaysSuggest?: readonly string[]
-}) {
+  onDraft?: (names: string[]) => void
+}
+
+function Field({ initial, ...options }: FieldOptions & { initial: string[] }) {
   const [names, setNames] = useState(initial)
   return (
     <DbContext.Provider value={db}>
-      <NameListField
-        label={LABEL}
-        names={names}
-        onChange={setNames}
-        onRenamed={onRenamed}
-        alwaysSuggest={alwaysSuggest}
-      />
+      <NameListField label={LABEL} names={names} onChange={setNames} {...options} />
     </DbContext.Provider>
   )
 }
 
-function renderField(
-  initial: string[] = [],
-  onRenamed?: (rename: NameRenamed) => void,
-  alwaysSuggest?: readonly string[],
-) {
-  return renderWithProviders(
-    <Field initial={initial} onRenamed={onRenamed} alwaysSuggest={alwaysSuggest} />,
-  )
+function renderField(initial: string[] = [], options: FieldOptions = {}) {
+  return renderWithProviders(<Field initial={initial} {...options} />)
 }
 
 const status = (text: string) => page.getByRole('status').filter({ hasText: text })
@@ -192,6 +178,28 @@ it('says the list holds no names until one is added', async () => {
   await expect.element(page.getByText(NO_NAMES)).not.toBeInTheDocument()
 })
 
+it.each([
+  {
+    case: 'with the typed text as a new name',
+    initial: [],
+    typed: 'Ed Haley',
+    draft: ['Ed Haley'],
+  },
+  {
+    case: 'without typed text the list already holds',
+    initial: ['Bruce Molsky'],
+    typed: 'bruce molsky',
+    draft: ['Bruce Molsky'],
+  },
+])('reports the names closing now would keep, $case', async ({ initial, typed, draft }) => {
+  const onDraft = vi.fn<(names: string[]) => void>()
+  renderField(initial, { onDraft })
+  await userEvent.click(input())
+  await userEvent.keyboard(typed)
+  await expect.poll(() => onDraft.mock.lastCall?.[0]).toEqual(draft)
+  expect(capsuleNames()).toEqual(initial)
+})
+
 it('removes a name with its remove button', async () => {
   renderField(['Bruce Molsky', 'Rayna Gellert'])
   await userEvent.click(page.getByRole('button', { name: removeName('Bruce Molsky') }))
@@ -281,7 +289,7 @@ it.each([
   'offers a name the field always suggests $case',
   async ({ stored, initial, typed, title, offered }) => {
     await seedNames(stored)
-    renderField(initial, undefined, [TRADITIONAL])
+    renderField(initial, { alwaysSuggest: [TRADITIONAL] })
     await userEvent.click(input())
     if (typed !== '') await userEvent.keyboard(typed)
     await expect.poll(() => optionNames(title)).toEqual(offered)
@@ -381,7 +389,7 @@ it.each([
 it('changes the name in this field only', async () => {
   await seedNames(['Bruce Molsky'])
   const onRenamed = vi.fn()
-  renderField(['Bruce Molsky', 'Rayna Gellert'], onRenamed)
+  renderField(['Bruce Molsky', 'Rayna Gellert'], { onRenamed })
   await userEvent.click(page.getByRole('button', { name: 'Bruce Molsky', exact: true }))
   await userEvent.fill(
     page.getByRole('dialog').getByRole('textbox', { name: NAME_LABEL }),
@@ -401,7 +409,7 @@ it('changes the name in this field only', async () => {
 it('changes the name everywhere it is stored, and in this field', async () => {
   await seedNames(['Bruce Molsky'])
   const onRenamed = vi.fn()
-  renderField(['Bruce Molsky'], onRenamed)
+  renderField(['Bruce Molsky'], { onRenamed })
   await userEvent.click(page.getByRole('button', { name: 'Bruce Molsky', exact: true }))
   await userEvent.fill(
     page.getByRole('dialog').getByRole('textbox', { name: NAME_LABEL }),
@@ -421,7 +429,7 @@ it('changes the name everywhere it is stored, and in this field', async () => {
 
 it('leaves the name as it was on Cancel', async () => {
   const onRenamed = vi.fn()
-  renderField(['Bruce Molsky'], onRenamed)
+  renderField(['Bruce Molsky'], { onRenamed })
   await userEvent.click(page.getByRole('button', { name: 'Bruce Molsky', exact: true }))
   await userEvent.fill(
     page.getByRole('dialog').getByRole('textbox', { name: NAME_LABEL }),

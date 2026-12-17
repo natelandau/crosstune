@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useRef,
   useState,
@@ -15,6 +16,7 @@ import { FIELD_LABEL, FIELD_ROW_BARE } from '../../ui/form/FieldRow'
 import { Group } from '../../ui/form/Group'
 import { NO_ZOOM } from '../../ui/form/TextField'
 import { PressableList, PressableOption } from '../../ui/PressableRow'
+import { useLatest } from '../../ui/useLatest'
 import { allNames, matchNames, recentNames, type NameUse } from './nameIndex'
 import {
   ALL_NAMES,
@@ -99,6 +101,12 @@ interface NameListProps {
   names: readonly string[]
   onChange: (names: string[]) => void
   /**
+   * Runs whenever the list that closing the editor now would keep changes: the names plus the
+   * typed text not yet added, within the API's limits. Report it as the editor's draft, so a
+   * close saves the typed text without adding it first.
+   */
+  onDraft?: (names: string[]) => void
+  /**
    * Runs after a rename, so the screen can report which kind it was, and after a rename
    * everywhere, carry it into any other list of names the screen holds unsaved.
    */
@@ -118,10 +126,10 @@ interface NameListProps {
  * The editor of a list of names, such as a recording's players: the names as capsules, a field
  * that adds a name on Return or a comma, and suggestions from every name the user has stored.
  * Pressing a capsule renames that name here or everywhere. Call it inside the in-place editor of
- * Players, Learned From, or Composer, which saves the list `onChange` reports when it closes.
- * Text typed and not yet added is added as focus leaves the field for anywhere but the editor's
- * own controls, so closing the editor saves it. Report each `onChange` to the editor's draft at
- * once, since the editor saves the draft it holds as it closes.
+ * Players, Learned From, or Composer, and report each `onDraft` to the editor's draft, which the
+ * editor saves as it closes. Text typed and not yet added is in that draft, so a press on the
+ * editor's Done changes nothing on the page mid-press. It is added as focus leaves the field for
+ * anywhere outside the editor.
  */
 export function NameListField(props: NameListProps) {
   const db = useDb()
@@ -143,6 +151,7 @@ export function NameListEditor({
   label,
   names,
   onChange,
+  onDraft,
   onRenamed,
   autoFocus = true,
   room = NAME_LIMITS.count - names.length,
@@ -168,16 +177,28 @@ export function NameListEditor({
   const fieldId = useId()
   const fullId = useId()
 
+  /** The names in `entries` the list can take: within the API's limits and not already in it. */
+  const addable = (entries: readonly string[]): string[] =>
+    tidyNames(entries)
+      .filter((name) => nameFits(name) && !names.some((each) => sameName(each, name)))
+      .slice(0, Math.max(0, room))
+
+  const draft = [...names, ...addable([text])]
+  const draftRef = useLatest(draft)
+  const onDraftRef = useLatest(onDraft)
+  // Names never hold a line break, so the joined list changes exactly when the list does.
+  const draftKey = draft.join('\n')
+  useEffect(() => {
+    onDraftRef.current?.(draftRef.current)
+  }, [draftKey, draftRef, onDraftRef])
+
   /**
    * Add the names in `entries` that fit the API's limits, and return the field text that is left:
    * the names too long or past the most a list holds, so the user sees what was not added.
    */
   const add = (entries: readonly string[]): string => {
     const fresh = tidyNames(entries)
-    const adding = fresh
-      .filter((name) => nameFits(name) && !names.some((each) => sameName(each, name)))
-      .slice(0, Math.max(0, room))
-    const next = [...names, ...adding]
+    const next = [...names, ...addable(fresh)]
     if (next.length !== names.length) onChange(next)
     setLastPicked(false)
     setShowAll(false)
@@ -247,9 +268,12 @@ export function NameListEditor({
 
   const leaveField = (event: FocusEvent<HTMLInputElement>) => {
     setLastPicked(false)
-    // A press on a suggestion or a capsule acts on its own; anywhere else keeps the typed name.
+    // A press on a suggestion or a capsule acts on its own. A press elsewhere in the editor, such
+    // as on Done, leaves the typed name in the draft, since adding it now would move Done away
+    // from the pointer mid-press.
     const next = event.relatedTarget
-    if (next instanceof Node && root.current?.contains(next)) return
+    const surface = onDraft ? root.current?.closest('[role="dialog"]') : null
+    if (next instanceof Node && (root.current?.contains(next) || surface?.contains(next))) return
     if (text.trim() !== '') setText(add([text]))
   }
 

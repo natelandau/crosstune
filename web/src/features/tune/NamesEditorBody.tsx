@@ -16,9 +16,8 @@ const COMPOSER_SUGGESTIONS = [TRADITIONAL]
 
 /**
  * Composer or Learned From as names, inside the in-place editor a names row opens, so the tune
- * page, the tune form, and batch edit all edit names the same way. Each change goes to the draft
- * at once, since a name typed but not added is added as the editor closes, and the editor saves
- * the draft it holds then.
+ * page, the tune form, and batch edit all edit names the same way. The draft holds a name typed
+ * but not added too, so closing the editor saves it.
  */
 export function NamesEditorBody({
   field,
@@ -46,10 +45,8 @@ export function NamesEditorBody({
       names={names}
       room={roomFor?.(names)}
       alwaysSuggest={field === 'composer' ? COMPOSER_SUGGESTIONS : undefined}
-      onChange={(next) => {
-        setNames(next)
-        edit.onDraft({ [NAMES_VALUE[field]]: next })
-      }}
+      onChange={setNames}
+      onDraft={(draft) => edit.onDraft({ [NAMES_VALUE[field]]: draft })}
       onRenamed={(rename) => {
         onRenamed?.(rename)
         analytics.send('name_renamed', { scope: rename.scope, field })
@@ -67,11 +64,14 @@ export function NamesEditorRow({
   field,
   names,
   roomFor,
+  onOpen,
   onChange,
   onRenamed,
 }: {
   field: NamesAttribute
   names: readonly string[]
+  /** Runs as the editor opens, such as to keep the names it opened with. */
+  onOpen?: () => void
   roomFor?: (names: readonly string[]) => number
   onChange: (names: string[]) => void
   /** Runs after a rename, so the form can carry a rename everywhere into its other names. */
@@ -88,7 +88,10 @@ export function NamesEditorRow({
       variant="grouped"
       names={names}
       isOpen={isOpen}
-      onOpen={() => setOpen(true)}
+      onOpen={() => {
+        onOpen?.()
+        setOpen(true)
+      }}
       editor={{
         onOpenChange: setOpen,
         stored,

@@ -397,10 +397,7 @@ function RecordingTuneSheet({
   )
 }
 
-/**
- * The players as names. Each change goes to the draft at once, since a name typed but not added
- * is added as the editor closes, and the editor saves the draft it holds then.
- */
+/** The players as names. The draft holds a name typed but not added too, so closing saves it. */
 function PlayersBody({ view, edit }: BodyProps) {
   const analytics = useAnalytics()
   const [names, setNames] = useState(view.recording.player_names)
@@ -408,10 +405,8 @@ function PlayersBody({ view, edit }: BodyProps) {
     <NameListField
       label={PLAYERS_LABEL}
       names={names}
-      onChange={(next) => {
-        setNames(next)
-        edit.onDraft({ player_names: next })
-      }}
+      onChange={setNames}
+      onDraft={(draft) => edit.onDraft({ player_names: draft })}
       onRenamed={({ scope }) => analytics.send('name_renamed', { scope, field: 'players' })}
     />
   )

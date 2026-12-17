@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { TIME_SIGNATURES, TUNE_LIMITS } from '../../api/vocabulary'
-import { DETAIL_FIELDS, DETAIL_LABELS, DETAILS_FOOTER, type DetailField } from './detailFields'
+import {
+  DETAIL_FIELDS,
+  DETAIL_LABELS,
+  DETAILS_FOOTER,
+  NAMES_ATTRIBUTE,
+  type DetailField,
+} from './detailFields'
 import { ModeRows, TuningRows } from './tuneFieldRows'
 import {
   DETAILS_HEADER,
@@ -35,7 +41,7 @@ import { Sheet } from '../../ui/Sheet'
 import { primaryDisabled } from '../../ui/sheetPrimary'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import type { TuneFormOptions } from './formLauncher'
-import { NamesEditorRow, type NamesAttribute } from './NamesEditorBody'
+import { NamesEditorRow } from './NamesEditorBody'
 
 type FieldRef = HTMLInputElement & HTMLTextAreaElement
 
@@ -270,11 +276,6 @@ function DetailRows({ form }: { form: TuneForm }) {
 }
 
 type NamesField = Extract<DetailField, { kind: 'names' }>
-
-const NAMES_ATTRIBUTE = {
-  composer_names: 'composer',
-  learned_from_names: 'learned_from',
-} as const satisfies Record<NamesField['key'], NamesAttribute>
 
 /** Composer or Learned From as a Details row, whose edits wait for the form's save. */
 function FormNamesRow({ field, form }: { field: NamesField; form: TuneForm }) {

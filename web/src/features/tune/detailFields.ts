@@ -41,6 +41,11 @@ export const NAMES_VALUE = {
   learned_from: 'learned_from_names',
 } as const
 
+/** The names field each stored list belongs to: `NAMES_VALUE` read the other way. */
+export const NAMES_ATTRIBUTE = Object.fromEntries(
+  Object.entries(NAMES_VALUE).map(([attribute, value]) => [value, attribute]),
+) as { [A in keyof typeof NAMES_VALUE as (typeof NAMES_VALUE)[A]]: A }
+
 /** The composer the Composer editor always offers, the one most tunes have. */
 export const TRADITIONAL = 'Traditional'
 
