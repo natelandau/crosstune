@@ -406,7 +406,6 @@ struct AttributeCatalog: Sendable {
     var entries: [CatalogEntry] = []
 
     var tunes: [Tune] { entries.map(\.tune) }
-    var userTunes: [UserTune] { entries.map(\.userTune) }
 
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "attribute-catalog")
 
