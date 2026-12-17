@@ -1,6 +1,7 @@
 import { RECORDING_LIMITS, TUNE_LIMITS } from '../api/vocabulary'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecording, LocalTune, LocalUserTune } from '../db/types'
+import { sameList } from '../text/lists'
 import { nameListText, replaceName, sameName, tidyNames } from '../text/names'
 import { now, putRow, writeTx } from './write'
 
@@ -80,10 +81,6 @@ export function learnedFromFields(
     learned_from_names,
     learned_from: nameListText(learned_from_names, TUNE_LIMITS.learned_from),
   }
-}
-
-function sameList(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((name, index) => name === b[index])
 }
 
 /**

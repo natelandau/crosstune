@@ -7,6 +7,7 @@ import { setTuning, tuningEntry, tuningsMap } from '../domain/instruments'
 import { LIST_NOT_FOUND, TUNE_NOT_FOUND, TUNE_NOT_IN_LIST } from './messages'
 import { deleteCascading } from './cascade'
 import { composerFields, learnedFromFields } from './names'
+import { sameList } from '../text/lists'
 import { applyNameChange, type NameListChange } from '../text/names'
 import {
   deleteTunesById,
@@ -56,8 +57,7 @@ async function liveRows<T extends { deleted_at: string | null }>(
 
 /** Equal values, comparing arrays such as a tune's modes element by element. */
 function same(a: unknown, b: unknown): boolean {
-  if (Array.isArray(a) && Array.isArray(b))
-    return a.length === b.length && a.every((value, index) => value === b[index])
+  if (Array.isArray(a) && Array.isArray(b)) return sameList<unknown>(a, b)
   return a === b
 }
 
