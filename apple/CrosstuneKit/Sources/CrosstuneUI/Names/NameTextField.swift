@@ -13,6 +13,8 @@
         let placeholder: String
         let text: String
         @Binding var isFocused: Bool
+        /// Lets a press elsewhere in the editor keep this field focused through its action.
+        let focusHold: NameFieldFocusHold
         /// Takes each edit and returns the text the field holds after it, so a comma that became a
         /// name, or text cut to a name's length, shows at once.
         let onChange: (String) -> String
@@ -51,6 +53,7 @@
                 string: placeholder, attributes: [.foregroundColor: UIColor(Palette.textSecondary)])
             field.onDeleteBackwardWhenEmpty = onDeleteBackwardWhenEmpty
             field.onPaste = onPaste
+            focusHold.field = field
             if isFocused, !field.isFirstResponder {
                 // Not during the update pass, which UIKit refuses to change focus in.
                 Task { @MainActor in field.becomeFirstResponder() }
@@ -87,6 +90,17 @@
         }
     }
 
+    /// The editor's way to keep its Name field focused through a press on a suggestion. The field
+    /// registers itself as it updates.
+    @MainActor final class NameFieldFocusHold {
+        fileprivate weak var field: BackspaceTextField?
+
+        /// Call from a press's action: the Name field keeps, or takes, focus through the press.
+        func hold() {
+            field?.holdFocus()
+        }
+    }
+
     /// A text field that reports a Backspace on its empty text, which `UITextField` otherwise
     /// swallows, and a paste as a paste, which its change events report as any other edit.
     final class BackspaceTextField: UITextField {
@@ -96,6 +110,40 @@
         override func deleteBackward() {
             if text?.isEmpty ?? true, onDeleteBackwardWhenEmpty?() == true { return }
             super.deleteBackward()
+        }
+
+        /// True for a moment after a suggestion's press, while the field refuses to give up focus.
+        private var holdsFocus = false
+        private var holdRelease: Task<Void, any Error>?
+
+        override var canResignFirstResponder: Bool {
+            !holdsFocus && super.canResignFirstResponder
+        }
+
+        /// Keeps or takes focus through the rest of a press whose action is running. Once that
+        /// action has changed the suggestions, SwiftUI hands first responder to the editor around
+        /// the pressed row, which closes the keyboard and, on iPhone, lowers the sheet.
+        func holdFocus() {
+            holdsFocus = true
+            if !isFirstResponder { becomeFirstResponder() }
+            holdRelease?.cancel()
+            // Long enough for the press and the update it causes to end, short enough that a
+            // deliberate tap elsewhere, such as on a capsule to rename it, still moves focus.
+            holdRelease = Task { @MainActor [weak self] in
+                try await Task.sleep(for: Self.holdDuration)
+                self?.holdsFocus = false
+            }
+        }
+
+        private static let holdDuration = Duration.milliseconds(400)
+
+        override func willMove(toWindow newWindow: UIWindow?) {
+            // A field on its way out never keeps focus, so the keyboard closes with the editor.
+            if newWindow == nil {
+                holdRelease?.cancel()
+                holdsFocus = false
+            }
+            super.willMove(toWindow: newWindow)
         }
 
         override func paste(_ sender: Any?) {

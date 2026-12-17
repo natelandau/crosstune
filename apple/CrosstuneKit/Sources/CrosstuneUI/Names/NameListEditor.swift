@@ -20,6 +20,12 @@ struct NameListEditor: View {
     private let model: NameListEditorModel
     private let focusesOnAppear: Bool
     @State private var fieldFocused: Bool
+    #if os(iOS)
+        @State private var focusHold = NameFieldFocusHold()
+        /// Where the suggestions end on screen, to tell whether the keyboard covers them.
+        @State private var suggestionsBottom: CGFloat?
+        private static let fieldID = "name-field"
+    #endif
     #if os(macOS)
         @FocusState private var macFieldFocused: Bool
         /// The Mac field's text, written back from the model after each edit, so a comma that
@@ -55,6 +61,19 @@ struct NameListEditor: View {
     }
 
     var body: some View {
+        #if os(iOS)
+            ScrollViewReader { proxy in
+                editor
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) {
+                        revealSuggestions($0, proxy: proxy)
+                    }
+            }
+        #else
+            editor
+        #endif
+    }
+
+    private var editor: some View {
         VStack(alignment: .leading, spacing: 8) {
             if names.isEmpty {
                 Text(NamesCopy.noNames)
@@ -65,6 +84,9 @@ struct NameListEditor: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 field
+                    #if os(iOS)
+                        .id(Self.fieldID)
+                    #endif
                 Text(NamesCopy.nameHelp)
                     .font(.platform(.footnote))
                     .foregroundStyle(.textSecondary)
@@ -138,7 +160,7 @@ struct NameListEditor: View {
                     accessibilityLabel: NamesCopy.nameLabel,
                     accessibilityHint: model.isFull(names) ? NamesCopy.listFull : "",
                     placeholder: NamesCopy.namePlaceholder,
-                    text: model.text, isFocused: $fieldFocused,
+                    text: model.text, isFocused: $fieldFocused, focusHold: focusHold,
                     onChange: { typed in
                         model.setText(typed, names: &names)
                         return model.text
@@ -175,11 +197,11 @@ struct NameListEditor: View {
                 ) {
                     if let addText = suggestions.addText {
                         suggestionRow(NamesCopy.addName(addText), systemImage: "plus", isAction: true) {
-                            pick(addText)
+                            model.pick(addText, names: &names)
                         }
                     }
                     ForEach(suggestions.names, id: \.self) { name in
-                        suggestionRow(name) { pick(name) }
+                        suggestionRow(name) { model.pick(name, names: &names) }
                     }
                     if let count = suggestions.showAllCount {
                         suggestionRow(NamesCopy.showAllNames(count), isAction: true) {
@@ -189,22 +211,40 @@ struct NameListEditor: View {
                 }
                 .id(suggestions.heading)
             }
+            #if os(iOS)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .global).maxY
+                } action: {
+                    suggestionsBottom = $0
+                }
+            #endif
         }
     }
 
-    /// Adds a suggestion and keeps typing in the Name field, as Return does, for the next name.
-    private func pick(_ name: String) {
-        model.pick(name, names: &names)
-        #if os(iOS)
-            fieldFocused = true
-        #endif
-    }
+    #if os(iOS)
+        /// As the keyboard opens over the Name field, scrolls the editor up as far as the field
+        /// allows when the keyboard covers the end of the suggestions, such as Show All under a
+        /// composer's Used Before. The field stays in view, since the person is typing in it.
+        private func revealSuggestions(_ notification: Notification, proxy: ScrollViewProxy) {
+            guard fieldFocused, !model.suggestions(excluding: names).isEmpty, let suggestionsBottom,
+                let keyboard = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+                suggestionsBottom > keyboard.minY
+            else { return }
+            withAnimation { proxy.scrollTo(Self.fieldID, anchor: .top) }
+        }
+    #endif
 
-    /// One suggestion: a name to add, or an action row in the accent, such as Add or Show All.
+    /// One suggestion: a name to add, or an action row in the accent, such as Add or Show All. A
+    /// press keeps typing in the Name field, as Return does, for the next name.
     private func suggestionRow(
         _ title: String, systemImage: String? = nil, isAction: Bool = false, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        Button {
+            #if os(iOS)
+                focusHold.hold()
+            #endif
+            action()
+        } label: {
             HStack(spacing: 8) {
                 if let systemImage {
                     Image(systemName: systemImage).accessibilityHidden(true)
@@ -222,7 +262,7 @@ struct NameListEditor: View {
         }
         .buttonStyle(.pickRow)
         #if os(iOS)
-            // A press would take focus from the UIKit Name field and close the keyboard.
+            // Never a focus stop of its own, so a press leaves focus with the Name field.
             .leavesFocusOnPress()
         #endif
     }

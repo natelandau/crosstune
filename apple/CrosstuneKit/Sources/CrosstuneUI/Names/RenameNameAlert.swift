@@ -77,7 +77,8 @@ extension View {
                     closeAlert()
                     return
                 }
-                if let alert {
+                // An alert no longer presented, as one a button closed, is gone.
+                if let alert, alert.presentingViewController != nil {
                     if !alert.isBeingDismissed { refresh(alert, for: draft) }
                 } else {
                     present(draft)
@@ -100,8 +101,10 @@ extension View {
             private func closeAlert() {
                 guard let alert, !alert.isBeingDismissed, alert.presentingViewController != nil else { return }
                 alert.dismiss(animated: true) { [weak self] in
+                    guard let self else { return }
+                    self.alert = nil
                     // A rename begun while this one closed opens once it has gone.
-                    if let self, let draft = model?.renaming { show(draft) }
+                    if let draft = model?.renaming { show(draft) }
                 }
             }
 
