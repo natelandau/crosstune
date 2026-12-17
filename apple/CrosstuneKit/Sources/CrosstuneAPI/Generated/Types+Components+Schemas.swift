@@ -2628,6 +2628,8 @@ extension Components {
             public var key: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingData/label`.
             public var label: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RecordingData/mode`.
+            public var mode: Components.Schemas.Mode?
             /// - Remark: Generated from `#/components/schemas/RecordingData/notes`.
             public var notes: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingData/origin`.
@@ -2692,6 +2694,7 @@ extension Components {
             ///   - isolatePanStart:
             ///   - key:
             ///   - label:
+            ///   - mode:
             ///   - notes:
             ///   - origin:
             ///   - originUrl:
@@ -2729,6 +2732,7 @@ extension Components {
                 isolatePanStart: Swift.Int? = nil,
                 key: Swift.String? = nil,
                 label: Swift.String? = nil,
+                mode: Components.Schemas.Mode? = nil,
                 notes: Swift.String? = nil,
                 origin: Components.Schemas.RecordingOrigin? = nil,
                 originUrl: Swift.String? = nil,
@@ -2766,6 +2770,7 @@ extension Components {
                 self.isolatePanStart = isolatePanStart
                 self.key = key
                 self.label = label
+                self.mode = mode
                 self.notes = notes
                 self.origin = origin
                 self.originUrl = originUrl
@@ -2804,6 +2809,7 @@ extension Components {
                 case isolatePanStart = "isolate_pan_start"
                 case key
                 case label
+                case mode
                 case notes
                 case origin
                 case originUrl = "origin_url"
@@ -3468,6 +3474,8 @@ extension Components {
             public var key: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingRow/label`.
             public var label: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RecordingRow/mode`.
+            public var mode: Components.Schemas.Mode?
             /// - Remark: Generated from `#/components/schemas/RecordingRow/notes`.
             public var notes: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingRow/origin`.
@@ -3562,6 +3570,7 @@ extension Components {
             ///   - isolatePanStart:
             ///   - key:
             ///   - label:
+            ///   - mode:
             ///   - notes:
             ///   - origin:
             ///   - originUrl:
@@ -3616,6 +3625,7 @@ extension Components {
                 isolatePanStart: Swift.Int? = nil,
                 key: Swift.String? = nil,
                 label: Swift.String? = nil,
+                mode: Components.Schemas.Mode? = nil,
                 notes: Swift.String? = nil,
                 origin: Components.Schemas.RecordingOrigin? = nil,
                 originUrl: Swift.String? = nil,
@@ -3670,6 +3680,7 @@ extension Components {
                 self.isolatePanStart = isolatePanStart
                 self.key = key
                 self.label = label
+                self.mode = mode
                 self.notes = notes
                 self.origin = origin
                 self.originUrl = originUrl
@@ -3725,6 +3736,7 @@ extension Components {
                 case isolatePanStart = "isolate_pan_start"
                 case key
                 case label
+                case mode
                 case notes
                 case origin
                 case originUrl = "origin_url"
@@ -3824,6 +3836,10 @@ extension Components {
                 self.label = try container.decodeIfPresent(
                     Swift.String.self,
                     forKey: .label
+                )
+                self.mode = try container.decodeIfPresent(
+                    Components.Schemas.Mode.self,
+                    forKey: .mode
                 )
                 self.notes = try container.decodeIfPresent(
                     Swift.String.self,
@@ -3989,6 +4005,7 @@ extension Components {
                     "isolate_pan_start",
                     "key",
                     "label",
+                    "mode",
                     "notes",
                     "origin",
                     "origin_url",
@@ -4089,6 +4106,10 @@ extension Components {
                 try container.encodeIfPresent(
                     self.label,
                     forKey: .label
+                )
+                try container.encodeIfPresent(
+                    self.mode,
+                    forKey: .mode
                 )
                 try container.encodeIfPresent(
                     self.notes,

@@ -34,6 +34,10 @@ RECORDING_CONTENT = {
     "place_lat": 36.6612,
     "place_lon": -80.9240,
     "place_accuracy_m": 12,
+    "source_name": "Field Recordings",
+    "source_url": "https://example.com/a",
+    "key": "D",
+    "mode": "major",
 }
 
 

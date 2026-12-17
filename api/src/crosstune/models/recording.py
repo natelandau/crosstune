@@ -39,6 +39,7 @@ from crosstune.vocabulary import (
     SPEED_PERCENT_MAX,
     SPEED_PERCENT_MIN,
     IsolateEffect,
+    Mode,
     PlaceOrigin,
     RecordingOrigin,
     RecordingPrecision,
@@ -142,6 +143,7 @@ class Recording(SyncColumns, Base):
         CheckConstraint(
             f"cardinality(player_names) <= {MAX_NAMES}", name="ck_recordings_player_names"
         ),
+        CheckConstraint(in_list("mode", tuple(Mode)), name="ck_recordings_mode"),
         Index("ix_recordings_user_id_server_seq", "user_id", "server_seq"),
         # The purge sweep reads tombstones on every runner pass, across every user.
         Index("ix_recordings_tombstones", "id", postgresql_where=text("deleted_at is not null")),
@@ -203,6 +205,7 @@ class Recording(SyncColumns, Base):
         String(LIMITS["recordings"]["source_url"]), nullable=True
     )
     key: Mapped[str | None] = mapped_column(String(LIMITS["recordings"]["key"]), nullable=True)
+    mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
     # Coordinates are both set or both null, and a name or accuracy needs them. Stored at
     # full precision; accuracy is the reported radius in whole meters, null for a picked place.
     place_lat: Mapped[float | None] = mapped_column(Double, nullable=True)

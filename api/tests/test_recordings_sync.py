@@ -198,10 +198,15 @@ async def test_an_older_push_of_more_names_than_a_list_holds_keeps_the_first(
     assert row["players"] == text
 
 
-async def test_an_older_push_keeps_source_and_key(client, auth_headers) -> None:
+async def test_an_older_push_keeps_source_key_and_mode(client, auth_headers) -> None:
     rec = uid()
     headers = auth_headers("user_a")
-    source = {"source_name": "Field Recordings", "source_url": "https://example.com/a", "key": "D"}
+    source = {
+        "source_name": "Field Recordings",
+        "source_url": "https://example.com/a",
+        "key": "D",
+        "mode": "major",
+    }
     await push(client, headers, recording(rec, **source))
     await push(client, headers, recording(rec, T1, label="Renamed"))
     row = await _pulled_recording(client, headers, rec)

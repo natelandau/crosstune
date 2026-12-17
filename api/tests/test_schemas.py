@@ -674,7 +674,7 @@ def test_a_name_list_past_its_limits_is_rejected(
         schema(**required, created_at=NOW, **{field: names})
 
 
-def test_recording_accepts_a_key_and_any_source_link_text() -> None:
+def test_recording_accepts_a_key_a_mode_and_any_source_link_text() -> None:
     recording = RecordingData(
         source="microphone",
         added_at=NOW,
@@ -682,11 +682,13 @@ def test_recording_accepts_a_key_and_any_source_link_text() -> None:
         source_name="Slippery-Hill",
         source_url="not a url",
         key="D",
+        mode="dorian",
     )
-    assert (recording.source_name, recording.source_url, recording.key) == (
+    assert (recording.source_name, recording.source_url, recording.key, recording.mode) == (
         "Slippery-Hill",
         "not a url",
         "D",
+        "dorian",
     )
 
 
@@ -697,8 +699,9 @@ def test_recording_accepts_a_key_and_any_source_link_text() -> None:
         {"source_name": "x" * 201},
         {"source_url": "x" * 2049},
         {"source_name": "   "},
+        {"mode": "lydian"},
     ],
 )
-def test_recording_rejects_a_source_or_key_past_its_limit(fields: dict) -> None:
+def test_recording_rejects_an_invalid_source_key_or_mode(fields: dict) -> None:
     with pytest.raises(ValidationError):
         RecordingData(source="microphone", added_at=NOW, created_at=NOW, **fields)

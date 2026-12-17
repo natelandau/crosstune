@@ -5173,3 +5173,23 @@ async def test_0074_splits_names_and_fills_slippery_hill_source(
             old_seq, old_updated_at = before[table][row_id]
             assert updated_at == old_updated_at
             assert (server_seq > old_seq) is (row_id in changed), (table, row_id)
+
+
+async def test_0075_adds_a_recording_mode_that_takes_only_tune_modes(
+    engine, database_url: str, truncate_all: None
+) -> None:
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    try:
+        await anyio.to_thread.run_sync(command.downgrade, config, "0074")
+        await _seed_recording(engine)
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+    async with engine.connect() as conn:
+        assert (await conn.execute(text("select mode from recordings"))).scalar_one() is None
+    with pytest.raises(IntegrityError, match="ck_recordings_mode"):
+        async with engine.begin() as conn:
+            await conn.execute(text("update recordings set mode = 'lydian'"))
+    async with engine.begin() as conn:
+        await conn.execute(text("update recordings set mode = 'dorian'"))
+        assert (await conn.execute(text("select mode from recordings"))).scalar_one() == "dorian"

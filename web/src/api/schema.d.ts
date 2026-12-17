@@ -1647,6 +1647,8 @@ export interface components {
              * @default null
              */
             label: string | null;
+            /** @default null */
+            mode: components["schemas"]["Mode"] | null;
             /**
              * Notes
              * @default null
@@ -2004,6 +2006,7 @@ export interface components {
             key?: string | null;
             /** Label */
             label?: string | null;
+            mode?: components["schemas"]["Mode"] | null;
             /** Notes */
             notes?: string | null;
             /** @default own */

@@ -478,6 +478,7 @@ TABLES: dict[TableName, TableSpec] = {
             "source_name": None,
             "source_url": None,
             "key": None,
+            "mode": None,
             "place_name": None,
             "place_lat": None,
             "place_lon": None,

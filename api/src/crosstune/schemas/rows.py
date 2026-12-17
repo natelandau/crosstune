@@ -290,6 +290,7 @@ class _RecordingFields(_Data):
     # Any text: unlike a recording link, a source link is never checked as a URL.
     source_url: Annotated[str, _text(LIMITS["recordings"]["source_url"])] | None = None
     key: str | None = Field(default=None, max_length=LIMITS["recordings"]["key"])
+    mode: Mode | None = None
     place_lat: float | None = Field(default=None, ge=-90, le=90)
     # Validated even when left out, so one coordinate sent alone is refused.
     place_lon: float | None = Field(default=None, ge=-180, le=180, validate_default=True)

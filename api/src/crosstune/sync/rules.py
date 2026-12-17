@@ -496,7 +496,7 @@ _SPLIT_PARENTS = "crosstune.split_parents"
 _SPLIT_COLUMNS = ("split_id", "split_size")
 _TRIM_COLUMNS = ("trim_start_ms", "trim_end_ms")
 # Recording columns that clients older than them leave out of every push.
-_RECORDING_DETAIL_COLUMNS = ("source_name", "source_url", "key")
+_RECORDING_DETAIL_COLUMNS = ("source_name", "source_url", "key", "mode")
 
 
 def _keep_stored(data: dict[str, Any], stored: Recording, columns: tuple[str, ...]) -> None:

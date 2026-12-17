@@ -2343,6 +2343,17 @@
             "default": null,
             "title": "Label"
           },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "notes": {
             "anyOf": [
               {
@@ -3138,6 +3149,16 @@
               }
             ],
             "title": "Label"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "notes": {
             "anyOf": [
