@@ -266,7 +266,21 @@ private struct NameListEditing: ViewModifier {
     let write: @MainActor (@escaping AttributePatch) -> Void
 
     @Environment(\.analytics) private var analytics
-    @State private var editor = NameListEditorModel()
+    @State private var editor: NameListEditorModel
+
+    init(
+        id: AttributeID, field: NameListField, detail: TuneDetail, isPresented: Binding<Bool>,
+        anchor: PopoverAttachmentAnchor, label: String, write: @escaping @MainActor (@escaping AttributePatch) -> Void
+    ) {
+        self.id = id
+        self.field = field
+        self.detail = detail
+        _isPresented = isPresented
+        self.anchor = anchor
+        self.label = label
+        self.write = write
+        _editor = State(initialValue: .editing(field))
+    }
 
     func body(content: Content) -> some View {
         let edit: AttributeEdit<[String]> =

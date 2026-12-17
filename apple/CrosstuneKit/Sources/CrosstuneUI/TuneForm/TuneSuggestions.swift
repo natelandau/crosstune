@@ -5,6 +5,9 @@ import Foundation
 /// What the tune form suggests for the open vocabularies, drawn from the vocabulary and from the
 /// catalog's own use. Values that differ only in case or accents count as one.
 public enum TuneSuggestions {
+    /// The composer a player writes for a tune with no known author.
+    public static let traditional = "Traditional"
+
     /// Type suggestions for a tune: its genre's types, else the catalog's by use, then the rest
     /// alphabetically.
     public static func types(genre: String, tunes: [Tune]) -> [String] {

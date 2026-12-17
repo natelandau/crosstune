@@ -165,8 +165,6 @@ private struct TuneFormContent: View {
                 MacFormSection(TuneFieldLabels.details, subtitle: TuneFieldLabels.detailsFooter) {
                     detailRows
                 }
-                MacFormSection(TuneFieldLabels.composer, card: false) { composerNames }
-                MacFormSection(TuneFieldLabels.learnedFrom, card: false) { learnedFromNames }
             }
             .onAppear { lyricsFocused = model.target.focus == .lyrics }
         }
@@ -264,8 +262,6 @@ private struct TuneFormContent: View {
                     .focused($lyricsFocused)
                 }
                 detailsSection
-                Section(TuneFieldLabels.composer) { composerNames }
-                Section(TuneFieldLabels.learnedFrom) { learnedFromNames }
             }
             .onAppear { lyricsFocused = model.target.focus == .lyrics }
         }
@@ -344,23 +340,25 @@ private struct TuneFormContent: View {
             focus: $partStructureFocused, kind: .capitals
         )
         .submitLabel(.done)
+        composerNames
         Toggle(isOn: $model.values.isCrooked) {
             Text(TuneFieldLabels.isCrooked)
             Text(TuneFieldLabels.crookedHelp)
         }
+        learnedFromNames
         LearnedOnRow(day: $model.values.learnedOn)
     }
 
-    /// Composer and Learned From, each a list of names with a section of its own, since each
-    /// holds several names. A name still typed in either is added on save.
+    /// Composer and Learned From, each a list of names whose row opens the name editor. A name
+    /// still typed in either is added as its editor closes.
     private var composerNames: some View {
-        NameListFormField(
+        NameListFormRow(
             label: TuneFieldLabels.composer, names: $model.values.composerNames, editor: model.composerEditor,
             field: .composer, onChangedEverywhere: model.renamedEverywhere)
     }
 
     private var learnedFromNames: some View {
-        NameListFormField(
+        NameListFormRow(
             label: TuneFieldLabels.learnedFrom, names: $model.values.learnedFromNames,
             editor: model.learnedFromEditor, field: .learnedFrom, onChangedEverywhere: model.renamedEverywhere)
     }

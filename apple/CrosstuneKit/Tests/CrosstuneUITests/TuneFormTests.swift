@@ -300,6 +300,15 @@ struct TuneSuggestionsTests {
 }
 
 struct TuneFormControlTests {
+    /// A Details row of names reads its label and every name, or Not Set with none.
+    @Test(arguments: [
+        (["Ed Reavy", "Paddy Fahey"], "Composer, Ed Reavy, Paddy Fahey"),
+        ([], "Composer, Not Set"),
+    ])
+    func aNamesRowReadsItsNamesOrNotSet(names: [String], expected: String) {
+        #expect(NameListFormRow.accessibilityLabel(TuneFieldLabels.composer, names: names) == expected)
+    }
+
     @Test func showsTheQuickKeysAndAChosenKeyTheyLack() {
         #expect(KeyChooser.shown(chosen: "") == Vocabulary.quickKeys)
         #expect(KeyChooser.shown(chosen: "D") == Vocabulary.quickKeys)
@@ -532,6 +541,17 @@ struct TuneFormControlTests {
         let saved = try #require(
             try await store.read { db in try UserTune.filter(UserTune.CodingKeys.tuneID == stored.id).fetchOne(db) })
         #expect(saved.learnedFromNames == ["Edward Reavy", "Kevin Burke"])
+    }
+
+    /// Composer offers Traditional; Learned From does not.
+    @Test func onlyComposerSuggestsTraditional() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let stored = tune("Lucy Farr")
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        #expect(model.composerEditor.suggestions(excluding: []).names == [TuneSuggestions.traditional])
+        #expect(model.learnedFromEditor.suggestions(excluding: []).isEmpty)
     }
 
     @Test func changeEverywhereRefreshesBothEditorsSuggestions() async throws {

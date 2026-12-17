@@ -222,6 +222,42 @@ struct NameListEditorTests {
         #expect(model.suggestions(excluding: names).addText == nil)
     }
 
+    /// A name the field always suggests, as Composer suggests Traditional: last in Used Before when
+    /// the library holds no name like it, else once as the library spells it; among the matches
+    /// and All Names by the usual rules; never while the list holds it.
+    @Test(
+        arguments: [
+            (
+                ["Melvin Wine", "Henry Reed", "Ed Haley", "Clyde Davenport", "Bruce Molsky", "Alice Gerrard"],
+                [String](), "", false, NameSuggestions.Heading.usedBefore,
+                ["Melvin Wine", "Henry Reed", "Ed Haley", "Clyde Davenport", "Bruce Molsky", "Traditional"], 7
+            ),
+            (["traditional", "Ed Haley"], [], "", false, .usedBefore, ["traditional", "Ed Haley"], nil),
+            (["Ed Haley", "Trad Jazz Band"], [], "trad", false, .matches, ["Trad Jazz Band", "Traditional"], nil),
+            (["Ed Haley"], [], "", true, .allNames, ["Ed Haley", "Traditional"], nil),
+            (["Ed Haley"], ["Traditional"], "", false, .usedBefore, ["Ed Haley"], nil),
+        ] as [([String], [String], String, Bool, NameSuggestions.Heading, [String], Int?)])
+    func offersANameTheFieldAlwaysSuggests(
+        stored: [String], listed: [String], typed: String, showsAll: Bool, heading: NameSuggestions.Heading,
+        offered: [String], showAllCount: Int?
+    ) {
+        let model = NameListEditorModel(index: index(stored), alwaysSuggested: [TuneSuggestions.traditional])
+        var names = listed
+        model.setText(typed, names: &names)
+        model.showsAllNames = showsAll
+        let suggestions = model.suggestions(excluding: names)
+        #expect(suggestions.heading == heading)
+        #expect(suggestions.names == offered)
+        #expect(suggestions.showAllCount == showAllCount)
+    }
+
+    @Test func typingTraditionalOffersNoAddRow() {
+        let model = NameListEditorModel(alwaysSuggested: [TuneSuggestions.traditional])
+        var names: [String] = []
+        model.setText("traditional", names: &names)
+        #expect(model.suggestions(excluding: names).addText == nil)
+    }
+
     @Test func pickingASuggestionAddsItAndClearsTheField() {
         let model = NameListEditorModel(index: index(["Tommy Jarrell"]))
         var names: [String] = []
@@ -356,6 +392,7 @@ struct NamesCopyWebTests {
                 ("CHANGE_EVERYWHERE", NamesCopy.changeEverywhere),
                 ("CHANGE_HERE_ONLY", NamesCopy.changeHereOnly),
                 ("EVERYWHERE_NOTE", NamesCopy.everywhereNote),
+                ("NO_NAMES", NamesCopy.noNames),
             ])
         let showAll = try #require(try webTemplate("showAllNames", in: Self.path))
         #expect(NamesCopy.showAllNames(12) == showAll.replacing("${n}", with: "12"))

@@ -56,7 +56,13 @@ struct NameListEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !names.isEmpty { capsules }
+            if names.isEmpty {
+                Text(NamesCopy.noNames)
+                    .font(.platform(.subheadline))
+                    .foregroundStyle(.textSecondary)
+            } else {
+                capsules
+            }
             VStack(alignment: .leading, spacing: 6) {
                 field
                 Text(NamesCopy.nameHelp)

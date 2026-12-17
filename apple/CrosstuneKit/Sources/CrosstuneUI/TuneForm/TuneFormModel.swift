@@ -85,8 +85,8 @@ public final class TuneFormModel {
 
     /// The Composer and Learned From editors, kept here so a save adds a name still typed in
     /// either field.
-    let composerEditor = NameListEditorModel()
-    let learnedFromEditor = NameListEditorModel()
+    let composerEditor = NameListEditorModel.editing(.composer)
+    let learnedFromEditor = NameListEditorModel.editing(.learnedFrom)
 
     /// Reads what the form opens on. Runs once.
     public func load() async {

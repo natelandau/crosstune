@@ -1,11 +1,12 @@
+import CrosstuneAnalytics
 import CrosstuneStore
 
 /// The batch edit sheet's name editors, one per list of names. They live apart from
 /// ``BulkEditForm``, which stays a value, for as long as the sheet shows.
 @MainActor
 final class BulkNameEditors {
-    let composer = NameListEditorModel()
-    let learnedFrom = NameListEditorModel()
+    let composer = NameListEditorModel.editing(.composer)
+    let learnedFrom = NameListEditorModel.editing(.learnedFrom)
 
     /// The editor of a list of names, or nil for any other field.
     func editor(_ field: EditField) -> NameListEditorModel? {

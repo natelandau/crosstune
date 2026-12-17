@@ -9,6 +9,13 @@ public struct NameUse: Sendable, Hashable {
     public var recordings: Int
     public var tunes: Int
     public var lastUsedAt: Date
+
+    public init(name: String, recordings: Int, tunes: Int, lastUsedAt: Date) {
+        self.name = name
+        self.recordings = recordings
+        self.tunes = tunes
+        self.lastUsedAt = lastUsedAt
+    }
 }
 
 /// The shared list of names behind the name editor's suggestions and the rename command.

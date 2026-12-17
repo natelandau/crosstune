@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneStore
 import CrosstuneVocabulary
@@ -96,6 +97,9 @@ final class NameListEditorModel {
 
     /// Every name the library holds, for the suggestions and the rename note.
     var index: [NameUse]
+    /// Names the suggestions offer even when the library holds none like them, such as
+    /// Traditional for a composer.
+    let alwaysSuggested: [String]
     private(set) var text = ""
     /// The capsule a Backspace on the empty field selected, which the next Backspace removes.
     private(set) var selectedName: String?
@@ -105,8 +109,14 @@ final class NameListEditorModel {
     /// What went wrong with the last Change Everywhere, shown beside the field.
     private(set) var failure: String?
 
-    init(index: [NameUse] = []) {
+    init(index: [NameUse] = [], alwaysSuggested: [String] = []) {
         self.index = index
+        self.alwaysSuggested = alwaysSuggested
+    }
+
+    /// The editor of one kind of list of names: a composer's also suggests Traditional.
+    static func editing(_ field: NameListField) -> NameListEditorModel {
+        NameListEditorModel(alwaysSuggested: field == .composer ? [TuneSuggestions.traditional] : [])
     }
 
     // MARK: - The field
@@ -193,21 +203,28 @@ final class NameListEditorModel {
 
     // MARK: - Suggestions
 
-    /// The rows under the field for the names in `listed`, which it never offers.
+    /// The rows under the field for the names in `listed`, which it never offers. A name always
+    /// suggested that the library lacks follows the names used before, and joins All Names and
+    /// the matches as any name does.
     func suggestions(excluding listed: [String]) -> NameSuggestions {
+        let unstored = alwaysSuggested.filter { name in !index.contains { Names.same($0.name, name) } }
+            .map { NameUse(name: $0, recordings: 0, tunes: 0, lastUsedAt: .distantPast) }
+        let offered = index + unstored
         let query = Names.tidy([text]).first
         guard let query else {
-            let all = NameIndex.all(index, excluding: listed)
+            let all = NameIndex.all(offered, excluding: listed)
             if showsAllNames { return NameSuggestions(heading: .allNames, names: all.map(\.name)) }
-            let recent = NameIndex.recent(index, excluding: listed, limit: Self.recentLimit)
+            let recent =
+                NameIndex.recent(index, excluding: listed, limit: Self.recentLimit)
+                + NameIndex.all(unstored, excluding: listed)
             return NameSuggestions(
                 heading: .usedBefore, names: recent.map(\.name),
                 showAllCount: all.count > recent.count ? all.count : nil)
         }
-        let isKnown = (index.map(\.name) + listed).contains { Names.same($0, query) }
+        let isKnown = (offered.map(\.name) + listed).contains { Names.same($0, query) }
         return NameSuggestions(
             heading: .matches, addText: isKnown ? nil : query,
-            names: NameIndex.matches(index, query: query, excluding: listed).map(\.name))
+            names: NameIndex.matches(offered, query: query, excluding: listed).map(\.name))
     }
 
     // MARK: - Rename

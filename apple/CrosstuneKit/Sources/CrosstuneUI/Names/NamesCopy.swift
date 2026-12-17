@@ -5,6 +5,8 @@ public enum NamesCopy {
     public static let nameLabel = "Name"
     public static let namePlaceholder = "add a name\u{2026}"
     public static let nameHelp = "Press Return or type a comma to add a name."
+    /// Where the capsules go while the list holds no names.
+    public static let noNames = "No names yet."
     public static let usedBefore = "Used Before"
     public static let matches = "Matches"
     /// The title over every name A to Z, once Show All was chosen.

@@ -229,6 +229,13 @@ struct BatchEditNamesTests {
         #expect(form.isEdited == false, "a sheet changed only by the rename is unedited")
     }
 
+    /// Composer offers Traditional; Learned From does not.
+    @MainActor @Test func onlyComposerSuggestsTraditional() {
+        let editors = BulkNameEditors()
+        #expect(editors.composer.suggestions(excluding: []).names == [TuneSuggestions.traditional])
+        #expect(editors.learnedFrom.suggestions(excluding: []).isEmpty)
+    }
+
     @MainActor @Test func aNameTypedButNotAddedHoldsTheSheet() {
         let full = (1...NameListEditorModel.maxNames).map { "Name \($0)" }
         let form = BulkEditForm(

@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneDesign
+import CrosstuneStore
 import CrosstuneVocabulary
 import SwiftUI
 
@@ -62,9 +63,6 @@ struct BulkEditSheet: View {
                 MacFormSection(TuneFieldLabels.details) {
                     ForEach(details, id: \.self) { row($0) }
                 }
-                ForEach(nameFields, id: \.self) { field in
-                    MacFormSection(field.label, card: false) { names(field) }
-                }
             }
         }
 
@@ -115,9 +113,6 @@ struct BulkEditSheet: View {
                     Section(TuneFieldLabels.details) {
                         ForEach(details, id: \.self) { row($0) }
                     }
-                    ForEach(nameFields, id: \.self) { field in
-                        Section(field.label) { names(field) }
-                    }
                 }
                 .navigationTitle(BulkActionText.editTitle(entries.count))
                 .navigationBarTitleDisplayMode(.inline)
@@ -139,10 +134,10 @@ struct BulkEditSheet: View {
     #endif
 
     private var details: [EditField] {
-        form.fields.filter { $0 != .status && $0 != .key && $0.instrument == nil && $0.kind != .names }
+        form.fields.filter { $0 != .status && $0 != .key && $0.instrument == nil }
     }
 
-    /// The lists of names, each in a section of its own after Details, since each holds a list.
+    /// The lists of names, whose rows open the name editor.
     private var nameFields: [EditField] {
         form.fields.filter { $0.kind == .names }
     }
@@ -151,7 +146,7 @@ struct BulkEditSheet: View {
     /// on every tune, a name removed comes off every tune, and a name only some hold stays.
     @ViewBuilder private func names(_ field: EditField) -> some View {
         if let editor = nameEditors.editor(field), let reported = reportedField(field) {
-            NameListFormField(
+            NameListFormRow(
                 label: field.label,
                 names: Binding {
                     form.names(field)
@@ -176,10 +171,12 @@ struct BulkEditSheet: View {
 
     @ViewBuilder private func row(_ field: EditField) -> some View {
         switch field {
-        case .status, .key, .composer, .learnedFrom:
-            // Never rows: `details` leaves out the status, the key, and the lists of names, which
-            // have sections of their own.
+        case .status, .key:
+            // Never rows: `details` leaves out the status and the key, which have sections of
+            // their own.
             EmptyView()
+        case .composer, .learnedFrom:
+            names(field)
         case .mode:
             BulkChoiceRow(field: field, form: $form, options: Vocabulary.modes, emptyChoice: BulkEditForm.clear)
         case .tuning(let instrument):
