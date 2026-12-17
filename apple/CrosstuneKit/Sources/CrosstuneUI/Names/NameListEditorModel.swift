@@ -144,12 +144,21 @@ final class NameListEditorModel {
     /// but never added is not lost.
     func commitPending(names: inout [String]) {
         submit(names: &names)
+        endEditing()
     }
 
     /// Drops the text still in the field. Call it as the editor closes without saving.
     func discardPending() {
         text = ""
+        endEditing()
+    }
+
+    /// Leaves the editor as a fresh opening finds it: the names used before, no capsule selected,
+    /// and no failure, since the host keeps one model across openings.
+    private func endEditing() {
         selectedName = nil
+        showsAllNames = false
+        failure = nil
     }
 
     /// Backspace in the field. With the field empty, selects the last capsule, or removes the one

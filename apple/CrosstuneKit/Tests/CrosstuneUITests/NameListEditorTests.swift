@@ -179,6 +179,16 @@ struct NameListEditorTests {
         #expect(all.showAllCount == nil)
     }
 
+    @Test(arguments: [true, false])
+    func theEditorOpensOnUsedBeforeAfterShowAll(saves: Bool) {
+        let model = NameListEditorModel(
+            index: index(["Bruce Molsky", "Ed Haley", "Rayna Gellert", "Tommy Jarrell", "Henry Reed", "Alice Gerrard"]))
+        model.showsAllNames = true
+        var names: [String] = []
+        if saves { model.commitPending(names: &names) } else { model.discardPending() }
+        #expect(model.suggestions(excluding: names).heading == .usedBefore)
+    }
+
     @Test func typingOffersMatchesAtTheStartOfAnyWord() {
         let model = NameListEditorModel(index: index(["Tommy Jarrell", "Bruce Molsky"]))
         var names: [String] = []
