@@ -85,7 +85,14 @@ export type CapoKey = `capo:${Instrument}`
 
 /** A Details row: a field that holds a value, and that value as text. */
 export type AttributeRow =
-  | { kind: 'editor'; id: DetailId; label: string; text: string }
+  | {
+      kind: 'editor'
+      id: DetailId
+      label: string
+      text: string
+      /** The names a field of names holds, each shown as a capsule in place of `text`. */
+      names?: readonly string[]
+    }
   | {
       kind: 'menu'
       id: AttributeMenuId | CapoKey
@@ -166,6 +173,10 @@ export function attributeLabel(id: AttributeId): string {
   return DETAIL_LABELS[id]
 }
 
+/** The names a field of names holds, which its row shows as capsules. */
+const namesOf = (view: TuneView, id: 'composer' | 'learned_from'): readonly string[] =>
+  id === 'composer' ? view.tune.composer_names : view.userTune.learned_from_names
+
 // The modes the editors read and write, in part order: a value this client does not know drops
 // out, as the form drops it.
 const knownModes = (view: TuneView) => view.tune.modes.filter(isMode)
@@ -186,8 +197,9 @@ function detailText(view: TuneView, id: Exclude<AttributeId, TuningKey>): string
     }
     case 'alternate_titles':
       return orNull(valuesFromRows(tune, userTune).alternate_titles)
+    case 'composer':
     case 'learned_from':
-      return orNull(userTune.learned_from)
+      return orNull(namesOf(view, id).join(', '))
     case 'learned_on':
       return userTune.learned_on ? formatLearnedOn(userTune.learned_on) : null
     default:
@@ -222,7 +234,9 @@ export function detailRows(view: TuneView): AttributeRow[] {
     }
     const text = detailText(view, id)
     if (isMenuId(id)) return menuRow(id, id, attributeLabel(id), text)
-    return text === null ? [] : [{ kind: 'editor', id, label: attributeLabel(id), text }]
+    if (text === null) return []
+    const row = { kind: 'editor', id, label: attributeLabel(id), text } as const
+    return [id === 'composer' || id === 'learned_from' ? { ...row, names: namesOf(view, id) } : row]
   })
 }
 

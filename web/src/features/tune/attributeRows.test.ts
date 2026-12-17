@@ -166,6 +166,23 @@ describe('detailRows', () => {
     expect(rows.find((r) => r.id === id)).toMatchObject({ kind: 'editor', text })
   })
 
+  it('shows composer and learned from as their names', async () => {
+    const rows = detailRows(
+      await view(
+        { composer_names: ['Ed Haley', 'Kenny Baker'] },
+        { learned_from_names: ['Henry Reed'] },
+      ),
+    )
+    expect(rows.find((r) => r.id === 'composer')).toMatchObject({
+      kind: 'editor',
+      names: ['Ed Haley', 'Kenny Baker'],
+    })
+    expect(rows.find((r) => r.id === 'learned_from')).toMatchObject({
+      kind: 'editor',
+      names: ['Henry Reed'],
+    })
+  })
+
   it('formats the learned-on date', async () => {
     const rows = detailRows(await view({}, { learned_on: '2024-03-05' }))
     expect(rows.find((r) => r.id === 'learned_on')?.text).toBe('Mar 5, 2024')

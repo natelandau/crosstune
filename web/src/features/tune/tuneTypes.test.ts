@@ -1,28 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { TYPE_TIME_SIGNATURES } from '../../constants'
-import {
-  TRADITIONAL,
-  catalogComposers,
-  catalogLearnedFrom,
-  orderedTypes,
-  timeSignatureFor,
-} from './tuneTypes'
+import { orderedTypes, tally, timeSignatureFor } from './tuneTypes'
 import type { CatalogEntry } from '../../db/types'
 
 function entry(fields: Partial<CatalogEntry['tune']>): CatalogEntry {
   return {
     tune: { tune_type: null, genre: null, composer: null, deleted_at: null, ...fields },
     userTune: { archived_at: null, deleted_at: null },
-  } as unknown as CatalogEntry
-}
-
-function learnedEntry(
-  learned_from: string | null,
-  archived_at: string | null = null,
-): CatalogEntry {
-  return {
-    tune: { deleted_at: null },
-    userTune: { learned_from, archived_at, deleted_at: null },
   } as unknown as CatalogEntry
 }
 
@@ -59,47 +43,21 @@ describe('orderedTypes', () => {
   })
 })
 
-describe('catalogComposers', () => {
-  it('offers Traditional first, then every composer once, alphabetically', () => {
-    const entries = [entry({ composer: 'Ed Reavy' }), entry({ composer: 'ed reavy' })]
-    expect(catalogComposers(entries)).toEqual([TRADITIONAL, 'Ed Reavy'])
+describe('tally', () => {
+  it('counts each value once, folded, and skips blanks', () => {
+    expect(tally(['Kevin', ' kevin', 'Bruce', '   ', null])).toEqual(
+      new Map([
+        ['Kevin', 2],
+        ['Bruce', 1],
+      ]),
+    )
   })
 
-  it('spells a composer the way most tunes do', () => {
-    const entries = [
-      entry({ composer: 'ED REAVY' }),
-      entry({ composer: 'Ed Reavy' }),
-      entry({ composer: 'Ed Reavy' }),
-    ]
-    expect(catalogComposers(entries)).toEqual([TRADITIONAL, 'Ed Reavy'])
-  })
-
-  it('spells a composer the way the first tune does when spellings tie', () => {
-    const entries = [entry({ composer: 'ed reavy' }), entry({ composer: 'Ed Reavy' })]
-    expect(catalogComposers(entries)).toEqual([TRADITIONAL, 'ed reavy'])
-  })
-})
-
-describe('catalogLearnedFrom', () => {
-  it('offers every name once, alphabetically, spelled the common way', () => {
-    const entries = [
-      learnedEntry('Kevin'),
-      learnedEntry(' kevin'),
-      learnedEntry('Bruce'),
-      learnedEntry('   '),
-      learnedEntry(null),
-      learnedEntry('Alice', '2024-01-01T00:00:00Z'),
-    ]
-    expect(catalogLearnedFrom(entries)).toEqual(['Alice', 'Bruce', 'Kevin'])
-  })
-
-  it('spells a name the way most tunes do', () => {
-    const entries = [learnedEntry('KEVIN'), learnedEntry('Kevin'), learnedEntry('Kevin')]
-    expect(catalogLearnedFrom(entries)).toEqual(['Kevin'])
-  })
-
-  it('never offers Traditional', () => {
-    expect(catalogLearnedFrom([learnedEntry('Bruce')])).not.toContain(TRADITIONAL)
+  it.each([
+    ['the way most do', ['ED REAVY', 'Ed Reavy', 'Ed Reavy'], 'Ed Reavy'],
+    ['the way the first does when spellings tie', ['ed reavy', 'Ed Reavy'], 'ed reavy'],
+  ])('spells a value %s', (_, values, spelled) => {
+    expect([...tally(values).keys()]).toEqual([spelled])
   })
 })
 

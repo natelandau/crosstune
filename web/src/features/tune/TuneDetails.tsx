@@ -149,6 +149,7 @@ export function TuneDetails({
                   <AttributeRowEditor
                     label={row.label}
                     text={row.text}
+                    names={row.names}
                     emptyText={ADD_VALUE}
                     variant={variant}
                     wraps

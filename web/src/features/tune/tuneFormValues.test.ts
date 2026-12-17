@@ -105,31 +105,26 @@ describe('tuneFormValues', () => {
     expect(values.modes).toEqual(['major'])
   })
 
-  it('keeps a stored list whose text was clipped until its text changes', () => {
+  it('carries every stored name through, past the text limit', () => {
     const names = ['A'.repeat(150), 'B'.repeat(60)]
-    const stored = {
-      tune: tuneRow('t1', 'Lucy Farr', { composer_names: names, composer: 'A'.repeat(150) }),
-      userTune: userTuneRow('u1', 't1', {
-        learned_from_names: names,
-        learned_from: 'A'.repeat(150),
-      }),
-    }
-    const values = valuesFromRows(stored.tune, stored.userTune)
-    const keyChange = inputsFromValues({ ...values, key: 'G' }, stored)
-    expect(keyChange.tune.composer_names).toEqual(names)
-    expect(keyChange.userTune.learned_from_names).toEqual(names)
-    expect(
-      inputsFromValues({ ...values, composer: 'Ed Reavy' }, stored).tune.composer_names,
-    ).toEqual(['Ed Reavy'])
+    const values = valuesFromRows(
+      tuneRow('t1', 'Lucy Farr', { composer_names: names, composer: 'A'.repeat(150) }),
+      userTuneRow('u1', 't1', { learned_from_names: names, learned_from: 'A'.repeat(150) }),
+    )
+    expect(values).toMatchObject({ composer_names: names, learned_from_names: names })
+    const { tune, userTune } = inputsFromValues({ ...values, key: 'G' })
+    expect(tune.composer_names).toEqual(names)
+    expect(userTune.learned_from_names).toEqual(names)
   })
 
-  it('carries the composer through and empties a blank one', () => {
-    const values = valuesFromRows(
-      tuneRow('t1', 'Lucy Farr', { composer: 'Ed Reavy' }),
-      userTuneRow('u1', 't1'),
-    )
-    expect(values.composer).toBe('Ed Reavy')
-    expect(inputsFromValues({ ...values, composer: '  ' }).tune.composer_names).toEqual([])
+  it('tidies the names on the way out', () => {
+    const { tune, userTune } = inputsFromValues({
+      ...emptyValues(),
+      composer_names: ['  Ed   Reavy ', ''],
+      learned_from_names: ['Henry Reed', 'henry reed'],
+    })
+    expect(tune.composer_names).toEqual(['Ed Reavy'])
+    expect(userTune.learned_from_names).toEqual(['Henry Reed'])
   })
 
   describe('part mode rows', () => {
@@ -193,7 +188,7 @@ describe('tuneFormValues', () => {
     expect(values.tunings.violin).toEqual({ tuning: '', capo: '' })
     values.tunings.violin = { tuning: ' Cross A (AEAE) ', capo: '' }
     values.tunings.guitar = { tuning: '', capo: '' }
-    expect(inputsFromValues(values, { tune, userTune }).tune.tunings).toEqual({
+    expect(inputsFromValues(values, { tune }).tune.tunings).toEqual({
       hardanger: { tuning: 'x' },
       bouzouki: { capo: 3 },
       violin: { tuning: 'Cross A (AEAE)' },

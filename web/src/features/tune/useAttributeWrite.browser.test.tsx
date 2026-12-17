@@ -198,11 +198,11 @@ describe('useAttributeWrite', () => {
       return actual.updateTuneEntry(...args)
     })
     const { result } = setup(tuneId)
-    result.current.write({ composer: 'Kenny Baker' })
+    result.current.write({ genre: 'Old-time' })
     await expect
       .poll(async () => (await db.user_tunes.get(userTuneId))?.notes)
       .toBe('Typed meanwhile')
-    await expect.poll(async () => (await stored(tuneId))?.composer).toBe('Kenny Baker')
+    await expect.poll(async () => (await stored(tuneId))?.genre).toBe('Old-time')
   })
 
   it('keeps the stored part of a tuning the write does not name', async () => {
@@ -231,8 +231,8 @@ describe('useAttributeWrite', () => {
     // As another client might have stored it.
     await db.user_tunes.update(userTuneId, { learned_on: '2024-03' })
     const { result } = setup(tuneId)
-    result.current.write({ composer: 'Kenny Baker' })
-    await expect.poll(async () => (await stored(tuneId))?.composer).toBe('Kenny Baker')
+    result.current.write({ genre: 'Old-time' })
+    await expect.poll(async () => (await stored(tuneId))?.genre).toBe('Old-time')
     expect(result.current.error).toBeNull()
   })
 })

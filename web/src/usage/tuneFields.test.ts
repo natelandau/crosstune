@@ -39,7 +39,12 @@ it('counts a time signature as set', () => {
 })
 
 const before = {
-  tune: tuneRow('t1', 'Soldier', { key: 'D', modes: ['mixolydian'], composer: 'Trad' }),
+  tune: tuneRow('t1', 'Soldier', {
+    key: 'D',
+    modes: ['mixolydian'],
+    composer: 'Trad',
+    composer_names: ['Trad'],
+  }),
   userTune: userTuneRow('u1', 't1', { status: 'learning', notes: 'old' }),
 }
 
@@ -62,6 +67,13 @@ it('reports only changed fields', () => {
   expect(
     tuneFieldsChanged(before, { ...same, key: 'G' }, { ...user, status: 'known', notes: 'new' }),
   ).toEqual(['status', 'key', 'notes'])
+  expect(
+    tuneFieldsChanged(
+      before,
+      { ...same, composer_names: ['Trad', 'Ed Haley'] },
+      { ...user, status: 'learning', notes: 'old', learned_from_names: ['Henry Reed'] },
+    ),
+  ).toEqual(['composer', 'learned_from'])
 })
 
 it('maps a bulk patch to the fields it writes', () => {
@@ -72,4 +84,14 @@ it('maps a bulk patch to the fields it writes', () => {
       tunings: { violin: 'AEAE' },
     }),
   ).toEqual(['mode', 'tuning'])
+})
+
+it.each([
+  ['adds a name', { add: ['Ed Haley'], remove: [] }, ['composer', 'learned_from']],
+  ['removes a name', { add: [], remove: ['Ed Haley'] }, ['composer', 'learned_from']],
+  ['changes nothing', { add: [], remove: [] }, []],
+])('reports a bulk name change only when it %s', (_, change, fields) => {
+  expect(
+    bulkPatchFields({ tune: { composer_names: change }, userTune: { learned_from_names: change } }),
+  ).toEqual(fields)
 })

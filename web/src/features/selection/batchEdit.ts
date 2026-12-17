@@ -11,7 +11,7 @@ import {
 } from '../../domain/instruments'
 import { DETAIL_LABELS } from '../tune/detailFields'
 import { isMode } from '../tune/keyMode'
-import { tidyNames } from '../../text/names'
+import { sameName, type NameListChange } from '../../text/names'
 import type { CatalogEntry } from '../../db/types'
 
 export const EDIT_FIELDS = [
@@ -51,8 +51,8 @@ export const EDIT_FIELD_LABELS: Record<EditField, string> = {
   learned_on: DETAIL_LABELS.learned_on,
 }
 
-/** A choice field is picked from a list, a date field is typed. */
-export const FIELD_KINDS: Record<EditField, 'choice' | 'date' | 'boolean'> = {
+/** A choice field is picked from a list, a date field is typed, a names field holds a list. */
+export const FIELD_KINDS: Record<EditField, 'choice' | 'date' | 'boolean' | 'names'> = {
   status: 'choice',
   key: 'choice',
   mode: 'choice',
@@ -61,9 +61,9 @@ export const FIELD_KINDS: Record<EditField, 'choice' | 'date' | 'boolean'> = {
   tune_type: 'choice',
   time_signature: 'choice',
   part_structure: 'choice',
-  composer: 'choice',
+  composer: 'names',
   is_crooked: 'boolean',
-  learned_from: 'choice',
+  learned_from: 'names',
   learned_on: 'date',
 }
 
@@ -75,11 +75,24 @@ function isUserTuneField(field: EditField): field is UserTuneField {
   return USER_TUNE_FIELDS.some((userField) => userField === field)
 }
 
-export type Summary =
-  { kind: 'shared'; value: string | boolean } | { kind: 'mixed' } | { kind: 'empty' }
+/** The fields that hold a list of names, edited as the names every selected tune shares. */
+export type NamesField = Extract<EditField, 'composer' | 'learned_from'>
 
-/** A string for text, select, and date fields, a boolean for yes or no, and null to clear. */
-export type TouchedValue = string | boolean | null
+export const isNamesField = (field: EditField): field is NamesField =>
+  FIELD_KINDS[field] === 'names'
+
+/** What a field reads across the tunes; a names field reads the names every tune has. */
+export type Summary =
+  | { kind: 'shared'; value: string | boolean }
+  | { kind: 'mixed' }
+  | { kind: 'empty' }
+  | { kind: 'names'; names: string[] }
+
+/**
+ * A string for text, select, and date fields, a boolean for yes or no, null to clear, and the
+ * edited shared names for a names field.
+ */
+export type TouchedValue = string | boolean | null | string[]
 export type Touched = Partial<Record<EditField, TouchedValue>>
 
 // A server row can carry a value from a schema version this client predates;
@@ -101,9 +114,28 @@ function fieldValue(entry: CatalogEntry, field: EditField): string | boolean | n
   return value
 }
 
+const namesOf = (entry: CatalogEntry, field: NamesField): readonly string[] =>
+  field === 'composer' ? entry.tune.composer_names : entry.userTune.learned_from_names
+
+/**
+ * The names every list holds, compared with `sameName`, in the first list's order and spelling.
+ * Call it to show the names a batch edit can remove from every selected tune.
+ */
+export function commonNames(lists: readonly (readonly string[])[]): string[] {
+  const [first = [], ...rest] = lists
+  return first.filter((name) => rest.every((list) => list.some((each) => sameName(each, name))))
+}
+
 export function summarize(entries: readonly CatalogEntry[]): Record<EditField, Summary> {
   const summaries: Partial<Record<EditField, Summary>> = {}
   for (const field of EDIT_FIELDS) {
+    if (isNamesField(field)) {
+      summaries[field] = {
+        kind: 'names',
+        names: commonNames(entries.map((entry) => namesOf(entry, field))),
+      }
+      continue
+    }
     const values = entries.map((entry) => fieldValue(entry, field))
     const first = values[0] ?? null
     if (!values.every((value) => value === first)) summaries[field] = { kind: 'mixed' }
@@ -132,8 +164,18 @@ export function visibleEditFields(
   })
 }
 
-function normalize(value: TouchedValue): string | boolean | null {
+function normalize(value: string | boolean | null): string | boolean | null {
   return typeof value === 'string' ? value.trim() || null : value
+}
+
+const holds = (names: readonly string[], name: string) => names.some((each) => sameName(each, name))
+
+/** The names `edited` adds to and removes from `shared`, each compared with `sameName`. */
+function nameChange(shared: readonly string[], edited: readonly string[]): NameListChange {
+  return {
+    add: edited.filter((name) => !holds(shared, name)),
+    remove: shared.filter((name) => !holds(edited, name)),
+  }
 }
 
 /**
@@ -142,17 +184,36 @@ function normalize(value: TouchedValue): string | boolean | null {
  * not snap a text field back to untouched.
  */
 export function isUnchanged(summary: Summary, value: TouchedValue): boolean {
+  if (Array.isArray(value)) {
+    if (summary.kind !== 'names') return false
+    const { add, remove } = nameChange(summary.names, value)
+    return add.length === 0 && remove.length === 0
+  }
   if (value === null || value === '') return summary.kind === 'empty'
   return summary.kind === 'shared' && summary.value === value
 }
 
-export function toPatch(touched: Touched): BulkPatch {
+/**
+ * The write the touched fields make. A names field writes the names its edit added to and removed
+ * from the shared names in `summaries`, so a name only some tunes hold stays as it is.
+ */
+export function toPatch(touched: Touched, summaries: Record<EditField, Summary>): BulkPatch {
   const tune: NonNullable<BulkPatch['tune']> = {}
   const userTune: NonNullable<BulkPatch['userTune']> = {}
   const tunings: Partial<Record<Instrument, string | null>> = {}
   for (const field of EDIT_FIELDS) {
     const raw = touched[field]
     if (raw === undefined) continue
+    if (isNamesField(field)) {
+      const summary = summaries[field]
+      if (!Array.isArray(raw) || summary.kind !== 'names') continue
+      const change = nameChange(summary.names, raw)
+      if (change.add.length === 0 && change.remove.length === 0) continue
+      if (field === 'composer') tune.composer_names = change
+      else userTune.learned_from_names = change
+      continue
+    }
+    if (Array.isArray(raw)) continue
     const value = normalize(raw)
     const text = typeof value === 'string' ? value : null
     if (isTuningKey(field)) {
@@ -164,10 +225,6 @@ export function toPatch(touched: Touched): BulkPatch {
     switch (field) {
       case 'status':
         if (text !== null && isTuneStatus(text)) userTune.status = text
-        break
-      // Until batch edit edits a list, its text is one name added to each tune.
-      case 'learned_from':
-        userTune.learned_from_names = { add: tidyNames([text ?? '']), remove: [] }
         break
       case 'learned_on':
         userTune[field] = text
@@ -189,9 +246,6 @@ export function toPatch(touched: Touched): BulkPatch {
       case 'tune_type':
       case 'part_structure':
         tune[field] = text
-        break
-      case 'composer':
-        tune.composer_names = { add: tidyNames([text ?? '']), remove: [] }
         break
     }
   }

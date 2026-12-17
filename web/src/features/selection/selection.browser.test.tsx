@@ -34,6 +34,7 @@ import { openTestDb } from '../../test/db'
 import { tuneRow, userTuneRow } from '../../test/rows'
 import { DONE } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
+import { NAME_LABEL, removeName } from '../names/namesCopy'
 
 import { COLUMN_DEFAULT, COLUMN_MIN } from '../../layout/listColumnWidth'
 
@@ -347,8 +348,8 @@ it('edits only the fields touched, showing Mixed where the tunes disagree', asyn
 it('types into a Mixed suggested row, and Mixed puts it back', async () => {
   const db = openTestDb()
   const ids = await seedCatalog(db)
-  await db.tunes.update(ids['Angeline the Baker']!, { composer: 'Ed Haley' })
-  await db.tunes.update(ids['Cluck Old Hen']!, { composer: 'John Salyer' })
+  await db.tunes.update(ids['Angeline the Baker']!, { part_structure: 'AABB' })
+  await db.tunes.update(ids['Cluck Old Hen']!, { part_structure: 'AB' })
   await renderApp({ path: '/catalog', db, frame: WIDE })
   await expect.element(row('Forked Deer')).toBeVisible()
   await startSelecting()
@@ -358,34 +359,63 @@ it('types into a Mixed suggested row, and Mixed puts it back', async () => {
 
   const sheet = page.getByRole('dialog', { name: editTunesTitle(2) })
   const save = sheet.getByRole('button', { name: SAVE_EDIT })
-  const composer = sheet.getByRole('combobox', { name: DETAIL_LABELS.composer })
-  await expect.element(composer).toHaveValue('')
-  await expect.element(composer).toHaveAttribute('placeholder', MIXED)
-  await composer.click()
-  await userEvent.keyboard('Tommy Jarrell')
-  await expect.element(composer).toHaveValue('Tommy Jarrell')
+  const parts = sheet.getByRole('combobox', { name: DETAIL_LABELS.part_structure })
+  await expect.element(parts).toHaveValue('')
+  await expect.element(parts).toHaveAttribute('placeholder', MIXED)
+  await parts.click()
+  await userEvent.keyboard('AABBCCDD')
+  await expect.element(parts).toHaveValue('AABBCCDD')
   await userEvent.keyboard('{Tab}')
   await expect.element(save).toBeEnabled()
 
-  await composer.click()
+  await parts.click()
   await page.getByRole('option', { name: MIXED, exact: true }).click()
-  await expect.element(composer).toHaveValue('')
-  await expect.element(composer).toHaveAttribute('placeholder', MIXED)
+  await expect.element(parts).toHaveValue('')
+  await expect.element(parts).toHaveAttribute('placeholder', MIXED)
   await expect.element(save).toBeDisabled()
 
-  // Typed, then deleted, the row empties every tune's composer.
-  await composer.fill('T')
-  await composer.clear()
+  // Typed, then deleted, the row empties every tune's parts.
+  await parts.fill('A')
+  await parts.clear()
   await userEvent.keyboard('{Tab}')
-  await expect.element(composer).toHaveValue('')
-  await expect.element(composer).not.toHaveAttribute('placeholder')
+  await expect.element(parts).toHaveValue('')
+  await expect.element(parts).not.toHaveAttribute('placeholder')
   await expect.element(save).toBeEnabled()
   await save.click()
   await expect.element(page.getByText(editedToast(2))).toBeVisible()
   await expect
-    .poll(async () => (await db.tunes.get(ids['Angeline the Baker']!))?.composer)
+    .poll(async () => (await db.tunes.get(ids['Angeline the Baker']!))?.part_structure)
     .toBeNull()
-  expect((await db.tunes.get(ids['Cluck Old Hen']!))?.composer).toBeNull()
+  expect((await db.tunes.get(ids['Cluck Old Hen']!))?.part_structure).toBeNull()
+})
+
+it('edits the composers every selected tune has, and leaves the others', async () => {
+  const db = openTestDb()
+  const ids = await seedCatalog(db)
+  await db.tunes.update(ids['Angeline the Baker']!, { composer_names: ['A', 'B'] })
+  await db.tunes.update(ids['Cluck Old Hen']!, { composer_names: ['A', 'C'] })
+  await renderApp({ path: '/catalog', db, frame: WIDE })
+  await expect.element(row('Forked Deer')).toBeVisible()
+  await startSelecting()
+  await row('Angeline').click()
+  await row('Cluck').click()
+  await page.getByRole('button', { name: EDIT_SELECTED, exact: true }).click()
+
+  const sheet = page.getByRole('dialog', { name: editTunesTitle(2) })
+  const composers = sheet.getByRole('region', { name: DETAIL_LABELS.composer })
+  await expect
+    .element(composers.getByRole('group', { name: DETAIL_LABELS.composer }))
+    .toHaveTextContent('A')
+  expect(composers.getByRole('button', { name: removeName('B') }).query()).toBeNull()
+  expect(composers.getByText(MIXED).query()).toBeNull()
+  await composers.getByRole('button', { name: removeName('A') }).click()
+  await composers.getByRole('textbox', { name: NAME_LABEL }).fill('D')
+  await userEvent.keyboard('{Enter}')
+  await sheet.getByRole('button', { name: SAVE_EDIT }).click()
+  await expect.element(page.getByText(editedToast(2))).toBeVisible()
+  const composerNames = async (title: string) => (await db.tunes.get(ids[title]!))?.composer_names
+  await expect.poll(() => composerNames('Angeline the Baker')).toEqual(['B', 'D'])
+  expect(await composerNames('Cluck Old Hen')).toEqual(['C', 'D'])
 })
 
 it.each(['field', 'chevron'] as const)(

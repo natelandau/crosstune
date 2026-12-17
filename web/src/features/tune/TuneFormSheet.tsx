@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TIME_SIGNATURES, TUNE_LIMITS } from '../../api/vocabulary'
-import { DETAIL_FIELDS, DETAIL_LABELS, DETAILS_FOOTER } from './detailFields'
+import { DETAIL_FIELDS, DETAIL_LABELS, DETAILS_FOOTER, type DetailField } from './detailFields'
 import { ModeRows, TuningRows } from './tuneFieldRows'
 import {
   DETAILS_HEADER,
@@ -35,6 +35,9 @@ import { Sheet } from '../../ui/Sheet'
 import { primaryDisabled } from '../../ui/sheetPrimary'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import type { TuneFormOptions } from './formLauncher'
+import { NameListField } from '../names/NameListField'
+import { useAnalytics } from '../../usage/AnalyticsProvider'
+import type { NameField } from '../../usage/events'
 
 type FieldRef = HTMLInputElement & HTMLTextAreaElement
 
@@ -191,6 +194,10 @@ function TuneFormBody({ isOpen, onOpenChange, tuneId, focus }: TuneFormSheetProp
             <DetailRows form={form} />
           </Group>
 
+          {NAME_FIELDS.map((field) => (
+            <FormNames key={field.key} field={field} form={form} />
+          ))}
+
           <Group>
             <DateRow
               label={DETAIL_LABELS.learned_on}
@@ -209,11 +216,7 @@ function TuneFormBody({ isOpen, onOpenChange, tuneId, focus }: TuneFormSheetProp
 function DetailRows({ form }: { form: TuneForm }) {
   const { values, set, suggestions } = form
   // The fields whose suggestions come from the catalog rather than a fixed list.
-  const suggested: Partial<Record<string, readonly string[]>> = {
-    tune_type: suggestions.types,
-    composer: suggestions.composers,
-    learned_from: suggestions.learnedFrom,
-  }
+  const suggested: Partial<Record<string, readonly string[]>> = { tune_type: suggestions.types }
   return DETAIL_FIELDS.map((field) => {
     switch (field.kind) {
       case 'text':
@@ -239,6 +242,7 @@ function DetailRows({ form }: { form: TuneForm }) {
           />
         )
       case 'date':
+      case 'names':
         return null
       case 'pick':
         if (field.key === 'time_signature') {
@@ -268,6 +272,34 @@ function DetailRows({ form }: { form: TuneForm }) {
         )
     }
   })
+}
+
+type NamesField = Extract<DetailField, { kind: 'names' }>
+
+/** The fields of names, each in a group of its own after Details, since each holds a list. */
+const NAME_FIELDS = DETAIL_FIELDS.filter((field): field is NamesField => field.kind === 'names')
+
+const REPORTED_NAME_FIELD = {
+  composer_names: 'composer',
+  learned_from_names: 'learned_from',
+} as const satisfies Record<NamesField['key'], NameField>
+
+/** Composer or Learned From as names, added, removed, and renamed in place. */
+function FormNames({ field, form }: { field: NamesField; form: TuneForm }) {
+  const analytics = useAnalytics()
+  return (
+    <Group header={field.label} plain>
+      <NameListField
+        label={field.label}
+        names={form.values[field.key]}
+        autoFocus={false}
+        onChange={(names) => form.set(field.key, names)}
+        onRenamed={(scope) =>
+          analytics.send('name_renamed', { scope, field: REPORTED_NAME_FIELD[field.key] })
+        }
+      />
+    </Group>
+  )
 }
 
 /**

@@ -15,7 +15,7 @@ import { storedDay, storedText } from '../../ui/form/calendarDay'
 import { setTuning, tuningEntry, tuningsMap, type TuningsMap } from '../../domain/instruments'
 import { timeSignatureFor } from './tuneTypes'
 import { blankToNull } from '../../text/blank'
-import { nameListText, tidyNames } from '../../text/names'
+import { tidyNames } from '../../text/names'
 
 /** One instrument's tuning and capo as the form holds them: text, empty when unset. */
 export interface TuningValues {
@@ -28,7 +28,7 @@ export interface TuneFormValues {
   alternate_titles: string
   key: string
   modes: (Mode | '')[]
-  composer: string
+  composer_names: string[]
   tunings: Partial<Record<Instrument, TuningValues>>
   genre: string
   tune_type: string
@@ -42,7 +42,7 @@ export interface TuneFormValues {
   is_crooked: boolean
   lyrics: string
   status: TuneStatus
-  learned_from: string
+  learned_from_names: string[]
   learned_on: string
   notes: string
 }
@@ -53,7 +53,7 @@ export function emptyValues(): TuneFormValues {
     alternate_titles: '',
     key: '',
     modes: [],
-    composer: '',
+    composer_names: [],
     tunings: {},
     genre: '',
     tune_type: '',
@@ -63,7 +63,7 @@ export function emptyValues(): TuneFormValues {
     is_crooked: false,
     lyrics: '',
     status: 'want_to_learn',
-    learned_from: '',
+    learned_from_names: [],
     learned_on: '',
     notes: '',
   }
@@ -89,7 +89,7 @@ export function valuesFromRows(tune: LocalTune, userTune: LocalUserTune): TuneFo
     alternate_titles: tune.alternate_titles.join(', '),
     key: tune.key ?? '',
     modes: tune.modes.map(asMode).filter((m): m is Mode => m !== ''),
-    composer: tune.composer ?? '',
+    composer_names: [...tune.composer_names],
     tunings: Object.fromEntries(
       INSTRUMENTS.map((instrument) => {
         const { tuning, capo } = tuningEntry(tune.tunings, instrument)
@@ -105,7 +105,7 @@ export function valuesFromRows(tune: LocalTune, userTune: LocalUserTune): TuneFo
     is_crooked: tune.is_crooked,
     lyrics: tune.lyrics ?? '',
     status: isTuneStatus(userTune.status) ? userTune.status : 'want_to_learn',
-    learned_from: userTune.learned_from ?? '',
+    learned_from_names: [...userTune.learned_from_names],
     learned_on: userTune.learned_on ?? '',
     notes: userTune.notes ?? '',
   }
@@ -130,21 +130,12 @@ function tuningsFromValues(values: TuneFormValues, stored: unknown): TuningsMap 
 }
 
 /**
- * The names behind a text field: the stored list while the text still reads as that list, so a
- * list whose text was clipped at the column limit survives an edit of another field.
- */
-function namesFromText(text: string, stored: readonly string[] | undefined, limit: number) {
-  if (stored && text === (nameListText(stored, limit) ?? '')) return [...stored]
-  return tidyNames([text])
-}
-
-/**
- * The inputs a save writes. Pass the stored rows when editing a tune, so the save keeps what the
- * form cannot show: tuning fields this client does not know, and names past the text limit.
+ * The inputs a save writes. Pass the stored tune when editing one, so the save keeps the tuning
+ * fields this client does not know, which the form cannot show.
  */
 export function inputsFromValues(
   values: TuneFormValues,
-  stored?: { tune: LocalTune; userTune: LocalUserTune },
+  stored?: { tune: LocalTune },
 ): {
   tune: TuneInput
   userTune: UserTuneInput
@@ -159,12 +150,7 @@ export function inputsFromValues(
         .slice(0, TUNE_LIMITS.alternate_titles_count),
       key: blankToNull(values.key),
       modes: values.modes.filter((m): m is Mode => m !== ''),
-      // Until the tune form edits a list, changed text is one name.
-      composer_names: namesFromText(
-        values.composer,
-        stored?.tune.composer_names,
-        TUNE_LIMITS.composer,
-      ),
+      composer_names: tidyNames(values.composer_names),
       tunings: tuningsFromValues(values, stored?.tune.tunings),
       genre: blankToNull(values.genre),
       tune_type: blankToNull(values.tune_type),
@@ -175,11 +161,7 @@ export function inputsFromValues(
     },
     userTune: {
       status: values.status,
-      learned_from_names: namesFromText(
-        values.learned_from,
-        stored?.userTune.learned_from_names,
-        TUNE_LIMITS.learned_from,
-      ),
+      learned_from_names: tidyNames(values.learned_from_names),
       learned_on: learnedOnDate(values.learned_on),
       notes: blankToNull(values.notes),
     },

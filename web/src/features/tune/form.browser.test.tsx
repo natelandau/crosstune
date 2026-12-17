@@ -12,6 +12,7 @@ import { pressBackdrop } from '../../test/pressPage'
 import { renderApp } from '../../test/renderApp'
 import { seen } from '../../test/events'
 import { typeDate } from '../../test/dateField'
+import { NAME_LABEL } from '../names/namesCopy'
 
 const PHONE = { width: 390, height: 844 }
 
@@ -111,14 +112,32 @@ it('shows an empty suggested field empty, and takes typing with no pick', async 
   const db = openTestDb()
   const { tuneId } = await editTune(db, { composer_names: [], title: 'Cluck Old Hen' })
   const form = sheet(EDIT_TUNE_TITLE)
-  const composer = form.getByRole('combobox', { name: DETAIL_LABELS.composer })
-  await expect.element(composer).toHaveValue('')
-  await composer.click()
-  await userEvent.keyboard('Ed Haley')
-  await expect.element(composer).toHaveValue('Ed Haley')
+  const parts = form.getByRole('combobox', { name: DETAIL_LABELS.part_structure })
+  await expect.element(parts).toHaveValue('')
+  await parts.click()
+  await userEvent.keyboard('AABBCCDD')
+  await expect.element(parts).toHaveValue('AABBCCDD')
   await userEvent.keyboard('{Tab}')
   await primary(EDIT_TUNE_TITLE, SAVE_TUNE).click()
-  await expect.poll(async () => (await db.tunes.get(tuneId))?.composer).toBe('Ed Haley')
+  await expect.poll(async () => (await db.tunes.get(tuneId))?.part_structure).toBe('AABBCCDD')
+})
+
+it('saves two composers and a learned from name added in their name fields', async () => {
+  const db = openTestDb()
+  const { tuneId } = await editTune(db, { composer_names: [], title: 'Cluck Old Hen' })
+  const form = sheet(EDIT_TUNE_TITLE)
+  const names = (label: string) =>
+    form.getByRole('region', { name: label }).getByRole('textbox', { name: NAME_LABEL })
+  await names(DETAIL_LABELS.composer).click()
+  await userEvent.keyboard('Ed Haley{Enter}John Salyer{Enter}')
+  // Typed and not added, the name is added as the save is pressed.
+  await names(DETAIL_LABELS.learned_from).fill('Henry Reed')
+  await primary(EDIT_TUNE_TITLE, SAVE_TUNE).click()
+  await expect
+    .poll(async () => (await db.tunes.get(tuneId))?.composer_names)
+    .toEqual(['Ed Haley', 'John Salyer'])
+  const userTune = await db.user_tunes.where('tune_id').equals(tuneId).first()
+  expect(userTune?.learned_from_names).toEqual(['Henry Reed'])
 })
 
 it('saves a mode picked for the tune and one for its B part', async () => {

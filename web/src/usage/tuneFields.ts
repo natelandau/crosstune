@@ -5,6 +5,7 @@ import { tuningEntry } from '../domain/instruments'
 import { emptyValues, inputsFromValues, valuesFromRows } from '../features/tune/tuneFormValues'
 import { TUNE_FIELDS, type TuneField } from './events'
 import type { CatalogEntry } from '../db/types'
+import type { NameListChange } from '../text/names'
 
 type Inputs = { tune: TuneInput; userTune: UserTuneInput }
 
@@ -73,6 +74,10 @@ export function tuneFieldsChanged(
 
 const set = (value: unknown) => value !== undefined
 
+/** Whether a bulk name edit adds or removes a name, rather than leaving every list as it is. */
+const changesNames = (change: NameListChange | undefined) =>
+  change !== undefined && (change.add.length > 0 || change.remove.length > 0)
+
 /** The fields a bulk patch writes, in the plan's order. */
 export function bulkPatchFields(patch: BulkPatch): TuneField[] {
   const { tune = {}, userTune = {}, tunings = {} } = patch
@@ -88,11 +93,11 @@ export function bulkPatchFields(patch: BulkPatch): TuneField[] {
     tune_type: set(tune.tune_type),
     time_signature: set(tune.time_signature),
     part_structure: set(tune.part_structure),
-    composer: set(tune.composer_names),
+    composer: changesNames(tune.composer_names),
     is_crooked: set(tune.is_crooked),
     lyrics: set(tune.lyrics),
     notes: false,
-    learned_from: set(userTune.learned_from_names),
+    learned_from: changesNames(userTune.learned_from_names),
     learned_on: set(userTune.learned_on),
   }
   return TUNE_FIELDS.filter((field) => written[field])

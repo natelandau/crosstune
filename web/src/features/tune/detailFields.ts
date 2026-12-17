@@ -1,6 +1,5 @@
 import { TIME_SIGNATURES, TUNE_LIMITS } from '../../api/vocabulary'
 import { GENRES, PART_STRUCTURES, TUNE_TYPES } from '../../constants'
-import { TRADITIONAL } from './tuneTypes'
 
 export type DetailField =
   | {
@@ -11,12 +10,13 @@ export type DetailField =
     }
   | {
       kind: 'pick'
-      key: 'composer' | 'learned_from' | 'genre' | 'time_signature' | 'tune_type' | 'part_structure'
+      key: 'genre' | 'time_signature' | 'tune_type' | 'part_structure'
       label: string
       options: readonly string[]
       other: boolean
       maxLength?: number
     }
+  | { kind: 'names'; key: 'composer_names' | 'learned_from_names'; label: string }
   | { kind: 'modes'; key: 'modes'; label: string }
   | { kind: 'switch'; key: 'is_crooked'; label: string; help?: string }
   | { kind: 'date'; key: 'learned_on'; label: string }
@@ -53,15 +53,7 @@ export const DETAIL_FIELDS: readonly DetailField[] = [
     key: 'alternate_titles',
     label: DETAIL_LABELS.alternate_titles,
   },
-  // The form swaps in the catalog's composers.
-  {
-    kind: 'pick',
-    key: 'composer',
-    label: DETAIL_LABELS.composer,
-    options: [TRADITIONAL],
-    other: true,
-    maxLength: TUNE_LIMITS.composer,
-  },
+  { kind: 'names', key: 'composer_names', label: DETAIL_LABELS.composer },
   { kind: 'modes', key: 'modes', label: DETAIL_LABELS.mode },
   {
     kind: 'pick',
@@ -101,14 +93,6 @@ export const DETAIL_FIELDS: readonly DetailField[] = [
     label: DETAIL_LABELS.is_crooked,
     help: CROOKED_HELP,
   },
-  // The form swaps in the catalog's names.
-  {
-    kind: 'pick',
-    key: 'learned_from',
-    label: DETAIL_LABELS.learned_from,
-    options: [],
-    other: true,
-    maxLength: TUNE_LIMITS.learned_from,
-  },
+  { kind: 'names', key: 'learned_from_names', label: DETAIL_LABELS.learned_from },
   { kind: 'date', key: 'learned_on', label: DETAIL_LABELS.learned_on },
 ]

@@ -3,16 +3,16 @@ import { MODES, TIME_SIGNATURES, TUNE_LIMITS, type Instrument } from '../../api/
 import type { BulkPatch } from '../../commands/bulk'
 import { GENRES, PART_STRUCTURES, QUICK_KEYS, TUNE_TYPES, TUNINGS } from '../../constants'
 import { useResetOnChange } from '../../ui/useResetOnChange'
-import { useCatalog } from '../catalog/useCatalog'
 import { byTuningKey } from '../../domain/instruments'
-import { catalogComposers, catalogLearnedFrom } from '../tune/tuneTypes'
 import {
+  isNamesField,
   isUnchanged,
   summarize,
   toPatch,
   tuningInstrument,
   visibleEditFields,
   type EditField,
+  type NamesField,
   type Summary,
   type Touched,
   type TouchedValue,
@@ -44,6 +44,7 @@ export const EDIT_LIMITS: Partial<Record<EditField, number>> = {
 /** The touched value once the row is touched, the shared value when every tune agrees, else none. */
 export function editRowValue(summary: Summary, touched: TouchedValue | undefined): TouchedValue {
   if (touched !== undefined) return touched
+  if (summary.kind === 'names') return summary.names
   return summary.kind === 'shared' ? summary.value : null
 }
 
@@ -65,10 +66,12 @@ export interface BulkEdit {
   fields: EditField[]
   /** The tuning fields among `fields`, each with its instrument, for a group per instrument. */
   tunings: { field: EditField; instrument: Instrument }[]
-  /** The fields under Details: all but status, key, and the tunings. */
+  /** The fields under Details: all but status, key, the tunings, and the names fields. */
   details: EditField[]
+  /** The fields that hold names, each in a group of its own after Details. */
+  names: NamesField[]
   summaries: Record<EditField, Summary>
-  /** The pick lists, with the ones that depend on the catalog filled in. */
+  /** The pick lists of the fields that offer one. */
   picks: Partial<Record<EditField, EditPick>>
   touched: Touched
   /** Undefined, or the value every tune already holds, leaves the field untouched. */
@@ -127,16 +130,6 @@ export function useBulkEdit({
     if (open) presentedFor.current = session
   }, [open, session])
 
-  const catalog = useCatalog(open)
-  const picks = useMemo<Partial<Record<EditField, EditPick>>>(() => {
-    const known = catalog ?? []
-    return {
-      ...PICKS,
-      composer: { options: catalogComposers(known), other: true },
-      learned_from: { options: catalogLearnedFrom(known), other: true },
-    }
-  }, [catalog])
-
   const summaries = useMemo(() => summarize(entries), [entries])
   const fields = useMemo(() => visibleEditFields(entries, instruments), [entries, instruments])
 
@@ -154,7 +147,7 @@ export function useBulkEdit({
   const save = () => {
     if (pending || closing || applied.current || touchedCount === 0) return
     applied.current = true
-    return onApply(toPatch(touched))
+    return onApply(toPatch(touched, summaries))
   }
 
   const dismissed = () => {
@@ -171,15 +164,21 @@ export function useBulkEdit({
     return instrument ? [{ field, instrument }] : []
   })
   const details = fields.filter(
-    (field) => field !== 'status' && field !== 'key' && tuningInstrument(field) === undefined,
+    (field) =>
+      field !== 'status' &&
+      field !== 'key' &&
+      tuningInstrument(field) === undefined &&
+      !isNamesField(field),
   )
+  const names = fields.filter(isNamesField)
 
   return {
     fields,
     tunings,
     details,
+    names,
     summaries,
-    picks,
+    picks: PICKS,
     touched,
     touch,
     touchedCount,

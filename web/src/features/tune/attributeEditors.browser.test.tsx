@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { afterAll, expect, it, vi } from 'vitest'
 import { createTune } from '../../commands/tunes'
+import type { CrosstuneDb } from '../../db/schema'
 import { capoLabel, tuningLabel } from '../../domain/instruments'
 import { openTestDb } from '../../test/db'
 import { pressPage } from '../../test/pressPage'
@@ -16,6 +17,9 @@ import { valuesFromRows } from './tuneFormValues'
 import { useAttributeWrite, type AttributePatch } from './useAttributeWrite'
 import { useTune } from './useTune'
 import { typeDate } from '../../test/dateField'
+import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
+import { recordingAnalytics } from '../../usage/testing'
+import { CHANGE_HERE_ONLY, NAME_LABEL, renameTitle } from '../names/namesCopy'
 
 const LABEL = 'Edit attribute'
 
@@ -69,15 +73,18 @@ async function open(
   const { tuneId } = await createTune(db, tune, { learned_from_names: [], status: 'learning' })
   const Data = dataProviders({ db })
   const onCommit = vi.fn<(patch: AttributePatch) => void>()
+  const analytics = recordingAnalytics()
   renderWithProviders(
     <Data>
-      <Harness tuneId={tuneId} id={id} onCommit={onCommit} />
+      <AnalyticsProvider client={analytics}>
+        <Harness tuneId={tuneId} id={id} onCommit={onCommit} />
+      </AnalyticsProvider>
     </Data>,
     { density: 'pointer' },
   )
   await page.getByRole('button', { name: 'Open' }).click()
   await expect.element(page.getByRole('dialog', { name: LABEL })).toBeVisible()
-  return { db, tuneId, onCommit }
+  return { db, tuneId, onCommit, analytics }
 }
 
 const dismiss = () => pressPage({ position: { x: 1200, y: 700 } })
@@ -183,12 +190,14 @@ it.each([
 })
 
 it('saves typed text on Enter and closes', async () => {
-  const { db, tuneId } = await open('composer')
-  await expect.element(page.getByRole('combobox', { name: DETAIL_LABELS.composer })).toHaveFocus()
-  await userEvent.keyboard('Kenny Baker')
+  const { db, tuneId } = await open('part_structure')
+  await expect
+    .element(page.getByRole('combobox', { name: DETAIL_LABELS.part_structure }))
+    .toHaveFocus()
+  await userEvent.keyboard('AABBCC')
   await userEvent.keyboard('{Enter}')
   await closed()
-  await expect.poll(async () => (await tuneRow(db, tuneId))?.composer).toBe('Kenny Baker')
+  await expect.poll(async () => (await tuneRow(db, tuneId))?.part_structure).toBe('AABBCC')
 })
 
 it('saves the also known as titles on Enter', async () => {
@@ -234,15 +243,47 @@ it('saves a time signature pick and closes', async () => {
   await expect.poll(async () => (await tuneRow(db, tuneId))?.time_signature).toBe('3/4')
 })
 
-it('saves learned from on dismiss', async () => {
-  const { db, tuneId } = await open('learned_from')
-  await userEvent.keyboard('Uncle Dave')
-  await expect
-    .element(page.getByRole('combobox', { name: DETAIL_LABELS.learned_from }))
-    .toHaveValue('Uncle Dave')
+it.each([
+  [
+    'composer',
+    (db: CrosstuneDb, tuneId: string) => tuneRow(db, tuneId).then((t) => t?.composer_names),
+  ],
+  [
+    'learned_from',
+    (db: CrosstuneDb, tuneId: string) =>
+      db.user_tunes
+        .where('tune_id')
+        .equals(tuneId)
+        .first()
+        .then((u) => u?.learned_from_names),
+  ],
+] as const)('edits %s as names, and saves them on dismiss', async (id, stored) => {
+  const { db, tuneId } = await open(id)
+  await expect.element(page.getByRole('textbox', { name: NAME_LABEL })).toHaveFocus()
+  // The second name is still typed, not added, as the editor closes.
+  await userEvent.keyboard('Uncle Dave{Enter}Henry Reed')
   await dismiss()
   await closed()
-  await expect
-    .poll(async () => (await db.user_tunes.where('tune_id').equals(tuneId).first())?.learned_from)
-    .toBe('Uncle Dave')
+  await expect.poll(() => stored(db, tuneId)).toEqual(['Uncle Dave', 'Henry Reed'])
 })
+
+it.each(['composer', 'learned_from'] as const)(
+  'reports a rename of a %s name here only',
+  async (field) => {
+    const { analytics } = await open(field, {
+      title: 'Reel',
+      composer_names: ['Kenny Baker'],
+    })
+    if (field === 'learned_from') {
+      await userEvent.keyboard('Kenny Baker{Enter}')
+    }
+    await page.getByRole('button', { name: 'Kenny Baker', exact: true }).click()
+    const rename = page.getByRole('dialog', { name: renameTitle('Kenny Baker') })
+    await rename.getByRole('textbox', { name: NAME_LABEL }).fill('Kenneth Baker')
+    await rename.getByRole('button', { name: CHANGE_HERE_ONLY }).click()
+    await expect.element(rename).not.toBeInTheDocument()
+    expect(analytics.sends().filter((send) => send.name === 'name_renamed')).toEqual([
+      { name: 'name_renamed', props: { scope: 'here', field } },
+    ])
+  },
+)

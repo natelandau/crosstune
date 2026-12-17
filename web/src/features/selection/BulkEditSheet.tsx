@@ -6,6 +6,7 @@ import {
   EDIT_FIELD_LABELS,
   FIELD_KINDS,
   type EditField,
+  type NamesField,
   type Summary,
   type TouchedValue,
 } from './batchEdit'
@@ -29,6 +30,8 @@ import { primaryDisabled } from '../../ui/sheetPrimary'
 import { useEndOnClose } from '../../ui/useEndOnClose'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import type { CatalogEntry } from '../../db/types'
+import { useAnalytics } from '../../usage/AnalyticsProvider'
+import { NameListField } from '../names/NameListField'
 
 // No option can be this: options are stored values, which never hold a NUL.
 const CLEAR = '\u0000clear'
@@ -80,7 +83,7 @@ function BulkEditBody({
   onApply,
 }: Parameters<typeof BulkEditSheet>[0]) {
   const bulk = useBulkEdit({ open: isOpen, entries, instruments, pending, onApply, onCancel })
-  const { summaries, touched, touch, tunings, details } = bulk
+  const { summaries, touched, touch, tunings, details, names } = bulk
   useEndOnClose(bulk.closing, bulk.dismissed)
   const row = (field: EditField) => <EditRow key={field} field={field} bulk={bulk} />
   return (
@@ -121,6 +124,9 @@ function BulkEditBody({
         <Group header={DETAILS_HEADER}>
           {details.filter((field) => FIELD_KINDS[field] !== 'date').map(row)}
         </Group>
+        {names.map((field) => (
+          <NamesGroup key={field} field={field} bulk={bulk} />
+        ))}
         {details.includes('learned_on') && (
           <LearnedOnGroup
             summary={summaries.learned_on}
@@ -161,8 +167,9 @@ function EditRow({
     // Status is always set and a yes or no column takes no null, so neither can be cleared.
     const clearable = !boolean && field !== 'status'
     const offerClear = clearable && mixed
-    const chosen =
-      typeof value === 'boolean'
+    const chosen = Array.isArray(value)
+      ? null
+      : typeof value === 'boolean'
         ? value
           ? YES
           : NO
@@ -201,6 +208,29 @@ function EditRow({
       }
       onChange={touch}
     />
+  )
+}
+
+/**
+ * Composer or Learned From as the names every selected tune has, with no Mixed: a name added goes
+ * on every tune, a name removed comes off every tune, and a name only some hold stays.
+ */
+function NamesGroup({ field, bulk }: { field: NamesField; bulk: BulkEdit }) {
+  const analytics = useAnalytics()
+  const summary = bulk.summaries[field]
+  const touched = bulk.touched[field]
+  const label = EDIT_FIELD_LABELS[field]
+  const names = Array.isArray(touched) ? touched : summary.kind === 'names' ? summary.names : []
+  return (
+    <Group header={label} plain>
+      <NameListField
+        label={label}
+        names={names}
+        autoFocus={false}
+        onChange={(next) => bulk.touch(field, next)}
+        onRenamed={(scope) => analytics.send('name_renamed', { scope, field })}
+      />
+    </Group>
   )
 }
 

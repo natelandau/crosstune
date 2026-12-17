@@ -35,6 +35,7 @@ import { TunePropertyButtons } from './TunePropertyButtons'
 import { useAttributeWrite } from './useAttributeWrite'
 import { useTune } from './useTune'
 import { typeDate } from '../../test/dateField'
+import { NAME_LABEL, removeName } from '../names/namesCopy'
 
 // A passthrough a test can refuse once; every other test runs the real command.
 vi.mock('../../commands/tunes', async (original) => {
@@ -89,6 +90,7 @@ const userTune = async (db: ReturnType<typeof openTestDb>, tuneId: string) =>
   db.user_tunes.where('tune_id').equals(tuneId).first()
 // Held as long as a person holds a click, so the page draws frames between press and release.
 const dismiss = () => pressPage({ position: { x: 1200, y: 700 }, delay: 100 })
+const nameField = () => page.getByRole('textbox', { name: NAME_LABEL })
 
 it('choosing a status in the menu saves it and closes the menu', async () => {
   const { db, tuneId } = await setup()
@@ -592,8 +594,8 @@ it.each<[string, Parameters<typeof setup>[0], Parameters<typeof setup>[2]]>([
   await setup(tune, 'wide', user)
   await row(ADD_DETAIL).click()
   await page.getByRole('menuitem', { name: DETAIL_LABELS.composer }).click()
-  await page.getByRole('combobox', { name: DETAIL_LABELS.composer }).fill('Kenny Baker')
-  await userEvent.keyboard('{Enter}')
+  await nameField().fill('Kenny Baker')
+  await dismiss()
   await expect.element(row(attributeRowName(DETAIL_LABELS.composer, 'Kenny Baker'))).toHaveFocus()
 })
 
@@ -601,8 +603,8 @@ it('moves focus to Add Detail… after clearing a detail', async () => {
   await setup({ title: 'Reel', composer_names: ['Kenny Baker'], genre: 'Old-time' })
   const composer = row(attributeRowName(DETAIL_LABELS.composer, 'Kenny Baker'))
   await composer.click()
-  await page.getByRole('combobox', { name: DETAIL_LABELS.composer }).fill('')
-  await userEvent.keyboard('{Enter}')
+  await page.getByRole('button', { name: removeName('Kenny Baker') }).click()
+  await dismiss()
   await expect.element(composer).not.toBeInTheDocument()
   await expect.element(row(ADD_DETAIL)).toHaveFocus()
 })
@@ -632,8 +634,8 @@ it('says why a write from a row was refused', async () => {
   await setup()
   vi.mocked(tunes.updateTuneEntry).mockRejectedValueOnce(new Error('Could not save'))
   await row(attributeRowName(DETAIL_LABELS.composer, 'Kenny Baker')).click()
-  await page.getByRole('combobox', { name: DETAIL_LABELS.composer }).fill('Bill Monroe')
-  await userEvent.keyboard('{Enter}')
+  await nameField().fill('Bill Monroe')
+  await dismiss()
   await expect.element(page.getByRole('alert')).toHaveTextContent('Could not save')
 })
 
@@ -726,18 +728,36 @@ it('returns focus to the row after Escape', async () => {
   await setup()
   const composer = row(attributeRowName(DETAIL_LABELS.composer, 'Kenny Baker'))
   await composer.click()
-  await page.getByRole('combobox', { name: DETAIL_LABELS.composer }).fill('Bill Monroe')
+  await nameField().fill('Bill Monroe')
   await userEvent.keyboard('{Escape}')
   await expect.element(composer).toHaveFocus()
 })
 
-it('saves typed text and returns focus to the row after a click outside', async () => {
+it('shows each composer and learned from name on its row', async () => {
+  await setup({ title: 'Reel', composer_names: ['Ed Haley', 'Kenny Baker'] }, 'wide', {
+    learned_from_names: ['Henry Reed'],
+  })
+  const composer = row(attributeRowName(DETAIL_LABELS.composer, 'Ed Haley, Kenny Baker'))
+  await expect.element(composer.getByText('Ed Haley', { exact: true })).toBeVisible()
+  await expect.element(composer.getByText('Kenny Baker', { exact: true })).toBeVisible()
+  await expect
+    .element(
+      row(attributeRowName(DETAIL_LABELS.learned_from, 'Henry Reed')).getByText('Henry Reed', {
+        exact: true,
+      }),
+    )
+    .toBeVisible()
+})
+
+it('adds a typed name and returns focus to the row after a click outside', async () => {
   const { db, tuneId } = await setup()
   await row(attributeRowName(DETAIL_LABELS.composer, 'Kenny Baker')).click()
-  await page.getByRole('combobox', { name: DETAIL_LABELS.composer }).fill('Bill Monroe')
+  await nameField().fill('Bill Monroe')
   await dismiss()
-  await expect.element(row(attributeRowName(DETAIL_LABELS.composer, 'Bill Monroe'))).toHaveFocus()
-  expect((await db.tunes.get(tuneId))?.composer).toBe('Bill Monroe')
+  await expect
+    .element(row(attributeRowName(DETAIL_LABELS.composer, 'Kenny Baker, Bill Monroe')))
+    .toHaveFocus()
+  expect((await db.tunes.get(tuneId))?.composer_names).toEqual(['Kenny Baker', 'Bill Monroe'])
 })
 
 it('returns focus to the row after Done in the phone sheet', async () => {
