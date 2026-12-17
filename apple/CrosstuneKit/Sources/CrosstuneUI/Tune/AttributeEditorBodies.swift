@@ -387,8 +387,6 @@ struct SuggestionEditor: View {
         case fixed([String])
         /// Drawn from the catalog, read once as the editor opens.
         case catalog((AttributeCatalog) -> [String])
-        /// Read from the store once as the editor opens.
-        case read(@Sendable (Database) throws -> [String])
     }
 
     let label: String
@@ -413,8 +411,6 @@ struct SuggestionEditor: View {
             case .fixed: return
             case .catalog(let build):
                 built = build(await AttributeCatalog.load(from: store))
-            case .read(let read):
-                built = await AttributeCatalog.load(from: store, fallback: [], read)
             }
         }
     }
@@ -423,7 +419,6 @@ struct SuggestionEditor: View {
         switch suggestions {
         case .fixed(let list): list
         case .catalog(let build): built ?? build(AttributeCatalog())
-        case .read: built ?? []
         }
     }
 }

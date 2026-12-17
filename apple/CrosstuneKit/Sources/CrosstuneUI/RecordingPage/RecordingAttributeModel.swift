@@ -8,8 +8,8 @@ import os
 
 /// The writes a recording page's rows make, one field at a time. Each reads the recording as
 /// stored, writes only a value that differs from it, and reports the change once it lands. A
-/// blank name, players, or notes clears the field. The page's title never sends a blank name: an
-/// emptied title restores the stored one instead.
+/// blank name, key, source, link, or notes clears the field. The page's title never sends a
+/// blank name: an emptied title restores the stored one instead.
 @MainActor
 @Observable
 final class RecordingAttributeModel {
@@ -21,7 +21,8 @@ final class RecordingAttributeModel {
     enum Place: Hashable, Sendable {
         /// Under the page's title, a rename's, which shows on every tab.
         case title
-        /// Under the details box: the tune, the date, the players, or the location.
+        /// Under the details box: the tune, the date, the players, the key, the source, or the
+        /// location.
         case details
         /// Under the Notes field, so a notes write at typing speed never clears another failure.
         case notes
@@ -111,11 +112,42 @@ final class RecordingAttributeModel {
         }
     }
 
-    func setPlayers(_ players: String) async {
-        let names = Names.split(players)
+    func setPlayerNames(_ names: [String]) async {
         await write(
             when: { $0.playerNames != names },
-            { writer, id, time in try writer.updateRecording(id, playerNames: .value(names), at: time) })
+            { writer, id, time in try writer.updateRecording(id, playerNames: .value(names), at: time) },
+            reported: { analytics, before in analytics.recordingDetailsEdited(before, fields: [.players]) })
+    }
+
+    /// Sets the key, or clears it with an empty one.
+    func setKey(_ key: String) async {
+        let value = key.nilIfBlank
+        await write(
+            when: { $0.key != value },
+            { writer, id, time in try writer.updateRecording(id, key: .value(value), at: time) },
+            reported: { analytics, before in analytics.recordingDetailsEdited(before, fields: [.key]) })
+    }
+
+    /// Sets the source and its link together, as the Source editor saves them, reporting each
+    /// that changed.
+    func setSource(_ source: RecordingSourceDraft) async {
+        let name = source.name.nilIfBlank
+        let link = source.link.nilIfBlank
+        func changed(_ recording: Recording) -> [RecordingDetailField] {
+            (recording.sourceName != name ? [.source] : []) + (recording.sourceURL != link ? [.sourceLink] : [])
+        }
+        await write(
+            when: { !changed($0).isEmpty },
+            { writer, id, time in
+                try writer.updateRecording(id, sourceName: .value(name), sourceURL: .value(link), at: time)
+            },
+            reported: { analytics, before in analytics.recordingDetailsEdited(before, fields: changed(before)) })
+    }
+
+    /// Reports a rename made in the Players editor, which renames names but writes no recording
+    /// of its own.
+    func reportRename(_ scope: NameRenameScope) {
+        analytics.send(.nameRenamed(scope: scope, field: .players))
     }
 
     /// Saves `notes` when they differ from the stored notes, checked in the same transaction as

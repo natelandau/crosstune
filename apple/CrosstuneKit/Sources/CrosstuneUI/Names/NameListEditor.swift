@@ -62,7 +62,10 @@ struct NameListEditor: View {
         )
         .task { await model.loadIndex(from: store) }
         #if os(macOS)
-            .onAppear { macFieldFocused = true }
+            .onAppear {
+                macText = model.text
+                macFieldFocused = true
+            }
         #endif
     }
 

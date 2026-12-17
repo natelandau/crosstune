@@ -577,7 +577,7 @@ struct RecordingsScreenPartsTests {
         try await putRecording(store, "r1")
         let fields = RecordingAttributeModel(store: store, recordingID: "r1", analytics: .noop)
         await fields.setNotes("  Played it fast.  ")
-        await fields.setPlayers(" Tommy Jarrell ")
+        await fields.setPlayerNames(["Tommy Jarrell"])
         let stored = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
         let edit = RecordingLocationEdit(store: store, recording: stored)
         let spot = RecordingPlace(name: "Galax, VA", coordinate: Coordinate(lat: 36.661_234_5, lon: -80.923_456_7))
@@ -586,19 +586,19 @@ struct RecordingsScreenPartsTests {
         #expect(await edit.save())
         let saved = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
         #expect(saved.notes == "Played it fast.")
-        #expect(saved.players == "Tommy Jarrell")
+        #expect(saved.playerNames == ["Tommy Jarrell"])
         #expect(saved.place == spot)
         #expect(saved.placeAccuracyM == nil)
 
         await fields.setNotes("   ")
-        await fields.setPlayers("")
+        await fields.setPlayerNames([])
         let clear = RecordingLocationEdit(store: store, recording: saved)
         #expect(clear.place == spot)
         clear.clearPlace()
         #expect(await clear.save())
         let cleared = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
         #expect(cleared.notes == nil)
-        #expect(cleared.players == nil)
+        #expect(cleared.playerNames.isEmpty)
         #expect(cleared.placeName == nil)
         #expect(cleared.placeLat == nil)
         #expect(cleared.placeLon == nil)
@@ -1899,8 +1899,10 @@ struct RecordingSuggestionsTests {
         return recording
     }
 
-    private func players(_ id: String, _ players: String?, deleted: Bool = false) -> Recording {
-        var recording = Recording(id: id, tuneID: nil, source: "microphone", addedAt: noon, players: players)
+    private func sourced(_ id: String, _ source: String?, minutes: Int64, deleted: Bool = false) -> Recording {
+        var recording = Recording(
+            id: id, updatedAt: later(minutes * 60_000), tuneID: nil, source: "microphone", addedAt: noon,
+            sourceName: source)
         if deleted { recording.deletedAt = noon }
         return recording
     }
@@ -1939,11 +1941,12 @@ struct RecordingSuggestionsTests {
         #expect(RecordingSuggestions.recentPlaces(recordings).map(\.name) == ["Hillsville, VA", "Galax, VA"])
     }
 
-    @Test func foldsPlayersTrimsAndSortsByName() {
+    @Test func listsEachSourceOnceMostRecentlyEditedFirst() {
         let recordings = [
-            players("a", "kevin"), players("b", " Kevin "), players("c", "Kevin"), players("d", "Alice and Tom"),
-            players("e", "  "), players("f", nil), players("g", "Zed", deleted: true),
+            sourced("a", "slippery-hill", minutes: 1), sourced("b", " Slippery-Hill ", minutes: 4),
+            sourced("c", "Field Recorders' Collective", minutes: 3), sourced("d", "  ", minutes: 5),
+            sourced("e", nil, minutes: 6), sourced("f", "Library of Congress", minutes: 7, deleted: true),
         ]
-        #expect(RecordingSuggestions.players(recordings) == ["Alice and Tom", "Kevin"])
+        #expect(RecordingSuggestions.sources(recordings) == ["Slippery-Hill", "Field Recorders' Collective"])
     }
 }

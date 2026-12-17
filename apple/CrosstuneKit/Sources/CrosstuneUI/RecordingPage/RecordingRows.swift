@@ -1,4 +1,5 @@
 import CrosstuneStore
+import CrosstuneVocabulary
 import Foundation
 
 /// A recording's attributes on its page.
@@ -6,13 +7,33 @@ enum RecordingAttributeID: Hashable, Sendable {
     case tune
     case players
     case recorded
+    case key
+    case source
     /// The location box's editor. Location is not a row.
     case location
 }
 
+extension RecordingAttributeID {
+    /// The details a recording shows only once set, in the order its Details box and Add
+    /// Detail… list them.
+    nonisolated static let addable: [RecordingAttributeID] = [.key, .source]
+
+    /// The detail's label: its row's, its editor's title, and its item in Add Detail….
+    nonisolated var label: String {
+        switch self {
+        case .tune: RecordingPageCopy.tune
+        case .players: RecordingPageCopy.players
+        case .recorded: RecordingPageCopy.recorded
+        case .key: TuneFieldLabels.key
+        case .source: RecordingPageCopy.source
+        case .location: RecordingPageCopy.location
+        }
+    }
+}
+
 /// The rows of the Details box, in order: the linked tune while there is one, then when the
-/// recording was made and who played. Location and notes have parts of their own. Every row
-/// opens its editor.
+/// recording was made and who played, set or not, then the key and the source once set.
+/// Location and notes have parts of their own. Every row opens its editor.
 enum RecordingPageRows {
     nonisolated static func rows(
         _ rows: ScreenRows, locale: Locale = .current, timeZone: TimeZone = .current
@@ -23,11 +44,46 @@ enum RecordingPageRows {
         }
         var result: [AttributeColumnRow<RecordingAttributeID>] = []
         if rows.tuneID != nil {
-            result.append(AttributeColumnRow(id: .tune, label: RecordingPageCopy.tune, text: rows.tuneTitle))
+            result.append(AttributeColumnRow(id: .tune, label: RecordingAttributeID.tune.label, text: rows.tuneTitle))
         }
-        result.append(AttributeColumnRow(id: .recorded, label: RecordingPageCopy.recorded, text: recorded))
-        result.append(AttributeColumnRow(id: .players, label: RecordingPageCopy.players, text: recording.players))
+        result.append(AttributeColumnRow(id: .recorded, label: RecordingAttributeID.recorded.label, text: recorded))
+        result.append(
+            AttributeColumnRow(
+                id: .players, label: RecordingAttributeID.players.label, text: nil, names: recording.playerNames))
+        if let key = KeyModeText(key: recording.key, modes: [])?.spoken {
+            result.append(AttributeColumnRow(id: .key, label: RecordingAttributeID.key.label, text: key))
+        }
+        if let source = shownSource(recording) {
+            result.append(
+                AttributeColumnRow(
+                    id: .source, label: RecordingAttributeID.source.label, text: source,
+                    link: sourceLink(recording, shown: source)))
+        }
         return result
+    }
+
+    /// The details Add Detail… offers: those the recording leaves empty.
+    nonisolated static func addable(_ recording: Recording) -> [RecordingAttributeID] {
+        RecordingAttributeID.addable.filter { id in
+            switch id {
+            case .key: KeyModeText(key: recording.key, modes: []) == nil
+            case .source: shownSource(recording) == nil
+            default: false
+            }
+        }
+    }
+
+    /// What the Source row reads: the source's name, else its link, so a link set alone still
+    /// shows.
+    private nonisolated static func shownSource(_ recording: Recording) -> String? {
+        recording.sourceName?.nilIfBlank ?? recording.sourceURL?.nilIfBlank
+    }
+
+    /// The page the Source row's button opens, nil when the link is no web address, so the row
+    /// shows no button.
+    private nonisolated static func sourceLink(_ recording: Recording, shown: String) -> AttributeRowLink? {
+        guard let typed = recording.sourceURL?.nilIfBlank, let url = WebLink.url(typed) else { return nil }
+        return AttributeRowLink(url: url, label: RecordingPageCopy.openSource(shown))
     }
 
     /// Whether the recording has a place to show: a name, or a point on a map.

@@ -15,8 +15,12 @@ struct RecordingDetails: View {
     let onGoToTune: (() -> Void)?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingTune = false
     @State private var editingLocation = false
+    /// The detail whose editor Add Detail… opened. Held until the editor closes, so the editor
+    /// outlives its detail leaving the menu as it saves.
+    @State private var adding: RecordingAttributeID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -54,6 +58,7 @@ struct RecordingDetails: View {
     private var detailsBox: some View {
         let arrangement = AttributeRowArrangement.arrangement(
             .beside, accessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        let addable = RecordingPageRows.addable(rows.recording)
         return AttributesGroup(outlined: true) {
             ForEach(detailRows) { row in
                 if row.id == .tune {
@@ -66,8 +71,37 @@ struct RecordingDetails: View {
                     RecordingDetailRow(row: row, rows: rows, fields: fields, arrangement: arrangement)
                 }
             }
+            if !addable.isEmpty || adding != nil {
+                addDetailRow(addable)
+            }
         }
         .font(PageStyle.body)
+        // A detail Add Detail… sets slides into its place, the rows below making room.
+        .animation(Motion.stateChange(phone: Motion.state, reduceMotion: reduceMotion), value: detailRows.map(\.id))
+    }
+
+    /// Add Detail… as the box's last row, the whole row taking the tap: a menu of the empty
+    /// details, each of which opens its editor anchored on the row.
+    private func addDetailRow(_ addable: [RecordingAttributeID]) -> some View {
+        LabelMenu(ring: .rounded) {
+            ForEach(addable, id: \.self) { id in
+                Button(id.label) { adding = id }
+            }
+        } label: {
+            Text(TuneDetails.addDetail)
+                .foregroundStyle(Palette.accent)
+                .attributeRowInsets(column: false)
+                .contentShape(.rect)
+        }
+        .background {
+            if let id = adding {
+                Color.clear
+                    .recordingEditor(
+                        for: id, rows: rows, isPresented: .presenting(id, in: $adding), label: id.label,
+                        model: fields, onGoToTune: nil)
+            }
+        }
+        .attributeRowMargin(column: false)
     }
 
     @ViewBuilder private var location: some View {
