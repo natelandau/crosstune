@@ -1,7 +1,8 @@
 import { MODES } from '../../api/vocabulary'
 import { isInstrument } from '../../db/types'
 import { foldText, sameText } from '../../text/fold'
-import { compareText, distinctByFold, groupByFold, heldSpelling } from '../../text/spelling'
+import { tidyNames } from '../../text/names'
+import { compareText, groupByFold, heldSpelling } from '../../text/spelling'
 import { isFilterValue, type CatalogFilters, type Facet } from '../catalog/filters'
 import { tuningKey, tuningsMap } from '../../domain/instruments'
 import type {
@@ -92,9 +93,9 @@ export function breakdowns(entries: readonly Entry[], instruments: readonly stri
     genre: tally(tunes.map((tune) => tune.genre)),
     time_signature: tally(tunes.map((tune) => tune.time_signature)),
     // Each name counts on its own, as the catalog filter matches a tune by any of its names.
-    composer: tally(tunes.flatMap((tune) => distinctByFold(tune.composer_names ?? []))),
+    composer: tally(tunes.flatMap((tune) => tidyNames(tune.composer_names ?? []))),
     learned_from: tally(
-      entries.flatMap((entry) => distinctByFold(entry.userTune.learned_from_names ?? [])),
+      entries.flatMap((entry) => tidyNames(entry.userTune.learned_from_names ?? [])),
     ),
     tunings: instruments
       .map((instrument) => ({

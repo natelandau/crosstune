@@ -159,7 +159,7 @@ it('narrows by a source, then by recordings with no source, behind a token', asy
 it('narrows by a player any recording lists and by a key, one token each', async () => {
   await db.recordings.bulkPut([
     recordingRow('r1', { label: 'Duet', player_names: ['Ben', 'Ruth'], key: 'D' }),
-    recordingRow('r2', { label: 'Trio', player_names: ['ruth', 'Ada'], key: 'A' }),
+    recordingRow('r2', { label: 'Trio', player_names: ['ruth', 'Ada'], key: 'Bb' }),
     recordingRow('r3', { label: 'Solo', player_names: ['Ada'] }),
   ])
   await show()
@@ -167,11 +167,12 @@ it('narrows by a player any recording lists and by a key, one token each', async
   await expect.element(row('Duet')).toBeVisible()
   await expect.element(row('Trio')).toBeVisible()
   await expect.element(row('Solo')).not.toBeInTheDocument()
-  await chooseFilter('key', 'A', 2)
+  // A key option reads in words, as every key control does.
+  await chooseFilter('key', 'B flat', 2)
   await expect.element(filters(filtersLabel(2))).toBeVisible()
   await expect.element(row('Duet')).not.toBeInTheDocument()
   await expect.element(row('Trio')).toBeVisible()
-  const keyToken = recordingsFilterTokenLabel('key', { kind: 'is', value: 'A' })
+  const keyToken = recordingsFilterTokenLabel('key', { kind: 'is', value: 'Bb' })
   await token(keyToken).click()
   await expect.element(row('Duet')).toBeVisible()
   await expect

@@ -4,6 +4,7 @@ import { NOT_SET } from '../../ui/fieldCopy'
 import { ANY, FILTERS, RESET } from '../../ui/filterCopy'
 import { Group } from '../../ui/form/Group'
 import { Picker } from '../../ui/form/Picker'
+import { spokenKey } from '../../ui/keyName'
 import { Sheet } from '../../ui/Sheet'
 import {
   ANY_PICK,
@@ -86,7 +87,12 @@ export function RecordingsFilterSheet({
               label={RECORDINGS_FILTER_LABELS[field]}
               value={selected}
               options={[
-                ...options.map((value) => ({ id: value, label: value })),
+                // A key reads aloud in words, as every other key control does: "B flat".
+                ...options.map((value) => ({
+                  id: value,
+                  label: value,
+                  accessibleName: field === 'key' ? spokenKey(value) : undefined,
+                })),
                 { id: NOT_SET_ID, label: NOT_SET },
               ]}
               emptyLabel={ANY}

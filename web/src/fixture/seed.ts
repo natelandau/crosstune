@@ -1,5 +1,6 @@
 import type { Mode, TuneStatus } from '../api/vocabulary'
 import { setInstruments } from '../commands/settings'
+import { SLIPPERY_HILL_SOURCE_NAME } from '../constants'
 import { setStorage } from '../db/meta'
 import type { CrosstuneDb } from '../db/schema'
 import type {
@@ -328,7 +329,7 @@ function recordings(now: Date): LocalRecording[] {
       source: 'import',
       origin: 'slippery_hill',
       origin_url: 'https://www.slippery-hill.com/forked-deer',
-      source_name: 'Slippery-Hill',
+      source_name: SLIPPERY_HILL_SOURCE_NAME,
       source_url: 'https://www.slippery-hill.com/forked-deer',
       players: 'Henry Reed',
       player_names: ['Henry Reed'],

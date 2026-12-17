@@ -184,6 +184,24 @@ it('picks from an action sheet on touch', async () => {
   expect(onChange).toHaveBeenLastCalledWith('jig')
 })
 
+it('names a touch choice by its accessible name in place of its label', async () => {
+  renderWithProviders(
+    <Group>
+      <Picker
+        label="Key"
+        value={null}
+        options={[{ id: 'Bb', label: 'Bb', accessibleName: 'B flat' }]}
+        emptyLabel={ANY}
+        onChange={() => {}}
+      />
+    </Group>,
+    { density: 'touch' },
+  )
+  await page.getByRole('button', { name: /Key/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Key' })
+  await expect.element(sheet.getByRole('menuitemradio', { name: 'B flat' })).toHaveTextContent('Bb')
+})
+
 it.each(['light', 'dark'] as const)(
   'draws the switch in %s with a track and thumb that read',
   async (scheme) => {

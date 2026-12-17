@@ -1,4 +1,5 @@
-import { compareText, distinctByFold, groupByFold } from '../../text/spelling'
+import { tidyNames } from '../../text/names'
+import { compareText, groupByFold } from '../../text/spelling'
 import type { PlayerCount, StatsRecording } from './types'
 
 const MAX_PLAYERS = 5
@@ -9,7 +10,7 @@ const MAX_PLAYERS = 5
  * per recording.
  */
 export function playerCounts(recordings: readonly StatsRecording[]): PlayerCount[] {
-  const mentions = recordings.flatMap((recording) => distinctByFold(recording.player_names ?? []))
+  const mentions = recordings.flatMap((recording) => tidyNames(recording.player_names ?? []))
   return groupByFold(mentions, (name) => name)
     .map(({ shown, members }) => ({ name: shown, count: members.length }))
     .sort((a, b) => b.count - a.count || compareText(a.name, b.name))

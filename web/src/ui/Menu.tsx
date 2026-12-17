@@ -32,6 +32,8 @@ interface MenuEntryBase extends Omit<RowAction, 'icon' | 'shortLabel' | 'disable
   disabled?: boolean
   /** Draws a separator before the item, so it starts a group of its own. */
   separatorBefore?: boolean
+  /** The name a screen reader reads in place of the label, when the label reads badly aloud. */
+  accessibleName?: string
 }
 
 /** A menu item that runs an action. Any row action is one. */
@@ -190,11 +192,13 @@ function MenuList({
     description,
     disabled,
     submenu,
+    accessibleName,
   }: MenuEntry) => (
     <MenuItem
       key={id}
       id={id}
       textValue={text}
+      aria-label={accessibleName}
       isDisabled={disabled}
       className={`${OPTION_ROW} data-[disabled]:text-secondary ${TONE[tone]}`}
     >
@@ -203,7 +207,8 @@ function MenuList({
           {Icon && <Icon className="size-5 shrink-0" aria-hidden />}
           {description ? (
             <span className="flex min-w-0 flex-1 flex-col">
-              <Text slot="label">{text}</Text>
+              {/* The label slot would name the item over its accessible name. */}
+              {accessibleName ? <span>{text}</span> : <Text slot="label">{text}</Text>}
               <Text slot="description" className="t-secondary text-secondary">
                 {description}
               </Text>
