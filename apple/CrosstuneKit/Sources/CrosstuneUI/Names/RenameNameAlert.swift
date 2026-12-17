@@ -12,56 +12,162 @@ extension View {
         model: NameListEditorModel, canChangeEverywhere: Bool, onChangeEverywhere: @escaping () -> Void,
         onChangeHereOnly: @escaping () -> Void
     ) -> some View {
-        modifier(
-            RenameNameAlert(
-                model: model, canChangeEverywhere: canChangeEverywhere, onChangeEverywhere: onChangeEverywhere,
-                onChangeHereOnly: onChangeHereOnly))
+        #if os(iOS)
+            // SwiftUI's alert never redraws its message while it is up, and the note changes as
+            // the person types, such as to say the new spelling merges into another name.
+            background {
+                RenameAlertPresenter(
+                    draft: model.renaming, model: model, canChangeEverywhere: canChangeEverywhere,
+                    onChangeEverywhere: onChangeEverywhere, onChangeHereOnly: onChangeHereOnly)
+            }
+        #else
+            modifier(
+                RenameNameAlert(
+                    model: model, canChangeEverywhere: canChangeEverywhere, onChangeEverywhere: onChangeEverywhere,
+                    onChangeHereOnly: onChangeHereOnly))
+        #endif
     }
 }
 
-private struct RenameNameAlert: ViewModifier {
-    @Bindable var model: NameListEditorModel
-    let canChangeEverywhere: Bool
-    let onChangeEverywhere: () -> Void
-    let onChangeHereOnly: () -> Void
+#if os(iOS)
+    import UIKit
 
-    /// Every button ends the rename itself, so a dismissal reported after a button's action never
-    /// clears a draft the action still reads.
-    private var isPresented: Binding<Bool> {
-        Binding {
-            model.renaming != nil
-        } set: { _ in
+    /// Presents the Rename alert as a `UIAlertController` from inside the current presentation,
+    /// which updates its message and buttons with each edit of its field.
+    private struct RenameAlertPresenter: UIViewControllerRepresentable {
+        /// Read here so each change to the draft updates the alert.
+        let draft: NameRenameDraft?
+        let model: NameListEditorModel
+        let canChangeEverywhere: Bool
+        let onChangeEverywhere: () -> Void
+        let onChangeHereOnly: () -> Void
+
+        func makeUIViewController(context: Context) -> Controller { Controller() }
+
+        func updateUIViewController(_ controller: Controller, context: Context) {
+            controller.model = model
+            controller.canChangeEverywhere = canChangeEverywhere
+            controller.onChangeEverywhere = onChangeEverywhere
+            controller.onChangeHereOnly = onChangeHereOnly
+            controller.show(draft)
         }
-    }
 
-    private var text: Binding<String> {
-        Binding {
-            model.renaming?.text ?? ""
-        } set: {
-            model.renaming?.text = $0
-        }
-    }
+        final class Controller: UIViewController {
+            var model: NameListEditorModel?
+            var canChangeEverywhere = false
+            var onChangeEverywhere: () -> Void = {}
+            var onChangeHereOnly: () -> Void = {}
 
-    func body(content: Content) -> some View {
-        let canChange = model.renaming?.canChange == true
-        content
-            .alertWithDefaultButton { presenter in
-                presenter.alert(model.renaming?.title ?? "", isPresented: isPresented) {
-                    TextField(NamesCopy.nameLabel, text: text)
-                        .contentMask()
-                        .textEntry(.name)
-                    Button(NamesCopy.changeEverywhere, action: onChangeEverywhere)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(!canChange || !canChangeEverywhere)
-                    Button(NamesCopy.changeHereOnly, action: onChangeHereOnly)
-                        .disabled(!canChange)
-                    Button(NamesCopy.cancel, role: .cancel) { model.renaming = nil }
-                } message: {
-                    if let note = model.renaming?.note {
-                        Text(note)
-                            .contentMask()
+            private weak var alert: UIAlertController?
+            private weak var changeEverywhere: UIAlertAction?
+            private weak var changeHereOnly: UIAlertAction?
+
+            /// Presents the alert for `draft`, updates the one up, or closes it once the rename
+            /// has ended some other way.
+            func show(_ draft: NameRenameDraft?) {
+                guard let draft else {
+                    if let alert, !alert.isBeingDismissed, alert.presentingViewController != nil {
+                        alert.dismiss(animated: true)
                     }
+                    return
+                }
+                if let alert, !alert.isBeingDismissed {
+                    refresh(alert, for: draft)
+                } else if alert == nil {
+                    present(draft)
                 }
             }
+
+            private func present(_ draft: NameRenameDraft) {
+                let alert = UIAlertController(title: draft.title, message: draft.note, preferredStyle: .alert)
+                alert.addTextField { [weak self] field in
+                    field.text = draft.text
+                    field.accessibilityLabel = NamesCopy.nameLabel
+                    // A name, as `TextEntryKind.name` types a SwiftUI field.
+                    field.autocapitalizationType = .words
+                    field.autocorrectionType = .no
+                    field.spellCheckingType = .no
+                    field.addTarget(self, action: #selector(Self.textChanged(_:)), for: .editingChanged)
+                }
+                // Each button ends the rename itself, as the model's change methods do.
+                let everywhere = UIAlertAction(title: NamesCopy.changeEverywhere, style: .default) { [weak self] _ in
+                    self?.onChangeEverywhere()
+                }
+                let hereOnly = UIAlertAction(title: NamesCopy.changeHereOnly, style: .default) { [weak self] _ in
+                    self?.onChangeHereOnly()
+                }
+                let cancel = UIAlertAction(title: NamesCopy.cancel, style: .cancel) { [weak self] _ in
+                    self?.model?.renaming = nil
+                }
+                alert.addAction(everywhere)
+                alert.addAction(hereOnly)
+                alert.addAction(cancel)
+                alert.preferredAction = everywhere
+                self.alert = alert
+                changeEverywhere = everywhere
+                changeHereOnly = hereOnly
+                refresh(alert, for: draft)
+                present(alert, animated: true)
+            }
+
+            private func refresh(_ alert: UIAlertController, for draft: NameRenameDraft) {
+                if alert.message != draft.note { alert.message = draft.note }
+                changeEverywhere?.isEnabled = draft.canChange && canChangeEverywhere
+                changeHereOnly?.isEnabled = draft.canChange
+            }
+
+            @objc private func textChanged(_ field: UITextField) {
+                guard let model, model.renaming != nil else { return }
+                model.renaming?.text = field.text ?? ""
+                if let alert, let draft = model.renaming { refresh(alert, for: draft) }
+            }
+        }
     }
-}
+#else
+    private struct RenameNameAlert: ViewModifier {
+        @Bindable var model: NameListEditorModel
+        let canChangeEverywhere: Bool
+        let onChangeEverywhere: () -> Void
+        let onChangeHereOnly: () -> Void
+
+        /// Every button ends the rename itself, so a dismissal reported after a button's action never
+        /// clears a draft the action still reads.
+        private var isPresented: Binding<Bool> {
+            Binding {
+                model.renaming != nil
+            } set: { _ in
+            }
+        }
+
+        private var text: Binding<String> {
+            Binding {
+                model.renaming?.text ?? ""
+            } set: {
+                model.renaming?.text = $0
+            }
+        }
+
+        func body(content: Content) -> some View {
+            let canChange = model.renaming?.canChange == true
+            content
+                .alertWithDefaultButton { presenter in
+                    presenter.alert(model.renaming?.title ?? "", isPresented: isPresented) {
+                        TextField(NamesCopy.nameLabel, text: text)
+                            .contentMask()
+                            .textEntry(.name)
+                        Button(NamesCopy.changeEverywhere, action: onChangeEverywhere)
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(!canChange || !canChangeEverywhere)
+                        Button(NamesCopy.changeHereOnly, action: onChangeHereOnly)
+                            .disabled(!canChange)
+                        Button(NamesCopy.cancel, role: .cancel) { model.renaming = nil }
+                    } message: {
+                        if let note = model.renaming?.note {
+                            Text(note)
+                                .contentMask()
+                        }
+                    }
+                }
+        }
+    }
+#endif
