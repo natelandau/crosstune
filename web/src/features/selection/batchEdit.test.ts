@@ -123,7 +123,7 @@ describe('commonNames', () => {
 describe('touched fields', () => {
   it.each([
     [['A', 'B'], ['B', 'A'], true],
-    [['A'], ['a'], true],
+    [['A'], ['a'], false],
     [['A'], [], false],
     [['A'], ['A', 'D'], false],
   ])('treats names %j over %j as unchanged: %s', (names, edited, unchanged) => {
@@ -158,17 +158,26 @@ describe('toPatch', () => {
     })
   })
 
-  it('turns edited names into the names added and removed against the names they started from', () => {
-    expect(
-      patch({
-        composer: { names: ['D'], base: ['A'] },
-        learned_from: { names: [], base: ['A'] },
-      }),
-    ).toEqual({
-      tune: { composer_names: { add: ['D'], remove: ['A'] } },
-      userTune: { learned_from_names: { add: [], remove: ['A'] } },
-    })
-  })
+  it.each([
+    {
+      edit: 'names added and removed',
+      composer: { names: ['D'], base: ['A'] },
+      composerChange: { add: ['D'], remove: ['A'] },
+    },
+    {
+      edit: 'a name respelled in another case',
+      composer: { names: ['Tommy Jarrell'], base: ['tommy jarrell'] },
+      composerChange: { add: ['Tommy Jarrell'], remove: ['tommy jarrell'] },
+    },
+  ])(
+    'turns $edit into the names added and removed against the names they started from',
+    ({ composer, composerChange }) => {
+      expect(patch({ composer, learned_from: { names: [], base: ['A'] } })).toEqual({
+        tune: { composer_names: composerChange },
+        userTune: { learned_from_names: { add: [], remove: ['A'] } },
+      })
+    },
+  )
 
   it('clears a tuning left blank', () => {
     expect(patch({ 'tuning:guitar': '  ' })).toEqual({

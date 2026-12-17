@@ -187,13 +187,14 @@ function normalize(value: string | boolean | null): string | boolean | null {
   return typeof value === 'string' ? value.trim() || null : value
 }
 
-const holds = (names: readonly string[], name: string) => names.some((each) => sameName(each, name))
-
-/** The names `edited` adds to and removes from `shared`, each compared with `sameName`. */
+/**
+ * The names `edited` adds to and removes from `shared`, compared by exact spelling, so a name
+ * respelled in another case is removed and added again rather than lost.
+ */
 function nameChange(shared: readonly string[], edited: readonly string[]): NameListChange {
   return {
-    add: edited.filter((name) => !holds(shared, name)),
-    remove: shared.filter((name) => !holds(edited, name)),
+    add: edited.filter((name) => !shared.includes(name)),
+    remove: shared.filter((name) => !edited.includes(name)),
   }
 }
 
