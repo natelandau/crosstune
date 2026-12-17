@@ -145,8 +145,10 @@ async def _commit(
 
     Dates the recording from its page's year unless it already has a recorded date, and
     names its players, one per name in the page's artist, when the page names one and the
-    recording has no player names yet. Fills its source and link unless it already has
-    either. The user may have set any of these while the file downloaded. Leaves
+    recording has no player names yet. Fills its source and link when it has neither and no
+    one has edited the recording since its creation, since an empty source on an edited
+    recording is one a person cleared. The user may have set any of these while the file
+    downloaded. Leaves
     `write.committed` false when the job is no longer this attempt's to finish.
 
     Raises:
@@ -170,7 +172,11 @@ async def _commit(
             ]
             recording.player_names = tidy_names(names)[:MAX_NAMES]
             recording.players = names_text(recording.player_names, LIMITS["recordings"]["players"])
-        if recording.source_name is None and recording.source_url is None:
+        if (
+            recording.source_name is None
+            and recording.source_url is None
+            and _untouched_since_creation(recording)
+        ):
             recording.source_name = SLIPPERY_HILL_SOURCE_NAME
             recording.source_url = recording.origin_url
         recording.playback_bytes = fetched.size
@@ -181,6 +187,15 @@ async def _commit(
         await enqueue_transcode(session, recording)
         write.committing = True
     write.committed = True
+
+
+def _untouched_since_creation(recording: Recording) -> bool:
+    """Whether no client edit has reached the recording since the client created it.
+
+    Only a client push moves a recording's `updated_at`. A push caps it at server time but
+    leaves `created_at`, so a fast client clock can leave it below `created_at`.
+    """
+    return recording.updated_at <= recording.created_at
 
 
 async def _discard_upload(ctx: JobContext, recording: Recording | None, key: str) -> None:

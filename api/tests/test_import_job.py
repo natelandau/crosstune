@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, BinaryIO
 
 import httpx2
@@ -59,15 +59,17 @@ def importer(
 
 async def seed_import(session: AsyncSession, user: User | None = None) -> Recording:
     user = user or await make_user(session)
+    # One stamp, as a client creates a row, so the import reads as untouched.
+    now = utc_now()
     rec = Recording(
         id=new_uuid7(),
         user_id=user.id,
         source="import",
         origin="slippery_hill",
         origin_url=PAGE,
-        added_at=utc_now(),
-        created_at=utc_now(),
-        updated_at=utc_now(),
+        added_at=now,
+        created_at=now,
+        updated_at=now,
         state="processing",
     )
     session.add(rec)
@@ -701,6 +703,32 @@ async def test_import_fills_source_and_link(importer, verify_session, mock_http:
     await verify_session.refresh(rec)
     assert rec.source_name == SLIPPERY_HILL_SOURCE_NAME
     assert rec.source_url == PAGE
+
+
+@pytest.mark.parametrize(
+    "created_source",
+    [(SLIPPERY_HILL_SOURCE_NAME, PAGE), (None, None)],
+    ids=["cleared-during-the-download", "older-app-edit-during-the-download"],
+)
+async def test_import_leaves_no_source_on_a_recording_edited_since_its_creation(
+    importer, verify_session, mock_http: MockHttp, created_source: tuple[str | None, str | None]
+) -> None:
+    runner, _ = importer
+    mock_http.add(PAGE, httpx2.Response(200, text=PAGE_HTML))
+    mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
+    rec = await seed_import(verify_session)
+    rec.source_name, rec.source_url = created_source
+    await verify_session.commit()
+    rec.source_name = rec.source_url = None
+    rec.label = "Renamed"
+    rec.updated_at = rec.created_at + timedelta(seconds=5)
+    await verify_session.commit()
+
+    await runner.run_once()
+
+    await verify_session.refresh(rec)
+    assert rec.state == "uploaded"
+    assert (rec.source_name, rec.source_url) == (None, None)
 
 
 async def test_import_keeps_a_source_the_user_set(
