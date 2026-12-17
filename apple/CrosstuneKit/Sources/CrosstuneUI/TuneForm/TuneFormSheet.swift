@@ -106,7 +106,7 @@ private struct TuneFormContent: View {
                 phaseContent
             }
             // Typed work leaves only through Cancel, and nothing leaves while its save is running.
-            .interactiveDismissDisabled(model.isEdited || model.isSaving)
+            .interactiveDismissDisabled(model.holdsWork || model.isSaving)
         #else
             phoneBody
         #endif
@@ -217,7 +217,7 @@ private struct TuneFormContent: View {
                     }
                 }
                 // Typed work leaves only through Cancel, and nothing leaves while its save is running.
-                .interactiveDismissDisabled(model.isEdited || model.isSaving)
+                .interactiveDismissDisabled(model.holdsWork || model.isSaving)
         }
 
         private var form: some View {

@@ -10,7 +10,7 @@ struct NameListFormField: View {
     let editor: NameListEditorModel
     let field: NameListField
     /// Runs with each Change Everywhere, for a form that holds other lists of names to rename.
-    let onChangedEverywhere: (NameRename) -> Void
+    let onChangedEverywhere: (NameRename) async -> Void
 
     @Environment(\.analytics) private var analytics
 

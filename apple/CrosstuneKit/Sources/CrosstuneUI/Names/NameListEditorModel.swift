@@ -134,6 +134,9 @@ final class NameListEditorModel {
         }
     }
 
+    /// Whether the field holds a name a save would add, which a dismissal would lose.
+    var hasPendingName: Bool { !Names.tidy([text]).isEmpty }
+
     /// Return in the field: adds what was typed.
     func submit(names: inout [String]) {
         add(text, to: &names)

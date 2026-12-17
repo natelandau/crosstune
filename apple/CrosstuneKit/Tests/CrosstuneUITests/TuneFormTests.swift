@@ -526,12 +526,44 @@ struct TuneFormControlTests {
         let rename = NameRename(from: "Ed Reavy", to: "Edward Reavy")
         _ = try await Commands(store: store).renameName(rename.from, to: rename.to)
         model.values.composerNames = rename.applied(to: model.values.composerNames)
-        model.renamedEverywhere(rename)
+        await model.renamedEverywhere(rename)
         #expect(await model.save() == stored.id)
 
         let saved = try #require(
             try await store.read { db in try UserTune.filter(UserTune.CodingKeys.tuneID == stored.id).fetchOne(db) })
         #expect(saved.learnedFromNames == ["Edward Reavy", "Kevin Burke"])
+    }
+
+    @Test func changeEverywhereRefreshesBothEditorsSuggestions() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        var unsaved = tune("Lucy Farr")
+        unsaved.composerNames = ["Ed Reavy"]
+        let stored = unsaved
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        await model.learnedFromEditor.loadIndex(from: store)
+        #expect(model.learnedFromEditor.index.map(\.name) == ["Ed Reavy"])
+
+        let rename = NameRename(from: "Ed Reavy", to: "Edward Reavy")
+        _ = try await Commands(store: store).renameName(rename.from, to: rename.to)
+        await model.renamedEverywhere(rename)
+
+        #expect(model.learnedFromEditor.index.map(\.name) == ["Edward Reavy"])
+        #expect(model.composerEditor.index.map(\.name) == ["Edward Reavy"])
+    }
+
+    @Test func aNameTypedButNotAddedHoldsTheForm() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let stored = tune("Lucy Farr")
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        model.learnedFromEditor.setText("  ", names: &model.values.learnedFromNames)
+        #expect(model.holdsWork == false, "spaces add no name")
+        model.learnedFromEditor.setText("Kevin Burke", names: &model.values.learnedFromNames)
+        #expect(model.isEdited == false)
+        #expect(model.holdsWork)
     }
 
     @Test func aFormChangedOnlyByChangeEverywhereIsUnedited() async throws {
@@ -547,7 +579,7 @@ struct TuneFormControlTests {
         _ = try await Commands(store: store).renameName(rename.from, to: rename.to)
         model.values.composerNames = rename.applied(to: model.values.composerNames)
         #expect(model.isEdited)
-        model.renamedEverywhere(rename)
+        await model.renamedEverywhere(rename)
         #expect(model.isEdited == false)
     }
 

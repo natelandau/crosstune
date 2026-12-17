@@ -146,15 +146,22 @@ public final class TuneFormModel {
         validation = nil
     }
 
+    /// Whether a dismissal would lose work: an edit, or a name typed but not yet added.
+    var holdsWork: Bool {
+        isEdited || composerEditor.hasPendingName || learnedFromEditor.hasPendingName
+    }
+
     /// Takes a Change Everywhere made in Composer or Learned From into both lists, and into the
     /// lists the form opened on, since the store already holds the new spelling. An unsaved edit
     /// of the other list keeps the rename on save, and a form changed only by the rename stays
-    /// unedited.
-    func renamedEverywhere(_ rename: NameRename) {
+    /// unedited. Then reads both editors' suggestions again, so neither offers the old spelling.
+    func renamedEverywhere(_ rename: NameRename) async {
         for field in [\TuneFormValues.composerNames, \.learnedFromNames] {
             values[keyPath: field] = rename.applied(to: values[keyPath: field])
             opened[keyPath: field] = rename.applied(to: opened[keyPath: field])
         }
+        await composerEditor.loadIndex(from: store)
+        await learnedFromEditor.loadIndex(from: store)
     }
 
     /// Sets the type, filling a time signature the tune lacks.

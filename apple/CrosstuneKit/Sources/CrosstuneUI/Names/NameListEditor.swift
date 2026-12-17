@@ -15,7 +15,7 @@ struct NameListEditor: View {
     let onRenamed: (NameRenameScope) -> Void
     /// Runs after Change Everywhere renamed the name in the library and in this list, so a host
     /// holding other unsaved lists of names can rename the name in those too.
-    private let onChangedEverywhere: ((NameRename) -> Void)?
+    private let onChangedEverywhere: ((NameRename) async -> Void)?
 
     private let model: NameListEditorModel
     private let focusesOnAppear: Bool
@@ -43,7 +43,7 @@ struct NameListEditor: View {
     ///   - onChangedEverywhere: Runs with each Change Everywhere, after this list took it.
     init(
         label: String, names: Binding<[String]>, model: NameListEditorModel, focusesOnAppear: Bool = true,
-        onRenamed: @escaping (NameRenameScope) -> Void, onChangedEverywhere: ((NameRename) -> Void)? = nil
+        onRenamed: @escaping (NameRenameScope) -> Void, onChangedEverywhere: ((NameRename) async -> Void)? = nil
     ) {
         self.label = label
         _names = names
@@ -209,7 +209,7 @@ struct NameListEditor: View {
         Task {
             guard await model.renameEverywhere(rename, commands: commands, store: store) else { return }
             names = rename.applied(to: names)
-            onChangedEverywhere?(rename)
+            await onChangedEverywhere?(rename)
             onRenamed(.everywhere)
         }
     }

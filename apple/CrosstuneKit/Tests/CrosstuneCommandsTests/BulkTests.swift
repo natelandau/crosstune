@@ -107,6 +107,23 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
         #expect(snapshots.count == 2, "the full tune is left alone; the other's tune and user tune change")
     }
 
+    @Test func capsANameAddAtTheLimitAndUndoesToTheListBefore() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let before = (1..<Vocabulary.Limits.Tune.composerNamesCount).map { "Name \($0)" }
+        let a = try await commands.createTune(
+            TuneInput(title: "Say Old Man", composerNames: before), userTune: UserTuneInput(status: "learning"))
+
+        let snapshots = try await commands.updateTunes(
+            [a.userTuneID],
+            patch: BulkPatch(tune: BulkTunePatch(composerNames: NameListChange(add: ["Ed Haley", "Bruce Molsky"]))))
+
+        #expect(try await fetchTune(store, a.tuneID).composerNames == before + ["Ed Haley"])
+        try await commands.restoreFields(snapshots)
+        #expect(try await fetchTune(store, a.tuneID).composerNames == before)
+    }
+
     @Test func leavesATuneAloneWhenTheNameChangeChangesNothing() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

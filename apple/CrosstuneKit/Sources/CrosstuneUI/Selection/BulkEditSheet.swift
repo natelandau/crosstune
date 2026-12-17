@@ -13,6 +13,7 @@ struct BulkEditSheet: View {
     let onSaved: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.store) private var store
     @State private var form: BulkEditForm
     @State private var composerEditor = NameListEditorModel()
     @State private var learnedFromEditor = NameListEditorModel()
@@ -34,7 +35,7 @@ struct BulkEditSheet: View {
             ) {
                 macForm
             }
-            .modifier(BulkEditLifecycle(form: form, bulk: bulk))
+            .modifier(BulkEditLifecycle(form: form, bulk: bulk, editors: [composerEditor, learnedFromEditor]))
             .shellSheet()
         #else
             phoneBody
@@ -133,7 +134,7 @@ struct BulkEditSheet: View {
                     }
                 }
             }
-            .modifier(BulkEditLifecycle(form: form, bulk: bulk))
+            .modifier(BulkEditLifecycle(form: form, bulk: bulk, editors: [composerEditor, learnedFromEditor]))
             .shellSheet()
         }
     #endif
@@ -158,7 +159,12 @@ struct BulkEditSheet: View {
                 } set: {
                     form.setNames($0, for: field)
                 },
-                editor: editor, field: reported, onChangedEverywhere: { form.renamedEverywhere($0) })
+                editor: editor, field: reported,
+                onChangedEverywhere: { rename in
+                    form.renamedEverywhere(rename)
+                    // Neither editor offers the old spelling once the library holds the new one.
+                    for editor in [composerEditor, learnedFromEditor] { await editor.loadIndex(from: store) }
+                })
         }
     }
 
@@ -241,11 +247,12 @@ struct BulkEditSheet: View {
 private struct BulkEditLifecycle: ViewModifier {
     let form: BulkEditForm
     let bulk: BulkActions
+    let editors: [NameListEditorModel]
 
     func body(content: Content) -> some View {
         content
             // A touched row leaves only through Cancel, and nothing leaves while the save runs.
-            .interactiveDismissDisabled(form.isEdited || bulk.isPending)
+            .interactiveDismissDisabled(form.holdsWork(editors) || bulk.isPending)
             .onAppear { bulk.beginEditing() }
     }
 }

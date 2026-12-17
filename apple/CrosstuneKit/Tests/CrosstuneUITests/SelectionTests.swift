@@ -229,6 +229,16 @@ struct BatchEditNamesTests {
         #expect(form.isEdited == false, "a sheet changed only by the rename is unedited")
     }
 
+    @MainActor @Test func aNameTypedButNotAddedHoldsTheSheet() {
+        let form = BulkEditForm(entries: [named("one"), named("two")], instruments: [])
+        let editor = NameListEditorModel()
+        var names: [String] = []
+        #expect(form.holdsWork([editor]) == false)
+        editor.setText("Ed Haley", names: &names)
+        #expect(form.isEdited == false)
+        #expect(form.holdsWork([NameListEditorModel(), editor]))
+    }
+
     @MainActor @Test func aNameStillTypedIsAddedOnSave() {
         var form = BulkEditForm(entries: [named("one"), named("two")], instruments: [])
         let editor = NameListEditorModel()

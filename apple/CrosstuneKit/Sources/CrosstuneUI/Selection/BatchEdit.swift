@@ -310,6 +310,13 @@ public struct BulkEditForm: Equatable, Sendable {
         for (field, names) in editedNames { setNames(rename.applied(to: names), for: field) }
     }
 
+    /// Whether a dismissal would lose work: an edit, or a name typed but not yet added in one of
+    /// `editors`.
+    @MainActor
+    func holdsWork(_ editors: [NameListEditorModel]) -> Bool {
+        isEdited || editors.contains(where: \.hasPendingName)
+    }
+
     /// Whether anything would be written, which is what makes Save live.
     public var isEdited: Bool { !touched.isEmpty || !editedNames.isEmpty }
 
