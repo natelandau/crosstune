@@ -5,6 +5,7 @@ import CrosstuneTestSupport
 import CrosstuneVocabulary
 import Foundation
 import GRDB
+import SwiftUI
 import Testing
 
 @testable import CrosstuneUI
@@ -522,6 +523,54 @@ struct TuneFormControlTests {
         #expect(model.composerEditor.text.isEmpty)
     }
 
+    /// A name added in a row's editor that is still open is saved, whichever runs first: the
+    /// form's Save or the editor's close.
+    @Test func savesANameAddedInAnEditorStillOpen() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let stored = tune("Lucy Farr")
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        let names = Binding {
+            model.values.composerNames
+        } set: {
+            model.values.composerNames = $0
+        }
+        let opening = OpenNameEditor(names: names, editor: model.composerEditor)
+        opening.editor.setText("Ed Reavy", names: &opening.draft.wrappedValue)
+        opening.editor.submit(names: &opening.draft.wrappedValue)
+        opening.editor.setText("Paddy Fahey", names: &opening.draft.wrappedValue)
+
+        #expect(await model.save() == stored.id)
+
+        let tune = try #require(try await store.read { db in try Tune.fetchOne(db, key: stored.id) })
+        #expect(tune.composerNames == ["Ed Reavy", "Paddy Fahey"])
+    }
+
+    /// Escape in a row's editor puts back the names it opened on.
+    @Test func escapePutsBackTheNamesTheEditorOpenedOn() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        var unsaved = tune("Lucy Farr")
+        unsaved.composerNames = ["Ed Reavy"]
+        let stored = unsaved
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        let names = Binding {
+            model.values.composerNames
+        } set: {
+            model.values.composerNames = $0
+        }
+        let opening = OpenNameEditor(names: names, editor: model.composerEditor)
+        opening.editor.setText("Paddy Fahey", names: &opening.draft.wrappedValue)
+        opening.editor.submit(names: &opening.draft.wrappedValue)
+        #expect(model.values.composerNames == ["Ed Reavy", "Paddy Fahey"])
+
+        #expect(opening.end(.escaped) == nil)
+        #expect(model.values.composerNames == ["Ed Reavy"])
+        #expect(model.isEdited == false)
+    }
+
     @Test func changeEverywhereRenamesTheOtherListsUnsavedEdit() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -726,3 +775,44 @@ struct StatusFieldTests {
         }
     }
 #endif
+
+/// One opening of a form row's name editor, as the row wires it: the session, its draft written
+/// through to the row's names, and the names Escape puts back.
+@MainActor
+final class OpenNameEditor {
+    let editor: NameListEditorModel
+    private(set) var session: AttributeEditSession<[String]>
+    private var opened: [String]
+    private let names: Binding<[String]>
+
+    init(names: Binding<[String]>, editor: NameListEditorModel) {
+        self.names = names
+        self.editor = editor
+        opened = names.wrappedValue
+        session = AttributeEditSession(stored: [])
+        session = NameListFormRow.session(
+            names: names,
+            opened: Binding {
+                self.opened
+            } set: {
+                self.opened = $0
+            }, editor: editor)
+    }
+
+    /// The draft the editor body edits.
+    var draft: Binding<[String]> {
+        NameListFormRow.writingThrough(
+            Binding {
+                self.session.draft
+            } set: {
+                self.session.draft = $0
+            }, to: names)
+    }
+
+    /// Ends the opening, returning what the row commits, as the editor's surface does.
+    func end(_ how: AttributeEditSession<[String]>.Ending) -> [String]? {
+        let value = session.end(how)
+        if let value { names.wrappedValue = value }
+        return value
+    }
+}

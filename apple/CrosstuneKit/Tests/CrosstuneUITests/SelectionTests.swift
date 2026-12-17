@@ -250,6 +250,27 @@ struct BatchEditNamesTests {
         #expect(form.holdsWork(editors))
     }
 
+    /// A name added in a row's editor that is still open is in the sheet's write at Save.
+    @MainActor @Test func aNameAddedInAnEditorStillOpenIsWritten() {
+        final class Sheet {
+            var form: BulkEditForm
+            init(_ form: BulkEditForm) { self.form = form }
+        }
+        let sheet = Sheet(BulkEditForm(entries: [named("one"), named("two")], instruments: []))
+        let editors = BulkNameEditors()
+        let names = Binding {
+            sheet.form.names(.composer)
+        } set: {
+            sheet.form.setNames($0, for: .composer)
+        }
+        let opening = OpenNameEditor(names: names, editor: editors.composer)
+        opening.editor.setText("Ed Haley", names: &opening.draft.wrappedValue)
+        opening.editor.submit(names: &opening.draft.wrappedValue)
+
+        sheet.form.commitPending(editors.composer, for: .composer)
+        #expect(sheet.form.patch.tune.composerNames == NameListChange(add: ["Ed Haley"]))
+    }
+
     @MainActor @Test func aNameStillTypedIsAddedOnSave() {
         var form = BulkEditForm(entries: [named("one"), named("two")], instruments: [])
         let editor = NameListEditorModel()
