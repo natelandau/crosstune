@@ -48,10 +48,13 @@ export function recentPlaces(
 /**
  * The sources on the musician's recordings, each once whatever its case or accents, most
  * recently edited first: the suggestions under a recording's Source.
+ * @param excludeId The recording being edited, whose own source is left out unless another
+ *   recording holds it too.
  */
-export function recentSources(recordings: readonly LocalRecording[]): string[] {
+export function recentSources(recordings: readonly LocalRecording[], excludeId?: string): string[] {
   const sources: string[] = []
-  const newestFirst = live(recordings).sort((a, b) =>
+  const others = live(recordings).filter((r) => r.id !== excludeId)
+  const newestFirst = others.sort((a, b) =>
     a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0,
   )
   for (const r of newestFirst) {

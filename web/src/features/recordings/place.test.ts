@@ -72,16 +72,28 @@ describe('recentSources', () => {
       deleted_at: deleted ? '2026-03-01T00:00:00Z' : null,
     })
 
-  it('lists each source once, most recently edited first, leaving out deleted recordings', () => {
-    const rows = [
-      sourced('a', 'Slippery-Hill', '2026-01-01T00:00:00Z'),
-      sourced('b', 'Lesson', '2026-01-03T00:00:00Z'),
-      sourced('c', 'slippery-hill', '2026-01-02T00:00:00Z'),
-      sourced('d', null, '2026-01-04T00:00:00Z'),
-      sourced('e', 'Fiddlers Convention', '2026-01-05T00:00:00Z', true),
-    ]
-    expect(recentSources(rows)).toEqual(['Lesson', 'slippery-hill'])
-  })
+  const rows = [
+    sourced('a', 'Slippery-Hill', '2026-01-01T00:00:00Z'),
+    sourced('b', 'Lesson', '2026-01-03T00:00:00Z'),
+    sourced('c', 'slippery-hill', '2026-01-02T00:00:00Z'),
+    sourced('d', null, '2026-01-04T00:00:00Z'),
+    sourced('e', 'Fiddlers Convention', '2026-01-05T00:00:00Z', true),
+  ]
+
+  it.each([
+    { case: 'every recording', excludeId: undefined, sources: ['Lesson', 'slippery-hill'] },
+    { case: 'all but its own', excludeId: 'b', sources: ['slippery-hill'] },
+    {
+      case: 'all but its own, keeping a source another holds',
+      excludeId: 'c',
+      sources: ['Lesson', 'Slippery-Hill'],
+    },
+  ])(
+    'lists the sources of $case once each, most recently edited first, leaving out deleted ones',
+    ({ excludeId, sources }) => {
+      expect(recentSources(rows, excludeId)).toEqual(sources)
+    },
+  )
 })
 
 describe('shownPlaceName', () => {

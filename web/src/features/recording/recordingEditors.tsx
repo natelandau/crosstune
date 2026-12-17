@@ -437,7 +437,11 @@ function KeyBody({ view, edit }: BodyProps) {
 /** Where the recording came from, suggested from the user's other sources, and a page to open. */
 function SourceBody({ view, edit }: BodyProps) {
   const recordings = useAllRecordings()
-  const suggestions = useMemo(() => recentSources(recordings ?? []), [recordings])
+  const recordingId = view.recording.id
+  const suggestions = useMemo(
+    () => recentSources(recordings ?? [], recordingId),
+    [recordings, recordingId],
+  )
   const [source, setSource] = useState({
     name: view.recording.source_name ?? '',
     url: view.recording.source_url ?? '',
