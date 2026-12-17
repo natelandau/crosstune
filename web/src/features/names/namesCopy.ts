@@ -2,6 +2,8 @@
 export const NAME_LABEL = 'Name'
 export const NAME_PLACEHOLDER = 'add a name…'
 export const NAME_HELP = 'Press Return or type a comma to add a name.'
+/** Heard only: why the Name field is disabled once the list holds the most names it can. */
+export const LIST_FULL = 'This list holds the most names it can. Remove a name to add another.'
 
 /** The suggestions' title while the field is empty. */
 export const USED_BEFORE = 'Used Before'

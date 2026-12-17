@@ -116,12 +116,29 @@ it.each([
   await expect.element(input()).toHaveValue('')
 })
 
-it('adds each name in pasted text that holds a comma', async () => {
+const LONG_NAME = 'a'.repeat(201)
+
+it.each([
+  { case: 'every name', text: 'Bruce Molsky, Rayna Gellert', left: '' },
+  {
+    case: 'every name but one too long',
+    text: `Bruce Molsky, ${LONG_NAME}, Rayna Gellert`,
+    left: LONG_NAME,
+  },
+])('adds $case in pasted text that holds a comma', async ({ text, left }) => {
   renderField()
   await userEvent.click(input())
-  paste('Bruce Molsky, Rayna Gellert')
+  paste(text)
   await expect.poll(capsuleNames).toEqual(['Bruce Molsky', 'Rayna Gellert'])
-  await expect.element(input()).toHaveValue('')
+  await expect.element(input()).toHaveValue(left)
+})
+
+it('stops taking names at the most a list can hold, until one is removed', async () => {
+  const full = Array.from({ length: 50 }, (_, i) => `Player ${i}`)
+  renderField(full)
+  await expect.element(input()).toBeDisabled()
+  await userEvent.click(page.getByRole('button', { name: removeName('Player 0') }))
+  await expect.element(input()).toBeEnabled()
 })
 
 it('never adds a name the list already holds', async () => {

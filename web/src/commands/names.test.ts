@@ -3,7 +3,10 @@ import { pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
 import { recordingRow, tuneRow, userTuneRow } from '../test/rows'
+import { updateTunes } from './bulk'
 import { renameName } from './names'
+import { updateRecording } from './recordings'
+import { createTune } from './tunes'
 
 let db: CrosstuneDb
 
@@ -74,4 +77,55 @@ describe('renameName', () => {
       expect(await pendingFor(db, 'recordings', 'rec-1')).toBeUndefined()
     },
   )
+})
+
+describe('name limits', () => {
+  const longName = 'a'.repeat(201)
+  const manyNames = Array.from({ length: 51 }, (_, index) => `Player ${index}`)
+
+  it.each([
+    {
+      write: 'players over 200 characters',
+      run: () => updateRecording(db, 'rec-1', { player_names: [longName] }),
+    },
+    {
+      write: 'more than 50 players',
+      run: () => updateRecording(db, 'rec-1', { player_names: manyNames }),
+    },
+    { write: 'a rename to over 200 characters', run: () => renameName(db, 'Bruce', longName) },
+    {
+      write: 'a batch add past 50 composers',
+      run: async () => {
+        const { userTuneId } = await createTune(
+          db,
+          { title: 'Bonaparte', composer_names: manyNames.slice(0, 50) },
+          { status: 'learning', learned_from_names: [] },
+        )
+        await updateTunes(db, [userTuneId], {
+          tune: { composer_names: { add: ['Ed Haley'], remove: [] } },
+        })
+      },
+    },
+    {
+      write: 'a new tune learned from more than 50 people',
+      run: () =>
+        createTune(
+          db,
+          { title: 'Bonaparte', composer_names: [] },
+          { status: 'learning', learned_from_names: manyNames },
+        ),
+    },
+  ])('refuses $write and writes nothing', async ({ run }) => {
+    await db.recordings.put(recordingRow('rec-1', { players: 'Bruce', player_names: ['Bruce'] }))
+    await expect(run()).rejects.toThrow(/at most (200|50)/)
+    const lists = [
+      ...(await db.recordings.toArray()).map((r) => r.player_names),
+      ...(await db.tunes.toArray()).map((t) => t.composer_names),
+      ...(await db.user_tunes.toArray()).map((u) => u.learned_from_names),
+    ]
+    expect(lists.filter((names) => names.length > 50 || names.some((n) => n.length > 200))).toEqual(
+      [],
+    )
+    expect(await pendingFor(db, 'recordings', 'rec-1')).toBeUndefined()
+  })
 })

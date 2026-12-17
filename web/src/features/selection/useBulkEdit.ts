@@ -9,6 +9,7 @@ import {
   isNamesEdit,
   isNamesField,
   isUnchanged,
+  namesRoom,
   renamedEdit,
   summarize,
   toPatch,
@@ -82,6 +83,8 @@ export interface BulkEdit {
   touchNames: (field: NamesField, names: string[]) => void
   /** Carries a rename made everywhere into every names field already edited. */
   renameNames: (from: string, to: string) => void
+  /** How many more names a names field can take before a selected tune passes the API's limit. */
+  namesRoom: (field: NamesField) => number
   touchedCount: number
   /** False until a field is touched, and while a write runs or the sheet is closing. */
   canSave: boolean
@@ -225,6 +228,10 @@ export function useBulkEdit({
     touch,
     touchNames,
     renameNames,
+    namesRoom: (field) => {
+      const edit = touched[field]
+      return namesRoom(entries, field, isNamesEdit(edit) ? edit : undefined)
+    },
     touchedCount,
     canSave: !pending && !closing && touchedCount > 0,
     save,

@@ -1,6 +1,7 @@
 import { AnimatePresence } from 'motion/react'
 import { useId, useState } from 'react'
 import { Dialog, Heading } from 'react-aria-components'
+import { NAME_LIMITS, nameFits } from '../../commands/names'
 import { sameName, tidyNames } from '../../text/names'
 import { Button } from '../../ui/Button'
 import { CANCEL } from '../../ui/confirmCopy'
@@ -60,8 +61,8 @@ function RenameSurface({ name, names, index, onRename, onClose }: RenameProps) {
   const action = useAction()
   const noteId = useId()
   const [first, ...more] = tidyNames([draft])
-  // A rename takes exactly one name: a blank or a list of names can change nothing.
-  const to = first !== undefined && more.length === 0 ? first : null
+  // A rename takes exactly one name within the API's limit: a blank or a list changes nothing.
+  const to = first !== undefined && more.length === 0 && nameFits(first) ? first : null
   const note = renameNote(name, to, names, index)
   const rename = (scope: NameRename['scope']) =>
     to === null ? undefined : action.attempt(() => Promise.resolve(onRename({ to, scope })))
@@ -86,7 +87,13 @@ function RenameSurface({ name, names, index, onRename, onClose }: RenameProps) {
           }}
         >
           <div className={`${GROUP_CARD} mt-3`}>
-            <TextField label={NAME_LABEL} value={draft} onChange={setDraft} autoFocus />
+            <TextField
+              label={NAME_LABEL}
+              value={draft}
+              onChange={setDraft}
+              maxLength={NAME_LIMITS.name}
+              autoFocus
+            />
           </div>
           {note && (
             <p id={noteId} aria-live="polite" className="t-body text-secondary pt-3">

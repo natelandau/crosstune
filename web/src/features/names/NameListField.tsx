@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { Input, Label, TextField as AriaTextField } from 'react-aria-components'
-import { renameName } from '../../commands/names'
+import { NAME_LIMITS, nameFits, renameName } from '../../commands/names'
 import { useDb } from '../../db/DbProvider'
 import { NAME_BREAK, replaceName, sameName, tidyNames } from '../../text/names'
 import { Capsule } from '../../ui/Capsule'
@@ -21,6 +21,7 @@ import {
   MATCHES,
   NAME_HELP,
   NAME_LABEL,
+  LIST_FULL,
   NAME_PLACEHOLDER,
   USED_BEFORE,
   addName,
@@ -93,6 +94,11 @@ interface NameListProps {
   onRenamed?: (rename: NameRenamed) => void
   /** Focuses the Name field as it mounts, as an editor that opens to add a name does. */
   autoFocus?: boolean
+  /**
+   * How many more names the list can take. Defaults to the API's limit less the names shown;
+   * an editor of many lists at once passes what its fullest list has left.
+   */
+  room?: number
 }
 
 /**
@@ -126,6 +132,7 @@ export function NameListEditor({
   onChange,
   onRenamed,
   autoFocus = true,
+  room = NAME_LIMITS.count - names.length,
   index,
   renameEverywhere,
 }: NameListProps & {
@@ -145,14 +152,23 @@ export function NameListEditor({
   const input = useRef<HTMLInputElement>(null)
   // Names the field the Name field and the suggestions belong to, since a screen can hold two.
   const fieldId = useId()
+  const fullId = useId()
 
-  const add = (entries: readonly string[]) => {
-    const next = tidyNames([...names, ...entries])
+  /**
+   * Add the names in `entries` that fit the API's limits, and return the field text that is left:
+   * the names too long or past the most a list holds, so the user sees what was not added.
+   */
+  const add = (entries: readonly string[]): string => {
+    const fresh = tidyNames(entries)
+    const adding = fresh
+      .filter((name) => nameFits(name) && !names.some((each) => sameName(each, name)))
+      .slice(0, Math.max(0, room))
+    const next = [...names, ...adding]
     if (next.length !== names.length) onChange(next)
-    setText('')
     setLastPicked(false)
     setShowAll(false)
     setRemoved(null)
+    return fresh.filter((name) => !next.some((each) => sameName(each, name))).join(', ')
   }
 
   const remove = (name: string) => {
@@ -170,8 +186,11 @@ export function NameListEditor({
     setShowAll(false)
     const pieces = value.split(NAME_BREAK)
     const rest = pieces.pop() ?? ''
-    if (pieces.length > 0) add(pieces)
-    setText(pieces.length > 0 ? rest.trimStart() : value)
+    if (pieces.length === 0) {
+      setText(value)
+      return
+    }
+    setText([add(pieces), rest.trimStart()].filter((part) => part !== '').join(', '))
   }
 
   const paste = (event: ClipboardEvent<HTMLInputElement>) => {
@@ -182,14 +201,14 @@ export function NameListEditor({
     const field = event.currentTarget
     const start = field.selectionStart ?? text.length
     const end = field.selectionEnd ?? text.length
-    add([text.slice(0, start) + pasted + text.slice(end)])
+    setText(add([text.slice(0, start) + pasted + text.slice(end)]))
   }
 
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return
     if (event.key === 'Enter') {
       event.preventDefault()
-      if (text.trim() !== '') add([text])
+      if (text.trim() !== '') setText(add([text]))
     } else if (event.key === 'Backspace' && text === '') {
       const last = names.at(-1)
       if (last === undefined) return
@@ -207,7 +226,7 @@ export function NameListEditor({
       setShowAll(true)
       return
     }
-    add([row.name])
+    setText(add([row.name]))
     input.current?.focus()
   }
 
@@ -216,7 +235,7 @@ export function NameListEditor({
     // A press on a suggestion or a capsule acts on its own; anywhere else keeps the typed name.
     const next = event.relatedTarget
     if (next instanceof Node && root.current?.contains(next)) return
-    if (text.trim() !== '') add([text])
+    if (text.trim() !== '') setText(add([text]))
   }
 
   const lastName = names.at(-1)
@@ -227,7 +246,10 @@ export function NameListEditor({
         ? nameRemoved(removed)
         : ''
 
-  const suggestions = suggestionsFor(index, names, tidyNames([text])[0], showAll)
+  const full = room <= 0
+  const suggestions = full
+    ? { title: '', rows: [] }
+    : suggestionsFor(index, names, tidyNames([text])[0], showAll)
 
   const rename = async ({ to, scope }: NameRename) => {
     if (renaming === null) return
@@ -244,6 +266,9 @@ export function NameListEditor({
       </p>
       <span id={fieldId} hidden>
         {label}
+      </span>
+      <span id={fullId} hidden>
+        {LIST_FULL}
       </span>
       {names.length > 0 && (
         <div role="group" aria-label={label} className="flex flex-wrap gap-2 px-4 pt-4">
@@ -266,12 +291,14 @@ export function NameListEditor({
           value={text}
           onChange={type}
           autoFocus={autoFocus}
-          aria-describedby={fieldId}
+          isDisabled={full}
+          aria-describedby={full ? `${fieldId} ${fullId}` : fieldId}
           className={FIELD_ROW_BARE}
         >
           <Label className={`${FIELD_LABEL} ps-4`}>{NAME_LABEL}</Label>
           <Input
             ref={input}
+            maxLength={NAME_LIMITS.name}
             placeholder={NAME_PLACEHOLDER}
             autoComplete="off"
             onKeyDown={keyDown}

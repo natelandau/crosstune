@@ -11,7 +11,8 @@ import {
 } from '../../domain/instruments'
 import { DETAIL_LABELS } from '../tune/detailFields'
 import { isMode } from '../tune/keyMode'
-import { replaceName, sameName, type NameListChange } from '../../text/names'
+import { NAME_LIMITS } from '../../commands/names'
+import { applyNameChange, replaceName, sameName, type NameListChange } from '../../text/names'
 import type { CatalogEntry } from '../../db/types'
 
 export const EDIT_FIELDS = [
@@ -194,6 +195,23 @@ function nameChange(shared: readonly string[], edited: readonly string[]): NameL
     add: edited.filter((name) => !holds(shared, name)),
     remove: shared.filter((name) => !holds(edited, name)),
   }
+}
+
+/**
+ * How many more names `field` can take before the fullest selected tune's list, with `edit`
+ * applied, passes the API's limit. Call it so the batch sheet never adds a name a tune cannot hold.
+ */
+export function namesRoom(
+  entries: readonly CatalogEntry[],
+  field: NamesField,
+  edit: NamesEdit | undefined,
+): number {
+  const change = edit ? nameChange(edit.base, edit.names) : { add: [], remove: [] }
+  const fullest = Math.max(
+    0,
+    ...entries.map((entry) => applyNameChange(namesOf(entry, field), change).length),
+  )
+  return NAME_LIMITS.count - fullest
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   commonNames,
   EDIT_FIELD_LABELS,
   isUnchanged,
+  namesRoom,
   summarize,
   toPatch,
   visibleEditFields,
@@ -195,5 +196,20 @@ describe('toPatch', () => {
 
   it('never clears status', () => {
     expect(patch({ status: null })).toEqual({ tune: {}, userTune: {} })
+  })
+})
+
+describe('namesRoom', () => {
+  const many = (count: number) => Array.from({ length: count }, (_, i) => `Composer ${i}`)
+  const entry = (id: string, composer_names: string[]) => ({
+    tune: tuneRow(id, id, { composer_names }),
+    userTune: userTuneRow(`u-${id}`, id),
+  })
+
+  it('counts the names the fullest selected tune can still take with the edit applied', () => {
+    const entries = [entry('t1', ['Shared', ...many(46)]), entry('t2', ['Shared'])]
+    expect(namesRoom(entries, 'composer', undefined)).toBe(3)
+    expect(namesRoom(entries, 'composer', { names: ['Shared', 'New'], base: ['Shared'] })).toBe(2)
+    expect(namesRoom(entries, 'composer', { names: [], base: ['Shared'] })).toBe(4)
   })
 })

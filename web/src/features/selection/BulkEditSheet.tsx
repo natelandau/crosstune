@@ -227,6 +227,7 @@ function NamesGroup({ field, bulk }: { field: NamesField; bulk: BulkEdit }) {
       <NameListField
         label={label}
         names={names}
+        room={bulk.namesRoom(field)}
         autoFocus={false}
         onChange={(next) => bulk.touchNames(field, next)}
         onRenamed={({ scope, from, to }) => {
