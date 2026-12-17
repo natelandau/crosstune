@@ -16,7 +16,7 @@ public struct NameListChange: Sendable, Hashable {
 
 public enum Names {
     /// Breaks every entry at a comma, semicolon, or line break, trims and collapses spaces, drops
-    /// blanks, and keeps the first of names that fold the same. Call it on every list a person
+    /// blanks and names that fold to nothing, such as a lone combining mark, and keeps the first of names that fold the same. Call it on every list a person
     /// edits, so a stored name never holds a break and a list never holds one name twice.
     public static func tidy(_ entries: [String]) -> [String] {
         var seen: Set<FoldedText> = []
@@ -24,7 +24,8 @@ public enum Names {
         for entry in entries {
             for piece in pieces(of: entry, brokenBy: isNameBreak) {
                 let name = collapsedSpaces(piece)
-                guard !name.isEmpty, seen.insert(FoldedText(name)).inserted else { continue }
+                let key = FoldedText(name)
+                guard !key.isEmpty, seen.insert(key).inserted else { continue }
                 names.append(name)
             }
         }

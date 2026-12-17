@@ -101,6 +101,18 @@ struct NamesTests {
         #expect(Names.split(text) == names)
     }
 
+    /// A name that folds to nothing, such as a lone combining mark, is blank.
+    @Test(
+        arguments: [
+            (["\u{0301}"], []),
+            (["  \u{0301} ", "Ann"], ["Ann"]),
+            (["Ann, \u{0301}\u{0300}"], ["Ann"]),
+        ] as [([String], [String])])
+    func dropsANameThatFoldsToNothing(_ entries: [String], _ names: [String]) {
+        #expect(Names.tidy(entries) == names)
+        #expect(Names.split(entries.joined(separator: ",")) == names)
+    }
+
     @Test func splitsNoTextToNoNames() {
         #expect(Names.split(nil) == [])
     }

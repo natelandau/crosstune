@@ -3,7 +3,7 @@ import Foundation
 // Frozen at v31, as the server's and the web client's migrations froze them: the rules and values
 // the v31 migration reads. A shipped migration never changes, so these copies never follow a later
 // change to the live rules in `Names` and `Vocabulary`.
-enum NameSplitAtV31 {
+enum V31MigrationRules {
     static let maxNames = 50
     /// The source the server's migration gives a live Slippery-Hill import.
     static let slipperyHillSourceName = "Slippery-Hill"
@@ -25,8 +25,8 @@ enum NameSplitAtV31 {
     }
 
     /// Breaks at commas, semicolons, and line breaks, then at "and", "&", "+", or "/" between
-    /// whitespace, in any case. Trims, single-spaces, drops blanks, keeps the first of names that
-    /// fold the same, and keeps at most the first ``maxNames`` names.
+    /// whitespace, in any case. Trims, single-spaces, drops names that fold to nothing, keeps the
+    /// first of names that fold the same, and keeps at most the first ``maxNames`` names.
     static func names(_ text: String?) -> [String] {
         guard let text else { return [] }
         // Compared by UTF-16 code unit, as JavaScript compares, never by canonical equivalence.
@@ -37,7 +37,8 @@ enum NameSplitAtV31 {
         for part in parts {
             for piece in splitAtJoiners([" "] + Array(part) + [" "]) {
                 let name = collapsedSpaces(piece)
-                guard !name.isEmpty, seen.insert(Array(fold(name).utf16)).inserted else { continue }
+                let key = Array(fold(name).utf16)
+                guard !key.isEmpty, seen.insert(key).inserted else { continue }
                 names.append(name)
                 if names.count == maxNames { return names }
             }

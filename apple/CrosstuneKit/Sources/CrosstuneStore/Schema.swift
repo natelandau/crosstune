@@ -612,17 +612,17 @@ enum Schema {
                     WHERE origin = 'slippery_hill' AND deleted_at IS NULL
                         AND json_type(extra, '$.source_name') IS NULL
                     """,
-                arguments: [NameSplitAtV31.slipperyHillSourceName])
+                arguments: [V31MigrationRules.slipperyHillSourceName])
             try db.execute(
                 sql: "UPDATE recordings SET extra = json_remove(extra, '$.source_name', '$.source_url', '$.key')")
             try fillNameList(
                 db, table: .recordings, list: "player_names", text: "players",
-                limit: NameSplitAtV31.playersLength)
+                limit: V31MigrationRules.playersLength)
             try fillNameList(
-                db, table: .tunes, list: "composer_names", text: "composer", limit: NameSplitAtV31.composerLength)
+                db, table: .tunes, list: "composer_names", text: "composer", limit: V31MigrationRules.composerLength)
             try fillNameList(
                 db, table: .userTunes, list: "learned_from_names", text: "learned_from",
-                limit: NameSplitAtV31.learnedFromLength)
+                limit: V31MigrationRules.learnedFromLength)
             // Queued changes stay as they are: the server keeps the stored list when a push
             // omits it, and splits the pushed text only when the text changed.
             try db.execute(sql: "DELETE FROM meta WHERE key = 'recordings_origin'")
@@ -658,10 +658,10 @@ enum Schema {
             let storedText = row["text"] as String?
             let extra = try JSONDecoder().decode(JSONObject.self, from: Data((row["extra"] as String).utf8))
             let names: [String]
-            if let pulled = pulledNames(extra[list]), NameSplitAtV31.text(pulled, limit: limit) == storedText {
+            if let pulled = pulledNames(extra[list]), V31MigrationRules.text(pulled, limit: limit) == storedText {
                 names = pulled
             } else {
-                names = NameSplitAtV31.names(storedText)
+                names = V31MigrationRules.names(storedText)
             }
             guard !names.isEmpty else { continue }
             let encoded = String(decoding: try encoder.encode(names), as: UTF8.self)

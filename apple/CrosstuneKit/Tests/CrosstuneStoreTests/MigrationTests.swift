@@ -1614,9 +1614,14 @@ private let v16Schema = """
             sql: """
                 INSERT INTO recordings
                     (id, created_at, updated_at, server_seq, source, added_at, position, state, players, extra)
-                VALUES ('r-6', ?, ?, 0, 'microphone', ?, 5, 'ready', ?, '{}')
+                VALUES ('r-6', ?, ?, 0, 'microphone', ?, 5, 'ready', ?, '{}'),
+                    ('r-8', ?, ?, 0, 'microphone', ?, 7, 'ready', ?, '{}')
                 """,
-            arguments: [time, time, time, (0..<60).map { "P\($0)" }.joined(separator: ",")])
+            arguments: [
+                time, time, time, (0..<60).map { "P\($0)" }.joined(separator: ","),
+                // A name that folds to nothing, a lone combining mark, is blank.
+                time, time, time, "\u{0301}, Ann",
+            ])
         try db.execute(
             sql: """
                 INSERT INTO tunes (id, created_at, updated_at, server_seq, title, alternate_titles, composer, modes,
@@ -1658,14 +1663,14 @@ private let v16Schema = """
         let recordings = try Recording.order(Recording.CodingKeys.id).fetchAll(db)
         #expect(
             recordings.map(\.playerNames)
-                == [["Ann", "Bo"], ["Ann and Bo"], [], [], [], (0..<50).map { "P\($0)" }, []])
+                == [["Ann", "Bo"], ["Ann and Bo"], [], [], [], (0..<50).map { "P\($0)" }, [], ["Ann"]])
         // A live Slippery-Hill import gets the Source and Link the server gave it; an own
         // recording, a deleted import, and an import pulled with its Source cleared stay empty.
-        #expect(recordings.map(\.sourceName) == [nil, "Slippery-Hill", nil, "Slippery-Hill", nil, nil, nil])
-        #expect(recordings.map(\.sourceURL) == [nil, "https://x.test", nil, "https://x.test/4", nil, nil, nil])
-        #expect(recordings.map(\.key) == [nil, "D", nil, nil, nil, nil, nil])
+        #expect(recordings.map(\.sourceName) == [nil, "Slippery-Hill", nil, "Slippery-Hill", nil, nil, nil, nil])
+        #expect(recordings.map(\.sourceURL) == [nil, "https://x.test", nil, "https://x.test/4", nil, nil, nil, nil])
+        #expect(recordings.map(\.key) == [nil, "D", nil, nil, nil, nil, nil, nil])
         #expect(recordings.map(\.players).prefix(5) == ["Ann and Bo", "Ann and Bo", nil, nil, nil])
-        #expect(recordings.map(\.extra) == [[:], ["theme": .string("dark")], [:], [:], [:], [:], [:]])
+        #expect(recordings.map(\.extra) == [[:], ["theme": .string("dark")], [:], [:], [:], [:], [:], [:]])
         let tunes = try Tune.order(Tune.CodingKeys.id).fetchAll(db)
         #expect(tunes.map(\.composerNames) == [["Ed Haley", "Trad."], ["Ed Haley & Trad."]])
         #expect(tunes.map(\.extra) == [[:], [:]])
