@@ -101,6 +101,17 @@ private func applyIfChanged<Value: Equatable>(
     return true
 }
 
+/// A tune's modes after a batch writes `modes`, the known modes it sets: they take the place of
+/// the first known mode, or the first place when there is none, and replace every other known
+/// mode. Each stored mode this build does not know keeps its place, so a newer version's modes
+/// survive.
+func batchModes(stored: [String], setting modes: [String]) -> [String] {
+    let unknown = stored.filter { !Vocabulary.modes.contains($0) }
+    // Every mode before the first known one is unknown, so this is also its place among them.
+    let at = stored.firstIndex(where: Vocabulary.modes.contains) ?? 0
+    return Array((unknown.prefix(at) + modes + unknown.dropFirst(at)).prefix(Vocabulary.Limits.Tune.modes))
+}
+
 /// Applies `change` to `names`, keeping the first `limit` names, and, when the list changes,
 /// hands the old and new lists to `write`. Returns whether it changed. The limit keeps a name
 /// added to many tunes from pushing one tune past the names a row may hold.
@@ -166,7 +177,11 @@ extension StoreWriter {
             let lyricsChanged = applyIfChanged(patch.tune.lyrics, to: &tune.lyrics, before: &tuneBefore.lyrics)
             let keyChanged = applyIfChanged(patch.tune.key, to: &tune.key, before: &tuneBefore.key)
             let tuneTypeChanged = applyIfChanged(patch.tune.tuneType, to: &tune.tuneType, before: &tuneBefore.tuneType)
-            let modesChanged = applyIfChanged(patch.tune.modes, to: &tune.modes, before: &tuneBefore.modes)
+            var modesPatch = patch.tune.modes
+            if case .value(let modes) = modesPatch {
+                modesPatch = .value(batchModes(stored: tune.modes, setting: modes))
+            }
+            let modesChanged = applyIfChanged(modesPatch, to: &tune.modes, before: &tuneBefore.modes)
             let composerChanged = applyNameChange(
                 patch.tune.composerNames, to: tune.composerNames, limit: Vocabulary.Limits.Tune.composerNamesCount
             ) { before, after in

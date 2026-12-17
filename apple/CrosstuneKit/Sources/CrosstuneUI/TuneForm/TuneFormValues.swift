@@ -37,6 +37,9 @@ public struct TuneFormValues: Hashable, Sendable {
     /// Kept so a save that leaves the field alone keeps it, and cleared only by
     /// ``clearTimeSignature()``.
     public private(set) var unknownTimeSignature: String?
+    /// The stored modes as the tune held them, which keep the places of the ones this build does
+    /// not know and cannot show. A save writes the form's modes around them.
+    public private(set) var storedModes: [String] = []
     public var isCrooked = false
     public var lyrics = ""
     public var status = "want_to_learn"
@@ -55,6 +58,7 @@ public struct TuneFormValues: Hashable, Sendable {
         title = tune.title
         alternateTitles = tune.alternateTitles.joined(separator: ", ")
         key = tune.key ?? ""
+        storedModes = tune.modes
         modes = tune.modes.filter(Vocabulary.modes.contains)
         composerNames = tune.composerNames
         tunings = Dictionary(
@@ -128,7 +132,24 @@ public struct TuneFormValues: Hashable, Sendable {
     /// and the last row holds a mode.
     public var canAddModeRow: Bool {
         let rows = modeRows
-        return rows.count < Vocabulary.Limits.Tune.modes && rows.last != ""
+        return rows.count + unknownModeCount < Vocabulary.Limits.Tune.modes && rows.last != ""
+    }
+
+    /// The stored modes this build does not know, which take part places too.
+    private var unknownModeCount: Int { storedModes.filter { !Vocabulary.modes.contains($0) }.count }
+
+    /// The modes a save writes: the form's modes, in order, in the stored places that hold a mode
+    /// this build knows, then any the form adds. A stored mode this build does not know keeps its
+    /// place.
+    private var savedModes: [String] {
+        let shown = modes.filter { !$0.isEmpty }
+        var next = 0
+        let kept = storedModes.flatMap { mode -> [String] in
+            if !Vocabulary.modes.contains(mode) { return [mode] }
+            defer { next += 1 }
+            return next < shown.count ? [shown[next]] : []
+        }
+        return Array((kept + shown.dropFirst(next)).prefix(Vocabulary.Limits.Tune.modes))
     }
 
     /// Sets the type. The type's own time signature fills an empty one; a time signature already
@@ -148,7 +169,7 @@ public struct TuneFormValues: Hashable, Sendable {
         TuneInput(
             title: trimmed(title), alternateTitles: splitTitles(alternateTitles), genre: genre.nilIfBlank,
             lyrics: lyrics.nilIfBlank, key: key.nilIfBlank, tuneType: tuneType.nilIfBlank,
-            modes: modes.filter { !$0.isEmpty }, composerNames: Names.tidy(composerNames),
+            modes: savedModes, composerNames: Names.tidy(composerNames),
             tunings: tuningsMap(stored: [:]),
             partStructure: partStructure.nilIfBlank,
             timeSignature: timeSignature.isEmpty ? unknownTimeSignature : timeSignature, isCrooked: isCrooked)

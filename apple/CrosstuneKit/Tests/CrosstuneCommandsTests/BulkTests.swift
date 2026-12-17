@@ -280,6 +280,26 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
         #expect(try await store.pendingChangeCount() == 0)
     }
 
+    @Test(
+        "A Mode batch changes only the modes this build knows",
+        arguments: [
+            (["lydian", "major", "dorian"], ["minor"], ["lydian", "minor"]),
+            (["major", "lydian"], ["dorian"], ["dorian", "lydian"]),
+            (["lydian"], ["dorian"], ["dorian", "lydian"]),
+            (["major", "lydian", "minor"], [], ["lydian"]),
+        ] as [([String], [String], [String])])
+    func aModeBatchKeepsEachModeThisBuildDoesNotKnow(stored: [String], modes: [String], saved: [String]) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let a = try await commands.createTune(
+            TuneInput(title: "The Kesh", modes: stored), userTune: UserTuneInput(status: "learning"))
+
+        _ = try await commands.updateTunes([a.userTuneID], patch: BulkPatch(tune: BulkTunePatch(modes: .value(modes))))
+
+        #expect(try await fetchTune(store, a.tuneID).modes == saved)
+    }
+
     @Test func restoresEveryPartModeOnUndo() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

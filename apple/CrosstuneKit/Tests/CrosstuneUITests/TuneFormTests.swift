@@ -153,6 +153,33 @@ struct TuneFormValuesTests {
         #expect(values.canAddModeRow == false)
     }
 
+    @Test func storedModesThisBuildDoesNotKnowTakePartPlaces() {
+        let fits = TuneFormValues(
+            tune: tune("A", modes: ["major", "lydian", "lydian"]), userTune: userTune("t"))
+        #expect(fits.modes == ["major"])
+        #expect(fits.canAddModeRow)
+        let full = TuneFormValues(
+            tune: tune("A", modes: ["major", "lydian", "lydian", "lydian"]), userTune: userTune("t"))
+        #expect(full.canAddModeRow == false)
+    }
+
+    @Test(
+        arguments: [
+            (["lydian", "major", "dorian"], "minor", ["lydian", "minor"]),
+            (["major", "lydian"], "dorian", ["dorian", "lydian"]),
+            (["lydian"], "dorian", ["lydian", "dorian"]),
+        ] as [([String], String, [String])])
+    func aSaveKeepsStoredModesThisBuildDoesNotKnowInPlace(stored: [String], picked: String, saved: [String]) {
+        let opened = TuneFormValues(tune: tune("A", modes: stored), userTune: userTune("t"))
+        var values = opened
+        values.setPartMode(picked, part: 0)
+        guard case .value(let written) = values.patches(from: opened, storedTunings: [:]).tune.modes else {
+            Issue.record("A changed mode writes the modes")
+            return
+        }
+        #expect(written == saved)
+    }
+
     @Test func removesAPartRowAndKeepsTheRest() {
         var values = TuneFormValues()
         values.modes = ["major", "minor", "dorian"]
