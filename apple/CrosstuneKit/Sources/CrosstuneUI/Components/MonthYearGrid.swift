@@ -115,8 +115,8 @@ private struct MonthNames {
 }
 
 /// A date field's Year view: twelve years, with arrows to move by twelve and This Year and, when
-/// `onClear` is set, Clear Date under them. Years after `latest` are dimmed and cannot be picked. It closes nothing
-/// itself.
+/// `onClear` is set, Clear Date under them. Years after `latest` are dimmed and cannot be picked. It
+/// closes nothing itself.
 struct YearGrid: View {
     let selection: Int?
     let latest: Int

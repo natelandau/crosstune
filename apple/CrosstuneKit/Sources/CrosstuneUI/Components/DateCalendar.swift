@@ -10,8 +10,9 @@ enum DateCalendarChange: Equatable {
 }
 
 /// The calendar every date field opens on: the system's graphical date picker, which offers no
-/// day after `latest`, with Today and Clear Date under it. It closes nothing itself, so a field
-/// that keeps its editor open after a pick, such as one that also takes a time, can use it too.
+/// day after `latest`, with Today, and Clear Date when `onClear` is set, under it. It closes
+/// nothing itself, so a field that keeps its editor open after a pick, such as one that also
+/// takes a time, can use it too.
 struct DateCalendar<Accessory: View>: View {
     /// The chosen day, or nil for an empty field. A pick reaches the owner through `onPick`.
     let selection: Date?
@@ -24,7 +25,7 @@ struct DateCalendar<Accessory: View>: View {
     let onPick: (Date) -> Void
     /// Runs when Clear Date is pressed. Nil leaves the button out, for a date that cannot be empty.
     let onClear: (() -> Void)?
-    /// Sits between the calendar and Today and Clear Date, such as a time picker.
+    /// Sits between the calendar and the buttons under it, such as a time picker.
     let accessory: Accessory
 
     @Environment(\.spacing) private var spacing
@@ -84,7 +85,7 @@ struct DateCalendar<Accessory: View>: View {
 }
 
 extension DateCalendar where Accessory == EmptyView {
-    /// A calendar with nothing between it and Today and Clear Date.
+    /// A calendar with nothing between it and the buttons under it.
     init(
         selection: Date?, latest: Date, onPick: @escaping (Date) -> Void, onClear: (() -> Void)?
     ) {
@@ -142,11 +143,6 @@ struct DateFieldFooter: View {
     let onPick: () -> Void
     /// Nil leaves Clear Date out.
     let onClear: (() -> Void)?
-
-    /// The titles of the buttons the footer shows, in order.
-    nonisolated static func buttonTitles(pickTitle: String, offersClear: Bool) -> [String] {
-        offersClear ? [pickTitle, DateFieldText.clearDate] : [pickTitle]
-    }
 
     var body: some View {
         HStack {
