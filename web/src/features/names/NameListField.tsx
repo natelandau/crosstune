@@ -209,7 +209,8 @@ export function NameListEditor({
 
   const paste = (event: ClipboardEvent<HTMLInputElement>) => {
     const pasted = event.clipboardData.getData('text/plain')
-    if (!NAME_BREAK.test(pasted)) return
+    // A full list's field is read-only, and a paste would put refused names into it.
+    if (room <= 0 || !NAME_BREAK.test(pasted)) return
     // Pasted text with a break is a list: every name in it is added, the last one too.
     event.preventDefault()
     const field = event.currentTarget
@@ -306,7 +307,8 @@ export function NameListEditor({
           value={text}
           onChange={type}
           autoFocus={autoFocus}
-          isDisabled={full}
+          // Read-only rather than disabled, so the field keeps focus and its description is heard.
+          isReadOnly={full}
           aria-describedby={full ? `${fieldId} ${fullId}` : fieldId}
           className={FIELD_ROW_BARE}
         >

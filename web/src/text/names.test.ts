@@ -48,12 +48,23 @@ describe('nameListText', () => {
 })
 
 describe('applyNameChange', () => {
-  it('removes by same name, then appends and tidies', () => {
-    expect(applyNameChange(['Ada', 'Ben'], { remove: ['ADA'], add: ['Cy, Dee', 'ben'] })).toEqual([
-      'Ben',
-      'Cy',
-      'Dee',
-    ])
+  it.each([
+    {
+      change: 'removes by same name, then appends and tidies',
+      names: ['Ada', 'Ben'],
+      remove: ['ADA'],
+      add: ['Cy, Dee', 'ben'],
+      result: ['Ben', 'Cy', 'Dee'],
+    },
+    {
+      change: 'respells a removed name that an added one folds the same as, in place',
+      names: ['tommy jarrell', 'Ben'],
+      remove: ['tommy jarrell'],
+      add: ['Tommy Jarrell', 'Cy'],
+      result: ['Tommy Jarrell', 'Ben', 'Cy'],
+    },
+  ])('$change', ({ names, remove, add, result }) => {
+    expect(applyNameChange(names, { remove, add })).toEqual(result)
   })
 })
 

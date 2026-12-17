@@ -72,9 +72,16 @@ export function nameListText(names: readonly string[], limit: number): string | 
   return text === '' ? null : text
 }
 
-/** The list with the `remove` names taken out, then the `add` names appended and tidied. */
+/**
+ * The list with the `remove` names taken out, then the `add` names appended and tidied. A removed
+ * name that an added one folds the same as is a respelling, so the new spelling takes its place.
+ */
 export function applyNameChange(names: readonly string[], change: NameListChange): string[] {
-  const kept = names.filter((name) => !change.remove.some((gone) => sameName(gone, name)))
+  const kept = names.flatMap((name) => {
+    if (!change.remove.some((gone) => sameName(gone, name))) return [name]
+    const respelled = change.add.find((added) => sameName(added, name))
+    return respelled === undefined ? [] : [respelled]
+  })
   return tidyNames([...kept, ...change.add])
 }
 

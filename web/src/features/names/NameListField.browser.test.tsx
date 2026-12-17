@@ -149,12 +149,18 @@ it.each([
   await expect.element(input()).toHaveValue(left)
 })
 
-it('stops taking names at the most a list can hold, until one is removed', async () => {
-  const full = Array.from({ length: 50 }, (_, i) => `Player ${i}`)
-  renderField(full)
-  await expect.element(input()).toBeDisabled()
+it('stops taking names at the most a list can hold, keeping focus, until one is removed', async () => {
+  renderField(Array.from({ length: 49 }, (_, i) => `Player ${i}`))
+  await userEvent.click(input())
+  await userEvent.keyboard('Player 49{Enter}')
+  await expect.poll(() => capsuleNames().length).toBe(50)
+  await expect.element(input()).toHaveFocus()
+  await expect.element(input()).toHaveAttribute('readonly')
+  await userEvent.keyboard('Player 50{Enter}')
+  expect(capsuleNames()).toHaveLength(50)
+  await expect.element(input()).toHaveValue('')
   await userEvent.click(page.getByRole('button', { name: removeName('Player 0') }))
-  await expect.element(input()).toBeEnabled()
+  await expect.element(input()).not.toHaveAttribute('readonly')
 })
 
 it('never adds a name the list already holds', async () => {
