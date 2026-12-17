@@ -295,9 +295,9 @@ extension StoreWriter {
     }
 
     /// Takes the server's `server_seq` for a row edited again while its change was in flight,
-    /// when the server stored exactly what was sent, at the time it was sent. The newer local edit and its queued change
-    /// stay. Without this, the next push names a version older than the one the musician saw,
-    /// and the server keeps a value that edit clears.
+    /// when the server stored exactly what was sent, at the time it was sent. The newer local
+    /// edit and its queued change stay. Without this, the next push names a version older than
+    /// the one the musician saw, and the server keeps a value that edit clears.
     private func advanceServerSeqIfStoredAsSent(_ entry: OutboxEntry, _ result: PushResult) throws {
         guard result.status == .applied, entry.op == .upsert, let sent = entry.data, let row = result.row,
             case .integer(let serverSeq) = row["server_seq"],
