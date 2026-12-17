@@ -768,8 +768,6 @@ describe('createSyncEngine', () => {
   describe('a clear made while an earlier push of its row is in flight', () => {
     const CLEAR = { recorded_at: null, recorded_precision: null } as const
 
-    /** Answer the first push as a server that stores each change as sent at `serverSeq`, after
-     * clearing the recorded date of `id` while the push is in flight; later pushes the same. */
     /** A timestamp as the server spells it: microseconds and an offset, not the client's form. */
     const serverSpelling = (value: unknown) =>
       typeof value === 'string' ? value.replace(/\.(\d{3})Z$/, '.$1456+00:00') : value

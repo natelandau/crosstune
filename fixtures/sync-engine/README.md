@@ -17,7 +17,7 @@ The case ends once every run it started has finished.
 The cases pin these rules:
 
 - A push sends the outbox in queue order, in batches of the batch size, until a batch comes back short.
-- Each upsert carries `base_server_seq`: the local row's `server_seq` when the batch is built, 0 for a row the server never returned. A delete leaves it out.
+- Each upsert carries `base_server_seq`: the local row's `server_seq` when the batch is built, 0 for a row the server never returned. A delete leaves it out, and leaves `data` out too.
 - A sync run pushes, then pulls, then reads the account (`GET /v1/me`).
 - A `stale` result stores the server's row, and the run goes on to pull.
 - An `invalid` result drops its entry, keeps the local row, and the run goes on.
