@@ -41,7 +41,11 @@ public let capturedContentType = "audio/mp4"
 /// The server's allowance for a device clock running ahead.
 public let recordedAtLeewayMs: Int64 = 24 * 60 * 60 * 1000
 
-private func checkRecordedDate(_ at: Timestamp, precision: RecordingPrecision, now: Timestamp) throws {
+private func checkRecordedDate(_ at: Timestamp?, precision: RecordingPrecision?, now: Timestamp) throws {
+    guard let at, let precision else {
+        if at != nil || precision != nil { throw CommandError.recordedDateMismatch }
+        return
+    }
     // A time is a device's capture, so a fast clock must still sync; only a partial date is typed.
     if precision == .time { return }
     if at.milliseconds > now.milliseconds + recordedAtLeewayMs { throw CommandError.recordedDateFuture }
@@ -249,19 +253,20 @@ extension StoreWriter {
         }
     }
 
-    /// Sets when a recording's music was played. A failed upload is put back in the queue, as for
-    /// any edit. Refuses a date push would refuse, so a bad edit never sits in the outbox: one
-    /// more than a day past `time`, or a partial date off UTC midnight at the start of its year,
-    /// month, or day.
+    /// Sets when a recording's music was played, or clears it with both nil. A failed upload is
+    /// put back in the queue, as for any edit. Refuses a date push would refuse, so a bad edit
+    /// never sits in the outbox: a date without its precision or the reverse, one more than a
+    /// day past `time`, or a partial date off UTC midnight at the start of its year, month, or
+    /// day.
     public func updateRecordingDate(
-        _ recordingID: String, recordedAt: Timestamp, precision: RecordingPrecision, at time: Timestamp = .now
+        _ recordingID: String, recordedAt: Timestamp?, precision: RecordingPrecision?, at time: Timestamp = .now
     ) throws {
         try checkRecordedDate(recordedAt, precision: precision, now: time)
         guard var recording = try Recording.fetchOne(db, key: recordingID), recording.deletedAt == nil else {
             throw CommandError.recordingNotFound
         }
         recording.recordedAt = recordedAt
-        recording.recordedPrecision = precision.rawValue
+        recording.recordedPrecision = precision?.rawValue
         try put(recording, at: time)
         try requeueFailedUpload(recordingID, at: time)
     }
@@ -447,7 +452,7 @@ extension Commands {
     }
 
     public func updateRecordingDate(
-        _ recordingID: String, recordedAt: Timestamp, precision: RecordingPrecision, at time: Timestamp = .now
+        _ recordingID: String, recordedAt: Timestamp?, precision: RecordingPrecision?, at time: Timestamp = .now
     ) async throws {
         try await store.write { writer in
             try writer.updateRecordingDate(recordingID, recordedAt: recordedAt, precision: precision, at: time)

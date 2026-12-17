@@ -105,6 +105,42 @@ import Testing
         #expect(sent.cascaded == [])
     }
 
+    /// The server clears a value a job filled only for a change made against the row it stores
+    /// now, so each upsert names the version of the row this device last held.
+    @Test func sendsTheVersionOfTheRowThisDeviceLastHeldWithEachUpsert() async throws {
+        let tune = try await createTune(store, title: "v1")
+        let deleted = try await createTune(store, title: "Deleted")
+        api.respondToPush = { changes in
+            changes.map { change in
+                var row = FakeSyncAPI.echo(change)
+                row?["server_seq"] = .integer(42)
+                return PushResult(table: change.table, id: change.id, status: .applied, row: row)
+            }
+        }
+        let engine = engine()
+
+        await engine.sync()
+
+        let created = try #require(api.pushes.first?.first { $0.id == tune.id })
+        #expect(created.baseServerSeq == 0)
+        let stored = try await store.read { db in try Tune.fetchOne(db, key: tune.id) }
+        #expect(stored?.serverSeq == 42)
+
+        var edited = try #require(stored)
+        edited.title = "v2"
+        let sent = edited
+        try await store.write { writer in
+            try writer.put(sent, at: later(1))
+            try writer.tombstone(Tune.self, id: deleted.id, at: later(1))
+        }
+        await engine.sync()
+
+        let second = try #require(api.pushes.last)
+        #expect(second.first { $0.id == tune.id }?.baseServerSeq == 42)
+        #expect(second.first { $0.id == deleted.id }?.op == .delete)
+        #expect(second.first { $0.id == deleted.id }?.baseServerSeq == nil)
+    }
+
     @Test func keepsAnEntryWrittenWhileItsBatchWasInFlightAndPushesItNext() async throws {
         let tune = try await createTune(store, title: "v1")
         let store = store

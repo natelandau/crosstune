@@ -190,12 +190,10 @@ final class RecordingAttributeModel {
             setFailure(failureMessage(error), at: .details)
             return
         }
-        // A recorded date is never emptied, so a draft with no year has nothing to write.
-        guard let recordedAt = resolved.at, let precision = resolved.precision else { return }
         let time = now()
         do {
             try await store.write { writer in
-                try writer.updateRecordingDate(id, recordedAt: recordedAt, precision: precision, at: time)
+                try writer.updateRecordingDate(id, recordedAt: resolved.at, precision: resolved.precision, at: time)
             }
         } catch {
             fail(error)

@@ -91,7 +91,7 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         let results = try await liveSyncAPI(transport).push([
             Change(
                 table: .tunes, op: .upsert, id: "t1", updatedAt: updatedAt, data: ["title": .string("Mine")],
-                isRevivalResend: true),
+                isRevivalResend: true, baseServerSeq: 9),
             Change(
                 table: .userTunes, op: .delete, id: "ut1", updatedAt: updatedAt, data: nil,
                 cascaded: [RowRef(table: .listItems, id: "i1")]),
@@ -114,6 +114,8 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         #expect(second["cascaded"] == .array([.object(["table": .string("list_items"), "id": .string("i1")])]))
         #expect(first["resent"] == .bool(true))
         #expect(second["resent"] == nil)
+        #expect(first["base_server_seq"] == .integer(9))
+        #expect(second["base_server_seq"] == nil)
 
         #expect(results.map(\.status) == [.stale, .invalid])
         #expect(results[1].reason == "not found")

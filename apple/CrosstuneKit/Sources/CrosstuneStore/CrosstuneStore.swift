@@ -667,25 +667,52 @@ public final class CrosstuneStore: Sendable {
         limit: Int, recordingLimit: Int? = nil, skipping: Set<String> = [], holdingBack: Set<RowRef> = []
     ) async throws -> [OutboxEntry] {
         try await database.read { db in
-            typealias Column = OutboxEntry.CodingKeys
-            var request = OutboxEntry.order(Column.seq)
-            for (table, refs) in Dictionary(grouping: holdingBack, by: \.table) {
-                request = request.filter(!(Column.tableName == table.rawValue && refs.map(\.id).contains(Column.rowID)))
-            }
-            let leftOut = try HeldRows.read(db, recordingLimit: recordingLimit).waiting.union(skipping)
-            if !leftOut.isEmpty {
-                let upsert = Column.op == OutboxEntry.Operation.upsert.rawValue
-                let recordingID = SQL("json_extract(\(Column.data), '$.recording_id')").sqlExpression
-                request = request.filter(
-                    !(SyncTable.fileTables.map(\.rawValue).contains(Column.tableName) && upsert
-                        && leftOut.contains(Column.rowID)))
-                request = request.filter(
-                    !(SyncTable.recordingDependents.map(\.rawValue).contains(Column.tableName) && upsert
-                        && leftOut.contains(recordingID)))
-            }
-            return try request.limit(limit).fetchAll(db)
+            try Self.pendingEntries(
+                db, limit: limit, recordingLimit: recordingLimit, skipping: skipping, holdingBack: holdingBack)
         }
     }
+
+    /// The next batch to push, chosen as ``pendingChanges(limit:recordingLimit:skipping:holdingBack:)``
+    /// chooses it, each upsert with the `server_seq` its row holds in the same read.
+    public func pushBatch(
+        limit: Int, recordingLimit: Int? = nil, skipping: Set<String> = [], holdingBack: Set<RowRef> = []
+    ) async throws -> [PendingChange] {
+        try await database.read { db in
+            try Self.pendingEntries(
+                db, limit: limit, recordingLimit: recordingLimit, skipping: skipping, holdingBack: holdingBack
+            ).map { entry in
+                guard entry.op == .upsert else { return PendingChange(entry: entry, baseServerSeq: nil) }
+                // An event row has no `server_seq` until its push result lands.
+                let serverSeq = try Int64.fetchOne(
+                    db, sql: "SELECT server_seq FROM \(entry.tableName.rawValue) WHERE id = ?",
+                    arguments: [entry.rowID])
+                return PendingChange(entry: entry, baseServerSeq: serverSeq ?? 0)
+            }
+        }
+    }
+
+    private static func pendingEntries(
+        _ db: Database, limit: Int, recordingLimit: Int?, skipping: Set<String>, holdingBack: Set<RowRef>
+    ) throws -> [OutboxEntry] {
+        typealias Column = OutboxEntry.CodingKeys
+        var request = OutboxEntry.order(Column.seq)
+        for (table, refs) in Dictionary(grouping: holdingBack, by: \.table) {
+            request = request.filter(!(Column.tableName == table.rawValue && refs.map(\.id).contains(Column.rowID)))
+        }
+        let leftOut = try HeldRows.read(db, recordingLimit: recordingLimit).waiting.union(skipping)
+        if !leftOut.isEmpty {
+            let upsert = Column.op == OutboxEntry.Operation.upsert.rawValue
+            let recordingID = SQL("json_extract(\(Column.data), '$.recording_id')").sqlExpression
+            request = request.filter(
+                !(SyncTable.fileTables.map(\.rawValue).contains(Column.tableName) && upsert
+                    && leftOut.contains(Column.rowID)))
+            request = request.filter(
+                !(SyncTable.recordingDependents.map(\.rawValue).contains(Column.tableName) && upsert
+                    && leftOut.contains(recordingID)))
+        }
+        return try request.limit(limit).fetchAll(db)
+    }
+
     public func meta<Value: Decodable & Sendable>(_ key: MetaKey, as _: Value.Type = Value.self) async throws
         -> Value?
     {

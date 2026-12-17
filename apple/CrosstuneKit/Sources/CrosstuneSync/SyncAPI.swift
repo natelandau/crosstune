@@ -71,10 +71,14 @@ public struct Change: Hashable, Sendable {
     /// Whether a revival sends the row again rather than the musician changing it, so the
     /// server never brings back a deleted recording for it.
     public var isRevivalResend: Bool
+    /// The `server_seq` of the row this device held as the batch was read, 0 for a row the server
+    /// has never sent back; nil for a delete. The server honors a clear of a value its jobs fill
+    /// only when this is the version it stores, so the musician saw what they cleared.
+    public var baseServerSeq: Int64?
 
     public init(
         table: SyncTable, op: OutboxEntry.Operation, id: String, updatedAt: Timestamp, data: JSONObject?,
-        cascaded: [RowRef]? = nil, isRevivalResend: Bool = false
+        cascaded: [RowRef]? = nil, isRevivalResend: Bool = false, baseServerSeq: Int64? = nil
     ) {
         self.table = table
         self.op = op
@@ -83,12 +87,14 @@ public struct Change: Hashable, Sendable {
         self.data = data
         self.cascaded = cascaded
         self.isRevivalResend = isRevivalResend
+        self.baseServerSeq = baseServerSeq
     }
 
-    public init(_ entry: OutboxEntry) {
+    public init(_ pending: PendingChange) {
+        let entry = pending.entry
         self.init(
             table: entry.tableName, op: entry.op, id: entry.rowID, updatedAt: entry.updatedAt, data: entry.data,
-            cascaded: entry.cascaded, isRevivalResend: entry.isRevivalResend)
+            cascaded: entry.cascaded, isRevivalResend: entry.isRevivalResend, baseServerSeq: pending.baseServerSeq)
     }
 }
 
