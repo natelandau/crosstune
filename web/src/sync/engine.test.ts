@@ -770,24 +770,32 @@ describe('createSyncEngine', () => {
 
     /** Answer the first push as a server that stores each change as sent at `serverSeq`, after
      * clearing the recorded date of `id` while the push is in flight; later pushes the same. */
+    /** A timestamp as the server spells it: microseconds and an offset, not the client's form. */
+    const serverSpelling = (value: unknown) =>
+      typeof value === 'string' ? value.replace(/\.(\d{3})Z$/, '.$1456+00:00') : value
+
+    /** Answer each push as a server that stores each change as sent at `serverSeq`, in its own
+     * spelling, after clearing the recorded date of `id` while the first push is in flight. */
     function clearInFlight(id: string, serverSeq: number) {
       let pushes = 0
       fake.respondToPush(async (changes) => {
         if (pushes++ === 0) await updateRecording(db, id, CLEAR)
-        return changes.map(
-          (change) =>
-            ({
-              table: change.table,
+        return changes.map((change) => {
+          const data = Object.fromEntries(
+            Object.entries(change.data ?? {}).map(([key, value]) => [key, serverSpelling(value)]),
+          )
+          return {
+            table: change.table,
+            id: change.id,
+            status: 'applied',
+            row: serverRecording({
+              ...(data as Partial<RecordingRow>),
               id: change.id,
-              status: 'applied',
-              row: serverRecording({
-                ...(change.data as Partial<RecordingRow>),
-                id: change.id,
-                updated_at: change.updated_at,
-                server_seq: serverSeq,
-              }),
-            }) as ChangeResult,
-        )
+              updated_at: serverSpelling(change.updated_at) as string,
+              server_seq: serverSeq,
+            }),
+          } as ChangeResult
+        })
       })
     }
 
