@@ -388,7 +388,7 @@ struct RecordingsFilterTests {
         #expect(model.showsNothingMatches(model.arrangement(.default)))
     }
 
-    @Test func hidesNotSavedWhileAQueryOrAFilterIsSet() async throws {
+    @Test func hidesNotSavedWhileAQueryIsSet() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         try await putRecording(store, "theirs", sourceName: "Slippery-Hill")
@@ -398,15 +398,34 @@ struct RecordingsFilterTests {
         }
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
-        // Captures hold no details, and match no search.
+        // Captures match no search.
         #expect(model.showsUnfinished)
         model.query = "  "
         #expect(model.showsUnfinished)
         model.query = "waltz"
         #expect(model.showsUnfinished == false)
-        model.query = ""
-        await model.setFilter(.source, to: .notSet)
-        #expect(model.showsUnfinished == false)
+    }
+
+    /// A capture holds no source, no players, and no key: Any and Not Set keep it, a value hides it.
+    @Test(arguments: [
+        (RecordingsFilters.none, true),
+        (RecordingsFilters(source: .notSet, players: .any, key: .any), true),
+        (RecordingsFilters(source: .any, players: .notSet, key: .notSet), true),
+        (RecordingsFilters(source: .is("Slippery-Hill"), players: .any, key: .any), false),
+        (RecordingsFilters(source: .any, players: .any, key: .is("D")), false),
+    ])
+    func showsNotSavedOnlyUnderAnyOrNotSet(_ filters: RecordingsFilters, _ shows: Bool) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await putRecording(store, "theirs", sourceName: "Slippery-Hill")
+        try await store.write { writer in
+            try RecordingFile(id: "stuck", localState: .capturing, fileName: "stuck.aac", recordedAt: noon)
+                .insert(writer.db)
+        }
+        let model = RecordingsModel(store: store)
+        try await eventually { model.arrangement(.default) != nil }
+        for field in RecordingsFilterField.allCases { await model.setFilter(field, to: filters[field]) }
+        #expect(model.showsUnfinished == shows)
     }
 
     @Test func opensOnlyWebPagesOfAnImport() {

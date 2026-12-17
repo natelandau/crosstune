@@ -167,11 +167,12 @@ public final class RecordingsModel {
         return filterCount > 0 || !views.isEmpty
     }
 
-    /// Whether the captures never saved show. They hold no details and no label or tune for a
-    /// search to match, so a query or a set filter hides them.
+    /// Whether the captures never saved show. They hold no label or tune for a search to match,
+    /// so a query hides them. They hold no details either, so they pass a filter as a recording
+    /// with every field empty does: shown under Any and Not Set, hidden by a picked value.
     public var showsUnfinished: Bool {
         let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return !searching && filterCount == 0 && !unfinished.isEmpty
+        return !searching && filters.passesEmpty && !unfinished.isEmpty
     }
 
     /// Whether recordings or unsaved captures exist but the filters, the search, or both leave

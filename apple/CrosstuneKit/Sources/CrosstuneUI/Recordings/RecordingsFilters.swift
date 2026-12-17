@@ -137,6 +137,11 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
         RecordingsFilterField.allCases.allSatisfy { self[$0].matches($0.values(of: recording)) }
     }
 
+    /// Whether a recording with every filtered field empty passes, as a capture never saved does.
+    var passesEmpty: Bool {
+        RecordingsFilterField.allCases.allSatisfy { self[$0].matches([]) }
+    }
+
     /// The set filters as capsules, in the sheet's order.
     var tokens: [RecordingsFilterToken] {
         RecordingsFilterField.allCases.compactMap { field in
