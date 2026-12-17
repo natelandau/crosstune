@@ -452,10 +452,8 @@ function EditorBody() {
     <NameListField
       label={LABEL}
       names={names}
-      onChange={(next) => {
-        setNames(next)
-        edit.onDraft({ names: next })
-      }}
+      onChange={setNames}
+      onDraft={(draft) => edit.onDraft({ names: draft })}
     />
   )
 }

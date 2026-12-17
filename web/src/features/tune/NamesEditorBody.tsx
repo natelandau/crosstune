@@ -78,8 +78,11 @@ export function NamesEditorRow({
   onRenamed?: (rename: NameRenamed) => void
 }) {
   const [isOpen, setOpen] = useState(false)
+  // The names the editor opened with. A close is measured against them, not the live names, so
+  // an edit that a sync has made match the live names is still saved.
+  const [openedWith, setOpenedWith] = useState(names)
   const key = NAMES_VALUE[field]
-  const stored: NamesPatch = { [key]: names }
+  const stored: NamesPatch = { [key]: openedWith }
   return (
     <AttributeRowEditor
       label={DETAIL_LABELS[field]}
@@ -90,6 +93,7 @@ export function NamesEditorRow({
       isOpen={isOpen}
       onOpen={() => {
         onOpen?.()
+        setOpenedWith(names)
         setOpen(true)
       }}
       editor={{
