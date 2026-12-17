@@ -50,7 +50,8 @@ struct NameListFormRow: View {
     }
 
     /// One opening of the editor, on the names the row holds now. A saving close adds a name
-    /// still typed; Escape drops it and puts back `opened`.
+    /// still typed to the row's names and ends on them, never on a draft older than a name the
+    /// form added itself, as a failed save does; Escape drops it and puts back `opened`.
     static func session(
         names: Binding<[String]>, opened: Binding<[String]>, editor: NameListEditorModel
     ) -> AttributeEditSession<[String]> {
@@ -58,7 +59,10 @@ struct NameListFormRow: View {
             stored: names.wrappedValue,
             willEnd: { draft, saves in
                 if saves {
-                    editor.commitPending(names: &draft)
+                    var current = names.wrappedValue
+                    editor.commitPending(names: &current)
+                    names.wrappedValue = current
+                    draft = current
                     // A reopening after a size-class change starts from what this one saved.
                     opened.wrappedValue = draft
                 } else {

@@ -547,6 +547,31 @@ struct TuneFormControlTests {
         #expect(tune.composerNames == ["Ed Reavy", "Paddy Fahey"])
     }
 
+    /// A save that fails with the editor still open keeps the name it added from typed text when
+    /// the editor closes after, so a retry saves it.
+    @Test func aFailedSaveKeepsTheTypedNameWhenTheEditorCloses() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let stored = tune("Lucy Farr")
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        let names = Binding {
+            model.values.composerNames
+        } set: {
+            model.values.composerNames = $0
+        }
+        let opening = OpenNameEditor(names: names, editor: model.composerEditor)
+        opening.editor.setText("Ed Reavy", names: &opening.draft.wrappedValue)
+        opening.editor.submit(names: &opening.draft.wrappedValue)
+        opening.editor.setText("Paddy Fahey", names: &opening.draft.wrappedValue)
+        try store.close()
+
+        #expect(await model.save() == nil)
+        _ = opening.end(.dismissed)
+
+        #expect(model.values.composerNames == ["Ed Reavy", "Paddy Fahey"])
+    }
+
     /// Escape in a row's editor puts back the names it opened on.
     @Test func escapePutsBackTheNamesTheEditorOpenedOn() async throws {
         let root = TemporaryRoot()
