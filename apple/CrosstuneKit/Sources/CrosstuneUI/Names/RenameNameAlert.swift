@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneDesign
 import SwiftUI
 
@@ -52,6 +53,10 @@ extension View {
             controller.show(draft)
         }
 
+        static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
+            controller.tearDown()
+        }
+
         final class Controller: UIViewController {
             var model: NameListEditorModel?
             var canChangeEverywhere = false
@@ -61,25 +66,54 @@ extension View {
             private weak var alert: UIAlertController?
             private weak var changeEverywhere: UIAlertAction?
             private weak var changeHereOnly: UIAlertAction?
+            /// True while a rename waits for this controller to reach a window to present in.
+            private var waitsForWindow = false
 
             /// Presents the alert for `draft`, updates the one up, or closes it once the rename
             /// has ended some other way.
             func show(_ draft: NameRenameDraft?) {
                 guard let draft else {
-                    if let alert, !alert.isBeingDismissed, alert.presentingViewController != nil {
-                        alert.dismiss(animated: true)
-                    }
+                    waitsForWindow = false
+                    closeAlert()
                     return
                 }
-                if let alert, !alert.isBeingDismissed {
-                    refresh(alert, for: draft)
-                } else if alert == nil {
+                if let alert {
+                    if !alert.isBeingDismissed { refresh(alert, for: draft) }
+                } else {
                     present(draft)
                 }
             }
 
+            /// Closes the alert as SwiftUI removes this controller, and stops it acting for the
+            /// editor it belonged to.
+            func tearDown() {
+                model = nil
+                waitsForWindow = false
+                closeAlert()
+            }
+
+            override func viewDidAppear(_ animated: Bool) {
+                super.viewDidAppear(animated)
+                if waitsForWindow, let draft = model?.renaming { show(draft) }
+            }
+
+            private func closeAlert() {
+                guard let alert, !alert.isBeingDismissed, alert.presentingViewController != nil else { return }
+                alert.dismiss(animated: true) { [weak self] in
+                    // A rename begun while this one closed opens once it has gone.
+                    if let self, let draft = model?.renaming { show(draft) }
+                }
+            }
+
             private func present(_ draft: NameRenameDraft) {
+                guard viewIfLoaded?.window != nil else {
+                    waitsForWindow = true
+                    return
+                }
+                waitsForWindow = false
                 let alert = UIAlertController(title: draft.title, message: draft.note, preferredStyle: .alert)
+                // The title, the note, and the field all show a name.
+                alert.view.maskContent()
                 alert.addTextField { [weak self] field in
                     field.text = draft.text
                     field.accessibilityLabel = NamesCopy.nameLabel
@@ -108,6 +142,11 @@ extension View {
                 changeHereOnly = hereOnly
                 refresh(alert, for: draft)
                 present(alert, animated: true)
+                if alert.presentingViewController == nil {
+                    // UIKit refused, as it does while another presentation is up. End the rename
+                    // rather than leave it open with no alert, after this SwiftUI update.
+                    Task { @MainActor [weak self] in self?.model?.renaming = nil }
+                }
             }
 
             private func refresh(_ alert: UIAlertController, for draft: NameRenameDraft) {
