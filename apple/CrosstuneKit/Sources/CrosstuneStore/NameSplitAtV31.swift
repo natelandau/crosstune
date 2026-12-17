@@ -1,10 +1,28 @@
 import Foundation
 
-// Frozen at v31, as the server's and the web client's migrations froze it: the names in a text
-// column of names. A shipped migration never changes, so this copy never follows a later change
-// to the live rule in `Names`.
+// Frozen at v31, as the server's and the web client's migrations froze them: the rules and values
+// the v31 migration reads. A shipped migration never changes, so these copies never follow a later
+// change to the live rules in `Names` and `Vocabulary`.
 enum NameSplitAtV31 {
     static let maxNames = 50
+    /// The source the server's migration gives a live Slippery-Hill import.
+    static let slipperyHillSourceName = "Slippery-Hill"
+    /// The longest each text column of names may be, in code points.
+    static let playersLength = 200
+    static let composerLength = 200
+    static let learnedFromLength = 200
+
+    /// The names joined with a comma and a space, stopping before the first name that would make
+    /// the text longer than `limit` code points. Nil for no names.
+    static func text(_ names: [String], limit: Int) -> String? {
+        var text = ""
+        for name in names {
+            let next = text.isEmpty ? name : text + ", " + name
+            guard next.unicodeScalars.count <= limit else { break }
+            text = next
+        }
+        return text.isEmpty ? nil : text
+    }
 
     /// Breaks at commas, semicolons, and line breaks, then at "and", "&", "+", or "/" between
     /// whitespace, in any case. Trims, single-spaces, drops blanks, keeps the first of names that

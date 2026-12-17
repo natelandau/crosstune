@@ -612,17 +612,17 @@ enum Schema {
                     WHERE origin = 'slippery_hill' AND deleted_at IS NULL
                         AND json_type(extra, '$.source_name') IS NULL
                     """,
-                arguments: [Vocabulary.slipperyHillSourceName])
+                arguments: [NameSplitAtV31.slipperyHillSourceName])
             try db.execute(
                 sql: "UPDATE recordings SET extra = json_remove(extra, '$.source_name', '$.source_url', '$.key')")
             try fillNameList(
                 db, table: .recordings, list: "player_names", text: "players",
-                limit: Vocabulary.Limits.Recording.players)
+                limit: NameSplitAtV31.playersLength)
             try fillNameList(
-                db, table: .tunes, list: "composer_names", text: "composer", limit: Vocabulary.Limits.Tune.composer)
+                db, table: .tunes, list: "composer_names", text: "composer", limit: NameSplitAtV31.composerLength)
             try fillNameList(
                 db, table: .userTunes, list: "learned_from_names", text: "learned_from",
-                limit: Vocabulary.Limits.Tune.learnedFrom)
+                limit: NameSplitAtV31.learnedFromLength)
             // Queued changes stay as they are: the server keeps the stored list when a push
             // omits it, and splits the pushed text only when the text changed.
             try db.execute(sql: "DELETE FROM meta WHERE key = 'recordings_origin'")
@@ -658,7 +658,7 @@ enum Schema {
             let storedText = row["text"] as String?
             let extra = try JSONDecoder().decode(JSONObject.self, from: Data((row["extra"] as String).utf8))
             let names: [String]
-            if let pulled = pulledNames(extra[list]), Names.text(pulled, limit: limit) == storedText {
+            if let pulled = pulledNames(extra[list]), NameSplitAtV31.text(pulled, limit: limit) == storedText {
                 names = pulled
             } else {
                 names = NameSplitAtV31.names(storedText)
