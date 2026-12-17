@@ -491,15 +491,33 @@ def _keep_omitted(
     _keep_stored(data, stored, [column for column in columns if column not in pushed])
 
 
-def _keep_import_players(data: dict[str, Any], stored: Recording) -> None:
-    """Keep the stored players of an import that a push would clear, in place.
+# Recording columns a server job fills after the client created the row, each group led by
+# the column whose empty value clears the group. The import job fills the players, and the
+# import and transcode jobs fill the recorded date.
+_JOB_FILLED_PLAYERS = ("player_names", "players")
+_JOB_FILLED_DATE = ("recorded_at", "recorded_precision")
 
-    The import job fills them after the client created the row, so a client that edits before
-    it pulls the job's result pushes them empty. A push can still replace them with other names.
+
+def _keep_unseen_job_fills(
+    data: dict[str, Any],
+    stored: Recording,
+    groups: Iterable[tuple[str, ...]],
+    *,
+    base_server_seq: int | None,
+) -> None:
+    """Keep each stored group of job-filled columns that a push clears unseen, in place.
+
+    A client that edits before it pulls the job's result pushes those columns empty, so a
+    clear stands only from a client whose last copy of the row is the stored version or
+    later. A client that sends no version keeps the stored values. A push can always
+    replace them with other values.
     """
-    if not data["player_names"] and stored.player_names:
-        data["player_names"] = list(stored.player_names)
-        data["players"] = stored.players
+    if base_server_seq is not None and base_server_seq >= stored.server_seq:
+        return
+    for group in groups:
+        lead = group[0]
+        if not data[lead] and getattr(stored, lead):
+            _keep_stored(data, stored, group)
 
 
 def _changes_trim(stored: Recording, data: dict[str, Any]) -> bool:
@@ -553,8 +571,14 @@ class RecordingRules(RowRules):
             text_column="players",
             list_column="player_names",
         )
-        if self.stored is not None and self.stored.origin != RecordingOrigin.OWN:
-            _keep_import_players(data, self.stored)
+        if self.stored is not None:
+            # The import job fills an import's players; an own recording's are the musician's.
+            groups = [_JOB_FILLED_DATE]
+            if self.stored.origin != RecordingOrigin.OWN:
+                groups.append(_JOB_FILLED_PLAYERS)
+            _keep_unseen_job_fills(
+                data, self.stored, groups, base_server_seq=self.change.base_server_seq
+            )
         # Before every check that asks whether the push brings a split, so a split that
         # loses the merge never counts as one.
         self._merge_split(data)

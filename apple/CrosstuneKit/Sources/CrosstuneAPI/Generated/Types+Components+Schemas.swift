@@ -89,6 +89,10 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/Change`.
         public struct Change: Codable, Hashable, Sendable {
+            /// The server_seq of the row the client last held when it made this change: 0 for a row the client created and never received, and None from a client that does not send it. A push clears a value a server job filled only when this is at least the stored row's server_seq, so the client saw the value it clears.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Change/base_server_seq`.
+            public var baseServerSeq: Swift.Int?
             /// - Remark: Generated from `#/components/schemas/Change/cascaded`.
             public var cascaded: [Components.Schemas.RowRef]?
             /// - Remark: Generated from `#/components/schemas/Change/data`.
@@ -126,6 +130,7 @@ extension Components {
             /// Creates a new `Change`.
             ///
             /// - Parameters:
+            ///   - baseServerSeq: The server_seq of the row the client last held when it made this change: 0 for a row the client created and never received, and None from a client that does not send it. A push clears a value a server job filled only when this is at least the stored row's server_seq, so the client saw the value it clears.
             ///   - cascaded:
             ///   - data:
             ///   - id:
@@ -134,6 +139,7 @@ extension Components {
             ///   - table:
             ///   - updatedAt:
             public init(
+                baseServerSeq: Swift.Int? = nil,
                 cascaded: [Components.Schemas.RowRef]? = nil,
                 data: Components.Schemas.Change.DataPayload? = nil,
                 id: Swift.String,
@@ -142,6 +148,7 @@ extension Components {
                 table: Swift.String,
                 updatedAt: Foundation.Date
             ) {
+                self.baseServerSeq = baseServerSeq
                 self.cascaded = cascaded
                 self.data = data
                 self.id = id
@@ -151,6 +158,7 @@ extension Components {
                 self.updatedAt = updatedAt
             }
             public enum CodingKeys: String, CodingKey {
+                case baseServerSeq = "base_server_seq"
                 case cascaded
                 case data
                 case id

@@ -460,10 +460,9 @@ TABLES: dict[TableName, TableSpec] = {
             {"source", "origin", "origin_url", "added_at", "split_from_id", "created_by_split_id"}
         ),
         # A device that has not measured the file pushes is_mono null, which would erase a
-        # measurement. The split columns merge by when the split was made, in the push rules.
-        # The import and transcode jobs fill the recorded date after the client created the
-        # row, so a push that edits before pulling it must not clear it.
-        sticky=frozenset({"is_mono", "recorded_at", "recorded_precision"}),
+        # measurement. The split columns merge by when the split was made, and the columns a
+        # job fills by the version the client saw, in the push rules.
+        sticky=frozenset({"is_mono"}),
         # A device can push a piece after another device deleted its parent recording.
         deleted_parents=frozenset({"split_from_id"}),
         # A recording holds audio, so one a device moved into a tune that another device

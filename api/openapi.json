@@ -128,6 +128,19 @@
       "Change": {
         "description": "One client change. updated_at is the client's clock and decides last-write-wins.\n\ncascaded names the rows the client deleted locally because it deleted this row. The\nserver sends each one still live again, since a device that guessed the cascade wrong\nwould otherwise keep it deleted. None comes from a client that does not name them; a\nlist, even an empty one, names every row the client deleted locally. A tune delete\nwith a list unfiles each recording under the tune that the list leaves out, since the\ndeleting device never saw it there. A list that holds the most refs allowed counts the\nsame, so a recording cut from it is unfiled, not deleted. Every other row directly\nunder the tune is deleted whatever the list names.",
         "properties": {
+          "base_server_seq": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The server_seq of the row the client last held when it made this change: 0 for a row the client created and never received, and None from a client that does not send it. A push clears a value a server job filled only when this is at least the stored row's server_seq, so the client saw the value it clears.",
+            "title": "Base Server Seq"
+          },
           "cascaded": {
             "anyOf": [
               {

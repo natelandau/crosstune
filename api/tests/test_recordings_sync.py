@@ -9,7 +9,7 @@ from typing import NamedTuple
 import pytest
 from sqlalchemy import delete, select, update
 
-from crosstune.db.base import utc_now
+from crosstune.db.base import next_server_seq, utc_now
 from crosstune.db.engine import make_sessionmaker
 from crosstune.jobs.sweep import queue_ready_splits
 from crosstune.models import Job, Recording, RecordingLoop
@@ -595,24 +595,50 @@ _FILLED_TEXT = "Tommy Jarrell, Fred Cockerham"
 _FILLED_YEAR = datetime(1965, 1, 1, tzinfo=UTC)
 
 
-async def _filled_recording(client, headers: dict, verify_session, *, imported: bool) -> str:
+class _FilledRecording(NamedTuple):
+    """A recording a job filled after the client created it, and the versions of it."""
+
+    id: str
+    created_seq: int
+    filled_seq: int
+
+
+async def _filled_recording(
+    client, headers: dict, verify_session, *, imported: bool
+) -> _FilledRecording:
+    """Push a recording, then fill its players and date as a job does, with a new server_seq."""
     rec = uid()
     no_date = {"recorded_at": None, "recorded_precision": None}
-    await push(client, headers, _import(rec) if imported else recording(rec, **no_date))
-    await verify_session.execute(
-        update(Recording)
-        .where(Recording.id == uuid.UUID(rec))
-        .values(
-            players=_FILLED_TEXT,
-            player_names=_FILLED_NAMES,
-            recorded_at=_FILLED_YEAR,
-            recorded_precision="year",
+    [created] = await push(client, headers, _import(rec) if imported else recording(rec, **no_date))
+    filled_seq = (
+        await verify_session.execute(
+            update(Recording)
+            .where(Recording.id == uuid.UUID(rec))
+            .values(
+                players=_FILLED_TEXT,
+                player_names=_FILLED_NAMES,
+                recorded_at=_FILLED_YEAR,
+                recorded_precision="year",
+                server_seq=next_server_seq(),
+            )
+            .returning(Recording.server_seq)
         )
-    )
+    ).scalar_one()
     await verify_session.commit()
-    return rec
+    return _FilledRecording(rec, created["row"]["server_seq"], filled_seq)
 
 
+def _seen(filled: _FilledRecording, base: str | None) -> dict:
+    """The base_server_seq field of a push from a client that last held the `base` version."""
+    seqs = {"created": filled.created_seq, "filled": filled.filled_seq, "never-received": 0}
+    return {} if base is None else {"base_server_seq": seqs[base]}
+
+
+# A released client sends no base; the others last held the row before or after the job filled it.
+_BASES = pytest.mark.parametrize("base", [None, "never-received", "created", "filled"])
+
+
+@_BASES
 @pytest.mark.parametrize("imported", [True, False], ids=["import", "own"])
 @pytest.mark.parametrize(
     ("pushed", "replaced"),
@@ -633,19 +659,29 @@ async def _filled_recording(client, headers: dict, verify_session, *, imported: 
         "older-push-of-other-names",
     ],
 )
-async def test_a_push_clears_the_players_of_an_own_recording_but_not_of_an_import(
-    client, auth_headers, verify_session, *, imported: bool, pushed: dict, replaced: tuple | None
+async def test_a_push_clears_import_players_only_after_its_client_saw_them(
+    client,
+    auth_headers,
+    verify_session,
+    *,
+    base: str | None,
+    imported: bool,
+    pushed: dict,
+    replaced: tuple | None,
 ) -> None:
     headers = auth_headers("user_a")
-    rec = await _filled_recording(client, headers, verify_session, imported=imported)
-    [result] = await push(client, headers, recording(rec, T1, label="Renamed", **pushed))
+    filled = await _filled_recording(client, headers, verify_session, imported=imported)
+    edit = {**recording(filled.id, T1, label="Renamed", **pushed), **_seen(filled, base)}
+    [result] = await push(client, headers, edit)
     assert result["status"] == "applied"
-    row = await _pulled_recording(client, headers, rec)
-    expected = replaced or ((_FILLED_NAMES, _FILLED_TEXT) if imported else ([], None))
+    row = await _pulled_recording(client, headers, filled.id)
+    kept = imported and base != "filled"
+    expected = replaced or ((_FILLED_NAMES, _FILLED_TEXT) if kept else ([], None))
     assert (row["player_names"], row["players"]) == expected
     assert row["label"] == "Renamed"
 
 
+@_BASES
 @pytest.mark.parametrize("imported", [True, False], ids=["import", "own"])
 @pytest.mark.parametrize(
     ("pushed", "replaced"),
@@ -658,16 +694,25 @@ async def test_a_push_clears_the_players_of_an_own_recording_but_not_of_an_impor
     ],
     ids=["no-date", "other-date"],
 )
-async def test_a_push_replaces_but_never_clears_a_recorded_date(
-    client, auth_headers, verify_session, *, imported: bool, pushed: dict, replaced: tuple | None
+async def test_a_push_clears_a_filled_recorded_date_only_after_its_client_saw_it(
+    client,
+    auth_headers,
+    verify_session,
+    *,
+    base: str | None,
+    imported: bool,
+    pushed: dict,
+    replaced: tuple | None,
 ) -> None:
     headers = auth_headers("user_a")
-    rec = await _filled_recording(client, headers, verify_session, imported=imported)
-    [result] = await push(client, headers, recording(rec, T1, **pushed))
+    filled = await _filled_recording(client, headers, verify_session, imported=imported)
+    edit = {**recording(filled.id, T1, **pushed), **_seen(filled, base)}
+    [result] = await push(client, headers, edit)
     assert result["status"] == "applied"
-    row = await _pulled_recording(client, headers, rec)
+    row = await _pulled_recording(client, headers, filled.id)
     recorded_at = row["recorded_at"] and datetime.fromisoformat(row["recorded_at"])
-    assert (recorded_at, row["recorded_precision"]) == (replaced or (_FILLED_YEAR, "year"))
+    kept = (_FILLED_YEAR, "year") if base != "filled" else (None, None)
+    assert (recorded_at, row["recorded_precision"]) == (replaced or kept)
 
 
 @pytest.mark.parametrize(
