@@ -49,6 +49,28 @@ struct NameListEditorTests {
         #expect(model.text.isEmpty)
     }
 
+    /// The iPhone and iPad field reports a paste as one, so a paste is every name it holds even
+    /// when it leaves the field one character longer, as one over a selected name can.
+    @Test func aReportedPasteWithABreakAddsEveryName() {
+        let model = NameListEditorModel()
+        var names: [String] = []
+        model.setText("Bruce Molsky", names: &names)
+        let handled = model.paste("Ed Haley, Ann", giving: "Ed Haley, Ann", names: &names)
+        #expect(handled)
+        #expect(names == ["Ed Haley", "Ann"])
+        #expect(model.text.isEmpty)
+    }
+
+    /// A paste with no break is text like any typed, left for the field to insert.
+    @Test func aReportedPasteWithNoBreakIsLeftToTheField() {
+        let model = NameListEditorModel()
+        var names: [String] = []
+        model.setText("Ed", names: &names)
+        #expect(!model.paste(" Haley", giving: "Ed Haley", names: &names))
+        #expect(names.isEmpty)
+        #expect(model.text == "Ed")
+    }
+
     /// "Simon and Garfunkel" typed and Return is one name: the editor never splits at "and".
     @Test func typedTextIsTidiedButNeverSplitAtAnd() {
         let model = NameListEditorModel()

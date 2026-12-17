@@ -16,6 +16,9 @@
         /// Takes each edit and returns the text the field holds after it, so a comma that became a
         /// name, or text cut to a name's length, shows at once.
         let onChange: (String) -> String
+        /// A paste: the pasted text, then the field's text with it in place. Returns the text the
+        /// field holds after it, or nil for the field to insert the paste as it would typed text.
+        let onPaste: (_ pasted: String, _ fieldText: String) -> String?
         let onSubmit: () -> Void
         /// Backspace on the empty field. Returns true when it acted.
         let onDeleteBackwardWhenEmpty: () -> Bool
@@ -47,6 +50,7 @@
             field.attributedPlaceholder = NSAttributedString(
                 string: placeholder, attributes: [.foregroundColor: UIColor(Palette.textSecondary)])
             field.onDeleteBackwardWhenEmpty = onDeleteBackwardWhenEmpty
+            field.onPaste = onPaste
             if isFocused, !field.isFirstResponder {
                 // Not during the update pass, which UIKit refuses to change focus in.
                 Task { @MainActor in field.becomeFirstResponder() }
@@ -84,13 +88,27 @@
     }
 
     /// A text field that reports a Backspace on its empty text, which `UITextField` otherwise
-    /// swallows.
+    /// swallows, and a paste as a paste, which its change events report as any other edit.
     final class BackspaceTextField: UITextField {
         var onDeleteBackwardWhenEmpty: (() -> Bool)?
+        var onPaste: ((_ pasted: String, _ fieldText: String) -> String?)?
 
         override func deleteBackward() {
             if text?.isEmpty ?? true, onDeleteBackwardWhenEmpty?() == true { return }
             super.deleteBackward()
+        }
+
+        override func paste(_ sender: Any?) {
+            guard let onPaste, let pasted = UIPasteboard.general.string, let selection = selectedTextRange else {
+                return super.paste(sender)
+            }
+            // Offsets in a text field count UTF-16 units, as `NSString` does.
+            let start = offset(from: beginningOfDocument, to: selection.start)
+            let end = offset(from: beginningOfDocument, to: selection.end)
+            let fieldText = ((text ?? "") as NSString).replacingCharacters(
+                in: NSRange(location: start, length: end - start), with: pasted)
+            guard let kept = onPaste(pasted, fieldText) else { return super.paste(sender) }
+            text = kept
         }
     }
 #endif

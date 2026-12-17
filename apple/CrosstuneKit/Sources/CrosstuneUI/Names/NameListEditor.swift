@@ -143,6 +143,9 @@ struct NameListEditor: View {
                         model.setText(typed, names: &names)
                         return model.text
                     },
+                    onPaste: { pasted, fieldText in
+                        model.paste(pasted, giving: fieldText, names: &names) ? model.text : nil
+                    },
                     onSubmit: { model.submit(names: &names) },
                     onDeleteBackwardWhenEmpty: { model.deleteBackward(names: &names) }
                 )

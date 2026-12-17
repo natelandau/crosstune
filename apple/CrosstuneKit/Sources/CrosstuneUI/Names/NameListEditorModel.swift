@@ -138,6 +138,21 @@ final class NameListEditorModel {
     /// the last break stays in the field; pasted, every name goes in. Text longer than a name can
     /// be is cut to fit. Names past the list's limit stay in the field, so none is lost unseen.
     func setText(_ new: String, names: inout [String]) {
+        setText(new, isPaste: false, names: &names)
+    }
+
+    /// A paste into the field, from a field that tells a paste from typing: `pasted`, and the
+    /// field's text with it in place. Pasted text with a break is a list, so every name in it is
+    /// added, the last one too. Returns false, changing nothing, when `pasted` holds no break, so
+    /// the field inserts it as it would typed text.
+    @discardableResult
+    func paste(_ pasted: String, giving fieldText: String, names: inout [String]) -> Bool {
+        guard pasted.unicodeScalars.contains(where: Self.isBreak) else { return false }
+        setText(fieldText, isPaste: true, names: &names)
+        return true
+    }
+
+    private func setText(_ new: String, isPaste: Bool, names: inout [String]) {
         // A full list's field takes no typing, as on the web, though Backspace still works.
         if isFull(names) { return }
         selectedName = nil
@@ -148,8 +163,8 @@ final class NameListEditorModel {
             text = new.cappedCodePoints(Self.maxNameLength)
             return
         }
-        // One character more than before is typing; more is a paste.
-        let typed = new.count == text.count + 1
+        // Unless the field said so, one character more than before is typing; more is a paste.
+        let typed = !isPaste && new.count == text.count + 1
         if typed {
             let leftover = add(String(String.UnicodeScalarView(scalars[..<lastBreak])), to: &names)
             let rest = String(String.UnicodeScalarView(scalars[(lastBreak + 1)...])).cappedCodePoints(
