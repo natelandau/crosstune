@@ -35,12 +35,12 @@ export function addableRecordingDetails(recording: LocalRecording): AddableRecor
   return ADDABLE_DETAILS.filter((id) => !isSet(recording, id))
 }
 
-const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i
 
 /**
- * The page a Source link opens: the address as typed when it names a scheme, else with
- * `https://` before it, since people often leave the scheme off. Undefined when the result is no
- * web page, so the row shows no button.
+ * The page a Source link opens: the address as typed when it starts with a scheme and `//`,
+ * else with `https://` before it, since people often leave the scheme off. Undefined when the
+ * result is no web page, so the row shows no button.
  */
 function sourceLink(recording: LocalRecording): RowLink | undefined {
   const typed = recording.source_url?.trim()

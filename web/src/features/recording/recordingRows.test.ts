@@ -41,6 +41,7 @@ it.each([
   { case: 'an address with no scheme', url: 'example.com/a', link: 'https://example.com/a' },
   { case: 'an address that is not a web page', url: 'javascript:alert(1)', link: undefined },
   { case: 'an address of another scheme', url: 'ftp://example.com/a', link: undefined },
+  { case: 'a host and port', url: 'example.com:8080/x', link: 'https://example.com:8080/x' },
   { case: 'text that is no address', url: 'not a link', link: undefined },
 ])('the Source row opens $case', ({ url, link }) => {
   const source = rowsOf(viewOf(null, { source_name: 'Slippery-Hill', source_url: url })).find(
