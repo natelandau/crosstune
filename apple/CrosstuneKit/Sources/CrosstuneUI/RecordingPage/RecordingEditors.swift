@@ -49,22 +49,16 @@ struct RecordingKeyDraft: Equatable, Sendable {
         self.init(key: recording.key ?? "", mode: recording.mode ?? "")
     }
 
-    /// Sets or clears the key and keeps the mode, even one this build does not know, as a
-    /// tune's Key editor does.
-    mutating func pickKey(_ key: String) {
-        self.key = key
-    }
-
-    mutating func pickMode(_ mode: String) {
-        self.mode = mode
-    }
-
     /// Values for the tune form's mode rows, which read only the modes. A mode this build does
     /// not know shows as unset, as on a tune, and stays in the draft until a mode is picked.
+    /// A pick in the rows sets the one mode and keeps the key.
     var modeRows: TuneFormValues {
-        var values = TuneFormValues()
-        values.modes = Vocabulary.modes.contains(mode) ? [mode] : []
-        return values
+        get {
+            var values = TuneFormValues()
+            values.modes = Vocabulary.modes.contains(mode) ? [mode] : []
+            return values
+        }
+        set { mode = newValue.modeRows.first ?? "" }
     }
 }
 
@@ -197,27 +191,17 @@ private struct RecordingKeyEditor: View {
     let controls: AttributeEditorControls<RecordingKeyDraft>
 
     var body: some View {
-        let draft = controls.draft
-        KeyChooser(
-            key: Binding {
-                draft.wrappedValue.key
-            } set: {
-                draft.wrappedValue.pickKey($0)
-            }
-        )
-        .openingFocus(controls.firstField)
-        ModeRows(
-            values: Binding {
-                draft.wrappedValue.modeRows
-            } set: {
-                draft.wrappedValue.pickMode($0.modeRows.first ?? "")
-            },
-            addsParts: false)
+        // A key pick keeps the mode, even one this build does not know, as a tune's Key editor
+        // does.
+        KeyChooser(key: controls.draft.key)
+            .openingFocus(controls.firstField)
+        ModeRows(values: controls.draft.modeRows, addsParts: false)
     }
 }
 
 /// Where the recording came from, suggested from the sources on the other recordings, and the
-/// web address the Source row opens. Enter in either field saves and closes.
+/// web address the Source row opens. Return in Link saves and closes. Return in Source moves to
+/// Link on iPhone and iPad, and saves and closes on the Mac, which moves between fields with Tab.
 private struct RecordingSourceEditor: View {
     let recordingID: String
     let controls: AttributeEditorControls<RecordingSourceDraft>
@@ -231,7 +215,12 @@ private struct RecordingSourceEditor: View {
         VStack(alignment: .leading, spacing: 4) {
             SuggestionField(
                 RecordingPageCopy.source, value: controls.draft.name, suggestions: suggestions,
-                maxLength: Vocabulary.Limits.Recording.sourceName, focus: controls.firstField)
+                maxLength: Vocabulary.Limits.Recording.sourceName, focus: controls.firstField
+            )
+            .returnFocuses($linkFocused)
+            #if os(macOS)
+                .onSubmit { controls.done() }
+            #endif
             LabeledContent {
                 TextField(RecordingPageCopy.link, text: link, prompt: linkPrompt)
                     .contentMask()
@@ -246,12 +235,14 @@ private struct RecordingSourceEditor: View {
                     #endif
                     .characterLimit(Vocabulary.Limits.Recording.sourceUrl, text: link)
                     .focused($linkFocused)
+                    .onSubmit { controls.done() }
             } label: {
                 Text(RecordingPageCopy.link)
             }
             #if os(iOS)
                 .contentShape(.rect)
                 .onTapGesture { linkFocused = true }
+                .keyboardFieldArea()
             #endif
             Text(RecordingPageCopy.sourceHelp)
                 .font(.platform(.footnote))
@@ -260,7 +251,6 @@ private struct RecordingSourceEditor: View {
         #if os(iOS)
             .labeledContentStyle(EditorFieldRowStyle())
         #endif
-        .onSubmit { controls.done() }
         .task {
             suggestions = await AttributeCatalog.load(from: store, fallback: []) { [recordingID] db in
                 RecordingSuggestions.sources(try Recording.fetchAll(db), excluding: recordingID)
@@ -284,7 +274,17 @@ private struct RecordingSourceEditor: View {
     /// Name field keeps, so long text that fills the field never runs into the label.
     private struct EditorFieldRowStyle: LabeledContentStyle {
         func makeBody(configuration: Configuration) -> some View {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            EditorFieldRow(configuration: configuration)
+        }
+    }
+
+    private struct EditorFieldRow: View {
+        let configuration: LabeledContentStyleConfiguration
+
+        @Environment(\.spacing) private var spacing
+
+        var body: some View {
+            HStack(alignment: .firstTextBaseline, spacing: spacing(12)) {
                 configuration.label.layoutPriority(1)
                 configuration.content
             }

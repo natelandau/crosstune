@@ -132,15 +132,18 @@ import Testing
         #expect(RecordingEdit.key(recording()).draft == RecordingKeyDraft(key: "", mode: ""))
     }
 
-    /// A key pick, and clearing the key, keep the mode, even one this build does not know.
-    @Test func pickingOrClearingAKeyKeepsTheMode() {
-        var draft = RecordingKeyDraft(key: "D", mode: "lydian")
-        draft.pickKey("A")
-        #expect(draft == RecordingKeyDraft(key: "A", mode: "lydian"))
-        draft.pickMode("dorian")
+    /// The mode rows show a mode this build does not know as unset, and a pick there sets the one
+    /// mode and keeps the key.
+    @Test func theModeRowsSetTheOneModeAndKeepTheKey() {
+        var draft = RecordingKeyDraft(key: "A", mode: "lydian")
+        #expect(draft.modeRows.modes == [])
+        var picked = draft.modeRows
+        picked.modes = ["dorian"]
+        draft.modeRows = picked
         #expect(draft == RecordingKeyDraft(key: "A", mode: "dorian"))
-        draft.pickKey("")
-        #expect(draft == RecordingKeyDraft(key: "", mode: "dorian"))
+        picked.modes = []
+        draft.modeRows = picked
+        #expect(draft == RecordingKeyDraft(key: "A", mode: ""))
     }
 
     @Test func aKeyPickSavesAStoredModeThisBuildDoesNotKnow() async throws {
@@ -151,7 +154,7 @@ import Testing
         let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
 
         var session = RecordingEdit.key(opened)
-        session.draft.pickKey("A")
+        session.draft.key = "A"
         var committed: [RecordingKeyDraft] = []
         session.end(.dismissed) { committed.append($0) }
         await model.setKey(try #require(committed.first))
@@ -163,8 +166,8 @@ import Testing
     @Test func escapeDiscardsAPickedKeyAndMode() {
         let opened = Recording(id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready", key: "A")
         var session = RecordingEdit.key(opened)
-        session.draft.pickKey("D")
-        session.draft.pickMode("major")
+        session.draft.key = "D"
+        session.draft.mode = "major"
         var committed: [RecordingKeyDraft] = []
         session.end(.escaped) { committed.append($0) }
         #expect(committed.isEmpty)

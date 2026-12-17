@@ -37,6 +37,10 @@ package struct Chip<Label: View>: View {
     private let action: () -> Void
     private let label: Label
 
+    #if !os(macOS)
+        @Environment(\.spacing) private var spacing
+    #endif
+
     /// - Parameters:
     ///   - color: A fill in place of the kind's own.
     ///   - labelColor: A label color in place of the kind's own.
@@ -104,15 +108,23 @@ package struct Chip<Label: View>: View {
             .fixedSize(horizontal: false, vertical: true)
             .macChip(state: .set, ring: ring, size: .standalone)
         #else
+            // The face's padding and tap outset take no press of their own, so each button
+            // reaches over them. The x also reaches into the value's end, which makes it a full
+            // tap target wide, since a missed x opens Rename.
+            let sideInset = spacing(chipSideInset)
+            let removeWidth = minimumTapTarget / 2
             ChipFace(kind: kind, color: color, labelColor: labelColor, ring: ring, isCompact: false, drawsRemove: false)
             {
                 HStack(spacing: 0) {
                     value
+                        .hitOutset(.leading, by: sideInset)
+                        .tapTarget()
                     remove
                         .font(.caption.weight(.semibold))
-                        // The x is small, so its press reaches across the capsule's end.
-                        .frame(minWidth: minimumTapTarget / 2)
-                        .contentShape(.rect)
+                        .frame(minWidth: removeWidth)
+                        .hitOutset(.trailing, by: sideInset)
+                        .hitOutset(.leading, by: max(0, minimumTapTarget - removeWidth - sideInset))
+                        .tapTarget()
                 }
             }
         #endif
@@ -337,6 +349,10 @@ package struct ChipLabel: View {
 }
 
 #if !os(macOS)
+    /// The space between a full-size chip's label and each end of its capsule, at the default
+    /// text size.
+    private let chipSideInset: CGFloat = 14
+
     private struct ChipButtonStyle: ButtonStyle {
         let kind: ChipKind
         let color: Color?
@@ -437,10 +453,10 @@ package struct ChipLabel: View {
             .font(isCompact ? .footnote.weight(.medium) : .subheadline.weight(.medium))
             .tabularDigits(tabularDigits)
             .foregroundStyle(disabled ? Palette.onDisabled : text)
-            .padding(.leading, spacing(isCompact ? 8 : 14))
+            .padding(.leading, spacing(isCompact ? 8 : chipSideInset))
             // A menu's chevron sits at the capsule's widest point, so where the value wraps it can go
             // nearer the edge and leave a long word more room.
-            .padding(.trailing, spacing(isCompact ? 8 : wraps && isMenu ? 6 : 14))
+            .padding(.trailing, spacing(isCompact ? 8 : wraps && isMenu ? 6 : chipSideInset))
             .padding(.vertical, isCompact ? 0 : spacing.chipVertical)
             .frame(minHeight: isCompact ? compactHeight : nil)
             .background(disabled ? AnyShapeStyle(.clear) : fill, in: .capsule)
