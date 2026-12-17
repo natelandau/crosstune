@@ -180,6 +180,20 @@ it('saves a mode picked for the tune and one for its B part', async () => {
   await expect.poll(async () => (await db.tunes.get(tuneId))?.modes).toEqual(['dorian', 'major'])
 })
 
+it('keeps a stored mode this client does not know through a mode pick', async () => {
+  const db = openTestDb()
+  const { tuneId } = await editTune(db, {
+    composer_names: [],
+    title: 'Cluck Old Hen',
+    modes: ['major', 'lydian'],
+  })
+  const form = sheet(EDIT_TUNE_TITLE)
+  await form.getByRole('button', { name: new RegExp(`${PART_MODE_LABELS[0]}$`) }).click()
+  await page.getByRole('option', { name: 'dorian' }).click()
+  await primary(EDIT_TUNE_TITLE, SAVE_TUNE).click()
+  await expect.poll(async () => (await db.tunes.get(tuneId))?.modes).toEqual(['dorian', 'lydian'])
+})
+
 it('picks learned on from a calendar the row opens, and saves it with the form', async () => {
   const db = openTestDb()
   const { tuneId } = await editTune(db, { composer_names: [], title: 'Angeline the Baker' })

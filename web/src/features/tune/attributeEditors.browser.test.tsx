@@ -101,6 +101,17 @@ it('saves a key pick and keeps modes reachable', async () => {
   expect((await db.tunes.get(tuneId))?.key).toBe('D')
 })
 
+it('keeps a stored mode this client does not know through a key pick', async () => {
+  const { db, tuneId } = await open('key', {
+    composer_names: [],
+    title: 'Reel',
+    modes: ['major', 'lydian'],
+  })
+  await page.getByRole('option', { name: spokenKey('D') }).click()
+  await expect.poll(async () => (await db.tunes.get(tuneId))?.key).toBe('D')
+  expect((await db.tunes.get(tuneId))?.modes).toEqual(['major', 'lydian'])
+})
+
 it('clears the key when the chosen one is pressed', async () => {
   const { db, tuneId } = await open('key', { composer_names: [], title: 'Reel', key: 'D' })
   await page.getByRole('option', { name: spokenKey('D') }).click()

@@ -97,6 +97,42 @@ describe('tuneFormValues', () => {
     expect(out.modes).toEqual(['major', 'dorian'])
   })
 
+  it.each([
+    {
+      case: 'a save that leaves them',
+      stored: ['major', 'lydian'],
+      edit: (m: (Mode | '')[]) => m,
+      saved: ['major', 'lydian'],
+    },
+    {
+      case: 'a pick for the first part',
+      stored: ['major', 'lydian'],
+      edit: (m: (Mode | '')[]) => partModeChanged(m, 0, 'minor'),
+      saved: ['minor', 'lydian'],
+    },
+    {
+      case: 'a pick after it',
+      stored: ['lydian', 'major'],
+      edit: (m: (Mode | '')[]) => partModeChanged(m, 0, 'dorian'),
+      saved: ['lydian', 'dorian'],
+    },
+    {
+      case: 'an added part',
+      stored: ['major', 'lydian'],
+      edit: (m: (Mode | '')[]) => partModeChanged(m, 1, 'dorian'),
+      saved: ['major', 'lydian', 'dorian'],
+    },
+  ])(
+    'keeps a stored mode this client does not know in its place through $case',
+    ({ stored, edit, saved }) => {
+      const tune = tuneRow('t1', "Cooley's", { modes: stored })
+      const values = valuesFromRows(tune, userTuneRow('u1', 't1'))
+      expect(
+        inputsFromValues({ ...values, modes: edit(values.modes) }, { tune }).tune.modes,
+      ).toEqual(saved)
+    },
+  )
+
   it('drops a stored mode this client does not know', () => {
     const values = valuesFromRows(
       tuneRow('t1', "Cooley's", { modes: ['major', 'lydian'] }),

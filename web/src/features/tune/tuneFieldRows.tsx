@@ -18,7 +18,7 @@ import { canAddPartMode, modeRows, type TuneFormValues, type TuningValues } from
 
 /**
  * One mode per part, then a row that adds the next part's while there is one to add. The tune
- * form and the key editors show the same rows. Without `onAdd`, only the first part's mode shows.
+ * form and the key editors show the same rows. Without `onAdd`, no row adds another part's mode.
  */
 export function ModeRows({
   modes,

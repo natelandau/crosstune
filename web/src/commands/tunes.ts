@@ -16,7 +16,8 @@ export interface TuneInput {
   lyrics?: string | null
   key?: string | null
   tune_type?: string | null
-  modes?: Mode[]
+  /** Known modes, and any stored ones this client does not offer, kept in their places. */
+  modes?: (Mode | (string & {}))[]
   composer_names: string[]
   tunings?: TuningsMap
   part_structure?: string | null

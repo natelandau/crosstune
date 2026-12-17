@@ -112,6 +112,22 @@ export function valuesFromRows(tune: LocalTune, userTune: LocalUserTune): TuneFo
 }
 
 /**
+ * The modes a save writes: the form's modes, in order, in the stored places that hold a mode this
+ * client knows, then any the form adds. A stored mode this client does not know, which the form
+ * cannot show, keeps its place.
+ */
+function modesFromValues(values: TuneFormValues, stored: readonly string[] = []): string[] {
+  const shown = values.modes.filter((m): m is Mode => m !== '')
+  let next = 0
+  const kept = stored.flatMap((mode) => {
+    if (asMode(mode) === '') return [mode]
+    return next < shown.length ? [shown[next++]!] : []
+  })
+  // Only modes the form adds past the stored ones can pass the limit.
+  return [...kept, ...shown.slice(next)].slice(0, TUNE_LIMITS.modes)
+}
+
+/**
  * The stored map with each instrument the form changed written over it. A key this client does
  * not know, and every field of an entry the form left as stored, survives the save.
  */
@@ -149,7 +165,7 @@ export function inputsFromValues(
         .filter(Boolean)
         .slice(0, TUNE_LIMITS.alternate_titles_count),
       key: blankToNull(values.key),
-      modes: values.modes.filter((m): m is Mode => m !== ''),
+      modes: modesFromValues(values, stored?.tune.modes),
       composer_names: tidyNames(values.composer_names),
       tunings: tuningsFromValues(values, stored?.tune.tunings),
       genre: blankToNull(values.genre),
