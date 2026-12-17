@@ -836,6 +836,8 @@ struct TunePageTests {
         #expect(TuneHeader.keyTile(detail(key: "  ")) == .empty)
         #expect(TuneHeader.keyTileLabel(.key("A", mode: "dorian")) == "Key, A dorian")
         #expect(TuneHeader.keyTileLabel(.key("A", mode: nil)) == "Key, A")
+        #expect(TuneHeader.keyTileLabel(.key("Bb", mode: "major")) == "Key, B flat major")
+        #expect(TuneHeader.keyTileLabel(.key("F#", mode: nil)) == "Key, F sharp")
         #expect(TuneHeader.keyTileLabel(.empty) == "Add Key")
     }
 
