@@ -18,7 +18,7 @@ import { Group } from '../../ui/form/Group'
 import { NO_ZOOM } from '../../ui/form/TextField'
 import { PressableList, PressableOption } from '../../ui/PressableRow'
 import { useLatest } from '../../ui/useLatest'
-import { allNames, matchNames, recentNames, type NameUse } from './nameIndex'
+import { allNames, countNames, matchNames, recentNames, type NameUse } from './nameIndex'
 import {
   ALL_NAMES,
   MATCHES,
@@ -78,14 +78,14 @@ function suggestionsFor(
       ],
     }
   }
-  const every = allNames(index, names)
-  if (showAll) return { title: ALL_NAMES, rows: asRows(every) }
+  if (showAll) return { title: ALL_NAMES, rows: asRows(allNames(index, names)) }
   const recent = [...recentNames(stored, names), ...allNames(unstored, names)]
+  const total = countNames(index, names)
   return {
     title: USED_BEFORE,
     rows: [
       ...asRows(recent),
-      ...(every.length > recent.length ? [{ kind: 'showAll', count: every.length } as const] : []),
+      ...(total > recent.length ? [{ kind: 'showAll', count: total } as const] : []),
     ],
   }
 }

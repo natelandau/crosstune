@@ -1,7 +1,7 @@
 import { ALL_KEYS } from '../../constants'
 import type { LocalRecording } from '../../db/types'
 import { compareNames } from '../../text/collate'
-import { foldText, sameText } from '../../text/fold'
+import { foldText } from '../../text/fold'
 import { groupByFold } from '../../text/spelling'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { KEY, spokenKey } from '../../ui/keyName'
@@ -67,10 +67,12 @@ function heldValues(recording: LocalRecording, field: RecordingsFilterField): st
   return values.filter(hasText)
 }
 
-function pickMatches(pick: RecordingsFilterPick, values: readonly string[]): boolean {
-  if (pick.kind === 'any') return true
-  if (pick.kind === 'not_set') return values.length === 0
-  return values.some((value) => sameText(value, pick.value))
+/** A test of a recording's values against the pick, with the picked value folded once. */
+function pickMatcher(pick: RecordingsFilterPick): (values: readonly string[]) => boolean {
+  if (pick.kind === 'any') return () => true
+  if (pick.kind === 'not_set') return (values) => values.length === 0
+  const picked = foldText(pick.value)
+  return (values) => values.some((value) => foldText(value) === picked)
 }
 
 /** The recordings every set filter lets through. A player filter keeps a recording that lists the name anywhere. */
@@ -78,10 +80,11 @@ export function filterRecordings(
   recordings: readonly LocalRecording[],
   filters: RecordingsFilters,
 ): LocalRecording[] {
+  const matchers = RECORDINGS_FILTER_FIELDS.map(
+    (field) => [field, pickMatcher(filters[field])] as const,
+  )
   return recordings.filter((recording) =>
-    RECORDINGS_FILTER_FIELDS.every((field) =>
-      pickMatches(filters[field], heldValues(recording, field)),
-    ),
+    matchers.every(([field, matches]) => matches(heldValues(recording, field))),
   )
 }
 

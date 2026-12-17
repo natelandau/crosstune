@@ -11,9 +11,9 @@ export function useNameIndex(): NameUse[] {
     useLiveQuery(
       async () =>
         nameIndex({
-          recordings: await db.recordings.toArray(),
-          tunes: await db.tunes.toArray(),
-          userTunes: await db.user_tunes.toArray(),
+          recordings: await db.recordings.filter((row) => !row.deleted_at).toArray(),
+          tunes: await db.tunes.filter((row) => !row.deleted_at).toArray(),
+          userTunes: await db.user_tunes.filter((row) => !row.deleted_at).toArray(),
         }),
       [db],
     ) ?? NO_NAMES

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MODES, TIME_SIGNATURES, TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import type { BulkPatch } from '../../commands/bulk'
 import { GENRES, PART_STRUCTURES, QUICK_KEYS, TUNE_TYPES, TUNINGS } from '../../constants'
@@ -157,17 +157,24 @@ export function useBulkEdit({
 
   // The shared names an edit of `field` is measured against: the base of its first edit, else
   // `shown`, the names its editor opened with, else those the tunes share now.
-  const namesBase = (
-    field: NamesField,
-    current: Touched,
-    shown: readonly string[] | undefined,
-  ): string[] => {
-    const prior = current[field]
-    const summary = summaries[field]
-    if (isNamesEdit(prior)) return prior.base
-    if (shown) return [...shown]
-    return summary.kind === 'names' ? summary.names : []
-  }
+  const namesBase = useCallback(
+    (field: NamesField, current: Touched, shown: readonly string[] | undefined): string[] => {
+      const prior = current[field]
+      const summary = summaries[field]
+      if (isNamesEdit(prior)) return prior.base
+      if (shown) return [...shown]
+      return summary.kind === 'names' ? summary.names : []
+    },
+    [summaries],
+  )
+
+  // Stable while the selection and the touched fields hold, so a names editor reckons its room
+  // once per edited list rather than on every render.
+  const namesRoomFor = useCallback<BulkEdit['namesRoom']>(
+    (field, names, shown) =>
+      namesRoom(entries, field, { names: [...names], base: namesBase(field, touched, shown) }),
+    [entries, namesBase, touched],
+  )
 
   const touchNames: BulkEdit['touchNames'] = (field, names, shown) => {
     setTouched((current) => {
@@ -238,8 +245,7 @@ export function useBulkEdit({
     touch,
     touchNames,
     renameNames,
-    namesRoom: (field, names, shown) =>
-      namesRoom(entries, field, { names: [...names], base: namesBase(field, touched, shown) }),
+    namesRoom: namesRoomFor,
     touchedCount,
     canSave: !pending && !closing && touchedCount > 0,
     save,

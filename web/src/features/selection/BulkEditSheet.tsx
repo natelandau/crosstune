@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { MODES, STATUSES, TIME_SIGNATURES, type Instrument } from '../../api/vocabulary'
 import type { BulkPatch } from '../../commands/bulk'
 import { INSTRUMENT_LABELS, STATUS_LABELS } from '../../constants'
@@ -226,12 +226,17 @@ function NamesRow({ field, bulk }: { field: NamesField; bulk: BulkEdit }) {
   const names = isNamesEdit(touched) ? touched.names : shared
   // The shared names the editor opened with, which its edit is measured against.
   const [shown, setShown] = useState<readonly string[]>()
+  const { namesRoom } = bulk
+  const roomFor = useCallback(
+    (edited: readonly string[]) => namesRoom(field, edited, shown),
+    [namesRoom, field, shown],
+  )
   return (
     <NamesEditorRow
       field={field}
       names={names}
       onOpen={() => setShown(shared)}
-      roomFor={(edited) => bulk.namesRoom(field, edited, shown)}
+      roomFor={roomFor}
       onChange={(next) => bulk.touchNames(field, next, shown)}
       onRenamed={({ scope, from, to }) => {
         if (scope !== 'everywhere') return

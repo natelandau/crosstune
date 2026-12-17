@@ -1,4 +1,4 @@
-import { foldText, sameText } from '../../text/fold'
+import { foldText } from '../../text/fold'
 import { compareText, groupByFold } from '../../text/spelling'
 import type { LocalRecording, LocalTune, LocalUserTune } from '../../db/types'
 
@@ -11,6 +11,18 @@ export type NameUse = {
 }
 
 const RECENT_COUNT = 5
+
+// Each name's fold, kept once per NameUse: sorting and filtering compare folds many times.
+const foldedNames = new WeakMap<NameUse, string>()
+
+function foldedName(use: NameUse): string {
+  let folded = foldedNames.get(use)
+  if (folded === undefined) {
+    folded = foldText(use.name)
+    foldedNames.set(use, folded)
+  }
+  return folded
+}
 
 interface Mention {
   name: string
@@ -51,22 +63,25 @@ export function nameIndex(input: {
   return groupByFold(mentions, (mention) => mention.name).map(({ shown, members }) => {
     const rowIds = (kind: Mention['kind']) =>
       new Set(members.filter((m) => m.kind === kind).map((m) => m.rowId))
-    return {
+    const use = {
       name: shown,
       recordings: rowIds('recording').size,
       tunes: rowIds('tune').size,
       lastUsedAt: members.reduce((newest, m) => (m.updatedAt > newest ? m.updatedAt : newest), ''),
     }
+    foldedNames.set(use, foldText(shown))
+    return use
   })
 }
 
 /** Names in A to Z order by fold, ties by spelling, the same on every platform. */
 export function compareNames(a: NameUse, b: NameUse): number {
-  return compareText(foldText(a.name), foldText(b.name)) || compareText(a.name, b.name)
+  return compareText(foldedName(a), foldedName(b)) || compareText(a.name, b.name)
 }
 
 function without(index: readonly NameUse[], exclude: readonly string[]): NameUse[] {
-  return index.filter((use) => !exclude.some((name) => sameText(name, use.name)))
+  const excluded = new Set(exclude.map(foldText))
+  return index.filter((use) => !excluded.has(foldedName(use)))
 }
 
 /** The names used most lately, for the editor's suggestions before anything is typed. */
@@ -89,13 +104,18 @@ export function matchNames(
   exclude: readonly string[],
 ): NameUse[] {
   const needle = foldText(query)
-  const startRank = (use: NameUse) => (foldText(use.name).startsWith(needle) ? 0 : 1)
+  const startRank = (use: NameUse) => (foldedName(use).startsWith(needle) ? 0 : 1)
   return (
     without(index, exclude)
       // A query of several words matches from the start of any word on.
-      .filter((use) => ` ${foldText(use.name)}`.includes(` ${needle}`))
+      .filter((use) => ` ${foldedName(use)}`.includes(` ${needle}`))
       .sort((a, b) => startRank(a) - startRank(b) || compareNames(a, b))
   )
+}
+
+/** How many names `allNames` lists, for a count that needs no order. */
+export function countNames(index: readonly NameUse[], exclude: readonly string[]): number {
+  return without(index, exclude).length
 }
 
 /** Every name A to Z, for the editor's full list. */

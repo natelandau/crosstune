@@ -209,9 +209,9 @@ export function namesRoom(
   edit: NamesEdit | undefined,
 ): number {
   const change = edit ? nameChange(edit.base, edit.names) : { add: [], remove: [] }
-  const fullest = Math.max(
+  const fullest = entries.reduce(
+    (most, entry) => Math.max(most, applyNameChange(namesOf(entry, field), change).length),
     0,
-    ...entries.map((entry) => applyNameChange(namesOf(entry, field), change).length),
   )
   return NAME_LIMITS.count - fullest
 }

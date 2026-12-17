@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useAttributeEdit } from '../../ui/attributes/AttributeEditor'
 import { AttributeRowEditor } from '../../ui/attributes/AttributeRowEditor'
 import { NOT_SET } from '../../ui/fieldCopy'
@@ -52,11 +52,12 @@ export function NamesEditorBody({
   const analytics = useAnalytics()
   const edit = useAttributeEdit<NamesPatch>()
   const [names, setNames] = useState(initial)
+  const room = useMemo(() => roomFor?.(names), [roomFor, names])
   return (
     <NameListField
       label={LABELS[field]}
       names={names}
-      room={roomFor?.(names)}
+      room={room}
       alwaysSuggest={field === 'composer' ? COMPOSER_SUGGESTIONS : undefined}
       onChange={setNames}
       onDraft={(draft) => edit.onDraft({ [LIST_KEYS[field]]: draft })}
