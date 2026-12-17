@@ -14,10 +14,14 @@ struct NameListEditor: View {
     /// Runs after a rename changed the list, with where it changed the name.
     let onRenamed: (NameRenameScope) -> Void
 
-    private let hostModel: NameListEditorModel?
-    @State private var ownModel = NameListEditorModel()
+    private let model: NameListEditorModel
     @State private var fieldFocused = true
-    @FocusState private var macFieldFocused: Bool
+    #if os(macOS)
+        @FocusState private var macFieldFocused: Bool
+        /// The Mac field's text, written back from the model after each edit, so a comma that
+        /// became a name, or text cut to a name's length, shows at once.
+        @State private var macText = ""
+    #endif
 
     @Environment(\.store) private var store
     @Environment(\.commands) private var commands
@@ -27,20 +31,18 @@ struct NameListEditor: View {
 
     /// - Parameters:
     ///   - label: The list's label, such as Players: the capsules' accessible name.
-    ///   - model: The editor's model, for a host that adds the text still in the field as it saves
-    ///     (``NameListEditorModel/commitPending(names:)``) and drops it on Escape
-    ///     (``NameListEditorModel/discardPending()``). Without one the editor keeps its own.
+    ///   - model: The editor's model, which the host owns: it adds the text still in the field as
+    ///     the editor saves (``NameListEditorModel/commitPending(names:)``) and drops it on Escape
+    ///     (``NameListEditorModel/discardPending()``).
     init(
-        label: String, names: Binding<[String]>, model: NameListEditorModel? = nil,
+        label: String, names: Binding<[String]>, model: NameListEditorModel,
         onRenamed: @escaping (NameRenameScope) -> Void
     ) {
         self.label = label
         _names = names
-        hostModel = model
+        self.model = model
         self.onRenamed = onRenamed
     }
-
-    private var model: NameListEditorModel { hostModel ?? ownModel }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -71,8 +73,9 @@ struct NameListEditor: View {
             ForEach(names, id: \.self) { name in
                 Chip(
                     removable: name, isSelected: model.selectedName.map { Names.same($0, name) } ?? false,
-                    removeLabel: NamesCopy.removeName(name), onRemove: { model.remove(name, names: &names) },
-                    action: { model.beginRename(name) })
+                    removeLabel: NamesCopy.removeName(name), valueHint: NamesCopy.renameHint,
+                    onRemove: { model.remove(name, names: &names) },
+                    action: { model.beginRename(name, in: names) })
             }
         }
         .accessibilityElement(children: .contain)
@@ -84,7 +87,7 @@ struct NameListEditor: View {
     @ViewBuilder private var field: some View {
         #if os(macOS)
             LabeledContent {
-                TextField(NamesCopy.nameLabel, text: text, prompt: Text(NamesCopy.namePlaceholder))
+                TextField(NamesCopy.nameLabel, text: $macText, prompt: Text(NamesCopy.namePlaceholder))
                     .contentMask()
                     .textEntry(.name)
                     .labelsHidden()
@@ -93,6 +96,14 @@ struct NameListEditor: View {
                     .onSubmit { model.submit(names: &names) }
                     .onKeyPress(.delete, phases: .down) { _ in
                         model.deleteBackward(names: &names) ? .handled : .ignored
+                    }
+                    .onChange(of: macText) { _, typed in
+                        guard typed != model.text else { return }
+                        model.setText(typed, names: &names)
+                        if macText != model.text { macText = model.text }
+                    }
+                    .onChange(of: model.text) { _, kept in
+                        if macText != kept { macText = kept }
                     }
             } label: {
                 Text(NamesCopy.nameLabel)
@@ -117,23 +128,13 @@ struct NameListEditor: View {
         #endif
     }
 
-    #if os(macOS)
-        private var text: Binding<String> {
-            Binding {
-                model.text
-            } set: {
-                model.setText($0, names: &names)
-            }
-        }
-    #endif
-
     // MARK: - Suggestions
 
     @ViewBuilder private var suggestionList: some View {
         let suggestions = model.suggestions(excluding: names)
         if !suggestions.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(suggestions.heading == .matches ? NamesCopy.matches : NamesCopy.usedBefore)
+                Text(title(suggestions.heading))
                     .font(.platform(.footnote).weight(.semibold))
                     .foregroundStyle(.textSecondary)
                     .accessibilityAddTraits(.isHeader)
@@ -189,13 +190,21 @@ struct NameListEditor: View {
         if model.renameHere(names: &names) { onRenamed(.here) }
     }
 
+    /// Closes the alert at once, then renames everywhere, then in the list as it is by then.
     private func changeEverywhere() {
-        guard let commands else { return }
-        let listed = names
+        guard let commands, let rename = model.takeRename() else { return }
         Task {
-            guard let renamed = await model.renameEverywhere(listed, commands: commands, store: store) else { return }
-            names = renamed
+            guard await model.renameEverywhere(rename, commands: commands, store: store) else { return }
+            names = rename.applied(to: names)
             onRenamed(.everywhere)
+        }
+    }
+
+    private func title(_ heading: NameSuggestions.Heading) -> String {
+        switch heading {
+        case .usedBefore: NamesCopy.usedBefore
+        case .allNames: NamesCopy.allNames
+        case .matches: NamesCopy.matches
         }
     }
 }

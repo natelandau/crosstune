@@ -33,6 +33,7 @@ package struct Chip<Label: View>: View {
     private let ring: Color?
     private var removal: Removal?
     private var isSelected = false
+    private var valueHint: String?
     private let action: () -> Void
     private let label: Label
 
@@ -88,17 +89,19 @@ package struct Chip<Label: View>: View {
             .buttonStyle(.labelOnly)
             .contentMask()
             .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityHint(valueHint ?? "")
         let remove = Button(action: removal.action) {
             Image(systemName: "xmark")
         }
         .buttonStyle(.labelOnly)
         .accessibilityLabel(removal.label)
         #if os(macOS)
+            // A long value truncates at its tail inside a narrow popover, never past it.
             HStack(spacing: 4) {
-                value.lineLimit(1)
-                remove.font(.system(size: 8, weight: .bold))
+                value.lineLimit(1).truncationMode(.tail)
+                remove.font(.system(size: 8, weight: .bold)).fixedSize()
             }
-            .fixedSize()
+            .fixedSize(horizontal: false, vertical: true)
             .macChip(state: .set, ring: ring, size: .standalone)
         #else
             ChipFace(kind: kind, color: color, labelColor: labelColor, ring: ring, isCompact: false, drawsRemove: false)
@@ -119,15 +122,17 @@ package struct Chip<Label: View>: View {
 extension Chip where Label == Text {
     /// A removable chip whose value is a button of its own, such as a name that opens Rename,
     /// and whose x removes it. `isSelected` rings the capsule, as the one a Backspace will remove.
+    /// `valueHint` tells VoiceOver what pressing the value does.
     package init(
-        removable title: String, isSelected: Bool, removeLabel: String, onRemove: @escaping () -> Void,
-        action: @escaping () -> Void
+        removable title: String, isSelected: Bool, removeLabel: String, valueHint: String? = nil,
+        onRemove: @escaping () -> Void, action: @escaping () -> Void
     ) {
         self.init(.removable, ring: isSelected ? Palette.accent : nil, action: action) {
             Text(title)
         }
         self.removal = Removal(label: removeLabel, action: onRemove)
         self.isSelected = isSelected
+        self.valueHint = valueHint
     }
 }
 

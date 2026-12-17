@@ -7,9 +7,13 @@ public enum NamesCopy {
     public static let nameHelp = "Press Return or type a comma to add a name."
     public static let usedBefore = "Used Before"
     public static let matches = "Matches"
+    /// The title over every name A to Z, once Show All was chosen.
+    public static let allNames = "All Names"
     public static let changeEverywhere = "Change Everywhere"
     public static let changeHereOnly = "Change Here Only"
     public static let cancel = "Cancel"
+    /// A capsule's name button, for VoiceOver.
+    public static let renameHint = "Opens Rename."
     public static let everywhereNote = "Change Everywhere fixes it on all of them."
 
     /// The last suggestion row, which lists every name A to Z.
@@ -31,11 +35,14 @@ public enum NamesCopy {
         "Rename \"\(name)\""
     }
 
-    /// Where a name is used, across every name field of every recording and tune.
-    public static func usedOn(recordings: Int, tunes: Int) -> String {
-        let recordingWord = recordings == 1 ? "recording" : "recordings"
-        let tuneWord = tunes == 1 ? "tune" : "tunes"
-        return "Used on \(recordings) \(recordingWord) and \(tunes) \(tuneWord)."
+    /// Where a name is used, across every name field of every recording and tune, leaving out a
+    /// zero count. Nil when it is used nowhere yet.
+    public static func usedOn(recordings: Int, tunes: Int) -> String? {
+        var counts: [String] = []
+        if recordings > 0 { counts.append("\(recordings) \(recordings == 1 ? "recording" : "recordings")") }
+        if tunes > 0 { counts.append("\(tunes) \(tunes == 1 ? "tune" : "tunes")") }
+        guard !counts.isEmpty else { return nil }
+        return "Used on \(counts.joined(separator: " and "))."
     }
 
     /// The note while the new spelling is another name already, which Change Everywhere merges into.

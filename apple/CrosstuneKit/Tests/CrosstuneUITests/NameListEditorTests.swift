@@ -171,6 +171,7 @@ struct NameListEditorTests {
 
         model.showsAllNames = true
         let all = model.suggestions(excluding: ["Ed Haley"])
+        #expect(all.heading == .allNames)
         #expect(
             all.names == [
                 "Alice Gerrard", "Bruce Molsky", "Henry Reed", "Melvin Wine", "Rayna Gellert", "Tommy Jarrell",
@@ -211,21 +212,44 @@ struct NameListEditorTests {
 
     @Test func renameNotesWhereTheNameIsUsed() {
         let model = NameListEditorModel(index: index(["Bruce Molsky", "Rayna Gellert"]))
-        model.beginRename("Bruce Molsky")
+        model.beginRename("Bruce Molsky", in: ["Bruce Molsky", "Ed Haley"])
         #expect(model.renaming?.title == NamesCopy.renameTitle("Bruce Molsky"))
         #expect(model.renaming?.text == "Bruce Molsky")
-        #expect(model.renaming?.note == "Used on 1 recording and 0 tunes. \(NamesCopy.everywhereNote)")
+        #expect(model.renaming?.note == "Used on 1 recording. \(NamesCopy.everywhereNote)")
         model.renaming?.text = "rayna gellert"
-        #expect(model.renaming?.note == "Used on 1 recording and 0 tunes. \(NamesCopy.mergeNote("Rayna Gellert"))")
+        #expect(model.renaming?.note == "Used on 1 recording. \(NamesCopy.mergeNote("Rayna Gellert"))")
+        // A name only this list holds is a merge too.
+        model.renaming?.text = "ed haley"
+        #expect(model.renaming?.note == "Used on 1 recording. \(NamesCopy.mergeNote("Ed Haley"))")
         // A change of case is the same name, not a merge.
         model.renaming?.text = "BRUCE MOLSKY"
-        #expect(model.renaming?.note == "Used on 1 recording and 0 tunes. \(NamesCopy.everywhereNote)")
+        #expect(model.renaming?.note == "Used on 1 recording. \(NamesCopy.everywhereNote)")
     }
 
-    @Test(arguments: ["", "   ", "Bruce, Ann", "Bruce\nAnn"])
+    /// A zero count is left out, and a name used nowhere yet has no usage sentence.
+    @Test(arguments: [
+        (12, 3, "Used on 12 recordings and 3 tunes."),
+        (1, 1, "Used on 1 recording and 1 tune."),
+        (2, 0, "Used on 2 recordings."),
+        (0, 3, "Used on 3 tunes."),
+        (0, 1, "Used on 1 tune."),
+    ])
+    func theUsageLeavesOutAZeroCount(recordings: Int, tunes: Int, expected: String) {
+        #expect(NamesCopy.usedOn(recordings: recordings, tunes: tunes) == expected)
+    }
+
+    @Test func aNameUsedNowhereNotesOnlyWhatChangeEverywhereDoes() {
+        let model = NameListEditorModel()
+        model.beginRename("Bruce", in: ["Bruce"])
+        #expect(model.renaming?.note == NamesCopy.everywhereNote)
+    }
+
+    @Test(arguments: [
+        "", "   ", "Bruce, Ann", "Bruce\nAnn", String(repeating: "a", count: NameListEditorModel.maxNameLength + 1),
+    ])
     func renameIsRefusedForTextThatIsNotOneName(text: String) {
         let model = NameListEditorModel()
-        model.beginRename("Bruce")
+        model.beginRename("Bruce", in: ["Bruce"])
         model.renaming?.text = text
         #expect(model.renaming?.canChange == false)
         var names = ["Bruce"]
@@ -236,7 +260,7 @@ struct NameListEditorTests {
     @Test func changeHereOnlyRenamesOnlyThisList() {
         let model = NameListEditorModel()
         var names = ["Bruce", "Rayna Gellert"]
-        model.beginRename("Bruce")
+        model.beginRename("Bruce", in: names)
         model.renaming?.text = "  Bruce  Molsky "
         #expect(model.renameHere(names: &names))
         #expect(names == ["Bruce Molsky", "Rayna Gellert"])
@@ -247,7 +271,7 @@ struct NameListEditorTests {
     @Test func renameIntoANameTheListHoldsKeepsOneCopy() {
         let model = NameListEditorModel()
         var names = ["Ann", "Bruce", "Rayna Gellert"]
-        model.beginRename("Rayna Gellert")
+        model.beginRename("Rayna Gellert", in: names)
         model.renaming?.text = "bruce"
         model.renameHere(names: &names)
         #expect(names == ["Ann", "Bruce"])
@@ -265,12 +289,15 @@ struct NameListEditorTests {
         await model.loadIndex(from: store)
         #expect(model.index.map(\.name).sorted() == ["Ann", "Bruce"])
 
-        model.beginRename("Bruce")
+        model.beginRename("Bruce", in: ["Bruce", "Ed Haley"])
         model.renaming?.text = "Bruce Molsky"
-        let names = await model.renameEverywhere(["Bruce", "Ed Haley"], commands: commands, store: store)
-
-        #expect(names == ["Bruce Molsky", "Ed Haley"])
+        let rename = try #require(model.takeRename())
+        // The alert closes as the button is pressed, before the rename runs.
         #expect(model.renaming == nil)
+        #expect(await model.renameEverywhere(rename, commands: commands, store: store))
+
+        // Applied to the list as it is once the rename ends.
+        #expect(rename.applied(to: ["Bruce", "Ed Haley", "Ann"]) == ["Bruce Molsky", "Ed Haley", "Ann"])
         let second = try await store.read { db in try Recording.fetchOne(db, key: "r2") }
         #expect(second?.playerNames == ["Bruce Molsky", "Ann"])
         #expect(model.index.map(\.name).sorted() == ["Ann", "Bruce Molsky"])
@@ -280,13 +307,12 @@ struct NameListEditorTests {
         let root = TemporaryRoot()
         let store = try root.open()
         let model = NameListEditorModel()
-        model.beginRename("Bruce")
+        model.beginRename("Bruce", in: ["Bruce"])
         model.renaming?.text = "Bruce Molsky"
         try store.close()
-        let names = await model.renameEverywhere(["Bruce"], commands: Commands(store: store), store: store)
-        #expect(names == nil)
+        let rename = try #require(model.takeRename())
+        #expect(await model.renameEverywhere(rename, commands: Commands(store: store), store: store) == false)
         #expect(model.failure != nil)
-        #expect(model.renaming == nil)
     }
 }
 
@@ -303,6 +329,7 @@ struct NamesCopyWebTests {
                 ("NAME_HELP", NamesCopy.nameHelp),
                 ("USED_BEFORE", NamesCopy.usedBefore),
                 ("MATCHES", NamesCopy.matches),
+                ("ALL_NAMES", NamesCopy.allNames),
                 ("CHANGE_EVERYWHERE", NamesCopy.changeEverywhere),
                 ("CHANGE_HERE_ONLY", NamesCopy.changeHereOnly),
                 ("EVERYWHERE_NOTE", NamesCopy.everywhereNote),

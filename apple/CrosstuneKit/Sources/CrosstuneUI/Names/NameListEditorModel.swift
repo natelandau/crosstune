@@ -10,6 +10,7 @@ import os
 struct NameSuggestions: Equatable {
     enum Heading: Equatable {
         case usedBefore
+        case allNames
         case matches
     }
 
@@ -32,16 +33,19 @@ struct NameRenameDraft: Equatable {
     /// Where `original` is used, from the name index.
     let recordings: Int
     let tunes: Int
-    /// Every name the library holds, as the alert opened.
+    /// Every name the library and the list hold, as the alert opened.
     let knownNames: [String]
 
     var title: String { NamesCopy.renameTitle(original) }
 
-    /// The typed text as one tidied name, or nil when it is blank or holds a break, which would
-    /// remove the name or turn it into several.
+    /// The typed text as one tidied name, or nil when it is blank, holds a break, which would
+    /// remove the name or turn it into several, or is longer than a name can be.
     var newName: String? {
         let tidied = Names.tidy([text])
-        return tidied.count == 1 ? tidied[0] : nil
+        guard tidied.count == 1, tidied[0].unicodeScalars.count <= NameListEditorModel.maxNameLength else {
+            return nil
+        }
+        return tidied[0]
     }
 
     /// Whether Change Everywhere and Change Here Only can act.
@@ -54,9 +58,22 @@ struct NameRenameDraft: Equatable {
         return knownNames.first { Names.same($0, newName) }
     }
 
+    /// Where the name is used, when anywhere, then what Change Everywhere does.
     var note: String {
-        let usage = NamesCopy.usedOn(recordings: recordings, tunes: tunes)
-        return usage + " " + (mergesInto.map(NamesCopy.mergeNote) ?? NamesCopy.everywhereNote)
+        let change = mergesInto.map(NamesCopy.mergeNote) ?? NamesCopy.everywhereNote
+        guard let usage = NamesCopy.usedOn(recordings: recordings, tunes: tunes) else { return change }
+        return usage + " " + change
+    }
+}
+
+/// A rename the person confirmed: the name as the list held it and its new spelling.
+struct NameRename: Equatable, Sendable {
+    let from: String
+    let to: String
+
+    /// The list with `from` renamed, keeping one copy where the new spelling was there already.
+    func applied(to names: [String]) -> [String] {
+        Names.replacing(from, with: to, in: names)
     }
 }
 
@@ -166,7 +183,7 @@ final class NameListEditorModel {
         let query = Names.tidy([text]).first
         guard let query else {
             let all = NameIndex.all(index, excluding: listed)
-            if showsAllNames { return NameSuggestions(heading: .usedBefore, names: all.map(\.name)) }
+            if showsAllNames { return NameSuggestions(heading: .allNames, names: all.map(\.name)) }
             let recent = NameIndex.recent(index, excluding: listed, limit: Self.recentLimit)
             return NameSuggestions(
                 heading: .usedBefore, names: recent.map(\.name),
@@ -180,40 +197,47 @@ final class NameListEditorModel {
 
     // MARK: - Rename
 
-    /// Opens the Rename alert for a capsule's name, filled with that name.
-    func beginRename(_ name: String) {
+    /// Opens the Rename alert for a capsule's name in `names`, filled with that name.
+    func beginRename(_ name: String, in names: [String]) {
         selectedName = nil
         let use = index.first { Names.same($0.name, name) }
         renaming = NameRenameDraft(
             original: name, text: name, recordings: use?.recordings ?? 0, tunes: use?.tunes ?? 0,
-            knownNames: index.map(\.name))
+            knownNames: names + index.map(\.name))
     }
 
     /// Change Here Only: renames the name in this list alone. Returns false, changing nothing,
     /// when the typed text is not one name.
     @discardableResult
     func renameHere(names: inout [String]) -> Bool {
-        guard let renaming, let newName = renaming.newName else { return false }
-        names = Names.replacing(renaming.original, with: newName, in: names)
-        self.renaming = nil
+        guard let rename = takeRename() else { return false }
+        names = rename.applied(to: names)
         return true
     }
 
-    /// Change Everywhere: renames the name in every name field of every recording and tune, then
-    /// in `names`, and reads the index again. Returns the renamed list, or nil when the rename
-    /// failed, with `failure` saying why.
-    func renameEverywhere(_ names: [String], commands: Commands, store: CrosstuneStore?) async -> [String]? {
+    /// Ends the Rename alert and returns the rename it asked for, or nil, leaving the alert open,
+    /// when the typed text is not one name. Call it as a change button is pressed, so the alert
+    /// closes at once whatever runs after.
+    func takeRename() -> NameRename? {
         guard let draft = renaming, let newName = draft.newName else { return nil }
         renaming = nil
+        return NameRename(from: draft.original, to: newName)
+    }
+
+    /// Change Everywhere, once ``takeRename()`` took the rename: renames the name in every name
+    /// field of every recording and tune, then reads the index again. Returns false when the
+    /// rename failed, with `failure` saying why. The caller applies the rename to its list after,
+    /// so an edit made while it ran is kept.
+    func renameEverywhere(_ rename: NameRename, commands: Commands, store: CrosstuneStore?) async -> Bool {
         do {
-            try await commands.renameName(draft.original, to: newName)
+            try await commands.renameName(rename.from, to: rename.to)
         } catch {
             Self.logger.error("Could not rename a name everywhere: \(error, privacy: .public)")
             failure = failureMessage(error)
-            return nil
+            return false
         }
         await loadIndex(from: store)
-        return Names.replacing(draft.original, with: newName, in: names)
+        return true
     }
 
     // MARK: - The index
