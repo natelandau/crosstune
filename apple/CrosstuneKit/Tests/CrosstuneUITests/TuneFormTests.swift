@@ -71,7 +71,7 @@ struct TuneFormValuesTests {
         #expect(values.timeSignature == "")
         #expect(values.status == "want_to_learn")
         #expect(values.tuneInput.timeSignature == "7/8")
-        #expect(values.tuneInput.modes == [])
+        #expect(values.tuneInput.modes == ["lydian"])
     }
 
     @Test func savesPartModesInOrderWithNoGaps() {
@@ -80,11 +80,11 @@ struct TuneFormValuesTests {
         #expect(values.tuneInput.modes == ["dorian"])
     }
 
-    @Test func keepsEveryPartModeAndDropsOneThisBuildDoesNotKnow() {
+    @Test func keepsEveryPartModeAndKeepsOneThisBuildDoesNotKnowInPlace() {
         let stored = tune("Cooley's", modes: ["major", "lydian", "dorian"])
         let values = TuneFormValues(tune: stored, userTune: userTune(stored.id))
         #expect(values.modes == ["major", "dorian"])
-        #expect(values.tuneInput.modes == ["major", "dorian"])
+        #expect(values.tuneInput.modes == ["major", "lydian", "dorian"])
     }
 
     @Test func carriesTheNameListsAndLyricsThroughAndNilsBlankLyrics() {
@@ -165,7 +165,7 @@ struct TuneFormValuesTests {
 
     @Test(
         arguments: [
-            (["lydian", "major", "dorian"], "minor", ["lydian", "minor"]),
+            (["lydian", "major", "dorian"], "minor", ["lydian", "minor", "dorian"]),
             (["major", "lydian"], "dorian", ["dorian", "lydian"]),
             (["lydian"], "dorian", ["lydian", "dorian"]),
         ] as [([String], String, [String])])

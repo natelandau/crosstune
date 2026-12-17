@@ -39,7 +39,7 @@ public struct TuneFormValues: Hashable, Sendable {
     public private(set) var unknownTimeSignature: String?
     /// The stored modes as the tune held them, which keep the places of the ones this build does
     /// not know and cannot show. A save writes the form's modes around them.
-    public private(set) var storedModes: [String] = []
+    public internal(set) var storedModes: [String] = []
     public var isCrooked = false
     public var lyrics = ""
     public var status = "want_to_learn"

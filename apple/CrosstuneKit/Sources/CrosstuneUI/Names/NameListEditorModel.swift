@@ -134,6 +134,8 @@ final class NameListEditorModel {
     /// the last break stays in the field; pasted, every name goes in. Text longer than a name can
     /// be is cut to fit.
     func setText(_ new: String, names: inout [String]) {
+        // A full list's field takes no typing, as on the web, though Backspace still works.
+        if isFull(names) { return }
         selectedName = nil
         failure = nil
         if !new.isEmpty { showsAllNames = false }

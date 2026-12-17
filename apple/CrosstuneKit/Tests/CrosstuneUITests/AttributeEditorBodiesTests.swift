@@ -295,3 +295,16 @@ extension AttributeEditorTests {
         #expect(session.save("Jig") == nil)
     }
 }
+
+struct KeyModesUnknownModeTests {
+    @Test func theKeyEditorOffersNoPartOnceUnknownModesFillThePlaces() {
+        func rows(_ modes: [String]) -> TuneFormValues {
+            let stored = Tune(createdAt: noon, title: "T", key: "D", modes: modes)
+            return KeyModes(
+                TuneFormValues(tune: stored, userTune: UserTune(createdAt: noon, tuneID: stored.id, status: "learning"))
+            ).rows
+        }
+        #expect(rows(["major", "lydian", "lydian"]).canAddModeRow)
+        #expect(rows(["major", "lydian", "lydian", "lydian"]).canAddModeRow == false)
+    }
+}

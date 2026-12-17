@@ -123,7 +123,8 @@ public enum AttributeRows {
         let modes = stored.filter(Vocabulary.modes.contains)
         guard !modes.isEmpty else { return [] }
         let set = modes.indices.dropFirst().map { (part: $0, mode: Optional(modes[$0])) }
-        let next = modes.count < Vocabulary.Limits.Tune.modes ? [(part: modes.count, mode: String?.none)] : []
+        // Stored modes this build does not know take part places too.
+        let next = stored.count < Vocabulary.Limits.Tune.modes ? [(part: modes.count, mode: String?.none)] : []
         return set + next
     }
 }

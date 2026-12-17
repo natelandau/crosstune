@@ -31,6 +31,14 @@ struct AttributeRowsTests {
         #expect(rows.first { $0.id == .status }?.text == "Learning")
     }
 
+    @Test func offersNoNextPartOnceUnknownModesFillThePlaces() {
+        let ids = { (modes: [String]) in
+            AttributeRows.rows(detail(Tune(createdAt: noon, title: "T", modes: modes))).map(\.id)
+        }
+        #expect(ids(["major", "lydian", "lydian"]).contains(.partMode(1)))
+        #expect(ids(["major", "lydian", "lydian", "lydian"]).contains(.partMode(1)) == false)
+    }
+
     @Test func readsAnUnrecognizedStatusAsWantToLearn() {
         #expect(row(.status, in: detail(status: "mastered"))?.text == "Unknown")
     }

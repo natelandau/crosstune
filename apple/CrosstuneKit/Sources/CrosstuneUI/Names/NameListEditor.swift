@@ -135,7 +135,9 @@ struct NameListEditor: View {
             HStack(spacing: 12) {
                 Text(NamesCopy.nameLabel)
                 NameTextField(
-                    accessibilityLabel: NamesCopy.nameLabel, placeholder: NamesCopy.namePlaceholder,
+                    accessibilityLabel: NamesCopy.nameLabel,
+                    accessibilityHint: model.isFull(names) ? NamesCopy.listFull : "",
+                    placeholder: NamesCopy.namePlaceholder,
                     text: model.text, isFocused: $fieldFocused,
                     onChange: { typed in
                         model.setText(typed, names: &names)
@@ -145,7 +147,6 @@ struct NameListEditor: View {
                     onDeleteBackwardWhenEmpty: { model.deleteBackward(names: &names) }
                 )
                 .contentMask()
-                .accessibilityHint(model.isFull(names) ? NamesCopy.listFull : "")
             }
             .filledFieldFrame(isFocused: fieldFocused)
             .onTapGesture { fieldFocused = true }

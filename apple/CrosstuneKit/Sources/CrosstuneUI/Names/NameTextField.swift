@@ -8,6 +8,8 @@
     /// field and `onKeyPress` see neither.
     struct NameTextField: UIViewRepresentable {
         let accessibilityLabel: String
+        /// Spoken after the label, or empty for none.
+        let accessibilityHint: String
         let placeholder: String
         let text: String
         @Binding var isFocused: Bool
@@ -41,6 +43,7 @@
             context.coordinator.parent = self
             if field.text != text { field.text = text }
             field.accessibilityLabel = accessibilityLabel
+            field.accessibilityHint = accessibilityHint.isEmpty ? nil : accessibilityHint
             field.attributedPlaceholder = NSAttributedString(
                 string: placeholder, attributes: [.foregroundColor: UIColor(Palette.textSecondary)])
             field.onDeleteBackwardWhenEmpty = onDeleteBackwardWhenEmpty

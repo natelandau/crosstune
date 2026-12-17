@@ -217,6 +217,18 @@ struct NameListEditorTests {
         #expect(model.isFull(Array(names.dropLast())) == false)
     }
 
+    @Test func aFullListTakesNoTypingButBackspaceStillSelects() {
+        let model = NameListEditorModel()
+        var names = (1...NameListEditorModel.maxNames).map { "Player \($0)" }
+        model.setText("Ed", names: &names)
+        #expect(model.text.isEmpty)
+        model.setText("Ed, Al", names: &names)
+        #expect(model.text.isEmpty)
+        #expect(names.count == NameListEditorModel.maxNames)
+        #expect(model.deleteBackward(names: &names))
+        #expect(model.selectedName == names.last)
+    }
+
     // MARK: - Suggestions
 
     @Test func theEmptyFieldOffersFiveRecentNamesThenShowAll() {

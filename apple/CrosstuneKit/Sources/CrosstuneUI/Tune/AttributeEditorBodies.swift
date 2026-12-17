@@ -112,19 +112,27 @@ extension AttributeEdit where Value == TuningValues {
 struct KeyModes: Equatable, Sendable {
     var key: String
     var modes: [String]
+    /// The stored modes this build does not know, which take part places too, so the add-part row
+    /// counts them.
+    var unknownModes: [String]
 
-    init(key: String, modes: [String]) {
+    init(key: String, modes: [String], unknownModes: [String] = []) {
         self.key = key
         self.modes = modes
+        self.unknownModes = unknownModes
     }
 
     init(_ values: TuneFormValues) {
-        self.init(key: values.key, modes: values.modes)
+        self.init(
+            key: values.key, modes: values.modes,
+            unknownModes: values.storedModes.filter { !Vocabulary.modes.contains($0) })
     }
 
     /// As a save writes it: an empty mode row is only a part waiting for its mode.
     var saved: KeyModes {
-        KeyModes(key: key.trimmingCharacters(in: .whitespacesAndNewlines), modes: modes.filter { !$0.isEmpty })
+        KeyModes(
+            key: key.trimmingCharacters(in: .whitespacesAndNewlines), modes: modes.filter { !$0.isEmpty },
+            unknownModes: unknownModes)
     }
 
     /// Values for the form's mode rows, which read only the modes.
@@ -132,17 +140,18 @@ struct KeyModes: Equatable, Sendable {
         var values = TuneFormValues()
         values.key = key
         values.modes = modes
+        values.storedModes = unknownModes
         return values
     }
 
     /// A key press saves at once and leaves the editor open for the modes.
     static func choosing(key: String, in draft: KeyModes) -> AttributeChoice<KeyModes> {
-        choosing(KeyModes(key: key, modes: draft.modes), in: draft)
+        choosing(KeyModes(key: key, modes: draft.modes, unknownModes: draft.unknownModes), in: draft)
     }
 
     /// A mode saves at once; a row added for the next part waits for its mode.
     static func choosing(modes: [String], in draft: KeyModes) -> AttributeChoice<KeyModes> {
-        choosing(KeyModes(key: draft.key, modes: modes), in: draft)
+        choosing(KeyModes(key: draft.key, modes: modes, unknownModes: draft.unknownModes), in: draft)
     }
 
     private static func choosing(_ next: KeyModes, in draft: KeyModes) -> AttributeChoice<KeyModes> {
