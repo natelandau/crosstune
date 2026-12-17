@@ -645,7 +645,7 @@ enum Schema {
     /// Fills a new name list column. A list pulled into `extra` before this build knew the column
     /// moves there as it is while the row's text still matches it. Every other row, one whose text
     /// was edited on this device since the pull included, gets the names split from its text, as
-    /// the server decides.
+    /// the server's migration split them, so a queued edit never pushes a list the server refuses.
     private static func fillNameList(
         _ db: Database, table: SyncTable, list: String, text: String, limit: Int
     ) throws {
@@ -659,7 +659,7 @@ enum Schema {
             if let pulled = pulledNames(extra[list]), Names.text(pulled, limit: limit) == storedText {
                 names = pulled
             } else {
-                names = Names.split(storedText)
+                names = NameSplitAtV31.names(storedText)
             }
             guard !names.isEmpty else { continue }
             let encoded = String(decoding: try encoder.encode(names), as: UTF8.self)
