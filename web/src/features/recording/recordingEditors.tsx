@@ -475,16 +475,18 @@ function RecordedBody({ view, edit }: BodyProps) {
   }
   // Read once, so an editor left open past midnight keeps the day it opened with.
   const [latest] = useState(deviceToday)
-  // On a phone the whole calendar and Today show without a drag.
+  // On a phone the whole calendar and Clear Date show without a drag.
   useEditorSheetHeight('content')
   const [choice, setChoice] = useState(() => recordedChoiceOf(stored.recorded_precision))
   const [parts, setParts] = useState(() => partsOf(at, stored.recorded_precision))
   // Only the view the editor opens on takes the focus; a switch leaves it on the choice.
   const [switched, setSwitched] = useState(false)
+  const hasDate = at !== null
   const pick = (next: DateParts) => {
     setParts(next)
     edit.onDraft(recordedDraft(next, choice, stored))
   }
+  const clear = () => edit.done({ recorded_at: null, recorded_precision: null })
   const year = parts.year ? Number(parts.year) : null
   return (
     <div className="flex flex-col gap-3">
@@ -509,9 +511,11 @@ function RecordedBody({ view, edit }: BodyProps) {
             opensOn={calendarMonthOf(parts)}
             latest={latest}
             autoFocus={!switched}
+            canClear={hasDate}
             onPick={(day) => pick(partsOfDay(day))}
             // An incomplete typed day drops the draft, so a dismissal saves no earlier pick.
             onDraft={(day) => (day ? pick(partsOfDay(day)) : edit.onDraft(null))}
+            onClear={clear}
           />
           {stored.recorded_precision === 'time' && at && Boolean(parts.day) && (
             <p className="t-secondary text-secondary">{recordedAtNote(recordedTime(at))}</p>
@@ -524,9 +528,11 @@ function RecordedBody({ view, edit }: BodyProps) {
           value={year === null ? null : { year, month: parts.month ? Number(parts.month) : null }}
           latest={latest}
           autoFocus={!switched}
+          canClear={hasDate}
           onPick={(pickedYear, month) =>
             pick({ year: String(pickedYear), month: String(month), day: '' })
           }
+          onClear={clear}
         />
       )}
       {choice === 'year' && (
@@ -535,7 +541,9 @@ function RecordedBody({ view, edit }: BodyProps) {
           value={year}
           latest={latest}
           autoFocus={!switched}
+          canClear={hasDate}
           onPick={(pickedYear) => pick({ year: String(pickedYear), month: '', day: '' })}
+          onClear={clear}
         />
       )}
     </div>

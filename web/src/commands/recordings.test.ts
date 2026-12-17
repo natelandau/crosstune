@@ -404,6 +404,15 @@ describe('uploads and edits', () => {
     expect((await pendingFor(db, 'recordings', id))?.data).toMatchObject(expected)
   })
 
+  it("queues an import's removed players as an empty list", async () => {
+    const id = await captured()
+    await db.recordings.update(id, { origin: 'import', player_names: ['Ann'], players: 'Ann' })
+    await updateRecording(db, id, { player_names: [] })
+    const expected = { player_names: [], players: null }
+    expect(await db.recordings.get(id)).toMatchObject(expected)
+    expect((await pendingFor(db, 'recordings', id))?.data).toMatchObject(expected)
+  })
+
   it('a place edit marks the place picked and unlinks it, and clearing it clears the origin', async () => {
     const id = await captured()
     await db.recordings.update(id, {
@@ -516,12 +525,28 @@ describe('uploads and edits', () => {
     expect((await pendingFor(db, 'recordings', id))?.data).toMatchObject({ ...date, added_at: AT })
   })
 
-  it('updateRecording refuses a recorded date patch that is null or half set', async () => {
+  it('updateRecording clears the recorded date and keeps when it was added', async () => {
+    const id = await captured()
+    await updateRecording(db, id, { recorded_at: null, recorded_precision: null })
+    expect(await db.recordings.get(id)).toMatchObject({
+      added_at: AT,
+      recorded_at: null,
+      recorded_precision: null,
+    })
+    expect((await pendingFor(db, 'recordings', id))?.data).toMatchObject({
+      recorded_at: null,
+      recorded_precision: null,
+    })
+  })
+
+  it('updateRecording refuses a recorded date without its precision or the reverse', async () => {
     const id = await captured()
     for (const patch of [
-      { recorded_at: null, recorded_precision: null },
       { recorded_at: '1937-01-01T00:00:00.000Z' },
       { recorded_precision: 'year' },
+      { recorded_at: null, recorded_precision: 'year' },
+      { recorded_at: '1937-01-01T00:00:00.000Z', recorded_precision: null },
+      { recorded_at: null },
     ]) {
       // Cast: the type forbids these, the guard is for an untyped caller.
       await expect(updateRecording(db, id, patch as unknown as RecordedDatePatch)).rejects.toThrow(

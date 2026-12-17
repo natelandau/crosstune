@@ -338,12 +338,10 @@ export async function addRecordingFromLink(db: CrosstuneDb, linkId: string): Pro
   return id
 }
 
-/**
- * A recorded date and its precision, both or neither. An existing recording's date is never
- * cleared: the server keeps a date it holds.
- */
+/** A recorded date and its precision, both set, both null to clear them, or neither given. */
 export type RecordedDatePatch =
   | { recorded_at: string; recorded_precision: RecordingPrecision }
+  | { recorded_at: null; recorded_precision: null }
   | { recorded_at?: undefined; recorded_precision?: undefined }
 
 export async function updateRecording(
@@ -384,7 +382,7 @@ export async function updateRecording(
       if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
       position = nextPosition(await activeRecordingsForTune(db, patch.tune_id))
     }
-    const changes = defined(patch)
+    const changes = defined<typeof patch>(patch)
     const next = {
       ...row,
       ...changes,
@@ -460,10 +458,11 @@ export const RECORDED_AT_LEEWAY_MS = 24 * 60 * 60 * 1000
 function checkRecordedDate(patch: RecordedDatePatch) {
   const { recorded_at: at, recorded_precision: precision } = patch
   if (at === undefined && precision === undefined) return
+  if (at === null && precision === null) return
   // The type forbids these; the check stops an untyped caller, as `new Date(null)` is the epoch.
-  if (typeof at !== 'string' || precision === undefined) {
+  if (typeof at !== 'string' || typeof precision !== 'string') {
     throw new Error(
-      `${RECORDED_DATE_INVALID}: got recorded_at ${JSON.stringify(at)} and recorded_precision ${JSON.stringify(precision)}, expected both set`,
+      `${RECORDED_DATE_INVALID}: got recorded_at ${JSON.stringify(at)} and recorded_precision ${JSON.stringify(precision)}, expected both set or both null`,
     )
   }
   const date = new Date(at)
