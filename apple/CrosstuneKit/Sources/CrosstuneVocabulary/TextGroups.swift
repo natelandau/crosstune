@@ -49,3 +49,13 @@ public func groupByFold<T>(_ items: [T], spelling: (T) -> String?) -> [(shown: S
         return (shown.key.text, group.members)
     }
 }
+
+/// The values with each fold kept once, first spelling first, blanks dropped. Call it on one row's
+/// names before counting, so a row counts once in each group it joins.
+public func distinctByFold(_ values: [String]) -> [String] {
+    var seen: Set<TextKey> = []
+    return values.filter { value in
+        let key = foldText(value)
+        return !key.isEmpty && seen.insert(TextKey(key)).inserted
+    }
+}

@@ -253,7 +253,7 @@ private struct RecordingsContent: View {
         ) {
             RootTitleListRows {
                 #if os(macOS)
-                    // Title, then the set source, then one header line, then the groups, as the
+                    // Title, then the set filters, then one header line, then the groups, as the
                     // catalog's column runs; the storage meter sits in a bar at the column's foot.
                     ColumnTitle(macTitle)
                         .columnTitleBaseline(.insetList)
@@ -264,8 +264,8 @@ private struct RecordingsContent: View {
                             .listRowInsets(MacStyle.columnBarInsets)
                             .plainListRow()
                     } else if model.filterCount > 0 {
-                        RecordingsFilterBar(choice: model.choice) {
-                            Task { await model.resetSource() }
+                        RecordingsFilterBar(filters: model.filters) { field in
+                            Task { await model.setFilter(field, to: .any) }
                         }
                         .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 2))
                         .plainListRow()
@@ -282,14 +282,16 @@ private struct RecordingsContent: View {
                 #else
                     reminderRow
                     if model.filterCount > 0 {
-                        RecordingsFilterRow(choice: model.choice) { Task { await model.resetSource() } }
-                            .listRowInsets(
-                                EdgeInsets(
-                                    top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
-                                    trailing: Spacing.rowSideInset)
-                            )
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
+                        RecordingsFilterRow(filters: model.filters) { field in
+                            Task { await model.setFilter(field, to: .any) }
+                        }
+                        .listRowInsets(
+                            EdgeInsets(
+                                top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
+                                trailing: Spacing.rowSideInset)
+                        )
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                     }
                 #endif
                 #if os(macOS)
@@ -443,7 +445,7 @@ private struct RecordingsContent: View {
         #endif
         #if DEBUG
             .opensForSample(.recordingsFilters) { showsFilters = true }
-            .opensForSample(.recordingsSetFilters) { Task { await model.setChoice(RecordingText.ownOrigin) } }
+            .opensForSample(.recordingsSetFilters) { Task { await model.setFilter(.source, to: .notSet) } }
         #endif
         .onAppear { isShown = true }
         .onDisappear {

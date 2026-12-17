@@ -4,7 +4,6 @@ import CrosstuneRecording
 import CrosstuneShare
 import CrosstuneStore
 import CrosstuneSync
-import CrosstuneVocabulary
 import Foundation
 import GRDB
 import Observation
@@ -59,6 +58,8 @@ struct RecordingsSnapshot: Equatable, Sendable {
     var views: [RecordingView]
     /// The views in the same order, with what the list sorts and searches by worked out.
     var recordings: [ArrangeableRecording]
+    /// The values each filter offers, from every live recording.
+    var filterChoices: RecordingFilterChoices
     /// Captures an earlier run left that recovery could not save, newest first.
     var unfinished: [RecordingFile]
 }
@@ -67,8 +68,7 @@ struct RecordingsSnapshot: Equatable, Sendable {
 /// meta write never refetches every recording.
 struct RecordingsSettings: Equatable, Sendable {
     var storage: StorageUsage?
-    /// The stored origin choice: `all`, `own`, or an import source.
-    var choice: String
+    var filters: RecordingsFilters
 }
 
 /// The recordings screen's state: every live recording, captures left unfinished, the account's
@@ -81,12 +81,10 @@ public final class RecordingsModel {
     nonisolated public static let deleteUnsyncedNote = "It has not been uploaded, so this cannot be undone."
     nonisolated public static let deleteSyncedNote = "It is removed from every device."
 
-    nonisolated public static let allChoice = "all"
-
     /// Why the last write failed, until the next one.
     public private(set) var failure: String?
-    /// A choice made here, shown before the store reports it back.
-    private var chosen: String?
+    /// Filters set here, shown before the store reports them back.
+    private var chosen: RecordingsFilters?
     /// What the search box holds.
     public var query = ""
 
@@ -120,17 +118,17 @@ public final class RecordingsModel {
     /// What an arrangement was worked out from.
     private struct ArrangementKey: Equatable {
         let recordings: [ArrangeableRecording]
-        let choice: String
+        let filters: RecordingsFilters
         let query: String
         let sort: RecordingSortChoice
     }
 
-    /// The recordings from the chosen source in the chosen order, narrowed by ``query``. Nil until
-    /// the store is read, so an unread store never shows as having no recordings. Worked out again
-    /// only when the recordings, the source, the query, or the order changes.
+    /// The recordings the filters let through in the chosen order, narrowed by ``query``. Nil
+    /// until the store is read, so an unread store never shows as having no recordings. Worked out
+    /// again only when the recordings, the filters, the query, or the order changes.
     public func arrangement(_ sort: RecordingSortChoice) -> RecordingArrangement? {
         guard let recordings = snapshot?.recordings else { return nil }
-        let key = ArrangementKey(recordings: recordings, choice: choice, query: query, sort: sort)
+        let key = ArrangementKey(recordings: recordings, filters: filters, query: query, sort: sort)
         if let arranged, arranged.key == key { return arranged.arrangement }
         let arrangement = RecordingArrangement.arrange(shown(recordings), choice: sort, query: query)
         arranged = (key, arrangement)
@@ -138,7 +136,7 @@ public final class RecordingsModel {
     }
 
     /// The list header's count of what `arrangement` shows, out of every live recording whatever
-    /// the source or query. A limited account's whole list counts against the limit instead.
+    /// the filters or query. A limited account's whole list counts against the limit instead.
     func countLabel(_ arrangement: RecordingArrangement, playing: PlayingRecordings) -> String {
         let total = snapshot?.views.count ?? 0
         if arrangement.count == total, let count = PlanText.limitCount(playing, within: PlanText.freeCount) {
@@ -147,77 +145,60 @@ public final class RecordingsModel {
         return RecordingsListText.countLabel(visible: arrangement.count, total: total)
     }
 
-    /// Whether the store holds no live recordings at all, whatever the source or query. False
+    /// Whether the store holds no live recordings at all, whatever the filters or query. False
     /// until the store is read.
     public var hasNoRecordings: Bool {
         snapshot?.views.isEmpty ?? false
     }
 
-    /// Which recordings the screen lists: `all`, `own`, or an import source.
-    public var choice: String { chosen ?? settings.value?.choice ?? Self.allChoice }
+    /// The filters the list shows by.
+    public var filters: RecordingsFilters { chosen ?? settings.value?.filters ?? .none }
 
-    /// The Source choices: All, Mine, then each import site the recordings come from in
-    /// vocabulary order, plus a chosen site nothing is left from, so the list never narrows in
-    /// silence.
-    public var sourceOptions: [String] {
-        let held = Set((snapshot?.views ?? []).map(\.recording.origin))
-            .subtracting([RecordingText.ownOrigin])
-        let stale = isStale && choice != RecordingText.ownOrigin ? [choice] : []
-        return [Self.allChoice, RecordingText.ownOrigin] + Self.sortedOrigins(Array(held.union(stale)))
-    }
+    /// The values each filter offers, from every live recording.
+    public var filterChoices: RecordingFilterChoices { snapshot?.filterChoices ?? .none }
 
-    /// How many filters are set: the source, unless it is All.
-    public var filterCount: Int { choice == Self.allChoice ? 0 : 1 }
+    /// How many filters are set.
+    public var filterCount: Int { filters.setCount }
 
-    /// Whether the screen shows its Filters control: once the store is read, while an import
-    /// gives the sources something to tell apart, or while a set source needs its way back to All.
+    /// Whether the screen shows its Filters control: once the store is read, while a recording
+    /// exists or a filter is set, so a set filter keeps its way back to Any.
     var showsFilters: Bool {
         guard let views = snapshot?.views else { return false }
-        return filterCount > 0 || views.contains { $0.recording.origin != RecordingText.ownOrigin }
+        return filterCount > 0 || !views.isEmpty
     }
 
-    /// Whether the captures never saved show. They are the musician's own and have no label or
-    /// tune for a search to match, so a query or an import site hides them.
+    /// Whether the captures never saved show. They hold no details and no label or tune for a
+    /// search to match, so a query or a set filter hides them.
     public var showsUnfinished: Bool {
         let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return !searching && (choice == Self.allChoice || choice == RecordingText.ownOrigin) && !unfinished.isEmpty
+        return !searching && filterCount == 0 && !unfinished.isEmpty
     }
 
-    /// Whether recordings or unsaved captures exist but the source, the search, or both leave
+    /// Whether recordings or unsaved captures exist but the filters, the search, or both leave
     /// nothing on screen.
     public func showsNothingMatches(_ arrangement: RecordingArrangement?) -> Bool {
         guard let arrangement, !(hasNoRecordings && unfinished.isEmpty) else { return false }
         return arrangement.isEmpty && !showsUnfinished
     }
 
-    private var isStale: Bool {
-        let choice = choice
-        guard choice != Self.allChoice, let views = snapshot?.views else { return false }
-        return !views.contains { $0.recording.origin == choice }
-    }
-
     private func shown(_ recordings: [ArrangeableRecording]) -> [ArrangeableRecording] {
-        let choice = choice
-        return choice == Self.allChoice ? recordings : recordings.filter { $0.view.recording.origin == choice }
+        let filters = filters
+        return filters.setCount == 0 ? recordings : recordings.filter { filters.matches($0.view.recording) }
     }
 
-    /// Vocabulary order, then alphabetical; an origin this build predates sorts last.
-    nonisolated public static func sortedOrigins(_ origins: [String]) -> [String] {
-        let rank = { (origin: String) in
-            Vocabulary.recordingOrigins.firstIndex(of: origin) ?? Vocabulary.recordingOrigins.count
-        }
-        return origins.sorted {
-            rank($0) != rank($1) ? rank($0) < rank($1) : $0.localizedStandardCompare($1) == .orderedAscending
-        }
+    /// Lists every recording again, whatever the filters.
+    public func resetFilters() async {
+        await saveFilters(.none)
     }
 
-    /// Lists every recording again, whatever the source.
-    public func resetSource() async {
-        await setChoice(Self.allChoice)
+    /// Sets one filter and keeps every filter on this device.
+    public func setFilter(_ field: RecordingsFilterField, to pick: RecordingsFilterPick) async {
+        var next = filters
+        next[field] = pick
+        await saveFilters(next)
     }
 
-    /// Lists one source's recordings, or all of them, and keeps the choice on this device.
-    public func setChoice(_ next: String) async {
+    private func saveFilters(_ next: RecordingsFilters) async {
         let previous = chosen
         chosen = next
         failure = nil
@@ -260,7 +241,8 @@ public final class RecordingsModel {
         let unfinished = files.filter { $0.localState == .capturing }
             .sorted { ($0.recordedAt?.milliseconds ?? 0) > ($1.recordedAt?.milliseconds ?? 0) }
         return RecordingsSnapshot(
-            views: views, recordings: views.map(ArrangeableRecording.init), unfinished: unfinished)
+            views: views, recordings: views.map(ArrangeableRecording.init),
+            filterChoices: RecordingFilterChoices(views.map(\.recording)), unfinished: unfinished)
     }
 
     /// Every recording not deleted, with its file, tune, and place, for a list that sorts and
@@ -290,14 +272,8 @@ public final class RecordingsModel {
     nonisolated static func fetchSettings(_ db: Database) throws -> RecordingsSettings {
         RecordingsSettings(
             storage: try? MetaKey.storage.value(in: db, as: StorageUsage.self),
-            // An unreadable choice reads as All, so a damaged setting never blanks the screen.
-            choice: storedChoice(db))
-    }
-
-    nonisolated private static func storedChoice(_ db: Database) -> String {
-        guard let stored = try? MetaKey.recordingsFilters.value(in: db, as: String.self), !stored.isEmpty
-        else { return allChoice }
-        return stored
+            // Unreadable filters read as none, so a damaged setting never blanks the screen.
+            filters: (try? MetaKey.recordingsFilters.value(in: db, as: RecordingsFilters.self)) ?? .none)
     }
 
     /// Deletes a recording and its audio on this device.

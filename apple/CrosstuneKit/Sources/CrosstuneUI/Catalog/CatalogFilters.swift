@@ -29,13 +29,13 @@ public struct SearchableEntry: Hashable, Sendable, Identifiable {
     public let entry: CatalogEntry
     /// The title, then each alternate title.
     let titles: [FoldedText]
-    /// The titles, the composer, and who the tune was learned from: where a query matches.
+    /// The titles, each composer, and each name the tune was learned from: where a query matches.
     let fields: [FoldedText]
 
     public init(_ entry: CatalogEntry) {
         self.entry = entry
         titles = ([entry.tune.title] + entry.tune.alternateTitles).map(FoldedText.init)
-        fields = titles + [entry.tune.composer ?? "", entry.userTune.learnedFrom ?? ""].map(FoldedText.init)
+        fields = titles + (entry.tune.composerNames + entry.userTune.learnedFromNames).map(FoldedText.init)
     }
 
     public var id: String { entry.id }

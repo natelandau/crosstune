@@ -24,12 +24,16 @@ private func view(_ id: String, tune: String?, minutes: Int64) -> RecordingView 
 
 private func putRecording(
     _ store: CrosstuneStore, _ id: String, tuneID: String? = nil, label: String? = nil, minutes: Int64 = 0,
-    state: String = "ready", file: RecordingFile? = nil, origin: String = "own"
+    state: String = "ready", file: RecordingFile? = nil, origin: String = "own", sourceName: String? = nil,
+    players: [String] = [], key: String? = nil
 ) async throws {
     var draft = Recording(
         id: id, tuneID: tuneID, source: "microphone", addedAt: later(minutes * 60_000), state: state)
     draft.label = label
     draft.origin = origin
+    draft.sourceName = sourceName
+    draft.key = key
+    draft.setPlayerNames(players)
     let recording = draft
     try await store.write { writer in
         try writer.put(recording, at: noon)
@@ -95,10 +99,94 @@ struct RecordingDeleteMessageTests {
 }
 
 struct RecordingsFilterTests {
-    @Test func labelsTheFilterAndItsChoices() {
-        #expect(RecordingsFilterSheet.label(for: RecordingsModel.allChoice) == "All")
-        #expect(RecordingsFilterSheet.label(for: "own") == "Mine")
-        #expect(RecordingsFilterSheet.label(for: "slippery_hill") == "Slippery-Hill")
+    private static func recording(
+        _ id: String, source: String? = nil, players: [String] = [], key: String? = nil
+    ) -> Recording {
+        var recording = Recording(id: id, tuneID: nil, source: "microphone", addedAt: noon)
+        recording.sourceName = source
+        recording.key = key
+        recording.setPlayerNames(players)
+        return recording
+    }
+
+    private static let recordings = [
+        recording("slippery", source: "Slippery-Hill", players: ["Tommy Jarrell", "Fred Cockerham"], key: "A"),
+        recording("lesson", source: "slippery-hill ", players: ["Bruce"], key: "D"),
+        recording("jam", source: "Clifftop", players: ["tommy jarrell"]),
+        recording("bare"),
+    ]
+
+    @Test(arguments: [
+        (RecordingsFilters.none, ["slippery", "lesson", "jam", "bare"]),
+        (RecordingsFilters(source: .is("SLIPPERY-HILL"), players: .any, key: .any), ["slippery", "lesson"]),
+        (RecordingsFilters(source: .notSet, players: .any, key: .any), ["bare"]),
+        (RecordingsFilters(source: .any, players: .is("Tommy Jarrell"), key: .any), ["slippery", "jam"]),
+        (RecordingsFilters(source: .any, players: .is("fred cockerham"), key: .any), ["slippery"]),
+        (RecordingsFilters(source: .any, players: .notSet, key: .any), ["bare"]),
+        (RecordingsFilters(source: .any, players: .any, key: .is("D")), ["lesson"]),
+        (RecordingsFilters(source: .any, players: .any, key: .notSet), ["jam", "bare"]),
+        (RecordingsFilters(source: .is("Slippery-Hill"), players: .any, key: .is("A")), ["slippery"]),
+    ])
+    func keepsTheRecordingsEverySetFilterLetsThrough(_ filters: RecordingsFilters, _ expected: [String]) {
+        #expect(Self.recordings.filter(filters.matches).map(\.id) == expected)
+    }
+
+    @Test func offersEachValueOnceSourcesAndPlayersAToZKeysInKeyOrder() {
+        let choices = RecordingFilterChoices(
+            Self.recordings + [
+                Self.recording("g", players: ["\u{C1}sta"], key: "G"), Self.recording("bb", source: "  ", key: "Bb"),
+            ])
+        #expect(choices.sources == ["Clifftop", "Slippery-Hill"])
+        #expect(choices.players == ["\u{C1}sta", "Bruce", "Fred Cockerham", "Tommy Jarrell"])
+        #expect(choices.keys == ["A", "Bb", "D", "G"])
+    }
+
+    @Test func offersAnyTheValuesThenNotSetAndKeepsAPickedValueNoRecordingHolds() {
+        let choices = RecordingFilterChoices(Self.recordings)
+        let any = choices.options(for: .source, picked: .any)
+        #expect(any.options == [.any, .is("Clifftop"), .is("Slippery-Hill"), .notSet])
+        #expect(any.selected == .any)
+        // A pick in another spelling selects the value the list offers.
+        #expect(choices.options(for: .source, picked: .is("clifftop")).selected == .is("Clifftop"))
+        let stale = choices.options(for: .source, picked: .is("Galax"))
+        #expect(stale.options == [.any, .is("Clifftop"), .is("Slippery-Hill"), .is("Galax"), .notSet])
+        #expect(stale.selected == .is("Galax"))
+        #expect(RecordingFilterChoices.label(.any) == "Any")
+        #expect(RecordingFilterChoices.label(.notSet) == "Not Set")
+    }
+
+    @Test func namesEachSetFilterOnItsCapsule() {
+        let filters = RecordingsFilters(source: .notSet, players: .any, key: .is("D"))
+        #expect(filters.tokens.map(\.label) == ["Source: Not Set", "Key: D"])
+        #expect(filters.setCount == 2)
+    }
+
+    @Test(arguments: [
+        ("nothing stored", JSONValue.null, RecordingsFilters.none),
+        ("a retired source choice", .string("slippery_hill"), .none),
+        (
+            "stored picks, with an unreadable one as Any",
+            .object([
+                "source": .object(["kind": .string("is"), "value": .string("Clifftop")]),
+                "players": .object(["kind": .string("is")]),
+                "key": .object(["kind": .string("not_set")]),
+            ]),
+            RecordingsFilters(source: .is("Clifftop"), players: .any, key: .notSet)
+        ),
+    ])
+    @MainActor func readsStoredFilters(_ name: String, _ stored: JSONValue, _ expected: RecordingsFilters)
+        async throws
+    {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await putRecording(store, "mine")
+        try await store.setMeta(.recordingsFilters, to: stored)
+        let model = RecordingsModel(store: store)
+        try await eventually { model.arrangement(.default) != nil }
+        #expect(model.filters == expected, "\(name)")
+    }
+
+    @Test func labelsTheFiltersControls() {
         #expect(FiltersButton.name(setCount: 1) == "Filters, 1 set")
         #expect(RemoveFilterCapsule.name("Slippery-Hill") == "Remove filter Slippery-Hill")
         #expect(RecordingRowActions.openOn("Slippery-Hill") == "Open on Slippery-Hill")
@@ -166,86 +254,87 @@ struct RecordingsFilterTests {
         #expect(model.storage(plan: .unknown)?.usedBytes == 5)
     }
 
-    @Test func offersTheSitesHeldAndFiltersTheListsByTheChoice() async throws {
+    @Test func filtersTheListBySourceThenNotSetAndKeepsTheFilters() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         let (tuneID, _) = try await Commands(store: store).createTune(
             TuneInput(title: "Kitchen Girl"), userTune: UserTuneInput(status: "known"))
         try await putRecording(store, "mine", minutes: 1)
-        try await putRecording(store, "theirs", tuneID: tuneID, minutes: 2, origin: "slippery_hill")
+        try await putRecording(
+            store, "theirs", tuneID: tuneID, minutes: 2, origin: "slippery_hill", sourceName: "Slippery-Hill")
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default).map(filedViews)?.map(\.id) == ["theirs"] }
         #expect(model.arrangement(.default)?.unfiled.map(\.id) == ["mine"])
-        #expect(model.sourceOptions == ["all", "own", "slippery_hill"])
-        #expect(model.choice == "all")
+        #expect(model.filterChoices.sources == ["Slippery-Hill"])
+        #expect(model.filters == .none)
         #expect(model.filterCount == 0)
         #expect(model.showsFilters)
 
-        await model.setChoice("slippery_hill")
+        await model.setFilter(.source, to: .is("Slippery-Hill"))
         try await eventually { model.arrangement(.default)?.unfiled.isEmpty == true }
         #expect(model.arrangement(.default).map(filedViews)?.map(\.id) == ["theirs"])
-        #expect(try await store.meta(.recordingsFilters, as: String.self) == "slippery_hill")
+        #expect(
+            try await store.meta(.recordingsFilters, as: RecordingsFilters.self)
+                == RecordingsFilters(source: .is("Slippery-Hill"), players: .any, key: .any))
         #expect(model.filterCount == 1)
-        await model.setChoice("own")
+        await model.setFilter(.source, to: .notSet)
         try await eventually { model.arrangement(.default).map(filedViews)?.isEmpty == true }
         #expect(model.arrangement(.default)?.unfiled.map(\.id) == ["mine"])
     }
 
-    @Test func resetReturnsTheSourceToAll() async throws {
+    @Test func filtersByAnyPlayerAndByKey() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
-        try await putRecording(store, "theirs", origin: "slippery_hill")
+        try await putRecording(store, "duo", players: ["Tommy Jarrell", "Fred Cockerham"], key: "A")
+        try await putRecording(store, "solo", minutes: 1, players: ["Fred Cockerham"], key: "D")
         let model = RecordingsModel(store: store)
-        try await eventually { model.arrangement(.default) != nil }
-        await model.setChoice("slippery_hill")
-        await model.resetSource()
-        #expect(model.choice == "all")
-        #expect(model.filterCount == 0)
-        #expect(try await store.meta(.recordingsFilters, as: String.self) == "all")
+        try await eventually { model.arrangement(.default)?.unfiled.count == 2 }
+        #expect(model.filterChoices.players == ["Fred Cockerham", "Tommy Jarrell"])
+        #expect(model.filterChoices.keys == ["A", "D"])
+        await model.setFilter(.players, to: .is("fred cockerham"))
+        #expect(Set(model.arrangement(.default)?.unfiled.map(\.id) ?? []) == ["duo", "solo"])
+        await model.setFilter(.key, to: .is("A"))
+        #expect(model.arrangement(.default)?.unfiled.map(\.id) == ["duo"])
+        #expect(model.filterCount == 2)
     }
 
-    @Test func keepsAStaleSiteAsAnOptionWhileItIsChosen() async throws {
+    @Test func resetReturnsEveryFilterToAny() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await putRecording(store, "theirs", sourceName: "Slippery-Hill", key: "D")
+        let model = RecordingsModel(store: store)
+        try await eventually { model.arrangement(.default) != nil }
+        await model.setFilter(.source, to: .is("Slippery-Hill"))
+        await model.setFilter(.key, to: .notSet)
+        await model.resetFilters()
+        #expect(model.filters == .none)
+        #expect(model.filterCount == 0)
+        #expect(try await store.meta(.recordingsFilters, as: RecordingsFilters.self) == RecordingsFilters.none)
+    }
+
+    @Test func keepsAPickedValueNoRecordingHoldsAndSaysNothingMatches() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         try await putRecording(store, "mine")
-        try await store.setMeta(.recordingsFilters, to: "slippery_hill")
+        try await store.setMeta(
+            .recordingsFilters, to: RecordingsFilters(source: .is("Clifftop"), players: .any, key: .any))
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
-        #expect(model.choice == "slippery_hill")
-        #expect(model.sourceOptions == ["all", "own", "slippery_hill"])
         #expect(model.filterCount == 1)
-        // A set source keeps its way back to All, even with only own recordings.
-        #expect(model.showsFilters)
+        #expect(model.filterChoices.options(for: .source, picked: model.filters.source).selected == .is("Clifftop"))
         let arrangement = model.arrangement(.default)
         #expect(arrangement?.isEmpty == true)
         #expect(model.showsNothingMatches(arrangement))
-
-        await model.setChoice("all")
-        #expect(model.sourceOptions == ["all", "own"])
     }
 
-    @Test func aStaleOwnChoiceAddsNoExtraOption() async throws {
+    @Test func showsFiltersOnceARecordingExists() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
-        try await putRecording(store, "theirs", origin: "slippery_hill")
-        try await store.setMeta(.recordingsFilters, to: "own")
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
-        #expect(model.sourceOptions == ["all", "own", "slippery_hill"])
-        #expect(model.showsNothingMatches(model.arrangement(.default)))
-    }
-
-    @Test func hidesFiltersWithOnlyOwnRecordings() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await putRecording(store, "mine")
-        let model = RecordingsModel(store: store)
-        try await eventually { model.arrangement(.default) != nil }
-        #expect(model.sourceOptions == ["all", "own"])
         #expect(model.showsFilters == false)
-        await model.setChoice("own")
-        #expect(model.showsFilters)
-        #expect(model.filterCount == 1)
+        try await putRecording(store, "mine")
+        try await eventually { model.showsFilters }
     }
 
     @Test func hidesFiltersUntilLoadedAndWithNoRecordings() async throws {
@@ -283,31 +372,28 @@ struct RecordingsFilterTests {
         model.query = "waltz"
         #expect(model.showsNothingMatches(model.arrangement(.default)))
         model.query = ""
-        await model.setChoice("slippery_hill")
+        await model.setFilter(.source, to: .is("Slippery-Hill"))
         #expect(model.showsNothingMatches(model.arrangement(.default)))
     }
 
-    @Test func hidesNotSavedWhileAQueryOrASiteIsSet() async throws {
+    @Test func hidesNotSavedWhileAQueryOrAFilterIsSet() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
-        try await putRecording(store, "theirs", origin: "slippery_hill")
+        try await putRecording(store, "theirs", sourceName: "Slippery-Hill")
         try await store.write { writer in
             try RecordingFile(id: "stuck", localState: .capturing, fileName: "stuck.aac", recordedAt: noon)
                 .insert(writer.db)
         }
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
+        // Captures hold no details, and match no search.
         #expect(model.showsUnfinished)
-        await model.setChoice("own")
-        #expect(model.showsUnfinished)
-        // Captures are the musician's own, and match no search.
-        #expect(model.showsNothingMatches(model.arrangement(.default)) == false)
         model.query = "  "
         #expect(model.showsUnfinished)
         model.query = "waltz"
         #expect(model.showsUnfinished == false)
         model.query = ""
-        await model.setChoice("slippery_hill")
+        await model.setFilter(.source, to: .notSet)
         #expect(model.showsUnfinished == false)
     }
 
@@ -326,19 +412,14 @@ struct RecordingsFilterTests {
         #expect(page(nil) == nil)
     }
 
-    @Test func readsAnUnreadableChoiceAsAll() async throws {
+    @Test func readsAnUnreadableFilterAsAny() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         try await putRecording(store, "mine")
         try await store.setMeta(.recordingsFilters, to: 5)
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
-        #expect(model.choice == "all")
-    }
-
-    @Test func ordersOriginsByVocabularyWithUnknownLast() {
-        #expect(
-            RecordingsModel.sortedOrigins(["zeta", "slippery_hill", "alpha"]) == ["slippery_hill", "alpha", "zeta"])
+        #expect(model.filters == .none)
     }
 
     @Test func measuresStorageAgainstAKnownPlansQuota() async throws {
@@ -439,7 +520,7 @@ struct RecordingsFilterTests {
         let store = try root.open()
         try await putRecording(store, "b", label: "  Br\u{E9}e jig ", minutes: 1)
         try await putRecording(store, "a", label: "Air", minutes: 2)
-        try await putRecording(store, "c", label: "Cove reel", minutes: 3, origin: "slippery_hill")
+        try await putRecording(store, "c", label: "Cove reel", minutes: 3, sourceName: "Slippery-Hill")
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default)?.unfiled.count == 3 }
         let title = RecordingSortChoice(sort: .title, descending: false)
@@ -454,9 +535,9 @@ struct RecordingsFilterTests {
         #expect(model.arrangement(title)?.unfiled.map(\.id) == ["a", "b", "c"])
         model.query = ""
 
-        await model.setChoice("slippery_hill")
+        await model.setFilter(.source, to: .is("Slippery-Hill"))
         #expect(model.arrangement(title)?.unfiled.map(\.id) == ["c"])
-        await model.setChoice(RecordingsModel.allChoice)
+        await model.resetFilters()
         #expect(model.arrangement(title)?.unfiled.map(\.id) == ["a", "b", "c"])
 
         try await putRecording(store, "d", label: "Ash grove", minutes: 4)

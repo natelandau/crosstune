@@ -8,22 +8,23 @@ import Testing
 @testable import CrosstuneUI
 
 private func tune(
-    _ id: String, _ title: String, alternateTitles: [String] = [], composer: String? = nil, genre: String? = nil,
+    _ id: String, _ title: String, alternateTitles: [String] = [], composers: [String] = [], genre: String? = nil,
     type: String? = nil, key: String? = nil, modes: [String] = [], timeSignature: String? = nil,
     tunings: JSONObject = [:], deleted: Bool = false
 ) -> Tune {
-    Tune(
+    var tune = Tune(
         id: id, createdAt: noon, deletedAt: deleted ? noon : nil, title: title, alternateTitles: alternateTitles,
-        composer: composer, genre: genre, tuneType: type, key: key, modes: modes, timeSignature: timeSignature,
-        tunings: tunings)
+        genre: genre, tuneType: type, key: key, modes: modes, timeSignature: timeSignature, tunings: tunings)
+    tune.setComposerNames(composers)
+    return tune
 }
 
 private func userTune(
-    _ id: String, _ tuneID: String, status: String = "known", archived: Bool = false, learnedFrom: String? = nil
+    _ id: String, _ tuneID: String, status: String = "known", archived: Bool = false, learnedFrom: [String] = []
 ) -> UserTune {
-    UserTune(
-        id: id, createdAt: noon, tuneID: tuneID, status: status, learnedFrom: learnedFrom,
-        archivedAt: archived ? noon : nil)
+    var userTune = UserTune(id: id, createdAt: noon, tuneID: tuneID, status: status, archivedAt: archived ? noon : nil)
+    userTune.setLearnedFromNames(learnedFrom)
+    return userTune
 }
 
 private func tunings(_ pairs: [String: String]) -> JSONObject {
@@ -70,7 +71,7 @@ struct CatalogFilteringTests {
         #expect(ids(CatalogSearch.filter(catalog, by: .default, query: "SOLD")) == ["s1"])
         #expect(ids(CatalogSearch.filter(catalog, by: .default, query: " cluck ")) == ["s2"])
         let reavy = CatalogSearch.entries(
-            tunes: [tune("r1", "Lucy Farr", composer: "Ed Reavy")], userTunes: [userTune("ru1", "r1")])
+            tunes: [tune("r1", "Lucy Farr", composers: ["Ed Reavy"])], userTunes: [userTune("ru1", "r1")])
         #expect(ids(CatalogSearch.filter(reavy, by: .default, query: "reavy")) == ["r1"])
     }
 
@@ -208,8 +209,9 @@ struct CatalogFilteringTests {
         let entries = CatalogSearch.entries(
             tunes: [tune("m1", "A Tune"), tune("m2", "B Tune"), tune("m3", "C Tune")],
             userTunes: [
-                userTune("mu1", "m1", learnedFrom: "bruce molsky"), userTune("mu2", "m2", learnedFrom: "Bruce Molsky"),
-                userTune("mu3", "m3", learnedFrom: "Bruce Molsky"),
+                userTune("mu1", "m1", learnedFrom: ["bruce molsky"]),
+                userTune("mu2", "m2", learnedFrom: ["Bruce Molsky"]),
+                userTune("mu3", "m3", learnedFrom: ["Bruce Molsky"]),
             ])
         let values = CatalogSearch.facetValues(entries)[.learnedFrom] ?? []
         #expect(values == ["Bruce Molsky"])
@@ -282,12 +284,13 @@ struct CatalogFilteringTests {
 struct ComposerAndLearnedFromTests {
     private let entries = CatalogSearch.entries(
         tunes: [
-            tune("c1", "Sally Ann", composer: "Ed Haley"), tune("c2", "Lucy Farr", composer: "ed haley"),
-            tune("c3", "Plain Title"), tune("c4", "Blank", composer: "  "),
+            tune("c1", "Sally Ann", composers: ["Ed Haley"]), tune("c2", "Lucy Farr", composers: ["ed haley"]),
+            tune("c3", "Plain Title"), tune("c4", "Blank", composers: ["  "]),
         ],
         userTunes: [
-            userTune("cu1", "c1", learnedFrom: "Bruce Molsky"), userTune("cu2", "c2", learnedFrom: " bruce molsky "),
-            userTune("cu3", "c3", archived: true, learnedFrom: "   "), userTune("cu4", "c4"),
+            userTune("cu1", "c1", learnedFrom: ["Bruce Molsky"]),
+            userTune("cu2", "c2", learnedFrom: [" bruce molsky "]),
+            userTune("cu3", "c3", archived: true, learnedFrom: ["   "]), userTune("cu4", "c4"),
         ])
 
     private func shown(_ filters: CatalogFilters, query: String = "") -> [String] {
@@ -307,13 +310,13 @@ struct ComposerAndLearnedFromTests {
         #expect(values[.learnedFrom]?.count == 1)
         #expect(values[.composer]?.count == 1)
         let archived = CatalogSearch.entries(
-            tunes: [tune("a1", "A")], userTunes: [userTune("au1", "a1", archived: true, learnedFrom: "Kevin")])
+            tunes: [tune("a1", "A")], userTunes: [userTune("au1", "a1", archived: true, learnedFrom: ["Kevin"])])
         #expect(CatalogSearch.facetValues(archived)[.learnedFrom] == ["Kevin"])
     }
 
     @Test func neverOffersAllAsALearnedFrom() {
         #expect(CatalogSearch.isFilterValue("All", for: .learnedFrom) == false)
-        let all = CatalogSearch.entries(tunes: [tune("x", "X")], userTunes: [userTune("xu", "x", learnedFrom: "All")])
+        let all = CatalogSearch.entries(tunes: [tune("x", "X")], userTunes: [userTune("xu", "x", learnedFrom: ["All"])])
         #expect(CatalogSearch.facetValues(all)[.learnedFrom] == [])
     }
 
@@ -339,14 +342,29 @@ struct ComposerAndLearnedFromTests {
         #expect(old[.composer] == nil && old[.learnedFrom] == nil)
     }
 
+    @Test func matchesATuneByAnyOfItsNames() {
+        let twoNames = CatalogSearch.entries(
+            tunes: [tune("t", "Sally Ann", composers: ["Ed Haley", "Ray Alden"]), tune("o", "Other")],
+            userTunes: [userTune("tu", "t", learnedFrom: ["Bruce Molsky", "Kevin Wimmer"]), userTune("ou", "o")])
+        #expect(ids(CatalogSearch.filter(twoNames, by: CatalogFilters(facets: [.composer: "ray alden"]))) == ["t"])
+        #expect(
+            ids(CatalogSearch.filter(twoNames, by: CatalogFilters(facets: [.learnedFrom: "Kevin Wimmer"]))) == ["t"])
+        let values = CatalogSearch.facetValues(twoNames)
+        #expect(Set(values[.composer] ?? []) == ["Ed Haley", "Ray Alden"])
+        #expect(Set(values[.learnedFrom] ?? []) == ["Bruce Molsky", "Kevin Wimmer"])
+        #expect(ids(CatalogSearch.filter(twoNames, by: .default, query: "alden")) == ["t"])
+        #expect(ids(CatalogSearch.filter(twoNames, by: .default, query: "wimmer")) == ["t"])
+    }
+
     @Test func searchesTheLearnedFrom() {
         let kevin = CatalogSearch.entries(
-            tunes: [tune("k", "Plain Title")], userTunes: [userTune("ku", "k", learnedFrom: "Kevin Wimmer")])
+            tunes: [tune("k", "Plain Title")], userTunes: [userTune("ku", "k", learnedFrom: ["Kevin Wimmer"])])
         #expect(ids(CatalogSearch.filter(kevin, by: .default, query: "kev")) == ["k"])
     }
 
     @Test func missingLearnedFromReadsTheUsersRow() {
-        let held = CatalogSearch.entries(tunes: [tune("m", "M")], userTunes: [userTune("mu", "m", learnedFrom: "Sam")])
+        let held = CatalogSearch.entries(
+            tunes: [tune("m", "M")], userTunes: [userTune("mu", "m", learnedFrom: ["Sam"])])
         #expect(MissingAttribute.facet(.learnedFrom).isMissing(in: held[0]) == false)
         #expect(MissingAttribute.facet(.learnedFrom).isMissing(in: catalog[0]))
     }
@@ -356,9 +374,9 @@ struct MissingFilterTests {
     private let entries = CatalogSearch.entries(
         tunes: [
             tune(
-                "a", "Alpha", composer: "Ed Reavy", genre: "Irish", key: "D", modes: ["major"],
+                "a", "Alpha", composers: ["Ed Reavy"], genre: "Irish", key: "D", modes: ["major"],
                 tunings: tunings(["violin": "ADAE"])),
-            tune("b", "Bravo", composer: "  ", key: " "),
+            tune("b", "Bravo", composers: ["  "], key: " "),
             tune("c", "Charlie", modes: [""]),
         ],
         userTunes: [userTune("ua", "a"), userTune("ub", "b"), userTune("uc", "c")],
