@@ -630,12 +630,19 @@ async def _filled_recording(
 
 def _seen(filled: _FilledRecording, base: str | None) -> dict:
     """The base_server_seq field of a push from a client that last held the `base` version."""
-    seqs = {"created": filled.created_seq, "filled": filled.filled_seq, "never-received": 0}
+    seqs = {
+        "never-received": 0,
+        "created": filled.created_seq,
+        "filled": filled.filled_seq,
+        "ahead": filled.filled_seq + 1,
+    }
     return {} if base is None else {"base_server_seq": seqs[base]}
 
 
 # A released client sends no base; the others last held the row before or after the job filled it.
-_BASES = pytest.mark.parametrize("base", [None, "never-received", "created", "filled"])
+_BASES = pytest.mark.parametrize("base", [None, "never-received", "created", "filled", "ahead"])
+# The bases of a client that saw the filled row, whose clear stands.
+_SAW_FILL = {"filled", "ahead"}
 
 
 @_BASES
@@ -675,7 +682,7 @@ async def test_a_push_clears_import_players_only_after_its_client_saw_them(
     [result] = await push(client, headers, edit)
     assert result["status"] == "applied"
     row = await _pulled_recording(client, headers, filled.id)
-    kept = imported and base != "filled"
+    kept = imported and base not in _SAW_FILL
     expected = replaced or ((_FILLED_NAMES, _FILLED_TEXT) if kept else ([], None))
     assert (row["player_names"], row["players"]) == expected
     assert row["label"] == "Renamed"
@@ -711,7 +718,7 @@ async def test_a_push_clears_a_filled_recorded_date_only_after_its_client_saw_it
     assert result["status"] == "applied"
     row = await _pulled_recording(client, headers, filled.id)
     recorded_at = row["recorded_at"] and datetime.fromisoformat(row["recorded_at"])
-    kept = (_FILLED_YEAR, "year") if base != "filled" else (None, None)
+    kept = (None, None) if base in _SAW_FILL else (_FILLED_YEAR, "year")
     assert (recorded_at, row["recorded_precision"]) == (replaced or kept)
 
 
