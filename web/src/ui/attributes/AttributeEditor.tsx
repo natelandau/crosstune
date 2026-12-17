@@ -61,8 +61,8 @@ export interface AttributeEditorFrame {
   children: ReactNode
 }
 
-/** The stored value of each field a patch can carry; a value may be one the patch cannot write. */
-export type StoredValues<P extends object> = { [K in keyof NoInfer<P>]?: unknown }
+/** The stored value of each field a patch can carry. A field a patch cannot clear may be null. */
+export type StoredValues<P extends object> = { [K in keyof NoInfer<P>]?: NoInfer<P>[K] | null }
 
 /** A dismissal saves the draft the body reports, when it changes a stored value. */
 export interface PatchSave<P extends object> {

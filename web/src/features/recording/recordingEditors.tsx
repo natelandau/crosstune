@@ -90,7 +90,9 @@ function storedPatch(view: RecordingView): StoredValues<RecordingPatch> {
   return {
     player_names: recording.player_names,
     recorded_at: recording.recorded_at,
-    recorded_precision: recording.recorded_precision,
+    recorded_precision: isRecordingPrecision(recording.recorded_precision)
+      ? recording.recorded_precision
+      : null,
     key: recording.key ?? null,
     mode: isMode(recording.mode) ? recording.mode : null,
     source_name: recording.source_name ?? null,
