@@ -34,7 +34,7 @@ import {
   RENAME_THIS_LOCATION,
 } from '../recordings/recordingsCopy'
 import { RECORDED_HEADER } from '../stats/copy'
-import { DETAIL_LABELS } from '../tune/detailFields'
+import { ADD_PART_MODE, DETAIL_LABELS, PART_MODE_LABELS } from '../tune/detailFields'
 import { FIND_A_PLACE } from './location/locationEditorCopy'
 import {
   ADD_LOCATION,
@@ -47,7 +47,7 @@ import {
   SOURCE_LABEL,
 } from './recordingPageCopy'
 import { ADD_DETAIL } from '../tune/attributeCopy'
-import { KEY } from '../../ui/keyName'
+import { KEY, spokenKey } from '../../ui/keyName'
 import { NAME_LABEL, renameTitle } from '../names/namesCopy'
 
 const TUNE_PATH = '/catalog/t1'
@@ -309,22 +309,65 @@ const nameField = (label: string) => editor(label).getByRole('textbox', { name: 
 const edited = (analytics: ReturnType<typeof recordingAnalytics>) =>
   sent(analytics, 'recording_details_edited').map((send) => send.props)
 
-it('adds a key from Add Detail, which then offers only Source', async () => {
+const modeButton = () =>
+  editor(KEY).getByRole('button', { name: new RegExp(`${PART_MODE_LABELS[0]}$`) })
+
+it('adds a key and a mode from Add Detail, which then offers only Source', async () => {
   const { db, analytics } = await mount()
   expect(row(KEY).query()).toBeNull()
   await addDetail().click()
   await expect.element(addMenuItem(SOURCE_LABEL)).toBeVisible()
   await addMenuItem(KEY).click()
-  await editor(KEY).getByRole('option', { name: 'D', exact: true }).click()
+  await editor(KEY)
+    .getByRole('option', { name: spokenKey('D'), exact: true })
+    .click()
+  expect(editor(KEY).getByRole('button', { name: ADD_PART_MODE }).query()).toBeNull()
+  await modeButton().click()
+  await page.getByRole('option', { name: 'major', exact: true }).click()
+  await pressOutside()
   await expect.element(editor(KEY)).not.toBeInTheDocument()
-  await expect.element(row(KEY, 'D')).toHaveFocus()
-  expect((await db.recordings.get('rA'))?.key).toBe('D')
+  await expect.element(row(KEY, 'D major')).toHaveFocus()
+  const recording = await db.recordings.get('rA')
+  expect({ key: recording?.key, mode: recording?.mode }).toEqual({ key: 'D', mode: 'major' })
   await expect
     .poll(() => edited(analytics))
     .toEqual([{ fields_changed: ['key'], origin: 'recorded', recording_id: 'rA' }])
   await addDetail().click()
   await expect.element(addMenuItem(SOURCE_LABEL)).toBeVisible()
   expect(addMenuItem(KEY).query()).toBeNull()
+})
+
+it('discards a picked key and mode on Escape', async () => {
+  const { db, analytics } = await mount(WIDE, {
+    before: (db) => db.recordings.update('rA', { key: 'A' }),
+  })
+  await row(KEY, 'A').click()
+  await editor(KEY)
+    .getByRole('option', { name: spokenKey('D'), exact: true })
+    .click()
+  await modeButton().click()
+  await page.getByRole('option', { name: 'major', exact: true }).click()
+  await userEvent.keyboard('{Escape}')
+  await expect.element(editor(KEY)).not.toBeInTheDocument()
+  await expect.element(row(KEY, 'A')).toBeVisible()
+  const recording = await db.recordings.get('rA')
+  expect({ key: recording?.key, mode: recording?.mode ?? null }).toEqual({ key: 'A', mode: null })
+  expect(edited(analytics)).toEqual([])
+})
+
+it('reports a mode change as a key change', async () => {
+  const { db, analytics } = await mount(WIDE, {
+    before: (db) => db.recordings.update('rA', { key: 'D', mode: 'major' }),
+  })
+  await row(KEY, 'D major').click()
+  await modeButton().click()
+  await page.getByRole('option', { name: 'dorian', exact: true }).click()
+  await pressOutside()
+  await expect.element(row(KEY, 'D dorian')).toBeVisible()
+  expect((await db.recordings.get('rA'))?.mode).toBe('dorian')
+  expect(edited(analytics)).toEqual([
+    { fields_changed: ['key'], origin: 'recorded', recording_id: 'rA' },
+  ])
 })
 
 it.each([

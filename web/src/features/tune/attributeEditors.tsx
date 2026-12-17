@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { MODES, TIME_SIGNATURES, TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { CAPO_INSTRUMENTS, GENRES, PART_STRUCTURES } from '../../constants'
 import { tuningKeyInstrument } from '../../domain/instruments'
-import { useFrame } from '../../platform/frame'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { Group } from '../../ui/form/Group'
 import { deviceToday, storedDay, storedText } from '../../ui/form/calendarDay'
@@ -11,8 +10,6 @@ import { Picker } from '../../ui/form/Picker'
 import { asOptions } from '../../ui/form/pickerOptions'
 import { SuggestField } from '../../ui/form/SuggestField'
 import { TextField } from '../../ui/form/TextField'
-import { KeyGrid } from '../../ui/KeyGrid'
-import { KEY } from '../../ui/keyName'
 import { useCatalog } from '../catalog/useCatalog'
 import { DETAIL_LABELS, DETAILS_FOOTER, NAMES_VALUE } from './detailFields'
 import { NamesEditorBody } from './NamesEditorBody'
@@ -30,7 +27,7 @@ import {
   type PartModeId,
 } from './attributeRows'
 import { suggestionsFor } from './attributeSuggestions'
-import { ModeRows, TuningRows } from './tuneFieldRows'
+import { KeyModeFields, TuningRows } from './tuneFieldRows'
 import {
   asTimeSignature,
   modeRows,
@@ -118,7 +115,6 @@ function PartModeBody({ id, view, edit }: { id: PartModeId } & BodyProps) {
 }
 
 function KeyBody({ view, write }: Pick<AttributeEditorBodyProps, 'view' | 'write'>) {
-  const frame = useFrame()
   const [key, setKey] = useState(view.tune.key ?? '')
   const [modes, setModes] = useState(() => valuesFromRows(view.tune, view.userTune).modes)
   // Each write carries both, so two quick picks never write one over the other.
@@ -129,25 +125,13 @@ function KeyBody({ view, write }: Pick<AttributeEditorBodyProps, 'view' | 'write
     write.write(patch)
   }
   return (
-    <>
-      <Group header={KEY} plain>
-        {/* A popover sizes to its content, so an unbounded grid would lay every key in one row. */}
-        <div className={frame === 'phone' ? undefined : 'w-72'}>
-          <KeyGrid
-            autoFocus
-            value={key || null}
-            onChange={(picked) => save({ key: picked ?? '' })}
-          />
-        </div>
-      </Group>
-      <Group>
-        <ModeRows
-          modes={modes}
-          onChange={(index, mode) => save({ modes: partModeChanged(modes, index, mode) })}
-          onAdd={() => setModes([...modeRows(modes), ''])}
-        />
-      </Group>
-    </>
+    <KeyModeFields
+      keyValue={key || null}
+      modes={modes}
+      onKeyChange={(picked) => save({ key: picked ?? '' })}
+      onModeChange={(index, mode) => save({ modes: partModeChanged(modes, index, mode) })}
+      onAddMode={() => setModes([...modeRows(modes), ''])}
+    />
   )
 }
 

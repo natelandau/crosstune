@@ -27,14 +27,13 @@ import { DateCalendar, MonthGrid, YearGrid } from '../../ui/form/LazyDateControl
 import { SuggestField } from '../../ui/form/SuggestField'
 import { TextField } from '../../ui/form/TextField'
 import { TEXT_BUTTON_ROW } from '../../ui/form/FieldRow'
-import { KeyGrid } from '../../ui/KeyGrid'
-import { KEY } from '../../ui/keyName'
 import { Menu } from '../../ui/Menu'
 import { useAddDetailFocus } from '../../ui/attributes/useAddDetailFocus'
-import { useFrame } from '../../platform/frame'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { NameListField } from '../names/NameListField'
 import { ADD_DETAIL } from '../tune/attributeCopy'
+import { isMode } from '../tune/keyMode'
+import { KeyModeFields } from '../tune/tuneFieldRows'
 import { LocationMap } from '../../ui/LocationMap'
 import { PageSection } from '../../ui/PageSection'
 import { DAY_LABEL, MONTH_LABEL, YEAR_LABEL, type DateParts } from '../../ui/partialDate'
@@ -90,7 +89,13 @@ function storedPatch(
 ): Required<
   Pick<
     RecordingPatch,
-    'player_names' | 'recorded_at' | 'recorded_precision' | 'key' | 'source_name' | 'source_url'
+    | 'player_names'
+    | 'recorded_at'
+    | 'recorded_precision'
+    | 'key'
+    | 'mode'
+    | 'source_name'
+    | 'source_url'
   >
 > {
   const { recording } = view
@@ -101,6 +106,7 @@ function storedPatch(
       ? recording.recorded_precision
       : null,
     key: recording.key ?? null,
+    mode: isMode(recording.mode) ? recording.mode : null,
     source_name: recording.source_name ?? null,
     source_url: recording.source_url ?? null,
   }
@@ -412,20 +418,28 @@ function PlayersBody({ view, edit }: BodyProps) {
   )
 }
 
-/** The key as the tune's key grid: a pick saves and closes, and picking the key held clears it. */
+/**
+ * The key and its one mode, with the tune Key editor's controls. Picks are a draft, so a dismissal
+ * but Escape saves them, and picking the key held clears it. A draft holds only what was picked,
+ * so a mode this client does not know stays unless a mode is picked.
+ */
 function KeyBody({ view, edit }: BodyProps) {
-  const frame = useFrame()
+  const { key, mode } = view.recording
+  const [draft, setDraft] = useState<Pick<RecordingPatch, 'key' | 'mode'>>({})
+  const change = (next: typeof draft) => {
+    const merged = { ...draft, ...next }
+    setDraft(merged)
+    edit.onDraft(merged)
+  }
+  const shownKey = draft.key === undefined ? (key ?? null) : draft.key
+  const shownMode = draft.mode === undefined ? (isMode(mode) ? mode : null) : draft.mode
   return (
-    <Group header={KEY} plain>
-      {/* A popover sizes to its content, so an unbounded grid would lay every key in one row. */}
-      <div className={frame === 'phone' ? undefined : 'w-72'}>
-        <KeyGrid
-          autoFocus
-          value={view.recording.key ?? null}
-          onChange={(picked) => edit.done({ key: picked })}
-        />
-      </div>
-    </Group>
+    <KeyModeFields
+      keyValue={shownKey}
+      modes={[shownMode ?? '']}
+      onKeyChange={(picked) => change({ key: picked })}
+      onModeChange={(_, picked) => change({ mode: isMode(picked) ? picked : null })}
+    />
   )
 }
 

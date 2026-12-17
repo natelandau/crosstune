@@ -4,9 +4,10 @@ import { knownRecordedDate } from '../../text/format'
 import type { RowLink } from '../../ui/attributes/AttributeRowEditor'
 import type { AttributeCardRow } from '../../ui/attributes/AttributesCard'
 import { preloadDateControls } from '../../ui/form/LazyDateControls'
-import { KEY, spokenKey } from '../../ui/keyName'
+import { KEY } from '../../ui/keyName'
 import { PLAYERS_LABEL } from '../recordings/recordingsCopy'
 import type { RecordingView } from '../recordings/useRecordings'
+import { keyRowText } from '../tune/keyMode'
 import { RECORDED_HEADER } from '../stats/copy'
 import { LINKED_TUNE_LABEL, openSourceLabel, SOURCE_LABEL } from './recordingPageCopy'
 
@@ -27,8 +28,10 @@ export const addableDetailLabel = (id: AddableRecordingDetail): string =>
 const hasSource = (recording: LocalRecording) =>
   Boolean(recording.source_name || recording.source_url)
 
+const keyText = (recording: LocalRecording) => keyRowText(recording.key, recording.mode)
+
 const isSet = (recording: LocalRecording, id: AddableRecordingDetail): boolean =>
-  id === 'key' ? Boolean(recording.key) : hasSource(recording)
+  id === 'key' ? keyText(recording) !== null : hasSource(recording)
 
 /** The details a recording leaves empty, for Add Detail…'s menu. */
 export function addableRecordingDetails(recording: LocalRecording): AddableRecordingDetail[] {
@@ -53,7 +56,7 @@ function sourceLink(recording: LocalRecording): RowLink | undefined {
 /**
  * A recording's detail rows, in the order every layout shows them: the tune it is filed under,
  * which runs `openTune` on press, only while it has one, then Recorded and Players, set or not,
- * then Key and Source only once set.
+ * then Key, with its mode, and Source only once set.
  */
 export function recordingRows(
   view: RecordingView,
@@ -80,9 +83,8 @@ export function recordingRows(
     },
     { id: 'players', label: PLAYERS_LABEL, text: null, names: recording.player_names },
   ]
-  if (recording.key) {
-    rows.push({ id: 'key', label: KEY, text: recording.key, spokenText: spokenKey(recording.key) })
-  }
+  const key = keyText(recording)
+  if (key) rows.push({ id: 'key', label: KEY, ...key })
   if (hasSource(recording)) {
     rows.push({
       id: 'source',

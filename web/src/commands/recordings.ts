@@ -1,5 +1,6 @@
 import {
   type IsolateEffect,
+  type Mode,
   RECORDING_LIMITS,
   RECORDING_RANGES,
   type RecordingPrecision,
@@ -102,6 +103,7 @@ async function putRecordingRow(
       ? { source_name: SLIPPERY_HILL_SOURCE_NAME, source_url: fields.originUrl ?? null }
       : { source_name: null, source_url: null }),
     key: null,
+    mode: null,
     place_name: null,
     place_id: null,
     place_origin: fields.place ? 'device' : null,
@@ -354,6 +356,7 @@ export async function updateRecording(
     source_name?: string | null
     source_url?: string | null
     key?: string | null
+    mode?: Mode | null
     place_name?: string | null
     place_lat?: number | null
     place_lon?: number | null

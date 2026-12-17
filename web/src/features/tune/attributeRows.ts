@@ -13,11 +13,11 @@ import {
   type TuningKey,
 } from '../../domain/instruments'
 import { DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
-import { isMode } from './keyMode'
+import { isMode, keyRowText } from './keyMode'
 import { STATUS_HEADER } from './tuneFormCopy'
 import { valuesFromRows, type TuneFormValues } from './tuneFormValues'
 import { storedDay } from '../../ui/form/calendarDay'
-import { KEY, spokenKey } from '../../ui/keyName'
+import { KEY } from '../../ui/keyName'
 import type { TuneView } from './useTune'
 
 /** The modes of a tune's later parts; the first part's mode shows with the key. */
@@ -154,10 +154,6 @@ export function formatLearnedOn(value: string): string {
   return LEARNED_ON_FORMAT.format(new Date(day.year, day.month - 1, day.day))
 }
 
-/** A mode worth showing: a real one, and not `other`, which says nothing. */
-export const namedMode = (mode: string | undefined): mode is string =>
-  isMode(mode) && mode !== 'other'
-
 /** An unrecognized status reads as Unknown, as the status glyph does. */
 const statusText = (status: string) =>
   Object.hasOwn(STATUS_LABELS, status)
@@ -192,11 +188,9 @@ function detailText(view: TuneView, id: Exclude<AttributeId, TuningKey>): string
       return statusText(userTune.status)
     case 'is_crooked':
       return tune.is_crooked ? DETAIL_LABELS.is_crooked : null
-    case 'key': {
+    case 'key':
       // The key editor sets the first part's mode beside the key, so the row shows both.
-      const mode = tune.modes[0]
-      return [tune.key, namedMode(mode) ? mode : null].filter(Boolean).join(' ') || null
-    }
+      return keyRowText(tune.key, tune.modes[0])?.text ?? null
     case 'alternate_titles':
       return orNull(valuesFromRows(tune, userTune).alternate_titles)
     case 'composer':
@@ -239,10 +233,9 @@ export function detailRows(view: TuneView): AttributeRow[] {
     if (text === null) return []
     const row = { kind: 'editor', id, label: attributeLabel(id), text } as const
     if (id === 'composer' || id === 'learned_from') return [{ ...row, names: namesOf(view, id) }]
-    if (id === 'key' && view.tune.key) {
-      // The key in words, then the mode the row shows beside it.
-      return [{ ...row, spokenText: text.replace(view.tune.key, spokenKey(view.tune.key)) }]
-    }
+    const spokenText =
+      id === 'key' ? keyRowText(view.tune.key, view.tune.modes[0])?.spokenText : undefined
+    if (spokenText) return [{ ...row, spokenText }]
     return [row]
   })
 }

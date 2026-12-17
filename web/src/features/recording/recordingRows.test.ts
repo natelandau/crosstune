@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { LocalRecording } from '../../db/types'
 import { recordingRow } from '../../test/rows'
+import { spokenKey } from '../../ui/keyName'
 import type { RecordingView } from '../recordings/useRecordings'
 import { addableRecordingDetails, recordingRows } from './recordingRows'
 
@@ -36,6 +37,27 @@ it.each([
 })
 
 it.each([
+  { case: 'a key', extra: { key: 'D' }, text: 'D', spoken: spokenKey('D') },
+  {
+    case: 'a key and a mode',
+    extra: { key: 'D', mode: 'major' },
+    text: 'D major',
+    spoken: `${spokenKey('D')} major`,
+  },
+  {
+    case: 'a key and the mode other',
+    extra: { key: 'D', mode: 'other' },
+    text: 'D',
+    spoken: spokenKey('D'),
+  },
+  { case: 'a mode and no key', extra: { mode: 'dorian' }, text: 'dorian', spoken: undefined },
+  { case: 'only the mode other', extra: { mode: 'other' }, text: undefined, spoken: undefined },
+])('the Key row shows $case as a tune does', ({ extra, text, spoken }) => {
+  const key = rowsOf(viewOf(null, extra)).find((row) => row.id === 'key')
+  expect({ text: key?.text, spoken: key?.spokenText }).toEqual({ text, spoken })
+})
+
+it.each([
   { case: 'no link', url: null, link: undefined },
   { case: 'a web address', url: 'http://example.com/a', link: 'http://example.com/a' },
   { case: 'an address with no scheme', url: 'example.com/a', link: 'https://example.com/a' },
@@ -53,6 +75,8 @@ it.each([
 it.each([
   { case: 'empty', extra: {}, addable: ['key', 'source'] },
   { case: 'with a key', extra: { key: 'D' }, addable: ['source'] },
+  { case: 'with only a mode', extra: { mode: 'major' }, addable: ['source'] },
+  { case: 'with only the mode other', extra: { mode: 'other' }, addable: ['key', 'source'] },
   { case: 'with a source', extra: { source_name: 'Slippery-Hill' }, addable: ['key'] },
   { case: 'with both', extra: { key: 'D', source_name: 'Slippery-Hill' }, addable: [] },
 ])('Add Detail offers the details a recording $case leaves empty', ({ extra, addable }) => {

@@ -21,6 +21,7 @@ export type RecordingPatch = Partial<
     | 'source_name'
     | 'source_url'
     | 'key'
+    | 'mode'
     | 'notes'
     | 'recorded_at'
     | 'recorded_precision'
@@ -36,21 +37,28 @@ export interface RecordingAttributeWrite {
   error: string | null
 }
 
-/** The patch's field each analytics field reads, compared with the row the patch replaces. */
+/**
+ * The patch's fields each analytics field reads, compared with the row the patch replaces. The
+ * mode is part of the key, as its row shows them together.
+ */
 const DETAIL_FIELDS = {
-  players: 'player_names',
-  source: 'source_name',
-  source_link: 'source_url',
-  key: 'key',
-} as const satisfies Record<RecordingField, keyof RecordingPatch & keyof LocalRecording>
+  players: ['player_names'],
+  source: ['source_name'],
+  source_link: ['source_url'],
+  key: ['key', 'mode'],
+} as const satisfies Record<
+  RecordingField,
+  readonly (keyof RecordingPatch & keyof LocalRecording)[]
+>
 
 /** The details a patch changes, by the names analytics reports them under. */
 function changedDetails(before: LocalRecording, patch: RecordingPatch): RecordingField[] {
-  return RECORDING_FIELDS.filter((field) => {
-    const column = DETAIL_FIELDS[field]
-    const next = patch[column]
-    return next !== undefined && JSON.stringify(next) !== JSON.stringify(before[column] ?? null)
-  })
+  return RECORDING_FIELDS.filter((field) =>
+    DETAIL_FIELDS[field].some((column) => {
+      const next = patch[column]
+      return next !== undefined && JSON.stringify(next) !== JSON.stringify(before[column] ?? null)
+    }),
+  )
 }
 
 /** Reports what a written patch changed: a rename, a filing or unfiling, or its details. */
