@@ -11,6 +11,20 @@ export function heldSpelling(value: string | null | undefined): string | null {
   return spelling && foldText(spelling) !== '' ? spelling : null
 }
 
+/**
+ * The values with each fold kept once, first spelling first and blanks dropped. Call it on one
+ * row's names before counting, so a row counts once in each group it joins.
+ */
+export function distinctByFold(values: readonly string[]): string[] {
+  const seen = new Set<string>()
+  return values.filter((value) => {
+    const key = foldText(value)
+    if (key === '' || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 export interface FoldGroup<T> {
   /** The spelling most members hold, ties to the first in UTF-16 code unit order. */
   shown: string

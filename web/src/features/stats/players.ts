@@ -1,11 +1,7 @@
-import { foldText } from '../../text/fold'
-import { splitNameText } from '../../text/names'
-import { compareText, groupByFold } from '../../text/spelling'
+import { compareText, distinctByFold, groupByFold } from '../../text/spelling'
 import type { PlayerCount, StatsRecording } from './types'
 
 const MAX_PLAYERS = 5
-/** The names in a recording's free-text players field, in the order written. */
-export const playerNames = splitNameText
 
 /**
  * The five names on the most recordings, ties by name in UTF-16 code unit order. Names the
@@ -13,15 +9,7 @@ export const playerNames = splitNameText
  * per recording.
  */
 export function playerCounts(recordings: readonly StatsRecording[]): PlayerCount[] {
-  const mentions = recordings.flatMap((recording) => {
-    const seen = new Set<string>()
-    return playerNames(recording.players ?? '').filter((name) => {
-      const key = foldText(name)
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
-  })
+  const mentions = recordings.flatMap((recording) => distinctByFold(recording.player_names ?? []))
   return groupByFold(mentions, (name) => name)
     .map(({ shown, members }) => ({ name: shown, count: members.length }))
     .sort((a, b) => b.count - a.count || compareText(a.name, b.name))

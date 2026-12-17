@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTune } from '../../commands/tunes'
-import { META_RECORDINGS_ORIGIN, setMeta } from '../../db/meta'
+import { META_RECORDINGS_FILTERS, setMeta } from '../../db/meta'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
 import { dataProviders, fakePlayer } from '../../test/providers'
@@ -12,6 +12,7 @@ import { ToastProvider } from '../../ui/Toast'
 import { NOT_AUDIO_ERROR } from './addAudioFiles'
 import { DELETE } from '../../ui/confirmCopy'
 import { useRecordingsScreen } from './useRecordingsScreen'
+import { ANY_PICK, DEFAULT_RECORDINGS_FILTERS } from './recordingsFilters'
 
 let db: CrosstuneDb
 
@@ -36,41 +37,43 @@ function setup() {
 
 describe('useRecordingsScreen', () => {
   it('hides Filters while loading', async () => {
-    await db.recordings.put(recordingRow('r1', { origin: 'slippery_hill' }))
+    await db.recordings.put(recordingRow('r1'))
     const { result } = setup()
     expect(result.current.ready).toBe(false)
     expect(result.current.showsFilters).toBe(false)
     await expect.poll(() => result.current.showsFilters).toBe(true)
   })
 
-  it('hides Filters while every recording is the musician’s own', async () => {
-    await db.recordings.put(recordingRow('r1', { label: 'Jam recording' }))
+  it('hides Filters with no recordings', async () => {
     const { result } = setup()
     await expect.poll(() => result.current.ready).toBe(true)
-    expect(result.current.total).toBe(1)
     expect(result.current.showsFilters).toBe(false)
   })
 
-  it('shows Filters once an import gives the sources something to tell apart', async () => {
-    await db.recordings.put(recordingRow('r1', { label: 'Jam recording' }))
-    await db.recordings.put(recordingRow('r2', { label: 'Imported', origin: 'slippery_hill' }))
-    const { result } = setup()
-    await expect.poll(() => result.current.showsFilters).toBe(true)
-    expect(result.current.origins).toEqual(['slippery_hill'])
-  })
-
-  it('keeps Filters while a source is set and no import is left', async () => {
-    await setMeta(db, META_RECORDINGS_ORIGIN, 'slippery_hill')
-    await db.recordings.put(recordingRow('r1', { label: 'Jam recording' }))
+  it('keeps Filters while a filter is set and no recording is left', async () => {
+    await setMeta(db, META_RECORDINGS_FILTERS, {
+      ...DEFAULT_RECORDINGS_FILTERS,
+      key: { kind: 'is', value: 'D' },
+    })
     const { result } = setup()
     await expect.poll(() => result.current.ready).toBe(true)
-    expect(result.current.source).toBe('slippery_hill')
-    expect(result.current.filterSet).toBe(true)
+    expect(result.current.setCount).toBe(1)
     expect(result.current.showsFilters).toBe(true)
-    expect(result.current.listed).toBe(0)
-    act(() => result.current.setSource('all'))
+    act(() => result.current.setFilters({ key: ANY_PICK }))
     await expect.poll(() => result.current.showsFilters).toBe(false)
-    expect(result.current.listed).toBe(1)
+  })
+
+  it('lists only the recordings the filters let through', async () => {
+    await db.recordings.bulkPut([
+      recordingRow('r1', { player_names: ['Ruth'] }),
+      recordingRow('r2', { player_names: ['Ben'] }),
+    ])
+    const { result } = setup()
+    await expect.poll(() => result.current.listed).toBe(2)
+    expect(result.current.filterChoices.players).toEqual(['Ben', 'Ruth'])
+    act(() => result.current.setFilters({ players: { kind: 'is', value: 'ruth' } }))
+    await expect.poll(() => result.current.listed).toBe(1)
+    expect(result.current.unfiled.map((view) => view.recording.id)).toEqual(['r1'])
   })
 
   it('refuses a file that is not audio', async () => {

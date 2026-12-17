@@ -94,6 +94,9 @@ export const RECORDINGS_HEADER: readonly string[] = [
   'name',
   'recorded_on',
   'players',
+  'source',
+  'source_link',
+  'key',
   'place',
   'latitude',
   'longitude',
@@ -102,6 +105,9 @@ export const RECORDINGS_HEADER: readonly string[] = [
 ]
 
 const UNFILED = 'Unfiled'
+
+/** Joins a name list in one cell. A stored name never holds a semicolon, so a reader can split it back. */
+const nameCell = (names: readonly string[]) => names.join('; ')
 
 const EXTENSIONS: Readonly<Record<string, string | undefined>> = {
   'audio/mp4': 'm4a',
@@ -383,7 +389,10 @@ function recordingRows(
     tune,
     recording.label ?? '',
     recordedOn(recording, dateOf),
-    recording.players ?? '',
+    nameCell(recording.player_names),
+    recording.source_name ?? '',
+    recording.source_url ?? '',
+    recording.key ?? '',
     shownPlaceName(recording, placesById) ?? '',
     recording.place_lat == null ? '' : decimalText(recording.place_lat),
     recording.place_lon == null ? '' : decimalText(recording.place_lon),
@@ -428,9 +437,9 @@ export function buildExport(input: ExportInput): ExportPlan {
     tune.time_signature ?? '',
     tune.part_structure ?? '',
     tune.is_crooked ? 'yes' : '',
-    tune.composer ?? '',
+    nameCell(tune.composer_names),
     tuningsText(tune, input.instruments),
-    userTune.learned_from ?? '',
+    nameCell(userTune.learned_from_names),
     userTune.learned_on ?? '',
     userTune.notes ?? '',
     tune.lyrics ?? '',

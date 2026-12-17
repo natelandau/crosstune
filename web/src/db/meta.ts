@@ -10,12 +10,7 @@ const META_COUNTRY_CENTER = 'country_center'
 export const META_KEEP_OFFLINE = 'keep_offline'
 /** Whether the last Keep offline pass left recordings out to keep room for new recordings. */
 const META_DOWNLOADS_HELD_FOR_SPACE = 'downloads_held_for_space'
-/** Which recordings the Recordings tab lists: 'all', 'own', or an import source. */
-export const META_RECORDINGS_ORIGIN = 'recordings_origin'
-/**
- * The filters the Recordings tab shows its recordings by.
- * @public Exported ahead of its first reader, so the dead-code check allows it.
- */
+/** The filters the Recordings tab shows its recordings by. */
 export const META_RECORDINGS_FILTERS = 'recordings_filters'
 export const META_SCAN_INVERT = 'scan_invert'
 /** Recordings and scans the server refused for the plan. Their changes wait in the outbox: a scan's
