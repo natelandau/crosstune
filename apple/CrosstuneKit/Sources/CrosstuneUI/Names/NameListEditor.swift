@@ -24,6 +24,8 @@ struct NameListEditor: View {
         @State private var focusHold = NameFieldFocusHold()
         /// Where the suggestions end on screen, to tell whether the keyboard covers them.
         @State private var suggestionsBottom: CGFloat?
+        /// The height of the capsules, or of the line that says there are none.
+        @State private var namesHeight: CGFloat = 0
         /// The open keyboard's top in the window, or nil while it is closed.
         @State private var keyboardTop: CGFloat?
         private static let fieldID = "name-field"
@@ -73,15 +75,12 @@ struct NameListEditor: View {
                     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
                         _ in keyboardTop = nil
                     }
-                    // The editor can grow under the open keyboard, as the index loads or a pick
-                    // adds a row of capsules. Its height, unlike the list's place on screen, never
-                    // changes as it scrolls. Checked after the layout pass, which also moves the
-                    // list's bottom.
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.size.height
-                    } action: { _ in
-                        Task { @MainActor in revealSuggestions(proxy) }
-                    }
+                    // Two changes can push the list under the open keyboard with no scroll by the
+                    // person: the index loading and a row of capsules coming or going. Typing,
+                    // which changes the matches, never re-scrolls, so a scroll by hand stays.
+                    // Checked after the layout pass, which moves the list's bottom.
+                    .onChange(of: model.index.count) { Task { @MainActor in revealSuggestions(proxy) } }
+                    .onChange(of: namesHeight) { Task { @MainActor in revealSuggestions(proxy) } }
             }
         #else
             editor
@@ -90,13 +89,22 @@ struct NameListEditor: View {
 
     private var editor: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if names.isEmpty {
-                Text(NamesCopy.noNames)
-                    .font(.platform(.subheadline))
-                    .foregroundStyle(.textSecondary)
-            } else {
-                capsules
+            Group {
+                if names.isEmpty {
+                    Text(NamesCopy.noNames)
+                        .font(.platform(.subheadline))
+                        .foregroundStyle(.textSecondary)
+                } else {
+                    capsules
+                }
             }
+            #if os(iOS)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    namesHeight = $0
+                }
+            #endif
             VStack(alignment: .leading, spacing: 6) {
                 field
                     #if os(iOS)
@@ -133,7 +141,12 @@ struct NameListEditor: View {
                 Chip(
                     removable: name, isSelected: model.selectedName.map { Names.same($0, name) } ?? false,
                     removeLabel: NamesCopy.removeName(name), valueHint: NamesCopy.renameHint,
-                    onRemove: { model.remove(name, names: &names) },
+                    onRemove: {
+                        #if os(iOS)
+                            focusHold.hold()
+                        #endif
+                        model.remove(name, names: &names)
+                    },
                     action: { model.beginRename(name, in: names) })
             }
         }
