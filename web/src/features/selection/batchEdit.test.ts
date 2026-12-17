@@ -126,7 +126,7 @@ describe('touched fields', () => {
     [['A'], [], false],
     [['A'], ['A', 'D'], false],
   ])('treats names %j over %j as unchanged: %s', (names, edited, unchanged) => {
-    expect(isUnchanged({ kind: 'names', names }, edited)).toBe(unchanged)
+    expect(isUnchanged({ kind: 'names', names }, { names: edited, base: names })).toBe(unchanged)
   })
 
   it('treats a value equal to the shared one, or a blank over empty, as unchanged', () => {
@@ -139,7 +139,7 @@ describe('touched fields', () => {
 })
 
 describe('toPatch', () => {
-  const patch = (touched: Touched) => toPatch(touched, summarize([a, b]))
+  const patch = (touched: Touched) => toPatch(touched)
 
   it('splits touched fields between tune and user tune, trimming and clearing', () => {
     expect(
@@ -157,13 +157,13 @@ describe('toPatch', () => {
     })
   })
 
-  it('turns edited names into the names added and removed against the common ones', () => {
-    const named = (base: typeof a, names: string[]) => ({
-      tune: { ...base.tune, composer_names: names },
-      userTune: { ...base.userTune, learned_from_names: names },
-    })
-    const summaries = summarize([named(a, ['A', 'B']), named(b, ['A', 'C'])])
-    expect(toPatch({ composer: ['D'], learned_from: [] }, summaries)).toEqual({
+  it('turns edited names into the names added and removed against the names they started from', () => {
+    expect(
+      patch({
+        composer: { names: ['D'], base: ['A'] },
+        learned_from: { names: [], base: ['A'] },
+      }),
+    ).toEqual({
       tune: { composer_names: { add: ['D'], remove: ['A'] } },
       userTune: { learned_from_names: { add: [], remove: ['A'] } },
     })

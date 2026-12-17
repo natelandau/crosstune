@@ -5,8 +5,11 @@ import { GENRES, PART_STRUCTURES, QUICK_KEYS, TUNE_TYPES, TUNINGS } from '../../
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import { byTuningKey } from '../../domain/instruments'
 import {
+  EDIT_FIELDS,
+  isNamesEdit,
   isNamesField,
   isUnchanged,
+  renamedEdit,
   summarize,
   toPatch,
   tuningInstrument,
@@ -44,7 +47,6 @@ export const EDIT_LIMITS: Partial<Record<EditField, number>> = {
 /** The touched value once the row is touched, the shared value when every tune agrees, else none. */
 export function editRowValue(summary: Summary, touched: TouchedValue | undefined): TouchedValue {
   if (touched !== undefined) return touched
-  if (summary.kind === 'names') return summary.names
   return summary.kind === 'shared' ? summary.value : null
 }
 
@@ -76,6 +78,10 @@ export interface BulkEdit {
   touched: Touched
   /** Undefined, or the value every tune already holds, leaves the field untouched. */
   touch: (field: EditField, value: TouchedValue | undefined) => void
+  /** Sets a names field to `names`, edited from the shared names it showed when first touched. */
+  touchNames: (field: NamesField, names: string[]) => void
+  /** Carries a rename made everywhere into every names field already edited. */
+  renameNames: (from: string, to: string) => void
   touchedCount: number
   /** False until a field is touched, and while a write runs or the sheet is closing. */
   canSave: boolean
@@ -142,12 +148,48 @@ export function useBulkEdit({
     })
   }
 
-  const touchedCount = Object.keys(touched).length
+  const touchNames = (field: NamesField, names: string[]) => {
+    setTouched((current) => {
+      const prior = current[field]
+      const summary = summaries[field]
+      const base = isNamesEdit(prior) ? prior.base : summary.kind === 'names' ? summary.names : []
+      const next = { ...current }
+      const edit = { names, base }
+      if (isUnchanged(summary, edit)) delete next[field]
+      else next[field] = edit
+      return next
+    })
+  }
+
+  const renameNames = (from: string, to: string) => {
+    setTouched((current) => {
+      const next = { ...current }
+      for (const field of EDIT_FIELDS) {
+        const edit = next[field]
+        if (isNamesEdit(edit)) next[field] = renamedEdit(edit, from, to)
+      }
+      return next
+    })
+  }
+
+  // Measured against the tunes as they read now, so a field that a sync or a rename everywhere
+  // has made match neither enables Save nor writes.
+  const effective = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(touched).filter(
+          ([field, value]) =>
+            value !== undefined && !isUnchanged(summaries[field as EditField], value),
+        ),
+      ) as Touched,
+    [touched, summaries],
+  )
+  const touchedCount = Object.keys(effective).length
 
   const save = () => {
     if (pending || closing || applied.current || touchedCount === 0) return
     applied.current = true
-    return onApply(toPatch(touched, summaries))
+    return onApply(toPatch(effective))
   }
 
   const dismissed = () => {
@@ -181,6 +223,8 @@ export function useBulkEdit({
     picks: PICKS,
     touched,
     touch,
+    touchNames,
+    renameNames,
     touchedCount,
     canSave: !pending && !closing && touchedCount > 0,
     save,

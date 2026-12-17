@@ -21,6 +21,7 @@ import {
   type TuningValues,
 } from './tuneFormValues'
 import { reportEdit } from './useAttributeWrite'
+import { replaceName } from '../../text/names'
 import { suggestionsFor, type TuneFormSuggestions } from './attributeSuggestions'
 
 export interface UseTuneFormOptions {
@@ -54,6 +55,11 @@ export interface TuneForm {
   touch: (field: keyof TuneFormValues) => void
   setTuning: (instrument: Instrument, patch: Partial<TuningValues>) => void
   setPartMode: (index: number, value: string) => void
+  /**
+   * Carries a rename made everywhere into every list of names the form holds, so a save never
+   * writes the old spelling back over the rename.
+   */
+  renameName: (from: string, to: string) => void
   addPartMode: () => void
   /** Decided when the form opens, so a field never disappears mid-edit. */
   visibleFields: { tunings: readonly Instrument[] }
@@ -148,6 +154,13 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
     setValues((current) => ({ ...current, modes: partModeChanged(current.modes, index, value) }))
   }
 
+  const renameName: TuneForm['renameName'] = (from, to) =>
+    setValues((current) => ({
+      ...current,
+      composer_names: replaceName(current.composer_names, from, to),
+      learned_from_names: replaceName(current.learned_from_names, from, to),
+    }))
+
   const addPartMode = () => {
     touch('modes')
     setValues((current) => ({ ...current, modes: [...modeRows(current.modes), ''] }))
@@ -205,6 +218,7 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
     touch,
     setTuning,
     setPartMode,
+    renameName,
     addPartMode,
     visibleFields: { tunings },
     suggestions,

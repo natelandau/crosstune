@@ -43,6 +43,9 @@ function setup({ pending = false } = {}) {
   return { ...view, onApply, onCancel }
 }
 
+const withComposers = (names: string[]) =>
+  entries.map((entry) => ({ ...entry, tune: { ...entry.tune, composer_names: names } }))
+
 describe('useBulkEdit', () => {
   it('reads each field as shared, mixed, or empty', () => {
     const { result } = setup()
@@ -112,5 +115,30 @@ describe('useBulkEdit', () => {
     act(() => result.current.dismissed())
     act(() => result.current.dismissed())
     expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves Save off once a rename everywhere makes a names edit match the tunes', () => {
+    entries = withComposers(['Ed Haley'])
+    const { result, onApply } = setup()
+    act(() => result.current.touchNames('composer', ['Edward Haley']))
+    expect(result.current.canSave).toBe(true)
+    act(() => result.current.renameNames('Ed Haley', 'Edward Haley'))
+    expect(result.current.touchedCount).toBe(0)
+    expect(result.current.canSave).toBe(false)
+    act(() => void result.current.save())
+    expect(onApply).not.toHaveBeenCalled()
+  })
+
+  it('keeps a name a sync added to every tune while the names were edited', () => {
+    entries = withComposers(['A'])
+    const { result, rerender, onApply } = setup()
+    act(() => result.current.touchNames('composer', ['A', 'D']))
+    entries = withComposers(['A', 'B'])
+    rerender({ open: true, pending: false })
+    act(() => void result.current.save())
+    expect(onApply).toHaveBeenCalledWith({
+      tune: { composer_names: { add: ['D'], remove: [] } },
+      userTune: {},
+    })
   })
 })

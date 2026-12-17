@@ -11,7 +11,7 @@ import {
 } from '../../domain/instruments'
 import { DETAIL_LABELS } from '../tune/detailFields'
 import { isMode } from '../tune/keyMode'
-import { sameName, type NameListChange } from '../../text/names'
+import { replaceName, sameName, type NameListChange } from '../../text/names'
 import type { CatalogEntry } from '../../db/types'
 
 export const EDIT_FIELDS = [
@@ -89,10 +89,28 @@ export type Summary =
   | { kind: 'names'; names: string[] }
 
 /**
- * A string for text, select, and date fields, a boolean for yes or no, null to clear, and the
- * edited shared names for a names field.
+ * A names field's edit: the names as edited, and the shared names they were edited from, so a
+ * name a sync adds to every tune meanwhile is never taken off as though the user removed it.
  */
-export type TouchedValue = string | boolean | null | string[]
+export interface NamesEdit {
+  names: string[]
+  base: string[]
+}
+
+/**
+ * A string for text, select, and date fields, a boolean for yes or no, null to clear, and a
+ * `NamesEdit` for a names field.
+ */
+export type TouchedValue = string | boolean | null | NamesEdit
+
+export const isNamesEdit = (value: TouchedValue | undefined): value is NamesEdit =>
+  typeof value === 'object' && value !== null
+
+/** The edit with a name renamed everywhere carried into both its names and its base. */
+export const renamedEdit = (edit: NamesEdit, from: string, to: string): NamesEdit => ({
+  names: replaceName(edit.names, from, to),
+  base: replaceName(edit.base, from, to),
+})
 export type Touched = Partial<Record<EditField, TouchedValue>>
 
 // A server row can carry a value from a schema version this client predates;
@@ -184,9 +202,8 @@ function nameChange(shared: readonly string[], edited: readonly string[]): NameL
  * not snap a text field back to untouched.
  */
 export function isUnchanged(summary: Summary, value: TouchedValue): boolean {
-  if (Array.isArray(value)) {
-    if (summary.kind !== 'names') return false
-    const { add, remove } = nameChange(summary.names, value)
+  if (isNamesEdit(value)) {
+    const { add, remove } = nameChange(value.base, value.names)
     return add.length === 0 && remove.length === 0
   }
   if (value === null || value === '') return summary.kind === 'empty'
@@ -195,25 +212,22 @@ export function isUnchanged(summary: Summary, value: TouchedValue): boolean {
 
 /**
  * The write the touched fields make. A names field writes the names its edit added to and removed
- * from the shared names in `summaries`, so a name only some tunes hold stays as it is.
+ * from the shared names it started from, so a name only some tunes hold stays as it is.
  */
-export function toPatch(touched: Touched, summaries: Record<EditField, Summary>): BulkPatch {
+export function toPatch(touched: Touched): BulkPatch {
   const tune: NonNullable<BulkPatch['tune']> = {}
   const userTune: NonNullable<BulkPatch['userTune']> = {}
   const tunings: Partial<Record<Instrument, string | null>> = {}
   for (const field of EDIT_FIELDS) {
     const raw = touched[field]
     if (raw === undefined) continue
-    if (isNamesField(field)) {
-      const summary = summaries[field]
-      if (!Array.isArray(raw) || summary.kind !== 'names') continue
-      const change = nameChange(summary.names, raw)
+    if (isNamesEdit(raw)) {
+      const change = nameChange(raw.base, raw.names)
       if (change.add.length === 0 && change.remove.length === 0) continue
       if (field === 'composer') tune.composer_names = change
-      else userTune.learned_from_names = change
+      if (field === 'learned_from') userTune.learned_from_names = change
       continue
     }
-    if (Array.isArray(raw)) continue
     const value = normalize(raw)
     const text = typeof value === 'string' ? value : null
     if (isTuningKey(field)) {

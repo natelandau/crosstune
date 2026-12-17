@@ -11,7 +11,7 @@ import { useAttributeEdit } from '../../ui/attributes/AttributeEditor'
 import { AttributesCard } from '../../ui/attributes/AttributesCard'
 import { CANCEL } from '../../ui/confirmCopy'
 import { NOT_SET } from '../../ui/fieldCopy'
-import { NameListField } from './NameListField'
+import { NameListField, type NameRenamed } from './NameListField'
 import {
   ALL_NAMES,
   CHANGE_EVERYWHERE,
@@ -59,7 +59,7 @@ function Field({
   onRenamed,
 }: {
   initial: string[]
-  onRenamed?: (scope: 'here' | 'everywhere') => void
+  onRenamed?: (rename: NameRenamed) => void
 }) {
   const [names, setNames] = useState(initial)
   return (
@@ -69,7 +69,7 @@ function Field({
   )
 }
 
-function renderField(initial: string[] = [], onRenamed?: (scope: 'here' | 'everywhere') => void) {
+function renderField(initial: string[] = [], onRenamed?: (rename: NameRenamed) => void) {
   return renderWithProviders(<Field initial={initial} onRenamed={onRenamed} />)
 }
 
@@ -82,9 +82,10 @@ const capsuleNames = () =>
     .getByRole('group')
     .elements()
     .map((element) => element.getAttribute('aria-label'))
+/** The suggestions under a title, which the list names with the field's label first. */
+const suggestions = (title: string) => page.getByRole('listbox', { name: `${LABEL}, ${title}` })
 const optionNames = (list: string) =>
-  page
-    .getByRole('listbox', { name: list })
+  suggestions(list)
     .getByRole('option')
     .elements()
     .map((element) => element.getAttribute('aria-label'))
@@ -176,9 +177,7 @@ it('offers the five names used last, leaving out those in the field, then every 
   await expect.poll(() => optionNames(ALL_NAMES)).toEqual(used.slice(0, 6))
   // Show All's own row leaves the list, and focus stays on a row of the list that replaces it.
   await expect
-    .poll(() =>
-      page.getByRole('listbox', { name: ALL_NAMES }).element().contains(document.activeElement),
-    )
+    .poll(() => suggestions(ALL_NAMES).element().contains(document.activeElement))
     .toBe(true)
 })
 
@@ -193,10 +192,10 @@ it('offers the names used last again once typed text is cleared after Show All',
   ])
   renderField()
   await userEvent.click(page.getByRole('option', { name: showAllNames(6) }))
-  await expect.element(page.getByRole('listbox', { name: ALL_NAMES })).toBeVisible()
+  await expect.element(suggestions(ALL_NAMES)).toBeVisible()
   await userEvent.click(input())
   await userEvent.keyboard('a{Backspace}')
-  await expect.element(page.getByRole('listbox', { name: USED_BEFORE })).toBeVisible()
+  await expect.element(suggestions(USED_BEFORE)).toBeVisible()
 })
 
 it('adds typed text as focus leaves the field, but not when a suggestion takes the press', async () => {
@@ -284,7 +283,11 @@ it('changes the name in this field only', async () => {
   await userEvent.click(page.getByRole('button', { name: CHANGE_HERE_ONLY }))
   await expect.poll(capsuleNames).toEqual(['Bruce Molskey', 'Rayna Gellert'])
   await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
-  expect(onRenamed).toHaveBeenCalledWith('here')
+  expect(onRenamed).toHaveBeenCalledWith({
+    scope: 'here',
+    from: 'Bruce Molsky',
+    to: 'Bruce Molskey',
+  })
   expect((await db.recordings.get('r-0'))?.player_names).toEqual(['Bruce Molsky'])
 })
 
@@ -302,7 +305,11 @@ it('changes the name everywhere it is stored, and in this field', async () => {
   await expect
     .poll(async () => (await db.recordings.get('r-0'))?.player_names)
     .toEqual(['Bruce Molskey'])
-  expect(onRenamed).toHaveBeenCalledWith('everywhere')
+  expect(onRenamed).toHaveBeenCalledWith({
+    scope: 'everywhere',
+    from: 'Bruce Molsky',
+    to: 'Bruce Molskey',
+  })
 })
 
 it('leaves the name as it was on Cancel', async () => {

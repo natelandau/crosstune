@@ -1,4 +1,11 @@
-import { useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from 'react'
+import {
+  useId,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react'
 import { Input, Label, TextField as AriaTextField } from 'react-aria-components'
 import { renameName } from '../../commands/names'
 import { useDb } from '../../db/DbProvider'
@@ -70,14 +77,20 @@ function suggestionsFor(
   }
 }
 
+/** A rename the user made: the name it replaced, the new name, and where it applies. */
+export type NameRenamed = NameRename & { from: string }
+
 /** What the field shows and reports, whichever way it reads the user's names. */
 interface NameListProps {
   /** The field's name, such as Players, which names the group of capsules. */
   label: string
   names: readonly string[]
   onChange: (names: string[]) => void
-  /** Runs after a rename, so the screen can report which kind it was. */
-  onRenamed?: (scope: NameRename['scope']) => void
+  /**
+   * Runs after a rename, so the screen can report which kind it was, and after a rename
+   * everywhere, carry it into any other list of names the screen holds unsaved.
+   */
+  onRenamed?: (rename: NameRenamed) => void
   /** Focuses the Name field as it mounts, as an editor that opens to add a name does. */
   autoFocus?: boolean
 }
@@ -130,6 +143,8 @@ export function NameListEditor({
   const [removed, setRemoved] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  // Names the field the Name field and the suggestions belong to, since a screen can hold two.
+  const fieldId = useId()
 
   const add = (entries: readonly string[]) => {
     const next = tidyNames([...names, ...entries])
@@ -219,7 +234,7 @@ export function NameListEditor({
     if (scope === 'everywhere') await renameEverywhere(renaming, to)
     onChange(replaceName(names, renaming, to))
     setRenaming(null)
-    onRenamed?.(scope)
+    onRenamed?.({ scope, from: renaming, to })
   }
 
   return (
@@ -227,6 +242,9 @@ export function NameListEditor({
       <p role="status" aria-live="polite" className="sr-only">
         {status}
       </p>
+      <span id={fieldId} hidden>
+        {label}
+      </span>
       {names.length > 0 && (
         <div role="group" aria-label={label} className="flex flex-wrap gap-2 px-4 pt-4">
           {names.map((name, position) => (
@@ -248,6 +266,7 @@ export function NameListEditor({
           value={text}
           onChange={type}
           autoFocus={autoFocus}
+          aria-describedby={fieldId}
           className={FIELD_ROW_BARE}
         >
           <Label className={`${FIELD_LABEL} ps-4`}>{NAME_LABEL}</Label>
@@ -265,7 +284,7 @@ export function NameListEditor({
       {suggestions.rows.length > 0 && (
         <Group header={suggestions.title}>
           <div className="group-rows flex max-h-80 flex-col overflow-y-auto">
-            <PressableList aria-label={suggestions.title}>
+            <PressableList aria-label={`${label}, ${suggestions.title}`}>
               {suggestions.rows.map((row) => (
                 <PressableOption
                   key={suggestionId(row)}

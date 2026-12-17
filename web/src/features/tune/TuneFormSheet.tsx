@@ -294,9 +294,10 @@ function FormNames({ field, form }: { field: NamesField; form: TuneForm }) {
         names={form.values[field.key]}
         autoFocus={false}
         onChange={(names) => form.set(field.key, names)}
-        onRenamed={(scope) =>
+        onRenamed={({ scope, from, to }) => {
+          if (scope === 'everywhere') form.renameName(from, to)
           analytics.send('name_renamed', { scope, field: REPORTED_NAME_FIELD[field.key] })
-        }
+        }}
       />
     </Group>
   )

@@ -5,6 +5,7 @@ import { INSTRUMENT_LABELS, STATUS_LABELS } from '../../constants'
 import {
   EDIT_FIELD_LABELS,
   FIELD_KINDS,
+  isNamesEdit,
   type EditField,
   type NamesField,
   type Summary,
@@ -167,7 +168,7 @@ function EditRow({
     // Status is always set and a yes or no column takes no null, so neither can be cleared.
     const clearable = !boolean && field !== 'status'
     const offerClear = clearable && mixed
-    const chosen = Array.isArray(value)
+    const chosen = isNamesEdit(value)
       ? null
       : typeof value === 'boolean'
         ? value
@@ -220,15 +221,18 @@ function NamesGroup({ field, bulk }: { field: NamesField; bulk: BulkEdit }) {
   const summary = bulk.summaries[field]
   const touched = bulk.touched[field]
   const label = EDIT_FIELD_LABELS[field]
-  const names = Array.isArray(touched) ? touched : summary.kind === 'names' ? summary.names : []
+  const names = isNamesEdit(touched) ? touched.names : summary.kind === 'names' ? summary.names : []
   return (
     <Group header={label} plain>
       <NameListField
         label={label}
         names={names}
         autoFocus={false}
-        onChange={(next) => bulk.touch(field, next)}
-        onRenamed={(scope) => analytics.send('name_renamed', { scope, field })}
+        onChange={(next) => bulk.touchNames(field, next)}
+        onRenamed={({ scope, from, to }) => {
+          if (scope === 'everywhere') bulk.renameNames(from, to)
+          analytics.send('name_renamed', { scope, field })
+        }}
       />
     </Group>
   )

@@ -12,7 +12,7 @@ import { pressBackdrop } from '../../test/pressPage'
 import { renderApp } from '../../test/renderApp'
 import { seen } from '../../test/events'
 import { typeDate } from '../../test/dateField'
-import { NAME_LABEL } from '../names/namesCopy'
+import { CHANGE_EVERYWHERE, NAME_LABEL, renameTitle } from '../names/namesCopy'
 
 const PHONE = { width: 390, height: 844 }
 
@@ -26,8 +26,13 @@ async function editTune(
   db: CrosstuneDb,
   tune: Parameters<typeof createTune>[1],
   density: 'pointer' | 'touch' = 'pointer',
+  user: Partial<Parameters<typeof createTune>[2]> = {},
 ) {
-  const { tuneId } = await createTune(db, tune, { learned_from_names: [], status: 'learning' })
+  const { tuneId } = await createTune(db, tune, {
+    learned_from_names: [],
+    status: 'learning',
+    ...user,
+  })
   const app = await renderApp({ path: `/catalog/${tuneId}`, db, frame: PHONE, density })
   await openTuneForm()
   await expect.element(titleField(EDIT_TUNE_TITLE)).toHaveValue(tune.title)
@@ -188,4 +193,30 @@ it('Add Lyrics opens the form with the lyrics field focused', async () => {
   await expect
     .element(sheet(EDIT_TUNE_TITLE).getByRole('textbox', { name: LYRICS_SECTION }))
     .toHaveFocus()
+})
+
+it('keeps a name renamed everywhere from one name field renamed in the other on Save', async () => {
+  const db = openTestDb()
+  const { tuneId } = await editTune(
+    db,
+    { composer_names: ['Ed Haley'], title: 'Cluck Old Hen' },
+    'pointer',
+    { learned_from_names: ['Ed Haley'] },
+  )
+  const form = sheet(EDIT_TUNE_TITLE)
+  const field = (label: string) => form.getByRole('region', { name: label })
+  // Each Name field says which field it adds to, since the form holds two.
+  await expect
+    .element(field(DETAIL_LABELS.composer).getByRole('textbox', { name: NAME_LABEL }))
+    .toHaveAccessibleDescription(DETAIL_LABELS.composer)
+  await field(DETAIL_LABELS.composer).getByRole('button', { name: 'Ed Haley', exact: true }).click()
+  const rename = page.getByRole('dialog', { name: renameTitle('Ed Haley') })
+  await rename.getByRole('textbox', { name: NAME_LABEL }).fill('Edward Haley')
+  await rename.getByRole('button', { name: CHANGE_EVERYWHERE }).click()
+  await expect.element(rename).not.toBeInTheDocument()
+  await primary(EDIT_TUNE_TITLE, SAVE_TUNE).click()
+  await expect.element(form).not.toBeInTheDocument()
+  expect((await db.tunes.get(tuneId))?.composer_names).toEqual(['Edward Haley'])
+  const userTune = await db.user_tunes.where('tune_id').equals(tuneId).first()
+  expect(userTune?.learned_from_names).toEqual(['Edward Haley'])
 })

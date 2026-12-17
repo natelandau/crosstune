@@ -412,7 +412,7 @@ function PlayersBody({ view, edit }: BodyProps) {
         setNames(next)
         edit.onDraft({ player_names: next })
       }}
-      onRenamed={(scope) => analytics.send('name_renamed', { scope, field: 'players' })}
+      onRenamed={({ scope }) => analytics.send('name_renamed', { scope, field: 'players' })}
     />
   )
 }

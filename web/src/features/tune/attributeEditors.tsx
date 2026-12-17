@@ -230,7 +230,7 @@ function NamesBody({ field, view, edit }: { field: keyof typeof NAMES_VALUE } & 
         setNames(next)
         edit.onDraft({ [value]: next })
       }}
-      onRenamed={(scope) => analytics.send('name_renamed', { scope, field })}
+      onRenamed={({ scope }) => analytics.send('name_renamed', { scope, field })}
     />
   )
 }
