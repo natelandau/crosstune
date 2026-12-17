@@ -8,6 +8,7 @@ import { countInvalidChanges, getEventsCursor, getPullCursor } from '../db/meta'
 import { PUSH_BATCH_SIZE, type HeldRows, pendingBatch, readHeldRows } from '../db/outbox'
 import { readLocalAudio } from '../db/recordings'
 import type { CrosstuneDb } from '../db/schema'
+import { rowKey, type OutboxEntry, type TableName } from '../db/types'
 import { type BackgroundUploads, browserBackgroundUploads } from '../platform/backgroundSync'
 import { applyEventsPage, applyPullPage, applyPushResults, type InvalidChange } from './apply'
 import { heldBackRows, newRevivalPushState } from './revival'
@@ -190,6 +191,38 @@ function createLoop<S extends string>({
   }
 }
 
+/**
+ * Read the `server_seq` each upsert's local row holds now, by row key, so the server lets a push
+ * clear only the job-filled values this device saw. A row the server never returned has none. Read
+ * as the batch leaves, not when the change was queued, so a pull in between counts.
+ */
+async function readBaseServerSeqs(
+  db: CrosstuneDb,
+  batch: OutboxEntry[],
+): Promise<Map<string, number>> {
+  const idsByTable = new Map<TableName, string[]>()
+  for (const entry of batch) {
+    if (entry.op !== 'upsert') continue
+    const ids = idsByTable.get(entry.table) ?? []
+    ids.push(entry.row_id)
+    idsByTable.set(entry.table, ids)
+  }
+  const seqs = new Map<string, number>()
+  // Dexie refuses a transaction over no tables.
+  if (idsByTable.size === 0) return seqs
+  await db.transaction(
+    'r',
+    [...idsByTable.keys()].map((table) => db.table(table)),
+    async () => {
+      for (const [table, ids] of idsByTable) {
+        const rows = await db.table<{ server_seq?: number }, string>(table).bulkGet(ids)
+        for (const [i, id] of ids.entries()) seqs.set(rowKey(table, id), rows[i]?.server_seq ?? 0)
+      }
+    },
+  )
+  return seqs
+}
+
 /** Share one in-flight call per key: a second caller gets the first one's promise until it settles. */
 function oncePerKey<T>(start: (key: string) => Promise<T>): (key: string) => Promise<T> {
   const inFlight = new Map<string, Promise<T>>()
@@ -231,12 +264,16 @@ export function createSyncEngine({
         holdBack: heldBackRows(revivalPush),
       })
       if (batch.length === 0) return
+      const baseServerSeqs = await readBaseServerSeqs(db, batch)
       const changes: Change[] = batch.map((entry) => ({
         table: entry.table,
         op: entry.op,
         id: entry.row_id,
         updated_at: entry.updated_at,
         data: entry.data,
+        ...(entry.op === 'upsert' && {
+          base_server_seq: baseServerSeqs.get(rowKey(entry.table, entry.row_id)) ?? 0,
+        }),
         ...(entry.cascaded && { cascaded: entry.cascaded }),
         ...(entry.resend === true && { resent: true }),
       }))

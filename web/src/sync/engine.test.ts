@@ -729,6 +729,42 @@ describe('createSyncEngine', () => {
     ])
   })
 
+  it('sends each upsert with the server_seq its local row holds when the push starts, 0 for a row the server never returned', async () => {
+    await db.tunes.bulkPut([
+      tuneRow('held', 'Held', { server_seq: 3 }),
+      tuneRow('gone', 'Gone', { server_seq: 5 }),
+    ])
+    for (const [id, op] of [
+      ['held', 'upsert'],
+      ['new', 'upsert'],
+      ['gone', 'delete'],
+    ] as const) {
+      await enqueue(db, {
+        table: 'tunes',
+        row_id: id,
+        op,
+        updated_at: '2026-11-03T10:00:00.000Z',
+        data: op === 'upsert' ? { title: id } : null,
+      })
+    }
+    // A pull after the change was queued moves the row the push says it saw.
+    await db.tunes.update('held', { server_seq: 7 })
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => true,
+    })
+
+    await engine.sync()
+
+    expect(fake.pushes[0]?.map((change) => [change.id, change.base_server_seq])).toEqual([
+      ['held', 7],
+      ['new', 0],
+      ['gone', undefined],
+    ])
+  })
+
   describe('under the plan', () => {
     const premiumRequired = (changes: Change[]): ChangeResult[] =>
       changes.map((c) =>
@@ -1820,6 +1856,7 @@ describe('events', () => {
         id: 'play-1',
         updated_at: play.created_at,
         data: expect.not.objectContaining({ id: expect.anything() }),
+        base_server_seq: 0,
       },
     ])
     expect(await db.play_events.get('play-1')).toEqual({ ...play, server_seq: 1 })
