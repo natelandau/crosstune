@@ -152,7 +152,9 @@ const NAME_LIST_COLUMNS = [
 
 // Frozen at version 28, as the API's migration froze it: the names in a text column of names.
 // Breaks at commas, semicolons, line breaks, and "and", "&", "+", or "/" between spaces; trims,
-// single-spaces, drops blanks, and keeps the first of names that fold the same.
+// single-spaces, drops blanks, keeps the first of names that fold the same, and keeps at most
+// the first MAX_NAMES_AT_V28 names.
+const MAX_NAMES_AT_V28 = 50
 function splitNamesAtV28(text: string | null): string[] {
   if (!text) return []
   const fold = (name: string) =>
@@ -173,7 +175,7 @@ function splitNamesAtV28(text: string | null): string[] {
       names.push(name)
     }
   }
-  return names
+  return names.slice(0, MAX_NAMES_AT_V28)
 }
 
 const RECORDING_SOURCE_KEYS = ['source_name', 'source_url', 'key'] as const

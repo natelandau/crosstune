@@ -1027,6 +1027,13 @@ describe('schema', () => {
     const recordingKeys = ['player_names', 'source_name', 'source_url', 'key']
     const before = {
       recording: withoutKeys(recordingRow('rec-old', { players: 'A and B' }), recordingKeys),
+      // More names than a list holds: the list keeps the first 50, as the API's migration does.
+      crowdedRecording: withoutKeys(
+        recordingRow('rec-crowded', {
+          players: Array.from({ length: 60 }, (_, i) => `P${i}`).join(','),
+        }),
+        recordingKeys,
+      ),
       // Pulled from the server before this build, so it already holds the list.
       pulledRecording: withoutKeys(
         recordingRow('rec-pulled', { players: 'A and B', player_names: ['A and B'] }),
@@ -1068,7 +1075,12 @@ describe('schema', () => {
     }
     await v27
       .table('recordings')
-      .bulkPut([before.recording, before.pulledRecording, ...Object.values(imports)])
+      .bulkPut([
+        before.recording,
+        before.crowdedRecording,
+        before.pulledRecording,
+        ...Object.values(imports),
+      ])
     await v27.table('tunes').bulkPut([before.tune, before.pulledTune])
     await v27.table('user_tunes').bulkPut([before.userTune, before.pulledUserTune])
     const queued = [
@@ -1104,6 +1116,9 @@ describe('schema', () => {
         ...recordingDefaults,
         player_names: ['A', 'B'],
       })
+      expect((await opened.recordings.get('rec-crowded'))?.player_names).toEqual(
+        Array.from({ length: 50 }, (_, i) => `P${i}`),
+      )
       expect(await opened.recordings.get('rec-pulled')).toEqual({
         ...before.pulledRecording,
         ...recordingDefaults,
