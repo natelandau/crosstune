@@ -79,8 +79,8 @@ public let tunesHeader = [
 public let listsHeader = ["list", "position", "tune"]
 
 public let recordingsHeader = [
-    "file", "tune", "name", "recorded_on", "players", "source", "source_link", "key", "place", "latitude", "longitude",
-    "accuracy_m", "notes",
+    "file", "tune", "name", "recorded_on", "players", "source", "source_link", "key", "mode", "place", "latitude",
+    "longitude", "accuracy_m", "notes",
 ]
 
 /// A name list in one cell. A stored name never holds a semicolon, so a reader can split it back.
@@ -347,6 +347,7 @@ private func recordingRows(
             recording.sourceName ?? "",
             recording.sourceURL ?? "",
             recording.key ?? "",
+            recording.mode.map { label(Vocabulary.modeLabels, $0) } ?? "",
             shownPlaceName(recording, places: places) ?? "",
             recording.placeLat.map(decimalText) ?? "",
             recording.placeLon.map(decimalText) ?? "",
