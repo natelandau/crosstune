@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { RecordingRow } from '../../api/types'
 import { RECORDING_NOT_FOUND } from '../../commands/messages'
+import { same } from '../../commands/bulk'
 import { updateRecording, type RecordedDatePatch } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
 import type { LocalRecording } from '../../db/types'
@@ -48,7 +49,7 @@ function changedDetails(before: LocalRecording, patch: RecordingPatch): Recordin
   return RECORDING_FIELDS.filter((field) =>
     DETAIL_FIELDS[field].some((column) => {
       const next = patch[column]
-      return next !== undefined && JSON.stringify(next) !== JSON.stringify(before[column] ?? null)
+      return next !== undefined && !same(next, before[column] ?? null)
     }),
   )
 }

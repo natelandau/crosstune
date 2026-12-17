@@ -6,7 +6,7 @@ export const isMode = (value: string | null | undefined): value is Mode =>
   MODES.some((mode) => mode === value)
 
 /** A mode worth showing: a real one, and not `other`, which says nothing. */
-export const namedMode = (mode: string | null | undefined): mode is string =>
+export const namedMode = (mode: string | null | undefined): mode is Exclude<Mode, 'other'> =>
   isMode(mode) && mode !== 'other'
 
 /** A key and mode as a row shows them, and as a screen reader should hear them. */
@@ -14,7 +14,7 @@ export function keyModeLabel(
   key: string,
   mode: string | undefined,
 ): { suffix: string; spoken: string } {
-  if (!isMode(mode) || mode === 'other') return { suffix: '', spoken: key }
+  if (!namedMode(mode)) return { suffix: '', spoken: key }
   return { suffix: MODE_ABBREVIATIONS[mode], spoken: `${key} ${mode}` }
 }
 

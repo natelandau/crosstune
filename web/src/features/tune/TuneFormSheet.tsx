@@ -4,7 +4,7 @@ import {
   DETAIL_FIELDS,
   DETAIL_LABELS,
   DETAILS_FOOTER,
-  NAMES_ATTRIBUTE,
+  NAMES_VALUE,
   type DetailField,
 } from './detailFields'
 import { ModeRows, TuningRows } from './tuneFieldRows'
@@ -214,9 +214,9 @@ function TuneFormBody({ isOpen, onOpenChange, tuneId, focus }: TuneFormSheetProp
 
 /** The Details card's rows, in the order `DETAIL_FIELDS` reads; learned on has its own card. */
 function DetailRows({ form }: { form: TuneForm }) {
-  const { values, set, suggestions } = form
+  const { values, set, typeSuggestions } = form
   // The fields whose suggestions come from the catalog rather than a fixed list.
-  const suggested: Partial<Record<string, readonly string[]>> = { tune_type: suggestions.types }
+  const suggested: Partial<Record<string, readonly string[]>> = { tune_type: typeSuggestions }
   return DETAIL_FIELDS.map((field) => {
     switch (field.kind) {
       case 'text':
@@ -279,11 +279,12 @@ type NamesField = Extract<DetailField, { kind: 'names' }>
 
 /** Composer or Learned From as a Details row, whose edits wait for the form's save. */
 function FormNamesRow({ field, form }: { field: NamesField; form: TuneForm }) {
+  const key = NAMES_VALUE[field.key]
   return (
     <NamesEditorRow
-      field={NAMES_ATTRIBUTE[field.key]}
-      names={form.values[field.key]}
-      onChange={(names) => form.set(field.key, names)}
+      field={field.key}
+      names={form.values[key]}
+      onChange={(names) => form.set(key, names)}
       onRenamed={({ scope, from, to }) => {
         if (scope === 'everywhere') form.renameName(from, to)
       }}

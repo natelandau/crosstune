@@ -1,4 +1,4 @@
-import { foldText } from './fold'
+import { foldText, sameText } from './fold'
 
 /** The characters a stored name never holds, where typed or pasted text breaks into names. */
 export const NAME_BREAK = /[,;\r\n]/
@@ -52,11 +52,6 @@ export function splitNameText(text: string | null | undefined): string[] {
   return tidyNames(text.split(NAME_BREAK).flatMap((part) => ` ${part} `.split(NAME_JOINER)))
 }
 
-/** Whether two names are one name: equal folds, so case and accents never tell them apart. */
-export function sameName(a: string, b: string): boolean {
-  return foldText(a) === foldText(b)
-}
-
 /**
  * The names joined as a text column, stopping before the first name that would pass `limit`
  * so a name is never cut. Null when no name fits. Call it to keep a text column in step with a list.
@@ -78,8 +73,8 @@ export function nameListText(names: readonly string[], limit: number): string | 
  */
 export function applyNameChange(names: readonly string[], change: NameListChange): string[] {
   const kept = names.flatMap((name) => {
-    if (!change.remove.some((gone) => sameName(gone, name))) return [name]
-    const respelled = change.add.find((added) => sameName(added, name))
+    if (!change.remove.some((gone) => sameText(gone, name))) return [name]
+    const respelled = change.add.find((added) => sameText(added, name))
     return respelled === undefined ? [] : [respelled]
   })
   return tidyNames([...kept, ...change.add])
@@ -90,5 +85,5 @@ export function applyNameChange(names: readonly string[], change: NameListChange
  * repeats another keeps only its first position.
  */
 export function replaceName(names: readonly string[], from: string, to: string): string[] {
-  return tidyNames(names.map((name) => (sameName(name, from) ? to : name)))
+  return tidyNames(names.map((name) => (sameText(name, from) ? to : name)))
 }

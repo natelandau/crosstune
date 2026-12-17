@@ -1,3 +1,6 @@
+import { countTunes } from '../../text/format'
+import { countRecordings } from '../recordings/recordingsCopy'
+
 /** The name editor's field label, and the rename dialog's. */
 export const NAME_LABEL = 'Name'
 export const NAME_PLACEHOLDER = 'add a name…'
@@ -25,13 +28,11 @@ export const renameTitle = (name: string) => `Rename "${name}"`
 export const CHANGE_EVERYWHERE = 'Change Everywhere'
 export const CHANGE_HERE_ONLY = 'Change Here Only'
 
-const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
-
 /** Where a name is used, leaving out a kind of row that holds none of it. */
 export function usedOn(recordings: number, tunes: number): string {
   const places = [
-    ...(recordings > 0 ? [counted(recordings, 'recording', 'recordings')] : []),
-    ...(tunes > 0 ? [counted(tunes, 'tune', 'tunes')] : []),
+    ...(recordings > 0 ? [countRecordings(recordings)] : []),
+    ...(tunes > 0 ? [countTunes(tunes)] : []),
   ]
   return `Used on ${places.join(' and ')}.`
 }

@@ -1,11 +1,11 @@
 import { ALL_KEYS } from '../../constants'
 import type { LocalRecording } from '../../db/types'
 import { compareNames } from '../../text/collate'
-import { foldText } from '../../text/fold'
-import { sameName } from '../../text/names'
+import { foldText, sameText } from '../../text/fold'
 import { groupByFold } from '../../text/spelling'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { KEY, spokenKey } from '../../ui/keyName'
+import { hasText } from '../catalog/filters'
 import { SOURCE_LABEL } from '../recording/recordingPageCopy'
 import { PLAYERS_LABEL } from './recordingsCopy'
 
@@ -64,13 +64,13 @@ function heldValues(recording: LocalRecording, field: RecordingsFilterField): st
     field === 'players'
       ? recording.player_names
       : [field === 'source' ? recording.source_name : recording.key]
-  return values.filter((value): value is string => value != null && foldText(value) !== '')
+  return values.filter(hasText)
 }
 
 function pickMatches(pick: RecordingsFilterPick, values: readonly string[]): boolean {
   if (pick.kind === 'any') return true
   if (pick.kind === 'not_set') return values.length === 0
-  return values.some((value) => sameName(value, pick.value))
+  return values.some((value) => sameText(value, pick.value))
 }
 
 /** The recordings every set filter lets through. A player filter keeps a recording that lists the name anywhere. */

@@ -12,7 +12,8 @@ import {
 import { DETAIL_LABELS } from '../tune/detailFields'
 import { isMode } from '../tune/keyMode'
 import { NAME_LIMITS } from '../../commands/names'
-import { applyNameChange, replaceName, sameName, type NameListChange } from '../../text/names'
+import { sameText } from '../../text/fold'
+import { applyNameChange, replaceName, type NameListChange } from '../../text/names'
 import type { CatalogEntry } from '../../db/types'
 
 export const EDIT_FIELDS = [
@@ -137,12 +138,12 @@ const namesOf = (entry: CatalogEntry, field: NamesField): readonly string[] =>
   field === 'composer' ? entry.tune.composer_names : entry.userTune.learned_from_names
 
 /**
- * The names every list holds, compared with `sameName`, in the first list's order and spelling.
+ * The names every list holds, compared with `sameText`, in the first list's order and spelling.
  * Call it to show the names a batch edit can remove from every selected tune.
  */
 export function commonNames(lists: readonly (readonly string[])[]): string[] {
   const [first = [], ...rest] = lists
-  return first.filter((name) => rest.every((list) => list.some((each) => sameName(each, name))))
+  return first.filter((name) => rest.every((list) => list.some((each) => sameText(each, name))))
 }
 
 export function summarize(entries: readonly CatalogEntry[]): Record<EditField, Summary> {

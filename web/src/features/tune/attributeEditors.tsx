@@ -26,8 +26,8 @@ import {
   type EditorId,
   type PartModeId,
 } from './attributeRows'
-import { suggestionsFor } from './attributeSuggestions'
 import { KeyModeFields, TuningRows } from './tuneFieldRows'
+import { orderedTypes } from './tuneTypes'
 import {
   asTimeSignature,
   modeRows,
@@ -178,9 +178,9 @@ function SuggestBody({ field, view, edit }: { field: SuggestAttribute } & BodyPr
   const [value, setValue] = useState(() => valuesFromRows(view.tune, view.userTune)[field])
   useEnterKey()
   const genre = view.tune.genre ?? ''
-  const suggestions = useMemo(() => suggestionsFor(genre, catalog ?? []), [genre, catalog])
+  const typeSuggestions = useMemo(() => orderedTypes(genre, catalog ?? []), [genre, catalog])
   const options: Record<SuggestAttribute, readonly string[]> = {
-    tune_type: suggestions.types,
+    tune_type: typeSuggestions,
     genre: GENRES,
     part_structure: PART_STRUCTURES,
   }

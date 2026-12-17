@@ -22,8 +22,8 @@ import {
   type TuningValues,
 } from './tuneFormValues'
 import { reportEdit } from './useAttributeWrite'
+import { orderedTypes } from './tuneTypes'
 import { replaceName } from '../../text/names'
-import { suggestionsFor, type TuneFormSuggestions } from './attributeSuggestions'
 
 export interface UseTuneFormOptions {
   /** The tune to edit, looked up in the catalog. */
@@ -66,7 +66,8 @@ export interface TuneForm {
   unknownModes: number
   /** Decided when the form opens, so a field never disappears mid-edit. */
   visibleFields: { tunings: readonly Instrument[] }
-  suggestions: TuneFormSuggestions
+  /** The genre's types first, then the catalog's by use, then the rest. */
+  typeSuggestions: string[]
   /** Valid and not saving. */
   canSave: boolean
   pending: boolean
@@ -169,8 +170,8 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
     setValues((current) => ({ ...current, modes: [...modeRows(current.modes), ''] }))
   }
 
-  const suggestions = useMemo(
-    () => suggestionsFor(values.genre, catalog ?? []),
+  const typeSuggestions = useMemo(
+    () => orderedTypes(values.genre, catalog ?? []),
     [catalog, values.genre],
   )
 
@@ -225,7 +226,7 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
     addPartMode,
     unknownModes: entry ? unknownModeCount(entry.tune) : 0,
     visibleFields: { tunings },
-    suggestions,
+    typeSuggestions,
     canSave: valid && !pending && writable && startedIn !== opens,
     pending,
     errors,

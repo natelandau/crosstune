@@ -10,7 +10,8 @@ import {
 import { Input, Label, TextField as AriaTextField } from 'react-aria-components'
 import { NAME_LIMITS, nameFits, renameName } from '../../commands/names'
 import { useDb } from '../../db/DbProvider'
-import { NAME_BREAK, replaceName, sameName, tidyNames } from '../../text/names'
+import { sameText } from '../../text/fold'
+import { NAME_BREAK, replaceName, tidyNames } from '../../text/names'
 import { Capsule } from '../../ui/Capsule'
 import { FIELD_LABEL, FIELD_ROW_BARE } from '../../ui/form/FieldRow'
 import { Group } from '../../ui/form/Group'
@@ -61,14 +62,14 @@ function suggestionsFor(
   showAll: boolean,
 ): { title: string; rows: Suggestion[] } {
   const unstored = always
-    .filter((name) => !stored.some((use) => sameName(use.name, name)))
+    .filter((name) => !stored.some((use) => sameText(use.name, name)))
     .map((name) => ({ name, recordings: 0, tunes: 0, lastUsedAt: '' }))
   const index = [...stored, ...unstored]
   const asRows = (uses: readonly NameUse[]): Suggestion[] =>
     uses.map((use) => ({ kind: 'name', name: use.name }))
   if (typed !== undefined) {
     const known =
-      index.some((use) => sameName(use.name, typed)) || names.some((name) => sameName(name, typed))
+      index.some((use) => sameText(use.name, typed)) || names.some((name) => sameText(name, typed))
     return {
       title: MATCHES,
       rows: [
@@ -177,13 +178,13 @@ export function NameListEditor({
   const fieldId = useId()
   const fullId = useId()
 
-  /** The names in `entries` the list can take: within the API's limits and not already in it. */
-  const addable = (entries: readonly string[]): string[] =>
-    tidyNames(entries)
-      .filter((name) => nameFits(name) && !names.some((each) => sameName(each, name)))
+  /** The tidied names the list can take: within the API's limits and not already in it. */
+  const addable = (tidy: readonly string[]): string[] =>
+    tidy
+      .filter((name) => nameFits(name) && !names.some((each) => sameText(each, name)))
       .slice(0, Math.max(0, room))
 
-  const draft = [...names, ...addable([text])]
+  const draft = [...names, ...addable(tidyNames([text]))]
   const draftRef = useLatest(draft)
   const onDraftRef = useLatest(onDraft)
   // Names never hold a line break, so the joined list changes exactly when the list does.
@@ -203,7 +204,7 @@ export function NameListEditor({
     setLastPicked(false)
     setShowAll(false)
     setRemoved(null)
-    return fresh.filter((name) => !next.some((each) => sameName(each, name))).join(', ')
+    return fresh.filter((name) => !next.some((each) => sameText(each, name))).join(', ')
   }
 
   const remove = (name: string) => {

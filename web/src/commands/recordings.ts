@@ -31,7 +31,7 @@ import {
   TUNE_NOT_FOUND,
 } from './messages'
 import { deleteCascading } from './cascade'
-import { playerFields } from './names'
+import { nameFields } from './names'
 import { activeByPosition, defined, newId, nextPosition, now, putRow, recordingTx } from './write'
 
 function emptyFile(id: string, overrides: Partial<RecordingFile> = {}): RecordingFile {
@@ -388,7 +388,7 @@ export async function updateRecording(
     const next = {
       ...row,
       ...changes,
-      ...(changes.player_names && playerFields(changes.player_names)),
+      ...(changes.player_names && nameFields('player_names', changes.player_names)),
       position,
     }
     // New coordinates are the musician's own pick: they carry no accuracy, unlink a saved

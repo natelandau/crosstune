@@ -4,19 +4,32 @@ import { AttributeRowEditor } from '../../ui/attributes/AttributeRowEditor'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { NameListField, type NameRenamed } from '../names/NameListField'
+import { PLAYERS_LABEL } from '../recordings/recordingsCopy'
 import { DETAIL_LABELS, NAMES_VALUE, TRADITIONAL } from './detailFields'
 
-/** A names field: Composer or Learned From. */
-export type NamesAttribute = keyof typeof NAMES_VALUE
+/** A tune's names field: Composer or Learned From. */
+type NamesAttribute = keyof typeof NAMES_VALUE
+
+/** Any names field: a tune's Composer or Learned From, or a recording's Players. */
+type NamesEditorField = NamesAttribute | 'players'
+
+/** The stored list each names field edits. */
+const LIST_KEYS = { ...NAMES_VALUE, players: 'player_names' } as const
+
+const LABELS: Record<NamesEditorField, string> = {
+  composer: DETAIL_LABELS.composer,
+  learned_from: DETAIL_LABELS.learned_from,
+  players: PLAYERS_LABEL,
+}
 
 /** What a names editor reports to its in-place editor: the edited list under its stored key. */
-export type NamesPatch = Partial<Record<(typeof NAMES_VALUE)[NamesAttribute], string[]>>
+type NamesPatch = Partial<Record<(typeof LIST_KEYS)[NamesEditorField], string[]>>
 
 const COMPOSER_SUGGESTIONS = [TRADITIONAL]
 
 /**
- * Composer or Learned From as names, inside the in-place editor a names row opens, so the tune
- * page, the tune form, and batch edit all edit names the same way. The draft holds a name typed
+ * A names field as names, inside the in-place editor a names row opens, so the tune page, the
+ * tune form, batch edit, and the recording page all edit names the same way. The draft holds a name typed
  * but not added too, so closing the editor saves it.
  */
 export function NamesEditorBody({
@@ -25,7 +38,7 @@ export function NamesEditorBody({
   roomFor,
   onRenamed,
 }: {
-  field: NamesAttribute
+  field: NamesEditorField
   /** The names the editor opens with. */
   initial: readonly string[]
   /**
@@ -41,12 +54,12 @@ export function NamesEditorBody({
   const [names, setNames] = useState(initial)
   return (
     <NameListField
-      label={DETAIL_LABELS[field]}
+      label={LABELS[field]}
       names={names}
       room={roomFor?.(names)}
       alwaysSuggest={field === 'composer' ? COMPOSER_SUGGESTIONS : undefined}
       onChange={setNames}
-      onDraft={(draft) => edit.onDraft({ [NAMES_VALUE[field]]: draft })}
+      onDraft={(draft) => edit.onDraft({ [LIST_KEYS[field]]: draft })}
       onRenamed={(rename) => {
         onRenamed?.(rename)
         analytics.send('name_renamed', { scope: rename.scope, field })

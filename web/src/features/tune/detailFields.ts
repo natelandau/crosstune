@@ -16,7 +16,7 @@ export type DetailField =
       other: boolean
       maxLength?: number
     }
-  | { kind: 'names'; key: 'composer_names' | 'learned_from_names'; label: string }
+  | { kind: 'names'; key: keyof typeof NAMES_VALUE; label: string }
   | { kind: 'modes'; key: 'modes'; label: string }
   | { kind: 'switch'; key: 'is_crooked'; label: string; help?: string }
   | { kind: 'date'; key: 'learned_on'; label: string }
@@ -41,11 +41,6 @@ export const NAMES_VALUE = {
   learned_from: 'learned_from_names',
 } as const
 
-/** The names field each stored list belongs to: `NAMES_VALUE` read the other way. */
-export const NAMES_ATTRIBUTE = Object.fromEntries(
-  Object.entries(NAMES_VALUE).map(([attribute, value]) => [value, attribute]),
-) as { [A in keyof typeof NAMES_VALUE as (typeof NAMES_VALUE)[A]]: A }
-
 /** The composer the Composer editor always offers, the one most tunes have. */
 export const TRADITIONAL = 'Traditional'
 
@@ -67,7 +62,7 @@ export const DETAIL_FIELDS: readonly DetailField[] = [
     key: 'alternate_titles',
     label: DETAIL_LABELS.alternate_titles,
   },
-  { kind: 'names', key: 'composer_names', label: DETAIL_LABELS.composer },
+  { kind: 'names', key: 'composer', label: DETAIL_LABELS.composer },
   { kind: 'modes', key: 'modes', label: DETAIL_LABELS.mode },
   {
     kind: 'pick',
@@ -107,6 +102,6 @@ export const DETAIL_FIELDS: readonly DetailField[] = [
     label: DETAIL_LABELS.is_crooked,
     help: CROOKED_HELP,
   },
-  { kind: 'names', key: 'learned_from_names', label: DETAIL_LABELS.learned_from },
+  { kind: 'names', key: 'learned_from', label: DETAIL_LABELS.learned_from },
   { kind: 'date', key: 'learned_on', label: DETAIL_LABELS.learned_on },
 ]

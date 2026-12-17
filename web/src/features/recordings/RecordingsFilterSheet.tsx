@@ -1,4 +1,4 @@
-import { sameName } from '../../text/names'
+import { sameText } from '../../text/fold'
 import { DONE } from '../../ui/confirmCopy'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { ANY, FILTERS, RESET } from '../../ui/filterCopy'
@@ -37,7 +37,7 @@ function pickerChoice(
 ): { options: string[]; selected: string | null } {
   if (pick.kind === 'any') return { options: [...values], selected: null }
   if (pick.kind === 'not_set') return { options: [...values], selected: NOT_SET_ID }
-  const match = values.find((value) => sameName(value, pick.value))
+  const match = values.find((value) => sameText(value, pick.value))
   if (match !== undefined) return { options: [...values], selected: match }
   return { options: [...values, pick.value], selected: pick.value }
 }

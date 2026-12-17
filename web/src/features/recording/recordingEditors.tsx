@@ -30,8 +30,7 @@ import { TextField } from '../../ui/form/TextField'
 import { TEXT_BUTTON_ROW } from '../../ui/form/FieldRow'
 import { Menu } from '../../ui/Menu'
 import { useAddDetailFocus } from '../../ui/attributes/useAddDetailFocus'
-import { useAnalytics } from '../../usage/AnalyticsProvider'
-import { NameListField } from '../names/NameListField'
+import { NamesEditorBody } from '../tune/NamesEditorBody'
 import { ADD_DETAIL } from '../tune/attributeCopy'
 import { isMode } from '../tune/keyMode'
 import { KeyModeFields } from '../tune/tuneFieldRows'
@@ -52,12 +51,7 @@ import {
   type StoredDate,
 } from '../recordings/recordedDateParts'
 import { recordedAtNote } from '../recordings/recordingCopy'
-import {
-  linkToTuneName,
-  LOCATION_LABEL,
-  NOTES_LABEL,
-  PLAYERS_LABEL,
-} from '../recordings/recordingsCopy'
+import { linkToTuneName, LOCATION_LABEL, NOTES_LABEL } from '../recordings/recordingsCopy'
 import { useAllRecordings } from '../recordings/useAllRecordings'
 import { useFileRecording } from '../recordings/useFileRecording'
 import type { RecordingView } from '../recordings/useRecordings'
@@ -335,7 +329,7 @@ function RecordingEditorBody({
   const edit = useAttributeEdit<RecordingPatch>()
   switch (id) {
     case 'players':
-      return <PlayersBody view={view} edit={edit} />
+      return <NamesEditorBody field="players" initial={view.recording.player_names} />
     case 'recorded':
       return <RecordedBody view={view} edit={edit} />
     case 'key':
@@ -387,21 +381,6 @@ function RecordingTuneSheet({
       }}
       onCreate={file.create}
       rowName={linkToTuneName}
-    />
-  )
-}
-
-/** The players as names. The draft holds a name typed but not added too, so closing saves it. */
-function PlayersBody({ view, edit }: BodyProps) {
-  const analytics = useAnalytics()
-  const [names, setNames] = useState(view.recording.player_names)
-  return (
-    <NameListField
-      label={PLAYERS_LABEL}
-      names={names}
-      onChange={setNames}
-      onDraft={(draft) => edit.onDraft({ player_names: draft })}
-      onRenamed={({ scope }) => analytics.send('name_renamed', { scope, field: 'players' })}
     />
   )
 }

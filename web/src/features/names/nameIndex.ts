@@ -1,5 +1,4 @@
-import { foldText } from '../../text/fold'
-import { sameName } from '../../text/names'
+import { foldText, sameText } from '../../text/fold'
 import { compareText, groupByFold } from '../../text/spelling'
 import type { LocalRecording, LocalTune, LocalUserTune } from '../../db/types'
 
@@ -67,7 +66,7 @@ export function compareNames(a: NameUse, b: NameUse): number {
 }
 
 function without(index: readonly NameUse[], exclude: readonly string[]): NameUse[] {
-  return index.filter((use) => !exclude.some((name) => sameName(name, use.name)))
+  return index.filter((use) => !exclude.some((name) => sameText(name, use.name)))
 }
 
 /** The names used most lately, for the editor's suggestions before anything is typed. */

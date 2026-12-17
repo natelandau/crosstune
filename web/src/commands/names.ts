@@ -1,8 +1,9 @@
+import type { Table } from 'dexie'
 import { RECORDING_LIMITS, TUNE_LIMITS } from '../api/vocabulary'
 import type { CrosstuneDb } from '../db/schema'
-import type { LocalRecording, LocalTune, LocalUserTune } from '../db/types'
 import { sameList } from '../text/lists'
-import { nameListText, replaceName, sameName, tidyNames } from '../text/names'
+import { sameText } from '../text/fold'
+import { nameListText, replaceName, tidyNames } from '../text/names'
 import { now, putRow, writeTx } from './write'
 
 /**
@@ -26,62 +27,62 @@ export const NAME_LIMITS = {
 export const nameFits = (name: string) => [...name].length <= NAME_LIMITS.name
 
 /**
- * The names tidied, or an error when they break the API's limits on `field`: the API refuses such
+ * Each name list column, with the text column older clients read and the API's limits on both.
+ * The text column holds the names joined, so it is kept in step with every list write.
+ */
+const NAME_COLUMNS = {
+  player_names: {
+    text: 'players',
+    name: RECORDING_LIMITS.player_names,
+    count: RECORDING_LIMITS.player_names_count,
+    textLength: RECORDING_LIMITS.players,
+  },
+  composer_names: {
+    text: 'composer',
+    name: TUNE_LIMITS.composer_names,
+    count: TUNE_LIMITS.composer_names_count,
+    textLength: TUNE_LIMITS.composer,
+  },
+  learned_from_names: {
+    text: 'learned_from',
+    name: TUNE_LIMITS.learned_from_names,
+    count: TUNE_LIMITS.learned_from_names_count,
+    textLength: TUNE_LIMITS.learned_from,
+  },
+} as const
+
+type NameColumn = keyof typeof NAME_COLUMNS
+
+/** A name list column and its text column, as one write stores them. */
+export type NameFields<C extends NameColumn> = Record<C, string[]> &
+  Record<(typeof NAME_COLUMNS)[C]['text'], string | null>
+
+/**
+ * The names tidied into `column`, with its text column kept in step, ready to spread into a row
+ * write. Throws when the tidied names break the API's limits on the column: the API refuses such
  * a row, so it would never sync. Code points are counted, as the API counts them.
  */
-function tidyWithinLimits(
+export function nameFields<C extends NameColumn>(
+  column: C,
   names: readonly string[],
-  field: string,
-  limits: { name: number; count: number },
-): string[] {
+): NameFields<C> {
+  const limits = NAME_COLUMNS[column]
   const tidy = tidyNames(names)
   if (tidy.length > limits.count) {
-    throw new Error(`Expected at most ${limits.count} ${field}, got ${tidy.length}`)
+    throw new Error(`Expected at most ${limits.count} ${column}, got ${tidy.length}`)
   }
   const long = tidy.find((name) => [...name].length > limits.name)
   if (long !== undefined) {
     throw new Error(
-      `Expected each of ${field} to be at most ${limits.name} characters, got ${JSON.stringify(long)}`,
+      `Expected each of ${column} to be at most ${limits.name} characters, got ${JSON.stringify(long)}`,
     )
   }
-  return tidy
+  // A computed key widens to string, so the object is rebuilt to the column's own shape.
+  return { [column]: tidy, [limits.text]: nameListText(tidy, limits.textLength) } as NameFields<C>
 }
 
-/** A recording's players, tidied, with the text column that older clients read kept in step. */
-export function playerFields(
-  names: readonly string[],
-): Pick<LocalRecording, 'player_names' | 'players'> {
-  const player_names = tidyWithinLimits(names, 'player_names', {
-    name: RECORDING_LIMITS.player_names,
-    count: RECORDING_LIMITS.player_names_count,
-  })
-  return { player_names, players: nameListText(player_names, RECORDING_LIMITS.players) }
-}
-
-/** A tune's composers, tidied, with the text column that older clients read kept in step. */
-export function composerFields(
-  names: readonly string[],
-): Pick<LocalTune, 'composer_names' | 'composer'> {
-  const composer_names = tidyWithinLimits(names, 'composer_names', {
-    name: TUNE_LIMITS.composer_names,
-    count: TUNE_LIMITS.composer_names_count,
-  })
-  return { composer_names, composer: nameListText(composer_names, TUNE_LIMITS.composer) }
-}
-
-/** Who a tune was learned from, tidied, with the text column older clients read kept in step. */
-export function learnedFromFields(
-  names: readonly string[],
-): Pick<LocalUserTune, 'learned_from_names' | 'learned_from'> {
-  const learned_from_names = tidyWithinLimits(names, 'learned_from_names', {
-    name: TUNE_LIMITS.learned_from_names,
-    count: TUNE_LIMITS.learned_from_names_count,
-  })
-  return {
-    learned_from_names,
-    learned_from: nameListText(learned_from_names, TUNE_LIMITS.learned_from),
-  }
-}
+/** The column every synced row has, which marks it deleted. */
+type LiveRow = { deleted_at: string | null }
 
 /**
  * Swap `from` for `to` in every live recording's players, tune's composers, and user tune's
@@ -96,39 +97,42 @@ export async function renameName(
   if (tidyNames([to]).length !== 1) {
     throw new Error(`Expected one name to rename to, got ${JSON.stringify(to)}`)
   }
-  const holds = (names: readonly string[]) => names.some((name) => sameName(name, from))
   return writeTx(db, async () => {
     const at = now()
-    let recordings = 0
-    const tuneIds = new Set<string>()
-
-    for (const row of await db.recordings
-      .filter((r) => !r.deleted_at && holds(r.player_names))
-      .toArray()) {
-      const names = replaceName(row.player_names, from, to)
-      if (sameList(names, row.player_names)) continue
-      await putRow(db, 'recordings', { ...row, ...playerFields(names), updated_at: at })
-      recordings += 1
-    }
-
-    for (const row of await db.tunes
-      .filter((t) => !t.deleted_at && holds(t.composer_names))
-      .toArray()) {
-      const names = replaceName(row.composer_names, from, to)
-      if (sameList(names, row.composer_names)) continue
-      await putRow(db, 'tunes', { ...row, ...composerFields(names), updated_at: at })
-      tuneIds.add(row.id)
-    }
-
-    for (const row of await db.user_tunes
-      .filter((u) => !u.deleted_at && holds(u.learned_from_names))
-      .toArray()) {
-      const names = replaceName(row.learned_from_names, from, to)
-      if (sameList(names, row.learned_from_names)) continue
-      await putRow(db, 'user_tunes', { ...row, ...learnedFromFields(names), updated_at: at })
-      tuneIds.add(row.tune_id)
-    }
-
-    return { recordings, tunes: tuneIds.size }
+    const recordings = await renameInRows(db.recordings, 'player_names', from, to, (row) =>
+      putRow(db, 'recordings', { ...row, updated_at: at }),
+    )
+    const tunes = await renameInRows(db.tunes, 'composer_names', from, to, (row) =>
+      putRow(db, 'tunes', { ...row, updated_at: at }),
+    )
+    const userTunes = await renameInRows(db.user_tunes, 'learned_from_names', from, to, (row) =>
+      putRow(db, 'user_tunes', { ...row, updated_at: at }),
+    )
+    const tuneIds = new Set([...tunes.map((row) => row.id), ...userTunes.map((row) => row.tune_id)])
+    return { recordings: recordings.length, tunes: tuneIds.size }
   })
+}
+
+/**
+ * Swap `from` for `to` in `column` of every live row that holds it, passing each changed row to
+ * `write`. Returns the rows as they were before the swap.
+ */
+async function renameInRows<C extends NameColumn, R extends Record<C, string[]> & LiveRow>(
+  rows: Table<R, string>,
+  column: C,
+  from: string,
+  to: string,
+  write: (row: R) => Promise<unknown>,
+): Promise<R[]> {
+  const renamed: R[] = []
+  const held = await rows
+    .filter((row) => !row.deleted_at && row[column].some((name) => sameText(name, from)))
+    .toArray()
+  for (const row of held) {
+    const names = replaceName(row[column], from, to)
+    if (sameList(names, row[column])) continue
+    await write({ ...row, ...nameFields(column, names) })
+    renamed.push(row)
+  }
+  return renamed
 }

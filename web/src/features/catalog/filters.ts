@@ -203,7 +203,7 @@ export function hideArchived<T extends CatalogEntry>(entries: T[], show: boolean
 }
 
 /** Whether a value holds anything the fold keeps; whitespace or combining marks alone are blank. */
-function hasText(value: string | null | undefined): value is string {
+export function hasText(value: string | null | undefined): value is string {
   return value != null && foldText(value) !== ''
 }
 

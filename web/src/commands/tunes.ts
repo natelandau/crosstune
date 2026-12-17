@@ -5,7 +5,7 @@ import type { TuningsMap } from '../domain/instruments'
 import { TUNE_NOT_FOUND } from './messages'
 import { clearRevivalHolds } from '../sync/revivalHolds'
 import { deleteCascading } from './cascade'
-import { composerFields, learnedFromFields } from './names'
+import { nameFields } from './names'
 import { deleteRecordings } from './recordings'
 import { defined, newId, now, putRow, recordingTx, writeTx } from './write'
 
@@ -57,7 +57,7 @@ export async function createTune(
       key: tune.key ?? null,
       tune_type: tune.tune_type ?? null,
       modes: tune.modes ?? [],
-      ...composerFields(tune.composer_names),
+      ...nameFields('composer_names', tune.composer_names),
       tunings: tune.tunings ?? {},
       part_structure: tune.part_structure ?? null,
       time_signature: tune.time_signature ?? null,
@@ -71,7 +71,7 @@ export async function createTune(
       server_seq: 0,
       tune_id: tuneId,
       status: userTune.status,
-      ...learnedFromFields(userTune.learned_from_names),
+      ...nameFields('learned_from_names', userTune.learned_from_names),
       learned_on: userTune.learned_on ?? null,
       notes: userTune.notes ?? null,
       archived_at: null,
@@ -96,7 +96,7 @@ export async function updateTune(
     await putRow(db, 'tunes', {
       ...tune,
       ...changes,
-      ...(changes.composer_names && composerFields(changes.composer_names)),
+      ...(changes.composer_names && nameFields('composer_names', changes.composer_names)),
       updated_at: now(),
     })
   })
@@ -114,7 +114,8 @@ export async function updateUserTune(
     await putRow(db, 'user_tunes', {
       ...userTune,
       ...changes,
-      ...(changes.learned_from_names && learnedFromFields(changes.learned_from_names)),
+      ...(changes.learned_from_names &&
+        nameFields('learned_from_names', changes.learned_from_names)),
       updated_at: now(),
     })
   })

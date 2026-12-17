@@ -6,7 +6,7 @@ import { activeItems, createList, deleteList, restoreListItems } from './lists'
 import { setTuning, tuningEntry, tuningsMap } from '../domain/instruments'
 import { LIST_NOT_FOUND, TUNE_NOT_FOUND, TUNE_NOT_IN_LIST } from './messages'
 import { deleteCascading } from './cascade'
-import { composerFields, learnedFromFields } from './names'
+import { nameFields } from './names'
 import { sameList } from '../text/lists'
 import { applyNameChange, type NameListChange } from '../text/names'
 import {
@@ -70,7 +70,7 @@ async function liveRows<T extends { deleted_at: string | null }>(
 }
 
 /** Equal values, comparing arrays such as a tune's modes element by element. */
-function same(a: unknown, b: unknown): boolean {
+export function same(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) return sameList<unknown>(a, b)
   return a === b
 }
@@ -139,7 +139,10 @@ export async function updateTunes(
       if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
 
       let rowPatch: Partial<LocalTune> = composerChange
-        ? { ...tunePatch, ...composerFields(applyNameChange(tune.composer_names, composerChange)) }
+        ? {
+            ...tunePatch,
+            ...nameFields('composer_names', applyNameChange(tune.composer_names, composerChange)),
+          }
         : tunePatch
       if (tunePatch.modes)
         rowPatch = { ...rowPatch, modes: batchModes(tune.modes, tunePatch.modes) }
@@ -170,7 +173,10 @@ export async function updateTunes(
       const userTuneRowPatch: Partial<LocalUserTune> = learnedFromChange
         ? {
             ...userTunePatch,
-            ...learnedFromFields(applyNameChange(userTune.learned_from_names, learnedFromChange)),
+            ...nameFields(
+              'learned_from_names',
+              applyNameChange(userTune.learned_from_names, learnedFromChange),
+            ),
           }
         : userTunePatch
       const userTuneChanges = changes(userTune, userTuneRowPatch)

@@ -2,7 +2,8 @@ import { AnimatePresence } from 'motion/react'
 import { useId, useState } from 'react'
 import { Dialog, Heading } from 'react-aria-components'
 import { NAME_LIMITS, nameFits } from '../../commands/names'
-import { sameName, tidyNames } from '../../text/names'
+import { sameText } from '../../text/fold'
+import { tidyNames } from '../../text/names'
 import { Button } from '../../ui/Button'
 import { CANCEL } from '../../ui/confirmCopy'
 import { ErrorLine } from '../../ui/ErrorLine'
@@ -45,12 +46,12 @@ function renameNote(
   names: readonly string[],
   index: readonly NameUse[],
 ): string | null {
-  const use = index.find((each) => sameName(each.name, name))
+  const use = index.find((each) => sameText(each.name, name))
   const usage = use && use.recordings + use.tunes > 0 ? usedOn(use.recordings, use.tunes) : null
   const other =
-    to && !sameName(to, name)
-      ? (index.find((each) => sameName(each.name, to))?.name ??
-        names.find((each) => sameName(each, to)))
+    to && !sameText(to, name)
+      ? (index.find((each) => sameText(each.name, to))?.name ??
+        names.find((each) => sameText(each, to)))
       : undefined
   const effect = other ? mergeNote(other) : usage ? EVERYWHERE_NOTE : null
   return [usage, effect].filter((part) => part !== null).join(' ') || null
