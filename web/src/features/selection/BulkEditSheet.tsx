@@ -33,6 +33,7 @@ import { useEndOnClose } from '../../ui/useEndOnClose'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import type { CatalogEntry } from '../../db/types'
 import { NamesEditorRow } from '../tune/NamesEditorBody'
+import { replaceName } from '../../text/names'
 
 // No option can be this: options are stored values, which never hold a NUL.
 const CLEAR = '\u0000clear'
@@ -221,15 +222,21 @@ function EditRow({
 function NamesRow({ field, bulk }: { field: NamesField; bulk: BulkEdit }) {
   const summary = bulk.summaries[field]
   const touched = bulk.touched[field]
-  const names = isNamesEdit(touched) ? touched.names : summary.kind === 'names' ? summary.names : []
+  const shared = summary.kind === 'names' ? summary.names : []
+  const names = isNamesEdit(touched) ? touched.names : shared
+  // The shared names the editor opened with, which its edit is measured against.
+  const [shown, setShown] = useState<readonly string[]>()
   return (
     <NamesEditorRow
       field={field}
       names={names}
-      roomFor={(edited) => bulk.namesRoom(field, edited)}
-      onChange={(next) => bulk.touchNames(field, next)}
+      onOpen={() => setShown(shared)}
+      roomFor={(edited) => bulk.namesRoom(field, edited, shown)}
+      onChange={(next) => bulk.touchNames(field, next, shown)}
       onRenamed={({ scope, from, to }) => {
-        if (scope === 'everywhere') bulk.renameNames(from, to)
+        if (scope !== 'everywhere') return
+        bulk.renameNames(from, to)
+        setShown((current) => current && replaceName(current, from, to))
       }}
     />
   )

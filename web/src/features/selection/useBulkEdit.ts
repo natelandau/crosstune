@@ -76,15 +76,19 @@ export interface BulkEdit {
   touched: Touched
   /** Undefined, or the value every tune already holds, leaves the field untouched. */
   touch: (field: EditField, value: TouchedValue | undefined) => void
-  /** Sets a names field to `names`, edited from the shared names it showed when first touched. */
-  touchNames: (field: NamesField, names: string[]) => void
+  /**
+   * Sets a names field to `names`. The edit is measured against the shared names shown when the
+   * field was first edited: pass `shown`, the names its editor opened with, so a sync while the
+   * editor is open never counts as the user's edit.
+   */
+  touchNames: (field: NamesField, names: string[], shown?: readonly string[]) => void
   /** Carries a rename made everywhere into every names field already edited. */
   renameNames: (from: string, to: string) => void
   /**
-   * How many more names a names field holding `names` can take before a selected tune passes the
-   * API's limit.
+   * How many more names a names field holding `names`, edited from `shown`, can take before a
+   * selected tune passes the API's limit.
    */
-  namesRoom: (field: NamesField, names: readonly string[]) => number
+  namesRoom: (field: NamesField, names: readonly string[], shown?: readonly string[]) => number
   touchedCount: number
   /** False until a field is touched, and while a write runs or the sheet is closing. */
   canSave: boolean
@@ -151,20 +155,25 @@ export function useBulkEdit({
     })
   }
 
-  // The shared names an edit of `field` is measured against: those shown when it was first
-  // touched, else those the tunes share now.
-  const namesBase = (field: NamesField, current: Touched): string[] => {
+  // The shared names an edit of `field` is measured against: the base of its first edit, else
+  // `shown`, the names its editor opened with, else those the tunes share now.
+  const namesBase = (
+    field: NamesField,
+    current: Touched,
+    shown: readonly string[] | undefined,
+  ): string[] => {
     const prior = current[field]
     const summary = summaries[field]
     if (isNamesEdit(prior)) return prior.base
+    if (shown) return [...shown]
     return summary.kind === 'names' ? summary.names : []
   }
 
-  const touchNames = (field: NamesField, names: string[]) => {
+  const touchNames: BulkEdit['touchNames'] = (field, names, shown) => {
     setTouched((current) => {
       const summary = summaries[field]
       const next = { ...current }
-      const edit = { names, base: namesBase(field, current) }
+      const edit = { names, base: namesBase(field, current, shown) }
       if (isUnchanged(summary, edit)) delete next[field]
       else next[field] = edit
       return next
@@ -229,8 +238,8 @@ export function useBulkEdit({
     touch,
     touchNames,
     renameNames,
-    namesRoom: (field, names) =>
-      namesRoom(entries, field, { names: [...names], base: namesBase(field, touched) }),
+    namesRoom: (field, names, shown) =>
+      namesRoom(entries, field, { names: [...names], base: namesBase(field, touched, shown) }),
     touchedCount,
     canSave: !pending && !closing && touchedCount > 0,
     save,

@@ -390,7 +390,7 @@ it('types into a Mixed suggested row, and Mixed puts it back', async () => {
   expect((await db.tunes.get(ids['Cluck Old Hen']!))?.part_structure).toBeNull()
 })
 
-it('edits the composers every selected tune has, and leaves the others', async () => {
+it('edits the composers every selected tune showed, and leaves the others', async () => {
   const db = openTestDb()
   const ids = await seedCatalog(db)
   await db.tunes.update(ids['Angeline the Baker']!, { composer_names: ['A', 'B'] })
@@ -412,6 +412,9 @@ it('edits the composers every selected tune has, and leaves the others', async (
     .toHaveTextContent('A')
   expect(composers.getByRole('button', { name: removeName('B') }).query()).toBeNull()
   expect(composers.getByText(MIXED).query()).toBeNull()
+  // A sync while the editor is open adds a name it never showed, which the edit must keep.
+  await db.tunes.update(ids['Angeline the Baker']!, { composer_names: ['A', 'B', 'E'] })
+  await db.tunes.update(ids['Cluck Old Hen']!, { composer_names: ['A', 'C', 'E'] })
   await composers.getByRole('button', { name: removeName('A') }).click()
   await composers.getByRole('textbox', { name: NAME_LABEL }).fill('D')
   await userEvent.keyboard('{Enter}')
@@ -422,8 +425,8 @@ it('edits the composers every selected tune has, and leaves the others', async (
   await sheet.getByRole('button', { name: SAVE_EDIT }).click()
   await expect.element(page.getByText(editedToast(2))).toBeVisible()
   const composerNames = async (title: string) => (await db.tunes.get(ids[title]!))?.composer_names
-  await expect.poll(() => composerNames('Angeline the Baker')).toEqual(['B', 'D'])
-  expect(await composerNames('Cluck Old Hen')).toEqual(['C', 'D'])
+  await expect.poll(() => composerNames('Angeline the Baker')).toEqual(['B', 'E', 'D'])
+  expect(await composerNames('Cluck Old Hen')).toEqual(['C', 'E', 'D'])
 })
 
 it.each(['field', 'chevron'] as const)(
