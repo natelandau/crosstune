@@ -184,14 +184,33 @@ private struct AttributeRowContent<ID: Hashable>: View {
 
 /// Rows on one rounded card, a hairline between each and the next: on the surface fill, or
 /// `outlined` on the page background, for rows that are not a place to type. Each hairline starts
-/// `separatorInset` from the card's leading edge.
+/// `separatorInset` from the card's leading edge. With a `scrollHeight`, rows past that height
+/// scroll inside the card, whose edges stay in view.
 struct AttributesGroup<Content: View>: View {
     var outlined = false
     var separatorInset = PageStyle.attributesCardInset
+    var scrollHeight: CGFloat?
     @ViewBuilder let content: Content
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PageStyle.attributesCardRadius)
+        Group {
+            if let scrollHeight {
+                ScrollView { rows }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: scrollHeight)
+            } else {
+                rows
+            }
+        }
+        .background(outlined ? AnyShapeStyle(.clear) : AnyShapeStyle(Palette.surface), in: shape)
+        .overlay {
+            if outlined { shape.strokeBorder(Palette.borderStrong, lineWidth: 1) }
+        }
+        .clipShape(shape)
+    }
+
+    private var rows: some View {
         Group(subviews: content) { subviews in
             VStack(spacing: 0) {
                 ForEach(subviews) { subview in
@@ -205,11 +224,6 @@ struct AttributesGroup<Content: View>: View {
                 }
             }
         }
-        .background(outlined ? AnyShapeStyle(.clear) : AnyShapeStyle(Palette.surface), in: shape)
-        .overlay {
-            if outlined { shape.strokeBorder(Palette.borderStrong, lineWidth: 1) }
-        }
-        .clipShape(shape)
     }
 }
 

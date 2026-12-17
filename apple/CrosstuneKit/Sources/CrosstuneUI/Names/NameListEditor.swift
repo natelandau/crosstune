@@ -30,7 +30,7 @@ struct NameListEditor: View {
     @Environment(\.store) private var store
     @Environment(\.commands) private var commands
 
-    /// Most rows the suggestions show before they scroll.
+    /// The height All Names and the matches scroll in.
     private static let suggestionsMaxHeight: CGFloat = 264
 
     /// - Parameters:
@@ -166,27 +166,38 @@ struct NameListEditor: View {
                     .font(.platform(.footnote).weight(.semibold))
                     .foregroundStyle(.textSecondary)
                     .accessibilityAddTraits(.isHeader)
-                ScrollView {
-                    AttributesGroup(outlined: true) {
-                        if let addText = suggestions.addText {
-                            suggestionRow(NamesCopy.addName(addText), systemImage: "plus", isAction: true) {
-                                model.pick(addText, names: &names)
-                            }
+                // Used Before is a few names and Show All, which always show whole. Every name,
+                // or the matches, can run long, so they scroll inside the outline, each list
+                // from its top.
+                AttributesGroup(
+                    outlined: true,
+                    scrollHeight: suggestions.heading == .usedBefore ? nil : Self.suggestionsMaxHeight
+                ) {
+                    if let addText = suggestions.addText {
+                        suggestionRow(NamesCopy.addName(addText), systemImage: "plus", isAction: true) {
+                            pick(addText)
                         }
-                        ForEach(suggestions.names, id: \.self) { name in
-                            suggestionRow(name) { model.pick(name, names: &names) }
-                        }
-                        if let count = suggestions.showAllCount {
-                            suggestionRow(NamesCopy.showAllNames(count), isAction: true) {
-                                model.showsAllNames = true
-                            }
+                    }
+                    ForEach(suggestions.names, id: \.self) { name in
+                        suggestionRow(name) { pick(name) }
+                    }
+                    if let count = suggestions.showAllCount {
+                        suggestionRow(NamesCopy.showAllNames(count), isAction: true) {
+                            model.showsAllNames = true
                         }
                     }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: Self.suggestionsMaxHeight)
+                .id(suggestions.heading)
             }
         }
+    }
+
+    /// Adds a suggestion and keeps typing in the Name field, as Return does, for the next name.
+    private func pick(_ name: String) {
+        model.pick(name, names: &names)
+        #if os(iOS)
+            fieldFocused = true
+        #endif
     }
 
     /// One suggestion: a name to add, or an action row in the accent, such as Add or Show All.
@@ -210,6 +221,10 @@ struct NameListEditor: View {
             .contentShape(.rect)
         }
         .buttonStyle(.pickRow)
+        #if os(iOS)
+            // A press would take focus from the UIKit Name field and close the keyboard.
+            .leavesFocusOnPress()
+        #endif
     }
 
     // MARK: - Rename
