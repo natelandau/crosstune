@@ -33,6 +33,7 @@ import { applyPullPage } from '../../sync/apply'
 import { openTestDb } from '../../test/db'
 import { tuneRow, userTuneRow } from '../../test/rows'
 import { DONE } from '../../ui/confirmCopy'
+import { pressPage } from '../../test/pressPage'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { NAME_LABEL, removeName } from '../names/namesCopy'
 
@@ -402,7 +403,10 @@ it('edits the composers every selected tune has, and leaves the others', async (
   await page.getByRole('button', { name: EDIT_SELECTED, exact: true }).click()
 
   const sheet = page.getByRole('dialog', { name: editTunesTitle(2) })
-  const composers = sheet.getByRole('region', { name: DETAIL_LABELS.composer })
+  const composerRow = sheet.getByRole('button', { name: new RegExp(`^${DETAIL_LABELS.composer},`) })
+  await expect.element(composerRow).toHaveAccessibleName(`${DETAIL_LABELS.composer}, A`)
+  await composerRow.click()
+  const composers = page.getByRole('dialog', { name: DETAIL_LABELS.composer })
   await expect
     .element(composers.getByRole('group', { name: DETAIL_LABELS.composer }))
     .toHaveTextContent('A')
@@ -411,6 +415,10 @@ it('edits the composers every selected tune has, and leaves the others', async (
   await composers.getByRole('button', { name: removeName('A') }).click()
   await composers.getByRole('textbox', { name: NAME_LABEL }).fill('D')
   await userEvent.keyboard('{Enter}')
+  // A press outside the editor closes it and keeps its names.
+  await pressPage({ position: { x: 5, y: 5 } })
+  await expect.element(composers).not.toBeInTheDocument()
+  await expect.element(composerRow).toHaveAccessibleName(`${DETAIL_LABELS.composer}, D`)
   await sheet.getByRole('button', { name: SAVE_EDIT }).click()
   await expect.element(page.getByText(editedToast(2))).toBeVisible()
   const composerNames = async (title: string) => (await db.tunes.get(ids[title]!))?.composer_names

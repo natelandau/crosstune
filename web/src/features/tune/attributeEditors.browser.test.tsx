@@ -9,7 +9,7 @@ import { pressPage } from '../../test/pressPage'
 import { dataProviders } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
 import { spokenKey } from '../../ui/keyName'
-import { DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
+import { DETAIL_LABELS, PART_MODE_LABELS, TRADITIONAL } from './detailFields'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
 import type { EditorId } from './attributeRows'
 import { AttributeEditorBody } from './attributeEditors'
@@ -265,6 +265,17 @@ it.each([
   await dismiss()
   await closed()
   await expect.poll(() => stored(db, tuneId)).toEqual(['Uncle Dave', 'Henry Reed'])
+})
+
+it.each([
+  { field: 'composer', offered: true },
+  { field: 'learned_from', offered: false },
+] as const)('offers Traditional to $field: $offered', async ({ field, offered }) => {
+  await open(field)
+  await expect.element(page.getByRole('textbox', { name: NAME_LABEL })).toHaveFocus()
+  const option = page.getByRole('option', { name: TRADITIONAL, exact: true })
+  if (offered) await expect.element(option).toBeVisible()
+  else expect(option.query()).toBeNull()
 })
 
 it.each(['composer', 'learned_from'] as const)(

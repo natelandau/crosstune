@@ -35,9 +35,7 @@ import { Sheet } from '../../ui/Sheet'
 import { primaryDisabled } from '../../ui/sheetPrimary'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import type { TuneFormOptions } from './formLauncher'
-import { NameListField } from '../names/NameListField'
-import { useAnalytics } from '../../usage/AnalyticsProvider'
-import type { NameField } from '../../usage/events'
+import { NamesEditorRow, type NamesAttribute } from './NamesEditorBody'
 
 type FieldRef = HTMLInputElement & HTMLTextAreaElement
 
@@ -194,10 +192,6 @@ function TuneFormBody({ isOpen, onOpenChange, tuneId, focus }: TuneFormSheetProp
             <DetailRows form={form} />
           </Group>
 
-          {NAME_FIELDS.map((field) => (
-            <FormNames key={field.key} field={field} form={form} />
-          ))}
-
           <Group>
             <DateRow
               label={DETAIL_LABELS.learned_on}
@@ -241,8 +235,9 @@ function DetailRows({ form }: { form: TuneForm }) {
             onChange={(on) => set(field.key, on)}
           />
         )
-      case 'date':
       case 'names':
+        return <FormNamesRow key={field.key} field={field} form={form} />
+      case 'date':
         return null
       case 'pick':
         if (field.key === 'time_signature') {
@@ -276,30 +271,22 @@ function DetailRows({ form }: { form: TuneForm }) {
 
 type NamesField = Extract<DetailField, { kind: 'names' }>
 
-/** The fields of names, each in a group of its own after Details, since each holds a list. */
-const NAME_FIELDS = DETAIL_FIELDS.filter((field): field is NamesField => field.kind === 'names')
-
-const REPORTED_NAME_FIELD = {
+const NAMES_ATTRIBUTE = {
   composer_names: 'composer',
   learned_from_names: 'learned_from',
-} as const satisfies Record<NamesField['key'], NameField>
+} as const satisfies Record<NamesField['key'], NamesAttribute>
 
-/** Composer or Learned From as names, added, removed, and renamed in place. */
-function FormNames({ field, form }: { field: NamesField; form: TuneForm }) {
-  const analytics = useAnalytics()
+/** Composer or Learned From as a Details row, whose edits wait for the form's save. */
+function FormNamesRow({ field, form }: { field: NamesField; form: TuneForm }) {
   return (
-    <Group header={field.label} plain>
-      <NameListField
-        label={field.label}
-        names={form.values[field.key]}
-        autoFocus={false}
-        onChange={(names) => form.set(field.key, names)}
-        onRenamed={({ scope, from, to }) => {
-          if (scope === 'everywhere') form.renameName(from, to)
-          analytics.send('name_renamed', { scope, field: REPORTED_NAME_FIELD[field.key] })
-        }}
-      />
-    </Group>
+    <NamesEditorRow
+      field={NAMES_ATTRIBUTE[field.key]}
+      names={form.values[field.key]}
+      onChange={(names) => form.set(field.key, names)}
+      onRenamed={({ scope, from, to }) => {
+        if (scope === 'everywhere') form.renameName(from, to)
+      }}
+    />
   )
 }
 

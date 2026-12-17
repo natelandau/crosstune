@@ -11,6 +11,7 @@ import { useAttributeEdit } from '../../ui/attributes/AttributeEditor'
 import { AttributesCard } from '../../ui/attributes/AttributesCard'
 import { CANCEL } from '../../ui/confirmCopy'
 import { NOT_SET } from '../../ui/fieldCopy'
+import { TRADITIONAL } from '../tune/detailFields'
 import { NameListField, type NameRenamed } from './NameListField'
 import {
   ALL_NAMES,
@@ -19,6 +20,7 @@ import {
   EVERYWHERE_NOTE,
   MATCHES,
   NAME_LABEL,
+  NO_NAMES,
   USED_BEFORE,
   addName,
   nameRemoved,
@@ -57,20 +59,34 @@ async function seedNames(names: string[]) {
 function Field({
   initial,
   onRenamed,
+  alwaysSuggest,
 }: {
   initial: string[]
   onRenamed?: (rename: NameRenamed) => void
+  alwaysSuggest?: readonly string[]
 }) {
   const [names, setNames] = useState(initial)
   return (
     <DbContext.Provider value={db}>
-      <NameListField label={LABEL} names={names} onChange={setNames} onRenamed={onRenamed} />
+      <NameListField
+        label={LABEL}
+        names={names}
+        onChange={setNames}
+        onRenamed={onRenamed}
+        alwaysSuggest={alwaysSuggest}
+      />
     </DbContext.Provider>
   )
 }
 
-function renderField(initial: string[] = [], onRenamed?: (rename: NameRenamed) => void) {
-  return renderWithProviders(<Field initial={initial} onRenamed={onRenamed} />)
+function renderField(
+  initial: string[] = [],
+  onRenamed?: (rename: NameRenamed) => void,
+  alwaysSuggest?: readonly string[],
+) {
+  return renderWithProviders(
+    <Field initial={initial} onRenamed={onRenamed} alwaysSuggest={alwaysSuggest} />,
+  )
 }
 
 const status = (text: string) => page.getByRole('status').filter({ hasText: text })
@@ -161,6 +177,15 @@ it('selects the last name on Backspace in the empty field and removes it on a se
   await expect.element(status(nameRemoved('Rayna Gellert'))).toBeInTheDocument()
 })
 
+it('says the list holds no names until one is added', async () => {
+  renderField()
+  await expect.element(page.getByText(NO_NAMES)).toBeVisible()
+  await userEvent.click(input())
+  await userEvent.keyboard('Bruce Molsky{Enter}')
+  await expect.poll(capsuleNames).toEqual(['Bruce Molsky'])
+  await expect.element(page.getByText(NO_NAMES)).not.toBeInTheDocument()
+})
+
 it('removes a name with its remove button', async () => {
   renderField(['Bruce Molsky', 'Rayna Gellert'])
   await userEvent.click(page.getByRole('button', { name: removeName('Bruce Molsky') }))
@@ -197,6 +222,65 @@ it('offers the five names used last, leaving out those in the field, then every 
     .poll(() => suggestions(ALL_NAMES).element().contains(document.activeElement))
     .toBe(true)
 })
+
+it.each([
+  {
+    case: 'last among the names used last, when no stored name is it',
+    stored: [
+      'Alice Gerrard',
+      'Bruce Molsky',
+      'Clyde Davenport',
+      'Ed Haley',
+      'Henry Reed',
+      'Melvin Wine',
+    ],
+    initial: [],
+    typed: '',
+    title: USED_BEFORE,
+    offered: [
+      'Melvin Wine',
+      'Henry Reed',
+      'Ed Haley',
+      'Clyde Davenport',
+      'Bruce Molsky',
+      TRADITIONAL,
+      showAllNames(7),
+    ],
+  },
+  {
+    case: 'once, as stored, when a stored name folds to it',
+    stored: ['traditional', 'Ed Haley'],
+    initial: [],
+    typed: '',
+    title: USED_BEFORE,
+    offered: ['Ed Haley', 'traditional'],
+  },
+  {
+    case: 'among the matches for the start of a word',
+    stored: ['Ed Haley', 'Trad Jazz Band'],
+    initial: [],
+    typed: 'trad',
+    title: MATCHES,
+    offered: [addName('trad'), 'Trad Jazz Band', TRADITIONAL],
+  },
+  {
+    case: 'never, while the field holds it',
+    stored: ['Ed Haley'],
+    initial: [TRADITIONAL],
+    typed: '',
+    title: USED_BEFORE,
+    offered: ['Ed Haley'],
+  },
+])(
+  'offers a name the field always suggests $case',
+  async ({ stored, initial, typed, title, offered }) => {
+    await seedNames(stored)
+    renderField(initial, undefined, [TRADITIONAL])
+    await userEvent.click(input())
+    if (typed !== '') await userEvent.keyboard(typed)
+    await expect.poll(() => optionNames(title)).toEqual(offered)
+  },
+)
 
 it('offers the names used last again once typed text is cleared after Show All', async () => {
   await seedNames([

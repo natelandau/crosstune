@@ -1,0 +1,104 @@
+import { useState } from 'react'
+import { useAttributeEdit } from '../../ui/attributes/AttributeEditor'
+import { AttributeRowEditor } from '../../ui/attributes/AttributeRowEditor'
+import { NOT_SET } from '../../ui/fieldCopy'
+import { useAnalytics } from '../../usage/AnalyticsProvider'
+import { NameListField, type NameRenamed } from '../names/NameListField'
+import { DETAIL_LABELS, NAMES_VALUE, TRADITIONAL } from './detailFields'
+
+/** A names field: Composer or Learned From. */
+export type NamesAttribute = keyof typeof NAMES_VALUE
+
+/** What a names editor reports to its in-place editor: the edited list under its stored key. */
+export type NamesPatch = Partial<Record<(typeof NAMES_VALUE)[NamesAttribute], string[]>>
+
+const COMPOSER_SUGGESTIONS = [TRADITIONAL]
+
+/**
+ * Composer or Learned From as names, inside the in-place editor a names row opens, so the tune
+ * page, the tune form, and batch edit all edit names the same way. Each change goes to the draft
+ * at once, since a name typed but not added is added as the editor closes, and the editor saves
+ * the draft it holds then.
+ */
+export function NamesEditorBody({
+  field,
+  initial,
+  roomFor,
+  onRenamed,
+}: {
+  field: NamesAttribute
+  /** The names the editor opens with. */
+  initial: readonly string[]
+  /**
+   * How many more names the list can take once it holds `names`, for a list that runs out of
+   * room before the API's limit. Left out, the API's limit applies.
+   */
+  roomFor?: (names: readonly string[]) => number
+  /** Runs after a rename, so a screen can carry a rename everywhere into names it holds. */
+  onRenamed?: (rename: NameRenamed) => void
+}) {
+  const analytics = useAnalytics()
+  const edit = useAttributeEdit<NamesPatch>()
+  const [names, setNames] = useState(initial)
+  return (
+    <NameListField
+      label={DETAIL_LABELS[field]}
+      names={names}
+      room={roomFor?.(names)}
+      alwaysSuggest={field === 'composer' ? COMPOSER_SUGGESTIONS : undefined}
+      onChange={(next) => {
+        setNames(next)
+        edit.onDraft({ [NAMES_VALUE[field]]: next })
+      }}
+      onRenamed={(rename) => {
+        onRenamed?.(rename)
+        analytics.send('name_renamed', { scope: rename.scope, field })
+      }}
+    />
+  )
+}
+
+/**
+ * Composer or Learned From as a Details row of a form that saves as a whole, such as the tune
+ * form or batch edit: its names as capsules, opening `NamesEditorBody` in place. What the editor
+ * holds as it closes goes to `onChange`, and the form saves it with everything else.
+ */
+export function NamesEditorRow({
+  field,
+  names,
+  roomFor,
+  onChange,
+  onRenamed,
+}: {
+  field: NamesAttribute
+  names: readonly string[]
+  roomFor?: (names: readonly string[]) => number
+  onChange: (names: string[]) => void
+  /** Runs after a rename, so the form can carry a rename everywhere into its other names. */
+  onRenamed?: (rename: NameRenamed) => void
+}) {
+  const [isOpen, setOpen] = useState(false)
+  const key = NAMES_VALUE[field]
+  const stored: NamesPatch = { [key]: names }
+  return (
+    <AttributeRowEditor
+      label={DETAIL_LABELS[field]}
+      text={null}
+      emptyText={NOT_SET}
+      variant="grouped"
+      names={names}
+      isOpen={isOpen}
+      onOpen={() => setOpen(true)}
+      editor={{
+        onOpenChange: setOpen,
+        stored,
+        onCommit: (patch: NamesPatch) => {
+          const next = patch[key]
+          if (next) onChange(next)
+        },
+      }}
+    >
+      <NamesEditorBody field={field} initial={names} roomFor={roomFor} onRenamed={onRenamed} />
+    </AttributeRowEditor>
+  )
+}

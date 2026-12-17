@@ -35,6 +35,15 @@ export const DETAIL_LABELS = {
   learned_on: 'Learned On',
 } as const
 
+/** The stored list each names field edits, on the tune page, the tune form, and batch edit. */
+export const NAMES_VALUE = {
+  composer: 'composer_names',
+  learned_from: 'learned_from_names',
+} as const
+
+/** The composer the Composer editor always offers, the one most tunes have. */
+export const TRADITIONAL = 'Traditional'
+
 /** Each part's mode row, in part order. The first covers the whole tune when it has one mode. */
 export const PART_MODE_LABELS = ['Mode', 'B Part Mode', 'C Part Mode', 'D Part Mode'] as const
 

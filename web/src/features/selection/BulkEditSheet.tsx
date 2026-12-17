@@ -6,6 +6,7 @@ import {
   EDIT_FIELD_LABELS,
   FIELD_KINDS,
   isNamesEdit,
+  isNamesField,
   type EditField,
   type NamesField,
   type Summary,
@@ -31,8 +32,7 @@ import { primaryDisabled } from '../../ui/sheetPrimary'
 import { useEndOnClose } from '../../ui/useEndOnClose'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import type { CatalogEntry } from '../../db/types'
-import { useAnalytics } from '../../usage/AnalyticsProvider'
-import { NameListField } from '../names/NameListField'
+import { NamesEditorRow } from '../tune/NamesEditorBody'
 
 // No option can be this: options are stored values, which never hold a NUL.
 const CLEAR = '\u0000clear'
@@ -84,7 +84,7 @@ function BulkEditBody({
   onApply,
 }: Parameters<typeof BulkEditSheet>[0]) {
   const bulk = useBulkEdit({ open: isOpen, entries, instruments, pending, onApply, onCancel })
-  const { summaries, touched, touch, tunings, details, names } = bulk
+  const { summaries, touched, touch, tunings, details } = bulk
   useEndOnClose(bulk.closing, bulk.dismissed)
   const row = (field: EditField) => <EditRow key={field} field={field} bulk={bulk} />
   return (
@@ -123,11 +123,12 @@ function BulkEditBody({
           </Group>
         )}
         <Group header={DETAILS_HEADER}>
-          {details.filter((field) => FIELD_KINDS[field] !== 'date').map(row)}
+          {details
+            .filter((field) => FIELD_KINDS[field] !== 'date')
+            .map((field) =>
+              isNamesField(field) ? <NamesRow key={field} field={field} bulk={bulk} /> : row(field),
+            )}
         </Group>
-        {names.map((field) => (
-          <NamesGroup key={field} field={field} bulk={bulk} />
-        ))}
         {details.includes('learned_on') && (
           <LearnedOnGroup
             summary={summaries.learned_on}
@@ -213,29 +214,24 @@ function EditRow({
 }
 
 /**
- * Composer or Learned From as the names every selected tune has, with no Mixed: a name added goes
- * on every tune, a name removed comes off every tune, and a name only some hold stays.
+ * Composer or Learned From as a Details row of the names every selected tune has, with no Mixed,
+ * that opens the tune page's name editor: a name added goes on every tune, a name removed comes
+ * off every tune, and a name only some hold stays.
  */
-function NamesGroup({ field, bulk }: { field: NamesField; bulk: BulkEdit }) {
-  const analytics = useAnalytics()
+function NamesRow({ field, bulk }: { field: NamesField; bulk: BulkEdit }) {
   const summary = bulk.summaries[field]
   const touched = bulk.touched[field]
-  const label = EDIT_FIELD_LABELS[field]
   const names = isNamesEdit(touched) ? touched.names : summary.kind === 'names' ? summary.names : []
   return (
-    <Group header={label} plain>
-      <NameListField
-        label={label}
-        names={names}
-        room={bulk.namesRoom(field)}
-        autoFocus={false}
-        onChange={(next) => bulk.touchNames(field, next)}
-        onRenamed={({ scope, from, to }) => {
-          if (scope === 'everywhere') bulk.renameNames(from, to)
-          analytics.send('name_renamed', { scope, field })
-        }}
-      />
-    </Group>
+    <NamesEditorRow
+      field={field}
+      names={names}
+      roomFor={(edited) => bulk.namesRoom(field, edited)}
+      onChange={(next) => bulk.touchNames(field, next)}
+      onRenamed={({ scope, from, to }) => {
+        if (scope === 'everywhere') bulk.renameNames(from, to)
+      }}
+    />
   )
 }
 

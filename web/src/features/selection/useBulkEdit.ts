@@ -7,7 +7,6 @@ import { byTuningKey } from '../../domain/instruments'
 import {
   EDIT_FIELDS,
   isNamesEdit,
-  isNamesField,
   isUnchanged,
   namesRoom,
   renamedEdit,
@@ -69,10 +68,8 @@ export interface BulkEdit {
   fields: EditField[]
   /** The tuning fields among `fields`, each with its instrument, for a group per instrument. */
   tunings: { field: EditField; instrument: Instrument }[]
-  /** The fields under Details: all but status, key, the tunings, and the names fields. */
+  /** The fields under Details: all but status, key, and the tunings. */
   details: EditField[]
-  /** The fields that hold names, each in a group of its own after Details. */
-  names: NamesField[]
   summaries: Record<EditField, Summary>
   /** The pick lists of the fields that offer one. */
   picks: Partial<Record<EditField, EditPick>>
@@ -83,8 +80,11 @@ export interface BulkEdit {
   touchNames: (field: NamesField, names: string[]) => void
   /** Carries a rename made everywhere into every names field already edited. */
   renameNames: (from: string, to: string) => void
-  /** How many more names a names field can take before a selected tune passes the API's limit. */
-  namesRoom: (field: NamesField) => number
+  /**
+   * How many more names a names field holding `names` can take before a selected tune passes the
+   * API's limit.
+   */
+  namesRoom: (field: NamesField, names: readonly string[]) => number
   touchedCount: number
   /** False until a field is touched, and while a write runs or the sheet is closing. */
   canSave: boolean
@@ -151,13 +151,20 @@ export function useBulkEdit({
     })
   }
 
+  // The shared names an edit of `field` is measured against: those shown when it was first
+  // touched, else those the tunes share now.
+  const namesBase = (field: NamesField, current: Touched): string[] => {
+    const prior = current[field]
+    const summary = summaries[field]
+    if (isNamesEdit(prior)) return prior.base
+    return summary.kind === 'names' ? summary.names : []
+  }
+
   const touchNames = (field: NamesField, names: string[]) => {
     setTouched((current) => {
-      const prior = current[field]
       const summary = summaries[field]
-      const base = isNamesEdit(prior) ? prior.base : summary.kind === 'names' ? summary.names : []
       const next = { ...current }
-      const edit = { names, base }
+      const edit = { names, base: namesBase(field, current) }
       if (isUnchanged(summary, edit)) delete next[field]
       else next[field] = edit
       return next
@@ -209,29 +216,21 @@ export function useBulkEdit({
     return instrument ? [{ field, instrument }] : []
   })
   const details = fields.filter(
-    (field) =>
-      field !== 'status' &&
-      field !== 'key' &&
-      tuningInstrument(field) === undefined &&
-      !isNamesField(field),
+    (field) => field !== 'status' && field !== 'key' && tuningInstrument(field) === undefined,
   )
-  const names = fields.filter(isNamesField)
 
   return {
     fields,
     tunings,
     details,
-    names,
     summaries,
     picks: PICKS,
     touched,
     touch,
     touchNames,
     renameNames,
-    namesRoom: (field) => {
-      const edit = touched[field]
-      return namesRoom(entries, field, isNamesEdit(edit) ? edit : undefined)
-    },
+    namesRoom: (field, names) =>
+      namesRoom(entries, field, { names: [...names], base: namesBase(field, touched) }),
     touchedCount,
     canSave: !pending && !closing && touchedCount > 0,
     save,

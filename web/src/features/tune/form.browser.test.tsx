@@ -7,7 +7,8 @@ import { EDIT_TUNE_TITLE, SAVE_TUNE, TITLE_FIELD } from './tuneFormCopy'
 import { ADD_LYRICS, LYRICS_SECTION } from './tuneScreenCopy'
 import { openTuneForm } from '../../test/tuneForm'
 import { openTestDb } from '../../test/db'
-import { CANCEL } from '../../ui/confirmCopy'
+import { CANCEL, DONE } from '../../ui/confirmCopy'
+import { NOT_SET } from '../../ui/fieldCopy'
 import { pressBackdrop } from '../../test/pressPage'
 import { renderApp } from '../../test/renderApp'
 import { seen } from '../../test/events'
@@ -21,6 +22,16 @@ const titleField = (name = EDIT_TUNE_TITLE) =>
   sheet(name).getByRole('textbox', { name: TITLE_FIELD })
 const primary = (name: string, label: string) =>
   sheet(name).getByRole('button', { name: label, exact: true })
+/** The Details row of a names field, which opens its editor. */
+const namesRow = (label: string) =>
+  sheet(EDIT_TUNE_TITLE).getByRole('button', { name: new RegExp(`^${label},`) })
+const nameField = (label: string) =>
+  page.getByRole('dialog', { name: label }).getByRole('textbox', { name: NAME_LABEL })
+/** Closes a names editor with Done, which keeps what it holds. */
+async function closeEditor(label: string) {
+  await sheet(label).getByRole('button', { name: DONE, exact: true }).click()
+  await expect.element(sheet(label)).not.toBeInTheDocument()
+}
 
 async function editTune(
   db: CrosstuneDb,
@@ -127,17 +138,27 @@ it('shows an empty suggested field empty, and takes typing with no pick', async 
   await expect.poll(async () => (await db.tunes.get(tuneId))?.part_structure).toBe('AABBCCDD')
 })
 
-it('saves two composers and a learned from name added in their name fields', async () => {
+it('edits Composer and Learned From from their Details rows, and saves them with the form', async () => {
   const db = openTestDb()
   const { tuneId } = await editTune(db, { composer_names: [], title: 'Cluck Old Hen' })
   const form = sheet(EDIT_TUNE_TITLE)
-  const names = (label: string) =>
-    form.getByRole('region', { name: label }).getByRole('textbox', { name: NAME_LABEL })
-  await names(DETAIL_LABELS.composer).click()
+  await expect
+    .element(namesRow(DETAIL_LABELS.composer))
+    .toHaveAccessibleName(`${DETAIL_LABELS.composer}, ${NOT_SET}`)
+  await namesRow(DETAIL_LABELS.composer).click()
+  await expect.element(nameField(DETAIL_LABELS.composer)).toHaveFocus()
   await userEvent.keyboard('Ed Haley{Enter}John Salyer{Enter}')
-  // Typed and not added, the name is added as the save is pressed.
-  await names(DETAIL_LABELS.learned_from).fill('Henry Reed')
+  await closeEditor(DETAIL_LABELS.composer)
+  await expect
+    .element(namesRow(DETAIL_LABELS.composer))
+    .toHaveAccessibleName(`${DETAIL_LABELS.composer}, Ed Haley, John Salyer`)
+  await namesRow(DETAIL_LABELS.learned_from).click()
+  await expect.element(nameField(DETAIL_LABELS.learned_from)).toHaveFocus()
+  await userEvent.keyboard('Henry Reed{Enter}')
+  await closeEditor(DETAIL_LABELS.learned_from)
+  expect((await db.tunes.get(tuneId))?.composer_names).toEqual([])
   await primary(EDIT_TUNE_TITLE, SAVE_TUNE).click()
+  await expect.element(form).not.toBeInTheDocument()
   await expect
     .poll(async () => (await db.tunes.get(tuneId))?.composer_names)
     .toEqual(['Ed Haley', 'John Salyer'])
@@ -204,16 +225,17 @@ it('keeps a name renamed everywhere from one name field renamed in the other on 
     { learned_from_names: ['Ed Haley'] },
   )
   const form = sheet(EDIT_TUNE_TITLE)
-  const field = (label: string) => form.getByRole('region', { name: label })
-  // Each Name field says which field it adds to, since the form holds two.
-  await expect
-    .element(field(DETAIL_LABELS.composer).getByRole('textbox', { name: NAME_LABEL }))
-    .toHaveAccessibleDescription(DETAIL_LABELS.composer)
-  await field(DETAIL_LABELS.composer).getByRole('button', { name: 'Ed Haley', exact: true }).click()
+  await namesRow(DETAIL_LABELS.composer).click()
+  const editor = page.getByRole('dialog', { name: DETAIL_LABELS.composer })
+  await editor.getByRole('button', { name: 'Ed Haley', exact: true }).click()
   const rename = page.getByRole('dialog', { name: renameTitle('Ed Haley') })
   await rename.getByRole('textbox', { name: NAME_LABEL }).fill('Edward Haley')
   await rename.getByRole('button', { name: CHANGE_EVERYWHERE }).click()
   await expect.element(rename).not.toBeInTheDocument()
+  await closeEditor(DETAIL_LABELS.composer)
+  await expect
+    .element(namesRow(DETAIL_LABELS.learned_from))
+    .toHaveAccessibleName(`${DETAIL_LABELS.learned_from}, Edward Haley`)
   await primary(EDIT_TUNE_TITLE, SAVE_TUNE).click()
   await expect.element(form).not.toBeInTheDocument()
   expect((await db.tunes.get(tuneId))?.composer_names).toEqual(['Edward Haley'])

@@ -23,6 +23,7 @@ import {
   NAME_LABEL,
   LIST_FULL,
   NAME_PLACEHOLDER,
+  NO_NAMES,
   USED_BEFORE,
   addName,
   nameRemoved,
@@ -46,13 +47,21 @@ const suggestionId = (row: Suggestion): string =>
 const suggestionLabel = (row: Suggestion): string =>
   row.kind === 'name' ? row.name : row.kind === 'new' ? addName(row.name) : showAllNames(row.count)
 
-/** The suggestions' title and rows for the text in the field and the names already in it. */
+/**
+ * The suggestions' title and rows for the text in the field and the names already in it. A name
+ * in `always` that no stored name folds to is offered as if stored, and last in Used Before.
+ */
 function suggestionsFor(
-  index: readonly NameUse[],
+  stored: readonly NameUse[],
+  always: readonly string[],
   names: readonly string[],
   typed: string | undefined,
   showAll: boolean,
 ): { title: string; rows: Suggestion[] } {
+  const unstored = always
+    .filter((name) => !stored.some((use) => sameName(use.name, name)))
+    .map((name) => ({ name, recordings: 0, tunes: 0, lastUsedAt: '' }))
+  const index = [...stored, ...unstored]
   const asRows = (uses: readonly NameUse[]): Suggestion[] =>
     uses.map((use) => ({ kind: 'name', name: use.name }))
   if (typed !== undefined) {
@@ -68,7 +77,7 @@ function suggestionsFor(
   }
   const every = allNames(index, names)
   if (showAll) return { title: ALL_NAMES, rows: asRows(every) }
-  const recent = recentNames(index, names)
+  const recent = [...recentNames(stored, names), ...allNames(unstored, names)]
   return {
     title: USED_BEFORE,
     rows: [
@@ -77,6 +86,8 @@ function suggestionsFor(
     ],
   }
 }
+
+const NO_EXTRA_NAMES: readonly string[] = []
 
 /** A rename the user made: the name it replaced, the new name, and where it applies. */
 export type NameRenamed = NameRename & { from: string }
@@ -99,6 +110,8 @@ interface NameListProps {
    * an editor of many lists at once passes what its fullest list has left.
    */
   room?: number
+  /** Names offered even when no row stores them, such as Traditional for a composer. */
+  alwaysSuggest?: readonly string[]
 }
 
 /**
@@ -133,6 +146,7 @@ export function NameListEditor({
   onRenamed,
   autoFocus = true,
   room = NAME_LIMITS.count - names.length,
+  alwaysSuggest = NO_EXTRA_NAMES,
   index,
   renameEverywhere,
 }: NameListProps & {
@@ -249,7 +263,7 @@ export function NameListEditor({
   const full = room <= 0
   const suggestions = full
     ? { title: '', rows: [] }
-    : suggestionsFor(index, names, tidyNames([text])[0], showAll)
+    : suggestionsFor(index, alwaysSuggest, names, tidyNames([text])[0], showAll)
 
   const rename = async ({ to, scope }: NameRename) => {
     if (renaming === null) return
@@ -270,6 +284,7 @@ export function NameListEditor({
       <span id={fullId} hidden>
         {LIST_FULL}
       </span>
+      {names.length === 0 && <p className="t-secondary text-secondary px-4 pt-4">{NO_NAMES}</p>}
       {names.length > 0 && (
         <div role="group" aria-label={label} className="flex flex-wrap gap-2 px-4 pt-4">
           {names.map((name, position) => (

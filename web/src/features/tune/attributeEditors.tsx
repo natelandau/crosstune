@@ -13,10 +13,9 @@ import { SuggestField } from '../../ui/form/SuggestField'
 import { TextField } from '../../ui/form/TextField'
 import { KeyGrid } from '../../ui/KeyGrid'
 import { KEY } from '../../ui/keyName'
-import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { useCatalog } from '../catalog/useCatalog'
-import { NameListField } from '../names/NameListField'
-import { DETAIL_LABELS, DETAILS_FOOTER } from './detailFields'
+import { DETAIL_LABELS, DETAILS_FOOTER, NAMES_VALUE } from './detailFields'
+import { NamesEditorBody } from './NamesEditorBody'
 import {
   useAttributeEdit,
   useEditorSheetHeight,
@@ -93,7 +92,12 @@ export function AttributeEditorBody({ id, view, write }: AttributeEditorBodyProp
       return <SuggestBody field={id} view={view} edit={edit} />
     case 'composer':
     case 'learned_from':
-      return <NamesBody field={id} view={view} edit={edit} />
+      return (
+        <NamesEditorBody
+          field={id}
+          initial={valuesFromRows(view.tune, view.userTune)[NAMES_VALUE[id]]}
+        />
+      )
   }
 }
 
@@ -209,29 +213,6 @@ function SuggestBody({ field, view, edit }: { field: SuggestAttribute } & BodyPr
         onPick={(picked) => edit.done({ [field]: picked })}
       />
     </Group>
-  )
-}
-
-const NAMES_VALUE = { composer: 'composer_names', learned_from: 'learned_from_names' } as const
-
-/**
- * Composer or Learned From as names. Each change goes to the draft at once, since a name typed
- * but not added is added as the editor closes, and the editor saves the draft it holds then.
- */
-function NamesBody({ field, view, edit }: { field: keyof typeof NAMES_VALUE } & BodyProps) {
-  const analytics = useAnalytics()
-  const value = NAMES_VALUE[field]
-  const [names, setNames] = useState(() => valuesFromRows(view.tune, view.userTune)[value])
-  return (
-    <NameListField
-      label={DETAIL_LABELS[field]}
-      names={names}
-      onChange={(next) => {
-        setNames(next)
-        edit.onDraft({ [value]: next })
-      }}
-      onRenamed={({ scope }) => analytics.send('name_renamed', { scope, field })}
-    />
   )
 }
 
