@@ -10,25 +10,31 @@
         @Binding private var selection: Value
         private let options: [Value]
         private let label: (Value) -> String
+        private let spokenLabel: ((Value) -> String)?
         private let isSet: Bool
         private let size: MacButtonStyle.Size
 
         /// - Parameters:
+        ///   - spokenLabel: What a screen reader speaks for a choice, when it differs from `label`.
         ///   - isSet: False while the selection stands for no value, such as a filter's Any.
         package init(
             _ title: String, selection: Binding<Value>, options: [Value], label: @escaping (Value) -> String,
-            isSet: Bool = true, size: MacButtonStyle.Size = .small
+            spokenLabel: ((Value) -> String)? = nil, isSet: Bool = true, size: MacButtonStyle.Size = .small
         ) {
             self.title = title
             _selection = selection
             self.options = options
             self.label = label
+            self.spokenLabel = spokenLabel
             self.isSet = isSet
             self.size = size
         }
 
         package var body: some View {
-            MacPullDown(title, value: label(selection), isSet: isSet, size: size, kind: .value) {
+            MacPullDown(
+                title, value: label(selection), spokenValue: spokenLabel?(selection), isSet: isSet, size: size,
+                kind: .value
+            ) {
                 ForEach(options, id: \.self) { option in
                     // A toggle draws the menu's own checkmark; picking the checked one turns it
                     // off, which here means picking it again.
@@ -38,7 +44,9 @@
                             selection == option
                         } set: { _ in
                             if option != selection { selection = option }
-                        })
+                        }
+                    )
+                    .accessibilityLabel(spokenLabel?(option) ?? label(option))
                 }
             }
         }
@@ -62,6 +70,7 @@
     package struct MacPullDown<Items: View>: View {
         private let title: String
         private let value: String
+        private let spokenValue: String?
         private let isSet: Bool
         private let size: MacButtonStyle.Size
         private let kind: MacPopUpStyle.Kind
@@ -70,11 +79,12 @@
         @Environment(\.macFormValues) private var formValues
 
         package init(
-            _ title: String, value: String, isSet: Bool = true, size: MacButtonStyle.Size = .small,
-            kind: MacPopUpStyle.Kind = .actions, @ViewBuilder items: () -> Items
+            _ title: String, value: String, spokenValue: String? = nil, isSet: Bool = true,
+            size: MacButtonStyle.Size = .small, kind: MacPopUpStyle.Kind = .actions, @ViewBuilder items: () -> Items
         ) {
             self.title = title
             self.value = value
+            self.spokenValue = spokenValue
             self.isSet = isSet
             self.size = size
             self.kind = kind
@@ -90,7 +100,7 @@
             // A long value truncates rather than pushing the row's label aside.
             .frame(maxWidth: MacPopUpStyle.maxWidth, alignment: formValues == .leading ? .leading : .trailing)
             .accessibilityLabel(title)
-            .accessibilityValue(value)
+            .accessibilityValue(spokenValue ?? value)
             .modifier(MacPullDownLabel(title: title))
         }
     }

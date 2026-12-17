@@ -161,6 +161,18 @@ struct RecordingsFilterTests {
         #expect(filters.setCount == 2)
     }
 
+    @Test func speaksAKeysFlatOrSharpAndHoldsOnlyPeoplesWordsToFewerLines() {
+        let filters = RecordingsFilters(source: .is("Slippery-Hill"), players: .is("Bruce"), key: .is("Bb"))
+        #expect(filters.tokens.map(\.label) == ["Source: Slippery-Hill", "Players: Bruce", "Key: Bb"])
+        #expect(filters.tokens.map(\.spokenLabel) == ["Source: Slippery-Hill", "Players: Bruce", "Key: B flat"])
+        #expect(filters.tokens.map(\.author) == [.person, .person, .app])
+        #expect(RecordingsFilters(source: .notSet, players: .notSet, key: .any).tokens.map(\.author) == [.app, .app])
+        #expect(RecordingFilterChoices.spokenLabel(.is("F#"), field: .key) == "F sharp")
+        #expect(RecordingFilterChoices.spokenLabel(.is("D"), field: .key) == "D")
+        #expect(RecordingFilterChoices.spokenLabel(.is("Bb"), field: .players) == "Bb")
+        #expect(RecordingFilterChoices.spokenLabel(.notSet, field: .key) == "Not Set")
+    }
+
     @Test(arguments: [
         ("nothing stored", JSONValue.null, RecordingsFilters.none),
         ("a retired source choice", .string("slippery_hill"), .none),

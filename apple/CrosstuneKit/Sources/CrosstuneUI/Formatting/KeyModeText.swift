@@ -23,6 +23,17 @@ public struct KeyModeText: Hashable, Sendable {
         spoken = "\(key) \(mode)"
     }
 
+    /// A key as a screen reader should say it, "B flat" or "F sharp", since it reads "Bb" as two
+    /// letters. Any other text comes back as it is.
+    public static func spokenKey(_ key: String) -> String {
+        guard key.count == 2, let letter = key.first, ("A"..."G").contains(letter) else { return key }
+        switch key.last {
+        case "b": return "\(letter) flat"
+        case "#": return "\(letter) sharp"
+        default: return key
+        }
+    }
+
     /// Whether a mode is worth showing: one this build can name, and not `other`, which says nothing.
     public static func isNamed(_ mode: String) -> Bool {
         mode != "other" && Vocabulary.modeAbbreviations[mode] != nil

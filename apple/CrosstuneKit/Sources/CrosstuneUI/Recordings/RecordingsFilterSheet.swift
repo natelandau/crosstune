@@ -66,11 +66,13 @@ struct RecordingsFilterSheet: View {
         #if os(macOS)
             MacPopUp(
                 field.label, selection: selection, options: options, label: RecordingFilterChoices.label,
-                isSet: selected != .any)
+                spokenLabel: { RecordingFilterChoices.spokenLabel($0, field: field) }, isSet: selected != .any)
         #else
             Picker(field.label, selection: selection) {
                 ForEach(options, id: \.self) { option in
-                    Text(RecordingFilterChoices.label(option)).tag(option)
+                    Text(RecordingFilterChoices.label(option))
+                        .accessibilityLabel(RecordingFilterChoices.spokenLabel(option, field: field))
+                        .tag(option)
                 }
             }
         #endif
@@ -114,7 +116,9 @@ private struct RecordingsFilterCapsules: View {
     var body: some View {
         FlowLayout(spacing: 6, lineSpacing: 6) {
             ForEach(filters.tokens, id: \.field) { token in
-                RemoveFilterCapsule(label: token.label) { onRemove(token.field) }
+                RemoveFilterCapsule(label: token.label, spokenLabel: token.spokenLabel, author: token.author) {
+                    onRemove(token.field)
+                }
             }
         }
     }

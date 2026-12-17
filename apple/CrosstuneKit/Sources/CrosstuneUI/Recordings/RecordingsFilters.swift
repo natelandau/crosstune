@@ -1,3 +1,4 @@
+import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneVocabulary
 import Foundation
@@ -60,6 +61,11 @@ public enum RecordingsFilterField: String, CaseIterable, Hashable, Sendable, Cod
         case .players: RecordingPageCopy.players
         case .key: TuneFieldLabels.key
         }
+    }
+
+    /// How a screen reader speaks one of the field's values: a key's flat or sharp in words.
+    func spoken(_ value: String) -> String {
+        self == .key ? KeyModeText.spokenKey(value) : value
     }
 
     /// The values a recording holds for the field. Blank text holds none.
@@ -131,16 +137,33 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
         RecordingsFilterField.allCases.allSatisfy { self[$0].matches($0.values(of: recording)) }
     }
 
-    /// The set filters with their capsule text, which names the field: "Key: D", "Source: Not Set".
-    public var tokens: [(field: RecordingsFilterField, label: String)] {
+    /// The set filters as capsules, in the sheet's order.
+    var tokens: [RecordingsFilterToken] {
         RecordingsFilterField.allCases.compactMap { field in
             switch self[field] {
             case .any: nil
-            case .notSet: (field, "\(field.label): \(TuneFieldLabels.notSet)")
-            case .is(let value): (field, "\(field.label): \(value)")
+            case .notSet:
+                RecordingsFilterToken(
+                    field: field, label: "\(field.label): \(TuneFieldLabels.notSet)",
+                    spokenLabel: "\(field.label): \(TuneFieldLabels.notSet)", author: .app)
+            case .is(let value):
+                RecordingsFilterToken(
+                    field: field, label: "\(field.label): \(value)",
+                    spokenLabel: "\(field.label): \(field.spoken(value))", author: field == .key ? .app : .person)
             }
         }
     }
+}
+
+/// A set filter's removable capsule.
+struct RecordingsFilterToken: Hashable {
+    let field: RecordingsFilterField
+    /// The capsule text, which names the field: "Key: Bb", "Source: Not Set".
+    let label: String
+    /// The text a screen reader speaks: "Key: B flat".
+    let spokenLabel: String
+    /// A source or a player is the person's words, held to fewer lines at large text sizes.
+    let author: ChipTextAuthor
 }
 
 /// The values each filter offers, from the recordings it narrows.
@@ -197,6 +220,12 @@ public struct RecordingFilterChoices: Hashable, Sendable {
             }
         }
         return ([.any] + values.map(RecordingsFilterPick.is) + [.notSet], selected)
+    }
+
+    /// How a screen reader speaks a choice of `field`.
+    public static func spokenLabel(_ pick: RecordingsFilterPick, field: RecordingsFilterField) -> String {
+        if case .is(let value) = pick { return field.spoken(value) }
+        return label(pick)
     }
 
     /// How a choice reads in the sheet.
