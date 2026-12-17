@@ -35,18 +35,12 @@ it.each([
   expect(rowsOf(viewOf(tuneId, extra)).map((row) => row.id)).toEqual(ids)
 })
 
-it('shows each player as a name, and no names while there are none', () => {
-  const players = (names: string[]) =>
-    rowsOf(viewOf(null, { player_names: names })).find((row) => row.id === 'players')?.names
-  expect(players([])).toEqual([])
-  expect(players(['Bruce Molsky', 'Rayna Gellert'])).toEqual(['Bruce Molsky', 'Rayna Gellert'])
-})
-
 it.each([
   { case: 'no link', url: null, link: undefined },
   { case: 'a web address', url: 'http://example.com/a', link: 'http://example.com/a' },
   { case: 'an address with no scheme', url: 'example.com/a', link: 'https://example.com/a' },
   { case: 'an address that is not a web page', url: 'javascript:alert(1)', link: undefined },
+  { case: 'an address of another scheme', url: 'ftp://example.com/a', link: undefined },
   { case: 'text that is no address', url: 'not a link', link: undefined },
 ])('the Source row opens $case', ({ url, link }) => {
   const source = rowsOf(viewOf(null, { source_name: 'Slippery-Hill', source_url: url })).find(

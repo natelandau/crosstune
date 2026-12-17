@@ -18,7 +18,7 @@ import { Menu } from '../../ui/Menu'
 import { PageSection } from '../../ui/PageSection'
 import { INHERIT_CORNERS } from '../../ui/form/Group'
 import { ROW_BOX } from '../../ui/RowList'
-import { useFocusAfterOverlay } from '../../ui/useFocusAfterOverlay'
+import { useAddDetailFocus } from '../../ui/attributes/useAddDetailFocus'
 import { ADD_DETAIL, ADD_VALUE, DETAILS_SECTION } from './attributeCopy'
 import { AttributeMenu } from './AttributeMenu'
 import { AttributeEditorBody, editorPreload } from './attributeEditors'
@@ -63,45 +63,19 @@ export function TuneDetails({
   const addable = addableDetails(view, instruments)
   const [openId, setOpenId] = useState<AttributeRow['id'] | null>(null)
   const adding = useClosingEditor<AddableId & EditorId>()
-  const addTrigger = useRef<HTMLButtonElement>(null)
-  // Set as the editor of a field added from the menu saves, so its new row takes focus.
-  const added = useRef<EditorId | null>(null)
-  const [focusRow, setFocusRow] = useState<AttributeRow['id'] | null>(null)
-  const rowButtons = useRef(new Map<AttributeRow['id'], HTMLButtonElement>())
-  const shownRows = rows.map((row) => row.id).join()
-  // Waits for the new row, which arrives with the write, and for the closing editor, which hands
-  // focus back to its trigger on its own. A tuning editor that saved only a capo adds the capo's
-  // row instead.
-  const addedRowButton = (id: AttributeRow['id']) => {
-    const instrument = tuningKeyInstrument(id)
-    return (
-      rowButtons.current.get(id) ??
-      (instrument ? rowButtons.current.get(`capo:${instrument}`) : undefined)
-    )
-  }
-  useFocusAfterOverlay(
-    () => (focusRow === null ? null : addedRowButton(focusRow)),
-    focusRow !== null,
-    () => setFocusRow(null),
-    shownRows,
-  )
   const stored = valuesFromRows(view.tune, view.userTune)
-  // Clearing a field takes its row away, often with focus on it or on its open editor, which
-  // the browser then drops to the page. Focus moves to Add Detail…, or to the status row when
-  // every field is set, as nothing then offers the cleared one. A row button only swapping its ref stays on the page, and keeps focus.
-  const [focusAdd, setFocusAdd] = useState(false)
-  const keepFocusAfterRowGone = (button: HTMLButtonElement) => {
-    const focused = document.activeElement
-    if (!focused || focused === document.body) return
-    queueMicrotask(() => {
-      if (!button.isConnected && !focused.isConnected) setFocusAdd(true)
-    })
-  }
-  useFocusAfterOverlay(
-    () => addTrigger.current ?? rowButtons.current.get('status'),
-    focusAdd,
-    () => setFocusAdd(false),
-  )
+  const addTrigger = useRef<HTMLButtonElement>(null)
+  const focus = useAddDetailFocus<AttributeRow['id']>({
+    addTrigger,
+    shownRows: rows.map((row) => row.id).join(),
+    // A tuning editor that saved only a capo adds the capo's row instead.
+    addedRow: (id, rowButton) => {
+      const instrument = tuningKeyInstrument(id)
+      return rowButton(id) ?? (instrument ? rowButton(`capo:${instrument}`) : undefined)
+    },
+    // With every field set, nothing offers a cleared one, so the status row takes focus.
+    fallback: (rowButton) => rowButton('status'),
+  })
 
   const addMenu = (
     <Menu
@@ -111,13 +85,12 @@ export function TuneDetails({
         id,
         label: attributeLabel(id),
         onAction: () => {
-          added.current = null
           if (isSetWhenAdded(id)) {
             write.write(SET_WHEN_ADDED[id])
-            setFocusRow(id)
+            focus.focusAdded(id)
             return
           }
-          setFocusRow(null)
+          focus.beginAdd()
           adding.open(id)
         },
       }))}
@@ -127,7 +100,7 @@ export function TuneDetails({
   const addWrite: AttributeWrite = {
     ...write,
     write: (patch) => {
-      if (adding.editor) added.current = adding.editor.id
+      if (adding.editor) focus.markAdded(adding.editor.id)
       write.write(patch)
     },
   }
@@ -139,8 +112,7 @@ export function TuneDetails({
       onOpenChange={adding.onOpenChange}
       onClosed={() => {
         adding.onClosed()
-        setFocusRow(added.current)
-        added.current = null
+        focus.onEditorClosed()
       }}
       stored={stored}
       onCommit={addWrite.write}
@@ -154,15 +126,8 @@ export function TuneDetails({
     </AttributeEditor>
   )
   const variant: AttributeRowVariant = box ? 'grouped' : 'stacked'
-  const rowRef = (id: AttributeRow['id']) => (button: HTMLButtonElement | null) => {
-    if (button) {
-      rowButtons.current.set(id, button)
-      return
-    }
-    const gone = rowButtons.current.get(id)
-    rowButtons.current.delete(id)
-    if (gone) keepFocusAfterRowGone(gone)
-  }
+  const rowRef = (id: AttributeRow['id']) => (button: HTMLButtonElement | null) =>
+    focus.rowButtonRef(id, button)
   return (
     <>
       <PageSection title={DETAILS_SECTION}>

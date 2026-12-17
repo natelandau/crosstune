@@ -30,7 +30,7 @@ import { TEXT_BUTTON_ROW } from '../../ui/form/FieldRow'
 import { KeyGrid } from '../../ui/KeyGrid'
 import { KEY } from '../../ui/keyName'
 import { Menu } from '../../ui/Menu'
-import { useFocusAfterOverlay } from '../../ui/useFocusAfterOverlay'
+import { useAddDetailFocus } from '../../ui/attributes/useAddDetailFocus'
 import { useFrame } from '../../platform/frame'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { NameListField } from '../names/NameListField'
@@ -107,10 +107,11 @@ function storedPatch(
 }
 
 /**
- * A recording's Details, top to bottom: Link to Tune… while it has no tune, its detail rows,
- * its location or Add Location…, its notes, then the day it was added. Each row, the location
- * box, and each dashed button opens the editor for what it shows; a row's editor saves on
- * every dismissal but Escape, and the notes save as they are typed.
+ * A recording's Details, top to bottom: Link to Tune… while it has no tune, its detail rows
+ * with Key and Source only once set, and last in their box Add Detail…, which opens a menu of
+ * the empty ones. Then its location or Add Location…, its notes, and the day it was added.
+ * Each row, the location box, and each dashed button opens the editor for what it shows; a
+ * row's editor saves on every dismissal but Escape, and the notes save as they are typed.
  */
 export function RecordingDetails({
   view,
@@ -142,44 +143,22 @@ export function RecordingDetails({
     editing.open('location')
   }
   const adding = useClosingEditor<AddableRecordingDetail>()
-  const addTrigger = useRef<HTMLButtonElement>(null)
-  // Set as the editor of a detail added from the menu saves, so its new row takes focus.
-  const added = useRef<AddableRecordingDetail | null>(null)
-  const [focusRow, setFocusRow] = useState<AddableRecordingDetail | null>(null)
-  const [focusAdd, setFocusAdd] = useState(false)
-  const rowButtons = useRef(new Map<string, HTMLButtonElement>())
   const rows = recordingRows(view, { openTune: () => editing.open('tune') })
   const addable = addableRecordingDetails(view.recording)
-  // Waits for the new row, which arrives with the write, and for the closing editor, which
-  // hands focus back to its own trigger first.
-  useFocusAfterOverlay(
-    () => (focusRow === null ? null : rowButtons.current.get(focusRow)),
-    focusRow !== null,
-    () => setFocusRow(null),
-    rows.map((row) => row.id).join(),
+  const addTrigger = useRef<HTMLButtonElement>(null)
+  const focus = useAddDetailFocus<AddableRecordingDetail>({
+    addTrigger,
+    shownRows: rows.map((row) => row.id).join(),
+  })
+  const { rowButtonRef: detailButtonRef } = focus
+  const rowButtonRef = useCallback(
+    (id: string, button: HTMLButtonElement | null) => {
+      // The tune row's focus follows filing and unfiling on its own.
+      if (id === 'tune') tuneRow.current = button
+      else detailButtonRef(id, button)
+    },
+    [detailButtonRef],
   )
-  // A cleared detail takes its row away, often with focus on it, which the browser then drops
-  // to the page. Add Detail… then offers the cleared detail, so focus moves there.
-  useFocusAfterOverlay(
-    () => addTrigger.current,
-    focusAdd,
-    () => setFocusAdd(false),
-  )
-  const rowButtonRef = useCallback((id: string, button: HTMLButtonElement | null) => {
-    if (id === 'tune') tuneRow.current = button
-    if (button) {
-      rowButtons.current.set(id, button)
-      return
-    }
-    const gone = rowButtons.current.get(id)
-    rowButtons.current.delete(id)
-    if (!gone || id === 'tune') return
-    const focused = document.activeElement
-    if (!focused || focused === document.body) return
-    queueMicrotask(() => {
-      if (!gone.isConnected && !focused.isConnected) setFocusAdd(true)
-    })
-  }, [])
   const stored = storedPatch(view)
   const addRow = (addable.length > 0 || adding.editor) && (
     <div className={TEXT_BUTTON_ROW}>
@@ -190,8 +169,7 @@ export function RecordingDetails({
           id,
           label: addableDetailLabel(id),
           onAction: () => {
-            added.current = null
-            setFocusRow(null)
+            focus.beginAdd()
             adding.open(id)
           },
         }))}
@@ -234,12 +212,11 @@ export function RecordingDetails({
           onOpenChange={adding.onOpenChange}
           onClosed={() => {
             adding.onClosed()
-            setFocusRow(added.current)
-            added.current = null
+            focus.onEditorClosed()
           }}
           stored={stored}
           onCommit={(patch) => {
-            added.current = adding.editor?.id ?? null
+            if (adding.editor) focus.markAdded(adding.editor.id)
             void write.write(patch)
           }}
         >
