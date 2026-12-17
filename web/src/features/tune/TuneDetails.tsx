@@ -150,6 +150,7 @@ export function TuneDetails({
                     label={row.label}
                     text={row.text}
                     names={row.names}
+                    spokenText={row.spokenText}
                     emptyText={ADD_VALUE}
                     variant={variant}
                     wraps

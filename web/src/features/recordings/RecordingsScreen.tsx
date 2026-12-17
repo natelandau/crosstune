@@ -71,7 +71,12 @@ import { SearchField } from '../../ui/SearchField'
 import { useSearchTarget } from '../keyboard/searchTarget'
 import { DropOverlay } from './DropOverlay'
 import { RecordingsFilterSheet } from './RecordingsFilterSheet'
-import { ANY_PICK, RECORDINGS_FILTER_FIELDS, recordingsFilterTokenLabel } from './recordingsFilters'
+import {
+  ANY_PICK,
+  RECORDINGS_FILTER_FIELDS,
+  recordingsFilterTokenLabel,
+  recordingsFilterTokenName,
+} from './recordingsFilters'
 import { StorageSummary } from './StorageSummary'
 import { useHadContent } from '../../ui/useHadContent'
 import { useRecordingLimitGate } from '../plan/useRecordingLimitGate'
@@ -115,7 +120,15 @@ export function RecordingsScreen() {
   // Each set filter's removable capsule, in sheet order.
   const tokens = RECORDINGS_FILTER_FIELDS.flatMap((field) => {
     const pick = screen.filters[field]
-    return pick.kind === 'any' ? [] : [{ field, label: recordingsFilterTokenLabel(field, pick) }]
+    return pick.kind === 'any'
+      ? []
+      : [
+          {
+            field,
+            label: recordingsFilterTokenLabel(field, pick),
+            spoken: recordingsFilterTokenName(field, pick),
+          },
+        ]
   })
   const filterSet = tokens.length > 0
   const filtersClosed = useFocusFallback(titleRef, {
@@ -273,7 +286,7 @@ export function RecordingsScreen() {
           {tokens.map((token) => (
             <Capsule
               key={token.field}
-              label={removeFilterLabel(token.label)}
+              label={removeFilterLabel(token.spoken)}
               set
               onPress={() => screen.setFilters({ [token.field]: ANY_PICK })}
             >

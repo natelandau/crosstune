@@ -31,6 +31,8 @@ interface RowFace {
   chevron?: boolean
   /** Shows the value as one capsule per name in place of `text`; empty shows `emptyText`. */
   names?: readonly string[]
+  /** The value as a screen reader should say it, where `text` reads wrongly aloud, such as "Bb". */
+  spokenText?: string
   /** A web address the row opens from a button of its own after it, the rest of the row still
    * opening the editor. `label` names that button. An address that is not an http or https page
    * shows no button. */
@@ -75,7 +77,7 @@ const SHAPES: Record<AttributeRowVariant | 'groupedWrapping', RowShape> = {
 const shapeOf = ({ variant, wraps }: RowFace): RowShape =>
   SHAPES[variant === 'grouped' && wraps ? 'groupedWrapping' : variant]
 
-/** What the row reads as: its names, else its text, else the empty text. */
+/** What the row shows: its names, else its text, else the empty text. */
 const valueOf = ({ names, text, emptyText }: RowFace): string =>
   (names ? (names.length > 0 ? names.join(', ') : null) : text) ?? emptyText
 
@@ -137,7 +139,7 @@ export function AttributeRowButton({
   const button = (
     <AriaButton
       ref={ref}
-      aria-label={`${face.label}, ${valueOf(face)}`}
+      aria-label={`${face.label}, ${face.spokenText ?? valueOf(face)}`}
       aria-haspopup={hasPopup}
       aria-expanded={expanded}
       onPress={onPress}
@@ -171,6 +173,7 @@ export function AttributeRowEditor<P extends object>({
   variant,
   wraps,
   names,
+  spokenText,
   link,
   buttonRef,
   onOpen,
@@ -208,6 +211,7 @@ export function AttributeRowEditor<P extends object>({
         variant={variant}
         wraps={wraps}
         names={names}
+        spokenText={spokenText}
         link={link}
         onPress={onOpen}
         onPressStart={onPressStart}

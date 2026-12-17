@@ -19,6 +19,8 @@ export interface AttributeCardRow {
   onPressStart?: () => void
   /** Shows the value as one capsule per name in place of `text`. */
   names?: readonly string[]
+  /** The value as a screen reader should say it, where `text` reads wrongly aloud. */
+  spokenText?: string
   /** A web address the row opens from a button of its own. */
   link?: RowLink
 }
@@ -80,6 +82,7 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
       wraps,
       chevron: row.chevron,
       names: row.names,
+      spokenText: row.spokenText,
       link: row.link,
     }
     const buttonRef = buttonRefs.get(row.id)

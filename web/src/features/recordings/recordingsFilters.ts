@@ -5,7 +5,7 @@ import { foldText } from '../../text/fold'
 import { sameName } from '../../text/names'
 import { groupByFold } from '../../text/spelling'
 import { NOT_SET } from '../../ui/fieldCopy'
-import { KEY } from '../../ui/keyName'
+import { KEY, spokenKey } from '../../ui/keyName'
 import { SOURCE_LABEL } from '../recording/recordingPageCopy'
 import { PLAYERS_LABEL } from './recordingsCopy'
 
@@ -31,6 +31,16 @@ export function recordingsFilterTokenLabel(
   pick: Exclude<RecordingsFilterPick, { kind: 'any' }>,
 ): string {
   return `${RECORDINGS_FILTER_LABELS[field]}: ${pick.kind === 'not_set' ? NOT_SET : pick.value}`
+}
+
+/** A set filter's capsule text as a screen reader should say it, with a key read in words. */
+export function recordingsFilterTokenName(
+  field: RecordingsFilterField,
+  pick: Exclude<RecordingsFilterPick, { kind: 'any' }>,
+): string {
+  return field === 'key' && pick.kind === 'is'
+    ? `${RECORDINGS_FILTER_LABELS.key}: ${spokenKey(pick.value)}`
+    : recordingsFilterTokenLabel(field, pick)
 }
 
 export const ANY_PICK: RecordingsFilterPick = { kind: 'any' }

@@ -48,6 +48,7 @@ import {
   type RecordingsFilters,
 } from './recordingsFilters'
 import { NOT_SET } from '../../ui/fieldCopy'
+import { KEY, spokenKey } from '../../ui/keyName'
 
 const PHONE = { width: 390, height: 844 }
 const WIDE = { width: 1280, height: 800 }
@@ -172,8 +173,12 @@ it('narrows by a player any recording lists and by a key, one token each', async
   await expect.element(filters(filtersLabel(2))).toBeVisible()
   await expect.element(row('Duet')).not.toBeInTheDocument()
   await expect.element(row('Trio')).toBeVisible()
-  const keyToken = recordingsFilterTokenLabel('key', { kind: 'is', value: 'Bb' })
-  await token(keyToken).click()
+  // The capsule shows the key as written and is named with it in words.
+  const keyToken = token(`${KEY}: ${spokenKey('Bb')}`)
+  await expect
+    .element(keyToken)
+    .toHaveTextContent(recordingsFilterTokenLabel('key', { kind: 'is', value: 'Bb' }))
+  await keyToken.click()
   await expect.element(row('Duet')).toBeVisible()
   await expect
     .element(token(recordingsFilterTokenLabel('players', { kind: 'is', value: 'Ruth' })))

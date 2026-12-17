@@ -4,7 +4,7 @@ import { knownRecordedDate } from '../../text/format'
 import type { RowLink } from '../../ui/attributes/AttributeRowEditor'
 import type { AttributeCardRow } from '../../ui/attributes/AttributesCard'
 import { preloadDateControls } from '../../ui/form/LazyDateControls'
-import { KEY } from '../../ui/keyName'
+import { KEY, spokenKey } from '../../ui/keyName'
 import { PLAYERS_LABEL } from '../recordings/recordingsCopy'
 import type { RecordingView } from '../recordings/useRecordings'
 import { RECORDED_HEADER } from '../stats/copy'
@@ -80,7 +80,9 @@ export function recordingRows(
     },
     { id: 'players', label: PLAYERS_LABEL, text: null, names: recording.player_names },
   ]
-  if (recording.key) rows.push({ id: 'key', label: KEY, text: recording.key })
+  if (recording.key) {
+    rows.push({ id: 'key', label: KEY, text: recording.key, spokenText: spokenKey(recording.key) })
+  }
   if (hasSource(recording)) {
     rows.push({
       id: 'source',

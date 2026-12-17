@@ -17,7 +17,7 @@ import { isMode } from './keyMode'
 import { STATUS_HEADER } from './tuneFormCopy'
 import { valuesFromRows, type TuneFormValues } from './tuneFormValues'
 import { storedDay } from '../../ui/form/calendarDay'
-import { KEY } from '../../ui/keyName'
+import { KEY, spokenKey } from '../../ui/keyName'
 import type { TuneView } from './useTune'
 
 /** The modes of a tune's later parts; the first part's mode shows with the key. */
@@ -92,6 +92,8 @@ export type AttributeRow =
       text: string
       /** The names a field of names holds, each shown as a capsule in place of `text`. */
       names?: readonly string[]
+      /** The value as a screen reader should say it, where `text` reads wrongly aloud. */
+      spokenText?: string
     }
   | {
       kind: 'menu'
@@ -236,7 +238,12 @@ export function detailRows(view: TuneView): AttributeRow[] {
     if (isMenuId(id)) return menuRow(id, id, attributeLabel(id), text)
     if (text === null) return []
     const row = { kind: 'editor', id, label: attributeLabel(id), text } as const
-    return [id === 'composer' || id === 'learned_from' ? { ...row, names: namesOf(view, id) } : row]
+    if (id === 'composer' || id === 'learned_from') return [{ ...row, names: namesOf(view, id) }]
+    if (id === 'key' && view.tune.key) {
+      // The key in words, then the mode the row shows beside it.
+      return [{ ...row, spokenText: text.replace(view.tune.key, spokenKey(view.tune.key)) }]
+    }
+    return [row]
   })
 }
 
