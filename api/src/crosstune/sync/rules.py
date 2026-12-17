@@ -1498,6 +1498,8 @@ class UserSettingsRules(RowRules):
         ).scalar_one()
         if self.change.id != settings_id(clerk_user_id):
             return "id is not this account's settings id"
+        if "tuner_a4_hz" in (self.change.data or {}):
+            return None
         stored = (
             await self.session.execute(
                 select(UserSettings.tuner_a4_hz).where(
