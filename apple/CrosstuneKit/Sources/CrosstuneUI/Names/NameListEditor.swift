@@ -13,6 +13,9 @@ struct NameListEditor: View {
     @Binding var names: [String]
     /// Runs after a rename changed the list, with where it changed the name.
     let onRenamed: (NameRenameScope) -> Void
+    /// Runs after Change Everywhere renamed the name in the library and in this list, so a host
+    /// holding other unsaved lists of names can rename the name in those too.
+    private let onChangedEverywhere: ((NameRename) -> Void)?
 
     private let model: NameListEditorModel
     private let focusesOnAppear: Bool
@@ -37,9 +40,10 @@ struct NameListEditor: View {
     ///     (``NameListEditorModel/discardPending()``).
     ///   - focusesOnAppear: Whether the Name field takes focus as it appears, as in an editor that
     ///     opens to add a name. False in a form, where it is one field of many.
+    ///   - onChangedEverywhere: Runs with each Change Everywhere, after this list took it.
     init(
         label: String, names: Binding<[String]>, model: NameListEditorModel, focusesOnAppear: Bool = true,
-        onRenamed: @escaping (NameRenameScope) -> Void
+        onRenamed: @escaping (NameRenameScope) -> Void, onChangedEverywhere: ((NameRename) -> Void)? = nil
     ) {
         self.label = label
         _names = names
@@ -47,6 +51,7 @@ struct NameListEditor: View {
         self.focusesOnAppear = focusesOnAppear
         _fieldFocused = State(initialValue: focusesOnAppear)
         self.onRenamed = onRenamed
+        self.onChangedEverywhere = onChangedEverywhere
     }
 
     var body: some View {
@@ -204,6 +209,7 @@ struct NameListEditor: View {
         Task {
             guard await model.renameEverywhere(rename, commands: commands, store: store) else { return }
             names = rename.applied(to: names)
+            onChangedEverywhere?(rename)
             onRenamed(.everywhere)
         }
     }

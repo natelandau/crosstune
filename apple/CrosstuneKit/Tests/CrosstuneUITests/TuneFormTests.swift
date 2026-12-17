@@ -513,6 +513,44 @@ struct TuneFormControlTests {
         #expect(model.composerEditor.text.isEmpty)
     }
 
+    @Test func changeEverywhereRenamesTheOtherListsUnsavedEdit() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        var unsaved = tune("Lucy Farr")
+        unsaved.composerNames = ["Ed Reavy"]
+        let stored = unsaved
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        model.values.learnedFromNames = ["Ed Reavy", "Kevin Burke"]
+
+        let rename = NameRename(from: "Ed Reavy", to: "Edward Reavy")
+        _ = try await Commands(store: store).renameName(rename.from, to: rename.to)
+        model.values.composerNames = rename.applied(to: model.values.composerNames)
+        model.renamedEverywhere(rename)
+        #expect(await model.save() == stored.id)
+
+        let saved = try #require(
+            try await store.read { db in try UserTune.filter(UserTune.CodingKeys.tuneID == stored.id).fetchOne(db) })
+        #expect(saved.learnedFromNames == ["Edward Reavy", "Kevin Burke"])
+    }
+
+    @Test func aFormChangedOnlyByChangeEverywhereIsUnedited() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        var unsaved = tune("Lucy Farr")
+        unsaved.composerNames = ["Ed Reavy"]
+        let stored = unsaved
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+
+        let rename = NameRename(from: "Ed Reavy", to: "Edward Reavy")
+        _ = try await Commands(store: store).renameName(rename.from, to: rename.to)
+        model.values.composerNames = rename.applied(to: model.values.composerNames)
+        #expect(model.isEdited)
+        model.renamedEverywhere(rename)
+        #expect(model.isEdited == false)
+    }
+
     @Test func holdsAChoiceThatSavesNothingAsNoEdit() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

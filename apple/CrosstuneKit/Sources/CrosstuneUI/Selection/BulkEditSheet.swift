@@ -13,7 +13,6 @@ struct BulkEditSheet: View {
     let onSaved: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.analytics) private var analytics
     @State private var form: BulkEditForm
     @State private var composerEditor = NameListEditorModel()
     @State private var learnedFromEditor = NameListEditorModel()
@@ -152,15 +151,14 @@ struct BulkEditSheet: View {
     /// on every tune, a name removed comes off every tune, and a name only some hold stays.
     @ViewBuilder private func names(_ field: EditField) -> some View {
         if let editor = editor(field), let reported = reportedField(field) {
-            NameListEditor(
+            NameListFormField(
                 label: field.label,
                 names: Binding {
                     form.names(field)
                 } set: {
                     form.setNames($0, for: field)
                 },
-                model: editor, focusesOnAppear: false,
-                onRenamed: { analytics.send(.nameRenamed(scope: $0, field: reported)) })
+                editor: editor, field: reported, onChangedEverywhere: { form.renamedEverywhere($0) })
         }
     }
 

@@ -209,6 +209,26 @@ struct BatchEditNamesTests {
         #expect(form.patch.userTune.learnedFromNames == nil)
     }
 
+    @Test func changeEverywhereRenamesBothListsAndAListChangedOnlyByItIsUntouched() {
+        var form = BulkEditForm(
+            entries: [
+                named("one", composers: ["A", "B"], learnedFrom: ["A"]),
+                named("two", composers: ["A", "C"], learnedFrom: ["A"]),
+            ], instruments: [])
+        form.setNames(["A", "D"], for: .learnedFrom)
+        let rename = NameRename(from: "A", to: "Z")
+        // The Composer editor renames its own list, then hands the rename to the sheet.
+        form.setNames(rename.applied(to: form.names(.composer)), for: .composer)
+        form.renamedEverywhere(rename)
+
+        #expect(form.names(.composer) == ["Z"])
+        #expect(form.names(.learnedFrom) == ["Z", "D"])
+        #expect(form.patch == BulkPatch(userTune: BulkUserTunePatch(learnedFromNames: NameListChange(add: ["D"]))))
+
+        form.setNames(["Z"], for: .learnedFrom)
+        #expect(form.isEdited == false, "a sheet changed only by the rename is unedited")
+    }
+
     @MainActor @Test func aNameStillTypedIsAddedOnSave() {
         var form = BulkEditForm(entries: [named("one"), named("two")], instruments: [])
         let editor = NameListEditorModel()
@@ -641,6 +661,29 @@ struct BulkActionTextTests {
         let bulk = BulkActions(store: store)
         #expect((await bulk.setArchived(false, [sample("Tam Lin")])) == false)
         #expect(bulk.undoBannerItem == nil)
+    }
+
+    @Test func comparesANameEditAgainstTheNamesTheSheetOpenedOn() async throws {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let tamLin = sample("Tam Lin")
+        let butterfly = sample("The Butterfly")
+        try await store.write { writer in
+            try writer.updateTune(tamLin.tune.id, patch: TunePatch(composerNames: .value(["A", "B"])))
+            try writer.updateTune(butterfly.tune.id, patch: TunePatch(composerNames: .value(["A"])))
+        }
+        let opened = try await [tune(store, "Tam Lin"), tune(store, "The Butterfly")].map {
+            CatalogEntry(tune: $0, userTune: sample($0.title).userTune)
+        }
+        var form = BulkEditForm(entries: opened, instruments: [])
+        // B becomes common while the sheet is open, from another device.
+        try await store.write { writer in
+            try writer.updateTune(butterfly.tune.id, patch: TunePatch(composerNames: .value(["A", "B"])))
+        }
+        form.setNames([], for: .composer)
+
+        #expect(await BulkActions(store: store).save(opened, form: form))
+        #expect(try await tune(store, "Tam Lin").composerNames == ["B"])
+        #expect(try await tune(store, "The Butterfly").composerNames == ["B"])
     }
 
     @Test func keepsTheSelectionWhenAWriteFails() async throws {

@@ -146,6 +146,17 @@ public final class TuneFormModel {
         validation = nil
     }
 
+    /// Takes a Change Everywhere made in Composer or Learned From into both lists, and into the
+    /// lists the form opened on, since the store already holds the new spelling. An unsaved edit
+    /// of the other list keeps the rename on save, and a form changed only by the rename stays
+    /// unedited.
+    func renamedEverywhere(_ rename: NameRename) {
+        for field in [\TuneFormValues.composerNames, \.learnedFromNames] {
+            values[keyPath: field] = rename.applied(to: values[keyPath: field])
+            opened[keyPath: field] = rename.applied(to: opened[keyPath: field])
+        }
+    }
+
     /// Sets the type, filling a time signature the tune lacks.
     public func setType(_ type: String) {
         values.setType(type)

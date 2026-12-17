@@ -250,8 +250,10 @@ public struct BulkEditForm: Equatable, Sendable {
     public static let footnote = "Only fields you change are saved."
 
     public let summaries: [EditField: EditSummary]
-    /// The names every selected tune holds, per list of names.
-    public let commonNames: [EditField: [String]]
+    /// The names every selected tune holds, per list of names, as the sheet opened on them. An
+    /// edit compares against these, never against names read later, so a name that became
+    /// common elsewhere while the sheet was open is not removed.
+    public private(set) var commonNames: [EditField: [String]]
     /// The fields offered, in order.
     public let fields: [EditField]
     public private(set) var touched: [EditField: TouchedValue] = [:]
@@ -298,6 +300,14 @@ public struct BulkEditForm: Equatable, Sendable {
         var edited = names(field)
         editor.commitPending(names: &edited)
         setNames(edited, for: field)
+    }
+
+    /// Takes a Change Everywhere made in either list of names into both lists and the names they
+    /// compare against, since the tunes already hold the new spelling. An unsaved edit of the
+    /// other list keeps the rename on save, and a list changed only by the rename is untouched.
+    mutating func renamedEverywhere(_ rename: NameRename) {
+        commonNames = commonNames.mapValues(rename.applied)
+        for (field, names) in editedNames { setNames(rename.applied(to: names), for: field) }
     }
 
     /// Whether anything would be written, which is what makes Save live.

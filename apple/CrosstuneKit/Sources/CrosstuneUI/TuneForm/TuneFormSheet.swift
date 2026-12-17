@@ -87,7 +87,6 @@ private struct TuneFormContent: View {
     let onSaved: (_ tuneID: String) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.analytics) private var analytics
     @FocusState private var titleFocused: Bool
     @FocusState private var lyricsFocused: Bool
     @FocusState private var genreFocused: Bool
@@ -355,16 +354,15 @@ private struct TuneFormContent: View {
     /// Composer and Learned From, each a list of names with a section of its own, since each
     /// holds several names. A name still typed in either is added on save.
     private var composerNames: some View {
-        NameListEditor(
-            label: TuneFieldLabels.composer, names: $model.values.composerNames, model: model.composerEditor,
-            focusesOnAppear: false, onRenamed: { analytics.send(.nameRenamed(scope: $0, field: .composer)) })
+        NameListFormField(
+            label: TuneFieldLabels.composer, names: $model.values.composerNames, editor: model.composerEditor,
+            field: .composer, onChangedEverywhere: model.renamedEverywhere)
     }
 
     private var learnedFromNames: some View {
-        NameListEditor(
+        NameListFormField(
             label: TuneFieldLabels.learnedFrom, names: $model.values.learnedFromNames,
-            model: model.learnedFromEditor, focusesOnAppear: false,
-            onRenamed: { analytics.send(.nameRenamed(scope: $0, field: .learnedFrom)) })
+            editor: model.learnedFromEditor, field: .learnedFrom, onChangedEverywhere: model.renamedEverywhere)
     }
 
     private func save() {
