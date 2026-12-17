@@ -34,30 +34,35 @@ extension StoreWriter {
     @discardableResult
     public func renameName(_ from: String, to: String, at time: Timestamp = .now) throws -> NameRenameResult {
         guard Names.tidy([to]).count == 1 else { throw RenameNameError(newName: to) }
-        var recordings = 0
-        var tuneIDs = Set<String>()
-        for var recording in try Recording.filter(Recording.CodingKeys.deletedAt == nil).fetchAll(db) {
-            let next = Names.replacing(from, with: to, in: recording.playerNames)
-            guard next != recording.playerNames else { continue }
-            recording.setPlayerNames(next)
-            try put(recording, at: time)
-            recordings += 1
+        let recordings = try renameInEveryRow(
+            from, to: to, names: \Recording.playerNames, column: .playerNames,
+            set: { $0.setPlayerNames($1) }, at: time)
+        let tunes = try renameInEveryRow(
+            from, to: to, names: \Tune.composerNames, column: .composerNames,
+            set: { $0.setComposerNames($1) }, at: time)
+        let userTunes = try renameInEveryRow(
+            from, to: to, names: \UserTune.learnedFromNames, column: .learnedFromNames,
+            set: { $0.setLearnedFromNames($1) }, at: time)
+        let tuneIDs = Set(tunes.map(\.id) + userTunes.map(\.tuneID))
+        return NameRenameResult(recordings: recordings.count, tunes: tuneIDs.count)
+    }
+
+    /// Renames `from` in one list of names on every live row of `Record` that holds names, and
+    /// returns the rows it changed.
+    private func renameInEveryRow<Record: SyncedRecord>(
+        _ from: String, to: String, names: KeyPath<Record, [String]>,
+        column: Record.CodingKeys, set: (inout Record, [String]) -> Void, at time: Timestamp
+    ) throws -> [Record] {
+        var changed: [Record] = []
+        let request = Record.filter(Column("deleted_at") == nil && Column(column.stringValue) != "[]")
+        for var row in try request.fetchAll(db) {
+            let next = Names.replacing(from, with: to, in: row[keyPath: names])
+            guard next != row[keyPath: names] else { continue }
+            set(&row, next)
+            try put(row, at: time)
+            changed.append(row)
         }
-        for var tune in try Tune.filter(Tune.CodingKeys.deletedAt == nil).fetchAll(db) {
-            let next = Names.replacing(from, with: to, in: tune.composerNames)
-            guard next != tune.composerNames else { continue }
-            tune.setComposerNames(next)
-            try put(tune, at: time)
-            tuneIDs.insert(tune.id)
-        }
-        for var userTune in try UserTune.filter(UserTune.CodingKeys.deletedAt == nil).fetchAll(db) {
-            let next = Names.replacing(from, with: to, in: userTune.learnedFromNames)
-            guard next != userTune.learnedFromNames else { continue }
-            userTune.setLearnedFromNames(next)
-            try put(userTune, at: time)
-            tuneIDs.insert(userTune.tuneID)
-        }
-        return NameRenameResult(recordings: recordings, tunes: tuneIDs.count)
+        return changed
     }
 }
 

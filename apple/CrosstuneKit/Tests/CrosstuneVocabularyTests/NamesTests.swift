@@ -123,11 +123,6 @@ struct NamesTests {
         #expect(Names.text(["Ann", "\u{1F3BB} Bo"], limit: 8) == "Ann")
     }
 
-    @Test func callsNamesThatFoldTheSameTheSameName() {
-        #expect(Names.same("Br\u{FB}ce Molsky", " bruce molsky "))
-        #expect(!Names.same("Bruce", "Bruce Molsky"))
-    }
-
     @Test(arguments: [
         // A removal by the same name, then the additions appended and tidied.
         (["Ada", "Ben"], ["ADA"], ["Cy, Dee", "ben"], ["Ben", "Cy", "Dee"]),

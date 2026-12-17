@@ -22,7 +22,7 @@ struct NameIndexTests {
 
     @Test func groupsNamesByFoldAndCountsRecordings() {
         let index = NameIndex.build(recordings: recordings, tunes: [], userTunes: [])
-        let jarrell = index.first { Names.same($0.name, "Tommy Jarrell") }
+        let jarrell = index.first { sameText($0.name, "Tommy Jarrell") }
 
         #expect(index.count == 2)
         #expect(jarrell?.recordings == 2)

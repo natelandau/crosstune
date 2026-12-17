@@ -58,13 +58,9 @@ extension AttributeEdit where Value == [String] {
         _ detail: TuneDetail, _ field: WritableKeyPath<TuneFormValues, [String]> & Sendable,
         editor: NameListEditorModel
     ) -> Self {
-        Self(
-            session: AttributeEditSession(
-                stored: values(detail)[keyPath: field],
-                willEnd: { names, saves in
-                    if saves { editor.commitPending(names: &names) } else { editor.discardPending() }
-                })
-        ) { names in { $0[keyPath: field] = names } }
+        Self(session: editor.session(stored: values(detail)[keyPath: field])) { names in
+            { $0[keyPath: field] = names }
+        }
     }
 
     @MainActor

@@ -162,7 +162,7 @@ public enum BatchEdit {
     }
 
     private static func holds(_ names: [String], _ name: String) -> Bool {
-        names.contains { Names.same($0, name) }
+        names.contains { sameText($0, name) }
     }
 
     /// Every field, less a tuning for an instrument the musician does not play and no selected

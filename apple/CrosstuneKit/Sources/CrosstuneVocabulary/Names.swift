@@ -57,18 +57,13 @@ public enum Names {
         return text.isEmpty ? nil : text
     }
 
-    /// True when two names fold to the same key, so the editor, filters, Stats, and rename agree.
-    public static func same(_ a: String, _ b: String) -> Bool {
-        sameText(a, b)
-    }
-
     /// The list without the names in `change.remove`, then with the names in `change.add` at the
     /// end, tidied. A removed name that an added one folds the same as is a respelling, so the new
     /// spelling takes its place.
     public static func applying(_ change: NameListChange, to names: [String]) -> [String] {
         let kept = names.compactMap { name -> String? in
-            guard change.remove.contains(where: { same($0, name) }) else { return name }
-            return change.add.first { same($0, name) }
+            guard change.remove.contains(where: { sameText($0, name) }) else { return name }
+            return change.add.first { sameText($0, name) }
         }
         return tidy(kept + change.add)
     }
@@ -76,12 +71,13 @@ public enum Names {
     /// The list with `from` changed to `to` where it stands, tidied, so renaming into a name the
     /// list already holds keeps one copy, in the first position either held.
     public static func replacing(_ from: String, with to: String, in names: [String]) -> [String] {
-        tidy(names.map { same($0, from) ? to : $0 })
+        tidy(names.map { sameText($0, from) ? to : $0 })
     }
 
     // MARK: - Helpers
 
-    private static func isNameBreak(_ scalar: Unicode.Scalar) -> Bool {
+    /// Whether a scalar breaks a list of names: a comma, semicolon, or line break.
+    public static func isNameBreak(_ scalar: Unicode.Scalar) -> Bool {
         scalar == "," || scalar == ";" || scalar == "\r" || scalar == "\n"
     }
 

@@ -139,7 +139,7 @@ struct NameListEditor: View {
         FlowLayout {
             ForEach(names, id: \.self) { name in
                 Chip(
-                    removable: name, isSelected: model.selectedName.map { Names.same($0, name) } ?? false,
+                    removable: name, isSelected: model.selectedName.map { sameText($0, name) } ?? false,
                     removeLabel: NamesCopy.removeName(name), valueHint: NamesCopy.renameHint,
                     onRemove: {
                         #if os(iOS)

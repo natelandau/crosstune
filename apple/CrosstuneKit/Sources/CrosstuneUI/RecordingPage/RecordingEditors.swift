@@ -74,11 +74,7 @@ enum RecordingEdit {
     /// added on a save and dropped on Escape.
     @MainActor
     static func players(_ recording: Recording, editor: NameListEditorModel) -> AttributeEditSession<[String]> {
-        AttributeEditSession(
-            stored: recording.playerNames,
-            willEnd: { names, saves in
-                if saves { editor.commitPending(names: &names) } else { editor.discardPending() }
-            })
+        editor.session(stored: recording.playerNames)
     }
 
     static func key(_ recording: Recording) -> AttributeEditSession<RecordingKeyDraft> {

@@ -96,11 +96,7 @@ public enum NameIndex {
         return index.filter { !excludedKeys.contains(FoldedText($0.name)) }
     }
 
-    /// The reader's locale order ignoring case and accents, as the web's base-sensitivity collator
-    /// orders, with the spelling as tie-break.
     private static func alphabetical(_ a: NameUse, _ b: NameUse) -> Bool {
-        let folding: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-        let order = a.name.compare(b.name, options: folding, range: nil, locale: .current)
-        return order != .orderedSame ? order == .orderedAscending : precedes(a.name, b.name)
+        isAlphabeticallyBefore(a.name, b.name)
     }
 }

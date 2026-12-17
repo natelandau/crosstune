@@ -62,8 +62,8 @@ struct NameRenameDraft: Equatable {
     /// Another name the new spelling folds to, which Change Everywhere would merge into. A
     /// change of case or accents alone is the same name, not a merge.
     var mergesInto: String? {
-        guard let newName, !Names.same(newName, original) else { return nil }
-        return knownNames.first { Names.same($0, newName) }
+        guard let newName, !sameText(newName, original) else { return nil }
+        return knownNames.first { sameText($0, newName) }
     }
 
     /// Where the name is used, when anywhere, then what Change Everywhere does. A name used
@@ -147,7 +147,7 @@ final class NameListEditorModel {
     /// the field inserts it as it would typed text.
     @discardableResult
     func paste(_ pasted: String, giving fieldText: String, names: inout [String]) -> Bool {
-        guard pasted.unicodeScalars.contains(where: Self.isBreak) else { return false }
+        guard pasted.unicodeScalars.contains(where: Names.isNameBreak) else { return false }
         setText(fieldText, isPaste: true, names: &names)
         return true
     }
@@ -159,7 +159,7 @@ final class NameListEditorModel {
         failure = nil
         if !new.isEmpty { showsAllNames = false }
         let scalars = Array(new.unicodeScalars)
-        guard let lastBreak = scalars.lastIndex(where: Self.isBreak) else {
+        guard let lastBreak = scalars.lastIndex(where: Names.isNameBreak) else {
             text = new.cappedCodePoints(Self.maxNameLength)
             return
         }
@@ -178,7 +178,7 @@ final class NameListEditorModel {
     /// Whether a save would add the field's text to `names`, so a dismissal would lose it: not
     /// for spaces alone, a name the list holds, or a list already full.
     func addsPendingName(to names: [String]) -> Bool {
-        adding(text, to: names) != names
+        adding(Self.tidiedAddition(text), to: names) != names
     }
 
     /// Return in the field: adds what was typed, leaving the names that did not fit.
@@ -198,6 +198,16 @@ final class NameListEditorModel {
     func discardPending() {
         text = ""
         endEditing()
+    }
+
+    /// An edit of a list of names that opens on `stored`. A name still typed in the field when the
+    /// edit ends is added on a save and dropped on Escape.
+    func session(stored: [String]) -> AttributeEditSession<[String]> {
+        AttributeEditSession(
+            stored: stored,
+            willEnd: { [self] names, saves in
+                if saves { commitPending(names: &names) } else { discardPending() }
+            })
     }
 
     /// Leaves the editor as a fresh opening finds it: the names used before, no capsule selected,
@@ -224,7 +234,7 @@ final class NameListEditorModel {
 
     func remove(_ name: String, names: inout [String]) {
         names = Names.applying(NameListChange(remove: [name]), to: names)
-        if let selectedName, Names.same(selectedName, name) { self.selectedName = nil }
+        if let selectedName, sameText(selectedName, name) { self.selectedName = nil }
         announce(NamesCopy.nameRemoved(name))
     }
 
@@ -246,7 +256,7 @@ final class NameListEditorModel {
     /// suggested that the library lacks follows the names used before, and joins All Names and
     /// the matches as any name does.
     func suggestions(excluding listed: [String]) -> NameSuggestions {
-        let unstored = alwaysSuggested.filter { name in !index.contains { Names.same($0.name, name) } }
+        let unstored = alwaysSuggested.filter { name in !index.contains { sameText($0.name, name) } }
             .map { NameUse(name: $0, recordings: 0, tunes: 0, lastUsedAt: .distantPast) }
         let offered = index + unstored
         let query = Names.tidy([text]).first
@@ -260,7 +270,7 @@ final class NameListEditorModel {
                 heading: .usedBefore, names: recent.map(\.name),
                 showAllCount: all.count > recent.count ? all.count : nil)
         }
-        let isKnown = (offered.map(\.name) + listed).contains { Names.same($0, query) }
+        let isKnown = (offered.map(\.name) + listed).contains { sameText($0, query) }
         return NameSuggestions(
             heading: .matches, addText: isKnown ? nil : query,
             names: NameIndex.matches(offered, query: query, excluding: listed).map(\.name))
@@ -271,7 +281,7 @@ final class NameListEditorModel {
     /// Opens the Rename alert for a capsule's name in `names`, filled with that name.
     func beginRename(_ name: String, in names: [String]) {
         selectedName = nil
-        let use = index.first { Names.same($0.name, name) }
+        let use = index.first { sameText($0.name, name) }
         renaming = NameRenameDraft(
             original: name, text: name, recordings: use?.recordings ?? 0, tunes: use?.tunes ?? 0,
             knownNames: names + index.map(\.name))
@@ -335,24 +345,24 @@ final class NameListEditorModel {
 
     // MARK: - Helpers
 
-    private nonisolated static func isBreak(_ scalar: Unicode.Scalar) -> Bool {
-        scalar == "," || scalar == ";" || scalar == "\r" || scalar == "\n"
-    }
-
     /// Adds the names in `raw`, tidied and each cut to a name's length, after the list's own,
     /// never one it already holds, and never past the list's limit. Returns the names that did
     /// not fit, joined for the field.
     private func add(_ raw: String, to names: inout [String]) -> String {
-        let added = Names.tidy([raw]).map { $0.cappedCodePoints(Self.maxNameLength) }
+        let added = Self.tidiedAddition(raw)
         guard !added.isEmpty else { return "" }
-        names = adding(raw, to: names)
+        names = adding(added, to: names)
         showsAllNames = false
         selectedName = nil
-        return added.filter { name in !names.contains { Names.same($0, name) } }.joined(separator: ", ")
+        return added.filter { name in !names.contains { sameText($0, name) } }.joined(separator: ", ")
     }
 
-    private func adding(_ raw: String, to names: [String]) -> [String] {
-        let added = Names.tidy([raw]).map { $0.cappedCodePoints(Self.maxNameLength) }
+    /// The names in `raw`, tidied and each cut to a name's length.
+    private static func tidiedAddition(_ raw: String) -> [String] {
+        Names.tidy([raw]).map { $0.cappedCodePoints(maxNameLength) }
+    }
+
+    private func adding(_ added: [String], to names: [String]) -> [String] {
         guard !added.isEmpty else { return names }
         return Array(Names.tidy(names + added).prefix(names.count + max(0, room(names))))
     }

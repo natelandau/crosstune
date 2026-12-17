@@ -32,7 +32,7 @@ public struct KeyModeText: Hashable, Sendable {
 
     /// A key with its flat or sharp in words, "B flat" or "F sharp". Any other text comes back as
     /// it is.
-    private static func spokenKey(_ key: String) -> String {
+    static func spokenKey(_ key: String) -> String {
         guard key.count == 2, let letter = key.first, ("A"..."G").contains(letter) else { return key }
         switch key.last {
         case "b": return "\(letter) flat"

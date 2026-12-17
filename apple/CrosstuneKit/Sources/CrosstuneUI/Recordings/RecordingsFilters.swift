@@ -15,7 +15,7 @@ public enum RecordingsFilterPick: Hashable, Sendable {
         switch self {
         case .any: true
         case .notSet: values.isEmpty
-        case .is(let picked): values.contains { Names.same($0, picked) }
+        case .is(let picked): values.contains { sameText($0, picked) }
         }
     }
 }
@@ -65,7 +65,7 @@ public enum RecordingsFilterField: String, CaseIterable, Hashable, Sendable, Cod
 
     /// How a screen reader speaks one of the field's values: a key's flat or sharp in words.
     func spoken(_ value: String) -> String {
-        self == .key ? KeyModeText(key: value, modes: [])?.spoken ?? value : value
+        self == .key ? KeyModeText.spokenKey(value) : value
     }
 
     /// The values a recording holds for the field. Blank text holds none.
@@ -194,10 +194,10 @@ public struct RecordingFilterChoices: Hashable, Sendable {
         }
         let keyRank = { (key: String) in Vocabulary.allKeys.firstIndex(of: key) ?? Vocabulary.allKeys.count }
         self.init(
-            sources: distinct(.source).sorted(by: Self.alphabetical),
-            players: distinct(.players).sorted(by: Self.alphabetical),
+            sources: distinct(.source).sorted(by: isAlphabeticallyBefore),
+            players: distinct(.players).sorted(by: isAlphabeticallyBefore),
             keys: distinct(.key).sorted { a, b in
-                keyRank(a) != keyRank(b) ? keyRank(a) < keyRank(b) : Self.alphabetical(a, b)
+                keyRank(a) != keyRank(b) ? keyRank(a) < keyRank(b) : isAlphabeticallyBefore(a, b)
             })
     }
 
@@ -217,12 +217,10 @@ public struct RecordingFilterChoices: Hashable, Sendable {
     ) -> (options: [RecordingsFilterPick], selected: RecordingsFilterPick) {
         var values = self[field]
         var selected = pick
-        if case .is(let picked) = pick {
-            if let match = values.first(where: { Names.same($0, picked) }) {
-                selected = .is(match)
-            } else {
-                values.append(picked)
-            }
+        if case .is(let picked) = pick, let match = CatalogSearch.selected(values, set: picked) {
+            // Not `CatalogSearch.choices`, which moves a stale "none" to the front for No Key.
+            if !values.contains(match) { values.append(match) }
+            selected = .is(match)
         }
         return ([.any] + values.map(RecordingsFilterPick.is) + [.notSet], selected)
     }
@@ -240,11 +238,5 @@ public struct RecordingFilterChoices: Hashable, Sendable {
         case .notSet: TuneFieldLabels.notSet
         case .is(let value): value
         }
-    }
-
-    /// The reader's language order, ignoring case and accents, then UTF-16 order for a tie.
-    private static func alphabetical(_ a: String, _ b: String) -> Bool {
-        let order = a.compare(b, options: [.caseInsensitive, .diacriticInsensitive], range: nil, locale: .current)
-        return order != .orderedSame ? order == .orderedAscending : precedes(a, b)
     }
 }

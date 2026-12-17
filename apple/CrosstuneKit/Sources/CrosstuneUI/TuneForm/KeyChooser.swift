@@ -30,11 +30,6 @@ struct KeyChooser: View {
         return Vocabulary.allKeys.filter { !shown.contains($0) }
     }
 
-    /// A key as a screen reader should say it, its flat or sharp in words.
-    nonisolated static func spoken(_ key: String) -> String {
-        KeyModeText(key: key, modes: [])?.spoken ?? key
-    }
-
     /// The key after pressing `pressed`: the chosen key clears, any other is chosen.
     nonisolated static func pressing(_ pressed: String, chosen: String) -> String {
         pressed == chosen ? "" : pressed
@@ -64,12 +59,12 @@ struct KeyChooser: View {
                 KeyChipButton(key: pill, chosen: pill == chosen) {
                     key = Self.pressing(pill, chosen: chosen)
                 }
-                .accessibilityLabel(Self.spoken(pill))
+                .accessibilityLabel(KeyModeText.spokenKey(pill))
             }
             ChipMenu(isSet: false, purpose: .moreChoices) {
                 ForEach(Self.more(chosen: chosen), id: \.self) { more in
                     Button(more) { key = more }
-                        .accessibilityLabel(Self.spoken(more))
+                        .accessibilityLabel(KeyModeText.spokenKey(more))
                 }
             } label: {
                 Text(Self.moreKeys)

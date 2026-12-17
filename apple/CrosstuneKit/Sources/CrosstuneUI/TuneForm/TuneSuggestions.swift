@@ -19,7 +19,7 @@ public enum TuneSuggestions {
     public static func types(genre: String, catalogTypes: [String]) -> [String] {
         let own = lookup(Vocabulary.genreTypes, trimmed(genre)) ?? []
         let lead = own.isEmpty ? catalogTypes : own
-        let rest = without(Vocabulary.tuneTypes, lead).sorted(by: ordered)
+        let rest = without(Vocabulary.tuneTypes, lead).sorted(by: CatalogSearch.precedes)
         return lead + rest
     }
 
@@ -34,11 +34,6 @@ public enum TuneSuggestions {
     }
 
     // MARK: - Counting spellings
-
-    static func ordered(_ a: String, _ b: String) -> Bool {
-        a.compare(b, options: [.caseInsensitive, .diacriticInsensitive], range: nil, locale: .current)
-            == .orderedAscending
-    }
 
     private static func trimmed(_ value: String) -> String {
         trimmedText(value)
@@ -90,6 +85,8 @@ public enum TuneSuggestions {
     }
 
     private static func mostFirst(_ counts: [(value: String, count: Int)]) -> [String] {
-        counts.sorted { $0.count != $1.count ? $0.count > $1.count : ordered($0.value, $1.value) }.map(\.value)
+        counts.sorted { a, b in
+            a.count != b.count ? a.count > b.count : CatalogSearch.precedes(a.value, b.value)
+        }.map(\.value)
     }
 }

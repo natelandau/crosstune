@@ -9,7 +9,7 @@ public enum RecordingSuggestions {
         var sources: [String] = []
         let others = live(recordings).filter { $0.id != recordingID }
         for recording in others.sorted(by: { $0.updatedAt > $1.updatedAt }) {
-            guard let source = recording.sourceName?.nilIfBlank, !sources.contains(where: { Names.same($0, source) })
+            guard let source = heldSpelling(recording.sourceName), !sources.contains(where: { sameText($0, source) })
             else { continue }
             sources.append(source)
         }
