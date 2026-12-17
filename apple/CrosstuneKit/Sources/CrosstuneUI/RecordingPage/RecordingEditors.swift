@@ -109,7 +109,7 @@ private struct RecordingEditing: ViewModifier {
         case .source:
             editing(
                 content, RecordingEdit.source(recording), commit: { await $0.setSource($1) },
-                body: { controls in RecordingSourceEditor(controls: controls) })
+                body: { controls in RecordingSourceEditor(recordingID: recording.id, controls: controls) })
         case .recorded:
             editing(
                 content, RecordingEdit.recorded(recording), layout: RecordingDateEditor.layout,
@@ -178,6 +178,7 @@ private struct RecordingKeyEditor: View {
 /// Where the recording came from, suggested from the sources on the other recordings, and the
 /// web address the Source row opens. Enter in either field saves and closes.
 private struct RecordingSourceEditor: View {
+    let recordingID: String
     let controls: AttributeEditorControls<RecordingSourceDraft>
 
     @Environment(\.store) private var store
@@ -211,8 +212,8 @@ private struct RecordingSourceEditor: View {
         }
         .onSubmit { controls.done() }
         .task {
-            suggestions = await AttributeCatalog.load(from: store, fallback: []) { db in
-                RecordingSuggestions.sources(try Recording.fetchAll(db))
+            suggestions = await AttributeCatalog.load(from: store, fallback: []) { [recordingID] db in
+                RecordingSuggestions.sources(try Recording.fetchAll(db), excluding: recordingID)
             }
         }
     }

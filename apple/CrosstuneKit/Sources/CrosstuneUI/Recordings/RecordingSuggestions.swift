@@ -3,11 +3,12 @@ import CrosstuneVocabulary
 
 /// What a recording's editors suggest, drawn from the musician's live recordings.
 public enum RecordingSuggestions {
-    /// The sources on the recordings, each once whatever its case or accents, most recently
-    /// edited first: what a recording's Source suggests.
-    public static func sources(_ recordings: [Recording]) -> [String] {
+    /// The sources on the recordings other than the one with `recordingID`, each once whatever
+    /// its case or accents, most recently edited first: what that recording's Source suggests.
+    public static func sources(_ recordings: [Recording], excluding recordingID: String) -> [String] {
         var sources: [String] = []
-        for recording in live(recordings).sorted(by: { $0.updatedAt > $1.updatedAt }) {
+        let others = live(recordings).filter { $0.id != recordingID }
+        for recording in others.sorted(by: { $0.updatedAt > $1.updatedAt }) {
             guard let source = recording.sourceName?.nilIfBlank, !sources.contains(where: { Names.same($0, source) })
             else { continue }
             sources.append(source)

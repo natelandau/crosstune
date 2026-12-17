@@ -1947,6 +1947,15 @@ struct RecordingSuggestionsTests {
             sourced("c", "Field Recorders' Collective", minutes: 3), sourced("d", "  ", minutes: 5),
             sourced("e", nil, minutes: 6), sourced("f", "Library of Congress", minutes: 7, deleted: true),
         ]
-        #expect(RecordingSuggestions.sources(recordings) == ["Slippery-Hill", "Field Recorders' Collective"])
+        #expect(
+            RecordingSuggestions.sources(recordings, excluding: "e")
+                == ["Slippery-Hill", "Field Recorders' Collective"])
+    }
+
+    @Test func leavesOutTheEditedRecordingsOwnSource() {
+        let recordings = [
+            sourced("own", "Library of Congress", minutes: 2), sourced("other", "Slippery-Hill", minutes: 1),
+        ]
+        #expect(RecordingSuggestions.sources(recordings, excluding: "own") == ["Slippery-Hill"])
     }
 }
