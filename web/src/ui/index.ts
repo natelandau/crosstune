@@ -120,7 +120,8 @@ export const NOT_LIBRARY_CONTROLS: Readonly<Record<string, string>> = {
   MonthGrid: "the month view of a recording's date editor, beside DateCalendar",
   YearGrid: "the year view of a recording's date editor, beside DateCalendar",
   DateGridHeader: 'the heading and page arrows of DateCalendar, MonthGrid, and YearGrid',
-  DateGridFooter: 'the Now and Clear Date row of DateCalendar, MonthGrid, and YearGrid',
+  DateGridFooter:
+    'the Now row of DateCalendar, MonthGrid, and YearGrid, with an optional Clear Date',
   StatusSegmentedControl: 'app form field built from SegmentedChoice',
   ToastProvider: 'provider; the toast shows in the Sheets and toasts section',
   ShownScope: 'provider that marks hidden content, draws nothing',
