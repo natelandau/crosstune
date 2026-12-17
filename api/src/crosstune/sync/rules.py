@@ -513,11 +513,11 @@ def _keep_unseen_job_fills(
     """Keep each stored group of job-filled columns that a push clears unseen, in place.
 
     A client that edits before it pulls the job's result pushes those columns empty, so a
-    clear stands only from a client whose last copy of the row is the stored version or
-    later. A client that sends no version keeps the stored values. A push can always
-    replace them with other values.
+    client whose last copy of the row is older than the stored version keeps the stored
+    values. A client that sends no version predates the field, and its clear stands, since
+    a person's clear of their own data must stick. A push can always replace the values.
     """
-    if base_server_seq is not None and base_server_seq >= stored.server_seq:
+    if base_server_seq is None or base_server_seq >= stored.server_seq:
         return
     for group in groups:
         lead = group[0]

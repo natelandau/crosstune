@@ -665,7 +665,7 @@ export interface components {
         Change: {
             /**
              * Base Server Seq
-             * @description The server_seq of the row the client last held when it made this change: 0 for a row the client created and never received, and None from a client that does not send it. A push clears a value a server job filled only when this is at least the stored row's server_seq, so the client saw the value it clears.
+             * @description The server_seq of the row the client last held when it made this change: 0 for a row the client created and never received, and None from a client that does not send it. A push clears a value a server job filled only when this is None or at least the stored row's server_seq, so a client that sends it saw the value it clears.
              */
             base_server_seq?: number | null;
             /** Cascaded */

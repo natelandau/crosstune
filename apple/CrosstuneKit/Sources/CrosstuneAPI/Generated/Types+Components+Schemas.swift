@@ -89,7 +89,7 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/Change`.
         public struct Change: Codable, Hashable, Sendable {
-            /// The server_seq of the row the client last held when it made this change: 0 for a row the client created and never received, and None from a client that does not send it. A push clears a value a server job filled only when this is at least the stored row's server_seq, so the client saw the value it clears.
+            /// The server_seq of the row the client last held when it made this change: 0 for a row the client created and never received, and None from a client that does not send it. A push clears a value a server job filled only when this is None or at least the stored row's server_seq, so a client that sends it saw the value it clears.
             ///
             /// - Remark: Generated from `#/components/schemas/Change/base_server_seq`.
             public var baseServerSeq: Swift.Int?
@@ -130,7 +130,7 @@ extension Components {
             /// Creates a new `Change`.
             ///
             /// - Parameters:
-            ///   - baseServerSeq: The server_seq of the row the client last held when it made this change: 0 for a row the client created and never received, and None from a client that does not send it. A push clears a value a server job filled only when this is at least the stored row's server_seq, so the client saw the value it clears.
+            ///   - baseServerSeq: The server_seq of the row the client last held when it made this change: 0 for a row the client created and never received, and None from a client that does not send it. A push clears a value a server job filled only when this is None or at least the stored row's server_seq, so a client that sends it saw the value it clears.
             ///   - cascaded:
             ///   - data:
             ///   - id:
