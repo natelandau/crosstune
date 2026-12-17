@@ -22,7 +22,8 @@ struct NameListEditor: View {
     @State private var fieldFocused: Bool
     #if os(iOS)
         @State private var focusHold = NameFieldFocusHold()
-        /// Where the suggestions end on screen, to tell whether the keyboard covers them.
+        /// Where the suggestions end on screen, to tell whether the keyboard covers them, or nil
+        /// while none show.
         @State private var suggestionsBottom: CGFloat?
         /// The height of the capsules, or of the line that says there are none.
         @State private var namesHeight: CGFloat = 0
@@ -39,9 +40,10 @@ struct NameListEditor: View {
 
     @Environment(\.store) private var store
     @Environment(\.commands) private var commands
-
-    /// The height All Names and the matches scroll in.
-    private static let suggestionsMaxHeight: CGFloat = 264
+    @Environment(\.spacing) private var spacing
+    #if os(iOS)
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #endif
 
     /// - Parameters:
     ///   - label: The list's label, such as Players: the capsules' accessible name.
@@ -88,7 +90,7 @@ struct NameListEditor: View {
     }
 
     private var editor: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: spacing(8)) {
             Group {
                 if names.isEmpty {
                     Text(NamesCopy.noNames)
@@ -105,7 +107,7 @@ struct NameListEditor: View {
                     namesHeight = $0
                 }
             #endif
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: spacing(6)) {
                 field
                     #if os(iOS)
                         .id(Self.fieldID)
@@ -115,7 +117,11 @@ struct NameListEditor: View {
                     .foregroundStyle(.textSecondary)
                 if let failure = model.failure { FailureText(failure) }
             }
-            suggestionList
+            #if os(iOS)
+                NameSuggestionList(model: model, names: $names, focusHold: focusHold, bottom: $suggestionsBottom)
+            #else
+                NameSuggestionList(model: model, names: $names)
+            #endif
         }
         .renameNameAlert(
             model: model, canChangeEverywhere: commands != nil, onChangeEverywhere: changeEverywhere,
@@ -182,8 +188,10 @@ struct NameListEditor: View {
                 Text(NamesCopy.nameLabel)
             }
         #else
-            HStack(spacing: 12) {
+            HStack(spacing: spacing(12)) {
+                // The field carries the name, so VoiceOver reads it once.
                 Text(NamesCopy.nameLabel)
+                    .accessibilityHidden(true)
                 NameTextField(
                     accessibilityLabel: NamesCopy.nameLabel,
                     accessibilityHint: model.isFull(names) ? NamesCopy.listFull : "",
@@ -208,93 +216,19 @@ struct NameListEditor: View {
 
     // MARK: - Suggestions
 
-    @ViewBuilder private var suggestionList: some View {
-        let suggestions = model.suggestions(excluding: names)
-        if !suggestions.isEmpty, !model.isFull(names) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title(suggestions.heading))
-                    .font(.platform(.footnote).weight(.semibold))
-                    .foregroundStyle(.textSecondary)
-                    .accessibilityAddTraits(.isHeader)
-                // Used Before is a few names and Show All, which always show whole. Every name,
-                // or the matches, can run long, so they scroll inside the outline, each list
-                // from its top.
-                AttributesGroup(
-                    outlined: true,
-                    scrollHeight: suggestions.heading == .usedBefore ? nil : Self.suggestionsMaxHeight
-                ) {
-                    if let addText = suggestions.addText {
-                        suggestionRow(NamesCopy.addName(addText), systemImage: "plus", isAction: true) {
-                            model.pick(addText, names: &names)
-                        }
-                    }
-                    ForEach(suggestions.names, id: \.self) { name in
-                        suggestionRow(name) { model.pick(name, names: &names) }
-                    }
-                    if let count = suggestions.showAllCount {
-                        suggestionRow(NamesCopy.showAllNames(count), isAction: true) {
-                            model.showsAllNames = true
-                        }
-                    }
-                }
-                .id(suggestions.heading)
-            }
-            #if os(iOS)
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.frame(in: .global).maxY
-                } action: {
-                    suggestionsBottom = $0
-                }
-            #endif
-        }
-    }
-
     #if os(iOS)
         /// While the keyboard is open over the Name field, scrolls the editor up as far as the
         /// field allows when the keyboard covers the end of the suggestions, such as Show All
         /// under a composer's Used Before. The field stays in view, since the person is typing in
         /// it.
         private func revealSuggestions(_ proxy: ScrollViewProxy) {
-            // The suggestions are built last, only when the keyboard covers their end.
-            guard fieldFocused, let suggestionsBottom, let keyboardTop, suggestionsBottom > keyboardTop,
-                !model.suggestions(excluding: names).isEmpty
+            guard fieldFocused, let suggestionsBottom, let keyboardTop, suggestionsBottom > keyboardTop
             else { return }
-            withAnimation { proxy.scrollTo(Self.fieldID, anchor: .top) }
+            withAnimation(Motion.stateChange(phone: Motion.state, reduceMotion: reduceMotion)) {
+                proxy.scrollTo(Self.fieldID, anchor: .top)
+            }
         }
     #endif
-
-    /// One suggestion: a name to add, or an action row in the accent, such as Add or Show All. A
-    /// press keeps typing in the Name field, as Return does, for the next name.
-    private func suggestionRow(
-        _ title: String, systemImage: String? = nil, isAction: Bool = false, action: @escaping () -> Void
-    ) -> some View {
-        Button {
-            #if os(iOS)
-                focusHold.hold()
-            #endif
-            action()
-        } label: {
-            HStack(spacing: 8) {
-                if let systemImage {
-                    Image(systemName: systemImage).accessibilityHidden(true)
-                }
-                Text(title).contentMask()
-            }
-            .foregroundStyle(isAction ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(.textPrimary))
-            .fontWeight(isAction ? .medium : nil)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            #if !os(macOS)
-                .frame(minHeight: minimumTapTarget)
-            #endif
-            .padding(.horizontal, PageStyle.attributesCardInset)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.pickRow)
-        #if os(iOS)
-            // Never a focus stop of its own, so a press leaves focus with the Name field.
-            .leavesFocusOnPress()
-        #endif
-    }
 
     // MARK: - Rename
 
@@ -310,14 +244,6 @@ struct NameListEditor: View {
             names = rename.applied(to: names)
             await onChangedEverywhere?(rename)
             onRenamed(.everywhere)
-        }
-    }
-
-    private func title(_ heading: NameSuggestions.Heading) -> String {
-        switch heading {
-        case .usedBefore: NamesCopy.usedBefore
-        case .allNames: NamesCopy.allNames
-        case .matches: NamesCopy.matches
         }
     }
 }

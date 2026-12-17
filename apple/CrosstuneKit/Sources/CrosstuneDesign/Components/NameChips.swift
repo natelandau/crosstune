@@ -12,7 +12,8 @@ package struct NameChips: View {
 
     package var body: some View {
         FlowLayout {
-            ForEach(Array(names.enumerated()), id: \.offset) { _, name in
+            // A list of names never holds two that differ only in case, so each name is unique.
+            ForEach(names, id: \.self) { name in
                 ChipLabel(name, kind: .removable)
             }
         }

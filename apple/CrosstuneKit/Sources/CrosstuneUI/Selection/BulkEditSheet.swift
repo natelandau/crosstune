@@ -152,11 +152,7 @@ struct BulkEditSheet: View {
         if let editor = nameEditors.editor(field), let reported = reportedField(field) {
             NameListFormRow(
                 label: field.label,
-                names: Binding {
-                    form.names(field)
-                } set: {
-                    form.setNames($0, for: field)
-                },
+                names: $form[names: field],
                 editor: editor, field: reported,
                 onChangedEverywhere: { rename in
                     form.renamedEverywhere(rename)

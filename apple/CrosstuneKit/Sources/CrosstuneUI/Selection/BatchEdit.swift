@@ -297,6 +297,12 @@ public struct BulkEditForm: Equatable, Sendable {
         editedNames[field] = changes ? names : nil
     }
 
+    /// A list of names' row as a binding target, for `$form[names: field]`.
+    subscript(names field: EditField) -> [String] {
+        get { names(field) }
+        set { setNames(newValue, for: field) }
+    }
+
     /// Adds the name still typed in `editor` to the field's names. Call it as the sheet saves, so
     /// a name typed but never added is not lost.
     @MainActor
