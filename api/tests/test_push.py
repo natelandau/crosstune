@@ -124,6 +124,22 @@ async def test_a_write_stamped_past_the_tolerance_is_stored_at_the_ceiling(
     assert tune.deleted_at == (tune.updated_at if deleted else None)
 
 
+async def test_a_create_stamped_past_the_tolerance_is_created_at_the_ceiling(
+    client, auth_headers, verify_session: AsyncSession
+) -> None:
+    tune_id = uid()
+    [result] = await push(
+        client,
+        auth_headers("user_a"),
+        change("tunes", tune_id, utc_now() + timedelta(days=365), title="Ahead"),
+    )
+    after = utc_now()
+    assert result["status"] == "applied"
+    tune = await verify_session.get(Tune, uuid.UUID(tune_id))
+    assert tune.created_at == tune.updated_at
+    assert tune.created_at <= after + CLIENT_CLOCK_TOLERANCE
+
+
 async def test_a_correct_clock_beats_a_write_from_a_fast_clock(client, auth_headers) -> None:
     tune_id = uid()
     fast_clock = utc_now() + timedelta(days=365)

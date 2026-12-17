@@ -145,11 +145,11 @@ async def _commit(
 
     Dates the recording from its page's year unless it already has a recorded date, and
     names its players, one per name in the page's artist, when the page names one and the
-    recording has no player names yet. Fills its source and link when it has neither and no
-    one has edited the recording since its creation, since an empty source on an edited
+    recording has no player names yet. Fills its source and link when it has neither and
+    no one has edited the recording since its creation, since an empty source on an edited
     recording is one a person cleared. The user may have set any of these while the file
-    downloaded. Leaves
-    `write.committed` false when the job is no longer this attempt's to finish.
+    downloaded. Leaves `write.committed` false when the job is no longer this attempt's to
+    finish.
 
     Raises:
         ImportRefused: When the file would take the user past their quota.
@@ -192,10 +192,11 @@ async def _commit(
 def _untouched_since_creation(recording: Recording) -> bool:
     """Whether no client edit has reached the recording since the client created it.
 
-    Only a client push moves a recording's `updated_at`. A push caps it at server time but
-    leaves `created_at`, so a fast client clock can leave it below `created_at`.
+    Only a client push moves a recording's `updated_at`, and a client creates a row with
+    both stamps equal. A push caps both at one ceiling, so a fast clock's create stays equal
+    and its later edit, capped to a later ceiling, does not.
     """
-    return recording.updated_at <= recording.created_at
+    return recording.updated_at == recording.created_at
 
 
 async def _discard_upload(ctx: JobContext, recording: Recording | None, key: str) -> None:

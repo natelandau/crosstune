@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, BinaryIO
 
@@ -22,6 +23,7 @@ from crosstune.models import Job, Recording, User
 from crosstune.storage.store import upload_key
 from crosstune.vocabulary import LIMITS, MAX_NAMES, SLIPPERY_HILL_SOURCE_NAME, JobKind
 from tests.fakes import FakeObjectStore
+from tests.helpers import push, recording, uid
 from tests.shared_cases import FIXTURES_ROOT
 from tests.test_jobs import add_recording, grant_premium, make_user
 
@@ -692,17 +694,71 @@ async def test_import_leaves_players_alone_without_an_artist(
     assert rec.players == "My band"
 
 
-async def test_import_fills_source_and_link(importer, verify_session, mock_http: MockHttp) -> None:
+async def _push_import(
+    client: httpx2.AsyncClient, headers: dict[str, str], rec_id: str, at: datetime, **data
+) -> None:
+    """Push an import with no source, as an older app does, stamped `at` on its clock."""
+    [result] = await push(
+        client,
+        headers,
+        recording(
+            rec_id,
+            at,
+            source="import",
+            origin="slippery_hill",
+            origin_url=PAGE,
+            recorded_at=None,
+            recorded_precision=None,
+            **data,
+        ),
+    )
+    assert result["status"] == "applied"
+
+
+async def _pushed_import_after_run(
+    runner: JobRunner, session: AsyncSession, rec_id: str
+) -> Recording:
+    await runner.run_once()
+    rec = await session.get(Recording, uuid.UUID(rec_id))
+    assert rec is not None
+    assert rec.state == "uploaded"
+    return rec
+
+
+@pytest.mark.parametrize(
+    "clock_ahead", [timedelta(0), timedelta(days=365)], ids=["correct-clock", "fast-clock"]
+)
+@pytest.mark.usefixtures("fake_runner")
+async def test_import_fills_source_and_link(
+    importer, client, auth_headers, verify_session, mock_http: MockHttp, clock_ahead: timedelta
+) -> None:
     runner, _ = importer
     mock_http.add(PAGE, httpx2.Response(200, text=PAGE_HTML))
     mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
-    rec = await seed_import(verify_session)
+    rec_id = uid()
+    await _push_import(client, auth_headers("user_a"), rec_id, utc_now() + clock_ahead)
 
-    await runner.run_once()
+    rec = await _pushed_import_after_run(runner, verify_session, rec_id)
 
-    await verify_session.refresh(rec)
-    assert rec.source_name == SLIPPERY_HILL_SOURCE_NAME
-    assert rec.source_url == PAGE
+    assert (rec.source_name, rec.source_url) == (SLIPPERY_HILL_SOURCE_NAME, PAGE)
+
+
+@pytest.mark.usefixtures("fake_runner")
+async def test_import_leaves_no_source_on_a_fast_clock_import_edited_during_the_download(
+    importer, client, auth_headers, verify_session, mock_http: MockHttp
+) -> None:
+    runner, _ = importer
+    mock_http.add(PAGE, httpx2.Response(200, text=PAGE_HTML))
+    mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
+    headers = auth_headers("user_a")
+    rec_id = uid()
+    fast_clock = utc_now() + timedelta(days=365)
+    await _push_import(client, headers, rec_id, fast_clock)
+    await _push_import(client, headers, rec_id, fast_clock + timedelta(seconds=5), label="Renamed")
+
+    rec = await _pushed_import_after_run(runner, verify_session, rec_id)
+
+    assert (rec.source_name, rec.source_url) == (None, None)
 
 
 @pytest.mark.parametrize(
