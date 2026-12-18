@@ -49,27 +49,34 @@ interface RowShape {
   button: string
   label: string
   value: string
+  /** The box the capsules of a list of names wrap in, on the side the value sits. */
+  names: string
   /** The value's color and weight while it holds one. */
   filled: string
 }
+
+const TRAILING_NAMES = 'flex min-w-0 flex-1 flex-wrap justify-end gap-1 py-1.5'
 
 const SHAPES: Record<AttributeRowVariant | 'groupedWrapping', RowShape> = {
   grouped: {
     button: ROW_SHAPE,
     label: FIELD_LABEL,
     value: FIELD_VALUE_SHAPE,
+    names: TRAILING_NAMES,
     filled: 'text-primary',
   },
   groupedWrapping: {
     button: `${ROW_SHAPE} py-2.5`,
     label: FIELD_LABEL,
     value: 'min-w-0 flex-1 text-end break-words',
+    names: TRAILING_NAMES,
     filled: 'text-primary',
   },
   stacked: {
     button: STACKED_SHAPE,
     label: 't-caption text-secondary break-words',
     value: 'break-words',
+    names: 'flex flex-wrap gap-1 pt-1',
     filled: 'text-primary',
   },
 }
@@ -87,7 +94,7 @@ function RowText(face: RowFace) {
   const value =
     names && names.length > 0 ? (
       // One capsule per name, wrapping between names and never inside one.
-      <span className="flex min-w-0 flex-1 flex-wrap justify-end gap-1 py-1.5">
+      <span className={shape.names}>
         {names.map((name) => (
           // A name wider than the row wraps inside its capsule, and only then.
           <CapsuleLabel key={name} set wraps className="py-0.5">
