@@ -3,6 +3,7 @@
 import importlib.util
 import re
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -18,11 +19,23 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 from crosstune.db.locks import advisory_lock_key
 from crosstune.models import UploadSlot
 from crosstune.vocabulary import MAX_ALTERNATE_TITLES, MAX_NAMES, PlayContext
+from tests.conftest import cloned_database
 from tests.shared_cases import SharedCase, load_shared_cases
 
 pytestmark = pytest.mark.anyio
 
 STAMPED = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+
+
+@pytest.fixture
+def database_url(template_database: str, worker_id: str) -> Iterator[str]:
+    """Give each test a database of its own.
+
+    Postgres counts a dropped column toward a table's limit of 1600 for good, so a database
+    shared by many downgrades and upgrades runs out of columns.
+    """
+    with cloned_database(template_database, f"{worker_id}_migration") as url:
+        yield url
 
 
 async def test_users_table_exists(session: AsyncSession) -> None:

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import time
 import uuid
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 import asyncpg
@@ -476,15 +477,14 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
 
 
 @pytest.fixture(scope="session")
-def database_url(worker_id: str) -> Iterator[str]:
-    """One migrated database per xdist worker per run, dropped when the run ends.
+def template_database() -> str:
+    """The name of the run's migrated database, to clone rather than migrate another.
 
-    The first worker to need a database migrates the run's template, and every worker
-    clones it, which is far faster than each running the migrations itself. The names
-    carry the run's pid, so concurrent runs never share a database and a later run can
-    tell which leftovers belong to a run that no longer exists.
+    The first worker to ask migrates it, which is far faster than each worker running the
+    migrations itself. Its name and every clone's carry the run's pid, so concurrent runs
+    never share a database and a later run can tell which leftovers belong to a run that no
+    longer exists.
     """
-    db_name = f"{TEST_DATABASE_PREFIX}{_run_pid()}_{worker_id}"
     template = _template_name()
 
     async def create() -> None:
@@ -506,21 +506,47 @@ def database_url(worker_id: str) -> Iterator[str]:
                         raise
             finally:
                 await conn.execute("select pg_advisory_unlock(hashtext($1))", template)
-            await conn.execute(f'drop database if exists "{db_name}" with (force)')
-            await conn.execute(f'create database "{db_name}" template "{template}"')
-        finally:
-            await conn.close()
-
-    async def drop() -> None:
-        conn = await _admin()
-        try:
-            await conn.execute(f'drop database if exists "{db_name}" with (force)')
         finally:
             await conn.close()
 
     asyncio.run(create())
-    yield _async_url(db_name)
-    asyncio.run(drop())
+    return template
+
+
+@contextmanager
+def cloned_database(template: str, suffix: str) -> Iterator[str]:
+    """Clone the run's template into a database of its own, dropped on exit.
+
+    Args:
+        template: The database to clone.
+        suffix: Sets the clone apart from the run's other databases.
+
+    Yields:
+        str: The clone's URL.
+    """
+    db_name = f"{TEST_DATABASE_PREFIX}{_run_pid()}_{suffix}"
+
+    async def run(*statements: str) -> None:
+        conn = await _admin()
+        try:
+            for statement in statements:
+                await conn.execute(statement)
+        finally:
+            await conn.close()
+
+    drop = f'drop database if exists "{db_name}" with (force)'
+    asyncio.run(run(drop, f'create database "{db_name}" template "{template}"'))
+    try:
+        yield _async_url(db_name)
+    finally:
+        asyncio.run(run(drop))
+
+
+@pytest.fixture(scope="session")
+def database_url(template_database: str, worker_id: str) -> Iterator[str]:
+    """One migrated database per xdist worker per run, dropped when the run ends."""
+    with cloned_database(template_database, worker_id) as url:
+        yield url
 
 
 @pytest.fixture
