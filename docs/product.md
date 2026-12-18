@@ -105,9 +105,8 @@ Each has a place in the data model and no code:
   web client use the same endpoints.
 - Private now, shared later. The schema separates a tune from a user's
   relationship to it, so a shared catalog is a merge step, not a rewrite.
-- Musical details live on the tune (key, mode, tuning, part structure).
-  The user's record holds only their relationship to it: status, learned
-  from, when, notes.
+- Musical details live on the tune. The user's record holds only their
+  relationship to it: status, learned from, when, notes.
 - No sign-up before a free feature or a purchase in the Apple app. App
   Review rejects it (guideline 5.1.1(v)). An account offer says what an
   account adds: the catalog on every device.
