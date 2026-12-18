@@ -5,19 +5,31 @@ import SwiftUI
 public struct FlowLayout: Layout {
     public var spacing: CGFloat
     public var lineSpacing: CGFloat
+    /// The edge each line starts from.
+    public var alignment: HorizontalAlignment
+    /// Asks for only its widest item's width when offered no width, so a `ViewThatFits` picks it
+    /// wherever every item fits whole, however many lines that takes.
+    public var wrapsAtIdealWidth: Bool
 
-    public init(spacing: CGFloat = 8, lineSpacing: CGFloat = 8) {
+    public init(
+        spacing: CGFloat = 8, lineSpacing: CGFloat = 8, alignment: HorizontalAlignment = .leading,
+        wrapsAtIdealWidth: Bool = false
+    ) {
         self.spacing = spacing
         self.lineSpacing = lineSpacing
+        self.alignment = alignment
+        self.wrapsAtIdealWidth = wrapsAtIdealWidth
     }
 
     /// Where each item goes, relative to the layout's origin, and the size of the whole.
     /// `maxWidth` nil lays everything on one line. An item wider than `maxWidth` gets a line of
     /// its own.
-    public static func arrange(sizes: [CGSize], maxWidth: CGFloat?, spacing: CGFloat, lineSpacing: CGFloat)
-        -> (origins: [CGPoint], size: CGSize)
-    {
+    public static func arrange(
+        sizes: [CGSize], maxWidth: CGFloat?, spacing: CGFloat, lineSpacing: CGFloat,
+        alignment: HorizontalAlignment = .leading
+    ) -> (origins: [CGPoint], size: CGSize) {
         var lines: [[Int]] = []
+        var lineWidths: [CGFloat] = []
         var lineWidth: CGFloat = 0
         var width: CGFloat = 0
         for (index, size) in sizes.enumerated() {
@@ -28,18 +40,20 @@ public struct FlowLayout: Layout {
             if let last = lines.indices.last, fits {
                 lines[last].append(index)
                 lineWidth = extended
+                lineWidths[last] = extended
             } else {
                 lines.append([index])
                 lineWidth = size.width
+                lineWidths.append(size.width)
             }
             width = max(width, lineWidth)
         }
 
         var origins = Array(repeating: CGPoint.zero, count: sizes.count)
         var y: CGFloat = 0
-        for line in lines {
+        for (line, lineWidth) in zip(lines, lineWidths) {
             let height = line.map { sizes[$0].height }.max() ?? 0
-            var x: CGFloat = 0
+            var x = alignment == .trailing ? width - lineWidth : 0
             for index in line {
                 origins[index] = CGPoint(x: x, y: y + (height - sizes[index].height) / 2)
                 x += sizes[index].width + spacing
@@ -68,17 +82,20 @@ public struct FlowLayout: Layout {
     }
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        Self.arrange(
-            sizes: sizes(subviews, width: proposal.width), maxWidth: proposal.width, spacing: spacing,
-            lineSpacing: lineSpacing
+        let sizes = sizes(subviews, width: proposal.width)
+        let idealWidth = wrapsAtIdealWidth ? sizes.map(\.width).max() : nil
+        return Self.arrange(
+            sizes: sizes, maxWidth: proposal.width ?? idealWidth, spacing: spacing, lineSpacing: lineSpacing,
+            alignment: alignment
         ).size
     }
 
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let width = Self.wrapWidth(proposal: proposal.width, bounds: bounds.width)
         let sizes = sizes(subviews, width: width)
-        let origins = Self.arrange(sizes: sizes, maxWidth: width, spacing: spacing, lineSpacing: lineSpacing)
-            .origins
+        let origins = Self.arrange(
+            sizes: sizes, maxWidth: width, spacing: spacing, lineSpacing: lineSpacing, alignment: alignment
+        ).origins
         for (index, subview) in subviews.enumerated() {
             subview.place(
                 at: CGPoint(x: bounds.minX + origins[index].x, y: bounds.minY + origins[index].y),

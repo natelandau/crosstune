@@ -133,7 +133,8 @@ struct AttributeRowLabel<ID: Hashable>: View {
 
 /// A row's label and value: in the column as ``AttributeColumnRowText`` sets them, on the card
 /// the label leading and the value trailing on one line, or the label over the value, each
-/// wrapping, when `arrangement` stacks them or the one line has no room for both.
+/// wrapping, when `arrangement` stacks them or the one line has no room for both. Names with no
+/// room on one line wrap beside the label, as long as each name fits there whole.
 private struct AttributeRowContent<ID: Hashable>: View {
     let row: AttributeColumnRow<ID>
     let layout: AttributesLayout
@@ -153,9 +154,19 @@ private struct AttributeRowContent<ID: Hashable>: View {
                 HStack(spacing: 12) {
                     Text(row.label)
                     Spacer(minLength: 0)
-                    value
+                    // The row shows only where this fits whole, and an offer of less would wrap names.
+                    value.fixedSize(horizontal: true, vertical: false)
                 }
                 .lineLimit(1)
+                if let names = row.names, names.count > 1 {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(row.label)
+                            .layoutPriority(1)
+                        Spacer(minLength: 0)
+                        NameChips(names: names, alignment: .trailing, wrapsAtIdealWidth: true)
+                    }
+                    .padding(.vertical, 6)
+                }
                 stacked
             }
         }

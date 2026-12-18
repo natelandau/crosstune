@@ -87,7 +87,7 @@ struct NameListFormRow: View {
         if names.isEmpty {
             Text(TuneFieldLabels.notSet)
         } else {
-            NameChips(names: names)
+            NameChips(names: names, alignment: .trailing)
                 .contentMask()
         }
     }
