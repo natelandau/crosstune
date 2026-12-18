@@ -193,27 +193,6 @@ public final class BulkActions: BulkActionRunner {
         return isEditSaved
     }
 
-    /// What the edit sheet suggests for the open vocabularies, read from the whole catalog: live
-    /// user tunes joined to live tunes, as the tune form reads it. Empty lists when the store
-    /// cannot be read, so the sheet still works with its fixed choices.
-    public func suggestions() async -> (composers: [String], learnedFrom: [String]) {
-        do {
-            let (tunes, userTunes) = try await store.read { db in
-                (
-                    try Tune.filter(Tune.CodingKeys.deletedAt == nil).fetchAll(db),
-                    try UserTune.filter(UserTune.CodingKeys.deletedAt == nil).fetchAll(db)
-                )
-            }
-            let catalog = CatalogSearch.entries(tunes: tunes, userTunes: userTunes)
-            return (
-                TuneSuggestions.composers(catalog.map(\.tune)), TuneSuggestions.learnedFrom(catalog.map(\.userTune))
-            )
-        } catch {
-            Self.logger.warning("Could not read the edit sheet's suggestions: \(error)")
-            return ([], [])
-        }
-    }
-
     /// Readies the edit sheet as it opens: no failed save's reason, and nothing saved yet.
     public func beginEditing() {
         editFailure = nil
@@ -416,10 +395,10 @@ extension BulkPatch {
         if !tune.tuneType.isKeep { fields.insert(.tuneType) }
         if !tune.timeSignature.isKeep { fields.insert(.timeSignature) }
         if !tune.partStructure.isKeep { fields.insert(.partStructure) }
-        if !tune.composer.isKeep { fields.insert(.composer) }
+        if tune.composerNames != nil { fields.insert(.composer) }
         if !tune.isCrooked.isKeep { fields.insert(.isCrooked) }
         if !tune.lyrics.isKeep { fields.insert(.lyrics) }
-        if !userTune.learnedFrom.isKeep { fields.insert(.learnedFrom) }
+        if userTune.learnedFromNames != nil { fields.insert(.learnedFrom) }
         if !userTune.learnedOn.isKeep { fields.insert(.learnedOn) }
         return TuneField.allCases.filter(fields.contains)
     }

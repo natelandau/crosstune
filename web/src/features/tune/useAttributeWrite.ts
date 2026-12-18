@@ -103,7 +103,7 @@ export function useAttributeWrite(tuneId: string): AttributeWrite {
             values = typeChanged(values, patch.tune_type)
           }
           if (values.title.trim() === '') throw new Error(TITLE_REQUIRED)
-          const inputs = inputsFromValues(values, tune.tunings)
+          const inputs = inputsFromValues(values, { tune })
           await updateTuneEntry(
             db,
             { tuneId: mine, userTuneId: userTune.id },

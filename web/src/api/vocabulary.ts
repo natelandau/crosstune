@@ -120,6 +120,8 @@ export const TUNE_LIMITS = {
   alternate_titles: 200,
   alternate_titles_count: 50,
   composer: 200,
+  composer_names: 200,
+  composer_names_count: 50,
   genre: 100,
   key: 10,
   lyrics: 20000,
@@ -128,6 +130,8 @@ export const TUNE_LIMITS = {
   title: 200,
   tune_type: 100,
   learned_from: 200,
+  learned_from_names: 200,
+  learned_from_names_count: 50,
   notes: 20000,
   tuning: 100,
 } as const
@@ -144,11 +148,16 @@ export const LINK_LIMITS = {
 } as const
 
 export const RECORDING_LIMITS = {
+  key: 10,
   label: 200,
   notes: 20000,
   origin_url: 2048,
   place_name: 200,
+  player_names: 200,
+  player_names_count: 50,
   players: 200,
+  source_name: 200,
+  source_url: 2048,
 } as const
 
 export const LOOP_LIMITS = {

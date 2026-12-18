@@ -82,7 +82,11 @@ async function setup({
 } = {}) {
   await page.viewport(width, 800)
   const db: CrosstuneDb = openTestDb()
-  const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'learning' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Reel' },
+    { learned_from_names: [], status: 'learning' },
+  )
   if (!playable) {
     await db.entitlements.put(entitlementRow())
     await db.recordings.bulkPut(oldestRecordings())

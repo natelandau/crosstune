@@ -122,12 +122,14 @@ struct BulkStatusPicker: View {
 }
 
 /// One mode row per part, closed to the modes the API knows, with a row to add the next part's.
-/// A part's row is removed by swiping it or from its menu; the first always stays.
+/// A part's row is removed by swiping it or from its menu; the first always stays. Without
+/// `addsParts`, as for a recording's one mode, only the first row shows.
 struct ModeRows: View {
     @Binding var values: TuneFormValues
+    var addsParts = true
 
     var body: some View {
-        let rows = values.modeRows
+        let rows = addsParts ? values.modeRows : Array(values.modeRows.prefix(1))
         ForEach(rows.indices, id: \.self) { index in
             SuggestionPicker(
                 TuneFieldLabels.partMode(index),
@@ -150,7 +152,7 @@ struct ModeRows: View {
         .onDelete { offsets in
             for index in offsets.sorted(by: >) where index > 0 { values.removeModeRow(at: index) }
         }
-        if values.canAddModeRow {
+        if addsParts, values.canAddModeRow {
             Button(TuneFieldLabels.addPartMode, systemImage: "plus") {
                 values.addModeRow()
             }

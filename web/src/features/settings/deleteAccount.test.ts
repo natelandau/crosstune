@@ -42,7 +42,11 @@ describe('deleteAccountAndForget', () => {
 
   it('stops sync before the request and deletes the database after it', async () => {
     const { userId, db } = freshUser()
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const stop = vi.fn()
     const deleteAccount = vi.fn(async () => {})
     let markedAtSignOut: string[] = []
@@ -84,7 +88,11 @@ describe('deleteAccountAndForget', () => {
 
   it('skips the unsynced guard', async () => {
     const { userId, db } = freshUser()
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     expect(await db.outbox.count()).toBeGreaterThan(0)
     const signOut = vi.fn(async () => {})
     await expect(
@@ -100,7 +108,11 @@ describe('deleteAccountAndForget', () => {
 
   it('keeps the database and resumes sync when the request fails', async () => {
     const { userId, db } = freshUser()
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const resume = vi.fn()
     const deleteAccount = vi.fn(async () => {
       throw new Error('server unreachable')
@@ -123,7 +135,11 @@ describe('deleteAccountAndForget', () => {
 
   it('forgets local data even when ending the session fails', async () => {
     const { userId, db } = freshUser()
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const signOut = vi.fn(async () => {
       throw new Error('Clerk unreachable')
     })
@@ -256,8 +272,16 @@ describe('confirmMatches', () => {
 describe('countAccountData', () => {
   it('ignores soft-deleted rows', async () => {
     const { db } = freshUser()
-    await createTune(db, { title: 'Keep' }, { status: 'known' })
-    const { tuneId: goneTune } = await createTune(db, { title: 'Gone' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'Keep' },
+      { learned_from_names: [], status: 'known' },
+    )
+    const { tuneId: goneTune } = await createTune(
+      db,
+      { composer_names: [], title: 'Gone' },
+      { learned_from_names: [], status: 'known' },
+    )
     await deleteTune(db, goneTune, { deleteRecordings: false })
 
     await createList(db, 'Keep')

@@ -84,8 +84,9 @@ func breakdowns(_ entries: [StatsEntry], instruments: [String]) -> Stats.Breakdo
         tuneType: tally(tunes.map(\.tuneType)),
         genre: tally(tunes.map(\.genre)),
         timeSignature: tally(tunes.map(\.timeSignature)),
-        composer: tally(tunes.map(\.composer)),
-        learnedFrom: tally(entries.map(\.userTune.learnedFrom)),
+        // Each name counts on its own, as the catalog filter matches a tune by any of its names.
+        composer: tally(tunes.flatMap(\.composerNames)),
+        learnedFrom: tally(entries.flatMap(\.userTune.learnedFromNames)),
         tunings: instruments.map { instrument in
             Stats.TuningRow(instrument: instrument, values: tally(tunes.map { tuning(of: $0, instrument: instrument) }))
         }

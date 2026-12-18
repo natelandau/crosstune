@@ -25,10 +25,16 @@ from crosstune.jobs.importer import (
     fetch_import,
 )
 from crosstune.models import Job, Recording
+from crosstune.names import names_text, split_name_text, tidy_names
 from crosstune.places.names import whole_characters
 from crosstune.recordings.service import enqueue_transcode
 from crosstune.storage.store import upload_key
-from crosstune.vocabulary import LIMITS, RecordingPrecision
+from crosstune.vocabulary import (
+    LIMITS,
+    MAX_NAMES,
+    SLIPPERY_HILL_SOURCE_NAME,
+    RecordingPrecision,
+)
 
 if TYPE_CHECKING:
     import httpx2
@@ -138,9 +144,12 @@ async def _commit(
     """Under the user's lock, check the quota and hand the uploaded file to a transcode.
 
     Dates the recording from its page's year unless it already has a recorded date, and
-    names its players from the page's artist unless it already has players; the user may
-    have set either while the file downloaded. Leaves `write.committed` false when the
-    job is no longer this attempt's to finish.
+    names its players, one per name in the page's artist, when the page names one and the
+    recording has no player names yet. Fills its source and link when it has neither and
+    no one has edited the recording since its creation, since an empty source on an edited
+    recording is one a person cleared. The user may have set any of these while the file
+    downloaded. Leaves `write.committed` false when the job is no longer this attempt's to
+    finish.
 
     Raises:
         ImportRefused: When the file would take the user past their quota.
@@ -156,10 +165,20 @@ async def _commit(
         if fetched.year is not None and recording.recorded_at is None:
             recording.recorded_at = datetime(fetched.year, 1, 1, tzinfo=UTC)
             recording.recorded_precision = RecordingPrecision.YEAR.value
-        if fetched.artist is not None and recording.players is None:
-            recording.players = (
-                whole_characters(fetched.artist, LIMITS["recordings"]["players"]).rstrip() or None
-            )
+        if fetched.artist is not None and not recording.player_names:
+            names = [
+                whole_characters(name, LIMITS["recordings"]["player_names"]).rstrip()
+                for name in split_name_text(fetched.artist)
+            ]
+            recording.player_names = tidy_names(names)[:MAX_NAMES]
+            recording.players = names_text(recording.player_names, LIMITS["recordings"]["players"])
+        if (
+            recording.source_name is None
+            and recording.source_url is None
+            and _untouched_since_creation(recording)
+        ):
+            recording.source_name = SLIPPERY_HILL_SOURCE_NAME
+            recording.source_url = recording.origin_url
         recording.playback_bytes = fetched.size
         recording.state = "uploaded"
         recording.error = None
@@ -168,6 +187,16 @@ async def _commit(
         await enqueue_transcode(session, recording)
         write.committing = True
     write.committed = True
+
+
+def _untouched_since_creation(recording: Recording) -> bool:
+    """Whether no client edit has reached the recording since the client created it.
+
+    Only a client push moves a recording's `updated_at`, and a client creates a row with
+    both stamps equal. A push caps both at one ceiling, so a fast clock's create stays equal
+    and its later edit, capped to a later ceiling, does not.
+    """
+    return recording.updated_at == recording.created_at
 
 
 async def _discard_upload(ctx: JobContext, recording: Recording | None, key: str) -> None:

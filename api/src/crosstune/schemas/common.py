@@ -78,6 +78,16 @@ class Change(BaseModel):
         "tune brings back only a user tune that its tune's delete removed.",
         json_schema_extra=_drop_default,
     )
+    base_server_seq: int | None = Field(
+        default=None,
+        ge=0,
+        description="The server_seq of the row the client last held when it made this "
+        "change: 0 for a row the client created and never received, and None from a client "
+        "that does not send it. A push clears a value a server job filled only when this "
+        "is None or at least the stored row's server_seq, so a client that sends it saw "
+        "the value it clears.",
+        json_schema_extra=_drop_default,
+    )
 
     @field_validator("updated_at")
     @classmethod

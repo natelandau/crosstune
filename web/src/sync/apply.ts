@@ -19,6 +19,7 @@ import {
   type OutboxEntry,
   type RowRef,
   type StoredTableName,
+  type SyncTableName,
   type TableName,
 } from '../db/types'
 import { MISSING_RECORDING_REASON, PREMIUM_REQUIRED_REASON } from './errors'
@@ -44,6 +45,54 @@ export interface InvalidChange {
 
 function toLocalRow(row: object): LocalRow {
   return stripOwnership(row) as LocalRow
+}
+
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
+
+/** Whether a stored value is the one a push sent, with timestamps compared by instant. */
+function sameValue(sent: unknown, stored: unknown): boolean {
+  if (typeof sent === 'string' && typeof stored === 'string') {
+    if (sent === stored) return true
+    return ISO_DATE_TIME.test(sent) && ISO_DATE_TIME.test(stored)
+      ? compareTimestamps(sent, stored) === 0
+      : false
+  }
+  if (Array.isArray(sent) || Array.isArray(stored)) {
+    return (
+      Array.isArray(sent) &&
+      Array.isArray(stored) &&
+      sent.length === stored.length &&
+      sent.every((item, i) => sameValue(item, stored[i]))
+    )
+  }
+  if (typeof sent === 'object' && sent !== null && typeof stored === 'object' && stored !== null) {
+    const keys = new Set([...Object.keys(sent), ...Object.keys(stored)])
+    return [...keys].every((key) =>
+      sameValue((sent as Record<string, unknown>)[key], (stored as Record<string, unknown>)[key]),
+    )
+  }
+  return sent === stored
+}
+
+/**
+ * Whether the server stored an upsert exactly as sent, so the row it answers with holds nothing
+ * this device has not seen. Only then may the device claim the row's new `server_seq` while a
+ * later write of the row is still queued.
+ */
+function storedAsSent(
+  entry: OutboxEntry,
+  result: ChangeResult,
+): result is ChangeResult & {
+  row: Record<string, unknown>
+} {
+  if (result.status !== 'applied' || !result.row || entry.op !== 'upsert' || !entry.data) {
+    return false
+  }
+  const row = result.row as Record<string, unknown>
+  return (
+    sameValue(entry.updated_at, row.updated_at) &&
+    Object.entries(entry.data).every(([key, value]) => sameValue(value, row[key]))
+  )
 }
 
 /** The store a row of the given table lands in. */
@@ -120,6 +169,8 @@ export async function applyPushResults(
     const released: string[] = []
     const waiting: { entry: OutboxEntry; result: ChangeResult; recordingId: string }[] = []
     const keptFiled = new Map<string, KeptRow[]>()
+    // Rows whose push the server stored as sent while a later write of the row was queued.
+    const seenVersions: { table: SyncTableName; id: string; serverSeq: number }[] = []
 
     function settle(entry: OutboxEntry, result: ChangeResult) {
       if (result.status === 'invalid') {
@@ -165,7 +216,17 @@ export async function applyPushResults(
         current.seq === entry.seq &&
         current.updated_at === entry.updated_at &&
         sameRefs(current.cascaded, entry.cascaded)
-      if (!unchanged) continue
+      if (!unchanged) {
+        // The queued write keeps its data, but it builds on the version this push stored, so
+        // its own push may clear what that version holds.
+        if (isSyncTable(entry.table) && storedAsSent(entry, result)) {
+          const serverSeq = result.row.server_seq
+          if (typeof serverSeq === 'number') {
+            seenVersions.push({ table: entry.table, id: entry.row_id, serverSeq })
+          }
+        }
+        continue
+      }
       if (isUpsertRefusedForPlan(entry, result)) {
         keptLocal.push(entry.row_id)
         continue
@@ -190,6 +251,11 @@ export async function applyPushResults(
     }
 
     for (const [table, rows] of stores) await storeFor(db, table).bulkPut(rows)
+    for (const { table, id, serverSeq } of seenVersions) {
+      const store = storeFor(db, table) as Table<{ server_seq: number }, string>
+      const row = await store.get(id)
+      if (row && row.server_seq < serverSeq) await store.update(id, { server_seq: serverSeq })
+    }
     for (const [table, ids] of rejectedEvents) await storeFor(db, table).bulkDelete(ids)
     await db.outbox.bulkDelete(settledSeqs)
     await addLocalOnlyRows(db, keptLocal)

@@ -9,10 +9,12 @@ import { recordedTime } from '../../text/format'
 import { AttributesCard } from '../../ui/attributes/AttributesCard'
 import { DateAddedLine } from '../../ui/attributes/DateAddedLine'
 import {
+  AttributeEditor,
   useAttributeEdit,
   useEditorSheetHeight,
   useEnterKey,
   type AttributeEdit,
+  type StoredValues,
 } from '../../ui/attributes/AttributeEditor'
 import { useClosingEditor } from '../../ui/attributes/useClosingEditor'
 import { useFocusWhenReplaced } from '../../ui/useFocusWhenReplaced'
@@ -24,13 +26,21 @@ import { Group } from '../../ui/form/Group'
 import { NotesField } from '../../ui/form/NotesField'
 import { DateCalendar, MonthGrid, YearGrid } from '../../ui/form/LazyDateControls'
 import { SuggestField } from '../../ui/form/SuggestField'
+import { TextField } from '../../ui/form/TextField'
+import { TEXT_BUTTON_ROW } from '../../ui/form/FieldRow'
+import { Menu } from '../../ui/Menu'
+import { useAddDetailFocus } from '../../ui/attributes/useAddDetailFocus'
+import { NamesEditorBody } from '../tune/NamesEditorBody'
+import { ADD_DETAIL } from '../tune/attributeCopy'
+import { isMode } from '../tune/keyMode'
+import { KeyModeFields } from '../tune/tuneFieldRows'
 import { LocationMap } from '../../ui/LocationMap'
 import { PageSection } from '../../ui/PageSection'
 import { DAY_LABEL, MONTH_LABEL, YEAR_LABEL, type DateParts } from '../../ui/partialDate'
 import { PressableRow } from '../../ui/PressableRow'
 import { SegmentedChoice } from '../../ui/SegmentedChoice'
 import { TunePickerSheet } from '../catalog/TunePickerSheet'
-import { recordingPlayers } from '../recordings/place'
+import { recentSources } from '../recordings/place'
 import {
   calendarMonthOf,
   partsOf,
@@ -41,23 +51,27 @@ import {
   type StoredDate,
 } from '../recordings/recordedDateParts'
 import { recordedAtNote } from '../recordings/recordingCopy'
-import {
-  linkToTuneName,
-  LOCATION_LABEL,
-  NOTES_LABEL,
-  PLAYERS_LABEL,
-} from '../recordings/recordingsCopy'
+import { linkToTuneName, LOCATION_LABEL, NOTES_LABEL } from '../recordings/recordingsCopy'
 import { useAllRecordings } from '../recordings/useAllRecordings'
 import { useFileRecording } from '../recordings/useFileRecording'
 import type { RecordingView } from '../recordings/useRecordings'
 import { LocationEditor } from './location/LocationEditor'
 import {
   ADD_LOCATION,
+  LINK_LABEL,
   LINK_TO_TUNE,
   LINKED_TUNE_LABEL,
   REMOVE_FROM_TUNE,
+  SOURCE_HELP,
+  SOURCE_LABEL,
 } from './recordingPageCopy'
-import { recordingRows, type RecordingAttributeId } from './recordingRows'
+import {
+  addableDetailLabel,
+  addableRecordingDetails,
+  recordingRows,
+  type AddableRecordingDetail,
+  type RecordingAttributeId,
+} from './recordingRows'
 import { RECORDED_HEADER } from '../stats/copy'
 import { useRecordingAttributeWrite, type RecordingPatch } from './useRecordingAttributeWrite'
 import type { RecordingLocation } from './useRecordingPageView'
@@ -65,24 +79,27 @@ import type { RecordingLocation } from './useRecordingPageView'
 type Edit = AttributeEdit<RecordingPatch>
 
 /** The values the row editors compare their drafts with. The tune row opens the tune sheet. */
-function storedPatch(
-  view: RecordingView,
-): Required<Pick<RecordingPatch, 'players' | 'recorded_at' | 'recorded_precision'>> {
+function storedPatch(view: RecordingView): StoredValues<RecordingPatch> {
   const { recording } = view
   return {
-    players: recording.players ?? null,
+    player_names: recording.player_names,
     recorded_at: recording.recorded_at,
     recorded_precision: isRecordingPrecision(recording.recorded_precision)
       ? recording.recorded_precision
       : null,
+    key: recording.key ?? null,
+    mode: isMode(recording.mode) ? recording.mode : null,
+    source_name: recording.source_name ?? null,
+    source_url: recording.source_url ?? null,
   }
 }
 
 /**
- * A recording's Details, top to bottom: Link to Tune… while it has no tune, its detail rows,
- * its location or Add Location…, its notes, then the day it was added. Each row, the location
- * box, and each dashed button opens the editor for what it shows; a row's editor saves on
- * every dismissal but Escape, and the notes save as they are typed.
+ * A recording's Details, top to bottom: Link to Tune… while it has no tune, its detail rows
+ * with Key and Source only once set, and last in their box Add Detail…, which opens a menu of
+ * the empty ones. Then its location or Add Location…, its notes, and the day it was added.
+ * Each row, the location box, and each dashed button opens the editor for what it shows; a
+ * row's editor saves on every dismissal but Escape, and the notes save as they are typed.
  */
 export function RecordingDetails({
   view,
@@ -113,9 +130,40 @@ export function RecordingDetails({
     locationFocus.arm(locationBox.current ?? addLocationButton.current)
     editing.open('location')
   }
-  const rowButtonRef = useCallback((id: string, button: HTMLButtonElement | null) => {
-    if (id === 'tune') tuneRow.current = button
-  }, [])
+  const adding = useClosingEditor<AddableRecordingDetail>()
+  const rows = recordingRows(view, { openTune: () => editing.open('tune') })
+  const addable = addableRecordingDetails(view.recording)
+  const addTrigger = useRef<HTMLButtonElement>(null)
+  const focus = useAddDetailFocus<AddableRecordingDetail>({
+    addTrigger,
+    shownRows: rows.map((row) => row.id).join(),
+  })
+  const { rowButtonRef: detailButtonRef } = focus
+  const rowButtonRef = useCallback(
+    (id: string, button: HTMLButtonElement | null) => {
+      // The tune row's focus follows filing and unfiling on its own.
+      if (id === 'tune') tuneRow.current = button
+      else detailButtonRef(id, button)
+    },
+    [detailButtonRef],
+  )
+  const stored = storedPatch(view)
+  const addRow = (addable.length > 0 || adding.editor) && (
+    <div className={TEXT_BUTTON_ROW}>
+      <Menu
+        label={ADD_DETAIL}
+        trigger={<Button ref={addTrigger} variant="text" icon={Plus} label={ADD_DETAIL} />}
+        items={addable.map((id) => ({
+          id,
+          label: addableDetailLabel(id),
+          onAction: () => {
+            focus.beginAdd()
+            adding.open(id)
+          },
+        }))}
+      />
+    </div>
+  )
   return (
     <div className="flex flex-col">
       {!view.tuneId && (
@@ -135,14 +183,34 @@ export function RecordingDetails({
       )}
       <AttributesCard
         wraps
-        rows={recordingRows(view, { openTune: () => editing.open('tune') })}
+        rows={rows}
         emptyText={NOT_SET}
-        stored={storedPatch(view)}
+        stored={stored}
         onCommit={(patch) => void write.write(patch)}
         editorFor={(row) => row.id !== 'tune' && <RecordingEditorBody id={row.id} view={view} />}
         error={write.error}
         rowButtonRef={rowButtonRef}
+        footer={addRow}
       />
+      {adding.editor && (
+        <AttributeEditor
+          label={addableDetailLabel(adding.editor.id)}
+          triggerRef={addTrigger}
+          isOpen={adding.editor.open}
+          onOpenChange={adding.onOpenChange}
+          onClosed={() => {
+            adding.onClosed()
+            focus.onEditorClosed()
+          }}
+          stored={stored}
+          onCommit={(patch) => {
+            if (adding.editor) focus.markAdded(adding.editor.id)
+            void write.write(patch)
+          }}
+        >
+          <RecordingEditorBody key={adding.editor.id} id={adding.editor.id} view={view} />
+        </AttributeEditor>
+      )}
       {hasPlace ? (
         <PageSection title={LOCATION_LABEL}>
           <LocationBox
@@ -261,9 +329,13 @@ function RecordingEditorBody({
   const edit = useAttributeEdit<RecordingPatch>()
   switch (id) {
     case 'players':
-      return <PlayersBody view={view} edit={edit} />
+      return <NamesEditorBody field="players" initial={view.recording.player_names} />
     case 'recorded':
       return <RecordedBody view={view} edit={edit} />
+    case 'key':
+      return <KeyBody view={view} edit={edit} />
+    case 'source':
+      return <SourceBody view={view} edit={edit} />
   }
 }
 
@@ -313,24 +385,64 @@ function RecordingTuneSheet({
   )
 }
 
-function PlayersBody({ view, edit }: BodyProps) {
-  const recordings = useAllRecordings()
-  const suggestions = useMemo(() => recordingPlayers(recordings ?? []), [recordings])
-  const [value, setValue] = useState(view.recording.players ?? '')
-  useEnterKey()
+/**
+ * The key and its one mode, with the tune Key editor's controls. Picks are a draft, so a dismissal
+ * but Escape saves them, and picking the key held clears it. A draft holds only what was picked,
+ * so a mode this client does not know stays unless a mode is picked.
+ */
+function KeyBody({ view, edit }: BodyProps) {
+  const { key, mode } = view.recording
+  const [draft, setDraft] = useState<Pick<RecordingPatch, 'key' | 'mode'>>({})
+  const change = (next: typeof draft) => {
+    const merged = { ...draft, ...next }
+    setDraft(merged)
+    edit.onDraft(merged)
+  }
+  const shownKey = draft.key === undefined ? (key ?? null) : draft.key
+  const shownMode = draft.mode === undefined ? (isMode(mode) ? mode : null) : draft.mode
   return (
-    <Group>
+    <KeyModeFields
+      keyValue={shownKey}
+      modes={[shownMode ?? '']}
+      onKeyChange={(picked) => change({ key: picked })}
+      onModeChange={(_, picked) => change({ mode: isMode(picked) ? picked : null })}
+    />
+  )
+}
+
+/** Where the recording came from, suggested from the user's other sources, and a page to open. */
+function SourceBody({ view, edit }: BodyProps) {
+  const recordings = useAllRecordings()
+  const recordingId = view.recording.id
+  const suggestions = useMemo(
+    () => recentSources(recordings ?? [], recordingId),
+    [recordings, recordingId],
+  )
+  const [source, setSource] = useState({
+    name: view.recording.source_name ?? '',
+    url: view.recording.source_url ?? '',
+  })
+  useEnterKey()
+  const change = (next: typeof source) => {
+    setSource(next)
+    edit.onDraft({ source_name: blankToNull(next.name), source_url: blankToNull(next.url) })
+  }
+  return (
+    <Group footer={SOURCE_HELP}>
       <SuggestField
-        label={PLAYERS_LABEL}
-        value={value}
+        label={SOURCE_LABEL}
+        value={source.name}
         suggestions={suggestions}
-        maxLength={RECORDING_LIMITS.players}
+        maxLength={RECORDING_LIMITS.source_name}
         autoFocus
-        onChange={(next) => {
-          setValue(next)
-          edit.onDraft({ players: blankToNull(next) })
-        }}
-        onPick={(picked) => edit.done({ players: blankToNull(picked) })}
+        onChange={(name) => change({ ...source, name })}
+      />
+      <TextField
+        label={LINK_LABEL}
+        value={source.url}
+        inputMode="url"
+        maxLength={RECORDING_LIMITS.source_url}
+        onChange={(url) => change({ ...source, url })}
       />
     </Group>
   )

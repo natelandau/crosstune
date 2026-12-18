@@ -425,11 +425,11 @@ struct TuneDetailTests {
         let root = TemporaryRoot()
         let (store, model) = try await attributeModel([Tune(id: "t1", createdAt: noon, title: "Sally Ann")], root: root)
 
-        model.write { $0.composer = "  Jay Ungar \n" }
+        model.write { $0.genre = "  Irish \n" }
 
         try await eventually { !sink.captures.isEmpty }
-        #expect(sink.captures == [edited(["composer"])])
-        #expect(try await storedTune(store, "t1").composer == "Jay Ungar")
+        #expect(sink.captures == [edited(["genre"])])
+        #expect(try await storedTune(store, "t1").genre == "Irish")
     }
 
     @Test func refusesEmptyTitle() async throws {
@@ -479,6 +479,23 @@ struct TuneDetailTests {
 
         try await eventually { model.shown?.tune.tuneType == "Jig" }
         #expect(try await storedTune(store, "t1").timeSignature == "4/4")
+    }
+
+    @Test func aKeyPickKeepsAModeThisBuildDoesNotKnow() async throws {
+        let root = TemporaryRoot()
+        let (store, model) = try await attributeModel(
+            [Tune(id: "t1", createdAt: noon, title: "Sally Ann", key: "G", modes: ["lydian", "major"])], root: root)
+        let detail = try #require(model.shown)
+        let edit = AttributeEdit.key(detail)
+        guard case .stay(let next) = KeyModes.choosing(key: "D", in: edit.session.stored) else {
+            Issue.record("A key press keeps the editor open")
+            return
+        }
+
+        model.write(edit.patch(next))
+
+        try await eventually { model.shown?.tune.key == "D" }
+        #expect(try await storedTune(store, "t1").modes == ["lydian", "major"])
     }
 
     @Test func clearsLearnedOn() async throws {
@@ -599,7 +616,7 @@ struct TuneDetailTests {
         model.noteEditing(began: true)
         model.write {
             $0.notes = "Drive the B part hard"
-            $0.composer = "Trad"
+            $0.composerNames = ["Trad"]
         }
         try await eventually { sink.captures.count == 3 }
         #expect(sink.captures.last == edited(["composer"]))
@@ -836,6 +853,8 @@ struct TunePageTests {
         #expect(TuneHeader.keyTile(detail(key: "  ")) == .empty)
         #expect(TuneHeader.keyTileLabel(.key("A", mode: "dorian")) == "Key, A dorian")
         #expect(TuneHeader.keyTileLabel(.key("A", mode: nil)) == "Key, A")
+        #expect(TuneHeader.keyTileLabel(.key("Bb", mode: "major")) == "Key, B flat major")
+        #expect(TuneHeader.keyTileLabel(.key("F#", mode: nil)) == "Key, F sharp")
         #expect(TuneHeader.keyTileLabel(.empty) == "Add Key")
     }
 

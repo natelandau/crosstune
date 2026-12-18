@@ -33,7 +33,11 @@ const LEARNED_FROM = ['Kevin', 'kevin ', 'Bruce', 'Bruce Molsky', ' bruce ']
 const tunes = Array.from({ length: 40 }, (_, i) =>
   tuneRow(`t${i}`, `Tune ${i}`, {
     genre: GENRES[i % GENRES.length],
-    composer: COMPOSERS[(i * 5) % COMPOSERS.length],
+    // Some tunes hold two composers, so a name counts on every tune that lists it.
+    composer_names: [
+      COMPOSERS[(i * 5) % COMPOSERS.length]!,
+      ...(i % 4 === 0 ? [COMPOSERS[(i * 5 + 3) % COMPOSERS.length]!] : []),
+    ],
     tune_type: TYPES[(i * 3) % TYPES.length],
     time_signature: TIME_SIGNATURES[(i * 2) % TIME_SIGNATURES.length],
     key: KEYS[(i * 5) % KEYS.length],
@@ -43,7 +47,10 @@ const tunes = Array.from({ length: 40 }, (_, i) =>
 )
 const userTunes = tunes.map((tune, i) =>
   userTuneRow(`u-${tune.id}`, tune.id, {
-    learned_from: LEARNED_FROM[(i * 3) % LEARNED_FROM.length],
+    learned_from_names: [
+      LEARNED_FROM[(i * 3) % LEARNED_FROM.length]!,
+      ...(i % 3 === 0 ? [LEARNED_FROM[(i * 3 + 1) % LEARNED_FROM.length]!] : []),
+    ],
   }),
 )
 const entries = catalogEntries(tunes, userTunes, new Set())

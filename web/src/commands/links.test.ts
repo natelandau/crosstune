@@ -13,7 +13,11 @@ beforeEach(() => {
 
 describe('links', () => {
   it('appends links in position order with nullable metadata', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const first = await addLink(db, tuneId, {
       url: 'https://youtu.be/abc',
       provider: 'youtube',
@@ -42,7 +46,11 @@ describe('links', () => {
   })
 
   it('removes with a tombstone', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const id = await addLink(db, tuneId, { url: 'https://example.com/a', provider: 'other' })
     await removeLink(db, id)
     expect((await db.recording_links.get(id))?.deleted_at).not.toBeNull()
@@ -50,7 +58,11 @@ describe('links', () => {
   })
 
   it('never reissues a position freed by removal', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const first = await addLink(db, tuneId, { url: 'https://example.com/a', provider: 'other' })
     const second = await addLink(db, tuneId, { url: 'https://example.com/b', provider: 'other' })
     await removeLink(db, first)

@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { MODES, STATUSES, TIME_SIGNATURES, type Instrument } from '../../api/vocabulary'
 import type { BulkPatch } from '../../commands/bulk'
 import { INSTRUMENT_LABELS, STATUS_LABELS } from '../../constants'
 import {
   EDIT_FIELD_LABELS,
   FIELD_KINDS,
+  isNamesEdit,
+  isNamesField,
   type EditField,
+  type NamesField,
   type Summary,
   type TouchedValue,
 } from './batchEdit'
@@ -29,6 +32,8 @@ import { primaryDisabled } from '../../ui/sheetPrimary'
 import { useEndOnClose } from '../../ui/useEndOnClose'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import type { CatalogEntry } from '../../db/types'
+import { NamesEditorRow } from '../tune/NamesEditorBody'
+import { replaceName } from '../../text/names'
 
 // No option can be this: options are stored values, which never hold a NUL.
 const CLEAR = '\u0000clear'
@@ -119,7 +124,11 @@ function BulkEditBody({
           </Group>
         )}
         <Group header={DETAILS_HEADER}>
-          {details.filter((field) => FIELD_KINDS[field] !== 'date').map(row)}
+          {details
+            .filter((field) => FIELD_KINDS[field] !== 'date')
+            .map((field) =>
+              isNamesField(field) ? <NamesRow key={field} field={field} bulk={bulk} /> : row(field),
+            )}
         </Group>
         {details.includes('learned_on') && (
           <LearnedOnGroup
@@ -161,8 +170,9 @@ function EditRow({
     // Status is always set and a yes or no column takes no null, so neither can be cleared.
     const clearable = !boolean && field !== 'status'
     const offerClear = clearable && mixed
-    const chosen =
-      typeof value === 'boolean'
+    const chosen = isNamesEdit(value)
+      ? null
+      : typeof value === 'boolean'
         ? value
           ? YES
           : NO
@@ -200,6 +210,39 @@ function EditRow({
           : undefined
       }
       onChange={touch}
+    />
+  )
+}
+
+/**
+ * Composer or Learned From as a Details row of the names every selected tune has, with no Mixed,
+ * that opens the tune page's name editor: a name added goes on every tune, a name removed comes
+ * off every tune, and a name only some hold stays.
+ */
+function NamesRow({ field, bulk }: { field: NamesField; bulk: BulkEdit }) {
+  const summary = bulk.summaries[field]
+  const touched = bulk.touched[field]
+  const shared = summary.kind === 'names' ? summary.names : []
+  const names = isNamesEdit(touched) ? touched.names : shared
+  // The shared names the editor opened with, which its edit is measured against.
+  const [shown, setShown] = useState<readonly string[]>()
+  const { namesRoom } = bulk
+  const roomFor = useCallback(
+    (edited: readonly string[]) => namesRoom(field, edited, shown),
+    [namesRoom, field, shown],
+  )
+  return (
+    <NamesEditorRow
+      field={field}
+      names={names}
+      onOpen={() => setShown(shared)}
+      roomFor={roomFor}
+      onChange={(next) => bulk.touchNames(field, next, shown)}
+      onRenamed={({ scope, from, to }) => {
+        if (scope !== 'everywhere') return
+        bulk.renameNames(from, to)
+        setShown((current) => current && replaceName(current, from, to))
+      }}
     />
   )
 }

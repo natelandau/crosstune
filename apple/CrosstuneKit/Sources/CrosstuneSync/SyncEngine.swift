@@ -515,12 +515,13 @@ public final class SyncEngine {
         var revivalPush = RevivalPushState()
         while true {
             // Reads the room for each batch, so a recording the server just took uses its place.
-            let batch = try await store.pendingChanges(
+            let pending = try await store.pushBatch(
                 limit: batchSize, recordingLimit: recordingLimit, skipping: keptLocalThisPush,
                 holdingBack: revivalPush.heldBackRows)
-            if batch.isEmpty { return }
+            if pending.isEmpty { return }
             try checkStopped()
-            let results = try await api.push(batch.map(Change.init))
+            let results = try await api.push(pending.map(Change.init))
+            let batch = pending.map(\.entry)
             // The outbox keeps the batch for the next push.
             try checkStopped()
             let resultsAt = Timestamp(now())

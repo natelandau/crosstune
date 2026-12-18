@@ -262,6 +262,27 @@ public enum TuneField: String, CaseIterable, Sendable {
     case learnedOn = "learned_on"
 }
 
+/// A recording detail field by name only, never its value.
+public enum RecordingDetailField: String, CaseIterable, Sendable {
+    case players
+    case source
+    case sourceLink = "source_link"
+    case key
+}
+
+/// Whether a rename changed a name on one item or on every item that holds it.
+public enum NameRenameScope: String, CaseIterable, Sendable {
+    case here
+    case everywhere
+}
+
+/// The list of names a renamed name belongs to.
+public enum NameListField: String, CaseIterable, Sendable {
+    case players
+    case learnedFrom = "learned_from"
+    case composer
+}
+
 /// The kind of filter the catalog applied, never the value it filters on. A tuning is one kind
 /// whatever the instrument.
 public enum CatalogFilterKind: String, CaseIterable, Sendable {

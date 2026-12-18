@@ -19,7 +19,13 @@ let tuneId: string
 
 beforeEach(async () => {
   db = openTestDb()
-  tuneId = (await createTune(db, { title: 'Cluck Old Hen' }, { status: 'learning' })).tuneId
+  tuneId = (
+    await createTune(
+      db,
+      { composer_names: [], title: 'Cluck Old Hen' },
+      { learned_from_names: [], status: 'learning' },
+    )
+  ).tuneId
 })
 
 function setup(item: PlayerItem) {

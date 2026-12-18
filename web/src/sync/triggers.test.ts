@@ -39,6 +39,7 @@ function processingRecording(overrides: Partial<LocalRecording> = {}): LocalReco
     source: 'microphone',
     origin: 'own',
     origin_url: null,
+    player_names: [],
     added_at: '2026-09-14T00:00:00.000Z',
     recorded_at: '2026-09-14T00:00:00.000Z',
     recorded_precision: 'time',
@@ -142,8 +143,16 @@ describe('startSyncTriggers', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const engine = fakeEngine()
     const stop = startSyncTriggers(engine, db, { debounceMs: WRITE_DEBOUNCE_MS })
-    await createTune(db, { title: 'A' }, { status: 'known' })
-    await createTune(db, { title: 'B' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'A' },
+      { learned_from_names: [], status: 'known' },
+    )
+    await createTune(
+      db,
+      { composer_names: [], title: 'B' },
+      { learned_from_names: [], status: 'known' },
+    )
     // The live query observes the outbox asynchronously; wait for the debounce timer to exist.
     await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(0))
     expect(engine.calls).toBe(1)
@@ -156,7 +165,11 @@ describe('startSyncTriggers', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const engine = fakeEngine()
     const stop = startSyncTriggers(engine, db, { debounceMs: WRITE_DEBOUNCE_MS })
-    await createTune(db, { title: 'A' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'A' },
+      { learned_from_names: [], status: 'known' },
+    )
     await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(0))
     stop()
     expect(vi.getTimerCount()).toBe(0)
@@ -196,7 +209,11 @@ describe('startSyncTriggers', () => {
     const stop = startSyncTriggers(engine, db, { debounceMs: WRITE_DEBOUNCE_MS })
     try {
       await recordEvent(db, 'play_events', playEventRow('play-1'))
-      await createTune(db, { title: 'A' }, { status: 'known' })
+      await createTune(
+        db,
+        { composer_names: [], title: 'A' },
+        { learned_from_names: [], status: 'known' },
+      )
       await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(0))
       await vi.advanceTimersByTimeAsync(WRITE_DEBOUNCE_MS)
       expect(engine.calls).toBe(2)

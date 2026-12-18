@@ -7,7 +7,7 @@ import { recordEvent } from '../commands/events'
 import { createTune, deleteTune, setPlaySource, updateTune } from '../commands/tunes'
 import { createList, deleteList } from '../commands/lists'
 import { addLoop } from '../commands/loops'
-import { deleteRecording } from '../commands/recordings'
+import { deleteRecording, updateRecording } from '../commands/recordings'
 import { addScans } from '../commands/scans'
 import {
   getEventsCursor,
@@ -44,7 +44,7 @@ import {
   PREMIUM_REQUIRED_REASON,
 } from './errors'
 import type { Provider } from '../api/vocabulary'
-import type { Change, ChangeResult, EventRow, PullRow } from '../api/types'
+import type { Change, ChangeResult, EventRow, PullRow, RecordingRow } from '../api/types'
 import type { SyncApi, SyncEngine, SyncStatus } from './types'
 
 let db: CrosstuneDb
@@ -132,7 +132,11 @@ describe('createSyncEngine', () => {
   })
 
   it('pushes the outbox, then pulls until has_more is false', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     fake.queuePull(
       {
         rows: [{ table: 'tunes', row: serverTune({ id: 'a', server_seq: 10 }) }],
@@ -163,7 +167,11 @@ describe('createSyncEngine', () => {
   })
 
   it('sends the rows a delete removed locally with its change', async () => {
-    const { tuneId, userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId, userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await db.outbox.clear()
     await deleteTune(db, tuneId, { deleteRecordings: false })
     const engine = createSyncEngine({
@@ -206,7 +214,11 @@ describe('createSyncEngine', () => {
   it('keeps an entry written while its batch was in flight and pushes it next', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-09-11T10:00:00.000Z'))
-    const { tuneId } = await createTune(db, { title: 'v1' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'v1' },
+      { learned_from_names: [], status: 'known' },
+    )
     fake.respondToPush(async (changes) => {
       // Give the concurrent write a distinct updated_at, otherwise it can land in the
       // same millisecond as the original and the "changed since sent" check misses it.
@@ -272,7 +284,11 @@ describe('createSyncEngine', () => {
   })
 
   it('coalesces concurrent sync calls', async () => {
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const engine = createSyncEngine({
       analytics: noopAnalytics,
       db,
@@ -328,7 +344,11 @@ describe('createSyncEngine', () => {
 
   it('arms no retry when stop() lands during an in-flight failure', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     let rejectPush: (error: unknown) => void = () => {}
     fake.respondToPush(
       () =>
@@ -372,7 +392,11 @@ describe('createSyncEngine', () => {
   })
 
   it('reports a rejected change and counts it', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     fake.respondToPush((changes) =>
       changes.map((c) => ({
         table: c.table,
@@ -399,7 +423,11 @@ describe('createSyncEngine', () => {
   })
 
   it('does not count a delete the server never stored as a lost change', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await deleteTune(db, tuneId, { deleteRecordings: false })
     fake.respondToPush((changes) =>
       changes.map((c) => ({
@@ -510,7 +538,11 @@ describe('createSyncEngine', () => {
   })
 
   it('stops pushing when a full batch settles nothing', async () => {
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     fake.respondToPush(() => [])
     const engine = createSyncEngine({
       analytics: noopAnalytics,
@@ -697,6 +729,149 @@ describe('createSyncEngine', () => {
     ])
   })
 
+  it('sends each upsert with the server_seq its local row holds when the push starts, 0 for a row the server never returned', async () => {
+    await db.tunes.bulkPut([
+      tuneRow('held', 'Held', { server_seq: 3 }),
+      tuneRow('gone', 'Gone', { server_seq: 5 }),
+    ])
+    for (const [id, op] of [
+      ['held', 'upsert'],
+      ['new', 'upsert'],
+      ['gone', 'delete'],
+    ] as const) {
+      await enqueue(db, {
+        table: 'tunes',
+        row_id: id,
+        op,
+        updated_at: '2026-11-03T10:00:00.000Z',
+        data: op === 'upsert' ? { title: id } : null,
+      })
+    }
+    // A pull after the change was queued moves the row the push says it saw.
+    await db.tunes.update('held', { server_seq: 7 })
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => true,
+    })
+
+    await engine.sync()
+
+    expect(fake.pushes[0]?.map((change) => [change.id, change.base_server_seq])).toEqual([
+      ['held', 7],
+      ['new', 0],
+      ['gone', undefined],
+    ])
+  })
+
+  describe('a clear made while an earlier push of its row is in flight', () => {
+    const CLEAR = { recorded_at: null, recorded_precision: null } as const
+
+    /** A timestamp as the server spells it: microseconds and an offset, not the client's form. */
+    const serverSpelling = (value: unknown) =>
+      typeof value === 'string' ? value.replace(/\.(\d{3})Z$/, '.$1456+00:00') : value
+
+    /** Answer each push as a server that stores each change as sent at `serverSeq`, in its own
+     * spelling, after clearing the recorded date of `id` while the first push is in flight. */
+    function clearInFlight(id: string, serverSeq: number) {
+      let pushes = 0
+      fake.respondToPush(async (changes) => {
+        if (pushes++ === 0) await updateRecording(db, id, CLEAR)
+        return changes.map((change) => {
+          const data = Object.fromEntries(
+            Object.entries(change.data ?? {}).map(([key, value]) => [key, serverSpelling(value)]),
+          )
+          return {
+            table: change.table,
+            id: change.id,
+            status: 'applied',
+            row: serverRecording({
+              ...(data as Partial<RecordingRow>),
+              id: change.id,
+              updated_at: serverSpelling(change.updated_at) as string,
+              server_seq: serverSeq,
+            }),
+          } as ChangeResult
+        })
+      })
+    }
+
+    const sentBase = (push: number, id: string) =>
+      fake.pushes[push]?.find((change) => change.id === id)?.base_server_seq
+
+    it('sends the version the first push stored, so the clear sticks', async () => {
+      await db.recordings.put(recordingRow('rec-1', { server_seq: 5 }))
+      await updateRecording(db, 'rec-1', { label: 'Reel' })
+      clearInFlight('rec-1', 6)
+      const engine = createSyncEngine({
+        analytics: noopAnalytics,
+        db,
+        api: fake.api,
+        isOnline: () => true,
+      })
+
+      await engine.sync()
+      await engine.sync()
+
+      expect([sentBase(0, 'rec-1'), sentBase(1, 'rec-1')]).toEqual([5, 6])
+      expect(await db.recordings.get('rec-1')).toMatchObject({ label: 'Reel', ...CLEAR })
+    })
+
+    it('sends the version the first push of a new recording stored', async () => {
+      const id = await captureRecording(db)
+      clearInFlight(id, 1)
+      const engine = createSyncEngine({
+        analytics: noopAnalytics,
+        db,
+        api: fake.api,
+        isOnline: () => true,
+      })
+
+      await engine.sync()
+      await engine.sync()
+
+      expect([sentBase(0, id), sentBase(1, id)]).toEqual([0, 1])
+    })
+
+    it('keeps the old version when the server stored other values than the push sent', async () => {
+      await db.recordings.put(recordingRow('rec-1', { server_seq: 5 }))
+      await updateRecording(db, 'rec-1', { label: 'Reel' })
+      let pushes = 0
+      fake.respondToPush(async (changes) => {
+        if (pushes++ === 0) await updateRecording(db, 'rec-1', CLEAR)
+        return changes.map(
+          (change) =>
+            ({
+              table: change.table,
+              id: change.id,
+              status: 'applied',
+              // A job's date the device never saw, kept by the server over the push.
+              row: serverRecording({
+                ...(change.data as Partial<RecordingRow>),
+                id: change.id,
+                updated_at: change.updated_at,
+                recorded_at: '1937-01-01T00:00:00Z',
+                recorded_precision: 'year',
+                server_seq: 6,
+              }),
+            }) as ChangeResult,
+        )
+      })
+      const engine = createSyncEngine({
+        analytics: noopAnalytics,
+        db,
+        api: fake.api,
+        isOnline: () => true,
+      })
+
+      await engine.sync()
+      await engine.sync()
+
+      expect(sentBase(1, 'rec-1')).toBe(5)
+    })
+  })
+
   describe('under the plan', () => {
     const premiumRequired = (changes: Change[]): ChangeResult[] =>
       changes.map((c) =>
@@ -720,7 +895,11 @@ describe('createSyncEngine', () => {
       await db.recordings.bulkPut(oldestRecordings())
       const id = await captureRecording(db)
       await addLocalOnlyRows(db, [id])
-      const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+      const { tuneId } = await createTune(
+        db,
+        { composer_names: [], title: 'X' },
+        { learned_from_names: [], status: 'known' },
+      )
       const engine = engineFor()
       await engine.sync()
       expect(fake.pushes.flat().map((c) => c.id)).toContain(tuneId)
@@ -754,7 +933,11 @@ describe('createSyncEngine', () => {
 
     it('keeps a scan refused for Premium local and unreported, and sends it in the next run', async () => {
       await db.entitlements.put(entitlementRow())
-      const { tuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+      const { tuneId } = await createTune(
+        db,
+        { composer_names: [], title: 'Angeline' },
+        { learned_from_names: [], status: 'known' },
+      )
       const [scanId] = await addScans(db, tuneId, [
         { blob: new Blob(['jpeg'], { type: 'image/jpeg' }), width: 800, height: 1200 },
       ])
@@ -793,7 +976,11 @@ describe('createSyncEngine', () => {
     it("keeps a local-only recording's loop and play with it, and sends them once Premium", async () => {
       await db.entitlements.put(entitlementRow())
       await db.recordings.bulkPut(oldestRecordings())
-      const { tuneId, userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+      const { tuneId, userTuneId } = await createTune(
+        db,
+        { composer_names: [], title: 'X' },
+        { learned_from_names: [], status: 'known' },
+      )
       const id = await captureRecording(db, { tuneId })
       const loopId = await addLoop(db, id, { start_ms: 1_000, end_ms: 5_000 })
       await recordEvent(db, 'play_events', playEventRow('play-1', { recording_id: id }))
@@ -1069,7 +1256,11 @@ describe('createSyncEngine', () => {
         await captureRecording(db),
         await captureRecording(db),
       ]
-      const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+      const { tuneId } = await createTune(
+        db,
+        { composer_names: [], title: 'X' },
+        { learned_from_names: [], status: 'known' },
+      )
       fake.respondToPush(premiumRequired)
       const engine = engineFor(2)
       await engine.sync()
@@ -1085,8 +1276,16 @@ describe('createSyncEngine', () => {
   })
 
   it('pushes the outbox in batches until it is empty', async () => {
-    await createTune(db, { title: 'X' }, { status: 'known' })
-    await createTune(db, { title: 'Y' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
+    await createTune(
+      db,
+      { composer_names: [], title: 'Y' },
+      { learned_from_names: [], status: 'known' },
+    )
     expect(await pendingBatch(db)).toHaveLength(4)
     const engine = createSyncEngine({
       analytics: noopAnalytics,
@@ -1578,7 +1777,11 @@ describe('an upload waiting out its backoff', () => {
   }
   const scanUpload = {
     capture: async () => {
-      const { tuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+      const { tuneId } = await createTune(
+        db,
+        { composer_names: [], title: 'Angeline' },
+        { learned_from_names: [], status: 'known' },
+      )
       const [id] = await addScans(db, tuneId, [
         { blob: new Blob(['jpeg'], { type: 'image/jpeg' }), width: 800, height: 1200 },
       ])
@@ -1760,6 +1963,7 @@ describe('events', () => {
         id: 'play-1',
         updated_at: play.created_at,
         data: expect.not.objectContaining({ id: expect.anything() }),
+        base_server_seq: 0,
       },
     ])
     expect(await db.play_events.get('play-1')).toEqual({ ...play, server_seq: 1 })
@@ -1784,7 +1988,11 @@ describe('events', () => {
   })
 
   it('a sync queued behind an events pull that finds the account deleted never pushes', async () => {
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     let release!: () => void
     const gate = new Promise<void>((resolve) => {
       release = resolve
@@ -1816,7 +2024,11 @@ describe('events', () => {
   })
 
   it('pullEvents waits for a push in flight', async () => {
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const order: string[] = []
     let release!: () => void
     const gate = new Promise<void>((resolve) => {

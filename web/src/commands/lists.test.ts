@@ -22,9 +22,27 @@ beforeEach(() => {
 })
 
 async function threeTunes() {
-  const a = (await createTune(db, { title: 'A' }, { status: 'known' })).userTuneId
-  const b = (await createTune(db, { title: 'B' }, { status: 'known' })).userTuneId
-  const c = (await createTune(db, { title: 'C' }, { status: 'known' })).userTuneId
+  const a = (
+    await createTune(
+      db,
+      { composer_names: [], title: 'A' },
+      { learned_from_names: [], status: 'known' },
+    )
+  ).userTuneId
+  const b = (
+    await createTune(
+      db,
+      { composer_names: [], title: 'B' },
+      { learned_from_names: [], status: 'known' },
+    )
+  ).userTuneId
+  const c = (
+    await createTune(
+      db,
+      { composer_names: [], title: 'C' },
+      { learned_from_names: [], status: 'known' },
+    )
+  ).userTuneId
   return [a, b, c] as const
 }
 

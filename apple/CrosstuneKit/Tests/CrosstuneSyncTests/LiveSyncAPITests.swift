@@ -80,7 +80,8 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
                   {"table": "tunes", "id": "t1", "status": "stale", "reason": null, "row": {
                     "id": "t1", "created_at": "2026-09-20T18:04:11Z",
                     "updated_at": "2026-09-21T02:15:40.123999Z", "deleted_at": null, "server_seq": 9,
-                    "owner_user_id": "u", "title": "Theirs", "modes": [], "field_added_later": 3
+                    "owner_user_id": "u", "title": "Theirs", "modes": [], "composer_names": [],
+                    "field_added_later": 3
                   }},
                   {"table": "user_tunes", "id": "ut1", "status": "invalid", "reason": "not found"}
                 ]}
@@ -90,7 +91,7 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         let results = try await liveSyncAPI(transport).push([
             Change(
                 table: .tunes, op: .upsert, id: "t1", updatedAt: updatedAt, data: ["title": .string("Mine")],
-                isRevivalResend: true),
+                isRevivalResend: true, baseServerSeq: 9),
             Change(
                 table: .userTunes, op: .delete, id: "ut1", updatedAt: updatedAt, data: nil,
                 cascaded: [RowRef(table: .listItems, id: "i1")]),
@@ -113,6 +114,8 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         #expect(second["cascaded"] == .array([.object(["table": .string("list_items"), "id": .string("i1")])]))
         #expect(first["resent"] == .bool(true))
         #expect(second["resent"] == nil)
+        #expect(first["base_server_seq"] == .integer(9))
+        #expect(second["base_server_seq"] == nil)
 
         #expect(results.map(\.status) == [.stale, .invalid])
         #expect(results[1].reason == "not found")

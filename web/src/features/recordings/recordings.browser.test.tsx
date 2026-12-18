@@ -1,19 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { deleteRecording } from '../../commands/recordings'
-import { META_RECORDINGS_ORIGIN, setStorage } from '../../db/meta'
+import { META_RECORDINGS_FILTERS, setStorage } from '../../db/meta'
 import type { CrosstuneDb } from '../../db/schema'
-import { providerLabel } from '../links/display'
 import { NOT_AUDIO_ERROR } from './addAudioFiles'
-import { recordingCountLabel } from './arrangeRecordings'
 import { downloadName, openTuneName, playName } from './recordingNames'
 import {
   FILED_HEADER,
-  MY_RECORDINGS,
   NO_RECORDINGS_HINT,
   NO_RECORDINGS_TITLE,
   SEARCH_RECORDINGS,
-  SOURCE_SECTION,
   STORAGE_USED,
   UNFILED_HEADER,
   IMPORT_AUDIO,
@@ -44,10 +40,25 @@ import { NOTHING_MATCHES } from '../catalog/catalogCopy'
 import { DROP_TO_IMPORT } from './DropOverlay'
 import { RECORDINGS_FILTER_ROW } from './RecordingsScreen'
 
+import {
+  DEFAULT_RECORDINGS_FILTERS,
+  RECORDINGS_FILTER_LABELS,
+  recordingsFilterTokenLabel,
+  type RecordingsFilterField,
+  type RecordingsFilters,
+} from './recordingsFilters'
+import { NOT_SET } from '../../ui/fieldCopy'
+import { KEY, spokenKey } from '../../ui/keyName'
+
 const PHONE = { width: 390, height: 844 }
 const WIDE = { width: 1280, height: 800 }
 const RECORDINGS = destination('recordings')
-const SLIPPERY = providerLabel({ provider: 'slippery_hill' })
+const SOURCE = 'Slippery-Hill'
+const SOURCE_TOKEN = recordingsFilterTokenLabel('source', { kind: 'is', value: SOURCE })
+const SOURCE_SET: RecordingsFilters = {
+  ...DEFAULT_RECORDINGS_FILTERS,
+  source: { kind: 'is', value: SOURCE },
+}
 
 let db: CrosstuneDb
 // The list is the page's main while it is the only pane, and a region beside a page.
@@ -83,91 +94,124 @@ const groupHeadings = () =>
     (heading) => heading.textContent,
   )
 
-async function chooseSource(label: string) {
-  await filters().click()
+async function choose(field: RecordingsFilterField, option: string) {
   await sheet()
-    .getByRole('button', { name: new RegExp(SOURCE_SECTION) })
+    .getByRole('button', { name: new RegExp(RECORDINGS_FILTER_LABELS[field]) })
     .click()
-  await page.getByRole('option', { name: label, exact: true }).click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+}
+
+async function chooseFilter(field: RecordingsFilterField, option: string, count = 1) {
+  await filters(count > 1 ? filtersLabel(count - 1) : FILTERS).click()
+  await choose(field, option)
   await sheet().getByRole('button', { name: DONE, exact: true }).click()
   await expect.element(sheet()).not.toBeInTheDocument()
 }
+
+/** Stores the filters as an earlier session left them. */
+const storeFilters = (filters: RecordingsFilters) =>
+  db.meta.put({ key: META_RECORDINGS_FILTERS, value: filters })
+
+const title = () => column().getByRole('heading', { level: 1, name: RECORDINGS.label })
 
 async function seedTunes() {
   await db.tunes.bulkPut([tuneRow('joy', "Soldier's Joy"), tuneRow('hen', 'Cluck Old Hen')])
   await db.user_tunes.bulkPut([userTuneRow('u-joy', 'joy'), userTuneRow('u-hen', 'hen')])
 }
 
-it('shows no Filters while loading, nor with only own recordings', async () => {
+it('shows no Filters while loading, nor with no recordings', async () => {
   let release = () => {}
   const gate = new Promise<void>((resolve) => (release = resolve))
   const get = db.meta.get.bind(db.meta) as (key: string) => Promise<unknown>
   vi.spyOn(db.meta, 'get').mockImplementation(((key: string) =>
-    key === META_RECORDINGS_ORIGIN ? gate.then(() => get(key)) : get(key)) as never)
-  await db.recordings.put(recordingRow('r1', { label: 'Jam recording', origin: 'slippery_hill' }))
+    key === META_RECORDINGS_FILTERS ? gate.then(() => get(key)) : get(key)) as never)
   await show()
   await expect.element(column().getByRole('searchbox', { name: SEARCH_RECORDINGS })).toBeVisible()
-  await expect.element(filters()).not.toBeInTheDocument()
   release()
-  await expect.element(filters()).toBeEnabled()
-  await db.recordings.put(recordingRow('r1', { label: 'Jam recording' }))
-  await expect.element(column().getByText(recordingCountLabel(1, 1), { exact: true })).toBeVisible()
+  await expect.element(column().getByText(NO_RECORDINGS_TITLE, { exact: true })).toBeVisible()
   await expect.element(filters()).not.toBeInTheDocument()
+  await db.recordings.put(recordingRow('r1', { label: 'Jam recording' }))
+  await expect.element(filters()).toBeEnabled()
 })
 
-it('shows Filters once an import arrives, and a source narrows the list behind a token', async () => {
-  await db.recordings.put(recordingRow('r1', { label: 'Jam recording' }))
+it('narrows by a source, then by recordings with no source, behind a token', async () => {
+  await db.recordings.bulkPut([
+    recordingRow('r1', { label: 'Jam recording' }),
+    recordingRow('r2', { label: 'Imported recording', source_name: SOURCE }),
+  ])
   await show()
-  await expect.element(row('Jam recording')).toBeVisible()
-  await expect.element(filters()).not.toBeInTheDocument()
-  await db.recordings.put(
-    recordingRow('r2', { label: 'Imported recording', origin: 'slippery_hill' }),
-  )
-  await expect.element(filters()).toBeEnabled()
-  await chooseSource(SLIPPERY)
-  await expect.element(token(SLIPPERY)).toBeVisible()
+  await chooseFilter('source', SOURCE)
+  await expect.element(token(SOURCE_TOKEN)).toBeVisible()
   await expect.element(filters(filtersLabel(1))).toBeVisible()
   await expect.element(row('Imported recording')).toBeVisible()
   await expect.element(row('Jam recording')).not.toBeInTheDocument()
-  await token(SLIPPERY).click()
+  await filters(filtersLabel(1)).click()
+  await choose('source', NOT_SET)
+  await sheet().getByRole('button', { name: DONE, exact: true }).click()
+  const notSet = recordingsFilterTokenLabel('source', { kind: 'not_set' })
+  await expect.element(token(notSet)).toBeVisible()
   await expect.element(row('Jam recording')).toBeVisible()
-  await chooseSource(MY_RECORDINGS)
-  await expect.element(token(MY_RECORDINGS)).toBeVisible()
   await expect.element(row('Imported recording')).not.toBeInTheDocument()
+  await token(notSet).click()
+  await expect.element(row('Imported recording')).toBeVisible()
+  await expect.element(filters()).toBeVisible()
 })
 
-it("keeps Filters and its token once a set source's import is deleted, so Reset returns to All", async () => {
-  // Set by an earlier session.
-  await db.meta.put({ key: META_RECORDINGS_ORIGIN, value: 'slippery_hill' })
+it('narrows by a player any recording lists and by a key, one token each', async () => {
+  await db.recordings.bulkPut([
+    recordingRow('r1', { label: 'Duet', player_names: ['Ben', 'Ruth'], key: 'D' }),
+    recordingRow('r2', { label: 'Trio', player_names: ['ruth', 'Ada'], key: 'Bb' }),
+    recordingRow('r3', { label: 'Solo', player_names: ['Ada'] }),
+  ])
+  await show()
+  await chooseFilter('players', 'Ruth')
+  await expect.element(row('Duet')).toBeVisible()
+  await expect.element(row('Trio')).toBeVisible()
+  await expect.element(row('Solo')).not.toBeInTheDocument()
+  // A key option reads in words, as every key control does.
+  await chooseFilter('key', 'B flat', 2)
+  await expect.element(filters(filtersLabel(2))).toBeVisible()
+  await expect.element(row('Duet')).not.toBeInTheDocument()
+  await expect.element(row('Trio')).toBeVisible()
+  // The capsule shows the key as written and is named with it in words.
+  const keyToken = token(`${KEY}: ${spokenKey('Bb')}`)
+  await expect
+    .element(keyToken)
+    .toHaveTextContent(recordingsFilterTokenLabel('key', { kind: 'is', value: 'Bb' }))
+  await keyToken.click()
+  await expect.element(row('Duet')).toBeVisible()
+  await expect
+    .element(token(recordingsFilterTokenLabel('players', { kind: 'is', value: 'Ruth' })))
+    .toBeVisible()
+})
+
+it("keeps a set source's choice once its last recording is deleted, so Reset returns to Any", async () => {
+  await storeFilters(SOURCE_SET)
   await db.recordings.bulkPut([
     recordingRow('r1', { label: 'Jam recording' }),
-    recordingRow('r2', { label: 'Imported recording', origin: 'slippery_hill' }),
+    recordingRow('r2', { label: 'Imported recording', source_name: SOURCE }),
   ])
   await show()
   await expect.element(row('Imported recording')).toBeVisible()
   await deleteRecording(db, 'r2')
   await expect.element(row('Imported recording')).not.toBeInTheDocument()
-  await expect.element(token(SLIPPERY)).toBeVisible()
-  await expect.element(filters(filtersLabel(1))).toBeEnabled()
+  await expect.element(token(SOURCE_TOKEN)).toBeVisible()
   await filters(filtersLabel(1)).click()
   await expect
-    .element(sheet().getByRole('button', { name: new RegExp(SOURCE_SECTION) }))
-    .toHaveTextContent(SLIPPERY)
+    .element(sheet().getByRole('button', { name: new RegExp(RECORDINGS_FILTER_LABELS.source) }))
+    .toHaveTextContent(SOURCE)
   await sheet().getByRole('button', { name: RESET, exact: true }).click()
   await sheet().getByRole('button', { name: DONE, exact: true }).click()
   await expect.element(sheet()).not.toBeInTheDocument()
   await expect.element(row('Jam recording')).toBeVisible()
-  await expect.element(token(SLIPPERY)).not.toBeInTheDocument()
-  await expect.element(filters()).not.toBeInTheDocument()
-  // The control that opened the sheet is gone, so focus lands on the column's title.
+  await expect.element(token(SOURCE_TOKEN)).not.toBeInTheDocument()
   await expect
-    .element(column().getByRole('heading', { level: 1, name: RECORDINGS.label }))
-    .toHaveFocus()
-  await expect.poll(async () => (await db.meta.get(META_RECORDINGS_ORIGIN))?.value).toBe('all')
+    .poll(async () => (await db.meta.get(META_RECORDINGS_FILTERS))?.value)
+    .toEqual(DEFAULT_RECORDINGS_FILTERS)
 })
 
 it("the bar's Filters button opens the recordings filters on the phone", async () => {
-  await db.meta.put({ key: META_RECORDINGS_ORIGIN, value: 'slippery_hill' })
+  await storeFilters(SOURCE_SET)
   await db.recordings.bulkPut([recordingRow('r1', { label: 'Jam recording' })])
   await show(PHONE)
   const bar = column().element().querySelector('[data-root-bar]') as HTMLElement
@@ -185,56 +229,44 @@ it("the bar's Filters button opens the recordings filters on the phone", async (
 
 const filterRow = () => column().getByRole('group', { name: RECORDINGS_FILTER_ROW })
 
-it("the phone's filter row holds only the set source, never a Filters capsule", async () => {
-  await db.recordings.bulkPut([
-    recordingRow('r1', { label: 'Jam recording' }),
-    recordingRow('r2', { label: 'Imported recording', origin: 'slippery_hill' }),
-  ])
+it("the phone's filter row holds only the set filters, never a Filters capsule", async () => {
+  await db.recordings.bulkPut([recordingRow('r1', { label: 'Jam recording' })])
   await show(PHONE)
   await expect.element(row('Jam recording')).toBeVisible()
   // Something to filter but nothing set: the bar's button is there and the row is not.
   await expect.element(filters()).toBeEnabled()
   await expect.element(filterRow()).not.toBeInTheDocument()
-  await db.meta.put({ key: META_RECORDINGS_ORIGIN, value: 'slippery_hill' })
+  await storeFilters(SOURCE_SET)
   await expect.element(filterRow()).toBeVisible()
   await expect.poll(() => filterRow().getByRole('button').elements()).toHaveLength(1)
   await expect
-    .element(filterRow().getByRole('button', { name: removeFilterLabel(SLIPPERY) }))
+    .element(filterRow().getByRole('button', { name: removeFilterLabel(SOURCE_TOKEN) }))
     .toBeVisible()
   await expect.element(filterRow().getByRole('button', { name: FILTERS })).not.toBeInTheDocument()
-  await expect
-    .element(filterRow().getByRole('button', { name: filtersLabel(1) }))
-    .not.toBeInTheDocument()
 })
 
 it('keeps the Filters capsule in the row off the phone', async () => {
-  await db.recordings.bulkPut([
-    recordingRow('r1', { label: 'Jam recording' }),
-    recordingRow('r2', { label: 'Imported recording', origin: 'slippery_hill' }),
-  ])
+  await db.recordings.bulkPut([recordingRow('r1', { label: 'Jam recording' })])
   await show()
   await expect.element(filterRow().getByRole('button', { name: FILTERS })).toBeVisible()
 })
 
+// With no recordings, Filters shows only while a filter is set, so clearing it takes Filters away.
 it('moves focus to the title when Filters goes after its sheet has closed', async () => {
-  await db.meta.put({ key: META_RECORDINGS_ORIGIN, value: 'slippery_hill' })
-  await db.recordings.bulkPut([recordingRow('r1', { label: 'Jam recording' })])
+  await storeFilters(SOURCE_SET)
   await show()
   await filters(filtersLabel(1)).click()
   await sheet().getByRole('button', { name: DONE, exact: true }).click()
   await expect.element(sheet()).not.toBeInTheDocument()
   await expect.element(filters(filtersLabel(1))).toHaveFocus()
-  // The source write lands only after the sheet is gone, as a slow device's would.
-  await db.meta.put({ key: META_RECORDINGS_ORIGIN, value: 'all' })
+  // The filter write lands only after the sheet is gone, as a slow device's would.
+  await storeFilters(DEFAULT_RECORDINGS_FILTERS)
   await expect.element(filters()).not.toBeInTheDocument()
-  await expect
-    .element(column().getByRole('heading', { level: 1, name: RECORDINGS.label }))
-    .toHaveFocus()
+  await expect.element(title()).toHaveFocus()
 })
 
 it('moves focus to the title when a frame passes before the closed sheet leaves the page', async () => {
-  await db.meta.put({ key: META_RECORDINGS_ORIGIN, value: 'slippery_hill' })
-  await db.recordings.bulkPut([recordingRow('r1', { label: 'Jam recording' })])
+  await storeFilters(SOURCE_SET)
   await show()
   await filters(filtersLabel(1)).click()
   await sheet().getByRole('button', { name: RESET, exact: true }).click()
@@ -246,35 +278,28 @@ it('moves focus to the title when a frame passes before the closed sheet leaves 
   })
   await sheet().getByRole('button', { name: DONE, exact: true }).click()
   await expect.element(sheet()).not.toBeInTheDocument()
-  await expect
-    .element(column().getByRole('heading', { level: 1, name: RECORDINGS.label }))
-    .toHaveFocus()
+  await expect.element(title()).toHaveFocus()
 })
 
 it('moves focus to the title when removing the token leaves nothing to filter', async () => {
-  await db.meta.put({ key: META_RECORDINGS_ORIGIN, value: 'slippery_hill' })
-  await db.recordings.bulkPut([recordingRow('r1', { label: 'Jam recording' })])
+  await storeFilters(SOURCE_SET)
   await show()
-  await expect.element(token(SLIPPERY)).toBeVisible()
-  ;(token(SLIPPERY).element() as HTMLElement).focus()
+  await expect.element(token(SOURCE_TOKEN)).toBeVisible()
+  ;(token(SOURCE_TOKEN).element() as HTMLElement).focus()
   await userEvent.keyboard('{Enter}')
   await expect.element(filters()).not.toBeInTheDocument()
-  await expect
-    .element(column().getByRole('heading', { level: 1, name: RECORDINGS.label }))
-    .toHaveFocus()
+  await expect.element(title()).toHaveFocus()
 })
 
 it("the phone's token removal leaves focus on the title as the row goes", async () => {
-  await db.meta.put({ key: META_RECORDINGS_ORIGIN, value: 'slippery_hill' })
+  await storeFilters(SOURCE_SET)
   await db.recordings.bulkPut([recordingRow('r1', { label: 'Jam recording' })])
   await show(PHONE)
-  await expect.element(token(SLIPPERY)).toBeVisible()
-  ;(token(SLIPPERY).element() as HTMLElement).focus()
+  await expect.element(token(SOURCE_TOKEN)).toBeVisible()
+  ;(token(SOURCE_TOKEN).element() as HTMLElement).focus()
   await userEvent.keyboard('{Enter}')
   await expect.element(filterRow()).not.toBeInTheDocument()
-  await expect
-    .element(column().getByRole('heading', { level: 1, name: RECORDINGS.label }))
-    .toHaveFocus()
+  await expect.element(title()).toHaveFocus()
 })
 
 it('heads Unfiled, then each tune under the Tune sort, as plain section headings', async () => {

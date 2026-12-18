@@ -18,6 +18,7 @@ from pydantic import (
     model_validator,
 )
 
+from crosstune.names import tidy_names
 from crosstune.vocabulary import (
     ISOLATE_HZ_MAX,
     ISOLATE_HZ_MIN,
@@ -29,6 +30,7 @@ from crosstune.vocabulary import (
     MAX_EVENT_DURATION_MS,
     MAX_LOOPS_PER_RECORDING,
     MAX_MODES,
+    MAX_NAMES,
     MAX_SPLIT_PIECES,
     MIN_SPLIT_PIECES,
     PITCH_CENTS_MAX,
@@ -84,6 +86,31 @@ def _distinct(values: list[str]) -> list[str]:
         msg = "must not repeat a value"
         raise ValueError(msg)
     return values
+
+
+def _tidy_name_list(names: list[str]) -> list[str]:
+    # Tidying splits at commas, so an entry can become several names: the cap is checked again
+    # so a stored list always fits the published limit.
+    tidied = tidy_names(names)
+    if len(tidied) > MAX_NAMES:
+        msg = f"holds {len(tidied)} names after splitting, more than {MAX_NAMES}"
+        raise ValueError(msg)
+    return tidied
+
+
+# Lists of names, each name within its column's limit, tidied before they are stored.
+_ComposerNames = Annotated[
+    list[Annotated[str, Field(max_length=LIMITS["tunes"]["composer_names"])]],
+    AfterValidator(_tidy_name_list),
+]
+_LearnedFromNames = Annotated[
+    list[Annotated[str, Field(max_length=LIMITS["user_tunes"]["learned_from_names"])]],
+    AfterValidator(_tidy_name_list),
+]
+_PlayerNames = Annotated[
+    list[Annotated[str, Field(max_length=LIMITS["recordings"]["player_names"])]],
+    AfterValidator(_tidy_name_list),
+]
 
 
 def _no_other(values: list[str]) -> list[str]:
@@ -150,6 +177,7 @@ class TuneData(_Data):
     tune_type: str | None = Field(default=None, max_length=TUNE["tune_type"])
     modes: list[Mode] = Field(default=[], max_length=MAX_MODES)
     composer: str | None = Field(default=None, max_length=TUNE["composer"])
+    composer_names: _ComposerNames = Field(default=[], max_length=MAX_NAMES)
     lyrics: str | None = Field(default=None, max_length=TUNE["lyrics"])
     key: str | None = Field(default=None, max_length=TUNE["key"])
     tunings: Tunings = Tunings()
@@ -164,6 +192,7 @@ class UserTuneData(_Data):
     tune_id: uuid.UUID
     status: TuneStatus
     learned_from: str | None = Field(default=None, max_length=USER_TUNE["learned_from"])
+    learned_from_names: _LearnedFromNames = Field(default=[], max_length=MAX_NAMES)
     learned_on: date | None = None
     notes: str | None = Field(default=None, max_length=USER_TUNE["notes"])
     archived_at: datetime | None = None
@@ -256,6 +285,12 @@ class _RecordingFields(_Data):
     position: int = 0
     notes: str | None = Field(default=None, max_length=LIMITS["recordings"]["notes"])
     players: str | None = Field(default=None, max_length=LIMITS["recordings"]["players"])
+    player_names: _PlayerNames = Field(default=[], max_length=MAX_NAMES)
+    source_name: Annotated[str, _text(LIMITS["recordings"]["source_name"])] | None = None
+    # Any text: unlike a recording link, a source link is never checked as a URL.
+    source_url: Annotated[str, _text(LIMITS["recordings"]["source_url"])] | None = None
+    key: str | None = Field(default=None, max_length=LIMITS["recordings"]["key"])
+    mode: Mode | None = None
     place_lat: float | None = Field(default=None, ge=-90, le=90)
     # Validated even when left out, so one coordinate sent alone is refused.
     place_lon: float | None = Field(default=None, ge=-180, le=180, validate_default=True)
@@ -544,8 +579,9 @@ class TuneRow(TuneData, _Row):
     model_config = ConfigDict(extra="ignore")
 
     owner_user_id: uuid.UUID | None
-    # No default, so the contract promises the list on every row the client reads.
+    # No default, so the contract promises the lists on every row the client reads.
     modes: list[Mode] = Field(max_length=MAX_MODES)
+    composer_names: _ComposerNames = Field(max_length=MAX_NAMES)
 
 
 class UserTuneRow(UserTuneData, _Row):
@@ -554,6 +590,8 @@ class UserTuneRow(UserTuneData, _Row):
     model_config = ConfigDict(extra="ignore")
 
     user_id: uuid.UUID
+    # No default, so the contract promises the list on every row the client reads.
+    learned_from_names: _LearnedFromNames = Field(max_length=MAX_NAMES)
 
 
 class RecordingLinkRow(_RecordingLinkFields, _Row):
@@ -584,6 +622,8 @@ class RecordingRow(_RecordingFields, _Row):
     model_config = ConfigDict(extra="ignore")
 
     user_id: uuid.UUID
+    # No default, so the contract promises the list on every row the client reads.
+    player_names: _PlayerNames = Field(max_length=MAX_NAMES)
     state: RecordingState
     duration_ms: int | None
     playback_mime: str | None

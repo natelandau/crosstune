@@ -57,15 +57,16 @@ private struct FailingEventsAPI: SyncAPI {
 
 private func addTune(
     _ writer: StoreWriter, _ id: String, _ title: String, key: String? = nil, modes: [String] = [],
-    genre: String? = nil, composer: String? = nil, timeSignature: String? = nil, learnedFrom: String? = nil,
+    genre: String? = nil, composers: [String] = [], timeSignature: String? = nil, learnedFrom: [String] = [],
     created: Timestamp = noon
 ) throws {
-    try writer.put(
-        Tune(
-            id: id, createdAt: created, title: title, composer: composer, genre: genre, key: key, modes: modes,
-            timeSignature: timeSignature))
-    try writer.put(
-        UserTune(id: "u-\(id)", createdAt: created, tuneID: id, status: "known", learnedFrom: learnedFrom))
+    var tune = Tune(
+        id: id, createdAt: created, title: title, genre: genre, key: key, modes: modes, timeSignature: timeSignature)
+    tune.setComposerNames(composers)
+    try writer.put(tune)
+    var userTune = UserTune(id: "u-\(id)", createdAt: created, tuneID: id, status: "known")
+    userTune.setLearnedFromNames(learnedFrom)
+    try writer.put(userTune)
 }
 
 /// The stats from every row of every table, whole, as the stats were once read: what the
@@ -79,12 +80,12 @@ private func statsFromEveryRow(_ db: Database, settingsRow: String, today: Strin
             tunes: try Tune.fetchAll(db).map {
                 StatsInput.Tune(
                     id: $0.id, title: $0.title, key: $0.key, modes: $0.modes, tuneType: $0.tuneType, genre: $0.genre,
-                    timeSignature: $0.timeSignature, composer: $0.composer, tunings: .object($0.tunings),
+                    timeSignature: $0.timeSignature, composerNames: $0.composerNames, tunings: .object($0.tunings),
                     deletedAt: $0.deletedAt?.iso)
             },
             userTunes: try UserTune.fetchAll(db).map {
                 StatsInput.UserTune(
-                    id: $0.id, tuneID: $0.tuneID, status: $0.status, learnedFrom: $0.learnedFrom,
+                    id: $0.id, tuneID: $0.tuneID, status: $0.status, learnedFromNames: $0.learnedFromNames,
                     learnedOn: $0.learnedOn, archivedAt: $0.archivedAt?.iso, createdAt: $0.createdAt.iso,
                     deletedAt: $0.deletedAt?.iso)
             },
@@ -224,7 +225,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         let root = TemporaryRoot()
         let store = try root.open()
         try await store.write {
-            try addTune($0, "t1", "Sally Ann", composer: "Ed Haley", timeSignature: "3/4", learnedFrom: "Kevin")
+            try addTune($0, "t1", "Sally Ann", composers: ["Ed Haley"], timeSignature: "3/4", learnedFrom: ["Kevin"])
         }
         let model = try await loaded(store)
         let sections = StatsSection.shown(
@@ -398,7 +399,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             try writer.put(
                 Recording(
                     id: "r2", tuneID: "t1", source: "microphone", addedAt: noon, durationMs: 60_000,
-                    players: "Ruth Adams", placeLat: 45.5, placeLon: -122.6))
+                    playerNames: ["Ruth Adams"], placeLat: 45.5, placeLon: -122.6))
         }
         try await eventually { model.periodStats?.places.isEmpty == false }
         sections = StatsSection.shown(
@@ -839,7 +840,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             try writer.put(
                 Recording(
                     id: "r1", tuneID: "t1", source: "microphone", addedAt: noon, durationMs: 60_000,
-                    players: "Ruth Adams, Ben Lee", placeLat: 45.5, placeLon: -122.6, placeID: "p1"))
+                    playerNames: ["Ruth Adams", "Ben Lee"], placeLat: 45.5, placeLon: -122.6, placeID: "p1"))
             try writer.record(
                 PlayEvent(context: "tune", startedAt: noon, listenedMs: 120_000, recordingID: "r1", tuneID: "t1"))
             // A link's play counts nowhere.

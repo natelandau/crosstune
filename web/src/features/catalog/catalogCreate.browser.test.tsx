@@ -30,7 +30,11 @@ async function created(db: CrosstuneDb) {
 /** Creates the tune from the search's add row and waits for its page. */
 async function createFromSearch() {
   const db = openTestDb()
-  await createTune(db, { title: 'Forked Deer' }, { status: 'known' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Forked Deer' },
+    { learned_from_names: [], status: 'known' },
+  )
   const app = await renderApp({ path: '/catalog', db })
   await search().fill(TITLE)
   await page
@@ -55,7 +59,11 @@ it('the add row creates the tune and opens its page, with Undo', async () => {
 
 it('creates the tune on Enter as the add row does', async () => {
   const db = openTestDb()
-  await createTune(db, { title: 'Forked Deer' }, { status: 'known' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Forked Deer' },
+    { learned_from_names: [], status: 'known' },
+  )
   const { router } = await renderApp({ path: '/catalog', db })
   await search().fill(TITLE)
   await userEvent.keyboard('{Enter}')

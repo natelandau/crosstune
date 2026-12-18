@@ -1,4 +1,4 @@
-import type { Instrument } from '../../api/vocabulary'
+import { TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { STATUS_LABELS } from '../../constants'
 import {
   capoLabel,
@@ -13,7 +13,7 @@ import {
   type TuningKey,
 } from '../../domain/instruments'
 import { DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
-import { isMode } from './keyMode'
+import { isMode, keyRowText } from './keyMode'
 import { STATUS_HEADER } from './tuneFormCopy'
 import { valuesFromRows, type TuneFormValues } from './tuneFormValues'
 import { storedDay } from '../../ui/form/calendarDay'
@@ -85,7 +85,16 @@ export type CapoKey = `capo:${Instrument}`
 
 /** A Details row: a field that holds a value, and that value as text. */
 export type AttributeRow =
-  | { kind: 'editor'; id: DetailId; label: string; text: string }
+  | {
+      kind: 'editor'
+      id: DetailId
+      label: string
+      text: string
+      /** The names a field of names holds, each shown as a capsule in place of `text`. */
+      names?: readonly string[]
+      /** The value as a screen reader should say it, where `text` reads wrongly aloud. */
+      spokenText?: string
+    }
   | {
       kind: 'menu'
       id: AttributeMenuId | CapoKey
@@ -145,10 +154,6 @@ export function formatLearnedOn(value: string): string {
   return LEARNED_ON_FORMAT.format(new Date(day.year, day.month - 1, day.day))
 }
 
-/** A mode worth showing: a real one, and not `other`, which says nothing. */
-export const namedMode = (mode: string | undefined): mode is string =>
-  isMode(mode) && mode !== 'other'
-
 /** An unrecognized status reads as Unknown, as the status glyph does. */
 const statusText = (status: string) =>
   Object.hasOwn(STATUS_LABELS, status)
@@ -166,6 +171,10 @@ export function attributeLabel(id: AttributeId): string {
   return DETAIL_LABELS[id]
 }
 
+/** The names a field of names holds, which its row shows as capsules. */
+const namesOf = (view: TuneView, id: 'composer' | 'learned_from'): readonly string[] =>
+  id === 'composer' ? view.tune.composer_names : view.userTune.learned_from_names
+
 // The modes the editors read and write, in part order: a value this client does not know drops
 // out, as the form drops it.
 const knownModes = (view: TuneView) => view.tune.modes.filter(isMode)
@@ -179,15 +188,14 @@ function detailText(view: TuneView, id: Exclude<AttributeId, TuningKey>): string
       return statusText(userTune.status)
     case 'is_crooked':
       return tune.is_crooked ? DETAIL_LABELS.is_crooked : null
-    case 'key': {
+    case 'key':
       // The key editor sets the first part's mode beside the key, so the row shows both.
-      const mode = tune.modes[0]
-      return [tune.key, namedMode(mode) ? mode : null].filter(Boolean).join(' ') || null
-    }
+      return keyRowText(tune.key, tune.modes[0])?.text ?? null
     case 'alternate_titles':
       return orNull(valuesFromRows(tune, userTune).alternate_titles)
+    case 'composer':
     case 'learned_from':
-      return orNull(userTune.learned_from)
+      return orNull(namesOf(view, id).join(', '))
     case 'learned_on':
       return userTune.learned_on ? formatLearnedOn(userTune.learned_on) : null
     default:
@@ -222,7 +230,13 @@ export function detailRows(view: TuneView): AttributeRow[] {
     }
     const text = detailText(view, id)
     if (isMenuId(id)) return menuRow(id, id, attributeLabel(id), text)
-    return text === null ? [] : [{ kind: 'editor', id, label: attributeLabel(id), text }]
+    if (text === null) return []
+    const row = { kind: 'editor', id, label: attributeLabel(id), text } as const
+    if (id === 'composer' || id === 'learned_from') return [{ ...row, names: namesOf(view, id) }]
+    const spokenText =
+      id === 'key' ? keyRowText(view.tune.key, view.tune.modes[0])?.spokenText : undefined
+    if (spokenText) return [{ ...row, spokenText }]
+    return [row]
   })
 }
 
@@ -234,8 +248,10 @@ export function detailRows(view: TuneView): AttributeRow[] {
 export function addableDetails(view: TuneView, instruments: readonly Instrument[]): AddableId[] {
   const { tune } = view
   const nextPart = knownModes(view).length
+  // Stored modes this client does not know take part places too.
+  const hasRoom = tune.modes.length < TUNE_LIMITS.modes
   const isEmpty = (id: Exclude<AttributeId, TuningKey>) =>
-    isPartModeId(id) ? partModeIndex(id) === nextPart : detailText(view, id) === null
+    isPartModeId(id) ? hasRoom && partModeIndex(id) === nextPart : detailText(view, id) === null
   return [
     ...(tune.tune_type ? [] : (['tune_type'] as const)),
     ...(tune.part_structure ? [] : (['part_structure'] as const)),

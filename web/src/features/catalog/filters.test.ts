@@ -175,9 +175,9 @@ describe('facetChoices', () => {
   const entries = catalogEntries(
     [tune('m1', 'A Tune'), tune('m2', 'B Tune'), tune('m3', 'C Tune')],
     [
-      userTune('mu1', 'm1', { learned_from: 'bruce molsky' }),
-      userTune('mu2', 'm2', { learned_from: 'Bruce Molsky' }),
-      userTune('mu3', 'm3', { learned_from: 'Bruce Molsky' }),
+      userTune('mu1', 'm1', { learned_from_names: ['bruce molsky'] }),
+      userTune('mu2', 'm2', { learned_from_names: ['Bruce Molsky'] }),
+      userTune('mu3', 'm3', { learned_from_names: ['Bruce Molsky'] }),
     ],
   )
 
@@ -357,9 +357,14 @@ describe('type and composer', () => {
   const entries = catalogEntries(
     [
       tune('r1', 'The Silver Spear', { tune_type: 'reel' }),
-      tune('r2', 'Lucy Farr', { composer: 'Ed Reavy', tune_type: 'Barndance' }),
+      tune('r2', 'Lucy Farr', { composer_names: ['Ed Reavy'], tune_type: 'Barndance' }),
+      tune('r3', 'Leitrim Fancy', { composer_names: ['Ed Reavy', 'Paddy Fahey'] }),
     ],
-    [userTune('ru1', 'r1'), userTune('ru2', 'r2')],
+    [
+      userTune('ru1', 'r1', { learned_from_names: ['Kevin', 'Bruce Molsky'] }),
+      userTune('ru2', 'r2'),
+      userTune('ru3', 'r3', { learned_from_names: ['bruce molsky'] }),
+    ],
   )
 
   it('matches a type ignoring case', () => {
@@ -367,8 +372,23 @@ describe('type and composer', () => {
     expect(found.map((e) => e.tune.id)).toEqual(['r1'])
   })
 
-  it('finds a tune by its composer', () => {
-    expect(filterCatalog(entries, DEFAULT_FILTERS, 'reavy').map((e) => e.tune.id)).toEqual(['r2'])
+  it('finds a tune by any of its composers', () => {
+    expect(filterCatalog(entries, DEFAULT_FILTERS, 'fahey').map((e) => e.tune.id)).toEqual(['r3'])
+  })
+
+  it.each<[Facet, string, string[]]>([
+    ['composer', 'Paddy Fahey', ['r3']],
+    ['composer', 'ed reavy', ['r3', 'r2']],
+    ['learned_from', 'Bruce Molsky', ['r3', 'r1']],
+  ])('matches a %s filter for %s when any of the names matches', (facet, value, expected) => {
+    const found = filterCatalog(entries, { ...DEFAULT_FILTERS, [facet]: value })
+    expect(found.map((e) => e.tune.id)).toEqual(expected)
+  })
+
+  it('offers each composer and learned from name separately', () => {
+    const facets = facetValues(entries)
+    expect(facets.composer).toEqual(['Ed Reavy', 'Paddy Fahey'])
+    expect(facets.learned_from).toEqual(['Bruce Molsky', 'Kevin'])
   })
 
   it('puts every visible facet in the sheet, Key first, and counts Status and Key', () => {
@@ -527,12 +547,12 @@ describe('missing', () => {
       tune('m1', 'Full', {
         key: 'D',
         modes: ['major'],
-        composer: 'Anon',
+        composer_names: ['Anon'],
         tunings: { violin: { tuning: 'ADAE' } },
       }),
-      tune('m2', 'Bare', { key: '  ', composer: '' }),
+      tune('m2', 'Bare', { key: '  ', composer_names: [] }),
     ],
-    [userTune('mu1', 'm1', { learned_from: 'Sam' }), userTune('mu2', 'm2')],
+    [userTune('mu1', 'm1', { learned_from_names: ['Sam'] }), userTune('mu2', 'm2')],
     new Set(),
   )
   const ids = (missing: CatalogFilters['missing']) =>
@@ -585,14 +605,14 @@ describe('missing', () => {
 describe('composer and learned from facets', () => {
   const entries = catalogEntries(
     [
-      tune('c1', 'Sally Ann', { composer: 'Ed Haley' }),
+      tune('c1', 'Sally Ann', { composer_names: ['Ed Haley'] }),
       tune('c2', 'Lucy Farr'),
       tune('c3', 'Jenny Lind'),
     ],
     [
-      userTune('cu1', 'c1', { learned_from: 'Bruce Molsky' }),
-      userTune('cu2', 'c2', { learned_from: ' bruce molsky ' }),
-      userTune('cu3', 'c3', { learned_from: '   ', archived_at: 't' }),
+      userTune('cu1', 'c1', { learned_from_names: ['Bruce Molsky'] }),
+      userTune('cu2', 'c2', { learned_from_names: [' bruce molsky '] }),
+      userTune('cu3', 'c3', { learned_from_names: [], archived_at: 't' }),
     ],
     new Set(),
   )
@@ -613,7 +633,7 @@ describe('composer and learned from facets', () => {
   it('offers one learned from per spelling, none for blanks, archived entries included', () => {
     const archived = catalogEntries(
       [tune('a1', 'A')],
-      [userTune('au1', 'a1', { learned_from: 'Kevin', archived_at: 't' })],
+      [userTune('au1', 'a1', { learned_from_names: ['Kevin'], archived_at: 't' })],
     )
     expect(facetValues(entries).learned_from).toHaveLength(1)
     expect(facetValues(archived).learned_from).toEqual(['Kevin'])
@@ -622,7 +642,10 @@ describe('composer and learned from facets', () => {
 
   it('never offers All as a learned from', () => {
     expect(isFilterValue('learned_from', 'All')).toBe(false)
-    const all = catalogEntries([tune('x', 'X')], [userTune('xu', 'x', { learned_from: 'All' })])
+    const all = catalogEntries(
+      [tune('x', 'X')],
+      [userTune('xu', 'x', { learned_from_names: ['All'] })],
+    )
     expect(facetValues(all).learned_from).toEqual([])
   })
 
@@ -636,7 +659,7 @@ describe('composer and learned from facets', () => {
   it('searches the learned from', () => {
     const kevin = catalogEntries(
       [tune('k', 'Plain Title')],
-      [userTune('ku', 'k', { learned_from: 'Kevin Wimmer' })],
+      [userTune('ku', 'k', { learned_from_names: ['Kevin Wimmer'] })],
     )
     expect(ids(filterCatalog(kevin, DEFAULT_FILTERS, 'kev'))).toEqual(['k'])
   })

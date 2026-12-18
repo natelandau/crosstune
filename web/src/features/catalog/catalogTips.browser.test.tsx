@@ -31,7 +31,8 @@ async function mount({
   frame = PHONE,
 }: { input?: TipInput; density?: Density; frame?: typeof PHONE } = {}) {
   const db: CrosstuneDb = openTestDb()
-  for (const title of TITLES) await createTune(db, { title }, { status: 'known' })
+  for (const title of TITLES)
+    await createTune(db, { composer_names: [], title }, { learned_from_names: [], status: 'known' })
   stubPrimaryPointer(input)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   holdMotionClock()

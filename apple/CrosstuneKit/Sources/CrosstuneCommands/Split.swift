@@ -86,9 +86,11 @@ extension StoreWriter {
             state: "processing", trimStartMs: trimStartMs, trimEndMs: trimEndMs,
             speedPercent: parent.speedPercent, pitchCents: parent.pitchCents,
             isMono: parent.isMono, notes: parent.notes,
-            players: parent.players, placeName: parent.placeName, placeLat: parent.placeLat,
-            placeLon: parent.placeLon, placeAccuracyM: parent.placeAccuracyM, placeID: parent.placeID,
-            placeOrigin: parent.placeOrigin, splitFromID: parent.id, createdBySplitID: splitID)
+            players: parent.players, playerNames: parent.playerNames, sourceName: parent.sourceName,
+            sourceURL: parent.sourceURL, key: parent.key, mode: parent.mode, placeName: parent.placeName,
+            placeLat: parent.placeLat, placeLon: parent.placeLon, placeAccuracyM: parent.placeAccuracyM,
+            placeID: parent.placeID, placeOrigin: parent.placeOrigin, splitFromID: parent.id,
+            createdBySplitID: splitID)
         piece.copyIsolate(from: parent)
         return piece
     }

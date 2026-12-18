@@ -28,7 +28,11 @@ const view = (recording: RecordingView['recording']): RecordingView => ({
 })
 
 it('links past a recording deleted since it was selected and reports only the moved one', async () => {
-  const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Reel' },
+    { learned_from_names: [], status: 'known' },
+  )
   const kept = recordingRow('kept')
   const gone = recordingRow('gone')
   await db.recordings.bulkPut([kept, gone])

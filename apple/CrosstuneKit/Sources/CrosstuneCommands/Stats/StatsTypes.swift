@@ -3,6 +3,14 @@ import CrosstuneStore
 // Keys are snake_case so the shared fixtures in fixtures/stats decode as they do on the web. Each
 // row type names only the fields stats reads.
 
+extension KeyedDecodingContainer {
+    /// A stored name list, with a missing or null one read as no names, as a row written before
+    /// name lists holds.
+    fileprivate func decodeNames(forKey key: Key) throws -> [String] {
+        try decodeIfPresent([String].self, forKey: key) ?? []
+    }
+}
+
 /// Everything stats reads: the device's local day and zone, and the local rows.
 public struct StatsInput: Codable, Equatable, Sendable {
     /// The device's local date, `YYYY-MM-DD`.
@@ -87,20 +95,21 @@ public struct StatsInput: Codable, Equatable, Sendable {
         public var tuneType: String?
         public var genre: String?
         public var timeSignature: String?
-        public var composer: String?
+        public var composerNames: [String]
         public var tunings: JSONValue?
         public var deletedAt: String?
 
         enum CodingKeys: String, CodingKey {
-            case id, title, key, modes, genre, composer, tunings
+            case id, title, key, modes, genre, tunings
             case tuneType = "tune_type"
             case timeSignature = "time_signature"
+            case composerNames = "composer_names"
             case deletedAt = "deleted_at"
         }
 
         public init(
             id: String, title: String, key: String?, modes: [String], tuneType: String?, genre: String?,
-            timeSignature: String?, composer: String?, tunings: JSONValue?, deletedAt: String?
+            timeSignature: String?, composerNames: [String], tunings: JSONValue?, deletedAt: String?
         ) {
             self.id = id
             self.title = title
@@ -109,9 +118,23 @@ public struct StatsInput: Codable, Equatable, Sendable {
             self.tuneType = tuneType
             self.genre = genre
             self.timeSignature = timeSignature
-            self.composer = composer
+            self.composerNames = composerNames
             self.tunings = tunings
             self.deletedAt = deletedAt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            title = try container.decode(String.self, forKey: .title)
+            key = try container.decodeIfPresent(String.self, forKey: .key)
+            modes = try container.decode([String].self, forKey: .modes)
+            tuneType = try container.decodeIfPresent(String.self, forKey: .tuneType)
+            genre = try container.decodeIfPresent(String.self, forKey: .genre)
+            timeSignature = try container.decodeIfPresent(String.self, forKey: .timeSignature)
+            composerNames = try container.decodeNames(forKey: .composerNames)
+            tunings = try container.decodeIfPresent(JSONValue.self, forKey: .tunings)
+            deletedAt = try container.decodeIfPresent(String.self, forKey: .deletedAt)
         }
     }
 
@@ -119,7 +142,7 @@ public struct StatsInput: Codable, Equatable, Sendable {
         public var id: String
         public var tuneID: String
         public var status: String
-        public var learnedFrom: String?
+        public var learnedFromNames: [String]
         /// A plain `YYYY-MM-DD`, not an instant.
         public var learnedOn: String?
         public var archivedAt: String?
@@ -129,7 +152,7 @@ public struct StatsInput: Codable, Equatable, Sendable {
         enum CodingKeys: String, CodingKey {
             case id, status
             case tuneID = "tune_id"
-            case learnedFrom = "learned_from"
+            case learnedFromNames = "learned_from_names"
             case learnedOn = "learned_on"
             case archivedAt = "archived_at"
             case createdAt = "created_at"
@@ -137,17 +160,29 @@ public struct StatsInput: Codable, Equatable, Sendable {
         }
 
         public init(
-            id: String, tuneID: String, status: String, learnedFrom: String?, learnedOn: String?,
+            id: String, tuneID: String, status: String, learnedFromNames: [String], learnedOn: String?,
             archivedAt: String?, createdAt: String, deletedAt: String?
         ) {
             self.id = id
             self.tuneID = tuneID
             self.status = status
-            self.learnedFrom = learnedFrom
+            self.learnedFromNames = learnedFromNames
             self.learnedOn = learnedOn
             self.archivedAt = archivedAt
             self.createdAt = createdAt
             self.deletedAt = deletedAt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            tuneID = try container.decode(String.self, forKey: .tuneID)
+            status = try container.decode(String.self, forKey: .status)
+            learnedFromNames = try container.decodeNames(forKey: .learnedFromNames)
+            learnedOn = try container.decodeIfPresent(String.self, forKey: .learnedOn)
+            archivedAt = try container.decodeIfPresent(String.self, forKey: .archivedAt)
+            createdAt = try container.decode(String.self, forKey: .createdAt)
+            deletedAt = try container.decodeIfPresent(String.self, forKey: .deletedAt)
         }
     }
 
@@ -159,17 +194,18 @@ public struct StatsInput: Codable, Equatable, Sendable {
         public var trimStartMs: Int
         public var trimEndMs: Int?
         public var deletedAt: String?
-        /// Free text naming who played.
-        public var players: String?
+        /// Who played, as stored.
+        public var playerNames: [String]
         public var placeID: String?
         public var placeName: String?
         public var placeLat: Double?
         public var placeLon: Double?
 
         enum CodingKeys: String, CodingKey {
-            case id, players
+            case id
             case tuneID = "tune_id"
             case recordedAt = "recorded_at"
+            case playerNames = "player_names"
             case durationMs = "duration_ms"
             case trimStartMs = "trim_start_ms"
             case trimEndMs = "trim_end_ms"
@@ -182,7 +218,7 @@ public struct StatsInput: Codable, Equatable, Sendable {
 
         public init(
             id: String, tuneID: String?, recordedAt: String, durationMs: Int?, trimStartMs: Int, trimEndMs: Int?,
-            deletedAt: String?, players: String? = nil, placeID: String? = nil, placeName: String? = nil,
+            deletedAt: String?, playerNames: [String] = [], placeID: String? = nil, placeName: String? = nil,
             placeLat: Double? = nil, placeLon: Double? = nil
         ) {
             self.id = id
@@ -192,11 +228,27 @@ public struct StatsInput: Codable, Equatable, Sendable {
             self.trimStartMs = trimStartMs
             self.trimEndMs = trimEndMs
             self.deletedAt = deletedAt
-            self.players = players
+            self.playerNames = playerNames
             self.placeID = placeID
             self.placeName = placeName
             self.placeLat = placeLat
             self.placeLon = placeLon
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            tuneID = try container.decodeIfPresent(String.self, forKey: .tuneID)
+            recordedAt = try container.decode(String.self, forKey: .recordedAt)
+            durationMs = try container.decodeIfPresent(Int.self, forKey: .durationMs)
+            trimStartMs = try container.decode(Int.self, forKey: .trimStartMs)
+            trimEndMs = try container.decodeIfPresent(Int.self, forKey: .trimEndMs)
+            deletedAt = try container.decodeIfPresent(String.self, forKey: .deletedAt)
+            playerNames = try container.decodeNames(forKey: .playerNames)
+            placeID = try container.decodeIfPresent(String.self, forKey: .placeID)
+            placeName = try container.decodeIfPresent(String.self, forKey: .placeName)
+            placeLat = try container.decodeIfPresent(Double.self, forKey: .placeLat)
+            placeLon = try container.decodeIfPresent(Double.self, forKey: .placeLon)
         }
     }
 

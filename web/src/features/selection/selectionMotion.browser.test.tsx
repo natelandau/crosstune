@@ -15,7 +15,7 @@ const PHONE = { width: 390, height: 844 }
 
 async function seed(db: CrosstuneDb) {
   for (const title of ['Angeline the Baker', 'Forked Deer']) {
-    await createTune(db, { title }, { status: 'known' })
+    await createTune(db, { composer_names: [], title }, { learned_from_names: [], status: 'known' })
   }
 }
 

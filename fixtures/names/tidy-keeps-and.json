@@ -1,0 +1,14 @@
+{
+  "description": "Tidy never splits at a joining word.",
+  "input": {
+    "op": "tidy",
+    "value": [
+      "Simon and Garfunkel"
+    ]
+  },
+  "expected": {
+    "names": [
+      "Simon and Garfunkel"
+    ]
+  }
+}

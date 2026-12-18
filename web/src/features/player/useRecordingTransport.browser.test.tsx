@@ -33,7 +33,13 @@ let tuneId: string
 
 beforeEach(async () => {
   db = openTestDb()
-  tuneId = (await createTune(db, { title: 'Cluck Old Hen' }, { status: 'learning' })).tuneId
+  tuneId = (
+    await createTune(
+      db,
+      { composer_names: [], title: 'Cluck Old Hen' },
+      { learned_from_names: [], status: 'learning' },
+    )
+  ).tuneId
 })
 
 interface Props {
@@ -60,6 +66,7 @@ async function remoteRecording(): Promise<string> {
     source: 'microphone',
     origin: 'own',
     origin_url: null,
+    player_names: [],
     added_at: '2026-09-14T20:00:00.000Z',
     recorded_at: '2026-09-14T20:00:00.000Z',
     recorded_precision: 'time',

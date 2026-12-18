@@ -33,7 +33,10 @@ import { applyPullPage } from '../../sync/apply'
 import { openTestDb } from '../../test/db'
 import { tuneRow, userTuneRow } from '../../test/rows'
 import { DONE } from '../../ui/confirmCopy'
+import { NOT_SET } from '../../ui/fieldCopy'
+import { pressPage } from '../../test/pressPage'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
+import { NAME_LABEL, removeName } from '../names/namesCopy'
 
 import { COLUMN_DEFAULT, COLUMN_MIN } from '../../layout/listColumnWidth'
 
@@ -57,7 +60,13 @@ async function seedCatalog(db: CrosstuneDb): Promise<Record<string, string>> {
     status: 'known' | 'learning' | 'want_to_learn',
     tune: Partial<Parameters<typeof createTune>[1]> = {},
   ) => {
-    ids[title] = (await createTune(db, { title, ...tune }, { status })).tuneId
+    ids[title] = (
+      await createTune(
+        db,
+        { composer_names: [], title, ...tune },
+        { learned_from_names: [], status },
+      )
+    ).tuneId
   }
   await add('Angeline the Baker', 'want_to_learn', { modes: ['major'] })
   await add('Cluck Old Hen', 'learning', { modes: ['dorian'] })
@@ -341,8 +350,8 @@ it('edits only the fields touched, showing Mixed where the tunes disagree', asyn
 it('types into a Mixed suggested row, and Mixed puts it back', async () => {
   const db = openTestDb()
   const ids = await seedCatalog(db)
-  await db.tunes.update(ids['Angeline the Baker']!, { composer: 'Ed Haley' })
-  await db.tunes.update(ids['Cluck Old Hen']!, { composer: 'John Salyer' })
+  await db.tunes.update(ids['Angeline the Baker']!, { part_structure: 'AABB' })
+  await db.tunes.update(ids['Cluck Old Hen']!, { part_structure: 'AB' })
   await renderApp({ path: '/catalog', db, frame: WIDE })
   await expect.element(row('Forked Deer')).toBeVisible()
   await startSelecting()
@@ -352,35 +361,97 @@ it('types into a Mixed suggested row, and Mixed puts it back', async () => {
 
   const sheet = page.getByRole('dialog', { name: editTunesTitle(2) })
   const save = sheet.getByRole('button', { name: SAVE_EDIT })
-  const composer = sheet.getByRole('combobox', { name: DETAIL_LABELS.composer })
-  await expect.element(composer).toHaveValue('')
-  await expect.element(composer).toHaveAttribute('placeholder', MIXED)
-  await composer.click()
-  await userEvent.keyboard('Tommy Jarrell')
-  await expect.element(composer).toHaveValue('Tommy Jarrell')
+  const parts = sheet.getByRole('combobox', { name: DETAIL_LABELS.part_structure })
+  await expect.element(parts).toHaveValue('')
+  await expect.element(parts).toHaveAttribute('placeholder', MIXED)
+  await parts.click()
+  await userEvent.keyboard('AABBCCDD')
+  await expect.element(parts).toHaveValue('AABBCCDD')
   await userEvent.keyboard('{Tab}')
   await expect.element(save).toBeEnabled()
 
-  await composer.click()
+  await parts.click()
   await page.getByRole('option', { name: MIXED, exact: true }).click()
-  await expect.element(composer).toHaveValue('')
-  await expect.element(composer).toHaveAttribute('placeholder', MIXED)
+  await expect.element(parts).toHaveValue('')
+  await expect.element(parts).toHaveAttribute('placeholder', MIXED)
   await expect.element(save).toBeDisabled()
 
-  // Typed, then deleted, the row empties every tune's composer.
-  await composer.fill('T')
-  await composer.clear()
+  // Typed, then deleted, the row empties every tune's parts.
+  await parts.fill('A')
+  await parts.clear()
   await userEvent.keyboard('{Tab}')
-  await expect.element(composer).toHaveValue('')
-  await expect.element(composer).not.toHaveAttribute('placeholder')
+  await expect.element(parts).toHaveValue('')
+  await expect.element(parts).not.toHaveAttribute('placeholder')
   await expect.element(save).toBeEnabled()
   await save.click()
   await expect.element(page.getByText(editedToast(2))).toBeVisible()
   await expect
-    .poll(async () => (await db.tunes.get(ids['Angeline the Baker']!))?.composer)
+    .poll(async () => (await db.tunes.get(ids['Angeline the Baker']!))?.part_structure)
     .toBeNull()
-  expect((await db.tunes.get(ids['Cluck Old Hen']!))?.composer).toBeNull()
+  expect((await db.tunes.get(ids['Cluck Old Hen']!))?.part_structure).toBeNull()
 })
+
+it.each([
+  {
+    case: 'keeps a name a sync adds while the editor is open',
+    synced: { angeline: ['A', 'B', 'E'], cluck: ['A', 'C', 'E'] },
+    added: 'D',
+    row: 'D',
+    angeline: ['B', 'E', 'D'],
+    cluck: ['C', 'E', 'D'],
+  },
+  {
+    case: 'removes a shown name a sync took off one tune while the editor is open',
+    synced: { angeline: ['A', 'B'], cluck: ['C'] },
+    added: null,
+    row: NOT_SET,
+    angeline: ['B'],
+    cluck: ['C'],
+  },
+])(
+  'edits the composers every selected tune showed, and $case',
+  async ({ synced, added, row: rowValue, angeline, cluck }) => {
+    const db = openTestDb()
+    const ids = await seedCatalog(db)
+    await db.tunes.update(ids['Angeline the Baker']!, { composer_names: ['A', 'B'] })
+    await db.tunes.update(ids['Cluck Old Hen']!, { composer_names: ['A', 'C'] })
+    await renderApp({ path: '/catalog', db, frame: WIDE })
+    await expect.element(row('Forked Deer')).toBeVisible()
+    await startSelecting()
+    await row('Angeline').click()
+    await row('Cluck').click()
+    await page.getByRole('button', { name: EDIT_SELECTED, exact: true }).click()
+
+    const sheet = page.getByRole('dialog', { name: editTunesTitle(2) })
+    const composerRow = sheet.getByRole('button', {
+      name: new RegExp(`^${DETAIL_LABELS.composer},`),
+    })
+    await expect.element(composerRow).toHaveAccessibleName(`${DETAIL_LABELS.composer}, A`)
+    await composerRow.click()
+    const composers = page.getByRole('dialog', { name: DETAIL_LABELS.composer })
+    await expect
+      .element(composers.getByRole('group', { name: DETAIL_LABELS.composer }))
+      .toHaveTextContent('A')
+    expect(composers.getByRole('button', { name: removeName('B') }).query()).toBeNull()
+    expect(composers.getByText(MIXED).query()).toBeNull()
+    await db.tunes.update(ids['Angeline the Baker']!, { composer_names: synced.angeline })
+    await db.tunes.update(ids['Cluck Old Hen']!, { composer_names: synced.cluck })
+    await composers.getByRole('button', { name: removeName('A') }).click()
+    if (added) {
+      await composers.getByRole('textbox', { name: NAME_LABEL }).fill(added)
+      await userEvent.keyboard('{Enter}')
+    }
+    // A press outside the editor closes it and keeps its names.
+    await pressPage({ position: { x: 5, y: 5 } })
+    await expect.element(composers).not.toBeInTheDocument()
+    await expect.element(composerRow).toHaveAccessibleName(`${DETAIL_LABELS.composer}, ${rowValue}`)
+    await sheet.getByRole('button', { name: SAVE_EDIT }).click()
+    await expect.element(page.getByText(editedToast(2))).toBeVisible()
+    const composerNames = async (title: string) => (await db.tunes.get(ids[title]!))?.composer_names
+    await expect.poll(() => composerNames('Angeline the Baker')).toEqual(angeline)
+    expect(await composerNames('Cluck Old Hen')).toEqual(cluck)
+  },
+)
 
 it.each(['field', 'chevron'] as const)(
   'never picks a tuning on a press that began on the %s, and keeps the list open',

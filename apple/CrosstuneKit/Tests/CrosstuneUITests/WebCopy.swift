@@ -11,13 +11,18 @@ private func webSource(_ path: String) throws -> String {
 }
 
 /// The template literal the function `name` returns in the web's copy file at `path`, its
-/// `${argument}` places unfilled.
+/// `${argument}` places unfilled. Reads an exported function that returns the template and an
+/// exported arrow function constant whose body is the template, with or without a declared
+/// return type.
 func webTemplate(_ name: String, in path: String) throws -> String? {
     let source = try webSource(path)
-    guard let start = source.range(of: "export function \(name)("),
+    if let start = source.range(of: "export function \(name)("),
         let end = source.range(of: "\n}", range: start.upperBound..<source.endIndex)
-    else { return nil }
-    return source[start.upperBound..<end.lowerBound].firstMatch(of: /return `([^`]*)`/).map { String($0.1) }
+    {
+        return source[start.upperBound..<end.lowerBound].firstMatch(of: /return `([^`]*)`/).map { String($0.1) }
+    }
+    guard let start = source.range(of: "export const \(name) = (") else { return nil }
+    return source[start.upperBound...].prefixMatch(of: /[^)]*\)(?:\s*:[^=]*)?\s*=>\s*`([^`]*)`/).map { String($0.1) }
 }
 
 /// The line of the web's tip `tip` for `input`, `touch` or `mouse`, in its tip copy file, its

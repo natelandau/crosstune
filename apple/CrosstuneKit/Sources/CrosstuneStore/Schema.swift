@@ -1,3 +1,5 @@
+import CrosstuneVocabulary
+import Foundation
 import GRDB
 
 /// The store's tables, built by migrations recorded in GRDB's `grdb_migrations` table.
@@ -580,8 +582,124 @@ enum Schema {
                     """,
                 arguments: [practice])
         }
+        migrator.registerMigration("v31") { db in
+            try db.alter(table: SyncTable.recordings.rawValue) { t in
+                t.add(column: "player_names", .jsonText).notNull().defaults(sql: "'[]'")
+                t.add(column: "source_name", .text)
+                t.add(column: "source_url", .text)
+                t.add(column: "key", .text)
+            }
+            try db.alter(table: SyncTable.tunes.rawValue) { t in
+                t.add(column: "composer_names", .jsonText).notNull().defaults(sql: "'[]'")
+            }
+            try db.alter(table: SyncTable.userTunes.rawValue) { t in
+                t.add(column: "learned_from_names", .jsonText).notNull().defaults(sql: "'[]'")
+            }
+            // A row pulled from a server that already had the fields kept them in `extra`.
+            for column in ["source_name", "source_url", "key"] {
+                try db.execute(
+                    sql: """
+                        UPDATE recordings SET \(column) = json_extract(extra, '$.\(column)')
+                        WHERE json_type(extra, '$.\(column)') = 'text'
+                        """)
+            }
+            // The server gave every live Slippery-Hill import its Source and Link without a new
+            // updated_at, so an edit pushed before the next pull would send them back empty. A row
+            // pulled with the Source present, even cleared, already holds what the server holds.
+            try db.execute(
+                sql: """
+                    UPDATE recordings SET source_name = ?, source_url = origin_url
+                    WHERE origin = 'slippery_hill' AND deleted_at IS NULL
+                        AND json_type(extra, '$.source_name') IS NULL
+                    """,
+                arguments: [V31MigrationRules.slipperyHillSourceName])
+            try db.execute(
+                sql: """
+                    UPDATE recordings SET extra = json_remove(extra, '$.source_name', '$.source_url', '$.key')
+                    WHERE json_type(extra, '$.source_name') IS NOT NULL OR json_type(extra, '$.source_url') IS NOT NULL
+                        OR json_type(extra, '$.key') IS NOT NULL
+                    """)
+            try fillNameList(
+                db, table: .recordings, list: "player_names", text: "players",
+                limit: V31MigrationRules.playersLength)
+            try fillNameList(
+                db, table: .tunes, list: "composer_names", text: "composer", limit: V31MigrationRules.composerLength)
+            try fillNameList(
+                db, table: .userTunes, list: "learned_from_names", text: "learned_from",
+                limit: V31MigrationRules.learnedFromLength)
+            // Queued changes stay as they are: the server keeps the stored list when a push
+            // omits it, and splits the pushed text only when the text changed.
+            try db.execute(sql: "DELETE FROM meta WHERE key = 'recordings_origin'")
+            // The source and key of rows pulled before this build, and the source the server
+            // gives older imports, are known only to the server.
+            try repull(db)
+        }
+        migrator.registerMigration("v32") { db in
+            try db.alter(table: SyncTable.recordings.rawValue) { t in t.add(column: "mode", .text) }
+            // A row pulled from a server that already had the mode kept it in `extra`. Every row
+            // pulled since v31 holds it there, so nothing is pulled again.
+            try db.execute(
+                sql: """
+                    UPDATE recordings SET mode = json_extract(extra, '$.mode')
+                    WHERE json_type(extra, '$.mode') = 'text'
+                    """)
+            try db.execute(
+                sql: """
+                    UPDATE recordings SET extra = json_remove(extra, '$.mode')
+                    WHERE json_type(extra, '$.mode') IS NOT NULL
+                    """)
+        }
         return migrator
     }()
+
+    /// Fills a new name list column. A list pulled into `extra` before this build knew the column
+    /// moves there as it is while the row's text still matches it. Every other row, one whose text
+    /// was edited on this device since the pull included, gets the names split from its text, as
+    /// the server's migration split them, so a queued edit never pushes a list the server refuses.
+    private static func fillNameList(
+        _ db: Database, table: SyncTable, list: String, text: String, limit: Int
+    ) throws {
+        // A row with neither text nor a pulled list gets no names.
+        let rows = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT id, \(text) AS text, extra FROM \(table.rawValue)
+                WHERE \(text) IS NOT NULL OR json_type(extra, '$.\(list)') IS NOT NULL
+                """)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let decoder = JSONDecoder()
+        let update = try db.makeStatement(sql: "UPDATE \(table.rawValue) SET \(list) = ? WHERE id = ?")
+        for row in rows {
+            let storedText = row["text"] as String?
+            let extra = try decoder.decode(JSONObject.self, from: Data((row["extra"] as String).utf8))
+            let names: [String]
+            if let pulled = pulledNames(extra[list]), V31MigrationRules.text(pulled, limit: limit) == storedText {
+                names = pulled
+            } else {
+                names = V31MigrationRules.names(storedText)
+            }
+            guard !names.isEmpty else { continue }
+            let encoded = String(decoding: try encoder.encode(names), as: UTF8.self)
+            try update.execute(arguments: [encoded, row["id"] as String])
+        }
+        try db.execute(
+            sql: """
+                UPDATE \(table.rawValue) SET extra = json_remove(extra, '$.\(list)')
+                WHERE json_type(extra, '$.\(list)') IS NOT NULL
+                """)
+    }
+
+    /// The names in a pulled list value, nil unless it is an array of strings.
+    private static func pulledNames(_ value: JSONValue?) -> [String]? {
+        guard case .array(let items) = value else { return nil }
+        var names: [String] = []
+        for item in items {
+            guard case .string(let name) = item else { return nil }
+            names.append(name)
+        }
+        return names
+    }
 
     /// Makes the next pull fetch every row again. Queued changes stay and win over pulled rows
     /// that are older, as they always do.

@@ -97,6 +97,42 @@ describe('tuneFormValues', () => {
     expect(out.modes).toEqual(['major', 'dorian'])
   })
 
+  it.each([
+    {
+      case: 'a save that leaves them',
+      stored: ['major', 'lydian'],
+      edit: (m: (Mode | '')[]) => m,
+      saved: ['major', 'lydian'],
+    },
+    {
+      case: 'a pick for the first part',
+      stored: ['major', 'lydian'],
+      edit: (m: (Mode | '')[]) => partModeChanged(m, 0, 'minor'),
+      saved: ['minor', 'lydian'],
+    },
+    {
+      case: 'a pick after it',
+      stored: ['lydian', 'major'],
+      edit: (m: (Mode | '')[]) => partModeChanged(m, 0, 'dorian'),
+      saved: ['lydian', 'dorian'],
+    },
+    {
+      case: 'an added part',
+      stored: ['major', 'lydian'],
+      edit: (m: (Mode | '')[]) => partModeChanged(m, 1, 'dorian'),
+      saved: ['major', 'lydian', 'dorian'],
+    },
+  ])(
+    'keeps a stored mode this client does not know in its place through $case',
+    ({ stored, edit, saved }) => {
+      const tune = tuneRow('t1', "Cooley's", { modes: stored })
+      const values = valuesFromRows(tune, userTuneRow('u1', 't1'))
+      expect(
+        inputsFromValues({ ...values, modes: edit(values.modes) }, { tune }).tune.modes,
+      ).toEqual(saved)
+    },
+  )
+
   it('drops a stored mode this client does not know', () => {
     const values = valuesFromRows(
       tuneRow('t1', "Cooley's", { modes: ['major', 'lydian'] }),
@@ -105,13 +141,26 @@ describe('tuneFormValues', () => {
     expect(values.modes).toEqual(['major'])
   })
 
-  it('carries the composer through and nulls a blank one', () => {
+  it('carries every stored name through, past the text limit', () => {
+    const names = ['A'.repeat(150), 'B'.repeat(60)]
     const values = valuesFromRows(
-      tuneRow('t1', 'Lucy Farr', { composer: 'Ed Reavy' }),
-      userTuneRow('u1', 't1'),
+      tuneRow('t1', 'Lucy Farr', { composer_names: names, composer: 'A'.repeat(150) }),
+      userTuneRow('u1', 't1', { learned_from_names: names, learned_from: 'A'.repeat(150) }),
     )
-    expect(values.composer).toBe('Ed Reavy')
-    expect(inputsFromValues({ ...values, composer: '  ' }).tune.composer).toBeNull()
+    expect(values).toMatchObject({ composer_names: names, learned_from_names: names })
+    const { tune, userTune } = inputsFromValues({ ...values, key: 'G' })
+    expect(tune.composer_names).toEqual(names)
+    expect(userTune.learned_from_names).toEqual(names)
+  })
+
+  it('tidies the names on the way out', () => {
+    const { tune, userTune } = inputsFromValues({
+      ...emptyValues(),
+      composer_names: ['  Ed   Reavy ', ''],
+      learned_from_names: ['Henry Reed', 'henry reed'],
+    })
+    expect(tune.composer_names).toEqual(['Ed Reavy'])
+    expect(userTune.learned_from_names).toEqual(['Henry Reed'])
   })
 
   describe('part mode rows', () => {
@@ -168,13 +217,14 @@ describe('tuneFormValues', () => {
       bouzouki: { capo: 3 },
     }
     const tune = tuneRow('s1', 'Sally Ann', { tunings })
-    const values = valuesFromRows(tune, userTuneRow('u1', 's1'))
+    const userTune = userTuneRow('u1', 's1')
+    const values = valuesFromRows(tune, userTune)
     expect(values.tunings.guitar).toEqual({ tuning: 'DADGAD', capo: '2' })
     expect(values.tunings.bouzouki).toEqual({ tuning: '', capo: '3' })
     expect(values.tunings.violin).toEqual({ tuning: '', capo: '' })
     values.tunings.violin = { tuning: ' Cross A (AEAE) ', capo: '' }
     values.tunings.guitar = { tuning: '', capo: '' }
-    expect(inputsFromValues(values, tunings).tune.tunings).toEqual({
+    expect(inputsFromValues(values, { tune }).tune.tunings).toEqual({
       hardanger: { tuning: 'x' },
       bouzouki: { capo: 3 },
       violin: { tuning: 'Cross A (AEAE)' },
@@ -186,15 +236,23 @@ describe('tuneFormValues', () => {
       guitar: { tuning: 'DADGAD', capo: 2, strings: 6 },
       violin: { capo: 1, tuning: 'AEAE' },
     }
-    const values = valuesFromRows(tuneRow('s1', 'Sally Ann', { tunings }), userTuneRow('u1', 's1'))
-    expect(inputsFromValues(values, tunings).tune.tunings).toEqual(tunings)
+    const stored = {
+      tune: tuneRow('s1', 'Sally Ann', { tunings }),
+      userTune: userTuneRow('u1', 's1'),
+    }
+    const values = valuesFromRows(stored.tune, stored.userTune)
+    expect(inputsFromValues(values, stored).tune.tunings).toEqual(tunings)
   })
 
   it('keeps the capo when a stored tuning is cleared', () => {
     const tunings = { guitar: { tuning: 'DADGAD', capo: 2 } }
-    const values = valuesFromRows(tuneRow('s1', 'Sally Ann', { tunings }), userTuneRow('u1', 's1'))
+    const stored = {
+      tune: tuneRow('s1', 'Sally Ann', { tunings }),
+      userTune: userTuneRow('u1', 's1'),
+    }
+    const values = valuesFromRows(stored.tune, stored.userTune)
     values.tunings.guitar = { tuning: '', capo: '2' }
-    expect(inputsFromValues(values, tunings).tune.tunings).toEqual({ guitar: { capo: 2 } })
+    expect(inputsFromValues(values, stored).tune.tunings).toEqual({ guitar: { capo: 2 } })
   })
 
   it('writes only the instruments the form touched for a new tune', () => {
@@ -216,5 +274,10 @@ describe('tuneFormValues', () => {
     expect(canAddPartMode(['major'])).toBe(true)
     expect(canAddPartMode(['major', ''])).toBe(false)
     expect(canAddPartMode(['major', 'minor', 'dorian', 'modal'])).toBe(false)
+  })
+
+  it('counts the stored modes this client does not know toward the part limit', () => {
+    expect(canAddPartMode(['major'], 2)).toBe(true)
+    expect(canAddPartMode(['major'], 3)).toBe(false)
   })
 })

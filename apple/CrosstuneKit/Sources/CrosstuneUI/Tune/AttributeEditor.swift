@@ -34,10 +34,18 @@ struct AttributeEditSession<Value: Equatable> {
     /// nothing more.
     private(set) var isEnded = false
     private let normalize: (Value) -> Value
+    private let willEnd: ((_ draft: inout Value, _ saves: Bool) -> Void)?
 
-    init(stored: Value, normalize: @escaping (Value) -> Value = { $0 }) {
+    /// - Parameter willEnd: Runs once as the edit ends, before the draft is compared, with
+    ///   whether the ending saves: for a body that holds input outside the draft, such as a name
+    ///   typed but not yet added, which a save takes into the draft and a discard drops.
+    init(
+        stored: Value, normalize: @escaping (Value) -> Value = { $0 },
+        willEnd: ((_ draft: inout Value, _ saves: Bool) -> Void)? = nil
+    ) {
         self.stored = stored
         self.normalize = normalize
+        self.willEnd = willEnd
         draft = stored
     }
 
@@ -46,6 +54,7 @@ struct AttributeEditSession<Value: Equatable> {
     mutating func end(_ how: Ending) -> Value? {
         guard !isEnded else { return nil }
         isEnded = true
+        willEnd?(&draft, how.saves)
         guard how.saves else { return nil }
         let value = normalize(draft)
         return value == normalize(stored) ? nil : value

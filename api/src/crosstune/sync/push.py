@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
 import asyncpg
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -47,10 +47,11 @@ from crosstune.vocabulary import SERVER_WRITTEN
 # catches up with it.
 CLIENT_CLOCK_TOLERANCE = timedelta(minutes=5)
 
+_DATETIME = TypeAdapter(datetime)
+
 if TYPE_CHECKING:
     import uuid
     from collections.abc import Iterable, Mapping
-    from datetime import datetime
 
     from sqlalchemy import ColumnElement, Select
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -127,10 +128,30 @@ async def apply_push(
 
 
 def _capped(change: Change, ceiling: datetime) -> Change:
-    """Cut a change's updated_at to the ceiling, the latest time a client clock may claim."""
-    if change.updated_at <= ceiling:
-        return change
-    return change.model_copy(update={"updated_at": ceiling})
+    """Cut a change's updated_at and created_at to the ceiling, the latest time a client clock may claim.
+
+    Both stamps share the ceiling, so a fast clock's create still reads as untouched and a
+    later edit, capped to a later ceiling, reads as an edit.
+    """
+    capped: dict[str, Any] = {}
+    if change.updated_at > ceiling:
+        capped["updated_at"] = ceiling
+    created_at = _pushed_created_at(change)
+    if created_at is not None and created_at > ceiling:
+        capped["data"] = {**(change.data or {}), "created_at": ceiling}
+    return change.model_copy(update=capped) if capped else change
+
+
+def _pushed_created_at(change: Change) -> datetime | None:
+    """The change's created_at, read as UTC when it has no zone, or None when it has none."""
+    if not change.data or "created_at" not in change.data:
+        return None
+    try:
+        created_at = _DATETIME.validate_python(change.data["created_at"])
+    except ValidationError:
+        # Left as pushed, so validation refuses the change and names the field.
+        return None
+    return created_at if created_at.tzinfo else created_at.replace(tzinfo=UTC)
 
 
 async def _prefetch(session: AsyncSession, spec: TableSpec, changes: list[Change]) -> list[object]:

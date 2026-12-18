@@ -59,11 +59,12 @@ struct KeyChooser: View {
                 KeyChipButton(key: pill, chosen: pill == chosen) {
                     key = Self.pressing(pill, chosen: chosen)
                 }
-                .accessibilityLabel(pill)
+                .accessibilityLabel(KeyModeText.spokenKey(pill))
             }
             ChipMenu(isSet: false, purpose: .moreChoices) {
                 ForEach(Self.more(chosen: chosen), id: \.self) { more in
                     Button(more) { key = more }
+                        .accessibilityLabel(KeyModeText.spokenKey(more))
                 }
             } label: {
                 Text(Self.moreKeys)

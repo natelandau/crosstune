@@ -8,18 +8,18 @@
       "five_string_banjo"
     ],
     "tunes": [
-      {"id": "t1", "title": "Angeline the Baker", "modes": ["major"], "tunings": {"violin": {"tuning": "GDAE"}, "mandolin": {"tuning": "GDAE"}, "guitar": {"tuning": "DADGAD"}}, "key": "D", "tune_type": "reel", "genre": "old-time", "time_signature": "4/4", "composer": "Traditional"},
-      {"id": "t2", "title": "Bonaparte's Retreat", "modes": ["mixolydian", "major"], "tunings": {"violin": {"tuning": "DDAD"}}, "key": "D", "tune_type": "reel", "genre": "old-time", "composer": " traditional "},
-      {"id": "t3", "title": "Cuckoo's Nest", "modes": [], "tunings": {"violin": {"tuning": "GDAE"}}, "key": "D", "tune_type": "hornpipe", "time_signature": "4/4", "composer": "Ed Haley"},
-      {"id": "t4", "title": "Drowsy Maggie", "modes": ["dorian"], "tunings": {"mandolin": {"capo": 2}}, "genre": "irish", "composer": "   "},
-      {"id": "t5", "title": "Eighth of January", "modes": ["major"], "tunings": {"violin": {"tuning": "ADAE"}, "five_string_banjo": {"tuning": "gDGBD"}}, "key": "G", "tune_type": "march", "genre": "bluegrass", "time_signature": "2/4", "composer": "John Hartford"}
+      {"id": "t1", "title": "Angeline the Baker", "modes": ["major"], "tunings": {"violin": {"tuning": "GDAE"}, "mandolin": {"tuning": "GDAE"}, "guitar": {"tuning": "DADGAD"}}, "key": "D", "tune_type": "reel", "genre": "old-time", "time_signature": "4/4", "composer": "Traditional", "composer_names": ["Traditional"]},
+      {"id": "t2", "title": "Bonaparte's Retreat", "modes": ["mixolydian", "major"], "tunings": {"violin": {"tuning": "DDAD"}}, "key": "D", "tune_type": "reel", "genre": "old-time", "composer": " traditional ", "composer_names": [" traditional "]},
+      {"id": "t3", "title": "Cuckoo's Nest", "modes": [], "tunings": {"violin": {"tuning": "GDAE"}}, "key": "D", "tune_type": "hornpipe", "time_signature": "4/4", "composer": "Ed Haley", "composer_names": ["Ed Haley"]},
+      {"id": "t4", "title": "Drowsy Maggie", "modes": ["dorian"], "tunings": {"mandolin": {"capo": 2}}, "genre": "irish", "composer": "   ", "composer_names": ["   "]},
+      {"id": "t5", "title": "Eighth of January", "modes": ["major"], "tunings": {"violin": {"tuning": "ADAE"}, "five_string_banjo": {"tuning": "gDGBD"}}, "key": "G", "tune_type": "march", "genre": "bluegrass", "time_signature": "2/4", "composer": "John Hartford", "composer_names": ["John Hartford"]}
     ],
     "user_tunes": [
-      {"id": "u1", "tune_id": "t1", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "Bruce Molsky"},
-      {"id": "u2", "tune_id": "t2", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": " bruce molsky "},
-      {"id": "u3", "tune_id": "t3", "status": "learning", "created_at": "2026-09-20T16:00:00Z", "learned_from": "Bruce Molsky"},
-      {"id": "u4", "tune_id": "t4", "status": "want_to_learn", "created_at": "2026-09-20T16:00:00Z", "learned_from": "   "},
-      {"id": "u5", "tune_id": "t5", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "Rachel Eddy", "archived_at": "2026-09-22T16:00:00Z"}
+      {"id": "u1", "tune_id": "t1", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "Bruce Molsky", "learned_from_names": ["Bruce Molsky"]},
+      {"id": "u2", "tune_id": "t2", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": " bruce molsky ", "learned_from_names": [" bruce molsky "]},
+      {"id": "u3", "tune_id": "t3", "status": "learning", "created_at": "2026-09-20T16:00:00Z", "learned_from": "Bruce Molsky", "learned_from_names": ["Bruce Molsky"]},
+      {"id": "u4", "tune_id": "t4", "status": "want_to_learn", "created_at": "2026-09-20T16:00:00Z", "learned_from": "   ", "learned_from_names": ["   "]},
+      {"id": "u5", "tune_id": "t5", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "Rachel Eddy", "learned_from_names": ["Rachel Eddy"], "archived_at": "2026-09-22T16:00:00Z"}
     ],
     "recordings": [],
     "recording_links": [],

@@ -152,17 +152,6 @@ extension PickerSheet where Header == EmptyView {
     }
 }
 
-extension PickerSheet where Header == EmptyView, Question == EmptyModifier {
-    init(
-        title: String, searchPrompt: String, selection: PickerSelection, model: Model?,
-        @ViewBuilder content: @escaping (Model, PickerRowAction) -> Content
-    ) {
-        self.init(
-            title: title, searchPrompt: searchPrompt, selection: selection, model: model, header: { EmptyView() },
-            content: content, question: { _, _ in EmptyModifier() })
-    }
-}
-
 private struct PickerSheetContent<Model: PickerSource, Header: View, Content: View, Question: ViewModifier>: View {
     let title: String
     let searchPrompt: String

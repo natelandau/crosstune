@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
-from sqlalchemy import Integer, event, func, literal, select, text
+from sqlalchemy import Integer, event, func, literal, select, text, update
 
 from crosstune.db.base import utc_now
 from crosstune.models import (
@@ -23,9 +23,23 @@ from crosstune.models import (
 from crosstune.schemas.common import MAX_CASCADED_ROWS, Change
 from crosstune.sync.push import CLIENT_CLOCK_TOLERANCE, _write
 from crosstune.sync.rules import settings_id
-from tests.helpers import T0, T1, T2, USER_A_SETTINGS, change, pull, push, recording, split_uid, uid
+from tests.helpers import (
+    CLIPPED_NAMES,
+    CLIPPED_NAMES_TEXT,
+    T0,
+    T1,
+    T2,
+    USER_A_SETTINGS,
+    change,
+    pull,
+    push,
+    recording,
+    split_uid,
+    uid,
+)
 
 if TYPE_CHECKING:
+    import httpx2
     from sqlalchemy.ext.asyncio import AsyncSession
 
 pytestmark = pytest.mark.anyio
@@ -108,6 +122,22 @@ async def test_a_write_stamped_past_the_tolerance_is_stored_at_the_ceiling(
     assert before + CLIENT_CLOCK_TOLERANCE <= tune.updated_at <= after + CLIENT_CLOCK_TOLERANCE
     assert datetime.fromisoformat(results[0]["row"]["updated_at"]) == tune.updated_at
     assert tune.deleted_at == (tune.updated_at if deleted else None)
+
+
+async def test_a_create_stamped_past_the_tolerance_is_created_at_the_ceiling(
+    client, auth_headers, verify_session: AsyncSession
+) -> None:
+    tune_id = uid()
+    [result] = await push(
+        client,
+        auth_headers("user_a"),
+        change("tunes", tune_id, utc_now() + timedelta(days=365), title="Ahead"),
+    )
+    after = utc_now()
+    assert result["status"] == "applied"
+    tune = await verify_session.get(Tune, uuid.UUID(tune_id))
+    assert tune.created_at == tune.updated_at
+    assert tune.created_at <= after + CLIENT_CLOCK_TOLERANCE
 
 
 async def test_a_correct_clock_beats_a_write_from_a_fast_clock(client, auth_headers) -> None:
@@ -2288,3 +2318,209 @@ async def test_a_tune_upsert_reports_revived_while_the_user_tune_is_deleted_with
 
     assert result["status"] == "applied"
     assert result["revived"] is revived
+
+
+class _NameColumns(NamedTuple):
+    table: str
+    model: type[Recording | Tune | UserTune]
+    text: str
+    names: str
+
+
+_NAME_COLUMNS = pytest.mark.parametrize(
+    "columns",
+    [
+        _NameColumns("recordings", Recording, "players", "player_names"),
+        _NameColumns("tunes", Tune, "composer", "composer_names"),
+        _NameColumns("user_tunes", UserTune, "learned_from", "learned_from_names"),
+    ],
+    ids=["players", "composer", "learned-from"],
+)
+
+
+class _NameFields(NamedTuple):
+    """The name fields one push carries.
+
+    A field left None is left out of the push. `clears_text` pushes the text as null.
+    """
+
+    text: str | None = None
+    names: list[str] | None = None
+    clears_text: bool = False
+
+
+class _NamePush(NamedTuple):
+    """A row's stored names, a later push of them, and what the row holds after it."""
+
+    stored: _NameFields
+    pushed: _NameFields
+    names: list[str]
+    text: str | None
+
+
+class _NamedRow(NamedTuple):
+    """A row with a column of names, and the tune a user tune belongs to."""
+
+    columns: _NameColumns
+    tune_id: str
+    row_id: str
+
+    def change(self, at: datetime, values: _NameFields) -> dict[str, object]:
+        fields: dict[str, str | list[str] | None] = {}
+        if values.clears_text:
+            fields[self.columns.text] = None
+        if values.text is not None:
+            fields[self.columns.text] = values.text
+        if values.names is not None:
+            fields[self.columns.names] = values.names
+        if self.columns.table == "recordings":
+            return recording(self.row_id, at, **fields)
+        if self.columns.table == "tunes":
+            return change("tunes", self.tune_id, at, title="Angeline", **fields)
+        return change("user_tunes", self.row_id, at, tune_id=self.tune_id, status="known", **fields)
+
+    async def pulled(
+        self, client: httpx2.AsyncClient, headers: dict[str, str]
+    ) -> tuple[list[str], str | None]:
+        [row] = [
+            r["row"]
+            for r in (await pull(client, headers))["rows"]
+            if r["table"] == self.columns.table and r["row"]["id"] == self.row_id
+        ]
+        return row[self.columns.names], row[self.columns.text]
+
+
+async def _named_row(
+    client: httpx2.AsyncClient, headers: dict[str, str], columns: _NameColumns
+) -> _NamedRow:
+    tune_id = uid()
+    await push(client, headers, change("tunes", tune_id, T0, title="Angeline"))
+    return _NamedRow(columns, tune_id, tune_id if columns.table == "tunes" else uid())
+
+
+@_NAME_COLUMNS
+@pytest.mark.parametrize(
+    "case",
+    [
+        _NamePush(
+            stored=_NameFields(text="Ed Haley"),
+            pushed=_NameFields(names=["Bruce Molsky", "Rayna Gellert"]),
+            names=["Bruce Molsky", "Rayna Gellert"],
+            text="Bruce Molsky, Rayna Gellert",
+        ),
+        _NamePush(
+            stored=_NameFields(text="Ed Haley"),
+            pushed=_NameFields(names=CLIPPED_NAMES),
+            names=CLIPPED_NAMES,
+            text=CLIPPED_NAMES_TEXT,
+        ),
+        _NamePush(
+            stored=_NameFields(names=["Ed Haley"]),
+            pushed=_NameFields(names=[]),
+            names=[],
+            text=None,
+        ),
+        _NamePush(
+            stored=_NameFields(names=CLIPPED_NAMES),
+            pushed=_NameFields(text=CLIPPED_NAMES_TEXT),
+            names=CLIPPED_NAMES,
+            text=CLIPPED_NAMES_TEXT,
+        ),
+        _NamePush(
+            stored=_NameFields(names=["Bruce Molsky"]),
+            pushed=_NameFields(text="Ed Haley & Clark Kessinger"),
+            names=["Ed Haley", "Clark Kessinger"],
+            text="Ed Haley & Clark Kessinger",
+        ),
+        _NamePush(
+            stored=_NameFields(names=[]),
+            pushed=_NameFields(text="Ed Haley", names=[]),
+            names=["Ed Haley"],
+            text="Ed Haley",
+        ),
+        _NamePush(
+            stored=_NameFields(names=["Bruce Molsky", "Rayna Gellert"]),
+            pushed=_NameFields(
+                text="Ed Haley & Clark Kessinger", names=["Bruce Molsky", "Rayna Gellert"]
+            ),
+            names=["Ed Haley", "Clark Kessinger"],
+            text="Ed Haley & Clark Kessinger",
+        ),
+        _NamePush(
+            stored=_NameFields(names=["Bruce Molsky"]),
+            pushed=_NameFields(text="Ed Haley & Clark Kessinger", names=["Rayna Gellert"]),
+            names=["Ed Haley", "Clark Kessinger"],
+            text="Ed Haley & Clark Kessinger",
+        ),
+        _NamePush(
+            stored=_NameFields(names=["Bruce Molsky"]),
+            pushed=_NameFields(text="Bruce Molsky", names=["Rayna Gellert"]),
+            names=["Bruce Molsky"],
+            text="Bruce Molsky",
+        ),
+        _NamePush(
+            stored=_NameFields(names=["Ed Haley"]),
+            pushed=_NameFields(text="Simon and Garfunkel", names=["Simon and Garfunkel"]),
+            names=["Simon and Garfunkel"],
+            text="Simon and Garfunkel",
+        ),
+        _NamePush(
+            stored=_NameFields(names=["Simon and Garfunkel"]),
+            pushed=_NameFields(text="Simon and Garfunkel", names=["Simon and Garfunkel"]),
+            names=["Simon and Garfunkel"],
+            text="Simon and Garfunkel",
+        ),
+        _NamePush(
+            stored=_NameFields(names=["Bruce Molsky", "Rayna Gellert"]),
+            pushed=_NameFields(clears_text=True, names=["Bruce Molsky", "Rayna Gellert"]),
+            names=[],
+            text=None,
+        ),
+    ],
+    ids=[
+        "names-set-the-text",
+        "names-past-the-limit-set-the-names-that-fit",
+        "no-names-clear-the-text",
+        "older-push-of-the-same-text-keeps-the-names",
+        "older-push-of-new-text-splits-it",
+        "older-push-of-new-text-beside-an-echoed-empty-list-splits-it",
+        "older-push-of-new-text-beside-the-echoed-list-splits-it",
+        "older-push-of-new-text-beside-a-stale-echoed-list-splits-it",
+        "older-push-of-the-stored-text-beside-a-stale-list-keeps-the-names",
+        "new-names-beside-the-text-they-make-keep-the-names",
+        "push-of-the-stored-text-and-list-keeps-them",
+        "older-push-clearing-the-text-beside-the-echoed-list-clears-the-names",
+    ],
+)
+async def test_a_push_keeps_name_text_and_list_in_step(
+    client, auth_headers, columns: _NameColumns, case: _NamePush
+) -> None:
+    headers = auth_headers("user_a")
+    row = await _named_row(client, headers, columns)
+    await push(client, headers, row.change(T1, case.stored))
+    await push(client, headers, row.change(T2, case.pushed))
+
+    assert await row.pulled(client, headers) == (case.names, case.text)
+
+
+@_NAME_COLUMNS
+async def test_a_push_of_the_text_its_unchanged_list_makes_keeps_the_list(
+    client, auth_headers, verify_session: AsyncSession, columns: _NameColumns
+) -> None:
+    headers = auth_headers("user_a")
+    row = await _named_row(client, headers, columns)
+    names = ["Simon and Garfunkel"]
+    await push(client, headers, row.change(T1, _NameFields(names=names)))
+    # Text written before lists existed, which no longer matches the list.
+    await verify_session.execute(
+        update(columns.model)
+        .where(columns.model.id == uuid.UUID(row.row_id))
+        .values({columns.text: "Paul Simon"})
+    )
+    await verify_session.commit()
+
+    await push(
+        client, headers, row.change(T2, _NameFields(text="Simon and Garfunkel", names=names))
+    )
+
+    assert await row.pulled(client, headers) == (names, "Simon and Garfunkel")

@@ -14,12 +14,17 @@ package struct RemoveFilterCapsule: View {
     package static let insertion = AnyTransition.move(edge: .leading).combined(with: .opacity)
 
     package let label: String
+    /// What a screen reader speaks in place of `label`, when the two differ.
+    package let spokenLabel: String?
     package let author: ChipTextAuthor
     package let action: () -> Void
 
     /// `author` is who worded the value, which limits its lines at the accessibility text sizes.
-    package init(label: String, author: ChipTextAuthor = .app, action: @escaping () -> Void) {
+    package init(
+        label: String, spokenLabel: String? = nil, author: ChipTextAuthor = .app, action: @escaping () -> Void
+    ) {
         self.label = label
+        self.spokenLabel = spokenLabel
         self.author = author
         self.action = action
     }
@@ -38,12 +43,12 @@ package struct RemoveFilterCapsule: View {
                 .macChip(state: .set, size: .standalone)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Self.name(label))
+            .accessibilityLabel(Self.name(spokenLabel ?? label))
         #else
             Chip(.removable, action: action) {
                 Text(label).contentMask().chipLineLimit(author)
             }
-            .accessibilityLabel(Self.name(label))
+            .accessibilityLabel(Self.name(spokenLabel ?? label))
         #endif
     }
 }

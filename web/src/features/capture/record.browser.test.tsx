@@ -43,7 +43,11 @@ const path = (router: { state: { location: { pathname: string } } }) => () =>
   router.state.location.pathname
 
 async function seedTune(db: CrosstuneDb, title = "Soldier's Joy") {
-  const { tuneId } = await createTune(db, { title }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title },
+    { learned_from_names: [], status: 'known' },
+  )
   return tuneId
 }
 

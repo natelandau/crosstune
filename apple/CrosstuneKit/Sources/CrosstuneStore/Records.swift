@@ -158,7 +158,10 @@ public struct Tune: SyncedRecord, Hashable {
     public var serverSeq: Int64
     public var title: String
     public var alternateTitles: [String]
+    /// The text kept in step with ``composerNames`` for builds that predate the list. Set both
+    /// through ``setComposerNames(_:)``.
     public var composer: String?
+    public var composerNames: [String]
     public var genre: String?
     public var tuneType: String?
     public var key: String?
@@ -178,7 +181,9 @@ public struct Tune: SyncedRecord, Hashable {
         case serverSeq = "server_seq"
         case title
         case alternateTitles = "alternate_titles"
-        case composer, genre
+        case composer
+        case composerNames = "composer_names"
+        case genre
         case tuneType = "tune_type"
         case key, modes
         case timeSignature = "time_signature"
@@ -188,14 +193,17 @@ public struct Tune: SyncedRecord, Hashable {
     }
 
     public static var wireDefaults: JSONObject {
-        ["alternate_titles": .array([]), "is_crooked": .bool(false), "tunings": .object([:])]
+        [
+            "alternate_titles": .array([]), "composer_names": .array([]), "is_crooked": .bool(false),
+            "tunings": .object([:]),
+        ]
     }
 
     public init(
         id: String = newID(), createdAt: Timestamp = .now, updatedAt: Timestamp? = nil,
         deletedAt: Timestamp? = nil, serverSeq: Int64 = 0, title: String, alternateTitles: [String] = [],
-        composer: String? = nil, genre: String? = nil, tuneType: String? = nil, key: String? = nil,
-        modes: [String] = [], timeSignature: String? = nil, partStructure: String? = nil,
+        composer: String? = nil, composerNames: [String] = [], genre: String? = nil, tuneType: String? = nil,
+        key: String? = nil, modes: [String] = [], timeSignature: String? = nil, partStructure: String? = nil,
         isCrooked: Bool = false, lyrics: String? = nil, tunings: JSONObject = [:], extra: JSONObject = [:]
     ) {
         self.id = id
@@ -206,6 +214,7 @@ public struct Tune: SyncedRecord, Hashable {
         self.title = title
         self.alternateTitles = alternateTitles
         self.composer = composer
+        self.composerNames = composerNames
         self.genre = genre
         self.tuneType = tuneType
         self.key = key
@@ -216,6 +225,13 @@ public struct Tune: SyncedRecord, Hashable {
         self.lyrics = lyrics
         self.tunings = tunings
         self.extra = extra
+    }
+
+    /// Stores the composers, tidied, with the text column holding as many as fit, so a build
+    /// that reads only the text shows the same names.
+    public mutating func setComposerNames(_ names: [String]) {
+        composerNames = Names.tidy(names)
+        composer = Names.text(composerNames, limit: Vocabulary.Limits.Tune.composer)
     }
 }
 
@@ -229,7 +245,10 @@ public struct UserTune: SyncedRecord, Hashable {
     public var serverSeq: Int64
     public var tuneID: String
     public var status: String
+    /// The text kept in step with ``learnedFromNames`` for builds that predate the list. Set
+    /// both through ``setLearnedFromNames(_:)``.
     public var learnedFrom: String?
+    public var learnedFromNames: [String]
     /// A calendar date, `YYYY-MM-DD`, with no time or zone.
     public var learnedOn: String?
     public var notes: String?
@@ -249,6 +268,7 @@ public struct UserTune: SyncedRecord, Hashable {
         case tuneID = "tune_id"
         case status
         case learnedFrom = "learned_from"
+        case learnedFromNames = "learned_from_names"
         case learnedOn = "learned_on"
         case notes
         case archivedAt = "archived_at"
@@ -257,10 +277,12 @@ public struct UserTune: SyncedRecord, Hashable {
         case extra
     }
 
+    public static var wireDefaults: JSONObject { ["learned_from_names": .array([])] }
+
     public init(
         id: String = newID(), createdAt: Timestamp = .now, updatedAt: Timestamp? = nil,
         deletedAt: Timestamp? = nil, serverSeq: Int64 = 0, tuneID: String, status: String,
-        learnedFrom: String? = nil, learnedOn: String? = nil, notes: String? = nil,
+        learnedFrom: String? = nil, learnedFromNames: [String] = [], learnedOn: String? = nil, notes: String? = nil,
         archivedAt: Timestamp? = nil, playRecordingID: String? = nil, playLinkID: String? = nil,
         extra: JSONObject = [:]
     ) {
@@ -272,12 +294,20 @@ public struct UserTune: SyncedRecord, Hashable {
         self.tuneID = tuneID
         self.status = status
         self.learnedFrom = learnedFrom
+        self.learnedFromNames = learnedFromNames
         self.learnedOn = learnedOn
         self.notes = notes
         self.archivedAt = archivedAt
         self.playRecordingID = playRecordingID
         self.playLinkID = playLinkID
         self.extra = extra
+    }
+
+    /// Stores who the tune was learned from, tidied, with the text column holding as many as
+    /// fit, so a build that reads only the text shows the same names.
+    public mutating func setLearnedFromNames(_ names: [String]) {
+        learnedFromNames = Names.tidy(names)
+        learnedFrom = Names.text(learnedFromNames, limit: Vocabulary.Limits.Tune.learnedFrom)
     }
 }
 
@@ -567,7 +597,19 @@ public struct Recording: SyncedRecord, Hashable {
     /// Whether the audio is effectively mono, nil until measured. A pull never clears it.
     public var isMono: Bool?
     public var notes: String?
+    /// The text kept in step with ``playerNames`` for builds that predate the list. Set both
+    /// through ``setPlayerNames(_:)``.
     public var players: String?
+    public var playerNames: [String]
+    /// Where the audio came from, such as a website or an album, named by the musician.
+    public var sourceName: String?
+    /// The web page of ``sourceName``. Any text: never checked as an address.
+    public var sourceURL: String?
+    /// The recording's own key, with a tune's key values, independent of its tune's key.
+    public var key: String?
+    /// The key's one mode, a ``Vocabulary/Mode`` raw value. A value newer than this build is kept
+    /// as it is.
+    public var mode: String?
     /// Where it was played. The coordinates are set together; `placeAccuracyM` only for a
     /// captured fix. See ``place``.
     public var placeName: String?
@@ -624,6 +666,10 @@ public struct Recording: SyncedRecord, Hashable {
         case isolateHighHz = "isolate_high_hz"
         case isMono = "is_mono"
         case notes, players
+        case playerNames = "player_names"
+        case sourceName = "source_name"
+        case sourceURL = "source_url"
+        case key, mode
         case placeName = "place_name"
         case placeLat = "place_lat"
         case placeLon = "place_lon"
@@ -647,6 +693,7 @@ public struct Recording: SyncedRecord, Hashable {
             "isolate_pan_end": .integer(Int64(IsolateSetting.standard.panEnd)),
             "isolate_low_hz": .integer(Int64(IsolateSetting.standard.lowHz)),
             "isolate_high_hz": .integer(Int64(IsolateSetting.standard.highHz)),
+            "player_names": .array([]),
         ]
     }
 
@@ -661,8 +708,10 @@ public struct Recording: SyncedRecord, Hashable {
         playbackEndMs: Int64? = nil, playbackRev: String? = nil, peaksRev: String? = nil,
         trimStartMs: Int64 = 0, trimEndMs: Int64? = nil, speedPercent: Int = 100, pitchCents: Int = 0,
         isolate: IsolateSetting = .standard, isMono: Bool? = nil,
-        notes: String? = nil, players: String? = nil, placeName: String? = nil, placeLat: Double? = nil,
-        placeLon: Double? = nil, placeAccuracyM: Int? = nil, placeID: String? = nil, placeOrigin: String? = nil,
+        notes: String? = nil, players: String? = nil, playerNames: [String] = [], sourceName: String? = nil,
+        sourceURL: String? = nil, key: String? = nil, mode: String? = nil, placeName: String? = nil,
+        placeLat: Double? = nil, placeLon: Double? = nil, placeAccuracyM: Int? = nil, placeID: String? = nil,
+        placeOrigin: String? = nil,
         splitFromID: String? = nil, splitID: String? = nil, splitSize: Int? = nil,
         createdBySplitID: String? = nil, splitCompletedID: String? = nil,
         extra: JSONObject = [:]
@@ -703,6 +752,11 @@ public struct Recording: SyncedRecord, Hashable {
         self.isMono = isMono
         self.notes = notes
         self.players = players
+        self.playerNames = playerNames
+        self.sourceName = sourceName
+        self.sourceURL = sourceURL
+        self.key = key
+        self.mode = mode
         self.placeName = placeName
         self.placeLat = placeLat
         self.placeLon = placeLon
@@ -715,6 +769,13 @@ public struct Recording: SyncedRecord, Hashable {
         self.createdBySplitID = createdBySplitID
         self.splitCompletedID = splitCompletedID
         self.extra = extra
+    }
+
+    /// Stores the players, tidied, with the text column holding as many as fit, so a build that
+    /// reads only the text shows the same names.
+    public mutating func setPlayerNames(_ names: [String]) {
+        playerNames = Names.tidy(names)
+        players = Names.text(playerNames, limit: Vocabulary.Limits.Recording.players)
     }
 
     public var isolate: IsolateSetting {

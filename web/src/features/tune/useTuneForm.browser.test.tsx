@@ -25,7 +25,14 @@ beforeEach(async () => {
 
 async function setup(options: Partial<UseTuneFormOptions> = {}) {
   const tuneId =
-    options.tuneId ?? (await createTune(db, { title: 'Sally Goodin' }, { status: 'known' })).tuneId
+    options.tuneId ??
+    (
+      await createTune(
+        db,
+        { composer_names: [], title: 'Sally Goodin' },
+        { learned_from_names: [], status: 'known' },
+      )
+    ).tuneId
   const onSaved = vi.fn()
   const analytics = recordingAnalytics()
   const view = renderHook(
@@ -57,8 +64,12 @@ describe('useTuneForm', () => {
   it('keeps a field that holds a value visible for an instrument not played', async () => {
     const { tuneId } = await createTune(
       db,
-      { title: 'Cripple Creek', tunings: { five_string_banjo: { tuning: 'gDGBD' } } },
-      { status: 'known' },
+      {
+        composer_names: [],
+        title: 'Cripple Creek',
+        tunings: { five_string_banjo: { tuning: 'gDGBD' } },
+      },
+      { learned_from_names: [], status: 'known' },
     )
     const { result } = await setup({ tuneId })
     await ready(result)
@@ -67,7 +78,11 @@ describe('useTuneForm', () => {
   })
 
   it('decides the visible fields once, at open', async () => {
-    const { tuneId } = await createTune(db, { title: 'Sally Goodin' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Sally Goodin' },
+      { learned_from_names: [], status: 'known' },
+    )
     const view = renderHook(
       () => ({ form: useTuneForm({ tuneId, onSaved: vi.fn() }), settings: useSettingsRow() }),
       { wrapper: dataProviders({ db }) },
@@ -124,7 +139,11 @@ describe('useTuneForm', () => {
   })
 
   it('updates an edited tune and ignores a second save while one runs', async () => {
-    const { tuneId } = await createTune(db, { title: 'Old' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Old' },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result, onSaved } = await setup({ tuneId })
     await ready(result)
     expect(result.current.form.values.title).toBe('Old')
@@ -141,7 +160,11 @@ describe('useTuneForm', () => {
   })
 
   it('never creates a tune from an edit of one deleted after the form opened', async () => {
-    const { tuneId } = await createTune(db, { title: 'Gone' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Gone' },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result, onSaved } = await setup({ tuneId })
     await ready(result)
     expect(result.current.form.missing).toBe(false)
@@ -167,8 +190,8 @@ describe('useTuneForm', () => {
     it('reports tune_edited with only the fields that changed', async () => {
       const { tuneId } = await createTune(
         db,
-        { title: 'Old', key: 'D', genre: 'Old-time' },
-        { status: 'known' },
+        { composer_names: [], title: 'Old', key: 'D', genre: 'Old-time' },
+        { learned_from_names: [], status: 'known' },
       )
       const { result, onSaved, analytics } = await setup({ tuneId })
       await ready(result)
@@ -182,7 +205,11 @@ describe('useTuneForm', () => {
     })
 
     it('reports a status change as tune_status_changed beside tune_edited', async () => {
-      const { tuneId } = await createTune(db, { title: 'Old' }, { status: 'learning' })
+      const { tuneId } = await createTune(
+        db,
+        { composer_names: [], title: 'Old' },
+        { learned_from_names: [], status: 'learning' },
+      )
       const { result, onSaved, analytics } = await setup({ tuneId })
       await ready(result)
       act(() => result.current.form.set('status', 'known'))
@@ -195,7 +222,11 @@ describe('useTuneForm', () => {
     })
 
     it('reports nothing for a save that changes nothing', async () => {
-      const { tuneId } = await createTune(db, { title: 'Old' }, { status: 'known' })
+      const { tuneId } = await createTune(
+        db,
+        { composer_names: [], title: 'Old' },
+        { learned_from_names: [], status: 'known' },
+      )
       const { result, onSaved, analytics } = await setup({ tuneId })
       await ready(result)
       act(() => void result.current.form.save())

@@ -27,6 +27,12 @@ interface CapsuleProps extends Omit<
   /** Renders a token with a trailing remove control. */
   onRemove?: () => void
   removeLabel?: string
+  /**
+   * Marks a token the keyboard has picked, such as the one a second Backspace removes, with a
+   * deeper tint than a set capsule and `aria-current`. Focus stays elsewhere, so a screen reader
+   * hears nothing of it: the screen announces the pick itself.
+   */
+  isCurrent?: boolean
   /** Renders a link to this path, with the capsule's look. */
   to?: string
   /** Makes a toggle: a selected capsule takes the set tone in semibold. */
@@ -50,6 +56,12 @@ export const CAPSULE_HIT =
 /** A capsule's shape and label size. */
 const CAPSULE_SHAPE =
   't-secondary inline-flex h-(--size-compact) items-center rounded-(--radius-capsule) px-3'
+/**
+ * A capsule's shape for text that may not fit its row: as tall as a capsule at least, never wider
+ * than its row, and taller only when its text must wrap.
+ */
+const WRAPPING_SHAPE =
+  't-secondary inline-flex min-h-(--size-compact) max-w-full items-center rounded-(--radius-capsule) px-3 text-start break-words'
 /** A capsule's fill and text with no value set, without its hover. */
 const CAPSULE_UNSET_TONE = 'bg-field text-primary'
 /** A capsule's fill and text holding a value, without its hover. */
@@ -77,6 +89,7 @@ export function Capsule({
   set,
   onRemove,
   removeLabel,
+  isCurrent = false,
   to,
   isSelected,
   onChange,
@@ -140,21 +153,28 @@ export function Capsule({
       </AriaButton>
     )
   }
+  const tokenSet = set || isCurrent
   return (
     <CapsuleLabel
-      set={set}
-      className={`${set ? 'hover:bg-tint-strong' : 'hover:bg-field-hover'} ps-3 pe-0`}
+      set={tokenSet}
+      wraps
+      className={`${tokenSet ? 'hover:bg-tint-strong' : 'hover:bg-field-hover'} aria-[current=true]:bg-tint-strong ps-3 pe-0`}
       role="group"
       aria-label={label}
+      aria-current={isCurrent || undefined}
       data-set={set ? label : undefined}
     >
-      <AriaButton {...rest} ref={buttonRef} className={`${CAPSULE_HIT} ${PRESS} h-full`}>
+      <AriaButton
+        {...rest}
+        ref={buttonRef}
+        className={`${CAPSULE_HIT} ${PRESS} min-h-(--size-compact) min-w-0 py-0.5 text-start`}
+      >
         {label}
       </AriaButton>
       <AriaButton
         aria-label={removeLabel}
         onPress={onRemove}
-        className={`${CAPSULE_HIT} ${PRESS} inline-flex h-full w-(--target-filter) items-center justify-center rounded-(--radius-capsule)`}
+        className={`${CAPSULE_HIT} ${PRESS} inline-flex w-(--target-filter) shrink-0 items-center justify-center self-stretch rounded-(--radius-capsule)`}
       >
         <X className="size-3.5" aria-hidden />
       </AriaButton>
@@ -167,6 +187,8 @@ type CapsuleLabelProps<E extends ElementType> = {
   as?: E
   /** Takes the tone of a capsule holding a value. */
   set?: boolean
+  /** Text wider than the row wraps inside the capsule rather than spilling out of it. */
+  wraps?: boolean
   className?: string
   children: ReactNode
 } & Omit<ComponentPropsWithoutRef<E>, 'as' | 'className' | 'children'>
@@ -178,6 +200,7 @@ type CapsuleLabelProps<E extends ElementType> = {
 export function CapsuleLabel<E extends ElementType = 'span'>({
   as,
   set = false,
+  wraps = false,
   className = '',
   children,
   ...rest
@@ -186,7 +209,7 @@ export function CapsuleLabel<E extends ElementType = 'span'>({
   return (
     <Element
       {...rest}
-      className={`${CAPSULE_SHAPE} ${set ? CAPSULE_SET_TONE : CAPSULE_UNSET_TONE} ${className}`}
+      className={`${wraps ? WRAPPING_SHAPE : CAPSULE_SHAPE} ${set ? CAPSULE_SET_TONE : CAPSULE_UNSET_TONE} ${className}`}
     >
       {children}
     </Element>

@@ -222,7 +222,11 @@ def test_plan_default_counts() -> None:
         "upload": 3,
         "import": 2,
     }
-    assert all(row["origin"] == "slippery_hill" for row in recordings if row["source"] == "import")
+    imports = [row for row in recordings if row["source"] == "import"]
+    assert all(row["origin"] == "slippery_hill" for row in imports)
+    # Clients fill an import's Source when they create it, so the seed does too.
+    assert all(row["source_name"] == "Slippery-Hill" for row in imports)
+    assert all(row["source_url"] == row["origin_url"] for row in imports)
     assert sum(row["tune_id"] is None for row in recordings) == 3
     assert len(plan.recordings) == 10
     tune_ids = [change.id for change in plan.changes if change.table == "tunes"]

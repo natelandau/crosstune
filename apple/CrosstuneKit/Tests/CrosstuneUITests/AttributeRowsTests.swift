@@ -31,6 +31,14 @@ struct AttributeRowsTests {
         #expect(rows.first { $0.id == .status }?.text == "Learning")
     }
 
+    @Test func offersNoNextPartOnceUnknownModesFillThePlaces() {
+        let ids = { (modes: [String]) in
+            AttributeRows.rows(detail(Tune(createdAt: noon, title: "T", modes: modes))).map(\.id)
+        }
+        #expect(ids(["major", "lydian", "lydian"]).contains(.partMode(1)))
+        #expect(ids(["major", "lydian", "lydian", "lydian"]).contains(.partMode(1)) == false)
+    }
+
     @Test func readsAnUnrecognizedStatusAsWantToLearn() {
         #expect(row(.status, in: detail(status: "mastered"))?.text == "Unknown")
     }
@@ -48,6 +56,13 @@ struct AttributeRowsTests {
         ] as [(Tune, AttributeID, String?)])
     func writesCrookedAndTheKey(_ tune: Tune, _ id: AttributeID, _ text: String?) {
         #expect(row(id, in: detail(tune))?.text == text)
+    }
+
+    /// The key row shows the key as stored and reads a flat in words.
+    @Test func readsAFlatKeyInWords() throws {
+        let key = try #require(row(.key, in: detail(Tune(createdAt: noon, title: "T", key: "Bb", modes: ["major"]))))
+        #expect(key.text == "Bb major")
+        #expect(key.columnRow.accessibilityLabel(emptyText: "") == "Key, B flat major")
     }
 
     /// A tuning and its capo are rows of their own: the capo row only on an instrument that takes

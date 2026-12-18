@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest'
 import type { Instrument } from '../../api/vocabulary'
 import { tuneRow, userTuneRow } from '../../test/rows'
 import { DETAIL_LABELS } from '../tune/detailFields'
-import { EDIT_FIELD_LABELS, isUnchanged, summarize, toPatch, visibleEditFields } from './batchEdit'
+import {
+  commonNames,
+  EDIT_FIELD_LABELS,
+  isUnchanged,
+  namesRoom,
+  summarize,
+  toPatch,
+  visibleEditFields,
+  type Touched,
+} from './batchEdit'
 
 const a = {
   tune: tuneRow('s1', 'Say Old Man', {
@@ -31,10 +40,14 @@ describe('summarize', () => {
     expect(summary.is_crooked).toEqual({ kind: 'shared', value: false })
   })
 
-  it('reports a shared composer and a mixed one', () => {
-    const haley = (base: typeof a) => ({ ...base, tune: { ...base.tune, composer: 'Ed Haley' } })
-    expect(summarize([haley(a), haley(b)]).composer).toEqual({ kind: 'shared', value: 'Ed Haley' })
-    expect(summarize([haley(a), b]).composer).toEqual({ kind: 'mixed' })
+  it('reads the names every tune has, never Mixed', () => {
+    const named = (base: typeof a, names: string[]) => ({
+      tune: { ...base.tune, composer_names: names },
+      userTune: { ...base.userTune, learned_from_names: names },
+    })
+    const summary = summarize([named(a, ['A', 'B']), named(b, ['A', 'C'])])
+    expect(summary.composer).toEqual({ kind: 'names', names: ['A'] })
+    expect(summary.learned_from).toEqual({ kind: 'names', names: ['A'] })
   })
 
   it('treats a mode this client does not know as no value', () => {
@@ -89,7 +102,34 @@ describe('visibleEditFields', () => {
   })
 })
 
+describe('commonNames', () => {
+  it.each([
+    [
+      'names every list has, in the first list order',
+      [
+        ['B', 'A', 'C'],
+        ['A', 'B'],
+      ],
+      ['B', 'A'],
+    ],
+    ['a name spelled another way', [['Ed Haley'], ['ed haley']], ['Ed Haley']],
+    ['nothing when one list is empty', [['A'], []], []],
+    ['nothing for no lists', [], []],
+  ])('keeps %s', (_, lists, names) => {
+    expect(commonNames(lists)).toEqual(names)
+  })
+})
+
 describe('touched fields', () => {
+  it.each([
+    [['A', 'B'], ['B', 'A'], true],
+    [['A'], ['a'], false],
+    [['A'], [], false],
+    [['A'], ['A', 'D'], false],
+  ])('treats names %j over %j as unchanged: %s', (names, edited, unchanged) => {
+    expect(isUnchanged({ kind: 'names', names }, { names: edited, base: names })).toBe(unchanged)
+  })
+
   it('treats a value equal to the shared one, or a blank over empty, as unchanged', () => {
     expect(isUnchanged({ kind: 'shared', value: 'A' }, 'A')).toBe(true)
     expect(isUnchanged({ kind: 'shared', value: 'A' }, ' A ')).toBe(false)
@@ -100,33 +140,47 @@ describe('touched fields', () => {
 })
 
 describe('toPatch', () => {
+  const patch = (touched: Touched) => toPatch(touched)
+
   it('splits touched fields between tune and user tune, trimming and clearing', () => {
     expect(
-      toPatch({
+      patch({
         'tuning:violin': ' Cross A (AEAE) ',
         genre: '',
         mode: null,
         is_crooked: true,
         status: 'known',
-        learned_from: 'Bruce Molsky',
       }),
     ).toEqual({
       tune: { genre: null, modes: [], is_crooked: true },
-      userTune: { status: 'known', learned_from: 'Bruce Molsky' },
+      userTune: { status: 'known' },
       tunings: { violin: 'Cross A (AEAE)' },
     })
   })
 
-  it('trims a composer and clears it when blank', () => {
-    expect(toPatch({ composer: ' Ed Haley ' })).toEqual({
-      tune: { composer: 'Ed Haley' },
-      userTune: {},
-    })
-    expect(toPatch({ composer: null })).toEqual({ tune: { composer: null }, userTune: {} })
-  })
+  it.each([
+    {
+      edit: 'names added and removed',
+      composer: { names: ['D'], base: ['A'] },
+      composerChange: { add: ['D'], remove: ['A'] },
+    },
+    {
+      edit: 'a name respelled in another case',
+      composer: { names: ['Tommy Jarrell'], base: ['tommy jarrell'] },
+      composerChange: { add: ['Tommy Jarrell'], remove: ['tommy jarrell'] },
+    },
+  ])(
+    'turns $edit into the names added and removed against the names they started from',
+    ({ composer, composerChange }) => {
+      expect(patch({ composer, learned_from: { names: [], base: ['A'] } })).toEqual({
+        tune: { composer_names: composerChange },
+        userTune: { learned_from_names: { add: [], remove: ['A'] } },
+      })
+    },
+  )
 
   it('clears a tuning left blank', () => {
-    expect(toPatch({ 'tuning:guitar': '  ' })).toEqual({
+    expect(patch({ 'tuning:guitar': '  ' })).toEqual({
       tune: {},
       userTune: {},
       tunings: { guitar: null },
@@ -134,22 +188,37 @@ describe('toPatch', () => {
   })
 
   it('writes a picked mode as the whole list', () => {
-    expect(toPatch({ mode: 'dorian' }).tune).toEqual({ modes: ['dorian'] })
-    expect(toPatch({ mode: null }).tune).toEqual({ modes: [] })
+    expect(patch({ mode: 'dorian' }).tune).toEqual({ modes: ['dorian'] })
+    expect(patch({ mode: null }).tune).toEqual({ modes: [] })
   })
 
   it('edits the type', () => {
-    expect(toPatch({ tune_type: 'Reel' }).tune).toEqual({ tune_type: 'Reel' })
+    expect(patch({ tune_type: 'Reel' }).tune).toEqual({ tune_type: 'Reel' })
   })
 
   it('skips a value outside its field vocabulary', () => {
     expect(
-      toPatch({ status: 'mastered', mode: 'lydian', time_signature: '13/8', is_crooked: null }),
+      patch({ status: 'mastered', mode: 'lydian', time_signature: '13/8', is_crooked: null }),
     ).toEqual({ tune: {}, userTune: {} })
-    expect(toPatch({ time_signature: null }).tune).toEqual({ time_signature: null })
+    expect(patch({ time_signature: null }).tune).toEqual({ time_signature: null })
   })
 
   it('never clears status', () => {
-    expect(toPatch({ status: null })).toEqual({ tune: {}, userTune: {} })
+    expect(patch({ status: null })).toEqual({ tune: {}, userTune: {} })
+  })
+})
+
+describe('namesRoom', () => {
+  const many = (count: number) => Array.from({ length: count }, (_, i) => `Composer ${i}`)
+  const entry = (id: string, composer_names: string[]) => ({
+    tune: tuneRow(id, id, { composer_names }),
+    userTune: userTuneRow(`u-${id}`, id),
+  })
+
+  it('counts the names the fullest selected tune can still take with the edit applied', () => {
+    const entries = [entry('t1', ['Shared', ...many(46)]), entry('t2', ['Shared'])]
+    expect(namesRoom(entries, 'composer', undefined)).toBe(3)
+    expect(namesRoom(entries, 'composer', { names: ['Shared', 'New'], base: ['Shared'] })).toBe(2)
+    expect(namesRoom(entries, 'composer', { names: [], base: ['Shared'] })).toBe(4)
   })
 })

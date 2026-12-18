@@ -4,6 +4,9 @@
 // server value gets a deliberate label before it can reach a screen.
 
 extension Vocabulary {
+    /// The Source a Slippery-Hill import gets, the same as the server gives one.
+    public static let slipperyHillSourceName = "Slippery-Hill"
+
     public static let instrumentLabels: [String: String] = [
         "violin": "Violin",
         "five_string_banjo": "5\u{2011}String Banjo",

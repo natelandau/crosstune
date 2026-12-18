@@ -134,12 +134,12 @@ struct StatsRead: Equatable, Sendable {
             tunes: tunes.map {
                 StatsInput.Tune(
                     id: $0.id, title: $0.title, key: $0.key, modes: $0.modes, tuneType: $0.tuneType, genre: $0.genre,
-                    timeSignature: $0.timeSignature, composer: $0.composer, tunings: .object($0.tunings),
+                    timeSignature: $0.timeSignature, composerNames: $0.composerNames, tunings: .object($0.tunings),
                     deletedAt: $0.deletedAt?.iso)
             },
             userTunes: userTunes.map {
                 StatsInput.UserTune(
-                    id: $0.id, tuneID: $0.tuneID, status: $0.status, learnedFrom: $0.learnedFrom,
+                    id: $0.id, tuneID: $0.tuneID, status: $0.status, learnedFromNames: $0.learnedFromNames,
                     learnedOn: $0.learnedOn, archivedAt: $0.archivedAt?.iso, createdAt: $0.createdAt.iso,
                     deletedAt: $0.deletedAt?.iso)
             },
@@ -149,7 +149,7 @@ struct StatsRead: Equatable, Sendable {
                     id: $0.id, tuneID: $0.tuneID, recordedAt: $0.addedAt.iso,
                     durationMs: $0.durationMs.map(Int.init),
                     trimStartMs: Int($0.trimStartMs), trimEndMs: $0.trimEndMs.map(Int.init),
-                    deletedAt: $0.deletedAt?.iso, players: $0.players, placeID: $0.placeID,
+                    deletedAt: $0.deletedAt?.iso, playerNames: $0.playerNames, placeID: $0.placeID,
                     placeName: $0.placeName, placeLat: $0.placeLat, placeLon: $0.placeLon)
             },
             recordingLinks: links.map { StatsInput.Row(id: $0.id, deletedAt: $0.deletedAt?.iso) },
@@ -208,12 +208,13 @@ private enum StatsRows {
         var tuneType: String?
         var genre: String?
         var timeSignature: String?
-        var composer: String?
+        var composerNames: [String]
         var tunings: JSONObject
         var deletedAt: Timestamp?
 
         enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
-            case id, title, key, modes, genre, composer, tunings
+            case id, title, key, modes, genre, tunings
+            case composerNames = "composer_names"
             case tuneType = "tune_type"
             case timeSignature = "time_signature"
             case deletedAt = "deleted_at"
@@ -228,7 +229,7 @@ private enum StatsRows {
         var id: String
         var tuneID: String
         var status: String
-        var learnedFrom: String?
+        var learnedFromNames: [String]
         var learnedOn: String?
         var archivedAt: Timestamp?
         var createdAt: Timestamp
@@ -237,7 +238,7 @@ private enum StatsRows {
         enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
             case id, status
             case tuneID = "tune_id"
-            case learnedFrom = "learned_from"
+            case learnedFromNames = "learned_from_names"
             case learnedOn = "learned_on"
             case archivedAt = "archived_at"
             case createdAt = "created_at"
@@ -262,15 +263,16 @@ private enum StatsRows {
         var trimStartMs: Int64
         var trimEndMs: Int64?
         var deletedAt: Timestamp?
-        var players: String?
+        var playerNames: [String]
         var placeID: String?
         var placeName: String?
         var placeLat: Double?
         var placeLon: Double?
 
         enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
-            case id, label, players
+            case id, label
             case tuneID = "tune_id"
+            case playerNames = "player_names"
             case addedAt = "added_at"
             case durationMs = "duration_ms"
             case trimStartMs = "trim_start_ms"

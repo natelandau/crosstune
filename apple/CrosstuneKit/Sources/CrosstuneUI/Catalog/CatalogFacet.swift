@@ -63,7 +63,7 @@ public enum CatalogFacet: Hashable, Sendable {
     }
 
     /// Every value a tune holds for this facet: one mode per part, one instrument's tuning from
-    /// the map, or a column's one value.
+    /// the map, each composer, each name the user learned it from, or a column's one value.
     public func values(of entry: CatalogEntry) -> [String?] {
         let tune = entry.tune
         return switch self {
@@ -73,8 +73,8 @@ public enum CatalogFacet: Hashable, Sendable {
         case .tuning(let instrument): [tuningEntry(tune.tunings, instrument: instrument).tuning]
         case .genre: [tune.genre]
         case .timeSignature: [tune.timeSignature]
-        case .composer: [tune.composer]
-        case .learnedFrom: [entry.userTune.learnedFrom]
+        case .composer: tune.composerNames
+        case .learnedFrom: entry.userTune.learnedFromNames
         }
     }
 

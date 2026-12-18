@@ -5,6 +5,7 @@ import CrosstuneTestSupport
 import CrosstuneVocabulary
 import Foundation
 import GRDB
+import SwiftUI
 import Testing
 
 @testable import CrosstuneUI
@@ -70,7 +71,7 @@ struct TuneFormValuesTests {
         #expect(values.timeSignature == "")
         #expect(values.status == "want_to_learn")
         #expect(values.tuneInput.timeSignature == "7/8")
-        #expect(values.tuneInput.modes == [])
+        #expect(values.tuneInput.modes == ["lydian"])
     }
 
     @Test func savesPartModesInOrderWithNoGaps() {
@@ -79,22 +80,41 @@ struct TuneFormValuesTests {
         #expect(values.tuneInput.modes == ["dorian"])
     }
 
-    @Test func keepsEveryPartModeAndDropsOneThisBuildDoesNotKnow() {
+    @Test func keepsEveryPartModeAndKeepsOneThisBuildDoesNotKnowInPlace() {
         let stored = tune("Cooley's", modes: ["major", "lydian", "dorian"])
         let values = TuneFormValues(tune: stored, userTune: userTune(stored.id))
         #expect(values.modes == ["major", "dorian"])
-        #expect(values.tuneInput.modes == ["major", "dorian"])
+        #expect(values.tuneInput.modes == ["major", "lydian", "dorian"])
     }
 
-    @Test func carriesTheComposerAndLyricsThroughAndNilsBlankOnes() {
-        let stored = tune("Lucy Farr", composer: "Ed Reavy", lyrics: "Did you ever go to meeting")
-        var values = TuneFormValues(tune: stored, userTune: userTune(stored.id))
-        #expect(values.tuneInput.composer == "Ed Reavy")
+    @Test func carriesTheNameListsAndLyricsThroughAndNilsBlankLyrics() {
+        var stored = tune("Lucy Farr", composer: "Ed Reavy, Paddy Fahey", lyrics: "Did you ever go to meeting")
+        stored.composerNames = ["Ed Reavy", "Paddy Fahey"]
+        var held = userTune(stored.id)
+        held.learnedFromNames = ["Kevin Burke"]
+        var values = TuneFormValues(tune: stored, userTune: held)
+        #expect(values.composerNames == ["Ed Reavy", "Paddy Fahey"])
+        #expect(values.learnedFromNames == ["Kevin Burke"])
+        #expect(values.tuneInput.composerNames == ["Ed Reavy", "Paddy Fahey"])
+        #expect(values.userTuneInput.learnedFromNames == ["Kevin Burke"])
         #expect(values.tuneInput.lyrics == "Did you ever go to meeting")
-        values.composer = "  "
+        values.composerNames = []
         values.lyrics = "  \n\n  "
-        #expect(values.tuneInput.composer == nil)
+        #expect(values.tuneInput.composerNames == [])
         #expect(values.tuneInput.lyrics == nil)
+    }
+
+    @Test func reportsANameListChangeAsItsField() {
+        var stored = tune("Lucy Farr", composer: "Ed Reavy")
+        stored.composerNames = ["Ed Reavy"]
+        let opened = TuneFormValues(tune: stored, userTune: userTune(stored.id))
+        var values = opened
+        values.composerNames = ["Ed Reavy", "Paddy Fahey"]
+        values.learnedFromNames = ["Kevin Burke"]
+        #expect(values.changedFields(from: opened, storedTunings: [:]) == [.composer, .learnedFrom])
+        values = opened
+        values.composerNames = ["ed reavy"]
+        #expect(values.changedFields(from: opened, storedTunings: [:]) == [.composer], "a new spelling is a change")
     }
 
     @Test func showsOneEmptyModeRowForATuneWithNoMode() {
@@ -131,6 +151,33 @@ struct TuneFormValuesTests {
         #expect(values.canAddModeRow == false)
         values.modes = ["major", "minor", "dorian", "major"]
         #expect(values.canAddModeRow == false)
+    }
+
+    @Test func storedModesThisBuildDoesNotKnowTakePartPlaces() {
+        let fits = TuneFormValues(
+            tune: tune("A", modes: ["major", "lydian", "lydian"]), userTune: userTune("t"))
+        #expect(fits.modes == ["major"])
+        #expect(fits.canAddModeRow)
+        let full = TuneFormValues(
+            tune: tune("A", modes: ["major", "lydian", "lydian", "lydian"]), userTune: userTune("t"))
+        #expect(full.canAddModeRow == false)
+    }
+
+    @Test(
+        arguments: [
+            (["lydian", "major", "dorian"], "minor", ["lydian", "minor", "dorian"]),
+            (["major", "lydian"], "dorian", ["dorian", "lydian"]),
+            (["lydian"], "dorian", ["lydian", "dorian"]),
+        ] as [([String], String, [String])])
+    func aSaveKeepsStoredModesThisBuildDoesNotKnowInPlace(stored: [String], picked: String, saved: [String]) {
+        let opened = TuneFormValues(tune: tune("A", modes: stored), userTune: userTune("t"))
+        var values = opened
+        values.setPartMode(picked, part: 0)
+        guard case .value(let written) = values.patches(from: opened, storedTunings: [:]).tune.modes else {
+            Issue.record("A changed mode writes the modes")
+            return
+        }
+        #expect(written == saved)
     }
 
     @Test func removesAPartRowAndKeepsTheRest() {
@@ -278,35 +325,18 @@ struct TuneSuggestionsTests {
         #expect(TuneSuggestions.types(genre: "", tunes: [tune("a", type: "Fling")]).contains("Fling"))
     }
 
-    @Test func offersTraditionalFirstThenEveryComposerOnceAlphabetically() {
-        let tunes = [
-            tune("a", composer: "Ed Reavy"), tune("b", composer: "ed reavy"), tune("c", composer: "Charlie Lennon"),
-        ]
-        #expect(TuneSuggestions.composers(tunes) == [TuneSuggestions.traditional, "Charlie Lennon", "Ed Reavy"])
-    }
-
-    @Test func offersEveryLearnedFromNameOnceAlphabeticallyArchivedIncluded() {
-        func held(_ name: String?, archived: Bool = false) -> UserTune {
-            UserTune(tuneID: "t", status: "known", learnedFrom: name, archivedAt: archived ? noon : nil)
-        }
-        let userTunes = [
-            held("Kevin"), held(" kevin"), held("Bruce"), held("   "), held(nil), held("Alice", archived: true),
-        ]
-        #expect(TuneSuggestions.learnedFrom(userTunes) == ["Alice", "Bruce", "Kevin"])
-    }
-
-    @Test func spellsALearnedFromNameTheWayMostTunesDo() {
-        let userTunes = ["KEVIN", "Kevin", "Kevin"].map { UserTune(tuneID: "t", status: "known", learnedFrom: $0) }
-        #expect(TuneSuggestions.learnedFrom(userTunes) == ["Kevin"])
-    }
-
-    @Test func spellsAComposerTheWayMostTunesDo() {
-        let tunes = [tune("a", composer: "ED REAVY"), tune("b", composer: "Ed Reavy"), tune("c", composer: "Ed Reavy")]
-        #expect(TuneSuggestions.composers(tunes) == [TuneSuggestions.traditional, "Ed Reavy"])
-    }
 }
 
 struct TuneFormControlTests {
+    /// A Details row of names reads its label and every name, or Not Set with none.
+    @Test(arguments: [
+        (["Ed Reavy", "Paddy Fahey"], "Composer, Ed Reavy, Paddy Fahey"),
+        ([], "Composer, Not Set"),
+    ])
+    func aNamesRowReadsItsNamesOrNotSet(names: [String], expected: String) {
+        #expect(NameListFormRow.accessibilityLabel(TuneFieldLabels.composer, names: names) == expected)
+    }
+
     @Test func showsTheQuickKeysAndAChosenKeyTheyLack() {
         #expect(KeyChooser.shown(chosen: "") == Vocabulary.quickKeys)
         #expect(KeyChooser.shown(chosen: "D") == Vocabulary.quickKeys)
@@ -442,53 +472,6 @@ struct TuneFormControlTests {
         #expect(try await editing(store, stored.id).target.focus == nil)
     }
 
-    @Test func offersTheLearnedFromNamesOfEveryLiveUserTune() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let other = tune("Other")
-        let gone = tune("Gone")
-        let subject = tune("Subject")
-        try await seed(store, tunes: [other, gone, subject])
-        try await store.write { writer in
-            var kept = userTune(other.id)
-            kept.learnedFrom = "Kevin"
-            try writer.put(kept, at: noon)
-            var removed = userTune(gone.id)
-            removed.learnedFrom = "Zed"
-            removed.deletedAt = noon
-            try writer.put(removed, at: noon)
-        }
-        let model = try await editing(store, subject.id)
-
-        #expect(model.learnedFromOptions == ["Kevin"])
-    }
-
-    @Test func suggestsNamesOnlyFromTunesInTheCatalog() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let subject = tune("Subject")
-        try await seed(store, tunes: [subject])
-        // A live user tune on a deleted tune, and a live tune whose user tune is deleted, are
-        // neither of them in the catalog, so neither suggests a name.
-        let deleted = tune("Deleted", composer: "Lost Composer", deleted: true)
-        let unowned = tune("Unowned", composer: "Unowned Composer")
-        try await store.write { writer in
-            try writer.put(deleted, at: noon)
-            var orphan = userTune(deleted.id)
-            orphan.learnedFrom = "Orphan"
-            try writer.put(orphan, at: noon)
-            try writer.put(unowned, at: noon)
-            var dropped = userTune(unowned.id)
-            dropped.learnedFrom = "Dropped"
-            dropped.deletedAt = noon
-            try writer.put(dropped, at: noon)
-        }
-        let model = try await editing(store, subject.id)
-
-        #expect(model.learnedFromOptions == [])
-        #expect(model.composerOptions == [TuneSuggestions.traditional])
-    }
-
     @Test func holdsAnUntouchedTuneAsUneditedAndRefusesToSaveItWithoutATitle() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -545,6 +528,182 @@ struct TuneFormControlTests {
         #expect(saved.1.map(\.status) == ["learning"])
     }
 
+    @Test func savesTwoComposersTheSecondStillTypedAtSave() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let stored = tune("Lucy Farr")
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        model.composerEditor.setText("Ed Reavy", names: &model.values.composerNames)
+        model.composerEditor.submit(names: &model.values.composerNames)
+        model.composerEditor.setText("Paddy Fahey", names: &model.values.composerNames)
+        model.learnedFromEditor.setText("Kevin Burke", names: &model.values.learnedFromNames)
+
+        #expect(await model.save() == stored.id)
+
+        let tune = try #require(try await store.read { db in try Tune.fetchOne(db, key: stored.id) })
+        #expect(tune.composerNames == ["Ed Reavy", "Paddy Fahey"])
+        #expect(tune.composer == "Ed Reavy, Paddy Fahey")
+        let saved = try #require(
+            try await store.read { db in try UserTune.filter(UserTune.CodingKeys.tuneID == stored.id).fetchOne(db) })
+        #expect(saved.learnedFromNames == ["Kevin Burke"])
+        #expect(model.composerEditor.text.isEmpty)
+    }
+
+    /// A name added in a row's editor that is still open is saved, whichever runs first: the
+    /// form's Save or the editor's close.
+    @Test func savesANameAddedInAnEditorStillOpen() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let stored = tune("Lucy Farr")
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        let names = Binding {
+            model.values.composerNames
+        } set: {
+            model.values.composerNames = $0
+        }
+        let opening = OpenNameEditor(names: names, editor: model.composerEditor)
+        opening.editor.setText("Ed Reavy", names: &opening.draft.wrappedValue)
+        opening.editor.submit(names: &opening.draft.wrappedValue)
+        opening.editor.setText("Paddy Fahey", names: &opening.draft.wrappedValue)
+
+        #expect(await model.save() == stored.id)
+
+        let tune = try #require(try await store.read { db in try Tune.fetchOne(db, key: stored.id) })
+        #expect(tune.composerNames == ["Ed Reavy", "Paddy Fahey"])
+    }
+
+    /// A save that fails with the editor still open keeps the name it added from typed text when
+    /// the editor closes after, so a retry saves it.
+    @Test func aFailedSaveKeepsTheTypedNameWhenTheEditorCloses() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let stored = tune("Lucy Farr")
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        let names = Binding {
+            model.values.composerNames
+        } set: {
+            model.values.composerNames = $0
+        }
+        let opening = OpenNameEditor(names: names, editor: model.composerEditor)
+        opening.editor.setText("Ed Reavy", names: &opening.draft.wrappedValue)
+        opening.editor.submit(names: &opening.draft.wrappedValue)
+        opening.editor.setText("Paddy Fahey", names: &opening.draft.wrappedValue)
+        try store.close()
+
+        #expect(await model.save() == nil)
+        _ = opening.end(.dismissed)
+
+        #expect(model.values.composerNames == ["Ed Reavy", "Paddy Fahey"])
+    }
+
+    /// Escape in a row's editor puts back the names it opened on.
+    @Test func escapePutsBackTheNamesTheEditorOpenedOn() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        var unsaved = tune("Lucy Farr")
+        unsaved.composerNames = ["Ed Reavy"]
+        let stored = unsaved
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        let names = Binding {
+            model.values.composerNames
+        } set: {
+            model.values.composerNames = $0
+        }
+        let opening = OpenNameEditor(names: names, editor: model.composerEditor)
+        opening.editor.setText("Paddy Fahey", names: &opening.draft.wrappedValue)
+        opening.editor.submit(names: &opening.draft.wrappedValue)
+        #expect(model.values.composerNames == ["Ed Reavy", "Paddy Fahey"])
+
+        #expect(opening.end(.escaped) == nil)
+        #expect(model.values.composerNames == ["Ed Reavy"])
+        #expect(model.isEdited == false)
+    }
+
+    @Test func changeEverywhereRenamesTheOtherListsUnsavedEdit() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        var unsaved = tune("Lucy Farr")
+        unsaved.composerNames = ["Ed Reavy"]
+        let stored = unsaved
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        model.values.learnedFromNames = ["Ed Reavy", "Kevin Burke"]
+
+        let rename = NameRename(from: "Ed Reavy", to: "Edward Reavy")
+        _ = try await Commands(store: store).renameName(rename.from, to: rename.to)
+        model.values.composerNames = rename.applied(to: model.values.composerNames)
+        await model.renamedEverywhere(rename)
+        #expect(await model.save() == stored.id)
+
+        let saved = try #require(
+            try await store.read { db in try UserTune.filter(UserTune.CodingKeys.tuneID == stored.id).fetchOne(db) })
+        #expect(saved.learnedFromNames == ["Edward Reavy", "Kevin Burke"])
+    }
+
+    /// Composer offers Traditional; Learned From does not.
+    @Test func onlyComposerSuggestsTraditional() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let stored = tune("Lucy Farr")
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        #expect(model.composerEditor.suggestions(excluding: []).names == [TuneSuggestions.traditional])
+        #expect(model.learnedFromEditor.suggestions(excluding: []).isEmpty)
+    }
+
+    @Test func changeEverywhereRefreshesBothEditorsSuggestions() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        var unsaved = tune("Lucy Farr")
+        unsaved.composerNames = ["Ed Reavy"]
+        let stored = unsaved
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        await model.learnedFromEditor.loadIndex(from: store)
+        #expect(model.learnedFromEditor.index.map(\.name) == ["Ed Reavy"])
+
+        let rename = NameRename(from: "Ed Reavy", to: "Edward Reavy")
+        _ = try await Commands(store: store).renameName(rename.from, to: rename.to)
+        await model.renamedEverywhere(rename)
+
+        #expect(model.learnedFromEditor.index.map(\.name) == ["Edward Reavy"])
+        #expect(model.composerEditor.index.map(\.name) == ["Edward Reavy"])
+    }
+
+    @Test func aNameTypedButNotAddedHoldsTheForm() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let stored = tune("Lucy Farr")
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+        model.learnedFromEditor.setText("  ", names: &model.values.learnedFromNames)
+        #expect(model.holdsWork == false, "spaces add no name")
+        model.learnedFromEditor.setText("Kevin Burke", names: &model.values.learnedFromNames)
+        #expect(model.isEdited == false)
+        #expect(model.holdsWork)
+    }
+
+    @Test func aFormChangedOnlyByChangeEverywhereIsUnedited() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        var unsaved = tune("Lucy Farr")
+        unsaved.composerNames = ["Ed Reavy"]
+        let stored = unsaved
+        try await seed(store, tunes: [stored])
+        let model = try await editing(store, stored.id)
+
+        let rename = NameRename(from: "Ed Reavy", to: "Edward Reavy")
+        _ = try await Commands(store: store).renameName(rename.from, to: rename.to)
+        model.values.composerNames = rename.applied(to: model.values.composerNames)
+        #expect(model.isEdited)
+        await model.renamedEverywhere(rename)
+        #expect(model.isEdited == false)
+    }
+
     @Test func holdsAChoiceThatSavesNothingAsNoEdit() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -556,7 +715,7 @@ struct TuneFormControlTests {
         }
         let model = try await editing(store, stored.id)
         model.values.tunings["guitar"] = TuningValues(tuning: "", capo: nil)
-        model.values.composer = ""
+        model.values.composerNames = []
         #expect(model.isEdited == false)
         model.values.tunings["guitar"]?.capo = 2
         #expect(model.isEdited)
@@ -668,3 +827,44 @@ struct StatusFieldTests {
         }
     }
 #endif
+
+/// One opening of a form row's name editor, as the row wires it: the session, its draft written
+/// through to the row's names, and the names Escape puts back.
+@MainActor
+final class OpenNameEditor {
+    let editor: NameListEditorModel
+    private(set) var session: AttributeEditSession<[String]>
+    private var opened: [String]
+    private let names: Binding<[String]>
+
+    init(names: Binding<[String]>, editor: NameListEditorModel) {
+        self.names = names
+        self.editor = editor
+        opened = names.wrappedValue
+        session = AttributeEditSession(stored: [])
+        session = NameListFormRow.session(
+            names: names,
+            opened: Binding {
+                self.opened
+            } set: {
+                self.opened = $0
+            }, editor: editor)
+    }
+
+    /// The draft the editor body edits.
+    var draft: Binding<[String]> {
+        NameListFormRow.writingThrough(
+            Binding {
+                self.session.draft
+            } set: {
+                self.session.draft = $0
+            }, to: names)
+    }
+
+    /// Ends the opening, returning what the row commits, as the editor's surface does.
+    func end(_ how: AttributeEditSession<[String]>.Ending) -> [String]? {
+        let value = session.end(how)
+        if let value { names.wrappedValue = value }
+        return value
+    }
+}

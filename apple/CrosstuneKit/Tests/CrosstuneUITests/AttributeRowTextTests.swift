@@ -20,6 +20,16 @@ struct AttributeRowTextTests {
         #expect(name.value(emptyText: "Not Set") == "Morning reel")
     }
 
+    /// A names row reads its label and every name; with none it reads the empty text.
+    @Test(arguments: [
+        (["Bruce Molsky", "Rayna Gellert"], "Players, Bruce Molsky, Rayna Gellert"),
+        ([], "Players, Not Set"),
+    ])
+    func aNamesRowReadsEveryName(names: [String], expected: String) {
+        let row = Row(id: "players", label: "Players", text: nil, names: names)
+        #expect(row.accessibilityLabel(emptyText: "Not Set") == expected)
+    }
+
     @Test func aCompactWidthOrHeightPresentsAsASheet() {
         #expect(AttributeEditorPresentation.presentsAsSheet(compactWidth: false, compactHeight: false) == false)
         #expect(AttributeEditorPresentation.presentsAsSheet(compactWidth: true, compactHeight: false))

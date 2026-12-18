@@ -118,6 +118,9 @@ package enum PageStyle {
     package static let dashedOutline = StrokeStyle(lineWidth: 1.5, dash: [4, 3])
     /// The status dot beside a status word.
     package static let statusDotSize: CGFloat = 8
+    /// The most a name editor's list of every name, or of the matches, shows before it
+    /// scrolls, at the default text size.
+    package static let nameSuggestionsMaxHeight: CGFloat = 264
 
     /// The content width from which a tune page's parts take their wide layout: wider than an
     /// iPhone's page in portrait, narrower than an iPad's detail page at regular width.

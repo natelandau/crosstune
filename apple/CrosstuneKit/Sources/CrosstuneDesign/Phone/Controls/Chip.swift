@@ -20,12 +20,26 @@ package enum ChipKind: Equatable {
 package struct Chip<Label: View>: View {
     package typealias Kind = ChipKind
 
+    /// A removable chip's own remove button, beside the press on its value.
+    package struct Removal {
+        /// The button's accessible name, such as "Remove" and the value.
+        let label: String
+        let action: () -> Void
+    }
+
     private let kind: Kind
     private let color: Color?
     private let labelColor: Color?
     private let ring: Color?
+    private var removal: Removal?
+    private var isSelected = false
+    private var valueHint: String?
     private let action: () -> Void
     private let label: Label
+
+    #if !os(macOS)
+        @Environment(\.spacing) private var spacing
+    #endif
 
     /// - Parameters:
     ///   - color: A fill in place of the kind's own.
@@ -45,6 +59,15 @@ package struct Chip<Label: View>: View {
     }
 
     package var body: some View {
+        if let removal {
+            removableBody(removal)
+        } else {
+            buttonBody
+        }
+    }
+
+    /// One button: the press acts on the whole chip.
+    @ViewBuilder private var buttonBody: some View {
         #if os(macOS)
             Button(action: action) {
                 MacChipContent(kind: kind) { label }
@@ -60,6 +83,68 @@ package struct Chip<Label: View>: View {
                 .buttonStyle(ChipButtonStyle(kind: kind, color: color, labelColor: labelColor, ring: ring))
                 .accessibilityAddTraits(kind == .choice(isChosen: true) ? .isSelected : [])
         #endif
+    }
+
+    /// Two buttons on one removable capsule: the value, which runs `action`, and the x, which
+    /// removes it. Never one inside the other, so each keeps its own press and accessible name.
+    @ViewBuilder private func removableBody(_ removal: Removal) -> some View {
+        // The value is often a name the musician gave.
+        let value = Button(action: action) { label }
+            .buttonStyle(.labelOnly)
+            .contentMask()
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityHint(valueHint ?? "")
+        let remove = Button(action: removal.action) {
+            Image(systemName: "xmark")
+        }
+        .buttonStyle(.labelOnly)
+        .accessibilityLabel(removal.label)
+        #if os(macOS)
+            // A long value truncates at its tail inside a narrow popover, never past it.
+            HStack(spacing: 4) {
+                value.lineLimit(1).truncationMode(.tail)
+                remove.font(.system(size: 8, weight: .bold)).fixedSize()
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .macChip(state: .set, ring: ring, size: .standalone)
+        #else
+            // The face's padding and tap outset take no press of their own, so each button
+            // reaches over them. The x also reaches into the value's end, which makes it a full
+            // tap target wide, since a missed x opens Rename.
+            let sideInset = spacing(chipSideInset)
+            let removeWidth = minimumTapTarget / 2
+            ChipFace(kind: kind, color: color, labelColor: labelColor, ring: ring, isCompact: false, drawsRemove: false)
+            {
+                HStack(spacing: 0) {
+                    value
+                        .hitOutset(.leading, by: sideInset)
+                        .tapTarget()
+                    remove
+                        .font(.caption.weight(.semibold))
+                        .frame(minWidth: removeWidth)
+                        .hitOutset(.trailing, by: sideInset)
+                        .hitOutset(.leading, by: max(0, minimumTapTarget - removeWidth - sideInset))
+                        .tapTarget()
+                }
+            }
+        #endif
+    }
+}
+
+extension Chip where Label == Text {
+    /// A removable chip whose value is a button of its own, such as a name that opens Rename,
+    /// and whose x removes it. `isSelected` rings the capsule, as the one a Backspace will remove.
+    /// `valueHint` tells VoiceOver what pressing the value does.
+    package init(
+        removable title: String, isSelected: Bool, removeLabel: String, valueHint: String? = nil,
+        onRemove: @escaping () -> Void, action: @escaping () -> Void
+    ) {
+        self.init(.removable, ring: isSelected ? Palette.accent : nil, action: action) {
+            Text(title)
+        }
+        self.removal = Removal(label: removeLabel, action: onRemove)
+        self.isSelected = isSelected
+        self.valueHint = valueHint
     }
 }
 
@@ -182,7 +267,8 @@ extension Chip where Label == Text {
 }
 
 /// A chip's look without its button, for a chip inside a `Menu`, a `Button`, or a navigation link
-/// of its own, or one that only reports a value. `isCompact` sizes it for a line of row metadata,
+/// of its own, or one that only reports a value. A removable kind draws without its x, for a value
+/// shown where only its editor removes it. `isCompact` sizes it for a line of row metadata,
 /// with no tap target. `systemImage` leads the value in a secondary glyph, as a list token's
 /// glyph does. Its text is masked, since a chip's value is often a name the musician gave.
 package struct ChipLabel: View {
@@ -210,19 +296,27 @@ package struct ChipLabel: View {
             macChip
         #else
             ChipFace(
-                kind: kind, color: color, labelColor: labelColor, isCompact: isCompact,
+                kind: kind, color: color, labelColor: labelColor, isCompact: isCompact, drawsRemove: false,
                 tabularDigits: systemImage == nil
             ) { content }
         #endif
     }
 
     #if os(macOS)
+        private var macState: MacChipState {
+            switch kind {
+            case .choice(isChosen: true): .chosen
+            case .removable: .set
+            default: .rest
+            }
+        }
+
         private var macChip: some View {
             // A token's name truncates in a narrow column, as a Mac list token always has.
             content
                 .fixedSize(horizontal: systemImage == nil, vertical: systemImage == nil)
                 .macChip(
-                    state: kind == .choice(isChosen: true) ? .chosen : .rest, hue: color ?? kind.macHue,
+                    state: macState, hue: color ?? kind.macHue,
                     hueText: labelColor ?? kind.macHueText,
                     size: isCompact ? .row : .standalone,
                     minWidth: isCompact ? MacChip.minRowWidth : nil)
@@ -255,6 +349,10 @@ package struct ChipLabel: View {
 }
 
 #if !os(macOS)
+    /// The space between a full-size chip's label and each end of its capsule, at the default
+    /// text size.
+    private let chipSideInset: CGFloat = 14
+
     private struct ChipButtonStyle: ButtonStyle {
         let kind: ChipKind
         let color: Color?
@@ -278,6 +376,9 @@ package struct ChipLabel: View {
         let labelColor: Color?
         var ring: Color?
         let isCompact: Bool
+        /// Whether a removable chip draws its x, which a chip with a remove button of its own or
+        /// a label that removes nothing leaves out.
+        var drawsRemove = true
         var tabularDigits = true
         @ViewBuilder let content: Content
 
@@ -292,7 +393,7 @@ package struct ChipLabel: View {
         private func face(disabled: Bool) -> ChipFaceBody<Content> {
             ChipFaceBody(
                 kind: kind, color: color, labelColor: labelColor, ring: ring, isCompact: isCompact,
-                disabled: disabled, tabularDigits: tabularDigits, content: content)
+                disabled: disabled, drawsRemove: drawsRemove, tabularDigits: tabularDigits, content: content)
         }
     }
 
@@ -319,6 +420,7 @@ package struct ChipLabel: View {
         let ring: Color?
         let isCompact: Bool
         let disabled: Bool
+        let drawsRemove: Bool
         let tabularDigits: Bool
         let content: Content
 
@@ -344,17 +446,17 @@ package struct ChipLabel: View {
                 if case .menu = kind {
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold))
                 }
-                if kind == .removable {
+                if kind == .removable && drawsRemove {
                     Image(systemName: "xmark").font(.caption.weight(.semibold))
                 }
             }
             .font(isCompact ? .footnote.weight(.medium) : .subheadline.weight(.medium))
             .tabularDigits(tabularDigits)
             .foregroundStyle(disabled ? Palette.onDisabled : text)
-            .padding(.leading, spacing(isCompact ? 8 : 14))
+            .padding(.leading, spacing(isCompact ? 8 : chipSideInset))
             // A menu's chevron sits at the capsule's widest point, so where the value wraps it can go
             // nearer the edge and leave a long word more room.
-            .padding(.trailing, spacing(isCompact ? 8 : wraps && isMenu ? 6 : 14))
+            .padding(.trailing, spacing(isCompact ? 8 : wraps && isMenu ? 6 : chipSideInset))
             .padding(.vertical, isCompact ? 0 : spacing.chipVertical)
             .frame(minHeight: isCompact ? compactHeight : nil)
             .background(disabled ? AnyShapeStyle(.clear) : fill, in: .capsule)

@@ -117,7 +117,8 @@
                 "created_at": "2026-11-01T10:00:00.000Z",
                 "name": "Refused",
                 "position": 0
-              }
+              },
+              "base_server_seq": 3
             },
             {
               "table": "lists",
@@ -128,7 +129,8 @@
                 "created_at": "2026-11-01T10:00:00.000Z",
                 "name": "Accepted",
                 "position": 1
-              }
+              },
+              "base_server_seq": 3
             }
           ]
         }

@@ -1,0 +1,12 @@
+{
+  "description": "A joining word inside a longer word does not split.",
+  "input": {
+    "op": "split",
+    "value": "Andy Sandland"
+  },
+  "expected": {
+    "names": [
+      "Andy Sandland"
+    ]
+  }
+}

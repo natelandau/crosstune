@@ -1,5 +1,6 @@
 import {
   type IsolateEffect,
+  type Mode,
   RECORDING_LIMITS,
   RECORDING_RANGES,
   type RecordingPrecision,
@@ -12,6 +13,7 @@ import {
   type LocalFileState,
   type RecordingFile,
 } from '../db/recordings'
+import { SLIPPERY_HILL_SOURCE_NAME } from '../constants'
 import { pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecording } from '../db/types'
@@ -23,13 +25,13 @@ import {
   LINK_NOT_FOUND,
   RECORDED_DATE_FUTURE,
   RECORDED_DATE_INVALID,
-  RECORDED_DATE_MISMATCH,
   RECORDED_DATE_OFF_PERIOD,
   RECORDING_HELD,
   RECORDING_NOT_FOUND,
   TUNE_NOT_FOUND,
 } from './messages'
 import { deleteCascading } from './cascade'
+import { nameFields } from './names'
 import { activeByPosition, defined, newId, nextPosition, now, putRow, recordingTx } from './write'
 
 function emptyFile(id: string, overrides: Partial<RecordingFile> = {}): RecordingFile {
@@ -94,6 +96,13 @@ async function putRecordingRow(
     origin_url: fields.originUrl ?? null,
     notes: null,
     players: null,
+    player_names: [],
+    // Written now, as the API's import job does, so an edit pushed before the next pull keeps it.
+    ...(fields.origin === 'slippery_hill'
+      ? { source_name: SLIPPERY_HILL_SOURCE_NAME, source_url: fields.originUrl ?? null }
+      : { source_name: null, source_url: null }),
+    key: null,
+    mode: null,
     place_name: null,
     place_id: null,
     place_origin: fields.place ? 'device' : null,
@@ -329,6 +338,12 @@ export async function addRecordingFromLink(db: CrosstuneDb, linkId: string): Pro
   return id
 }
 
+/** A recorded date and its precision, both set, both null to clear them, or neither given. */
+export type RecordedDatePatch =
+  | { recorded_at: string; recorded_precision: RecordingPrecision }
+  | { recorded_at: null; recorded_precision: null }
+  | { recorded_at?: undefined; recorded_precision?: undefined }
+
 export async function updateRecording(
   db: CrosstuneDb,
   id: string,
@@ -339,10 +354,12 @@ export async function updateRecording(
     trim_end_ms?: number | null
     speed_percent?: number
     pitch_cents?: number
-    recorded_at?: string | null
-    recorded_precision?: RecordingPrecision | null
     notes?: string | null
-    players?: string | null
+    player_names?: string[]
+    source_name?: string | null
+    source_url?: string | null
+    key?: string | null
+    mode?: Mode | null
     place_name?: string | null
     place_lat?: number | null
     place_lon?: number | null
@@ -353,7 +370,7 @@ export async function updateRecording(
     isolate_pan_end?: number
     isolate_low_hz?: number
     isolate_high_hz?: number
-  },
+  } & RecordedDatePatch,
 ): Promise<void> {
   checkRecordedDate(patch)
   await recordingTx(db, async () => {
@@ -365,8 +382,13 @@ export async function updateRecording(
       if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
       position = nextPosition(await activeRecordingsForTune(db, patch.tune_id))
     }
-    const changes = defined(patch)
-    const next = { ...row, ...changes, position }
+    const changes = defined<typeof patch>(patch)
+    const next = {
+      ...row,
+      ...changes,
+      ...(changes.player_names && nameFields('player_names', changes.player_names)),
+      position,
+    }
     // New coordinates are the musician's own pick: they carry no accuracy, unlink a saved
     // location, and make the origin `picked`, or none once the place is cleared.
     if (['place_lat', 'place_lon', 'place_accuracy_m'].some((key) => key in changes)) {
@@ -430,20 +452,19 @@ export async function requeueFailedUpload(db: CrosstuneDb, id: string): Promise<
 export const RECORDED_AT_LEEWAY_MS = 24 * 60 * 60 * 1000
 
 /**
- * Refuses a recorded date push would refuse: a date and its precision come together, a
- * partial date is no more than a day ahead of now, and a partial date is UTC midnight at the
- * start of its year, month, or day.
+ * Refuses a recorded date push would refuse: a partial date is no more than a day ahead of
+ * now, and a partial date is UTC midnight at the start of its year, month, or day.
  */
-function checkRecordedDate(patch: {
-  recorded_at?: string | null
-  recorded_precision?: RecordingPrecision | null
-}) {
+function checkRecordedDate(patch: RecordedDatePatch) {
   const { recorded_at: at, recorded_precision: precision } = patch
   if (at === undefined && precision === undefined) return
-  if (at === undefined || precision === undefined || (at === null) !== (precision === null)) {
-    throw new Error(RECORDED_DATE_MISMATCH)
+  if (at === null && precision === null) return
+  // The type forbids these; the check stops an untyped caller, as `new Date(null)` is the epoch.
+  if (typeof at !== 'string' || typeof precision !== 'string') {
+    throw new Error(
+      `${RECORDED_DATE_INVALID}: got recorded_at ${JSON.stringify(at)} and recorded_precision ${JSON.stringify(precision)}, expected both set or both null`,
+    )
   }
-  if (at === null) return
   const date = new Date(at)
   if (Number.isNaN(date.getTime())) throw new Error(RECORDED_DATE_INVALID)
   // A time is a device's capture, so a fast clock must still sync; only a partial date is typed.

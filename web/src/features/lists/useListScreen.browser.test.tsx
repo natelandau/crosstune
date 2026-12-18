@@ -27,8 +27,20 @@ let hen: string
 beforeEach(async () => {
   db = openTestDb()
   listId = await createList(db, 'Tuesday jam')
-  joy = (await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })).userTuneId
-  hen = (await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })).userTuneId
+  joy = (
+    await createTune(
+      db,
+      { composer_names: [], title: "Soldier's Joy" },
+      { learned_from_names: [], status: 'known' },
+    )
+  ).userTuneId
+  hen = (
+    await createTune(
+      db,
+      { composer_names: [], title: 'Cluck Old Hen' },
+      { learned_from_names: [], status: 'known' },
+    )
+  ).userTuneId
 })
 
 function setup(id = listId, answer = true, engine?: SyncEngine) {

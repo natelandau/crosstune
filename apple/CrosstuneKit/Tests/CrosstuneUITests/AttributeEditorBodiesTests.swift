@@ -8,9 +8,14 @@ import Testing
 /// What each attribute's editor opens on, what its choices do to the open editor, and what a saved
 /// value writes.
 extension AttributeEditorTests {
-    private func detail(_ tune: Tune = Tune(createdAt: noon, title: "Test"), learnedOn: String? = nil) -> TuneDetail {
+    private func detail(
+        _ tune: Tune = Tune(createdAt: noon, title: "Test"), learnedOn: String? = nil, learnedFrom: [String] = []
+    ) -> TuneDetail {
         TuneDetail(
-            tune: tune, userTune: UserTune(createdAt: noon, tuneID: tune.id, status: "learning", learnedOn: learnedOn))
+            tune: tune,
+            userTune: UserTune(
+                createdAt: noon, tuneID: tune.id, status: "learning", learnedFromNames: learnedFrom,
+                learnedOn: learnedOn))
     }
 
     /// The form's values for `detail` once `patch` has run, as a write applies it.
@@ -214,12 +219,11 @@ extension AttributeEditorTests {
     @Test func eachTextAttributeOpensOnItsStoredValueAndWritesItsOwnField() {
         let tune = detail(
             Tune(
-                createdAt: noon, title: "T", alternateTitles: ["One", "Two"], composer: "Ed Reavy", genre: "Irish",
-                tuneType: "Reel", partStructure: "AABB"))
+                createdAt: noon, title: "T", alternateTitles: ["One", "Two"], genre: "Irish", tuneType: "Reel",
+                partStructure: "AABB"))
         let edits: [(AttributeEdit<String>, String, KeyPath<TuneFormValues, String>)] = [
             (.tuneType(tune), "Reel", \.tuneType), (.genre(tune), "Irish", \.genre),
-            (.composer(tune), "Ed Reavy", \.composer), (.partStructure(tune), "AABB", \.partStructure),
-            (.alternateTitles(tune), "One, Two", \.alternateTitles), (.learnedFrom(tune), "", \.learnedFrom),
+            (.partStructure(tune), "AABB", \.partStructure), (.alternateTitles(tune), "One, Two", \.alternateTitles),
             (.timeSignature(tune), "", \.timeSignature),
             (.learnedOn(tune), "", \.learnedOn),
         ]
@@ -227,6 +231,38 @@ extension AttributeEditorTests {
             #expect(edit.session.stored == stored)
             #expect(applying(edit.patch("x"), to: tune)[keyPath: field] == "x")
         }
+    }
+
+    @MainActor @Test func eachNameListOpensOnItsStoredNamesAndWritesItsOwnField() {
+        let tune = detail(
+            Tune(createdAt: noon, title: "T", composer: "Ed Reavy", composerNames: ["Ed Reavy"]),
+            learnedFrom: ["Kevin Burke", "Bruce Molsky"])
+        let edits: [(AttributeEdit<[String]>, [String], KeyPath<TuneFormValues, [String]>)] = [
+            (.composer(tune, editor: NameListEditorModel()), ["Ed Reavy"], \.composerNames),
+            (.learnedFrom(tune, editor: NameListEditorModel()), ["Kevin Burke", "Bruce Molsky"], \.learnedFromNames),
+        ]
+        for (edit, stored, field) in edits {
+            #expect(edit.session.stored == stored)
+            #expect(
+                applying(edit.patch(stored + ["Paddy Fahey"]), to: tune)[keyPath: field] == stored + ["Paddy Fahey"])
+        }
+    }
+
+    @MainActor @Test func aNameListAddsTheNameStillTypedOnSaveAndDropsItOnEscape() {
+        let tune = detail(Tune(createdAt: noon, title: "T", composer: "Ed Reavy", composerNames: ["Ed Reavy"]))
+        let editor = NameListEditorModel()
+        var saved = AttributeEdit.composer(tune, editor: editor).session
+        editor.setText("Paddy Fahey", names: &saved.draft)
+        var committed: [[String]] = []
+        saved.end(.dismissed) { committed.append($0) }
+        #expect(committed == [["Ed Reavy", "Paddy Fahey"]])
+        #expect(editor.text.isEmpty)
+
+        var escaped = AttributeEdit.learnedFrom(tune, editor: editor).session
+        editor.setText("Kevin Burke", names: &escaped.draft)
+        escaped.end(.escaped) { committed.append($0) }
+        #expect(committed.count == 1)
+        #expect(editor.text.isEmpty)
     }
 
     @Test func aMacSuggestionPickReadsApartFromTyping() {
@@ -257,5 +293,18 @@ extension AttributeEditorTests {
         var session = AttributeEditSession.text("Reel")
         _ = session.end(.done)
         #expect(session.save("Jig") == nil)
+    }
+}
+
+struct KeyModesUnknownModeTests {
+    @Test func theKeyEditorOffersNoPartOnceUnknownModesFillThePlaces() {
+        func rows(_ modes: [String]) -> TuneFormValues {
+            let stored = Tune(createdAt: noon, title: "T", key: "D", modes: modes)
+            return KeyModes(
+                TuneFormValues(tune: stored, userTune: UserTune(createdAt: noon, tuneID: stored.id, status: "learning"))
+            ).rows
+        }
+        #expect(rows(["major", "lydian", "lydian"]).canAddModeRow)
+        #expect(rows(["major", "lydian", "lydian", "lydian"]).canAddModeRow == false)
     }
 }

@@ -10,7 +10,8 @@ export interface StatsTune {
   tune_type?: string | null
   genre?: string | null
   time_signature?: string | null
-  composer?: string | null
+  /** Absent or null reads as no composers, as a row written before name lists does. */
+  composer_names?: readonly string[] | null
   tunings?: unknown
   deleted_at?: string | null
 }
@@ -19,7 +20,8 @@ export interface StatsUserTune {
   id: string
   tune_id: string
   status: string
-  learned_from?: string | null
+  /** Absent or null reads as no names, as a row written before name lists does. */
+  learned_from_names?: readonly string[] | null
   /** A plain `YYYY-MM-DD`, not an instant. */
   learned_on?: string | null
   archived_at?: string | null
@@ -35,8 +37,8 @@ export interface StatsRecording {
   trim_start_ms: number
   trim_end_ms?: number | null
   deleted_at?: string | null
-  /** Free text naming who played. */
-  players?: string | null
+  /** Who played, as stored. Absent or null reads as no one, as a row written before name lists does. */
+  player_names?: readonly string[] | null
   place_id?: string | null
   place_name?: string | null
   place_lat?: number | null

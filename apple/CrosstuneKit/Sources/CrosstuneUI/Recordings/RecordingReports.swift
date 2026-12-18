@@ -33,6 +33,14 @@ extension AnalyticsClient {
         send(.recordingRenamed(origin: RecordingOrigin(recording), recordingID: recording.id))
     }
 
+    /// The details an edit changed, by name only. An edit that changed none reports nothing.
+    func recordingDetailsEdited(_ recording: Recording, fields: [RecordingDetailField]) {
+        guard !fields.isEmpty else { return }
+        send(
+            .recordingDetailsEdited(
+                fieldsChanged: fields, origin: RecordingOrigin(recording), recordingID: recording.id))
+    }
+
     func recordingLocationSet(_ recording: Recording, method: LocationMethod, replaced: Bool) {
         send(.recordingLocationSet(recordingID: recording.id, method: method, replaced: replaced))
     }

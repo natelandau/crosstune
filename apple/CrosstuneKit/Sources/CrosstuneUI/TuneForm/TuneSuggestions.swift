@@ -19,7 +19,7 @@ public enum TuneSuggestions {
     public static func types(genre: String, catalogTypes: [String]) -> [String] {
         let own = lookup(Vocabulary.genreTypes, trimmed(genre)) ?? []
         let lead = own.isEmpty ? catalogTypes : own
-        let rest = without(Vocabulary.tuneTypes, lead).sorted(by: ordered)
+        let rest = without(Vocabulary.tuneTypes, lead).sorted(by: CatalogSearch.precedes)
         return lead + rest
     }
 
@@ -28,30 +28,12 @@ public enum TuneSuggestions {
         mostFirst(tally(tunes.map(\.tuneType), canonical: Vocabulary.tuneTypes))
     }
 
-    /// Composer suggestions: Traditional first, then every composer the catalog holds,
-    /// alphabetically.
-    public static func composers(_ tunes: [Tune]) -> [String] {
-        let named = tally(tunes.map(\.composer), canonical: []).map(\.value)
-        return [traditional] + without(named, [traditional]).sorted(by: ordered)
-    }
-
-    /// Learned-from suggestions: every name the musician's tunes hold, archived ones included,
-    /// alphabetically.
-    public static func learnedFrom(_ userTunes: [UserTune]) -> [String] {
-        tally(userTunes.map(\.learnedFrom), canonical: []).map(\.value).sorted(by: ordered)
-    }
-
     /// The one time signature a type is written in, or nil when it has none or several.
     public static func timeSignature(for type: String) -> String? {
         lookup(Vocabulary.typeTimeSignatures, trimmed(type))
     }
 
     // MARK: - Counting spellings
-
-    static func ordered(_ a: String, _ b: String) -> Bool {
-        a.compare(b, options: [.caseInsensitive, .diacriticInsensitive], range: nil, locale: .current)
-            == .orderedAscending
-    }
 
     private static func trimmed(_ value: String) -> String {
         trimmedText(value)
@@ -103,6 +85,8 @@ public enum TuneSuggestions {
     }
 
     private static func mostFirst(_ counts: [(value: String, count: Int)]) -> [String] {
-        counts.sorted { $0.count != $1.count ? $0.count > $1.count : ordered($0.value, $1.value) }.map(\.value)
+        counts.sorted { a, b in
+            a.count != b.count ? a.count > b.count : CatalogSearch.precedes(a.value, b.value)
+        }.map(\.value)
     }
 }

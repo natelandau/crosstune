@@ -1,5 +1,6 @@
 import type { Mode, TuneStatus } from '../api/vocabulary'
 import { setInstruments } from '../commands/settings'
+import { SLIPPERY_HILL_SOURCE_NAME } from '../constants'
 import { setStorage } from '../db/meta'
 import type { CrosstuneDb } from '../db/schema'
 import type {
@@ -294,7 +295,10 @@ function phrasePeaks(durationMs: number): Uint8Array {
 const daysBefore = (now: Date, days: number, hour = 19) =>
   new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, hour, 30).toISOString()
 
-/** Own recordings filed and unfiled, plus one Slippery Hill import so Recordings shows Filters. */
+/**
+ * Own recordings filed and unfiled, plus one Slippery Hill import, with players, a source with a
+ * link, and keys, so the Details boxes show name capsules and the filters have values.
+ */
 function recordings(now: Date): LocalRecording[] {
   const recording = (id: string, days: number, extra: Partial<LocalRecording>) =>
     recordingRow(id, {
@@ -307,6 +311,9 @@ function recordings(now: Date): LocalRecording[] {
       tune_id: FIXTURE_TUNE,
       label: 'Lesson with Bruce',
       duration_ms: 154_000,
+      players: 'Bruce Molsky',
+      player_names: ['Bruce Molsky'],
+      key: 'D',
     }),
     recording('rec-joy-2', 40, {
       tune_id: FIXTURE_TUNE,
@@ -322,11 +329,22 @@ function recordings(now: Date): LocalRecording[] {
       source: 'import',
       origin: 'slippery_hill',
       origin_url: 'https://www.slippery-hill.com/forked-deer',
+      source_name: SLIPPERY_HILL_SOURCE_NAME,
+      source_url: 'https://www.slippery-hill.com/forked-deer',
+      players: 'Henry Reed',
+      player_names: ['Henry Reed'],
+      key: 'D',
       duration_ms: 87_000,
       recorded_at: '1966-01-01T12:00:00.000Z',
       recorded_precision: 'year',
     }),
-    recording('rec-jam-1', 3, { label: 'Porch jam', duration_ms: 1_284_000 }),
+    recording('rec-jam-1', 3, {
+      label: 'Porch jam',
+      duration_ms: 1_284_000,
+      players: 'Bruce Molsky, Rayna Gellert',
+      player_names: ['Bruce Molsky', 'Rayna Gellert'],
+      key: 'A',
+    }),
     recording('rec-memo-1', 1, { label: 'B part idea', duration_ms: 41_000 }),
   ]
 }
@@ -475,10 +493,13 @@ export async function seedFixture(db: CrosstuneDb, now = new Date()): Promise<vo
     },
   )
   await db.user_tunes.update(`u-${FIXTURE_TUNE}`, {
-    learned_from: 'Bruce Molsky',
+    learned_from: 'Bruce Molsky, Rayna Gellert',
+    learned_from_names: ['Bruce Molsky', 'Rayna Gellert'],
     notes: 'Bow the B part in shuffles. Drone the open D under the high part.',
   })
   await db.tunes.update(FIXTURE_TUNE, {
+    composer: 'Traditional',
+    composer_names: ['Traditional'],
     lyrics: SOLDIERS_JOY_LYRICS,
     time_signature: '2/2',
     part_structure: 'AABB',

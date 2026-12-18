@@ -1,0 +1,13 @@
+{
+  "description": "A band name with an ampersand splits into two names.",
+  "input": {
+    "op": "split",
+    "value": "Simon & Garfunkel"
+  },
+  "expected": {
+    "names": [
+      "Simon",
+      "Garfunkel"
+    ]
+  }
+}

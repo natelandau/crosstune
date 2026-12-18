@@ -49,7 +49,6 @@ struct BatchEditSummaryTests {
         #expect(summary[.key] == .shared(.text("A")))
         #expect(summary[.tuning("violin")] == .mixed)
         #expect(summary[.genre] == .empty)
-        #expect(summary[.composer] == .empty)
         #expect(summary[.status] == .mixed)
         #expect(summary[.isCrooked] == .shared(.flag(false)))
     }
@@ -123,18 +122,15 @@ struct BatchEditPatchTests {
         let patch = BatchEdit.patch([
             .tuning("violin"): .text(" Cross A (AEAE) "),
             .genre: .text(""),
-            .composer: .text(" Ed Reavy "),
             .mode: .clear,
             .isCrooked: .flag(true),
             .status: .text("known"),
-            .learnedFrom: .text("Bruce Molsky"),
         ])
         #expect(
             patch
                 == BulkPatch(
-                    tune: BulkTunePatch(
-                        genre: .value(nil), modes: .value([]), composer: .value("Ed Reavy"), isCrooked: .value(true)),
-                    userTune: BulkUserTunePatch(status: .value("known"), learnedFrom: .value("Bruce Molsky")),
+                    tune: BulkTunePatch(genre: .value(nil), modes: .value([]), isCrooked: .value(true)),
+                    userTune: BulkUserTunePatch(status: .value("known")),
                     tunings: ["violin": .value("Cross A (AEAE)")]))
     }
 
@@ -161,6 +157,166 @@ struct BatchEditPatchTests {
 
     @Test func neverClearsStatus() {
         #expect(BatchEdit.patch([.status: .clear]) == BulkPatch())
+    }
+}
+
+private func named(_ id: String, composers: [String] = [], learnedFrom: [String] = []) -> CatalogEntry {
+    let plain = entry(id)
+    var tune = plain.tune
+    var userTune = plain.userTune
+    tune.composerNames = composers
+    userTune.learnedFromNames = learnedFrom
+    return CatalogEntry(tune: tune, userTune: userTune)
+}
+
+struct BatchEditNamesTests {
+    @Test(
+        arguments: [
+            ([["A", "B"], ["A", "C"]], ["A"]),
+            ([["Ed Haley", "Bruce Molsky"], ["bruce molsky", "ED HALEY"]], ["Ed Haley", "Bruce Molsky"]),
+            ([["A"], []], []),
+            ([], []),
+        ] as [([[String]], [String])])
+    func sharesOnlyTheNamesEveryListHasInTheFirstListsOrder(_ lists: [[String]], _ shared: [String]) {
+        #expect(BatchEdit.commonNames(lists) == shared)
+    }
+
+    @Test func showsTheCommonNamesAndNeverMixed() {
+        let form = BulkEditForm(
+            entries: [named("one", composers: ["A", "B"]), named("two", composers: ["A", "C"])], instruments: [])
+        #expect(form.names(.composer) == ["A"])
+        #expect(form.names(.learnedFrom) == [])
+        #expect(form.isMixed(.composer) == false)
+    }
+
+    @Test(
+        arguments: [
+            (["A", "B"], ["B", "A"], nil),
+            (["A"], ["a"], NameListChange(add: ["a"], remove: ["A"])),
+            (["A"], [], NameListChange(remove: ["A"])),
+            (["A"], ["A", "D"], NameListChange(add: ["D"])),
+        ] as [([String], [String], NameListChange?)])
+    func comparesNamesByExactSpelling(_ shared: [String], _ edited: [String], _ change: NameListChange?) {
+        #expect(BatchEdit.nameChange(from: shared, to: edited) == change)
+    }
+
+    @Test func aNameRespelledInAnotherCaseIsWrittenAndKeepsItsPlace() {
+        var form = BulkEditForm(
+            entries: [
+                named("one", composers: ["tommy jarrell", "Ben"]), named("two", composers: ["tommy jarrell"]),
+            ], instruments: [])
+        form.setNames(["Tommy Jarrell", "Cy"], for: .composer)
+        let change = NameListChange(add: ["Tommy Jarrell", "Cy"], remove: ["tommy jarrell"])
+        #expect(form.patch == BulkPatch(tune: BulkTunePatch(composerNames: change)))
+        #expect(Names.applying(change, to: ["tommy jarrell", "Ben"]) == ["Tommy Jarrell", "Ben", "Cy"])
+    }
+
+    @Test func removingAndAddingANameWritesTheChangeAgainstTheCommonNames() {
+        var form = BulkEditForm(
+            entries: [named("one", composers: ["A", "B"]), named("two", composers: ["A", "C"])], instruments: [])
+        form.setNames(["D"], for: .composer)
+        #expect(form.isEdited)
+        #expect(form.names(.composer) == ["D"])
+        #expect(form.patch == BulkPatch(tune: BulkTunePatch(composerNames: NameListChange(add: ["D"], remove: ["A"]))))
+        #expect(Names.applying(NameListChange(add: ["D"], remove: ["A"]), to: ["A", "B"]) == ["B", "D"])
+    }
+
+    @Test func anEditThatEndsOnTheCommonNamesChangesNothing() {
+        var form = BulkEditForm(
+            entries: [named("one", learnedFrom: ["A", "B"]), named("two", learnedFrom: ["B", "A"])], instruments: [])
+        form.setNames(["B", "A", "C"], for: .learnedFrom)
+        form.setNames(["B", "A"], for: .learnedFrom)
+        #expect(form.isEdited == false)
+        #expect(form.patch == BulkPatch())
+        #expect(form.patch.userTune.learnedFromNames == nil)
+    }
+
+    @Test func changeEverywhereRenamesBothListsAndAListChangedOnlyByItIsUntouched() {
+        var form = BulkEditForm(
+            entries: [
+                named("one", composers: ["A", "B"], learnedFrom: ["A"]),
+                named("two", composers: ["A", "C"], learnedFrom: ["A"]),
+            ], instruments: [])
+        form.setNames(["A", "D"], for: .learnedFrom)
+        let rename = NameRename(from: "A", to: "Z")
+        // The Composer editor renames its own list, then hands the rename to the sheet.
+        form.setNames(rename.applied(to: form.names(.composer)), for: .composer)
+        form.renamedEverywhere(rename)
+
+        #expect(form.names(.composer) == ["Z"])
+        #expect(form.names(.learnedFrom) == ["Z", "D"])
+        #expect(form.patch == BulkPatch(userTune: BulkUserTunePatch(learnedFromNames: NameListChange(add: ["D"]))))
+
+        form.setNames(["Z"], for: .learnedFrom)
+        #expect(form.isEdited == false, "a sheet changed only by the rename is unedited")
+    }
+
+    /// Composer offers Traditional; Learned From does not.
+    @MainActor @Test func onlyComposerSuggestsTraditional() {
+        let editors = BulkNameEditors()
+        #expect(editors.composer.suggestions(excluding: []).names == [TuneSuggestions.traditional])
+        #expect(editors.learnedFrom.suggestions(excluding: []).isEmpty)
+    }
+
+    @MainActor @Test func theFullestSelectedTuneLimitsTheNamesAdded() {
+        let crowded = (1..<NameListEditorModel.maxNames).map { "Name \($0)" }
+        let form = BulkEditForm(
+            entries: [named("one", composers: crowded), named("two", composers: ["Ed"])], instruments: [])
+        let editors = BulkNameEditors()
+        editors.limitRoom(to: form)
+        var names = form.names(.composer)
+        #expect(editors.composer.isFull(names) == false)
+        editors.composer.setText("Ann, Bo", names: &names)
+        #expect(names == ["Ann"])
+        #expect(editors.composer.text == "Bo")
+        #expect(editors.composer.isFull(names))
+    }
+
+    @MainActor @Test func aNameTypedButNotAddedHoldsTheSheet() {
+        let full = (1...NameListEditorModel.maxNames).map { "Name \($0)" }
+        let form = BulkEditForm(
+            entries: [named("one", learnedFrom: full), named("two", learnedFrom: full)], instruments: [])
+        let editors = BulkNameEditors()
+        var names: [String] = []
+        #expect(form.holdsWork(editors) == false)
+        editors.learnedFrom.setText("Ed Haley", names: &names)
+        #expect(form.holdsWork(editors) == false, "Learned From is full, so a save drops the name")
+        editors.composer.setText("Ed Haley", names: &names)
+        #expect(form.isEdited == false)
+        #expect(form.holdsWork(editors))
+    }
+
+    /// A name added in a row's editor that is still open is in the sheet's write at Save.
+    @MainActor @Test func aNameAddedInAnEditorStillOpenIsWritten() {
+        final class Sheet {
+            var form: BulkEditForm
+            init(_ form: BulkEditForm) { self.form = form }
+        }
+        let sheet = Sheet(BulkEditForm(entries: [named("one"), named("two")], instruments: []))
+        let editors = BulkNameEditors()
+        let names = Binding {
+            sheet.form.names(.composer)
+        } set: {
+            sheet.form.setNames($0, for: .composer)
+        }
+        let opening = OpenNameEditor(names: names, editor: editors.composer)
+        opening.editor.setText("Ed Haley", names: &opening.draft.wrappedValue)
+        opening.editor.submit(names: &opening.draft.wrappedValue)
+
+        sheet.form.commitPending(editors.composer, for: .composer)
+        #expect(sheet.form.patch.tune.composerNames == NameListChange(add: ["Ed Haley"]))
+    }
+
+    @MainActor @Test func aNameStillTypedIsAddedOnSave() {
+        var form = BulkEditForm(entries: [named("one"), named("two")], instruments: [])
+        let editor = NameListEditorModel()
+        var names = form.names(.composer)
+        editor.setText("Ed Haley", names: &names)
+        form.setNames(names, for: .composer)
+        #expect(form.isEdited == false, "a name typed but not added changes nothing yet")
+        form.commitPending(editor, for: .composer)
+        #expect(form.patch.tune.composerNames == NameListChange(add: ["Ed Haley"]))
+        #expect(editor.text.isEmpty)
     }
 }
 
@@ -585,31 +741,42 @@ struct BulkActionTextTests {
         #expect(bulk.undoBannerItem == nil)
     }
 
-    @Test func suggestsTheCatalogsComposersAndLearnedFromNames() async throws {
+    @Test func comparesANameEditAgainstTheNamesTheSheetOpenedOn() async throws {
         let store = try await SampleCatalog.copiedStore(root: root.url)
-        let butterfly = sample("The Butterfly")
-        let farewell = sample("Elzic's Farewell")
         let tamLin = sample("Tam Lin")
+        let butterfly = sample("The Butterfly")
         try await store.write { writer in
-            var tune = butterfly.tune
-            tune.composer = "Ed Reavy"
-            try writer.put(tune, at: noon)
-            var kept = farewell.userTune
-            kept.learnedFrom = "Kevin"
-            try writer.put(kept, at: noon)
-            var removed = tamLin.userTune
-            removed.learnedFrom = "Zed"
-            removed.deletedAt = noon
-            try writer.put(removed, at: noon)
-            // A live user tune whose tune is deleted is not in the catalog, so suggests nothing.
-            let deleted = Tune(deletedAt: Timestamp.now, title: "Deleted", composer: "Lost Composer")
-            try writer.put(deleted, at: noon)
-            try writer.put(
-                UserTune(tuneID: deleted.id, status: "known", learnedFrom: "Orphan"), at: noon)
+            try writer.updateTune(tamLin.tune.id, patch: TunePatch(composerNames: .value(["A", "B"])))
+            try writer.updateTune(butterfly.tune.id, patch: TunePatch(composerNames: .value(["A"])))
         }
-        let suggestions = await BulkActions(store: store).suggestions()
-        #expect(suggestions.composers == [TuneSuggestions.traditional, "Ed Reavy", "Jay Ungar"])
-        #expect(suggestions.learnedFrom == ["Kevin", "Tommy Jarrell"])
+        let opened = try await [tune(store, "Tam Lin"), tune(store, "The Butterfly")].map {
+            CatalogEntry(tune: $0, userTune: sample($0.title).userTune)
+        }
+        var form = BulkEditForm(entries: opened, instruments: [])
+        // B becomes common while the sheet is open, from another device.
+        try await store.write { writer in
+            try writer.updateTune(butterfly.tune.id, patch: TunePatch(composerNames: .value(["A", "B"])))
+        }
+        form.setNames([], for: .composer)
+
+        #expect(await BulkActions(store: store).save(opened, form: form))
+        #expect(try await tune(store, "Tam Lin").composerNames == ["B"])
+        #expect(try await tune(store, "The Butterfly").composerNames == ["B"])
+    }
+
+    @Test func aRenameEverywhereRefreshesBothNameEditors() async throws {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let editors = BulkNameEditors()
+        await editors.reloadIndexes(from: store)
+        #expect(editors.learnedFrom.index.contains { $0.name == "Tommy Jarrell" })
+
+        _ = try await Commands(store: store).renameName("Tommy Jarrell", to: "Thomas Jarrell")
+        await editors.reloadIndexes(from: store)
+
+        for editor in [editors.composer, editors.learnedFrom] {
+            #expect(editor.index.contains { $0.name == "Thomas Jarrell" })
+            #expect(editor.index.contains { $0.name == "Tommy Jarrell" } == false)
+        }
     }
 
     @Test func keepsTheSelectionWhenAWriteFails() async throws {

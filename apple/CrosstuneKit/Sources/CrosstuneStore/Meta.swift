@@ -19,8 +19,8 @@ public enum MetaKey: String, Sendable {
     case catalogFilters = "catalog_filters"
     /// Whether list screens show archived tunes.
     case listShowArchived = "list_show_archived"
-    /// Which recordings the Recordings screen lists: `all`, `own`, or an import source.
-    case recordingsOrigin = "recordings_origin"
+    /// The Recordings screen's filters.
+    case recordingsFilters = "recordings_filters"
     /// When the last sync run finished.
     case lastSyncedAt = "last_synced_at"
     /// The recordings and scans whose upsert the server refused with ``premiumRequiredReason``. Their

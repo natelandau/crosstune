@@ -1,5 +1,6 @@
 import CrosstuneStore
 import CrosstuneTestSupport
+import CrosstuneVocabulary
 import Foundation
 import GRDB
 import Testing
@@ -45,6 +46,96 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
             #expect(tune.key == "A")
             #expect(try await fetchUserTune(store, userTuneID).status == "known")
         }
+    }
+
+    @Test func addsAndRemovesNamesOnEveryTuneAndKeepsANameOnlySomeHave() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let a = try await commands.createTune(
+            TuneInput(title: "Say Old Man", composerNames: ["Trad.", "John Salyer"]),
+            userTune: UserTuneInput(status: "learning", learnedFromNames: ["Kevin"]))
+        let b = try await commands.createTune(
+            TuneInput(title: "Lost Indian", composerNames: ["trad."]),
+            userTune: UserTuneInput(status: "learning"))
+
+        let snapshots = try await commands.updateTunes(
+            [a.userTuneID, b.userTuneID],
+            patch: BulkPatch(
+                tune: BulkTunePatch(composerNames: NameListChange(add: ["Ed Haley"], remove: ["Trad."])),
+                userTune: BulkUserTunePatch(learnedFromNames: NameListChange(add: ["Bruce Molsky"]))))
+
+        let tuneA = try await fetchTune(store, a.tuneID)
+        let tuneB = try await fetchTune(store, b.tuneID)
+        #expect(tuneA.composerNames == ["John Salyer", "Ed Haley"])
+        #expect(tuneA.composer == "John Salyer, Ed Haley")
+        #expect(tuneB.composerNames == ["Ed Haley"])
+        #expect(tuneB.composer == "Ed Haley")
+        #expect(try await fetchUserTune(store, a.userTuneID).learnedFromNames == ["Kevin", "Bruce Molsky"])
+        #expect(try await fetchUserTune(store, b.userTuneID).learnedFromNames == ["Bruce Molsky"])
+
+        try await commands.restoreFields(snapshots)
+
+        #expect(try await fetchTune(store, a.tuneID).composerNames == ["Trad.", "John Salyer"])
+        #expect(try await fetchTune(store, b.tuneID).composerNames == ["trad."])
+        let userTuneA = try await fetchUserTune(store, a.userTuneID)
+        #expect(userTuneA.learnedFromNames == ["Kevin"])
+        #expect(userTuneA.learnedFrom == "Kevin")
+        #expect(try await fetchUserTune(store, b.userTuneID).learnedFromNames == [])
+    }
+
+    @Test func keepsNoMoreNamesThanATuneHolds() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let full = (1...Vocabulary.Limits.Tune.composerNamesCount).map { "Name \($0)" }
+        let a = try await commands.createTune(
+            TuneInput(title: "Say Old Man", composerNames: full),
+            userTune: UserTuneInput(status: "learning", learnedFromNames: full))
+        let b = try await commands.createTune(
+            TuneInput(title: "Lost Indian", composerNames: ["Ed Haley"]), userTune: UserTuneInput(status: "learning"))
+
+        let snapshots = try await commands.updateTunes(
+            [a.userTuneID, b.userTuneID],
+            patch: BulkPatch(
+                tune: BulkTunePatch(composerNames: NameListChange(add: ["Bruce Molsky"])),
+                userTune: BulkUserTunePatch(learnedFromNames: NameListChange(add: ["Bruce Molsky"]))))
+
+        #expect(try await fetchTune(store, a.tuneID).composerNames == full)
+        #expect(try await fetchUserTune(store, a.userTuneID).learnedFromNames == full)
+        #expect(try await fetchTune(store, b.tuneID).composerNames == ["Ed Haley", "Bruce Molsky"])
+        #expect(snapshots.count == 2, "the full tune is left alone; the other's tune and user tune change")
+    }
+
+    @Test func capsANameAddAtTheLimitAndUndoesToTheListBefore() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let before = (1..<Vocabulary.Limits.Tune.composerNamesCount).map { "Name \($0)" }
+        let a = try await commands.createTune(
+            TuneInput(title: "Say Old Man", composerNames: before), userTune: UserTuneInput(status: "learning"))
+
+        let snapshots = try await commands.updateTunes(
+            [a.userTuneID],
+            patch: BulkPatch(tune: BulkTunePatch(composerNames: NameListChange(add: ["Ed Haley", "Bruce Molsky"]))))
+
+        #expect(try await fetchTune(store, a.tuneID).composerNames == before + ["Ed Haley"])
+        try await commands.restoreFields(snapshots)
+        #expect(try await fetchTune(store, a.tuneID).composerNames == before)
+    }
+
+    @Test func leavesATuneAloneWhenTheNameChangeChangesNothing() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let a = try await commands.createTune(
+            TuneInput(title: "Say Old Man", composerNames: ["Ed Haley"]), userTune: UserTuneInput(status: "learning"))
+
+        let snapshots = try await commands.updateTunes(
+            [a.userTuneID],
+            patch: BulkPatch(tune: BulkTunePatch(composerNames: NameListChange(add: ["ed haley"], remove: ["Trad."]))))
+
+        #expect(snapshots.isEmpty)
     }
 
     @Test func writesNothingWhenOneTuneIsMissing() async throws {
@@ -187,6 +278,26 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
             [a.userTuneID], patch: BulkPatch(tune: BulkTunePatch(modes: .value(["dorian"]))))
 
         #expect(try await store.pendingChangeCount() == 0)
+    }
+
+    @Test(
+        "A Mode batch changes only the modes this build knows",
+        arguments: [
+            (["lydian", "major", "dorian"], ["minor"], ["lydian", "minor"]),
+            (["major", "lydian"], ["dorian"], ["dorian", "lydian"]),
+            (["lydian"], ["dorian"], ["dorian", "lydian"]),
+            (["major", "lydian", "minor"], [], ["lydian"]),
+        ] as [([String], [String], [String])])
+    func aModeBatchKeepsEachModeThisBuildDoesNotKnow(stored: [String], modes: [String], saved: [String]) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let a = try await commands.createTune(
+            TuneInput(title: "The Kesh", modes: stored), userTune: UserTuneInput(status: "learning"))
+
+        _ = try await commands.updateTunes([a.userTuneID], patch: BulkPatch(tune: BulkTunePatch(modes: .value(modes))))
+
+        #expect(try await fetchTune(store, a.tuneID).modes == saved)
     }
 
     @Test func restoresEveryPartModeOnUndo() async throws {

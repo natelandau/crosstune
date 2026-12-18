@@ -208,8 +208,16 @@ it('shows a breakdown’s top 6, expands it in place with Show all, and collapse
 it('shows each breakdown the catalog uses, the composer included', async () => {
   await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
     const major = ['major']
-    await addTune(db, 't1', 'Sally Ann', { composer: 'Tommy Jarrell', key: 'D', modes: major })
-    await addTune(db, 't2', 'Cluck Old Hen', { composer: 'Tommy Jarrell', key: 'A', modes: major })
+    await addTune(db, 't1', 'Sally Ann', {
+      composer_names: ['Tommy Jarrell'],
+      key: 'D',
+      modes: major,
+    })
+    await addTune(db, 't2', 'Cluck Old Hen', {
+      composer_names: ['Tommy Jarrell'],
+      key: 'A',
+      modes: major,
+    })
     await addTune(db, 't3', 'Angeline the Baker', { key: 'D', modes: major })
   })
   const composer = page.getByRole('region', { name: FACET_LABELS.composer })
@@ -463,10 +471,13 @@ it('tries the map again in a new period after it failed', async () => {
 it('shows Played with from the names on the period’s recordings', async () => {
   await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
     await db.recordings.put(
-      recordingRow('r1', { added_at: '2026-03-14T18:00:00.000Z', players: 'Ruth Adams, Ben' }),
+      recordingRow('r1', {
+        added_at: '2026-03-14T18:00:00.000Z',
+        player_names: ['Ruth Adams', 'Ben'],
+      }),
     )
     await db.recordings.put(
-      recordingRow('r2', { added_at: '2026-04-14T18:00:00.000Z', players: 'Ruth Adams' }),
+      recordingRow('r2', { added_at: '2026-04-14T18:00:00.000Z', player_names: ['Ruth Adams'] }),
     )
   })
   const playedWith = page.getByRole('region', { name: PLAYED_WITH_HEADER })
@@ -477,15 +488,15 @@ it('shows Played with from the names on the period’s recordings', async () => 
 })
 
 it('counts only recordings made in Crosstune, never an uploaded or imported one', async () => {
-  const players = 'Ruth Adams'
+  const player_names = ['Ruth Adams']
   const added_at = '2026-03-14T18:00:00.000Z'
   await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
-    await db.recordings.put(recordingRow('r1', { added_at, players }))
-    await db.recordings.put(recordingRow('r2', { added_at, players, source: 'upload' }))
+    await db.recordings.put(recordingRow('r1', { added_at, player_names }))
+    await db.recordings.put(recordingRow('r2', { added_at, player_names, source: 'upload' }))
     await db.recordings.put(
       recordingRow('r3', {
         added_at,
-        players,
+        player_names,
         source: 'import',
         origin: 'slippery_hill',
         origin_url: 'https://www.slippery-hill.com/x',

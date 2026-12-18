@@ -39,7 +39,7 @@ beforeEach(async () => {
       key: 'D',
       modes: ['major'],
       alternate_titles: ['Joy'],
-      composer: 'Trad.',
+      composer_names: ['Trad.'],
       tunings: { violin: { tuning: 'Standard (GDAE)' } },
       is_crooked: true,
       genre: 'Old-time',
@@ -48,7 +48,7 @@ beforeEach(async () => {
     {
       status: 'learning',
       notes: 'Watch the B part.',
-      learned_from: 'Jim',
+      learned_from_names: ['Jim'],
       learned_on: '2024-03-05',
     },
   )
@@ -239,7 +239,11 @@ describe('useTuneScreen', () => {
   })
 
   async function switching() {
-    const other = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const other = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     const confirm = vi.fn(async (): Promise<ConfirmAnswer> => ({
       confirmed: true,
       optionSelected: false,

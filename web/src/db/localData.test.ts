@@ -35,7 +35,11 @@ const UNSENT_WORK: [string, (db: CrosstuneDb) => Promise<void>][] = [
   [
     'a pending scan',
     async (db) => {
-      const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+      const { tuneId } = await createTune(
+        db,
+        { composer_names: [], title: 'X' },
+        { learned_from_names: [], status: 'known' },
+      )
       await addScans(db, tuneId, [{ blob: new Blob(['jpeg']), width: 10, height: 20 }])
       await db.outbox.clear()
     },
@@ -48,13 +52,21 @@ const KEPT_WORK: [string, (db: CrosstuneDb) => Promise<void>][] = [
   [
     'an unsent tune edit',
     async (db) => {
-      await createTune(db, { title: 'X' }, { status: 'known' })
+      await createTune(
+        db,
+        { composer_names: [], title: 'X' },
+        { learned_from_names: [], status: 'known' },
+      )
     },
   ],
   [
     'a scan delete the server has not confirmed',
     async (db) => {
-      const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+      const { tuneId } = await createTune(
+        db,
+        { composer_names: [], title: 'X' },
+        { learned_from_names: [], status: 'known' },
+      )
       const [scanId] = await addScans(db, tuneId, [
         { blob: new Blob(['jpeg']), width: 10, height: 20 },
       ])
@@ -124,7 +136,11 @@ describe('clearAccountData', () => {
   it('clears unsent work once the person confirmed', async () => {
     const { userId, db } = freshUser()
     await addUnuploadedRecording(db)
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     markForDeletion(userId)
     const result = await clearAccountData({
       db,
@@ -182,7 +198,7 @@ describe('keptAccountIds', () => {
     const { userId: newerUser } = freshUser()
     onTestFinished(() => Dexie.delete(databaseName(newerUser)))
     const newer = new Dexie(databaseName(newerUser))
-    newer.version(28).stores({ tunes: 'id', meta: 'key' })
+    newer.version(29).stores({ tunes: 'id', meta: 'key' })
     await newer.table('tunes').put({ id: 't1' })
     newer.close()
     const other = freshUser()

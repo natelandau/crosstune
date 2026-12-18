@@ -1,18 +1,13 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// The recordings' filters: one Source section of All, Mine, then each import site. A choice
-/// applies at once; Reset returns to All; Done closes the sheet.
+/// The recordings' filters: Source, Players, and Key, each Any, the values the recordings hold,
+/// then Not Set. A choice applies at once; Reset returns every filter to Any; Done closes the
+/// sheet.
 struct RecordingsFilterSheet: View {
     let model: RecordingsModel
 
     @Environment(\.dismiss) private var dismiss
-
-    /// A Source choice as the sheet and the screen's capsule name it.
-    nonisolated static func label(for choice: String) -> String {
-        choice == RecordingsModel.allChoice
-            ? RecordingsListText.all : RecordingText.originLabel(choice) ?? RecordingsListText.mine
-    }
 
     var body: some View {
         #if os(macOS)
@@ -21,12 +16,12 @@ struct RecordingsFilterSheet: View {
                 title: CatalogFilterSheet.title, size: .fitted(.short), cancel: nil,
                 primary: .init(CatalogFilterSheet.done) { dismiss() }, escape: { dismiss() }
             ) {
-                Button(CatalogFilterSheet.reset) { Task { await model.resetSource() } }
+                Button(CatalogFilterSheet.reset) { Task { await model.resetFilters() } }
                     .buttonStyle(.macPlain)
                     .disabled(model.filterCount == 0)
             } content: {
                 MacFormSection {
-                    sourcePicker
+                    pickers
                 }
             }
             .partHeightSheet()
@@ -34,7 +29,7 @@ struct RecordingsFilterSheet: View {
             NavigationStack {
                 GroupedForm {
                     Section {
-                        sourcePicker
+                        pickers
                     }
                 }
                 .navigationTitle(CatalogFilterSheet.title)
@@ -42,7 +37,7 @@ struct RecordingsFilterSheet: View {
                 .toolbar {
                     ToolbarItem(placement: Self.resetPlacement) {
                         Button(CatalogFilterSheet.reset) {
-                            Task { await model.resetSource() }
+                            Task { await model.resetFilters() }
                         }
                         .disabled(model.filterCount == 0)
                     }
@@ -55,20 +50,29 @@ struct RecordingsFilterSheet: View {
         #endif
     }
 
-    @ViewBuilder private var sourcePicker: some View {
-        let source = Binding {
-            model.choice
+    private var pickers: some View {
+        ForEach(RecordingsFilterField.allCases, id: \.self) { field in
+            picker(field)
+        }
+    }
+
+    @ViewBuilder private func picker(_ field: RecordingsFilterField) -> some View {
+        let (options, selected) = model.filterChoices.options(for: field, picked: model.filters[field])
+        let selection = Binding {
+            selected
         } set: { next in
-            Task { await model.setChoice(next) }
+            Task { await model.setFilter(field, to: next) }
         }
         #if os(macOS)
             MacPopUp(
-                RecordingsListText.source, selection: source, options: model.sourceOptions,
-                label: Self.label(for:), isSet: model.choice != RecordingsModel.allChoice)
+                field.label, selection: selection, options: options, label: RecordingFilterChoices.label,
+                spokenLabel: { RecordingFilterChoices.spokenLabel($0, field: field) }, isSet: selected != .any)
         #else
-            Picker(RecordingsListText.source, selection: source) {
-                ForEach(model.sourceOptions, id: \.self) { option in
-                    Text(Self.label(for: option)).tag(option)
+            Picker(field.label, selection: selection) {
+                ForEach(options, id: \.self) { option in
+                    Text(RecordingFilterChoices.label(option))
+                        .accessibilityLabel(RecordingFilterChoices.spokenLabel(option, field: field))
+                        .tag(option)
                 }
             }
         #endif
@@ -79,26 +83,43 @@ struct RecordingsFilterSheet: View {
     #endif
 }
 
-/// The set source as a removable capsule, the recordings list's first row while one is set.
+/// Each set filter as a removable capsule, the recordings list's first row while one is set.
 struct RecordingsFilterBar: View {
-    let choice: String
-    let onReset: () -> Void
+    let filters: RecordingsFilters
+    let onRemove: (RecordingsFilterField) -> Void
 
     var body: some View {
-        RemoveFilterCapsule(label: RecordingsFilterSheet.label(for: choice), action: onReset)
+        RecordingsFilterCapsules(filters: filters, onRemove: onRemove)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// The iPhone recordings list's first row while a source is set: the source as a removable
+/// The iPhone recordings list's first row while a filter is set: each set filter as a removable
 /// token. The bar's Filters button opens the sheet.
 struct RecordingsFilterRow: View {
-    let choice: String
-    let onReset: () -> Void
+    let filters: RecordingsFilters
+    let onRemove: (RecordingsFilterField) -> Void
 
     var body: some View {
-        RemoveFilterCapsule(label: RecordingsFilterSheet.label(for: choice), action: onReset)
+        RecordingsFilterCapsules(filters: filters, onRemove: onRemove)
             .phoneTransition(RemoveFilterCapsule.insertion)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One removable capsule per set filter, in the sheet's order, wrapping onto more lines when
+/// they do not fit.
+private struct RecordingsFilterCapsules: View {
+    let filters: RecordingsFilters
+    let onRemove: (RecordingsFilterField) -> Void
+
+    var body: some View {
+        FlowLayout(spacing: 6, lineSpacing: 6) {
+            ForEach(filters.tokens, id: \.field) { token in
+                RemoveFilterCapsule(label: token.label, spokenLabel: token.spokenLabel, author: token.author) {
+                    onRemove(token.field)
+                }
+            }
+        }
     }
 }

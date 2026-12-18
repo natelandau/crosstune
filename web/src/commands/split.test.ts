@@ -35,7 +35,7 @@ describe('splitRecording', () => {
     }
   })
 
-  it('copies date, place, players, notes, speed, pitch, origin, and source; leaves tune unset', async () => {
+  it('copies date, place, players, notes, speed, pitch, origin, source, and key; leaves tune unset', async () => {
     await db.recordings.put(
       recordingRow('rec-1', {
         trim_end_ms: 180_000,
@@ -52,6 +52,8 @@ describe('splitRecording', () => {
         origin: 'other',
         origin_url: 'https://x.test',
         source: 'upload',
+        key: 'D',
+        mode: 'major',
       }),
     )
     const [id] = await splitRecording(db, 'rec-1', [60_000])
@@ -69,6 +71,8 @@ describe('splitRecording', () => {
       origin: 'other',
       origin_url: 'https://x.test',
       source: 'upload',
+      key: 'D',
+      mode: 'major',
     })
   })
 

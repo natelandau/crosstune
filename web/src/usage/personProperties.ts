@@ -80,13 +80,13 @@ async function fieldsUsed(db: CrosstuneDb): Promise<TuneField[]> {
       if (tune.alternate_titles.length > 0) used.add('alternate_titles')
       if (tune.modes.length > 0) used.add('mode')
       if (tune.is_crooked) used.add('is_crooked')
+      if (tune.composer_names.length > 0) used.add('composer')
       const strings: [TuneField, string | null | undefined][] = [
         ['key', tune.key],
         ['genre', tune.genre],
         ['tune_type', tune.tune_type],
         ['time_signature', tune.time_signature],
         ['part_structure', tune.part_structure],
-        ['composer', tune.composer],
         ['lyrics', tune.lyrics],
       ]
       for (const [field, value] of strings) if (isFilled(value)) used.add(field)
@@ -100,7 +100,7 @@ async function fieldsUsed(db: CrosstuneDb): Promise<TuneField[]> {
     .filter((row) => !row.deleted_at && liveTuneIds.has(row.tune_id))
     .each((row) => {
       if (isFilled(row.notes)) used.add('notes')
-      if (isFilled(row.learned_from)) used.add('learned_from')
+      if (row.learned_from_names.length > 0) used.add('learned_from')
       if (isFilled(row.learned_on)) used.add('learned_on')
     })
   return TUNE_FIELDS.filter((field) => used.has(field))

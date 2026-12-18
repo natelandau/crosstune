@@ -87,6 +87,8 @@ class TimeSignature(StrEnum):
 MAX_MODES: Final[int] = 4
 # Far past any tune's real names, and low enough that one tune row stays small.
 MAX_ALTERNATE_TITLES: Final[int] = 50
+# The most names one Players, Learned From, or Composer list holds.
+MAX_NAMES: Final[int] = 50
 
 
 class Provider(StrEnum):
@@ -117,6 +119,8 @@ SEARCHABLE_PROVIDERS: Final[tuple[Provider, ...]] = (
 
 # Every provider whose audio the server will fetch into a recording.
 IMPORTABLE_PROVIDERS: Final[tuple[Provider, ...]] = (Provider.SLIPPERY_HILL,)
+SLIPPERY_HILL_SOURCE_NAME: Final = "Slippery-Hill"
+"""The Source an imported Slippery-Hill recording shows."""
 
 
 class SearchStatus(StrEnum):
@@ -351,10 +355,12 @@ LIMITS: Final[dict[str, dict[str, int]]] = {
         "tune_type": 100,
         "part_structure": 100,
         "composer": 200,
+        "composer_names": 200,
         "lyrics": 20_000,
     },
     "user_tunes": {
         "learned_from": 200,
+        "learned_from_names": 200,
         "notes": 20_000,
     },
     "lists": {
@@ -371,7 +377,11 @@ LIMITS: Final[dict[str, dict[str, int]]] = {
         "origin_url": 2048,
         "notes": 20_000,
         "players": 200,
+        "player_names": 200,
         "place_name": 200,
+        "source_name": 200,
+        "source_url": 2048,
+        "key": 10,
     },
     "recording_loops": {
         "label": 100,

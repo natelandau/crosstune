@@ -1,5 +1,5 @@
 import type { RecordingPrecision } from '../../api/vocabulary'
-import { RECORDED_AT_LEEWAY_MS } from '../../commands/recordings'
+import { RECORDED_AT_LEEWAY_MS, type RecordedDatePatch } from '../../commands/recordings'
 import type { CalendarDay } from '../../ui/form/calendarDay'
 import { isFullYear, NO_DATE, type DateParts } from '../../ui/partialDate'
 
@@ -7,6 +7,9 @@ export interface StoredDate {
   recorded_at: string | null
   recorded_precision: RecordingPrecision | null
 }
+
+/** A recorded date to save: both parts, never empty. */
+export type RecordedDate = Extract<RecordedDatePatch, { recorded_at: string }>
 
 /** The views of the Recorded editor: a day on the calendar, a month, or only a year. */
 export type RecordedChoice = 'day' | 'month' | 'year'
@@ -53,7 +56,7 @@ export function calendarMonthOf({ year, month }: DateParts): CalendarDay | undef
 }
 
 /** The date to store at the most specific part given, or null when it cannot be stored. */
-function partialDate(parts: DateParts): StoredDate | null {
+function partialDate(parts: DateParts): RecordedDate | null {
   if (!isFullYear(parts.year)) return null
   const start = new Date(0)
   // setUTCFullYear, unlike Date.UTC, never reads a year below 100 as 19xx.
@@ -77,7 +80,7 @@ export function recordedDraft(
   parts: DateParts,
   choice: RecordedChoice,
   stored: StoredDate,
-): StoredDate | null {
+): RecordedDate | null {
   if (!parts[choice]) return null
   if (choice === 'day' && stored.recorded_precision === 'time' && stored.recorded_at) {
     const at = new Date(stored.recorded_at)

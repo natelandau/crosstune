@@ -29,7 +29,11 @@ const UNSENT_WORK: [string, (db: CrosstuneDb) => Promise<void>][] = [
   [
     'a pending scan',
     async (db) => {
-      const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+      const { tuneId } = await createTune(
+        db,
+        { composer_names: [], title: 'X' },
+        { learned_from_names: [], status: 'known' },
+      )
       await addScans(db, tuneId, [{ blob: new Blob(['jpeg']), width: 10, height: 20 }])
       await db.outbox.clear()
     },
@@ -51,7 +55,11 @@ const UNSENT_WORK: [string, (db: CrosstuneDb) => Promise<void>][] = [
   [
     'a pending scan held for the plan',
     async (db) => {
-      const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+      const { tuneId } = await createTune(
+        db,
+        { composer_names: [], title: 'X' },
+        { learned_from_names: [], status: 'known' },
+      )
       const [scanId] = await addScans(db, tuneId, [
         { blob: new Blob(['jpeg']), width: 10, height: 20 },
       ])

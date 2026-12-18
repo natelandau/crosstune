@@ -41,8 +41,8 @@ export async function importTunes(db: CrosstuneDb, plan: ImportPlan): Promise<Im
     for (const title of plan.titles) {
       const { userTuneId } = await createTune(
         db,
-        { title, genre: plan.genre },
-        { status: plan.status },
+        { composer_names: [], title, genre: plan.genre },
+        { learned_from_names: [], status: plan.status },
       )
       userTuneIds.push(userTuneId)
     }

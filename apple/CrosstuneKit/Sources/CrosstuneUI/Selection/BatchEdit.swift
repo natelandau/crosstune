@@ -20,11 +20,12 @@ public enum EditField: Hashable, Sendable {
     case learnedFrom
     case learnedOn
 
-    /// How a field is set: picked from a list, picked as a day, or yes or no.
+    /// How a field is set: picked from a list, picked as a day, yes or no, or as a list of names.
     public enum Kind: Sendable {
         case choice
         case date
         case yesNo
+        case names
     }
 
     /// Every field, in the order the sheet reads.
@@ -54,6 +55,7 @@ public enum EditField: Hashable, Sendable {
         switch self {
         case .isCrooked: .yesNo
         case .learnedOn: .date
+        case .composer, .learnedFrom: .names
         default: .choice
         }
     }
@@ -71,7 +73,8 @@ public enum EditValue: Hashable, Sendable {
     case flag(Bool)
 }
 
-/// What the selected tunes hold in one field.
+/// What the selected tunes hold in one field that holds one value. A list of names has no
+/// summary: its row edits the names every tune shares, from ``BatchEdit/commonNames(_:)``.
 public enum EditSummary: Hashable, Sendable {
     /// Every tune holds this value.
     case shared(EditValue)
@@ -91,8 +94,9 @@ public enum TouchedValue: Hashable, Sendable {
 /// The bulk edit sheet's rules: what the selected tunes share, which fields it offers, when a
 /// touch changes nothing, and the one write a save makes.
 public enum BatchEdit {
-    /// The value `entry` holds in `field`, or nil. A value from a newer server that this build
-    /// does not know reads as none, rather than being trusted as one of the known choices.
+    /// The value `entry` holds in `field`, or nil, also for a list of names. A value from a newer
+    /// server that this build does not know reads as none, rather than being trusted as one of
+    /// the known choices.
     static func value(_ entry: CatalogEntry, _ field: EditField) -> EditValue? {
         let tune = entry.tune
         let userTune = entry.userTune
@@ -111,17 +115,16 @@ public enum BatchEdit {
             guard let signature = tune.timeSignature, Vocabulary.timeSignatures.contains(signature) else { return nil }
             return .text(signature)
         case .partStructure: return tune.partStructure.map(EditValue.text)
-        case .composer: return tune.composer.map(EditValue.text)
+        case .composer, .learnedFrom: return nil
         case .isCrooked: return .flag(tune.isCrooked)
-        case .learnedFrom: return userTune.learnedFrom.map(EditValue.text)
         case .learnedOn: return userTune.learnedOn.map(EditValue.text)
         }
     }
 
-    /// What the tunes share in every field.
+    /// What the tunes share in every field that holds one value.
     public static func summarize(_ entries: [CatalogEntry]) -> [EditField: EditSummary] {
         var summaries: [EditField: EditSummary] = [:]
-        for field in EditField.all {
+        for field in EditField.all where field.kind != .names {
             let values = entries.map { value($0, field) }
             let first = values.first ?? nil
             if !values.allSatisfy({ $0 == first }) {
@@ -131,6 +134,35 @@ public enum BatchEdit {
             }
         }
         return summaries
+    }
+
+    /// The names `entry` holds in a list of names, or nil for any other field.
+    static func names(_ entry: CatalogEntry, _ field: EditField) -> [String]? {
+        switch field {
+        case .composer: entry.tune.composerNames
+        case .learnedFrom: entry.userTune.learnedFromNames
+        default: nil
+        }
+    }
+
+    /// The names every list holds, compared as names, in the first list's order and spelling. Call
+    /// it for the names a batch edit can remove from every selected tune.
+    public static func commonNames(_ lists: [[String]]) -> [String] {
+        guard let first = lists.first else { return [] }
+        return first.filter { name in lists.dropFirst().allSatisfy { holds($0, name) } }
+    }
+
+    /// The names `edited` adds to and removes from `shared`, or nil when it adds and removes none,
+    /// so an edit that ends where it began writes nothing. Compared by exact spelling, so a name
+    /// respelled in another case is removed and added again rather than lost.
+    static func nameChange(from shared: [String], to edited: [String]) -> NameListChange? {
+        let change = NameListChange(
+            add: edited.filter { !shared.contains($0) }, remove: shared.filter { !edited.contains($0) })
+        return change.add.isEmpty && change.remove.isEmpty ? nil : change
+    }
+
+    private static func holds(_ names: [String], _ name: String) -> Bool {
+        names.contains { sameText($0, name) }
     }
 
     /// Every field, less a tuning for an instrument the musician does not play and no selected
@@ -154,10 +186,16 @@ public enum BatchEdit {
         }
     }
 
-    /// The write for the touched fields. A value outside its field's vocabulary is skipped, so
-    /// it never reaches the outbox, and status is never cleared.
-    public static func patch(_ touched: [EditField: TouchedValue]) -> BulkPatch {
+    /// The write for the touched fields and the edited lists of names. A value outside its field's
+    /// vocabulary is skipped, so it never reaches the outbox, and status is never cleared. A list
+    /// of names writes only the names its edit added and removed, so a name only some tunes hold
+    /// stays as it is.
+    public static func patch(
+        _ touched: [EditField: TouchedValue], names: [EditField: NameListChange] = [:]
+    ) -> BulkPatch {
         var patch = BulkPatch()
+        patch.tune.composerNames = names[.composer]
+        patch.userTune.learnedFromNames = names[.learnedFrom]
         for field in EditField.all {
             guard let raw = touched[field] else { continue }
             let text: String?
@@ -177,7 +215,6 @@ public enum BatchEdit {
             switch field {
             case .status:
                 if let text, Vocabulary.statuses.contains(text) { patch.userTune.status = .value(text) }
-            case .learnedFrom: patch.userTune.learnedFrom = .value(text)
             case .learnedOn: patch.userTune.learnedOn = .value(text)
             case .mode:
                 if let text {
@@ -193,7 +230,7 @@ public enum BatchEdit {
             case .genre: patch.tune.genre = .value(text)
             case .tuneType: patch.tune.tuneType = .value(text)
             case .partStructure: patch.tune.partStructure = .value(text)
-            case .composer: patch.tune.composer = .value(text)
+            case .composer, .learnedFrom: continue  // Written from `names`.
             case .tuning(let instrument): patch.tunings[instrument] = .value(text)
             }
         }
@@ -214,12 +251,25 @@ public struct BulkEditForm: Equatable, Sendable {
     public static let footnote = "Only fields you change are saved."
 
     public let summaries: [EditField: EditSummary]
+    /// The names every selected tune holds, per list of names, as the sheet opened on them. An
+    /// edit compares against these, never against names read later, so a name that became
+    /// common elsewhere while the sheet was open is not removed.
+    public private(set) var commonNames: [EditField: [String]]
+    /// Each selected tune's names, per list of names, as the sheet opened on them.
+    private var tuneNames: [EditField: [[String]]]
     /// The fields offered, in order.
     public let fields: [EditField]
     public private(set) var touched: [EditField: TouchedValue] = [:]
+    /// Each list of names as edited, held only while it differs from the common names.
+    public private(set) var editedNames: [EditField: [String]] = [:]
 
     public init(entries: [CatalogEntry], instruments: Set<String>) {
         summaries = BatchEdit.summarize(entries)
+        tuneNames = Dictionary(
+            uniqueKeysWithValues: EditField.all.filter { $0.kind == .names }.map { field in
+                (field, entries.compactMap { BatchEdit.names($0, field) })
+            })
+        commonNames = tuneNames.mapValues(BatchEdit.commonNames)
         fields = BatchEdit.visibleFields(entries, instruments: instruments)
     }
 
@@ -236,11 +286,73 @@ public struct BulkEditForm: Equatable, Sendable {
         }
     }
 
+    /// A list of names' row: the names as edited, else the names every tune shares.
+    public func names(_ field: EditField) -> [String] {
+        editedNames[field] ?? commonNames[field] ?? []
+    }
+
+    /// Sets a list of names, or leaves it untouched when the names add and remove none.
+    public mutating func setNames(_ names: [String], for field: EditField) {
+        let changes = BatchEdit.nameChange(from: commonNames[field] ?? [], to: names) != nil
+        editedNames[field] = changes ? names : nil
+    }
+
+    /// A list of names' row as a binding target, for `$form[names: field]`.
+    subscript(names field: EditField) -> [String] {
+        get { names(field) }
+        set { setNames(newValue, for: field) }
+    }
+
+    /// Adds the name still typed in `editor` to the field's names. Call it as the sheet saves, so
+    /// a name typed but never added is not lost.
+    @MainActor
+    mutating func commitPending(_ editor: NameListEditorModel, for field: EditField) {
+        var edited = names(field)
+        editor.commitPending(names: &edited)
+        setNames(edited, for: field)
+    }
+
+    /// Takes a Change Everywhere made in either list of names into both lists and the names they
+    /// compare against, since the tunes already hold the new spelling. An unsaved edit of the
+    /// other list keeps the rename on save, and a list changed only by the rename is untouched.
+    mutating func renamedEverywhere(_ rename: NameRename) {
+        tuneNames = tuneNames.mapValues { $0.map(rename.applied) }
+        commonNames = commonNames.mapValues(rename.applied)
+        for (field, names) in editedNames { setNames(rename.applied(to: names), for: field) }
+    }
+
+    /// How many more names `names`, a list of names as edited, can take before the fullest
+    /// selected tune's list holds the most a list can, so no tune drops a name a save adds.
+    func room(_ field: EditField, editing names: [String]) -> Int {
+        let change = BatchEdit.nameChange(from: commonNames[field] ?? [], to: names)
+        let fullest =
+            (tuneNames[field] ?? []).map { list in
+                (change.map { Names.applying($0, to: list) } ?? list).count
+            }.max() ?? names.count
+        return NameListEditorModel.maxNames - fullest
+    }
+
+    /// Whether a dismissal would lose work: an edit, or a name typed in one of `editors` that a
+    /// save would add.
+    @MainActor
+    func holdsWork(_ editors: BulkNameEditors) -> Bool {
+        isEdited
+            || EditField.all.contains { field in
+                editors.editor(field)?.addsPendingName(to: names(field)) ?? false
+            }
+    }
+
     /// Whether anything would be written, which is what makes Save live.
-    public var isEdited: Bool { !touched.isEmpty }
+    public var isEdited: Bool { !touched.isEmpty || !editedNames.isEmpty }
 
     /// The save's write.
-    public var patch: BulkPatch { BatchEdit.patch(touched) }
+    public var patch: BulkPatch {
+        var changes: [EditField: NameListChange] = [:]
+        for (field, names) in editedNames {
+            changes[field] = BatchEdit.nameChange(from: commonNames[field] ?? [], to: names)
+        }
+        return BatchEdit.patch(touched, names: changes)
+    }
 
     /// The row's value: the touched one, else the one every tune shares, else nil.
     public func value(_ field: EditField) -> EditValue? {

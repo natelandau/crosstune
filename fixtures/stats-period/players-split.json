@@ -1,5 +1,5 @@
 {
-  "description": "Player names split at a joiner right after a comma, at CRLF, at a capitalized AND, and at two joiners in a row, with no empty names.",
+  "description": "Played with takes each name from the stored player_names list as written, with no splitting of the players text.",
   "input": {
     "today": "2026-02-10",
     "time_zone": "UTC",
@@ -7,7 +7,7 @@
     "tunes": [],
     "user_tunes": [],
     "recordings": [
-      {"id": "r1", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Gus,& Hal\r\nIvy AND Jo / & Kit"}
+      {"id": "r1", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Gus,& Hal\r\nIvy AND Jo / & Kit", "player_names": ["Gus", "Hal", "Ivy", "Jo", "Kit"]}
     ],
     "recording_links": [],
     "lists": [],

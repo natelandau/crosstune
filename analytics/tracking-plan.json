@@ -189,6 +189,21 @@
       "learned_from",
       "learned_on"
     ],
+    "recording_field": [
+      "players",
+      "source",
+      "source_link",
+      "key"
+    ],
+    "name_rename_scope": [
+      "here",
+      "everywhere"
+    ],
+    "name_field": [
+      "players",
+      "learned_from",
+      "composer"
+    ],
     "filter": [
       "status",
       "key",
@@ -1503,6 +1518,54 @@
         },
         "recording_id": {
           "type": "uuid",
+          "required": true
+        }
+      }
+    },
+    "recording_details_edited": {
+      "description": "A recording's players, source, source link, or key were edited.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "feature_usage"
+      ],
+      "properties": {
+        "fields_changed": {
+          "type": "string_list",
+          "enum": "recording_field",
+          "required": true
+        },
+        "origin": {
+          "type": "string",
+          "enum": "origin",
+          "required": true
+        },
+        "recording_id": {
+          "type": "uuid",
+          "required": true
+        }
+      }
+    },
+    "name_renamed": {
+      "description": "A player, composer, or Learned From name was renamed on one item or everywhere.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "feature_usage"
+      ],
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": "name_rename_scope",
+          "required": true
+        },
+        "field": {
+          "type": "string",
+          "enum": "name_field",
           "required": true
         }
       }

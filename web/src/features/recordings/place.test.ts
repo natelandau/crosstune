@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { placeRow, recordingRow } from '../../test/rows'
-import { recentPlaces, recordingPlace, recordingPlayers, shownPlaceName } from './place'
+import { recentPlaces, recentSources, recordingPlace, shownPlaceName } from './place'
 
 const placed = (
   id: string,
@@ -64,23 +64,36 @@ describe('recentPlaces', () => {
   })
 })
 
-describe('recordingPlayers', () => {
-  it('folds case, trims, and sorts by name', () => {
-    const rows = [
-      recordingRow('a', { players: 'kevin' }),
-      recordingRow('b', { players: ' Kevin ' }),
-      recordingRow('c', { players: 'Kevin' }),
-      recordingRow('d', { players: 'Alice and Tom' }),
-      recordingRow('e', { players: '  ' }),
-      recordingRow('f', { players: null }),
-    ]
-    expect(recordingPlayers(rows)).toEqual(['Alice and Tom', 'Kevin'])
-  })
+describe('recentSources', () => {
+  const sourced = (id: string, source: string | null, updatedAt: string, deleted = false) =>
+    recordingRow(id, {
+      source_name: source,
+      updated_at: updatedAt,
+      deleted_at: deleted ? '2026-03-01T00:00:00Z' : null,
+    })
 
-  it('skips deleted recordings', () => {
-    const rows = [recordingRow('a', { players: 'Ruth', deleted_at: '2026-01-05T00:00:00Z' })]
-    expect(recordingPlayers(rows)).toEqual([])
-  })
+  const rows = [
+    sourced('a', 'Slippery-Hill', '2026-01-01T00:00:00Z'),
+    sourced('b', 'Lesson', '2026-01-03T00:00:00Z'),
+    sourced('c', 'slippery-hill', '2026-01-02T00:00:00Z'),
+    sourced('d', null, '2026-01-04T00:00:00Z'),
+    sourced('e', 'Fiddlers Convention', '2026-01-05T00:00:00Z', true),
+  ]
+
+  it.each([
+    { case: 'every recording', excludeId: undefined, sources: ['Lesson', 'slippery-hill'] },
+    { case: 'all but its own', excludeId: 'b', sources: ['slippery-hill'] },
+    {
+      case: 'all but its own, keeping a source another holds',
+      excludeId: 'c',
+      sources: ['Lesson', 'Slippery-Hill'],
+    },
+  ])(
+    'lists the sources of $case once each, most recently edited first, leaving out deleted ones',
+    ({ excludeId, sources }) => {
+      expect(recentSources(rows, excludeId)).toEqual(sources)
+    },
+  )
 })
 
 describe('shownPlaceName', () => {

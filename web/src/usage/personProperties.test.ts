@@ -69,21 +69,29 @@ describe('personProperties', () => {
     expect((await personProperties(db, settings)).storage_used).toBe('10-50MB')
   })
 
-  it('fields_used skips status and counts capo once set', async () => {
+  it('fields_used skips status, counts capo once set, and reads names from the lists', async () => {
     const db = await storedDb()
     await db.tunes.bulkPut([
       tuneRow('t1', 'A', { key: 'D', tunings: { guitar: { tuning: ' ', capo: 0 } } }),
-      tuneRow('t2', 'Gone', { composer: 'X', deleted_at: '2026-02-01T00:00:00.000Z' }),
+      tuneRow('t2', 'Gone', {
+        composer: 'X',
+        composer_names: ['X'],
+        deleted_at: '2026-02-01T00:00:00.000Z',
+      }),
+      tuneRow('t3', 'B', { composer: null, composer_names: ['Ed Haley'] }),
     ])
     await db.user_tunes.bulkPut([
       userTuneRow('u1', 't1', { notes: 'slow', status: 'learning' }),
-      userTuneRow('u2', 't2', { learned_from: 'Y' }),
+      userTuneRow('u2', 't2', { learned_from: 'Y', learned_from_names: ['Y'] }),
+      userTuneRow('u3', 't3', { learned_from: null, learned_from_names: ['Bruce Molsky'] }),
     ])
     expect((await personProperties(db, settings)).fields_used).toEqual([
       'title',
       'key',
       'capo',
+      'composer',
       'notes',
+      'learned_from',
     ])
   })
 

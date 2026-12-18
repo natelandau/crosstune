@@ -14,7 +14,15 @@ import {
 import { setRecordingsSort, useRecordingsSort } from './recordingsSort'
 import { useAudioImport } from './useAudioImport'
 import { useRecordingActionsWith } from './useRecordingActionsWith'
-import { useRecordingsOrigin, type OriginChoice } from './useRecordingsOrigin'
+import {
+  DEFAULT_RECORDINGS_FILTERS,
+  filterRecordings,
+  recordingFilterChoices,
+  setRecordingsFilterCount,
+  type RecordingFilterChoices,
+  type RecordingsFilters,
+} from './recordingsFilters'
+import { useRecordingsFilters } from './useRecordingsFilters'
 import { useRecordingsWithFiles, type RecordingView } from './useRecordings'
 
 const NO_VIEWS: RecordingView[] = []
@@ -24,11 +32,11 @@ export interface RecordingsScreenOptions {
 }
 
 export interface RecordingsScreen {
-  /** False until the recordings and the chosen source have both been read. */
+  /** False until the recordings and the filters have both been read. */
   ready: boolean
-  /** Every stored recording, whatever the source and search. */
+  /** Every stored recording, whatever the filters and search. */
   total: number
-  /** How many recordings the source and search leave showing. */
+  /** How many recordings the filters and search leave showing. */
   listed: number
   /** "24 recordings", "2 of 5 free recordings" on a plan with a limit, or "3 of 24 recordings"
    * when narrowed. Null with no recordings and no limit. */
@@ -42,16 +50,16 @@ export interface RecordingsScreen {
   query: string
   /** Sets the query and keeps it for the rest of the session. */
   setQuery: (value: string) => void
-  /** The source the list shows, 'all' while loading. */
-  source: OriginChoice
-  setSource: (next: OriginChoice) => void
-  /** Import sources the musician holds a recording from. */
-  origins: string[]
-  /** Whether a source other than All is set. */
-  filterSet: boolean
+  /** The filters the list shows by, none set while loading. */
+  filters: RecordingsFilters
+  setFilters: (patch: Partial<RecordingsFilters>) => void
+  /** The values each filter offers, from every stored recording. */
+  filterChoices: RecordingFilterChoices
+  /** How many filters are set. */
+  setCount: number
   /**
-   * Whether the Filters control shows: once loaded, and only while an import gives the sources
-   * something to tell apart or a source is set, so a set source keeps its way back to All.
+   * Whether the Filters control shows: once loaded, and only while a recording exists or a
+   * filter is set, so a set filter keeps its way back to Any.
    */
   showsFilters: boolean
   /** One line for every refusal the list reports, uploads included. */
@@ -64,34 +72,33 @@ export interface RecordingsScreen {
   importFiles: (files: File[]) => Promise<void>
 }
 
-/** Import sources the user holds. */
-function heldOrigins(views: readonly RecordingView[]): string[] {
-  const held = new Set(views.map((view) => view.recording.origin))
-  held.delete('own')
-  return [...held]
-}
-
 /** Everything the Recordings screen reads and does. */
 export function useRecordingsScreen({ confirm }: RecordingsScreenOptions): RecordingsScreen {
   const loadedViews = useRecordingsWithFiles()
-  const [choice, choose] = useRecordingsOrigin()
-  const ready = loadedViews !== undefined && choice !== undefined
+  const [storedFilters, setFilters] = useRecordingsFilters()
+  const ready = loadedViews !== undefined && storedFilters !== undefined
+  const filters = storedFilters ?? DEFAULT_RECORDINGS_FILTERS
   const views = loadedViews ?? NO_VIEWS
   const { error, setUploadError, retry, actionsFor } = useRecordingActionsWith({
     confirm,
   })
 
-  const origins = useMemo(() => heldOrigins(views), [views])
-  const shown = useMemo(
-    () =>
-      choice === undefined || choice === 'all'
-        ? views
-        : views.filter((view) => view.recording.origin === choice),
-    [views, choice],
+  const filterChoices = useMemo(
+    () => recordingFilterChoices(views.map((view) => view.recording)),
+    [views],
   )
+  const shown = useMemo(() => {
+    const kept = new Set(
+      filterRecordings(
+        views.map((view) => view.recording),
+        filters,
+      ),
+    )
+    return views.filter((view) => kept.has(view.recording))
+  }, [views, filters])
 
-  const filterSet = choice !== undefined && choice !== 'all'
-  const showsFilters = ready && (origins.length > 0 || filterSet)
+  const setCount = setRecordingsFilterCount(filters)
+  const showsFilters = ready && (views.length > 0 || setCount > 0)
 
   const sort = useRecordingsSort()
   const [query, setQueryState] = useState(() => readSearchQuery('recordings'))
@@ -123,10 +130,10 @@ export function useRecordingsScreen({ confirm }: RecordingsScreenOptions): Recor
     setSort: setRecordingsSort,
     query,
     setQuery,
-    source: choice ?? 'all',
-    setSource: choose,
-    origins,
-    filterSet,
+    filters,
+    setFilters,
+    filterChoices,
+    setCount,
     showsFilters,
     error,
     setError: setUploadError,

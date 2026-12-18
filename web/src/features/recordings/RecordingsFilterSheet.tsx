@@ -1,36 +1,69 @@
-import { sortOrigins, sourceLabel } from './recordingRow'
-import { ALL_RECORDINGS, SOURCE_SECTION } from './recordingsCopy'
-import type { OriginChoice } from './useRecordingsOrigin'
+import { sameText } from '../../text/fold'
 import { DONE } from '../../ui/confirmCopy'
-import { FILTERS, RESET } from '../../ui/filterCopy'
+import { NOT_SET } from '../../ui/fieldCopy'
+import { ANY, FILTERS, RESET } from '../../ui/filterCopy'
 import { Group } from '../../ui/form/Group'
 import { Picker } from '../../ui/form/Picker'
+import { spokenKey } from '../../ui/keyName'
 import { Sheet } from '../../ui/Sheet'
+import {
+  ANY_PICK,
+  DEFAULT_RECORDINGS_FILTERS,
+  RECORDINGS_FILTER_FIELDS,
+  RECORDINGS_FILTER_LABELS,
+  setRecordingsFilterCount,
+  type RecordingFilterChoices,
+  type RecordingsFilterField,
+  type RecordingsFilterPick,
+  type RecordingsFilters,
+} from './recordingsFilters'
+
+// No value can be the Not Set choice's id: a stored value never holds a NUL.
+const NOT_SET_ID = '\u0000not_set'
+
+const CHOICES_OF: Record<RecordingsFilterField, keyof RecordingFilterChoices> = {
+  source: 'sources',
+  players: 'players',
+  key: 'keys',
+}
 
 /**
- * The Recordings filter: one Source choice of All, Mine, then each import site. The choice
- * applies at once, and Reset returns to All.
+ * A filter's options and the id its pick selects. A picked value no recording holds any more
+ * keeps an option of its own, so the pick never reads as Any while the list stays narrowed.
+ */
+function pickerChoice(
+  values: readonly string[],
+  pick: RecordingsFilterPick,
+): { options: string[]; selected: string | null } {
+  if (pick.kind === 'any') return { options: [...values], selected: null }
+  if (pick.kind === 'not_set') return { options: [...values], selected: NOT_SET_ID }
+  const match = values.find((value) => sameText(value, pick.value))
+  if (match !== undefined) return { options: [...values], selected: match }
+  return { options: [...values, pick.value], selected: pick.value }
+}
+
+const pickOf = (id: string | null): RecordingsFilterPick =>
+  id === null ? ANY_PICK : id === NOT_SET_ID ? { kind: 'not_set' } : { kind: 'is', value: id }
+
+/**
+ * The Recordings filters: Source, Players, and Key, each Any, the values the recordings hold,
+ * then Not Set. A choice applies at once, and Reset returns every filter to Any.
  */
 export function RecordingsFilterSheet({
   isOpen,
   onOpenChange,
-  choice,
-  origins,
+  filters,
+  choices,
   onChange,
   onClosed,
 }: {
   isOpen: boolean
   onOpenChange: (open: boolean) => void
-  choice: OriginChoice
-  /** The import sites the musician holds a recording from. */
-  origins: readonly string[]
-  onChange: (next: OriginChoice) => void
+  filters: RecordingsFilters
+  choices: RecordingFilterChoices
+  onChange: (patch: Partial<RecordingsFilters>) => void
   onClosed?: () => void
 }) {
-  // A chosen site the musician no longer holds keeps its option, or the choice would read as
-  // All while the list stays narrowed.
-  const stale = choice !== 'all' && choice !== 'own' && !origins.includes(choice)
-  const sources = ['own', ...sortOrigins(stale ? [...origins, choice] : origins)]
   return (
     <Sheet
       isOpen={isOpen}
@@ -38,17 +71,35 @@ export function RecordingsFilterSheet({
       onClosed={onClosed}
       title={FILTERS}
       cancel={null}
-      tertiary={{ label: RESET, onPress: () => onChange('all'), isDisabled: choice === 'all' }}
+      tertiary={{
+        label: RESET,
+        onPress: () => onChange(DEFAULT_RECORDINGS_FILTERS),
+        isDisabled: setRecordingsFilterCount(filters) === 0,
+      }}
       primary={{ label: DONE, onPress: () => onOpenChange(false) }}
     >
       <Group>
-        <Picker
-          label={SOURCE_SECTION}
-          value={choice === 'all' ? null : choice}
-          options={sources.map((source) => ({ id: source, label: sourceLabel(source) }))}
-          emptyLabel={ALL_RECORDINGS}
-          onChange={(value) => onChange(value ?? 'all')}
-        />
+        {RECORDINGS_FILTER_FIELDS.map((field) => {
+          const { options, selected } = pickerChoice(choices[CHOICES_OF[field]], filters[field])
+          return (
+            <Picker
+              key={field}
+              label={RECORDINGS_FILTER_LABELS[field]}
+              value={selected}
+              options={[
+                // A key reads aloud in words, as every other key control does: "B flat".
+                ...options.map((value) => ({
+                  id: value,
+                  label: value,
+                  accessibleName: field === 'key' ? spokenKey(value) : undefined,
+                })),
+                { id: NOT_SET_ID, label: NOT_SET },
+              ]}
+              emptyLabel={ANY}
+              onChange={(id) => onChange({ [field]: pickOf(id) })}
+            />
+          )
+        })}
       </Group>
     </Sheet>
   )

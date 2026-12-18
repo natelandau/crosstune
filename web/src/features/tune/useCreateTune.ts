@@ -84,8 +84,9 @@ export function useCreateTune(): (options: CreateTuneOptions) => Promise<Created
       // Trimmed first, so the limit counts the title's own text rather than the spaces before it.
       title: title.trim().slice(0, TUNE_LIMITS.title).trim(),
       genre: storedNewTuneGenre(settings)?.trim() || null,
+      composer_names: [],
     }
-    const userTune = { status: storedNewTuneStatus(settings) }
+    const userTune = { status: storedNewTuneStatus(settings), learned_from_names: [] }
     const created = await createTune(db, tune, userTune)
     analytics.send('tune_created', {
       source,

@@ -13,7 +13,11 @@ let tuneId: string
 
 beforeEach(async () => {
   db = openTestDb()
-  ;({ tuneId } = await createTune(db, { title: 'Reel' }, { status: 'known' }))
+  ;({ tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Reel' },
+    { learned_from_names: [], status: 'known' },
+  ))
 })
 
 function setup(analytics = recordingAnalytics()) {

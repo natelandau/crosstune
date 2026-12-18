@@ -15,6 +15,7 @@ import { storedDay, storedText } from '../../ui/form/calendarDay'
 import { setTuning, tuningEntry, tuningsMap, type TuningsMap } from '../../domain/instruments'
 import { timeSignatureFor } from './tuneTypes'
 import { blankToNull } from '../../text/blank'
+import { tidyNames } from '../../text/names'
 
 /** One instrument's tuning and capo as the form holds them: text, empty when unset. */
 export interface TuningValues {
@@ -27,7 +28,7 @@ export interface TuneFormValues {
   alternate_titles: string
   key: string
   modes: (Mode | '')[]
-  composer: string
+  composer_names: string[]
   tunings: Partial<Record<Instrument, TuningValues>>
   genre: string
   tune_type: string
@@ -41,7 +42,7 @@ export interface TuneFormValues {
   is_crooked: boolean
   lyrics: string
   status: TuneStatus
-  learned_from: string
+  learned_from_names: string[]
   learned_on: string
   notes: string
 }
@@ -52,7 +53,7 @@ export function emptyValues(): TuneFormValues {
     alternate_titles: '',
     key: '',
     modes: [],
-    composer: '',
+    composer_names: [],
     tunings: {},
     genre: '',
     tune_type: '',
@@ -62,7 +63,7 @@ export function emptyValues(): TuneFormValues {
     is_crooked: false,
     lyrics: '',
     status: 'want_to_learn',
-    learned_from: '',
+    learned_from_names: [],
     learned_on: '',
     notes: '',
   }
@@ -88,7 +89,7 @@ export function valuesFromRows(tune: LocalTune, userTune: LocalUserTune): TuneFo
     alternate_titles: tune.alternate_titles.join(', '),
     key: tune.key ?? '',
     modes: tune.modes.map(asMode).filter((m): m is Mode => m !== ''),
-    composer: tune.composer ?? '',
+    composer_names: [...tune.composer_names],
     tunings: Object.fromEntries(
       INSTRUMENTS.map((instrument) => {
         const { tuning, capo } = tuningEntry(tune.tunings, instrument)
@@ -104,10 +105,26 @@ export function valuesFromRows(tune: LocalTune, userTune: LocalUserTune): TuneFo
     is_crooked: tune.is_crooked,
     lyrics: tune.lyrics ?? '',
     status: isTuneStatus(userTune.status) ? userTune.status : 'want_to_learn',
-    learned_from: userTune.learned_from ?? '',
+    learned_from_names: [...userTune.learned_from_names],
     learned_on: userTune.learned_on ?? '',
     notes: userTune.notes ?? '',
   }
+}
+
+/**
+ * The modes a save writes: the form's modes, in order, in the stored places that hold a mode this
+ * client knows, then any the form adds. A stored mode this client does not know, which the form
+ * cannot show, keeps its place.
+ */
+function modesFromValues(values: TuneFormValues, stored: readonly string[] = []): string[] {
+  const shown = values.modes.filter((m): m is Mode => m !== '')
+  let next = 0
+  const kept = stored.flatMap((mode) => {
+    if (asMode(mode) === '') return [mode]
+    return next < shown.length ? [shown[next++]!] : []
+  })
+  // The form offers no part past the limit, the stored unknown modes counted, so this only guards.
+  return [...kept, ...shown.slice(next)].slice(0, TUNE_LIMITS.modes)
 }
 
 /**
@@ -128,9 +145,13 @@ function tuningsFromValues(values: TuneFormValues, stored: unknown): TuningsMap 
   return tunings
 }
 
+/**
+ * The inputs a save writes. Pass the stored tune when editing one, so the save keeps the tuning
+ * fields this client does not know, which the form cannot show.
+ */
 export function inputsFromValues(
   values: TuneFormValues,
-  stored?: unknown,
+  stored?: { tune: LocalTune },
 ): {
   tune: TuneInput
   userTune: UserTuneInput
@@ -144,9 +165,9 @@ export function inputsFromValues(
         .filter(Boolean)
         .slice(0, TUNE_LIMITS.alternate_titles_count),
       key: blankToNull(values.key),
-      modes: values.modes.filter((m): m is Mode => m !== ''),
-      composer: blankToNull(values.composer),
-      tunings: tuningsFromValues(values, stored),
+      modes: modesFromValues(values, stored?.tune.modes),
+      composer_names: tidyNames(values.composer_names),
+      tunings: tuningsFromValues(values, stored?.tune.tunings),
       genre: blankToNull(values.genre),
       tune_type: blankToNull(values.tune_type),
       part_structure: blankToNull(values.part_structure),
@@ -156,7 +177,7 @@ export function inputsFromValues(
     },
     userTune: {
       status: values.status,
-      learned_from: blankToNull(values.learned_from),
+      learned_from_names: tidyNames(values.learned_from_names),
       learned_on: learnedOnDate(values.learned_on),
       notes: blankToNull(values.notes),
     },
@@ -167,10 +188,17 @@ export function inputsFromValues(
 export const modeRows = (modes: readonly (Mode | '')[]): (Mode | '')[] =>
   modes.length === 0 ? [''] : [...modes]
 
-/** Whether a row for another part's mode may be added: one is left, and the last is set. */
-export function canAddPartMode(modes: readonly (Mode | '')[]): boolean {
+/** The stored modes this client does not know, which a save keeps and the form cannot show. */
+export const unknownModeCount = (tune: LocalTune): number =>
+  tune.modes.filter((mode) => asMode(mode) === '').length
+
+/**
+ * Whether a row for another part's mode may be added: one is left, with `unknownModes` stored
+ * modes this client does not know taking places too, and the last is set.
+ */
+export function canAddPartMode(modes: readonly (Mode | '')[], unknownModes = 0): boolean {
   const rows = modeRows(modes)
-  return rows.length < TUNE_LIMITS.modes && rows.at(-1) !== ''
+  return rows.length + unknownModes < TUNE_LIMITS.modes && rows.at(-1) !== ''
 }
 
 /**

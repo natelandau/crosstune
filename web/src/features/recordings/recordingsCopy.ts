@@ -5,9 +5,6 @@ export const NO_RECORDINGS_HINT = 'Use the record button to make one, or import 
 export const SEARCH_RECORDINGS = 'Search Recordings'
 export const FILED_HEADER = 'Filed'
 export const UNFILED_HEADER = 'Unfiled'
-export const ALL_RECORDINGS = 'All'
-export const MY_RECORDINGS = 'Mine'
-export const SOURCE_SECTION = 'Source'
 export const IMPORT_AUDIO = 'Import Audio Files'
 export const STORAGE_USED = 'Storage used'
 /** The name of a tune search row that files the recording under that tune. */

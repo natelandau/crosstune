@@ -31,20 +31,40 @@ enum AttributeRowArrangement: Equatable, Sendable {
     }
 }
 
+/// A web address a row opens from a button of its own at the row's end.
+struct AttributeRowLink: Hashable, Sendable {
+    let url: URL
+    /// The button's accessible name, such as "Open" and the source.
+    let label: String
+}
+
 /// One row of an attributes column or card.
 struct AttributeColumnRow<ID: Hashable>: Hashable, Identifiable {
     let id: ID
     let label: String
     /// Nil when the attribute holds no value, so the row shows the column's empty text.
     let text: String?
+    /// The names of a list of names, shown as capsules in place of `text`. Nil for any other
+    /// attribute.
+    var names: [String]? = nil
+    var link: AttributeRowLink? = nil
+    /// The value as a screen reader should say it, where it differs from `text`, such as a key's
+    /// flat in words.
+    var spokenText: String? = nil
+
+    /// True while the attribute holds no value.
+    var isEmpty: Bool {
+        names.map(\.isEmpty) ?? (text == nil)
+    }
 
     /// The row's value, or `emptyText` while the attribute holds none.
     func value(emptyText: String) -> String {
-        text ?? emptyText
+        if let names { return names.isEmpty ? emptyText : names.joined(separator: ", ") }
+        return text ?? emptyText
     }
 
     func accessibilityLabel(emptyText: String) -> String {
-        "\(label), \(value(emptyText: emptyText))"
+        "\(label), \(spokenText ?? value(emptyText: emptyText))"
     }
 }
 
@@ -60,13 +80,30 @@ struct AttributeRowButton<ID: Hashable>: View {
     var showsChevron = false
     let action: () -> Void
 
+    @Environment(\.openURL) private var openURL
+
     var body: some View {
-        Button(action: action) {
-            AttributeRowLabel(
-                row: row, layout: layout, arrangement: arrangement, emptyText: emptyText, showsChevron: showsChevron)
+        HStack(spacing: 0) {
+            Button(action: action) {
+                AttributeRowLabel(
+                    row: row, layout: layout, arrangement: arrangement, emptyText: emptyText,
+                    showsChevron: showsChevron)
+            }
+            .attributeRowButton(column: layout == .column)
+            .accessibilityLabel(row.accessibilityLabel(emptyText: emptyText))
+            // A sibling of the row's button, never inside it, so each keeps its own press and
+            // accessible name.
+            if let link = row.link {
+                Button {
+                    openURL(link.url)
+                } label: {
+                    Image(systemName: "arrow.up.right.square")
+                }
+                .buttonStyle(.icon)
+                .accessibilityLabel(link.label)
+                .help(link.label)
+            }
         }
-        .attributeRowButton(column: layout == .column)
-        .accessibilityLabel(row.accessibilityLabel(emptyText: emptyText))
     }
 }
 
@@ -96,7 +133,8 @@ struct AttributeRowLabel<ID: Hashable>: View {
 
 /// A row's label and value: in the column as ``AttributeColumnRowText`` sets them, on the card
 /// the label leading and the value trailing on one line, or the label over the value, each
-/// wrapping, when `arrangement` stacks them or the one line has no room for both.
+/// wrapping, when `arrangement` stacks them or the one line has no room for both. Names with no
+/// room on one line wrap beside the label, as long as each name fits there whole.
 private struct AttributeRowContent<ID: Hashable>: View {
     let row: AttributeColumnRow<ID>
     let layout: AttributesLayout
@@ -116,9 +154,19 @@ private struct AttributeRowContent<ID: Hashable>: View {
                 HStack(spacing: 12) {
                     Text(row.label)
                     Spacer(minLength: 0)
-                    value
+                    // The row shows only where this fits whole, and an offer of less would wrap names.
+                    value.fixedSize(horizontal: true, vertical: false)
                 }
                 .lineLimit(1)
+                if let names = row.names, names.count > 1 {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(row.label)
+                            .layoutPriority(1)
+                        Spacer(minLength: 0)
+                        NameChips(names: names, alignment: .trailing, wrapsAtIdealWidth: true)
+                    }
+                    .padding(.vertical, 6)
+                }
                 stacked
             }
         }
@@ -134,23 +182,46 @@ private struct AttributeRowContent<ID: Hashable>: View {
         .padding(.vertical, 6)
     }
 
-    private var value: some View {
-        Text(row.value(emptyText: emptyText))
-            .contentMask()
-            .foregroundStyle(row.text == nil ? .textSecondary : AnyShapeStyle(.textPrimary))
+    @ViewBuilder private var value: some View {
+        if let names = row.names, !names.isEmpty {
+            NameChips(names: names)
+        } else {
+            Text(row.value(emptyText: emptyText))
+                .contentMask()
+                .foregroundStyle(row.isEmpty ? .textSecondary : AnyShapeStyle(.textPrimary))
+        }
     }
 }
 
 /// Rows on one rounded card, a hairline between each and the next: on the surface fill, or
 /// `outlined` on the page background, for rows that are not a place to type. Each hairline starts
-/// `separatorInset` from the card's leading edge.
+/// `separatorInset` from the card's leading edge. With a `scrollHeight`, rows past that height
+/// scroll inside the card, whose edges stay in view.
 struct AttributesGroup<Content: View>: View {
     var outlined = false
     var separatorInset = PageStyle.attributesCardInset
+    var scrollHeight: CGFloat?
     @ViewBuilder let content: Content
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PageStyle.attributesCardRadius)
+        Group {
+            if let scrollHeight {
+                ScrollView { rows }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: scrollHeight)
+            } else {
+                rows
+            }
+        }
+        .background(outlined ? AnyShapeStyle(.clear) : AnyShapeStyle(Palette.surface), in: shape)
+        .overlay {
+            if outlined { shape.strokeBorder(Palette.borderStrong, lineWidth: 1) }
+        }
+        .clipShape(shape)
+    }
+
+    private var rows: some View {
         Group(subviews: content) { subviews in
             VStack(spacing: 0) {
                 ForEach(subviews) { subview in
@@ -164,11 +235,6 @@ struct AttributesGroup<Content: View>: View {
                 }
             }
         }
-        .background(outlined ? AnyShapeStyle(.clear) : AnyShapeStyle(Palette.surface), in: shape)
-        .overlay {
-            if outlined { shape.strokeBorder(Palette.borderStrong, lineWidth: 1) }
-        }
-        .clipShape(shape)
     }
 }
 
@@ -191,13 +257,17 @@ private struct AttributeColumnRowText<ID: Hashable>: View {
                 .font(stacked ? .platform(.caption) : PageStyle.secondary)
                 .foregroundStyle(.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(row.value(emptyText: emptyText))
-                .contentMask()
-                // Medium, matching the web client's attribute values, so a set value reads over its label.
-                .fontWeight(row.text == nil ? nil : .medium)
-                .monospacedDigit()
-                .foregroundStyle(row.text == nil ? .textSecondary : AnyShapeStyle(.textPrimary))
-                .multilineTextAlignment(stacked ? .leading : .trailing)
+            if let names = row.names, !names.isEmpty {
+                NameChips(names: names)
+            } else {
+                Text(row.value(emptyText: emptyText))
+                    .contentMask()
+                    // Medium, matching the web client's attribute values, so a set value reads over its label.
+                    .fontWeight(row.isEmpty ? nil : .medium)
+                    .monospacedDigit()
+                    .foregroundStyle(row.isEmpty ? .textSecondary : AnyShapeStyle(.textPrimary))
+                    .multilineTextAlignment(stacked ? .leading : .trailing)
+            }
         }
     }
 }

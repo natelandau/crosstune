@@ -206,6 +206,8 @@ def test_pulled_rows_store_validated_values_as_plain_strings() -> None:
         added_at=NOW,
         recorded_at=NOW,
         recorded_precision="time",
+        player_names=[],
+        mode="major",
         state="ready",
         duration_ms=None,
         playback_mime=None,
@@ -221,6 +223,7 @@ def test_pulled_rows_store_validated_values_as_plain_strings() -> None:
     assert type(row.model_dump()["state"]) is str
     assert type(row.model_dump()["source"]) is str
     assert type(row.model_dump()["recorded_precision"]) is str
+    assert type(row.model_dump()["mode"]) is str
 
 
 def test_only_slippery_hill_is_importable() -> None:

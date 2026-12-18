@@ -128,6 +128,19 @@
       "Change": {
         "description": "One client change. updated_at is the client's clock and decides last-write-wins.\n\ncascaded names the rows the client deleted locally because it deleted this row. The\nserver sends each one still live again, since a device that guessed the cascade wrong\nwould otherwise keep it deleted. None comes from a client that does not name them; a\nlist, even an empty one, names every row the client deleted locally. A tune delete\nwith a list unfiles each recording under the tune that the list leaves out, since the\ndeleting device never saw it there. A list that holds the most refs allowed counts the\nsame, so a recording cut from it is unfiled, not deleted. Every other row directly\nunder the tune is deleted whatever the list names.",
         "properties": {
+          "base_server_seq": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The server_seq of the row the client last held when it made this change: 0 for a row the client created and never received, and None from a client that does not send it. A push clears a value a server job filled only when this is None or at least the stored row's server_seq, so a client that sends it saw the value it clears.",
+            "title": "Base Server Seq"
+          },
           "cascaded": {
             "anyOf": [
               {
@@ -2317,6 +2330,19 @@
             "title": "Isolate Pan Start",
             "type": "integer"
           },
+          "key": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Key"
+          },
           "label": {
             "anyOf": [
               {
@@ -2329,6 +2355,17 @@
             ],
             "default": null,
             "title": "Label"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "notes": {
             "anyOf": [
@@ -2446,6 +2483,16 @@
             ],
             "default": null
           },
+          "player_names": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Player Names",
+            "type": "array"
+          },
           "players": {
             "anyOf": [
               {
@@ -2490,6 +2537,34 @@
           },
           "source": {
             "$ref": "#/components/schemas/RecordingSource"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Url"
           },
           "speed_percent": {
             "default": 100,
@@ -3064,6 +3139,18 @@
             "title": "Isolate Pan Start",
             "type": "integer"
           },
+          "key": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
           "label": {
             "anyOf": [
               {
@@ -3075,6 +3162,16 @@
               }
             ],
             "title": "Label"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "notes": {
             "anyOf": [
@@ -3250,6 +3347,15 @@
             ],
             "title": "Playback Start Ms"
           },
+          "player_names": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Player Names",
+            "type": "array"
+          },
           "players": {
             "anyOf": [
               {
@@ -3306,6 +3412,32 @@
               }
             ],
             "title": "Source Duration Ms"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
           },
           "speed_percent": {
             "default": 100,
@@ -3415,6 +3547,7 @@
           "created_at",
           "source",
           "added_at",
+          "player_names",
           "user_id",
           "state",
           "duration_ms",
@@ -4414,6 +4547,15 @@
             ],
             "title": "Composer"
           },
+          "composer_names": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Composer Names",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4559,6 +4701,7 @@
           "created_at",
           "title",
           "modes",
+          "composer_names",
           "owner_user_id"
         ],
         "title": "TuneRow",
@@ -5001,6 +5144,15 @@
             ],
             "title": "Learned From"
           },
+          "learned_from_names": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Learned From Names",
+            "type": "array"
+          },
           "learned_on": {
             "anyOf": [
               {
@@ -5080,6 +5232,7 @@
           "created_at",
           "tune_id",
           "status",
+          "learned_from_names",
           "user_id"
         ],
         "title": "UserTuneRow",

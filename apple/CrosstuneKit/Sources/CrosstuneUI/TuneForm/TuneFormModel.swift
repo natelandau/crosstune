@@ -83,11 +83,10 @@ public final class TuneFormModel {
     /// Type suggestions for the genre the form holds.
     public var typeOptions: [String] { TuneSuggestions.types(genre: values.genre, catalogTypes: catalogTypes) }
 
-    /// Counted when the form opens rather than on each read, since every keystroke redraws the
-    /// form and the count walks the whole catalog.
-    public private(set) var composerOptions: [String] = []
-
-    public private(set) var learnedFromOptions: [String] = []
+    /// The Composer and Learned From editors, kept here so a save adds a name still typed in
+    /// either field.
+    let composerEditor = NameListEditorModel.editing(.composer)
+    let learnedFromEditor = NameListEditorModel.editing(.learnedFrom)
 
     /// Reads what the form opens on. Runs once.
     public func load() async {
@@ -121,8 +120,6 @@ public final class TuneFormModel {
         // Live user tunes joined to live tunes, as the web reads the suggestions.
         let catalog = CatalogSearch.entries(tunes: opening.tunes, userTunes: opening.userTunes)
         catalogTypes = TuneSuggestions.catalogTypes(catalog.map(\.tune))
-        composerOptions = TuneSuggestions.composers(catalog.map(\.tune))
-        learnedFromOptions = TuneSuggestions.learnedFrom(catalog.map(\.userTune))
         guard let (tune, userTune) = opening.editing else {
             phase = .gone
             return
@@ -147,6 +144,24 @@ public final class TuneFormModel {
     public func setTitle(_ title: String) {
         values.title = title
         validation = nil
+    }
+
+    /// Whether a dismissal would lose work: an edit, or a name typed but not yet added.
+    var holdsWork: Bool {
+        isEdited || composerEditor.addsPendingName(to: values.composerNames)
+            || learnedFromEditor.addsPendingName(to: values.learnedFromNames)
+    }
+
+    /// Takes a Change Everywhere made in Composer or Learned From into both lists, and into the
+    /// lists the form opened on, since the store already holds the new spelling. An unsaved edit
+    /// of the other list keeps the rename on save, and a form changed only by the rename stays
+    /// unedited. Then reads both editors' suggestions again, so neither offers the old spelling.
+    func renamedEverywhere(_ rename: NameRename) async {
+        for field in [\TuneFormValues.composerNames, \.learnedFromNames] {
+            values[keyPath: field] = rename.applied(to: values[keyPath: field])
+            opened[keyPath: field] = rename.applied(to: opened[keyPath: field])
+        }
+        await NameListEditorModel.loadIndex(from: store, into: [composerEditor, learnedFromEditor])
     }
 
     /// Sets the type, filling a time signature the tune lacks.
@@ -175,6 +190,8 @@ public final class TuneFormModel {
         isSaving = true
         failure = nil
         validation = nil
+        composerEditor.commitPending(names: &values.composerNames)
+        learnedFromEditor.commitPending(names: &values.learnedFromNames)
         defer { isSaving = false }
         let commands = Commands(store: store)
         do {

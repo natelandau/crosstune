@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneDesign
+import CrosstuneStore
 import CrosstuneVocabulary
 import SwiftUI
 
@@ -13,15 +14,19 @@ struct BulkEditSheet: View {
     let onSaved: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.store) private var store
     @State private var form: BulkEditForm
-    @State private var composers: [String] = []
-    @State private var learnedFrom: [String] = []
+    @State private var nameEditors: BulkNameEditors
 
     init(entries: [CatalogEntry], instruments: Set<String>, bulk: BulkActions, onSaved: @escaping () -> Void) {
         self.entries = entries
         self.bulk = bulk
         self.onSaved = onSaved
-        _form = State(initialValue: BulkEditForm(entries: entries, instruments: instruments))
+        let form = BulkEditForm(entries: entries, instruments: instruments)
+        let editors = BulkNameEditors()
+        editors.limitRoom(to: form)
+        _form = State(initialValue: form)
+        _nameEditors = State(initialValue: editors)
     }
 
     var body: some View {
@@ -34,7 +39,7 @@ struct BulkEditSheet: View {
             ) {
                 macForm
             }
-            .modifier(BulkEditLifecycle(form: form, bulk: bulk, composers: $composers, learnedFrom: $learnedFrom))
+            .modifier(BulkEditLifecycle(form: form, bulk: bulk, editors: nameEditors))
             .shellSheet()
         #else
             phoneBody
@@ -127,7 +132,7 @@ struct BulkEditSheet: View {
                     }
                 }
             }
-            .modifier(BulkEditLifecycle(form: form, bulk: bulk, composers: $composers, learnedFrom: $learnedFrom))
+            .modifier(BulkEditLifecycle(form: form, bulk: bulk, editors: nameEditors))
             .shellSheet()
         }
     #endif
@@ -136,12 +141,43 @@ struct BulkEditSheet: View {
         form.fields.filter { $0 != .status && $0 != .key && $0.instrument == nil }
     }
 
+    /// The lists of names, whose rows open the name editor.
+    private var nameFields: [EditField] {
+        form.fields.filter { $0.kind == .names }
+    }
+
+    /// A list of names over the names every selected tune has, with no Mixed: a name added goes
+    /// on every tune, a name removed comes off every tune, and a name only some hold stays.
+    @ViewBuilder private func names(_ field: EditField) -> some View {
+        if let editor = nameEditors.editor(field), let reported = reportedField(field) {
+            NameListFormRow(
+                label: field.label,
+                names: $form[names: field],
+                editor: editor, field: reported,
+                onChangedEverywhere: { rename in
+                    form.renamedEverywhere(rename)
+                    nameEditors.limitRoom(to: form)
+                    await nameEditors.reloadIndexes(from: store)
+                })
+        }
+    }
+
+    private func reportedField(_ field: EditField) -> NameListField? {
+        switch field {
+        case .composer: .composer
+        case .learnedFrom: .learnedFrom
+        default: nil
+        }
+    }
+
     @ViewBuilder private func row(_ field: EditField) -> some View {
         switch field {
         case .status, .key:
             // Never rows: `details` leaves out the status and the key, which have sections of
-            // their own above.
+            // their own.
             EmptyView()
+        case .composer, .learnedFrom:
+            names(field)
         case .mode:
             BulkChoiceRow(field: field, form: $form, options: Vocabulary.modes, emptyChoice: BulkEditForm.clear)
         case .tuning(let instrument):
@@ -162,16 +198,10 @@ struct BulkEditSheet: View {
             BulkSuggestionRow(
                 field: field, form: $form, suggestions: Vocabulary.partStructures,
                 maxLength: Vocabulary.Limits.Tune.partStructure, kind: .capitals)
-        case .composer:
-            BulkSuggestionRow(
-                field: field, form: $form, suggestions: composers, maxLength: Vocabulary.Limits.Tune.composer)
         case .isCrooked:
             BulkChoiceRow(
                 field: field, form: $form, options: [BulkEditForm.yes, BulkEditForm.no],
                 emptyChoice: BulkEditForm.keep)
-        case .learnedFrom:
-            BulkSuggestionRow(
-                field: field, form: $form, suggestions: learnedFrom, maxLength: Vocabulary.Limits.Tune.learnedFrom)
         case .learnedOn:
             BulkDateRow(field: field, form: $form)
         }
@@ -189,8 +219,12 @@ struct BulkEditSheet: View {
         Task { await store() }
     }
 
-    /// Writes what a row changed and closes; with nothing changed it closes with no write.
+    /// Writes what a row changed and closes; with nothing changed it closes with no write. A name
+    /// still typed in a list of names is added first.
     private func store() async {
+        for field in nameFields {
+            if let editor = nameEditors.editor(field) { form.commitPending(editor, for: field) }
+        }
         let edited = form.isEdited
         guard await bulk.save(entries, form: form) else { return }
         if edited { onSaved() }
@@ -201,19 +235,13 @@ struct BulkEditSheet: View {
 private struct BulkEditLifecycle: ViewModifier {
     let form: BulkEditForm
     let bulk: BulkActions
-    @Binding var composers: [String]
-    @Binding var learnedFrom: [String]
+    let editors: BulkNameEditors
 
     func body(content: Content) -> some View {
         content
             // A touched row leaves only through Cancel, and nothing leaves while the save runs.
-            .interactiveDismissDisabled(form.isEdited || bulk.isPending)
+            .interactiveDismissDisabled(form.holdsWork(editors) || bulk.isPending)
             .onAppear { bulk.beginEditing() }
-            .task {
-                let suggestions = await bulk.suggestions()
-                composers = suggestions.composers
-                learnedFrom = suggestions.learnedFrom
-            }
     }
 }
 

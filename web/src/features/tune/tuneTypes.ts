@@ -4,9 +4,6 @@ import { sameText } from '../../text/fold'
 import { compareNames } from '../../text/collate'
 import type { CatalogEntry } from '../../db/types'
 
-/** The composer a player writes for a tune with no known author. */
-export const TRADITIONAL = 'Traditional'
-
 function lookup<T>(table: Record<string, T>, key: string): T | undefined {
   const found = Object.keys(table).find((name) => sameText(name, key))
   return found === undefined ? undefined : table[found]
@@ -83,17 +80,6 @@ export function orderedTypes(genre: string, entries: readonly CatalogEntry[]): s
         )
   const rest = without(TUNE_TYPES, lead).sort(compareNames)
   return [...lead, ...rest]
-}
-
-/** Composer suggestions: Traditional first, then every composer the catalog holds, alphabetically. */
-export function catalogComposers(entries: readonly CatalogEntry[]): string[] {
-  const named = [...tally(live(entries).map((e) => e.tune.composer)).keys()]
-  return [TRADITIONAL, ...without(named, [TRADITIONAL]).sort(compareNames)]
-}
-
-/** Learned from suggestions: every name the catalog holds, alphabetically. */
-export function catalogLearnedFrom(entries: readonly CatalogEntry[]): string[] {
-  return [...tally(live(entries).map((e) => e.userTune.learned_from)).keys()].sort(compareNames)
 }
 
 /** The one time signature a type is written in, or null when it has none or several. */

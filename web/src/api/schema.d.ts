@@ -663,6 +663,11 @@ export interface components {
          *     under the tune is deleted whatever the list names.
          */
         Change: {
+            /**
+             * Base Server Seq
+             * @description The server_seq of the row the client last held when it made this change: 0 for a row the client created and never received, and None from a client that does not send it. A push clears a value a server job filled only when this is None or at least the stored row's server_seq, so a client that sends it saw the value it clears.
+             */
+            base_server_seq?: number | null;
             /** Cascaded */
             cascaded?: components["schemas"]["RowRef"][] | null;
             /** Data */
@@ -1638,10 +1643,17 @@ export interface components {
              */
             isolate_pan_start: number;
             /**
+             * Key
+             * @default null
+             */
+            key: string | null;
+            /**
              * Label
              * @default null
              */
             label: string | null;
+            /** @default null */
+            mode: components["schemas"]["Mode"] | null;
             /**
              * Notes
              * @default null
@@ -1687,6 +1699,11 @@ export interface components {
             /** @default null */
             place_origin: components["schemas"]["PlaceOrigin"] | null;
             /**
+             * Player Names
+             * @default []
+             */
+            player_names: string[];
+            /**
              * Players
              * @default null
              */
@@ -1704,6 +1721,16 @@ export interface components {
             /** @default null */
             recorded_precision: components["schemas"]["RecordingPrecision"] | null;
             source: components["schemas"]["RecordingSource"];
+            /**
+             * Source Name
+             * @default null
+             */
+            source_name: string | null;
+            /**
+             * Source Url
+             * @default null
+             */
+            source_url: string | null;
             /**
              * Speed Percent
              * @default 100
@@ -1980,8 +2007,11 @@ export interface components {
              * @default -100
              */
             isolate_pan_start: number;
+            /** Key */
+            key?: string | null;
             /** Label */
             label?: string | null;
+            mode?: components["schemas"]["Mode"] | null;
             /** Notes */
             notes?: string | null;
             /** @default own */
@@ -2016,6 +2046,8 @@ export interface components {
             playback_rev: string | null;
             /** Playback Start Ms */
             playback_start_ms: number | null;
+            /** Player Names */
+            player_names: string[];
             /** Players */
             players?: string | null;
             /**
@@ -2031,6 +2063,10 @@ export interface components {
             source: components["schemas"]["RecordingSource"];
             /** Source Duration Ms */
             source_duration_ms: number | null;
+            /** Source Name */
+            source_name?: string | null;
+            /** Source Url */
+            source_url?: string | null;
             /**
              * Speed Percent
              * @default 100
@@ -2542,6 +2578,8 @@ export interface components {
             alternate_titles: string[];
             /** Composer */
             composer?: string | null;
+            /** Composer Names */
+            composer_names: string[];
             /**
              * Created At
              * Format: date-time
@@ -2778,6 +2816,8 @@ export interface components {
             id: string;
             /** Learned From */
             learned_from?: string | null;
+            /** Learned From Names */
+            learned_from_names: string[];
             /** Learned On */
             learned_on?: string | null;
             /** Notes */

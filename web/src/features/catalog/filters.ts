@@ -42,13 +42,14 @@ export const FACET_LABELS: Record<Facet, string> = {
 
 /**
  * Every value an entry holds for a facet: one mode per part, one instrument's tuning from the
- * map, the user's own learned from, or a tune column's one value.
+ * map, each name the user learned it from, each composer, or a tune column's one value.
  */
 function facetValuesOf(
   { tune, userTune }: CatalogEntry,
   facet: Facet,
 ): readonly (string | null | undefined)[] {
-  if (facet === 'learned_from') return [userTune.learned_from]
+  if (facet === 'learned_from') return userTune.learned_from_names
+  if (facet === 'composer') return tune.composer_names
   if (facet === 'mode') return tune.modes
   if (!isTuningKey(facet)) return [tune[facet]]
   const instrument = tuningKeyInstrument(facet)
@@ -202,7 +203,7 @@ export function hideArchived<T extends CatalogEntry>(entries: T[], show: boolean
 }
 
 /** Whether a value holds anything the fold keeps; whitespace or combining marks alone are blank. */
-function hasText(value: string | null | undefined): value is string {
+export function hasText(value: string | null | undefined): value is string {
   return value != null && foldText(value) !== ''
 }
 
@@ -258,8 +259,8 @@ export function filterCatalog<T extends CatalogEntry>(
     const haystack = [
       tune.title,
       ...tune.alternate_titles,
-      tune.composer ?? '',
-      userTune.learned_from ?? '',
+      ...tune.composer_names,
+      ...userTune.learned_from_names,
     ]
     return haystack.some((t) => containsText(t, needle))
   })

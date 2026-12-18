@@ -47,10 +47,6 @@ public enum RecordingsListText {
     public static let unfiled = "Unfiled"
     public static let nothingMatches = CatalogScreen.nothingMatches
     public static let goToTune = "Go to Tune"
-    /// The filter sheet's one section, and its first two choices.
-    public static let source = "Source"
-    public static let all = "All"
-    public static let mine = "Mine"
 
     public static func openTune(_ title: String) -> String { "Open \(title)" }
 

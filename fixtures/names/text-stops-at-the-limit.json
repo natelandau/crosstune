@@ -1,0 +1,15 @@
+{
+  "description": "The text stops before the first name that would pass the limit and never cuts a name.",
+  "input": {
+    "op": "text",
+    "value": [
+      "Aaaa",
+      "Bbbb",
+      "Cccc"
+    ],
+    "limit": 10
+  },
+  "expected": {
+    "text": "Aaaa, Bbbb"
+  }
+}

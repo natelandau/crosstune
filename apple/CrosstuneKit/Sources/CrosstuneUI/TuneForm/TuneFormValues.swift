@@ -25,7 +25,7 @@ public struct TuneFormValues: Hashable, Sendable {
     public var alternateTitles = ""
     public var key = ""
     public var modes: [String] = []
-    public var composer = ""
+    public var composerNames: [String] = []
     /// Per instrument; an instrument missing here is unset.
     public var tunings: [String: TuningValues] = [:]
     public var genre = ""
@@ -37,10 +37,13 @@ public struct TuneFormValues: Hashable, Sendable {
     /// Kept so a save that leaves the field alone keeps it, and cleared only by
     /// ``clearTimeSignature()``.
     public private(set) var unknownTimeSignature: String?
+    /// The stored modes as the tune held them, which keep the places of the ones this build does
+    /// not know and cannot show. A save writes the form's modes around them.
+    public internal(set) var storedModes: [String] = []
     public var isCrooked = false
     public var lyrics = ""
     public var status = "want_to_learn"
-    public var learnedFrom = ""
+    public var learnedFromNames: [String] = []
     /// A calendar date, `YYYY-MM-DD`, or empty.
     public var learnedOn = ""
     public var notes = ""
@@ -55,8 +58,9 @@ public struct TuneFormValues: Hashable, Sendable {
         title = tune.title
         alternateTitles = tune.alternateTitles.joined(separator: ", ")
         key = tune.key ?? ""
+        storedModes = tune.modes
         modes = tune.modes.filter(Vocabulary.modes.contains)
-        composer = tune.composer ?? ""
+        composerNames = tune.composerNames
         tunings = Dictionary(
             uniqueKeysWithValues: Vocabulary.instruments.map { instrument in
                 let entry = tuningEntry(tune.tunings, instrument: instrument)
@@ -70,7 +74,7 @@ public struct TuneFormValues: Hashable, Sendable {
         isCrooked = tune.isCrooked
         lyrics = tune.lyrics ?? ""
         status = StatusStyle.normalized(userTune.status)
-        learnedFrom = userTune.learnedFrom ?? ""
+        learnedFromNames = userTune.learnedFromNames
         learnedOn = userTune.learnedOn ?? ""
         notes = userTune.notes ?? ""
     }
@@ -128,7 +132,24 @@ public struct TuneFormValues: Hashable, Sendable {
     /// and the last row holds a mode.
     public var canAddModeRow: Bool {
         let rows = modeRows
-        return rows.count < Vocabulary.Limits.Tune.modes && rows.last != ""
+        return rows.count + unknownModeCount < Vocabulary.Limits.Tune.modes && rows.last != ""
+    }
+
+    /// The stored modes this build does not know, which take part places too.
+    private var unknownModeCount: Int { storedModes.filter { !Vocabulary.modes.contains($0) }.count }
+
+    /// The modes a save writes: the form's modes, in order, in the stored places that hold a mode
+    /// this build knows, then any the form adds. A stored mode this build does not know keeps its
+    /// place.
+    private var savedModes: [String] {
+        let shown = modes.filter { !$0.isEmpty }
+        var next = 0
+        let kept = storedModes.flatMap { mode -> [String] in
+            if !Vocabulary.modes.contains(mode) { return [mode] }
+            defer { next += 1 }
+            return next < shown.count ? [shown[next]] : []
+        }
+        return Array((kept + shown.dropFirst(next)).prefix(Vocabulary.Limits.Tune.modes))
     }
 
     /// Sets the type. The type's own time signature fills an empty one; a time signature already
@@ -148,7 +169,8 @@ public struct TuneFormValues: Hashable, Sendable {
         TuneInput(
             title: trimmed(title), alternateTitles: splitTitles(alternateTitles), genre: genre.nilIfBlank,
             lyrics: lyrics.nilIfBlank, key: key.nilIfBlank, tuneType: tuneType.nilIfBlank,
-            modes: modes.filter { !$0.isEmpty }, composer: composer.nilIfBlank, tunings: tuningsMap(stored: [:]),
+            modes: savedModes, composerNames: Names.tidy(composerNames),
+            tunings: tuningsMap(stored: [:]),
             partStructure: partStructure.nilIfBlank,
             timeSignature: timeSignature.isEmpty ? unknownTimeSignature : timeSignature, isCrooked: isCrooked)
     }
@@ -156,7 +178,8 @@ public struct TuneFormValues: Hashable, Sendable {
     /// The musician's own row fields as the form holds them, trimmed.
     public var userTuneInput: UserTuneInput {
         UserTuneInput(
-            status: status, learnedFrom: learnedFrom.nilIfBlank, learnedOn: learnedOn.isEmpty ? nil : learnedOn,
+            status: status, learnedFromNames: Names.tidy(learnedFromNames),
+            learnedOn: learnedOn.isEmpty ? nil : learnedOn,
             notes: notes.nilIfBlank)
     }
 
@@ -189,7 +212,7 @@ public struct TuneFormValues: Hashable, Sendable {
         tune.key = changed(next.key, before.key)
         tune.tuneType = changed(next.tuneType, before.tuneType)
         tune.modes = changed(next.modes, before.modes)
-        tune.composer = changed(next.composer, before.composer)
+        tune.composerNames = changed(next.composerNames, before.composerNames)
         tune.tunings = changed(tuningsMap(stored: storedTunings), storedTunings)
         tune.partStructure = changed(next.partStructure, before.partStructure)
         tune.timeSignature = changed(next.timeSignature, before.timeSignature)
@@ -199,7 +222,7 @@ public struct TuneFormValues: Hashable, Sendable {
         let beforeUser = opened.userTuneInput
         var userTune = UserTunePatch()
         userTune.status = changed(nextUser.status, beforeUser.status)
-        userTune.learnedFrom = changed(nextUser.learnedFrom, beforeUser.learnedFrom)
+        userTune.learnedFromNames = changed(nextUser.learnedFromNames, beforeUser.learnedFromNames)
         userTune.learnedOn = changed(nextUser.learnedOn, beforeUser.learnedOn)
         userTune.notes = changed(nextUser.notes, beforeUser.notes)
         return (tune, userTune)
@@ -225,11 +248,11 @@ public struct TuneFormValues: Hashable, Sendable {
         if !tune.tuneType.isKeep { changed.insert(.tuneType) }
         if !tune.timeSignature.isKeep { changed.insert(.timeSignature) }
         if !tune.partStructure.isKeep { changed.insert(.partStructure) }
-        if !tune.composer.isKeep { changed.insert(.composer) }
+        if !tune.composerNames.isKeep { changed.insert(.composer) }
         if !tune.isCrooked.isKeep { changed.insert(.isCrooked) }
         if !tune.lyrics.isKeep { changed.insert(.lyrics) }
         if !userTune.notes.isKeep { changed.insert(.notes) }
-        if !userTune.learnedFrom.isKeep { changed.insert(.learnedFrom) }
+        if !userTune.learnedFromNames.isKeep { changed.insert(.learnedFrom) }
         if !userTune.learnedOn.isKeep { changed.insert(.learnedOn) }
         return TuneField.allCases.filter(changed.contains)
     }

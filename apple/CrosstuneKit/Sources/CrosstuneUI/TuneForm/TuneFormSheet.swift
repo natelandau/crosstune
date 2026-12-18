@@ -89,11 +89,9 @@ private struct TuneFormContent: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var titleFocused: Bool
     @FocusState private var lyricsFocused: Bool
-    @FocusState private var composerFocused: Bool
     @FocusState private var genreFocused: Bool
     @FocusState private var tuneTypeFocused: Bool
     @FocusState private var partStructureFocused: Bool
-    @FocusState private var learnedFromFocused: Bool
 
     var body: some View {
         #if os(macOS)
@@ -108,7 +106,7 @@ private struct TuneFormContent: View {
                 phaseContent
             }
             // Typed work leaves only through Cancel, and nothing leaves while its save is running.
-            .interactiveDismissDisabled(model.isEdited || model.isSaving)
+            .interactiveDismissDisabled(model.holdsWork || model.isSaving)
         #else
             phoneBody
         #endif
@@ -217,7 +215,7 @@ private struct TuneFormContent: View {
                     }
                 }
                 // Typed work leaves only through Cancel, and nothing leaves while its save is running.
-                .interactiveDismissDisabled(model.isEdited || model.isSaving)
+                .interactiveDismissDisabled(model.holdsWork || model.isSaving)
         }
 
         private var form: some View {
@@ -310,13 +308,8 @@ private struct TuneFormContent: View {
             #else
                 .multilineTextAlignment(.trailing)
             #endif
-            .returnFocuses($composerFocused)
+            .returnFocuses($genreFocused)
         }
-        SuggestionField(
-            TuneFieldLabels.composer, value: $model.values.composer, suggestions: model.composerOptions,
-            maxLength: Vocabulary.Limits.Tune.composer, focus: $composerFocused
-        )
-        .returnFocuses($genreFocused)
         ModeRows(values: $model.values)
         SuggestionField(
             TuneFieldLabels.genre, value: $model.values.genre, suggestions: Vocabulary.genres,
@@ -346,17 +339,28 @@ private struct TuneFormContent: View {
             suggestions: Vocabulary.partStructures, maxLength: Vocabulary.Limits.Tune.partStructure,
             focus: $partStructureFocused, kind: .capitals
         )
-        .returnFocuses($learnedFromFocused)
+        .submitLabel(.done)
+        composerNames
         Toggle(isOn: $model.values.isCrooked) {
             Text(TuneFieldLabels.isCrooked)
             Text(TuneFieldLabels.crookedHelp)
         }
-        SuggestionField(
-            TuneFieldLabels.learnedFrom, value: $model.values.learnedFrom, suggestions: model.learnedFromOptions,
-            maxLength: Vocabulary.Limits.Tune.learnedFrom, focus: $learnedFromFocused
-        )
-        .submitLabel(.done)
+        learnedFromNames
         LearnedOnRow(day: $model.values.learnedOn)
+    }
+
+    /// Composer and Learned From, each a list of names whose row opens the name editor. A name
+    /// still typed in either is added as its editor closes.
+    private var composerNames: some View {
+        NameListFormRow(
+            label: TuneFieldLabels.composer, names: $model.values.composerNames, editor: model.composerEditor,
+            field: .composer, onChangedEverywhere: model.renamedEverywhere)
+    }
+
+    private var learnedFromNames: some View {
+        NameListFormRow(
+            label: TuneFieldLabels.learnedFrom, names: $model.values.learnedFromNames,
+            editor: model.learnedFromEditor, field: .learnedFrom, onChangedEverywhere: model.renamedEverywhere)
     }
 
     private func save() {

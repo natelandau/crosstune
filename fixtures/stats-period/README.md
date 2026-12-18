@@ -23,8 +23,6 @@ Notes for ports:
   equal strings as equal.
 - Instants can carry fractional seconds. Swift parses them with
   `.withFractionalSeconds`.
-- Player names split on whitespace as JavaScript's `\s` matches it, and
-  `and` matches in any ASCII case.
 - A coordinate key writes each milli-degree value as an integer with no
   sign on zero: a latitude of -0.0004 rounds to `0`, never `-0`.
 - A coordinate key rounds half away from zero, as Swift's `.rounded()`
@@ -136,16 +134,13 @@ Rules the cases pin that every implementation must match:
   day number of `today` picks among the entries that fit the total.
   With no entry that fits, the equivalence is null.
 - All time ends today, as every other measure does.
-- A recording's players field splits into names at commas, semicolons,
-  and line breaks, and at `and`, `&`, `+`, or `/` with whitespace on both
-  sides. The start and end of each part count as whitespace, so a joiner
-  at either end of a part also splits, and two joiners in a row split
-  twice. Each name is trimmed, and a name the fold calls blank is
-  dropped. Names merge by the fold in `fixtures/text/README.md` and show
-  their most common spelling, ties to the first in UTF-16 code unit order. A
-  name counts once per recording, with the spelling written first in
-  it. `players` holds the top 5 by count, ties by name in UTF-16
-  code unit order.
+- A recording's names are its `player_names` list, read as stored. The
+  `players` text is never read. `fixtures/names/` pins how text splits
+  into names. A name the fold calls blank is dropped. Names merge by the
+  fold in `fixtures/text/README.md` and show their most common spelling,
+  ties to the first in UTF-16 code unit order. A name counts once per
+  recording, with the spelling written first in it. `players` holds the
+  top 5 by count, ties by name in UTF-16 code unit order.
 - A place's key is the first of: `id:<place_id>` when that saved place
   exists and is not deleted; `name:<fold>` when `place_name` is not
   blank; `at:<lat>,<lon>` in thousandths of a degree when the recording

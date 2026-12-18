@@ -1,22 +1,25 @@
 import { useCallback, useState } from 'react'
 import type { RecordingRow } from '../../api/types'
 import { RECORDING_NOT_FOUND } from '../../commands/messages'
-import { updateRecording } from '../../commands/recordings'
+import { same } from '../../commands/bulk'
+import { updateRecording, type RecordedDatePatch } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
 import type { LocalRecording } from '../../db/types'
 import { messageFor } from '../../ui/useAction'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { AnalyticsClient } from '../../usage/client'
+import { RECORDING_FIELDS, type RecordingField } from '../../usage/events'
 import { recordingOrigin } from '../../usage/origin'
 import { reportRecordingFiled, reportRecordingUnfiled } from '../recordings/reportRecordingFiled'
 
 /** The fields a recording's row editors write. */
-export type RecordingPatch = Partial<
-  Pick<
-    RecordingRow,
-    'label' | 'tune_id' | 'players' | 'notes' | 'recorded_at' | 'recorded_precision'
+export type RecordingPatch = RecordedDatePatch &
+  Partial<
+    Pick<
+      RecordingRow,
+      'label' | 'tune_id' | 'player_names' | 'source_name' | 'source_url' | 'key' | 'mode' | 'notes'
+    >
   >
->
 
 export interface RecordingAttributeWrite {
   /** Writes the patch to the recording the hook was opened for. */
@@ -27,11 +30,39 @@ export interface RecordingAttributeWrite {
   error: string | null
 }
 
-/** Reports what a written patch changed: a rename, a filing, or an unfiling. */
+/**
+ * The patch's fields each analytics field reads, compared with the row the patch replaces. The
+ * mode is part of the key, as its row shows them together.
+ */
+const DETAIL_FIELDS = {
+  players: ['player_names'],
+  source: ['source_name'],
+  source_link: ['source_url'],
+  key: ['key', 'mode'],
+} as const satisfies Record<
+  RecordingField,
+  readonly (keyof RecordingPatch & keyof LocalRecording)[]
+>
+
+/** The details a patch changes, by the names analytics reports them under. */
+function changedDetails(before: LocalRecording, patch: RecordingPatch): RecordingField[] {
+  return RECORDING_FIELDS.filter((field) =>
+    DETAIL_FIELDS[field].some((column) => {
+      const next = patch[column]
+      return next !== undefined && !same(next, before[column] ?? null)
+    }),
+  )
+}
+
+/** Reports what a written patch changed: a rename, a filing or unfiling, or its details. */
 function reportPatch(analytics: AnalyticsClient, before: LocalRecording, patch: RecordingPatch) {
   const props = { origin: recordingOrigin(before), recording_id: before.id }
   if (patch.label !== undefined && patch.label !== (before.label ?? null)) {
     analytics.send('recording_renamed', props)
+  }
+  const details = changedDetails(before, patch)
+  if (details.length > 0) {
+    analytics.send('recording_details_edited', { fields_changed: details, ...props })
   }
   if (patch.tune_id === undefined) return
   if (patch.tune_id) reportRecordingFiled(analytics, before, patch.tune_id)

@@ -1,0 +1,10 @@
+{
+  "description": "Text with only separators and spaces gives no names.",
+  "input": {
+    "op": "split",
+    "value": "  , ; "
+  },
+  "expected": {
+    "names": []
+  }
+}

@@ -35,7 +35,11 @@ const stored = (id: string) => db.tunes.get(id)
 
 describe('useAttributeWrite', () => {
   it('writes the key and reports only key', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result, analytics } = setup(tuneId)
     result.current.write({ key: 'A' })
     await expect.poll(async () => (await stored(tuneId))?.key).toBe('A')
@@ -45,7 +49,11 @@ describe('useAttributeWrite', () => {
   })
 
   it('reports a status change', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'want_to_learn' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'want_to_learn' },
+    )
     const { result, analytics } = setup(tuneId)
     result.current.write({ status: 'known' })
     await expect
@@ -59,7 +67,11 @@ describe('useAttributeWrite', () => {
   })
 
   it('fills an unset time signature from the type', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result } = setup(tuneId)
     result.current.write({ tune_type: 'Jig' })
     await expect.poll(async () => (await stored(tuneId))?.time_signature).toBe('6/8')
@@ -68,8 +80,8 @@ describe('useAttributeWrite', () => {
   it('keeps a chosen time signature', async () => {
     const { tuneId } = await createTune(
       db,
-      { title: 'Reel', time_signature: '4/4' },
-      { status: 'known' },
+      { composer_names: [], title: 'Reel', time_signature: '4/4' },
+      { learned_from_names: [], status: 'known' },
     )
     const { result } = setup(tuneId)
     result.current.write({ tune_type: 'Jig' })
@@ -78,14 +90,22 @@ describe('useAttributeWrite', () => {
   })
 
   it('trims open text the way the form does', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result } = setup(tuneId)
     result.current.write({ genre: '  Old-time  ' })
     await expect.poll(async () => (await stored(tuneId))?.genre).toBe('Old-time')
   })
 
   it('refuses an empty title', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result } = setup(tuneId)
     result.current.write({ title: '   ' })
     await expect.poll(() => result.current.error).toBe(TITLE_REQUIRED)
@@ -93,8 +113,16 @@ describe('useAttributeWrite', () => {
   })
 
   it('lands on the tune it was opened for', async () => {
-    const a = await createTune(db, { title: 'A' }, { status: 'known' })
-    const b = await createTune(db, { title: 'B' }, { status: 'known' })
+    const a = await createTune(
+      db,
+      { composer_names: [], title: 'A' },
+      { learned_from_names: [], status: 'known' },
+    )
+    const b = await createTune(
+      db,
+      { composer_names: [], title: 'B' },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result, rerender } = setup(a.tuneId)
     let release!: () => void
     const held = new Promise<void>((resolve) => (release = resolve))
@@ -113,8 +141,16 @@ describe('useAttributeWrite', () => {
   })
 
   it('drops a refusal that landed before the next tune opened', async () => {
-    const a = await createTune(db, { title: 'A' }, { status: 'known' })
-    const b = await createTune(db, { title: 'B' }, { status: 'known' })
+    const a = await createTune(
+      db,
+      { composer_names: [], title: 'A' },
+      { learned_from_names: [], status: 'known' },
+    )
+    const b = await createTune(
+      db,
+      { composer_names: [], title: 'B' },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result, rerender } = setup(a.tuneId)
     result.current.write({ title: '   ' })
     await expect.poll(() => result.current.error).toBe(TITLE_REQUIRED)
@@ -123,8 +159,16 @@ describe('useAttributeWrite', () => {
   })
 
   it('never shows a refusal that lands after the next tune opened', async () => {
-    const a = await createTune(db, { title: 'A' }, { status: 'known' })
-    const b = await createTune(db, { title: 'B' }, { status: 'known' })
+    const a = await createTune(
+      db,
+      { composer_names: [], title: 'A' },
+      { learned_from_names: [], status: 'known' },
+    )
+    const b = await createTune(
+      db,
+      { composer_names: [], title: 'B' },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result, rerender } = setup(a.tuneId)
     let refuse!: () => void
     const held = new Promise<void>((_, reject) => (refuse = () => reject(new Error('refused'))))
@@ -139,7 +183,11 @@ describe('useAttributeWrite', () => {
   })
 
   it('keeps notes written while an attribute write reads the tune', async () => {
-    const { tuneId, userTuneId } = await createTune(db, { title: 'Reel' }, { status: 'known' })
+    const { tuneId, userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'known' },
+    )
     const actual = await vi.importActual<typeof tunes>('../../commands/tunes')
     // A keystroke in the notes field lands after the attribute write has read the tune, in its own
     // transaction, as the notes field writes.
@@ -150,15 +198,19 @@ describe('useAttributeWrite', () => {
       return actual.updateTuneEntry(...args)
     })
     const { result } = setup(tuneId)
-    result.current.write({ composer: 'Kenny Baker' })
+    result.current.write({ genre: 'Old-time' })
     await expect
       .poll(async () => (await db.user_tunes.get(userTuneId))?.notes)
       .toBe('Typed meanwhile')
-    await expect.poll(async () => (await stored(tuneId))?.composer).toBe('Kenny Baker')
+    await expect.poll(async () => (await stored(tuneId))?.genre).toBe('Old-time')
   })
 
   it('keeps the stored part of a tuning the write does not name', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'known' },
+    )
     // As a sync might have stored it after the menu last rendered.
     await db.tunes.update(tuneId, {
       tunings: { guitar: { tuning: 'DADGAD' }, violin: { tuning: 'AEAE' } },
@@ -171,12 +223,16 @@ describe('useAttributeWrite', () => {
   })
 
   it('writes an attribute on a tune whose stored learned-on date is partial', async () => {
-    const { tuneId, userTuneId } = await createTune(db, { title: 'Reel' }, { status: 'known' })
+    const { tuneId, userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'known' },
+    )
     // As another client might have stored it.
     await db.user_tunes.update(userTuneId, { learned_on: '2024-03' })
     const { result } = setup(tuneId)
-    result.current.write({ composer: 'Kenny Baker' })
-    await expect.poll(async () => (await stored(tuneId))?.composer).toBe('Kenny Baker')
+    result.current.write({ genre: 'Old-time' })
+    await expect.poll(async () => (await stored(tuneId))?.genre).toBe('Old-time')
     expect(result.current.error).toBeNull()
   })
 })

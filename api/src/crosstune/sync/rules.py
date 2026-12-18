@@ -24,6 +24,7 @@ from crosstune.models import (
     UserSettings,
     UserTune,
 )
+from crosstune.names import names_text, split_name_text
 from crosstune.places.matching import (
     MATCH_RADIUS_M,
     Area,
@@ -59,7 +60,9 @@ from crosstune.recordings.split_rules import (
 from crosstune.recordings.trim_rules import clamp_trim, original_range
 from crosstune.sync.tables import TABLES, scrub_values, stored_unfiled_values
 from crosstune.vocabulary import (
+    LIMITS,
     MAX_LOOPS_PER_RECORDING,
+    MAX_NAMES,
     MAX_SCANS_PER_TUNE,
     MAX_SPLIT_PIECES,
     MIN_LOOP_MS,
@@ -69,6 +72,7 @@ from crosstune.vocabulary import (
     SPLIT_REPLACED,
     SPLIT_UNNAMED,
     PlaceOrigin,
+    RecordingOrigin,
     RecordingSource,
     TableName,
 )
@@ -167,6 +171,55 @@ class RowRules:
             )
         )
         return live or 0
+
+    def _settle_names(
+        self,
+        data: dict[str, Any],
+        stored: object | None,
+        *,
+        text_column: str,
+        list_column: str,
+    ) -> None:
+        """Keep a column of names as text in step with its list of names, in place.
+
+        Released Apple builds read and write only the text, and echo the list they pulled
+        unchanged beside it, so an unchanged list never outranks new text. The rules, in order:
+
+        1. A list pushed without text, or a new list beside the text it makes, is an edit of
+           the list: it sets the text to the whole names that fit, and an empty list clears it.
+           A list beside other text is an older build's stale echo, never an edit.
+        2. The stored text keeps the stored list, since the text of a long list holds only
+           the names that fit.
+        3. Text that the pushed list makes keeps that list, so a name such as "Simon and
+           Garfunkel" is never split.
+        4. Any other text is an edit by an older build and becomes the list split from it.
+
+        Args:
+            data: The validated fields the upsert writes.
+            stored: The caller's stored row, or None when it has none; read for the two columns.
+            text_column: The column older clients read and write.
+            list_column: The column that holds the names as a list.
+        """
+        pushed = self.change.data or {}
+        limit = LIMITS[self.change.table][text_column]
+        list_pushed = list_column in pushed
+        list_text = names_text(data[list_column], limit=limit)
+        list_edited = list_pushed and (
+            text_column not in pushed
+            or (
+                data[text_column] == list_text
+                and (stored is None or data[list_column] != getattr(stored, list_column))
+            )
+        )
+        if list_edited:
+            data[text_column] = list_text
+        elif stored is not None and data[text_column] == getattr(stored, text_column):
+            data[list_column] = list(getattr(stored, list_column))
+        elif list_pushed and data[text_column] == list_text:
+            return
+        else:
+            # Text within the column limit can still hold more short names than a list may.
+            data[list_column] = split_name_text(data[text_column])[:MAX_NAMES]
 
     async def written(self, row: Any) -> None:  # noqa: ARG002 -- the row's model varies by table
         """Act on the row the upsert wrote, before the result is read."""
@@ -422,12 +475,54 @@ _SPLIT_PARENTS = "crosstune.split_parents"
 # Splitting is Premium, and a split's size raises the recording's upload and duration caps.
 _SPLIT_COLUMNS = ("split_id", "split_size")
 _TRIM_COLUMNS = ("trim_start_ms", "trim_end_ms")
+# Recording columns that clients older than them leave out of every push.
+_RECORDING_DETAIL_COLUMNS = ("source_name", "source_url", "key", "mode")
 
 
-def _keep_stored(data: dict[str, Any], stored: Recording, columns: tuple[str, ...]) -> None:
+def _keep_stored(data: dict[str, Any], stored: object, columns: Iterable[str]) -> None:
     """Replace the pushed values of `columns` with the stored ones, in place."""
     for column in columns:
         data[column] = getattr(stored, column)
+
+
+def _keep_omitted(
+    data: dict[str, Any], pushed: Mapping[str, Any], stored: object, columns: Iterable[str]
+) -> None:
+    """Keep the stored value of each column the push leaves out, in place.
+
+    The schema fills an omitted field with its default, so without this a client that
+    predates a column would clear it on every edit.
+    """
+    _keep_stored(data, stored, [column for column in columns if column not in pushed])
+
+
+# Recording columns a server job fills after the client created the row, each group led by
+# the column whose empty value clears the group. The import job fills the players, and the
+# import and transcode jobs fill the recorded date.
+_JOB_FILLED_PLAYERS = ("player_names", "players")
+_JOB_FILLED_DATE = ("recorded_at", "recorded_precision")
+
+
+def _keep_unseen_job_fills(
+    data: dict[str, Any],
+    stored: Recording,
+    groups: Iterable[tuple[str, ...]],
+    *,
+    base_server_seq: int | None,
+) -> None:
+    """Keep each stored group of job-filled columns that a push clears unseen, in place.
+
+    A client that edits before it pulls the job's result pushes those columns empty, so a
+    client whose last copy of the row is older than the stored version keeps the stored
+    values. A client that sends no version predates the field, and its clear stands, since
+    a person's clear of their own data must stick. A push can always replace the values.
+    """
+    if base_server_seq is None or base_server_seq >= stored.server_seq:
+        return
+    for group in groups:
+        lead = group[0]
+        if not data[lead] and getattr(stored, lead):
+            _keep_stored(data, stored, group)
 
 
 def _changes_trim(stored: Recording, data: dict[str, Any]) -> bool:
@@ -472,6 +567,22 @@ class RecordingRules(RowRules):
                 self.stored.place_lat,
                 self.stored.place_lon,
                 self.stored.place_name,
+            )
+        if self.stored is not None:
+            _keep_omitted(data, self.change.data or {}, self.stored, _RECORDING_DETAIL_COLUMNS)
+        self._settle_names(
+            data,
+            self.stored,
+            text_column="players",
+            list_column="player_names",
+        )
+        if self.stored is not None:
+            # The import job fills an import's players; an own recording's are the musician's.
+            groups = [_JOB_FILLED_DATE]
+            if self.stored.origin != RecordingOrigin.OWN:
+                groups.append(_JOB_FILLED_PLAYERS)
+            _keep_unseen_job_fills(
+                data, self.stored, groups, base_server_seq=self.change.base_server_seq
             )
         # Before every check that asks whether the push brings a split, so a split that
         # loses the merge never counts as one.
@@ -836,8 +947,8 @@ class RecordingRules(RowRules):
             stored.place_lon,
         )
 
-        if "place_id" not in (self.change.data or {}) and stored is not None:
-            data["place_id"] = stored.place_id
+        if stored is not None:
+            _keep_omitted(data, self.change.data or {}, stored, ("place_id",))
         _settle_repick(data, stored, same_point=same_point)
         # The server links a device or file fix without touching updated_at, so a client that has
         # not pulled that link yet pushes null for it; no client unlinks such a recording in place.
@@ -1274,13 +1385,20 @@ class TuneRules(RowRules):
     def _caller_user_tunes(self) -> _CallerUserTunes:
         return self.session.info.get(_CALLER_USER_TUNES, _CallerUserTunes())
 
-    async def prepare(self, data: dict[str, Any]) -> str | None:  # noqa: ARG002 -- the hook's signature
-        """Remember whether the stored tune is deleted, to tell a revival from an edit."""
+    async def prepare(self, data: dict[str, Any]) -> str | None:
+        """Remember whether the stored tune is deleted, and keep the composer text and list in step.
+
+        The deleted state tells a revival from an edit.
+        """
         stored = await self.session.get(Tune, self.change.id)
-        self.stored_deleted = (
-            stored is not None
-            and TABLES["tunes"].row_owned_by(stored, self.user_id)
-            and stored.deleted_at is not None
+        if stored is not None and not TABLES["tunes"].row_owned_by(stored, self.user_id):
+            stored = None
+        self.stored_deleted = stored is not None and stored.deleted_at is not None
+        self._settle_names(
+            data,
+            stored,
+            text_column="composer",
+            list_column="composer_names",
         )
         return None
 
@@ -1316,13 +1434,25 @@ class UserTuneRules(RowRules):
 
     prior_status: str | None = None
 
-    async def prepare(self, data: dict[str, Any]) -> str | None:  # noqa: ARG002 -- the hook's signature
-        """Read the status stored before the write, for the history row."""
-        # A scalar read, never an instance: the upsert's populate_existing would overwrite it.
-        self.prior_status = await self.session.scalar(
-            select(UserTune.status).where(
-                UserTune.id == self.change.id, UserTune.user_id == self.user_id
+    async def prepare(self, data: dict[str, Any]) -> str | None:
+        """Read the status stored before the write, and keep the learned-from text and list in step.
+
+        The stored status goes in the history row.
+        """
+        # A column read, never an instance: the upsert's populate_existing would overwrite it.
+        stored = (
+            await self.session.execute(
+                select(UserTune.status, UserTune.learned_from, UserTune.learned_from_names).where(
+                    UserTune.id == self.change.id, UserTune.user_id == self.user_id
+                )
             )
+        ).one_or_none()
+        self.prior_status = stored.status if stored is not None else None
+        self._settle_names(
+            data,
+            stored,
+            text_column="learned_from",
+            list_column="learned_from_names",
         )
         return None
 
@@ -1399,13 +1529,15 @@ class UserSettingsRules(RowRules):
             return "id is not this account's settings id"
         if "tuner_a4_hz" in (self.change.data or {}):
             return None
-        stored = await self.session.scalar(
-            select(UserSettings.tuner_a4_hz).where(
-                UserSettings.id == self.change.id, UserSettings.user_id == self.user_id
+        stored = (
+            await self.session.execute(
+                select(UserSettings.tuner_a4_hz).where(
+                    UserSettings.id == self.change.id, UserSettings.user_id == self.user_id
+                )
             )
-        )
+        ).one_or_none()
         if stored is not None:
-            data["tuner_a4_hz"] = stored
+            _keep_omitted(data, self.change.data or {}, stored, ("tuner_a4_hz",))
         return None
 
 

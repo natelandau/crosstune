@@ -1,6 +1,7 @@
 import type { LocalPlace, LocalRecording } from '../../db/types'
 import { compareNames } from '../../text/collate'
-import { tally } from '../tune/tuneTypes'
+import { sameText } from '../../text/fold'
+import { compareText } from '../../text/spelling'
 
 /** A place picked by hand: its name and full-precision coordinates, with no accuracy. */
 export type PlaceChoice = { name: string; lat: number; lon: number }
@@ -33,9 +34,7 @@ export function recentPlaces(
   saved: ReadonlyMap<string, LocalPlace> = new Map(),
 ): PlaceChoice[] {
   const places: PlaceChoice[] = []
-  const newestFirst = live(recordings).sort((a, b) =>
-    a.added_at < b.added_at ? 1 : a.added_at > b.added_at ? -1 : 0,
-  )
+  const newestFirst = live(recordings).sort((a, b) => compareText(b.added_at, a.added_at))
   for (const r of newestFirst) {
     const linked = r.place_id ? saved.get(r.place_id) : undefined
     if (linked && !linked.deleted_at) continue
@@ -45,9 +44,21 @@ export function recentPlaces(
   return places
 }
 
-/** The players on the musician's recordings, each once whatever its case, by name. */
-export function recordingPlayers(recordings: LocalRecording[]): string[] {
-  return [...tally(live(recordings).map((r) => r.players)).keys()].sort(compareNames)
+/**
+ * The sources on the musician's recordings, each once whatever its case or accents, most
+ * recently edited first: the suggestions under a recording's Source.
+ * @param excludeId The recording being edited, whose own source is left out unless another
+ *   recording holds it too.
+ */
+export function recentSources(recordings: readonly LocalRecording[], excludeId?: string): string[] {
+  const sources: string[] = []
+  const others = live(recordings).filter((r) => r.id !== excludeId)
+  const newestFirst = others.sort((a, b) => compareText(b.updated_at, a.updated_at))
+  for (const r of newestFirst) {
+    const source = r.source_name?.trim()
+    if (source && !sources.some((each) => sameText(each, source))) sources.push(source)
+  }
+  return sources
 }
 
 /**

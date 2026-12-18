@@ -37,7 +37,8 @@ struct TuneHeader: View {
 
     nonisolated static func keyTileLabel(_ tileLabel: KeyTileLabel) -> String {
         switch tileLabel {
-        case .key(let key, let mode): "\(TuneRowText.keyPrefix), \(key)\(mode.map { " \($0)" } ?? "")"
+        case .key(let key, let mode):
+            "\(TuneRowText.keyPrefix), \(KeyModeText(key: key, modes: mode.map { [$0] } ?? [])?.spoken ?? key)"
         case .empty: addKey
         }
     }

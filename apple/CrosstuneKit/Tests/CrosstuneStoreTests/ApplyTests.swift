@@ -454,6 +454,21 @@ private func createTune(_ store: CrosstuneStore, title: String, status: String =
     }
 }
 
+/// Whether a pushed field reads as stored when the server writes it back in its own format.
+@Test(
+    arguments: [
+        (JSONValue.string("2026-09-21T02:15:40.123Z"), JSONValue.string("2026-09-21T02:15:40.123999+00:00"), true),
+        (.string("2026-09-21T02:15:40.123Z"), .string("2026-09-21T02:15:40.124Z"), false),
+        (.integer(80), .number(80), true),
+        (.integer(80), .number(80.5), false),
+        (.array([.string("Ann")]), .array([.string("Ann"), .string("Bo")]), false),
+        (.null, .array([]), false),
+        (.string("Ann"), .string("ann"), false),
+    ])
+func aPushedFieldReadsAsStoredOnlyWithTheSameValue(sent: JSONValue, stored: JSONValue, same: Bool) {
+    #expect(StoreWriter.sameStoredValue(sent, stored) == same)
+}
+
 @Suite(.timeLimit(.minutes(1))) struct ApplyPullPageTests {
     @Test func keepsALoopFieldThisBuildDoesNotKnow() async throws {
         let root = TemporaryRoot()

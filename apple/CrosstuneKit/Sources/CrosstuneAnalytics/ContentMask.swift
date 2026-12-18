@@ -19,3 +19,17 @@ extension View {
         #endif
     }
 }
+
+#if os(iOS)
+    import UIKit
+
+    extension UIView {
+        /// Hides this view and everything in it in session replay recordings, as
+        /// `contentMask()` does for a SwiftUI view. Call it on a UIKit view that
+        /// SwiftUI does not host, such as an alert, when it shows what the musician wrote or named.
+        public func maskContent() {
+            // The replay SDK's marker for a view it never captures.
+            accessibilityIdentifier = "ph-no-capture"
+        }
+    }
+#endif

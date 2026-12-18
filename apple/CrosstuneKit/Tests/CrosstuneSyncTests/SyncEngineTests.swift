@@ -105,6 +105,109 @@ import Testing
         #expect(sent.cascaded == [])
     }
 
+    /// The server clears a value a job filled only for a change made against the row it stores
+    /// now, so each upsert names the version of the row this device last held.
+    @Test func sendsTheVersionOfTheRowThisDeviceLastHeldWithEachUpsert() async throws {
+        let tune = try await createTune(store, title: "v1")
+        let deleted = try await createTune(store, title: "Deleted")
+        api.respondToPush = { changes in
+            changes.map { change in
+                var row = FakeSyncAPI.echo(change)
+                row?["server_seq"] = .integer(42)
+                return PushResult(table: change.table, id: change.id, status: .applied, row: row)
+            }
+        }
+        let engine = engine()
+
+        await engine.sync()
+
+        let created = try #require(api.pushes.first?.first { $0.id == tune.id })
+        #expect(created.baseServerSeq == 0)
+        let stored = try await store.read { db in try Tune.fetchOne(db, key: tune.id) }
+        #expect(stored?.serverSeq == 42)
+
+        var edited = try #require(stored)
+        edited.title = "v2"
+        let sent = edited
+        try await store.write { writer in
+            try writer.put(sent, at: later(1))
+            try writer.tombstone(Tune.self, id: deleted.id, at: later(1))
+        }
+        await engine.sync()
+
+        let second = try #require(api.pushes.last)
+        #expect(second.first { $0.id == tune.id }?.baseServerSeq == 42)
+        #expect(second.first { $0.id == deleted.id }?.op == .delete)
+        #expect(second.first { $0.id == deleted.id }?.baseServerSeq == nil)
+    }
+
+    /// How the server answers the first push in ``aClearMadeWhileAnEditIsInFlightSendsTheVersionThatEditMade``.
+    enum InFlightAnswer: CaseIterable {
+        case storedAsSent
+        case storedAnotherValue
+        case storedAnotherTime
+        /// The device already holds a newer version than the answer's, as after a pull.
+        case olderThanTheDevicesCopy
+
+        /// The version the clear names on its push.
+        var expectedBase: Int64 {
+            switch self {
+            case .storedAsSent: 42
+            case .storedAnotherValue, .storedAnotherTime: 0
+            case .olderThanTheDevicesCopy: 50
+            }
+        }
+    }
+
+    /// A clear made while an earlier edit is in flight must name the version that edit made, or
+    /// the server keeps the value the clear removes. The version advances only when the server
+    /// stored what was sent, at the time it was sent, and only ever forward.
+    @Test(arguments: InFlightAnswer.allCases)
+    func aClearMadeWhileAnEditIsInFlightSendsTheVersionThatEditMade(answer: InFlightAnswer) async throws {
+        var created = try await createTune(store, title: "v1")
+        created.key = "D"
+        let keyed = created
+        try await store.write { writer in try writer.put(keyed, at: later(1)) }
+        let store = store
+        api.respondToPush = { changes in
+            var cleared = keyed
+            cleared.key = nil
+            let sent = cleared
+            try await store.write { writer in
+                try writer.put(sent, at: later(5_000))
+                if answer == .olderThanTheDevicesCopy {
+                    try writer.db.execute(
+                        sql: "UPDATE tunes SET server_seq = 50 WHERE id = ?", arguments: [keyed.id])
+                }
+            }
+            return changes.map { change in
+                var row = FakeSyncAPI.echo(change)
+                row?["server_seq"] = .integer(42)
+                switch answer {
+                case .storedAnotherValue: row?["title"] = .string("Theirs")
+                case .storedAnotherTime: row?["updated_at"] = .string(later(2).iso)
+                case .storedAsSent, .olderThanTheDevicesCopy: break
+                }
+                return PushResult(table: change.table, id: change.id, status: .applied, row: row)
+            }
+        }
+        let engine = engine()
+
+        await engine.sync()
+
+        let stored = try #require(try await store.read { db in try Tune.fetchOne(db, key: keyed.id) })
+        #expect(stored.serverSeq == answer.expectedBase)
+        #expect(stored.title == "v1")
+        #expect(stored.key == nil)
+        #expect(try await store.pendingChanges(limit: 10).map { $0.data?["key"] } == [.null])
+
+        api.respondToPush = { changes in changes.map { PushResult(table: $0.table, id: $0.id, status: .applied) } }
+        await engine.sync()
+        let clear = try #require(api.pushes.last?.first { $0.id == keyed.id })
+        #expect(clear.data?["key"] == .null)
+        #expect(clear.baseServerSeq == answer.expectedBase)
+    }
+
     @Test func keepsAnEntryWrittenWhileItsBatchWasInFlightAndPushesItNext() async throws {
         let tune = try await createTune(store, title: "v1")
         let store = store

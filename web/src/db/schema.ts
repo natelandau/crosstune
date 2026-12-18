@@ -32,6 +32,9 @@ const LEGACY_INVERT_KEY = 'notation_invert'
 // The refused scans queued again under a grant or scan tune, kept before version 20.
 const LEGACY_SCAN_REQUEUES_KEY = 'scan_requeues'
 
+// The Recordings tab's origin pick, kept before version 28.
+const LEGACY_RECORDINGS_ORIGIN_KEY = 'recordings_origin'
+
 // Every store the server refilled as of version 6, plus what could only be pushed in an older
 // shape. Recording files and chunks are absent on purpose: they hold audio only this device
 // has. A fixed list: the upgrade transaction holds only stores that version has.
@@ -139,6 +142,46 @@ const PLAY_HISTORY_KEYS = {
   },
   practice_sessions: { isolate: null },
 } as const
+
+// Frozen at version 28: each table's text column of names and the list it became.
+const NAME_LIST_COLUMNS = [
+  { table: 'recordings', text: 'players', list: 'player_names' },
+  { table: 'tunes', text: 'composer', list: 'composer_names' },
+  { table: 'user_tunes', text: 'learned_from', list: 'learned_from_names' },
+] as const
+
+// Frozen at version 28, as the API's migration froze it: the names in a text column of names.
+// Breaks at commas, semicolons, line breaks, and "and", "&", "+", or "/" between spaces; trims,
+// single-spaces, drops blanks, keeps the first of names that fold the same, and keeps at most
+// the first MAX_NAMES_AT_V28 names.
+const MAX_NAMES_AT_V28 = 50
+function splitNamesAtV28(text: string | null): string[] {
+  if (!text) return []
+  const fold = (name: string) =>
+    name
+      .trim()
+      .normalize('NFD')
+      .replace(/\p{Mn}/gu, '')
+      .toLowerCase()
+      .replaceAll('\u03c2', '\u03c3')
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const part of text.split(/[,;\r\n]/)) {
+    for (const piece of ` ${part} `.split(/\s+(?:and|&|\+|\/)(?=\s)/i)) {
+      const name = piece.trim().replace(/\s+/g, ' ')
+      const key = fold(name)
+      if (key === '' || seen.has(key)) continue
+      seen.add(key)
+      names.push(name)
+    }
+  }
+  return names.slice(0, MAX_NAMES_AT_V28)
+}
+
+const RECORDING_SOURCE_KEYS = ['source_name', 'source_url', 'key'] as const
+
+// Frozen at version 28: the source the API's migration gives a live Slippery-Hill import.
+const SLIPPERY_HILL_SOURCE_AT_V28 = 'Slippery-Hill'
 
 /**
  * Give a Dexie error the stack of the code that started its transaction, so an error report
@@ -516,6 +559,35 @@ export class CrosstuneDb extends Dexie {
             .filter((entry: OutboxEntry) => entry.table === table && entry.data != null)
             .modify((entry: OutboxEntry) => {
               if (entry.data) fill(entry.data)
+            })
+        }
+      })
+
+    // Recordings gain a source and a key, and each text column of names gains a list beside it.
+    // Each row gets the values the API's migration gave it, since a push can run before the
+    // repull and would otherwise send them as empty. A row pulled with a value keeps it. Queued
+    // changes stay as they are: a change that leaves a field out keeps the server's value.
+    this.version(28)
+      .stores({})
+      .upgrade(async (tx) => {
+        await repull(tx)
+        await tx.table('meta').delete(LEGACY_RECORDINGS_ORIGIN_KEY)
+        for (const { table, text, list } of NAME_LIST_COLUMNS) {
+          await tx
+            .table(table)
+            .toCollection()
+            .modify((row: Record<string, unknown>) => {
+              row[list] ??= splitNamesAtV28(typeof row[text] === 'string' ? row[text] : null)
+              if (table !== 'recordings') return
+              if (
+                row.source_name === undefined &&
+                row.origin === 'slippery_hill' &&
+                row.deleted_at == null
+              ) {
+                row.source_name = SLIPPERY_HILL_SOURCE_AT_V28
+                row.source_url = row.origin_url ?? null
+              }
+              for (const key of RECORDING_SOURCE_KEYS) row[key] ??= null
             })
         }
       })

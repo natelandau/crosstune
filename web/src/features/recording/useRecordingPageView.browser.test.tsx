@@ -42,8 +42,8 @@ describe('useRecordingPageView', () => {
   it('reads the tune with its key, and leaves the tune out of the title', async () => {
     const { tuneId } = await createTune(
       db,
-      { title: 'Cluck Old Hen', key: 'D' },
-      { status: 'learning' },
+      { composer_names: [], title: 'Cluck Old Hen', key: 'D' },
+      { learned_from_names: [], status: 'learning' },
     )
     const id = await captureRecording(db, { tuneId, durationMs: 3000, label: null })
     const { result } = setup(id)
@@ -78,7 +78,7 @@ describe('useRecordingPageView', () => {
   })
 
   it('leaves the players out of the subtitle', async () => {
-    const id = await captureRecording(db, { durationMs: 3000, players: 'Kevin and Ed' })
+    const id = await captureRecording(db, { durationMs: 3000, player_names: ['Kevin and Ed'] })
     const { result } = setup(id)
     await expect.poll(() => result.current.view?.recording.id).toBe(id)
     const recording = result.current.view!.recording

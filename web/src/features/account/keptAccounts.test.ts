@@ -181,7 +181,13 @@ describe('listKeptAccounts', () => {
   it.each<[string, (userId: string) => Promise<void>, boolean | null]>([
     [
       'only an unsent tune edit',
-      inDatabase((db) => createTune(db, { title: 'X' }, { status: 'known' })),
+      inDatabase((db) =>
+        createTune(
+          db,
+          { composer_names: [], title: 'X' },
+          { learned_from_names: [], status: 'known' },
+        ),
+      ),
       null,
     ],
     [
@@ -205,7 +211,7 @@ describe('listKeptAccounts', () => {
       'a database a newer build wrote',
       async (userId) => {
         const newer = new Dexie(databaseName(userId))
-        newer.version(28).stores({ tunes: 'id', meta: 'key' })
+        newer.version(29).stores({ tunes: 'id', meta: 'key' })
         await newer.table('tunes').put({ id: 't1' })
         newer.close()
       },
@@ -263,7 +269,7 @@ describe('openAccountForReview', () => {
     const userId = `user_${crypto.randomUUID()}`
     onTestFinished(() => Dexie.delete(databaseName(userId)))
     const newer = new Dexie(databaseName(userId))
-    newer.version(28).stores({ tunes: 'id', meta: 'key' })
+    newer.version(29).stores({ tunes: 'id', meta: 'key' })
     await newer.table('tunes').put({ id: 't1' })
     newer.close()
     const account = await openAccountForReview(userId, listAudioOnDevice)

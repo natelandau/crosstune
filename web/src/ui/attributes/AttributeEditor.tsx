@@ -61,10 +61,13 @@ export interface AttributeEditorFrame {
   children: ReactNode
 }
 
+/** The stored value of each field a patch can carry. A field a patch cannot clear may be null. */
+export type StoredValues<P extends object> = { [K in keyof NoInfer<P>]?: NoInfer<P>[K] | null }
+
 /** A dismissal saves the draft the body reports, when it changes a stored value. */
 export interface PatchSave<P extends object> {
   /** The stored values, so a draft that changes none of them writes nothing. */
-  stored: P
+  stored: StoredValues<P>
   onCommit: (patch: P) => void
 }
 
@@ -110,7 +113,7 @@ const sameValue = (a: unknown, b: unknown): boolean =>
     ? a.trim() === b.trim()
     : JSON.stringify(a) === JSON.stringify(b)
 
-function changed<P extends object>(draft: P, stored: P): boolean {
+function changed<P extends object>(draft: P, stored: StoredValues<P>): boolean {
   return (Object.keys(draft) as (keyof P)[]).some((key) => !sameValue(draft[key], stored[key]))
 }
 
@@ -246,10 +249,13 @@ export function AttributeEditor<P extends object>(props: AttributeEditorProps<P>
       ref={body}
       onKeyDownCapture={(event) => {
         // A suggestion the keyboard has focused takes Enter as its pick, which saves on its own.
+        // A dialog the body opens, such as a rename, reaches here through React's tree from
+        // outside the body's DOM, and keeps Enter for its own form.
         if (
           event.key !== 'Enter' ||
           event.nativeEvent.isComposing ||
           !isTextEntry(event.target) ||
+          !event.currentTarget.contains(event.target as Node) ||
           (event.target as HTMLElement).getAttribute('aria-activedescendant')
         ) {
           return

@@ -624,3 +624,84 @@ def test_practice_session_isolate(isolate: str | None) -> None:
 def test_practice_session_rejects_an_unknown_isolate() -> None:
     with pytest.raises(ValidationError, match="isolate"):
         PracticeSessionData(**_practice_fields("both"))
+
+
+TUNE_ID = "018f0000-0000-7000-8000-000000000002"
+NAME_LIST_FIELDS = [
+    pytest.param(TuneData, {"title": "Sally Ann"}, "composer_names", id="composer_names"),
+    pytest.param(
+        UserTuneData,
+        {"tune_id": TUNE_ID, "status": "learning"},
+        "learned_from_names",
+        id="learned_from_names",
+    ),
+    pytest.param(
+        RecordingData,
+        {"source": "microphone", "added_at": NOW},
+        "player_names",
+        id="player_names",
+    ),
+]
+
+
+@pytest.mark.parametrize(("schema", "required", "field"), NAME_LIST_FIELDS)
+def test_a_name_list_is_tidied(schema: type, required: dict, field: str) -> None:
+    data = schema(**required, created_at=NOW, **{field: [" Bruce  Molsky", "bruce molsky"]})
+    assert getattr(data, field) == ["Bruce Molsky"]
+
+
+@pytest.mark.parametrize(("schema", "required", "field"), NAME_LIST_FIELDS)
+def test_a_name_list_defaults_to_empty(schema: type, required: dict, field: str) -> None:
+    assert getattr(schema(**required, created_at=NOW), field) == []
+
+
+@pytest.mark.parametrize(("schema", "required", "field"), NAME_LIST_FIELDS)
+@pytest.mark.parametrize(
+    "names",
+    [
+        pytest.param([f"Player {n}" for n in range(vocabulary.MAX_NAMES + 1)], id="too-many"),
+        pytest.param(["x" * 201], id="name-too-long"),
+        pytest.param(
+            [f"Player {n}, Guest {n}" for n in range(vocabulary.MAX_NAMES)],
+            id="too-many-after-splitting",
+        ),
+    ],
+)
+def test_a_name_list_past_its_limits_is_rejected(
+    schema: type, required: dict, field: str, names: list[str]
+) -> None:
+    with pytest.raises(ValidationError, match=field):
+        schema(**required, created_at=NOW, **{field: names})
+
+
+def test_recording_accepts_a_key_a_mode_and_any_source_link_text() -> None:
+    recording = RecordingData(
+        source="microphone",
+        added_at=NOW,
+        created_at=NOW,
+        source_name="Slippery-Hill",
+        source_url="not a url",
+        key="D",
+        mode="dorian",
+    )
+    assert (recording.source_name, recording.source_url, recording.key, recording.mode) == (
+        "Slippery-Hill",
+        "not a url",
+        "D",
+        "dorian",
+    )
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"key": "x" * 11},
+        {"source_name": "x" * 201},
+        {"source_url": "x" * 2049},
+        {"source_name": "   "},
+        {"mode": "lydian"},
+    ],
+)
+def test_recording_rejects_an_invalid_source_key_or_mode(fields: dict) -> None:
+    with pytest.raises(ValidationError):
+        RecordingData(source="microphone", added_at=NOW, created_at=NOW, **fields)

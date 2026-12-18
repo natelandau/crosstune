@@ -63,8 +63,16 @@ function focusBody() {
 
 async function seeded(): Promise<{ db: CrosstuneDb; joy: string }> {
   const db = openTestDb()
-  const { tuneId: joy } = await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })
-  await createTune(db, { title: 'Cluck Old Hen' }, { status: 'learning' })
+  const { tuneId: joy } = await createTune(
+    db,
+    { composer_names: [], title: "Soldier's Joy" },
+    { learned_from_names: [], status: 'known' },
+  )
+  await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'learning' },
+  )
   return { db, joy }
 }
 

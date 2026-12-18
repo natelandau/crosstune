@@ -395,7 +395,7 @@ it.each([
   'orders the sections on %s, ending with Details, Lists, and the day added',
   async (_, frame) => {
     const db = openTestDb()
-    await seedWithLyrics(db, { composer: 'Kenny Baker' })
+    await seedWithLyrics(db, { composer_names: ['Kenny Baker'] })
     await db.recording_links.put(linkRow('l1', 't1', { title: 'Henry Reed' }))
     const listId = await createList(db, 'Tuesday jam')
     await addToList(db, listId, 'u-t1')
@@ -917,17 +917,19 @@ it('leaves for the parent without a view transition', async () => {
 
 it('saves an attribute typed in an open editor when browser Back leaves the page', async () => {
   const db = openTestDb()
-  await seedTune(db, 't1', 'Forked Deer', { composer: 'Earl' })
+  await seedTune(db, 't1', 'Forked Deer', { alternate_titles: ['Earl'] })
   const { router } = await renderApp({ path: '/catalog', db, frame: WIDE })
   await page.getByRole('row', { name: /Forked Deer/ }).click()
   await expect.element(pageTitle()).toHaveTextContent('Forked Deer')
   await tunePage()
-    .getByRole('button', { name: attributeRowName(DETAIL_LABELS.composer, 'Earl') })
+    .getByRole('button', { name: attributeRowName(DETAIL_LABELS.alternate_titles, 'Earl') })
     .click()
-  await page.getByRole('combobox', { name: DETAIL_LABELS.composer }).fill('Kenny Baker')
+  await page.getByRole('textbox', { name: DETAIL_LABELS.alternate_titles }).fill('Kenny Baker')
   await router.navigate(-1)
   await expect.poll(path(router)).toBe(CATALOG.root)
-  await expect.poll(async () => (await db.tunes.get('t1'))?.composer).toBe('Kenny Baker')
+  await expect
+    .poll(async () => (await db.tunes.get('t1'))?.alternate_titles)
+    .toEqual(['Kenny Baker'])
 })
 
 it.each([
@@ -940,17 +942,17 @@ it.each([
   'closes an open attribute editor with nothing written when the %s is deleted elsewhere',
   async (_, remove) => {
     const db = openTestDb()
-    await seedTune(db, 't1', 'Forked Deer', { composer: 'Earl' })
+    await seedTune(db, 't1', 'Forked Deer', { alternate_titles: ['Earl'] })
     const { router } = await renderApp({ path: '/catalog/t1', db, frame: WIDE })
     await tunePage()
-      .getByRole('button', { name: attributeRowName(DETAIL_LABELS.composer, 'Earl') })
+      .getByRole('button', { name: attributeRowName(DETAIL_LABELS.alternate_titles, 'Earl') })
       .click()
-    const dialog = page.getByRole('dialog', { name: DETAIL_LABELS.composer })
-    await page.getByRole('combobox', { name: DETAIL_LABELS.composer }).fill('Someone')
+    const dialog = page.getByRole('dialog', { name: DETAIL_LABELS.alternate_titles })
+    await page.getByRole('textbox', { name: DETAIL_LABELS.alternate_titles }).fill('Someone')
     await remove(db)
     await expect.element(dialog).not.toBeInTheDocument()
     await expect.poll(path(router)).toBe(CATALOG.root)
-    expect((await db.tunes.get('t1'))?.composer).toBe('Earl')
+    expect((await db.tunes.get('t1'))?.alternate_titles).toEqual(['Earl'])
     expect(page.getByRole('alert').elements()).toHaveLength(0)
   },
 )

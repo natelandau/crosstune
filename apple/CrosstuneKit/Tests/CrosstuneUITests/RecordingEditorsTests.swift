@@ -50,23 +50,161 @@ import Testing
             ])
     }
 
-    @Test func escapeWritesNothing() async throws {
+    private func detailsEdited(_ fields: [String]) -> RecordingAnalyticsSink.Capture {
+        .init(
+            name: "recording_details_edited",
+            properties: [
+                "fields_changed": .strings(fields), "origin": .string("recorded"), "recording_id": .string("r1"),
+            ])
+    }
+
+    @Test func playersSaveTheNamesTypedAsTheEditorCloses() async throws {
         let store = try root.open()
+        let opened = recording()
+        try await put(opened, in: store)
+        let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
+        let editor = NameListEditorModel()
+
+        var session = RecordingEdit.players(opened, editor: editor)
+        editor.setText("Bruce Molsky", names: &session.draft)
+        editor.submit(names: &session.draft)
+        // The second name is still typed, not added, as the editor closes.
+        editor.setText("Rayna Gellert", names: &session.draft)
+        var committed: [[String]] = []
+        session.end(.dismissed) { committed.append($0) }
+        #expect(committed == [["Bruce Molsky", "Rayna Gellert"]])
+        #expect(editor.text.isEmpty)
+        await model.setPlayerNames(try #require(committed.first))
+
+        let saved = try #require(try await stored(in: store))
+        #expect(saved.playerNames == ["Bruce Molsky", "Rayna Gellert"])
+        #expect(saved.players == "Bruce Molsky, Rayna Gellert")
+        #expect(sink.captures == [detailsEdited(["players"])])
+
+        // A save of the names it already has writes nothing and reports nothing.
+        await model.setPlayerNames(["Bruce Molsky", "Rayna Gellert"])
+        #expect(sink.captures.count == 1)
+    }
+
+    @Test func escapeWritesNothing() async throws {
         let opened = recording(label: "Recording 1")
+        let editor = NameListEditorModel()
+
+        var players = RecordingEdit.players(opened, editor: editor)
+        editor.setText("Ada", names: &players.draft)
+        var committedPlayers: [[String]] = []
+        players.end(.escaped) { committedPlayers.append($0) }
+        players.end(.leaving(stillPresented: false, asSheet: true)) { committedPlayers.append($0) }
+        #expect(committedPlayers.isEmpty)
+        #expect(editor.text.isEmpty)
+
+        var source = RecordingEdit.source(opened)
+        source.draft.name = "Slippery-Hill"
+        var committedSources: [RecordingSourceDraft] = []
+        source.end(.escaped) { committedSources.append($0) }
+        #expect(committedSources.isEmpty)
+    }
+
+    @Test func keySavesTheKeyAndModeAndReportsAModeChangeAsAKeyChange() async throws {
+        let store = try root.open()
+        try await put(recording(), in: store)
+        let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
+
+        await model.setKey(RecordingKeyDraft(key: "D", mode: "major"))
+        var saved = try #require(try await stored(in: store))
+        #expect(saved.key == "D" && saved.mode == "major")
+        await model.setKey(RecordingKeyDraft(key: "D", mode: "major"))
+        await model.setKey(RecordingKeyDraft(key: "D", mode: "dorian"))
+        #expect(try await stored(in: store)?.mode == "dorian")
+        await model.setKey(RecordingKeyDraft(key: "", mode: "dorian"))
+        saved = try #require(try await stored(in: store))
+        #expect(saved.key == nil && saved.mode == "dorian")
+        await model.setKey(RecordingKeyDraft(key: "", mode: ""))
+        saved = try #require(try await stored(in: store))
+        #expect(saved.key == nil && saved.mode == nil)
+        #expect(sink.captures == Array(repeating: detailsEdited(["key"]), count: 4))
+    }
+
+    @Test func theKeyEditorOpensOnTheKeyAndMode() {
+        let opened = Recording(
+            id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready", key: "D", mode: "major")
+        #expect(RecordingEdit.key(opened).draft == RecordingKeyDraft(key: "D", mode: "major"))
+        #expect(RecordingEdit.key(recording()).draft == RecordingKeyDraft(key: "", mode: ""))
+    }
+
+    /// The mode rows show a mode this build does not know as unset, and a pick there sets the one
+    /// mode and keeps the key.
+    @Test func theModeRowsSetTheOneModeAndKeepTheKey() {
+        var draft = RecordingKeyDraft(key: "A", mode: "lydian")
+        #expect(draft.modeRows.modes == [])
+        var picked = draft.modeRows
+        picked.modes = ["dorian"]
+        draft.modeRows = picked
+        #expect(draft == RecordingKeyDraft(key: "A", mode: "dorian"))
+        picked.modes = []
+        draft.modeRows = picked
+        #expect(draft == RecordingKeyDraft(key: "A", mode: ""))
+    }
+
+    @Test func aKeyPickSavesAStoredModeThisBuildDoesNotKnow() async throws {
+        let store = try root.open()
+        let opened = Recording(
+            id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready", key: "D", mode: "lydian")
         try await put(opened, in: store)
         let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
 
-        var session = RecordingEdit.players(opened)
-        session.draft = "Ada"
-        var committed: [String] = []
-        session.end(.escaped) { committed.append($0) }
-        session.end(.leaving(stillPresented: false, asSheet: true)) { committed.append($0) }
-        #expect(committed.isEmpty)
+        var session = RecordingEdit.key(opened)
+        session.draft.key = "A"
+        var committed: [RecordingKeyDraft] = []
+        session.end(.dismissed) { committed.append($0) }
+        await model.setKey(try #require(committed.first))
 
-        // A save of the players it already has writes nothing and reports nothing.
-        await model.setPlayers("")
-        #expect(try await stored(in: store)?.players == nil)
-        #expect(sink.calls.isEmpty)
+        let saved = try #require(try await stored(in: store))
+        #expect(saved.key == "A" && saved.mode == "lydian")
+    }
+
+    @Test func escapeDiscardsAPickedKeyAndMode() {
+        let opened = Recording(id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready", key: "A")
+        var session = RecordingEdit.key(opened)
+        session.draft.key = "D"
+        session.draft.mode = "major"
+        var committed: [RecordingKeyDraft] = []
+        session.end(.escaped) { committed.append($0) }
+        #expect(committed.isEmpty)
+    }
+
+    @Test func sourceSavesItsNameAndLinkTrimmed() async throws {
+        let store = try root.open()
+        let opened = recording()
+        try await put(opened, in: store)
+        let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
+
+        var session = RecordingEdit.source(opened)
+        session.draft = RecordingSourceDraft(name: " Slippery-Hill ", link: " slippery-hill.com/x ")
+        var committed: [RecordingSourceDraft] = []
+        session.end(.dismissed) { committed.append($0) }
+        await model.setSource(try #require(committed.first))
+
+        var saved = try #require(try await stored(in: store))
+        #expect(saved.sourceName == "Slippery-Hill")
+        #expect(saved.sourceURL == "slippery-hill.com/x")
+
+        // Clearing the link alone reports the link alone.
+        await model.setSource(RecordingSourceDraft(name: "Slippery-Hill", link: "  "))
+        saved = try #require(try await stored(in: store))
+        #expect(saved.sourceName == "Slippery-Hill")
+        #expect(saved.sourceURL == nil)
+        #expect(sink.captures == [detailsEdited(["source", "source_link"]), detailsEdited(["source_link"])])
+    }
+
+    @Test func aRenameReportsItsScopeAndTheList() throws {
+        let store = try root.open()
+        let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
+        model.reportRename(.everywhere)
+        #expect(
+            sink.captures == [
+                .init(name: "name_renamed", properties: ["scope": .string("everywhere"), "field": .string("players")])
+            ])
     }
 
     @Test func filesAndUnfilesFromTheTuneRow() async throws {
@@ -163,14 +301,14 @@ import Testing
         try await store.write { writer in try writer.deleteRecording("r1", at: noon) }
 
         await model.rename("Recording 2")
-        await model.setPlayers("Ada")
+        await model.setPlayerNames(["Ada"])
         #expect(model.failure(at: .details) == nil)
         #expect(await editor.leave() == nil)
         #expect(edit.failure == nil)
 
         let gone = try #require(try await stored(in: store))
         #expect(gone.label == "Recording 1")
-        #expect(gone.players == nil)
+        #expect(gone.playerNames.isEmpty)
         #expect(gone.placeName == nil)
         #expect(gone.placeLat == nil)
         #expect(sink.calls.isEmpty)

@@ -11,7 +11,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from crosstune.db.base import Base, SyncColumns
 from crosstune.models._checks import in_list, within_list
-from crosstune.vocabulary import LIMITS, MAX_ALTERNATE_TITLES, MAX_MODES, Mode, TimeSignature
+from crosstune.vocabulary import (
+    LIMITS,
+    MAX_ALTERNATE_TITLES,
+    MAX_MODES,
+    MAX_NAMES,
+    Mode,
+    TimeSignature,
+)
 
 TUNE = LIMITS["tunes"]
 
@@ -29,6 +36,9 @@ class Tune(SyncColumns, Base):
         CheckConstraint(
             f"cardinality(alternate_titles) <= {MAX_ALTERNATE_TITLES}",
             name="ck_tunes_alternate_titles",
+        ),
+        CheckConstraint(
+            f"cardinality(composer_names) <= {MAX_NAMES}", name="ck_tunes_composer_names"
         ),
         Index("ix_tunes_owner_user_id_server_seq", "owner_user_id", "server_seq"),
     )
@@ -52,6 +62,9 @@ class Tune(SyncColumns, Base):
         ARRAY(String(20)), nullable=False, default=list, server_default="{}"
     )
     composer: Mapped[str | None] = mapped_column(String(TUNE["composer"]), nullable=True)
+    composer_names: Mapped[list[str]] = mapped_column(
+        ARRAY(String(TUNE["composer_names"])), nullable=False, default=list, server_default="{}"
+    )
     tunings: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
     )

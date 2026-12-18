@@ -76,7 +76,11 @@ async function mountCatalog(
   } = {},
 ) {
   const db = openTestDb()
-  await createTune(db, { title: 'Old Joe Clark' }, { status: 'known' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Old Joe Clark' },
+    { learned_from_names: [], status: 'known' },
+  )
   const app = await renderApp({
     path: '/catalog',
     db,
@@ -99,7 +103,11 @@ it('focuses the catalog search on /', async () => {
 
 it('leaves / to the browser on a tune page that hides the catalog search', async () => {
   const db = openTestDb()
-  const { tuneId } = await createTune(db, { title: 'Old Joe Clark' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Old Joe Clark' },
+    { learned_from_names: [], status: 'known' },
+  )
   await renderApp({
     path: `/catalog/${tuneId}`,
     db,
@@ -284,8 +292,16 @@ it('ends the go sequence on an unknown key, which then does nothing', async () =
 /** The catalog with a tune for N and one for G, focus on the row clicked to open the first. */
 async function mountOnRow(launcher: TuneFormLauncher) {
   const db = openTestDb()
-  await createTune(db, { title: 'Nail That Catfish' }, { status: 'known' })
-  await createTune(db, { title: 'Glory in the Meeting House' }, { status: 'known' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Nail That Catfish' },
+    { learned_from_names: [], status: 'known' },
+  )
+  await createTune(
+    db,
+    { composer_names: [], title: 'Glory in the Meeting House' },
+    { learned_from_names: [], status: 'known' },
+  )
   const app = await renderApp({ path: '/catalog', db, frame: WIDE, density: 'pointer', launcher })
   const row = tuneRow('Nail')
   await row.click()
@@ -385,8 +401,16 @@ const selected = (count: number) => page.getByText(selectedTitle(count), { exact
 /** The catalog at /catalog, selecting two tunes, with every later visit recorded. */
 async function mountSelecting() {
   const db = openTestDb()
-  await createTune(db, { title: 'Angeline the Baker' }, { status: 'known' })
-  await createTune(db, { title: 'Cluck Old Hen' }, { status: 'learning' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Angeline the Baker' },
+    { learned_from_names: [], status: 'known' },
+  )
+  await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'learning' },
+  )
   const { router } = await renderApp({ path: '/catalog', db, frame: WIDE, density: 'pointer' })
   await expect.element(tuneRow('Cluck')).toBeVisible()
   await page.getByRole('button', { name: MORE_ACTIONS }).click()

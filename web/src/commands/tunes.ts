@@ -5,6 +5,7 @@ import type { TuningsMap } from '../domain/instruments'
 import { TUNE_NOT_FOUND } from './messages'
 import { clearRevivalHolds } from '../sync/revivalHolds'
 import { deleteCascading } from './cascade'
+import { nameFields } from './names'
 import { deleteRecordings } from './recordings'
 import { defined, newId, now, putRow, recordingTx, writeTx } from './write'
 
@@ -15,8 +16,9 @@ export interface TuneInput {
   lyrics?: string | null
   key?: string | null
   tune_type?: string | null
-  modes?: Mode[]
-  composer?: string | null
+  /** Known modes, and any stored ones this client does not offer, kept in their places. */
+  modes?: (Mode | (string & {}))[]
+  composer_names: string[]
   tunings?: TuningsMap
   part_structure?: string | null
   /** A known time signature, or a stored one this client does not offer, kept as it was. */
@@ -26,7 +28,7 @@ export interface TuneInput {
 
 export interface UserTuneInput {
   status: TuneStatus
-  learned_from?: string | null
+  learned_from_names: string[]
   learned_on?: string | null
   notes?: string | null
 }
@@ -55,7 +57,7 @@ export async function createTune(
       key: tune.key ?? null,
       tune_type: tune.tune_type ?? null,
       modes: tune.modes ?? [],
-      composer: tune.composer ?? null,
+      ...nameFields('composer_names', tune.composer_names),
       tunings: tune.tunings ?? {},
       part_structure: tune.part_structure ?? null,
       time_signature: tune.time_signature ?? null,
@@ -69,7 +71,7 @@ export async function createTune(
       server_seq: 0,
       tune_id: tuneId,
       status: userTune.status,
-      learned_from: userTune.learned_from ?? null,
+      ...nameFields('learned_from_names', userTune.learned_from_names),
       learned_on: userTune.learned_on ?? null,
       notes: userTune.notes ?? null,
       archived_at: null,
@@ -91,7 +93,12 @@ export async function updateTune(
   await writeTx(db, async () => {
     const tune = await db.tunes.get(tuneId)
     if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
-    await putRow(db, 'tunes', { ...tune, ...changes, updated_at: now() })
+    await putRow(db, 'tunes', {
+      ...tune,
+      ...changes,
+      ...(changes.composer_names && nameFields('composer_names', changes.composer_names)),
+      updated_at: now(),
+    })
   })
 }
 
@@ -104,7 +111,13 @@ export async function updateUserTune(
   await writeTx(db, async () => {
     const userTune = await db.user_tunes.get(userTuneId)
     if (!userTune || userTune.deleted_at) throw new Error(TUNE_NOT_FOUND)
-    await putRow(db, 'user_tunes', { ...userTune, ...changes, updated_at: now() })
+    await putRow(db, 'user_tunes', {
+      ...userTune,
+      ...changes,
+      ...(changes.learned_from_names &&
+        nameFields('learned_from_names', changes.learned_from_names)),
+      updated_at: now(),
+    })
   })
 }
 

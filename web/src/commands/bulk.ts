@@ -1,4 +1,4 @@
-import { INSTRUMENTS, type Instrument } from '../api/vocabulary'
+import { INSTRUMENTS, MODES, TUNE_LIMITS, type Instrument } from '../api/vocabulary'
 import type { Table } from 'dexie'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalTune, LocalUserTune } from '../db/types'
@@ -6,6 +6,9 @@ import { activeItems, createList, deleteList, restoreListItems } from './lists'
 import { setTuning, tuningEntry, tuningsMap } from '../domain/instruments'
 import { LIST_NOT_FOUND, TUNE_NOT_FOUND, TUNE_NOT_IN_LIST } from './messages'
 import { deleteCascading } from './cascade'
+import { nameFields } from './names'
+import { sameList } from '../text/lists'
+import { applyNameChange, type NameListChange } from '../text/names'
 import {
   deleteTunesById,
   type TuneDeleteOptions,
@@ -16,10 +19,30 @@ import { newId, nextPosition, now, putRow, recordingTx, writeTx } from './write'
 
 export type Undo = () => Promise<void>
 
+/**
+ * A tune's modes after a batch writes `modes`, the known modes it sets: they take the place of the
+ * first known mode, or the first place when there is none, and replace every other known mode.
+ * Each stored mode this client does not know keeps its place.
+ */
+function batchModes(stored: readonly string[], modes: readonly string[]): string[] {
+  const isKnown = (mode: string) => MODES.some((known) => known === mode)
+  const unknown = stored.filter((mode) => !isKnown(mode))
+  // Every mode before the first known one is unknown, so this is also its place among them.
+  const at = Math.max(stored.findIndex(isKnown), 0)
+  return [...unknown.slice(0, at), ...modes, ...unknown.slice(at)].slice(0, TUNE_LIMITS.modes)
+}
+
 /** Fields that describe many tunes at once; per-tune text such as titles and notes is left out. */
 export interface BulkPatch {
-  tune?: Partial<Omit<TuneInput, 'title' | 'alternate_titles' | 'tunings'>>
-  userTune?: Partial<Omit<UserTuneInput, 'notes'>>
+  /** `modes` sets each tune's known modes; its modes this client does not know stay. */
+  tune?: Partial<Omit<TuneInput, 'title' | 'alternate_titles' | 'tunings' | 'composer_names'>> & {
+    /** Names added to and removed from each tune's own composers. */
+    composer_names?: NameListChange
+  }
+  userTune?: Partial<Omit<UserTuneInput, 'notes' | 'learned_from_names'>> & {
+    /** Names added to and removed from each tune's own learned-from names. */
+    learned_from_names?: NameListChange
+  }
   /** A tuning per instrument; null clears it. Capos and other instruments are kept. */
   tunings?: Partial<Record<Instrument, string | null>>
 }
@@ -47,9 +70,8 @@ async function liveRows<T extends { deleted_at: string | null }>(
 }
 
 /** Equal values, comparing arrays such as a tune's modes element by element. */
-function same(a: unknown, b: unknown): boolean {
-  if (Array.isArray(a) && Array.isArray(b))
-    return a.length === b.length && a.every((value, index) => value === b[index])
+export function same(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) return sameList<unknown>(a, b)
   return a === b
 }
 
@@ -101,8 +123,12 @@ export async function updateTunes(
   userTuneIds: readonly string[],
   patch: BulkPatch,
 ): Promise<Undo> {
-  const tunePatch: Partial<LocalTune> = patch.tune ?? {}
-  const userTunePatch: Partial<LocalUserTune> = patch.userTune ?? {}
+  const { composer_names: composerChange, ...tunePatch }: NonNullable<BulkPatch['tune']> =
+    patch.tune ?? {}
+  const {
+    learned_from_names: learnedFromChange,
+    ...userTunePatch
+  }: NonNullable<BulkPatch['userTune']> = patch.userTune ?? {}
   const snapshots: Snapshot[] = []
   await writeTx(db, async () => {
     const at = now()
@@ -112,7 +138,14 @@ export async function updateTunes(
       const tune = await db.tunes.get(userTune.tune_id)
       if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
 
-      let rowPatch = tunePatch
+      let rowPatch: Partial<LocalTune> = composerChange
+        ? {
+            ...tunePatch,
+            ...nameFields('composer_names', applyNameChange(tune.composer_names, composerChange)),
+          }
+        : tunePatch
+      if (tunePatch.modes)
+        rowPatch = { ...rowPatch, modes: batchModes(tune.modes, tunePatch.modes) }
       const { tunings: tuningsPatch } = patch
       if (tuningsPatch) {
         const touched = INSTRUMENTS.filter((instrument) => {
@@ -124,7 +157,7 @@ export async function updateTunes(
           for (const instrument of touched) {
             tunings = setTuning(tunings, instrument, { tuning: tuningsPatch[instrument] })
           }
-          rowPatch = { ...tunePatch, tunings }
+          rowPatch = { ...rowPatch, tunings }
         }
       }
       const tuneChanges = changes(tune, rowPatch)
@@ -137,7 +170,16 @@ export async function updateTunes(
         })
       }
 
-      const userTuneChanges = changes(userTune, userTunePatch)
+      const userTuneRowPatch: Partial<LocalUserTune> = learnedFromChange
+        ? {
+            ...userTunePatch,
+            ...nameFields(
+              'learned_from_names',
+              applyNameChange(userTune.learned_from_names, learnedFromChange),
+            ),
+          }
+        : userTunePatch
+      const userTuneChanges = changes(userTune, userTuneRowPatch)
       if (Object.keys(userTuneChanges).length > 0) {
         snapshots.push({
           table: 'user_tunes',

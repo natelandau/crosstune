@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-12-14
+Last updated: 2026-12-18
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -45,7 +45,7 @@ Everything you add to your catalog, which can include:
 
 ### Your recordings
 
-The audio you record, upload, or save from a link, with its label, notes, players, when it was added, when and where it was recorded, practice loops, and trims. When you upload an audio file, we keep the original file as you uploaded it, including any information stored inside it, such as a title or the device that made it.
+The audio you record, upload, or save from a link, with its label, notes, players, source and its link, key, mode, when it was added, when and where it was recorded, practice loops, and trims. When you upload an audio file, we keep the original file as you uploaded it, including any information stored inside it, such as a title or the device that made it.
 
 Where a recording was made is a precise location: its coordinates, and, for a recording made in the app, how accurate they are. We keep one when:
 

@@ -298,12 +298,8 @@ private struct V4Fixture {
         #expect(tunes.map { $0["play_recording_id"] as String? } == [nil, nil])
         #expect(tunes.map { $0["play_link_id"] as String? } == [nil, "link-1"])
         #expect(tunes.map { $0["extra"] as String } == ["{}", #"{"theme":"dark"}"#])
-        let pinned = try #require(try UserTune.fetchOne(db, key: "ut-2"))
-        #expect(pinned.playLinkID == "link-1")
-        #expect(pinned.extra == ["theme": .string("dark")])
-
         // Read as rows, since the record follows the current schema and later migrations add
-        // settings columns.
+        // columns.
         let settings = try Row.fetchAll(
             db, sql: "SELECT play_first, audio_quality, extra FROM user_settings ORDER BY id")
         #expect(settings.map { $0["play_first"] as String } == ["recordings", "apple_music"])
@@ -1579,5 +1575,154 @@ private let v16Schema = """
                 #"{"duration_ms":30000,"isolate":null}"#,
                 #"{"title":"Jam"}"#,
             ])
+    }
+}
+
+@Test func theV31MigrationFillsNameListsAndRecordingSourceAndKeyAndPullsEveryRowAgain() throws {
+    let queue = try DatabaseQueue()
+    try Schema.migrator.migrate(queue, upTo: "v30")
+    let time = "2026-12-16T12:00:00.000Z"
+    try queue.write { db in
+        // The second row of each table was pulled from a server that already had the fields, so
+        // they sit in `extra`, and its list differs from a split of its text. `u-3` was pulled
+        // the same way, then its text was edited on this device, so its pulled list is stale.
+        try db.execute(
+            sql: """
+                INSERT INTO recordings
+                    (id, created_at, updated_at, server_seq, source, added_at, position, state, players, extra)
+                VALUES
+                    ('r-1', ?, ?, 0, 'microphone', ?, 0, 'ready', 'Ann and Bo', '{}'),
+                    ('r-2', ?, ?, 3, 'import', ?, 1, 'ready', 'Ann and Bo',
+                        '{"player_names":["Ann and Bo"],"source_name":"Slippery-Hill","source_url":"https://x.test","key":"D","theme":"dark"}'),
+                    ('r-3', ?, ?, 0, 'microphone', ?, 2, 'ready', NULL, '{}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 9)))
+        try db.execute(
+            sql: """
+                INSERT INTO recordings
+                    (id, created_at, updated_at, deleted_at, server_seq, source, added_at, position, state,
+                     origin, origin_url, extra)
+                VALUES
+                    ('r-4', ?, ?, NULL, 5, 'import', ?, 3, 'ready', 'slippery_hill', 'https://x.test/4', '{}'),
+                    ('r-5', ?, ?, ?, 6, 'import', ?, 4, 'ready', 'slippery_hill', 'https://x.test/5', '{}'),
+                    ('r-7', ?, ?, NULL, 7, 'import', ?, 6, 'ready', 'slippery_hill', 'https://x.test/7',
+                        '{"source_name":null}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 10)))
+        // More names than a list holds: the list keeps the first 50, as the server's migration does.
+        try db.execute(
+            sql: """
+                INSERT INTO recordings
+                    (id, created_at, updated_at, server_seq, source, added_at, position, state, players, extra)
+                VALUES ('r-6', ?, ?, 0, 'microphone', ?, 5, 'ready', ?, '{}'),
+                    ('r-8', ?, ?, 0, 'microphone', ?, 7, 'ready', ?, '{}')
+                """,
+            arguments: [
+                time, time, time, (0..<60).map { "P\($0)" }.joined(separator: ","),
+                // A name that folds to nothing, a lone combining mark, is blank.
+                time, time, time, "\u{0301}, Ann",
+            ])
+        try db.execute(
+            sql: """
+                INSERT INTO tunes (id, created_at, updated_at, server_seq, title, alternate_titles, composer, modes,
+                    is_crooked, tunings, extra)
+                VALUES
+                    ('t-1', ?, ?, 0, 'Jam', '[]', 'Ed Haley & Trad.', '[]', 0, '{}', '{}'),
+                    ('t-2', ?, ?, 4, 'Reel', '[]', 'Ed Haley & Trad.', '[]', 0, '{}',
+                        '{"composer_names":["Ed Haley & Trad."]}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 4)))
+        try db.execute(
+            sql: """
+                INSERT INTO user_tunes (id, created_at, updated_at, server_seq, tune_id, status, learned_from, extra)
+                VALUES
+                    ('u-1', ?, ?, 0, 't-1', 'known', 'Kevin; Ann', '{}'),
+                    ('u-2', ?, ?, 5, 't-2', 'known', 'Kevin', '{"learned_from_names":["Kevin"]}'),
+                    ('u-3', ?, ?, 6, 't-2', 'known', 'Kevin; Ann', '{"learned_from_names":["Kevin"]}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 6)))
+        try db.execute(
+            sql: """
+                INSERT INTO outbox (table_name, row_id, op, updated_at, data) VALUES
+                    ('recordings', 'r-1', 'upsert', ?, '{"label":"Recording 1","players":"Ann and Bo"}'),
+                    ('tunes', 't-1', 'upsert', ?, '{"title":"Jam","composer":"Ed Haley & Trad."}')
+                """,
+            arguments: [time, time])
+        try db.execute(
+            sql: """
+                INSERT INTO meta (key, value) VALUES ('pull_cursor', '40'), ('recordings_origin', '"own"'),
+                    ('keep_offline', 'true')
+                """)
+    }
+    let outbox = "SELECT * FROM outbox ORDER BY seq"
+    let before = try queue.read { db in try Row.fetchAll(db, sql: outbox) }
+
+    try Schema.migrator.migrate(queue, upTo: "v31")
+
+    try queue.read { db in
+        let recordings = try Recording.order(Recording.CodingKeys.id).fetchAll(db)
+        #expect(
+            recordings.map(\.playerNames)
+                == [["Ann", "Bo"], ["Ann and Bo"], [], [], [], (0..<50).map { "P\($0)" }, [], ["Ann"]])
+        // A live Slippery-Hill import gets the Source and Link the server gave it; an own
+        // recording, a deleted import, and an import pulled with its Source cleared stay empty.
+        #expect(recordings.map(\.sourceName) == [nil, "Slippery-Hill", nil, "Slippery-Hill", nil, nil, nil, nil])
+        #expect(recordings.map(\.sourceURL) == [nil, "https://x.test", nil, "https://x.test/4", nil, nil, nil, nil])
+        #expect(recordings.map(\.key) == [nil, "D", nil, nil, nil, nil, nil, nil])
+        #expect(recordings.map(\.players).prefix(5) == ["Ann and Bo", "Ann and Bo", nil, nil, nil])
+        #expect(recordings.map(\.extra) == [[:], ["theme": .string("dark")], [:], [:], [:], [:], [:], [:]])
+        let tunes = try Tune.order(Tune.CodingKeys.id).fetchAll(db)
+        #expect(tunes.map(\.composerNames) == [["Ed Haley", "Trad."], ["Ed Haley & Trad."]])
+        #expect(tunes.map(\.extra) == [[:], [:]])
+        let userTunes = try UserTune.order(UserTune.CodingKeys.id).fetchAll(db)
+        #expect(userTunes.map(\.learnedFromNames) == [["Kevin", "Ann"], ["Kevin"], ["Kevin", "Ann"]])
+        #expect(userTunes.map(\.extra) == [[:], [:], [:]])
+        // A queued change that predates the lists is pushed as it is: the server keeps the
+        // stored lists, or splits the text when it changed.
+        #expect(try Row.fetchAll(db, sql: outbox) == before)
+        #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'recordings_origin'") == nil)
+        #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'keep_offline'") == "true")
+        // Source and key, and the imports' Source, are known only to the server.
+        #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == nil)
+    }
+}
+
+@Test func theV32MigrationMovesAPulledRecordingModeOutOfExtraAndKeepsQueuedChanges() throws {
+    let queue = try DatabaseQueue()
+    try Schema.migrator.migrate(queue, upTo: "v31")
+    let time = "2026-12-16T12:00:00.000Z"
+    try queue.write { db in
+        // `r-2` was pulled from a server that already had the mode, so it sits in `extra`; `r-3`
+        // holds a mode this build does not know, which stays as it is.
+        try db.execute(
+            sql: """
+                INSERT INTO recordings
+                    (id, created_at, updated_at, server_seq, source, added_at, position, state, key, extra)
+                VALUES
+                    ('r-1', ?, ?, 0, 'microphone', ?, 0, 'ready', 'D', '{}'),
+                    ('r-2', ?, ?, 3, 'import', ?, 1, 'ready', 'D', '{"mode":"major","theme":"dark"}'),
+                    ('r-3', ?, ?, 4, 'import', ?, 2, 'ready', 'A', '{"mode":"lydian"}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 9)))
+        try db.execute(
+            sql: """
+                INSERT INTO outbox (table_name, row_id, op, updated_at, data) VALUES
+                    ('recordings', 'r-1', 'upsert', ?, '{"label":"Recording 1","key":"D"}')
+                """,
+            arguments: [time])
+        try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('pull_cursor', '40')")
+    }
+    let outbox = "SELECT * FROM outbox ORDER BY seq"
+    let before = try queue.read { db in try Row.fetchAll(db, sql: outbox) }
+
+    try Schema.migrator.migrate(queue, upTo: "v32")
+
+    try queue.read { db in
+        let recordings = try Recording.order(Recording.CodingKeys.id).fetchAll(db)
+        #expect(recordings.map(\.mode) == [nil, "major", "lydian"])
+        #expect(recordings.map(\.extra) == [[:], ["theme": .string("dark")], [:]])
+        #expect(try Row.fetchAll(db, sql: outbox) == before)
+        // Every pulled row already holds its mode, so nothing needs pulling again.
+        #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == "40")
     }
 }

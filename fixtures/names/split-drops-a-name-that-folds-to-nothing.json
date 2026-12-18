@@ -1,0 +1,12 @@
+{
+  "description": "Split drops a name that folds to nothing, such as a lone combining accent.",
+  "input": {
+    "op": "split",
+    "value": "\u0301, Ann"
+  },
+  "expected": {
+    "names": [
+      "Ann"
+    ]
+  }
+}

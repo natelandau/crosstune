@@ -47,6 +47,19 @@ public struct OutboxEntry: Codable, Hashable, Sendable, FetchableRecord, Persist
     }
 }
 
+/// A queued change as a push sends it: the entry, and the version of its row this device held
+/// when the batch was read.
+public struct PendingChange: Hashable, Sendable {
+    public var entry: OutboxEntry
+    /// The row's `server_seq`, 0 for a row the server has never sent back; nil for a delete.
+    public var baseServerSeq: Int64?
+
+    public init(entry: OutboxEntry, baseServerSeq: Int64?) {
+        self.entry = entry
+        self.baseServerSeq = baseServerSeq
+    }
+}
+
 extension OutboxEntry {
     /// Every queued change but an event row's: the ones that schedule a sync and that sign-out
     /// waits for. An event row waits for a sync something else starts.

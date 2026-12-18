@@ -40,6 +40,7 @@ from crosstune.vocabulary import (
     MIN_LOOP_MS,
     PITCH_CENTS_MAX,
     PITCH_CENTS_MIN,
+    SLIPPERY_HILL_SOURCE_NAME,
     SPEED_PERCENT_MAX,
     SPEED_PERCENT_MIN,
     IsolateEffect,
@@ -661,6 +662,7 @@ def _plan_recordings(
             position = per_tune.get(tune_id, 0)
             per_tune[tune_id] = position + 1
         imported = source == RecordingSource.IMPORT
+        origin_url = next(urls) if imported else None
         recording_id = planner.add(
             "recordings",
             {
@@ -669,7 +671,9 @@ def _plan_recordings(
                 "label": f"{config.labels[i % len(config.labels)]} {i + 1}",
                 "source": source,
                 "origin": RecordingOrigin.SLIPPERY_HILL if imported else RecordingOrigin.OWN,
-                "origin_url": next(urls) if imported else None,
+                "origin_url": origin_url,
+                "source_name": SLIPPERY_HILL_SOURCE_NAME if imported else None,
+                "source_url": origin_url,
                 "added_at": planner.now,
                 "recorded_precision": RecordingPrecision.DAY,
                 "recorded_at": today - timedelta(days=i),

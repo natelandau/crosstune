@@ -3,6 +3,7 @@
 import importlib.util
 import re
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -17,11 +18,24 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from crosstune.db.locks import advisory_lock_key
 from crosstune.models import UploadSlot
-from crosstune.vocabulary import MAX_ALTERNATE_TITLES, PlayContext
+from crosstune.vocabulary import MAX_ALTERNATE_TITLES, MAX_NAMES, PlayContext
+from tests.conftest import cloned_database
+from tests.shared_cases import SharedCase, load_shared_cases
 
 pytestmark = pytest.mark.anyio
 
 STAMPED = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+
+
+@pytest.fixture
+def database_url(template_database: str, worker_id: str) -> Iterator[str]:
+    """Give each test a database of its own.
+
+    Postgres counts a dropped column toward a table's limit of 1600 for good, so a database
+    shared by many downgrades and upgrades runs out of columns.
+    """
+    with cloned_database(template_database, f"{worker_id}_migration") as url:
+        yield url
 
 
 async def test_users_table_exists(session: AsyncSession) -> None:
@@ -5024,3 +5038,171 @@ async def test_0072_marks_recordings_their_tunes_delete_removed(
             .all()
         )
     assert flags == {cascaded: True, removed: False, live: False}
+
+
+MIGRATION_0074 = (
+    Path(__file__).parents[1]
+    / "src/crosstune/db/migrations/versions/0074_recording_source_key_and_name_lists.py"
+)
+SPLIT_CASES = [case for case in load_shared_cases("names", "api") if case.input["op"] == "split"]
+
+
+def load_0074():
+    spec = importlib.util.spec_from_file_location("migration_0074", MIGRATION_0074)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("case", SPLIT_CASES, ids=[case.name for case in SPLIT_CASES])
+def test_0074_splits_names_as_the_shared_rule(case: SharedCase) -> None:
+    assert load_0074().split_name_text(case.input["value"]) == case.expected["names"]
+
+
+def test_0074_keeps_the_first_names_up_to_the_list_cap() -> None:
+    names = [f"n{index}" for index in range(MAX_NAMES + 30)]
+    assert load_0074().split_name_text(",".join(names)) == names[:MAX_NAMES]
+
+
+async def test_0074_splits_names_and_fills_slippery_hill_source(
+    engine, database_url: str, truncate_all: None
+) -> None:
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    user = "018f0000-0000-7000-8000-000000000001"
+    tune = "018f0000-0000-7000-8000-000000000041"
+    blank_tune = "018f0000-0000-7000-8000-000000000042"
+    user_tune = "018f0000-0000-7000-8000-000000000043"
+    blank_user_tune = "018f0000-0000-7000-8000-000000000044"
+    own = "018f0000-0000-7000-8000-000000000051"
+    imported = "018f0000-0000-7000-8000-000000000052"
+    blank = "018f0000-0000-7000-8000-000000000053"
+    origin_url = "https://www.slippery-hill.com/content/june-apple-2"
+    seq_and_stamp = {
+        table: f"select id::text, server_seq, updated_at from {table}"  # noqa: S608 -- literals
+        for table in ("tunes", "user_tunes", "recordings")
+    }
+    try:
+        await anyio.to_thread.run_sync(command.downgrade, config, "0073")
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "insert into users (id, clerk_user_id, created_at, updated_at) "
+                    "values (:id, 'user_a', now(), now())"
+                ),
+                {"id": user},
+            )
+            for tune_id, composer in ((tune, "Trad., Ed Haley"), (blank_tune, None)):
+                await conn.execute(
+                    text(
+                        "insert into tunes (id, owner_user_id, title, composer, created_at, "
+                        "updated_at) values (:id, :user, 'June Apple', :composer, now(), :stamp)"
+                    ),
+                    {"id": tune_id, "user": user, "composer": composer, "stamp": STAMPED},
+                )
+            for user_tune_id, tune_id, learned_from in (
+                (user_tune, tune, "Bruce Molsky"),
+                (blank_user_tune, blank_tune, None),
+            ):
+                await conn.execute(
+                    text(
+                        "insert into user_tunes (id, user_id, tune_id, status, learned_from, "
+                        "created_at, updated_at) values (:id, :user, :tune, 'learning', "
+                        ":learned_from, now(), :stamp)"
+                    ),
+                    {
+                        "id": user_tune_id,
+                        "user": user,
+                        "tune": tune_id,
+                        "learned_from": learned_from,
+                        "stamp": STAMPED,
+                    },
+                )
+            for recording_id, source, origin, url, players in (
+                (own, "upload", "own", None, "Tommy Jarrell and Fred Cockerham"),
+                (imported, "import", "slippery_hill", origin_url, None),
+                (blank, "microphone", "own", None, None),
+            ):
+                await conn.execute(
+                    text(
+                        "insert into recordings (id, user_id, tune_id, source, origin, "
+                        "origin_url, players, added_at, state, created_at, updated_at) "
+                        "values (:id, :user, :tune, :source, :origin, :url, :players, now(), "
+                        "'ready', now(), :stamp)"
+                    ),
+                    {
+                        "id": recording_id,
+                        "user": user,
+                        "tune": tune,
+                        "source": source,
+                        "origin": origin,
+                        "url": url,
+                        "players": players,
+                        "stamp": STAMPED,
+                    },
+                )
+            before = {
+                table: {row[0]: row[1:] for row in await conn.execute(text(query))}
+                for table, query in seq_and_stamp.items()
+            }
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+
+    async with engine.connect() as conn:
+        after = {
+            table: {row[0]: row[1:] for row in await conn.execute(text(query))}
+            for table, query in seq_and_stamp.items()
+        }
+        composers = dict(
+            (await conn.execute(text("select id::text, composer_names from tunes"))).tuples().all()
+        )
+        learned = dict(
+            (await conn.execute(text("select id::text, learned_from_names from user_tunes")))
+            .tuples()
+            .all()
+        )
+        recordings = {
+            row.id: row
+            for row in await conn.execute(
+                text(
+                    "select id::text as id, player_names, source_name, source_url, key "
+                    "from recordings"
+                )
+            )
+        }
+    assert composers == {tune: ["Trad.", "Ed Haley"], blank_tune: []}
+    assert learned == {user_tune: ["Bruce Molsky"], blank_user_tune: []}
+    assert {
+        recording_id: (row.player_names, row.source_name, row.source_url, row.key)
+        for recording_id, row in recordings.items()
+    } == {
+        own: (["Tommy Jarrell", "Fred Cockerham"], None, None, None),
+        imported: ([], "Slippery-Hill", origin_url, None),
+        blank: ([], None, None, None),
+    }
+    changed = {tune, user_tune, own, imported}
+    for table, rows in after.items():
+        for row_id, (server_seq, updated_at) in rows.items():
+            old_seq, old_updated_at = before[table][row_id]
+            assert updated_at == old_updated_at
+            assert (server_seq > old_seq) is (row_id in changed), (table, row_id)
+
+
+async def test_0075_adds_a_recording_mode_that_takes_only_tune_modes(
+    engine, database_url: str, truncate_all: None
+) -> None:
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    try:
+        await anyio.to_thread.run_sync(command.downgrade, config, "0074")
+        await _seed_recording(engine)
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+    async with engine.connect() as conn:
+        assert (await conn.execute(text("select mode from recordings"))).scalar_one() is None
+    with pytest.raises(IntegrityError, match="ck_recordings_mode"):
+        async with engine.begin() as conn:
+            await conn.execute(text("update recordings set mode = 'lydian'"))
+    async with engine.begin() as conn:
+        await conn.execute(text("update recordings set mode = 'dorian'"))
+        assert (await conn.execute(text("select mode from recordings"))).scalar_one() == "dorian"

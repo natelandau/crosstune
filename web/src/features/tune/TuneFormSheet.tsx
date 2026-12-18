@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { TIME_SIGNATURES, TUNE_LIMITS } from '../../api/vocabulary'
-import { DETAIL_FIELDS, DETAIL_LABELS, DETAILS_FOOTER } from './detailFields'
+import {
+  DETAIL_FIELDS,
+  DETAIL_LABELS,
+  DETAILS_FOOTER,
+  NAMES_VALUE,
+  type DetailField,
+} from './detailFields'
 import { ModeRows, TuningRows } from './tuneFieldRows'
 import {
   DETAILS_HEADER,
@@ -35,6 +41,7 @@ import { Sheet } from '../../ui/Sheet'
 import { primaryDisabled } from '../../ui/sheetPrimary'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import type { TuneFormOptions } from './formLauncher'
+import { NamesEditorRow } from './NamesEditorBody'
 
 type FieldRef = HTMLInputElement & HTMLTextAreaElement
 
@@ -207,13 +214,9 @@ function TuneFormBody({ isOpen, onOpenChange, tuneId, focus }: TuneFormSheetProp
 
 /** The Details card's rows, in the order `DETAIL_FIELDS` reads; learned on has its own card. */
 function DetailRows({ form }: { form: TuneForm }) {
-  const { values, set, suggestions } = form
+  const { values, set, typeSuggestions } = form
   // The fields whose suggestions come from the catalog rather than a fixed list.
-  const suggested: Partial<Record<string, readonly string[]>> = {
-    tune_type: suggestions.types,
-    composer: suggestions.composers,
-    learned_from: suggestions.learnedFrom,
-  }
+  const suggested: Partial<Record<string, readonly string[]>> = { tune_type: typeSuggestions }
   return DETAIL_FIELDS.map((field) => {
     switch (field.kind) {
       case 'text':
@@ -238,6 +241,8 @@ function DetailRows({ form }: { form: TuneForm }) {
             onChange={(on) => set(field.key, on)}
           />
         )
+      case 'names':
+        return <FormNamesRow key={field.key} field={field} form={form} />
       case 'date':
         return null
       case 'pick':
@@ -270,10 +275,34 @@ function DetailRows({ form }: { form: TuneForm }) {
   })
 }
 
+type NamesField = Extract<DetailField, { kind: 'names' }>
+
+/** Composer or Learned From as a Details row, whose edits wait for the form's save. */
+function FormNamesRow({ field, form }: { field: NamesField; form: TuneForm }) {
+  const key = NAMES_VALUE[field.key]
+  return (
+    <NamesEditorRow
+      field={field.key}
+      names={form.values[key]}
+      onChange={(names) => form.set(key, names)}
+      onRenamed={({ scope, from, to }) => {
+        if (scope === 'everywhere') form.renameName(from, to)
+      }}
+    />
+  )
+}
+
 /**
  * One mode per part. Rows are only added while the form is open, so clearing one empties it
  * rather than removing it; the save drops empty rows.
  */
 function FormModeRows({ form }: { form: TuneForm }) {
-  return <ModeRows modes={form.values.modes} onChange={form.setPartMode} onAdd={form.addPartMode} />
+  return (
+    <ModeRows
+      modes={form.values.modes}
+      unknownModes={form.unknownModes}
+      onChange={form.setPartMode}
+      onAdd={form.addPartMode}
+    />
+  )
 }

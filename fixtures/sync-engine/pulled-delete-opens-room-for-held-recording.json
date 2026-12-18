@@ -177,7 +177,8 @@
                 "playback_end_ms": null,
                 "playback_rev": null,
                 "peaks_rev": null,
-                "split_completed_id": null
+                "split_completed_id": null,
+                "player_names": []
               }
             }
           ],
@@ -216,7 +217,8 @@
                 "playback_end_ms": null,
                 "playback_rev": null,
                 "peaks_rev": null,
-                "split_completed_id": null
+                "split_completed_id": null,
+                "player_names": []
               }
             }
           ],
@@ -274,7 +276,8 @@
                 "playback_end_ms": null,
                 "playback_rev": null,
                 "peaks_rev": null,
-                "split_completed_id": null
+                "split_completed_id": null,
+                "player_names": []
               }
             }
           ]
@@ -339,7 +342,8 @@
                 "tune_id": null,
                 "source": "microphone",
                 "added_at": "2026-11-02T08:30:00.000Z"
-              }
+              },
+              "base_server_seq": 0
             }
           ]
         }

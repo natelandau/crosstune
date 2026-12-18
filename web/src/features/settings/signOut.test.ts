@@ -31,7 +31,11 @@ function freshUser() {
 describe('signOutAndForget', () => {
   it('flushes the outbox, stops sync, signs out of Clerk, then deletes the local database', async () => {
     const { userId, db } = freshUser()
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     writeSearchQuery('catalog', 'X')
     writeSearchQuery('recordings', 'jig')
     const sync = vi.fn(async () => {
@@ -71,7 +75,13 @@ describe('signOutAndForget', () => {
   const audio = () => new File(['abc'], 'jam.m4a', { type: 'audio/mp4' })
   const NO_TUNE = { tuneId: null, label: null, durationMs: null }
   const addTune = async (db: CrosstuneDb) =>
-    (await createTune(db, { title: 'X' }, { status: 'known' })).tuneId
+    (
+      await createTune(
+        db,
+        { composer_names: [], title: 'X' },
+        { learned_from_names: [], status: 'known' },
+      )
+    ).tuneId
   /** A server row newer than any delete made now. */
   const newerThanNow = () => new Date(Date.now() + 60_000).toISOString()
 
@@ -202,7 +212,11 @@ describe('signOutAndForget', () => {
 
   it('signs out past a captured scan whose tune was deleted on another device', async () => {
     const { userId, db } = freshUser()
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await addScans(db, tuneId, [{ blob: new Blob(['jpeg']), width: 10, height: 20 }])
     await db.outbox.clear()
     const deletedAt = '2026-10-03T21:00:00.000Z'
@@ -253,7 +267,11 @@ describe('signOutAndForget', () => {
 
   it('signs out past the unsent image of a scan deleted elsewhere and again here', async () => {
     const { userId, db } = freshUser()
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const [scanId] = await addScans(db, tuneId, [
       { blob: new Blob(['jpeg']), width: 10, height: 20 },
     ])
@@ -297,7 +315,11 @@ describe('signOutAndForget', () => {
 
   it('keeps the catalog and resumes sync when Clerk sign-out fails', async () => {
     const { userId, db } = freshUser()
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await db.outbox.clear()
     const resume = vi.fn()
     const signOut = vi.fn(async () => {

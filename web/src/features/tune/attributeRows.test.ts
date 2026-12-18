@@ -18,7 +18,11 @@ async function view(
   tune: Partial<Parameters<typeof createTune>[1]> = {},
   user: Partial<Parameters<typeof createTune>[2]> = {},
 ): Promise<TuneView> {
-  const ids = await createTune(db, { title: 'Test', ...tune }, { status: 'learning', ...user })
+  const ids = await createTune(
+    db,
+    { composer_names: [], title: 'Test', ...tune },
+    { learned_from_names: [], status: 'learning', ...user },
+  )
   const t = (await db.tunes.get(ids.tuneId))!
   const u = (await db.user_tunes.get(ids.userTuneId))!
   return { tune: t, userTune: u, links: [] }
@@ -32,11 +36,11 @@ const EVERY_DETAIL = {
     part_structure: 'AABB',
     is_crooked: true,
     genre: 'Old-time',
-    composer: 'Kenny Baker',
+    composer_names: ['Kenny Baker'],
     alternate_titles: ['Love Somebody'],
     modes: ['major', 'minor', 'dorian', 'mixolydian'],
   },
-  user: { learned_from: 'Henry Reed', learned_on: '2024-03-05' },
+  user: { learned_from_names: ['Henry Reed'], learned_on: '2024-03-05' },
 } as const
 
 describe('detailRows', () => {
@@ -46,7 +50,7 @@ describe('detailRows', () => {
     [
       'key, type, and source',
       { key: 'D', tune_type: 'Reel' },
-      { learned_from: 'Henry Reed' },
+      { learned_from_names: ['Henry Reed'] },
       ['status', 'tune_type', 'key', 'learned_from'],
     ],
     ['parts alone', { part_structure: 'AABB' }, {}, ['status', 'part_structure']],
@@ -162,6 +166,23 @@ describe('detailRows', () => {
     expect(rows.find((r) => r.id === id)).toMatchObject({ kind: 'editor', text })
   })
 
+  it('shows composer and learned from as their names', async () => {
+    const rows = detailRows(
+      await view(
+        { composer_names: ['Ed Haley', 'Kenny Baker'] },
+        { learned_from_names: ['Henry Reed'] },
+      ),
+    )
+    expect(rows.find((r) => r.id === 'composer')).toMatchObject({
+      kind: 'editor',
+      names: ['Ed Haley', 'Kenny Baker'],
+    })
+    expect(rows.find((r) => r.id === 'learned_from')).toMatchObject({
+      kind: 'editor',
+      names: ['Henry Reed'],
+    })
+  })
+
   it('formats the learned-on date', async () => {
     const rows = detailRows(await view({}, { learned_on: '2024-03-05' }))
     expect(rows.find((r) => r.id === 'learned_on')?.text).toBe('Mar 5, 2024')
@@ -180,7 +201,7 @@ describe('addableDetails', () => {
     ['a tune with every field set', EVERY_DETAIL.tune, EVERY_DETAIL.user, []],
     [
       'a tune with some set',
-      { tune_type: 'Reel', genre: 'Old-time', composer: 'Kenny Baker' },
+      { tune_type: 'Reel', genre: 'Old-time', composer_names: ['Kenny Baker'] },
       { learned_on: '2024-03-05' },
       ['part_structure', 'is_crooked', 'key', 'alternate_titles', 'time_signature', 'learned_from'],
     ],
@@ -196,6 +217,12 @@ describe('addableDetails', () => {
       { ...EVERY_DETAIL.tune, modes: ['major', 'minor'] },
       EVERY_DETAIL.user,
       ['c_part_mode'],
+    ],
+    [
+      'a tune whose unknown modes fill the parts',
+      { ...EVERY_DETAIL.tune, modes: ['major', 'lydian', 'lydian', 'lydian'] },
+      EVERY_DETAIL.user,
+      [],
     ],
   ] as const)('lists only the empty fields, in order, for %s', async (_, tune, user, ids) => {
     expect(

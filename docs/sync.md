@@ -20,10 +20,17 @@ keeps serving older clients. The rest of the system: `architecture.md`.
   pulled row carries (`state`, `split_completed_id`, ...) before
   validation, so a client that echoes pulled fields it does not know keeps
   syncing.
-- A missing optional field takes its default, so an upsert from a client
-  that predates the field resets it.
-- A field the server protects from older clients keeps its stored value
-  when a push omits it: `tuner_a4_hz`, `place_id`, `place_origin`.
+- A new field on a synced row keeps its stored value when a push omits
+  it. Otherwise a released client that predates the field resets it on
+  every edit.
+- A column a server job fills after the client created the row can be
+  replaced by any push. A push clears it only when its `base_server_seq`
+  is at least the stored row's `server_seq`, or when it carries no
+  `base_server_seq` (a client that predates the field). A client that
+  edits before it pulls the filled row pushes that column empty.
+- Every client sends, with each change, the `server_seq` of the newest
+  copy of the row it holds, from a pull or a push result, and 0 for a row
+  it never received.
 - Every client command that deletes dependents locally lists each one in
   the root row's change, `cascaded`. A change that replaces a queued one
   keeps its `cascaded` refs. The server sends every listed row it holds

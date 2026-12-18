@@ -150,7 +150,8 @@
                 "created_at": "2026-11-01T10:00:00.000Z",
                 "name": "Reels",
                 "position": 0
-              }
+              },
+              "base_server_seq": 0
             }
           ]
         }

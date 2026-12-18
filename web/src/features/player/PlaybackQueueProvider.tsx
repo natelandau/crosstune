@@ -17,6 +17,7 @@ import { useDb } from '../../db/DbProvider'
 import type { CrosstuneDb } from '../../db/schema'
 import { useOnline } from '../../sync/SyncProvider'
 import { useLatest } from '../../ui/useLatest'
+import { sameList } from '../../text/lists'
 import {
   createQueue,
   cycleRepeat as nextRepeat,
@@ -110,17 +111,13 @@ function originOf(source: QueueSource, trigger: Trigger): PlayOrigin {
     : { context: 'tune', tuneId: source.tuneId, report }
 }
 
-function sameOrder(a: readonly QueueKey[], b: readonly QueueKey[]): boolean {
-  return a.length === b.length && a.every((key, i) => key === b[i])
-}
-
 /** Whether a follow left `queue` as `was`, so nothing needs committing. */
 function unchanged(queue: Queue, was: Queue): boolean {
   return (
     queue.index === was.index &&
     queue.currentRemoved === was.currentRemoved &&
-    sameOrder(queue.order, was.order) &&
-    sameOrder(queue.listOrder, was.listOrder)
+    sameList(queue.order, was.order) &&
+    sameList(queue.listOrder, was.listOrder)
   )
 }
 
@@ -691,7 +688,7 @@ export function PlaybackQueueProvider({
   )
   // The same array while the keys are, since a list screen reads a new array as a new order.
   const [upcoming, setUpcoming] = useState(latestUpcoming)
-  const upcomingChanged = !sameOrder(upcoming, latestUpcoming)
+  const upcomingChanged = !sameList(upcoming, latestUpcoming)
   if (upcomingChanged) setUpcoming(latestUpcoming)
   const shownUpcoming = upcomingChanged ? latestUpcoming : upcoming
   const passedOver = useMemo(() => {

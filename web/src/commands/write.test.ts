@@ -37,7 +37,11 @@ describe('writes to one row in one millisecond', () => {
   })
 
   it('stamps each upsert and delete later than the last', async () => {
-    const { tuneId } = await createTune(db, { title: 'v1' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'v1' },
+      { learned_from_names: [], status: 'known' },
+    )
     await updateTune(db, tuneId, { title: 'v2' })
     const updated = await db.tunes.get(tuneId)
     expect(updated?.updated_at).toBe('2026-09-11T10:00:00.001Z')
@@ -67,7 +71,11 @@ describe('nameCascaded', () => {
     ['no stored row', false],
   ])('refuses %s, naming the table and id', async (_case, stored) => {
     const db = openTestDb()
-    const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Cluck Old Hen' },
+      { learned_from_names: [], status: 'known' },
+    )
     await db.outbox.clear()
     const id = stored ? tuneId : 'missing-tune'
 

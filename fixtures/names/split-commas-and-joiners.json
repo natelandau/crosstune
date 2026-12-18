@@ -1,0 +1,16 @@
+{
+  "description": "Splits at commas, semicolons, and line breaks, then at joining words between spaces, in any case.",
+  "input": {
+    "op": "split",
+    "value": "Gus,& Hal\r\nIvy AND Jo / & Kit"
+  },
+  "expected": {
+    "names": [
+      "Gus",
+      "Hal",
+      "Ivy",
+      "Jo",
+      "Kit"
+    ]
+  }
+}

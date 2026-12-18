@@ -17,6 +17,13 @@ struct FlowLayoutTests {
         #expect(size == CGSize(width: 88, height: 44))
     }
 
+    @Test func endsEachLineAtTheTrailingEdgeWhenTrailing() {
+        let (origins, size) = FlowLayout.arrange(
+            sizes: [pill, pill, pill], maxWidth: 100, spacing: 8, lineSpacing: 4, alignment: .trailing)
+        #expect(origins == [CGPoint(x: 0, y: 0), CGPoint(x: 48, y: 0), CGPoint(x: 48, y: 24)])
+        #expect(size == CGSize(width: 88, height: 44))
+    }
+
     @Test func fillsALineToTheExactWidthBeforeWrapping() {
         let half = CGSize(width: 46, height: 20)
         let fits = FlowLayout.arrange(sizes: [half, half], maxWidth: 100, spacing: 8, lineSpacing: 4)

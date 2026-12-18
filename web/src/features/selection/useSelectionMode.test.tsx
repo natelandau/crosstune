@@ -115,8 +115,16 @@ describe('useSelectionMode over the catalog', () => {
   }
 
   it('drops a selected tune deleted from the db', async () => {
-    const joy = await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })
-    const hen = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+    const joy = await createTune(
+      db,
+      { composer_names: [], title: "Soldier's Joy" },
+      { learned_from_names: [], status: 'known' },
+    )
+    const hen = await createTune(
+      db,
+      { composer_names: [], title: 'Cluck Old Hen' },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result } = renderHook(useCatalogSelection, { wrapper: dataProviders({ db }) })
     await expect.poll(() => result.current.ids.length).toBe(2)
     act(() => result.current.mode.enter(joy.userTuneId))

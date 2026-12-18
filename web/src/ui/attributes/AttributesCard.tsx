@@ -1,7 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ErrorLine } from '../ErrorLine'
 import { ROW_BOX } from '../RowList'
-import { AttributeRowButton, AttributeRowEditor } from './AttributeRowEditor'
+import type { StoredValues } from './AttributeEditor'
+import { AttributeRowButton, AttributeRowEditor, type RowLink } from './AttributeRowEditor'
 
 export interface AttributeCardRow {
   id: string
@@ -17,6 +18,12 @@ export interface AttributeCardRow {
   chevron?: boolean
   /** Runs as a press on the row begins, such as to start loading the editor's controls. */
   onPressStart?: () => void
+  /** Shows the value as one capsule per name in place of `text`. */
+  names?: readonly string[]
+  /** The value as a screen reader should say it, where `text` reads wrongly aloud. */
+  spokenText?: string
+  /** A web address the row opens from a button of its own. */
+  link?: RowLink
 }
 
 /**
@@ -32,6 +39,7 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
   editorFor,
   error,
   rowButtonRef,
+  footer,
 }: {
   rows: R[]
   /** What a row with no value says. */
@@ -39,7 +47,7 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
   /** The rows wrap a long value onto more lines rather than cutting it short. */
   wraps?: boolean
   /** The values an edit is compared with, so an edit that changes none of them writes nothing. */
-  stored: P
+  stored: StoredValues<P>
   onCommit: (patch: P) => void
   /** The body of the editor a row opens. */
   editorFor: (row: R) => ReactNode
@@ -50,6 +58,8 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
    * stable callback, so the rows keep their buttons attached across renders.
    */
   rowButtonRef?: (id: string, button: HTMLButtonElement | null) => void
+  /** The box's last row, after the attribute rows, such as one that adds an attribute. */
+  footer?: ReactNode
 }) {
   const [openId, setOpenId] = useState<string | null>(null)
   // One callback per row, so React never detaches and reattaches a row's button on a render.
@@ -72,6 +82,9 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
       variant: 'grouped' as const,
       wraps,
       chevron: row.chevron,
+      names: row.names,
+      spokenText: row.spokenText,
+      link: row.link,
     }
     const buttonRef = buttonRefs.get(row.id)
     if (!row.onPress) {
@@ -102,7 +115,10 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
     <div>
       {/* Outlined with no fill, since a gray fill marks only a place to type. Clipped, so a
           row's tint never crosses the outline. */}
-      <div className={`${ROW_BOX} flex flex-col overflow-hidden`}>{rows.map(renderRow)}</div>
+      <div className={`${ROW_BOX} flex flex-col overflow-hidden`}>
+        {rows.map(renderRow)}
+        {footer}
+      </div>
       <ErrorLine error={error ?? null} place="field" />
     </div>
   )

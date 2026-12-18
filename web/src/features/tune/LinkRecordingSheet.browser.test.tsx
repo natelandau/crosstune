@@ -34,10 +34,22 @@ let sallyAnn: string
 beforeEach(async () => {
   db = openTestDb()
   forkedDeer = {
-    id: (await createTune(db, { title: 'Forked Deer' }, { status: 'known' })).tuneId,
+    id: (
+      await createTune(
+        db,
+        { composer_names: [], title: 'Forked Deer' },
+        { learned_from_names: [], status: 'known' },
+      )
+    ).tuneId,
     title: 'Forked Deer',
   }
-  sallyAnn = (await createTune(db, { title: 'Sally Ann' }, { status: 'known' })).tuneId
+  sallyAnn = (
+    await createTune(
+      db,
+      { composer_names: [], title: 'Sally Ann' },
+      { learned_from_names: [], status: 'known' },
+    )
+  ).tuneId
   await db.recordings.put(recordingRow('mine', { label: 'Already here', tune_id: forkedDeer.id }))
   await db.recording_links.put(linkRow('video', forkedDeer.id, { title: 'Tune video' }))
 })

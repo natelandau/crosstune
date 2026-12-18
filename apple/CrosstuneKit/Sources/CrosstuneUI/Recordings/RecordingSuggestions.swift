@@ -1,11 +1,19 @@
 import CrosstuneStore
+import CrosstuneVocabulary
 
-/// What the Edit recording sheet suggests, drawn from the musician's live recordings.
+/// What a recording's editors suggest, drawn from the musician's live recordings.
 public enum RecordingSuggestions {
-    /// The players on the recordings, each once whatever its case or accents, by name.
-    public static func players(_ recordings: [Recording]) -> [String] {
-        TuneSuggestions.tally(live(recordings).map(\.players), canonical: []).map(\.value)
-            .sorted(by: TuneSuggestions.ordered)
+    /// The sources on the recordings other than the one with `recordingID`, each once whatever
+    /// its case or accents, most recently edited first: what that recording's Source suggests.
+    public static func sources(_ recordings: [Recording], excluding recordingID: String) -> [String] {
+        var sources: [String] = []
+        let others = live(recordings).filter { $0.id != recordingID }
+        for recording in others.sorted(by: { $0.updatedAt > $1.updatedAt }) {
+            guard let source = heldSpelling(recording.sourceName), !sources.contains(where: { sameText($0, source) })
+            else { continue }
+            sources.append(source)
+        }
+        return sources
     }
 
     /// The named places on the recordings, each once, most recently added first, without

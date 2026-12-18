@@ -2,7 +2,11 @@ import { Plus } from 'lucide-react'
 import { MODES, TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { CAPO_FRETS, CAPO_INSTRUMENTS, INSTRUMENT_LABELS, TUNINGS } from '../../constants'
 import { capoLabel, tuningLabel } from '../../domain/instruments'
+import { useFrame } from '../../platform/frame'
 import { NOT_SET } from '../../ui/fieldCopy'
+import { Group } from '../../ui/form/Group'
+import { KeyGrid } from '../../ui/KeyGrid'
+import { KEY } from '../../ui/keyName'
 import { Button } from '../../ui/Button'
 import { TEXT_BUTTON_ROW } from '../../ui/form/FieldRow'
 import { Picker } from '../../ui/form/Picker'
@@ -14,16 +18,19 @@ import { canAddPartMode, modeRows, type TuneFormValues, type TuningValues } from
 
 /**
  * One mode per part, then a row that adds the next part's while there is one to add. The tune
- * form and the key editor show the same rows.
+ * form and the key editors show the same rows. Without `onAdd`, no row adds another part's mode.
  */
 export function ModeRows({
   modes,
+  unknownModes = 0,
   onChange,
   onAdd,
 }: {
   modes: TuneFormValues['modes']
+  /** Stored modes this client does not know, which take part places too. */
+  unknownModes?: number
   onChange: (index: number, mode: string) => void
-  onAdd: () => void
+  onAdd?: () => void
 }) {
   return (
     <>
@@ -37,11 +44,51 @@ export function ModeRows({
           onChange={(value) => onChange(index, value ?? '')}
         />
       ))}
-      {canAddPartMode(modes) && (
+      {onAdd && canAddPartMode(modes, unknownModes) && (
         <div className={TEXT_BUTTON_ROW}>
           <Button variant="text" icon={Plus} label={ADD_PART_MODE} onPress={onAdd} />
         </div>
       )}
+    </>
+  )
+}
+
+/**
+ * A key editor's body: the key grid over the mode rows. The tune's Key editor and a recording's
+ * show the same controls; a recording, which has one mode, passes no `onAddMode`.
+ */
+export function KeyModeFields({
+  keyValue,
+  modes,
+  unknownModes,
+  onKeyChange,
+  onModeChange,
+  onAddMode,
+}: {
+  keyValue: string | null
+  modes: TuneFormValues['modes']
+  unknownModes?: number
+  onKeyChange: (key: string | null) => void
+  onModeChange: (index: number, mode: string) => void
+  onAddMode?: () => void
+}) {
+  const frame = useFrame()
+  return (
+    <>
+      <Group header={KEY} plain>
+        {/* A popover sizes to its content, so an unbounded grid would lay every key in one row. */}
+        <div className={frame === 'phone' ? undefined : 'w-72'}>
+          <KeyGrid autoFocus value={keyValue} onChange={onKeyChange} />
+        </div>
+      </Group>
+      <Group>
+        <ModeRows
+          modes={modes}
+          unknownModes={unknownModes}
+          onChange={onModeChange}
+          onAdd={onAddMode}
+        />
+      </Group>
     </>
   )
 }

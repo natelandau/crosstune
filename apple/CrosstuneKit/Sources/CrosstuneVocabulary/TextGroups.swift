@@ -1,3 +1,5 @@
+import Foundation
+
 // The web compares strings by UTF-16 code unit. Swift's String equality, hashing, case mapping, and
 // whitespace set all differ from JavaScript's, so text that groups, sorts, or trims goes through
 // these helpers to group and order exactly as the web does.
@@ -5,6 +7,19 @@
 /// UTF-16 code unit order, as JavaScript's `<` compares strings, never a locale collator.
 public func precedes(_ a: String, _ b: String) -> Bool {
     a.utf16.lexicographicallyPrecedes(b.utf16)
+}
+
+/// The reader's locale order ignoring case and accents, as the web's base-sensitivity collator
+/// orders. Unlike the fold, it reads the locale, since it only orders and never groups.
+public func alphabeticalOrder(_ a: String, _ b: String) -> ComparisonResult {
+    a.compare(b, options: [.caseInsensitive, .diacriticInsensitive], range: nil, locale: .current)
+}
+
+/// ``alphabeticalOrder(_:_:)`` with UTF-16 code unit order as the tie-break, so two spellings
+/// of one name keep one order on every device.
+public func isAlphabeticallyBefore(_ a: String, _ b: String) -> Bool {
+    let order = alphabeticalOrder(a, b)
+    return order != .orderedSame ? order == .orderedAscending : precedes(a, b)
 }
 
 /// A string keyed by its UTF-16 code units, as a JavaScript `Map` keys it, so canonically

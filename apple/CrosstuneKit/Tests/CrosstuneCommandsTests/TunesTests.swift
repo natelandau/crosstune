@@ -58,13 +58,20 @@ import Testing
         let commands = Commands(store: store)
 
         let (tuneID, _) = try await commands.createTune(
-            TuneInput(title: "The Kesh", tuneType: "Jig", modes: ["major", "mixolydian"], composer: "Traditional"),
-            userTune: UserTuneInput(status: "known"))
+            TuneInput(
+                title: "The Kesh", tuneType: "Jig", modes: ["major", "mixolydian"],
+                composerNames: ["Ed Haley", " ed haley ", "Trad."]),
+            userTune: UserTuneInput(status: "known", learnedFromNames: ["Kevin"]))
 
         let tune = try #require(try await store.read { db in try Tune.fetchOne(db, key: tuneID) })
         #expect(tune.tuneType == "Jig")
         #expect(tune.modes == ["major", "mixolydian"])
-        #expect(tune.composer == "Traditional")
+        #expect(tune.composerNames == ["Ed Haley", "Trad."])
+        #expect(tune.composer == "Ed Haley, Trad.")
+        let userTune = try #require(
+            try await store.read { db in try UserTune.filter(Column("tune_id") == tuneID).fetchOne(db) })
+        #expect(userTune.learnedFromNames == ["Kevin"])
+        #expect(userTune.learnedFrom == "Kevin")
     }
 
     @Test func createsATuneWithNoTypeModesOrComposerAsEmptyValues() async throws {
@@ -78,6 +85,7 @@ import Testing
         let tune = try #require(try await store.read { db in try Tune.fetchOne(db, key: tuneID) })
         #expect(tune.tuneType == nil)
         #expect(tune.modes == [])
+        #expect(tune.composerNames == [])
         #expect(tune.composer == nil)
     }
 
@@ -94,6 +102,26 @@ import Testing
 }
 
 @Suite(.timeLimit(.minutes(1))) struct UpdateTuneTests {
+    @Test func setsTheComposerAndLearnedFromListsWithTheirText() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let (tuneID, userTuneID) = try await commands.createTune(
+            TuneInput(title: "Angeline", composerNames: ["Trad."]),
+            userTune: UserTuneInput(status: "known", learnedFromNames: ["Kevin"]))
+
+        try await commands.updateTuneEntry(
+            tuneID: tuneID, userTuneID: userTuneID, tune: TunePatch(composerNames: .value(["Ed Haley", "Trad."])),
+            userTune: UserTunePatch(learnedFromNames: .value([])))
+
+        let tune = try #require(try await store.read { db in try Tune.fetchOne(db, key: tuneID) })
+        #expect(tune.composerNames == ["Ed Haley", "Trad."])
+        #expect(tune.composer == "Ed Haley, Trad.")
+        let userTune = try #require(try await store.read { db in try UserTune.fetchOne(db, key: userTuneID) })
+        #expect(userTune.learnedFromNames == [])
+        #expect(userTune.learnedFrom == nil)
+    }
+
     @Test func bumpsUpdatedAtKeepsOneOutboxEntryPerRowAndIgnoresKeep() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -339,7 +367,7 @@ struct PatchEmptinessTests {
         let each: [TunePatch] = [
             TunePatch(title: .value("x")), TunePatch(alternateTitles: .value([])), TunePatch(genre: .value(nil)),
             TunePatch(lyrics: .value(nil)), TunePatch(key: .value(nil)), TunePatch(tuneType: .value(nil)),
-            TunePatch(modes: .value([])), TunePatch(composer: .value(nil)), TunePatch(tunings: .value([:])),
+            TunePatch(modes: .value([])), TunePatch(composerNames: .value([])), TunePatch(tunings: .value([:])),
             TunePatch(partStructure: .value(nil)), TunePatch(timeSignature: .value(nil)),
             TunePatch(isCrooked: .value(true)),
         ]
@@ -350,7 +378,7 @@ struct PatchEmptinessTests {
 
     @Test func countsEveryUserTuneFieldAsAChange() {
         let each: [UserTunePatch] = [
-            UserTunePatch(status: .value("known")), UserTunePatch(learnedFrom: .value(nil)),
+            UserTunePatch(status: .value("known")), UserTunePatch(learnedFromNames: .value([])),
             UserTunePatch(learnedOn: .value(nil)), UserTunePatch(notes: .value(nil)),
         ]
         #expect(Mirror(reflecting: UserTunePatch()).children.count == each.count)

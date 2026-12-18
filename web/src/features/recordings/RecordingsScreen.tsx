@@ -20,7 +20,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useStorage } from '../../db/useStorage'
 import { NOTHING_MATCHES } from '../catalog/catalogCopy'
 import type { SortChoice } from './arrangeRecordings'
-import { retryKind, sourceLabel } from './recordingRow'
+import { retryKind } from './recordingRow'
 import {
   countRecordings,
   FILED_HEADER,
@@ -71,6 +71,12 @@ import { SearchField } from '../../ui/SearchField'
 import { useSearchTarget } from '../keyboard/searchTarget'
 import { DropOverlay } from './DropOverlay'
 import { RecordingsFilterSheet } from './RecordingsFilterSheet'
+import {
+  ANY_PICK,
+  RECORDINGS_FILTER_FIELDS,
+  recordingsFilterTokenLabel,
+  recordingsFilterTokenName,
+} from './recordingsFilters'
 import { StorageSummary } from './StorageSummary'
 import { useHadContent } from '../../ui/useHadContent'
 import { useRecordingLimitGate } from '../plan/useRecordingLimitGate'
@@ -78,14 +84,14 @@ import { useRecordPulseOnFirstVisit } from '../../app/recordPulse'
 
 const RECORDINGS = destination('recordings')
 
-/** The name of the row that holds the recordings' set source. */
+/** The name of the row that holds the recordings' set filters. */
 export const RECORDINGS_FILTER_ROW = 'Filter recordings'
 
 const tunePath = (tuneId: string) => `${RECORDINGS.root}/${tuneId}`
 
 /**
  * Every recording, unfiled first and then filed, with Import as the bar's button, search and the
- * source filter to narrow, and the account's storage at the foot. Files dropped on the column
+ * filters to narrow, and the account's storage at the foot. Files dropped on the column
  * on pointer import as unfiled recordings.
  */
 export function RecordingsScreen() {
@@ -111,8 +117,25 @@ export function RecordingsScreen() {
   const titleRef = useRef<HTMLHeadingElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   useSearchTarget(searchRef)
+  // Each set filter's removable capsule, in sheet order.
+  const tokens = RECORDINGS_FILTER_FIELDS.flatMap((field) => {
+    const pick = screen.filters[field]
+    return pick.kind === 'any'
+      ? []
+      : [
+          {
+            field,
+            label: recordingsFilterTokenLabel(field, pick),
+            spoken: recordingsFilterTokenName(field, pick),
+          },
+        ]
+  })
+  const filterSet = tokens.length > 0
   const filtersClosed = useFocusFallback(titleRef, {
-    controls: { filters: screen.showsFilters, token: screen.filterSet },
+    controls: {
+      filters: screen.showsFilters,
+      ...Object.fromEntries(tokens.map((token) => [`token:${token.field}`, true])),
+    },
     trigger: screen.showsFilters,
     sheetOpen: filtersOpen,
   })
@@ -137,7 +160,7 @@ export function RecordingsScreen() {
   // Off wide a tune page covers the list, so its commands go with it.
   const frame = useFrame()
   const phone = frame === 'phone'
-  const setCount = screen.filterSet ? 1 : 0
+  const setCount = screen.setCount
   const listShown = frame === 'wide' || openTuneId === undefined
   useScreenCommand(
     { id: 'selectRecordings', label: SELECT_RECORDINGS, run: fromMore },
@@ -245,31 +268,32 @@ export function RecordingsScreen() {
       />
       {audioPicker.input}
       <DropOverlay shown={drop.over} />
-      {(phone ? screen.filterSet : screen.showsFilters) && (
+      {(phone ? filterSet : screen.showsFilters) && (
         <FilterRow label={RECORDINGS_FILTER_ROW}>
           {!phone && (
             <Capsule
               label={filtersLabel(setCount)}
-              set={screen.filterSet}
+              set={filterSet}
               aria-haspopup="dialog"
               aria-expanded={filtersOpen}
               onPress={() => setFiltersOpen(true)}
             >
               <SlidersHorizontal className="size-3.5" aria-hidden />
               {FILTERS}
-              {screen.filterSet && <span className="t-num">1</span>}
+              {filterSet && <span className="t-num">{setCount}</span>}
             </Capsule>
           )}
-          {screen.filterSet && (
+          {tokens.map((token) => (
             <Capsule
-              label={removeFilterLabel(sourceLabel(screen.source))}
+              key={token.field}
+              label={removeFilterLabel(token.spoken)}
               set
-              onPress={() => screen.setSource('all')}
+              onPress={() => screen.setFilters({ [token.field]: ANY_PICK })}
             >
-              {sourceLabel(screen.source)}
+              {token.label}
               <X className="size-3.5" aria-hidden />
             </Capsule>
-          )}
+          ))}
         </FilterRow>
       )}
       <ErrorLine error={error} place="bar" />
@@ -330,9 +354,9 @@ export function RecordingsScreen() {
           <RecordingsFilterSheet
             isOpen={filtersOpen}
             onOpenChange={setFiltersOpen}
-            choice={screen.source}
-            origins={screen.origins}
-            onChange={screen.setSource}
+            filters={screen.filters}
+            choices={screen.filterChoices}
+            onChange={screen.setFilters}
             onClosed={filtersClosed}
           />
         </>

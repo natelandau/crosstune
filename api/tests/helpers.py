@@ -71,6 +71,13 @@ LONG_STALL_GAP_MS = 3000
 LONG_STALL_MS = (1034, 4034)
 DRIFT_RATIO = 0.0005
 
+# Names whose joined text passes a 200-character name column, and the whole names that fit.
+CLIPPED_NAMES = [
+    f"{first} of the Long Name Society of Old Time Players Club"
+    for first in ("Ada", "Ben", "Cy", "Di", "Ed")
+]
+CLIPPED_NAMES_TEXT = ", ".join(CLIPPED_NAMES[:3])
+
 T0 = datetime(2026, 9, 11, 12, 0, tzinfo=UTC)
 T1 = T0 + timedelta(seconds=10)
 T2 = T0 + timedelta(seconds=20)

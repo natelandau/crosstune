@@ -1,5 +1,5 @@
 import type { CalendarDay } from '../../ui/form/calendarDay'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { page, userEvent, type Locator } from 'vitest/browser'
 import { createTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
@@ -34,15 +34,21 @@ import {
   RENAME_THIS_LOCATION,
 } from '../recordings/recordingsCopy'
 import { RECORDED_HEADER } from '../stats/copy'
-import { DETAIL_LABELS } from '../tune/detailFields'
+import { ADD_PART_MODE, DETAIL_LABELS, PART_MODE_LABELS } from '../tune/detailFields'
 import { FIND_A_PLACE } from './location/locationEditorCopy'
 import {
   ADD_LOCATION,
   DETAILS,
   LINK_TO_TUNE,
+  LINK_LABEL,
   LINKED_TUNE_LABEL,
+  openSourceLabel,
   REMOVE_FROM_TUNE,
+  SOURCE_LABEL,
 } from './recordingPageCopy'
+import { ADD_DETAIL } from '../tune/attributeCopy'
+import { KEY, spokenKey } from '../../ui/keyName'
+import { NAME_LABEL, renameTitle } from '../names/namesCopy'
 
 const TUNE_PATH = '/catalog/t1'
 const FAST = 'Fast version'
@@ -116,7 +122,11 @@ const sent = (analytics: ReturnType<typeof recordingAnalytics>, name: string) =>
 
 it('files under a tune from the Linked Tune row', async () => {
   const { db, analytics } = await mount()
-  const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'known' },
+  )
   await row(LINKED_TUNE_LABEL, 'Old Joe Clark').click()
   const picker = editor(LINKED_TUNE_LABEL)
   await expect
@@ -142,7 +152,11 @@ it('files under a tune from the Linked Tune row', async () => {
 
 it('files under the match Enter picks in the tune search', async () => {
   const { db } = await mount()
-  const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'known' },
+  )
   await row(LINKED_TUNE_LABEL, 'Old Joe Clark').click()
   await editor(LINKED_TUNE_LABEL)
     .getByRole('searchbox', { name: SEARCH_TUNES })
@@ -266,6 +280,17 @@ it('saves nothing when a typed day turns into one it cannot take before a press 
   expect(await stored(db)).toEqual({ at: ELEVEN_ON_SEP_24, precision: 'time' })
 })
 
+it('picking the stored date and closing writes nothing', async () => {
+  const { db } = await mount(WIDE, { before: atElevenOnSep24 })
+  const before = await db.recordings.get('rA')
+  await recordedRow().click()
+  const date = editor(RECORDED_HEADER)
+  await dayCell({ year: 2026, month: 9, day: 24 }).click()
+  await pressOutside()
+  await expect.element(date).not.toBeInTheDocument()
+  expect((await db.recordings.get('rA'))?.updated_at).toBe(before?.updated_at)
+})
+
 it('saves nothing when Escape closes the recorded date with a changed day', async () => {
   const { db } = await mount(WIDE, { before: atElevenOnSep24 })
   await recordedRow().click()
@@ -275,6 +300,19 @@ it('saves nothing when Escape closes the recorded date with a changed day', asyn
   await expect.element(date).not.toBeInTheDocument()
   expect(await stored(db)).toEqual({ at: ELEVEN_ON_SEP_24, precision: 'time' })
 })
+
+it.each([DAY_LABEL, MONTH_LABEL, YEAR_LABEL])(
+  'clears the recorded date with Clear Date on %s',
+  async (view) => {
+    const { db } = await mount(WIDE, { before: atElevenOnSep24 })
+    await recordedRow().click()
+    const date = editor(RECORDED_HEADER)
+    await date.getByRole('radio', { name: view }).click()
+    await date.getByRole('button', { name: CLEAR_DATE, exact: true }).click()
+    await expect.element(date).not.toBeInTheDocument()
+    await expect.poll(() => stored(db)).toEqual({ at: null, precision: null })
+  },
+)
 
 it('switches a recorded day to Month on its month, and saves a picked month', async () => {
   const { db } = await mount(WIDE, { before: atElevenOnSep24 })
@@ -289,15 +327,167 @@ it('switches a recorded day to Month on its month, and saves a picked month', as
     .toEqual({ at: '2026-03-01T00:00:00.000Z', precision: 'month' })
 })
 
-it('offers the players named on other recordings, and saves a pick at once', async () => {
-  const { db } = await mount(WIDE, {
-    before: (db) => db.recordings.put(recordingRow('rB', { players: 'Tommy Jarrell' })),
+const addDetail = () => attributes().getByRole('button', { name: ADD_DETAIL, exact: true })
+const addMenuItem = (label: string) => page.getByRole('menuitem', { name: label, exact: true })
+const nameField = (label: string) => editor(label).getByRole('textbox', { name: NAME_LABEL })
+const edited = (analytics: ReturnType<typeof recordingAnalytics>) =>
+  sent(analytics, 'recording_details_edited').map((send) => send.props)
+
+const modeButton = () =>
+  editor(KEY).getByRole('button', { name: new RegExp(`${PART_MODE_LABELS[0]}$`) })
+
+it('adds a key and a mode from Add Detail, which then offers only Source', async () => {
+  const { db, analytics } = await mount()
+  expect(row(KEY).query()).toBeNull()
+  await addDetail().click()
+  await expect.element(addMenuItem(SOURCE_LABEL)).toBeVisible()
+  await addMenuItem(KEY).click()
+  await editor(KEY)
+    .getByRole('option', { name: spokenKey('D'), exact: true })
+    .click()
+  expect(editor(KEY).getByRole('button', { name: ADD_PART_MODE }).query()).toBeNull()
+  await modeButton().click()
+  await page.getByRole('option', { name: 'major', exact: true }).click()
+  await pressOutside()
+  await expect.element(editor(KEY)).not.toBeInTheDocument()
+  await expect.element(row(KEY, 'D major')).toHaveFocus()
+  const recording = await db.recordings.get('rA')
+  expect({ key: recording?.key, mode: recording?.mode }).toEqual({ key: 'D', mode: 'major' })
+  await expect
+    .poll(() => edited(analytics))
+    .toEqual([{ fields_changed: ['key'], origin: 'recorded', recording_id: 'rA' }])
+  await addDetail().click()
+  await expect.element(addMenuItem(SOURCE_LABEL)).toBeVisible()
+  expect(addMenuItem(KEY).query()).toBeNull()
+})
+
+it('discards a picked key and mode on Escape', async () => {
+  const { db, analytics } = await mount(WIDE, {
+    before: (db) => db.recordings.update('rA', { key: 'A' }),
   })
+  await row(KEY, 'A').click()
+  await editor(KEY)
+    .getByRole('option', { name: spokenKey('D'), exact: true })
+    .click()
+  await modeButton().click()
+  await page.getByRole('option', { name: 'major', exact: true }).click()
+  await userEvent.keyboard('{Escape}')
+  await expect.element(editor(KEY)).not.toBeInTheDocument()
+  await expect.element(row(KEY, 'A')).toBeVisible()
+  const recording = await db.recordings.get('rA')
+  expect({ key: recording?.key, mode: recording?.mode ?? null }).toEqual({ key: 'A', mode: null })
+  expect(edited(analytics)).toEqual([])
+})
+
+it('reports a mode change as a key change', async () => {
+  const { db, analytics } = await mount(WIDE, {
+    before: (db) => db.recordings.update('rA', { key: 'D', mode: 'major' }),
+  })
+  await row(KEY, 'D major').click()
+  await modeButton().click()
+  await page.getByRole('option', { name: 'dorian', exact: true }).click()
+  await pressOutside()
+  await expect.element(row(KEY, 'D dorian')).toBeVisible()
+  expect((await db.recordings.get('rA'))?.mode).toBe('dorian')
+  expect(edited(analytics)).toEqual([
+    { fields_changed: ['key'], origin: 'recorded', recording_id: 'rA' },
+  ])
+})
+
+it.each([
+  {
+    case: 'saves the source and its link on a press outside',
+    close: pressOutside,
+    saved: { source_name: 'Slippery-Hill', source_url: 'slippery-hill.com/x' },
+  },
+  {
+    case: 'discards the source on Escape',
+    close: () => userEvent.keyboard('{Escape}'),
+    saved: { source_name: null, source_url: null },
+  },
+])('$case', async ({ close, saved }) => {
+  const { db, analytics } = await mount()
+  await addDetail().click()
+  await addMenuItem(SOURCE_LABEL).click()
+  await editor(SOURCE_LABEL).getByRole('combobox', { name: SOURCE_LABEL }).fill('Slippery-Hill')
+  await editor(SOURCE_LABEL).getByRole('textbox', { name: LINK_LABEL }).fill('slippery-hill.com/x')
+  await close()
+  await expect.element(editor(SOURCE_LABEL)).not.toBeInTheDocument()
+  const recording = await db.recordings.get('rA')
+  expect({ source_name: recording?.source_name, source_url: recording?.source_url }).toEqual(saved)
+  expect(edited(analytics)).toEqual(
+    saved.source_name
+      ? [{ fields_changed: ['source', 'source_link'], origin: 'recorded', recording_id: 'rA' }]
+      : [],
+  )
+})
+
+it.each([
+  { case: 'with a link', url: 'https://www.slippery-hill.com/x', opens: true },
+  { case: 'without a link', url: null, opens: false },
+])('the Source row opens its page only $case', async ({ url, opens }) => {
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  await mount(WIDE, {
+    before: (db) => db.recordings.update('rA', { source_name: 'Slippery-Hill', source_url: url }),
+  })
+  await expect.element(row(SOURCE_LABEL, 'Slippery-Hill')).toBeVisible()
+  const opener = attributes().getByRole('button', { name: openSourceLabel('Slippery-Hill') })
+  if (!opens) {
+    expect(opener.query()).toBeNull()
+    return
+  }
+  await opener.click()
+  expect(open).toHaveBeenCalledWith(url, '_blank', 'noopener,noreferrer')
+  expect(editor(SOURCE_LABEL).query()).toBeNull()
+})
+
+it('edits the players as names, and saves them as the editor closes', async () => {
+  const { db, analytics } = await mount()
   await row(PLAYERS_LABEL, NOT_SET).click()
-  await page.getByRole('combobox', { name: PLAYERS_LABEL }).fill('Tom')
-  await page.getByRole('option', { name: 'Tommy Jarrell', exact: true }).click()
+  await expect.element(nameField(PLAYERS_LABEL)).toHaveFocus()
+  // The second name is still typed, not added, as the editor closes.
+  await userEvent.keyboard('Bruce Molsky{Enter}Rayna Gellert')
+  await pressOutside()
   await expect.element(editor(PLAYERS_LABEL)).not.toBeInTheDocument()
-  await expect.poll(async () => (await db.recordings.get('rA'))?.players).toBe('Tommy Jarrell')
+  await expect.element(row(PLAYERS_LABEL, 'Bruce Molsky, Rayna Gellert')).toBeVisible()
+  expect((await db.recordings.get('rA'))?.player_names).toEqual(['Bruce Molsky', 'Rayna Gellert'])
+  expect(edited(analytics)).toEqual([
+    { fields_changed: ['players'], origin: 'recorded', recording_id: 'rA' },
+  ])
+})
+
+it.each([
+  ['popover', WIDE],
+  ['sheet', PHONE],
+] as const)('renames a player everywhere from the Players %s', async (_surface, frame) => {
+  const { db, analytics } = await mount(frame, {
+    before: async (db) => {
+      await db.recordings.update('rA', { player_names: ['Bruce Molsky'] })
+      await db.recordings.put(recordingRow('rB', { player_names: ['Bruce Molsky'] }))
+    },
+  })
+  if (frame === PHONE) await page.getByRole('tab', { name: DETAILS, exact: true }).click()
+  await page.getByRole('button', { name: `${PLAYERS_LABEL}, Bruce Molsky`, exact: true }).click()
+  await editor(PLAYERS_LABEL).getByRole('button', { name: 'Bruce Molsky', exact: true }).click()
+  const rename = page.getByRole('dialog', { name: renameTitle('Bruce Molsky') })
+  await rename.getByRole('textbox', { name: NAME_LABEL }).fill('Bruce Molskey')
+  // Return in the field is the rename's default action, Change Everywhere.
+  await userEvent.keyboard('{Enter}')
+  await expect.element(rename).not.toBeInTheDocument()
+  await expect.element(editor(PLAYERS_LABEL)).toBeVisible()
+  await expect
+    .poll(async () => (await db.recordings.get('rB'))?.player_names)
+    .toEqual(['Bruce Molskey'])
+  expect(sent(analytics, 'name_renamed')).toEqual([
+    { name: 'name_renamed', props: { scope: 'everywhere', field: 'players' } },
+  ])
+  if (frame === PHONE) await editor(PLAYERS_LABEL).getByRole('button', { name: DONE }).click()
+  else await pressOutside()
+  await expect.element(editor(PLAYERS_LABEL)).not.toBeInTheDocument()
+  await expect
+    .element(page.getByRole('button', { name: `${PLAYERS_LABEL}, Bruce Molskey`, exact: true }))
+    .toBeVisible()
+  expect((await db.recordings.get('rA'))?.player_names).toEqual(['Bruce Molskey'])
 })
 
 it.each([

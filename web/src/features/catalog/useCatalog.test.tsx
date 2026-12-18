@@ -12,7 +12,11 @@ let db: CrosstuneDb
 
 beforeEach(async () => {
   db = openTestDb()
-  await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })
+  await createTune(
+    db,
+    { composer_names: [], title: "Soldier's Joy" },
+    { learned_from_names: [], status: 'known' },
+  )
 })
 
 function wrapper({ children }: { children: ReactNode }) {

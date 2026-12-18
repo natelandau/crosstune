@@ -1,8 +1,20 @@
 {
-  "description": "An outbox larger than the batch size goes out in queue order, one full batch after another, then the last partial batch, before the pull.",
+  "description": "An outbox larger than the batch size goes out in queue order, one full batch after another, then the last partial batch, before the pull. Each upsert carries the version of the row it builds on, and a delete carries none.",
   "input": {
     "local": {
-      "rows": {},
+      "rows": {
+        "lists": [
+          {
+            "id": "list-5",
+            "created_at": "2026-11-01T10:00:00.000Z",
+            "updated_at": "2026-11-02T12:00:00.000Z",
+            "deleted_at": "2026-11-02T12:00:00.000Z",
+            "server_seq": 3,
+            "name": "List 5",
+            "position": 4
+          }
+        ]
+      },
       "outbox": [
         {
           "table": "lists",
@@ -51,13 +63,10 @@
         {
           "table": "lists",
           "row_id": "list-5",
-          "op": "upsert",
+          "op": "delete",
           "updated_at": "2026-11-02T12:00:00.000Z",
-          "data": {
-            "created_at": "2026-11-01T10:00:00.000Z",
-            "name": "List 5",
-            "position": 4
-          }
+          "data": null,
+          "cascaded": []
         }
       ],
       "pull_cursor": 3,
@@ -160,7 +169,8 @@
                 "created_at": "2026-11-01T10:00:00.000Z",
                 "name": "List 1",
                 "position": 0
-              }
+              },
+              "base_server_seq": 0
             },
             {
               "table": "lists",
@@ -171,7 +181,8 @@
                 "created_at": "2026-11-01T10:00:00.000Z",
                 "name": "List 2",
                 "position": 1
-              }
+              },
+              "base_server_seq": 0
             }
           ]
         }
@@ -189,7 +200,8 @@
                 "created_at": "2026-11-01T10:00:00.000Z",
                 "name": "List 3",
                 "position": 2
-              }
+              },
+              "base_server_seq": 0
             },
             {
               "table": "lists",
@@ -200,7 +212,8 @@
                 "created_at": "2026-11-01T10:00:00.000Z",
                 "name": "List 4",
                 "position": 3
-              }
+              },
+              "base_server_seq": 0
             }
           ]
         }
@@ -211,14 +224,10 @@
           "changes": [
             {
               "table": "lists",
-              "op": "upsert",
+              "op": "delete",
               "id": "list-5",
               "updated_at": "2026-11-02T12:00:00.000Z",
-              "data": {
-                "created_at": "2026-11-01T10:00:00.000Z",
-                "name": "List 5",
-                "position": 4
-              }
+              "cascaded": []
             }
           ]
         }
@@ -233,7 +242,19 @@
       }
     ],
     "local": {
-      "rows": {},
+      "rows": {
+        "lists": [
+          {
+            "id": "list-5",
+            "created_at": "2026-11-01T10:00:00.000Z",
+            "updated_at": "2026-11-02T12:00:00.000Z",
+            "deleted_at": "2026-11-02T12:00:00.000Z",
+            "server_seq": 3,
+            "name": "List 5",
+            "position": 4
+          }
+        ]
+      },
       "outbox": [],
       "pull_cursor": 3,
       "events_cursor": 0

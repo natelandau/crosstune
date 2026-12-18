@@ -22,8 +22,8 @@ beforeEach(async () => {
   db = openTestDb()
   ;({ tuneId } = await createTune(
     db,
-    { title: 'The Silver Spear', tune_type: 'Reel' },
-    { status: 'learning' },
+    { composer_names: [], title: 'The Silver Spear', tune_type: 'Reel' },
+    { learned_from_names: [], status: 'learning' },
   ))
 })
 

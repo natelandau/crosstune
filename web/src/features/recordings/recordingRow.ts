@@ -1,4 +1,4 @@
-import { RECORDING_ORIGINS, TOMBSTONE_URL } from '../../api/vocabulary'
+import { TOMBSTONE_URL } from '../../api/vocabulary'
 import type { StorageUsage } from '../../db/meta'
 import { isNotUploaded } from '../../db/recordings'
 import {
@@ -13,19 +13,17 @@ import {
 } from '../../text/format'
 import { mustSplitToUpload } from '../../domain/recordingLimits'
 import { providerLabel } from '../links/display'
+import { isWebUrl } from '../../platform/openExternal'
 import type { RecordingSort } from './arrangeRecordings'
 import { OVER_FREE_LIMIT, WAITS_FOR_ROOM } from './recordingCopy'
 import { recordingLabel } from './recordingMatch'
 import {
-  ALL_RECORDINGS,
   DELETE_RECORDINGS_SYNCED_NOTE,
   DELETE_RECORDINGS_UNSYNCED_NOTE,
   deleteRecordingsTitle,
   heldRecordingsLine,
-  MY_RECORDINGS,
 } from './recordingsCopy'
 import type { RecordingView } from './useRecordings'
-import type { OriginChoice } from './useRecordingsOrigin'
 
 export const DELETE_UNSYNCED_NOTE = 'It has not been uploaded, so this cannot be undone.'
 export const DELETE_SYNCED_NOTE = 'It is removed from every device.'
@@ -89,21 +87,6 @@ export function originLabel(origin: string): string | null {
   return origin === 'own' ? null : providerLabel({ provider: origin })
 }
 
-/** The words a Recordings source choice shows as: All, Mine, or the import site. */
-export function sourceLabel(choice: OriginChoice): string {
-  return choice === 'all' ? ALL_RECORDINGS : (originLabel(choice) ?? MY_RECORDINGS)
-}
-
-/** Only a page, never a script or a local scheme, may be opened from a stored URL. */
-export function isWebUrl(value: string): boolean {
-  try {
-    const { protocol } = new URL(value)
-    return protocol === 'http:' || protocol === 'https:'
-  } catch {
-    return false
-  }
-}
-
 /**
  * The site an imported recording came from and its page there, when that page can be opened. A
  * delete writes `TOMBSTONE_URL` over the page, and a recording brought back keeps it, as do the
@@ -116,15 +99,6 @@ export function originLink(recording: {
   const site = originLabel(recording.origin)
   const url = recording.origin_url
   return site && url && url !== TOMBSTONE_URL && isWebUrl(url) ? { site, url } : null
-}
-
-/** Vocabulary order; an origin the client predates sorts last. */
-export function sortOrigins(origins: readonly string[]): string[] {
-  const rank = (origin: string) => {
-    const at = (RECORDING_ORIGINS as readonly string[]).indexOf(origin)
-    return at === -1 ? RECORDING_ORIGINS.length : at
-  }
-  return origins.toSorted((a, b) => rank(a) - rank(b) || a.localeCompare(b))
 }
 
 /**

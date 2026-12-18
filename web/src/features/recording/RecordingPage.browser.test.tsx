@@ -53,7 +53,8 @@ import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { NEW_TUNE_PATH } from '../../layout/tuneHome'
 import { TRIM } from '../practice/trimCopy'
 import { START_HANDLE } from '../practice/TrimStrip'
-import { CANCEL } from '../../ui/confirmCopy'
+import { CANCEL, DONE } from '../../ui/confirmCopy'
+import { NAME_LABEL } from '../names/namesCopy'
 import { PRACTICE as PRACTICE_BUTTON } from '../tune/tuneActionsCopy'
 import { DETAILS, LINK_TO_TUNE, LINKED_TUNE_LABEL, LISTEN } from './recordingPageCopy'
 import { entryOf } from './recordingPageState'
@@ -391,12 +392,13 @@ it('offline, with no audio on this device, edits but shows why it cannot play', 
   await showDetails()
   const details = page.getByRole('tabpanel', { name: DETAILS })
   await details.getByRole('button', { name: new RegExp(`^${PLAYERS_LABEL}, `) }).click()
-  await page
-    .getByRole('dialog', { name: PLAYERS_LABEL })
-    .getByRole('combobox', { name: PLAYERS_LABEL })
-    .fill('Offline player')
+  const players = page.getByRole('dialog', { name: PLAYERS_LABEL })
+  await players.getByRole('textbox', { name: NAME_LABEL }).fill('Offline player')
   await userEvent.keyboard('{Enter}')
-  await expect.poll(async () => (await db.recordings.get('rA'))?.players).toBe('Offline player')
+  await players.getByRole('button', { name: DONE, exact: true }).click()
+  await expect
+    .poll(async () => (await db.recordings.get('rA'))?.player_names)
+    .toEqual(['Offline player'])
 
   await tab(LISTEN).click()
   const practice = practicePanel()

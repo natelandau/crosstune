@@ -15,7 +15,7 @@
     },
     "page": {
       "rows": [
-        {"table": "tunes", "row": {"id": "tune-1", "owner_user_id": "user-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-02T12:00:00.001Z", "deleted_at": null, "server_seq": 8, "title": "Server title", "modes": []}}
+        {"table": "tunes", "row": {"id": "tune-1", "owner_user_id": "user-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-02T12:00:00.001Z", "deleted_at": null, "server_seq": 8, "title": "Server title", "modes": [], "composer_names": []}}
       ],
       "next_since": 8
     }

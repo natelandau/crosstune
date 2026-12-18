@@ -29,13 +29,13 @@ public struct SearchableEntry: Hashable, Sendable, Identifiable {
     public let entry: CatalogEntry
     /// The title, then each alternate title.
     let titles: [FoldedText]
-    /// The titles, the composer, and who the tune was learned from: where a query matches.
+    /// The titles, each composer, and each name the tune was learned from: where a query matches.
     let fields: [FoldedText]
 
     public init(_ entry: CatalogEntry) {
         self.entry = entry
         titles = ([entry.tune.title] + entry.tune.alternateTitles).map(FoldedText.init)
-        fields = titles + [entry.tune.composer ?? "", entry.userTune.learnedFrom ?? ""].map(FoldedText.init)
+        fields = titles + (entry.tune.composerNames + entry.userTune.learnedFromNames).map(FoldedText.init)
     }
 
     public var id: String { entry.id }
@@ -202,15 +202,9 @@ public struct CatalogFilters: Hashable, Sendable {
 /// uses the shared fold, so every client matches the same tunes; sorting follows the reader's
 /// locale.
 public enum CatalogSearch {
-    nonisolated static let folding: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-
-    private static func order(_ first: String, _ second: String) -> ComparisonResult {
-        first.compare(second, options: folding, locale: Locale.current)
-    }
-
     /// Sorts ignoring case and accents, in the reader's locale.
     public static func precedes(_ first: String, _ second: String) -> Bool {
-        order(first, second) == .orderedAscending
+        alphabeticalOrder(first, second) == .orderedAscending
     }
 
     /// Every active tune with its active user row, sorted by title.
@@ -232,7 +226,7 @@ public enum CatalogSearch {
 
     /// Title A to Z, then id, so two same-named tunes keep one order.
     static func titleFirst(_ first: CatalogEntry, _ second: CatalogEntry) -> Bool {
-        let titles = order(first.tune.title, second.tune.title)
+        let titles = alphabeticalOrder(first.tune.title, second.tune.title)
         return titles == .orderedSame ? first.id < second.id : titles == .orderedAscending
     }
 

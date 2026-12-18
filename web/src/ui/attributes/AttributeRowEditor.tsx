@@ -1,7 +1,10 @@
-import { ChevronRight } from 'lucide-react'
+import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { useCallback, useRef, type ReactNode, type Ref } from 'react'
 import { Button as AriaButton } from 'react-aria-components'
+import { CapsuleLabel } from '../Capsule'
+import { isWebUrl, openExternal } from '../../platform/openExternal'
 import { FIELD_LABEL, FIELD_VALUE_SHAPE } from '../form/FieldRow'
+import { IconButton } from '../IconButton'
 import { ROW_PRESS } from '../press'
 import { AttributeEditor, type AttributeEditorFrame, type PatchSave } from './AttributeEditor'
 
@@ -26,33 +29,54 @@ interface RowFace {
   wraps?: boolean
   /** Ends the row with a chevron, for a row that opens somewhere else. */
   chevron?: boolean
+  /** Shows the value as one capsule per name in place of `text`; empty shows `emptyText`. */
+  names?: readonly string[]
+  /** The value as a screen reader should say it, where `text` reads wrongly aloud, such as "Bb". */
+  spokenText?: string
+  /** A web address the row opens from a button of its own after it, the rest of the row still
+   * opening the editor. `label` names that button. An address that is not an http or https page
+   * shows no button. */
+  link?: RowLink
+}
+
+/** A web address a row opens in a new tab, and the accessible name of the button that does. */
+export interface RowLink {
+  url: string
+  label: string
 }
 
 interface RowShape {
   button: string
   label: string
   value: string
+  /** The box the capsules of a list of names wrap in, on the side the value sits. */
+  names: string
   /** The value's color and weight while it holds one. */
   filled: string
 }
+
+const TRAILING_NAMES = 'flex min-w-0 flex-1 flex-wrap justify-end gap-1 py-1.5'
 
 const SHAPES: Record<AttributeRowVariant | 'groupedWrapping', RowShape> = {
   grouped: {
     button: ROW_SHAPE,
     label: FIELD_LABEL,
     value: FIELD_VALUE_SHAPE,
+    names: TRAILING_NAMES,
     filled: 'text-primary',
   },
   groupedWrapping: {
     button: `${ROW_SHAPE} py-2.5`,
     label: FIELD_LABEL,
     value: 'min-w-0 flex-1 text-end break-words',
+    names: TRAILING_NAMES,
     filled: 'text-primary',
   },
   stacked: {
     button: STACKED_SHAPE,
     label: 't-caption text-secondary break-words',
     value: 'break-words',
+    names: 'flex flex-wrap gap-1 pt-1',
     filled: 'text-primary',
   },
 }
@@ -60,14 +84,35 @@ const SHAPES: Record<AttributeRowVariant | 'groupedWrapping', RowShape> = {
 const shapeOf = ({ variant, wraps }: RowFace): RowShape =>
   SHAPES[variant === 'grouped' && wraps ? 'groupedWrapping' : variant]
 
+/** What the row shows: its names, else its text, else the empty text. */
+const valueOf = ({ names, text, emptyText }: RowFace): string =>
+  (names ? (names.length > 0 ? names.join(', ') : null) : text) ?? emptyText
+
 function RowText(face: RowFace) {
   const shape = shapeOf(face)
+  const { names } = face
+  const value =
+    names && names.length > 0 ? (
+      // One capsule per name, wrapping between names and never inside one.
+      <span className={shape.names}>
+        {names.map((name) => (
+          // A name wider than the row wraps inside its capsule, and only then.
+          <CapsuleLabel key={name} set wraps className="py-0.5">
+            {name}
+          </CapsuleLabel>
+        ))}
+      </span>
+    ) : (
+      <span
+        className={`${shape.value} ${names || face.text === null ? 'text-secondary' : shape.filled}`}
+      >
+        {valueOf(face)}
+      </span>
+    )
   return (
     <>
       <span className={shape.label}>{face.label}</span>
-      <span className={`${shape.value} ${face.text === null ? 'text-secondary' : shape.filled}`}>
-        {face.text ?? face.emptyText}
-      </span>
+      {value}
       {face.chevron && <ChevronRight className="text-secondary size-4 shrink-0" aria-hidden />}
     </>
   )
@@ -96,18 +141,30 @@ export function AttributeRowButton({
   'aria-haspopup'?: 'dialog' | 'menu' | boolean
   'aria-expanded'?: boolean
 }) {
-  return (
+  // Checked here, so no caller can open a script or a local file from a stored address.
+  const link = face.link && isWebUrl(face.link.url) ? face.link : undefined
+  const button = (
     <AriaButton
       ref={ref}
-      aria-label={`${face.label}, ${face.text ?? face.emptyText}`}
+      aria-label={`${face.label}, ${face.spokenText ?? valueOf(face)}`}
       aria-haspopup={hasPopup}
       aria-expanded={expanded}
       onPress={onPress}
       onPressStart={onPressStart}
-      className={shapeOf(face).button}
+      className={`${shapeOf(face).button} ${link ? 'min-w-0 flex-1' : ''}`}
     >
       <RowText {...face} />
     </AriaButton>
+  )
+  if (!link) return button
+  // A sibling of the row's button, never inside it, so each is a control of its own.
+  return (
+    <div className="flex items-center">
+      {button}
+      <span className="me-2 shrink-0">
+        <IconButton icon={ArrowUpRight} label={link.label} onPress={() => openExternal(link.url)} />
+      </span>
+    </div>
   )
 }
 
@@ -122,6 +179,9 @@ export function AttributeRowEditor<P extends object>({
   isOpen,
   variant,
   wraps,
+  names,
+  spokenText,
+  link,
   buttonRef,
   onOpen,
   onPressStart,
@@ -157,6 +217,9 @@ export function AttributeRowEditor<P extends object>({
         emptyText={emptyText}
         variant={variant}
         wraps={wraps}
+        names={names}
+        spokenText={spokenText}
+        link={link}
         onPress={onOpen}
         onPressStart={onPressStart}
       />

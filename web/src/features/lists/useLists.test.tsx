@@ -25,7 +25,11 @@ beforeEach(async () => {
   db = openTestDb()
   listId = await createList(db, 'Tuesday jam')
   for (const title of ['Angeline', 'Bill Cheatham']) {
-    const { userTuneId } = await createTune(db, { title }, { status: 'known' })
+    const { userTuneId } = await createTune(
+      db,
+      { composer_names: [], title },
+      { learned_from_names: [], status: 'known' },
+    )
     await addToList(db, listId, userTuneId)
   }
   await db.lists.update(listId, { updated_at: OLD })
@@ -55,8 +59,8 @@ describe('useLists', () => {
       async () => {
         const { userTuneId } = await createTune(
           db,
-          { title: 'Cumberland Gap' },
-          { status: 'known' },
+          { composer_names: [], title: 'Cumberland Gap' },
+          { learned_from_names: [], status: 'known' },
         )
         await addToList(db, listId, userTuneId)
       },
@@ -103,7 +107,11 @@ async function renderCounts(ids: string[]) {
 
 describe('useMembershipCounts', () => {
   it('counts how many of the given tunes a list holds', async () => {
-    const { userTuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+    const { userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Cluck Old Hen' },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result } = await renderCounts([userTuneId])
     expect(result.current?.get(listId)).toBeUndefined()
     await addToList(db, listId, userTuneId)

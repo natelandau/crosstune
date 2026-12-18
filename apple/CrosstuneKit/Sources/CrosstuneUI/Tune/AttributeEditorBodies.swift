@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneVocabulary
@@ -35,9 +36,7 @@ extension AttributeEdit where Value == String {
     static func timeSignature(_ detail: TuneDetail) -> Self { text(detail, \.timeSignature) }
     static func partStructure(_ detail: TuneDetail) -> Self { text(detail, \.partStructure) }
     static func genre(_ detail: TuneDetail) -> Self { text(detail, \.genre) }
-    static func composer(_ detail: TuneDetail) -> Self { text(detail, \.composer) }
     static func alternateTitles(_ detail: TuneDetail) -> Self { text(detail, \.alternateTitles) }
-    static func learnedFrom(_ detail: TuneDetail) -> Self { text(detail, \.learnedFrom) }
     static func learnedOn(_ detail: TuneDetail) -> Self { text(detail, \.learnedOn) }
     /// The write fills a time signature the tune lacks, under the form's type rule.
     static func tuneType(_ detail: TuneDetail) -> Self { text(detail, \.tuneType) }
@@ -48,6 +47,30 @@ extension AttributeEdit where Value == String {
         return Self(session: .text(modes.indices.contains(part) ? modes[part] : "")) { mode in
             { $0.setPartMode(mode.isEmpty ? nil : mode, part: part) }
         }
+    }
+}
+
+extension AttributeEdit where Value == [String] {
+    /// A list of names. A name still typed in `editor`'s field when the editor closes is added on
+    /// a save and dropped on Escape.
+    @MainActor
+    private static func names(
+        _ detail: TuneDetail, _ field: WritableKeyPath<TuneFormValues, [String]> & Sendable,
+        editor: NameListEditorModel
+    ) -> Self {
+        Self(session: editor.session(stored: values(detail)[keyPath: field])) { names in
+            { $0[keyPath: field] = names }
+        }
+    }
+
+    @MainActor
+    static func composer(_ detail: TuneDetail, editor: NameListEditorModel) -> Self {
+        names(detail, \.composerNames, editor: editor)
+    }
+
+    @MainActor
+    static func learnedFrom(_ detail: TuneDetail, editor: NameListEditorModel) -> Self {
+        names(detail, \.learnedFromNames, editor: editor)
     }
 }
 
@@ -85,19 +108,27 @@ extension AttributeEdit where Value == TuningValues {
 struct KeyModes: Equatable, Sendable {
     var key: String
     var modes: [String]
+    /// The stored modes this build does not know, which take part places too, so the add-part row
+    /// counts them.
+    var unknownModes: [String]
 
-    init(key: String, modes: [String]) {
+    init(key: String, modes: [String], unknownModes: [String] = []) {
         self.key = key
         self.modes = modes
+        self.unknownModes = unknownModes
     }
 
     init(_ values: TuneFormValues) {
-        self.init(key: values.key, modes: values.modes)
+        self.init(
+            key: values.key, modes: values.modes,
+            unknownModes: values.storedModes.filter { !Vocabulary.modes.contains($0) })
     }
 
     /// As a save writes it: an empty mode row is only a part waiting for its mode.
     var saved: KeyModes {
-        KeyModes(key: key.trimmingCharacters(in: .whitespacesAndNewlines), modes: modes.filter { !$0.isEmpty })
+        KeyModes(
+            key: key.trimmingCharacters(in: .whitespacesAndNewlines), modes: modes.filter { !$0.isEmpty },
+            unknownModes: unknownModes)
     }
 
     /// Values for the form's mode rows, which read only the modes.
@@ -105,17 +136,18 @@ struct KeyModes: Equatable, Sendable {
         var values = TuneFormValues()
         values.key = key
         values.modes = modes
+        values.storedModes = unknownModes
         return values
     }
 
     /// A key press saves at once and leaves the editor open for the modes.
     static func choosing(key: String, in draft: KeyModes) -> AttributeChoice<KeyModes> {
-        choosing(KeyModes(key: key, modes: draft.modes), in: draft)
+        choosing(KeyModes(key: key, modes: draft.modes, unknownModes: draft.unknownModes), in: draft)
     }
 
     /// A mode saves at once; a row added for the next part waits for its mode.
     static func choosing(modes: [String], in draft: KeyModes) -> AttributeChoice<KeyModes> {
-        choosing(KeyModes(key: draft.key, modes: modes), in: draft)
+        choosing(KeyModes(key: draft.key, modes: modes, unknownModes: draft.unknownModes), in: draft)
     }
 
     private static func choosing(_ next: KeyModes, in draft: KeyModes) -> AttributeChoice<KeyModes> {
@@ -196,19 +228,18 @@ private struct AttributeEditing: ViewModifier {
                     suggestions: .fixed(Vocabulary.genres))
             }
         case .composer:
-            editing(content, .composer(detail)) { controls in
-                SuggestionEditor(
-                    label: TuneFieldLabels.composer, maxLength: Vocabulary.Limits.Tune.composer, controls: controls,
-                    suggestions: .catalog { TuneSuggestions.composers($0.tunes) })
-            }
+            content.modifier(
+                NameListEditing(
+                    id: id, field: .composer, detail: detail, isPresented: $isPresented, anchor: anchor, label: label,
+                    write: write))
         case .alternateTitles:
             editing(content, .alternateTitles(detail)) { controls in AlternateTitlesEditor(controls: controls) }
         case .learnedFrom:
-            editing(content, .learnedFrom(detail)) { controls in
-                SuggestionEditor(
-                    label: TuneFieldLabels.learnedFrom, maxLength: Vocabulary.Limits.Tune.learnedFrom,
-                    controls: controls, suggestions: .catalog { TuneSuggestions.learnedFrom($0.userTunes) })
-            }
+            content.modifier(
+                NameListEditing(
+                    id: id, field: .learnedFrom, detail: detail, isPresented: $isPresented, anchor: anchor,
+                    label: label,
+                    write: write))
         case .learnedOn:
             editing(content, .learnedOn(detail)) { controls in
                 CalendarDayEditor(day: controls.draft.wrappedValue) { controls.pick($0) }
@@ -225,6 +256,53 @@ private struct AttributeEditing: ViewModifier {
             isPresented: $isPresented, anchor: anchor, label: label, session: edit.session,
             layout: id.editorLayout, onCommit: { write(edit.patch($0)) },
             content: { controls in AttributeEditorStack { body(controls) } })
+    }
+}
+
+/// Composer or Learned From, which owns the name editor's model for as long as the row shows, so
+/// the session can add or drop a name still typed in its field as the editor closes.
+private struct NameListEditing: ViewModifier {
+    let id: AttributeID
+    let field: NameListField
+    let detail: TuneDetail
+    @Binding var isPresented: Bool
+    let anchor: PopoverAttachmentAnchor
+    let label: String
+    let write: @MainActor (@escaping AttributePatch) -> Void
+
+    @Environment(\.analytics) private var analytics
+    @State private var editor: NameListEditorModel
+
+    init(
+        id: AttributeID, field: NameListField, detail: TuneDetail, isPresented: Binding<Bool>,
+        anchor: PopoverAttachmentAnchor, label: String, write: @escaping @MainActor (@escaping AttributePatch) -> Void
+    ) {
+        self.id = id
+        self.field = field
+        self.detail = detail
+        _isPresented = isPresented
+        self.anchor = anchor
+        self.label = label
+        self.write = write
+        _editor = State(initialValue: .editing(field))
+    }
+
+    func body(content: Content) -> some View {
+        let edit: AttributeEdit<[String]> =
+            field == .composer ? .composer(detail, editor: editor) : .learnedFrom(detail, editor: editor)
+        let write = write
+        let analytics = analytics
+        let field = field
+        content.attributeEditor(
+            isPresented: $isPresented, anchor: anchor, label: label, session: edit.session,
+            layout: id.editorLayout, onCommit: { write(edit.patch($0)) },
+            content: { controls in
+                AttributeEditorStack {
+                    NameListEditor(
+                        label: label, names: controls.draft, model: editor,
+                        onRenamed: { analytics.send(.nameRenamed(scope: $0, field: field)) })
+                }
+            })
     }
 }
 
@@ -347,7 +425,6 @@ struct AttributeCatalog: Sendable {
     var entries: [CatalogEntry] = []
 
     var tunes: [Tune] { entries.map(\.tune) }
-    var userTunes: [UserTune] { entries.map(\.userTune) }
 
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "attribute-catalog")
 
@@ -387,8 +464,6 @@ struct SuggestionEditor: View {
         case fixed([String])
         /// Drawn from the catalog, read once as the editor opens.
         case catalog((AttributeCatalog) -> [String])
-        /// Read from the store once as the editor opens.
-        case read(@Sendable (Database) throws -> [String])
     }
 
     let label: String
@@ -413,8 +488,6 @@ struct SuggestionEditor: View {
             case .fixed: return
             case .catalog(let build):
                 built = build(await AttributeCatalog.load(from: store))
-            case .read(let read):
-                built = await AttributeCatalog.load(from: store, fallback: [], read)
             }
         }
     }
@@ -423,7 +496,6 @@ struct SuggestionEditor: View {
         switch suggestions {
         case .fixed(let list): list
         case .catalog(let build): built ?? build(AttributeCatalog())
-        case .read: built ?? []
         }
     }
 }

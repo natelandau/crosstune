@@ -55,8 +55,26 @@ import { FieldRow } from '../ui/form/FieldRow'
 import { Group } from '../ui/form/Group'
 import { Picker } from '../ui/form/Picker'
 import { SuggestField } from '../ui/form/SuggestField'
+import { NameListEditor } from '../features/names/NameListField'
+import type { NameUse } from '../features/names/nameIndex'
 import { Switch } from '../ui/form/Switch'
 import { TextField } from '../ui/form/TextField'
+
+/** Sample names a name list suggests, each used on a few made-up rows. */
+const SAMPLE_NAMES: NameUse[] = [
+  'Ada Lane',
+  'Ben Hollis',
+  'Cora Vance',
+  'Dev Okafor',
+  'Eli Marsh',
+  'Fay Quinn',
+  'Gus Pratt',
+].map((name, position) => ({
+  name,
+  recordings: position + 1,
+  tunes: position % 2,
+  lastUsedAt: `2026-01-${String(10 + position).padStart(2, '0')}T00:00:00.000Z`,
+}))
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -862,6 +880,7 @@ export function FormsSection({ components }: { components: Record<string, { name
   const [members, setMembers] = useState(['Member 1', 'Member 2'])
   const [query, setQuery] = useState('')
   const [suggest, setSuggest] = useState('')
+  const [people, setPeople] = useState(['Ada Lane', 'Ben Hollis'])
   const [date, setDate] = useState<CalendarDay | null>(null)
   return (
     <section aria-labelledby="gallery-forms" className="flex flex-col gap-8">
@@ -939,6 +958,19 @@ export function FormsSection({ components }: { components: Record<string, { name
             onChange={setSuggest}
           />
         </Group>
+      </ControlSection>
+      <ControlSection
+        control={{ name: 'NameListEditor' }}
+        purpose="A list of names as capsules: a field adds a name on Return or a comma, suggests names used before, and pressing a capsule renames it."
+      >
+        <NameListEditor
+          label="Players"
+          names={people}
+          onChange={setPeople}
+          autoFocus={false}
+          index={SAMPLE_NAMES}
+          renameEverywhere={async () => {}}
+        />
       </ControlSection>
       <ControlSection
         control={components.ButtonRow!}
