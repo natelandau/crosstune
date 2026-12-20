@@ -1,62 +1,59 @@
 import { useLayoutEffect } from 'react'
 import { DURATION, EASE_CSS, springEasing } from '../theme/motion'
-import { drawnOffset, rowsOf } from './reorder'
+import { rowsOf } from './reorder'
 import { useLatest } from './useLatest'
 
 interface Placed {
   row: HTMLElement
+  /**
+   * The element the layout places: the row, or in a virtualized list the wrapper around it. The
+   * virtualizer measures a row's height inside its wrapper and counts a transform there as
+   * height, so only the wrapper may slide.
+   */
+  box: HTMLElement
   top: number
   left: number
   width: number
   height: number
 }
 
-/** Each row's place in the list by key, in layout terms within the list. */
+/** Each row's place in the list by key, in layout terms, with no slide counted in. */
 type Snapshot = Map<string, Placed>
+
+interface Slide {
+  animation: Animation
+  /** How far from its place the box started. */
+  offset: number
+}
 
 const SPRING_MS = DURATION.long * 1000
 const FADE_MS = DURATION.base * 1000
 
-/** Where the row is drawn, with any slide still under way counted in. */
-function drawnTop(row: HTMLElement, sliding: WeakMap<HTMLElement, Animation>): number {
-  return row.offsetTop + (sliding.has(row) ? drawnOffset(row) : 0)
+/** How far a slide still draws its box from its place. Holds for a box off the page too. */
+function remaining(slide: Slide | undefined): number {
+  if (!slide) return 0
+  // A finished or canceled slide has no progress, and no longer draws its box off its place.
+  const progress = slide.animation.effect?.getComputedTiming().progress ?? 1
+  return slide.offset * (1 - progress)
 }
 
-function snapshot(list: HTMLElement, sliding: WeakMap<HTMLElement, Animation>): Snapshot {
-  return new Map(
-    rowsOf(list).map((row) => [
-      row.dataset.key!,
-      {
-        row,
-        top: drawnTop(row, sliding),
-        left: row.offsetLeft,
-        width: row.offsetWidth,
-        height: row.offsetHeight,
-      },
-    ]),
-  )
-}
-
-/**
- * A virtualized list's rows, in visual order. Each sits in a positioned wrapper of its own and
- * the DOM order lags while scrolling, so places are measured against the list itself.
- */
-function placedSnapshot(list: HTMLElement): Snapshot {
-  const origin = list.getBoundingClientRect()
+/** The rows in visual order, which the DOM order of a virtualized list lags while it scrolls. */
+function snapshot(list: HTMLElement, virtualized: boolean): Snapshot {
   const placed = rowsOf(list).map((row): [string, Placed] => {
-    const box = row.getBoundingClientRect()
+    const box = virtualized ? row.parentElement! : row
     return [
       row.dataset.key!,
       {
         row,
-        top: box.top - origin.top,
-        left: box.left - origin.left,
-        width: box.width,
-        height: box.height,
+        box,
+        top: box.offsetTop,
+        left: box.offsetLeft,
+        width: row.offsetWidth,
+        height: row.offsetHeight,
       },
     ]
   })
-  return new Map(placed.sort(([, a], [, b]) => a.top - b.top))
+  return new Map(virtualized ? placed.sort(([, a], [, b]) => a.top - b.top) : placed)
 }
 
 /** Whether any row in both snapshots changed its place. */
@@ -94,8 +91,8 @@ export function useListMotion(
   // update of its own, after the list's render has committed.
   useLayoutEffect(() => {
     if (!list) return
-    const sliding = new WeakMap<HTMLElement, Animation>()
-    const measure = () => (virtualized ? placedSnapshot(list) : snapshot(list, sliding))
+    const sliding = new WeakMap<HTMLElement, Slide>()
+    const measure = () => snapshot(list, virtualized)
     const rowCount = () => list.getAttribute('aria-rowcount')
     let last = measure()
     let lastCount = rowCount()
@@ -106,6 +103,14 @@ export function useListMotion(
       const beforeCount = lastCount
       last = after
       lastCount = rowCount()
+      // Read before any slide is canceled, since a virtualized list can hand a row's box to another.
+      const drawnTops = new Map(
+        [...before].map(([key, was]) => [key, was.top + remaining(sliding.get(was.box))]),
+      )
+      // By the rows that left a box, since a note or a heading can take it as well as a row.
+      for (const [key, was] of before) {
+        if (after.get(key)?.box !== was.box) sliding.get(was.box)?.animation.cancel()
+      }
       if (reduceMotionRef.current || sameOrder(before, after)) return
       if (list.querySelector('[data-reordering]')) return
       // A list that kept none of its rows is a different list, such as another list opened in
@@ -123,22 +128,23 @@ export function useListMotion(
           if (shown(place.top, place.height)) fadeIn(place.row)
           continue
         }
-        const offset = was.top - place.top
+        // A row that keeps its place and box finishes any slide it has.
+        if (was.box === place.box && Math.abs(was.top - place.top) < 0.5) continue
+        const drawnTop = drawnTops.get(key)!
+        const offset = drawnTop - place.top
+        sliding.get(place.box)?.animation.cancel()
         if (Math.abs(offset) < 0.5) continue
-        if (!shown(was.top, was.height) && !shown(place.top, place.height)) continue
-        sliding.get(place.row)?.cancel()
-        const slide = place.row.animate(
+        if (!shown(drawnTop, was.height) && !shown(place.top, place.height)) continue
+        const animation = place.box.animate(
           { transform: [`translateY(${offset}px)`, 'translateY(0)'] },
           { duration: SPRING_MS, easing: springEasing() },
         )
-        sliding.set(place.row, slide)
-        slide.onfinish = slide.oncancel = () => {
-          if (sliding.get(place.row) === slide) sliding.delete(place.row)
-        }
+        sliding.set(place.box, { animation, offset })
       }
       for (const [key, was] of before) {
-        if (after.has(key) || was.row.isConnected || !shown(was.top, was.height)) continue
-        fadeOut(list, was)
+        const top = drawnTops.get(key)!
+        if (after.has(key) || was.row.isConnected || !shown(top, was.height)) continue
+        fadeOut(list, { ...was, top })
       }
     }
 

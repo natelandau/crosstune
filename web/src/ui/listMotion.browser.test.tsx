@@ -3,9 +3,11 @@ import { flushSync } from 'react-dom'
 import { page } from 'vitest/browser'
 import { expect, it } from 'vitest'
 import { renderWithProviders } from '../test/render'
+import { isRowMoving } from '../test/rowMotion'
 import { scrollerOf } from '../test/scroller'
+import { rowsOf } from './reorder'
 import { Row } from './Row'
-import { RowList } from './RowList'
+import { RowList, RowListHeading } from './RowList'
 
 const TITLES = ['Forked Deer', 'Angeline the Baker', 'Cluck Old Hen', "Soldier's Joy"]
 
@@ -36,14 +38,7 @@ async function mounted(): Promise<(update: (titles: string[]) => string[]) => Pr
   }
 }
 
-// Only the list's own scripted motion: a row's CSS hover transition runs whenever a row passes
-// under the pointer an earlier test left behind.
-const slides = (row: Element) =>
-  row
-    .getAnimations()
-    .filter((motion) => !(motion instanceof CSSTransition || motion instanceof CSSAnimation))
-
-const moving = (name: string) => slides(page.getByRole('row', { name }).element()).length > 0
+const moving = (name: string) => isRowMoving(page.getByRole('row', { name }).element())
 
 /** A removed row's last frame, which lies in the list while it fades. */
 const fading = () => document.querySelectorAll('[role="grid"] > [aria-hidden="true"]').length
@@ -72,11 +67,25 @@ it('glides rows to their new places when the order changes', async () => {
   expect(TITLES.every(moving)).toBe(true)
 })
 
+it('slides a row on from where it is drawn when another change interrupts it', async () => {
+  const change = await mounted()
+  const top = () =>
+    page.getByRole('row', { name: "Soldier's Joy" }).element().getBoundingClientRect().top
+  const start = top()
+  await change((titles) => titles.filter((title) => title !== 'Angeline the Baker'))
+  // Partway through the slide, so the row is off its place by an amount the next change must keep.
+  await expect.poll(() => start - top()).toBeGreaterThan(4)
+  const drawn = top()
+  await change((titles) => titles.filter((title) => title !== 'Cluck Old Hen'))
+  expect(Math.abs(top() - drawn)).toBeLessThan(2)
+})
+
 it('moves nothing on first paint', async () => {
   await mounted()
   expect(TITLES.some(moving)).toBe(false)
 })
 
+const HEADING = 'Not Linked'
 const MANY = Array.from({ length: 80 }, (_, i) => `Tune ${String(i).padStart(2, '0')}`)
 
 function ManyTunes({ onEdit }: { onEdit: (edit: Edit) => void }) {
@@ -86,9 +95,15 @@ function ManyTunes({ onEdit }: { onEdit: (edit: Edit) => void }) {
     // A scroller of its own, as a pane is.
     <div style={{ height: 600, overflowY: 'auto' }}>
       <RowList label="Tunes" virtualized>
-        {titles.map((title) => (
-          <Row key={title} id={title} textValue={title} title={title} />
-        ))}
+        {titles.map((title) =>
+          title === HEADING ? (
+            <RowListHeading key={title} id={title}>
+              {title}
+            </RowListHeading>
+          ) : (
+            <Row key={title} id={title} textValue={title} title={title} />
+          ),
+        )}
       </RowList>
     </div>
   )
@@ -104,8 +119,7 @@ async function mountedMany(): Promise<Edit> {
   return edit!
 }
 
-const anyMoving = () =>
-  [...document.querySelectorAll<HTMLElement>('[role="row"]')].some((row) => slides(row).length > 0)
+const anyMoving = () => rowsOf(document.body).some(isRowMoving)
 
 it('slides the rows below a removed row up in a virtualized list', async () => {
   const edit = await mountedMany()
@@ -118,6 +132,38 @@ it('fades a new row in to a virtualized list', async () => {
   const edit = await mountedMany()
   edit((titles) => [titles[0]!, 'Tune 00a', ...titles.slice(1)])
   await expect.poll(() => moving('Tune 00a')).toBe(true)
+})
+
+it('leaves no gap or missing row in a virtualized list when rows go while others slide', async () => {
+  const edit = await mountedMany()
+  const removed = MANY.filter((_, index) => index % 3 === 1 && index < 25)
+  for (const title of removed) {
+    edit((titles) => titles.filter((other) => other !== title))
+    await new Promise(requestAnimationFrame)
+  }
+  await expect.element(page.getByRole('row', { name: removed.at(-1) })).not.toBeInTheDocument()
+  await expect.poll(anyMoving).toBe(false)
+
+  const rows = () =>
+    rowsOf(document.body)
+      .map((row) => ({ title: row.dataset.key, box: row.getBoundingClientRect() }))
+      .sort((a, b) => a.box.top - b.box.top)
+  const gaps = () => {
+    const boxes = rows().map((row) => row.box)
+    return boxes.slice(1).map((box, index) => box.top - boxes[index]!.bottom)
+  }
+  const left = MANY.filter((title) => !removed.includes(title)).slice(0, 12)
+  await expect.poll(() => rows().map((row) => row.title)).toEqual(expect.arrayContaining(left))
+  await expect.poll(() => gaps().filter((gap) => Math.abs(gap) >= 1)).toEqual([])
+})
+
+it('holds a heading still when a virtualized list puts it in the place of a sliding row', async () => {
+  const edit = await mountedMany()
+  edit((titles) => titles.filter((title) => title !== 'Tune 02'))
+  await expect.poll(() => moving('Tune 05')).toBe(true)
+  edit((titles) => titles.map((title) => (title === 'Tune 05' ? HEADING : title)))
+  await expect.element(page.getByRole('row', { name: HEADING })).toBeInTheDocument()
+  expect(moving(HEADING)).toBe(false)
 })
 
 it('moves no row as a virtualized list scrolls rows in and out', async () => {

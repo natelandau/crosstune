@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { movedAnnouncement } from './reorderCopy'
 import { longPress, longPressDrag, swipeLeft } from '../test/gestures'
 import { renderWithProviders } from '../test/render'
+import { isRowMoving } from '../test/rowMotion'
 import { pollStill } from '../test/stillPoll'
 import { moveRowLabel, useReorderAnnouncer, type FrameSource } from './reorder'
 import { Row, type RowAction } from './Row'
@@ -197,16 +198,7 @@ it('lifts a mouse-dragged row, then lands it without opening or selecting it', a
   expect(onAction).not.toHaveBeenCalled()
 })
 
-/** The slides list motion is running on the rows, leaving CSS transitions and animations out. */
-const listSlides = () =>
-  page
-    .getByRole('row')
-    .elements()
-    .flatMap((element) =>
-      element
-        .getAnimations()
-        .filter((slide) => !(slide instanceof CSSTransition || slide instanceof CSSAnimation)),
-    )
+const anyRowMoving = () => page.getByRole('row').elements().some(isRowMoving)
 
 it('stops rows still sliding from a list change once a mouse drag starts, so they follow it at once', async () => {
   let sync: Sync | undefined
@@ -225,10 +217,10 @@ it('stops rows still sliding from a list change once a mouse drag starts, so the
   // starts its slides, still before any frame can run.
   flushSync(() => sync!((rows) => [rows[3]!, ...rows.slice(0, 3)]))
   await Promise.resolve()
-  expect(listSlides().length).toBeGreaterThan(0)
+  expect(anyRowMoving()).toBe(true)
   const drag = mousePress(/Forked Deer/)
   drag.to(rowHeight() * 1.5)
-  expect(listSlides()).toHaveLength(0)
+  expect(anyRowMoving()).toBe(false)
   drag.drop()
 })
 

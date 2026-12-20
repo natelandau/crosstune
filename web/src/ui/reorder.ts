@@ -77,7 +77,7 @@ const motionFrames: FrameSource = (step) => {
 const latestSettle = new WeakMap<HTMLElement, object>()
 
 /** How far a row's transform draws it below its place in the layout. */
-export function drawnOffset(row: HTMLElement): number {
+function drawnOffset(row: HTMLElement): number {
   const { transform } = getComputedStyle(row)
   return transform === 'none' ? 0 : new DOMMatrix(transform).m42
 }

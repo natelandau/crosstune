@@ -37,6 +37,7 @@ import { clearFresh } from '../tune/freshTune'
 import { NEW_TUNE_PATH, tuneHomePath } from '../../layout/tuneHome'
 import { openTestDb } from '../../test/db'
 import { holdMotionClock, motionFrames } from '../../test/motionClock'
+import { isRowMoving } from '../../test/rowMotion'
 import { recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import { trackViewTransitions } from '../../test/viewTransitions'
 import { ANY, FILTERS } from '../../ui/filterCopy'
@@ -137,11 +138,7 @@ const rowTitles = () =>
     .elements()
     .map((e) => e.querySelector('[data-row-title]')?.textContent)
 /** Whether every row has finished sliding or fading into its place. */
-const rowsSettled = () =>
-  tunes()
-    .getByRole('row')
-    .elements()
-    .every((e) => e.getAnimations().length === 0)
+const rowsSettled = () => !tunes().getByRole('row').elements().some(isRowMoving)
 const search = () => page.getByRole('searchbox', { name: SEARCH_TUNES })
 /** The search under a tune page, which covers the list on phone. */
 const coveredSearch = () => page.getByRole('searchbox', { name: SEARCH_TUNES, includeHidden: true })
