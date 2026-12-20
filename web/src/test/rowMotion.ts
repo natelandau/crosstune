@@ -1,0 +1,12 @@
+// Only the list's own scripted motion: a row's CSS hover transition runs whenever a row passes
+// under the pointer an earlier test left behind.
+const hasScriptedMotion = (element: Element): boolean =>
+  element
+    .getAnimations()
+    .some((motion) => !(motion instanceof CSSTransition || motion instanceof CSSAnimation))
+
+/** Whether a list's row is sliding or fading. A virtualized list slides the wrapper around it. */
+export function isRowMoving(row: Element): boolean {
+  const wrapper = row.parentElement
+  return hasScriptedMotion(row) || (wrapper?.role === 'presentation' && hasScriptedMotion(wrapper))
+}
