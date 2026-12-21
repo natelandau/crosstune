@@ -7,10 +7,12 @@ import { page, userEvent } from 'vitest/browser'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { movedAnnouncement } from './reorderCopy'
 import { longPress, longPressDrag, swipeLeft } from '../test/gestures'
+import { manualFrames } from '../test/manualFrames'
 import { renderWithProviders } from '../test/render'
 import { isRowMoving } from '../test/rowMotion'
 import { pollStill } from '../test/stillPoll'
-import { moveRowLabel, useReorderAnnouncer, type FrameSource } from './reorder'
+import type { FrameSource } from './edgeScroll'
+import { moveRowLabel, useReorderAnnouncer } from './reorder'
 import { Row, type RowAction } from './Row'
 import { RowList, RowListNote } from './RowList'
 import { LONG_PRESS_MS } from './useLongPress'
@@ -170,7 +172,9 @@ function mousePress(name: RegExp, pointerType: 'mouse' | 'pen' = 'mouse') {
     // A browser clicks wherever the release lands, as it does after a drag.
     drop: () => {
       content.dispatchEvent(new PointerEvent('pointerup', { ...mouse, ...at, button: 0 }))
-      content.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...at }))
+      content.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...at }),
+      )
     },
   }
 }
@@ -587,24 +591,6 @@ it('offers no mouse or keyboard drag while rows are selected', async () => {
   drag.drop()
   expect(onReorder).not.toHaveBeenCalled()
 })
-
-/** Frames a test steps by hand, each a fixed 16ms after the last. */
-function manualFrames() {
-  let step: ((deltaMs: number) => void) | null = null
-  const frames: FrameSource = (next) => {
-    step = next
-    return () => {
-      step = null
-    }
-  }
-  return {
-    frames,
-    /** Steps frames until `done` holds, at most `limit` of them. */
-    runUntil: (done: () => boolean, limit = 500) => {
-      for (let count = 0; count < limit && step && !done(); count++) step(16)
-    },
-  }
-}
 
 const TWELVE = Array.from({ length: 12 }, (_, index) => ({
   id: `t${index}`,

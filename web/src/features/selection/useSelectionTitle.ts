@@ -18,7 +18,7 @@ export function useSelectionTitle(
   mode: { selection: Pick<SelectionMode['selection'], 'count' | 'total'> },
   noun: (n: number) => string,
 ): SelectionTitle {
-  const { count, total = 0 } = mode.selection
+  const { count, total } = mode.selection
   return {
     title: selectedTitle(count),
     spoken: `${noun(count)} selected`,

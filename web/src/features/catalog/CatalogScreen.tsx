@@ -1,6 +1,6 @@
 import { Ellipsis, ListChecks, Music, Plus } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import type { Key, Selection } from 'react-aria-components'
+import type { Key } from 'react-aria-components'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { useDb } from '../../db/DbProvider'
 import {
@@ -28,10 +28,9 @@ import { usePageShown } from '../../app/usePageShown'
 import { useFrame } from '../../platform/frame'
 import { countTunes } from '../../text/format'
 import { useRowScanViewer } from '../scans/useRowScanViewer'
-import { applySelection } from '../selection/applySelection'
 import { BulkSheets } from '../selection/BulkSheets'
 import { SelectionBar } from '../selection/SelectionBar'
-import { useScreenSelection, useSelectionReturn } from '../selection/useScreenSelection'
+import { useScreenSelection, useSelectionList } from '../selection/useScreenSelection'
 import { RootBar } from '../../layout/RootBar'
 import { ImportSheet } from '../import/ImportSheet'
 import { IMPORT_TUNES } from '../import/importCopy'
@@ -137,7 +136,6 @@ export function CatalogScreen() {
   const scans = useRowScanViewer(CATALOG_ROW)
   const visibleIds = useMemo(() => tunes.map((entry) => entry.tune.id), [tunes])
   const selection = useScreenSelection(visibleIds)
-  const { moreRef, rowsRef, fromMore, fromRow, restore } = useSelectionReturn(selection)
   const selecting = selection.active
   const { isSelected } = selection.selection
   const selectedEntries = useMemo(
@@ -145,12 +143,17 @@ export function CatalogScreen() {
     [tunes, isSelected],
   )
   const bulk = useBulkActionsWith({
+    active: selecting,
     entries: selectedEntries,
     context: CATALOG_CONTEXT,
     onExit: selection.exit,
     confirm,
     toast: toast.show,
   })
+  const { moreRef, rowsRef, fromMore, fromRow, restore, rowListProps } = useSelectionList(
+    selection,
+    { buttons: bulk.buttons, openId: tuneId ?? null },
+  )
 
   // Another screen can clear the search on its way here, such as a stats value opening the
   // catalog filtered by it, while this list stayed mounted.
@@ -241,34 +244,52 @@ export function CatalogScreen() {
   const empty = catalogEmpty(entries.length, query, outcome)
   const ascending = !sort.descending
 
-  const rows = tunes.map((entry, index) => (
-    <TuneRow
-      key={entry.tune.id}
-      entry={entry}
-      instruments={instruments}
-      onEdit={rowActions.onEdit}
-      onArchive={rowActions.onArchive}
-      onDelete={rowActions.onDelete}
-      onSelect={rowActions.onSelect}
-      onViewScans={screen.tunesWithScans.has(entry.tune.id) ? rowActions.onViewScans : undefined}
-      selecting={selecting}
-      opening={!wide && entry.tune.id === opening}
-      playing={entry.tune.id === playingTune}
-      revealHint={index === 0 && revealsFirstRowActions}
-    />
-  ))
+  // The same elements until a row's own content changes, so a change of selection alone never
+  // builds the list's rows again.
+  const { tunesWithScans } = screen
+  const tuneRows = useMemo(
+    () =>
+      tunes.map((entry, index) => (
+        <TuneRow
+          key={entry.tune.id}
+          entry={entry}
+          instruments={instruments}
+          onEdit={rowActions.onEdit}
+          onArchive={rowActions.onArchive}
+          onDelete={rowActions.onDelete}
+          onSelect={rowActions.onSelect}
+          onViewScans={tunesWithScans.has(entry.tune.id) ? rowActions.onViewScans : undefined}
+          selecting={selecting}
+          opening={!wide && entry.tune.id === opening}
+          playing={entry.tune.id === playingTune}
+          revealHint={index === 0 && revealsFirstRowActions}
+        />
+      )),
+    [
+      tunes,
+      tunesWithScans,
+      instruments,
+      rowActions,
+      selecting,
+      wide,
+      opening,
+      playingTune,
+      revealsFirstRowActions,
+    ],
+  )
   // In the list under the first row, so the rows below make room as it enters.
-  if (tunes.length > 0 && tuneActionsTip.present) {
-    rows.splice(
-      1,
-      0,
-      tipRowListNote({
-        name: 'tune_actions',
-        tip: tuneActionsTip,
-        returnFocusRowKey: tunes[0]?.tune.id,
-      }),
-    )
-  }
+  const rows =
+    tunes.length > 0 && tuneActionsTip.present
+      ? [
+          tuneRows[0],
+          tipRowListNote({
+            name: 'tune_actions',
+            tip: tuneActionsTip,
+            returnFocusRowKey: tunes[0]?.tune.id,
+          }),
+          ...tuneRows.slice(1),
+        ]
+      : tuneRows
 
   return (
     <>
@@ -420,12 +441,7 @@ export function CatalogScreen() {
                 arriving={hadNoTunes}
                 virtualized
                 {...(selecting
-                  ? {
-                      selectionMode: 'multiple',
-                      selectionBehavior: 'toggle',
-                      selectedKeys: new Set(selection.selected),
-                      onSelectionChange: (keys: Selection) => applySelection(selection, keys),
-                    }
+                  ? undefined
                   : {
                       // Selection follows focus only once a tune is open, so tabbing into the
                       // list never opens one; until then Enter or a click opens a tune as the
@@ -437,6 +453,7 @@ export function CatalogScreen() {
                       onSelectionChange: choose,
                       onAction: wide && tuneId ? undefined : (key: Key) => openFound(String(key)),
                     })}
+                {...rowListProps}
               >
                 {rows}
               </RowList>
@@ -446,12 +463,7 @@ export function CatalogScreen() {
           )}
         </>
       )}
-      <BulkSheets
-        actions={bulk}
-        entries={selectedEntries}
-        context={CATALOG_CONTEXT}
-        instruments={instruments}
-      />
+      <BulkSheets actions={bulk} context={CATALOG_CONTEXT} instruments={instruments} />
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>

@@ -14,13 +14,14 @@ import {
   type Key,
   type PopoverProps,
 } from 'react-aria-components'
+import { reportDialogLeft } from './dialogFocus'
+import { LeaveReport } from './LeaveReport'
 import { useLatest } from './useLatest'
 import { useStampedDensity } from '../platform/density'
 import type { RowAction } from './Row'
 import { OverlayClaim } from './overlayClaim'
 import { Sheet } from './Sheet'
 import { OPTION_ROW, POPOVER_SURFACE } from './popoverClasses'
-import { actionEntries } from './sharedActions'
 
 type Tone = NonNullable<RowAction['tone']>
 
@@ -279,6 +280,7 @@ function MenuPopover({ children, onClose, ...props }: PopoverProps & { onClose: 
       {(renderProps) => (
         <>
           <OverlayClaim close={onClose} />
+          <LeaveReport onLeave={reportDialogLeft} />
           {typeof children === 'function' ? children(renderProps) : children}
         </>
       )}
@@ -298,7 +300,7 @@ export function ActionSheet({
 }: {
   isOpen: boolean
   onClose: () => void
-  /** Runs once the sheet has finished closing and left the page. */
+  /** Runs once the sheet has left the page, its exit included. */
   onClosed?: () => void
   label: string
   items: MenuItems
@@ -318,11 +320,9 @@ export function ActionSheet({
       title={submenu?.label ?? list.label}
       onBack={submenu ? () => setPath((now) => now.slice(0, -1)) : undefined}
       height="fit"
-      onClosed={() => {
-        setPath([])
-        onClosed?.()
-      }}
+      onClosed={() => setPath([])}
     >
+      <LeaveReport onLeave={onClosed} />
       {submenu ? (
         <MenuList
           key={path.join('/')}
@@ -418,24 +418,23 @@ export function Menu({
  */
 export function MenuAtPoint({
   label,
-  items,
+  entries,
   at,
   onClose,
   onClosed,
 }: {
   label: string
-  items: RowAction[]
+  entries: MenuEntry[]
   at: { x: number; y: number } | null
   onClose: () => void
   /**
-   * Runs once the touch action sheet has finished closing and left the page, for work that
-   * must wait for its exit. The pointer popover leaves at once, so it never calls this.
+   * Runs once the menu has left the page, for work that must wait for that: the touch action
+   * sheet's exit, or the end of a popover, which leaves at once.
    */
   onClosed?: () => void
 }) {
   const density = useStampedDensity()
   const triggerRef = useRef<HTMLSpanElement>(null)
-  const entries = actionEntries(items)
   if (density === 'touch') {
     return (
       <ActionSheet
@@ -470,6 +469,7 @@ export function MenuAtPoint({
         placement="bottom start"
         onClose={onClose}
       >
+        <LeaveReport onLeave={onClosed} />
         <MenuList label={label} items={entries} onDone={onClose} autoFocus />
       </MenuPopover>
     </>

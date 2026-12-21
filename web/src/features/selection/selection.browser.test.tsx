@@ -1,16 +1,21 @@
+import { act } from '@testing-library/react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { page, userEvent, type Locator } from 'vitest/browser'
-import { expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { PullRow } from '../../api/types'
+import { destination } from '../../layout/destinations'
 import { RECORD_LABEL, TAB_BAR } from '../../layout/tabs'
 import { createList } from '../../commands/lists'
 import { setInstruments } from '../../commands/settings'
 import { createTune } from '../../commands/tunes'
+import { STATUSES } from '../../api/vocabulary'
 import { STATUS_LABELS } from '../../constants'
 import type { CrosstuneDb } from '../../db/schema'
 import { ADD_TO_LIST } from '../lists/listPickerCopy'
 import { EMPTY_LIST_TITLE } from '../lists/listsCopy'
 import {
   archiveLabel,
+  deleteTunesLabel,
   EDIT_SELECTED,
   editedToast,
   editTunesTitle,
@@ -40,13 +45,22 @@ import { NAME_LABEL, removeName } from '../names/namesCopy'
 
 import { COLUMN_DEFAULT, COLUMN_MIN } from '../../layout/listColumnWidth'
 
-import { longPress, tap } from '../../test/gestures'
+import { center, drag, dragThrough, fire, holdTouch, longPress, tap } from '../../test/gestures'
+import { onPlatform } from '../../test/platform'
+import { manualFrames } from '../../test/manualFrames'
+import { renderWithProviders } from '../../test/render'
+import { scrollerOf } from '../../test/scroller'
+import type { FrameSource } from '../../ui/edgeScroll'
+import { Row } from '../../ui/Row'
+import { RowList } from '../../ui/RowList'
+import { useSelectionMode, type SelectionMode } from './useSelectionMode'
 import { typeDate } from '../../test/dateField'
 import { CLEAR_DATE } from '../../ui/partialDate'
 import { renderApp } from '../../test/renderApp'
 import { TUNE } from '../tune/tunePageCopy'
 import { UNDO } from '../../ui/Toast'
-import { TUNE_LIST, SELECT_TUNES } from '../catalog/catalogCopy'
+import { FILTERS } from '../../ui/filterCopy'
+import { SEARCH_TUNES, TUNE_LIST, SELECT_TUNES } from '../catalog/catalogCopy'
 
 const PHONE = { width: 390, height: 844 }
 const WIDE = { width: 1280, height: 800 }
@@ -97,8 +111,9 @@ const tabs = () => page.getByRole('navigation', { name: TAB_BAR })
 const statusOf = async (db: CrosstuneDb, tuneId: string) =>
   (await db.user_tunes.where('tune_id').equals(tuneId).first())?.status
 
-async function startSelecting() {
-  await page.getByRole('button', { name: MORE_ACTIONS }).click()
+/** @param within Holds the list's More button; the tune page open beside a list has one too. */
+async function startSelecting(within: Pick<typeof page, 'getByRole'> = page) {
+  await within.getByRole('button', { name: MORE_ACTIONS }).click()
   await page.getByRole('menuitem', { name: SELECT_TUNES }).click()
 }
 
@@ -531,6 +546,170 @@ it('removes three tunes from a list together, with Undo', async () => {
   await expect.element(row('Forked Deer')).toBeVisible()
 })
 
+it("ends selecting on the browser's Back, and leaves the page on the next one", async () => {
+  const db = openTestDb()
+  await seedCatalog(db)
+  const { router } = await renderApp({ path: '/lists', db, frame: PHONE })
+  await router.navigate('/catalog')
+  await expect.element(row('Forked Deer')).toBeVisible()
+  await startSelecting()
+  await row('Forked').click()
+  await expect.element(page.getByText(selectedTitle(1), { exact: true })).toBeVisible()
+  const at = () => router.state.location.pathname
+
+  await router.navigate(-1)
+  await expect
+    .element(page.getByRole('button', { name: DONE, exact: true }))
+    .not.toBeInTheDocument()
+  expect(at()).toBe('/catalog')
+
+  await router.navigate(-1)
+  await expect.poll(at).toBe('/lists')
+})
+
+it('keeps the address and the screen in step through two quick Backs while selecting', async () => {
+  const db = openTestDb()
+  await seedCatalog(db)
+  const { router } = await renderApp({ path: '/lists', db, frame: PHONE, browserHistory: true })
+  await router.navigate('/recordings')
+  await router.navigate('/catalog')
+  await expect.element(row('Forked Deer')).toBeVisible()
+  await startSelecting()
+  await row('Forked').click()
+  await expect.element(page.getByText(selectedTitle(1), { exact: true })).toBeVisible()
+
+  const steps: string[] = []
+  const onStep = () => steps.push(window.location.pathname)
+  window.addEventListener('popstate', onStep)
+  onTestFinished(() => window.removeEventListener('popstate', onStep))
+  window.history.back()
+  window.history.back()
+  await expect
+    .element(page.getByRole('button', { name: DONE, exact: true }))
+    .not.toBeInTheDocument()
+  // Both steps, and the one that puts the held step back.
+  await expect.poll(() => steps.length).toBe(3)
+  await expect.poll(() => router.state.location.pathname).toBe(window.location.pathname)
+  expect(router.state.navigation.state).toBe('idle')
+
+  // The next Back is an ordinary one.
+  const before = window.location.pathname
+  window.history.back()
+  await expect.poll(() => window.location.pathname).not.toBe(before)
+  await expect.poll(() => router.state.location.pathname).toBe(window.location.pathname)
+})
+
+it.each([
+  ['ends selecting when a tune page covers the list', PHONE, 0],
+  ['keeps selecting when a tune page opens beside the list', WIDE, 1],
+] as const)('%s', async (_, frame, left) => {
+  const db = openTestDb()
+  const ids = await seedCatalog(db)
+  const { router } = await renderApp({ path: '/catalog', db, frame })
+  await expect.element(row('Forked Deer')).toBeVisible()
+  await startSelecting()
+  await row('Forked').click()
+  await expect.element(page.getByText(selectedTitle(1), { exact: true })).toBeVisible()
+  const done = page.getByRole('button', { name: DONE, exact: true })
+
+  await router.navigate(`/catalog/${ids['Cluck Old Hen']}`)
+  await expect.element(page.getByRole('heading', { name: 'Cluck Old Hen' })).toBeVisible()
+  await expect.poll(() => done.elements().length).toBe(left)
+  if (left > 0) return
+  await router.navigate(-1)
+  await expect.poll(() => router.state.location.pathname).toBe('/catalog')
+  await expect.element(row('Forked Deer')).toBeVisible()
+  expect(done.query()).toBeNull()
+})
+
+it('holds Back while the edit sheet has unsaved edits, and closes it without any', async () => {
+  const db = openTestDb()
+  await seedCatalog(db)
+  const { router } = await renderApp({ path: '/lists', db, frame: PHONE })
+  await router.navigate('/catalog')
+  await expect.element(row('Forked Deer')).toBeVisible()
+  const sheet = page.getByRole('dialog', { name: editTunesTitle(1) })
+  const save = sheet.getByRole('button', { name: SAVE_EDIT })
+  const openSheet = async () => {
+    await startSelecting()
+    await row('Forked').click()
+    await page.getByRole('button', { name: EDIT_SELECTED, exact: true }).click()
+    await expect.element(save).toBeDisabled()
+  }
+  const at = () => router.state.location.pathname
+
+  await openSheet()
+  await router.navigate(-1)
+  await expect.element(sheet).not.toBeInTheDocument()
+  expect(at()).toBe('/catalog')
+
+  await openSheet()
+  await sheet.getByRole('button', { name: new RegExp(DETAIL_LABELS.time_signature) }).click()
+  await page.getByRole('option', { name: '6/8' }).click()
+  await expect.element(save).toBeEnabled()
+  await router.navigate(-1)
+  // A frame for the sheet to begin closing, were it to.
+  await new Promise(requestAnimationFrame)
+  await expect.element(save).toBeEnabled()
+  expect(at()).toBe('/catalog')
+  await save.click()
+  await expect.element(page.getByText(editedToast(1))).toBeVisible()
+})
+
+it('leaves for a page a link opens while selecting', async () => {
+  const db = openTestDb()
+  await seedCatalog(db)
+  const { router } = await renderApp({ path: '/catalog', db, frame: WIDE })
+  await expect.element(row('Forked Deer')).toBeVisible()
+  await startSelecting()
+  await page.getByRole('link', { name: destination('lists').label, exact: true }).click()
+  await expect.poll(() => router.state.location.pathname).toBe('/lists')
+})
+
+it('closes the page of an open tune deleted while selecting, and selects on', async () => {
+  const db = openTestDb()
+  const ids = await seedCatalog(db)
+  const { router } = await renderApp({ path: '/catalog', db, frame: WIDE })
+  await row('Cluck').click()
+  const at = () => router.state.location.pathname
+  await expect.poll(at).toBe(`/catalog/${ids['Cluck Old Hen']}`)
+  await expect.element(page.getByRole('heading', { name: 'Cluck Old Hen' })).toBeVisible()
+  await startSelecting(page.getByRole('region', { name: destination('catalog').label }))
+  await row('Forked').click()
+  await expect.element(page.getByText(selectedTitle(1), { exact: true })).toBeVisible()
+
+  await pullDeletion(db, ids['Cluck Old Hen']!)
+  await expect.poll(at).toBe('/catalog')
+  await expect.element(page.getByText(selectedTitle(1), { exact: true })).toBeVisible()
+})
+
+it.each([
+  ['Done', () => page.getByRole('button', { name: DONE, exact: true }).click()],
+  [
+    "Archive in a selected row's menu",
+    async () => {
+      await row('Tune 14').click({ button: 'right' })
+      await page.getByRole('menuitem', { name: /^Archive/ }).click()
+    },
+  ],
+] as const)('keeps the scroll as %s returns focus to the list', async (_, leave) => {
+  const db = openTestDb()
+  await db.tunes.bulkPut(
+    Array.from({ length: 80 }, (_, index) => tuneRow(`t${index}`, `Tune ${index + 10}`)),
+  )
+  await db.user_tunes.bulkPut(
+    Array.from({ length: 80 }, (_, index) => userTuneRow(`u${index}`, `t${index}`)),
+  )
+  await renderApp({ path: '/catalog', db, frame: WIDE })
+  await expect.element(row('Tune 12')).toBeVisible()
+  const scroller = scrollerOf(tunes().element())!
+  await row('Tune 14').click({ modifiers: ['ControlOrMeta'] })
+  await expect.element(page.getByText(selectedTitle(1), { exact: true })).toBeVisible()
+  await leave()
+  await expect.poll(() => tunes().element().contains(document.activeElement)).toBe(true)
+  expect(scroller.scrollTop).toBe(0)
+})
+
 it("adds the tune page's tune to a list from the picker", async () => {
   const db = openTestDb()
   const ids = await seedCatalog(db)
@@ -554,4 +733,681 @@ it("adds the tune page's tune to a list from the picker", async () => {
   await expect.element(picker).not.toBeInTheDocument()
   await expect.poll(async () => await db.list_items.where('list_id').equals(listId).count()).toBe(1)
   await expect.element(lists.getByRole('link', { name: 'Thursday jam' })).toBeVisible()
+})
+
+describe('clicks and keys on rows', () => {
+  /** The catalog on a Mac, with the tune titled `open` beside the list when given. */
+  async function showCatalog(open?: string) {
+    onPlatform('MacIntel')
+    const db = openTestDb()
+    const ids = await seedCatalog(db)
+    const path = open ? `/catalog/${ids[open]}` : '/catalog'
+    const { router } = await renderApp({ path, db, frame: WIDE })
+    await expect.element(row("Soldier's Joy")).toBeVisible()
+    if (open) await expect.element(row(open)).toHaveAttribute('aria-selected', 'true')
+    return { path, at: () => router.state.location.pathname, db, ids }
+  }
+
+  /** The first word of every selected row's title. */
+  const selectedRows = () =>
+    tunes()
+      .getByRole('row', { selected: true })
+      .elements()
+      .map((element) => element.querySelector('[data-row-title]')?.textContent?.split(' ')[0])
+  const count = (n: number) => page.getByText(selectedTitle(n), { exact: true })
+  const more = () => page.getByRole('button', { name: MORE_ACTIONS })
+  const done = () => page.getByRole('button', { name: DONE, exact: true })
+  /**
+   * Presses a row with Control held, ending as the platform's browser does. Sent by hand, since a
+   * real one opens the menu on a Mac host and clicks on any other.
+   */
+  const controlClick = (title: string, ending: 'click' | 'contextmenu') => {
+    const target = row(title).element().querySelector('[data-row-title]')!
+    const box = target.getBoundingClientRect()
+    const at = { x: box.left + 4, y: box.top + 4 }
+    // With pressure, since React Aria takes a press without any for a screen reader's.
+    fire(target, 'pointerdown', at, 'mouse', { ctrlKey: true, pressure: 0.5 })
+    for (const type of ['mousedown', ending]) {
+      target.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          ctrlKey: true,
+          detail: 1,
+          clientX: at.x,
+          clientY: at.y,
+        }),
+      )
+    }
+  }
+  /** The menu for the whole selection, which its count names. */
+  const selectionMenu = (n: number) => page.getByRole('menu', { name: selectedTitle(n) })
+  const menuItems = () =>
+    page
+      .getByRole('menuitem')
+      .elements()
+      .map((element) => element.textContent)
+  const focusRow = async (title: string) => {
+    ;(row(title).element() as HTMLElement).focus()
+    await expect.element(row(title)).toHaveFocus()
+  }
+  const shiftDown = () => userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}')
+  const shiftUp = () => userEvent.keyboard('{Shift>}{ArrowUp}{/Shift}')
+  const commandA = () => userEvent.keyboard('{Meta>}a{/Meta}')
+
+  it('starts selecting with the open tune and the clicked one', async () => {
+    const { path, at } = await showCatalog('Angeline the Baker')
+    await row('Forked').click({ modifiers: ['Meta'] })
+    await expect.element(count(2)).toBeVisible()
+    await expect.poll(selectedRows).toEqual(['Angeline', 'Forked'])
+    expect(at()).toBe(path)
+  })
+
+  it('starts selecting with Ctrl-click where Ctrl is the command key', async () => {
+    const { path, at } = await showCatalog()
+    onPlatform('Linux x86_64')
+    controlClick('Forked', 'click')
+    await expect.poll(selectedRows).toEqual(['Forked'])
+    await expect.element(count(1)).toBeVisible()
+    expect(at()).toBe(path)
+  })
+
+  it('replaces the last range on a second Shift-click', async () => {
+    const { path, at } = await showCatalog()
+    await row('Forked').click({ modifiers: ['Meta'] })
+    await row('Soldier').click({ modifiers: ['Shift'] })
+    await expect.poll(selectedRows).toEqual(['Forked', "Soldier's"])
+    await row('Cluck').click({ modifiers: ['Shift'] })
+    await expect.poll(selectedRows).toEqual(['Cluck', 'Forked'])
+    expect(getSelection()?.toString()).toBe('')
+    expect(at()).toBe(path)
+  })
+
+  it('opens the menu and selects nothing on Control-click on a Mac', async () => {
+    const { path, at } = await showCatalog('Angeline the Baker')
+    // The browser asks for the menu on the way down, and sends no click.
+    controlClick('Forked', 'contextmenu')
+    const select = page.getByRole('menuitem', { name: SELECT, exact: true })
+    await expect.element(select).toBeVisible()
+    expect(at()).toBe(path)
+    await expect.element(done()).not.toBeInTheDocument()
+
+    // Nor does it change a selection that is on.
+    await select.click()
+    await expect.element(count(1)).toBeVisible()
+    controlClick('Cluck', 'contextmenu')
+    await expect.poll(selectedRows).toEqual(['Forked'])
+    controlClick('Forked', 'contextmenu')
+    await expect.element(selectionMenu(1)).toBeVisible()
+    expect(selectedRows()).toEqual(['Forked'])
+  })
+
+  it('extends with Shift and the arrow keys', async () => {
+    const { path, at } = await showCatalog()
+    await focusRow('Cluck')
+    await shiftDown()
+    await expect.element(row('Forked')).toHaveFocus()
+    await shiftDown()
+    await expect.poll(selectedRows).toEqual(['Cluck', 'Forked', "Soldier's"])
+    await expect.element(row('Soldier')).toHaveFocus()
+    await shiftUp()
+    await expect.poll(selectedRows).toEqual(['Cluck', 'Forked'])
+    await expect.element(row('Forked')).toHaveFocus()
+    expect(at()).toBe(path)
+  })
+
+  it('keeps the open tune open as Shift and an arrow key start selecting', async () => {
+    const { path, at } = await showCatalog('Angeline the Baker')
+    await focusRow('Forked')
+    await shiftDown()
+    await expect.poll(selectedRows).toEqual(['Angeline', 'Forked', "Soldier's"])
+    await expect.element(row('Soldier')).toHaveFocus()
+    expect(at()).toBe(path)
+  })
+
+  it('selects all from the list, and leaves a search field its own keys', async () => {
+    await showCatalog()
+    await focusRow('Cluck')
+    await commandA()
+    await expect.element(count(4)).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(done()).not.toBeInTheDocument()
+
+    await page.getByRole('searchbox', { name: SEARCH_TUNES }).click()
+    await commandA()
+    await shiftDown()
+    await expect.element(done()).not.toBeInTheDocument()
+
+    await page.getByRole('button', { name: FILTERS, exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: FILTERS })
+    await expect.element(sheet).toBeVisible()
+    await commandA()
+    await shiftDown()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(sheet).not.toBeInTheDocument()
+    await expect.element(more()).toBeVisible()
+    await expect.element(done()).not.toBeInTheDocument()
+  })
+
+  it('ends when the last row a click selected is removed', async () => {
+    const { path, at } = await showCatalog()
+    for (const modifiers of [['Meta'], []] as const) {
+      await row('Cluck').click({ modifiers: ['Meta'] })
+      await expect.element(count(1)).toBeVisible()
+      await row('Cluck').click({ modifiers: [...modifiers] })
+      await expect.element(more()).toBeVisible()
+      await expect.element(done()).not.toBeInTheDocument()
+      expect(at()).toBe(path)
+    }
+  })
+
+  it('selects only the row whose hover checkbox is clicked, beside an open tune', async () => {
+    onTestFinished(() => userEvent.unhover(document.body))
+    const { path, at } = await showCatalog('Angeline the Baker')
+    await row('Forked').hover()
+    const mark = row('Forked').element().querySelector('[data-selection-mark]')!
+    await page.elementLocator(mark).click()
+    await expect.element(count(1)).toBeVisible()
+    await expect.poll(selectedRows).toEqual(['Forked'])
+    expect(at()).toBe(path)
+  })
+
+  it('returns focus to the list a click started selecting in', async () => {
+    await showCatalog()
+    await row('Cluck').click({ modifiers: ['Meta'] })
+    await done().click()
+    await expect.element(row('Cluck')).toHaveFocus()
+  })
+
+  it('opens one menu for every selected tune', async () => {
+    const { db, ids } = await showCatalog()
+    await row('Angeline').click({ modifiers: ['Meta'] })
+    await row('Forked').click({ modifiers: ['Meta'] })
+    await expect.element(count(2)).toBeVisible()
+    await more().click()
+    await expect.element(page.getByRole('menu')).toBeVisible()
+    const barItems = menuItems()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
+
+    await row('Forked').click({ button: 'right' })
+    await expect.element(selectionMenu(2)).toBeVisible()
+    expect(menuItems()).toEqual([SET_STATUS, EDIT_SELECTED, ADD_TO_LIST, ...barItems])
+    expect(selectedRows()).toEqual(['Angeline', 'Forked'])
+    await page.getByRole('menuitem', { name: archiveLabel(2, true) }).click()
+    await expect.poll(() => archivedAt(db, ids['Angeline the Baker']!)).not.toBeNull()
+    await expect.poll(() => archivedAt(db, ids['Forked Deer']!)).not.toBeNull()
+    await expect.element(done()).not.toBeInTheDocument()
+    // The archived rows left the list, so the focus goes to one that stayed.
+    await expect.poll(() => tunes().element().contains(document.activeElement)).toBe(true)
+
+    await page.getByRole('button', { name: UNDO }).click()
+    await expect.poll(() => archivedAt(db, ids['Angeline the Baker']!)).toBeNull()
+    await expect.poll(() => archivedAt(db, ids['Forked Deer']!)).toBeNull()
+  })
+
+  it('sets a status from its submenu by keyboard', async () => {
+    const { db, ids } = await showCatalog()
+    await row('Angeline').click({ modifiers: ['Meta'] })
+    await row('Forked').click({ modifiers: ['Meta'] })
+    await expect.element(count(2)).toBeVisible()
+    await userEvent.keyboard('{Shift>}{F10}{/Shift}')
+    await expect.element(page.getByRole('menuitem', { name: SET_STATUS })).toHaveFocus()
+    await userEvent.keyboard('{ArrowRight}')
+    const first = page.getByRole('menuitem', { name: STATUS_LABELS[STATUSES[0]] })
+    await expect.element(first).toHaveFocus()
+    const known = page.getByRole('menuitem', { name: STATUS_LABELS.known, exact: true })
+    for (let at = 0; at < STATUSES.indexOf('known'); at += 1) {
+      await userEvent.keyboard('{ArrowDown}')
+    }
+    await expect.element(known).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(() => statusOf(db, ids['Angeline the Baker']!)).toBe('known')
+    await expect.poll(() => statusOf(db, ids['Forked Deer']!)).toBe('known')
+    await expect.element(done()).not.toBeInTheDocument()
+    await expect.poll(() => tunes().element().contains(document.activeElement)).toBe(true)
+  })
+
+  it.each([EDIT_SELECTED, ADD_TO_LIST])(
+    'returns focus to the list once the sheet of %s closes',
+    async (action) => {
+      await showCatalog()
+      await row('Angeline').click({ modifiers: ['Meta'] })
+      await row('Forked').click({ modifiers: ['Meta'] })
+      await row('Forked').click({ button: 'right' })
+      await page.getByRole('menuitem', { name: action }).click()
+      const sheet = page.getByRole('dialog')
+      await expect.element(sheet).toBeVisible()
+      await expect.poll(() => sheet.element().contains(document.activeElement)).toBe(true)
+      await userEvent.keyboard('{Escape}')
+      await expect.element(sheet).not.toBeInTheDocument()
+      await expect.poll(() => tunes().element().contains(document.activeElement)).toBe(true)
+      expect(selectedRows()).toEqual(['Angeline', 'Forked'])
+    },
+  )
+
+  it('opens it from the keyboard, and not on an unselected row', async () => {
+    await showCatalog()
+    await row('Angeline').click({ modifiers: ['Meta'] })
+    await row('Forked').click({ modifiers: ['Meta'] })
+    await expect.element(count(2)).toBeVisible()
+    await userEvent.keyboard('{Shift>}{F10}{/Shift}')
+    await expect.element(selectionMenu(2)).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
+    await expect.element(row('Forked')).toHaveFocus()
+    expect(selectedRows()).toEqual(['Angeline', 'Forked'])
+
+    await row('Cluck').click({ button: 'right' })
+    await focusRow('Cluck')
+    const key = new KeyboardEvent('keydown', {
+      key: 'ContextMenu',
+      bubbles: true,
+      cancelable: true,
+    })
+    row('Cluck').element().dispatchEvent(key)
+    // Left to the browser.
+    expect(key.defaultPrevented).toBe(false)
+    expect(page.getByRole('menu').query()).toBeNull()
+    expect(selectedRows()).toEqual(['Angeline', 'Forked'])
+  })
+
+  it('keeps the menu and the focus when a selected tune is deleted under it', async () => {
+    const { db, ids } = await showCatalog()
+    await row('Angeline').click({ modifiers: ['Meta'] })
+    await row('Forked').click({ modifiers: ['Meta'] })
+    await expect.element(count(2)).toBeVisible()
+    const inList = () => tunes().element().contains(document.activeElement)
+
+    await row('Forked').click({ button: 'right' })
+    await expect.element(selectionMenu(2)).toBeVisible()
+    await pullDeletion(db, ids['Forked Deer']!)
+    // The menu now acts on the tune that is left.
+    await expect.element(selectionMenu(1)).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
+    await expect.poll(inList).toBe(true)
+    expect(selectedRows()).toEqual(['Angeline'])
+
+    // With nothing left to act on, it closes, and does not come back with the next selection.
+    await row('Angeline').click({ button: 'right' })
+    await expect.element(selectionMenu(1)).toBeVisible()
+    await pullDeletion(db, ids['Angeline the Baker']!)
+    await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
+    await expect.poll(inList).toBe(true)
+    await row('Cluck').click({ modifiers: ['Meta'] })
+    await expect.element(count(1)).toBeVisible()
+    expect(page.getByRole('menu').query()).toBeNull()
+  })
+
+  it("removes a list's selected tunes from its menu", async () => {
+    onPlatform('MacIntel')
+    const db = openTestDb()
+    await seedList(db)
+    await renderApp({ path: '/lists/l1', db, frame: WIDE })
+    await row('Forked').click({ modifiers: ['Meta'] })
+    await row('Soldier').click({ modifiers: ['Meta'] })
+    await row('Forked').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: removeFromListLabel(2) }).click()
+    await expect
+      .poll(async () => (await listItems(db)).map((item) => item.user_tune_id))
+      .toEqual(['u-cluck-old-hen'])
+    await expect.element(done()).not.toBeInTheDocument()
+  })
+
+  it('opens nothing from a touch hold on a selected row', async () => {
+    const db = openTestDb()
+    await seedCatalog(db)
+    await renderApp({ path: '/catalog', db, frame: PHONE, density: 'touch' })
+    await expect.element(row('Forked')).toBeVisible()
+    await startSelecting()
+    await tap(row('Forked'))
+    await expect.element(row('Forked')).toHaveAttribute('aria-selected', 'true')
+    await longPress(row('Forked'))
+    // The lift is a plain press, which takes the row out of the selection.
+    await expect.element(row('Forked')).toHaveAttribute('aria-selected', 'false')
+    expect(page.getByRole('dialog').query()).toBeNull()
+    expect(page.getByRole('menu').query()).toBeNull()
+  })
+
+  it('opens it as a sheet from a mouse on a touch layout', async () => {
+    const db = openTestDb()
+    const ids = await seedCatalog(db)
+    await renderApp({ path: '/catalog', db, frame: PHONE, density: 'touch' })
+    await expect.element(row('Forked')).toBeVisible()
+    await startSelecting()
+    await tap(row('Angeline'))
+    await expect.element(row('Angeline')).toHaveAttribute('aria-selected', 'true')
+    await tap(row('Forked'))
+    await expect.poll(selectedRows).toEqual(['Angeline', 'Forked'])
+
+    await row('Forked').click({ button: 'right' })
+    const sheet = page.getByRole('dialog', { name: selectedTitle(2) })
+    await expect.element(sheet).toBeVisible()
+    expect(menuItems()).toEqual([
+      SET_STATUS,
+      EDIT_SELECTED,
+      ADD_TO_LIST,
+      archiveLabel(2, true),
+      deleteTunesLabel(2),
+    ])
+    await sheet.getByRole('menuitem', { name: archiveLabel(2, true) }).click()
+    await expect.poll(() => archivedAt(db, ids['Angeline the Baker']!)).not.toBeNull()
+    await expect.poll(() => archivedAt(db, ids['Forked Deer']!)).not.toBeNull()
+    await expect.element(sheet).not.toBeInTheDocument()
+    // The row it opened from left the list, which keeps the focus.
+    await expect.element(row('Forked')).not.toBeInTheDocument()
+    await expect.poll(() => tunes().element().contains(document.activeElement)).toBe(true)
+  })
+})
+
+describe('dragging along the marks', () => {
+  const markOf = (target: Locator) =>
+    page.elementLocator(target.element().querySelector('[data-selection-mark]')!)
+  describe('in the catalog', () => {
+    async function showSelecting(density: 'touch' | 'pointer' = 'touch') {
+      const db = openTestDb()
+      await seedCatalog(db)
+      await renderApp({ path: '/catalog', db, frame: PHONE, density })
+      await expect.element(row("Soldier's Joy")).toBeVisible()
+      await startSelecting()
+      await expect.element(page.getByRole('toolbar', { name: SELECTION_ACTIONS })).toBeVisible()
+    }
+    const titles = ['Angeline', 'Cluck', 'Forked', 'Soldier']
+    const selected = () =>
+      titles.filter((title) => row(title).element().getAttribute('aria-selected') === 'true')
+    /** How far down the mark of `to` is from the mark of `from`. */
+    const between = (from: string, to: string) => ({
+      x: 0,
+      y: center(markOf(row(to)).element()).y - center(markOf(row(from)).element()).y,
+    })
+
+    it('selects the rows a finger passes along the marks', async () => {
+      await showSelecting()
+      const finger = holdTouch(markOf(row('Angeline')))
+      finger.moveTo(center(markOf(row('Soldier')).element()))
+      await expect.poll(selected).toEqual(titles)
+      finger.moveTo(center(markOf(row('Forked')).element()))
+      await expect.poll(selected).toEqual(['Angeline', 'Cluck', 'Forked'])
+      finger.lift()
+      await tap(markOf(row('Cluck')))
+      await expect.poll(selected).toEqual(['Angeline', 'Forked'])
+    })
+
+    it('removes rows when the drag starts on a selected one', async () => {
+      await showSelecting()
+      for (const title of ['Cluck', 'Soldier']) {
+        await tap(markOf(row(title)))
+        await expect.element(row(title)).toHaveAttribute('aria-selected', 'true')
+      }
+      await dragThrough(markOf(row('Soldier')), [between('Soldier', 'Forked')])
+      await expect.poll(selected).toEqual(['Cluck'])
+    })
+
+    it('leaves a drag from a title, and a tap on a mark, alone', async () => {
+      await showSelecting()
+      const title = page.elementLocator(
+        row('Angeline').element().querySelector('[data-row-title]')!,
+      )
+      await drag(title, 0, between('Angeline', 'Forked').y, { liftUnderFinger: true })
+      await tap(markOf(row('Cluck')))
+      await expect.poll(selected).toEqual(['Cluck'])
+    })
+
+    it('drags no marks with a pointer', async () => {
+      await showSelecting('pointer')
+      await dragThrough(markOf(row('Angeline')), [between('Angeline', 'Forked')], {
+        liftUnderFinger: true,
+      })
+      await row('Soldier').click()
+      await expect.poll(selected).toEqual(['Soldier'])
+    })
+
+    it('returns focus to More when the mode ends under the finger', async () => {
+      await showSelecting()
+      const finger = holdTouch(markOf(row('Angeline')))
+      finger.moveTo(center(markOf(row('Forked')).element()))
+      await expect.poll(selected).toEqual(['Angeline', 'Cluck', 'Forked'])
+      await userEvent.keyboard('{Escape}')
+      await expect.element(page.getByRole('button', { name: MORE_ACTIONS })).toHaveFocus()
+      finger.lift()
+    })
+  })
+
+  describe('in a long list', () => {
+    const IDS = Array.from({ length: 60 }, (_, index) => `t${index}`)
+
+    function LongList({
+      frames,
+      onSelection,
+      onRemove,
+    }: {
+      frames: FrameSource
+      onSelection: (selection: SelectionMode) => void
+      onRemove: (remove: (id: string) => void) => void
+    }) {
+      const [ids, setIds] = useState(IDS)
+      const selection = useSelectionMode(ids)
+      useLayoutEffect(() => {
+        onSelection(selection)
+        onRemove((id) => setIds((current) => current.filter((other) => other !== id)))
+      })
+      return (
+        <RowList
+          label="Long"
+          virtualized
+          frames={frames}
+          selectionMode={selection.active ? 'multiple' : 'none'}
+          selectionBehavior="toggle"
+          selectedKeys={selection.selected}
+          onRowGesture={selection.gesture}
+        >
+          {ids.map((id) => (
+            <Row key={id} id={id} textValue={id} title={id} />
+          ))}
+        </RowList>
+      )
+    }
+
+    const rowOf = (id: string) => page.getByRole('row', { name: id, exact: true })
+    const mark = (id: string) => markOf(rowOf(id))
+    const scroller = () => page.getByTestId('scroller').element()
+    const atEnd = () =>
+      scroller().scrollTop + scroller().clientHeight >= scroller().scrollHeight - 1
+
+    /** The list while selecting, with `over` drawn over it. */
+    async function showLong(over?: ReactNode) {
+      const { frames, runUntil } = manualFrames()
+      let selection!: SelectionMode
+      let remove!: (id: string) => void
+      renderWithProviders(
+        <>
+          <div data-testid="scroller" className="h-96 overflow-y-auto">
+            <LongList
+              frames={frames}
+              onSelection={(next) => (selection = next)}
+              onRemove={(next) => (remove = next)}
+            />
+          </div>
+          {over}
+        </>,
+        { density: 'touch' },
+      )
+      await expect.element(rowOf('t1')).toBeVisible()
+      act(() => selection.enter())
+      await expect.poll(() => mark('t1').query()).not.toBeNull()
+      return {
+        runUntil,
+        exit: () => act(() => selection.exit()),
+        remove: (id: string) => act(() => remove(id)),
+        selected: () => IDS.filter((id) => selection.selected.has(id)),
+      }
+    }
+    /** At the mark of `t1`, `fromBottom` px above the scroller's bottom edge. */
+    const nearBottom = (fromBottom: number) => ({
+      x: center(mark('t1').element()).x,
+      y: scroller().getBoundingClientRect().bottom - fromBottom,
+    })
+    /** The id of the row drawn at `at`. */
+    const idAt = (at: { x: number; y: number }) =>
+      document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>('[role="row"]')?.dataset.key ?? ''
+    const through = (id: string) => IDS.slice(1, IDS.indexOf(id) + 1)
+
+    it('keeps scrolling and selecting at the edge', async () => {
+      const { runUntil, selected } = await showLong()
+      const finger = holdTouch(mark('t1'))
+      const edge = nearBottom(8)
+      finger.moveTo(edge)
+      runUntil(() => scroller().scrollTop > 1000)
+      expect(scroller().scrollTop).toBeGreaterThan(1000)
+      // The row the drag began on is no longer drawn, and the drag goes on without it.
+      await expect.element(rowOf('t1')).not.toBeInTheDocument()
+      await expect.poll(selected).toEqual(through(idAt(edge)))
+
+      const reached = scroller().scrollTop
+      runUntil(atEnd)
+      expect(scroller().scrollTop).toBeGreaterThan(reached)
+      await expect.poll(selected).toEqual(IDS.slice(1))
+
+      const above = { ...edge, y: edge.y - 150 }
+      finger.moveTo(above)
+      await expect.poll(selected).toEqual(through(idAt(above)))
+      expect(selected().length).toBeLessThan(IDS.length - 1)
+      finger.lift()
+    })
+
+    it.each([
+      ['is cancelled', ({ finger }) => finger.cancel()],
+      ['loses its pointer', () => fire(scroller(), 'lostpointercapture')],
+      ['loses its first row', ({ list }) => list.remove('t1')],
+    ] as [
+      string,
+      (drag: {
+        finger: ReturnType<typeof holdTouch>
+        list: Awaited<ReturnType<typeof showLong>>
+      }) => void,
+    ][])('keeps the rows reached when the drag %s', async (_, cutOff) => {
+      const list = await showLong()
+      const finger = holdTouch(mark('t1'))
+      const edge = nearBottom(8)
+      finger.moveTo(edge)
+      list.runUntil(() => scroller().scrollTop > 1000)
+      // The first row is no longer drawn, which alone must not end the drag.
+      await expect.element(rowOf('t1')).not.toBeInTheDocument()
+      await expect.poll(list.selected).toEqual(through(idAt(edge)))
+      cutOff({ finger, list })
+      const kept = list.selected()
+      expect(kept.length).toBeGreaterThan(4)
+      const stoppedAt = scroller().scrollTop
+      list.runUntil(atEnd, 20)
+      expect(scroller().scrollTop).toBe(stoppedAt)
+      finger.lift()
+      expect(list.selected()).toEqual(kept)
+
+      const tapped = idAt({ ...edge, y: edge.y - 150 })
+      expect(kept).toContain(tapped)
+      await tap(mark(tapped))
+      await expect.poll(list.selected).toEqual(kept.filter((id) => id !== tapped))
+    })
+
+    it('stops scrolling when the mode ends', async () => {
+      const list = await showLong()
+      const finger = holdTouch(mark('t1'))
+      finger.moveTo(nearBottom(8))
+      await expect.poll(() => list.selected().length).toBeGreaterThan(1)
+      list.exit()
+      list.runUntil(() => scroller().scrollTop > 0)
+      expect(scroller().scrollTop).toBe(0)
+      finger.lift()
+    })
+
+    it('reaches no row under a bar, and none in a list over this one', async () => {
+      const gesture = vi.fn()
+      const list = await showLong(
+        <>
+          <div data-testid="bar" className="bg-page fixed inset-x-0 top-72 h-96" />
+          <div data-testid="sheet" className="bg-page fixed inset-x-0 top-28 h-12 overflow-y-auto">
+            <RowList label="Other" selectionMode="multiple" onRowGesture={gesture}>
+              <Row id="other" textValue="other" title="other" />
+            </RowList>
+          </div>
+        </>,
+      )
+      const finger = holdTouch(mark('t1'))
+      const { x } = center(mark('t1').element())
+      finger.moveTo({ x, y: center(mark('t2').element()).y - 8 })
+      await expect.poll(() => list.selected()).toContain('t1')
+      const before = list.selected()
+      finger.moveTo({ x, y: center(rowOf('other').element()).y })
+      await act(async () => {})
+      expect(list.selected()).toEqual(before)
+
+      const barTop = page.getByTestId('bar').element().getBoundingClientRect().top
+      finger.moveTo({ x, y: barTop + 60 })
+      await expect.poll(list.selected).toEqual(through(idAt({ x, y: barTop - 5 })))
+      finger.lift()
+      expect(gesture).not.toHaveBeenCalled()
+    })
+
+    /** Runs `lift`, then the timer React Aria presses a row on when no click follows a lift. */
+    const runPress = (lift: () => void) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        lift()
+        act(() => void vi.advanceTimersByTime(1000))
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+
+    it('leaves the first row as the drag left it when the finger lifts there', async () => {
+      const list = await showLong()
+      const finger = holdTouch(mark('t1'))
+      const from = center(mark('t1').element())
+      finger.moveTo(center(mark('t3').element()))
+      await expect.poll(list.selected).toEqual(['t1', 't2', 't3'])
+      finger.moveTo(from)
+      await expect.poll(list.selected).toEqual(['t1'])
+      runPress(finger.lift)
+      expect(list.selected()).toEqual(['t1'])
+    })
+
+    it('ignores a second finger', async () => {
+      const list = await showLong()
+      const finger = holdTouch(mark('t1'))
+      finger.moveTo(center(mark('t3').element()))
+      await expect.poll(list.selected).toEqual(['t1', 't2', 't3'])
+      const second = rowOf('t5').element().querySelector('[data-row-title]')!
+      const other = { pointerId: 8, isPrimary: false }
+      fire(second, 'pointerdown', center(second), 'touch', other)
+      runPress(() => fire(second, 'pointerup', center(second), 'touch', other))
+      expect(list.selected()).toEqual(['t1', 't2', 't3'])
+      finger.moveTo(center(mark('t4').element()))
+      await expect.poll(list.selected).toEqual(['t1', 't2', 't3', 't4'])
+      finger.lift()
+    })
+
+    it('swallows the click a drag ends in, and no later one', async () => {
+      await showLong()
+      const clicked = vi.fn()
+      const target = rowOf('t2').element()
+      target.addEventListener('click', clicked)
+      const click = () =>
+        target.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }),
+        )
+      for (const ends of ['in a click', 'in none']) {
+        clicked.mockClear()
+        const finger = holdTouch(mark('t1'))
+        finger.moveTo(center(mark('t2').element()))
+        finger.lift()
+        if (ends === 'in a click') click()
+        expect(clicked).not.toHaveBeenCalled()
+        fire(target, 'pointerdown', center(target), 'touch')
+        click()
+        expect(clicked).toHaveBeenCalledOnce()
+        fire(target, 'pointercancel', center(target), 'touch')
+      }
+    })
+  })
 })

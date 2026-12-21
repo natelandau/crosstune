@@ -559,6 +559,15 @@ struct TuneSelectionTests {
             #expect(SelectionAction.menu(for: [], list: list).isEmpty, "nothing to act on with nothing selected")
         }
 
+        @MainActor @Test func macRowMenuOffersTheBarItemsOnASelectedRowOnly() {
+            let items = [MacSelectionMenuItem(label: "Archive"), MacSelectionMenuItem(label: "Delete")]
+            let menu = SelectionRowMenu(ids: ["a", "b"], items: items, isPending: false)
+            #expect(menu.items(for: "a").map(\.label) == items.map(\.label))
+            #expect(menu.items(for: "c").isEmpty)
+            let pending = SelectionRowMenu(ids: ["a", "b"], items: items, isPending: true)
+            #expect(pending.items(for: "a").isEmpty, "an action under way leaves nothing to choose")
+        }
+
         @Test func selectIsInTheViewMenu() throws {
             for name in ["CatalogScreen.swift", "ListScreen.swift"] {
                 let text = try Self.source(name)
@@ -577,6 +586,119 @@ struct TuneSelectionTests {
                 mac.contains("selectAction") && mac.contains("MenuCommand.selectRecordings"),
                 "the recordings publish View > Select recordings")
             #expect(try Self.appCommands().contains("@FocusedValue(\\.selectAction)"))
+        }
+    }
+#endif
+
+#if os(macOS)
+    /// The menus a right-click opens on rows of a screen that is selecting.
+    @MainActor
+    @Suite(.enabled(if: hasWindowServer, "Needs a window server to draw the rows"))
+    struct MacSelectedRowMenuTests {
+        private let root = TemporaryRoot()
+
+        /// The screens' row actions, which build their context menus in different ways.
+        enum RowActions: CaseIterable {
+            case catalog, recordings
+        }
+
+        /// Two rows on the screens' own selection mode and row actions, one of them selected.
+        private struct SelectingRows: View {
+            let rowActions: RowActions
+            @State private var selection: TuneSelection
+            @AccessibilityFocusState private var focusedRow: String?
+
+            init(selected: CatalogEntry, rowActions: RowActions) {
+                self.rowActions = rowActions
+                var selection = TuneSelection()
+                selection.enter(with: selected.tune.id)
+                _selection = State(initialValue: selection)
+            }
+
+            var body: some View {
+                List {
+                    ForEach([a, b]) { entry in
+                        let row = TuneRow(tune: entry.tune, userTune: entry.userTune, instruments: [])
+                        switch rowActions {
+                        case .catalog:
+                            row.catalogRowActions(
+                                entry, instruments: [], isSelecting: selection.isActive, onEdit: {}, onArchive: {},
+                                onDelete: {})
+                        case .recordings:
+                            row.recordingRowActions(
+                                id: entry.tune.id, onDelete: {}, deleteDisabledReason: nil,
+                                isSelecting: selection.isActive, onSelect: {})
+                        }
+                    }
+                }
+                .selectionMode($selection, rows: [a, b], instruments: [], focusedRow: $focusedRow)
+            }
+        }
+
+        private func table(in view: NSView) -> NSTableView? {
+            view as? NSTableView ?? view.subviews.lazy.compactMap { table(in: $0) }.first
+        }
+
+        /// The menu AppKit would open for a right-click on a table row. It asks the views for it
+        /// and opens nothing.
+        private func contextMenu(row: Int, in window: NSWindow) throws -> NSMenu? {
+            let content = try #require(window.contentView)
+            let table = try #require(table(in: content))
+            let rect = table.convert(table.rect(ofRow: row), to: nil)
+            let point = CGPoint(x: rect.midX, y: rect.midY)
+            let event = try #require(
+                NSEvent.mouseEvent(
+                    with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            var view = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
+            while let current = view {
+                if let menu = current.menu(for: event) {
+                    menu.delegate?.menuNeedsUpdate?(menu)
+                    return menu
+                }
+                view = current.superview
+            }
+            return nil
+        }
+
+        /// Each row takes its turn as the selected one, so a missing menu is never a missed row.
+        @Test(arguments: RowActions.allCases, [0, 1])
+        func onlyTheSelectedRowOpensAMenuAndItsItemsActOnTheSelection(
+            rowActions: RowActions, selectedRow: Int
+        ) async throws {
+            let selected = [a, b][selectedRow]
+            let store = try root.open()
+            try await store.write { writer in
+                for entry in [a, b] {
+                    try writer.put(entry.tune)
+                    try writer.put(entry.userTune)
+                }
+            }
+            let window = hiddenWindow(
+                size: CGSize(width: 400, height: 300), styleMask: [.borderless], appearance: .aqua)
+            defer { window.close() }
+            window.contentView = NSHostingView(
+                rootView: SelectingRows(selected: selected, rowActions: rowActions).environment(\.store, store))
+            window.orderFrontRegardless()
+            try await eventually {
+                let content = try #require(window.contentView)
+                return table(in: content)?.numberOfRows == 2
+            }
+
+            let barItems = SelectionAction.menuItems(
+                SelectionAction.menu(for: [selected], list: nil), canAddToList: false
+            ) { _ in }
+            try await eventually {
+                let items = try contextMenu(row: selectedRow, in: window)?.items ?? []
+                return items.filter { !$0.isSeparatorItem }.map(\.title) == barItems.map(\.label)
+            }
+            #expect(try contextMenu(row: 1 - selectedRow, in: window) == nil)
+
+            let menu = try #require(try contextMenu(row: selectedRow, in: window))
+            menu.performActionForItem(at: menu.indexOfItem(withTitle: BulkActionText.archive(true, count: 1)))
+            try await eventually {
+                try await store.read { try UserTune.fetchOne($0, key: selected.userTune.id) }?.archivedAt != nil
+            }
         }
     }
 #endif

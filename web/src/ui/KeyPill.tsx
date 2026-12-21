@@ -8,7 +8,14 @@ const BASE =
 const FULL = 'min-h-(--size-compact) px-3 t-secondary'
 const COMPACT = 'h-[22px] px-2 t-caption in-[html[data-density=pointer]]:h-[18px]'
 
-function pillColors(pitch: number | null, chosen: boolean, flood: boolean): CSSProperties {
+function pillColors(
+  pitch: number | null,
+  chosen: boolean,
+  flood: boolean,
+  quiet: boolean,
+): CSSProperties {
+  if (quiet)
+    return { '--pill-bg': 'transparent', '--pill-text': 'var(--text-secondary)' } as CSSProperties
   const rest = restingKeyColors(pitch)
   const on =
     pitch === null
@@ -37,6 +44,7 @@ export function KeyPill({
   suffix = '',
   plain = false,
   flood = false,
+  quiet = false,
 }: {
   value: string
   chosen?: boolean
@@ -48,14 +56,19 @@ export function KeyPill({
   plain?: boolean
   /** Floods in the chosen color from the edges when chosen, for a pill the musician picks. */
   flood?: boolean
+  /**
+   * An outline and secondary text with no fill or hue, for a key that should not draw the eye.
+   * Overrides `chosen` and `flood`.
+   */
+  quiet?: boolean
 }) {
   const text = value.trim()
   if (!text) return null
   const pitch = plain ? null : pitchClass(text)
   return (
     <span
-      className={`${BASE} ${compact ? COMPACT : FULL} ${flood ? 'key-flood' : ''}`}
-      style={pillColors(pitch, chosen, flood)}
+      className={`${BASE} ${compact ? COMPACT : FULL} ${flood ? 'key-flood' : ''} ${quiet ? 'border border-(--border)' : ''}`}
+      style={pillColors(pitch, chosen, flood, quiet)}
       data-pitch={pitch === null ? undefined : pitch}
       data-chosen={chosen ? '' : undefined}
     >

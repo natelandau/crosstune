@@ -199,7 +199,8 @@ Decide any case the rules below do not name.
   or a filter leaves the selection, so a bulk action never touches rows
   out of view.
 - A click or tap anywhere on a row selects or deselects it.
-  Shift-click selects every row from the last one clicked.
+  Shift-click selects every row from the last one clicked, and a second
+  Shift-click replaces that range.
 - A bulk action ends selection when it finishes. An action that can be
   undone offers Undo.
 - Editing several items at once shows each field's shared value, or

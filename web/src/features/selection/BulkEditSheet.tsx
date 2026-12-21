@@ -28,6 +28,7 @@ import { asOptions } from '../../ui/form/pickerOptions'
 import { SuggestField } from '../../ui/form/SuggestField'
 import { KeyGrid } from '../../ui/KeyGrid'
 import { Sheet } from '../../ui/Sheet'
+import { useBackGuard } from '../../layout/backGuard'
 import { primaryDisabled } from '../../ui/sheetPrimary'
 import { useEndOnClose } from '../../ui/useEndOnClose'
 import { useResetOnChange } from '../../ui/useResetOnChange'
@@ -87,6 +88,9 @@ function BulkEditBody({
   const bulk = useBulkEdit({ open: isOpen, entries, instruments, pending, onApply, onCancel })
   const { summaries, touched, touch, tunings, details } = bulk
   useEndOnClose(bulk.closing, bulk.dismissed)
+  const locked = bulk.touchedCount > 0 || pending
+  // This body mounts anew at each open, so its guard is asked ahead of the selection's own.
+  useBackGuard({ holds: (byApp) => isOpen && locked && !byApp })
   const row = (field: EditField) => <EditRow key={field} field={field} bulk={bulk} />
   return (
     <Sheet
@@ -96,7 +100,7 @@ function BulkEditBody({
       }}
       title={editTunesTitle(entries.length)}
       height="full"
-      locked={bulk.touchedCount > 0 || pending}
+      locked={locked}
       primary={{
         label: SAVE_EDIT,
         onPress: bulk.save,

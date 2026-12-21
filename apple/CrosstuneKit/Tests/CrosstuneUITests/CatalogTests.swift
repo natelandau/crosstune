@@ -3,6 +3,7 @@ import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneTestSupport
 import Foundation
+import GRDB
 import Testing
 
 @testable import CrosstuneUI
@@ -875,6 +876,151 @@ struct SearchIntentTests {
         let gone = CatalogEntry(tune: entry.tune, userTune: userTune("missing", entry.tune.id))
         await model.setArchived(gone, archived: true)
         #expect(model.actionError == CommandError.tuneNotFoundMessage)
+    }
+
+    /// Holds the store's writer, so every later write waits until `release` is signaled.
+    private func holdWriter(of store: CrosstuneStore) async -> (release: DispatchSemaphore, held: Task<Void, any Error>)
+    {
+        let release = DispatchSemaphore(value: 0)
+        let (writerIsBusy, busy) = AsyncStream.makeStream(of: Void.self)
+        let held = Task {
+            try await store.write { _ in
+                busy.finish()
+                release.wait()
+            }
+        }
+        for await _ in writerIsBusy {}
+        return (release, held)
+    }
+
+    @Test func archivingShowsBeforeTheStoreFinishesWriting() async throws {
+        let root = TemporaryRoot()
+        let store = try await sampleStore(root)
+        let model = CatalogModel(store: store)
+        try await eventually { model.results != nil }
+        let entry = try #require(model.results?.visible.first)
+
+        let writer = await holdWriter(of: store)
+        let archiving = Task.immediate { await model.setArchived(entry, archived: true) }
+        let shown = model.results
+        writer.release.signal()
+        try await writer.held.value
+        await archiving.value
+        #expect(shown?.visible.contains { $0.id == entry.id } == false)
+        #expect(shown?.archivedCount == 2)
+        #expect(model.actionError == nil)
+    }
+
+    @Test func aFailedArchivePutsTheRowBackAndSaysWhy() async throws {
+        let root = TemporaryRoot()
+        let store = try await sampleStore(root)
+        let model = CatalogModel(store: store)
+        try await eventually { model.results != nil }
+        let before = try #require(model.results)
+        let entry = try #require(before.visible.first)
+
+        try await store.lockWrites()
+        let archiving = Task.immediate { await model.setArchived(entry, archived: true) }
+        #expect(model.results?.archivedCount == before.archivedCount + 1)
+        await archiving.value
+        try await eventually { model.results?.visible == before.visible }
+        #expect(model.results?.archivedCount == before.archivedCount)
+        #expect(model.actionError == failureMessage(CrosstuneStore.StoreError.writesLocked))
+    }
+
+    /// The last tap is what shows at every moment, and what the store holds in the end.
+    @Test(arguments: [2, 9])
+    func quickArchiveTapsEndOnTheLastOne(taps: Int) async throws {
+        let root = TemporaryRoot()
+        let store = try await sampleStore(root)
+        let model = CatalogModel(store: store)
+        try await eventually { model.results != nil }
+        let entry = try #require(model.results?.visible.first)
+        func shown() -> CatalogEntry? { model.results?.entries.first { $0.id == entry.id } }
+
+        let writer = await holdWriter(of: store)
+        let writes = (1...taps).map { tap in
+            Task.immediate { await model.setArchived(entry, archived: !tap.isMultiple(of: 2)) }
+        }
+        let archived = !taps.isMultiple(of: 2)
+        #expect(shown()?.isArchived == archived)
+        writer.release.signal()
+        let finished = Task { for write in writes { await write.value } }
+        var changedBack = false
+        let readBack = try await poll {
+            if shown()?.isArchived != archived { changedBack = true }
+            let stored = try await store.read { try UserTune.fetchOne($0, key: entry.id) }
+            return shown()?.userTune.updatedAt == stored?.updatedAt
+                && stored?.updatedAt != entry.userTune.updatedAt && (stored?.archivedAt != nil) == archived
+        }
+        await finished.value
+        try await writer.held.value
+        let stored = try #require(try await store.read { try UserTune.fetchOne($0, key: entry.id) })
+        #expect(readBack)
+        #expect(!changedBack)
+        #expect((stored.archivedAt != nil) == archived)
+        #expect(shown()?.isArchived == archived)
+    }
+
+    /// A sync can save other rows while an archive waits its turn. The read that follows still
+    /// holds the older row.
+    @Test func anArchiveStillShowsWhenAnotherWriteLandsFirst() async throws {
+        let root = TemporaryRoot()
+        let store = try await sampleStore(root)
+        let model = CatalogModel(store: store)
+        try await eventually { model.results != nil }
+        let entry = try #require(model.results?.visible.first)
+        var other = try #require(model.results?.visible.last).tune
+        other.title = "Zz Renamed"
+
+        let (first, second) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+        // Queued in this order ahead of the archive, which waits for the second.
+        store.database.asyncWrite { [other] db in
+            try other.update(db)
+            first.wait()
+        } completion: { _, _ in
+        }
+        store.database.asyncWrite { _ in
+            second.wait()
+        } completion: { _, _ in
+        }
+        let archiving = Task.immediate { await model.setArchived(entry, archived: true) }
+        first.signal()
+        let read = try await poll { model.results?.entries.contains { $0.tune.title == other.title } == true }
+        let shown = model.results
+        second.signal()
+        await archiving.value
+        #expect(read)
+        #expect(shown?.visible.contains { $0.id == entry.id } == false)
+        #expect(shown?.archivedCount == 2)
+    }
+
+    /// A pull can delete a tune a page before the musician's row for it. Archiving that row then
+    /// saves but changes nothing the catalog reads, so no later read repairs a catalog that missed
+    /// the delete.
+    @Test func archivingATuneAPullDeletedStillTakesItOut() async throws {
+        let root = TemporaryRoot()
+        let store = try await sampleStore(root)
+        // Enough tunes that working out the catalog is still under way when the row is archived.
+        try await store.write { writer in
+            for number in 0..<3000 {
+                let tune = Tune(createdAt: noon, title: "Reel \(number)")
+                try writer.put(tune)
+                try writer.put(UserTune(createdAt: noon, tuneID: tune.id, status: "known"))
+            }
+        }
+        let model = CatalogModel(store: store)
+        try await eventually { model.results != nil }
+        let entry = try #require(model.results?.visible.first)
+
+        try await store.write { writer in try writer.tombstone(Tune.self, id: entry.tune.id) }
+        for await entries in Observations({ @MainActor in model.entries.value })
+        where entries?.contains(where: { $0.id == entry.id }) == false { break }
+        // The model hears of the read at the same moment, and starts on it when this gives way.
+        for _ in 0..<5 { await Task.yield() }
+        await model.setArchived(entry, archived: true)
+        #expect(model.actionError == nil)
+        try await eventually { model.results?.entries.contains { $0.id == entry.id } == false }
     }
 
     @Test func aRowsDeleteAsksAboutItsTuneThenDeletesIt() async throws {

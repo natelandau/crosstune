@@ -529,6 +529,11 @@ it('hides archived tunes until Show archived, then dims them', async () => {
   await expect.element(row('Old Joe Clark')).toBeVisible()
   await expect.element(row('Old Joe Clark')).toHaveAccessibleName(new RegExp(ARCHIVED))
   await expect.element(row('Old Joe Clark')).toHaveAttribute('data-dimmed')
+  const archivedRow = row('Old Joe Clark')
+  await expect.element(archivedRow.getByText(ARCHIVED, { exact: true })).toBeVisible()
+  // Spoken once, though the row now shows it apart from the detail line.
+  expect(archivedRow.element().getAttribute('aria-label')!.split(ARCHIVED)).toHaveLength(2)
+  await expect.element(row('Forked Deer').getByText(ARCHIVED)).not.toBeInTheDocument()
   await expect.element(row('Forked Deer')).not.toHaveAttribute('data-dimmed')
   await page.getByRole('button', { name: MORE_ACTIONS }).click()
   await expect

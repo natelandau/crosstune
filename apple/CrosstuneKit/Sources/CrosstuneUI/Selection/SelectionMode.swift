@@ -13,8 +13,8 @@ struct SelectionList {
 }
 
 #if os(macOS)
-    /// One bulk action on the selected tunes, as the Mac selection bar's Actions menu offers it.
-    /// A count is how many tunes the action would change.
+    /// One bulk action on the selected tunes, as the Mac selection bar's Actions menu and a
+    /// selected row's menu offer it. A count is how many tunes the action would change.
     enum SelectionAction: Hashable {
         case status(String)
         case edit

@@ -5,9 +5,11 @@ import { useRowSelection } from './useRowSelection'
 const IDS = ['a', 'b', 'c', 'd', 'e']
 
 function setup(initial: { ids?: readonly string[]; active?: boolean } = {}) {
-  return renderHook(({ ids, active }) => useRowSelection(ids, active), {
-    initialProps: { ids: initial.ids ?? IDS, active: initial.active ?? true },
+  const hook = renderHook(({ ids }) => useRowSelection(ids), {
+    initialProps: { ids: initial.ids ?? IDS },
   })
+  if (initial.active ?? true) act(() => hook.result.current.enter())
+  return hook
 }
 
 describe('useRowSelection', () => {
@@ -35,65 +37,48 @@ describe('useRowSelection', () => {
     expect(result.current.allSelected).toBe(false)
   })
 
-  it('selects a range downward from the last toggled tune', () => {
-    const { result } = setup()
-    act(() => result.current.toggle('b'))
-    act(() => result.current.toggleRange('d'))
-    expect(['a', 'b', 'c', 'd', 'e'].map(result.current.isSelected)).toEqual([
-      false,
-      true,
-      true,
-      true,
-      false,
-    ])
-  })
-
-  it('selects a range upward from the last toggled tune', () => {
-    const { result } = setup()
-    act(() => result.current.toggle('d'))
-    act(() => result.current.toggleRange('a'))
-    expect(result.current.count).toBe(4)
-    expect(result.current.isSelected('e')).toBe(false)
-  })
-
-  it('treats a range with no anchor as a toggle', () => {
-    const { result } = setup()
-    act(() => result.current.toggleRange('c'))
-    expect(result.current.count).toBe(1)
-    expect(result.current.isSelected('c')).toBe(true)
-  })
-
   it('drops tunes that are no longer visible', () => {
     const { result, rerender } = setup()
     act(() => result.current.toggleAll())
-    rerender({ ids: ['a', 'c'], active: true })
+    rerender({ ids: ['a', 'c'] })
     expect(result.current.count).toBe(2)
     expect(result.current.isSelected('b')).toBe(false)
-    rerender({ ids: IDS, active: true })
+    rerender({ ids: IDS })
     expect(result.current.isSelected('b')).toBe(false)
   })
 
   it('clears when selection mode ends', () => {
-    const { result, rerender } = setup()
+    const { result } = setup()
     act(() => result.current.toggle('a'))
-    rerender({ ids: IDS, active: false })
+    act(() => result.current.exit())
+    expect(result.current.active).toBe(false)
     expect(result.current.count).toBe(0)
-  })
-
-  it('keeps a tune toggled just before selection mode starts', () => {
-    const { result, rerender } = setup({ active: false })
-    act(() => result.current.toggle('c'))
-    rerender({ ids: IDS, active: true })
-    expect(result.current.isSelected('c')).toBe(true)
   })
 
   it('clears when selection mode ends while the visible tunes change', () => {
     const { result, rerender } = setup()
     act(() => result.current.toggleAll())
-    rerender({ ids: ['a', 'c'], active: false })
+    rerender({ ids: ['a', 'c'] })
+    act(() => result.current.exit())
+    rerender({ ids: IDS })
     expect(result.current.count).toBe(0)
-    rerender({ ids: IDS, active: true })
+  })
+
+  it('keeps a menu-started selection on when pruning empties it', () => {
+    const { result, rerender } = setup({ active: false })
+    act(() => result.current.enter('b'))
+    rerender({ ids: ['a', 'c'] })
     expect(result.current.count).toBe(0)
+    expect(result.current.active).toBe(true)
+  })
+
+  it('applies two gestures sent before a render', () => {
+    const { result } = setup()
+    act(() => {
+      result.current.gesture({ kind: 'dragStart', id: 'a' })
+      result.current.gesture({ kind: 'dragTo', id: 'c' })
+    })
+    expect([...result.current.selected].sort()).toEqual(['a', 'b', 'c'])
   })
 
   it('selectAll selects every visible tune', () => {
@@ -103,22 +88,20 @@ describe('useRowSelection', () => {
     expect(result.current.allSelected).toBe(true)
   })
 
-  it('clear empties the selection and forgets the range anchor', () => {
+  it('clear empties the selection and stays on', () => {
     const { result } = setup()
     act(() => result.current.toggle('b'))
     act(() => result.current.clear())
     expect(result.current.count).toBe(0)
-    act(() => result.current.toggleRange('d'))
-    expect(result.current.count).toBe(1)
-    expect(result.current.isSelected('d')).toBe(true)
+    expect(result.current.active).toBe(true)
   })
 
   it('keeps its callbacks stable across renders that change nothing', () => {
     const { result, rerender } = setup()
     const first = result.current
-    rerender({ ids: IDS, active: true })
+    rerender({ ids: IDS })
     expect(result.current.isSelected).toBe(first.isSelected)
-    expect(result.current.toggleRange).toBe(first.toggleRange)
+    expect(result.current.gesture).toBe(first.gesture)
     expect(result.current.toggleAll).toBe(first.toggleAll)
   })
 })

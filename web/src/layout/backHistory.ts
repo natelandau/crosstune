@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useLocation, useNavigate, useNavigationType, type Location } from 'react-router'
 import { useLatest } from '../ui/useLatest'
 import { readStored, writeStored } from '../platform/storage'
+import { markWalkingBack } from './backGuard'
 
 const STORAGE_KEY = 'crosstune.backHistory'
 // Enough entries for any Back a person walks; the oldest go first so storage stays small.
@@ -74,8 +75,11 @@ export function useLeaveTo(): (to: string) => void {
   const navigate = useNavigate()
   const keyRef = useLatest(useLocation().key)
   return useCallback(
-    (to: string) =>
-      void (enteredFrom(keyRef.current) === to ? navigate(-1) : navigate(to, { replace: true })),
+    (to: string) => {
+      if (enteredFrom(keyRef.current) !== to) return void navigate(to, { replace: true })
+      markWalkingBack()
+      void navigate(-1)
+    },
     [navigate, keyRef],
   )
 }

@@ -28,6 +28,7 @@ import { animate, AnimatePresence } from 'motion/react'
 import { useRef, useState, type ReactNode } from 'react'
 import { DURATION, EASE, SPRING } from '../theme/motion'
 import { Button } from '../ui/Button'
+import { Badge } from '../ui/Badge'
 import { Capsule } from '../ui/Capsule'
 import { DELETE, useConfirm, type ConfirmOptions } from '../ui/Confirm'
 import { EmptyState } from '../ui/EmptyState'
@@ -39,7 +40,10 @@ import { PLACEHOLDER_KINDS } from '../ui/emptyStateEntrance'
 import { PressableList, PressableOption, PressableRow } from '../ui/PressableRow'
 import { RangeHandles } from '../ui/RangeHandles'
 import { SearchField } from '../ui/SearchField'
+import { Row } from '../ui/Row'
+import { RowList } from '../ui/RowList'
 import { SegmentedChoice } from '../ui/SegmentedChoice'
+import { SelectionMark } from '../ui/SelectionMark'
 import { Sheet } from '../ui/Sheet'
 import { Slider } from '../ui/Slider'
 import { Stepper } from '../ui/Stepper'
@@ -57,6 +61,7 @@ import { Picker } from '../ui/form/Picker'
 import { SuggestField } from '../ui/form/SuggestField'
 import { NameListEditor } from '../features/names/NameListField'
 import type { NameUse } from '../features/names/nameIndex'
+import { useSelectionMode } from '../features/selection/useSelectionMode'
 import { Switch } from '../ui/form/Switch'
 import { TextField } from '../ui/form/TextField'
 
@@ -570,6 +575,44 @@ function PressableRowDemo() {
   )
 }
 
+const SELECTABLE_ITEMS = ['Item 1', 'Item 2', 'Item 3']
+
+function SelectionMarkDemo() {
+  const mode = useSelectionMode(SELECTABLE_ITEMS)
+  return (
+    <>
+      <Demo label="Empty, selected">
+        <SelectionMark isSelected={false} />
+        <SelectionMark isSelected />
+      </Demo>
+      <div className="self-start">
+        <Button
+          variant="text"
+          label={mode.active ? 'Done' : 'Select'}
+          onPress={() => (mode.active ? mode.exit() : mode.enter())}
+        />
+      </div>
+      <RowList
+        label="Selectable items"
+        selectionMode={mode.active ? 'multiple' : 'none'}
+        selectedKeys={mode.selected}
+        onAction={mode.active ? undefined : () => {}}
+        onRowGesture={mode.gesture}
+      >
+        {SELECTABLE_ITEMS.map((item) => (
+          <Row
+            key={item}
+            id={item}
+            textValue={item}
+            title={item}
+            leading={<Star className="text-secondary size-4 shrink-0" aria-hidden />}
+          />
+        ))}
+      </RowList>
+    </>
+  )
+}
+
 type Choice = 'small' | 'medium' | 'large'
 
 export function ChoicesSection({ components }: { components: Record<string, { name: string }> }) {
@@ -697,6 +740,12 @@ export function ChoicesSection({ components }: { components: Record<string, { na
           ))}
         </div>
       </ControlSection>
+      <ControlSection
+        control={components.SelectionMark!}
+        purpose="Show which rows of a list are selected. A square for a pointer, which also shows on hover, and a circle for touch."
+      >
+        <SelectionMarkDemo />
+      </ControlSection>
     </section>
   )
 }
@@ -758,6 +807,15 @@ export function ValuesSection({ components }: { components: Record<string, { nam
             onChange={setLimit}
           />
         </div>
+      </ControlSection>
+      <ControlSection
+        control={components.Badge!}
+        purpose="A short fixed label beside a title, such as a status word. It never shrinks or wraps, and it is not a control."
+      >
+        <Demo label="Beside a title">
+          <span className="t-body">Old Joe Clark</span>
+          <Badge>Archived</Badge>
+        </Demo>
       </ControlSection>
       <ControlSection
         control={components.Slider!}

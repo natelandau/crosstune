@@ -15,6 +15,8 @@ interface Placed {
   left: number
   width: number
   height: number
+  /** The row's index in a virtualized list, counting rows that are not drawn; null in others. */
+  index: string | null
 }
 
 /** Each row's place in the list by key, in layout terms, with no slide counted in. */
@@ -50,18 +52,16 @@ function snapshot(list: HTMLElement, virtualized: boolean): Snapshot {
         left: box.offsetLeft,
         width: row.offsetWidth,
         height: row.offsetHeight,
+        index: row.getAttribute('aria-rowindex'),
       },
     ]
   })
   return new Map(virtualized ? placed.sort(([, a], [, b]) => a.top - b.top) : placed)
 }
 
-/** Whether any row in both snapshots changed its place. */
-const anyMoved = (a: Snapshot, b: Snapshot): boolean =>
-  [...b].some(([key, place]) => {
-    const was = a.get(key)
-    return was !== undefined && Math.abs(was.top - place.top) >= 0.5
-  })
+/** Whether every row in both snapshots of a virtualized list is the same one of its items. */
+const sameIndexes = (a: Snapshot, b: Snapshot): boolean =>
+  [...b].every(([key, place]) => (a.get(key) ?? place).index === place.index)
 
 const sameOrder = (a: Snapshot, b: Snapshot): boolean => {
   if (a.size !== b.size) return false
@@ -76,8 +76,8 @@ const sameOrder = (a: Snapshot, b: Snapshot): boolean => {
  * size alone, such as a resize, moves nothing. Paused while a drag is under way or settling,
  * since the drag places the rows itself, and off under reduced motion.
  *
- * In a `virtualized` list, rows also mount and unmount as it scrolls; a change that moves no
- * row and keeps the row count is that, and animates nothing. A removed row whose element the
+ * In a `virtualized` list, rows also mount and unmount as it scrolls or as its rows change size;
+ * a change that keeps the row count and every row's index is that, and animates nothing. A removed row whose element the
  * list reuses for another row leaves no picture to fade; the rows below still slide up.
  */
 export function useListMotion(
@@ -112,11 +112,13 @@ export function useListMotion(
         if (after.get(key)?.box !== was.box) sliding.get(was.box)?.animation.cancel()
       }
       if (reduceMotionRef.current || sameOrder(before, after)) return
+      // Rows that grow or shrink change which rows are drawn, and move the rest, with none added,
+      // removed, or reordered. A slide would draw them over each other.
+      if (virtualized && lastCount === beforeCount && sameIndexes(before, after)) return
       if (list.querySelector('[data-reordering]')) return
       // A list that kept none of its rows is a different list, such as another list opened in
       // its place; it swaps like a page.
       if (![...after.keys()].some((key) => before.has(key))) return
-      if (virtualized && lastCount === beforeCount && !anyMoved(before, after)) return
 
       const viewTop = -list.getBoundingClientRect().top
       const viewBottom = viewTop + window.innerHeight

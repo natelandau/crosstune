@@ -1,5 +1,5 @@
 import { Ellipsis, ListPlus, SquarePen, Tag } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { countBucket } from '../../usage/buckets'
 import { bulkPatchFields } from '../../usage/tuneFields'
@@ -35,7 +35,8 @@ import {
   SET_STATUS,
   setStatusLabel,
 } from './selectionCopy'
-import type { SelectionButton } from './selectionButton'
+import { MORE_BUTTON_ID, type SelectionButton } from './selectionButton'
+import { useActiveSignal } from './useActiveSignal'
 import type { CatalogEntry } from '../../db/types'
 
 /** Where the selection is being made, since a list offers one action the catalog cannot. */
@@ -45,14 +46,16 @@ export type SelectionContext =
       kind: 'list'
       listId: string
       listName: string
-      /** The `list_items` row per selected tune, which is what a removal tombstones. */
-      itemIdByUserTune: ReadonlyMap<string, string>
+      /** The selected rows' `list_items`, which are what a removal tombstones. */
+      itemIds: readonly string[]
     }
 
 export type BulkSheet = 'edit' | 'list' | null
 
 export interface BulkActionsOptions {
-  /** The selected tunes, in screen order. */
+  /** Whether the selection mode is on; leaving it closes an open sheet or question. */
+  active: boolean
+  /** The selected rows' tunes, in screen order. A tune that is in a list twice can come twice. */
   entries: readonly CatalogEntry[]
   context: SelectionContext
   onExit: () => void
@@ -61,6 +64,8 @@ export interface BulkActionsOptions {
 }
 
 export interface BulkActionsState {
+  /** The selected tunes, each once, in screen order. */
+  entries: readonly CatalogEntry[]
   /** The selected tunes' user tune ids, in screen order, for the list picker. */
   ids: readonly string[]
   /** The selection bar's buttons: Set status, Edit, Add to list, then More. */
@@ -90,7 +95,8 @@ export interface BulkActionsState {
  * undo can bring back. The caller supplies the confirmation and the toast.
  */
 export function useBulkActionsWith({
-  entries,
+  active,
+  entries: rowEntries,
   context,
   onExit,
   confirm,
@@ -102,16 +108,20 @@ export function useBulkActionsWith({
   // work while every other failure belongs on the screen behind it.
   const bar = useAction()
   const edit = useAction()
+  const questionSignal = useActiveSignal(active)
   const [sheet, setOpenSheet] = useState<BulkSheet>(null)
+  if (!active && sheet !== null) setOpenSheet(null)
 
-  const ids = useMemo(() => entries.map((entry) => entry.userTune.id), [entries])
-  // Keyed on the map rather than on `context`, which a screen rebuilds as a literal on every
-  // render and which would leave this recomputing behind a memo that never holds.
-  const itemIdByUserTune = context.kind === 'list' ? context.itemIdByUserTune : null
-  const itemIds = useMemo(
-    () => (itemIdByUserTune ? ids.flatMap((id) => itemIdByUserTune.get(id) ?? []) : []),
-    [itemIdByUserTune, ids],
+  const { clear: clearBar } = bar
+  useEffect(() => {
+    if (!active) clearBar()
+  }, [active, clearBar])
+
+  const entries = useMemo(
+    () => [...new Map(rowEntries.map((entry) => [entry.userTune.id, entry])).values()],
+    [rowEntries],
   )
+  const ids = useMemo(() => entries.map((entry) => entry.userTune.id), [entries])
 
   const apply = (
     action: Action,
@@ -171,7 +181,9 @@ export function useBulkActionsWith({
   }
 
   const confirmDelete = async () => {
-    const { confirmed, optionSelected } = await confirm(await deleteTunesQuestion(db, entries))
+    const signal = questionSignal()
+    const question = await deleteTunesQuestion(db, entries)
+    const { confirmed, optionSelected } = await confirm({ ...question, signal })
     if (!confirmed) return
     // No toast: this is the one bulk action with nothing to undo.
     void bar.attempt(async () => {
@@ -186,10 +198,10 @@ export function useBulkActionsWith({
   const more: MenuItem[] = [archiveItem(true), archiveItem(false)].filter(
     (item): item is MenuItem => item !== null,
   )
-  if (context.kind === 'list' && itemIds.length > 0) {
-    const { listId, listName } = context
+  if (context.kind === 'list' && context.itemIds.length > 0) {
+    const { listId, listName, itemIds } = context
     more.push({
-      label: removeFromListLabel(itemIds.length),
+      label: removeFromListLabel(ids.length),
       tone: 'error',
       onPress: () =>
         void apply(
@@ -198,9 +210,9 @@ export function useBulkActionsWith({
             const undo = await removeTunesFromList(db, itemIds)
             analytics.send('tunes_removed_from_list', {
               list_id: listId,
-              count_bucket: countBucket(new Set(itemIds).size),
+              count_bucket: countBucket(ids.length),
             })
-            return { undo, message: removedFromListToast(itemIds.length, listName) }
+            return { undo, message: removedFromListToast(ids.length, listName) }
           },
           onExit,
         ),
@@ -228,10 +240,11 @@ export function useBulkActionsWith({
     { id: 'status', label: SET_STATUS, icon: Tag, menu: statusItems },
     { id: 'edit', label: EDIT_SELECTED, icon: SquarePen, onPress: () => setSheet('edit') },
     { id: 'list', label: ADD_TO_LIST, icon: ListPlus, onPress: () => setSheet('list') },
-    { id: 'more', label: MORE_ACTIONS, caption: MORE_CAPTION, icon: Ellipsis, menu: more },
+    { id: MORE_BUTTON_ID, label: MORE_ACTIONS, caption: MORE_CAPTION, icon: Ellipsis, menu: more },
   ]
 
   return {
+    entries,
     ids,
     buttons,
     statusItems,

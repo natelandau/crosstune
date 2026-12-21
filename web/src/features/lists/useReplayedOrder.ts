@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { messageFor } from '../../ui/useAction'
 import { useLatest } from '../../ui/useLatest'
 import { placeBeside } from '../../domain/order'
@@ -53,7 +53,8 @@ const replaying = <T>(
     (pending.settled.items === items && !sameOrder(order, pending.settled.order)))
 
 export interface ReplayedOrder<T> {
-  /** Every item in the order the screen shows: the stored order with each move in flight replayed. */
+  /** Every item in the order the screen shows: the stored order with each move in flight
+   * replayed. The same array until an item or a move changes, for an `idOf` that stays the same. */
   ordered: T[]
   /** Send `rows[from]` beside `rows[to]`, showing it there at once and writing it behind. */
   move: (rows: readonly T[], from: number, to: number) => void
@@ -103,12 +104,14 @@ export function useReplayedOrder<T>({
   // Every move still in flight is replayed onto the order the store holds, in the order they
   // were made, which is the order the store applies them in. A failed move drops out and the
   // moves after it land where the store puts them, with no later read to correct.
-  const storedOrder = items.map(idOf)
-  const inFlight = moving.filter((pending) => replaying(pending, storedOrder, items))
+  const { inFlight, ordered } = useMemo(() => {
+    const storedOrder = items.map(idOf)
+    const inFlight = moving.filter((pending) => replaying(pending, storedOrder, items))
+    const order = inFlight.reduce((current, pending) => apply(current, pending.move), storedOrder)
+    const byId = new Map(items.map((item) => [idOf(item), item]))
+    return { inFlight, ordered: order.flatMap((id) => byId.get(id) ?? []) }
+  }, [items, moving, idOf])
   if (inFlight.length !== moving.length) setMoving(inFlight)
-  const order = inFlight.reduce((current, pending) => apply(current, pending.move), storedOrder)
-  const byId = new Map(items.map((item) => [idOf(item), item]))
-  const ordered = order.flatMap((id) => byId.get(id) ?? [])
 
   const move = (rows: readonly T[], from: number, to: number) => {
     const moved = rows[from]

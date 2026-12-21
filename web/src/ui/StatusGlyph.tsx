@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Archive, Check } from 'lucide-react'
 import { useRef, type ComponentProps, type CSSProperties, type RefObject } from 'react'
 import { mergeProps, useFocusable } from 'react-aria'
 import { STATUS_LABELS } from '../constants'
@@ -29,7 +29,16 @@ function isKnown(status: string): status is Known {
  * A tune's learning status as a shape, color-coded and always named. An unrecognized status
  * reads as Unknown so a status the client has not learned yet never renders blank.
  */
-export function StatusGlyph({ status, labelled = false }: { status: string; labelled?: boolean }) {
+export function StatusGlyph({
+  status,
+  labelled = false,
+  archived = false,
+}: {
+  status: string
+  labelled?: boolean
+  /** Draws the archive icon in place of the status shape; the name and tooltip stay the status. */
+  archived?: boolean
+}) {
   const density = useStampedDensity()
   const key: Known = isKnown(status) ? status : 'want_to_learn'
   const label = STATUS_LABELS[key]
@@ -45,10 +54,17 @@ export function StatusGlyph({ status, labelled = false }: { status: string; labe
       // Focusable for its tooltip, but never a tab stop: a label is not a control.
       tabIndex={tip ? -1 : undefined}
       {...(labelled ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
-      className={`${SHAPE} ${SHAPES[key]} transition-colors duration-(--dur-base) ease-(--ease)`}
+      className={
+        archived
+          ? 'text-secondary inline-flex size-(--glyph) shrink-0 items-center justify-center'
+          : `${SHAPE} ${SHAPES[key]} transition-colors duration-(--dur-base) ease-(--ease)`
+      }
       style={style}
     >
-      {key === 'known' && <Check className="size-[70%]" strokeWidth={3.5} aria-hidden />}
+      {archived && <Archive className="size-full" aria-hidden />}
+      {!archived && key === 'known' && (
+        <Check className="size-[70%]" strokeWidth={3.5} aria-hidden />
+      )}
     </Shape>
   )
   if (labelled) {

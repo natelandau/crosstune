@@ -21,24 +21,39 @@ import {
   Virtualizer,
 } from 'react-aria-components'
 import { useStampedDensity } from '../platform/density'
+import { isMacControlPress } from '../platform/keyPlatform'
 import { useListMotion } from './listMotion'
 import { useLatest } from './useLatest'
+import type { FrameSource } from './edgeScroll'
+import { SELECTION_MARK_SELECTOR } from './markDrag'
+import { restoreFocusAfterDialog } from './dialogFocus'
+import { refuseNextClick } from './refuseClick'
 import { useSubheadingLevel } from './headingLevel'
 import {
   beginReorderDrag,
   dropIndex,
+  isNoteKey,
   LIST_ITEM_SELECTOR,
   moveRowLabel,
+  NOTE_KEY_PREFIX,
   ReorderContext,
+  ROW_CONTROL_SELECTOR,
   ROW_NOTE_ATTRIBUTE,
   ROW_SELECTOR,
   rowsOf,
-  type FrameSource,
   type Reorder,
   type ReorderDrag,
   type ReorderItem,
 } from './reorder'
+import { MenuAtPoint } from './Menu'
+import {
+  RowSelectionContext,
+  type RowGesture,
+  type RowSelection,
+  type SelectionMenu,
+} from './rowGestures'
 import { SwipeGroup, useSwipeGate } from './RowSwipe'
+import { useRowGestures } from './useRowGestures'
 
 // A type of its own, so a row dropped outside the list carries nothing another app would read.
 const ROW_DRAG_TYPE = 'application/x-crosstune-row'
@@ -88,12 +103,6 @@ function useRowEstimate(list: HTMLElement | null, enabled: boolean): number {
 export const ROW_BOX = 'group-rows border-default rounded-(--radius) border'
 // Clips the rows to its corners, so a row's tint or swipe actions never cross the outline.
 const BOX = `${ROW_BOX} overflow-hidden`
-
-// A heading is a note that names a group, so both share the prefix that holds them out of
-// selection, actions, and drags.
-const NOTE_KEY_PREFIX = 'row-list-note:'
-
-const isNoteKey = (key: Key) => typeof key === 'string' && key.startsWith(NOTE_KEY_PREFIX)
 
 /**
  * Put content between a `RowList`'s rows that is not a row, such as a tip about the row above
@@ -154,10 +163,21 @@ function holdsNoteOrHeading(children: ReactNode): boolean {
   )
 }
 
+/** The selected rows, as a caller gives them: `Selection` with a set nothing here changes. */
+type SelectedKeys = 'all' | ReadonlySet<Key>
+
 /** The keys whose selection differs between two selections, or null when either is all. */
-function changed(before: Selection, after: Selection): Key[] | null {
+function changed(before: SelectedKeys, after: SelectedKeys): Key[] | null {
   if (before === 'all' || after === 'all') return null
   return [...before, ...after].filter((key) => before.has(key) !== after.has(key))
+}
+
+/** Reports what a click or key on a selecting list changed, as one gesture; null is every row. */
+function reportToggled(keys: Key[] | null, report: (gesture: RowGesture) => void): void {
+  const ids = keys?.map(String)
+  if (!ids) report({ kind: 'all' })
+  else if (ids.length === 1) report({ kind: 'toggle', id: ids[0]! })
+  else if (ids.length > 1) report({ kind: 'toggleEach', ids })
 }
 
 /**
@@ -184,6 +204,8 @@ export function RowList({
   selectedKeys,
   onSelectionChange,
   onAction,
+  onRowGesture,
+  selectionMenu,
   disabledKeys,
   bleed = false,
   boxed = false,
@@ -198,9 +220,23 @@ export function RowList({
   selectionMode?: 'none' | 'single' | 'multiple'
   selectionBehavior?: 'toggle' | 'replace'
   disallowEmptySelection?: boolean
-  selectedKeys?: Selection
+  selectedKeys?: SelectedKeys
   onSelectionChange?: (keys: Selection) => void
   onAction?: (key: Key) => void
+  /**
+   * Hears what the user does to select several rows, with each id the row's key as a string.
+   * Passing it gives every row a selection mark, and reports clicks with Shift or the command
+   * key, Shift with an arrow key, and select all. In a `multiple` list it also takes the place of
+   * `onSelectionChange`, and hears each row a click or key toggles. It does not support
+   * `disabledKeys`: Shift with an arrow key would report a disabled row that the focus passes
+   * over.
+   */
+  onRowGesture?: (gesture: RowGesture) => void
+  /**
+   * The actions on the whole selection, which a right-click or the menu key on a selected row
+   * opens. It needs `onRowGesture`.
+   */
+  selectionMenu?: SelectionMenu
   /** Rows that show but answer nothing. */
   disabledKeys?: Iterable<Key>
   /**
@@ -233,15 +269,21 @@ export function RowList({
 }) {
   const gate = useSwipeGate()
   const list = useRef<HTMLDivElement>(null)
-  const observesItemSize = virtualized && holdsNoteOrHeading(children)
+  const observesItemSize = useMemo(
+    () => virtualized && holdsNoteOrHeading(children),
+    [virtualized, children],
+  )
   const onReorderRef = useLatest(onReorder)
   const moveLabelRef = useLatest(moveLabel)
   const reduceMotion = useReducedMotionConfig() ?? false
-  const densityRef = useLatest(useStampedDensity())
+  const density = useStampedDensity()
+  const densityRef = useLatest(density)
   const holding = useRef(false)
   // State as well as the ref, since the list mounts again once it can first reorder.
   const [listElement, setListElement] = useState<HTMLDivElement | null>(null)
   useListMotion(listElement, reduceMotion, virtualized)
+  // Held here rather than by the virtualizer, so the list can read the order of rows not drawn.
+  const [layout] = useState(() => new RowLayout<object>())
   const estimate = useRowEstimate(listElement, virtualized)
   const layoutOptions = useMemo(() => ({ estimatedRowHeight: estimate }), [estimate])
   const listRef = useCallback((element: HTMLDivElement | null) => {
@@ -255,7 +297,7 @@ export function RowList({
   const [reorderable, setReorderable] = useState(canReorder)
   if (canReorder && !reorderable) setReorderable(true)
   // Held here when the caller does not, so a refused change never reaches the list.
-  const [ownSelection, setOwnSelection] = useState<Selection>(() => new Set())
+  const [ownSelection, setOwnSelection] = useState<SelectedKeys>(() => new Set())
   const selection = selectedKeys ?? ownSelection
   // A single selection marks the open item, and a drag of it or of any other row moves one row.
   const dragsRows =
@@ -299,7 +341,7 @@ export function RowList({
       event.stopPropagation()
     }
     const onPointerDown = (down: PointerEvent) => {
-      if (down.button !== 0 || !down.isPrimary) return
+      if (down.button !== 0 || !down.isPrimary || isMacControlPress(down)) return
       // A touch, and a pen on a touch layout, drag after a long press through the row's swipe.
       if (
         down.pointerType === 'touch' ||
@@ -310,7 +352,8 @@ export function RowList({
       if (!dragsRowsRef.current || !onReorderRef.current) return
       const row = rowAt(down.target)
       if (!row || !current.contains(row)) return
-      if ((down.target as Element).closest('button, a, input, textarea, select')) return
+      const held = `${ROW_CONTROL_SELECTOR}, ${SELECTION_MARK_SELECTOR}`
+      if ((down.target as Element).closest(held)) return
       const key = row.dataset.key as string
       let drag: ReorderDrag | null = null
       const finish = (drop: boolean) => {
@@ -318,12 +361,7 @@ export function RowList({
           drag.end(drop)
           // The press ended away from where it began, or on a row that moved under it; either
           // way it was a drag, not a click on whatever row is there now.
-          const swallow = (click: MouseEvent) => {
-            click.stopPropagation()
-            click.preventDefault()
-          }
-          window.addEventListener('click', swallow, { capture: true, once: true })
-          setTimeout(() => window.removeEventListener('click', swallow, true))
+          refuseNextClick()
         }
         abort = null
         delete document.documentElement.dataset.rowDrag
@@ -427,6 +465,63 @@ export function RowList({
     }),
     [moveLabelRef, onReorderRef, beginDragRef],
   )
+  const onRowGestureRef = useLatest(onRowGesture)
+  const reportsGestures = onRowGesture !== undefined
+  const selecting = selectionMode === 'multiple'
+  const itemKeys = () =>
+    virtualized
+      ? [...(layout.virtualizer?.collection ?? [])].map((item) => String(item.key))
+      : [...(list.current?.querySelectorAll<HTMLElement>(LIST_ITEM_SELECTOR) ?? [])].map(
+          (item) => item.dataset.key!,
+        )
+  const hasRow = (id: string) =>
+    virtualized
+      ? Boolean(layout.virtualizer?.collection.getItem(id))
+      : Boolean(list.current?.querySelector(`${ROW_SELECTOR}[data-key="${CSS.escape(id)}"]`))
+  const ignoresChanges = useRowGestures(listElement, {
+    onRowGesture,
+    selecting,
+    itemKeys,
+    hasRow,
+    frames,
+  })
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  const hasSelectionMenu =
+    selecting && selectionMenu !== undefined && (selection === 'all' || selection.size > 0)
+  // Closed for good once nothing is selected, or it would open again with the next selection.
+  if (menuAt && !hasSelectionMenu) setMenuAt(null)
+  const restoreFocusRef = useLatest(selectionMenu?.restoreFocus)
+  // A frame later, once React Aria has had its turn to hand focus to the row, which an action or
+  // a sync may have taken away, at times with the whole list. A sheet or question the action opened
+  // keeps it until that closes.
+  const keepFocus = useCallback(() => {
+    requestAnimationFrame(() => {
+      restoreFocusAfterDialog(() => {
+        // A long list fills the pane, and focus would scroll the rows above it away.
+        if (list.current) list.current.focus({ preventScroll: true })
+        else restoreFocusRef.current?.()
+      })
+    })
+  }, [restoreFocusRef])
+  const openSelectionMenuRef = useLatest<RowSelection['openSelectionMenu']>((id, row, at) => {
+    if (!hasSelectionMenu || (selection !== 'all' && !selection.has(id))) return false
+    // The press may have put the focus on a control in the row, or nowhere.
+    row.focus({ preventScroll: true })
+    setMenuAt(at)
+    return true
+  })
+  // Holds nothing that changes with the selection, so a new selection draws no row for it.
+  const rowSelection = useMemo<RowSelection | null>(
+    () =>
+      reportsGestures
+        ? {
+            selecting,
+            onRowGesture: (gesture) => onRowGestureRef.current?.(gesture),
+            openSelectionMenu: (...request) => openSelectionMenuRef.current(...request),
+          }
+        : null,
+    [reportsGestures, selecting, onRowGestureRef, openSelectionMenuRef],
+  )
   const grid = (
     <GridList
       key={reorderable ? 'reorderable' : 'fixed'}
@@ -438,19 +533,21 @@ export function RowList({
       selectionMode={selectionMode}
       selectionBehavior={selectionBehavior}
       disallowEmptySelection={disallowEmptySelection}
-      selectedKeys={selection}
+      selectedKeys={selection as Selection}
       disabledKeys={disabledKeys}
       onSelectionChange={(keys) => {
+        if (ignoresChanges.current) return
         const changedKeys = changed(selection, keys)
         if (changedKeys?.some(gate.blocks)) return
         if (changedKeys?.some(isNoteKey)) return
         setOwnSelection(keys)
-        onSelectionChange?.(keys)
+        if (selecting && onRowGesture) reportToggled(changedKeys, onRowGesture)
+        else onSelectionChange?.(keys)
       }}
       onAction={
         onAction &&
         ((key) => {
-          if (!isNoteKey(key) && !gate.blocks(key)) onAction(key)
+          if (!ignoresChanges.current && !isNoteKey(key) && !gate.blocks(key)) onAction(key)
         })
       }
       // Positioned and isolated, so a removed row's last frame is placed within the list and
@@ -467,21 +564,33 @@ export function RowList({
   const placed = virtualized && !bleed ? <div className="px-2">{grid}</div> : grid
   return (
     <SwipeGroup gate={gate}>
-      <ReorderContext value={reorderable ? reorder : null}>
-        {virtualized ? (
-          // A note, such as a tip, changes its height as it enters and leaves, and a heading
-          // wraps with the text size, so items are observed while either is in the list.
-          <Virtualizer
-            layout={RowLayout}
-            layoutOptions={layoutOptions}
-            shouldObserveItemSize={observesItemSize}
-          >
-            {placed}
-          </Virtualizer>
-        ) : (
-          grid
-        )}
-      </ReorderContext>
+      <RowSelectionContext value={rowSelection}>
+        <ReorderContext value={reorderable ? reorder : null}>
+          {virtualized ? (
+            // A note, such as a tip, changes its height as it enters and leaves, and a heading
+            // wraps with the text size, so items are observed while either is in the list.
+            <Virtualizer
+              layout={layout}
+              layoutOptions={layoutOptions}
+              shouldObserveItemSize={observesItemSize}
+            >
+              {placed}
+            </Virtualizer>
+          ) : (
+            grid
+          )}
+        </ReorderContext>
+      </RowSelectionContext>
+      {/* The list's, not a row's, so it outlasts the row it opened from. */}
+      {selectionMenu && (
+        <MenuAtPoint
+          label={selectionMenu.label}
+          entries={selectionMenu.items}
+          at={menuAt}
+          onClose={() => setMenuAt(null)}
+          onClosed={keepFocus}
+        />
+      )}
     </SwipeGroup>
   )
 }

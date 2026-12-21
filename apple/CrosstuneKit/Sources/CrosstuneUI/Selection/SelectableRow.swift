@@ -10,35 +10,47 @@ struct SelectButton: View {
 }
 
 extension View {
-    /// A row's swipe actions and context menu, or neither while the row is selecting. `swipe`
+    /// A row's swipe actions and context menu, or neither while the row is selecting, except that
+    /// on the Mac a selected row then offers the whole selection's actions as its menu. `swipe`
     /// holds the actions a swipe left shows, the first at the outer edge. A long swipe only
     /// reveals the actions, and no swipe acts on its own. `id` names the row among the list's
-    /// swipe rows.
+    /// swipe rows. `selectionID` is the id the screen's selection holds for the row, nil for a row
+    /// that cannot be selected.
     func selectableRowActions(
-        id: some Hashable, isSelecting: Bool,
+        id: some Hashable, isSelecting: Bool, selectionID: String? = nil,
         @SwipeActionsBuilder swipe: () -> [RowSwipeAction], @ViewBuilder menu: () -> some View
     ) -> some View {
         let menuItems = menu()
         return rowSwipes(id: id, isSelecting: isSelecting, actions: swipe())
             .contextMenu {
-                if !isSelecting { menuItems }
+                rowMenu(isSelecting: isSelecting, selectionID: selectionID, menuItems: menuItems)
             }
     }
 
-    /// ``selectableRowActions(id:isSelecting:swipe:menu:)`` with a preview over the
+    /// ``selectableRowActions(id:isSelecting:selectionID:swipe:menu:)`` with a preview over the
     /// context menu.
     func selectableRowActions(
-        id: some Hashable, isSelecting: Bool,
+        id: some Hashable, isSelecting: Bool, selectionID: String? = nil,
         @SwipeActionsBuilder swipe: () -> [RowSwipeAction], @ViewBuilder menu: () -> some View,
         @ViewBuilder preview: () -> some View
     ) -> some View {
         let menuItems = menu()
         return rowSwipes(id: id, isSelecting: isSelecting, actions: swipe())
             .contextMenu {
-                if !isSelecting { menuItems }
+                rowMenu(isSelecting: isSelecting, selectionID: selectionID, menuItems: menuItems)
             } preview: {
                 preview()
             }
+    }
+
+    /// A row's own menu items, or while selecting the selection's on the Mac and none on iPhone
+    /// and iPad.
+    @ViewBuilder
+    private func rowMenu(isSelecting: Bool, selectionID: String?, menuItems: some View) -> some View {
+        if !isSelecting { menuItems }
+        #if os(macOS)
+            if isSelecting, let selectionID { SelectionRowMenuItems(rowID: selectionID) }
+        #endif
     }
 
     @ViewBuilder

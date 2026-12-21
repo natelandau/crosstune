@@ -58,9 +58,10 @@ function setup(context: SelectionContext = CATALOG, answer = true, optionSelecte
   const toast = vi.fn<(message: string, undo?: () => void) => void>()
   const onExit = vi.fn()
   const analytics = recordingAnalytics()
-  const view = renderHook(() => useBulkActionsWith({ entries, context, onExit, confirm, toast }), {
-    wrapper: dataProviders({ db, analytics }),
-  })
+  const view = renderHook(
+    ({ active }) => useBulkActionsWith({ active, entries, context, onExit, confirm, toast }),
+    { wrapper: dataProviders({ db, analytics }), initialProps: { active: true } },
+  )
   return { ...view, confirm, toast, onExit, analytics }
 }
 
@@ -138,6 +139,67 @@ describe('useBulkActionsWith', () => {
     },
   )
 
+  it('closes an open sheet when the mode ends, and keeps it closed in the next one', () => {
+    const { result, rerender } = setup()
+    act(() => result.current.setSheet('edit'))
+    expect(result.current.sheet).toBe('edit')
+    rerender({ active: false })
+    expect(result.current.sheet).toBeNull()
+    rerender({ active: true })
+    expect(result.current.sheet).toBeNull()
+  })
+
+  it('withdraws an open Delete question when the mode ends', async () => {
+    const { result, rerender, confirm } = setup()
+    confirm.mockReturnValue(new Promise(() => {}))
+    press(result.current.more, deleteTunesLabel(3))
+    await expect.poll(() => confirm.mock.calls.length).toBe(1)
+    const { signal } = confirm.mock.calls[0]![0]
+    expect(signal?.aborted).toBe(false)
+    rerender({ active: false })
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('drops a failure when the mode ends', async () => {
+    vi.mocked(bulk.updateTunes).mockRejectedValueOnce(new Error('Disk full'))
+    const { result, rerender } = setup()
+    press(result.current.statusItems, STATUS_LABELS.known)
+    await expect.poll(() => result.current.error).toBe('Disk full')
+    rerender({ active: false })
+    expect(result.current.error).toBeNull()
+  })
+
+  it('counts a tune once when both its rows in a list are selected', async () => {
+    const listId = await createList(db, 'Tuesday jam')
+    entries = [entries[0]!, entries[0]!, entries[1]!]
+    const first = await addToList(db, listId, entries[0]!.userTune.id)
+    await addToList(db, listId, entries[2]!.userTune.id)
+    await db.list_items.put({ ...(await db.list_items.get(first))!, id: 'second', position: 2 })
+    const items = await activeItems(db, listId)
+    const { result, confirm, toast } = setup({
+      kind: 'list',
+      listId,
+      listName: 'Tuesday jam',
+      itemIds: items.map((item) => item.id),
+    })
+    expect(result.current.ids).toHaveLength(2)
+    expect(result.current.entries).toHaveLength(2)
+    expect(result.current.more.map((item) => item.label)).toEqual([
+      archiveLabel(2, true),
+      removeFromListLabel(2),
+      deleteTunesLabel(2),
+    ])
+    confirm.mockResolvedValue({ confirmed: false, optionSelected: false })
+    press(result.current.more, deleteTunesLabel(2))
+    await expect.poll(() => confirm.mock.lastCall?.[0]).toMatchObject({ title: 'Delete 2 tunes?' })
+    press(result.current.statusItems, STATUS_LABELS.known)
+    await expect.poll(() => toast.mock.lastCall?.[0]).toBe(setStatusLabel(2, 'known'))
+    // Every row goes, the second one of the same tune too.
+    press(result.current.more, removeFromListLabel(2))
+    await expect.poll(() => toast.mock.lastCall?.[0]).toBe(removedFromListToast(2, 'Tuesday jam'))
+    expect(await activeItems(db, listId)).toEqual([])
+  })
+
   it('keeps the mode and reports the error when a status write fails', async () => {
     vi.mocked(bulk.updateTunes).mockRejectedValueOnce(new Error('Disk full'))
     const { result, onExit, toast } = setup()
@@ -196,7 +258,7 @@ describe('useBulkActionsWith', () => {
       kind: 'list',
       listId,
       listName: 'Tuesday jam',
-      itemIdByUserTune: new Map(items.map((item) => [item.user_tune_id, item.id])),
+      itemIds: items.map((item) => item.id),
     }
     const { result, toast } = setup(context)
     press(result.current.more, removeFromListLabel(3))
@@ -228,7 +290,7 @@ describe('useBulkActionsWith', () => {
         kind: 'list',
         listId,
         listName: 'Tuesday jam',
-        itemIdByUserTune: new Map(items.map((item) => [item.user_tune_id, item.id])),
+        itemIds: items.map((item) => item.id),
       }
       const { result, toast, analytics } = setup(context)
       press(result.current.more, removeFromListLabel(3))

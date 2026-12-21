@@ -4,9 +4,12 @@ import CrosstuneStore
 import SwiftUI
 
 /// The one tune row, wherever tunes are listed. On iPhone and iPad it is one line: status glyph,
-/// title, and the key at the trailing edge, with a second line only for tunings, capos,
-/// archived, or a note from its screen. A long title or second line wraps rather than truncating. At
-/// the accessibility text sizes the key moves under the title so nothing clips. An archived row's title is in secondary text. In a list the row speaks its position but never draws it.
+/// title, and the key at the trailing edge, with a second line only for tunings, capos, or a note
+/// from its screen. An archived row draws the archive symbol, a title in secondary text, an
+/// Archived badge before the key, and a key with no hue. A long title or second line wraps rather
+/// than truncating. The key moves under the title at the accessibility text sizes, and an archived
+/// row's badge and key move there from ``archivedStackingSize`` up, so nothing clips. In a list the
+/// row speaks its position but never draws it.
 /// The Mac shows the same row on one line, as ``MacTuneRow``.
 public struct TuneRow: View {
     private let text: TuneRowText
@@ -51,34 +54,42 @@ public struct TuneRow: View {
         #endif
     }
 
+    /// The smallest text size at which every archived row moves its badge and key under the title.
+    /// From here up, they can leave too little room beside them for a whole word.
+    private static let archivedStackingSize = DynamicTypeSize.xLarge
+
+    /// Whether the badge and key sit under the title. The text size alone decides, so all the
+    /// archived rows in a list look the same.
+    private static func stacksKey(isArchived: Bool, at textSize: DynamicTypeSize) -> Bool {
+        textSize.isAccessibilitySize || (isArchived && textSize >= archivedStackingSize)
+    }
+
     private var phoneRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: spacing(12)) {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: spacing.rowLineGap) {
-                    titleLine
-                    secondLine
-                    keyPill
-                }
-            } else {
-                titleLine
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                keyPill
-            }
+        let stacksKey = Self.stacksKey(isArchived: text.isArchived, at: dynamicTypeSize)
+        // The status glyph stays in one place for both layouts, so it animates when a tune is
+        // archived.
+        return HStack(alignment: .firstTextBaseline, spacing: spacing(12)) {
+            titleLine(stacksKey: stacksKey)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !stacksKey { badgeAndKey }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text.accessibilityLabel(position: position))
     }
 
-    private var titleLine: some View {
+    private func titleLine(stacksKey: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: spacing(8)) {
-            if showsStatus { StatusGlyph(text.status).opacity(fade) }
+            if showsStatus { StatusGlyph(text.status, archived: text.isArchived).opacity(fade) }
             VStack(alignment: .leading, spacing: spacing.rowLineGap) {
                 Text(text.title)
                     .contentMask()
                     .font(.platform(.body))
                     .foregroundStyle(text.isArchived ? .textSecondary : .textPrimary)
                     .opacity(fade)
-                if !dynamicTypeSize.isAccessibilitySize { secondLine }
+                secondLine
+                if stacksKey, text.isArchived || text.key != nil {
+                    FlowLayout(spacing: spacing(8), lineSpacing: spacing.rowLineGap) { badgeAndKey }
+                }
             }
         }
     }
@@ -89,9 +100,9 @@ public struct TuneRow: View {
                 detailLine(Text(part))
                     .opacity(fade)
             }
-            noteLine(text.stateLine, beforeNote: text.archivedLine)
+            noteLine(text.note, beforeNote: nil)
         } else {
-            noteLine(text.secondLine, beforeNote: text.secondLineBeforeNote)
+            noteLine(text.secondLine, beforeNote: text.tunings)
         }
     }
 
@@ -115,9 +126,14 @@ public struct TuneRow: View {
             .foregroundStyle(.textSecondary)
     }
 
-    @ViewBuilder private var keyPill: some View {
+    @ViewBuilder private var badgeAndKey: some View {
+        if text.isArchived {
+            Badge(TuneRowText.archived, size: .row)
+                .fixedSize()
+                .opacity(fade)
+        }
         if let key = text.key {
-            KeyPill(key.key, suffix: key.suffix, size: .compact)
+            KeyPill(key.key, suffix: key.suffix, size: .compact, quiet: text.isArchived)
                 .fixedSize()
                 .opacity(fade)
         }

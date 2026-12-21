@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { Key, Selection } from 'react-aria-components'
+import type { Key } from 'react-aria-components'
 import { closeLinkName, linkOutText, openOnProviderName } from '../links/linkNames'
 import { useLinkRow } from '../links/useLinkRow'
 import { openOn } from '../recordings/recordingCopy'
@@ -15,8 +15,7 @@ import type { RecordingSort } from '../recordings/arrangeRecordings'
 import { LOCKED, openTuneName, RETRY, retryName } from '../recordings/recordingNames'
 import { RecordingSlot } from '../recordings/RecordingSlot'
 import { useRecordingRow } from '../recordings/useRecordingRow'
-import { applySelection } from '../selection/applySelection'
-import type { SelectionMode } from '../selection/useSelectionMode'
+import type { SelectionRowListProps } from '../selection/useScreenSelection'
 import type { PlayOrigin } from '../player/playLog'
 import type { LinkMediaRow, RecordingMediaRow } from './useTuneMedia'
 import type { StorageUsage } from '../../db/meta'
@@ -79,7 +78,7 @@ export function MediaList({
   label: string
   children: ReactNode
   /** The screen's selection, which the rows join while it is on. */
-  selection?: SelectionMode
+  selection?: SelectionRowListProps
   /** Draws the rows in an outlined box with a line between rows, as a tune's page does. */
   boxed?: boolean
 }) {
@@ -90,14 +89,8 @@ export function MediaList({
         label={label}
         bleed={!boxed}
         boxed={boxed}
-        {...(selection?.active
-          ? {
-              selectionMode: 'multiple',
-              selectionBehavior: 'toggle',
-              selectedKeys: new Set(selection.selected),
-              onSelectionChange: (keys: Selection) => applySelection(selection, keys),
-            }
-          : { onAction: (key: Key) => opens.get(key)?.() })}
+        onAction={selection?.selectionMode === 'multiple' ? undefined : (key) => opens.get(key)?.()}
+        {...selection}
       >
         {children}
       </RowList>
@@ -279,7 +272,7 @@ export function RecordingRow({
   storage: StorageUsage | null
   /** `useLocalOnlyRows`, read once by the list. */
   localOnlyRows: ReadonlySet<string> | undefined
-  /** The screen is selecting, and acts on its rows from its own bar, so the row offers nothing. */
+  /** The screen is selecting, so the row has no actions of its own. */
   selecting?: boolean
 }) {
   const data = useRecordingRow(view, {

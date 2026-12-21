@@ -33,6 +33,8 @@ import { HeadingLevelContext } from './headingLevel'
 import { TONE_FILL, type ActionTone } from './buttonTone'
 import type { ControlSize } from './inRow'
 import { PointerOverlay } from './PointerOverlay'
+import { LeaveReport } from './LeaveReport'
+import { reportDialogLeft } from './dialogFocus'
 import { scaleBackground } from './backgroundScale'
 import {
   growScale,
@@ -164,7 +166,10 @@ export function Sheet(props: SheetProps) {
           <AnimatePresence onExitComplete={props.onClosed}>
             {props.isOpen &&
               (density === 'touch' ? (
-                <TouchSheet key="touch" {...props} />
+                <TouchSheet key="touch" {...props}>
+                  <LeaveReport onLeave={reportDialogLeft} />
+                  {props.children}
+                </TouchSheet>
               ) : (
                 <PointerDialog key="pointer" {...props} />
               ))}

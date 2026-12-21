@@ -134,11 +134,13 @@ it('pins the recordings search under the row too', async () => {
   await expect.poll(() => rootBar()?.contains(search.element())).toBe(true)
 })
 
-it('replaces the row with the selection controls and keeps search', async () => {
+it('replaces the row with the selection controls, keeps search, and moves no row', async () => {
   const db = openTestDb()
   await seedTunes(db, 5)
   await renderApp({ path: '/catalog', db, frame: PHONE })
   await expect.element(page.getByRole('row', { name: /^Tune 004\b/ })).toBeInTheDocument()
+  const rowTop = () => page.getByRole('row').first().element().getBoundingClientRect().top
+  const resting = rowTop()
   await rootBarLocator().getByRole('button', { name: MORE_ACTIONS }).click()
   await page.getByRole('menuitem', { name: SELECT_TUNES }).click()
   const done = () => rootBarLocator().getByRole('button', { name: DONE, exact: true })
@@ -149,6 +151,7 @@ it('replaces the row with the selection controls and keeps search', async () => 
     .element(rootBarLocator().getByRole('searchbox', { name: SEARCH_TUNES }))
     .toBeVisible()
   expect(document.querySelectorAll('[data-root-bar]')).toHaveLength(1)
+  expect(rowTop()).toBe(resting)
   await done().click()
   await expect
     .element(rootBarLocator().getByRole('heading', { level: 1, name: CATALOG.label }))

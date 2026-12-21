@@ -2,7 +2,7 @@ import { INSTRUMENTS, MODES, TUNE_LIMITS, type Instrument } from '../api/vocabul
 import type { Table } from 'dexie'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalTune, LocalUserTune } from '../db/types'
-import { activeItems, createList, deleteList, restoreListItems } from './lists'
+import { activeItems, createList, deleteList, itemIdsOfSameTunes, restoreListItems } from './lists'
 import { setTuning, tuningEntry, tuningsMap } from '../domain/instruments'
 import { LIST_NOT_FOUND, TUNE_NOT_FOUND, TUNE_NOT_IN_LIST } from './messages'
 import { deleteCascading } from './cascade'
@@ -296,15 +296,13 @@ export async function removeTunesFromList(
   db: CrosstuneDb,
   itemIds: readonly string[],
 ): Promise<Undo> {
-  const removed: string[] = []
-  await writeTx(db, async () => {
+  const ids = unique(itemIds)
+  const copies = await writeTx(db, async () => {
     const at = now()
-    const ids = unique(itemIds)
     await liveRows(db.list_items, ids, TUNE_NOT_IN_LIST)
-    for (const id of ids) {
-      await deleteCascading(db, 'list_items', id, at)
-      removed.push(id)
-    }
+    const known = await itemIdsOfSameTunes(db, ids)
+    for (const id of ids) await deleteCascading(db, 'list_items', id, at)
+    return known
   })
-  return () => restoreListItems(db, removed)
+  return () => restoreListItems(db, ids, copies)
 }

@@ -15,7 +15,7 @@ interface RootBarProps {
   actions?: ReactNode
   /** The screen's search field, pinned under the row on the phone. */
   search?: ReactNode
-  /** Selection's controls, which replace the row of actions and hide the title line. */
+  /** Selection's controls, which replace the row of actions. */
   selection?: ReactNode
 }
 
@@ -82,14 +82,12 @@ function PhoneRootBar({ title, titleRef, actions, search, selection }: RootBarPr
           </div>
         )}
       </div>
-      {!selecting && (
-        <div ref={titleLine} className="flex min-w-0 items-center gap-2 px-4 pt-0.5 pb-2.5">
-          <h1 ref={titleRef} className="t-screen-title min-w-0 truncate">
-            {title}
-          </h1>
-          {!collapsed && <ScreenSyncBadge />}
-        </div>
-      )}
+      <div ref={titleLine} className="flex min-w-0 items-center gap-2 px-4 pt-0.5 pb-2.5">
+        <h1 ref={titleRef} className="t-screen-title min-w-0 truncate">
+          {title}
+        </h1>
+        {!collapsed && <ScreenSyncBadge />}
+      </div>
       {search && (
         <div ref={bar} data-root-search className="bg-page sticky top-11 z-10 px-4 pb-2">
           {search}

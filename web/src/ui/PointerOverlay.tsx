@@ -3,6 +3,8 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import { Modal, ModalOverlay } from 'react-aria-components'
 import { DURATION, EASE } from '../theme/motion'
 import { growScale, originBox, scrim, SHEET } from './sheetGeometry'
+import { reportDialogLeft } from './dialogFocus'
+import { LeaveReport } from './LeaveReport'
 import { useOverlayClaim } from './overlayClaim'
 import { useFocusableWhileExiting } from './useFocusableWhileExiting'
 
@@ -102,6 +104,7 @@ export function PointerOverlay({
         exit={{ scale: from, opacity: 0 }}
         transition={transition}
       >
+        <LeaveReport onLeave={reportDialogLeft} />
         {children}
       </MotionModal>
     </MotionModalOverlay>

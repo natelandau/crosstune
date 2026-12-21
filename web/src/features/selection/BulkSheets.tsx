@@ -1,5 +1,4 @@
 import type { Instrument } from '../../api/vocabulary'
-import type { CatalogEntry } from '../../db/types'
 import { addTunesToListTitle } from '../lists/listPickerCopy'
 import { BulkEditSheet } from './BulkEditSheet'
 import { ListPickerSheet } from './ListPickerSheet'
@@ -11,13 +10,10 @@ import type { BulkActionsState, SelectionContext } from './useBulkActionsWith'
  */
 export function BulkSheets({
   actions,
-  entries,
   context,
   instruments,
 }: {
   actions: BulkActionsState
-  /** The selected tunes, in screen order. */
-  entries: readonly CatalogEntry[]
   context: SelectionContext
   instruments: ReadonlySet<Instrument>
 }) {
@@ -25,7 +21,7 @@ export function BulkSheets({
     <>
       <BulkEditSheet
         isOpen={actions.sheet === 'edit'}
-        entries={entries}
+        entries={actions.entries}
         instruments={instruments}
         error={actions.edit.error}
         pending={actions.edit.pending}

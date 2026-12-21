@@ -1,5 +1,5 @@
 import { page, userEvent } from 'vitest/browser'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import type { PullRow } from '../../api/types'
 import type * as ListsModule from '../../commands/lists'
 import { deleteList, moveItem } from '../../commands/lists'
@@ -25,6 +25,7 @@ import {
   RENAME_LIST_TITLE,
   SAVE_LIST_NAME,
 } from './listsCopy'
+import { PLAY } from '../player/transportCopy'
 import type { Player } from '../player/usePlayer'
 import { closeRecordingName, playName } from '../recordings/recordingNames'
 import { countTunes } from '../../text/format'
@@ -33,8 +34,9 @@ import { listTunePath } from '../../layout/tuneHome'
 import { EDIT_TUNE } from '../tune/tuneScreenCopy'
 import { applyPullPage } from '../../sync/apply'
 import { openTestDb } from '../../test/db'
+import { tap } from '../../test/gestures'
 import { fakePlayer } from '../../test/providers'
-import { recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
+import { linkRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import { CANCEL, DONE } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { MOVE_TO_TOP } from '../../ui/moveMenu'
@@ -51,6 +53,10 @@ import { DELETE } from '../../ui/Confirm'
 import { moveRowLabel } from '../../ui/reorder'
 import { UNDO } from '../../ui/Toast'
 import { FixedNow } from '../../ui/useNow'
+import { META_LIST_SHOW_ARCHIVED } from './useListShowArchived'
+import { setMeta } from '../../db/meta'
+import { setTextSize, TEXT_SIZE_KEY } from '../../theme/appearance'
+import { ARCHIVED } from '../tune/archiveLabels'
 import { CHOOSE_A_LIST, NO_LIST_SELECTED } from './ListsLayout'
 import { TAB_BAR } from '../../layout/tabs'
 
@@ -517,9 +523,108 @@ it('says when a tune in the list has nothing to play, and leaves its slot empty'
   expect(slotAfterKey(row.element())?.textContent).toBe('')
 })
 
-/** The element that follows a row's key pill: the row's play slot. */
+it('says Archived before the reason an archived tune cannot play', async () => {
+  await mount('/lists/l1', WIDE, {
+    before: async (db) => {
+      await setMeta(db, META_LIST_SHOW_ARCHIVED, true)
+      await db.user_tunes.update('u-cluck-old-hen', { archived_at: AT })
+    },
+  })
+  const row = tuneRows().getByRole('row', { name: /Cluck Old Hen/ })
+  await expect.element(row).toBeVisible()
+  await expect.element(row).toHaveAccessibleName(new RegExp(NOT_PLAYABLE))
+  const name = row.element().getAttribute('aria-label')
+  expect(name!.indexOf(ARCHIVED)).toBeGreaterThan(-1)
+  expect(name!.indexOf(ARCHIVED)).toBeLessThan(name!.indexOf(NOT_PLAYABLE))
+})
+
+// A word as long as Independence has no room beside the chip, key, and control at Large, or at
+// any size on the smallest phones.
+it.each([
+  ['regular', 375, "The Lady's Walpole Reel and the Boston Fancy", 'beside'],
+  ['large', 320, 'Independence and the Breckenridge Reel', 'under'],
+  ['regular', 320, 'Independence', 'under'],
+] as const)(
+  'keeps a long archived title, chip, long key, and play control whole in a narrow list at the %s text size, %ipx wide',
+  async (textSize, width, title, chipPlace) => {
+    onTestFinished(() => {
+      setTextSize('regular')
+      localStorage.removeItem(TEXT_SIZE_KEY)
+    })
+    setTextSize(textSize)
+    await mount(
+      '/lists/l1',
+      { width, height: 800 },
+      {
+        player: fakePlayer(),
+        before: async (db) => {
+          await setMeta(db, META_LIST_SHOW_ARCHIVED, true)
+          await heldRecording(db)
+          await db.tunes.update('soldier-s-joy', { title, key: 'A', modes: ['mixolydian'] })
+          await db.user_tunes.update('u-soldier-s-joy', { archived_at: AT })
+        },
+      },
+    )
+    const row = tuneRows().getByRole('row', { name: literally(title) })
+    await expect.element(row).toBeVisible()
+    await expect.element(row.getByRole('button', { name: playName(title) })).toBeVisible()
+    const rowBox = row.element().getBoundingClientRect()
+    const titleElement = row.element().querySelector('[data-row-title]')!
+    const [titleBox, chip, key, play] = [
+      titleElement,
+      row.getByText(ARCHIVED, { exact: true }).element(),
+      row.element().querySelector('[data-pitch]')!,
+      row.getByRole('button', { name: playName(title) }).element(),
+    ].map((element) => element.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect, DOMRect]
+    const parts = [titleBox, chip, key, play]
+    for (const box of parts) {
+      expect(box.left).toBeGreaterThanOrEqual(rowBox.left)
+      expect(box.right).toBeLessThanOrEqual(rowBox.right)
+      expect(box.top).toBeGreaterThanOrEqual(rowBox.top)
+      expect(box.bottom).toBeLessThanOrEqual(rowBox.bottom)
+    }
+    parts.forEach((first, at) =>
+      parts.slice(at + 1).forEach((second) => {
+        const overlaps =
+          first.left < second.right &&
+          second.left < first.right &&
+          first.top < second.bottom &&
+          second.top < first.bottom
+        expect(overlaps).toBe(false)
+      }),
+    )
+    expect(titleElement.scrollWidth).toBeLessThanOrEqual(titleElement.clientWidth)
+    for (const word of title.split(' ')) expect(linesOf(titleElement, word)).toBe(1)
+    if (chipPlace === 'under') {
+      // Under the title from its start edge, with Play still at the row's end.
+      expect(chip.top).toBeGreaterThanOrEqual(titleBox.bottom)
+      expect(chip.left).toBeCloseTo(titleBox.left, 0)
+      expect(key.top).toBeGreaterThanOrEqual(titleBox.bottom)
+    } else {
+      expect(chip.left).toBeGreaterThanOrEqual(titleBox.right)
+    }
+    expect(play.left).toBeGreaterThanOrEqual(key.right)
+  },
+)
+
+/** How many lines a word of an element's text is drawn on. */
+function linesOf(element: Element, word: string): number {
+  const text = element.firstChild!
+  const start = text.textContent!.indexOf(word)
+  const range = document.createRange()
+  range.setStart(text, start)
+  range.setEnd(text, start + word.length)
+  const tops = [...range.getClientRects()]
+    .filter((rect) => rect.width > 0)
+    .map((rect) => Math.round(rect.top))
+  return new Set(tops).size
+}
+
+/** A row's play slot, which comes after the box that holds its key pill. */
 function slotAfterKey(row: Element): Element | null | undefined {
-  return row.querySelector('[data-pitch]')?.parentElement?.parentElement?.nextElementSibling
+  let part = row.querySelector('[data-pitch]')?.parentElement?.parentElement
+  while (part && !part.nextElementSibling) part = part.parentElement
+  return part?.nextElementSibling?.firstElementChild
 }
 
 it.each(['pointer', 'touch'] as const)(
@@ -533,5 +638,111 @@ it.each(['pointer', 'touch'] as const)(
     await expect.element(other).not.toHaveAttribute('data-playing')
     await row.getByRole('button', { name: closeRecordingName("Soldier's Joy") }).click()
     await expect.poll(() => player.close).toHaveBeenCalled()
+  },
+)
+
+it.each([
+  ['phone', 'touch', PHONE],
+  ['wide', 'pointer', WIDE],
+] as const)(
+  'holds the rows still as selecting starts and ends on %s, with Play out of reach',
+  async (_, density, frame) => {
+    await mount('/lists/l1', frame, { player: fakePlayer(), before: heldRecording, density })
+    const play = page.getByRole('button', { name: PLAY, exact: true })
+    await expect.element(play).toBeVisible()
+    // The line wraps a row on a phone, and loads apart from Play.
+    await expect.poll(() => tuneRows().getByText(NOT_PLAYABLE).elements().length).toBe(2)
+    const tops = () =>
+      tuneRows()
+        .getByRole('row')
+        .elements()
+        .map((row) => row.getBoundingClientRect().top)
+    const resting = tops()
+    await page.getByRole('button', { name: MORE_ACTIONS }).click()
+    await page.getByRole('menuitem', { name: SELECT_TUNES }).click()
+    await expect.element(page.getByText(selectedTitle(0), { exact: true })).toBeVisible()
+    expect(tops()).toEqual(resting)
+    expect(play.query()).toBeNull()
+    await page.getByRole('button', { name: DONE, exact: true }).click()
+    await expect.element(play).toBeVisible()
+    expect(tops()).toEqual(resting)
+  },
+)
+
+it('selects the rows between on a Shift-click, beginning at the open tune', async () => {
+  const addTwo = (db: CrosstuneDb) =>
+    db.list_items.bulkPut(
+      ['Kesh Jig', 'Big Sciota'].map((title, at) => ({
+        id: `l1-${slug(title)}`,
+        created_at: AT,
+        updated_at: AT,
+        deleted_at: null,
+        server_seq: 0,
+        list_id: 'l1',
+        user_tune_id: `u-${slug(title)}`,
+        position: 3 + at,
+      })),
+    )
+  const path = listTunePath('l1', 'forked-deer')
+  const { router } = await mount(path, WIDE, { before: addTwo })
+  const row = (title: string) => tuneRows().getByRole('row', { name: literally(title) })
+  const selected = () =>
+    tuneRows()
+      .getByRole('row', { selected: true })
+      .elements()
+      .map((element) => element.querySelector('[data-row-title]')?.textContent)
+  await expect.poll(selected).toEqual(['Forked Deer'])
+
+  await row('Big Sciota').click({ modifiers: ['Shift'] })
+  await expect.poll(selected).toEqual(['Forked Deer', 'Kesh Jig', 'Big Sciota'])
+  await expect.element(page.getByText(selectedTitle(3), { exact: true })).toBeVisible()
+  await userEvent.keyboard('{Shift>}{ArrowUp}{/Shift}')
+  await expect.poll(selected).toEqual(['Forked Deer', 'Kesh Jig'])
+  expect(at(router)()).toBe(path)
+})
+
+it.each([
+  ['recording', 'pointer', heldRecording],
+  ['recording', 'touch', heldRecording],
+  [
+    'link',
+    'pointer',
+    // An address with no player, so its control opens the site.
+    (db: CrosstuneDb) => db.recording_links.put(linkRow('k1', 'soldier-s-joy')),
+  ],
+] as const)(
+  "gives a row's key the space of its %s's play control while selecting on %s",
+  async (_, density, before) => {
+    const player = fakePlayer()
+    const openWindow = vi.spyOn(window, 'open').mockReturnValue(null)
+    const { router } = await mount('/lists/l1', WIDE, { player, before, density })
+    const row = tuneRows().getByRole('row', { name: /^Soldier's Joy/ })
+    const ring = () => row.element().querySelector('[data-row-ring]')
+    const key = () => row.element().querySelector('[data-pitch]')!
+    await expect.poll(ring).not.toBeNull()
+    const resting = key().getBoundingClientRect()
+    const ringLeft = ring()!.getBoundingClientRect().left
+    await page.getByRole('button', { name: MORE_ACTIONS }).click()
+    await page.getByRole('menuitem', { name: SELECT_TUNES }).click()
+    await expect.element(row).toHaveAttribute('aria-selected', 'false')
+    await expect.element(page.elementLocator(ring()!)).not.toBeVisible()
+    await expect.poll(() => key().getBoundingClientRect().right).toBeGreaterThan(ringLeft)
+    expect(key().getBoundingClientRect().top).toBe(resting.top)
+
+    const press = () => {
+      const target = page.elementLocator(key())
+      return density === 'touch' ? tap(target) : target.click()
+    }
+    await press()
+    await expect.element(row).toHaveAttribute('aria-selected', 'true')
+    await press()
+    await expect.element(row).toHaveAttribute('aria-selected', 'false')
+    expect(player.play).not.toHaveBeenCalled()
+    expect(openWindow).not.toHaveBeenCalled()
+    expect(at(router)()).toBe('/lists/l1')
+
+    await page.getByRole('button', { name: DONE, exact: true }).click()
+    await expect.element(page.elementLocator(ring()!)).toBeVisible()
+    await expect.poll(() => key().getBoundingClientRect().left).toBe(resting.left)
   },
 )

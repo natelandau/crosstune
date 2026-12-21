@@ -53,6 +53,8 @@ extension View {
                 .environment(\.macRowSelected, false)
                 .environment(\.macContainer, .pageBackground)
                 .environment(\.macFormRowPadding, nil)
+            #else
+                .environment(\.phoneRowSelected, false)
             #endif
     }
 }

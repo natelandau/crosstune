@@ -11,6 +11,7 @@ import { KEY, spokenKey } from '../../ui/keyName'
 import { PRESS } from '../../ui/press'
 import { RenamableTitle } from '../../ui/RenamableTitle'
 import { ARCHIVED } from './archiveLabels'
+import { Badge } from '../../ui/Badge'
 import { takeKeyFocus } from './freshTune'
 import { AttributeEditorBody } from './attributeEditors'
 import { namedMode } from './keyMode'
@@ -96,9 +97,9 @@ export function TuneHeader({
               <p className="t-secondary text-secondary">{attributes.alternateTitles.join(', ')}</p>
             )}
             {attributes?.archived && (
-              <p className="t-caption bg-field self-start rounded-(--radius-capsule) px-2 py-0.5">
-                {ARCHIVED}
-              </p>
+              <div className="self-start">
+                <Badge>{ARCHIVED}</Badge>
+              </div>
             )}
           </div>
         </div>

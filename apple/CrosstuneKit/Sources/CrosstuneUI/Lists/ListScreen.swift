@@ -443,7 +443,7 @@ private struct ListTunes: View {
         // Before the row's tag, background, and move rule: the visibility watch wraps the row, and
         // a wrapper around them hides them from the list.
         .scrollAnchorRow(entry.id)
-        .selectableRowActions(id: entry.id, isSelecting: selection.isActive) {
+        .selectableRowActions(id: entry.id, isSelecting: selection.isActive, selectionID: entry.tune.id) {
             RowSwipeAction(.removeFromList, perform: remove)
             RowSwipeAction(.edit, perform: edit)
             if let scans { RowSwipeAction(.scans, perform: scans) }

@@ -9,7 +9,8 @@ import SwiftUI
     /// menus, in order. The frame lays them out and colors them, so every screen's bar matches.
     typealias SelectionActionsContent = View
 #else
-    /// What a screen hands the selection frame as its actions: the Mac bar's Actions menu items.
+    /// What a screen hands the selection frame as its actions: the items of the Mac bar's Actions
+    /// menu and of a selected row's context menu.
     protocol SelectionActionsContent {
         var menuItems: [MacSelectionMenuItem] { get }
     }
@@ -22,10 +23,11 @@ import SwiftUI
 extension View {
     /// The selection mode every screen of selectable rows shares: on iOS, Select All and Done and
     /// the bottom bar that holds `actions`; on the Mac, the selection bar with Select all, an
-    /// Actions menu of `actions`, and Done. Then the failure line, the undo banner, and
-    /// VoiceOver's focus and count. `visibleIDs` are the rows in screen order; `title` counts
-    /// the selection in the screen's own noun. The frame makes `runner` for the store and hands
-    /// it the window's undo manager, and nothing shows until it is made.
+    /// Actions menu of `actions`, and Done, and `actions` again as a selected row's context menu.
+    /// Then the failure line, the undo banner, and VoiceOver's focus and count. `visibleIDs` are
+    /// the rows in screen order; `title` counts the selection in the screen's own noun. The frame
+    /// makes `runner` for the store and hands it the window's undo manager, and nothing shows
+    /// until it is made.
     func selectionFrame<Runner: BulkActionRunner, Actions: SelectionActionsContent>(
         _ selection: Binding<TuneSelection>, visibleIDs: [String], title: @escaping (Int) -> String,
         runner: Binding<Runner?>, focusedRow: AccessibilityFocusState<String?>.Binding,
@@ -52,6 +54,9 @@ private struct SelectionFrame<Runner: BulkActionRunner, Actions: SelectionAction
     @Environment(\.spacing) private var spacing
 
     func body(content: Content) -> some View {
+        #if os(macOS)
+            let rowMenu = selection.isActive ? runner.map(selectionRowMenu) : nil
+        #endif
         content
             #if os(iOS)
                 .toolbar {
@@ -59,7 +64,8 @@ private struct SelectionFrame<Runner: BulkActionRunner, Actions: SelectionAction
                 }
             #else
                 // The screen's list shows the bar in place of its filter row.
-                .environment(\.selectionBar, selection.isActive ? runner.map { AnyView(selectionBar($0)) } : nil)
+                .environment(\.selectionBar, rowMenu.map { AnyView(selectionBar($0)) })
+                .environment(\.selectionRowMenu, rowMenu)
                 .background {
                     // Escape ends the mode even with the bar and its Done scrolled out of the list.
                     if selection.isActive {
@@ -141,11 +147,16 @@ private struct SelectionFrame<Runner: BulkActionRunner, Actions: SelectionAction
             }
         }
     #else
-        private func selectionBar(_ runner: Runner) -> some View {
+        private func selectionRowMenu(_ runner: Runner) -> SelectionRowMenu {
+            SelectionRowMenu(ids: selection.ids, items: actions(runner).menuItems, isPending: runner.isPending)
+        }
+
+        /// The bar, whose Actions menu holds the same items as the rows' menu.
+        private func selectionBar(_ rowMenu: SelectionRowMenu) -> some View {
             MacSelectionBar(
-                count: selection.ids.count, allSelected: selection.allSelected(visible: visibleIDs),
-                canSelectAll: !visibleIDs.isEmpty, onSelectAll: toggleAll, items: actions(runner).menuItems,
-                isPending: runner.isPending, onDone: { selection.exit() })
+                count: rowMenu.ids.count, allSelected: selection.allSelected(visible: visibleIDs),
+                canSelectAll: !visibleIDs.isEmpty, onSelectAll: toggleAll, items: rowMenu.items,
+                isPending: rowMenu.isPending, onDone: { selection.exit() })
         }
     #endif
 

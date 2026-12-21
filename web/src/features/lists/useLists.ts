@@ -108,16 +108,18 @@ export function useMembershipCounts(
   const db = useDb()
   const key = userTuneIds.join(',')
   return useLiveQuery(async () => {
-    const counts = new Map<string, number>()
-    if (userTuneIds.length === 0) return counts
+    if (userTuneIds.length === 0) return new Map<string, number>()
     const items = await db.list_items
       .where('user_tune_id')
       .anyOf([...userTuneIds])
       .toArray()
+    // By tune, not by item: a tune can be in a list twice.
+    const held = new Map<string, Set<string>>()
     for (const item of items) {
       if (item.deleted_at) continue
-      counts.set(item.list_id, (counts.get(item.list_id) ?? 0) + 1)
+      const tunes = held.get(item.list_id) ?? new Set()
+      held.set(item.list_id, tunes.add(item.user_tune_id))
     }
-    return counts
+    return new Map([...held].map(([listId, tunes]) => [listId, tunes.size]))
   }, [db, key])
 }

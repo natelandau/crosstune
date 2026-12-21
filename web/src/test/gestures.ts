@@ -8,7 +8,8 @@ export const POINTER_ID = 7
 
 export type PointerKind = 'touch' | 'mouse' | 'pen'
 
-function center(element: Element): { x: number; y: number } {
+/** The middle of an element, where a finger or a mouse would press it. */
+export function center(element: Element): { x: number; y: number } {
   const rect = element.getBoundingClientRect()
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
 }
@@ -236,4 +237,31 @@ export async function longPressDrag(
   await beforeLift?.()
   fire(target, 'pointerup', at, pointerType)
   await motionFrame()
+}
+
+/** A finger a test holds down and moves one step at a time. */
+export interface HeldTouch {
+  moveTo: (at: { x: number; y: number }) => void
+  lift: () => void
+  cancel: () => void
+}
+
+/**
+ * Presses a finger on the element's center and leaves it down, for a test that acts partway
+ * through a drag. As in a browser, once the pressed element has left the page the finger's events
+ * go to the document.
+ */
+export function holdTouch(locator: Locator): HeldTouch {
+  const { target, at: start } = touched(locator)
+  let at = start
+  const send = (type: string) => fire(target.isConnected ? target : document, type, at, 'touch')
+  send('pointerdown')
+  return {
+    moveTo: (next) => {
+      at = next
+      send('pointermove')
+    },
+    lift: () => send('pointerup'),
+    cancel: () => send('pointercancel'),
+  }
 }
