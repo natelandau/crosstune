@@ -17,12 +17,15 @@ import { WorkingMark, WorkingStatus } from './WorkingMark'
 export type ButtonVariant =
   'primary' | 'secondary' | 'text' | 'add' | 'destructive' | 'destructiveFill' | 'warningFill'
 
+/** `hero` is for a page's main actions, in an `ActionButtonRow`. With a pointer it holds one width, whatever its label. */
+export type ButtonSize = ControlSize | 'hero'
+
 export interface ButtonProps extends Omit<
   AriaButtonProps,
   'children' | 'className' | 'aria-label' | 'onPress'
 > {
   variant?: ButtonVariant
-  size?: ControlSize
+  size?: ButtonSize
   icon?: LucideIcon
   /** The accessible name. */
   label: string
@@ -72,10 +75,16 @@ const FILLED: Record<ButtonVariant, boolean> = {
   warningFill: true,
 }
 
-const SIZE: Record<ControlSize, { type: string; inset: string }> = {
-  compact: { type: 't-secondary', inset: 'px-2.5' },
-  regular: { type: 't-body', inset: 'px-3' },
-  large: { type: 't-body', inset: 'px-5' },
+const SIZE: Record<ButtonSize, { type: string; inset: string; box: string; solid: string }> = {
+  compact: { type: 't-secondary', inset: 'px-2.5', box: SIZE_CLASS.compact.minH, solid: 'size-4' },
+  regular: { type: 't-body', inset: 'px-3', box: SIZE_CLASS.regular.minH, solid: 'size-4' },
+  large: { type: 't-body', inset: 'px-5', box: SIZE_CLASS.large.minH, solid: 'size-4' },
+  hero: {
+    type: 't-hero-label',
+    inset: 'px-3',
+    box: 'min-h-(--size-hero) w-(--width-hero) max-w-full',
+    solid: 'size-(--size-hero-glyph)',
+  },
 }
 
 const SOLID_ICON = { fill: 'currentColor', strokeWidth: 0 } as const
@@ -102,7 +111,7 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const inBar = useContext(InBar)
-  const controlSize = useControlSize(size)
+  const { type, inset, box, solid } = SIZE[useControlSize(size)]
   const descriptionId = useId()
   const off = isAriaDisabled(rest['aria-disabled'])
   const { element, state, press, content } = useWorkingControl(onPress, {
@@ -111,8 +120,6 @@ export function Button({
     ref,
   })
   const tone = BUTTON_TONE[variant]
-  const { type, inset } = SIZE[controlSize]
-  const height = SIZE_CLASS[controlSize].minH
   return (
     <>
       <AriaButton
@@ -135,12 +142,12 @@ export function Button({
         className={`${type} inline-flex ${truncate ? 'min-w-0 shrink' : 'shrink-0'} items-center justify-center gap-2 select-none ${TAP_AREA} ${PRESS} ${
           // A button in a bar stays round.
           inBar ? 'rounded-(--radius-capsule)' : BUTTON_CORNER
-        } ${FILLED[variant] ? '' : `font-medium ${UNFILLED_OFF}`} ${height} ${inset} ${fullWidth ? 'w-full' : ''} ${tone}`}
+        } ${FILLED[variant] ? '' : `font-medium ${UNFILLED_OFF}`} ${box} ${inset} ${fullWidth ? 'w-full' : ''} ${tone}`}
       >
         {glyph}
         {Icon && (
           <Icon
-            className={`${solidIcon ? 'size-4' : 'size-5'} shrink-0 ${content}`}
+            className={`${solidIcon ? solid : 'size-5'} shrink-0 ${content}`}
             {...(solidIcon ? SOLID_ICON : {})}
             data-motion={iconMotion(Icon)}
             aria-hidden

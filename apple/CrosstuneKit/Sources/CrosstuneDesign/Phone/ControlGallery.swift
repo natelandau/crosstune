@@ -150,6 +150,11 @@
                         Button("Remove", role: .destructive) {}.buttonStyle(.text)
                     }
                     Button("Continue") {}.buttonStyle(.filled).controlSize(.large)
+                    ActionButtonRow {
+                        Button("Play", systemImage: "play.fill") {}.buttonStyle(.filled)
+                        Button("Practice", systemImage: "gauge.with.needle") {}.buttonStyle(.tinted)
+                    }
+                    .heroActionButtons()
                     Text("Disabled")
                         .font(.caption)
                         .foregroundStyle(Palette.textSecondary)

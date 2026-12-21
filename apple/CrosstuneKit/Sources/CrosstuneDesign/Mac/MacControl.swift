@@ -6,6 +6,10 @@
         package static let smallHeight: CGFloat = 24
         package static let regularHeight: CGFloat = 28
         package static let largeHeight: CGFloat = 32
+        /// A page's main actions, the only buttons this size.
+        package static let heroHeight: CGFloat = 40
+        /// One width for every hero label, so a button holds still as Play becomes Pause.
+        package static let heroWidth: CGFloat = 160
         package static let rowMinHeight: CGFloat = 32
         /// Rectangular controls.
         package static let radius: CGFloat = 7

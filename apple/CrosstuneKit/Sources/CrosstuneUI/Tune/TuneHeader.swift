@@ -90,6 +90,7 @@ struct TuneHeader: View {
             }
             TunePropertyButtons(model: model, detail: detail)
             TuneActionButtons(detail: detail, playFirst: detail.playFirst)
+                .heroActionButtons()
                 .frame(maxWidth: compact ? .infinity : Self.actionRowMaxWidth, alignment: .leading)
         }
     }

@@ -79,6 +79,18 @@ package struct ActionButtonRow<Content: View>: View {
     }
 #endif
 
+extension View {
+    /// Draws an ``ActionButtonRow``'s buttons at the Mac's hero size, for the main actions of a
+    /// page. iPhone and iPad buttons already span the row, so they keep their size.
+    package func heroActionButtons() -> some View {
+        #if os(macOS)
+            controlSize(.extraLarge)
+        #else
+            self
+        #endif
+    }
+}
+
 extension EnvironmentValues {
     /// Draws the action button row's labels closer to their buttons' edges, the last step before a
     /// label would be cut short.

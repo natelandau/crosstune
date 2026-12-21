@@ -36,14 +36,20 @@
 
         package enum Size {
             case small, regular, large
+            /// A page's main actions, in an ``ActionButtonRow`` with `heroActionButtons()`.
+            case hero
 
             package var height: CGFloat {
                 switch self {
                 case .small: MacControl.smallHeight
                 case .regular: MacControl.regularHeight
                 case .large: MacControl.largeHeight
+                case .hero: MacControl.heroHeight
                 }
             }
+
+            /// A filled button's width where the row has room, or nil for its label's own.
+            package var width: CGFloat? { self == .hero ? MacControl.heroWidth : nil }
 
             /// An icon button's hover circle, never under 26pt so a glyph keeps a pointer-sized
             /// target even at the small size.
@@ -53,7 +59,8 @@
             package init(_ controlSize: ControlSize) {
                 switch controlSize {
                 case .mini, .small: self = .small
-                case .large, .extraLarge: self = .large
+                case .large: self = .large
+                case .extraLarge: self = .hero
                 default: self = .regular
                 }
             }
@@ -80,7 +87,7 @@
         package static func horizontalPadding(_ size: Size) -> CGFloat {
             switch size {
             case .small: 10
-            case .regular: 12
+            case .regular, .hero: 12
             case .large: 14
             }
         }
@@ -190,7 +197,11 @@
         }
 
         package static func font(_ size: Size) -> Font {
-            size == .small ? MacStyle.label.weight(.semibold) : MacStyle.body.weight(.semibold)
+            switch size {
+            case .small: MacStyle.label.weight(.semibold)
+            case .regular, .large: MacStyle.body.weight(.semibold)
+            case .hero: MacStyle.lead.weight(.semibold)
+            }
         }
 
         nonisolated private static func overlaid(
@@ -273,6 +284,7 @@
             self.font(font ?? MacButtonStyle.font(size))
                 .lineLimit(1)
                 .padding(.horizontal, MacButtonStyle.horizontalPadding(size))
+                .frame(idealWidth: size.width, maxWidth: size.width)
                 .frame(height: size.height)
         }
     }

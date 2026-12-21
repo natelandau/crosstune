@@ -47,6 +47,11 @@ html[data-density='pointer'] {
     line-height: 1.45;
     text-wrap-style: pretty;
   }
+  /* A hero button's label, one size at either density. */
+  .t-hero-label {
+    font-size: 1rem;
+    line-height: 1.45;
+  }
   .t-secondary {
     font-size: var(--size-secondary);
     font-weight: 400;

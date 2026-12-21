@@ -34,13 +34,13 @@ function MainButton({
 }) {
   const label = { play: PLAY, pause: PAUSE, stop: STOP, open: OPEN }[action]
   return action === 'open' ? (
-    <Button variant="primary" icon={ExternalLink} label={label} fullWidth onPress={onPress} />
+    <Button variant="primary" icon={ExternalLink} label={label} size="hero" onPress={onPress} />
   ) : (
     <Button
       variant="primary"
-      glyph={<TransportMark shape={action} className="size-4" />}
+      glyph={<TransportMark shape={action} className="size-(--size-hero-glyph)" />}
       label={label}
-      fullWidth
+      size="hero"
       onPress={onPress}
     />
   )
@@ -110,7 +110,7 @@ function ActionButtons({
         variant="secondary"
         icon={Gauge}
         label={PRACTICE}
-        fullWidth
+        size="hero"
         onPress={() => {
           if (practiceId) onPractice(practiceId)
         }}
@@ -139,8 +139,7 @@ export function TuneActionButtons({ tuneId, media }: { tuneId: string; media: Tu
 
   // Held at the row's height until the source and the plan are read, so nothing shifts when they
   // arrive.
-  if (source === undefined || !settled)
-    return <div className="min-h-(--size-regular)" aria-hidden />
+  if (source === undefined || !settled) return <div className="min-h-(--size-hero)" aria-hidden />
 
   // Practice takes only a recording the plan plays and this device holds, as Play does.
   const practiceable = (view: RecordingView) =>

@@ -208,7 +208,7 @@
         func macEmptyStateButton(_ role: MacButtonStyle.Role) -> some View {
             buttonStyle(.mac(role, size: .large))
                 .environment(\.macButtonFillsWidth, true)
-                .environment(\.macButtonLabelFont, MacStyle.lead.weight(.semibold))
+                .environment(\.macButtonLabelFont, MacButtonStyle.font(.hero))
                 .frame(maxWidth: MacEmptyStateMetrics.columnWidth)
         }
     }

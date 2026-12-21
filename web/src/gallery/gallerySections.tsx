@@ -5,6 +5,7 @@ import {
   Ellipsis,
   LayoutGrid,
   List,
+  Play,
   SquarePen,
   Plus,
   RefreshCw,
@@ -408,6 +409,7 @@ export function ActionsSection({ components }: { components: Record<string, { na
           <Button variant="secondary" size="compact" label="Compact" />
           <Button variant="secondary" label="Regular" />
           <Button variant="primary" size="large" label="Large" />
+          <Button variant="primary" size="hero" icon={Play} solidIcon label="Hero" />
         </Demo>
         <Demo label="A long label cut short, and a label shown as a node">
           <span className="flex w-48 min-w-0">
