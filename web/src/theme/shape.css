@@ -28,6 +28,10 @@
   --size-regular: 2.25rem;
   --size-row: 3rem;
   --size-large: 3rem;
+  /* A page's main actions. Touch keeps the regular height, since the buttons share the full width. */
+  --size-hero: 2.25rem;
+  --width-hero: 100%;
+  --size-hero-glyph: 1rem;
   /* A selected tile's ring in its data color. */
   --selection-ring-width: 2px;
   /* A selected chart chip's ring in its data color. */
@@ -124,6 +128,9 @@ html[data-density='pointer'] {
   --size-regular: 1.75rem;
   --size-row: 2.5rem;
   --size-large: 2.25rem;
+  --size-hero: 2.75rem;
+  --width-hero: 11rem;
+  --size-hero-glyph: 1.25rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

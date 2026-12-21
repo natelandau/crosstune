@@ -83,3 +83,24 @@ it('keeps its icons with a pointer where the labels have room', async () => {
     .toBe('full')
   await expect.poll(() => Math.min(...insets())).toBeGreaterThan(0)
 })
+
+it.each([undefined, 'large'] as const)(
+  'fits hero buttons in a narrow pointer window at text size %s',
+  async (textSize) => {
+    if (textSize) document.documentElement.dataset.textSize = textSize
+    await page.viewport(320, 640)
+    renderWithProviders(
+      <div className="px-4">
+        <ActionButtonRow>
+          <Button variant="primary" size="hero" icon={Play} label="Play" />
+          <Button variant="secondary" size="hero" icon={Gauge} label="Practice" />
+        </ActionButtonRow>
+      </div>,
+      { density: 'pointer' },
+    )
+    await expect.element(page.getByRole('button', { name: 'Practice' })).toBeVisible()
+    await expect.poll(() => Math.min(...insets())).toBeGreaterThan(0)
+    const root = document.documentElement
+    await expect.poll(() => root.scrollWidth <= root.clientWidth).toBe(true)
+  },
+)

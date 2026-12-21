@@ -5,7 +5,10 @@ export type ControlSize = 'compact' | 'regular' | 'large'
 /** True inside a list row, where a control takes the compact size unless told otherwise. */
 export const InRow = createContext(false)
 
-export function useControlSize(size?: ControlSize): ControlSize {
+/** The size a control draws at: its own `size`, else the one its place takes. */
+export function useControlSize<Size extends string = ControlSize>(
+  size?: Size,
+): Size | 'compact' | 'regular' {
   const inRow = useContext(InRow)
   return size ?? (inRow ? 'compact' : 'regular')
 }

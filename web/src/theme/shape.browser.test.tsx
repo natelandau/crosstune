@@ -22,7 +22,7 @@ function Probes({ names }: { names: string[] }) {
   )
 }
 
-const SIZES = ['--size-compact', '--size-regular', '--size-row', '--size-large']
+const SIZES = ['--size-compact', '--size-regular', '--size-row', '--size-large', '--size-hero']
 
 it('scales every size with the text size setting', async () => {
   try {
