@@ -17,6 +17,8 @@ import { SELECTION_ACTIONS } from './selectionCopy'
 import type { SelectionMode } from './useSelectionMode'
 import { useSelectionTitle } from './useSelectionTitle'
 import { DONE } from '../../ui/confirmCopy'
+import { restoreFocusAfterDialog } from '../../ui/dialogFocus'
+import { restoreFocusIfLost } from '../../ui/paneFocus'
 import { useLatest } from '../../ui/useLatest'
 import { useFrame } from '../../platform/frame'
 import { PaneBar } from '../../layout/PaneBar'
@@ -126,17 +128,12 @@ export function SelectionBar({
 
   // A mode opened from More takes focus with it, since this bar replaced the menu's trigger.
   useEffect(() => {
-    const focused = document.activeElement
-    if (!focused || focused === document.body) lead.current?.querySelector('button')?.focus()
+    restoreFocusIfLost(() => lead.current?.querySelector('button')?.focus())
   }, [])
 
   // After the commit that brings the screen's own bar back, so its controls are there to take it.
   useEffect(
-    () => () =>
-      queueMicrotask(() => {
-        const focused = document.activeElement
-        if (!focused || focused === document.body) restoreFocusRef.current()
-      }),
+    () => () => queueMicrotask(() => restoreFocusAfterDialog(() => restoreFocusRef.current())),
     [restoreFocusRef],
   )
 

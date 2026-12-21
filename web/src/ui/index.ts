@@ -1,3 +1,4 @@
+import { Badge } from './Badge'
 import { Button } from './Button'
 import { Capsule } from './Capsule'
 import { IconButton } from './IconButton'
@@ -7,6 +8,7 @@ import { PressableRow } from './PressableRow'
 import { RangeHandles } from './RangeHandles'
 import { SearchField } from './SearchField'
 import { SegmentedChoice } from './SegmentedChoice'
+import { SelectionMark } from './SelectionMark'
 import { Slider } from './Slider'
 import { Stepper } from './Stepper'
 import { Tabs } from './Tabs'
@@ -30,8 +32,10 @@ export const CONTROLS = [
   PressableRow,
   SegmentedChoice,
   Capsule,
+  Badge,
   Switch,
   Checkbox,
+  SelectionMark,
   Stepper,
   Slider,
   RangeHandles,
@@ -55,6 +59,7 @@ export const NOT_LIBRARY_CONTROLS: Readonly<Record<string, string>> = {
   ActionButtonRow: 'a row of an app screen, built from Button',
   ConfirmProvider: 'provider; the confirmation shows in the Menu section',
   ControlDescription: 'internal helper that describes a control',
+  LeaveReport: 'internal helper that reports an overlay has left',
   EmptyState: 'screen filler, not a control',
   EmptyStateSlot: 'exit wrapper for an empty state, not a control',
   PlaceholderRows: 'drawn rows of an empty state, shown in the Motion section',

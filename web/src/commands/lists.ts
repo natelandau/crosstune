@@ -90,10 +90,12 @@ export async function removeFromList(
   itemId: string,
 ): Promise<() => Promise<void>> {
   const at = now()
-  await writeTx(db, async () => {
+  const copies = await writeTx(db, async () => {
+    const known = await itemIdsOfSameTunes(db, [itemId])
     await deleteCascading(db, 'list_items', itemId, at)
+    return known
   })
-  return () => restoreListItems(db, [itemId])
+  return () => restoreListItems(db, [itemId], copies)
 }
 
 /**
@@ -118,10 +120,32 @@ export async function setTuneInList(
 }
 
 /**
- * Puts removed items back in their lists, each at the place it held. An item whose list or
- * tune has since gone, or whose tune is back in the list another way, stays out.
+ * The ids of every item, deleted ones included, that holds the tune of one of `itemIds`. Read
+ * before a removal, so its undo can tell a copy the list already had from one added since.
  */
-export async function restoreListItems(db: CrosstuneDb, itemIds: readonly string[]): Promise<void> {
+export async function itemIdsOfSameTunes(
+  db: CrosstuneDb,
+  itemIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const items = await db.list_items.bulkGet([...itemIds])
+  const userTuneIds = new Set(items.flatMap((item) => item?.user_tune_id ?? []))
+  const copies = await db.list_items
+    .where('user_tune_id')
+    .anyOf([...userTuneIds])
+    .primaryKeys()
+  return new Set(copies)
+}
+
+/**
+ * Puts removed items back in their lists, each at the place it held. An item whose list or
+ * tune has since gone stays out, and so does one whose tune was added to the list again since,
+ * by an item that is not in `known`, from `itemIdsOfSameTunes`.
+ */
+export async function restoreListItems(
+  db: CrosstuneDb,
+  itemIds: readonly string[],
+  known: ReadonlySet<string>,
+): Promise<void> {
   if (itemIds.length === 0) return
   await writeTx(db, async () => {
     const at = now()
@@ -145,8 +169,10 @@ export async function restoreListItems(db: CrosstuneDb, itemIds: readonly string
     }
     for (const [listId, items] of byList) {
       const active = await activeItems(db, listId)
-      const members = new Set(active.map((member) => member.user_tune_id))
-      const toRestore = items.filter((item) => !members.has(item.user_tune_id))
+      const addedSince = new Set(
+        active.flatMap((member) => (known.has(member.id) ? [] : [member.user_tune_id])),
+      )
+      const toRestore = items.filter((item) => !addedSince.has(item.user_tune_id))
       if (toRestore.length === 0) continue
       const restored = toRestore.map((item) => ({ ...item, deleted_at: null, updated_at: at }))
       const restoredIds = new Set(restored.map((item) => item.id))

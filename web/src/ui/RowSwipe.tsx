@@ -24,10 +24,12 @@ import {
 // React Aria exports the modality getter only from this path.
 import { getInteractionModality } from 'react-aria/private/interactions/useFocusVisible'
 import { Button as AriaButton, type Key } from 'react-aria-components'
+import { restoreFocusIfLost } from './paneFocus'
 import { ControlDescription, descriptionProps } from './ControlDescription'
 import { useLatest } from './useLatest'
 import { LONG_PRESS_SURFACE, useLongPress, type LongPress } from './useLongPress'
 import { FIRST_RUN_MOTION, SPRING } from '../theme/motion'
+import { SELECTION_MARK_SELECTOR } from './markDrag'
 import { LIST_ITEM_SELECTOR, ReorderContext, type ReorderDrag } from './reorder'
 import type { RowAction } from './Row'
 
@@ -336,6 +338,8 @@ export function RowSwipe({
     // A pen on a touch layout holds and swipes as a finger does.
     const finger = event.pointerType === 'touch' || event.pointerType === 'pen'
     if (!finger || !event.isPrimary || event.button !== 0) return
+    // A press on the selection mark is the list's, which selects along the marks from it.
+    if ((event.target as Element).closest(SELECTION_MARK_SELECTOR)) return
     const closing = isOpenRef.current
     gesture.begin(
       event,
@@ -381,11 +385,12 @@ export function RowSwipe({
   // takes focus.
   const keepFocusInRow = useCallback(
     () =>
-      queueMicrotask(() => {
-        if (document.activeElement && document.activeElement !== document.body) return
-        setOpen(null)
-        root.current?.closest<HTMLElement>(LIST_ITEM_SELECTOR)?.focus()
-      }),
+      queueMicrotask(() =>
+        restoreFocusIfLost(() => {
+          setOpen(null)
+          root.current?.closest<HTMLElement>(LIST_ITEM_SELECTOR)?.focus()
+        }),
+      ),
     [setOpen],
   )
 

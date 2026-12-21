@@ -4,6 +4,7 @@ import * as tunes from '../../commands/tunes'
 import type { AppRouter } from '../../app/router'
 import { createTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
+import { onPlatform } from '../../test/platform'
 import { openTestDb } from '../../test/db'
 import { renderApp } from '../../test/renderApp'
 import { recordingAnalytics } from '../../usage/testing'
@@ -242,7 +243,7 @@ it('Back while the create is still running keeps the page Back went to', async (
 
 it("Quick Find's New tune opens the same page", async () => {
   // Cmd is the command key only on a Mac.
-  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+  onPlatform('MacIntel')
   const { router, db, analytics } = await setup()
   await userEvent.keyboard('{Meta>}k{/Meta}')
   const finder = page.getByRole('dialog', { name: QUICK_FIND })

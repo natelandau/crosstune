@@ -39,11 +39,21 @@ describe('useSelectionMode', () => {
     expect(result.current.selected.size).toBe(0)
   })
 
-  it('extends a range from the last toggled id', () => {
-    const { result } = setup()
-    act(() => result.current.enter('a'))
-    act(() => result.current.range('c'))
-    expect([...result.current.selected].sort()).toEqual(IDS)
+  it('runs onEnter before a gesture opens the mode, and not while it is on', () => {
+    const activeAtEnter: boolean[] = []
+    const { result } = setup(() => activeAtEnter.push(result.current.active))
+    act(() => result.current.gesture({ kind: 'toggle', id: 'a' }))
+    act(() => result.current.gesture({ kind: 'toggle', id: 'b' }))
+    expect(activeAtEnter).toEqual([false])
+    expect([...result.current.selected].sort()).toEqual(['a', 'b'])
+  })
+
+  it('does not run onEnter for a drag while the mode is off', () => {
+    const onEnter = vi.fn()
+    const { result } = setup(onEnter)
+    act(() => result.current.gesture({ kind: 'dragStart', id: 'a' }))
+    expect(onEnter).not.toHaveBeenCalled()
+    expect(result.current.active).toBe(false)
   })
 
   it('selects all on Cmd-A twice and never clears', () => {

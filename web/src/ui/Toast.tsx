@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { keyPlatform } from '../platform/keyPlatform'
+import { isCommandHeld } from '../platform/keyPlatform'
 import { isTextEntry } from './keyTarget'
 import { useOverlayOpen } from './overlayClaim'
 import { UNDO } from './toastCopy'
@@ -213,9 +213,7 @@ export function ToastProvider({
   useEffect(() => {
     if (!toast?.undo || leaving) return
     const onKey = (event: KeyboardEvent) => {
-      const command = keyPlatform() === 'mac' ? event.metaKey : event.ctrlKey
-      const otherCommand = keyPlatform() === 'mac' ? event.ctrlKey : event.metaKey
-      if (!command || otherCommand || event.shiftKey || event.altKey) return
+      if (!isCommandHeld(event) || event.shiftKey || event.altKey) return
       if (event.key.toLowerCase() !== 'z' || event.defaultPrevented || event.repeat) return
       if (isTextEntry(event.target) || overlayOpenRef.current) return
       event.preventDefault()

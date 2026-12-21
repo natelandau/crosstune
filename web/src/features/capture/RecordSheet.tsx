@@ -1,14 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 // eslint-disable-next-line no-restricted-imports -- Record control, in the record color
 import { Button as AriaButton } from 'react-aria-components'
-import {
-  NavigationType,
-  useBlocker,
-  useLocation,
-  useNavigate,
-  type BlockerFunction,
-} from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { useDb } from '../../db/DbProvider'
 import { formatDuration } from '../../text/format'
@@ -29,6 +23,7 @@ import { type RecordTarget, useRecordState } from './RecordState'
 import { type RecordSession, type SavedRecording, useRecordSession } from './useRecordSession'
 import { type LocationNote as LocationNoteState, useLocationNote } from './useLocationNote'
 import { Button } from '../../ui/Button'
+import { useBackGuard } from '../../layout/backGuard'
 import { useLatest } from '../../ui/useLatest'
 import { useConfirm } from '../../ui/Confirm'
 import { ErrorLine } from '../../ui/ErrorLine'
@@ -110,15 +105,7 @@ function RecordingSheet({
   const { phase, live, refuseDismiss, discard } = session
 
   // The browser's back would leave the recording behind the page it lands on, so it is refused.
-  const refuseRef = useLatest(refuseDismiss)
-  const refuseBack = useCallback<BlockerFunction>(
-    ({ historyAction }) => historyAction === NavigationType.Pop && refuseRef.current,
-    [refuseRef],
-  )
-  const blocker = useBlocker(refuseBack)
-  useEffect(() => {
-    if (blocker.state === 'blocked') blocker.reset()
-  }, [blocker])
+  useBackGuard({ holds: () => refuseDismiss })
 
   const ended = phase === 'denied' || phase === 'failed'
   return (

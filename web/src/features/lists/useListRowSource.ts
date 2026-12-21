@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useMemo } from 'react'
 import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { waitingParentIds } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
@@ -108,7 +109,8 @@ export function sourceFor({
  * What each list row plays, keyed by list item: `null` for a row with nothing, and undefined
  * for the whole map until the rows' media has been read. `loadedRecordingId` names the
  * recording the player holds, which keeps its row's Stop. One live query serves every row, so
- * a write re-reads the list's media once rather than once per row.
+ * a write re-reads the list's media once rather than once per row. The map and each source in it
+ * stay the same while `rows` does.
  */
 export function useListRowSources(
   rows: readonly ListItemView[],
@@ -116,33 +118,34 @@ export function useListRowSources(
 ): ReadonlyMap<string, RowSource | null> | undefined {
   const db = useDb()
   const { plays } = usePlayingRecordings()
-  // Keyed by the set of tunes, since the caller builds its rows afresh each render and a
-  // reorder changes nothing to read.
+  // Keyed by the set of tunes, since a reorder changes nothing to read.
   const key = [...new Set(rows.map((row) => row.tune.id))].sort().join(' ')
   const media = useLiveQuery(() => readTuneMedia(db, key ? key.split(' ') : []), [db, key])
-  if (!media) return undefined
-  const sources = new Map<string, RowSource | null>()
-  for (const row of rows) {
-    const tuneMedia = media.get(row.tune.id)
-    // A row whose tune joined after the last read waits for the next one.
-    if (tuneMedia) {
-      const input = {
-        tuneId: row.tune.id,
-        pin: {
-          recordingId: row.userTune.play_recording_id ?? null,
-          linkId: row.userTune.play_link_id ?? null,
-        },
-        plays: playsOrLoaded(plays, loadedRecordingId),
+  return useMemo(() => {
+    if (!media) return undefined
+    const sources = new Map<string, RowSource | null>()
+    for (const row of rows) {
+      const tuneMedia = media.get(row.tune.id)
+      // A row whose tune joined after the last read waits for the next one.
+      if (tuneMedia) {
+        const input = {
+          tuneId: row.tune.id,
+          pin: {
+            recordingId: row.userTune.play_recording_id ?? null,
+            linkId: row.userTune.play_link_id ?? null,
+          },
+          plays: playsOrLoaded(plays, loadedRecordingId),
+        }
+        // Counted online, so a recording only the server holds keeps its Download, which says
+        // Offline. A tune with nothing playable falls back to all its media, so its row keeps
+        // an empty slot rather than reading as a tune with nothing.
+        const playable = playableMedia(tuneMedia, { online: true, loadedRecordingId })
+        sources.set(
+          row.item.id,
+          sourceFor({ ...input, media: playable }) ?? sourceFor({ ...input, media: tuneMedia }),
+        )
       }
-      // Counted online, so a recording only the server holds keeps its Download, which says
-      // Offline. A tune with nothing playable falls back to all its media, so its row keeps
-      // an empty slot rather than reading as a tune with nothing.
-      const playable = playableMedia(tuneMedia, { online: true, loadedRecordingId })
-      sources.set(
-        row.item.id,
-        sourceFor({ ...input, media: playable }) ?? sourceFor({ ...input, media: tuneMedia }),
-      )
     }
-  }
-  return sources
+    return sources
+  }, [rows, media, plays, loadedRecordingId])
 }

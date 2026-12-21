@@ -1,112 +1,105 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import type { RowGesture } from '../../ui/rowGestures'
+import { useLatest } from '../../ui/useLatest'
+import {
+  applyGesture,
+  EMPTY_SELECTION,
+  enterSelection,
+  pruneSelection,
+  startsSelection,
+  type SelectionState,
+} from './applyGesture'
 
+/** What a selection bar and a screen's actions read. */
 export interface RowSelection {
   count: number
   /** How many rows are visible to select. */
-  total?: number
-  allSelected: boolean
+  total: number
   isSelected: (id: string) => boolean
-  toggle: (id: string) => void
-  toggleRange: (id: string) => void
-  selectAll: () => void
-  clear: () => void
+  /** Selects every visible row, or none once they all are. */
   toggleAll: () => void
 }
 
-/** The selection with the set itself, for a caller that walks it rather than asks of it. */
 export interface RowSelectionState extends RowSelection {
+  /** Whether the selection is on. Leaving it clears every row. */
+  active: boolean
   selected: ReadonlySet<string>
-  /** Selects the row, leaving it selected if it already was. */
-  add: (id: string) => void
+  allSelected: boolean
+  /** Turns the selection on, with `firstId` selected when given. Never clears. */
+  enter: (firstId?: string) => void
+  /** Turns the selection off and clears it. */
+  exit: () => void
+  /** Applies what the user did to a row. `openId` is the tune open beside the list. */
+  gesture: (gesture: RowGesture, openId?: string | null) => void
+  toggle: (id: string) => void
+  selectAll: () => void
+  clear: () => void
 }
-
-const EMPTY: ReadonlySet<string> = new Set()
 
 /**
  * The rows selected on a screen, by id. The selection only ever holds visible rows, so an
- * action never reaches a row the user cannot see.
+ * action never reaches a row the user cannot see. `onEnter` runs before the selection turns on,
+ * however it does.
  */
-export function useRowSelection(visibleIds: readonly string[], active: boolean): RowSelectionState {
-  const [selected, setSelected] = useState<ReadonlySet<string>>(EMPTY)
-  const [anchor, setAnchor] = useState<string | null>(null)
-  const [wasActive, setWasActive] = useState(active)
+export function useRowSelection(
+  visibleIds: readonly string[],
+  { onEnter }: { onEnter?: () => void } = {},
+): RowSelectionState {
+  const [raw, setState] = useState<SelectionState>(EMPTY_SELECTION)
+  const visible = useMemo(() => new Set(visibleIds), [visibleIds])
+  const rowsRef = useLatest({ visibleIds, visible })
+  const onEnterRef = useLatest(onEnter)
 
-  // The value this render intends, so the mode-end reset below isn't clobbered by a
-  // prune computed from the stale `selected` still in scope for this render.
-  let nextSelected = selected
+  // Pruned here, in render, so no render shows a row that left. Stored too, so a row that
+  // returns later does not come back selected.
+  const state = pruneSelection(raw, visible)
+  if (state !== raw) setState(state)
+  const activeRef = useLatest(state.active)
 
-  if (wasActive !== active) {
-    setWasActive(active)
-    if (!active) {
-      nextSelected = EMPTY
-      setAnchor(null)
-    }
-  }
-
-  if (nextSelected.size > 0) {
-    const visible = new Set(visibleIds)
-    if ([...nextSelected].some((id) => !visible.has(id))) {
-      nextSelected = new Set([...nextSelected].filter((id) => visible.has(id)))
-    }
-  }
-
-  if (nextSelected !== selected) {
-    setSelected(nextSelected)
-  }
-
-  const toggle = useCallback((id: string) => {
-    setSelected((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-    setAnchor(id)
-  }, [])
-
-  const add = useCallback((id: string) => {
-    setSelected((current) => (current.has(id) ? current : new Set([...current, id])))
-    setAnchor(id)
-  }, [])
-
-  const toggleRange = useCallback(
-    (id: string) => {
-      const from = anchor === null ? -1 : visibleIds.indexOf(anchor)
-      const to = visibleIds.indexOf(id)
-      if (from < 0 || to < 0) {
-        toggle(id)
-        return
-      }
-      const [start, end] = from < to ? [from, to] : [to, from]
-      setSelected((current) => new Set([...current, ...visibleIds.slice(start, end + 1)]))
-      setAnchor(id)
+  const gesture = useCallback(
+    (next: RowGesture, openId: string | null = null) => {
+      if (!activeRef.current && startsSelection(next)) onEnterRef.current?.()
+      const rows = { ...rowsRef.current, openId }
+      // An updater, so two gestures before a render, as a fast drag sends, both apply.
+      setState((current) => applyGesture(current, next, rows))
     },
-    [anchor, visibleIds, toggle],
+    [activeRef, onEnterRef, rowsRef],
   )
-
-  const selectAll = useCallback(() => setSelected(new Set(visibleIds)), [visibleIds])
+  const enter = useCallback(
+    (firstId?: string) => {
+      onEnterRef.current?.()
+      setState((current) => enterSelection(current, firstId))
+    },
+    [onEnterRef],
+  )
+  const exit = useCallback(() => setState(EMPTY_SELECTION), [])
+  const toggle = useCallback((id: string) => gesture({ kind: 'toggle', id }), [gesture])
+  const selectAll = useCallback(() => gesture({ kind: 'all' }), [gesture])
   const clear = useCallback(() => {
-    setSelected(EMPTY)
-    setAnchor(null)
+    setState(({ active, endsWhenEmpty }) => ({ ...EMPTY_SELECTION, active, endsWhenEmpty }))
   }, [])
-  const allSelected = visibleIds.length > 0 && visibleIds.every((id) => nextSelected.has(id))
-  const isSelected = useCallback((id: string) => nextSelected.has(id), [nextSelected])
+
+  const { selected } = state
+  const allSelected = visible.size > 0 && selected.size === visible.size
+  const isSelected = useCallback((id: string) => selected.has(id), [selected])
   const toggleAll = useCallback(
     () => (allSelected ? clear() : selectAll()),
     [allSelected, clear, selectAll],
   )
 
   return {
-    selected: nextSelected,
-    count: nextSelected.size,
-    total: visibleIds.length,
+    active: state.active,
+    selected,
+    count: selected.size,
+    total: visible.size,
     allSelected,
     isSelected,
     toggle,
-    add,
-    toggleRange,
     selectAll,
     clear,
     toggleAll,
+    enter,
+    exit,
+    gesture,
   }
 }

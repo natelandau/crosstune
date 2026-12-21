@@ -118,6 +118,13 @@ describe('useMembershipCounts', () => {
     await waitFor(() => expect(result.current?.get(listId)).toBe(1))
   })
 
+  it('counts a tune that is in a list twice once', async () => {
+    const [first] = await activeItems(db, listId)
+    await db.list_items.put({ ...first!, id: 'copy', position: 9 })
+    const { result } = await renderCounts([first!.user_tune_id])
+    await waitFor(() => expect(result.current?.get(listId)).toBe(1))
+  })
+
   it('drops a removed item from the count', async () => {
     const [first] = await activeItems(db, listId)
     const { result } = await renderCounts([first!.user_tune_id])

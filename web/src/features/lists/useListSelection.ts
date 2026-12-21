@@ -9,8 +9,7 @@ import { useSelectionMode, type SelectionMode } from '../selection/useSelectionM
 import type { ListItemView } from './useLists'
 
 export interface ListSelection {
-  /** The visible rows' user tune ids, stable while their order holds. */
-  visibleIds: readonly string[]
+  /** Selection over the rows, keyed by list item as the rows are. */
   mode: SelectionMode
   /** The selected rows, in the order the list shows them. */
   selected: readonly ListItemView[]
@@ -53,33 +52,28 @@ export function useListSelection({
   confirm: (question: ConfirmQuestion) => Promise<ConfirmAnswer>
   toast: (message: string, undo?: () => void) => void
 }): ListSelection {
-  const visibleIds = useStableIds(visible.map((view) => view.userTune.id))
+  const visibleIds = useStableIds(visible.map((view) => view.item.id))
   const mode = useSelectionMode(visibleIds, { onEnter: closeOpenRow })
   const { isSelected } = mode.selection
-  // Every item, not just the visible ones, keyed by the id the selection speaks in.
-  const viewByUserTune = useMemo(
-    () => new Map(items.map((view) => [view.userTune.id, view])),
-    [items],
-  )
+  // Every item, not just the visible ones.
+  const viewByItem = useMemo(() => new Map(items.map((view) => [view.item.id, view])), [items])
   // Walked in the order the list shows, so an action reads the tunes the way they read on
   // screen. Read from the ids rather than the row array, which is rebuilt every render and
   // would leave every bulk action behind this recomputing through each replayed move.
   const selected = useMemo(
-    () => visibleIds.flatMap((id) => (isSelected(id) ? (viewByUserTune.get(id) ?? []) : [])),
-    [visibleIds, isSelected, viewByUserTune],
+    () => visibleIds.flatMap((id) => (isSelected(id) ? (viewByItem.get(id) ?? []) : [])),
+    [visibleIds, isSelected, viewByItem],
   )
-  // Memoized: useBulkActionsWith keys its own memo on this map's identity.
-  const itemIdByUserTune = useMemo(
-    () => new Map([...viewByUserTune].map(([id, view]) => [id, view.item.id])),
-    [viewByUserTune],
-  )
-  const context: SelectionContext = { kind: 'list', listId, listName, itemIdByUserTune }
+  // Memoized: useBulkActionsWith keys its own memo on this array's identity.
+  const itemIds = useMemo(() => selected.map((view) => view.item.id), [selected])
+  const context: SelectionContext = { kind: 'list', listId, listName, itemIds }
   const bulk = useBulkActionsWith({
+    active: mode.active,
     entries: selected,
     context,
     onExit: mode.exit,
     confirm,
     toast,
   })
-  return { visibleIds, mode, selected, context, bulk }
+  return { mode, selected, context, bulk }
 }

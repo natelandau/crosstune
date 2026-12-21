@@ -12,3 +12,12 @@ export function useFrame(): Frame {
   if (wide) return 'wide'
   return split ? 'split' : 'phone'
 }
+
+// The widest screen on which a long archived title beside its chip, the longest key, and Play
+// still breaks mid-word at the Regular text size.
+const NARROW_SCREEN_QUERY = '(max-width: 360px)'
+
+/** Whether the screen is as narrow as the smallest phones, so a row can move parts under its title. */
+export function useNarrowScreen(): boolean {
+  return useMediaQuery(NARROW_SCREEN_QUERY)
+}

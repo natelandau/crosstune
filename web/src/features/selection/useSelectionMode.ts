@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
+import type { RowGesture } from '../../ui/rowGestures'
 import { isTextEntry } from '../../ui/keyTarget'
-import { useLatest } from '../../ui/useLatest'
 import { useRowSelection, type RowSelection } from './useRowSelection'
 
 /** The parts of a key event the mode reads; a DOM event and a React one both carry them. */
@@ -17,10 +17,11 @@ export interface SelectionMode {
   /** Only ever visible ids: one that leaves the screen leaves the selection too. */
   selected: ReadonlySet<string>
   toggle: (id: string) => void
-  /** Selects every id from the last one toggled to `toId`. */
-  range: (toId: string) => void
-  selectAll: () => void
-  clear: () => void
+  /**
+   * Applies what the user did to a row. `openId` is the tune open beside the list, which joins
+   * a selection that this gesture starts.
+   */
+  gesture: (gesture: RowGesture, openId?: string | null) => void
   /**
    * Escape leaves the mode; Cmd-A or Ctrl-A selects every visible id. A key typed in a field
    * is left to the field.
@@ -34,27 +35,15 @@ export interface SelectionMode {
  * Selection mode over a screen of tune rows: whether it is on and which rows are in it. Where
  * focus goes, and whether an open overlay holds the keys, belong to the app that hosts it.
  *
- * `visibleIds` must be memoized by the caller: `selectAll` depends on its identity. `onEnter`
- * runs before the mode opens, for a caller with an open swipe row to close first.
+ * `onEnter` runs before the mode opens, however it opens, for a caller with an open swipe row
+ * to close first.
  */
 export function useSelectionMode(
   visibleIds: readonly string[],
   options: { onEnter?: () => void } = {},
 ): SelectionMode {
-  const [active, setActive] = useState(false)
-  const selection = useRowSelection(visibleIds, active)
-  const onEnterRef = useLatest(options.onEnter)
-  const { selected, add, toggle, toggleRange, selectAll, clear } = selection
-
-  const enter = useCallback(
-    (firstId?: string) => {
-      onEnterRef.current?.()
-      if (firstId !== undefined) add(firstId)
-      setActive(true)
-    },
-    [add, onEnterRef],
-  )
-  const exit = useCallback(() => setActive(false), [])
+  const selection = useRowSelection(visibleIds, options)
+  const { active, selected, enter, exit, gesture, toggle, selectAll } = selection
 
   const onKeyDown = useCallback(
     (event: SelectionKey) => {
@@ -76,9 +65,7 @@ export function useSelectionMode(
     exit,
     selected,
     toggle,
-    range: toggleRange,
-    selectAll,
-    clear,
+    gesture,
     onKeyDown,
     selection,
   }

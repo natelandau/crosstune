@@ -10,6 +10,7 @@ import { ADD_TUNES, addTuneName, PICKER_HINT, removeTuneName } from './listsCopy
 import { AddTunesSheet } from './AddTunesSheet'
 import { TuneFormProvider } from '../tune/TuneFormProvider'
 import { activeItems, addToList, createList } from '../../commands/lists'
+import { ARCHIVED } from '../tune/archiveLabels'
 import { DONE } from '../../ui/confirmCopy'
 import { recordingAnalytics } from '../../usage/testing'
 
@@ -130,6 +131,11 @@ it('includes archived tunes', async () => {
   await expect
     .element(dialog.getByRole('row', { name: pickRowName(addTuneName('Banjo Rag'), true) }))
     .toBeVisible()
+  const archivedRow = dialog.getByRole('row', {
+    name: pickRowName(addTuneName('Banjo Rag'), true),
+  })
+  await expect.element(archivedRow.getByText(ARCHIVED, { exact: true })).toBeVisible()
+  expect(archivedRow.getByRole('img').elements()).toHaveLength(0)
 })
 
 it('renders a bounded number of rows for 2,000 tunes', async () => {

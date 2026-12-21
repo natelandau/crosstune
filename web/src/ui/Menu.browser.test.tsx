@@ -1,5 +1,5 @@
 import { Ellipsis, Pencil, Trash2, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { StrictMode, useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { expect, it, vi } from 'vitest'
 import { act } from '@testing-library/react'
@@ -97,6 +97,50 @@ it('opens a pointer submenu from the keyboard and runs its item', async () => {
   await expect.element(page.getByRole('menuitem', { name: 'Top' })).toHaveFocus()
   await userEvent.keyboard('{Enter}')
   await expect.poll(() => onPick).toHaveBeenCalledOnce()
+  await expect.poll(() => page.getByRole('menu').query()).toBeNull()
+})
+
+it('opens a submenu in a menu at a point, and closes one level at a time', async () => {
+  const onPick = vi.fn()
+  function Host() {
+    const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+    return (
+      <>
+        <Button label="Open" onPress={() => setAt({ x: 100, y: 100 })} />
+        <MenuAtPoint
+          label={MORE_ACTIONS}
+          at={at}
+          onClose={() => setAt(null)}
+          entries={[
+            {
+              id: 'move',
+              label: 'Move',
+              submenu: { label: 'Move', items: [{ id: 'top', label: 'Top', onAction: onPick }] },
+            },
+          ]}
+        />
+      </>
+    )
+  }
+  renderWithProviders(<Host />, { density: 'pointer' })
+  const move = page.getByRole('menuitem', { name: 'Move' })
+  const top = page.getByRole('menuitem', { name: 'Top' })
+  await page.getByRole('button', { name: 'Open' }).click()
+  await expect.element(move).toHaveFocus()
+  for (const key of ['{ArrowLeft}', '{Escape}']) {
+    await userEvent.keyboard('{ArrowRight}')
+    await expect.element(top).toHaveFocus()
+    await userEvent.keyboard(key)
+    await expect.element(top).not.toBeInTheDocument()
+    await expect.element(move).toHaveFocus()
+  }
+  await userEvent.keyboard('{Escape}')
+  await expect.element(move).not.toBeInTheDocument()
+
+  await page.getByRole('button', { name: 'Open' }).click()
+  await move.click()
+  await top.click()
+  expect(onPick).toHaveBeenCalledOnce()
   await expect.poll(() => page.getByRole('menu').query()).toBeNull()
 })
 
@@ -529,7 +573,7 @@ it.each(TIPPED)(
             label={MORE_ACTIONS}
             at={at}
             onClose={() => rerender(<Host at={null} />)}
-            items={[{ id: 'edit', label: 'Edit', icon: Pencil, onAction() {} }]}
+            entries={[{ id: 'edit', label: 'Edit', icon: Pencil, onAction() {} }]}
           />
         </>
       )
@@ -554,6 +598,42 @@ it.each(TIPPED)(
     await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     await expect.element(menu).not.toBeInTheDocument()
+  },
+)
+
+it.each(['pointer', 'touch'] as const)(
+  'reports a menu closed once, after it has left the page, on %s',
+  async (density) => {
+    const menu = page.getByRole('menu', { name: MORE_ACTIONS })
+    // Whether the menu was still on the page at each report.
+    const reports: boolean[] = []
+    function Host() {
+      const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+      return (
+        <>
+          <Button label="Open" onPress={() => setAt({ x: 200, y: 200 })} />
+          <MenuAtPoint
+            label={MORE_ACTIONS}
+            at={at}
+            onClose={() => setAt(null)}
+            onClosed={() => reports.push(menu.query() !== null)}
+            entries={[{ id: 'edit', label: 'Edit', icon: Pencil, onAction() {} }]}
+          />
+        </>
+      )
+    }
+    renderWithProviders(
+      <StrictMode>
+        <Host />
+      </StrictMode>,
+      { density },
+    )
+    await page.getByRole('button', { name: 'Open' }).click()
+    await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toHaveFocus()
+    expect(reports).toEqual([])
+    await page.getByRole('menuitem', { name: 'Edit' }).click()
+    await expect.element(menu).not.toBeInTheDocument()
+    await expect.poll(() => reports).toEqual([false])
   },
 )
 

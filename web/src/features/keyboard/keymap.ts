@@ -1,7 +1,7 @@
 import { NEXT_TUNE, PREVIOUS_TUNE } from '../player/playerCopy'
 import { RECORD_TEXT, tabLabel } from '../../layout/tabs'
 import { SEARCH_TUNES } from '../catalog/catalogCopy'
-import type { KeyPlatform } from '../../platform/keyPlatform'
+import { isCommandHeld, type KeyPlatform } from '../../platform/keyPlatform'
 import { UNDO } from '../../ui/toastCopy'
 
 export const QUICK_FIND = 'Quick Find'
@@ -121,9 +121,8 @@ export function typedKey({ key, shiftKey }: Pick<KeyPress, 'key' | 'shiftKey'>):
  * letters are `goSequence`'s to read.
  */
 export function matchShortcut(event: KeyPress, platform: KeyPlatform): ShortcutId | null {
-  const command = platform === 'mac' ? event.metaKey : event.ctrlKey
-  const otherCommand = platform === 'mac' ? event.ctrlKey : event.metaKey
-  if (event.altKey || otherCommand) return null
+  const command = isCommandHeld(event, platform)
+  if (event.altKey || (!command && (event.metaKey || event.ctrlKey))) return null
   const key = typedKey(event)
   for (const { id, keys } of SHORTCUTS) {
     if (keys[0] === COMMAND_KEY) {

@@ -178,7 +178,7 @@ export function LoopEditing({
         label={menuRow ? loops.nameOf(menuRow) : ''}
         at={menuRow && menu ? menu.at : null}
         onClose={() => setMenu(null)}
-        items={
+        entries={
           menuRow
             ? [
                 {

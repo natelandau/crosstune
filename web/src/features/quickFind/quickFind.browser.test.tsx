@@ -9,6 +9,7 @@ import { NEW_LIST_TITLE } from '../lists/listsCopy'
 import { NO_MATCHES, QUICK_FIND_PLACEHOLDER, QUICK_FIND_SECTIONS } from './quickFindResults'
 import { NEW_TUNE_PATH } from '../../layout/tuneHome'
 import type { CrosstuneDb } from '../../db/schema'
+import { onPlatform } from '../../test/platform'
 import { openTestDb } from '../../test/db'
 import { dataProviders } from '../../test/providers'
 import { recordingRow } from '../../test/rows'
@@ -37,11 +38,6 @@ const section = (id: keyof typeof QUICK_FIND_SECTIONS) =>
 const command = (label: string) =>
   section('commands').getByRole('option', { name: new RegExp(`^${label}`) })
 const overlays = () => readBackEntries().filter((entry) => entry.layer === 'overlay').length
-
-/** Reads the platform as a Mac's, so Cmd is the command key, or as anything else's, for Ctrl. */
-function onPlatform(platform: 'MacIntel' | 'Linux x86_64') {
-  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
-}
 
 const commandK = () => userEvent.keyboard('{Meta>}k{/Meta}')
 const controlK = () => userEvent.keyboard('{Control>}k{/Control}')

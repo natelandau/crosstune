@@ -443,6 +443,25 @@ describe('removeTunesFromList', () => {
     expect(await pendingFor(db, 'list_items', ia)).toMatchObject({ op: 'upsert' })
   })
 
+  it('undo restores each removed copy of a tune that is in the list twice', async () => {
+    const a = await tune('A')
+    const listId = await createList(db, 'Tuesday jam')
+    const first = await addToList(db, listId, a.userTuneId)
+    await db.list_items.put({ ...(await db.list_items.get(first))!, id: 'second', position: 1 })
+    const listed = async () => (await activeItems(db, listId)).map((item) => item.id)
+
+    const undoFirst = await removeTunesFromList(db, [first])
+    expect(await listed()).toEqual(['second'])
+    await undoFirst()
+    expect(await listed()).toEqual([first, 'second'])
+
+    const undoAgain = await removeFromList(db, first)
+    const undoSecond = await removeTunesFromList(db, ['second'])
+    await undoAgain()
+    await undoSecond()
+    expect((await listed()).sort()).toEqual([first, 'second'].sort())
+  })
+
   it('undo does not duplicate a tune added back to the list since', async () => {
     const a = await tune('A')
     const listId = await createList(db, 'Tuesday jam')

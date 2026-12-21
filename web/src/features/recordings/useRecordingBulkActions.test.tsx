@@ -8,6 +8,7 @@ import { openTestDb } from '../../test/db'
 import { dataProviders, fakePlayer } from '../../test/providers'
 import { recordingRow } from '../../test/rows'
 import { recordingAnalytics } from '../../usage/testing'
+import type { ConfirmQuestion } from '../../ui/confirmQuestion'
 import { PlayerContext } from '../player/usePlayer'
 import { useRecordingBulkActions } from './useRecordingBulkActions'
 import type { RecordingView } from './useRecordings'
@@ -67,6 +68,32 @@ it('links past a recording deleted since it was selected and reports only the mo
       .filter((send) => send.name === 'recording_filed')
       .map((send) => (send.props as { recording_id: string }).recording_id),
   ).toEqual(['kept'])
+})
+
+it('withdraws an open Delete question when the mode ends, after a double press too', async () => {
+  const Data = dataProviders({ db, analytics: recordingAnalytics() })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <Data>
+      <PlayerContext.Provider value={fakePlayer()}>{children}</PlayerContext.Provider>
+    </Data>
+  )
+  const confirm = vi.fn((_question: ConfirmQuestion) => new Promise<boolean>(() => {}))
+  const views = [view(recordingRow('r1'))]
+  const { result, rerender } = renderHook(
+    ({ active }) =>
+      useRecordingBulkActions({ active, views, onExit: vi.fn(), confirm, toast: vi.fn() }),
+    { wrapper, initialProps: { active: true } },
+  )
+  const pressDelete = () =>
+    act(() => result.current.buttons.find(({ id }) => id === 'delete')!.onPress!())
+  pressDelete()
+  pressDelete()
+  await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(2))
+  // The first question is the one on screen; the second is declined.
+  const { signal } = confirm.mock.calls[0]![0]
+  expect(signal?.aborted).toBe(false)
+  rerender({ active: false })
+  expect(signal?.aborted).toBe(true)
 })
 
 it.each(['link', 'download'])('closes the %s sheet when the mode ends', (button) => {

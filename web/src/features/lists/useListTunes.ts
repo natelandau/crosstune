@@ -1,3 +1,4 @@
+import { useCallback, useMemo } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { activeItems, moveItem } from '../../commands/lists'
 import { useDb } from '../../db/DbProvider'
@@ -17,7 +18,8 @@ export interface ListTunes {
   visible: ListItemView[]
   /** Send the visible row at `fromIndex` to `toIndex`, showing it there at once and writing it behind. */
   move: (fromIndex: number, toIndex: number) => void
-  /** The moves that apply to `entry`, the visible row at `index`. */
+  /** The moves that apply to `entry`, the visible row at `index`. The same function while the
+   * number of rows holds. */
   moveItems: (entry: ListItemView, index: number) => MenuItem[]
   /** What the last move said it did, for a status line. */
   announcement: string
@@ -59,16 +61,25 @@ export function useListTunes({
     onMoved: () => analytics.send('list_reordered', { list_id: listId }),
     onError,
   })
-  const visible = ordered.filter((view) => listShows(view, showArchived))
+  const visible = useMemo(
+    () => ordered.filter((view) => listShows(view, showArchived)),
+    [ordered, showArchived],
+  )
   // The rows a menu item acts on are the ones on screen when it is pressed, not when it opened.
   const onScreenRef = useLatest(visible)
 
-  const moveItems = (entry: ListItemView, index: number) =>
-    moveMenuItems(index, visible.length, (place) => () => {
-      const rows = onScreenRef.current
-      const at = rows.findIndex((row) => row.item.id === entry.item.id)
-      if (at >= 0) move(rows, at, place(at, rows.length - 1))
-    })
+  const moveRef = useLatest(move)
+
+  const count = visible.length
+  const moveItems = useCallback(
+    (entry: ListItemView, index: number) =>
+      moveMenuItems(index, count, (place) => () => {
+        const rows = onScreenRef.current
+        const at = rows.findIndex((row) => row.item.id === entry.item.id)
+        if (at >= 0) moveRef.current(rows, at, place(at, rows.length - 1))
+      }),
+    [count, onScreenRef, moveRef],
+  )
 
   return {
     visible,

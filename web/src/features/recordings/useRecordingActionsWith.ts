@@ -1,5 +1,5 @@
 import { ArrowRight, ExternalLink, Scissors, SquareSplitHorizontal, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { canSplit } from '../../billing/plan'
 import { isFailedWithoutAudio } from '../../billing/playingRecordings'
 import { usePlanOrUnknown } from '../../billing/usePlan'
@@ -41,7 +41,8 @@ export interface RecordingActions {
   /** Retries a stuck recording, or opens the Plan sheet when the plan has no room for it. */
   retry: (view: RecordingView, kind: 'upload' | 'transcode') => void
   /** A Recordings screen row's swipe, hover, and menu actions: Delete alone, since the row
-   * opens the recording's page. A tune's page offers Remove from Tune instead. */
+   * opens the recording's page. A tune's page offers Remove from Tune instead. The same function
+   * on every render. */
   actionsFor: (view: RecordingView) => RowAction[]
   /**
    * The recording page's menu: trim it, split it, pin it, go to its tune, open it on the site
@@ -163,13 +164,17 @@ export function useRecordingActionsWith({
       : null
 
   // A piece still waiting for its cut plays from its parent's audio.
-  const deleteAction = (view: RecordingView): RowAction => ({
-    label: DELETE,
-    icon: Trash2,
-    tone: 'error',
-    disabled: view.holdsSplitAudio ? DELETE_WHILE_SPLITTING : undefined,
-    onPress: () => void remove(view),
-  })
+  const removeRef = useLatest(remove)
+  const deleteAction = useCallback(
+    (view: RecordingView): RowAction => ({
+      label: DELETE,
+      icon: Trash2,
+      tone: 'error',
+      disabled: view.holdsSplitAudio ? DELETE_WHILE_SPLITTING : undefined,
+      onPress: () => void removeRef.current(view),
+    }),
+    [removeRef],
+  )
 
   const openOriginAction = (view: RecordingView): RowAction | null => {
     const link = originLink(view.recording)
@@ -191,7 +196,10 @@ export function useRecordingActionsWith({
     )
   }
 
-  const actionsFor = (view: RecordingView): RowAction[] => [deleteAction(view)]
+  const actionsFor = useCallback(
+    (view: RecordingView): RowAction[] => [deleteAction(view)],
+    [deleteAction],
+  )
 
   const pageMenuFor = (view: RecordingView): MenuItem[] => {
     return [

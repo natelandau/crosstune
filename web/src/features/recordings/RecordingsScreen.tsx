@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  memo,
   useId,
   useMemo,
   useRef,
@@ -39,11 +40,18 @@ import { useRecordingBulkActions } from './useRecordingBulkActions'
 import { LinkToTuneSheet } from './LinkToTuneSheet'
 import { RecordingExportSheet } from './export/RecordingExportSheet'
 import { SelectionBar } from '../selection/SelectionBar'
-import { useScreenSelection, useSelectionReturn } from '../selection/useScreenSelection'
-import type { SelectionMode } from '../selection/useSelectionMode'
+import {
+  useScreenSelection,
+  useSelectionList,
+  type SelectionRowListProps,
+} from '../selection/useScreenSelection'
 import { RECORDINGS_ROW_ORIGIN } from '../player/playLog'
 import { FILTERS, filtersLabel, removeFilterLabel } from '../../ui/filterCopy'
 import { SORT, sortControlName, sortMenuChoices } from '../../ui/sortCopy'
+import { useLatest } from '../../ui/useLatest'
+import type { RowAction } from '../../ui/rowTypes'
+import type { StorageUsage } from '../../db/meta'
+import type { RecordingSort } from './arrangeRecordings'
 import { useFileDrop } from '../../ui/useFileDrop'
 import { useFocusFallback } from '../../ui/useFocusFallback'
 import { destination } from '../../layout/destinations'
@@ -51,7 +59,7 @@ import { sortCommand, useScreenCommand } from '../../app/screenCommands'
 import { useStampedDensity } from '../../platform/density'
 import { useFrame } from '../../platform/frame'
 import { RootBar } from '../../layout/RootBar'
-import { MediaList, RecordingRow, type MediaRowActions } from '../tune/MediaRow'
+import { MediaList, RecordingRow } from '../tune/MediaRow'
 import { rowActions } from '../../ui/sharedActions'
 import { SELECT } from '../selection/selectionCopy'
 import { tunePick } from '../tune/tunePick'
@@ -142,7 +150,6 @@ export function RecordingsScreen() {
   // One selection over both sections, so a selection can span the unfiled and the filed.
   const visibleIds = useMemo(() => listedViews.map((view) => view.recording.id), [listedViews])
   const selection = useScreenSelection(visibleIds)
-  const { moreRef, rowsRef, fromMore, fromRow, restore } = useSelectionReturn(selection)
   const selecting = selection.active
   const { isSelected } = selection.selection
   const selectedViews = useMemo(
@@ -156,6 +163,12 @@ export function RecordingsScreen() {
     confirm,
     toast: toast.show,
   })
+  // Every section shares the selection. The rows are recordings, so a tune open beside them joins
+  // none.
+  const { moreRef, rowsRef, fromMore, fromRow, restore, rowListProps } = useSelectionList(
+    selection,
+    { buttons: bulk.buttons, openId: null },
+  )
 
   // Off wide a tune page covers the list, so its commands go with it.
   const frame = useFrame()
@@ -189,39 +202,26 @@ export function RecordingsScreen() {
 
   const storage = useStorage() ?? null
   const localOnlyRows = useLocalOnlyRows()
-  // Delete alone, on hover and swipe; the row's menu also starts selection with it.
-  const rowActionsFor = (view: RecordingView): MediaRowActions => {
-    const actions = rowActions(actionsFor(view))
-    return {
-      hover: actions,
-      swipe: actions,
-      menu: [
-        {
-          id: 'select',
-          label: SELECT,
-          icon: ListChecks,
-          onAction: () => fromRow(view.recording.id),
-        },
-        ...actions,
-      ],
-    }
-  }
+  // One set of row handlers for the life of the screen, reading the latest render through a ref,
+  // so the memoized rows re-render only when their own props change.
+  const rowHandlersRef = useLatest({ select: fromRow, openTune, retry })
+  const rowHandlers = useMemo<RowHandlers>(
+    () => ({
+      onSelect: (view) => rowHandlersRef.current.select(view.recording.id),
+      onOpenTune: (tuneId) => rowHandlersRef.current.openTune(tuneId),
+      onRetry: (view, kind) => rowHandlersRef.current.retry(view, kind),
+    }),
+    [rowHandlersRef],
+  )
   const row = (view: RecordingView, { grouped }: { grouped: boolean }) => (
-    <RecordingRow
+    <ScreenRow
       key={view.recording.id}
-      row={{
-        view,
-        pinned: false,
-        actions: rowActionsFor(view),
-        error: retryKind(view) === 'upload' ? view.file?.error : null,
-      }}
-      tuneNamedAbove={grouped}
+      view={view}
+      grouped={grouped}
       sort={sort.sort}
       selecting={selecting}
-      onOpenTune={!grouped && view.tuneId ? () => openTune(view.tuneId!) : undefined}
-      onRetry={(kind) => retry(view, kind)}
-      playOrigin={RECORDINGS_ROW_ORIGIN}
-      pageSource="recordings"
+      actionsFor={actionsFor}
+      handlers={rowHandlers}
       storage={storage}
       localOnlyRows={localOnlyRows}
     />
@@ -322,13 +322,13 @@ export function RecordingsScreen() {
           {screen.listed > 0 && (
             <div ref={rowsRef} className={`px-4 ${hadNoRecordings ? 'arrive' : ''}`}>
               {unfiled.length > 0 && (
-                <Group title={UNFILED_HEADER} selection={selection}>
+                <Group title={UNFILED_HEADER} selection={rowListProps}>
                   {unfiled.map((view) => row(view, { grouped: false }))}
                 </Group>
               )}
               {filed.kind === 'flat'
                 ? filed.views.length > 0 && (
-                    <Group title={FILED_HEADER} selection={selection}>
+                    <Group title={FILED_HEADER} selection={rowListProps}>
                       {filed.views.map((view) => row(view, { grouped: false }))}
                     </Group>
                   )
@@ -336,7 +336,7 @@ export function RecordingsScreen() {
                     <Group
                       key={group.tuneId}
                       title={group.tuneTitle}
-                      selection={selection}
+                      selection={rowListProps}
                       heading={
                         <TuneHeading
                           tuneId={group.tuneId}
@@ -372,6 +372,70 @@ export function RecordingsScreen() {
   )
 }
 
+interface RowHandlers {
+  /** Opens selection with the row selected. */
+  onSelect: (view: RecordingView) => void
+  onOpenTune: (tuneId: string) => void
+  onRetry: (view: RecordingView, kind: 'upload' | 'transcode') => void
+}
+
+/** A recording's row on this screen. Memoized, so a new selection renders no row for it. */
+const ScreenRow = memo(function ScreenRow({
+  view,
+  grouped,
+  sort,
+  selecting,
+  actionsFor,
+  handlers,
+  storage,
+  localOnlyRows,
+}: {
+  view: RecordingView
+  /** Under a heading that names its tune. */
+  grouped: boolean
+  sort: RecordingSort
+  selecting: boolean
+  actionsFor: (view: RecordingView) => RowAction[]
+  handlers: RowHandlers
+  storage: StorageUsage | null
+  localOnlyRows: ReadonlySet<string> | undefined
+}) {
+  // Delete alone, on hover and swipe; the row's menu also starts selection with it.
+  const actions = rowActions(actionsFor(view))
+  const { tuneId } = view
+  return (
+    <RecordingRow
+      row={{
+        view,
+        pinned: false,
+        actions: {
+          hover: actions,
+          swipe: actions,
+          menu: [
+            {
+              id: 'select',
+              label: SELECT,
+              icon: ListChecks,
+              onAction: () => handlers.onSelect(view),
+            },
+            ...actions,
+          ],
+        },
+        error: retryKind(view) === 'upload' ? view.file?.error : null,
+      }}
+      tuneNamedAbove={grouped}
+      sort={sort}
+      selecting={selecting}
+      onOpenTune={!grouped && tuneId ? () => handlers.onOpenTune(tuneId) : undefined}
+      onRetry={(kind) => handlers.onRetry(view, kind)}
+      playOrigin={RECORDINGS_ROW_ORIGIN}
+      pageSource="recordings"
+      storage={storage}
+      localOnlyRows={localOnlyRows}
+    />
+  )
+})
+
 function sortControl(sort: SortChoice, setSort: (choice: SortChoice) => void) {
   return {
     label: RECORDING_SORT_OPTIONS.labels[sort.sort],
@@ -405,7 +469,7 @@ function Group({
   /** Replaces the plain title, such as a tune's name that opens the tune. */
   heading?: ReactNode
   /** The screen's one selection, which every group's rows join while it is on. */
-  selection: SelectionMode
+  selection: SelectionRowListProps
   children: ReactNode
 }) {
   const id = useId()

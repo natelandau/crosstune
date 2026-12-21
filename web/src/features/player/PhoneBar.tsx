@@ -15,8 +15,7 @@ import { Button } from '../../ui/Button'
 import { CONTEXT_MENU_KEYS, isContextMenuKey } from '../../ui/contextMenuKey'
 import { IconButton } from '../../ui/IconButton'
 import { withKeyShortcuts } from '../../ui/keyShortcuts'
-import { MenuAtPoint } from '../../ui/Menu'
-import type { RowAction } from '../../ui/Row'
+import { MenuAtPoint, type MenuEntry } from '../../ui/Menu'
 import { TuneStepGlyph } from '../../ui/player/queueGlyphs'
 import { LONG_PRESS_SURFACE, useLongPress } from '../../ui/useLongPress'
 import { QUEUE_POSITION } from './fullPlayerCopy'
@@ -174,7 +173,7 @@ export function PhoneBar({
       </div>
     )
   }
-  const menu: RowAction[] = [{ id: 'close', label: CLOSE_PLAYER, icon: X, onAction: closeFromMenu }]
+  const menu: MenuEntry[] = [{ id: 'close', label: CLOSE_PLAYER, icon: X, onAction: closeFromMenu }]
   const notice = transport ? transportNotice(transport) : null
   const subtitle = queue ? (
     // The name gives way first, so where the queue is stays in view.
@@ -284,7 +283,7 @@ export function PhoneBar({
       </span>
       <MenuAtPoint
         label={title}
-        items={menu}
+        entries={menu}
         at={menuAt}
         onClose={() => setMenuAt(null)}
         onClosed={onMenuClosed}

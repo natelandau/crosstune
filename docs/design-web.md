@@ -51,6 +51,14 @@ Web only. Read `design.md` first.
 - A sheet with a second step replaces its own content and shows Back. It
   never opens a second sheet over itself.
 
+## Selection
+
+- With a pointer, a Cmd-click, Ctrl-click, or Shift-click also starts
+  selection, in addition to Select in the menus.
+- Input type decides the selection mark, never the frame: square for a
+  pointer, round for touch.
+- Entering selection never moves a row up or down.
+
 ## Forms
 
 - An action in a group is a button in a row that names what it acts on,

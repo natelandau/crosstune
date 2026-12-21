@@ -14,6 +14,7 @@ import { recordingOrigin } from '../../usage/origin'
 import { isPlaying, usePlayer } from '../player/usePlayer'
 import { DELETE_WHILE_SPLITTING } from '../practice/splitCopy'
 import type { SelectionButton } from '../selection/selectionButton'
+import { useActiveSignal } from '../selection/useActiveSignal'
 import { useCreateTune } from '../tune/useCreateTune'
 import { exportLeftOut, SHARE } from './export/exportCopy'
 import { exportReadiness } from './export/readiness'
@@ -84,6 +85,7 @@ export function useRecordingBulkActions({
     [views, online],
   )
   const shareable = useMemo(() => canShareSelection(exportItems, localTimeZone()), [exportItems])
+  const questionSignal = useActiveSignal(active)
   const resetRef = useLatest(() => {
     setLinkOpen(false)
     recordingExport.sheet.onCancel()
@@ -100,12 +102,13 @@ export function useRecordingBulkActions({
   }
 
   const confirmDelete = async () => {
+    const signal = questionSignal()
     // A parent stays only while a piece outside this delete waits on it, as `deleteRecordings`
     // decides.
     const waiting = await waitingParentIds(db, new Set(ids))
     const deletes = (view: RecordingView) => !holdsSplitAudio(view.recording, waiting)
     const held = views.filter((view) => !deletes(view)).length
-    const ok = await confirm({ ...bulkDeleteQuestion(views, held), action: DELETE })
+    const ok = await confirm({ ...bulkDeleteQuestion(views, held), action: DELETE, signal })
     if (!ok) return
     // The player keeps whatever it loaded, so a recording must leave it before its blob goes.
     if (
@@ -155,6 +158,7 @@ export function useRecordingBulkActions({
       id: 'delete',
       label: DELETE,
       icon: Trash2,
+      tone: 'error',
       disabled: allHeld ? DELETE_WHILE_SPLITTING : undefined,
       onPress: () => void confirmDelete(),
     },

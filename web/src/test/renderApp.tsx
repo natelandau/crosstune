@@ -22,6 +22,8 @@ interface RenderAppOptions {
   density?: Density
   frame?: { width: number; height: number }
   sync?: Partial<SyncEngine>
+  /** Runs the router on the page's own history and address, for a test of the browser's Back. */
+  browserHistory?: boolean
   /** Wraps the app, such as in a provider a test replaces. */
   wrap?: (app: ReactElement) => ReactElement
   /** Replaces the tune form. */
@@ -41,7 +43,8 @@ interface RenderAppOptions {
 const PHONE = { width: 390, height: 844 }
 
 /**
- * Mounts the whole app at a path, with a signed-in session and a memory router. It resolves
+ * Mounts the whole app at a path, with a signed-in session and a memory router, unless
+ * `browserHistory` asks for the page's. It resolves
  * once the router has settled its first navigation, so a test never races the router's start.
  */
 export async function renderApp({
@@ -50,6 +53,7 @@ export async function renderApp({
   density = 'pointer',
   frame = PHONE,
   sync,
+  browserHistory = false,
   wrap = (app) => app,
   launcher,
   player,
@@ -63,7 +67,12 @@ export async function renderApp({
   stampAxes({ density })
   // A browser that keeps storage shows no storage warning, which would push every screen down.
   vi.spyOn(navigator.storage, 'persisted').mockResolvedValue(true)
-  const router = createAppRouter({ initialEntries: [path] })
+  if (browserHistory) {
+    const address = window.location.href
+    window.history.pushState(null, '', path)
+    onTestFinished(() => window.history.pushState(null, '', address))
+  }
+  const router = createAppRouter(browserHistory ? {} : { initialEntries: [path] })
   const result = render(
     wrap(
       <App

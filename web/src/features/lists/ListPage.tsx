@@ -1,6 +1,6 @@
 import { Ellipsis, ListChecks, ListMusic, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import type { Key, Selection } from 'react-aria-components'
+import { useEffect, useMemo, useState } from 'react'
+import type { Key } from 'react-aria-components'
 import { useNavigate, useParams } from 'react-router'
 import type { Instrument } from '../../api/vocabulary'
 import { listTunePath } from '../../layout/tuneHome'
@@ -17,7 +17,6 @@ import type { ListItemView } from './useLists'
 import { useListScreen } from './useListScreen'
 import { useListSelection } from './useListSelection'
 import { useListTunes, type ListTunes as ListTunesState } from './useListTunes'
-import type { SelectionMode } from '../selection/useSelectionMode'
 import { DELETING } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { useLatest } from '../../ui/useLatest'
@@ -28,10 +27,13 @@ import { destination } from '../../layout/destinations'
 import { useFrame } from '../../platform/frame'
 import { countTunes } from '../../text/format'
 import { useRowScanViewer } from '../scans/useRowScanViewer'
-import { applySelection } from '../selection/applySelection'
 import { BulkSheets } from '../selection/BulkSheets'
 import { SelectionBar } from '../selection/SelectionBar'
-import { useSelectionReturn, useSelectionShell } from '../selection/useScreenSelection'
+import {
+  useSelectionList,
+  useSelectionShell,
+  type SelectionRowListProps,
+} from '../selection/useScreenSelection'
 import { ColumnTitle } from '../../layout/ColumnTitle'
 import { BackLink, PaneBar } from '../../layout/PaneBar'
 import { tunePick } from '../tune/tunePick'
@@ -96,7 +98,11 @@ export function ListPage({ listId }: { listId: string }) {
   })
   const { mode } = selecting
   useSelectionShell(mode)
-  const { moreRef, rowsRef, fromMore, fromRow, restore } = useSelectionReturn(mode)
+  const openItemId = tunes.visible.find((view) => view.tune.id === tuneId)?.item.id ?? null
+  const { moreRef, rowsRef, fromMore, fromRow, restore, rowListProps } = useSelectionList(mode, {
+    buttons: selecting.bulk.buttons,
+    openId: openItemId,
+  })
 
   // Off wide a tune page covers the list, so a list gone under it leaves once it shows again.
   const shown = wide || tuneId === undefined
@@ -151,8 +157,11 @@ export function ListPage({ listId }: { listId: string }) {
         />
       )}
       <ColumnTitle title={title} />
-      {list && !mode.active && tunes.visible.length > 0 && (
-        <ListPlayRow listId={list.id} rows={tunes.visible} onError={setError} />
+      {list && tunes.visible.length > 0 && (
+        // Keeps its place while selecting, so the rows under it stay still.
+        <div inert={mode.active} className={mode.active ? 'invisible' : undefined}>
+          <ListPlayRow listId={list.id} rows={tunes.visible} onError={setError} />
+        </div>
       )}
       {deletingName !== null && (
         <p role="status" className="t-secondary text-secondary px-4 pb-2">
@@ -198,12 +207,13 @@ export function ListPage({ listId }: { listId: string }) {
               <ListTunes
                 listId={list.id}
                 tunes={tunes}
-                mode={mode}
+                selection={rowListProps}
                 instruments={instruments}
                 tuneId={tuneId}
+                openItemId={openItemId}
                 wide={wide}
                 onRemove={(view) => void screen.remove(view)}
-                onSelect={(view) => fromRow(view.userTune.id)}
+                onSelect={(view) => fromRow(view.item.id)}
                 announce={announce}
                 arriving={hadNoTunes}
               />
@@ -217,7 +227,6 @@ export function ListPage({ listId }: { listId: string }) {
           />
           <BulkSheets
             actions={selecting.bulk}
-            entries={selecting.selected}
             context={selecting.context}
             instruments={instruments}
           />
@@ -236,9 +245,10 @@ export function ListPage({ listId }: { listId: string }) {
 function ListTunes({
   listId,
   tunes,
-  mode,
+  selection,
   instruments,
   tuneId,
+  openItemId,
   wide,
   onRemove,
   onSelect,
@@ -247,11 +257,12 @@ function ListTunes({
 }: {
   listId: string
   tunes: ListTunesState
-  /** Selection over the rows, keyed by user tune. */
-  mode: SelectionMode
+  selection: SelectionRowListProps
   instruments: ReadonlySet<Instrument>
   /** The tune open beside or over the list. */
   tuneId: string | undefined
+  /** That tune's row, or null when the list does not show it. */
+  openItemId: string | null
   wide: boolean
   onRemove: (view: ListItemView) => void
   onSelect: (view: ListItemView) => void
@@ -261,7 +272,7 @@ function ListTunes({
 }) {
   const navigate = useNavigate()
   const { visible } = tunes
-  const selecting = mode.active
+  const selecting = selection.selectionMode === 'multiple'
   // The one row whose title morphs into the page title, as in the catalog: off wide only,
   // since on wide the list stays beside the page.
   const [opening, setOpening] = useState<string | null>(null)
@@ -282,6 +293,23 @@ function ListTunes({
     setOpening(view.item.id)
     void navigate(listTunePath(listId, view.tune.id), { replace, state: tunePick() })
   }
+  // One set of row handlers for the life of the list, reading the latest render through a ref,
+  // so the memoized rows re-render only when their own props change.
+  const rowActionsRef = useLatest({
+    edit: (view: ListItemView) => open(view),
+    remove: onRemove,
+    select: onSelect,
+    viewScans: (view: ListItemView) => scans.open(view.tune.id),
+  })
+  const rowActions = useMemo(
+    () => ({
+      onEdit: (view: ListItemView) => rowActionsRef.current.edit(view),
+      onRemove: (view: ListItemView) => rowActionsRef.current.remove(view),
+      onSelect: (view: ListItemView) => rowActionsRef.current.select(view),
+      onViewScans: (view: ListItemView) => rowActionsRef.current.viewScans(view),
+    }),
+    [rowActionsRef],
+  )
   const byKey = (key: Key) => visible.find((view) => view.item.id === String(key))
 
   // Between tunes the page replaces the one before, so walking the rows with the arrows does
@@ -294,31 +322,13 @@ function ListTunes({
     open(view, tuneId !== undefined)
   }
 
-  const selected = visible.find((view) => view.tune.id === tuneId)
-
-  // The rows are keyed by list item and the selection by user tune.
-  const choosing = (keys: Selection) =>
-    applySelection(
-      mode,
-      keys === 'all' ? keys : new Set([...keys].flatMap((key) => byKey(key)?.userTune.id ?? [])),
-    )
-
   return (
     <>
       <RowList
         label={TUNE_LIST}
         arriving={arriving}
         {...(selecting
-          ? {
-              selectionMode: 'multiple',
-              selectionBehavior: 'toggle',
-              selectedKeys: new Set(
-                visible
-                  .filter((view) => mode.selected.has(view.userTune.id))
-                  .map((view) => view.item.id),
-              ),
-              onSelectionChange: choosing,
-            }
+          ? undefined
           : {
               // Selection follows focus only once a tune is open, so tabbing into the list never
               // opens one; until then Enter or a click opens a tune as the row's action, as
@@ -326,7 +336,7 @@ function ListTunes({
               selectionMode: wide && tuneId ? 'single' : 'none',
               selectionBehavior: 'replace',
               disallowEmptySelection: true,
-              selectedKeys: new Set(selected ? [selected.item.id] : []),
+              selectedKeys: new Set(openItemId === null ? [] : [openItemId]),
               onSelectionChange: choose,
               onAction:
                 wide && tuneId
@@ -336,6 +346,7 @@ function ListTunes({
                       if (view) open(view)
                     },
             })}
+        {...selection}
         // Paused while selecting: a drag of one of several selected rows has no single place to go.
         onReorder={
           selecting
@@ -353,12 +364,12 @@ function ListTunes({
             position={index + 1}
             instruments={instruments}
             source={sources?.get(view.item.id)}
-            moves={tunes.moveItems(view, index)}
-            onEdit={() => open(view)}
-            onRemove={() => onRemove(view)}
-            onSelect={() => onSelect(view)}
+            moveItems={tunes.moveItems}
+            onEdit={rowActions.onEdit}
+            onRemove={rowActions.onRemove}
+            onSelect={rowActions.onSelect}
             onViewScans={
-              tunes.tunesWithScans.has(view.tune.id) ? () => scans.open(view.tune.id) : undefined
+              tunes.tunesWithScans.has(view.tune.id) ? rowActions.onViewScans : undefined
             }
             selecting={selecting}
             opening={!wide && view.item.id === opening}

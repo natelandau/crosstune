@@ -1,17 +1,23 @@
 import { Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button, type Selection } from 'react-aria-components'
+import { MotionConfig } from 'motion/react'
 import { page, userEvent } from 'vitest/browser'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { contrastRatio, paintedBackground } from '../test/contrast'
-import { longPress, swipeLeft } from '../test/gestures'
+import { fire, longPress, swipeLeft } from '../test/gestures'
+import { emulateReducedMotion } from '../test/reducedMotion'
 import { renderWithProviders } from '../test/render'
+import { rowGaps } from '../test/rowMotion'
+import { scrollerOf } from '../test/scroller'
 import { CANCEL } from './Confirm'
 import { KeyPill } from './KeyPill'
 import { MORE } from './menuCopy'
+import { rowsOf } from './reorder'
 import { Row } from './Row'
 import { RowList, RowListHeading, RowListNote } from './RowList'
 import { Sheet } from './Sheet'
+import type { RowGesture } from './rowGestures'
 import { StatusGlyph } from './StatusGlyph'
 
 const actions = [{ id: 'edit', label: 'Edit', icon: Pencil, onAction: vi.fn() }]
@@ -597,4 +603,425 @@ it.each([
   await page.getByRole('button', { name: MORE }).click()
   await page.getByRole('menuitem', { name: 'Share' }).click()
   expect(onAction).toHaveBeenCalledOnce()
+})
+
+const REELS = [
+  { id: 'a', title: 'Angeline' },
+  { id: 'b', title: 'Bonaparte' },
+  { id: 'c', title: 'Cluck Old Hen' },
+]
+
+/** A list that reports gestures, as a screen with selection has it. */
+function SelectableTunes({
+  selecting = false,
+  selectedKeys,
+  open,
+  tunes = REELS,
+  glyph = true,
+  control = false,
+  virtualized,
+  onRowGesture = () => {},
+  onAction,
+  onReorder,
+}: {
+  selecting?: boolean
+  selectedKeys?: Selection
+  /** The row whose page is open beside the list. */
+  open?: string
+  tunes?: { id: string; title: string; hasKey?: boolean }[]
+  /** Whether the rows have a status glyph; a recording has none. */
+  glyph?: boolean
+  /** Whether each row ends in a control, as a list's rows do with Play. */
+  control?: boolean
+  virtualized?: boolean
+  onRowGesture?: (gesture: RowGesture) => void
+  onAction?: () => void
+  onReorder?: () => void
+}) {
+  return (
+    <RowList
+      label="Tunes"
+      selectionMode={selecting ? 'multiple' : open ? 'single' : 'none'}
+      selectedKeys={open && !selecting ? new Set([open]) : selectedKeys}
+      onRowGesture={onRowGesture}
+      onAction={selecting ? undefined : onAction}
+      onReorder={onReorder}
+      virtualized={virtualized}
+    >
+      {tunes.map(({ id, title, hasKey = true }) => (
+        <Row
+          key={id}
+          id={id}
+          textValue={title}
+          title={title}
+          // This status has no icon, so an icon at the row's start is a mark's check.
+          leading={glyph && <StatusGlyph status="want_to_learn" />}
+          trailing={hasKey && <KeyPill value="C" compact />}
+          trailingControl={control && <Button>Play</Button>}
+        />
+      ))}
+    </RowList>
+  )
+}
+
+const tuneRow = (title: string) => page.getByRole('row', { name: title, exact: true })
+const markOf = (title: string) =>
+  tuneRow(title).element().querySelector<HTMLElement>('[data-selection-mark]')
+
+/** Browser tests share one pointer, so a hover must not reach the next test. */
+const unhoverAfterTest = () => onTestFinished(() => userEvent.unhover(document.body))
+
+it('selects from the checkbox on hover without opening the row', async () => {
+  unhoverAfterTest()
+  const onRowGesture = vi.fn()
+  const onAction = vi.fn()
+  renderWithProviders(<SelectableTunes onRowGesture={onRowGesture} onAction={onAction} />, {
+    density: 'pointer',
+  })
+  await tuneRow('Bonaparte').hover()
+  await page.elementLocator(markOf('Bonaparte')!).click()
+  await expect.poll(() => onRowGesture.mock.calls).toEqual([[{ kind: 'check', id: 'b' }]])
+  // The arrow keys go on from the row it selected.
+  await expect.element(tuneRow('Bonaparte')).toHaveFocus()
+  expect(onAction).not.toHaveBeenCalled()
+})
+
+it('keeps the status tooltip under the checkbox', async () => {
+  unhoverAfterTest()
+  renderWithProviders(<SelectableTunes />, { density: 'pointer' })
+  await tuneRow('Bonaparte').getByRole('img').hover()
+  await expect.element(page.getByRole('tooltip')).toBeVisible()
+})
+
+it('never drags a row by its checkbox', async () => {
+  const onReorder = vi.fn()
+  renderWithProviders(<SelectableTunes onReorder={onReorder} />, { density: 'pointer' })
+  await expect.element(tuneRow('Angeline')).toBeVisible()
+  const mark = markOf('Angeline')!
+  const box = mark.getBoundingClientRect()
+  const at = { x: box.left + 4, y: box.top + 4 }
+  const below = { x: at.x, y: at.y + box.height * 2 }
+  fire(mark, 'pointerdown', at)
+  fire(window, 'pointermove', below)
+  expect(document.querySelector('[data-reordering]')).toBeNull()
+  fire(window, 'pointerup', below)
+  expect(onReorder).not.toHaveBeenCalled()
+})
+
+it('shows no checkbox on hover for a row with no glyph', async () => {
+  unhoverAfterTest()
+  const onRowGesture = vi.fn()
+  const onAction = vi.fn()
+  renderWithProviders(
+    <SelectableTunes glyph={false} onRowGesture={onRowGesture} onAction={onAction} />,
+    { density: 'pointer' },
+  )
+  await tuneRow('Angeline').hover()
+  expect(markOf('Angeline')).toBeNull()
+  // The row's start still opens it.
+  await tuneRow('Angeline').click({ position: { x: 14, y: 14 } })
+  await expect.poll(() => onAction.mock.calls.length).toBe(1)
+  expect(onRowGesture).not.toHaveBeenCalled()
+})
+
+it.each(['touch', 'pointer'] as const)(
+  'toggles a row once from its mark while selecting on %s',
+  async (density) => {
+    unhoverAfterTest()
+    const onRowGesture = vi.fn()
+    renderWithProviders(<SelectableTunes selecting onRowGesture={onRowGesture} />, { density })
+    await expect.element(tuneRow('Bonaparte')).toBeVisible()
+    await page.elementLocator(markOf('Bonaparte')!).click()
+    await expect.element(tuneRow('Bonaparte')).toHaveAttribute('aria-selected', 'true')
+    expect(onRowGesture.mock.calls).toEqual([[{ kind: 'toggle', id: 'b' }]])
+  },
+)
+
+it.each(['touch', 'pointer'] as const)(
+  'draws a check in the mark of a selected row only, on %s',
+  async (density) => {
+    unhoverAfterTest()
+    // With no glyph, the check is the only icon in the mark's area.
+    renderWithProviders(<SelectableTunes selecting glyph={false} />, { density })
+    const checked = () =>
+      REELS.filter(({ title }) => markOf(title)?.querySelector('svg')).map(({ id }) => id)
+    await expect.element(tuneRow('Bonaparte')).toBeVisible()
+    expect(checked()).toEqual([])
+    await tuneRow('Bonaparte').click()
+    await expect.poll(checked).toEqual(['b'])
+    await tuneRow('Bonaparte').click()
+    await expect.poll(checked).toEqual([])
+  },
+)
+
+/** How opaque an element is drawn, with every box around it counted in. */
+function drawnOpacity(element: Element): number {
+  let opacity = 1
+  for (let at: Element | null = element; at; at = at.parentElement) {
+    opacity *= Number(getComputedStyle(at).opacity)
+  }
+  return opacity
+}
+
+it('keeps the check of a selected row as its mark fades, then offers an empty checkbox', async () => {
+  unhoverAfterTest()
+  const { rerender } = renderWithProviders(
+    <SelectableTunes selecting selectedKeys={new Set(['b'])} />,
+    { density: 'pointer' },
+  )
+  const checks = () =>
+    [...tuneRow('Bonaparte').element().querySelectorAll('svg')].filter(
+      (icon) => drawnOpacity(icon) > 0,
+    )
+  await expect.poll(() => checks().length).toBe(1)
+  rerender(<SelectableTunes open="b" />)
+  // Before any frame, so the fade has only begun.
+  expect(page.getByRole('grid').element().hasAttribute('aria-multiselectable')).toBe(false)
+  expect(checks()).toHaveLength(1)
+  await tuneRow('Bonaparte').hover()
+  await expect.poll(checks).toEqual([])
+})
+
+it.each([
+  { density: 'touch', glyph: true },
+  { density: 'touch', glyph: false },
+  { density: 'pointer', glyph: true },
+  { density: 'pointer', glyph: false },
+] as const)(
+  'gives the mark a full-height target while selecting ($density, glyph $glyph)',
+  async ({ density, glyph }) => {
+    onTestFinished(() => {
+      delete document.documentElement.dataset.textSize
+    })
+    renderWithProviders(<SelectableTunes selecting glyph={glyph} />, { density })
+    await expect.element(tuneRow('Angeline')).toBeVisible()
+    for (const textSize of ['compact', 'regular', 'large']) {
+      document.documentElement.dataset.textSize = textSize
+      const mark = markOf('Angeline')!.getBoundingClientRect()
+      const row = tuneRow('Angeline').element().getBoundingClientRect()
+      expect(mark.height).toBeCloseTo(row.height, 0)
+      if (density === 'touch') expect(mark.width).toBeGreaterThanOrEqual(44)
+    }
+  },
+)
+
+/** Runs `step`, reading `sample` on every frame until the selection motion has had time to end. */
+async function sampleFrames<T>(sample: () => T, step: () => void): Promise<T[]> {
+  const samples = [sample()]
+  step()
+  const start = performance.now()
+  while (performance.now() - start < 200) {
+    await new Promise(requestAnimationFrame)
+    samples.push(sample())
+  }
+  return samples
+}
+
+it.each(['touch', 'pointer'] as const)(
+  'never moves a row up or down when selecting starts or ends on %s',
+  async (density) => {
+    const { rerender } = renderWithProviders(<SelectableTunes />, { density })
+    await expect.element(tuneRow('Angeline')).toBeVisible()
+    const places = () =>
+      rowsOf(document.body).map((row) => {
+        const { top, height } = row.getBoundingClientRect()
+        return { top, height }
+      })
+    for (const selecting of [true, false]) {
+      const samples = await sampleFrames(places, () =>
+        rerender(<SelectableTunes selecting={selecting} />),
+      )
+      for (const sample of samples) expect(sample).toEqual(samples[0])
+    }
+  },
+)
+
+const ROW_ENDS = [
+  ['touch', false],
+  ['touch', true],
+  ['pointer', false],
+  ['pointer', true],
+] as const
+
+it.each(ROW_ENDS)(
+  'never scrolls the page sideways as rows slide on %s, with a control at the end: %s',
+  async (density, control) => {
+    const list = (selecting: boolean) => (
+      <div style={{ overflowY: 'auto' }}>
+        <SelectableTunes selecting={selecting} tunes={MANY.slice(0, 3)} control={control} />
+      </div>
+    )
+    const { rerender } = renderWithProviders(list(false), { density })
+    await expect.element(tuneRow('Tune 00')).toBeVisible()
+    const scroller = scrollerOf(page.getByRole('grid').element())!
+    for (const selecting of [true, false]) {
+      rerender(list(selecting))
+      // Held where a slide starts, the farthest a title gets from its place.
+      const slides = scroller.getAnimations({ subtree: true })
+      expect(slides.length).toBeGreaterThan(0)
+      for (const slide of slides) {
+        slide.pause()
+        slide.currentTime = 0
+      }
+      expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth)
+      for (const slide of slides) slide.finish()
+    }
+  },
+)
+
+/** Every element a script moved with an animation, from the browser's own calls. */
+function watchSlides(): Element[] {
+  const slid: Element[] = []
+  const animate = Element.prototype.animate
+  Element.prototype.animate = function (this: Element, keyframes, options) {
+    if ((keyframes as PropertyIndexedKeyframes | null)?.transform) slid.push(this)
+    return animate.call(this, keyframes, options)
+  }
+  onTestFinished(() => {
+    Element.prototype.animate = animate
+  })
+  return slid
+}
+
+const MANY = Array.from({ length: 80 }, (_, i) => {
+  const title = `Tune ${String(i).padStart(2, '0')}`
+  // Half the rows have nothing after the title, so it reaches the row's end.
+  return { id: title, title, hasKey: i % 2 === 0 }
+})
+
+it.each(ROW_ENDS)(
+  'slides a row as selecting starts and ends, never as it scrolls into view, on %s, with a control at the end: %s',
+  async (density, control) => {
+    const slid = watchSlides()
+    const list = (selecting: boolean) => (
+      <div style={{ height: 400, overflowY: 'auto' }}>
+        <SelectableTunes selecting={selecting} tunes={MANY} control={control} virtualized />
+      </div>
+    )
+    const { rerender } = renderWithProviders(list(true), { density })
+    await expect.element(tuneRow('Tune 00')).toBeVisible()
+    const scroller = scrollerOf(page.getByRole('grid').element())!
+    const rowHeight = tuneRow('Tune 00').element().getBoundingClientRect().height
+    for (let row = 4; row <= 40; row += 4) {
+      scroller.scrollTop = row * rowHeight
+      await new Promise(requestAnimationFrame)
+    }
+    const shown = tuneRow('Tune 40')
+    await expect.element(shown).toBeInTheDocument()
+    expect(slid).toEqual([])
+
+    const key = shown.getByText('C', { exact: true }).element()
+    /** Whether the title is drawn in the space that keeps it apart from the key. */
+    const reachesKey = () => {
+      const box = key.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.left - 6, box.top + box.height / 2)
+      return hit?.closest('[data-row-line]') != null
+    }
+    for (const selecting of [false, true]) {
+      slid.length = 0
+      const samples = await sampleFrames(reachesKey, () => rerender(list(selecting)))
+      expect(slid.some((part) => shown.element().contains(part))).toBe(true)
+      expect(samples).not.toContain(true)
+    }
+  },
+)
+
+it('slides nothing under reduced motion', async () => {
+  const slid = watchSlides()
+  const list = (selecting: boolean) => (
+    <MotionConfig reducedMotion="always">
+      <SelectableTunes selecting={selecting} control />
+    </MotionConfig>
+  )
+  const { rerender } = renderWithProviders(list(false), { density: 'pointer' })
+  await expect.element(tuneRow('Angeline')).toBeVisible()
+  rerender(list(true))
+  await expect.poll(() => markOf('Angeline')).not.toBeNull()
+  await expect.element(page.getByRole('grid')).toHaveAttribute('aria-multiselectable', 'true')
+  expect(slid).toEqual([])
+})
+
+it('gives focus on a hidden control to its row as selecting starts', async () => {
+  const { rerender } = renderWithProviders(<SelectableTunes control />, { density: 'pointer' })
+  await expect.element(tuneRow('Bonaparte')).toBeVisible()
+  const control = tuneRow('Bonaparte').getByRole('button', { name: 'Play' })
+  ;(control.element() as HTMLElement).focus()
+  rerender(<SelectableTunes selecting control />)
+  await expect.element(tuneRow('Bonaparte')).toHaveFocus()
+})
+
+it.each(['touch', 'pointer'] as const)(
+  'shows or hides the mark along with its space under reduced motion on %s',
+  async (density) => {
+    await emulateReducedMotion()
+    const { rerender } = renderWithProviders(<SelectableTunes />, { density })
+    await expect.element(tuneRow('Angeline')).toBeVisible()
+    const mark = tuneRow('Angeline').element().querySelector('[aria-hidden].border-current')!
+    for (const selecting of [true, false]) {
+      rerender(<SelectableTunes selecting={selecting} />)
+      // Read before any frame, so a fade of any length shows.
+      expect(drawnOpacity(mark)).toBe(selecting ? 1 : 0)
+    }
+  },
+)
+
+it('highlights nothing on a right-click on a row that is not selected while selecting', async () => {
+  const onContextMenu = vi.fn()
+  renderWithProviders(
+    <div onContextMenu={onContextMenu}>
+      <SelectableTunes selecting />
+    </div>,
+    { density: 'pointer' },
+  )
+  await tuneRow('Bonaparte').getByText('Bonaparte').click({ button: 'right' })
+  await expect.poll(() => onContextMenu.mock.calls.length).toBe(1)
+  expect(getSelection()?.toString()).toBe('')
+  expect(page.getByRole('menu').query()).toBeNull()
+})
+
+it('wraps a long second line on touch, with none of it cut off', async () => {
+  const detail = 'Violin Cross A (AEAE), Banjo Double C (gCGCD), Nothing to play'
+  renderWithProviders(
+    <div style={{ width: 240 }}>
+      <RowList label="Tunes">
+        <Row
+          id="1"
+          textValue="Angeline"
+          title="Angeline"
+          detail={detail}
+          trailing={<KeyPill value="C" compact />}
+        />
+      </RowList>
+    </div>,
+    { density: 'touch' },
+  )
+  const line = page.getByText(detail)
+  await expect.element(line).toBeVisible()
+  const { scrollWidth, clientWidth } = line.element()
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+  const row = page.getByRole('row').element().getBoundingClientRect()
+  expect(line.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(row.bottom)
+})
+
+it('leaves no gap or overlap in a virtualized list when the mark makes titles wrap', async () => {
+  // Each title is one short word longer, so for some the mark's space costs them a line.
+  const tunes = Array.from({ length: 12 }, (_, i) => ({
+    id: `${i}`,
+    title: Array.from({ length: i + 8 }, () => 'reel').join(' '),
+  }))
+  const { rerender } = renderWithProviders(<SelectableTunes tunes={tunes} virtualized />, {
+    density: 'pointer',
+  })
+  await expect.poll(() => rowsOf(document.body).length).toBe(tunes.length)
+  const listHeight = () =>
+    rowsOf(document.body).reduce((sum, row) => sum + row.getBoundingClientRect().height, 0)
+  const gaps = () => rowGaps().filter((gap) => Math.abs(gap) >= 1)
+  await expect.poll(gaps).toEqual([])
+  const before = listHeight()
+  rerender(<SelectableTunes selecting tunes={tunes} virtualized />)
+  await expect.poll(listHeight).toBeGreaterThan(before)
+  await expect.poll(gaps).toEqual([])
+  rerender(<SelectableTunes tunes={tunes} virtualized />)
+  await expect.poll(listHeight).toBe(before)
+  await expect.poll(gaps).toEqual([])
 })
