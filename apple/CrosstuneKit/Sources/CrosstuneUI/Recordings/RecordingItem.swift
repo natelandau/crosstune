@@ -213,13 +213,15 @@ extension MediaRow.SourceLine {
 
 extension View {
     /// Swipe actions and a context menu for a Recordings screen row, which hold Delete and
-    /// Select, and none while the row is selecting. A tune's page offers Remove from Tune
-    /// instead. Delete shows disabled with `deleteDisabledReason` while it cannot be used.
+    /// Select, and none while the row is selecting, when a selected row on the Mac offers the
+    /// selection's actions instead. `id` is the recording's, which the selection holds. A tune's
+    /// page offers Remove from Tune instead. Delete shows disabled with `deleteDisabledReason`
+    /// while it cannot be used.
     func recordingRowActions(
-        id: some Hashable, onDelete: @escaping @MainActor () -> Void, deleteDisabledReason: String?, isSelecting: Bool,
+        id: String, onDelete: @escaping @MainActor () -> Void, deleteDisabledReason: String?, isSelecting: Bool,
         onSelect: @escaping () -> Void
     ) -> some View {
-        selectableRowActions(id: id, isSelecting: isSelecting) {
+        selectableRowActions(id: id, isSelecting: isSelecting, selectionID: id) {
             RowSwipeAction(.delete, disabledReason: deleteDisabledReason, perform: onDelete)
         } menu: {
             RowMenuButton(.delete, disabledReason: deleteDisabledReason, perform: onDelete)

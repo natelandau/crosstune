@@ -4,9 +4,10 @@ import CrosstuneDesign
     import CrosstuneAnalytics
     import SwiftUI
 
-    /// The Mac tune row on one line: status glyph, title, tunings, archived, and the row's note,
-    /// then the key pill at the trailing edge, so the keys down a column line up. A title wider
-    /// than the column wraps rather than truncating. A list's `position` is only spoken.
+    /// The Mac tune row on one line: status glyph, title, tunings, and the row's note, then the
+    /// key pill at the trailing edge, so the keys down a column line up. An archived row draws the
+    /// archive symbol, an Archived badge before the key, and a key with no hue. A title wider than
+    /// the column wraps rather than truncating. A list's `position` is only spoken.
     public struct MacTuneRow: View {
         private let text: TuneRowText
         private let position: Int?
@@ -59,7 +60,7 @@ import CrosstuneDesign
         public var body: some View {
             HStack(spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if showsStatus { StatusGlyph(text.status).opacity(fade) }
+                    if showsStatus { StatusGlyph(text.status, archived: text.isArchived).opacity(fade) }
                     Text(text.title)
                         .contentMask()
                         .font(MacStyle.body)
@@ -68,9 +69,16 @@ import CrosstuneDesign
                         .opacity(fade)
                     details
                 }
+                // A one-line title has room for this inside the row's minimum height, so only a
+                // title that wraps makes the row taller.
+                .padding(.vertical, MacForm.rowVerticalInset)
                 Spacer(minLength: 0)
+                if text.isArchived {
+                    Badge(TuneRowText.archived, size: .row)
+                        .opacity(fade)
+                }
                 if let key = text.key {
-                    KeyPill(key.key, suffix: key.suffix, size: .compact)
+                    KeyPill(key.key, suffix: key.suffix, size: .compact, quiet: text.isArchived)
                         .fixedSize()
                         .opacity(fade)
                 }
@@ -105,20 +113,17 @@ import CrosstuneDesign
                     .monospacedDigit()
                     .opacity(fade)
                 }
-                if text.isArchived { wholeOrHidden(TuneRowText.archived).opacity(fade) }
-                if let note = text.note { wholeOrHidden(note) }
+                if let note = text.note {
+                    // Whole, or nothing where it does not fit, so it never squeezes the title.
+                    // The row's label still says it.
+                    ViewThatFits(in: .horizontal) {
+                        Text(note).fixedSize()
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                }
             }
             .font(MacStyle.secondary)
             .foregroundStyle(detailColor)
-        }
-
-        /// `detail` whole, or nothing where it does not fit, so it never squeezes the title. The
-        /// row's label still says it.
-        private func wholeOrHidden(_ detail: String) -> some View {
-            ViewThatFits(in: .horizontal) {
-                Text(detail).fixedSize()
-                Color.clear.frame(width: 0, height: 0)
-            }
         }
 
         /// Room for a tuning's name to read before it truncates.

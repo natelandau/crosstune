@@ -520,7 +520,9 @@ private struct CatalogContent: View {
         .catalogRowActions(
             entry, instruments: instruments, isSelecting: selection.isActive,
             onEdit: { open(entry.tune.id) },
-            onArchive: { Task { await model.setArchived(entry, archived: !entry.isArchived) } },
+            // A context menu closes onto its row, so the row takes its new height before the menu
+            // starts to close. A change while it closes cuts the row off and makes it slide.
+            onArchive: { Task.immediate { await model.setArchived(entry, archived: !entry.isArchived) } },
             onDelete: { Task { deleting = await model.deleteQuestion(entry) } },
             onScans: TuneRowActions.scansAction(
                 tuneID: entry.tune.id, tunesWithScans: scanTunes, origin: .row,

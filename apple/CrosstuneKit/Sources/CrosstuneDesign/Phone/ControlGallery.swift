@@ -1013,6 +1013,8 @@
                         Badge("Archived")
                         Badge("75% · \u{2212}2")
                         Badge("Save 17%", kind: .brand)
+                        Badge("Archived", size: .row)
+                        KeyPill("D", size: .compact, quiet: true)
                     }
                 }
                 GalleryItem(heading: "Status glyph") {
@@ -1020,6 +1022,7 @@
                         StatusGlyph("unknown")
                         StatusGlyph("learning")
                         StatusGlyph("known")
+                        StatusGlyph("known", archived: true)
                     }
                 }
             }

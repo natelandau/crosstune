@@ -77,8 +77,15 @@ package enum ColumnTint {
             // One chain for both states, so selecting a row keeps its identity and its state.
             content
                 .listRowBackground(background)
+                .environment(\.phoneRowSelected, isSelected)
                 .selectedRowProminence(isSelected: isSelected && !tints)
         }
+    }
+
+    extension EnvironmentValues {
+        /// Whether the list row this view sits in draws a selection fill, with or without the
+        /// keyboard focus that raises `backgroundProminence`.
+        @Entry package var phoneRowSelected = false
     }
 
     /// A row's background: the subtle accent tint, or the row's own fallback.

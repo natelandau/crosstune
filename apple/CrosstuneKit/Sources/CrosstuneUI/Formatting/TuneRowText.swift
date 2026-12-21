@@ -32,22 +32,10 @@ public struct TuneRowText: Hashable, Sendable {
     }
 
     /// The line under the title on iPhone and iPad, or nil when there is nothing beyond the
-    /// glyph, title, and key to say: the tunings and capos, whether it is archived, then the note.
-    public var secondLine: String? { Self.line([tunings, stateLine]) }
-
-    /// ``secondLine`` without the tunings, which can be a person's own words: whether the tune is
-    /// archived, then the note.
-    var stateLine: String? { Self.line([archivedLine, note]) }
-
-    /// ``secondLine`` up to the note, for a row that draws the note apart.
-    var secondLineBeforeNote: String? { Self.line([tunings, archivedLine]) }
-
-    /// ``stateLine`` up to the note, for a row that draws the note apart.
-    var archivedLine: String? { isArchived ? Self.archived : nil }
-
-    private static func line(_ parts: [String?]) -> String? {
-        let shown = parts.compactMap { $0 }
-        return shown.isEmpty ? nil : shown.joined(separator: separator)
+    /// glyph, title, Archived badge, and key to say: the tunings and capos, then the note.
+    public var secondLine: String? {
+        let parts = [tunings, note].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: Self.separator)
     }
 
     /// The second line's parts as a screen reader hears them.

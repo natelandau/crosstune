@@ -4,7 +4,7 @@ import CrosstuneDesign
     import CrosstuneVocabulary
     import SwiftUI
 
-    /// One item of the Mac selection bar's Actions menu: an action, or a submenu of them.
+    /// One item of the Mac selection's menu of bulk actions: an action, or a submenu of them.
     struct MacSelectionMenuItem: Identifiable {
         /// The app's own words for the item, never the musician's.
         let label: String
@@ -50,21 +50,31 @@ import CrosstuneDesign
 
         private var actionsMenu: some View {
             MacPullDown(TuneSelection.actions, value: TuneSelection.actions, size: .regular) {
-                ForEach(items) { item in
-                    if item.startsGroup { Divider() }
-                    if item.submenu.isEmpty {
-                        button(item)
-                    } else {
-                        Menu(item.label, systemImage: item.systemImage ?? "") {
-                            ForEach(item.submenu) { button($0) }
-                        }
-                    }
-                }
+                MacSelectionMenuItems(items: items)
             }
             // The menu's word names it, so the pull-down draws no label beside it.
             .labeledContentStyle(MacControlOnlyStyle())
             .fixedSize()
             .disabled(count == 0 || isPending)
+        }
+    }
+
+    /// A selection's bulk actions as menu content, so the bar's Actions menu and a selected row's
+    /// context menu always offer the same items.
+    struct MacSelectionMenuItems: View {
+        let items: [MacSelectionMenuItem]
+
+        var body: some View {
+            ForEach(items) { item in
+                if item.startsGroup { Divider() }
+                if item.submenu.isEmpty {
+                    button(item)
+                } else {
+                    Menu(item.label, systemImage: item.systemImage ?? "") {
+                        ForEach(item.submenu) { button($0) }
+                    }
+                }
+            }
         }
 
         private func button(_ item: MacSelectionMenuItem) -> some View {
@@ -89,9 +99,44 @@ import CrosstuneDesign
         }
     }
 
+    /// What a selected row's context menu offers while its screen is selecting.
+    struct SelectionRowMenu {
+        /// The selected rows, by the id the selection holds.
+        let ids: Set<String>
+        let items: [MacSelectionMenuItem]
+        /// Whether a bulk action is under way, when no other can start.
+        let isPending: Bool
+
+        /// The menu for the row `rowID`: the whole selection's items on a selected row, and none
+        /// on any other, so a right-click never acts on a selection that leaves out the row under it.
+        func items(for rowID: String) -> [MacSelectionMenuItem] {
+            !isPending && ids.contains(rowID) ? items : []
+        }
+    }
+
+    /// A row's context menu while its screen is selecting. It reads the selection itself, so a
+    /// change to the selection redraws this menu and not the row.
+    struct SelectionRowMenuItems: View {
+        let rowID: String
+
+        @Environment(\.selectionRowMenu) private var rowMenu
+
+        var body: some View {
+            if let items = rowMenu?.items(for: rowID), !items.isEmpty {
+                MacSelectionMenuItems(items: items)
+            }
+        }
+    }
+
+    extension EnvironmentValues {
+        /// The menu the selected rows share, nil while the screen is not selecting.
+        @Entry var selectionRowMenu: SelectionRowMenu?
+    }
+
     extension SelectionAction {
-        /// The Actions menu for a selection of tunes: Set status as a submenu, then the tunes' own
-        /// changes, then what leaves the column, then the delete apart.
+        /// The items of the bar's Actions menu and of a selected row's menu, for a selection of
+        /// tunes: Set status as a submenu, then the tunes' own changes, then what leaves the
+        /// column, then the delete apart.
         @MainActor static func menuItems(
             _ actions: [SelectionAction], canAddToList: Bool, onAction: @escaping (SelectionAction) -> Void
         ) -> [MacSelectionMenuItem] {

@@ -17,51 +17,64 @@ public struct KeyPill: View {
     private let suffix: String
     private let size: Size
     private let isChosen: Bool
+    private let isQuiet: Bool
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.backgroundProminence) private var backgroundProminence
     #if os(macOS)
-        @Environment(\.backgroundProminence) private var backgroundProminence
+        @Environment(\.macRowSelected) private var rowSelected
     #endif
 
     /// `suffix` follows the key, such as a mode abbreviation; the hue still comes from the key
-    /// alone. A chosen pill takes its own hue at full strength.
-    public init(_ key: String, suffix: String = "", size: Size = .full, chosen: Bool = false) {
+    /// alone. A chosen pill takes its own hue at full strength. A quiet pill has
+    /// no hue: an outline and secondary text, for an archived tune.
+    public init(_ key: String, suffix: String = "", size: Size = .full, chosen: Bool = false, quiet: Bool = false) {
         self.key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         self.suffix = suffix
         self.size = size
         isChosen = chosen
+        isQuiet = quiet
     }
 
     public var body: some View {
-        #if os(macOS)
-            if !key.isEmpty {
-                Text(key + suffix)
-                    .monospacedDigit()
-                    .fixedSize()
-                    .macChip(
-                        state: isChosen ? .chosen : .rest, hue: pillColors?.background.color,
-                        hueText: pillColors?.text.color, size: size == .full ? .standalone : .row,
-                        minWidth: size == .compact ? MacChip.minRowWidth : nil,
-                        onSelectedRow: size == .compact && backgroundProminence == .increased)
+        if !key.isEmpty {
+            pill.overlay {
+                if isQuiet { Capsule().strokeBorder(.selectionAware(Palette.borderStrong), lineWidth: 1) }
             }
-        #else
-            iOSBody
-        #endif
+        }
     }
 
-    #if !os(macOS)
-        @ViewBuilder private var iOSBody: some View {
-            if !key.isEmpty {
-                ChipLabel(
-                    key + suffix, kind: pillColors == nil ? .choice(isChosen: isChosen) : .token,
-                    color: pillColors?.background.color, labelColor: pillColors?.text.color,
-                    isCompact: size == .compact)
-            }
+    private var isEmphasized: Bool { backgroundProminence == .increased }
+
+    #if os(macOS)
+        private var pill: some View {
+            Text(key + suffix)
+                .monospacedDigit()
+                .fixedSize()
+                .macChip(
+                    state: isChosen ? .chosen : .rest, hue: colors?.fill, hueText: colors?.text,
+                    size: size == .full ? .standalone : .row,
+                    minWidth: size == .compact ? MacChip.minRowWidth : nil,
+                    onSelectedRow: size == .compact && isEmphasized && !isQuiet)
+        }
+    #else
+        private let rowSelected = false
+
+        private var pill: some View {
+            ChipLabel(
+                key + suffix, kind: colors == nil ? .choice(isChosen: isChosen) : .token,
+                color: colors?.fill, labelColor: colors?.text, isCompact: size == .compact)
         }
     #endif
 
-    private var pillColors: KeyColor.PillColors? {
-        KeyColor.pillColors(key: key, scheme: colorScheme, chosen: isChosen)
+    /// The pill's fill and text, or nil for a key with no hue, which takes the neutral fill.
+    private var colors: (fill: Color, text: Color)? {
+        if isQuiet {
+            let text = SecondaryText.token(emphasized: isEmphasized, rowSelected: rowSelected)
+            return (.clear, Palette.color(text))
+        }
+        return KeyColor.pillColors(key: key, scheme: colorScheme, chosen: isChosen)
+            .map { ($0.background.color, $0.text.color) }
     }
 }
 
@@ -99,6 +112,7 @@ package struct KeyChipButton: View {
             KeyPill("A", suffix: " mix", size: .compact)
             KeyPill("C/G", size: .compact)
             KeyPill("C/G", chosen: true)
+            KeyPill("D", size: .compact, quiet: true)
         }
     }
     .padding()

@@ -55,13 +55,13 @@ public struct CatalogResults: Sendable {
 /// What the catalog says as a whole, worked out when the stored tunes or the instruments change
 /// rather than on every keystroke of a search.
 struct CatalogOverview: Sendable {
-    let entries: [CatalogEntry]
+    private(set) var entries: [CatalogEntry]
     /// The entries in the same order, with the text a search reads already folded.
-    let searchable: [SearchableEntry]
+    private(set) var searchable: [SearchableEntry]
     let instruments: Set<String>
     let facetValues: [CatalogFacet: [String]]
     let facets: [CatalogFacet]
-    let archivedCount: Int
+    private(set) var archivedCount: Int
     let missingChoices: [MissingAttribute]
 
     init(entries: [CatalogEntry], instruments: Set<String>) {
@@ -77,6 +77,38 @@ struct CatalogOverview: Sendable {
         missingChoices = CatalogSearch.missingChoices(entries).filter { attribute in
             attribute.tuningFacet.map(facets.contains) ?? true
         }
+    }
+
+    /// Archives the entry `id` at `time`, or unarchives it for nil, without working the rest out
+    /// again: no other value here reads whether an entry is archived.
+    mutating func setArchived(_ id: CatalogEntry.ID, at time: Timestamp?) {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        let entry = entries[index]
+        var userTune = entry.userTune
+        userTune.archivedAt = time
+        entries[index] = CatalogEntry(tune: entry.tune, userTune: userTune, hasAudio: entry.hasAudio)
+        searchable[index] = SearchableEntry(entries[index])
+        archivedCount = entries.count(where: \.isArchived)
+    }
+}
+
+/// An archive or unarchive of one tune that the catalog shows before it has read it back from the
+/// store.
+private struct PendingArchive {
+    /// Tells this change from a later one to the same tune.
+    let number: Int
+    /// When the change was made. Its write stamps the row with this time or a later one.
+    let time: Timestamp
+    let archived: Bool
+    var isWritten = false
+
+    var archivedAt: Timestamp? { archived ? time : nil }
+
+    /// Whether `entry`, as read from the store, already holds this change. A row that is gone has
+    /// nothing left to show it on.
+    func isRead(in entry: CatalogEntry?) -> Bool {
+        guard isWritten else { return false }
+        return entry.map { $0.userTune.updatedAt >= time } ?? true
     }
 }
 
@@ -115,7 +147,7 @@ public final class CatalogModel {
     /// How long typing must pause before a search counts as settled.
     @ObservationIgnored private let searchSettleDelay: Duration
     @ObservationIgnored private var settling: Task<Void, Never>?
-    private let entries: LiveQuery<[CatalogEntry]?>
+    let entries: LiveQuery<[CatalogEntry]?>
     private let storedFilters: LiveQuery<CatalogFilters?>
     private let instruments: LiveQuery<Set<String>?>
     /// Each tune's latest play, read only once a sort needs it.
@@ -126,11 +158,16 @@ public final class CatalogModel {
     /// The latest filter write, which the next one waits for.
     @ObservationIgnored private var lastWrite: Task<Void, Never>?
     private var overview: CatalogOverview?
+    /// The archive changes shown ahead of the store, by entry id.
+    @ObservationIgnored private var pendingArchives: [CatalogEntry.ID: PendingArchive] = [:]
+    @ObservationIgnored private var archiveCount = 0
+    /// The latest archive write, which the next one waits for.
+    @ObservationIgnored private var lastArchiveWrite: Task<Void, any Error>?
     /// The catalog narrowed by the filters, kept while only the query or the order changes.
     @ObservationIgnored private var narrowed: (revision: Int, filters: CatalogFilters, entries: [SearchableEntry])?
     @ObservationIgnored private var cachedResults: (key: ResultsKey, results: CatalogResults)?
-    /// Counts each time the stored tunes or instruments are read anew, so a screen can tell a
-    /// catalog change from a search.
+    /// Counts each time the stored tunes or instruments are read anew and each archive shown ahead
+    /// of its write, so a screen can tell a catalog change from a search.
     public private(set) var catalogRevision = 0
     @ObservationIgnored private var following: [Task<Void, Never>] = []
     @ObservationIgnored private var overviewBuild = 0
@@ -182,15 +219,23 @@ public final class CatalogModel {
     }
 
     /// Works out the overview off the main actor. Only the latest build lands, so a slow build
-    /// of an older catalog never replaces a newer one.
+    /// of an older catalog never replaces a newer one. It shows the archive changes it was read
+    /// too early to hold.
     private func buildOverview(entries: [CatalogEntry], instruments: Set<String>) {
         overviewBuild += 1
         let build = overviewBuild
         Task { [weak self] in
-            let overview = await Task.detached(priority: .userInitiated) {
+            var overview = await Task.detached(priority: .userInitiated) {
                 CatalogOverview(entries: entries, instruments: instruments)
             }.value
             guard let self, build == overviewBuild else { return }
+            for (id, change) in pendingArchives {
+                if change.isRead(in: overview.entries.first { $0.id == id }) {
+                    pendingArchives[id] = nil
+                } else {
+                    overview.setArchived(id, at: change.archivedAt)
+                }
+            }
             self.overview = overview
             catalogRevision += 1
         }
@@ -434,14 +479,33 @@ public final class CatalogModel {
         }
     }
 
-    /// Archives or unarchives one tune.
+    /// Archives or unarchives one tune: shown before the first suspension, then written. A failed
+    /// write shows the stored tune again.
     public func setArchived(_ entry: CatalogEntry, archived: Bool) async {
         actionError = nil
+        archiveCount += 1
+        let change = PendingArchive(number: archiveCount, time: .now, archived: archived)
+        pendingArchives[entry.id] = change
+        overview?.setArchived(entry.id, at: change.archivedAt)
+        catalogRevision += 1
+        // The store runs each write off the main actor, so two started together could land in
+        // either order; waiting for the one before keeps the last change the one that stays.
+        let previous = lastArchiveWrite
+        let write = Task { [store] in
+            _ = await previous?.result
+            try await Commands(store: store).setArchived(entry.userTune.id, archived: archived, at: change.time)
+        }
+        lastArchiveWrite = write
         do {
-            try await Commands(store: store).setArchived(entry.userTune.id, archived: archived)
+            try await write.value
+            if pendingArchives[entry.id]?.number == change.number { pendingArchives[entry.id]?.isWritten = true }
             let tuneID = entry.tune.id
             analytics.send(archived ? .tuneArchived(tuneID: tuneID) : .tuneUnarchived(tuneID: tuneID))
         } catch {
+            if pendingArchives[entry.id]?.number == change.number { pendingArchives[entry.id] = nil }
+            if let entries = entries.value, let instruments = instruments.value {
+                buildOverview(entries: entries, instruments: instruments)
+            }
             actionError = failureMessage(error)
         }
     }

@@ -111,16 +111,16 @@ struct TuneRowTextTests {
         #expect(row.accessibilityLabel() == "Elzic's Farewell, Known")
     }
 
-    @Test func rowSecondLineOnlyForTuningsCaposOrArchived() {
+    @Test func rowSecondLineOnlyForTuningsCaposOrANote() {
         let tuning: JSONObject = ["violin": .object(["tuning": .string("Cross A (AEAE)")])]
         #expect(text().secondLine == nil)
         #expect(
             text(tunings: ["violin": .object(["tuning": .string("Standard (GDAE)")])], instruments: ["violin"])
                 .secondLine == nil)
         #expect(text(tunings: tuning, instruments: ["violin"]).secondLine == "Cross A (AEAE)")
-        #expect(text(archived: true).secondLine == "Archived")
+        #expect(text(archived: true).secondLine == nil)
         #expect(
-            text(archived: true, tunings: tuning, instruments: ["violin"]).secondLine == "Cross A (AEAE) · Archived")
+            text(archived: true, tunings: tuning, instruments: ["violin"]).secondLine == "Cross A (AEAE)")
     }
 
     @Test func showsAnUnrecognizedStatusAsWantToLearn() {

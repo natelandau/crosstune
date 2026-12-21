@@ -48,7 +48,8 @@ extension View {
     /// menu items, and Delete in the menu alone, after a separator, the menu with a preview of
     /// the tune. `onScans` adds Scans to both, for a tune with scans. `onSelect` adds Select to
     /// the menu, which enters selection with this row.
-    /// A row that is selecting has none of them.
+    /// A row that is selecting has none of them, and on the Mac a selected one offers the
+    /// selection's actions instead.
     func catalogRowActions(
         _ entry: CatalogEntry, instruments: Set<String>, isSelecting: Bool = false,
         onEdit: @escaping @MainActor () -> Void,
@@ -57,7 +58,7 @@ extension View {
         onSelect: (() -> Void)? = nil
     ) -> some View {
         let archived = entry.isArchived
-        return selectableRowActions(id: entry.id, isSelecting: isSelecting) {
+        return selectableRowActions(id: entry.id, isSelecting: isSelecting, selectionID: entry.tune.id) {
             // The first action sits at the trailing edge, so Edit reads first from the left.
             RowSwipeAction(.archive(archived: archived), perform: onArchive)
             RowSwipeAction(.edit, perform: onEdit)
