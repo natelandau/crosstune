@@ -49,25 +49,29 @@ struct TuneAttributesTests {
             (
                 "violin and banjo player, new tune", Tune(createdAt: noon, title: "New"),
                 ["violin", "five_string_banjo"],
-                [PropertyMenuKind.status, .tuning("violin"), .tuning("five_string_banjo")],
+                [PropertyMenuKind.field(.status), .tuning("violin"), .tuning("five_string_banjo")],
                 [PropertyMenuKind.tuning("violin"), .tuning("five_string_banjo")]
             ),
             (
                 "violin and banjo player, every value set", everyFieldSet, ["violin", "five_string_banjo"],
-                [.status, .tuneType, .timeSignature, .genre, .tuning("violin"), .tuning("five_string_banjo")], []
+                [
+                    .field(.status), .field(.tuneType), .field(.timeSignature), .field(.genre), .tuning("violin"),
+                    .tuning("five_string_banjo"),
+                ], []
             ),
             (
                 "no instrument played, type and parts set",
                 Tune(createdAt: noon, title: "T", tuneType: "Reel", partStructure: "AABB", isCrooked: true), [],
-                [.status, .tuneType], []
+                [.field(.status), .field(.tuneType)], []
             ),
             (
-                "genre alone", Tune(createdAt: noon, title: "T", genre: "Irish"), [], [.status, .genre], []
+                "genre alone", Tune(createdAt: noon, title: "T", genre: "Irish"), [],
+                [.field(.status), .field(.genre)], []
             ),
             (
                 "a held tuning for an unplayed instrument",
                 Tune(createdAt: noon, title: "T", tunings: ["mandolin": .object(["tuning": .string("GDAE")])]),
-                ["violin"], [.status, .tuning("violin"), .tuning("mandolin")], [.tuning("violin")]
+                ["violin"], [.field(.status), .tuning("violin"), .tuning("mandolin")], [.tuning("violin")]
             ),
         ] as [(String, Tune, Set<String>, [PropertyMenuKind], [PropertyMenuKind])])
     func thePropertyButtonsAreStatusTheSetFieldsAndATuningPerInstrument(

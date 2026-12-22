@@ -69,6 +69,8 @@ struct RecordingsSnapshot: Equatable, Sendable {
 struct RecordingsSettings: Equatable, Sendable {
     var storage: StorageUsage?
     var filters: RecordingsFilters
+    /// The instruments the musician plays, which each have a tuning filter.
+    var instruments: Set<String>
 }
 
 /// The recordings screen's state: every live recording, captures left unfinished, the account's
@@ -102,7 +104,8 @@ public final class RecordingsModel {
         self.places = places
         self.analytics = analytics
         recordings = LiveQuery(store, initial: nil, fetch: Self.fetch)
-        settings = LiveQuery(store, initial: nil, fetch: Self.fetchSettings)
+        let settingsRow = settingsID(clerkUserID: store.userID)
+        settings = LiveQuery(store, initial: nil) { try Self.fetchSettings($0, settingsRow: settingsRow) }
     }
 
     /// The recordings once the settings are read too, so the list never shows unfiltered first.
@@ -151,8 +154,15 @@ public final class RecordingsModel {
         snapshot?.views.isEmpty ?? false
     }
 
-    /// The filters the list shows by.
-    public var filters: RecordingsFilters { chosen ?? settings.value?.filters ?? .none }
+    /// The filters the list shows by, without any for an instrument the musician does not play.
+    public var filters: RecordingsFilters {
+        (chosen ?? settings.value?.filters ?? .none).clearingHidden(instruments: instruments)
+    }
+
+    /// The fields the filter sheet offers.
+    var filterFields: [RecordingsFilterField] { RecordingsFilterField.visible(instruments: instruments) }
+
+    private var instruments: Set<String> { settings.value?.instruments ?? [] }
 
     /// The values each filter offers, from every live recording.
     public var filterChoices: RecordingFilterChoices { snapshot?.filterChoices ?? .none }
@@ -272,11 +282,13 @@ public final class RecordingsModel {
         }
     }
 
-    nonisolated static func fetchSettings(_ db: Database) throws -> RecordingsSettings {
-        RecordingsSettings(
+    nonisolated static func fetchSettings(_ db: Database, settingsRow: String) throws -> RecordingsSettings {
+        let row = try StoredSettings.liveRow(db, settingsRow: settingsRow)
+        return RecordingsSettings(
             storage: try? MetaKey.storage.value(in: db, as: StorageUsage.self),
             // Unreadable filters read as none, so a damaged setting never blanks the screen.
-            filters: (try? MetaKey.recordingsFilters.value(in: db, as: RecordingsFilters.self)) ?? .none)
+            filters: (try? MetaKey.recordingsFilters.value(in: db, as: RecordingsFilters.self)) ?? .none,
+            instruments: Set(row?.instruments ?? []))
     }
 
     /// Deletes a recording and its audio on this device.

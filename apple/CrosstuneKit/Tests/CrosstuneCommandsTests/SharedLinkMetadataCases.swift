@@ -26,9 +26,13 @@ private struct Expected: Decodable, Sendable, Equatable {
     let title: String?
     let artworkURL: String?
     let providerRef: String?
+    let key: String?
+    let mode: String?
+    /// Nil only as decoded from a case that leaves it out, which expects no tunings.
+    var tunings: JSONObject?
 
     enum CodingKeys: String, CodingKey {
-        case request, title
+        case request, title, key, mode, tunings
         case artworkURL = "artwork_url"
         case providerRef = "provider_ref"
     }
@@ -50,8 +54,11 @@ private struct Expected: Decodable, Sendable, Equatable {
             request: request.map {
                 Request(url: $0.url.absoluteString, params: $0.params, kind: $0.kind.rawValue)
             },
-            title: read.title, artworkURL: read.artworkURL, providerRef: read.providerRef)
-        #expect(actual == sharedCase.expected)
+            title: read.title, artworkURL: read.artworkURL, providerRef: read.providerRef, key: read.key,
+            mode: read.mode, tunings: read.tunings)
+        var expected = sharedCase.expected
+        expected.tunings = expected.tunings ?? [:]
+        #expect(actual == expected)
     }
 
     private static func body(_ input: Input) throws -> MetadataBody? {

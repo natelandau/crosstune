@@ -9,9 +9,10 @@ package nonisolated enum ChipTextAuthor {
 }
 
 extension View {
-    /// Holds a chip's value to one line, so the chip keeps its capsule shape. At the accessibility
-    /// text sizes a person's text takes up to three lines, so a long name cannot fill the screen,
-    /// and the app's own text is never cut.
+    /// Holds a person's text on a chip to one line, so the chip keeps its capsule shape, and to
+    /// three at the accessibility text sizes, so a long name cannot fill the screen. The app's own
+    /// text wraps where the chip is too narrow for it, up to three lines, past which the round ends
+    /// of a capsule leave letters outside its fill. At the accessibility sizes it is never cut.
     package func chipLineLimit(_ author: ChipTextAuthor = .person) -> some View {
         modifier(ChipLineLimit(author: author))
     }
@@ -27,7 +28,7 @@ private struct ChipLineLimit: ViewModifier {
     }
 
     private var limit: Int? {
-        guard size.isAccessibilitySize else { return 1 }
+        guard size.isAccessibilitySize else { return author == .person ? 1 : 3 }
         return author == .person ? 3 : nil
     }
 }

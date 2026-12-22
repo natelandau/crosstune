@@ -222,11 +222,13 @@ private func wire(_ json: String) throws -> JSONObject {
               "deleted_at": null, "server_seq": 5, "added_by_user_id": "owner-1",
               "tune_id": "tune-1", "url": "https://example.com", "provider": "youtube",
               "provider_ref": "abc123", "title": "A Recording", "artwork_url": "a",
-              "position": 2
+              "key": "A", "mode": "major", "tunings": {"violin": {"tuning": "AEAE"}}, "position": 2
             }
             """#))
     #expect(link.url == "https://example.com")
     #expect(link.artworkURL == "a")
+    #expect(link.key == "A" && link.mode == "major")
+    #expect(link.tunings == ["violin": .object(["tuning": .string("AEAE")])])
 
     let loop = try RecordingLoop(
         wire: wire(
@@ -257,6 +259,8 @@ private func wire(_ json: String) throws -> JSONObject {
             """#))
     #expect(recording.source == "import")
     #expect(recording.origin == "slippery_hill")
+    // A server that predates tunings sends none.
+    #expect(recording.tunings == [:])
     #expect(recording.originURL == "https://www.slippery-hill.com/recordings/1")
     #expect(recording.durationMs == 5000)
 

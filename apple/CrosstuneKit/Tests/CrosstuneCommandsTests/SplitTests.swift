@@ -49,7 +49,7 @@ import Testing
         }
     }
 
-    @Test func copiesDatePlacePlayersNotesSpeedPitchOriginSourceKeyAndModeAndLeavesTheTuneUnset() async throws {
+    @Test func copiesEveryDetailAndLeavesTheTuneUnset() async throws {
         let recordedAt = Timestamp.now
         let (store, commands) = try await seeded(
             Recording(
@@ -58,7 +58,8 @@ import Testing
                 speedPercent: 80, pitchCents: 50,
                 isolate: IsolateSetting(effect: .mute, panStart: -10, panEnd: 20, lowHz: 90, highHz: 3000),
                 isMono: false, notes: "n", players: "Ann", playerNames: ["Ann"], sourceName: "Slippery-Hill",
-                sourceURL: "https://x.test/1", key: "D", mode: "major", placeName: "Hall", placeLat: 1, placeLon: 2,
+                sourceURL: "https://x.test/1", key: "D", mode: "major",
+                tunings: ["violin": .object(["tuning": .string("AEAE")])], placeName: "Hall", placeLat: 1, placeLon: 2,
                 placeOrigin: "device"))
         let id = try await commands.splitRecording("rec-1", cutsMs: [60_000])[0]
         let piece = try await recording(store, id)
@@ -68,6 +69,7 @@ import Testing
         #expect(piece.players == "Ann" && piece.playerNames == ["Ann"] && piece.notes == "n")
         #expect(piece.sourceName == "Slippery-Hill" && piece.sourceURL == "https://x.test/1" && piece.key == "D")
         #expect(piece.mode == "major")
+        #expect(piece.tunings == ["violin": .object(["tuning": .string("AEAE")])])
         #expect(piece.placeName == "Hall" && piece.placeLat == 1 && piece.placeLon == 2)
         #expect(piece.placeOrigin == "device")
         #expect(piece.speedPercent == 80 && piece.pitchCents == 50)

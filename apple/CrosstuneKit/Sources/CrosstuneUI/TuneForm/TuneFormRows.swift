@@ -268,7 +268,7 @@ struct DateValueRow: View {
         }
         .attributeEditor(
             isPresented: $isEditing, label: label, session: AttributeEditSession(stored: day),
-            layout: CalendarDayEditor.layout, onCommit: { Self.commit($0, onSet: onSet, onClear: onClear) },
+            layout: CalendarDayEditor.layout, onCommit: { day, _ in Self.commit(day, onSet: onSet, onClear: onClear) },
             content: { controls in
                 AttributeEditorStack { CalendarDayEditor(day: controls.draft.wrappedValue) { controls.pick($0) } }
             })

@@ -76,10 +76,7 @@ public struct TuneDetail: Hashable, Sendable {
     /// The instruments whose tuning the tune shows: those the musician plays and those the tune
     /// holds a tuning or capo for, in vocabulary order.
     var tuningInstruments: [String] {
-        Vocabulary.instruments.filter { instrument in
-            let entry = tuningEntry(tune.tunings, instrument: instrument)
-            return instruments.contains(instrument) || entry.tuning != nil || entry.capo != nil
-        }
+        TuneFormModel.tuningInstruments(instruments, tunings: tune.tunings)
     }
 
     /// The tune's other names, joined, or nil when it has none.

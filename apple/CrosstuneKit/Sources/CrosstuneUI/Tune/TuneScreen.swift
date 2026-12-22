@@ -896,6 +896,9 @@ struct TuneMediaRows: View {
                     playbackQueue?.playTunePage(detail, from: .recording(view.recording, tuneTitle: view.tuneTitle))
                 },
             isPinned: pinned, isCurrent: current,
+            keyTunings: MediaKeyTunings(
+                key: view.recording.key, mode: view.recording.mode, tunings: view.recording.tunings,
+                instruments: detail.instruments),
             onRetry: { kind in retry(view.id, kind) }
         )
         .newRecordingHighlight(view.id)
@@ -911,7 +914,9 @@ struct TuneMediaRows: View {
             link: link, embeddable: Embed.for(link) != nil, loaded: player?.sounds(.link, id: link.id) ?? false,
             playBlocked: recorders?.isCapturing ?? false)
         let origin = PlayOrigin.tune(id: detail.tune.id)
-        return MediaRow(link: row, isPinned: pinned, isCurrent: current) { tap in
+        let keyTunings = MediaKeyTunings(
+            key: link.key, mode: link.mode, tunings: link.tunings, instruments: detail.instruments)
+        return MediaRow(link: row, keyTunings: keyTunings, isPinned: pinned, isCurrent: current) { tap in
             switch tap {
             case .play where player?.holds(.link, id: link.id) == true, .close:
                 // The loaded link shows Play only while stopped in its embed.

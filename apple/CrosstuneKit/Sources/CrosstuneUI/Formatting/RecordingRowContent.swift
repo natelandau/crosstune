@@ -24,8 +24,10 @@ public struct RecordingRowContent: Hashable, Sendable {
     public let title: String
     /// Whether the title is the app's own date wording, not a name.
     public let titleIsDate: Bool
-    /// The second line's parts joined with middle dots.
-    public let meta: String
+    /// The second line's parts, in order.
+    public let metaParts: [String]
+    /// ``metaParts`` joined with middle dots.
+    public var meta: String { Self.joinedMeta(metaParts) }
     /// What the action slot is doing or would do, spoken before the title: "Play", "Downloading".
     public let actionLabel: String?
     /// What a press on the action slot does, or nil when the slot is inert.
@@ -45,6 +47,9 @@ public struct RecordingRowContent: Hashable, Sendable {
     public let lockedLabel: String?
     /// Why a dimmed play does nothing, under the second line.
     public let notice: String?
+
+    /// The parts of a second line as one string.
+    nonisolated static func joinedMeta(_ parts: [String]) -> String { parts.joined(separator: " · ") }
 
     /// Whether a row offering `control` is disabled while a recording is under way: only a play does.
     nonisolated static func blocksPlay(_ control: RecordingText.Control) -> Bool {
@@ -72,7 +77,7 @@ public struct RecordingRowContent: Hashable, Sendable {
         control = RecordingText.control(recording, file: file, loaded: loaded, downloading: downloading)
         let offlineDownload = control == .download && offline
         let isHeldBack = playing.holdsBack(recording.id)
-        let metaParts = RecordingText.meta(
+        metaParts = RecordingText.meta(
             recording, file: file, splits: playing.canSplit, storage: storage, uploadLimits: uploadLimits,
             offline: offlineDownload,
             dateInTitle: titleIsDate,
@@ -80,7 +85,6 @@ public struct RecordingRowContent: Hashable, Sendable {
             sort: sort, isLocalOnly: isLocalOnly && playing.limit != nil, isHeldBack: isHeldBack, isDevice: isDevice,
             locale: locale, timeZone: timeZone
         )
-        meta = metaParts.joined(separator: " · ")
         let blockedPlay = playBlocked && Self.blocksPlay(control)
         notice = blockedPlay ? MediaText.stopRecordingToPlay : nil
         retry = RecordingText.retry(recording, file: file)

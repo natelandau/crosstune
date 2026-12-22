@@ -51,6 +51,8 @@ struct AttributeColumnRow<ID: Hashable>: Hashable, Identifiable {
     /// The value as a screen reader should say it, where it differs from `text`, such as a key's
     /// flat in words.
     var spokenText: String? = nil
+    /// A key, shown as its pill in place of `text`, which stays the value a screen reader hears.
+    var keyPill: KeyModeText? = nil
 
     /// True while the attribute holds no value.
     var isEmpty: Bool {
@@ -182,12 +184,30 @@ private struct AttributeRowContent<ID: Hashable>: View {
         .padding(.vertical, 6)
     }
 
-    @ViewBuilder private var value: some View {
+    private var value: some View {
+        AttributeRowValue(row: row, emptyText: emptyText)
+    }
+}
+
+/// A row's value: its names as capsules, its key as a pill, or its text. Every layout shows its
+/// value through this, so a kind of value looks the same in each.
+private struct AttributeRowValue<ID: Hashable>: View {
+    let row: AttributeColumnRow<ID>
+    let emptyText: String
+    /// Sets text as the attributes column does: medium, matching the web client's attribute values,
+    /// so a set value reads over its label.
+    var column = false
+
+    var body: some View {
         if let names = row.names, !names.isEmpty {
             NameChips(names: names)
+        } else if let key = row.keyPill {
+            KeyPill(key.key, suffix: key.suffix)
+                .contentMask()
         } else {
             Text(row.value(emptyText: emptyText))
                 .contentMask()
+                .fontWeight(column && !row.isEmpty ? .medium : nil)
                 .foregroundStyle(row.isEmpty ? .textSecondary : AnyShapeStyle(.textPrimary))
         }
     }
@@ -257,17 +277,9 @@ private struct AttributeColumnRowText<ID: Hashable>: View {
                 .font(stacked ? .platform(.caption) : PageStyle.secondary)
                 .foregroundStyle(.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let names = row.names, !names.isEmpty {
-                NameChips(names: names)
-            } else {
-                Text(row.value(emptyText: emptyText))
-                    .contentMask()
-                    // Medium, matching the web client's attribute values, so a set value reads over its label.
-                    .fontWeight(row.isEmpty ? nil : .medium)
-                    .monospacedDigit()
-                    .foregroundStyle(row.isEmpty ? .textSecondary : AnyShapeStyle(.textPrimary))
-                    .multilineTextAlignment(stacked ? .leading : .trailing)
-            }
+            AttributeRowValue(row: row, emptyText: emptyText, column: true)
+                .monospacedDigit()
+                .multilineTextAlignment(stacked ? .leading : .trailing)
         }
     }
 }

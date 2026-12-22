@@ -407,6 +407,13 @@ public struct RecordingLink: SyncedRecord, Hashable {
     public var providerRef: String?
     public var title: String?
     public var artworkURL: String?
+    /// The linked recording's key, with a tune's key values.
+    public var key: String?
+    /// The key's one mode, a ``Vocabulary/Mode`` raw value. A value newer than this build is kept
+    /// as it is.
+    public var mode: String?
+    /// Each instrument's tuning and capo, in the shape of ``Tune/tunings``.
+    public var tunings: JSONObject
     public var position: Int
     public var extra: JSONObject
 
@@ -421,16 +428,16 @@ public struct RecordingLink: SyncedRecord, Hashable {
         case providerRef = "provider_ref"
         case title
         case artworkURL = "artwork_url"
-        case position, extra
+        case key, mode, tunings, position, extra
     }
 
-    public static var wireDefaults: JSONObject { ["position": .integer(0)] }
+    public static var wireDefaults: JSONObject { ["position": .integer(0), "tunings": .object([:])] }
 
     public init(
         id: String = newID(), createdAt: Timestamp = .now, updatedAt: Timestamp? = nil,
         deletedAt: Timestamp? = nil, serverSeq: Int64 = 0, tuneID: String, url: String, provider: String,
-        providerRef: String? = nil, title: String? = nil, artworkURL: String? = nil,
-        position: Int = 0, extra: JSONObject = [:]
+        providerRef: String? = nil, title: String? = nil, artworkURL: String? = nil, key: String? = nil,
+        mode: String? = nil, tunings: JSONObject = [:], position: Int = 0, extra: JSONObject = [:]
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -443,6 +450,9 @@ public struct RecordingLink: SyncedRecord, Hashable {
         self.providerRef = providerRef
         self.title = title
         self.artworkURL = artworkURL
+        self.key = key
+        self.mode = mode
+        self.tunings = tunings
         self.position = position
         self.extra = extra
     }
@@ -610,6 +620,9 @@ public struct Recording: SyncedRecord, Hashable {
     /// The key's one mode, a ``Vocabulary/Mode`` raw value. A value newer than this build is kept
     /// as it is.
     public var mode: String?
+    /// Each instrument's tuning and capo, in the shape of ``Tune/tunings``, independent of its
+    /// tune's tunings.
+    public var tunings: JSONObject
     /// Where it was played. The coordinates are set together; `placeAccuracyM` only for a
     /// captured fix. See ``place``.
     public var placeName: String?
@@ -669,7 +682,7 @@ public struct Recording: SyncedRecord, Hashable {
         case playerNames = "player_names"
         case sourceName = "source_name"
         case sourceURL = "source_url"
-        case key, mode
+        case key, mode, tunings
         case placeName = "place_name"
         case placeLat = "place_lat"
         case placeLon = "place_lon"
@@ -693,7 +706,7 @@ public struct Recording: SyncedRecord, Hashable {
             "isolate_pan_end": .integer(Int64(IsolateSetting.standard.panEnd)),
             "isolate_low_hz": .integer(Int64(IsolateSetting.standard.lowHz)),
             "isolate_high_hz": .integer(Int64(IsolateSetting.standard.highHz)),
-            "player_names": .array([]),
+            "player_names": .array([]), "tunings": .object([:]),
         ]
     }
 
@@ -709,9 +722,9 @@ public struct Recording: SyncedRecord, Hashable {
         trimStartMs: Int64 = 0, trimEndMs: Int64? = nil, speedPercent: Int = 100, pitchCents: Int = 0,
         isolate: IsolateSetting = .standard, isMono: Bool? = nil,
         notes: String? = nil, players: String? = nil, playerNames: [String] = [], sourceName: String? = nil,
-        sourceURL: String? = nil, key: String? = nil, mode: String? = nil, placeName: String? = nil,
-        placeLat: Double? = nil, placeLon: Double? = nil, placeAccuracyM: Int? = nil, placeID: String? = nil,
-        placeOrigin: String? = nil,
+        sourceURL: String? = nil, key: String? = nil, mode: String? = nil, tunings: JSONObject = [:],
+        placeName: String? = nil, placeLat: Double? = nil, placeLon: Double? = nil, placeAccuracyM: Int? = nil,
+        placeID: String? = nil, placeOrigin: String? = nil,
         splitFromID: String? = nil, splitID: String? = nil, splitSize: Int? = nil,
         createdBySplitID: String? = nil, splitCompletedID: String? = nil,
         extra: JSONObject = [:]
@@ -757,6 +770,7 @@ public struct Recording: SyncedRecord, Hashable {
         self.sourceURL = sourceURL
         self.key = key
         self.mode = mode
+        self.tunings = tunings
         self.placeName = placeName
         self.placeLat = placeLat
         self.placeLon = placeLon

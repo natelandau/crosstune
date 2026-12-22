@@ -150,7 +150,8 @@ import Testing
                 "recorded_precision", "label", "position",
                 "trim_start_ms", "trim_end_ms", "speed_percent", "pitch_cents", "isolate_effect", "isolate_pan_start",
                 "isolate_pan_end", "isolate_low_hz", "isolate_high_hz", "is_mono", "notes", "players",
-                "player_names", "source_name", "source_url", "key", "mode", "place_name", "place_lat", "place_lon",
+                "player_names", "source_name", "source_url", "key", "mode", "tunings", "place_name", "place_lat",
+                "place_lon",
                 "place_accuracy_m", "place_id", "place_origin", "mood",
                 "split_from_id", "split_id", "split_size", "created_by_split_id",
             ])

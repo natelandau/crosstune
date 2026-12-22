@@ -79,8 +79,8 @@ public let tunesHeader = [
 public let listsHeader = ["list", "position", "tune"]
 
 public let recordingsHeader = [
-    "file", "tune", "name", "recorded_on", "players", "source", "source_link", "key", "mode", "place", "latitude",
-    "longitude", "accuracy_m", "notes",
+    "file", "tune", "name", "recorded_on", "players", "source", "source_link", "key", "mode", "tunings", "place",
+    "latitude", "longitude", "accuracy_m", "notes",
 ]
 
 /// A name list in one cell. A stored name never holds a semicolon, so a reader can split it back.
@@ -257,11 +257,13 @@ private func planScans(_ input: ExportInput, tunes: [ExportedTune]) -> [(scanID:
     return scans
 }
 
-private func tuningsText(_ tune: Tune, instruments: [String]) -> String {
+/// A tune's or a recording's tunings in one cell, only for the instruments the account plays, or
+/// every instrument for an account that names none.
+private func tuningsText(_ tunings: JSONObject, instruments: [String]) -> String {
     let chosen = Set(instruments.filter(Vocabulary.instruments.contains))
     return Vocabulary.instruments
         .filter { chosen.isEmpty || chosen.contains($0) }
-        .compactMap { tuningDisplay(tune.tunings, instrument: $0, withInstrument: true) }
+        .compactMap { tuningDisplay(tunings, instrument: $0, withInstrument: true) }
         .joined(separator: "; ")
 }
 
@@ -348,6 +350,7 @@ private func recordingRows(
             recording.sourceURL ?? "",
             recording.key ?? "",
             recording.mode.map { label(Vocabulary.modeLabels, $0) } ?? "",
+            tuningsText(recording.tunings, instruments: input.instruments),
             shownPlaceName(recording, places: places) ?? "",
             recording.placeLat.map(decimalText) ?? "",
             recording.placeLon.map(decimalText) ?? "",
@@ -390,7 +393,7 @@ public func buildExport(_ input: ExportInput) -> ExportPlan {
             tune.partStructure ?? "",
             tune.isCrooked ? "yes" : "",
             nameCell(tune.composerNames),
-            tuningsText(tune, instruments: input.instruments),
+            tuningsText(tune.tunings, instruments: input.instruments),
             nameCell(userTune.learnedFromNames),
             userTune.learnedOn ?? "",
             userTune.notes ?? "",

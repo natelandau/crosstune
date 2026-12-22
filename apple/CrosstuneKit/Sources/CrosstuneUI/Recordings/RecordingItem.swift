@@ -34,6 +34,8 @@ struct RecordingItem: View {
     var isPinned = false
     /// The recording the player is on, on its tune's page.
     var isCurrent = false
+    /// The key and tunings in the row's meta line, on its tune's page.
+    var keyTunings: MediaKeyTunings?
     /// Retries a stuck upload or transcode; the slot's press and its Retry both land here.
     let onRetry: (RecordingText.Retry) -> Void
 
@@ -48,7 +50,7 @@ struct RecordingItem: View {
         let row = rowState.content(
             for: view, uploadLimits: uploadLimits, tuneNamedAbove: tuneNamedAbove, storage: storage, sort: sort)
         MediaRow(
-            recording: row,
+            recording: row, keyTunings: keyTunings,
             sourceLine: MediaRow.SourceLine(recording: view.recording),
             tuneLine: onOpenTune.flatMap { open in view.tuneTitle.map { MediaRow.TuneLine(title: $0, action: open) } },
             open: { openPage(openRecordingPage, player: player, premium: premium) },

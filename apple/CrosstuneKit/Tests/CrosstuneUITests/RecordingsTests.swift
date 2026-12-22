@@ -41,6 +41,12 @@ private func putRecording(
     }
 }
 
+private func putInstruments(_ store: CrosstuneStore, _ instruments: [String]) async throws {
+    let settings = UserSettings(
+        id: settingsID(clerkUserID: store.userID), createdAt: noon, instruments: instruments)
+    try await store.write { writer in try writer.put(settings, at: noon) }
+}
+
 private let losAngeles = TimeZone(identifier: "America/Los_Angeles")!
 
 private func putDated(_ store: CrosstuneStore, _ id: String, at: Timestamp, precision: String) async throws {
@@ -100,9 +106,13 @@ struct RecordingDeleteMessageTests {
 
 struct RecordingsFilterTests {
     private static func recording(
-        _ id: String, source: String? = nil, players: [String] = [], key: String? = nil
+        _ id: String, source: String? = nil, players: [String] = [], key: String? = nil, violin: String? = nil,
+        banjo: String? = nil
     ) -> Recording {
         var recording = Recording(id: id, tuneID: nil, source: "microphone", addedAt: noon)
+        for (instrument, tuning) in [("violin", violin), ("five_string_banjo", banjo)] {
+            if let tuning { recording.tunings[instrument] = .object(["tuning": .string(tuning)]) }
+        }
         recording.sourceName = source
         recording.key = key
         recording.setPlayerNames(players)
@@ -115,6 +125,41 @@ struct RecordingsFilterTests {
         recording("jam", source: "Clifftop", players: ["tommy jarrell"]),
         recording("bare"),
     ]
+
+    private static func tuned(_ violin: RecordingsFilterPick) -> RecordingsFilters {
+        RecordingsFilters(source: .any, players: .any, key: .any, tunings: ["violin": violin])
+    }
+
+    private static let tunedRecordings = [
+        recording("cross", violin: "Cross A (AEAE)", banjo: "Sawmill (gDGCD)"),
+        recording("lower", violin: "cross a (aeae) "),
+        recording("standard", violin: "Standard (GDAE)"),
+        recording("banjo", banjo: "Open G (gDGBD)"),
+        recording("blank", violin: "  "),
+    ]
+
+    @Test(arguments: [
+        (RecordingsFilterPick.any, ["cross", "lower", "standard", "banjo", "blank"]),
+        (.is("CROSS A (AEAE)"), ["cross", "lower"]),
+        (.notSet, ["banjo", "blank"]),
+    ])
+    func keepsTheRecordingsATuningFilterLetsThrough(_ violin: RecordingsFilterPick, _ expected: [String]) {
+        #expect(Self.tunedRecordings.filter(Self.tuned(violin).matches).map(\.id) == expected)
+    }
+
+    @Test func offersEachTuningOnceAToZForItsInstrument() {
+        let choices = RecordingFilterChoices(Self.tunedRecordings + [Self.recording("g", violin: "Cross A (AEAE)")])
+        #expect(choices[.tuning("violin")] == ["Cross A (AEAE)", "Standard (GDAE)"])
+        #expect(choices[.tuning("five_string_banjo")] == ["Open G (gDGBD)", "Sawmill (gDGCD)"])
+        #expect(choices[.tuning("mandolin")] == [])
+    }
+
+    @Test func filtersByEachPlayedInstrumentsTuningAfterKeyInInstrumentOrder() {
+        #expect(
+            RecordingsFilterField.visible(instruments: ["five_string_banjo", "violin", "theremin"])
+                == [.source, .players, .key, .tuning("violin"), .tuning("five_string_banjo")])
+        #expect(RecordingsFilterField.visible(instruments: []) == [.source, .players, .key])
+    }
 
     @Test(arguments: [
         (RecordingsFilters.none, ["slippery", "lesson", "jam", "bare"]),
@@ -166,6 +211,7 @@ struct RecordingsFilterTests {
         let filters = RecordingsFilters(source: .notSet, players: .any, key: .is("D"))
         #expect(filters.tokens.map(\.label) == ["Source: Not Set", "Key: D"])
         #expect(filters.setCount == 2)
+        #expect(Self.tuned(.is("Cross A (AEAE)")).setCount == 1)
     }
 
     @Test func speaksAKeysFlatOrSharpAndHoldsOnlyPeoplesWordsToFewerLines() {
@@ -192,6 +238,15 @@ struct RecordingsFilterTests {
             ]),
             RecordingsFilters(source: .is("Clifftop"), players: .any, key: .notSet)
         ),
+        (
+            "tuning picks, with an unreadable one as Any",
+            .object([
+                "tuning:violin": .object(["kind": .string("is"), "value": .string("Cross A (AEAE)")]),
+                "tuning:five_string_banjo": .string("Sawmill"),
+            ]),
+            RecordingsFilters(
+                source: .any, players: .any, key: .any, tunings: ["violin": .is("Cross A (AEAE)")])
+        ),
     ])
     @MainActor func readsStoredFilters(_ name: String, _ stored: JSONValue, _ expected: RecordingsFilters)
         async throws
@@ -199,6 +254,7 @@ struct RecordingsFilterTests {
         let root = TemporaryRoot()
         let store = try root.open()
         try await putRecording(store, "mine")
+        try await putInstruments(store, ["violin", "five_string_banjo"])
         try await store.setMeta(.recordingsFilters, to: stored)
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
@@ -431,8 +487,39 @@ struct RecordingsFilterTests {
         }
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
-        for field in RecordingsFilterField.allCases { await model.setFilter(field, to: filters[field]) }
+        for field in RecordingsFilterField.visible(instruments: []) {
+            await model.setFilter(field, to: filters[field])
+        }
         #expect(model.showsUnfinished == shows)
+    }
+
+    /// A banjo filter saved before the musician stopped playing banjo hides nothing.
+    @Test func forgetsATuningFilterForAnInstrumentNoLongerPlayed() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await putRecording(store, "mine")
+        try await putInstruments(store, ["violin"])
+        try await store.write { writer in
+            try RecordingFile(id: "stuck", localState: .capturing, fileName: "stuck.aac", recordedAt: noon)
+                .insert(writer.db)
+        }
+        try await store.setMeta(
+            .recordingsFilters,
+            to: RecordingsFilters(
+                source: .any, players: .any, key: .any, tunings: ["five_string_banjo": .is("Sawmill (gDGCD)")]))
+        let model = RecordingsModel(store: store)
+        try await eventually { model.arrangement(.default) != nil }
+        #expect(model.filterFields == [.source, .players, .key, .tuning("violin")])
+        #expect(model.filters == .none)
+        #expect(model.filterCount == 0)
+        #expect(model.filters.tokens.isEmpty)
+        #expect(model.arrangement(.default)?.count == 1)
+        #expect(model.showsUnfinished)
+        // A later write drops it, so playing the banjo again does not bring it back.
+        await model.setFilter(.tuning("violin"), to: .notSet)
+        #expect(
+            try await store.meta(.recordingsFilters, as: RecordingsFilters.self)
+                == RecordingsFilters(source: .any, players: .any, key: .any, tunings: ["violin": .notSet]))
     }
 
     @Test func opensOnlyWebPagesOfAnImport() {

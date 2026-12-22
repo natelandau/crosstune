@@ -1726,3 +1726,61 @@ private let v16Schema = """
         #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == "40")
     }
 }
+
+@Test func theV33MigrationMovesPulledTuningsAndKeysOutOfExtraAndPullsEveryRowAgain() throws {
+    let queue = try DatabaseQueue()
+    try Schema.migrator.migrate(queue, upTo: "v32")
+    let time = "2026-12-22T12:00:00.000Z"
+    try queue.write { db in
+        // `r-2` and `l-2` were pulled from a server that already had the fields, so they sit in
+        // `extra`; `l-3` holds values of a shape this build does not take.
+        try db.execute(
+            sql: """
+                INSERT INTO recordings
+                    (id, created_at, updated_at, server_seq, source, added_at, position, state, extra)
+                VALUES
+                    ('r-1', ?, ?, 0, 'microphone', ?, 0, 'ready', '{}'),
+                    ('r-2', ?, ?, 3, 'import', ?, 1, 'ready',
+                        '{"tunings":{"violin":{"tuning":"AEAE"},"hardanger":"x"},"theme":"dark"}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 6)))
+        try db.execute(
+            sql: """
+                INSERT INTO recording_links
+                    (id, created_at, updated_at, server_seq, tune_id, url, provider, position, extra)
+                VALUES
+                    ('l-1', ?, ?, 0, 't-1', 'https://x.test/1', 'other', 0, '{}'),
+                    ('l-2', ?, ?, 3, 't-1', 'https://x.test/2', 'other', 1,
+                        '{"key":"A","mode":"major","tunings":{"violin":{"tuning":"AEAE"}},"theme":"dark"}'),
+                    ('l-3', ?, ?, 4, 't-1', 'https://x.test/3', 'other', 2, '{"key":1,"mode":null,"tunings":[]}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 6)))
+        try db.execute(
+            sql: """
+                INSERT INTO outbox (table_name, row_id, op, updated_at, data) VALUES
+                    ('recordings', 'r-1', 'upsert', ?, '{"label":"Recording 1"}'),
+                    ('recording_links', 'l-1', 'upsert', ?, '{"url":"https://x.test/1"}')
+                """,
+            arguments: [time, time])
+        try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('pull_cursor', '40')")
+    }
+    let outbox = "SELECT * FROM outbox ORDER BY seq"
+    let before = try queue.read { db in try Row.fetchAll(db, sql: outbox) }
+
+    try Schema.migrator.migrate(queue, upTo: "v33")
+
+    let violin: JSONObject = ["violin": .object(["tuning": .string("AEAE")])]
+    let kept: JSONObject = ["theme": .string("dark")]
+    try queue.read { db in
+        let recordings = try Recording.order(Recording.CodingKeys.id).fetchAll(db)
+        #expect(recordings.map(\.tunings) == [[:], violin.merging(["hardanger": .string("x")]) { $1 }])
+        #expect(recordings.map(\.extra) == [[:], kept])
+        let links = try RecordingLink.order(RecordingLink.CodingKeys.id).fetchAll(db)
+        #expect(links.map(\.key) == [nil, "A", nil])
+        #expect(links.map(\.mode) == [nil, "major", nil])
+        #expect(links.map(\.tunings) == [[:], violin, [:]])
+        #expect(links.map(\.extra) == [[:], kept, [:]])
+        #expect(try Row.fetchAll(db, sql: outbox) == before)
+        #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == nil)
+    }
+}

@@ -65,7 +65,7 @@ struct BreakdownRow: Identifiable {
         KeyRanking.rows(keyRows).map { row in
             BreakdownRow(
                 id: "\(row.key)\u{0}\(row.mode ?? "")", name: row.name, count: row.count,
-                key: KeyModeText(key: row.key, modes: row.mode.map { [$0] } ?? []),
+                key: KeyModeText(key: row.key, mode: row.mode),
                 filters: row.mode.map { StatsLink.keyMode(key: row.key, mode: $0) } ?? StatsLink.key(row.key))
         }
     }

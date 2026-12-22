@@ -75,6 +75,10 @@ enum RecordingEdit {
         AttributeEditSession(stored: RecordingKeyDraft(recording))
     }
 
+    static func tuning(_ recording: Recording, instrument: String) -> AttributeEditSession<TuningValues> {
+        AttributeEditSession(stored: TuningValues(recording.tunings, instrument: instrument))
+    }
+
     static func source(_ recording: Recording) -> AttributeEditSession<RecordingSourceDraft> {
         AttributeEditSession(
             stored: RecordingSourceDraft(name: recording.sourceName ?? "", link: recording.sourceURL ?? ""),
@@ -129,16 +133,25 @@ private struct RecordingEditing: ViewModifier {
                 PlayersEditing(recording: recording, isPresented: $isPresented, label: label, model: model))
         case .key:
             editing(
-                content, RecordingEdit.key(recording), layout: .choices, commit: { await $0.setKey($1) },
+                content, RecordingEdit.key(recording), layout: .choices,
+                commit: { model, key, _ in await model.setKey(key) },
                 body: { controls in RecordingKeyEditor(controls: controls) })
+        case .tuning(let instrument):
+            editing(
+                content, RecordingEdit.tuning(recording, instrument: instrument),
+                commit: { await $0.setTuning($1.change(from: $2, instrument: instrument)) },
+                body: { controls in TuningEditor(instrument: instrument, controls: controls) })
+        case .capo:
+            // A capo opens its tuning's menu, never an editor.
+            content
         case .source:
             editing(
-                content, RecordingEdit.source(recording), commit: { await $0.setSource($1) },
+                content, RecordingEdit.source(recording), commit: { model, source, _ in await model.setSource(source) },
                 body: { controls in RecordingSourceEditor(recordingID: recording.id, controls: controls) })
         case .recorded:
             editing(
                 content, RecordingEdit.recorded(recording), layout: RecordingDateEditor.layout,
-                commit: { await $0.setRecorded($1) },
+                commit: { model, date, _ in await model.setRecorded(date) },
                 body: { controls in RecordingDateEditor(controls: controls) })
         case .location:
             content
@@ -150,13 +163,13 @@ private struct RecordingEditing: ViewModifier {
 
     private func editing<Value: Equatable & Sendable, Body: View>(
         _ content: Content, _ session: AttributeEditSession<Value>, layout: AttributeEditorLayout = .textField,
-        commit: @escaping @MainActor (RecordingAttributeModel, Value) async -> Void,
+        commit: @escaping @MainActor (RecordingAttributeModel, _ value: Value, _ stored: Value) async -> Void,
         @ViewBuilder body: @escaping (AttributeEditorControls<Value>) -> Body
     ) -> some View {
         let model = model
         return content.attributeEditor(
             isPresented: $isPresented, label: label, session: session, layout: layout,
-            onCommit: { value in Task { await commit(model, value) } },
+            onCommit: { value, stored in Task { await commit(model, value, stored) } },
             content: { controls in AttributeEditorStack { body(controls) } })
     }
 }
@@ -175,7 +188,7 @@ private struct PlayersEditing: ViewModifier {
         let model = model
         content.attributeEditor(
             isPresented: $isPresented, label: label, session: RecordingEdit.players(recording, editor: editor),
-            onCommit: { names in Task { await model.setPlayerNames(names) } },
+            onCommit: { names, _ in Task { await model.setPlayerNames(names) } },
             content: { controls in
                 AttributeEditorStack {
                     NameListEditor(label: label, names: controls.draft, model: editor, onRenamed: model.reportRename)

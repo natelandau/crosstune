@@ -103,7 +103,8 @@
                 position: 1),
             RecordingLink(
                 id: "sample_link_other", createdAt: now, tuneID: entries[1].tune.id,
-                url: "https://www.slippery-hill.com/content/cluck-old-hen", provider: "other", position: 0),
+                url: "https://www.slippery-hill.com/content/cluck-old-hen", provider: "other", key: "A",
+                mode: "modal", tunings: tunings(violin: "Cross A (AEAE)"), position: 0),
         ]
 
         /// Two saved locations a few streets apart, the first where the richest recording was
@@ -120,10 +121,12 @@
         public static let recordings: [RecordingEntry] = [
             recording(
                 "ready_here", tune: 0, label: "Jam at Mike's", state: "ready", seconds: 184,
-                file: .downloaded, minutesAgo: 60 * 26, place: savedPlaces[0]),
+                file: .downloaded, minutesAgo: 60 * 26, place: savedPlaces[0], key: "D", mode: "major",
+                tunings: tunings(violin: "Standard (GDAE)")),
             recording(
                 "ready_server", tune: 1, state: "ready", seconds: 95, file: nil, minutesAgo: 60 * 50,
-                origin: "internet_archive"),
+                origin: "internet_archive", key: "A", mode: "modal",
+                tunings: tunings(violin: "Cross A (AEAE)", banjo: ("Sawmill (gDGCD)", 2))),
             recording("waiting", tune: 2, state: "pending_upload", seconds: 42, file: .captured, minutesAgo: 5),
             recording(
                 "upload_failed", tune: 6, state: "pending_upload", seconds: 61, file: .failedUpload,
@@ -257,7 +260,7 @@
         private static func recording(
             _ name: String, tune: Int?, label: String? = nil, state: String, seconds: Int64?,
             file: LocalFileState?, fileError: String? = nil, minutesAgo: Int64, place: SavedPlace? = nil,
-            origin: String = "own"
+            origin: String = "own", key: String? = nil, mode: String? = nil, tunings: JSONObject = [:]
         ) -> RecordingEntry {
             let id = "sample_recording_\(name)"
             let recordedAt = Timestamp(milliseconds: now.milliseconds - minutesAgo * 60_000)
@@ -266,8 +269,8 @@
                 recording: Recording(
                     id: id, createdAt: recordedAt, tuneID: tuneEntry?.tune.id, source: "microphone", origin: origin,
                     recordedAt: recordedAt, recordedPrecision: RecordingPrecision.time.rawValue, label: label,
-                    state: state, durationMs: seconds.map { $0 * 1000 }, placeName: place?.name,
-                    placeLat: place?.lat, placeLon: place?.lon, placeID: place?.id,
+                    state: state, durationMs: seconds.map { $0 * 1000 }, key: key, mode: mode, tunings: tunings,
+                    placeName: place?.name, placeLat: place?.lat, placeLon: place?.lon, placeID: place?.id,
                     placeOrigin: place.map { _ in PlaceOrigin.picked.rawValue }),
                 file: file.map {
                     RecordingFile(

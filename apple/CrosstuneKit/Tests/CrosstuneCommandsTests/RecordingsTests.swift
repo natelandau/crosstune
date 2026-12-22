@@ -949,3 +949,52 @@ struct DefaultRecordingLabelTests {
         #expect(try await file("u1")?.localState == .uploaded)
     }
 }
+
+@Suite(.timeLimit(.minutes(1))) struct UpdateRecordingTuningTests {
+    private let root = TemporaryRoot()
+
+    private let stored: JSONObject = [
+        "hardanger": .string("a shape from a newer server"),
+        "guitar": .object(["tuning": .string("DADGAD"), "capo": .integer(2)]),
+    ]
+
+    private func seeded() async throws -> (CrosstuneStore, Commands) {
+        let store = try root.open()
+        let row = Recording(id: "rec-1", tuneID: nil, source: "microphone", tunings: stored)
+        try await store.write { writer in try writer.put(row) }
+        return (store, Commands(store: store))
+    }
+
+    @Test(arguments: [
+        (
+            TuningChange(instrument: "guitar", tuning: .value("Drop D"), capo: .keep),
+            JSONValue.object(["tuning": .string("Drop D"), "capo": .integer(2)])
+        ),
+        (
+            TuningChange(instrument: "guitar", tuning: .keep, capo: .value(nil)),
+            JSONValue.object(["tuning": .string("DADGAD")])
+        ),
+        (TuningChange(instrument: "guitar", tuning: .value(nil), capo: .value(nil)), nil),
+    ])
+    func changesOneInstrumentAndKeepsTheOthers(change: TuningChange, guitar: JSONValue?) async throws {
+        let (store, commands) = try await seeded()
+
+        try await commands.updateRecordingTuning("rec-1", change)
+
+        var expected = stored
+        expected["guitar"] = guitar
+        let row = try #require(try await store.read { db in try Recording.fetchOne(db, key: "rec-1") })
+        #expect(row.tunings == expected)
+        let queued = try #require(try await store.pendingChanges(limit: 10).first { $0.rowID == "rec-1" })
+        #expect(queued.data?["tunings"] == .object(expected))
+    }
+
+    @Test func refusesARecordingThatDoesNotExist() async throws {
+        let (_, commands) = try await seeded()
+
+        await #expect(throws: CommandError.recordingNotFound) {
+            try await commands.updateRecordingTuning(
+                "missing", TuningChange(instrument: "violin", tuning: .value("AEAE"), capo: .keep))
+        }
+    }
+}

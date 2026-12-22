@@ -1,9 +1,10 @@
+import CrosstuneAnalytics
 import CrosstuneDesign
 import SwiftUI
 
-/// The recordings' filters: Source, Players, and Key, each Any, the values the recordings hold,
-/// then Not Set. A choice applies at once; Reset returns every filter to Any; Done closes the
-/// sheet.
+/// The recordings' filters: Source, Players, Key, and each played instrument's tuning, each Any,
+/// the values the recordings hold, then Not Set. A choice applies at once; Reset returns every
+/// filter to Any; Done closes the sheet.
 struct RecordingsFilterSheet: View {
     let model: RecordingsModel
 
@@ -51,7 +52,7 @@ struct RecordingsFilterSheet: View {
     }
 
     private var pickers: some View {
-        ForEach(RecordingsFilterField.allCases, id: \.self) { field in
+        ForEach(model.filterFields, id: \.self) { field in
             picker(field)
         }
     }
@@ -71,6 +72,7 @@ struct RecordingsFilterSheet: View {
             Picker(field.label, selection: selection) {
                 ForEach(options, id: \.self) { option in
                     Text(RecordingFilterChoices.label(option))
+                        .contentMask()
                         .accessibilityLabel(RecordingFilterChoices.spokenLabel(option, field: field))
                         .tag(option)
                 }

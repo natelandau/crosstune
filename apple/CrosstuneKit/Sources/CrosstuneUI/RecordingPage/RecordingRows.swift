@@ -8,15 +8,22 @@ enum RecordingAttributeID: Hashable, Sendable {
     case players
     case recorded
     case key
+    /// One instrument's tuning name.
+    case tuning(String)
+    /// One instrument's capo fret.
+    case capo(String)
     case source
     /// The location box's editor. Location is not a row.
     case location
 }
 
 extension RecordingAttributeID {
-    /// The details a recording shows only once set, in the order its Details box and Add
-    /// Detail… list them.
-    nonisolated static let addable: [RecordingAttributeID] = [.key, .source]
+    nonisolated init(_ kind: TuningRow.Kind) {
+        switch kind {
+        case .tuning(let instrument): self = .tuning(instrument)
+        case .capo(let instrument): self = .capo(instrument)
+        }
+    }
 
     /// The detail's label: its row's, its editor's title, and its item in Add Detail….
     nonisolated var label: String {
@@ -25,6 +32,8 @@ extension RecordingAttributeID {
         case .players: RecordingPageCopy.players
         case .recorded: RecordingPageCopy.recorded
         case .key: TuneFieldLabels.key
+        case .tuning(let instrument): TuneFieldLabels.tuning(instrument)
+        case .capo(let instrument): TuneFieldLabels.capo(instrument)
         case .source: RecordingPageCopy.source
         case .location: RecordingPageCopy.location
         }
@@ -32,7 +41,7 @@ extension RecordingAttributeID {
 }
 
 /// The rows of the Details box, in order: the linked tune while there is one, then when the
-/// recording was made and who played, set or not, then the key and the source once set.
+/// recording was made and who played, set or not, then the key, tunings, and source once set.
 /// Location and notes have parts of their own. Every row opens its editor.
 enum RecordingPageRows {
     nonisolated static func rows(
@@ -53,7 +62,11 @@ enum RecordingPageRows {
         if let key = keyRow(recording) {
             result.append(
                 AttributeColumnRow(
-                    id: .key, label: RecordingAttributeID.key.label, text: key.text, spokenText: key.spoken))
+                    id: .key, label: RecordingAttributeID.key.label, text: key.text, spokenText: key.spoken,
+                    keyPill: key.pill))
+        }
+        result += TuningDetailRows.set(recording.tunings).map {
+            AttributeColumnRow(id: RecordingAttributeID($0.kind), label: $0.label, text: $0.text)
         }
         if let source = shownSource(recording) {
             result.append(
@@ -64,20 +77,19 @@ enum RecordingPageRows {
         return result
     }
 
-    /// The details Add Detail… offers: those the recording leaves empty.
-    nonisolated static func addable(_ recording: Recording) -> [RecordingAttributeID] {
-        RecordingAttributeID.addable.filter { id in
-            switch id {
-            case .key: keyRow(recording) == nil
-            case .source: shownSource(recording) == nil
-            default: false
-            }
-        }
+    /// The details Add Detail… offers: those the recording leaves empty, with a tuning for each
+    /// instrument played or holding a capo. A capo is set from its tuning's menu.
+    nonisolated static func addable(_ recording: Recording, instruments: Set<String>) -> [RecordingAttributeID] {
+        let key: [RecordingAttributeID] = keyRow(recording) == nil ? [.key] : []
+        let tunings = TuningDetailRows.addable(recording.tunings, instruments: instruments)
+            .map(RecordingAttributeID.tuning)
+        let source: [RecordingAttributeID] = shownSource(recording) == nil ? [.source] : []
+        return key + tunings + source
     }
 
     /// What the Key row reads, as a tune's Key row does.
     private nonisolated static func keyRow(_ recording: Recording) -> KeyModeText.Row? {
-        KeyModeText.row(key: recording.key, modes: recording.mode.map { [$0] } ?? [])
+        KeyModeText.row(key: recording.key, mode: recording.mode)
     }
 
     /// What the Source row reads: the source's name, else its link, so a link set alone still

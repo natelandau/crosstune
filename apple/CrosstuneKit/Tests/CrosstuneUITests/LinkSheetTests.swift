@@ -131,6 +131,21 @@ private final class FakeResolver {
         #expect(row.title == nil)
     }
 
+    @Test func savesTheKeyModeAndTuningsTheLookupFound() async throws {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let resolver = FakeResolver()
+        let url = "https://www.slippery-hill.com/content/x"
+        let tunings: JSONObject = ["violin": .object(["tuning": .string("Cross A (AEAE)")])]
+        resolver.answers[url] = ResolvedLink(
+            provider: "slippery_hill", url: url, key: "A", mode: "major", tunings: tunings)
+        let model = LinkSheetModel(store: store, tuneID: tuneID, resolve: resolver.resolve)
+        model.setURL(url)
+        #expect(await model.save())
+
+        let row = try #require(try await links(store).first)
+        #expect(row.key == "A" && row.mode == "major" && row.tunings == tunings)
+    }
+
     @Test func asksAtSaveWhenNothingWasLookedUp() async throws {
         let store = try await SampleCatalog.copiedStore(root: root.url)
         let resolver = FakeResolver()

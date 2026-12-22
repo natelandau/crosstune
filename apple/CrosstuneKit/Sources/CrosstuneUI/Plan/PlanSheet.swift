@@ -502,7 +502,8 @@ struct PlanSheets: ViewModifier {
             }
             Task {
                 // Deleted since the sheet closed: the account's other recordings are still there.
-                guard let rows = try? await store.read({ db in try ScreenRows.fetch(db, id: id) }) else {
+                guard let rows = try? await store.read({ db in try ScreenRows.fetch(db, id: id, settingsRow: nil) })
+                else {
                     exporting = .everything
                     return
                 }

@@ -649,6 +649,37 @@ enum Schema {
                     WHERE json_type(extra, '$.mode') IS NOT NULL
                     """)
         }
+        migrator.registerMigration("v33") { db in
+            let recordings = SyncTable.recordings.rawValue
+            let links = SyncTable.recordingLinks.rawValue
+            try db.alter(table: recordings) { t in
+                t.add(column: "tunings", .jsonText).notNull().defaults(sql: "'{}'")
+            }
+            try db.alter(table: links) { t in
+                t.add(column: "key", .text)
+                t.add(column: "mode", .text)
+                t.add(column: "tunings", .jsonText).notNull().defaults(sql: "'{}'")
+            }
+            // A row pulled from a server that already had the fields kept them in `extra`.
+            let moved = [
+                (recordings, "tunings", "object"), (links, "tunings", "object"), (links, "key", "text"),
+                (links, "mode", "text"),
+            ]
+            for (table, column, type) in moved {
+                try db.execute(
+                    sql: """
+                        UPDATE \(table) SET \(column) = json_extract(extra, '$.\(column)')
+                        WHERE json_type(extra, '$.\(column)') = '\(type)'
+                        """)
+                try db.execute(
+                    sql: """
+                        UPDATE \(table) SET extra = json_remove(extra, '$.\(column)')
+                        WHERE json_type(extra, '$.\(column)') IS NOT NULL
+                        """)
+            }
+            // The server fills these on rows it already holds, so only it knows them.
+            try repull(db)
+        }
         return migrator
     }()
 

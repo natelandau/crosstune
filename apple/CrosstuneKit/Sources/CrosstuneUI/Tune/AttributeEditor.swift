@@ -161,14 +161,15 @@ extension View {
     ///     is open saves the draft as `.unmounted` and reopens on this value, so build it from
     ///     the model's current stored value rather than one captured earlier.
     ///   - layout: How the editor's body asks to be presented, as the body declares it.
-    ///   - onCommit: Runs at most once per opening, with the normalized value when it changed.
+    ///   - onCommit: Runs for each save that changes the value, with the normalized value and the
+    ///     one the edit held as stored before it, so a write can keep the parts left alone.
     func attributeEditor<Value: Equatable, Body: View>(
         isPresented: Binding<Bool>,
         anchor: PopoverAttachmentAnchor = .rect(.bounds),
         label: String,
         session: AttributeEditSession<Value>,
         layout: AttributeEditorLayout = .textField,
-        onCommit: @escaping (Value) -> Void,
+        onCommit: @escaping (_ value: Value, _ stored: Value) -> Void,
         @ViewBuilder content: @escaping (AttributeEditorControls<Value>) -> Body
     ) -> some View {
         modifier(
@@ -184,7 +185,7 @@ private struct AttributeEditorPresenter<Value: Equatable, Body: View>: ViewModif
     let label: String
     let session: AttributeEditSession<Value>
     let layout: AttributeEditorLayout
-    let onCommit: (Value) -> Void
+    let onCommit: (_ value: Value, _ stored: Value) -> Void
     let editorBody: (AttributeEditorControls<Value>) -> Body
 
     #if os(iOS)
@@ -243,7 +244,7 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
     @Binding var isPresented: Bool
     let label: String
     let layout: AttributeEditorLayout
-    let onCommit: (Value) -> Void
+    let onCommit: (_ value: Value, _ stored: Value) -> Void
     let editorBody: (AttributeEditorControls<Value>) -> Body
 
     @State private var session: AttributeEditSession<Value>
@@ -256,7 +257,7 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
 
     init(
         style: Style, isPresented: Binding<Bool>, label: String, session: AttributeEditSession<Value>,
-        layout: AttributeEditorLayout, onCommit: @escaping (Value) -> Void,
+        layout: AttributeEditorLayout, onCommit: @escaping (_ value: Value, _ stored: Value) -> Void,
         editorBody: @escaping (AttributeEditorControls<Value>) -> Body
     ) {
         self.style = style
@@ -279,7 +280,7 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
             // Every way the editor leaves ends here, the explicit endings included; those have
             // already ended the session, so this one saves only a draft nothing else ended.
             .onDisappear {
-                session.end(.leaving(stillPresented: isPresented, asSheet: style != .popover), commit: onCommit)
+                end(.leaving(stillPresented: isPresented, asSheet: style != .popover))
             }
             .onKeyPress(.escape, phases: .down) { _ in
                 finish(.escaped)
@@ -383,12 +384,18 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
     #endif
 
     private func stay(_ value: Value) {
-        if let saved = session.save(value) { onCommit(saved) }
+        let stored = session.stored
+        if let saved = session.save(value) { onCommit(saved, stored) }
     }
 
     /// Ends the edit and closes; the disappearance that follows finds the session ended.
     private func finish(_ how: AttributeEditSession<Value>.Ending, picked: Value? = nil) {
-        session.end(how, picked: picked, commit: onCommit)
+        end(how, picked: picked)
         isPresented = false
+    }
+
+    private func end(_ how: AttributeEditSession<Value>.Ending, picked: Value? = nil) {
+        let stored = session.stored
+        session.end(how, picked: picked) { onCommit($0, stored) }
     }
 }

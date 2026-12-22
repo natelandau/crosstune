@@ -23,3 +23,4 @@ public enum Patch<Value: Sendable>: Sendable {
 }
 
 extension Patch: Equatable where Value: Equatable {}
+extension Patch: Hashable where Value: Hashable {}

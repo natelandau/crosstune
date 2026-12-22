@@ -1,3 +1,4 @@
+import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneVocabulary
@@ -57,22 +58,46 @@ extension RecordingsFilterPick: Codable {
     }
 }
 
-/// The recording fields the Recordings list filters by, in the sheet's order.
-public enum RecordingsFilterField: String, CaseIterable, Hashable, Sendable, CodingKey {
+/// The recording fields the Recordings list filters by.
+public enum RecordingsFilterField: Hashable, Sendable {
     case source, players, key
+    /// One instrument's tuning, so each instrument's tunings filter on their own.
+    case tuning(String)
 
-    /// The filter's label in the sheet and on its capsule.
+    /// The fields a musician who plays `instruments` filters by, in the sheet's order.
+    public static func visible(instruments: Set<String>) -> [RecordingsFilterField] {
+        [.source, .players, .key] + Vocabulary.instruments.filter(instruments.contains).map(tuning)
+    }
+
+    /// The filter's label in the sheet.
     public var label: String {
         switch self {
         case .source: RecordingPageCopy.source
         case .players: RecordingPageCopy.players
         case .key: TuneFieldLabels.key
+        case .tuning(let instrument): TuneFieldLabels.tuning(instrument)
         }
+    }
+
+    /// How a set filter on this field reads on its capsule. A tuning reads as on the tune list's
+    /// capsules, so the two lists name one alike.
+    func capsuleLabel(_ value: String) -> String {
+        if case .tuning(let instrument) = self { return CatalogFacet.tuning(instrument).capsuleLabel(value) }
+        return "\(label): \(value)"
     }
 
     /// How a screen reader speaks one of the field's values: a key's flat or sharp in words.
     func spoken(_ value: String) -> String {
         self == .key ? KeyModeText.spokenKey(value) : value
+    }
+
+    /// Who worded the field's values. A tuning counts as the app's, as on the tune list's
+    /// capsules.
+    var author: ChipTextAuthor {
+        switch self {
+        case .source, .players: .person
+        case .key, .tuning: .app
+        }
     }
 
     /// The values a recording holds for the field. Blank text holds none.
@@ -82,6 +107,8 @@ public enum RecordingsFilterField: String, CaseIterable, Hashable, Sendable, Cod
             case .source: [recording.sourceName].compactMap(\.self)
             case .players: recording.playerNames
             case .key: [recording.key].compactMap(\.self)
+            case .tuning(let instrument):
+                [tuningEntry(recording.tunings, instrument: instrument).tuning].compactMap(\.self)
             }
         return values.filter { !foldText($0).isEmpty }
     }
@@ -92,28 +119,57 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
     public var source: RecordingsFilterPick
     public var players: RecordingsFilterPick
     public var key: RecordingsFilterPick
+    /// Each set tuning filter by instrument. An instrument missing here is at Any.
+    private var tunings: [String: RecordingsFilterPick]
 
     /// No filter set.
     public static let none = RecordingsFilters(source: .any, players: .any, key: .any)
 
-    public init(source: RecordingsFilterPick, players: RecordingsFilterPick, key: RecordingsFilterPick) {
+    /// Every field a filter can be set on, whatever the musician plays.
+    private static let allFields = RecordingsFilterField.visible(instruments: Set(Vocabulary.instruments))
+
+    public init(
+        source: RecordingsFilterPick, players: RecordingsFilterPick, key: RecordingsFilterPick,
+        tunings: [String: RecordingsFilterPick] = [:]
+    ) {
         self.source = source
         self.players = players
         self.key = key
+        self.tunings = tunings.filter { $0.value != .any }
     }
 
     /// Reads a missing or unreadable field as Any.
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: RecordingsFilterField.self)
+        let container = try decoder.container(keyedBy: StorageKey.self)
         func pick(_ field: RecordingsFilterField) -> RecordingsFilterPick {
-            (try? container.decode(RecordingsFilterPick.self, forKey: field)) ?? .any
+            (try? container.decode(RecordingsFilterPick.self, forKey: StorageKey(field))) ?? .any
         }
-        self.init(source: pick(.source), players: pick(.players), key: pick(.key))
+        self = .none
+        for field in Self.allFields { self[field] = pick(field) }
     }
 
     public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: RecordingsFilterField.self)
-        for field in RecordingsFilterField.allCases { try container.encode(self[field], forKey: field) }
+        var container = encoder.container(keyedBy: StorageKey.self)
+        for field in Self.allFields { try container.encode(self[field], forKey: StorageKey(field)) }
+    }
+
+    /// The name each field is stored under.
+    private struct StorageKey: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+
+        init(_ field: RecordingsFilterField) {
+            stringValue =
+                switch field {
+                case .source: "source"
+                case .players: "players"
+                case .key: "key"
+                case .tuning(let instrument): "tuning:\(instrument)"
+                }
+        }
+
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
     }
 
     public subscript(field: RecordingsFilterField) -> RecordingsFilterPick {
@@ -122,6 +178,7 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
             case .source: source
             case .players: players
             case .key: key
+            case .tuning(let instrument): tunings[instrument] ?? .any
             }
         }
         set {
@@ -129,14 +186,27 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
             case .source: source = newValue
             case .players: players = newValue
             case .key: key = newValue
+            case .tuning(let instrument): tunings[instrument] = newValue == .any ? nil : newValue
             }
         }
     }
 
-    /// How many filters are set: the count on the Filters control and the gate on Reset.
-    public var setCount: Int {
-        RecordingsFilterField.allCases.filter { self[$0] != .any }.count
+    /// Sets every tuning filter for an instrument not in `instruments` back to Any. A filter the
+    /// musician cannot see must not narrow the list, and every write forgets it, so turning an
+    /// instrument back on later does not bring a stale filter back with it.
+    func clearingHidden(instruments: Set<String>) -> RecordingsFilters {
+        var filters = self
+        filters.tunings = tunings.filter { instruments.contains($0.key) }
+        return filters
     }
+
+    /// The set fields, in the sheet's order.
+    private var setFields: [RecordingsFilterField] {
+        Self.allFields.filter { self[$0] != .any }
+    }
+
+    /// How many filters are set: the count on the Filters control and the gate on Reset.
+    public var setCount: Int { setFields.count }
 
     /// Whether the recording passes every set filter. A players filter keeps a recording that
     /// lists the name anywhere.
@@ -147,28 +217,28 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
     /// ``matches(_:)`` with each picked value folded once, for a pass over many recordings. A
     /// field left at Any is never read.
     func matcher() -> (Recording) -> Bool {
-        let tests = RecordingsFilterField.allCases.filter { self[$0] != .any }.map { ($0, self[$0].matcher()) }
+        let tests = setFields.map { ($0, self[$0].matcher()) }
         return { recording in tests.allSatisfy { field, test in test(field.values(of: recording)) } }
     }
 
     /// Whether a recording with every filtered field empty passes, as a capture never saved does.
     var passesEmpty: Bool {
-        RecordingsFilterField.allCases.allSatisfy { self[$0].matches([]) }
+        setFields.allSatisfy { self[$0].matches([]) }
     }
 
     /// The set filters as capsules, in the sheet's order.
     var tokens: [RecordingsFilterToken] {
-        RecordingsFilterField.allCases.compactMap { field in
+        setFields.compactMap { field in
             switch self[field] {
             case .any: nil
             case .notSet:
                 RecordingsFilterToken(
-                    field: field, label: "\(field.label): \(TuneFieldLabels.notSet)",
-                    spokenLabel: "\(field.label): \(TuneFieldLabels.notSet)", author: .app)
+                    field: field, label: field.capsuleLabel(TuneFieldLabels.notSet),
+                    spokenLabel: field.capsuleLabel(TuneFieldLabels.notSet), author: .app)
             case .is(let value):
                 RecordingsFilterToken(
-                    field: field, label: "\(field.label): \(value)",
-                    spokenLabel: "\(field.label): \(field.spoken(value))", author: field == .key ? .app : .person)
+                    field: field, label: field.capsuleLabel(value),
+                    spokenLabel: field.capsuleLabel(field.spoken(value)), author: field.author)
             }
         }
     }
@@ -177,7 +247,8 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
 /// A set filter's removable capsule.
 struct RecordingsFilterToken: Hashable {
     let field: RecordingsFilterField
-    /// The capsule text, which names the field: "Key: Bb", "Source: Not Set".
+    /// The capsule text, which names the field or a tuning's instrument: "Key: Bb",
+    /// "Violin: Not Set".
     let label: String
     /// The text a screen reader speaks: "Key: B flat".
     let spokenLabel: String
@@ -191,17 +262,20 @@ public struct RecordingFilterChoices: Hashable, Sendable {
     public var players: [String]
     /// In the key chooser's order, a key this build does not know last.
     public var keys: [String]
+    /// Each instrument's tunings, by instrument.
+    public var tunings: [String: [String]]
 
-    public static let none = RecordingFilterChoices(sources: [], players: [], keys: [])
+    public static let none = RecordingFilterChoices(sources: [], players: [], keys: [], tunings: [:])
 
-    public init(sources: [String], players: [String], keys: [String]) {
+    public init(sources: [String], players: [String], keys: [String], tunings: [String: [String]]) {
         self.sources = sources
         self.players = players
         self.keys = keys
+        self.tunings = tunings
     }
 
-    /// One spelling per value the fold calls the same, the one most recordings hold. Sources and
-    /// players A to Z, keys in the key chooser's order.
+    /// One spelling per value the fold calls the same, the one most recordings hold. Sources,
+    /// players, and tunings A to Z, keys in the key chooser's order.
     public init(_ recordings: [Recording]) {
         func distinct(_ field: RecordingsFilterField) -> [String] {
             groupByFold(recordings.flatMap(field.values(of:))) { $0 }.map(\.shown)
@@ -212,7 +286,11 @@ public struct RecordingFilterChoices: Hashable, Sendable {
             players: distinct(.players).sorted(by: isAlphabeticallyBefore),
             keys: distinct(.key).sorted { a, b in
                 keyRank(a) != keyRank(b) ? keyRank(a) < keyRank(b) : isAlphabeticallyBefore(a, b)
-            })
+            },
+            tunings: Dictionary(
+                uniqueKeysWithValues: Vocabulary.instruments.map {
+                    ($0, distinct(.tuning($0)).sorted(by: isAlphabeticallyBefore))
+                }))
     }
 
     public subscript(field: RecordingsFilterField) -> [String] {
@@ -220,6 +298,7 @@ public struct RecordingFilterChoices: Hashable, Sendable {
         case .source: sources
         case .players: players
         case .key: keys
+        case .tuning(let instrument): tunings[instrument] ?? []
         }
     }
 

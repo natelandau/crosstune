@@ -1,3 +1,4 @@
+import CrosstuneCommands
 import CrosstuneStore
 import CrosstuneTestSupport
 import Foundation
@@ -78,10 +79,30 @@ struct TuningTextTests {
                 == "5\u{2011}String Banjo: Open G (gDGBD), capo 2 · Mandolin: Cross A (AEAE)")
         #expect(TuningText.row(tunings, instruments: ["violin"]) == nil)
         #expect(
-            TuningText.rowParts(tunings, instruments: ["mandolin", "five_string_banjo", "violin"])
+            TuningText.rowParts(tunings, instruments: ["mandolin", "five_string_banjo", "violin"]).map(\.shown)
                 == ["5\u{2011}String Banjo: Open G (gDGBD), capo 2", "Mandolin: Cross A (AEAE)"])
         #expect(TuningText.rowParts(tunings, instruments: []).isEmpty)
         #expect(TuningText.row(tunings, instruments: []) == nil)
+    }
+
+    @Test(
+        arguments: [
+            (["violin": "GDAD"], [:], ["violin"], ["GDAD"]),
+            (
+                ["violin": "Cross A (AEAE)", "five_string_banjo": "Open G (gDGBD)"], ["five_string_banjo": 2],
+                ["violin", "five_string_banjo"],
+                ["Violin: Cross A (AEAE)", "5\u{2011}String Banjo: Open G (gDGBD), capo 2"]
+            ),
+            (["violin": "Cross A (AEAE)"], [:], ["five_string_banjo"], []),
+            (["violin": "Standard (GDAE)"], [:], ["violin"], ["Standard (GDAE)"]),
+        ] as [([String: String], [String: Int64], Set<String>, [String])])
+    func rowPartsCanKeepAStandardTuning(
+        stored: [String: String], capos: [String: Int64], instruments: Set<String>, parts: [String]
+    ) {
+        let tunings = stored.reduce(into: JSONObject()) { map, entry in
+            map = setTuning(map, instrument: entry.key, tuning: entry.value, capo: capos[entry.key])
+        }
+        #expect(TuningText.rowParts(tunings, instruments: instruments, withStandard: true).map(\.shown) == parts)
     }
 }
 

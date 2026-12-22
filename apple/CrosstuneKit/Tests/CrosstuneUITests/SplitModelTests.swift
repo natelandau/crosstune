@@ -982,7 +982,8 @@ private final class SplitHolds {
             let views = try await store.read { db in try RecordingsModel.fetch(db).views }
             let view = try #require(views.first { $0.id == "r1" }, sourceLocation: sourceLocation)
             let screen = try #require(
-                try await store.read { db in try ScreenRows.fetch(db, id: "r1") }, sourceLocation: sourceLocation)
+                try await store.read { db in try ScreenRows.fetch(db, id: "r1", settingsRow: nil) },
+                sourceLocation: sourceLocation)
             #expect(screen.view.holdsSplitAudio == view.holdsSplitAudio, sourceLocation: sourceLocation)
             return RecordingScreenText.deleteDisabledReason(view)
         }

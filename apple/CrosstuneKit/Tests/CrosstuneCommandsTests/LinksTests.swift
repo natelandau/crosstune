@@ -35,6 +35,26 @@ private let pageURL = "https://slippery-hill.com/recording/42"
         #expect(queued.data?.keys.contains("added_by_user_id") == false)
     }
 
+    @Test func storesAndQueuesTheKeyModeAndTuningsOfALink() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let (tuneID, _) = try await commands.createTune(TuneInput(title: "X"), userTune: UserTuneInput(status: "known"))
+        let tunings: JSONObject = ["violin": .object(["tuning": .string("Cross A (AEAE)")])]
+
+        let id = try await commands.addLink(
+            tuneID: tuneID,
+            link: LinkInput(
+                url: "https://example.com/a", provider: "other", key: "A", mode: "major", tunings: tunings))
+
+        let row = try #require(try await store.read { db in try RecordingLink.fetchOne(db, key: id) })
+        #expect(row.key == "A" && row.mode == "major" && row.tunings == tunings)
+        let queued = try #require(try await store.pendingChanges(limit: 10).first { $0.rowID == id })
+        #expect(queued.data?["key"] == .string("A"))
+        #expect(queued.data?["mode"] == .string("major"))
+        #expect(queued.data?["tunings"] == .object(tunings))
+    }
+
     @Test func removesWithATombstone() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

@@ -19,7 +19,23 @@ enum AttributeChoice<Value: Equatable & Sendable>: Equatable, Sendable {
 /// One attribute's in-place edit: the value its editor opens on and the write a saved value makes.
 struct AttributeEdit<Value: Equatable & Sendable> {
     let session: AttributeEditSession<Value>
-    let patch: @Sendable (Value) -> AttributePatch
+    private let makePatch: @Sendable (_ value: Value, _ stored: Value) -> AttributePatch
+
+    private init(
+        session: AttributeEditSession<Value>,
+        makePatch: @escaping @Sendable (_ value: Value, _ stored: Value) -> AttributePatch
+    ) {
+        self.session = session
+        self.makePatch = makePatch
+    }
+
+    /// The write that saves `value`.
+    ///
+    /// - Parameter stored: The value the open editor's session held as stored before this save.
+    ///   Never this edit's own `session`, which a sync can rebuild while the editor is open.
+    func patch(_ value: Value, from stored: Value) -> AttributePatch {
+        makePatch(value, stored)
+    }
 
     private static func values(_ detail: TuneDetail) -> TuneFormValues {
         TuneFormValues(tune: detail.tune, userTune: detail.userTune)
@@ -30,7 +46,7 @@ extension AttributeEdit where Value == String {
     private static func text(
         _ detail: TuneDetail, _ field: WritableKeyPath<TuneFormValues, String> & Sendable
     ) -> Self {
-        Self(session: .text(values(detail)[keyPath: field])) { value in { $0[keyPath: field] = value } }
+        Self(session: .text(values(detail)[keyPath: field])) { value, _ in { $0[keyPath: field] = value } }
     }
 
     static func timeSignature(_ detail: TuneDetail) -> Self { text(detail, \.timeSignature) }
@@ -44,7 +60,7 @@ extension AttributeEdit where Value == String {
     /// One part's mode. An empty value takes the part's mode away, as the form's Remove does.
     static func partMode(_ part: Int, _ detail: TuneDetail) -> Self {
         let modes = values(detail).modes
-        return Self(session: .text(modes.indices.contains(part) ? modes[part] : "")) { mode in
+        return Self(session: .text(modes.indices.contains(part) ? modes[part] : "")) { mode, _ in
             { $0.setPartMode(mode.isEmpty ? nil : mode, part: part) }
         }
     }
@@ -58,7 +74,7 @@ extension AttributeEdit where Value == [String] {
         _ detail: TuneDetail, _ field: WritableKeyPath<TuneFormValues, [String]> & Sendable,
         editor: NameListEditorModel
     ) -> Self {
-        Self(session: editor.session(stored: values(detail)[keyPath: field])) { names in
+        Self(session: editor.session(stored: values(detail)[keyPath: field])) { names, _ in
             { $0[keyPath: field] = names }
         }
     }
@@ -77,7 +93,7 @@ extension AttributeEdit where Value == [String] {
 extension AttributeEdit where Value == KeyModes {
     /// Every write carries the key and the modes both, so two quick picks never undo each other.
     static func key(_ detail: TuneDetail) -> Self {
-        Self(session: AttributeEditSession(stored: KeyModes(values(detail)), normalize: \.saved)) { keyModes in
+        Self(session: AttributeEditSession(stored: KeyModes(values(detail)), normalize: \.saved)) { keyModes, _ in
             {
                 $0.key = keyModes.key
                 $0.modes = keyModes.modes
@@ -88,8 +104,9 @@ extension AttributeEdit where Value == KeyModes {
 
 extension AttributeEdit where Value == TuningValues {
     static func tuning(_ instrument: String, _ detail: TuneDetail) -> Self {
-        Self(session: AttributeEditSession(stored: values(detail).tuning(instrument))) { entry in
-            { $0.tunings[instrument] = entry }
+        Self(session: AttributeEditSession(stored: TuningValues(detail.tune.tunings, instrument: instrument))) {
+            entry, stored in
+            { $0.apply(entry.change(from: stored, instrument: instrument)) }
         }
     }
 
@@ -254,7 +271,7 @@ private struct AttributeEditing: ViewModifier {
         let write = write
         return content.attributeEditor(
             isPresented: $isPresented, anchor: anchor, label: label, session: edit.session,
-            layout: id.editorLayout, onCommit: { write(edit.patch($0)) },
+            layout: id.editorLayout, onCommit: { write(edit.patch($0, from: $1)) },
             content: { controls in AttributeEditorStack { body(controls) } })
     }
 }
@@ -295,7 +312,7 @@ private struct NameListEditing: ViewModifier {
         let field = field
         content.attributeEditor(
             isPresented: $isPresented, anchor: anchor, label: label, session: edit.session,
-            layout: id.editorLayout, onCommit: { write(edit.patch($0)) },
+            layout: id.editorLayout, onCommit: { write(edit.patch($0, from: $1)) },
             content: { controls in
                 AttributeEditorStack {
                     NameListEditor(
@@ -375,30 +392,6 @@ private struct PartModeEditor: View {
             options: Vocabulary.modes, reportsRepicks: true
         )
         .openingFocus(controls.firstField)
-    }
-}
-
-private struct TuningEditor: View {
-    let instrument: String
-    let controls: AttributeEditorControls<TuningValues>
-
-    var body: some View {
-        let draft = controls.draft
-        TuningRows(
-            instruments: [instrument],
-            values: Binding {
-                var values = TuneFormValues()
-                values.tunings[instrument] = draft.wrappedValue
-                return values
-            } set: {
-                draft.wrappedValue = $0.tuning(instrument)
-            },
-            focus: controls.firstField,
-            onPickTuning: { instrument, tuning in
-                controls.apply(AttributeEdit.choosing(tuning, instrument: instrument, in: draft.wrappedValue))
-            }
-        )
-        .onSubmit { controls.done() }
     }
 }
 

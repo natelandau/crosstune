@@ -399,7 +399,7 @@ private struct UpNextRowContent: View {
                 recording: entry.recording, file: entry.file, uploadLimits: nil, tuneTitle: tuneTitle,
                 tuneNamedAbove: true)
             MediaRow(
-                glyph: .none, title: shown.title, secondLine: .text(shown.meta),
+                glyph: .none, title: shown.title, secondLine: .parts(shown.metaParts),
                 open: play, notice: notice, dimmed: item.isPassedOver)
         case .link(let link):
             MediaRow(

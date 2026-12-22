@@ -38,9 +38,9 @@ struct TunePropertyButtons: View {
             PropertyButton(id: id, label: label, value: value?.isEmpty == false ? value : nil)
         }
         let setFields = [
-            button(.tuneType, TuneFieldLabels.tuneType, tune.tuneType),
-            button(.timeSignature, TuneFieldLabels.timeSignature, tune.timeSignature),
-            button(.genre, TuneFieldLabels.genre, tune.genre),
+            button(.field(.tuneType), TuneFieldLabels.tuneType, tune.tuneType),
+            button(.field(.timeSignature), TuneFieldLabels.timeSignature, tune.timeSignature),
+            button(.field(.genre), TuneFieldLabels.genre, tune.genre),
         ].filter { !$0.isEmpty }
         let instruments = detail.tuningInstruments
         let namesInstrument = tuningNamesInstrument(tuningButtons: instruments.count)
@@ -50,7 +50,7 @@ struct TunePropertyButtons: View {
                 id: .tuning(instrument), label: TuneFieldLabels.tuning(instrument), value: value,
                 instrument: namesInstrument && value != nil ? Vocabulary.instrumentLabel(instrument) : nil)
         }
-        return [button(.status, TuneFieldLabels.status, StatusStyle.label(detail.userTune.status))] + setFields
+        return [button(.field(.status), TuneFieldLabels.status, StatusStyle.label(detail.userTune.status))] + setFields
             + tunings
     }
 
@@ -95,14 +95,14 @@ private struct PropertyMenuButton: View {
         ) {
             PropertyButtonFace(value: button.value, name: button.label) {
                 switch button.id {
-                case .status:
+                case .field(.status):
                     StatusDot(detail.userTune.status)
                 case .tuning:
                     if let instrument = button.instrument {
                         Text(instrument)
                             .foregroundStyle(.textSecondary)
                     }
-                default:
+                case .field:
                     EmptyView()
                 }
             }

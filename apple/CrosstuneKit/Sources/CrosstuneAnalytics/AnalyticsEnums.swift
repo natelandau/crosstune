@@ -268,6 +268,7 @@ public enum RecordingDetailField: String, CaseIterable, Sendable {
     case source
     case sourceLink = "source_link"
     case key
+    case tunings
 }
 
 /// Whether a rename changed a name on one item or on every item that holds it.

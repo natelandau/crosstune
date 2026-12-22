@@ -9,16 +9,22 @@ public struct LinkInput: Sendable {
     public var providerRef: String?
     public var title: String?
     public var artworkURL: String?
+    public var key: String?
+    public var mode: String?
+    public var tunings: JSONObject
 
     public init(
         url: String, provider: String, providerRef: String? = nil, title: String? = nil,
-        artworkURL: String? = nil
+        artworkURL: String? = nil, key: String? = nil, mode: String? = nil, tunings: JSONObject = [:]
     ) {
         self.url = url
         self.provider = provider
         self.providerRef = providerRef
         self.title = title
         self.artworkURL = artworkURL
+        self.key = key
+        self.mode = mode
+        self.tunings = tunings
     }
 }
 
@@ -38,7 +44,8 @@ extension StoreWriter {
                 id: id, createdAt: time, updatedAt: time, tuneID: tuneID,
                 url: link.url.trimmingCharacters(in: .whitespacesAndNewlines), provider: link.provider,
                 providerRef: link.providerRef, title: link.title,
-                artworkURL: link.artworkURL, position: nextPosition(active)), at: time)
+                artworkURL: link.artworkURL, key: link.key, mode: link.mode, tunings: link.tunings,
+                position: nextPosition(active)), at: time)
         return id
     }
 

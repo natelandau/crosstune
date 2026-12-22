@@ -1,3 +1,4 @@
+import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneVocabulary
 import SwiftUI
@@ -58,7 +59,7 @@ struct RecordingDetails: View {
     private var detailsBox: some View {
         let arrangement = AttributeRowArrangement.arrangement(
             .beside, accessibilitySize: dynamicTypeSize.isAccessibilitySize)
-        let addable = RecordingPageRows.addable(rows.recording)
+        let addable = RecordingPageRows.addable(rows.recording, instruments: rows.instruments)
         return AttributesGroup(outlined: true) {
             ForEach(detailRows) { row in
                 if row.id == .tune {
@@ -68,7 +69,19 @@ struct RecordingDetails: View {
                         showsChevron: true
                     ) { editingTune = true }
                 } else {
-                    RecordingDetailRow(row: row, rows: rows, fields: fields, arrangement: arrangement)
+                    switch row.id {
+                    case .tuning(let instrument), .capo(let instrument):
+                        TuningMenu(
+                            instrument: instrument, tunings: rows.recording.tunings, style: .row, name: row.label,
+                            value: row.text, write: writeTuning
+                        ) {
+                            AttributeRowLabel(
+                                row: row, layout: .card, arrangement: arrangement, emptyText: RecordingPageCopy.notSet)
+                        }
+                        .attributeRowMargin(column: false)
+                    default:
+                        RecordingDetailRow(row: row, rows: rows, fields: fields, arrangement: arrangement)
+                    }
                 }
             }
             if !addable.isEmpty || adding != nil {
@@ -78,6 +91,10 @@ struct RecordingDetails: View {
         .font(PageStyle.body)
         // A detail Add Detail… sets slides into its place, the rows below making room.
         .animation(Motion.stateChange(phone: Motion.state, reduceMotion: reduceMotion), value: detailRows.map(\.id))
+    }
+
+    private func writeTuning(_ change: TuningChange) {
+        Task { await fields.setTuning(change) }
     }
 
     /// Add Detail… as the box's last row, the whole row taking the tap: a menu of the empty
