@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { deleteRecording } from '../../commands/recordings'
 import { setInstruments } from '../../commands/settings'
 import { META_RECORDINGS_FILTERS, setStorage } from '../../db/meta'
@@ -44,6 +45,7 @@ import { RECORDINGS_FILTER_ROW } from './RecordingsScreen'
 import {
   DEFAULT_RECORDINGS_FILTERS,
   RECORDINGS_FILTER_LABELS,
+  recordingsFilterLabel,
   recordingsFilterTokenLabel,
   type RecordingsFilterField,
   type RecordingsFilters,
@@ -55,7 +57,11 @@ const PHONE = { width: 390, height: 844 }
 const WIDE = { width: 1280, height: 800 }
 const RECORDINGS = destination('recordings')
 const SOURCE = 'Slippery-Hill'
-const SOURCE_TOKEN = recordingsFilterTokenLabel('source', { kind: 'is', value: SOURCE })
+const SOURCE_TOKEN = recordingsFilterTokenLabel(
+  'source',
+  { kind: 'is', value: SOURCE },
+  NO_INSTRUMENTS,
+)
 const SOURCE_SET: RecordingsFilters = {
   ...DEFAULT_RECORDINGS_FILTERS,
   source: { kind: 'is', value: SOURCE },
@@ -97,7 +103,7 @@ const groupHeadings = () =>
 
 async function choose(field: RecordingsFilterField, option: string) {
   await sheet()
-    .getByRole('button', { name: new RegExp(RECORDINGS_FILTER_LABELS[field]) })
+    .getByRole('button', { name: new RegExp(recordingsFilterLabel(field, NO_INSTRUMENTS)) })
     .click()
   await page.getByRole('option', { name: option, exact: true }).click()
 }
@@ -149,7 +155,7 @@ it('narrows by a source, then by recordings with no source, behind a token', asy
   await filters(filtersLabel(1)).click()
   await choose('source', NOT_SET)
   await sheet().getByRole('button', { name: DONE, exact: true }).click()
-  const notSet = recordingsFilterTokenLabel('source', { kind: 'not_set' })
+  const notSet = recordingsFilterTokenLabel('source', { kind: 'not_set' }, NO_INSTRUMENTS)
   await expect.element(token(notSet)).toBeVisible()
   await expect.element(row('Jam recording')).toBeVisible()
   await expect.element(row('Imported recording')).not.toBeInTheDocument()
@@ -178,11 +184,15 @@ it('narrows by a player any recording lists and by a key, one token each', async
   const keyToken = token(`${KEY}: ${spokenKey('Bb')}`)
   await expect
     .element(keyToken)
-    .toHaveTextContent(recordingsFilterTokenLabel('key', { kind: 'is', value: 'Bb' }))
+    .toHaveTextContent(
+      recordingsFilterTokenLabel('key', { kind: 'is', value: 'Bb' }, NO_INSTRUMENTS),
+    )
   await keyToken.click()
   await expect.element(row('Duet')).toBeVisible()
   await expect
-    .element(token(recordingsFilterTokenLabel('players', { kind: 'is', value: 'Ruth' })))
+    .element(
+      token(recordingsFilterTokenLabel('players', { kind: 'is', value: 'Ruth' }, NO_INSTRUMENTS)),
+    )
     .toBeVisible()
 })
 
@@ -197,7 +207,11 @@ it('narrows by the tuning of an instrument the musician plays', async () => {
   await expect.element(row('Cross tuned')).toBeVisible()
   await expect.element(row('Standard tuned')).not.toBeInTheDocument()
   await expect
-    .element(token(recordingsFilterTokenLabel('tuning:violin', { kind: 'is', value: 'AEAE' })))
+    .element(
+      token(
+        recordingsFilterTokenLabel('tuning:violin', { kind: 'is', value: 'AEAE' }, NO_INSTRUMENTS),
+      ),
+    )
     .toBeVisible()
 })
 

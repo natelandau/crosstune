@@ -51,16 +51,19 @@ function tuningItems(
 /**
  * One instrument's tuning menu behind `trigger`: one tap on a choice saves it, and Other
  * Tuning… opens the editor for a tuning the list lacks.
+ * @param played The instruments the musician plays, which decide what a banjo is called.
  * @param triggerRef The trigger's element, which the editor opens from.
  */
 export function TuningMenu({
   instrument,
+  played,
   tunings,
   onChange,
   trigger,
   triggerRef,
 }: {
   instrument: Instrument
+  played: ReadonlySet<Instrument>
   tunings: unknown
   onChange: (patch: TuningPatch) => void
   trigger: ReactElement<MenuTriggerProps>
@@ -70,7 +73,7 @@ export function TuningMenu({
   return (
     <>
       <Menu
-        label={tuningLabel(instrument)}
+        label={tuningLabel(instrument, played)}
         choiceMode="single"
         trigger={trigger}
         // Built only while the menu shows.
@@ -79,6 +82,7 @@ export function TuningMenu({
       {editor.editor && (
         <TuningEditor
           instrument={instrument}
+          played={played}
           tunings={tunings}
           onChange={onChange}
           triggerRef={triggerRef}
@@ -94,22 +98,29 @@ export function TuningMenu({
 /** The editor of one instrument's tuning and capo, saving only that instrument's entry. */
 export function TuningEditor({
   instrument,
+  played,
   tunings,
   onChange,
   ...frame
 }: {
   instrument: Instrument
+  played: ReadonlySet<Instrument>
   tunings: unknown
   onChange: (patch: TuningPatch) => void
 } & Pick<AttributeEditorFrame, 'triggerRef' | 'isOpen' | 'onOpenChange' | 'onClosed'>) {
   return (
     <AttributeEditor
       {...frame}
-      label={tuningLabel(instrument)}
+      label={tuningLabel(instrument, played)}
       stored={tuningEntry(tunings, instrument)}
       onCommit={onChange}
     >
-      <TuningEditorBody instrument={instrument} tunings={tunings} onChange={onChange} />
+      <TuningEditorBody
+        instrument={instrument}
+        played={played}
+        tunings={tunings}
+        onChange={onChange}
+      />
     </AttributeEditor>
   )
 }
@@ -122,10 +133,12 @@ export function TuningEditor({
  */
 function TuningEditorBody({
   instrument,
+  played,
   tunings,
   onChange,
 }: {
   instrument: Instrument
+  played: ReadonlySet<Instrument>
   tunings: unknown
   onChange: (patch: TuningPatch) => void
 }) {
@@ -160,6 +173,7 @@ function TuningEditorBody({
     <Group>
       <TuningRows
         instrument={instrument}
+        played={played}
         entry={entry}
         autoFocus
         onChange={change}

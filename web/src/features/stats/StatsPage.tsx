@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { isInstrument } from '../../db/types'
 import { CATALOG_HEADER, hasPlayTiles, STATS_TITLE } from './copy'
 import { periodKey } from './period'
 import { useStatsScreen } from './useStatsScreen'
@@ -55,6 +56,8 @@ export function StatsPage({ now }: { now?: Date }) {
     void filterCatalog(patch, header)
   }
 
+  const played = new Set(view?.input.instruments.filter(isInstrument))
+
   return (
     <>
       <PaneBar
@@ -97,6 +100,7 @@ export function StatsPage({ now }: { now?: Date }) {
                   today: view.today,
                   tunesById: view.tunesById,
                   recordingTitles: view.recordingTitles,
+                  played,
                 }}
                 onSelectBusiestDay={selectBusiestDay}
               />
@@ -137,6 +141,7 @@ export function StatsPage({ now }: { now?: Date }) {
               />
               <Breakdowns
                 breakdowns={view.stats.breakdowns}
+                played={played}
                 onFilter={filter}
                 filterError={filterError}
               />

@@ -29,8 +29,11 @@ export interface RecordingAttributeRow extends AttributeCardRow {
 }
 
 /** What a detail is called: on its row, its editor, and Add Detail…'s menu. */
-export function addableDetailLabel(id: AddableRecordingDetail): string {
-  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id)!)
+export function addableDetailLabel(
+  id: AddableRecordingDetail,
+  played: ReadonlySet<Instrument>,
+): string {
+  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id)!, played)
   return id === 'key' ? KEY : SOURCE_LABEL
 }
 
@@ -74,11 +77,12 @@ function sourceLink(recording: LocalRecording): RowLink | undefined {
 /**
  * A recording's detail rows, in the order every layout shows them: the tune it is filed under,
  * which runs `openTune` on press, only while it has one, then Recorded and Players, set or not,
- * then Key, with its mode, each tuning and capo, and Source only once set.
+ * then Key, with its mode, each tuning and capo, and Source only once set. Tunings wait until the
+ * instruments `played` are read, since those decide what a banjo is called.
  */
 export function recordingRows(
   view: RecordingView,
-  { openTune }: { openTune: () => void },
+  { openTune, played }: { openTune: () => void; played: ReadonlySet<Instrument> | undefined },
 ): RecordingAttributeRow[] {
   const { recording } = view
   const rows: RecordingAttributeRow[] = [
@@ -103,7 +107,7 @@ export function recordingRows(
   ]
   const key = keyText(recording)
   if (key) rows.push({ id: 'key', label: KEY, ...key })
-  rows.push(...tuningDetailRows(recording.tunings))
+  if (played) rows.push(...tuningDetailRows(recording.tunings, played))
   if (hasSource(recording)) {
     rows.push({
       id: 'source',

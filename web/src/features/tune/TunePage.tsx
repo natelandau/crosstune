@@ -712,12 +712,11 @@ function TuneSections({
               </PageSection>
             )
           case 'details':
+            // Until the instruments are read, a tuning's row could show a name that then changes.
             return (
-              <TuneDetails
-                key="details"
-                view={view}
-                instruments={screen.instruments ? [...screen.instruments] : []}
-              />
+              screen.instruments && (
+                <TuneDetails key="details" view={view} instruments={[...screen.instruments]} />
+              )
             )
           case 'lists':
             return screen.inLists.length > 0 ? (

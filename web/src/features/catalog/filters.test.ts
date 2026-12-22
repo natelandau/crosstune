@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Instrument } from '../../api/vocabulary'
-import { tuningLabel, withInstrumentLabel } from '../../domain/instruments'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
+import { withInstrumentLabel } from '../../domain/instruments'
 import { tuneRow as tune, userTuneRow as userTune } from '../../test/rows'
 import {
   catalogEntries,
@@ -8,6 +9,8 @@ import {
   DEFAULT_FILTERS,
   type Facet,
   FACET_LABELS,
+  facetLabel,
+  missingLabel,
   FACETS,
   facetChoices,
   facetValues,
@@ -393,7 +396,11 @@ describe('type and composer', () => {
 
   it('puts every visible facet in the sheet, Key first, and counts Status and Key', () => {
     const visible: Facet[] = ['key', 'tune_type', 'genre']
-    expect(sheetFilters(DEFAULT_FILTERS, visible).facets).toEqual(['key', 'tune_type', 'genre'])
+    expect(sheetFilters(DEFAULT_FILTERS, visible, NO_INSTRUMENTS).facets).toEqual([
+      'key',
+      'tune_type',
+      'genre',
+    ])
     expect(setFilterCount({ ...DEFAULT_FILTERS, status: 'learning' }, visible)).toBe(1)
     expect(setFilterCount({ ...DEFAULT_FILTERS, key: 'D' }, visible)).toBe(1)
     expect(
@@ -415,6 +422,7 @@ describe('type and composer', () => {
     const sheet = sheetFilters(
       { ...DEFAULT_FILTERS, status: 'known', key: 'D', tune_type: 'reel' },
       ['key', 'tune_type'],
+      NO_INSTRUMENTS,
     )
     expect(sheet.tokens.map((t) => t.label)).toEqual(['reel'])
     expect(sheet.count).toBe(3)
@@ -424,9 +432,10 @@ describe('type and composer', () => {
     const sheet = sheetFilters(
       { ...DEFAULT_FILTERS, 'tuning:violin': 'Cross A (AEAE)', composer: 'Benny Thomasson' },
       ['tuning:violin', 'composer'],
+      NO_INSTRUMENTS,
     )
     expect(sheet.tokens.map((t) => t.label)).toEqual([
-      withInstrumentLabel('violin', 'Cross A (AEAE)'),
+      withInstrumentLabel('violin', 'Cross A (AEAE)', NO_INSTRUMENTS),
       `${FACET_LABELS.composer}: Benny Thomasson`,
     ])
     expect(sheet.tokens.map((t) => t.patch)).toEqual([
@@ -453,7 +462,11 @@ describe('time signature', () => {
   })
 
   it('names its field on the capsule', () => {
-    const sheet = sheetFilters({ ...DEFAULT_FILTERS, time_signature: 'other' }, ['time_signature'])
+    const sheet = sheetFilters(
+      { ...DEFAULT_FILTERS, time_signature: 'other' },
+      ['time_signature'],
+      NO_INSTRUMENTS,
+    )
     expect(sheet.tokens.map((t) => t.label)).toEqual([`${TIME_SIGNATURE_TOKEN}: other`])
   })
 })
@@ -486,8 +499,14 @@ describe('tuning facets', () => {
     expect(visibleFacets(values, new Set<Instrument>(['guitar']))).toContain('tuning:guitar')
   })
 
-  it('labels a tuning facet by its instrument', () => {
-    expect(FACET_LABELS['tuning:tenor_banjo']).toBe(tuningLabel('tenor_banjo'))
+  it('names a tuning by its instrument in the sheet, in Missing, and on its capsule', () => {
+    const played = new Set<Instrument>(['tenor_banjo'])
+    expect(facetLabel('tuning:tenor_banjo', played)).toBe('Banjo Tuning')
+    expect(missingLabel('tuning:tenor_banjo', played)).toBe('Banjo Tuning')
+    const filters = { ...DEFAULT_FILTERS, 'tuning:tenor_banjo': 'Irish (GDAE)' }
+    expect(
+      sheetFilters(filters, ['tuning:tenor_banjo'], played).tokens.map((token) => token.label),
+    ).toEqual(['Banjo: Irish (GDAE)'])
   })
 })
 

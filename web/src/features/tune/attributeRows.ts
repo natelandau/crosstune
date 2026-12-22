@@ -165,8 +165,13 @@ const statusText = (status: string) =>
 const orNull = (value: string | null | undefined) => value || null
 
 /** What a field is called: on its button, row, menu, and editor, and in Add Detail…'s menu. */
-export function attributeLabel(id: AttributeId): string {
-  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id)!)
+export function attributeLabel(id: AttributeId, played: ReadonlySet<Instrument>): string {
+  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id)!, played)
+  return fieldLabel(id)
+}
+
+/** What a field other than a tuning is called. */
+export function fieldLabel(id: Exclude<AttributeId, TuningKey>): string {
   if (isPartModeId(id)) return PART_MODE_LABEL[id]
   if (id === 'status') return STATUS_HEADER
   if (id === 'key') return KEY
@@ -209,11 +214,11 @@ function detailText(view: TuneView, id: Exclude<AttributeId, TuningKey>): string
  * The Details rows of a tune: every field that holds a value, in their usual order. A row of a
  * field a menu picks opens that menu; any other opens its field's editor.
  */
-export function detailRows(view: TuneView): AttributeRow[] {
+export function detailRows(view: TuneView, played: ReadonlySet<Instrument>): AttributeRow[] {
   const fieldRows = (id: Exclude<AttributeId, TuningKey>): AttributeRow[] => {
     const text = detailText(view, id)
     if (!text) return []
-    const label = attributeLabel(id)
+    const label = fieldLabel(id)
     if (isMenuId(id)) return [{ kind: 'menu', id, menu: id, label, text }]
     const row = { kind: 'editor', id, label, text } as const
     if (id === 'composer' || id === 'learned_from') return [{ ...row, names: namesOf(view, id) }]
@@ -222,7 +227,7 @@ export function detailRows(view: TuneView): AttributeRow[] {
   }
   return [
     ...EARLIER_DETAIL_IDS.flatMap(fieldRows),
-    ...tuningDetailRows(view.tune.tunings).map((row): AttributeRow => ({
+    ...tuningDetailRows(view.tune.tunings, played).map((row): AttributeRow => ({
       kind: 'menu',
       ...row,
       menu: tuningKey(tuningRowInstrument(row.id)),

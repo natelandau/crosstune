@@ -15,6 +15,7 @@ import { renderWithProviders } from '../../test/render'
 import { ADD_TO_LIST } from '../lists/listPickerCopy'
 import { DONE } from '../../ui/confirmCopy'
 import { KEY, spokenKey } from '../../ui/keyName'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
 import { STATUS_HEADER } from './tuneFormCopy'
 import {
@@ -122,7 +123,7 @@ it.each([
     'a tuning',
     { title: 'Reel' },
     'violin',
-    attributeRowName(tuningLabel('violin')),
+    attributeRowName(tuningLabel('violin', NO_INSTRUMENTS)),
     [TUNINGS.violin[1]!],
     tuningOf('violin'),
     { tuning: TUNINGS.violin[1] },
@@ -131,7 +132,7 @@ it.each([
     'None for a tuning',
     { title: 'Reel', tunings: { violin: { tuning: TUNINGS.violin[1]! } } },
     'violin',
-    attributeRowName(tuningLabel('violin'), TUNINGS.violin[1]),
+    attributeRowName(tuningLabel('violin', NO_INSTRUMENTS), TUNINGS.violin[1]),
     [NONE_CHOICE],
     tuningOf('violin'),
     undefined,
@@ -140,7 +141,7 @@ it.each([
     'a capo',
     { title: 'Reel' },
     'guitar',
-    attributeRowName(tuningLabel('guitar')),
+    attributeRowName(tuningLabel('guitar', NO_INSTRUMENTS)),
     [CAPO_MENU, '2'],
     tuningOf('guitar'),
     { capo: 2 },
@@ -149,7 +150,7 @@ it.each([
     'no capo',
     { title: 'Reel', tunings: { guitar: { tuning: 'DADGAD', capo: 2 } } },
     'guitar',
-    attributeRowName(tuningLabel('guitar'), 'DADGAD, capo 2'),
+    attributeRowName(tuningLabel('guitar', NO_INSTRUMENTS), 'DADGAD, capo 2'),
     [CAPO_MENU, NONE_CHOICE],
     tuningOf('guitar'),
     { tuning: 'DADGAD' },
@@ -158,7 +159,7 @@ it.each([
     'no capo on an instrument that takes none',
     { title: 'Reel', tunings: { violin: { tuning: 'AEAE', capo: 2 } } },
     'violin',
-    attributeRowName(tuningLabel('violin'), 'AEAE, capo 2'),
+    attributeRowName(tuningLabel('violin', NO_INSTRUMENTS), 'AEAE, capo 2'),
     [CAPO_MENU, NONE_CHOICE],
     tuningOf('violin'),
     { tuning: 'AEAE' },
@@ -256,7 +257,12 @@ it.each([
 )
 
 it.each([
-  [OTHER_TUNING, buttons, attributeRowName(tuningLabel('violin')), tuningLabel('violin')],
+  [
+    OTHER_TUNING,
+    buttons,
+    attributeRowName(tuningLabel('violin', NO_INSTRUMENTS)),
+    tuningLabel('violin', NO_INSTRUMENTS),
+  ],
   [OTHER_TYPE, buttons, attributeRowName(DETAIL_LABELS.tune_type, 'Reel'), DETAIL_LABELS.tune_type],
   [OTHER_GENRE, buttons, attributeRowName(DETAIL_LABELS.genre, 'Old-time'), DETAIL_LABELS.genre],
   [
@@ -289,15 +295,21 @@ it.each([
     'one set tuning by its value alone',
     { tunings: { violin: { tuning: 'GDAE' } } },
     ['violin'],
-    [[attributeRowName(tuningLabel('violin'), 'GDAE'), 'GDAE']],
+    [[attributeRowName(tuningLabel('violin', NO_INSTRUMENTS), 'GDAE'), 'GDAE']],
   ],
   [
     'each set tuning with its instrument when two show',
     { tunings: { violin: { tuning: 'GDAE' }, guitar: { tuning: 'DADGAD' } } },
     ['violin', 'guitar'],
     [
-      [attributeRowName(tuningLabel('violin'), 'GDAE'), `${INSTRUMENT_LABELS.violin}GDAE`],
-      [attributeRowName(tuningLabel('guitar'), 'DADGAD'), `${INSTRUMENT_LABELS.guitar}DADGAD`],
+      [
+        attributeRowName(tuningLabel('violin', NO_INSTRUMENTS), 'GDAE'),
+        `${INSTRUMENT_LABELS.violin}GDAE`,
+      ],
+      [
+        attributeRowName(tuningLabel('guitar', NO_INSTRUMENTS), 'DADGAD'),
+        `${INSTRUMENT_LABELS.guitar}DADGAD`,
+      ],
     ],
   ],
   [
@@ -305,8 +317,14 @@ it.each([
     { tunings: { violin: { tuning: 'GDAE' } } },
     ['violin', 'guitar'],
     [
-      [attributeRowName(tuningLabel('violin'), 'GDAE'), `${INSTRUMENT_LABELS.violin}GDAE`],
-      [attributeRowName(tuningLabel('guitar')), tuningLabel('guitar')],
+      [
+        attributeRowName(tuningLabel('violin', NO_INSTRUMENTS), 'GDAE'),
+        `${INSTRUMENT_LABELS.violin}GDAE`,
+      ],
+      [
+        attributeRowName(tuningLabel('guitar', NO_INSTRUMENTS)),
+        tuningLabel('guitar', NO_INSTRUMENTS),
+      ],
     ],
   ],
 ] as const)('shows %s', async (_, tune, instruments, want) => {
@@ -324,7 +342,9 @@ it('offers only None for a capo stored on an instrument that takes none', async 
     tunings: { violin: { tuning: 'AEAE', capo: 2 } },
   })
   await buttons()
-    .getByRole('button', { name: attributeRowName(tuningLabel('violin'), 'AEAE, capo 2') })
+    .getByRole('button', {
+      name: attributeRowName(tuningLabel('violin', NO_INSTRUMENTS), 'AEAE, capo 2'),
+    })
     .click()
   await pickAll([CAPO_MENU])
   await expect
@@ -342,7 +362,7 @@ it('offers only None for a capo stored on an instrument that takes none', async 
 it('checks no tuning when the stored one is not in the list', async () => {
   await setup({ composer_names: [], title: 'Reel', tunings: { violin: { tuning: 'AEAC' } } })
   await buttons()
-    .getByRole('button', { name: attributeRowName(tuningLabel('violin'), 'AEAC') })
+    .getByRole('button', { name: attributeRowName(tuningLabel('violin', NO_INSTRUMENTS), 'AEAC') })
     .click()
   await expect.element(menuItem(TUNINGS.violin[0]!)).toBeVisible()
   const checked = page.getByRole('menu').element().querySelectorAll('[aria-checked="true"]')
@@ -382,8 +402,8 @@ it("lists every set field in Details, a menu field's row opening its menu", asyn
       attributeRowName(DETAIL_LABELS.is_crooked, DETAIL_LABELS.is_crooked),
       attributeRowName(KEY, 'D major'),
       attributeRowName(DETAIL_LABELS.alternate_titles, 'Love Somebody'),
-      attributeRowName(tuningLabel('guitar'), 'DADGAD'),
-      attributeRowName(capoLabel('guitar'), '2'),
+      attributeRowName(tuningLabel('guitar', NO_INSTRUMENTS), 'DADGAD'),
+      attributeRowName(capoLabel('guitar', NO_INSTRUMENTS), '2'),
       attributeRowName(DETAIL_LABELS.time_signature, '2/4'),
       attributeRowName(PART_MODE_LABELS[1], 'minor'),
       attributeRowName(DETAIL_LABELS.genre, 'Old-time'),
@@ -391,7 +411,7 @@ it("lists every set field in Details, a menu field's row opening its menu", asyn
       null,
     ])
   await details()
-    .getByRole('button', { name: attributeRowName(capoLabel('guitar'), '2') })
+    .getByRole('button', { name: attributeRowName(capoLabel('guitar', NO_INSTRUMENTS), '2') })
     .click()
   await expect.element(menuItem(OTHER_TUNING)).toBeVisible()
   await pickAll([CAPO_MENU, '3'])
@@ -433,8 +453,8 @@ it('Add Detail… opens a menu of only the empty fields, and an item opens its e
       DETAIL_LABELS.is_crooked,
       KEY,
       DETAIL_LABELS.alternate_titles,
-      tuningLabel('violin'),
-      tuningLabel('guitar'),
+      tuningLabel('violin', NO_INSTRUMENTS),
+      tuningLabel('guitar', NO_INSTRUMENTS),
       DETAIL_LABELS.time_signature,
       DETAIL_LABELS.learned_from,
       DETAIL_LABELS.learned_on,
@@ -462,8 +482,8 @@ it.each([
   ],
   [
     'a tuning',
-    tuningLabel('violin'),
-    () => page.getByRole('combobox', { name: tuningLabel('violin') }),
+    tuningLabel('violin', NO_INSTRUMENTS),
+    () => page.getByRole('combobox', { name: tuningLabel('violin', NO_INSTRUMENTS) }),
   ],
 ] as const)('Add Detail… opens the editor for %s', async (_, item, field) => {
   await setup({ composer_names: [], title: 'Reel' })
@@ -512,8 +532,8 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
     ['guitar'],
   )
   await row(ADD_DETAIL).click()
-  await page.getByRole('menuitem', { name: tuningLabel('guitar') }).click()
-  await page.getByRole('combobox', { name: tuningLabel('guitar') }).fill('DADG')
+  await page.getByRole('menuitem', { name: tuningLabel('guitar', NO_INSTRUMENTS) }).click()
+  await page.getByRole('combobox', { name: tuningLabel('guitar', NO_INSTRUMENTS) }).fill('DADG')
   await page.getByRole('option', { name: 'DADGAD' }).click()
   await expect
     .poll(async () => tuningOf('guitar')((await db.tunes.get(tuneId))!))
@@ -523,11 +543,13 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
   // The editor's anchor stays while it shows, though no empty detail is left to add.
   await expect
     .element(
-      details().getByRole('button', { name: attributeRowName(tuningLabel('guitar'), 'DADGAD') }),
+      details().getByRole('button', {
+        name: attributeRowName(tuningLabel('guitar', NO_INSTRUMENTS), 'DADGAD'),
+      }),
     )
     .toBeVisible()
   expect(row(ADD_DETAIL).query()).not.toBeNull()
-  await page.getByRole('button', { name: new RegExp(capoLabel('guitar')) }).click()
+  await page.getByRole('button', { name: new RegExp(capoLabel('guitar', NO_INSTRUMENTS)) }).click()
   await page.getByRole('option', { name: '2', exact: true }).click()
   await dismiss()
   await expect
@@ -538,7 +560,9 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
     })
   await expect
     .element(
-      details().getByRole('button', { name: attributeRowName(tuningLabel('guitar'), 'DADGAD') }),
+      details().getByRole('button', {
+        name: attributeRowName(tuningLabel('guitar', NO_INSTRUMENTS), 'DADGAD'),
+      }),
     )
     .toHaveFocus()
   expect(row(ADD_DETAIL).query()).toBeNull()
@@ -547,8 +571,8 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
 it('focuses the capo row after Add Detail… saves only a capo', async () => {
   const { db, tuneId } = await setup({ composer_names: [], title: 'Reel' }, 'wide', {}, ['guitar'])
   await row(ADD_DETAIL).click()
-  await page.getByRole('menuitem', { name: tuningLabel('guitar') }).click()
-  await page.getByRole('button', { name: new RegExp(capoLabel('guitar')) }).click()
+  await page.getByRole('menuitem', { name: tuningLabel('guitar', NO_INSTRUMENTS) }).click()
+  await page.getByRole('button', { name: new RegExp(capoLabel('guitar', NO_INSTRUMENTS)) }).click()
   await page.getByRole('option', { name: '2', exact: true }).click()
   await dismiss()
   await expect
@@ -556,27 +580,29 @@ it('focuses the capo row after Add Detail… saves only a capo', async () => {
     .toEqual({
       capo: 2,
     })
-  await expect.element(row(attributeRowName(capoLabel('guitar'), '2'))).toHaveFocus()
+  await expect
+    .element(row(attributeRowName(capoLabel('guitar', NO_INSTRUMENTS), '2')))
+    .toHaveFocus()
 })
 
 it.each([
   [
     "another instrument's tuning",
     { violin: { tuning: 'GDAE' } },
-    attributeRowName(tuningLabel('violin'), 'GDAE'),
+    attributeRowName(tuningLabel('violin', NO_INSTRUMENTS), 'GDAE'),
     { violin: { tuning: 'GDAE' }, guitar: { tuning: 'DADGAD' } },
   ],
   [
     "the same instrument's capo",
     { guitar: { capo: 3 } },
-    attributeRowName(capoLabel('guitar'), '3'),
+    attributeRowName(capoLabel('guitar', NO_INSTRUMENTS), '3'),
     { guitar: { tuning: 'DADGAD', capo: 3 } },
   ],
 ])("keeps %s that arrives while Add Detail…'s editor is open", async (_, synced, shown, want) => {
   const { db, tuneId } = await setup({ composer_names: [], title: 'Reel' }, 'wide', {}, ['guitar'])
   await row(ADD_DETAIL).click()
-  await page.getByRole('menuitem', { name: tuningLabel('guitar') }).click()
-  await page.getByRole('combobox', { name: tuningLabel('guitar') }).fill('DADGAD')
+  await page.getByRole('menuitem', { name: tuningLabel('guitar', NO_INSTRUMENTS) }).click()
+  await page.getByRole('combobox', { name: tuningLabel('guitar', NO_INSTRUMENTS) }).fill('DADGAD')
   // As a sync from another device would.
   await db.tunes.update(tuneId, { tunings: synced })
   await expect.element(details().getByRole('button', { name: shown })).toBeInTheDocument()

@@ -5,6 +5,7 @@ import { STATUS_LABELS } from '../../constants'
 import { getMeta, setMeta } from '../../db/meta'
 import type { CrosstuneDb } from '../../db/schema'
 import { SEARCH_TUNES } from '../catalog/catalogCopy'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { DEFAULT_FILTERS, FACET_LABELS, META_CATALOG_FILTERS } from '../catalog/filters'
 import { PREVIOUS_YEAR } from '../../ui/partialDate'
 import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
@@ -535,7 +536,10 @@ it('sits in the detail beside the settings on wide, and the stats block leaves a
   await expect.element(detail.getByRole('heading', { level: 1, name: STATS_TITLE })).toBeVisible()
   // Wide shows the settings beside the page, so it has no Back.
   await expect.element(detail.getByRole('link', { name: SETTINGS.label })).not.toBeInTheDocument()
-  const line = rarityLine({ attribute: 'key_mode', value: 'B major', tune_id: 't1' })
+  const line = rarityLine(
+    { attribute: 'key_mode', value: 'B major', tune_id: 't1' },
+    NO_INSTRUMENTS,
+  )
   await detail.getByRole('link', { name: new RegExp(`^${line}`) }).click()
   await expect.poll(at(router)).toBe(statsTunePath('t1'))
   await expect

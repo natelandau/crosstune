@@ -74,9 +74,11 @@ export function instrumentName(instrument: Instrument, played: ReadonlySet<Instr
     : INSTRUMENT_LABELS[instrument]
 }
 
-export const tuningLabel = (instrument: Instrument) => `${INSTRUMENT_LABELS[instrument]} Tuning`
+export const tuningLabel = (instrument: Instrument, played: ReadonlySet<Instrument>) =>
+  `${instrumentName(instrument, played)} Tuning`
 
-export const capoLabel = (instrument: Instrument) => `${INSTRUMENT_LABELS[instrument]} Capo`
+export const capoLabel = (instrument: Instrument, played: ReadonlySet<Instrument>) =>
+  `${instrumentName(instrument, played)} Capo`
 
 interface DisplayOptions {
   /** The instruments the musician plays, to start the text with the instrument's name for them. */
@@ -161,9 +163,13 @@ export function tuningInstruments(
 
 const labeledText = (label: string, text: string) => `${label}: ${text}`
 
-/** A tuning's text prefixed with its instrument's label, as `Mandolin: GDAE`. */
-export function withInstrumentLabel(instrument: Instrument, text: string): string {
-  return labeledText(INSTRUMENT_LABELS[instrument], text)
+/** A tuning's text prefixed with its instrument's name, as `Mandolin: GDAE`. */
+export function withInstrumentLabel(
+  instrument: Instrument,
+  text: string,
+  played: ReadonlySet<Instrument>,
+): string {
+  return labeledText(instrumentName(instrument, played), text)
 }
 
 /**
@@ -178,7 +184,7 @@ export function tuningDisplay(
   const { tuning, capo } = tuningEntry(tunings, instrument)
   const text = capo === null ? tuning : tuning === null ? `Capo ${capo}` : `${tuning}, capo ${capo}`
   if (text === null) return null
-  return options?.namedFor ? `${instrumentName(instrument, options.namedFor)}: ${text}` : text
+  return options?.namedFor ? withInstrumentLabel(instrument, text, options.namedFor) : text
 }
 
 /**

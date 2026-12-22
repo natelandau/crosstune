@@ -4,6 +4,7 @@ import { createTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
 import { addableDetails, detailRows, propertyButtons } from './attributeRows'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { STATUS_LABELS } from '../../constants'
 import { DETAIL_LABELS } from './detailFields'
 import type { TuneView } from './useTune'
@@ -107,12 +108,13 @@ describe('detailRows', () => {
   ] as const)('shows only the set fields, in order, for %s', async (_, tune, user, ids) => {
     const rows = detailRows(
       await view(tune as Parameters<typeof view>[0], user as Parameters<typeof view>[1]),
+      NO_INSTRUMENTS,
     )
     expect(rows.map((r) => r.id)).toEqual(ids)
   })
 
   it("reads each part's mode from its place", async () => {
-    const rows = detailRows(await view({ modes: ['major', 'minor', 'dorian'] }))
+    const rows = detailRows(await view({ modes: ['major', 'minor', 'dorian'] }), NO_INSTRUMENTS)
     expect(rows.map(({ id, text }) => ({ id, text }))).toEqual([
       { id: 'status', text: STATUS_LABELS.learning },
       { id: 'key', text: 'major' },
@@ -148,7 +150,7 @@ describe('detailRows', () => {
       'is_crooked',
     ],
   ] as const)('shows %s and opens its menu', async (_, tune, id, text, menu) => {
-    const rows = detailRows(await view(tune as Parameters<typeof view>[0]))
+    const rows = detailRows(await view(tune as Parameters<typeof view>[0]), NO_INSTRUMENTS)
     expect(rows.find((r) => r.id === id)).toMatchObject({ kind: 'menu', text, menu })
   })
 
@@ -162,7 +164,7 @@ describe('detailRows', () => {
       'Love Somebody, Hop High',
     ],
   ])('shows %s and opens its editor', async (_, tune, id, text) => {
-    const rows = detailRows(await view(tune))
+    const rows = detailRows(await view(tune), NO_INSTRUMENTS)
     expect(rows.find((r) => r.id === id)).toMatchObject({ kind: 'editor', text })
   })
 
@@ -172,6 +174,7 @@ describe('detailRows', () => {
         { composer_names: ['Ed Haley', 'Kenny Baker'] },
         { learned_from_names: ['Henry Reed'] },
       ),
+      NO_INSTRUMENTS,
     )
     expect(rows.find((r) => r.id === 'composer')).toMatchObject({
       kind: 'editor',
@@ -184,8 +187,22 @@ describe('detailRows', () => {
   })
 
   it('formats the learned-on date', async () => {
-    const rows = detailRows(await view({}, { learned_on: '2024-03-05' }))
+    const rows = detailRows(await view({}, { learned_on: '2024-03-05' }), NO_INSTRUMENTS)
     expect(rows.find((r) => r.id === 'learned_on')?.text).toBe('Mar 5, 2024')
+  })
+
+  it('names an unplayed banjo in full beside the one the musician plays', async () => {
+    const tunings = {
+      five_string_banjo: { tuning: 'Sawmill (gDGCD)', capo: 2 },
+      tenor_banjo: { tuning: 'Irish (GDAE)' },
+    }
+    const rows = detailRows(await view({ tunings }), new Set<Instrument>(['five_string_banjo']))
+    expect(rows.map((row) => row.label)).toEqual([
+      expect.any(String),
+      'Banjo Tuning',
+      'Banjo Capo',
+      'Tenor Banjo Tuning',
+    ])
   })
 })
 

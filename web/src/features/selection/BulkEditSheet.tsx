@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { MODES, STATUSES, TIME_SIGNATURES, type Instrument } from '../../api/vocabulary'
 import type { BulkPatch } from '../../commands/bulk'
-import { INSTRUMENT_LABELS, STATUS_LABELS } from '../../constants'
+import { STATUS_LABELS } from '../../constants'
 import {
   EDIT_FIELD_LABELS,
   FIELD_KINDS,
@@ -14,7 +14,7 @@ import {
 } from './batchEdit'
 import { EDIT_ONLY_CHANGED, editTunesTitle, MIXED, NO, SAVE_EDIT, YES } from './selectionCopy'
 import { EDIT_LIMITS, editRowValue, useBulkEdit, type BulkEdit } from './useBulkEdit'
-import { tuningLabel } from '../../domain/instruments'
+import { instrumentName, tuningLabel, type TuningKey } from '../../domain/instruments'
 import { DETAILS_HEADER, STATUS_HEADER, TUNING_HEADER } from '../tune/tuneFormCopy'
 import { formatLearnedOn } from '../tune/attributeRows'
 import { NOT_SET } from '../../ui/fieldCopy'
@@ -91,7 +91,9 @@ function BulkEditBody({
   const locked = bulk.touchedCount > 0 || pending
   // This body mounts anew at each open, so its guard is asked ahead of the selection's own.
   useBackGuard({ holds: (byApp) => isOpen && locked && !byApp })
-  const row = (field: EditField) => <EditRow key={field} field={field} bulk={bulk} />
+  const row = (field: Exclude<EditField, TuningKey>) => (
+    <EditRow key={field} field={field} bulk={bulk} label={EDIT_FIELD_LABELS[field]} />
+  )
   return (
     <Sheet
       isOpen={isOpen && !bulk.closing}
@@ -121,8 +123,8 @@ function BulkEditBody({
                 key={field}
                 field={field}
                 bulk={bulk}
-                label={tuningLabel(instrument)}
-                rowLabel={INSTRUMENT_LABELS[instrument]}
+                label={tuningLabel(instrument, instruments)}
+                rowLabel={instrumentName(instrument, instruments)}
               />
             ))}
           </Group>
@@ -154,12 +156,12 @@ function BulkEditBody({
 function EditRow({
   field,
   bulk,
-  label = EDIT_FIELD_LABELS[field],
+  label,
   rowLabel,
 }: {
   field: EditField
   bulk: BulkEdit
-  label?: string
+  label: string
   rowLabel?: string
 }) {
   const summary = bulk.summaries[field]

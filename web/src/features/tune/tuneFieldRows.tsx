@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { MODES, TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
-import { CAPO_FRETS, CAPO_INSTRUMENTS, INSTRUMENT_LABELS, TUNINGS } from '../../constants'
-import { capoLabel, tuningLabel } from '../../domain/instruments'
+import { CAPO_FRETS, CAPO_INSTRUMENTS, TUNINGS } from '../../constants'
+import { capoLabel, instrumentName, tuningLabel } from '../../domain/instruments'
 import { useFrame } from '../../platform/frame'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { Group } from '../../ui/form/Group'
@@ -96,12 +96,15 @@ export function KeyModeFields({
 /** An instrument's tuning, with its capo for an instrument that takes one. */
 export function TuningRows({
   instrument,
+  played,
   entry,
   autoFocus = false,
   onChange,
   onPickTuning,
 }: {
   instrument: Instrument
+  /** The instruments the musician plays, which decide what a banjo is called. */
+  played: ReadonlySet<Instrument>
   entry: TuningValues | undefined
   autoFocus?: boolean
   onChange: (patch: Partial<TuningValues>) => void
@@ -111,8 +114,8 @@ export function TuningRows({
   return (
     <>
       <SuggestField
-        label={tuningLabel(instrument)}
-        rowLabel={INSTRUMENT_LABELS[instrument]}
+        label={tuningLabel(instrument, played)}
+        rowLabel={instrumentName(instrument, played)}
         value={entry?.tuning ?? ''}
         suggestions={TUNINGS[instrument]}
         maxLength={TUNE_LIMITS.tuning}
@@ -122,7 +125,7 @@ export function TuningRows({
       />
       {CAPO_INSTRUMENTS[instrument] && (
         <Picker
-          label={capoLabel(instrument)}
+          label={capoLabel(instrument, played)}
           value={entry?.capo || null}
           options={asOptions(CAPO_FRETS)}
           emptyLabel={NONE_CHOICE}

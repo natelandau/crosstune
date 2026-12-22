@@ -133,8 +133,8 @@ export function RecordingsScreen() {
       : [
           {
             field,
-            label: recordingsFilterTokenLabel(field, pick),
-            spoken: recordingsFilterTokenName(field, pick),
+            label: recordingsFilterTokenLabel(field, pick, screen.instruments),
+            spoken: recordingsFilterTokenName(field, pick, screen.instruments),
           },
         ]
   })
@@ -355,6 +355,7 @@ export function RecordingsScreen() {
             isOpen={filtersOpen}
             onOpenChange={setFiltersOpen}
             fields={screen.filterFields}
+            played={screen.instruments}
             filters={screen.filters}
             choices={screen.filterChoices}
             onChange={screen.setFilters}

@@ -144,8 +144,12 @@ export function RecordingDetails({
     editing.open('location')
   }
   const adding = useClosingEditor<AddableRecordingDetail>()
-  const rows = recordingRows(view, { openTune: () => editing.open('tune') })
-  const instruments = useInstruments() ?? NO_INSTRUMENTS
+  const loadedInstruments = useInstruments()
+  const rows = recordingRows(view, {
+    openTune: () => editing.open('tune'),
+    played: loadedInstruments,
+  })
+  const instruments = loadedInstruments ?? NO_INSTRUMENTS
   const addable = addableRecordingDetails(view.recording, instruments)
   const addTrigger = useRef<HTMLButtonElement>(null)
   const focus = useAddDetailFocus<AddableRecordingDetail>({
@@ -174,7 +178,7 @@ export function RecordingDetails({
         trigger={<Button ref={addTrigger} variant="text" icon={Plus} label={ADD_DETAIL} />}
         items={addable.map((id) => ({
           id,
-          label: addableDetailLabel(id),
+          label: addableDetailLabel(id, instruments),
           onAction: () => {
             focus.beginAdd()
             adding.open(id)
@@ -216,6 +220,7 @@ export function RecordingDetails({
           return (anchor) => (
             <TuningMenu
               instrument={instrument}
+              played={instruments}
               tunings={view.recording.tunings}
               onChange={(patch) => void write.writeTuning(instrument, patch)}
               {...anchor}
@@ -231,6 +236,7 @@ export function RecordingDetails({
           <TuningEditor
             key={addingId}
             instrument={tuningKeyInstrument(addingId)!}
+            played={instruments}
             tunings={view.recording.tunings}
             onChange={(patch) => {
               focus.markAdded(addingId)
@@ -240,7 +246,7 @@ export function RecordingDetails({
           />
         ) : (
           <AttributeEditor
-            label={addableDetailLabel(addingId)}
+            label={addableDetailLabel(addingId, instruments)}
             stored={stored}
             onCommit={(patch) => {
               focus.markAdded(addingId)

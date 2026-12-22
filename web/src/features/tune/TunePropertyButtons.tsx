@@ -1,8 +1,7 @@
 import { Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Instrument } from '../../api/vocabulary'
-import { INSTRUMENT_LABELS } from '../../constants'
-import { isTuningKey, tuningKeyInstrument } from '../../domain/instruments'
+import { instrumentName, isTuningKey, tuningKeyInstrument } from '../../domain/instruments'
 import { Capsule } from '../../ui/Capsule'
 import { StatusGlyph } from '../../ui/StatusGlyph'
 import { useFocusAfterOverlay } from '../../ui/useFocusAfterOverlay'
@@ -34,6 +33,7 @@ export function TunePropertyButtons({
   showsTip: boolean
 }) {
   const tip = useTip('tune_details', { ready: showsTip })
+  const played = new Set(instruments)
   const buttons = propertyButtons(view, instruments)
   const tuningCount = buttons.filter((button) => isTuningKey(button.id)).length
   const group = useRef<HTMLDivElement>(null)
@@ -65,6 +65,7 @@ export function TunePropertyButtons({
             key={button.id}
             button={button}
             view={view}
+            played={played}
             write={write}
             namesInstrument={tuningCount > 1}
             onGone={keepFocusAfterButtonGone}
@@ -76,11 +77,14 @@ export function TunePropertyButtons({
   )
 }
 
-/** A property button's field name, and for a tuning, its instrument's short name too. */
-function buttonLabel(id: PropertyButton['id']): { name: string; short: string } {
+/** A property button's field name, and for a tuning, its instrument's name alone too. */
+function buttonLabel(
+  id: PropertyButton['id'],
+  played: ReadonlySet<Instrument>,
+): { name: string; short: string } {
   const instrument = tuningKeyInstrument(id)
-  const name = attributeLabel(id)
-  return { name, short: instrument ? INSTRUMENT_LABELS[instrument] : name }
+  const name = attributeLabel(id, played)
+  return { name, short: instrument ? instrumentName(instrument, played) : name }
 }
 
 /**
@@ -91,18 +95,20 @@ function buttonLabel(id: PropertyButton['id']): { name: string; short: string } 
 function PropertyButtonMenu({
   button,
   view,
+  played,
   write,
   namesInstrument,
   onGone,
 }: {
   button: PropertyButton
   view: TuneView
+  played: ReadonlySet<Instrument>
   write: AttributeWrite
   namesInstrument: boolean
   onGone: (button: HTMLElement) => void
 }) {
   const trigger = useRef<HTMLElement | null>(null)
-  const { name, short } = buttonLabel(button.id)
+  const { name, short } = buttonLabel(button.id, played)
   const face =
     button.id === 'status' ? (
       <StatusGlyph status={view.userTune.status} labelled />
@@ -123,6 +129,7 @@ function PropertyButtonMenu({
     <AttributeMenu
       id={button.id}
       view={view}
+      played={played}
       write={write}
       triggerRef={trigger}
       trigger={

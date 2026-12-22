@@ -16,7 +16,16 @@ const viewOf = (tuneId: string | null, extra: Partial<LocalRecording> = {}): Rec
   holdsSplitAudio: false,
 })
 
-const rowsOf = (view: RecordingView) => recordingRows(view, { openTune: () => {} })
+const NONE_PLAYED: ReadonlySet<Instrument> = new Set()
+
+const rowsOf = (view: RecordingView) =>
+  recordingRows(view, { openTune: () => {}, played: NONE_PLAYED })
+
+it('leaves tunings out until the instruments played are read, so none changes its name', () => {
+  const view = viewOf(null, { tunings: { five_string_banjo: { tuning: 'gDGBD', capo: 2 } } })
+  const rows = recordingRows(view, { openTune: () => {}, played: undefined })
+  expect(rows.map((row) => row.id)).toEqual(['recorded', 'players'])
+})
 
 it.each([
   { case: 'filed', tuneId: 't1', extra: {}, ids: ['tune', 'recorded', 'players'] },
@@ -117,14 +126,14 @@ it.each([
   {
     case: 'a violin tuning, whatever the musician plays',
     tunings: { violin: { tuning: 'GDAD' } },
-    rows: [['tuning:violin', tuningLabel('violin'), 'GDAD']],
+    rows: [['tuning:violin', tuningLabel('violin', NONE_PLAYED), 'GDAD']],
   },
   {
     case: 'a banjo capo as a row of its own',
     tunings: { five_string_banjo: { tuning: 'gDGBD', capo: 2 } },
     rows: [
-      ['tuning:five_string_banjo', tuningLabel('five_string_banjo'), 'gDGBD'],
-      ['capo:five_string_banjo', capoLabel('five_string_banjo'), '2'],
+      ['tuning:five_string_banjo', tuningLabel('five_string_banjo', NONE_PLAYED), 'gDGBD'],
+      ['capo:five_string_banjo', capoLabel('five_string_banjo', NONE_PLAYED), '2'],
     ],
   },
   {

@@ -138,8 +138,8 @@ export function useCatalogScreen({
   )
   const effective = useMemo(() => ({ ...filters, ...resets }), [filters, resets])
   const sheet = useMemo(
-    () => sheetFilters(effective, visibleFacetList),
-    [effective, visibleFacetList],
+    () => sheetFilters(effective, visibleFacetList, instruments),
+    [effective, visibleFacetList, instruments],
   )
   const setFilters = useCallback(
     (patch: Partial<CatalogFilters>) => updateFilters({ ...resets, ...patch }),

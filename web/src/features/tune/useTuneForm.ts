@@ -67,6 +67,8 @@ export interface TuneForm {
   unknownModes: number
   /** Decided when the form opens, so a field never disappears mid-edit. */
   visibleFields: { tunings: readonly Instrument[] }
+  /** The instruments the musician plays, which can be fewer than the tunings shown. */
+  played: ReadonlySet<Instrument>
   /** The genre's types first, then the catalog's by use, then the rest. */
   typeSuggestions: string[]
   /** Valid and not saving. */
@@ -225,6 +227,7 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
     addPartMode,
     unknownModes: entry ? unknownModeCount(entry.tune) : 0,
     visibleFields: { tunings },
+    played: instruments ?? NO_INSTRUMENTS,
     typeSuggestions,
     canSave: valid && !pending && writable && startedIn !== opens,
     pending,

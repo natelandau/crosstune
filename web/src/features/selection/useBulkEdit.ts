@@ -3,7 +3,7 @@ import { MODES, TIME_SIGNATURES, TUNE_LIMITS, type Instrument } from '../../api/
 import type { BulkPatch } from '../../commands/bulk'
 import { GENRES, PART_STRUCTURES, QUICK_KEYS, TUNE_TYPES, TUNINGS } from '../../constants'
 import { useResetOnChange } from '../../ui/useResetOnChange'
-import { byTuningKey } from '../../domain/instruments'
+import { byTuningKey, isTuningKey, type TuningKey } from '../../domain/instruments'
 import {
   EDIT_FIELDS,
   isNamesEdit,
@@ -69,7 +69,7 @@ export interface BulkEdit {
   /** The tuning fields among `fields`, each with its instrument, for a group per instrument. */
   tunings: { field: EditField; instrument: Instrument }[]
   /** The fields under Details: all but status, key, and the tunings. */
-  details: EditField[]
+  details: Exclude<EditField, TuningKey>[]
   summaries: Record<EditField, Summary>
   /** The pick lists of the fields that offer one. */
   picks: Partial<Record<EditField, EditPick>>
@@ -232,7 +232,7 @@ export function useBulkEdit({
     return instrument ? [{ field, instrument }] : []
   })
   const details = fields.filter(
-    (field) => field !== 'status' && field !== 'key' && tuningInstrument(field) === undefined,
+    (field) => field !== 'status' && field !== 'key' && !isTuningKey(field),
   )
 
   return {

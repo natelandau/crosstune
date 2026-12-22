@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useId, type CSSProperties } from 'react'
+import type { Instrument } from '../../../api/vocabulary'
 import { useOpenRecordingPage, type OpenRecordingPage } from '../../player/recordingPageOpener'
 import type { StatsColor } from '../../../theme/tokens'
 import { statsTunePath } from '../../settings/settingsPaths'
@@ -50,6 +51,7 @@ export interface HighlightSources {
   tunesById: ReadonlyMap<string, StatsTune>
   /** What a recording is called: its tune's title, else its label, else null. */
   recordingTitles: ReadonlyMap<string, string | null>
+  played: ReadonlySet<Instrument>
 }
 
 /** What pressing a card does: open a path, or run a handler. None for a card that opens nothing. */
@@ -183,7 +185,7 @@ function cardOf(
       return {
         icon: Star,
         color: 'tunes_learned',
-        label: rarityLine(rarity),
+        label: rarityLine(rarity, sources.played),
         value: titleOf(rarity.tune_id),
         detail: added ? addedMonthLine(added) : null,
         action: { to: statsTunePath(rarity.tune_id) },

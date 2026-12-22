@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import type { Instrument } from '../../api/vocabulary'
 import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import type { ConfirmQuestion } from '../../ui/confirmQuestion'
 import type { RowAction } from '../../ui/rowTypes'
@@ -55,6 +56,8 @@ export interface RecordingsScreen {
   /** Sets the query and keeps it for the rest of the session. */
   setQuery: (value: string) => void
   /** The filters offered, in sheet order. */
+  /** The instruments the musician plays, empty until they are read. */
+  instruments: ReadonlySet<Instrument>
   filterFields: readonly RecordingsFilterField[]
   /** The filters the list shows by: none set until the stored ones are read. Once the instruments
    * are read, a tuning that is not offered reads as Any. */
@@ -158,6 +161,7 @@ export function useRecordingsScreen({ confirm }: RecordingsScreenOptions): Recor
     query,
     setQuery,
     filterFields,
+    instruments: instruments ?? NO_INSTRUMENTS,
     filters,
     setFilters,
     filterChoices,
