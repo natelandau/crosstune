@@ -20,6 +20,7 @@ import {
   openScanName,
   unreadableFilesMessage,
 } from '../scans/scanCopy'
+import { facetLabel } from '../catalog/filters'
 import { addToList, createList } from '../../commands/lists'
 import { deleteTunesCopy, deleteTuneTitle } from './deleteTuneMessage'
 import {
@@ -42,6 +43,7 @@ import { DATE_ADDED } from '../../ui/attributes/attributesCopy'
 import { DONE } from '../../ui/confirmCopy'
 import { lyricsTitle } from '../lyrics/lyricsCopy'
 import { openTestDb } from '../../test/db'
+import { holdSettingsRead } from '../../test/holdSettingsRead'
 import {
   entitlementRow,
   oldestRecordings,
@@ -609,6 +611,24 @@ it("plays a recording from its row's play control", async () => {
   await expect
     .element(row.getByRole('button', { name: closeRecordingName('Fast recording'), exact: true }))
     .toBeVisible()
+})
+
+it('names no tuning in Details until the instruments are read', async () => {
+  const db = openTestDb()
+  await seedTune(db, 't1', 'Cold Frosty Morning', {
+    tunings: { five_string_banjo: { tuning: 'Sawmill (gDGCD)' } },
+  })
+  const instruments = ['violin', 'five_string_banjo'] as const
+  await db.user_settings.put(
+    userSettingsRow(settingsId(testSession.userId), { instruments: [...instruments] }),
+  )
+  const releaseSettings = holdSettingsRead(db)
+  await renderApp({ path: '/catalog/t1', db, frame: PHONE })
+  await expect.element(pageTitle()).toBeVisible()
+  await expect.element(tunePage().getByText(/Banjo/)).not.toBeInTheDocument()
+  releaseSettings()
+  const label = facetLabel('tuning:five_string_banjo', new Set(instruments))
+  await expect.element(tunePage().getByText(label, { exact: true }).first()).toBeVisible()
 })
 
 it('shows the key and tunings of each recording and link, also while one plays', async () => {

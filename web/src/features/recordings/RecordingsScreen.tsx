@@ -268,7 +268,7 @@ export function RecordingsScreen() {
       />
       {audioPicker.input}
       <DropOverlay shown={drop.over} />
-      {(phone ? filterSet : screen.showsFilters) && (
+      {screen.showsFilters && (!phone || filterSet) && (
         <FilterRow label={RECORDINGS_FILTER_ROW}>
           {!phone && (
             <Capsule

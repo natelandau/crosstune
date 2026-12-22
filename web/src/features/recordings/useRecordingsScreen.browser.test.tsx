@@ -1,12 +1,12 @@
 import { act, renderHook } from '@testing-library/react'
-import Dexie from 'dexie'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setInstruments } from '../../commands/settings'
 import { createTune } from '../../commands/tunes'
 import { getMeta, META_RECORDINGS_FILTERS, setMeta } from '../../db/meta'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
+import { holdSettingsRead } from '../../test/holdSettingsRead'
 import { dataProviders, fakePlayer } from '../../test/providers'
 import { recordingRow } from '../../test/rows'
 import { PlayerContext } from '../player/usePlayer'
@@ -35,14 +35,6 @@ function setup() {
   const confirm = vi.fn().mockResolvedValue(true)
   const view = renderHook(() => useRecordingsScreen({ confirm }), { wrapper })
   return { ...view, confirm }
-}
-
-/** Holds the settings row unread until the test ends. */
-function holdSettingsRead() {
-  let release = () => {}
-  const gate = new Dexie.Promise<undefined>((resolve) => (release = () => resolve(undefined)))
-  vi.spyOn(db.user_settings, 'get').mockReturnValue(gate as never)
-  onTestFinished(release)
 }
 
 describe('useRecordingsScreen', () => {
@@ -110,7 +102,7 @@ describe('useRecordingsScreen', () => {
       players: { kind: 'is', value: 'Ruth' },
       'tuning:guitar': { kind: 'is', value: 'DADGAD' },
     })
-    holdSettingsRead()
+    holdSettingsRead(db)
     const { result } = setup()
     await expect.poll(() => result.current.filters.players.kind).toBe('is')
     act(() => result.current.setFilters({ players: ANY_PICK }))

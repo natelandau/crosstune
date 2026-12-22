@@ -111,7 +111,7 @@ export function Breakdowns({
         const opens = !READ_ONLY_FACETS.includes(facet)
         return (
           <Breakdown
-            key={header}
+            key={facet}
             icon={Tags}
             title={header}
             rows={values.map(({ value, count }) => {

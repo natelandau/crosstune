@@ -19,6 +19,7 @@ import {
 import { SORT_LABELS } from './sortCopy'
 
 import { openTestDb } from '../../test/db'
+import { holdSettingsRead } from '../../test/holdSettingsRead'
 import {
   entitlementRow,
   oldestRecordings,
@@ -273,6 +274,26 @@ it("the phone's filter row holds only the set filters, never a Filters capsule",
     .element(filterRow().getByRole('button', { name: removeFilterLabel(SOURCE_TOKEN) }))
     .toBeVisible()
   await expect.element(filterRow().getByRole('button', { name: FILTERS })).not.toBeInTheDocument()
+})
+
+it('names no saved tuning filter on the phone until the instruments are read', async () => {
+  const pick = { kind: 'is', value: 'Sawmill (gDGCD)' } as const
+  const played = new Set(['violin', 'five_string_banjo'] as const)
+  await setInstruments(db, 'user_1', [...played])
+  await storeFilters({ ...DEFAULT_RECORDINGS_FILTERS, 'tuning:five_string_banjo': pick })
+  const releaseSettings = holdSettingsRead(db)
+  const readMeta = vi.spyOn(db.meta, 'get')
+  await show(PHONE)
+  const filterRead = () =>
+    readMeta.mock.calls.findIndex(([key]) => (key as unknown) === META_RECORDINGS_FILTERS)
+  await expect.poll(() => readMeta.mock.settledResults[filterRead()]?.type).toBe('fulfilled')
+  await new Promise(requestAnimationFrame)
+  await new Promise(requestAnimationFrame)
+  await expect.element(filterRow()).not.toBeInTheDocument()
+  releaseSettings()
+  await expect
+    .element(token(recordingsFilterTokenLabel('tuning:five_string_banjo', pick, played)))
+    .toBeVisible()
 })
 
 it('keeps the Filters capsule in the row off the phone', async () => {
