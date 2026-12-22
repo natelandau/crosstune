@@ -496,11 +496,16 @@ def _keep_omitted(
     _keep_stored(data, stored, [column for column in columns if column not in pushed])
 
 
-# Recording columns a server job fills after the client created the row, each group led by
-# the column whose empty value clears the group. The import job fills the players, and the
-# import and transcode jobs fill the recorded date.
-_JOB_FILLED_PLAYERS = ("player_names", "players")
+# Recording columns a server job fills after the client created the row, in groups that a
+# push clears by leaving every column empty. The import and transcode jobs fill the recorded
+# date, and the import job alone fills the rest.
 _JOB_FILLED_DATE = ("recorded_at", "recorded_precision")
+_IMPORT_FILLED = (
+    ("player_names", "players"),
+    ("source_name", "source_url"),
+    ("key", "mode"),
+    ("notes",),
+)
 
 
 def _keep_unseen_job_fills(
@@ -520,8 +525,7 @@ def _keep_unseen_job_fills(
     if base_server_seq is None or base_server_seq >= stored.server_seq:
         return
     for group in groups:
-        lead = group[0]
-        if not data[lead] and getattr(stored, lead):
+        if not any(data[column] for column in group):
             _keep_stored(data, stored, group)
 
 
@@ -577,10 +581,10 @@ class RecordingRules(RowRules):
             list_column="player_names",
         )
         if self.stored is not None:
-            # The import job fills an import's players; an own recording's are the musician's.
+            # The import job fills an import's details; an own recording's are the musician's.
             groups = [_JOB_FILLED_DATE]
             if self.stored.origin != RecordingOrigin.OWN:
-                groups.append(_JOB_FILLED_PLAYERS)
+                groups.extend(_IMPORT_FILLED)
             _keep_unseen_job_fills(
                 data, self.stored, groups, base_server_seq=self.change.base_server_seq
             )
