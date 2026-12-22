@@ -17,11 +17,6 @@ extension Vocabulary {
         "mountain_dulcimer": "Mountain Dulcimer",
     ]
 
-    /// The instrument's display name, or its raw value for one this build does not know.
-    public static func instrumentLabel(_ instrument: String) -> String {
-        instrumentLabels[instrument] ?? instrument
-    }
-
     /// Either banjo's name for a musician who plays only that one.
     private static let banjoName = "Banjo"
 

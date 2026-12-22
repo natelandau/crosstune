@@ -51,7 +51,7 @@ enum SampleFilter: Equatable, Sendable {
     var label: String {
         switch self {
         case .key(let key): "\(WalkthroughCopy.keyChip): \(key)"
-        case .violinTuning(let tuning): "\(Vocabulary.instrumentLabel("violin")): \(tuning)"
+        case .violinTuning(let tuning): "\(Vocabulary.instrumentName("violin", played: ["violin"])): \(tuning)"
         case .status(let status): StatusStyle.label(status)
         }
     }
@@ -170,7 +170,7 @@ enum WalkthroughSample {
 
     /// The card's line under the tune's name: its type and its violin tuning.
     static var featuredDetails: String {
-        let tuning = featured.violinTuning.map { "\(Vocabulary.instrumentLabel("violin")) \($0)" }
+        let tuning = featured.violinTuning.map { "\(Vocabulary.instrumentName("violin", played: ["violin"])) \($0)" }
         return [featuredType, tuning].compactMap(\.self).joined(separator: " · ")
     }
 

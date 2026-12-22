@@ -47,8 +47,10 @@ struct TunePropertyButtons: View {
         let tunings = instruments.map { instrument in
             let value = tuningDisplay(detail.tune.tunings, instrument: instrument)
             return PropertyButton(
-                id: .tuning(instrument), label: TuneFieldLabels.tuning(instrument), value: value,
-                instrument: namesInstrument && value != nil ? Vocabulary.instrumentLabel(instrument) : nil)
+                id: .tuning(instrument), label: TuneFieldLabels.tuning(instrument, played: detail.instruments),
+                value: value,
+                instrument: namesInstrument && value != nil
+                    ? Vocabulary.instrumentName(instrument, played: detail.instruments) : nil)
         }
         return [button(.field(.status), TuneFieldLabels.status, StatusStyle.label(detail.userTune.status))] + setFields
             + tunings

@@ -193,7 +193,7 @@ struct CatalogFilteringTests {
 
     @Test func showsASetKeyOnItsControlAndASetTypeAsAToken() {
         let filters = CatalogFilters(status: "learning", facets: [.key: "D", .tuneType: "Reel", .genre: "Irish"])
-        #expect(CatalogFilterRow.setFilters(filters).map(\.label) == ["Reel", "Irish"])
+        #expect(CatalogFilterRow.setFilters(filters, played: ["violin"]).map(\.label) == ["Reel", "Irish"])
     }
 
     @Test func keepsAStaleSetValueAsAChoiceWithoutDuplicatingAHeldOne() {
@@ -225,7 +225,7 @@ struct CatalogFilteringTests {
     @Test func showsEachSetFilterAsARemovableCapsule() {
         let filters = CatalogFilters(
             status: "known", facets: [.key: "D", .genre: "Irish", .tuning("violin"): "Cross A (AEAE)"], archived: true)
-        let set = CatalogFilterRow.setFilters(filters)
+        let set = CatalogFilterRow.setFilters(filters, played: ["violin"])
         #expect(set.map(\.label) == ["Violin: Cross A (AEAE)", "Irish", "Archived shown"])
         #expect(set.map(\.id) == ["tuning:violin", "genre", "archived"])
         var removed = filters
@@ -238,7 +238,7 @@ struct CatalogFilteringTests {
     @Test func namesTheFieldOnAComposerOrLearnedFromCapsuleSoOnePersonStaysApart() {
         let filters = CatalogFilters(facets: [.composer: "Ed Haley", .learnedFrom: "Ed Haley"])
         #expect(
-            CatalogFilterRow.setFilters(filters).map(\.label) == [
+            CatalogFilterRow.setFilters(filters, played: ["violin"]).map(\.label) == [
                 "\(TuneFieldLabels.composer): Ed Haley", "\(TuneFieldLabels.learnedFrom): Ed Haley",
             ])
     }
@@ -265,12 +265,15 @@ struct CatalogFilteringTests {
         #expect(CatalogFacet.key.valueLabel(CatalogFilters.noKey) == KeyChooser.unknownKey)
         #expect(CatalogFacet.key.valueLabel("D") == "D")
         let filters = CatalogFilters(facets: [.key: CatalogFilters.noKey])
-        #expect(CatalogFacet.key.capsuleLabel(CatalogFilters.noKey) == KeyChooser.unknownKey)
+        #expect(CatalogFacet.key.capsuleLabel(CatalogFilters.noKey, played: []) == KeyChooser.unknownKey)
         #expect(CatalogFilters(stored: filters.stored) == filters)
     }
 
     @Test func labelsATuningFacetAndCountsArchivedTunes() {
-        #expect(CatalogFacet.tuning("tenor_banjo").label == "Tenor Banjo Tuning")
+        let tenor = CatalogFacet.tuning("tenor_banjo")
+        #expect(tenor.label(played: ["violin"]) == "Tenor Banjo Tuning")
+        #expect(tenor.label(played: ["tenor_banjo"]) == "Banjo Tuning")
+        #expect(tenor.capsuleLabel("Irish (GDAE)", played: ["tenor_banjo"]) == "Banjo: Irish (GDAE)")
         #expect(CatalogFilterSheet.archivedFooter(1) == "1 archived tune")
         #expect(CatalogFilterSheet.archivedFooter(3) == "3 archived tunes")
     }
@@ -327,8 +330,8 @@ struct ComposerAndLearnedFromTests {
         #expect(CatalogSearch.visibleFacets(values, instruments: []) == [.composer, .learnedFrom])
         #expect(CatalogFacet.onScreen.contains(.composer) == false)
         #expect(CatalogFacet.onScreen.contains(.learnedFrom) == false)
-        #expect(CatalogFacet.composer.label == TuneFieldLabels.composer)
-        #expect(CatalogFacet.learnedFrom.label == TuneFieldLabels.learnedFrom)
+        #expect(CatalogFacet.composer.label(played: []) == TuneFieldLabels.composer)
+        #expect(CatalogFacet.learnedFrom.label(played: []) == TuneFieldLabels.learnedFrom)
     }
 
     @Test func storesBothUnderTheWebsKeysAndReadsAbsentOnesAsAny() {
@@ -427,8 +430,10 @@ struct MissingFilterTests {
         #expect(found.map(\.tune.id) == ["w1"])
         #expect(CatalogSearch.facetValues(catalog)[.timeSignature] == ["3/4", "4/4"])
         #expect(CatalogFacet.timeSignature.storageKey == "time_signature")
-        #expect(CatalogFacet.timeSignature.label == TuneFieldLabels.timeSignature)
-        #expect(CatalogFacet.timeSignature.capsuleLabel("other") == "\(CatalogFacet.timeSignatureCapsule): other")
+        #expect(CatalogFacet.timeSignature.label(played: []) == TuneFieldLabels.timeSignature)
+        #expect(
+            CatalogFacet.timeSignature.capsuleLabel("other", played: [])
+                == "\(CatalogFacet.timeSignatureCapsule): other")
     }
 
     @Test func neverOffersOrMatchesAudioOnEntriesReadWithoutIt() {
@@ -466,8 +471,8 @@ struct MissingFilterTests {
     }
 
     @Test func showsACapsuleForMissing() {
-        let set = CatalogFilterRow.setFilters(CatalogFilters(missing: .audio))
-        #expect(set.map(\.label) == ["\(CatalogFilterSheet.missing) \(MissingAttribute.audio.label)"])
+        let set = CatalogFilterRow.setFilters(CatalogFilters(missing: .audio), played: ["violin"])
+        #expect(set.map(\.label) == ["\(CatalogFilterSheet.missing) \(MissingAttribute.audio.label(played: []))"])
         var removed = CatalogFilters(status: "known", missing: .audio)
         set[0].remove(&removed)
         #expect(removed == CatalogFilters(status: "known"))
@@ -682,6 +687,22 @@ struct SearchIntentTests {
         try await eventually { model.results != nil }
         let facets = try #require(model.results?.facets)
         #expect(facets.contains(.tuning("violin")) && facets.contains(.tuning("five_string_banjo")))
+    }
+
+    @Test func namesABanjoInFullOnceTheMusicianPlaysBothKinds() async throws {
+        let root = TemporaryRoot()
+        let store = try await sampleStore(root)
+        let commands = Commands(store: store)
+        try await commands.setInstruments(clerkUserID: store.userID, instruments: ["five_string_banjo"])
+        let model = CatalogModel(store: store)
+        func label() -> String? {
+            model.results.map { CatalogFacet.tuning("five_string_banjo").label(played: $0.instruments) }
+        }
+        try await eventually { label() == "Banjo Tuning" }
+
+        try await commands.setInstruments(
+            clerkUserID: store.userID, instruments: ["five_string_banjo", "tenor_banjo"])
+        try await eventually { label() == "5\u{2011}String Banjo Tuning" }
     }
 
     @Test func persistsFiltersInTheWebsShapeAndClearsHiddenFacets() async throws {

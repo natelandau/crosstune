@@ -164,14 +164,14 @@ struct CatalogFilterSheet: View {
     @ViewBuilder private func facetPopUp(_ facet: CatalogFacet, _ results: CatalogResults) -> some View {
         #if os(macOS)
             MacPopUp(
-                facet.label, selection: selection(facet, results),
+                facet.label(played: results.instruments), selection: selection(facet, results),
                 options: [nil] + results.choices(facet).map(Optional.some),
                 label: { $0.map(facet.valueLabel) ?? Self.any },
                 isSet: results.selected(facet) != nil
             )
             .contentMask()
         #else
-            Picker(facet.label, selection: selection(facet, results)) {
+            Picker(facet.label(played: results.instruments), selection: selection(facet, results)) {
                 Text(Self.any).tag(String?.none)
                 ForEach(results.choices(facet), id: \.self) { value in
                     Text(facet.valueLabel(value)).contentMask().tag(String?.some(value))
@@ -188,12 +188,13 @@ struct CatalogFilterSheet: View {
         }
         #if os(macOS)
             MacPopUp(
-                Self.missing, selection: missing, choices: results.missingOptions, label: { $0?.label ?? Self.any })
+                Self.missing, selection: missing, choices: results.missingOptions,
+                label: { $0?.label(played: results.instruments) ?? Self.any })
         #else
             Picker(Self.missing, selection: missing) {
                 Text(Self.any).tag(MissingAttribute?.none)
                 ForEach(results.missingOptions, id: \.self) { attribute in
-                    Text(attribute.label).tag(MissingAttribute?.some(attribute))
+                    Text(attribute.label(played: results.instruments)).tag(MissingAttribute?.some(attribute))
                 }
             }
         #endif

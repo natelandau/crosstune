@@ -43,12 +43,12 @@ public enum CatalogFacet: Hashable, Sendable {
         }
     }
 
-    public var label: String {
+    public func label(played: Set<String>) -> String {
         switch self {
         case .key: "Key"
         case .tuneType: "Type"
         case .mode: "Mode"
-        case .tuning(let instrument): "\(Vocabulary.instrumentLabel(instrument)) Tuning"
+        case .tuning(let instrument): "\(Vocabulary.instrumentName(instrument, played: played)) Tuning"
         case .genre: "Genre"
         case .timeSignature: TuneFieldLabels.timeSignature
         case .composer: TuneFieldLabels.composer
@@ -91,10 +91,10 @@ public enum CatalogFacet: Hashable, Sendable {
     /// two instruments can share a tuning's name; a composer or learned from names its field,
     /// since one person can be both; and a time signature names its field, since a value such as
     /// "other" says nothing alone.
-    public func capsuleLabel(_ value: String) -> String {
+    public func capsuleLabel(_ value: String, played: Set<String>) -> String {
         switch self {
-        case .tuning(let instrument): "\(Vocabulary.instrumentLabel(instrument)): \(value)"
-        case .composer, .learnedFrom: "\(label): \(value)"
+        case .tuning(let instrument): "\(Vocabulary.instrumentName(instrument, played: played)): \(value)"
+        case .composer, .learnedFrom: "\(label(played: played)): \(value)"
         case .timeSignature: "\(Self.timeSignatureCapsule): \(value)"
         default: valueLabel(value)
         }

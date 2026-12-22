@@ -26,14 +26,14 @@ extension RecordingAttributeID {
     }
 
     /// The detail's label: its row's, its editor's title, and its item in Add Detail….
-    nonisolated var label: String {
+    nonisolated func label(played: Set<String>) -> String {
         switch self {
         case .tune: RecordingPageCopy.tune
         case .players: RecordingPageCopy.players
         case .recorded: RecordingPageCopy.recorded
         case .key: TuneFieldLabels.key
-        case .tuning(let instrument): TuneFieldLabels.tuning(instrument)
-        case .capo(let instrument): TuneFieldLabels.capo(instrument)
+        case .tuning(let instrument): TuneFieldLabels.tuning(instrument, played: played)
+        case .capo(let instrument): TuneFieldLabels.capo(instrument, played: played)
         case .source: RecordingPageCopy.source
         case .location: RecordingPageCopy.location
         }
@@ -53,25 +53,31 @@ enum RecordingPageRows {
         }
         var result: [AttributeColumnRow<RecordingAttributeID>] = []
         if rows.tuneID != nil {
-            result.append(AttributeColumnRow(id: .tune, label: RecordingAttributeID.tune.label, text: rows.tuneTitle))
+            result.append(
+                AttributeColumnRow(
+                    id: .tune, label: RecordingAttributeID.tune.label(played: rows.instruments), text: rows.tuneTitle))
         }
-        result.append(AttributeColumnRow(id: .recorded, label: RecordingAttributeID.recorded.label, text: recorded))
         result.append(
             AttributeColumnRow(
-                id: .players, label: RecordingAttributeID.players.label, text: nil, names: recording.playerNames))
+                id: .recorded, label: RecordingAttributeID.recorded.label(played: rows.instruments), text: recorded))
+        result.append(
+            AttributeColumnRow(
+                id: .players, label: RecordingAttributeID.players.label(played: rows.instruments), text: nil,
+                names: recording.playerNames))
         if let key = keyRow(recording) {
             result.append(
                 AttributeColumnRow(
-                    id: .key, label: RecordingAttributeID.key.label, text: key.text, spokenText: key.spoken,
+                    id: .key, label: RecordingAttributeID.key.label(played: rows.instruments), text: key.text,
+                    spokenText: key.spoken,
                     keyPill: key.pill))
         }
-        result += TuningDetailRows.set(recording.tunings).map {
+        result += TuningDetailRows.set(recording.tunings, played: rows.instruments).map {
             AttributeColumnRow(id: RecordingAttributeID($0.kind), label: $0.label, text: $0.text)
         }
         if let source = shownSource(recording) {
             result.append(
                 AttributeColumnRow(
-                    id: .source, label: RecordingAttributeID.source.label, text: source,
+                    id: .source, label: RecordingAttributeID.source.label(played: rows.instruments), text: source,
                     link: sourceLink(recording, shown: source)))
         }
         return result

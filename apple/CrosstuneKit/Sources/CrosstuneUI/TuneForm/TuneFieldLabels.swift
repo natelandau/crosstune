@@ -34,12 +34,12 @@ public enum TuneFieldLabels {
     /// An empty field's value, and the choice that leaves a field empty.
     public static let notSet = "Not Set"
 
-    public static func tuning(_ instrument: String) -> String {
-        "\(Vocabulary.instrumentLabel(instrument)) Tuning"
+    public static func tuning(_ instrument: String, played: Set<String>) -> String {
+        "\(Vocabulary.instrumentName(instrument, played: played)) Tuning"
     }
 
-    public static func capo(_ instrument: String) -> String {
-        "\(Vocabulary.instrumentLabel(instrument)) Capo"
+    public static func capo(_ instrument: String, played: Set<String>) -> String {
+        "\(Vocabulary.instrumentName(instrument, played: played)) Capo"
     }
 
     /// A part's mode row label, for as many parts as the API allows.

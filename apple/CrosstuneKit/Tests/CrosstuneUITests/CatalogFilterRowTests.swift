@@ -122,7 +122,8 @@ struct CatalogFilterRowTests {
     @Test func setCountCountsStatusAndKey() {
         #expect(CatalogFilters(status: "known", facets: [.key: "D"]).setCount == 2)
         #expect(CatalogFilters(status: "learning").setCount == 1)
-        #expect(CatalogFilterRow.setFilters(CatalogFilters(status: "learning", facets: [.key: "D"])).isEmpty)
+        #expect(
+            CatalogFilterRow.setFilters(CatalogFilters(status: "learning", facets: [.key: "D"]), played: []).isEmpty)
     }
 
     @Test func sheetListsEveryShownFacetInAllOrderKeyFirst() {

@@ -66,10 +66,11 @@ struct RecordingsFilterSheet: View {
         }
         #if os(macOS)
             MacPopUp(
-                field.label, selection: selection, options: options, label: RecordingFilterChoices.label,
+                field.label(played: model.instruments), selection: selection, options: options,
+                label: RecordingFilterChoices.label,
                 spokenLabel: { RecordingFilterChoices.spokenLabel($0, field: field) }, isSet: selected != .any)
         #else
-            Picker(field.label, selection: selection) {
+            Picker(field.label(played: model.instruments), selection: selection) {
                 ForEach(options, id: \.self) { option in
                     Text(RecordingFilterChoices.label(option))
                         .contentMask()
@@ -88,10 +89,12 @@ struct RecordingsFilterSheet: View {
 /// Each set filter as a removable capsule, the recordings list's first row while one is set.
 struct RecordingsFilterBar: View {
     let filters: RecordingsFilters
+    /// The instruments the musician plays, for a tuning capsule's name.
+    let played: Set<String>
     let onRemove: (RecordingsFilterField) -> Void
 
     var body: some View {
-        RecordingsFilterCapsules(filters: filters, onRemove: onRemove)
+        RecordingsFilterCapsules(filters: filters, played: played, onRemove: onRemove)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -100,10 +103,12 @@ struct RecordingsFilterBar: View {
 /// token. The bar's Filters button opens the sheet.
 struct RecordingsFilterRow: View {
     let filters: RecordingsFilters
+    /// The instruments the musician plays, for a tuning capsule's name.
+    let played: Set<String>
     let onRemove: (RecordingsFilterField) -> Void
 
     var body: some View {
-        RecordingsFilterCapsules(filters: filters, onRemove: onRemove)
+        RecordingsFilterCapsules(filters: filters, played: played, onRemove: onRemove)
             .phoneTransition(RemoveFilterCapsule.insertion)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -113,11 +118,13 @@ struct RecordingsFilterRow: View {
 /// they do not fit.
 private struct RecordingsFilterCapsules: View {
     let filters: RecordingsFilters
+    /// The instruments the musician plays, for a tuning capsule's name.
+    let played: Set<String>
     let onRemove: (RecordingsFilterField) -> Void
 
     var body: some View {
         FlowLayout(spacing: 6, lineSpacing: 6) {
-            ForEach(filters.tokens, id: \.field) { token in
+            ForEach(filters.tokens(played: played), id: \.field) { token in
                 RemoveFilterCapsule(label: token.label, spokenLabel: token.spokenLabel, author: token.author) {
                     onRemove(token.field)
                 }

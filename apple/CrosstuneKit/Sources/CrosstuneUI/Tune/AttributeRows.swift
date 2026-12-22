@@ -33,13 +33,13 @@ extension AttributeID {
     }
 
     /// The field's label on the tune form: its row's label and its editor's title.
-    var label: String {
+    func label(played: Set<String>) -> String {
         switch self {
         case .status: TuneFieldLabels.status
         case .key: TuneFieldLabels.key
         case .partMode(let part): TuneFieldLabels.partMode(part)
-        case .tuning(let instrument): TuneFieldLabels.tuning(instrument)
-        case .capo(let instrument): TuneFieldLabels.capo(instrument)
+        case .tuning(let instrument): TuneFieldLabels.tuning(instrument, played: played)
+        case .capo(let instrument): TuneFieldLabels.capo(instrument, played: played)
         case .tuneType: TuneFieldLabels.tuneType
         case .timeSignature: TuneFieldLabels.timeSignature
         case .partStructure: TuneFieldLabels.partStructure
@@ -87,14 +87,17 @@ public enum AttributeRows {
         let tune = detail.tune
         let userTune = detail.userTune
         func row(_ id: AttributeID, _ text: String?) -> AttributeRow {
-            AttributeRow(id: id, label: id.label, text: text?.isEmpty == false ? text : nil)
+            AttributeRow(
+                id: id, label: id.label(played: detail.instruments), text: text?.isEmpty == false ? text : nil)
         }
         func names(_ id: AttributeID, _ names: [String]) -> AttributeRow {
             AttributeRow(
-                id: id, label: id.label, text: names.isEmpty ? nil : names.joined(separator: ", "), names: names)
+                id: id, label: id.label(played: detail.instruments),
+                text: names.isEmpty ? nil : names.joined(separator: ", "), names: names)
         }
         let tunings = detail.tuningInstruments.flatMap { instrument in
-            TuningDetailRows.rows(tune.tunings, instrument: instrument).map { row(AttributeID($0.kind), $0.text) }
+            TuningDetailRows.rows(tune.tunings, instrument: instrument, played: detail.instruments)
+                .map { row(AttributeID($0.kind), $0.text) }
         }
         let keyText = KeyModeText.row(key: tune.key, modes: tune.modes)
         var keyRow = row(.key, keyText?.text)

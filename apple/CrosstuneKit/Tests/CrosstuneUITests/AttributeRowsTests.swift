@@ -129,6 +129,16 @@ struct AttributeRowsTests {
         #expect(banjo?.text == "gDGBD")
     }
 
+    /// Both rows show, and only the banjo the musician plays takes the short name.
+    @Test func namesTheTwoBanjosApart() {
+        let held: JSONValue = .object(["tuning": .string("gDGBD")])
+        let shown = detail(
+            Tune(createdAt: noon, title: "T", tunings: ["five_string_banjo": held, "tenor_banjo": held]),
+            instruments: ["five_string_banjo"])
+        #expect(row(.tuning("five_string_banjo"), in: shown)?.label == "Banjo Tuning")
+        #expect(row(.tuning("tenor_banjo"), in: shown)?.label == "Tenor Banjo Tuning")
+    }
+
     @Test func showsAnUnparsableLearnedOnAsStored() {
         #expect(row(.learnedOn, in: detail(learnedOn: "last spring"))?.text == "last spring")
     }

@@ -456,12 +456,20 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             StatsCopy.onThisDayLine(.init(kind: .firstTune, id: "t", years: 1), title: "Kesh")
                 == "Your first tune, Kesh, one year ago")
         #expect(
-            StatsCopy.rarityLine(.init(attribute: .keyMode, value: "E dorian", tuneID: "t"))
+            StatsCopy.rarityLine(.init(attribute: .keyMode, value: "E dorian", tuneID: "t"), played: [])
                 == "Your only tune in E dorian")
         #expect(
-            StatsCopy.rarityLine(.init(attribute: .tuning, value: "AEAE", instrument: "violin", tuneID: "t"))
+            StatsCopy.rarityLine(
+                .init(attribute: .tuning, value: "AEAE", instrument: "violin", tuneID: "t"), played: [])
                 == "Your only violin tune in AEAE")
-        #expect(StatsCopy.rarityLine(.init(attribute: .tuneType, value: "reel", tuneID: "t")) == "Your only reel")
+        #expect(
+            StatsCopy.rarityLine(
+                .init(attribute: .tuning, value: "Sawmill (gDGCD)", instrument: "five_string_banjo", tuneID: "t"),
+                played: ["five_string_banjo"])
+                == "Your only banjo tune in Sawmill (gDGCD)")
+        #expect(
+            StatsCopy.rarityLine(.init(attribute: .tuneType, value: "reel", tuneID: "t"), played: [])
+                == "Your only reel")
         #expect(StatsCopy.archivedLine(1) == "1 archived tune, not counted above")
     }
 

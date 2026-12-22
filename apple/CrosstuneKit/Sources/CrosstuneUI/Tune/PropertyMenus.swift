@@ -247,7 +247,8 @@ struct TunePropertyMenu<Label: View>: View {
         switch kind {
         case .tuning(let instrument):
             TuningMenu(
-                instrument: instrument, tunings: detail.tune.tunings, style: style, name: name, value: value,
+                instrument: instrument, played: detail.instruments, tunings: detail.tune.tunings, style: style,
+                name: name, value: value,
                 write: writeTuning
             ) {
                 label
@@ -292,7 +293,7 @@ private struct TuneFieldMenu<Label: View>: View {
                 Color.clear
                     .attributeEditor(
                         for: editing, detail: detail, isPresented: .presenting(editing, in: $editing),
-                        label: editing.label, write: write)
+                        label: editing.label(played: detail.instruments), write: write)
             }
         } label: {
             label

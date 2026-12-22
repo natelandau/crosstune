@@ -163,7 +163,10 @@ struct ModeRows: View {
 
 /// A tuning row per instrument, and a capo row for each that takes one.
 struct TuningRows: View {
+    /// The instruments to show rows for.
     let instruments: [String]
+    /// The instruments the musician plays, which decide how each row names its own.
+    let played: Set<String>
     @Binding var values: TuneFormValues
     /// The tuning field's focus, for a single instrument's rows whose caller moves it.
     var focus: FocusState<Bool>.Binding?
@@ -181,7 +184,8 @@ struct TuningRows: View {
     var body: some View {
         ForEach(instruments, id: \.self) { instrument in
             SuggestionField(
-                TuneFieldLabels.tuning(instrument), rowLabel: Vocabulary.instrumentLabel(instrument),
+                TuneFieldLabels.tuning(instrument, played: played),
+                rowLabel: Vocabulary.instrumentName(instrument, played: played),
                 value: Binding {
                     values.tuning(instrument).tuning
                 } set: { tuning in
@@ -199,12 +203,12 @@ struct TuningRows: View {
                 }
                 #if os(macOS)
                     MacPopUp(
-                        TuneFieldLabels.capo(instrument), selection: capo,
+                        TuneFieldLabels.capo(instrument, played: played), selection: capo,
                         choices: Vocabulary.capoFrets,
                         label: { $0.map { "\($0)" } ?? PropertyMenuCopy.none })
                 #else
                     if outsideForm {
-                        LabeledContent(TuneFieldLabels.capo(instrument)) {
+                        LabeledContent(TuneFieldLabels.capo(instrument, played: played)) {
                             capoPicker(instrument, capo).labelsHidden()
                         }
                     } else {
@@ -217,7 +221,7 @@ struct TuningRows: View {
 
     #if !os(macOS)
         private func capoPicker(_ instrument: String, _ capo: Binding<Int64?>) -> some View {
-            Picker(TuneFieldLabels.capo(instrument), selection: capo) {
+            Picker(TuneFieldLabels.capo(instrument, played: played), selection: capo) {
                 Text(PropertyMenuCopy.none).tag(Int64?.none)
                 ForEach(Vocabulary.capoFrets, id: \.self) { fret in
                     Text("\(fret)").tag(Int64?.some(fret))

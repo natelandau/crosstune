@@ -140,7 +140,9 @@ private struct RecordingEditing: ViewModifier {
             editing(
                 content, RecordingEdit.tuning(recording, instrument: instrument),
                 commit: { await $0.setTuning($1.change(from: $2, instrument: instrument)) },
-                body: { controls in TuningEditor(instrument: instrument, controls: controls) })
+                body: { controls in
+                    TuningEditor(instrument: instrument, played: rows.instruments, controls: controls)
+                })
         case .capo:
             // A capo opens its tuning's menu, never an editor.
             content
