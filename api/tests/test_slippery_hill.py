@@ -6,11 +6,12 @@ from datetime import UTC, datetime
 
 import pytest
 
-from crosstune.links.slippery_hill import parse_tune_page
+from crosstune.links.slippery_hill import PageKey, parse_key, parse_tune_page
+from crosstune.vocabulary import Mode
 from tests.shared_cases import FIXTURES_ROOT
 
-# Title and file are checked against fixtures/link-metadata; these tests cover the year and
-# the artist, which only the import job reads.
+# Title and file are checked against fixtures/link-metadata; these tests cover the details
+# that only the import job reads.
 PAGES = FIXTURES_ROOT / "link-metadata" / "pages"
 
 
@@ -68,3 +69,46 @@ def test_the_oldest_and_newest_years_are_kept() -> None:
     this_year = datetime.now(UTC).year
     assert parse_tune_page(field("field-r-year", "1800")).year == 1800
     assert parse_tune_page(field("field-r-year", str(this_year))).year == this_year
+
+
+def test_reads_the_key_players_and_provenance() -> None:
+    html = (
+        field("field-r-key", "G")
+        + field("field-r-tuning", "GDAD")
+        + field("field-r-media-source", "Brunswick 556 78 rpm")
+        + field("field-r-played-by", "Lowe Stokes with the Swamp Rooters")
+        + field("field-r-collections-reference", "<a>Milliner-Koken Collection</a>")
+    )
+    page = parse_tune_page(html)
+    assert page.key == PageKey("G", None)
+    assert page.tuning == "GDAD"
+    assert page.release == "Brunswick 556 78 rpm"
+    assert page.played_by == "Lowe Stokes with the Swamp Rooters"
+    assert page.collection == "Milliner-Koken Collection"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("G", PageKey("G", None)),
+        ("bb", PageKey("Bb", None)),
+        ("F\u266f", PageKey("F#", None)),
+        ("E\u266d Major", PageKey("Eb", Mode.MAJOR)),
+        ("Am", PageKey("A", Mode.MINOR)),
+        ("bm", PageKey("B", Mode.MINOR)),
+        ("Bbm", PageKey("Bb", Mode.MINOR)),
+        ("A modal", PageKey("A", Mode.MODAL)),
+        ("D MIXOLYDIAN", PageKey("D", Mode.MIXOLYDIAN)),
+        (None, None),
+        ("", None),
+        ("H", None),
+        ("Cb", None),
+        ("AM", None),
+        ("D/A", None),
+        ("G and D", None),
+        ("A other", None),
+        ("G (capo 2)", None),
+    ],
+)
+def test_only_one_clear_key_is_read(text: str | None, expected: PageKey | None) -> None:
+    assert parse_key(text) == expected

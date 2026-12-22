@@ -17,6 +17,11 @@ from crosstune.db.engine import make_sessionmaker
 from crosstune.db.locks import advisory_lock_key
 from crosstune.jobs import importer as importer_module
 from crosstune.jobs.attempt import MAX_ATTEMPTS
+from crosstune.jobs.handlers.imports import (
+    NOTES_COLLECTION_LABEL,
+    NOTES_RELEASE_LABEL,
+    NOTES_TUNING_LABEL,
+)
 from crosstune.jobs.runner import JobRunner
 from crosstune.links.slippery_hill import UPLOAD_FIELD
 from crosstune.models import Job, Recording, User
@@ -42,6 +47,16 @@ PAGE = "https://www.slippery-hill.com/content/bear-creek-sally-goodin"
 FILE = "https://www.slippery-hill.com/system/files/recordings/bearcreeksallygoodin_bobholt.mp3"
 PAGE_HTML = (FIXTURES_ROOT / "link-metadata" / "pages" / "bear-creek-sally-goodin.html").read_text()
 AUDIO = b"ID3" + b"\x00" * 2048
+
+
+def page_with(**fields: str) -> str:
+    """The saved page with more details, each named as its class is, less the `field-r-`."""
+    extra = "".join(
+        f'<div class="field field--name-field-r-{name.replace("_", "-")} field--label-inline">'
+        f'<div class="field__item">{text}</div></div>'
+        for name, text in fields.items()
+    )
+    return PAGE_HTML + extra
 
 
 @pytest.fixture
@@ -616,6 +631,137 @@ async def test_import_splits_the_artist_into_players(
     assert rec.state == "uploaded"
     assert rec.player_names == ["Tommy Jarrell", "Fred Cockerham"]
     assert rec.players == "Tommy Jarrell, Fred Cockerham"
+
+
+@pytest.mark.parametrize(
+    ("played_by", "artist", "expected"),
+    [
+        ("Ann Lee, Bo Ray &amp; Cy Dow", "Barn Band", ["Ann Lee", "Bo Ray", "Cy Dow"]),
+        ("Ann Lee with the Barn Band", "Ann Lee", ["Ann Lee"]),
+        ("Ann Lee with Bo Ray, and Cy Dow", "Barn Band", ["Ann Lee", "Bo Ray", "Cy Dow"]),
+        ("Ann Lee with probably Bo Ray, piano", "Ann Lee", ["Ann Lee"]),
+        ("Ann Lee and His Barn Band", "Ann Lee", ["Ann Lee"]),
+        ("Ann Lee", "", ["Ann Lee"]),
+        ("Ann Lee with probably Bo Ray, piano", "", ["Ann Lee"]),
+        ("The Barn Band", "", ["The Barn Band"]),
+    ],
+    ids=[
+        "several-names",
+        "one-name",
+        "names-after-with",
+        "instrument",
+        "band-phrase",
+        "no-artist",
+        "instrument-no-artist",
+        "band-no-artist",
+    ],
+)
+async def test_import_prefers_played_by_when_it_names_several_people(
+    importer, verify_session, mock_http: MockHttp, played_by: str, artist: str, expected: list[str]
+) -> None:
+    runner, _ = importer
+    html = page_with(played_by=played_by).replace("Bob Holt", artist)
+    mock_http.add(PAGE, httpx2.Response(200, text=html))
+    mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
+    rec = await seed_import(verify_session)
+
+    await runner.run_once()
+
+    await verify_session.refresh(rec)
+    assert rec.player_names == expected
+
+
+@pytest.mark.parametrize(
+    ("fields", "key", "notes"),
+    [
+        (
+            {
+                "key": "A minor",
+                "collections_reference": "Milliner-Koken",
+                "media_source": "Brunswick 556",
+                "tuning": "GDAD",
+            },
+            ("A", "minor"),
+            (
+                f"{NOTES_TUNING_LABEL}: GDAD\n{NOTES_RELEASE_LABEL}: Brunswick 556\n"
+                f"{NOTES_COLLECTION_LABEL}: Milliner-Koken"
+            ),
+        ),
+        ({"tuning": "GDAD"}, (None, None), f"{NOTES_TUNING_LABEL}: GDAD"),
+        ({}, (None, None), None),
+    ],
+    ids=["every-detail", "some-details", "no-details"],
+)
+async def test_import_fills_key_and_notes(
+    importer,
+    verify_session,
+    mock_http: MockHttp,
+    fields: dict[str, str],
+    key: tuple[str | None, str | None],
+    notes: str | None,
+) -> None:
+    runner, _ = importer
+    mock_http.add(PAGE, httpx2.Response(200, text=page_with(**fields)))
+    mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
+    rec = await seed_import(verify_session)
+
+    await runner.run_once()
+
+    await verify_session.refresh(rec)
+    assert rec.state == "uploaded"
+    assert (rec.key, rec.mode) == key
+    assert rec.notes == notes
+
+
+async def test_import_clips_notes_to_their_limit(
+    importer, verify_session, mock_http: MockHttp
+) -> None:
+    runner, _ = importer
+    limit = LIMITS["recordings"]["notes"]
+    mock_http.add(PAGE, httpx2.Response(200, text=page_with(tuning="x" * limit)))
+    mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
+    rec = await seed_import(verify_session)
+
+    await runner.run_once()
+
+    await verify_session.refresh(rec)
+    assert rec.state == "uploaded"
+    assert rec.notes is not None
+    assert len(rec.notes) == limit
+
+
+@pytest.mark.parametrize(
+    ("key", "mode", "notes", "edited_after"),
+    [
+        ("D", None, "Mine", timedelta(0)),
+        (None, "minor", "Mine", timedelta(0)),
+        (None, None, None, timedelta(seconds=5)),
+    ],
+    ids=["set", "only-a-mode-set", "cleared"],
+)
+async def test_import_keeps_a_key_and_notes_the_user_set_or_cleared(
+    importer,
+    verify_session,
+    mock_http: MockHttp,
+    key: str | None,
+    mode: str | None,
+    notes: str | None,
+    edited_after: timedelta,
+) -> None:
+    runner, _ = importer
+    html = page_with(key="A minor", tuning="GDAD")
+    mock_http.add(PAGE, httpx2.Response(200, text=html))
+    mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
+    rec = await seed_import(verify_session)
+    rec.key, rec.mode, rec.notes = key, mode, notes
+    rec.updated_at = rec.created_at + edited_after
+    await verify_session.commit()
+
+    await runner.run_once()
+
+    await verify_session.refresh(rec)
+    assert rec.state == "uploaded"
+    assert (rec.key, rec.mode, rec.notes) == (key, mode, notes)
 
 
 async def test_import_keeps_players_set_while_downloading(
