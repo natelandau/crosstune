@@ -1,6 +1,7 @@
 import { Piano, Tags, type LucideIcon } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
-import { FACET_LABELS, isFilterValue, type CatalogFilters, type Facet } from '../../catalog/filters'
+import type { Instrument } from '../../../api/vocabulary'
+import { facetLabel, isFilterValue, type CatalogFilters, type Facet } from '../../catalog/filters'
 import { ErrorLine } from '../../../ui/ErrorLine'
 import { KeyPill } from '../../../ui/KeyPill'
 import { PressableRow } from '../../../ui/PressableRow'
@@ -81,10 +82,13 @@ function keyRows(
  */
 export function Breakdowns({
   breakdowns,
+  played,
   onFilter,
   filterError,
 }: {
   breakdowns: BreakdownsData
+  /** The instruments the musician plays, which decide what a banjo is called. */
+  played: ReadonlySet<Instrument>
   onFilter: OnFilter
   filterError: (header: string) => string | null
 }) {
@@ -102,12 +106,12 @@ export function Breakdowns({
         />
       )}
       {breakdownGroups(breakdowns).map(({ values, facet }) => {
-        const header = FACET_LABELS[facet]
+        const header = facetLabel(facet, played)
         if (values.length === 0) return null
         const opens = !READ_ONLY_FACETS.includes(facet)
         return (
           <Breakdown
-            key={header}
+            key={facet}
             icon={Tags}
             title={header}
             rows={values.map(({ value, count }) => {

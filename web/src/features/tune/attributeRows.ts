@@ -165,8 +165,13 @@ const statusText = (status: string) =>
 const orNull = (value: string | null | undefined) => value || null
 
 /** What a field is called: on its button, row, menu, and editor, and in Add Detail…'s menu. */
-export function attributeLabel(id: AttributeId): string {
-  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id)!)
+export function attributeLabel(id: AttributeId, played: ReadonlySet<Instrument>): string {
+  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id), played)
+  return fieldLabel(id)
+}
+
+/** What a field other than a tuning is called. */
+export function fieldLabel(id: Exclude<AttributeId, TuningKey>): string {
   if (isPartModeId(id)) return PART_MODE_LABEL[id]
   if (id === 'status') return STATUS_HEADER
   if (id === 'key') return KEY
@@ -209,11 +214,11 @@ function detailText(view: TuneView, id: Exclude<AttributeId, TuningKey>): string
  * The Details rows of a tune: every field that holds a value, in their usual order. A row of a
  * field a menu picks opens that menu; any other opens its field's editor.
  */
-export function detailRows(view: TuneView): AttributeRow[] {
+export function detailRows(view: TuneView, played: ReadonlySet<Instrument>): AttributeRow[] {
   const fieldRows = (id: Exclude<AttributeId, TuningKey>): AttributeRow[] => {
     const text = detailText(view, id)
     if (!text) return []
-    const label = attributeLabel(id)
+    const label = fieldLabel(id)
     if (isMenuId(id)) return [{ kind: 'menu', id, menu: id, label, text }]
     const row = { kind: 'editor', id, label, text } as const
     if (id === 'composer' || id === 'learned_from') return [{ ...row, names: namesOf(view, id) }]
@@ -222,7 +227,7 @@ export function detailRows(view: TuneView): AttributeRow[] {
   }
   return [
     ...EARLIER_DETAIL_IDS.flatMap(fieldRows),
-    ...tuningDetailRows(view.tune.tunings).map((row): AttributeRow => ({
+    ...tuningDetailRows(view.tune.tunings, played).map((row): AttributeRow => ({
       kind: 'menu',
       ...row,
       menu: tuningKey(tuningRowInstrument(row.id)),
@@ -236,7 +241,7 @@ export function detailRows(view: TuneView): AttributeRow[] {
  * instrument a tuning button shows that holds none. Modes are stored in part order with no gaps,
  * so only the part after the last one set can take a mode.
  */
-export function addableDetails(view: TuneView, instruments: readonly Instrument[]): AddableId[] {
+export function addableDetails(view: TuneView, instruments: ReadonlySet<Instrument>): AddableId[] {
   const { tune } = view
   const nextPart = knownModes(view).length
   // Stored modes this client does not know take part places too.
@@ -248,7 +253,7 @@ export function addableDetails(view: TuneView, instruments: readonly Instrument[
     ...(tune.part_structure ? [] : (['part_structure'] as const)),
     ...(tune.is_crooked ? [] : (['is_crooked'] as const)),
     ...(['key', 'alternate_titles'] as const).filter(isEmpty),
-    ...addableTunings(tune.tunings, new Set(instruments)),
+    ...addableTunings(tune.tunings, instruments),
     ...LATER_DETAIL_IDS.filter(isEmpty),
   ]
 }
@@ -258,7 +263,10 @@ export function addableDetails(view: TuneView, instruments: readonly Instrument[
  * tuning for each instrument the musician plays, and for any other instrument whose tuning the
  * tune holds, so a stored tuning never goes out of sight.
  */
-export function propertyButtons(view: TuneView, instruments: Instrument[]): PropertyButton[] {
+export function propertyButtons(
+  view: TuneView,
+  instruments: ReadonlySet<Instrument>,
+): PropertyButton[] {
   const { tune, userTune } = view
   const button = (id: PropertyButton['id'], value: string | null): PropertyButton => ({ id, value })
   const whenSet = (id: 'tune_type' | 'time_signature' | 'genre'): PropertyButton[] => {
@@ -270,7 +278,7 @@ export function propertyButtons(view: TuneView, instruments: Instrument[]): Prop
     ...whenSet('tune_type'),
     ...whenSet('time_signature'),
     ...whenSet('genre'),
-    ...tuningInstruments(new Set(instruments), tune).map((instrument) =>
+    ...tuningInstruments(instruments, tune).map((instrument) =>
       button(tuningKey(instrument), tuningDisplay(instrument, tune.tunings)),
     ),
   ]

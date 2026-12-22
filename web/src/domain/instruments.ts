@@ -1,5 +1,5 @@
 import { INSTRUMENTS, type Instrument } from '../api/vocabulary'
-import { CAPO_INSTRUMENTS, INSTRUMENT_LABELS, STANDARD_TUNINGS } from '../constants'
+import { BANJO_NAME, CAPO_INSTRUMENTS, INSTRUMENT_LABELS, STANDARD_TUNINGS } from '../constants'
 import { isInstrument, storedInstruments, type LocalUserSettings } from '../db/types'
 import { completeRecord } from './completeRecord'
 
@@ -40,6 +40,8 @@ export function isTuningKey(key: string): key is TuningKey {
   return KEY_INSTRUMENTS.has(key)
 }
 
+export function tuningKeyInstrument(key: TuningKey): Instrument
+export function tuningKeyInstrument(key: string): Instrument | undefined
 export function tuningKeyInstrument(key: string): Instrument | undefined {
   return KEY_INSTRUMENTS.get(key)
 }
@@ -57,13 +59,32 @@ export function byTuningKey<T>(value: (instrument: Instrument) => T): Record<Tun
   )
 }
 
-export const tuningLabel = (instrument: Instrument) => `${INSTRUMENT_LABELS[instrument]} Tuning`
+const OTHER_BANJO: Partial<Record<Instrument, Instrument>> = {
+  five_string_banjo: 'tenor_banjo',
+  tenor_banjo: 'five_string_banjo',
+}
 
-export const capoLabel = (instrument: Instrument) => `${INSTRUMENT_LABELS[instrument]} Capo`
+/**
+ * An instrument's name everywhere but Settings, where the musician picks between the full names.
+ * A player of one kind of banjo calls it a banjo. The kind they do not play keeps its full name,
+ * so a tune that holds a tuning for each still tells them apart.
+ */
+export function instrumentName(instrument: Instrument, played: ReadonlySet<Instrument>): string {
+  const otherBanjo = OTHER_BANJO[instrument]
+  return otherBanjo && played.has(instrument) && !played.has(otherBanjo)
+    ? BANJO_NAME
+    : INSTRUMENT_LABELS[instrument]
+}
 
-/** Whether a display helper should prefix its text with the instrument's label. */
+export const tuningLabel = (instrument: Instrument, played: ReadonlySet<Instrument>) =>
+  `${instrumentName(instrument, played)} Tuning`
+
+export const capoLabel = (instrument: Instrument, played: ReadonlySet<Instrument>) =>
+  `${instrumentName(instrument, played)} Capo`
+
 interface DisplayOptions {
-  withInstrument?: boolean
+  /** The instruments the musician plays, to start the text with the instrument's name for them. */
+  namedFor?: ReadonlySet<Instrument>
 }
 
 // A pulled row can come from a server newer than this client, so the map is read defensively
@@ -144,14 +165,18 @@ export function tuningInstruments(
 
 const labeledText = (label: string, text: string) => `${label}: ${text}`
 
-/** A tuning's text prefixed with its instrument's label, as `Mandolin: GDAE`. */
-export function withInstrumentLabel(instrument: Instrument, text: string): string {
-  return labeledText(INSTRUMENT_LABELS[instrument], text)
+/** A tuning's text prefixed with its instrument's name, as `Mandolin: GDAE`. */
+export function withInstrumentLabel(
+  instrument: Instrument,
+  text: string,
+  played: ReadonlySet<Instrument>,
+): string {
+  return labeledText(instrumentName(instrument, played), text)
 }
 
 /**
- * One tuning's text: the tuning, its capo, or both. `options.withInstrument` prefixes the
- * instrument's label from `INSTRUMENT_LABELS`.
+ * One tuning's text: the tuning, its capo, or both. `options.namedFor` starts it with the
+ * instrument's name.
  */
 export function tuningDisplay(
   instrument: Instrument,
@@ -161,7 +186,7 @@ export function tuningDisplay(
   const { tuning, capo } = tuningEntry(tunings, instrument)
   const text = capo === null ? tuning : tuning === null ? `Capo ${capo}` : `${tuning}, capo ${capo}`
   if (text === null) return null
-  return options?.withInstrument ? withInstrumentLabel(instrument, text) : text
+  return options?.namedFor ? withInstrumentLabel(instrument, text, options.namedFor) : text
 }
 
 /**
@@ -198,7 +223,7 @@ export function playedTuningParts(
   return INSTRUMENTS.filter((instrument) => instruments.has(instrument)).flatMap((instrument) => {
     const text = describe(instrument, tunings)
     if (!text) return []
-    return [{ label: instruments.size > 1 ? INSTRUMENT_LABELS[instrument] : null, text }]
+    return [{ label: instruments.size > 1 ? instrumentName(instrument, instruments) : null, text }]
   })
 }
 

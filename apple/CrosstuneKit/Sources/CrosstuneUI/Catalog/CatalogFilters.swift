@@ -72,9 +72,9 @@ public enum MissingAttribute: Hashable, Sendable, RawRepresentable {
         }
     }
 
-    public var label: String {
+    public func label(played: Set<String>) -> String {
         switch self {
-        case .facet(let facet): facet.label
+        case .facet(let facet): facet.label(played: played)
         case .partStructure: TuneFieldLabels.partStructure
         case .learnedOn: TuneFieldLabels.learnedOn
         case .audio: "Audio"

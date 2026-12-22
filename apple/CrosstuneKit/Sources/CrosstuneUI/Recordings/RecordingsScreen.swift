@@ -264,7 +264,7 @@ private struct RecordingsContent: View {
                             .listRowInsets(MacStyle.columnBarInsets)
                             .plainListRow()
                     } else if model.filterCount > 0 {
-                        RecordingsFilterBar(filters: model.filters) { field in
+                        RecordingsFilterBar(tokens: model.filters.tokens(played: model.instruments)) { field in
                             Task { await model.setFilter(field, to: .any) }
                         }
                         .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 2))
@@ -282,7 +282,7 @@ private struct RecordingsContent: View {
                 #else
                     reminderRow
                     if model.filterCount > 0 {
-                        RecordingsFilterRow(filters: model.filters) { field in
+                        RecordingsFilterRow(tokens: model.filters.tokens(played: model.instruments)) { field in
                             Task { await model.setFilter(field, to: .any) }
                         }
                         .listRowInsets(

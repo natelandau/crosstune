@@ -1,4 +1,6 @@
-import { INSTRUMENT_LABELS, STATUS_LABELS } from '../../constants'
+import type { Instrument } from '../../api/vocabulary'
+import { STATUS_LABELS } from '../../constants'
+import { instrumentName } from '../../domain/instruments'
 import { isInstrument } from '../../db/types'
 import { ISOLATE_LABEL, LOOPS_LABEL, MUTE, SOLO, SPEED_LABEL } from '../../ui/player/playerToolCopy'
 import { providerLabel } from '../links/display'
@@ -197,21 +199,24 @@ export function onThisDayLine(line: OnThisDay, title: string | null): string {
   }
 }
 
-function instrumentWord(instrument: string | undefined): string {
+function instrumentWord(instrument: string | undefined, played: ReadonlySet<Instrument>): string {
   return instrument && isInstrument(instrument)
-    ? INSTRUMENT_LABELS[instrument].toLowerCase()
+    ? instrumentName(instrument, played).toLowerCase()
     : (instrument ?? '')
 }
 
-/** One rarity line. The tune it names shows beside it. */
-export function rarityLine(rarity: Rarity): string {
+/**
+ * One rarity line. The tune it names shows beside it.
+ * @param played The instruments the musician plays, which decide what a banjo is called.
+ */
+export function rarityLine(rarity: Rarity, played: ReadonlySet<Instrument>): string {
   switch (rarity.attribute) {
     case 'key_mode':
       return `Your only tune in ${rarity.value}`
     case 'time_signature':
       return `Your only ${rarity.value} tune`
     case 'tuning':
-      return `Your only ${instrumentWord(rarity.instrument)} tune in ${rarity.value}`
+      return `Your only ${instrumentWord(rarity.instrument, played)} tune in ${rarity.value}`
     case 'tune_type':
       return `Your only ${rarity.value}`
     case 'genre':

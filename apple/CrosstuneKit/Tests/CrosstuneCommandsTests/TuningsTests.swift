@@ -44,10 +44,10 @@ struct TuningDisplayTests {
     }
 
     @Test func namesTheInstrumentWhenAsked() {
-        #expect(tuningDisplay(tunings, instrument: "mandolin", withInstrument: true) == "Mandolin: Cross A (AEAE)")
+        #expect(tuningDisplay(tunings, instrument: "mandolin", namedFor: ["mandolin"]) == "Mandolin: Cross A (AEAE)")
         #expect(
-            tuningDisplay(tunings, instrument: "five_string_banjo", withInstrument: true)
-                == "5\u{2011}String Banjo: Open G (gDGBD), capo 2")
-        #expect(tuningDisplay(tunings, instrument: "hardanger", withInstrument: true) == "hardanger: AEAE")
+            tuningDisplay(tunings, instrument: "five_string_banjo", namedFor: ["five_string_banjo"])
+                == "Banjo: Open G (gDGBD), capo 2")
+        #expect(tuningDisplay(tunings, instrument: "hardanger", namedFor: []) == "hardanger: AEAE")
     }
 }

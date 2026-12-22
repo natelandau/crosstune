@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Instrument } from '../../api/vocabulary'
 import { addDays } from './calendar'
 import {
   activityDayDetail,
@@ -18,12 +19,27 @@ import {
   seriesScope,
   summarySentence,
   onThisDayLine,
+  rarityLine,
   scansLine,
   catalogCountsLine,
   valueLabel,
   weekMonthLabels,
 } from './copy'
 import type { ActivityDay, PlayStats } from './types'
+
+describe('rarityLine', () => {
+  it('names the instrument of a rare tuning as its player does', () => {
+    const rarity = {
+      attribute: 'tuning',
+      value: 'Sawmill (gDGCD)',
+      instrument: 'five_string_banjo',
+      tune_id: 't',
+    } as const
+    expect(rarityLine(rarity, new Set<Instrument>(['five_string_banjo']))).toBe(
+      'Your only banjo tune in Sawmill (gDGCD)',
+    )
+  })
+})
 
 describe('weekMonthLabels', () => {
   it('labels the week holding each 1st and leaves the rest blank', () => {

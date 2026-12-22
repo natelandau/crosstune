@@ -77,15 +77,15 @@ struct BatchEditSummaryTests {
     }
 
     @Test func labelsEachFieldAsTheTuneFormDoes() {
-        #expect(EditField.partStructure.label == TuneFieldLabels.partStructure)
-        #expect(EditField.tuning("violin").label == "Violin Tuning")
+        #expect(EditField.partStructure.label(played: []) == TuneFieldLabels.partStructure)
+        #expect(EditField.tuning("violin").label(played: ["violin"]) == "Violin Tuning")
     }
 
     @Test(arguments: [
         TuneFieldLabels.title, TuneFieldLabels.alternateTitles, TuneFieldLabels.notes, TuneFieldLabels.lyrics,
     ])
     func neverOffersAFieldUniqueToOneTune(unique: String) {
-        #expect(EditField.all.map(\.label).contains(unique) == false)
+        #expect(EditField.all.map { $0.label(played: []) }.contains(unique) == false)
     }
 }
 

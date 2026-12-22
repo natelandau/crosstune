@@ -61,7 +61,7 @@ enum StatsSection: Hashable {
     static func shown(_ stats: PeriodStats, play: PlayStats, catalog: Stats) -> [StatsSection] {
         let breakdowns = catalog.breakdowns
         // An instrument this build cannot name has no catalog filter to open.
-        let tunings = breakdowns.tunings.map(\.instrument).filter { Vocabulary.instrumentLabels[$0] != nil }
+        let tunings = breakdowns.tunings.map(\.instrument).filter(Vocabulary.instruments.contains)
         let facets: [CatalogFacet] =
             [.tuneType] + tunings.map(CatalogFacet.tuning) + [.genre, .timeSignature, .composer, .learnedFrom]
         var sections: [StatsSection] = []
@@ -301,7 +301,7 @@ struct StatsDocument: View {
                 expanded: $expanded[contains: section], open: tapThrough)
         case .breakdown(let facet):
             BreakdownCard(
-                title: facet.label, systemImage: "tag", headline: nil,
+                title: facet.label(played: Set(view.input.instruments)), systemImage: "tag", headline: nil,
                 rows: BreakdownRow.values(StatsSection.values(of: facet, in: breakdowns), facet: facet),
                 expanded: $expanded[contains: section], open: tapThrough)
         case .playedWith:

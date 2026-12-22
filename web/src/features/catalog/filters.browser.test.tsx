@@ -7,6 +7,7 @@ import { STATUS_LABELS } from '../../constants'
 import { getMeta, setMeta } from '../../db/meta'
 import type { CrosstuneDb } from '../../db/schema'
 import { NO_TUNES_TITLE, SHOW_ARCHIVED, TUNE_LIST } from './catalogCopy'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { ARCHIVED_SHOWN, facetControlLabel, MISSING_LABEL, sheetFilters } from './filterLabels'
 import {
   DEFAULT_FILTERS,
@@ -399,7 +400,7 @@ function RowHost({ ready, filters }: { ready: boolean; filters: Partial<CatalogF
         visible={visible}
         missing={[]}
         counts={{ visible: 4, total: 4, archived: 0, all: 4 }}
-        sheet={sheetFilters(effective, visible)}
+        sheet={sheetFilters(effective, visible, NO_INSTRUMENTS)}
         statusCounts={undefined}
         showsStatus
         filtersInBar={false}

@@ -236,6 +236,21 @@ struct BuildExportTests {
         #expect(try tuneRows(buildExport(input))[0][column("tunings")] == "Guitar: DADGAD")
     }
 
+    @Test func namesTheOnlyBanjoTheAccountPlaysByItsShortName() throws {
+        let tunings: JSONObject = ["five_string_banjo": .object(["tuning": .string("Sawmill (gDGCD)")])]
+        var input = emptyInput()
+        input.instruments = ["violin", "five_string_banjo"]
+        input.tunes = [tune("t1", "Reel", tunings: tunings)]
+        input.userTunes = [userTune("u1", "t1")]
+        var tuned = recording("r1")
+        tuned.tunings = tunings
+        input.recordings = [tuned]
+        let plan = buildExport(input)
+        #expect(try tuneRows(plan)[0][column("tunings")] == "Banjo: Sawmill (gDGCD)")
+        #expect(plan.recordingsCSV.contains("Banjo: Sawmill (gDGCD)"))
+        #expect(!plan.recordingsCSV.contains("String Banjo"))
+    }
+
     @Test func ordersTunesWithEqualTitlesAndDatesByUserTuneIDCodeUnits() {
         var input = emptyInput()
         input.tunes = [tune("t1", "reel"), tune("t2", "Reel")]

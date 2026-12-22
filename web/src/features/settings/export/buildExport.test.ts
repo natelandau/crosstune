@@ -249,6 +249,21 @@ test("writes a recording's tunings for the account's instruments only", () => {
   expect(plan.recordingsCsv).not.toContain('DADGAD')
 })
 
+test('names the only banjo the account plays by its short name', () => {
+  const tunings = { five_string_banjo: { tuning: 'Sawmill (gDGCD)' } }
+  const plan = buildExport({
+    ...emptyInput(),
+    instruments: ['violin', 'five_string_banjo'],
+    tunes: [tuneRow('t1', 'Reel', { tunings })],
+    userTunes: [userTuneRow('u1', 't1')],
+    recordings: [recordingRow('r1', { tunings })],
+  })
+  const [row] = tuneRows(plan)
+  expect(row?.[TUNES_HEADER.indexOf('tunings')]).toBe('Banjo: Sawmill (gDGCD)')
+  expect(plan.recordingsCsv).toContain('Banjo: Sawmill (gDGCD)')
+  expect(plan.recordingsCsv).not.toContain('String Banjo')
+})
+
 test('orders tunes with equal titles and dates by user-tune id', () => {
   const plan = buildExport({
     ...emptyInput(),

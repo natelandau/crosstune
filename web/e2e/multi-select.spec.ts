@@ -125,7 +125,7 @@ test('select tunes in a search, set their violin tuning, and undo', async ({ pag
 
   await edit.click()
   await expect(sheet).toBeVisible()
-  const tuning = sheet.getByRole('combobox', { name: tuningLabel('violin') })
+  const tuning = sheet.getByRole('combobox', { name: tuningLabel('violin', new Set(['violin'])) })
   // Clicking while the sheet still rises scrolls its body to reach the field, and that scroll
   // event lands after the click opens the list, which closes on any scroll around it.
   await expectSettled(tuning)

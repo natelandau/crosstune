@@ -1,3 +1,4 @@
+import type { Instrument } from '../../api/vocabulary'
 import { sameText } from '../../text/fold'
 import { DONE } from '../../ui/confirmCopy'
 import { NOT_SET } from '../../ui/fieldCopy'
@@ -9,7 +10,7 @@ import { Sheet } from '../../ui/Sheet'
 import {
   ANY_PICK,
   DEFAULT_RECORDINGS_FILTERS,
-  RECORDINGS_FILTER_LABELS,
+  recordingsFilterLabel,
   setRecordingsFilterCount,
   type RecordingFilterChoices,
   type RecordingsFilterField,
@@ -46,6 +47,7 @@ export function RecordingsFilterSheet({
   isOpen,
   onOpenChange,
   fields,
+  played,
   filters,
   choices,
   onChange,
@@ -54,6 +56,8 @@ export function RecordingsFilterSheet({
   isOpen: boolean
   onOpenChange: (open: boolean) => void
   fields: readonly RecordingsFilterField[]
+  /** The instruments the musician plays, which decide what a banjo is called. */
+  played: ReadonlySet<Instrument>
   filters: RecordingsFilters
   choices: RecordingFilterChoices
   onChange: (patch: Partial<RecordingsFilters>) => void
@@ -79,7 +83,7 @@ export function RecordingsFilterSheet({
           return (
             <Picker
               key={field}
-              label={RECORDINGS_FILTER_LABELS[field]}
+              label={recordingsFilterLabel(field, played)}
               value={selected}
               options={[
                 // A key reads aloud in words, as every other key control does: "B flat".

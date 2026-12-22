@@ -316,7 +316,7 @@ function planScans(
 function tuningsText(tunings: unknown, instruments: readonly string[]): string {
   const chosen = new Set(instruments.filter(isInstrument))
   return INSTRUMENTS.filter((instrument) => chosen.size === 0 || chosen.has(instrument))
-    .flatMap((instrument) => tuningDisplay(instrument, tunings, { withInstrument: true }) ?? [])
+    .flatMap((instrument) => tuningDisplay(instrument, tunings, { namedFor: chosen }) ?? [])
     .join('; ')
 }
 

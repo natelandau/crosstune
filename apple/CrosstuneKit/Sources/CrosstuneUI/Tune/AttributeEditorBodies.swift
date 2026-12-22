@@ -220,7 +220,7 @@ private struct AttributeEditing: ViewModifier {
             editing(content, .partMode(part, detail)) { controls in PartModeEditor(part: part, controls: controls) }
         case .tuning(let instrument):
             editing(content, .tuning(instrument, detail)) { controls in
-                TuningEditor(instrument: instrument, controls: controls)
+                TuningEditor(instrument: instrument, played: detail.instruments, controls: controls)
             }
         case .tuneType:
             editing(content, .tuneType(detail)) { controls in

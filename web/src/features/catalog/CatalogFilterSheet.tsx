@@ -13,9 +13,9 @@ import { Sheet } from '../../ui/Sheet'
 import { SHOW_ARCHIVED } from './catalogCopy'
 import { archivedCountLabel, MISSING_LABEL, type SheetFilters } from './filterLabels'
 import {
-  FACET_LABELS,
+  facetLabel,
   facetChoices,
-  MISSING_LABELS,
+  missingLabel,
   missingFilterChoices,
   NO_KEY,
   ROW_FACETS,
@@ -110,7 +110,7 @@ export function CatalogFilterSheet({
             return (
               <Picker
                 key={facet}
-                label={FACET_LABELS[facet]}
+                label={facetLabel(facet, sheet.played)}
                 value={selected === 'all' ? null : selected}
                 options={asOptions(choices)}
                 emptyLabel={ANY}
@@ -126,7 +126,7 @@ export function CatalogFilterSheet({
           value={filters.missing === 'all' ? null : filters.missing}
           options={missingFilterChoices(missing, filters.missing).map((attribute) => ({
             id: attribute,
-            label: MISSING_LABELS[attribute],
+            label: missingLabel(attribute, sheet.played),
           }))}
           emptyLabel={ANY}
           onChange={(value) => onChange({ missing: (value ?? 'all') as CatalogFilters['missing'] })}

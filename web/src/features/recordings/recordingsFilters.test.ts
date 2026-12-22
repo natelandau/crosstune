@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { byTuningKey, withInstrumentLabel } from '../../domain/instruments'
 import { recordingRow } from '../../test/rows'
 import { NOT_SET } from '../../ui/fieldCopy'
@@ -105,9 +106,9 @@ describe("a set tuning filter's text", () => {
     ['a tuning', { kind: 'is', value: 'Cross A (AEAE)' }, 'Cross A (AEAE)'],
     ['no tuning', { kind: 'not_set' }, NOT_SET],
   ] as const)('names %s by its instrument, shown and spoken', (_case, pick, value) => {
-    const named = withInstrumentLabel('violin', value)
-    expect(recordingsFilterTokenLabel('tuning:violin', pick)).toBe(named)
-    expect(recordingsFilterTokenName('tuning:violin', pick)).toBe(named)
+    const named = withInstrumentLabel('violin', value, NO_INSTRUMENTS)
+    expect(recordingsFilterTokenLabel('tuning:violin', pick, NO_INSTRUMENTS)).toBe(named)
+    expect(recordingsFilterTokenName('tuning:violin', pick, NO_INSTRUMENTS)).toBe(named)
   })
 })
 

@@ -144,6 +144,8 @@ struct TuningMenuItems: View {
 /// Tuning… opens. A pick or a closed editor saves through `write`.
 struct TuningMenu<Label: View>: View {
     let instrument: String
+    /// Every instrument the musician plays, which decides how the editor names this one.
+    let played: Set<String>
     let tunings: JSONObject
     let style: PropertyMenuStyle
     /// The row's or button's name, which VoiceOver reads as the menu's label.
@@ -169,11 +171,13 @@ struct TuningMenu<Label: View>: View {
             if editing {
                 Color.clear
                     .attributeEditor(
-                        isPresented: $editing, label: TuneFieldLabels.tuning(instrument),
+                        isPresented: $editing, label: TuneFieldLabels.tuning(instrument, played: played),
                         session: AttributeEditSession(stored: TuningValues(tunings, instrument: instrument)),
                         onCommit: { [instrument, write] in write($0.change(from: $1, instrument: instrument)) },
                         content: { controls in
-                            AttributeEditorStack { TuningEditor(instrument: instrument, controls: controls) }
+                            AttributeEditorStack {
+                                TuningEditor(instrument: instrument, played: played, controls: controls)
+                            }
                         })
             }
         } label: {
@@ -186,12 +190,15 @@ struct TuningMenu<Label: View>: View {
 /// suggestions, and the capo on an instrument that takes one.
 struct TuningEditor: View {
     let instrument: String
+    /// Every instrument the musician plays, which decides how the rows name this one.
+    let played: Set<String>
     let controls: AttributeEditorControls<TuningValues>
 
     var body: some View {
         let draft = controls.draft
         TuningRows(
             instruments: [instrument],
+            played: played,
             values: Binding {
                 var values = TuneFormValues()
                 values.tunings[instrument] = draft.wrappedValue

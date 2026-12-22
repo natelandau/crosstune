@@ -6,12 +6,12 @@ import { countTunes } from '../../text/format'
 import { KEY } from '../../ui/keyName'
 import { DETAIL_LABELS } from '../tune/detailFields'
 import {
-  byTuningKey,
   isTuningKey,
   TUNING_KEYS,
   tuningForKey,
   tuningKeyInstrument,
   tuningLabel,
+  type TuningKey,
 } from '../../domain/instruments'
 import { compareNames } from '../../text/collate'
 import { completeRecord } from '../../domain/completeRecord'
@@ -29,15 +29,20 @@ export const FACETS = [
 ] as const
 export type Facet = (typeof FACETS)[number]
 
-export const FACET_LABELS: Record<Facet, string> = {
+/** Each facet's label but a tuning's, which `facetLabel` gives. */
+export const FACET_LABELS: Record<Exclude<Facet, TuningKey>, string> = {
   key: KEY,
   tune_type: DETAIL_LABELS.tune_type,
   mode: 'Mode',
-  ...byTuningKey(tuningLabel),
   genre: 'Genre',
   time_signature: DETAIL_LABELS.time_signature,
   composer: DETAIL_LABELS.composer,
   learned_from: DETAIL_LABELS.learned_from,
+}
+
+/** A facet's label for a musician who plays `played`, which decide what a banjo is called. */
+export function facetLabel(facet: Facet, played: ReadonlySet<Instrument>): string {
+  return isTuningKey(facet) ? tuningLabel(tuningKeyInstrument(facet), played) : FACET_LABELS[facet]
 }
 
 /**
@@ -75,11 +80,16 @@ export const MISSING_ATTRIBUTES = [
 ] as const
 export type MissingAttribute = (typeof MISSING_ATTRIBUTES)[number]
 
-export const MISSING_LABELS: Record<MissingAttribute, string> = {
+export const MISSING_LABELS: Record<Exclude<MissingAttribute, TuningKey>, string> = {
   ...FACET_LABELS,
   part_structure: DETAIL_LABELS.part_structure,
   learned_on: DETAIL_LABELS.learned_on,
   audio: 'Audio',
+}
+
+/** What the Missing filter calls an attribute, for a musician who plays `played`. */
+export function missingLabel(attribute: MissingAttribute, played: ReadonlySet<Instrument>): string {
+  return isTuningKey(attribute) ? facetLabel(attribute, played) : MISSING_LABELS[attribute]
 }
 
 export type CatalogFilters = Record<Facet, string> & {

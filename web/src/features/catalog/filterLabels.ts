@@ -1,9 +1,10 @@
 import { ANY } from '../../ui/filterCopy'
 import { UNKNOWN_KEY } from '../../ui/keyName'
-import { tuningKeyInstrument, withInstrumentLabel } from '../../domain/instruments'
+import type { Instrument } from '../../api/vocabulary'
+import { tuningKeyInstrument, withInstrumentLabel, type TuningKey } from '../../domain/instruments'
 import {
   FACET_LABELS,
-  MISSING_LABELS,
+  missingLabel,
   NO_KEY,
   ROW_FACETS,
   setFilterCount,
@@ -24,16 +25,16 @@ function facetValueLabel(facet: Facet, value: string): string {
 }
 
 /** A filter control's label: "Key: Any", "Type: reel". */
-export function facetControlLabel(facet: Facet, value: string): string {
+export function facetControlLabel(facet: Exclude<Facet, TuningKey>, value: string): string {
   return `${FACET_LABELS[facet]}: ${value === 'all' ? ANY : facetValueLabel(facet, value)}`
 }
 
 // A tuning names its instrument, since two instruments can share a tuning's name; a composer
 // or learned from names its field, since one person can be both; and a time signature names
 // its field, since a value such as "other" says nothing alone.
-function tokenLabel(facet: Facet, value: string): string {
+function tokenLabel(facet: Facet, value: string, played: ReadonlySet<Instrument>): string {
   const instrument = tuningKeyInstrument(facet)
-  if (instrument) return withInstrumentLabel(instrument, value)
+  if (instrument) return withInstrumentLabel(instrument, value, played)
   if (facet === 'composer' || facet === 'learned_from') return `${FACET_LABELS[facet]}: ${value}`
   if (facet === 'time_signature') return `${TIME_SIGNATURE_TOKEN}: ${value}`
   return facetValueLabel(facet, value)
@@ -47,12 +48,16 @@ export interface FilterToken {
 }
 
 /** Every set sheet filter, in sheet order. Status and the row's facets show on their own control instead. */
-function filterTokens(filters: CatalogFilters, visible: readonly Facet[]): FilterToken[] {
+function filterTokens(
+  filters: CatalogFilters,
+  visible: readonly Facet[],
+  played: ReadonlySet<Instrument>,
+): FilterToken[] {
   const tokens: FilterToken[] = visible
     .filter((facet) => !ROW_FACETS.includes(facet) && filters[facet] !== 'all')
     .map((facet) => ({
       key: facet,
-      label: tokenLabel(facet, filters[facet]),
+      label: tokenLabel(facet, filters[facet], played),
       patch: { [facet]: 'all' },
     }))
   if (filters.archived)
@@ -60,7 +65,7 @@ function filterTokens(filters: CatalogFilters, visible: readonly Facet[]): Filte
   if (filters.missing !== 'all')
     tokens.push({
       key: 'missing',
-      label: `${MISSING_LABEL} ${MISSING_LABELS[filters.missing]}`,
+      label: `${MISSING_LABEL} ${missingLabel(filters.missing, played)}`,
       patch: { missing: 'all' },
     })
   return tokens
@@ -80,13 +85,21 @@ export interface SheetFilters {
   tokens: FilterToken[]
   /** The patch Reset writes. */
   reset: Partial<CatalogFilters>
+  /** The instruments the musician plays, which decide what a banjo is called. */
+  played: ReadonlySet<Instrument>
 }
 
-export function sheetFilters(filters: CatalogFilters, visible: readonly Facet[]): SheetFilters {
+/** @param played The instruments the musician plays, which decide what a banjo is called. */
+export function sheetFilters(
+  filters: CatalogFilters,
+  visible: readonly Facet[],
+  played: ReadonlySet<Instrument>,
+): SheetFilters {
   return {
     facets: [...visible],
     count: setFilterCount(filters, visible),
-    tokens: filterTokens(filters, visible),
+    tokens: filterTokens(filters, visible, played),
     reset: sheetResets(visible),
+    played,
   }
 }

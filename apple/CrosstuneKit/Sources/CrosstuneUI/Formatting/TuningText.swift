@@ -15,7 +15,7 @@ public enum TuningText {
         public var shown: String { instrument.map { "\($0): \(text)" } ?? text }
     }
 
-    /// As ``tuningDisplay(_:instrument:withInstrument:)``, but nil for the instrument's standard tuning
+    /// As ``tuningDisplay(_:instrument:namedFor:)``, but nil for the instrument's standard tuning
     /// with no capo, which a row leaves unsaid.
     public static func summary(_ tunings: JSONObject, instrument: String) -> String? {
         let entry = tuningEntry(tunings, instrument: instrument)
@@ -44,7 +44,9 @@ public enum TuningText {
                 withStandard
                 ? tuningDisplay(tunings, instrument: instrument) : summary(tunings, instrument: instrument)
             return text.map {
-                RowPart(instrument: withInstrument ? Vocabulary.instrumentLabel(instrument) : nil, text: $0)
+                RowPart(
+                    instrument: withInstrument ? Vocabulary.instrumentName(instrument, played: instruments) : nil,
+                    text: $0)
             }
         }
     }

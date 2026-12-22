@@ -22,8 +22,22 @@ import Testing
     #expect(Vocabulary.standardTunings["violin"] == "Standard (GDAE)")
 }
 
-@Test func labelsAnInstrumentThisBuildDoesNotKnowByItsRawValue() {
-    #expect(Vocabulary.instrumentLabel("hardanger") == "hardanger")
+@Test func namesAnInstrumentThisBuildDoesNotKnowByItsRawValue() {
+    #expect(Vocabulary.instrumentName("hardanger", played: ["hardanger"]) == "hardanger")
+}
+
+@Test(
+    arguments: [
+        (["violin", "five_string_banjo"], "Banjo", "Tenor Banjo"),
+        (["violin", "tenor_banjo"], "5\u{2011}String Banjo", "Banjo"),
+        (["five_string_banjo", "tenor_banjo"], "5\u{2011}String Banjo", "Tenor Banjo"),
+        (["violin"], "5\u{2011}String Banjo", "Tenor Banjo"),
+        (["five_string_banjo", "cello_banjo"], "Banjo", "Tenor Banjo"),
+    ] as [(Set<String>, String, String)])
+func aBanjoPlayedWithoutTheOtherTakesTheShortName(_ played: Set<String>, _ fiveString: String, _ tenor: String) {
+    #expect(Vocabulary.instrumentName("five_string_banjo", played: played) == fiveString)
+    #expect(Vocabulary.instrumentName("tenor_banjo", played: played) == tenor)
+    #expect(Vocabulary.instrumentName("violin", played: played) == "Violin")
 }
 
 @Test func offersSuggestionsForEveryInstrumentAndEachStandardFirst() {

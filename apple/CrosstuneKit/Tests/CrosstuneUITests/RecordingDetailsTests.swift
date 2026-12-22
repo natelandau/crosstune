@@ -132,7 +132,7 @@ import Testing
             (["theremin": storedTuning("GDAE"), "violin": .string("GDAE")], []),
         ] as [(JSONObject, [String])])
     func everyStoredTuningIsARow(_ tunings: JSONObject, shown: [String]) {
-        let rows = TuningDetailRows.set(tunings)
+        let rows = TuningDetailRows.set(tunings, played: [])
         #expect(rows.map { "\($0.label): \($0.text ?? "")" } == shown)
     }
 
@@ -217,9 +217,9 @@ import Testing
     }
 }
 
-private let violinTuning = TuneFieldLabels.tuning("violin")
-private let banjoTuning = TuneFieldLabels.tuning("five_string_banjo")
-private let banjoCapo = TuneFieldLabels.capo("five_string_banjo")
+private let violinTuning = TuneFieldLabels.tuning("violin", played: [])
+private let banjoTuning = TuneFieldLabels.tuning("five_string_banjo", played: [])
+private let banjoCapo = TuneFieldLabels.capo("five_string_banjo", played: [])
 
 private func detailsRecording(
     _ id: String = "r1", tuneID: String? = nil, playerNames: [String] = [], key: String? = nil,

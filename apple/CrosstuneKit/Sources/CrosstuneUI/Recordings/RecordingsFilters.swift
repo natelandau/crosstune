@@ -70,20 +70,22 @@ public enum RecordingsFilterField: Hashable, Sendable {
     }
 
     /// The filter's label in the sheet.
-    public var label: String {
+    public func label(played: Set<String>) -> String {
         switch self {
         case .source: RecordingPageCopy.source
         case .players: RecordingPageCopy.players
         case .key: TuneFieldLabels.key
-        case .tuning(let instrument): TuneFieldLabels.tuning(instrument)
+        case .tuning(let instrument): TuneFieldLabels.tuning(instrument, played: played)
         }
     }
 
     /// How a set filter on this field reads on its capsule. A tuning reads as on the tune list's
     /// capsules, so the two lists name one alike.
-    func capsuleLabel(_ value: String) -> String {
-        if case .tuning(let instrument) = self { return CatalogFacet.tuning(instrument).capsuleLabel(value) }
-        return "\(label): \(value)"
+    func capsuleLabel(_ value: String, played: Set<String>) -> String {
+        if case .tuning(let instrument) = self {
+            return CatalogFacet.tuning(instrument).capsuleLabel(value, played: played)
+        }
+        return "\(label(played: played)): \(value)"
     }
 
     /// How a screen reader speaks one of the field's values: a key's flat or sharp in words.
@@ -227,18 +229,18 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
     }
 
     /// The set filters as capsules, in the sheet's order.
-    var tokens: [RecordingsFilterToken] {
+    func tokens(played: Set<String>) -> [RecordingsFilterToken] {
         setFields.compactMap { field in
             switch self[field] {
             case .any: nil
             case .notSet:
                 RecordingsFilterToken(
-                    field: field, label: field.capsuleLabel(TuneFieldLabels.notSet),
-                    spokenLabel: field.capsuleLabel(TuneFieldLabels.notSet), author: .app)
+                    field: field, label: field.capsuleLabel(TuneFieldLabels.notSet, played: played),
+                    spokenLabel: field.capsuleLabel(TuneFieldLabels.notSet, played: played), author: .app)
             case .is(let value):
                 RecordingsFilterToken(
-                    field: field, label: field.capsuleLabel(value),
-                    spokenLabel: field.capsuleLabel(field.spoken(value)), author: field.author)
+                    field: field, label: field.capsuleLabel(value, played: played),
+                    spokenLabel: field.capsuleLabel(field.spoken(value), played: played), author: field.author)
             }
         }
     }

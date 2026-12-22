@@ -161,6 +161,7 @@ function TuneFormBody({ isOpen, onOpenChange, tuneId, focus }: TuneFormSheetProp
                 <TuningRows
                   key={instrument}
                   instrument={instrument}
+                  played={form.played}
                   entry={values.tunings[instrument]}
                   onChange={(patch) => form.setTuning(instrument, patch)}
                 />

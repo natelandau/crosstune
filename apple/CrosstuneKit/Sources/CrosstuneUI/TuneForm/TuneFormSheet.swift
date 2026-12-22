@@ -142,7 +142,9 @@ private struct TuneFormContent: View {
                 }
                 if !model.tuningInstruments.isEmpty {
                     MacFormSection(TuneFieldLabels.tuning) {
-                        TuningRows(instruments: model.tuningInstruments, values: $model.values)
+                        TuningRows(
+                            instruments: model.tuningInstruments, played: model.playedInstruments, values: $model.values
+                        )
                     }
                 }
                 MacFormSection(TuneFieldLabels.notes, card: false) {
@@ -237,7 +239,9 @@ private struct TuneFormContent: View {
                 }
                 if !model.tuningInstruments.isEmpty {
                     Section(TuneFieldLabels.tuning) {
-                        TuningRows(instruments: model.tuningInstruments, values: $model.values)
+                        TuningRows(
+                            instruments: model.tuningInstruments, played: model.playedInstruments, values: $model.values
+                        )
                     }
                 }
                 Section(TuneFieldLabels.notes) {

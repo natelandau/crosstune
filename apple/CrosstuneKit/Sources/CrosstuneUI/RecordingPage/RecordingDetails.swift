@@ -72,7 +72,8 @@ struct RecordingDetails: View {
                     switch row.id {
                     case .tuning(let instrument), .capo(let instrument):
                         TuningMenu(
-                            instrument: instrument, tunings: rows.recording.tunings, style: .row, name: row.label,
+                            instrument: instrument, played: rows.instruments, tunings: rows.recording.tunings,
+                            style: .row, name: row.label,
                             value: row.text, write: writeTuning
                         ) {
                             AttributeRowLabel(
@@ -102,7 +103,7 @@ struct RecordingDetails: View {
     private func addDetailRow(_ addable: [RecordingAttributeID]) -> some View {
         LabelMenu(ring: .rounded) {
             ForEach(addable, id: \.self) { id in
-                Button(id.label) { adding = id }
+                Button(id.label(played: rows.instruments)) { adding = id }
             }
         } label: {
             Text(TuneDetails.addDetail)
@@ -114,7 +115,8 @@ struct RecordingDetails: View {
             if let id = adding {
                 Color.clear
                     .recordingEditor(
-                        for: id, rows: rows, isPresented: .presenting(id, in: $adding), label: id.label,
+                        for: id, rows: rows, isPresented: .presenting(id, in: $adding),
+                        label: id.label(played: rows.instruments),
                         model: fields, onGoToTune: nil)
             }
         }

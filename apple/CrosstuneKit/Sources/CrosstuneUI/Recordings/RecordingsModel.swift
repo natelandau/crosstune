@@ -162,7 +162,8 @@ public final class RecordingsModel {
     /// The fields the filter sheet offers.
     var filterFields: [RecordingsFilterField] { RecordingsFilterField.visible(instruments: instruments) }
 
-    private var instruments: Set<String> { settings.value?.instruments ?? [] }
+    /// The instruments the musician plays, which decide the tuning filters and their names.
+    var instruments: Set<String> { settings.value?.instruments ?? [] }
 
     /// The values each filter offers, from every live recording.
     public var filterChoices: RecordingFilterChoices { snapshot?.filterChoices ?? .none }

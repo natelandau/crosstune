@@ -209,17 +209,26 @@ struct RecordingsFilterTests {
 
     @Test func namesEachSetFilterOnItsCapsule() {
         let filters = RecordingsFilters(source: .notSet, players: .any, key: .is("D"))
-        #expect(filters.tokens.map(\.label) == ["Source: Not Set", "Key: D"])
+        #expect(filters.tokens(played: []).map(\.label) == ["Source: Not Set", "Key: D"])
         #expect(filters.setCount == 2)
         #expect(Self.tuned(.is("Cross A (AEAE)")).setCount == 1)
     }
 
+    @Test func namesATuningsInstrumentOnItsCapsuleAsTheTuneListDoes() {
+        let field = RecordingsFilterField.tuning("tenor_banjo")
+        #expect(field.capsuleLabel("Irish (GDAE)", played: ["tenor_banjo"]) == "Banjo: Irish (GDAE)")
+    }
+
     @Test func speaksAKeysFlatOrSharpAndHoldsOnlyPeoplesWordsToFewerLines() {
         let filters = RecordingsFilters(source: .is("Slippery-Hill"), players: .is("Bruce"), key: .is("Bb"))
-        #expect(filters.tokens.map(\.label) == ["Source: Slippery-Hill", "Players: Bruce", "Key: Bb"])
-        #expect(filters.tokens.map(\.spokenLabel) == ["Source: Slippery-Hill", "Players: Bruce", "Key: B flat"])
-        #expect(filters.tokens.map(\.author) == [.person, .person, .app])
-        #expect(RecordingsFilters(source: .notSet, players: .notSet, key: .any).tokens.map(\.author) == [.app, .app])
+        #expect(filters.tokens(played: []).map(\.label) == ["Source: Slippery-Hill", "Players: Bruce", "Key: Bb"])
+        #expect(
+            filters.tokens(played: []).map(\.spokenLabel) == ["Source: Slippery-Hill", "Players: Bruce", "Key: B flat"])
+        #expect(filters.tokens(played: []).map(\.author) == [.person, .person, .app])
+        #expect(
+            RecordingsFilters(source: .notSet, players: .notSet, key: .any).tokens(played: []).map(\.author) == [
+                .app, .app,
+            ])
         #expect(RecordingFilterChoices.spokenLabel(.is("F#"), field: .key) == "F sharp")
         #expect(RecordingFilterChoices.spokenLabel(.is("D"), field: .key) == "D")
         #expect(RecordingFilterChoices.spokenLabel(.is("Bb"), field: .players) == "Bb")
@@ -512,7 +521,7 @@ struct RecordingsFilterTests {
         #expect(model.filterFields == [.source, .players, .key, .tuning("violin")])
         #expect(model.filters == .none)
         #expect(model.filterCount == 0)
-        #expect(model.filters.tokens.isEmpty)
+        #expect(model.filters.tokens(played: []).isEmpty)
         #expect(model.arrangement(.default)?.count == 1)
         #expect(model.showsUnfinished)
         // A later write drops it, so playing the banjo again does not bring it back.

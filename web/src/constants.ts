@@ -29,6 +29,9 @@ export const INSTRUMENT_LABELS: Record<Instrument, string> = {
   mountain_dulcimer: 'Mountain Dulcimer',
 }
 
+/** Either banjo's name for a musician who plays only that one. */
+export const BANJO_NAME = 'Banjo'
+
 /** Suggestions per instrument, name then strings, lowercase for a drone. The first is standard
  * when the instrument has one. */
 export const TUNINGS: Record<Instrument, readonly string[]> = {

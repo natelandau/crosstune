@@ -292,7 +292,7 @@ function TuneDocument({
           attributes={shownAttributes}
           title={title}
           active={!hidden}
-          instruments={screen.instruments && [...screen.instruments]}
+          instruments={screen.instruments}
           showsTip={current && !hidden}
           more={moreOnTitle ? moreMenu : undefined}
           actions={<TuneActionButtons tuneId={tuneId} media={media} />}
@@ -712,12 +712,11 @@ function TuneSections({
               </PageSection>
             )
           case 'details':
+            // Until the instruments are read, a tuning's row could show a name that then changes.
             return (
-              <TuneDetails
-                key="details"
-                view={view}
-                instruments={screen.instruments ? [...screen.instruments] : []}
-              />
+              screen.instruments && (
+                <TuneDetails key="details" view={view} instruments={screen.instruments} />
+              )
             )
           case 'lists':
             return screen.inLists.length > 0 ? (

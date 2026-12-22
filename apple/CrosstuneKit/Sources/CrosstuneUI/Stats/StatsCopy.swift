@@ -168,17 +168,17 @@ public enum StatsCopy {
         }
     }
 
-    nonisolated private static func instrumentWord(_ instrument: String?) -> String {
+    nonisolated private static func instrumentWord(_ instrument: String?, played: Set<String>) -> String {
         guard let instrument else { return "" }
-        return Vocabulary.instrumentLabels[instrument]?.lowercased() ?? instrument
+        return Vocabulary.instrumentName(instrument, played: played).lowercased()
     }
 
     /// One rarity line. The tune it names shows beside it.
-    nonisolated public static func rarityLine(_ rarity: Stats.Rarity) -> String {
+    nonisolated public static func rarityLine(_ rarity: Stats.Rarity, played: Set<String>) -> String {
         switch rarity.attribute {
         case .keyMode: "Your only tune in \(rarity.value)"
         case .timeSignature: "Your only \(rarity.value) tune"
-        case .tuning: "Your only \(instrumentWord(rarity.instrument)) tune in \(rarity.value)"
+        case .tuning: "Your only \(instrumentWord(rarity.instrument, played: played)) tune in \(rarity.value)"
         case .tuneType: "Your only \(rarity.value)"
         case .genre: "Your only \(rarity.value) tune"
         }

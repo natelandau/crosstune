@@ -12,7 +12,7 @@ struct CatalogFilterRow: View {
     }
 
     nonisolated static func keyLabel(_ selected: String?) -> String {
-        "\(CatalogFacet.key.label): \(selected.map(CatalogFacet.key.valueLabel) ?? CatalogFilterSheet.any)"
+        "\(TuneFieldLabels.key): \(selected.map(CatalogFacet.key.valueLabel) ?? CatalogFilterSheet.any)"
     }
 
     /// One of the controls that lead the row.
@@ -49,7 +49,7 @@ struct CatalogFilterRow: View {
         if hasErrors { return true }
         guard !results.entries.isEmpty else { return false }
         return !controls(results, showsStatus: false).isEmpty
-            || !setFilters(results.filters).isEmpty
+            || !setFilters(results.filters, played: results.instruments).isEmpty
     }
 
     /// Whether the iPhone and iPad row shows: an empty catalog has nothing to narrow, unless a
@@ -79,10 +79,12 @@ struct CatalogFilterRow: View {
     }
 
     /// Every set sheet filter, in sheet order. A set key shows on its own control.
-    nonisolated static func setFilters(_ filters: CatalogFilters) -> [SetFilter] {
+    nonisolated static func setFilters(_ filters: CatalogFilters, played: Set<String>) -> [SetFilter] {
         var set = CatalogFacet.all.filter(\.isToken).compactMap { facet in
             filters[facet].map {
-                SetFilter(id: facet.storageKey, label: facet.capsuleLabel($0), author: author(of: facet)) {
+                SetFilter(
+                    id: facet.storageKey, label: facet.capsuleLabel($0, played: played), author: author(of: facet)
+                ) {
                     $0[facet] = nil
                 }
             }
@@ -92,7 +94,9 @@ struct CatalogFilterRow: View {
         }
         if let missing = filters.missing {
             set.append(
-                SetFilter(id: "missing", label: "\(CatalogFilterSheet.missing) \(missing.label)") { $0.missing = nil })
+                SetFilter(id: "missing", label: "\(CatalogFilterSheet.missing) \(missing.label(played: played))") {
+                    $0.missing = nil
+                })
         }
         return set
     }
@@ -124,7 +128,7 @@ struct CatalogFilterRow: View {
     }
 
     var body: some View {
-        let tokens = Self.setFilters(results.filters)
+        let tokens = Self.setFilters(results.filters, played: results.instruments)
         VStack(alignment: .leading, spacing: 6) {
             arrangement(tokens)
             ForEach(errors, id: \.self) { error in

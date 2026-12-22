@@ -15,6 +15,7 @@ import { pressPage } from '../../test/pressPage'
 import { dataProviders } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
 import { spokenKey } from '../../ui/keyName'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { DETAIL_LABELS, PART_MODE_LABELS, TRADITIONAL } from './detailFields'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
 import { attributeLabel, type EditorId } from './attributeRows'
@@ -61,6 +62,7 @@ function Harness({
         {button}
         <TuningEditor
           instrument={instrument}
+          played={NO_INSTRUMENTS}
           tunings={view.tune.tunings}
           onChange={(patch) => write.write({ tuning: { instrument, patch } })}
           triggerRef={trigger}
@@ -110,7 +112,7 @@ async function open(
     { density: 'pointer' },
   )
   await page.getByRole('button', { name: 'Open' }).click()
-  const name = isTuningKey(id) ? attributeLabel(id) : LABEL
+  const name = isTuningKey(id) ? attributeLabel(id, NO_INSTRUMENTS) : LABEL
   await expect.element(page.getByRole('dialog', { name })).toBeVisible()
   return { db, tuneId, onCommit, analytics }
 }
@@ -147,16 +149,18 @@ it('clears the key when the chosen one is pressed', async () => {
 
 it('shows a capo only for a fretted instrument', async () => {
   await open('tuning:violin')
-  await expect.element(page.getByRole('combobox', { name: tuningLabel('violin') })).toBeVisible()
+  await expect
+    .element(page.getByRole('combobox', { name: tuningLabel('violin', NO_INSTRUMENTS) }))
+    .toBeVisible()
   expect(
-    page.getByRole('button', { name: new RegExp(capoLabel('violin')) }).elements(),
+    page.getByRole('button', { name: new RegExp(capoLabel('violin', NO_INSTRUMENTS)) }).elements(),
   ).toHaveLength(0)
 })
 
 it('offers a capo for a guitar', async () => {
   await open('tuning:guitar')
   await expect
-    .element(page.getByRole('button', { name: new RegExp(capoLabel('guitar')) }))
+    .element(page.getByRole('button', { name: new RegExp(capoLabel('guitar', NO_INSTRUMENTS)) }))
     .toBeVisible()
 })
 
@@ -171,7 +175,7 @@ const tuningOf = async (
 
 it('saves a violin tuning pick and closes', async () => {
   const { db, tuneId } = await open('tuning:violin')
-  await page.getByRole('combobox', { name: tuningLabel('violin') }).fill('Cross')
+  await page.getByRole('combobox', { name: tuningLabel('violin', NO_INSTRUMENTS) }).fill('Cross')
   await page.getByRole('option', { name: 'Cross A (AEAE)' }).click()
   await closed()
   await expect
@@ -181,11 +185,11 @@ it('saves a violin tuning pick and closes', async () => {
 
 it('saves a guitar tuning pick and stays open for its capo', async () => {
   const { db, tuneId } = await open('tuning:guitar')
-  await page.getByRole('combobox', { name: tuningLabel('guitar') }).fill('DADG')
+  await page.getByRole('combobox', { name: tuningLabel('guitar', NO_INSTRUMENTS) }).fill('DADG')
   await page.getByRole('option', { name: 'DADGAD' }).click()
   await expect.poll(() => tuningOf(db, tuneId, 'guitar')).toMatchObject({ tuning: 'DADGAD' })
   // The capo is still there to set, in the same editor.
-  await page.getByRole('button', { name: new RegExp(capoLabel('guitar')) }).click()
+  await page.getByRole('button', { name: new RegExp(capoLabel('guitar', NO_INSTRUMENTS)) }).click()
   // As a sync from another device would, after the pick is saved.
   await db.tunes.update(tuneId, { tunings: { guitar: { tuning: 'Drop D (DADGBE)' } } })
   await page.getByRole('option', { name: '2', exact: true }).click()
@@ -213,7 +217,10 @@ it.each([
   ['tune_type', () => page.getByRole('combobox', { name: DETAIL_LABELS.tune_type })],
   ['part_structure', () => page.getByRole('combobox', { name: DETAIL_LABELS.part_structure })],
   ['alternate_titles', () => page.getByRole('textbox', { name: DETAIL_LABELS.alternate_titles })],
-  ['tuning:violin', () => page.getByRole('combobox', { name: tuningLabel('violin') })],
+  [
+    'tuning:violin',
+    () => page.getByRole('combobox', { name: tuningLabel('violin', NO_INSTRUMENTS) }),
+  ],
   [
     'learned_on',
     () =>

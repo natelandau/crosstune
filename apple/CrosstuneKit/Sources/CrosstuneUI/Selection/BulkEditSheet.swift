@@ -151,7 +151,7 @@ struct BulkEditSheet: View {
     @ViewBuilder private func names(_ field: EditField) -> some View {
         if let editor = nameEditors.editor(field), let reported = reportedField(field) {
             NameListFormRow(
-                label: field.label,
+                label: field.label(played: form.instruments),
                 names: $form[names: field],
                 editor: editor, field: reported,
                 onChangedEverywhere: { rename in
@@ -183,7 +183,8 @@ struct BulkEditSheet: View {
         case .tuning(let instrument):
             BulkSuggestionRow(
                 field: field, form: $form, suggestions: Vocabulary.tuningSuggestions[instrument] ?? [],
-                rowLabel: Vocabulary.instrumentLabel(instrument), maxLength: Vocabulary.Limits.Tune.tuning)
+                rowLabel: Vocabulary.instrumentName(instrument, played: form.instruments),
+                maxLength: Vocabulary.Limits.Tune.tuning)
         case .genre:
             BulkSuggestionRow(
                 field: field, form: $form, suggestions: Vocabulary.genres, maxLength: Vocabulary.Limits.Tune.genre)
@@ -254,7 +255,9 @@ private struct BulkChoiceRow: View {
     var emptyChoice: String?
 
     var body: some View {
-        MenuRow(field.label, value: form.shown(field), isSet: form.value(field) != nil) { items }
+        MenuRow(field.label(played: form.instruments), value: form.shown(field), isSet: form.value(field) != nil) {
+            items
+        }
     }
 
     @ViewBuilder private var items: some View {
@@ -309,7 +312,8 @@ private struct BulkSuggestionRow: View {
 
     var body: some View {
         SuggestionField(
-            field.label, rowLabel: rowLabel, value: typed, suggestions: suggestions, maxLength: maxLength,
+            field.label(played: form.instruments), rowLabel: rowLabel, value: typed, suggestions: suggestions,
+            maxLength: maxLength,
             keep: form.summary(field) == .mixed
                 ? SuggestionField.Keep(
                     label: BulkEditForm.mixed, kept: form.isMixed(field), onKeep: { form.touch(field, nil) })
@@ -334,7 +338,7 @@ private struct BulkDateRow: View {
 
     var body: some View {
         DateValueRow(
-            label: field.label, day: form.isMixed(field) ? nil : form.text(field),
+            label: field.label(played: form.instruments), day: form.isMixed(field) ? nil : form.text(field),
             placeholder: form.placeholder(field),
             onSet: { form.touch(field, .text($0)) }, onClear: { form.touch(field, .clear) })
     }

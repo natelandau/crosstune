@@ -103,7 +103,7 @@ struct HighlightContent: Identifiable {
         case .rarity(let rarity):
             self.init(
                 id: "rarity:\(rarity.tuneID):\(rarity.attribute):\(rarity.value)", systemImage: "star.fill",
-                color: .tunesLearned, label: StatsCopy.rarityLine(rarity),
+                color: .tunesLearned, label: StatsCopy.rarityLine(rarity, played: Set(view.input.instruments)),
                 value: view.tuneTitles[rarity.tuneID],
                 detail: Self.addedDate(rarity.tuneID, input: view.input).map(StatsCopy.addedMonthLine),
                 action: .open(.tune(rarity.tuneID)))

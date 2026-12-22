@@ -28,9 +28,12 @@ test('a guitar capo shows on the catalog row', async ({ page }) => {
   const form = page.getByRole('dialog', { name: EDIT_TUNE_TITLE })
   // A closed choice is a field row, named for its field and then its value, that opens a picker.
   await form
-    .getByRole('button', { name: `${capoLabel('guitar')} ${NONE_CHOICE}`, exact: true })
+    .getByRole('button', {
+      name: `${capoLabel('guitar', new Set(['guitar']))} ${NONE_CHOICE}`,
+      exact: true,
+    })
     .click()
-  const capo = page.getByRole('menu', { name: capoLabel('guitar') })
+  const capo = page.getByRole('menu', { name: capoLabel('guitar', new Set(['guitar'])) })
   await capo.getByRole('menuitemradio', { name: '2', exact: true }).click()
   await expect(capo).toHaveCount(0)
   await form.getByRole('button', { name: SAVE_TUNE, exact: true }).click()

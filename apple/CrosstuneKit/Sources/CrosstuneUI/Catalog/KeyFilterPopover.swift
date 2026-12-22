@@ -28,7 +28,7 @@ struct KeyFilterPopover: View {
         }
         .frame(width: Self.width, alignment: .leading)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(CatalogFacet.key.label)
+        .accessibilityLabel(TuneFieldLabels.key)
     }
 
     #if os(macOS)
@@ -42,7 +42,7 @@ struct KeyFilterPopover: View {
     private var grid: some View {
         VStack(alignment: .leading, spacing: 10) {
             #if !os(macOS)
-                Text(CatalogFacet.key.label)
+                Text(TuneFieldLabels.key)
                     .font(PageStyle.secondary.weight(.semibold))
                     .foregroundStyle(.textSecondary)
                     .accessibilityAddTraits(.isHeader)

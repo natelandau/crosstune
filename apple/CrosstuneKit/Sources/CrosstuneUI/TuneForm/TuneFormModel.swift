@@ -41,6 +41,8 @@ public final class TuneFormModel {
     public private(set) var phase = Phase.loading
     /// The instruments to show a tuning row for, in the vocabulary's order.
     public private(set) var tuningInstruments: [String] = []
+    /// The instruments the musician plays, which decide how a tuning row names its instrument.
+    public private(set) var playedInstruments: Set<String> = []
     public private(set) var isSaving = false
     /// Set once a save lands; the form never saves twice.
     public private(set) var isSaved = false
@@ -127,6 +129,7 @@ public final class TuneFormModel {
         opened = TuneFormValues(tune: tune, userTune: userTune)
         values = opened
         storedTunings = tune.tunings
+        playedInstruments = opening.instruments
         tuningInstruments = Self.tuningInstruments(opening.instruments, tunings: tune.tunings)
         phase = .ready
     }

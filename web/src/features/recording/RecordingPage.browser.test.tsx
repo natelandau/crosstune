@@ -62,6 +62,7 @@ import { entryOf } from './recordingPageState'
 import { OFFLINE } from '../../sync/labels'
 import { countRecordings, NOTES_LABEL, PLAYERS_LABEL } from '../recordings/recordingsCopy'
 import { RECORDING_NAME_LABEL } from '../recordings/recordingCopy'
+import type { Instrument } from '../../api/vocabulary'
 import { settingsId } from '../../commands/settings'
 import type { LocalRecording } from '../../db/types'
 import { capoLabel, tuningLabel } from '../../domain/instruments'
@@ -1132,7 +1133,8 @@ it('sets a banjo tuning and capo from Details, leaving the rest as it was', asyn
       await db.recordings.update('rA', { tunings })
     },
   })
-  const label = tuningLabel('five_string_banjo')
+  const played = new Set<Instrument>(['five_string_banjo'])
+  const label = tuningLabel('five_string_banjo', played)
   const stored = async () => (await db.recordings.get('rA'))?.tunings
   await showDetails()
   await page.getByRole('button', { name: ADD_DETAIL, exact: true }).click()
@@ -1156,11 +1158,31 @@ it('sets a banjo tuning and capo from Details, leaving the rest as it was', asyn
     .poll(stored)
     .toEqual({ hurdy_gurdy: unknown, five_string_banjo: { tuning: 'Open G (gDGBD)', capo: 2 } })
   await expect
-    .element(page.getByRole('button', { name: `${capoLabel('five_string_banjo')}, 2` }))
+    .element(page.getByRole('button', { name: `${capoLabel('five_string_banjo', played)}, 2` }))
     .toBeVisible()
   expect((await db.tunes.get('t1'))?.tunings).toEqual(tuneTunings)
   const edited = analytics.sends().filter((send) => send.name === 'recording_details_edited')
   expect(edited.map((send) => send.props)).toEqual(
     Array(2).fill({ fields_changed: ['tunings'], origin: 'recorded', recording_id: 'rA' }),
   )
+})
+
+it('renames a tuning row when the musician starts to play the other banjo', async () => {
+  const setPlayed = (db: CrosstuneDb, instruments: Instrument[]) =>
+    db.user_settings.put(userSettingsRow(settingsId(testSession.userId), { instruments }))
+  const { db } = await mount(recordingPath(TUNE_PATH, 'rA'), PHONE, {
+    before: async (db) => {
+      await setPlayed(db, ['five_string_banjo'])
+      await db.recordings.update('rA', {
+        tunings: { five_string_banjo: { tuning: 'Sawmill (gDGCD)' } },
+      })
+    },
+  })
+  await showDetails()
+  const tuningRow = (label: string) =>
+    page.getByRole('button', { name: `${label}, Sawmill (gDGCD)`, exact: true })
+  await expect.element(tuningRow('Banjo Tuning')).toBeVisible()
+  await setPlayed(db, ['five_string_banjo', 'tenor_banjo'])
+  await expect.element(tuningRow('5\u2011String Banjo Tuning')).toBeVisible()
+  await expect.element(tuningRow('Banjo Tuning')).not.toBeInTheDocument()
 })

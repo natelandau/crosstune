@@ -2,10 +2,13 @@ import { expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { SETTINGS_STATS_PATH, statsTunePath } from '../settings/settingsPaths'
 import { STATUS_LABELS } from '../../constants'
+import type { Instrument } from '../../api/vocabulary'
+import { setInstruments } from '../../commands/settings'
 import { getMeta, setMeta } from '../../db/meta'
 import type { CrosstuneDb } from '../../db/schema'
 import { SEARCH_TUNES } from '../catalog/catalogCopy'
-import { DEFAULT_FILTERS, FACET_LABELS, META_CATALOG_FILTERS } from '../catalog/filters'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
+import { DEFAULT_FILTERS, FACET_LABELS, facetLabel, META_CATALOG_FILTERS } from '../catalog/filters'
 import { PREVIOUS_YEAR } from '../../ui/partialDate'
 import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
 import {
@@ -203,6 +206,30 @@ it('shows a breakdown’s top 6, expands it in place with Show all, and collapse
   await expect.element(showLess).toHaveFocus()
   await showLess.click()
   await expect.poll(rows).toBe(6)
+})
+
+it('keeps a tuning breakdown expanded when a second banjo renames it', async () => {
+  const facet = 'tuning:five_string_banjo'
+  const { db } = await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await setInstruments(db, 'user_1', ['five_string_banjo'])
+    for (let i = 0; i < 8; i++) {
+      await addTune(db, `t${i}`, `Tune ${i}`, {
+        tunings: { five_string_banjo: { tuning: `Tuning ${i}` } },
+      })
+    }
+  })
+  const block = (played: Instrument[]) =>
+    page.getByRole('region', { name: facetLabel(facet, new Set(played)), exact: true })
+  await block(['five_string_banjo']).getByRole('button', { name: SHOW_ALL, exact: true }).click()
+  await setInstruments(db, 'user_1', ['five_string_banjo', 'tenor_banjo'])
+  await expect
+    .element(
+      block(['five_string_banjo', 'tenor_banjo']).getByRole('button', {
+        name: SHOW_LESS,
+        exact: true,
+      }),
+    )
+    .toBeVisible()
 })
 
 it('shows each breakdown the catalog uses, the composer included', async () => {
@@ -535,7 +562,10 @@ it('sits in the detail beside the settings on wide, and the stats block leaves a
   await expect.element(detail.getByRole('heading', { level: 1, name: STATS_TITLE })).toBeVisible()
   // Wide shows the settings beside the page, so it has no Back.
   await expect.element(detail.getByRole('link', { name: SETTINGS.label })).not.toBeInTheDocument()
-  const line = rarityLine({ attribute: 'key_mode', value: 'B major', tune_id: 't1' })
+  const line = rarityLine(
+    { attribute: 'key_mode', value: 'B major', tune_id: 't1' },
+    NO_INSTRUMENTS,
+  )
   await detail.getByRole('link', { name: new RegExp(`^${line}`) }).click()
   await expect.poll(at(router)).toBe(statsTunePath('t1'))
   await expect

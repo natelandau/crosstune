@@ -20,7 +20,7 @@ import {
   type AttributeEdit,
 } from '../../ui/attributes/AttributeEditor'
 import {
-  attributeLabel,
+  fieldLabel,
   isPartModeId,
   partModeIndex,
   type EditorId,
@@ -99,7 +99,7 @@ function PartModeBody({ id, view, edit }: { id: PartModeId } & BodyProps) {
   const index = partModeIndex(id)
   return (
     <Picker
-      label={attributeLabel(id)}
+      label={fieldLabel(id)}
       value={modes[index] || null}
       options={asOptions(MODES)}
       emptyLabel={NOT_SET}

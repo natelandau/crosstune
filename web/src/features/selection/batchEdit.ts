@@ -7,7 +7,7 @@ import {
   TUNING_KEYS,
   tuningEntry,
   tuningKeyInstrument,
-  tuningLabel,
+  type TuningKey,
 } from '../../domain/instruments'
 import { DETAIL_LABELS } from '../tune/detailFields'
 import { isMode } from '../tune/keyMode'
@@ -38,11 +38,11 @@ export function tuningInstrument(field: EditField): Instrument | undefined {
   return tuningKeyInstrument(field)
 }
 
-export const EDIT_FIELD_LABELS: Record<EditField, string> = {
+/** Each field's label but a tuning's, which names its instrument. */
+export const EDIT_FIELD_LABELS: Record<Exclude<EditField, TuningKey>, string> = {
   status: 'Status',
   key: 'Key',
   mode: DETAIL_LABELS.mode,
-  ...byTuningKey(tuningLabel),
   genre: DETAIL_LABELS.genre,
   tune_type: DETAIL_LABELS.tune_type,
   time_signature: DETAIL_LABELS.time_signature,

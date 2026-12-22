@@ -1,5 +1,5 @@
 import { useState, type ReactElement, type RefObject } from 'react'
-import { MODES, STATUSES, TIME_SIGNATURES } from '../../api/vocabulary'
+import { MODES, STATUSES, TIME_SIGNATURES, type Instrument } from '../../api/vocabulary'
 import { GENRES, PART_STRUCTURES, STATUS_LABELS } from '../../constants'
 import { isTuningKey, tuningKeyInstrument } from '../../domain/instruments'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
@@ -9,7 +9,7 @@ import { Menu, type MenuEntry, type MenuTriggerProps } from '../../ui/Menu'
 import { useCatalog } from '../catalog/useCatalog'
 import { OTHER_GENRE, OTHER_PARTS, OTHER_TYPE } from './attributeCopy'
 import { AttributeEditorBody } from './attributeEditors'
-import { attributeLabel, isPartModeId, partModeIndex, type AttributeMenuId } from './attributeRows'
+import { fieldLabel, isPartModeId, partModeIndex, type AttributeMenuId } from './attributeRows'
 import { DETAIL_LABELS } from './detailFields'
 import { choices } from './menuChoices'
 import { orderedTypes } from './tuneTypes'
@@ -25,17 +25,20 @@ type OtherEditorId = 'tune_type' | 'part_structure' | 'genre'
  * A field's menu behind `trigger`: one tap on a choice saves it, and an Other… item opens the
  * field's editor for a value the list lacks. The property buttons and the Details rows open the
  * same menus.
+ * @param played The instruments the musician plays, which decide what a banjo is called.
  * @param triggerRef The trigger's element, which the editor opens from.
  */
 export function AttributeMenu({
   id,
   view,
+  played,
   write,
   trigger,
   triggerRef,
 }: {
   id: AttributeMenuId
   view: TuneView
+  played: ReadonlySet<Instrument>
   write: AttributeWrite
   trigger: ReactElement<MenuTriggerProps>
   triggerRef: RefObject<HTMLElement | null>
@@ -49,10 +52,11 @@ export function AttributeMenu({
   const values = valuesFromRows(view.tune, view.userTune)
 
   if (isTuningKey(id)) {
-    const instrument = tuningKeyInstrument(id)!
+    const instrument = tuningKeyInstrument(id)
     return (
       <TuningMenu
         instrument={instrument}
+        played={played}
         tunings={view.tune.tunings}
         onChange={(patch) => write.write({ tuning: { instrument, patch } })}
         trigger={trigger}
@@ -119,7 +123,7 @@ export function AttributeMenu({
   return (
     <>
       <Menu
-        label={attributeLabel(id)}
+        label={fieldLabel(id)}
         choiceMode={id === 'is_crooked' ? 'multiple' : 'single'}
         trigger={trigger}
         items={items}
@@ -129,7 +133,7 @@ export function AttributeMenu({
       />
       {editor.editor && (
         <AttributeEditor
-          label={attributeLabel(editor.editor.id)}
+          label={fieldLabel(editor.editor.id)}
           triggerRef={triggerRef}
           isOpen={editor.editor.open}
           onOpenChange={editor.onOpenChange}

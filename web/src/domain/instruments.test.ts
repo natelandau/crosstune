@@ -3,6 +3,7 @@ import type { Instrument } from '../api/vocabulary'
 import {
   byTuningKey,
   capoLabel,
+  instrumentName,
   instrumentsFrom,
   isTuningKey,
   playedTuningParts,
@@ -84,7 +85,7 @@ describe('tuning keys', () => {
   })
 
   it('builds one value per key', () => {
-    expect(byTuningKey(tuningLabel)['tuning:five_string_banjo']).toBe('5\u2011String Banjo Tuning')
+    expect(byTuningKey((instrument) => instrument)['tuning:guitar']).toBe('guitar')
     expect(Object.keys(byTuningKey(() => 'all'))).toEqual(TUNING_KEYS)
   })
 })
@@ -180,14 +181,31 @@ describe('tuningDisplay', () => {
 
   it('labels the tuning with its instrument when asked, as the tune screen always does', () => {
     expect(
-      tuningDisplay('violin', { violin: { tuning: 'Standard (GDAE)' } }, { withInstrument: true }),
+      tuningDisplay(
+        'violin',
+        { violin: { tuning: 'Standard (GDAE)' } },
+        { namedFor: played('violin') },
+      ),
     ).toBe('Violin: Standard (GDAE)')
   })
 })
 
+describe('instrumentName', () => {
+  it.each([
+    ['the 5-string only', played('violin', 'five_string_banjo'), 'Banjo', 'Tenor Banjo'],
+    ['the tenor only', played('violin', 'tenor_banjo'), '5\u2011String Banjo', 'Banjo'],
+    ['both', played('five_string_banjo', 'tenor_banjo'), '5\u2011String Banjo', 'Tenor Banjo'],
+    ['neither', played('violin'), '5\u2011String Banjo', 'Tenor Banjo'],
+  ])('names each banjo for a player of %s', (_, instruments, fiveString, tenor) => {
+    expect(instrumentName('five_string_banjo', instruments)).toBe(fiveString)
+    expect(instrumentName('tenor_banjo', instruments)).toBe(tenor)
+    expect(instrumentName('violin', instruments)).toBe('Violin')
+  })
+})
+
 it('names each tuning and capo after its instrument', () => {
-  expect(tuningLabel('five_string_banjo')).toBe('5\u2011String Banjo Tuning')
-  expect(capoLabel('guitar')).toBe('Guitar Capo')
+  expect(tuningLabel('five_string_banjo', played('five_string_banjo'))).toBe('Banjo Tuning')
+  expect(capoLabel('guitar', played('guitar'))).toBe('Guitar Capo')
 })
 
 describe('playedTuningParts', () => {
@@ -207,7 +225,7 @@ describe('playedTuningParts', () => {
       'names each instrument for a player of several',
       played('violin', 'five_string_banjo'),
       tunings,
-      ['Violin: Cross A (AEAE)', '5\u2011String Banjo: Open G (gDGBD), capo 2'],
+      ['Violin: Cross A (AEAE)', 'Banjo: Open G (gDGBD), capo 2'],
     ],
     [
       'leaves out an instrument not played',

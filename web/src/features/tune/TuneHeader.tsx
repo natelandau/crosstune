@@ -59,7 +59,7 @@ export function TuneHeader({
   /** The page's More, where it sits on the title's row rather than in the pane bar. */
   more?: ReactNode
   /** The instruments the musician plays, one tuning button each; undefined while they read. */
-  instruments: Instrument[] | undefined
+  instruments: ReadonlySet<Instrument> | undefined
   /** True only on the page on screen, which may show the property buttons' tip. */
   showsTip: boolean
 }) {

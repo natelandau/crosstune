@@ -11,6 +11,7 @@ import {
   tuningKeyInstrument,
   tuningLabel,
   withInstrumentLabel,
+  type TuningKey,
 } from '../../domain/instruments'
 import { compareNames } from '../../text/collate'
 import { foldText } from '../../text/fold'
@@ -30,12 +31,21 @@ export type RecordingsFilterField = (typeof RECORDINGS_FILTER_FIELDS)[number]
 
 export type RecordingsFilters = Record<RecordingsFilterField, RecordingsFilterPick>
 
-/** Each Recordings filter's label in the sheet, and on its capsule but for a tuning's. */
-export const RECORDINGS_FILTER_LABELS: Record<RecordingsFilterField, string> = {
+/** Each filter's label in the sheet and on its capsule but a tuning's, which `recordingsFilterLabel` gives. */
+export const RECORDINGS_FILTER_LABELS: Record<Exclude<RecordingsFilterField, TuningKey>, string> = {
   source: SOURCE_LABEL,
   players: PLAYERS_LABEL,
   key: KEY,
-  ...byTuningKey(tuningLabel),
+}
+
+/** A filter's label in the sheet for a musician who plays `played`, which decide what a banjo is called. */
+export function recordingsFilterLabel(
+  field: RecordingsFilterField,
+  played: ReadonlySet<Instrument>,
+): string {
+  return isTuningKey(field)
+    ? tuningLabel(tuningKeyInstrument(field), played)
+    : RECORDINGS_FILTER_LABELS[field]
 }
 
 /** The filters the sheet offers: a tuning only for each instrument played. */
@@ -43,7 +53,7 @@ export function visibleRecordingsFilters(
   instruments: ReadonlySet<Instrument>,
 ): RecordingsFilterField[] {
   return RECORDINGS_FILTER_FIELDS.filter(
-    (field) => !isTuningKey(field) || instruments.has(tuningKeyInstrument(field)!),
+    (field) => !isTuningKey(field) || instruments.has(tuningKeyInstrument(field)),
   )
 }
 
@@ -66,11 +76,11 @@ export function hiddenRecordingsResets(
 export function recordingsFilterTokenLabel(
   field: RecordingsFilterField,
   pick: Exclude<RecordingsFilterPick, { kind: 'any' }>,
+  played: ReadonlySet<Instrument>,
 ): string {
   const value = pick.kind === 'not_set' ? NOT_SET : pick.value
-  const instrument = tuningKeyInstrument(field)
-  return instrument
-    ? withInstrumentLabel(instrument, value)
+  return isTuningKey(field)
+    ? withInstrumentLabel(tuningKeyInstrument(field), value, played)
     : `${RECORDINGS_FILTER_LABELS[field]}: ${value}`
 }
 
@@ -78,10 +88,11 @@ export function recordingsFilterTokenLabel(
 export function recordingsFilterTokenName(
   field: RecordingsFilterField,
   pick: Exclude<RecordingsFilterPick, { kind: 'any' }>,
+  played: ReadonlySet<Instrument>,
 ): string {
   return field === 'key' && pick.kind === 'is'
     ? `${RECORDINGS_FILTER_LABELS.key}: ${spokenKey(pick.value)}`
-    : recordingsFilterTokenLabel(field, pick)
+    : recordingsFilterTokenLabel(field, pick, played)
 }
 
 export const ANY_PICK: RecordingsFilterPick = { kind: 'any' }

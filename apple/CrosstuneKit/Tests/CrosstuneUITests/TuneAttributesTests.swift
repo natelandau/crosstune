@@ -82,8 +82,9 @@ struct TuneAttributesTests {
         #expect(buttons.filter(\.isEmpty).map(\.id) == empty, "\(name)")
     }
 
-    private static let violin = Vocabulary.instrumentLabel("violin")
-    private static let banjo = Vocabulary.instrumentLabel("five_string_banjo")
+    private static let violin = Vocabulary.instrumentName("violin", played: ["violin", "five_string_banjo"])
+    private static let banjo = Vocabulary.instrumentName(
+        "five_string_banjo", played: ["violin", "five_string_banjo"])
 
     /// A set tuning button names its instrument only beside another tuning button, set or empty.
     @Test(

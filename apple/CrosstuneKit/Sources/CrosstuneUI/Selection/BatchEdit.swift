@@ -34,12 +34,12 @@ public enum EditField: Hashable, Sendable {
         + [.genre, .tuneType, .timeSignature, .partStructure, .composer, .isCrooked, .learnedFrom, .learnedOn]
 
     /// The field's name, as the tune form calls it.
-    public var label: String {
+    public func label(played: Set<String>) -> String {
         switch self {
         case .status: TuneFieldLabels.status
         case .key: TuneFieldLabels.key
         case .mode: TuneFieldLabels.partMode(0)
-        case .tuning(let instrument): TuneFieldLabels.tuning(instrument)
+        case .tuning(let instrument): TuneFieldLabels.tuning(instrument, played: played)
         case .genre: TuneFieldLabels.genre
         case .tuneType: TuneFieldLabels.tuneType
         case .timeSignature: TuneFieldLabels.timeSignature
@@ -259,6 +259,8 @@ public struct BulkEditForm: Equatable, Sendable {
     private var tuneNames: [EditField: [[String]]]
     /// The fields offered, in order.
     public let fields: [EditField]
+    /// The instruments the musician plays, which decide how a tuning field names its instrument.
+    public let instruments: Set<String>
     public private(set) var touched: [EditField: TouchedValue] = [:]
     /// Each list of names as edited, held only while it differs from the common names.
     public private(set) var editedNames: [EditField: [String]] = [:]
@@ -270,6 +272,7 @@ public struct BulkEditForm: Equatable, Sendable {
                 (field, entries.compactMap { BatchEdit.names($0, field) })
             })
         commonNames = tuneNames.mapValues(BatchEdit.commonNames)
+        self.instruments = instruments
         fields = BatchEdit.visibleFields(entries, instruments: instruments)
     }
 

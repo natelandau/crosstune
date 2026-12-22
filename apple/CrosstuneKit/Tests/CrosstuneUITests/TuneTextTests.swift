@@ -76,11 +76,11 @@ struct TuningTextTests {
         #expect(TuningText.row(tunings, instruments: ["mandolin"]) == "Cross A (AEAE)")
         #expect(
             TuningText.row(tunings, instruments: ["mandolin", "five_string_banjo", "violin"])
-                == "5\u{2011}String Banjo: Open G (gDGBD), capo 2 · Mandolin: Cross A (AEAE)")
+                == "Banjo: Open G (gDGBD), capo 2 · Mandolin: Cross A (AEAE)")
         #expect(TuningText.row(tunings, instruments: ["violin"]) == nil)
         #expect(
             TuningText.rowParts(tunings, instruments: ["mandolin", "five_string_banjo", "violin"]).map(\.shown)
-                == ["5\u{2011}String Banjo: Open G (gDGBD), capo 2", "Mandolin: Cross A (AEAE)"])
+                == ["Banjo: Open G (gDGBD), capo 2", "Mandolin: Cross A (AEAE)"])
         #expect(TuningText.rowParts(tunings, instruments: []).isEmpty)
         #expect(TuningText.row(tunings, instruments: []) == nil)
     }
@@ -91,7 +91,7 @@ struct TuningTextTests {
             (
                 ["violin": "Cross A (AEAE)", "five_string_banjo": "Open G (gDGBD)"], ["five_string_banjo": 2],
                 ["violin", "five_string_banjo"],
-                ["Violin: Cross A (AEAE)", "5\u{2011}String Banjo: Open G (gDGBD), capo 2"]
+                ["Violin: Cross A (AEAE)", "Banjo: Open G (gDGBD), capo 2"]
             ),
             (["violin": "Cross A (AEAE)"], [:], ["five_string_banjo"], []),
             (["violin": "Standard (GDAE)"], [:], ["violin"], ["Standard (GDAE)"]),
