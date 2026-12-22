@@ -584,7 +584,7 @@ struct MediaKeyTuningsTests {
     @Test func wrapsBetweenWordsButNeverInsideAnInstrumentsName() throws {
         let shown = try #require(
             MediaKeyTunings(
-                key: nil, mode: nil, tunings: tunings, instruments: ["violin", "five_string_banjo"]))
+                key: nil, mode: nil, tunings: tunings, instruments: ["violin", "five_string_banjo", "tenor_banjo"]))
         #expect(
             shown.words == [
                 "Violin:", "Cross", "A", "(AEAE)\u{00A0}·", "5\u{2011}String\u{00A0}Banjo:", "Open", "G", "(gDGBD),",

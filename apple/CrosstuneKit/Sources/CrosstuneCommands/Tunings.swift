@@ -27,8 +27,11 @@ public func tuningEntry(_ tunings: JSONObject, instrument: String) -> (tuning: S
 }
 
 /// One instrument's tuning, capo, or both: "Open G (gDGBD), capo 2", "Capo 2". Nil when the
-/// tune holds neither. `withInstrument` prefixes the instrument's name, "Mandolin: GDAE".
-public func tuningDisplay(_ tunings: JSONObject, instrument: String, withInstrument: Bool = false) -> String? {
+/// tune holds neither. `namedFor` gives the instruments the musician plays, to start the text with
+/// the instrument's name for them, "Mandolin: GDAE".
+public func tuningDisplay(
+    _ tunings: JSONObject, instrument: String, namedFor played: Set<String>? = nil
+) -> String? {
     let entry = tuningEntry(tunings, instrument: instrument)
     let text: String
     switch (entry.tuning, entry.capo) {
@@ -37,7 +40,7 @@ public func tuningDisplay(_ tunings: JSONObject, instrument: String, withInstrum
     case (nil, let capo?): text = "Capo \(capo)"
     case (let tuning?, let capo?): text = "\(tuning), capo \(capo)"
     }
-    return withInstrument ? "\(Vocabulary.instrumentLabel(instrument)): \(text)" : text
+    return played.map { "\(Vocabulary.instrumentName(instrument, played: $0)): \(text)" } ?? text
 }
 
 /// The tunings map with one instrument's entry replaced by `tuning` and `capo`, every other key

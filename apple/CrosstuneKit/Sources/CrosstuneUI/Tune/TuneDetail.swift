@@ -70,7 +70,7 @@ public struct TuneDetail: Hashable, Sendable {
     /// for, standard included, each naming its instrument: two instruments can share a tuning's
     /// name.
     public var tunings: [String] {
-        tuningInstruments.compactMap { tuningDisplay(tune.tunings, instrument: $0, withInstrument: true) }
+        tuningInstruments.compactMap { tuningDisplay(tune.tunings, instrument: $0, namedFor: instruments) }
     }
 
     /// The instruments whose tuning the tune shows: those the musician plays and those the tune

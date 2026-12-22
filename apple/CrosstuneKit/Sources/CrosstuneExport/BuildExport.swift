@@ -263,7 +263,7 @@ private func tuningsText(_ tunings: JSONObject, instruments: [String]) -> String
     let chosen = Set(instruments.filter(Vocabulary.instruments.contains))
     return Vocabulary.instruments
         .filter { chosen.isEmpty || chosen.contains($0) }
-        .compactMap { tuningDisplay(tunings, instrument: $0, withInstrument: true) }
+        .compactMap { tuningDisplay(tunings, instrument: $0, namedFor: chosen) }
         .joined(separator: "; ")
 }
 
