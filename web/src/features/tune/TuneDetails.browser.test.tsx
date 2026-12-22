@@ -48,7 +48,7 @@ afterAll(async () => {
   await page.viewport(390, 844)
 })
 
-function Page({ tuneId, instruments }: { tuneId: string; instruments: Instrument[] }) {
+function Page({ tuneId, instruments }: { tuneId: string; instruments: ReadonlySet<Instrument> }) {
   const view = useTune(tuneId)
   const write = useAttributeWrite(tuneId)
   if (!view) return null
@@ -77,7 +77,7 @@ async function setup(
   const Data = dataProviders({ db })
   renderWithProviders(
     <Data>
-      <Page tuneId={tuneId} instruments={instruments} />
+      <Page tuneId={tuneId} instruments={new Set(instruments)} />
     </Data>,
     { density: frame === 'phone' ? 'touch' : 'pointer' },
   )

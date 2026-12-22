@@ -97,7 +97,7 @@ public enum AttributeRows {
         }
         let tunings = detail.tuningInstruments.flatMap { instrument in
             TuningDetailRows.rows(tune.tunings, instrument: instrument, played: detail.instruments)
-                .map { row(AttributeID($0.kind), $0.text) }
+                .map { AttributeRow(id: AttributeID($0.kind), label: $0.label, text: $0.text) }
         }
         let keyText = KeyModeText.row(key: tune.key, modes: tune.modes)
         var keyRow = row(.key, keyText?.text)

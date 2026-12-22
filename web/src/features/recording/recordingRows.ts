@@ -33,7 +33,7 @@ export function addableDetailLabel(
   id: AddableRecordingDetail,
   played: ReadonlySet<Instrument>,
 ): string {
-  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id)!, played)
+  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id), played)
   return id === 'key' ? KEY : SOURCE_LABEL
 }
 

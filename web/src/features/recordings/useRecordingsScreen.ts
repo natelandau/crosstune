@@ -55,9 +55,9 @@ export interface RecordingsScreen {
   query: string
   /** Sets the query and keeps it for the rest of the session. */
   setQuery: (value: string) => void
-  /** The filters offered, in sheet order. */
   /** The instruments the musician plays, empty until they are read. */
   instruments: ReadonlySet<Instrument>
+  /** The filters offered, in sheet order. */
   filterFields: readonly RecordingsFilterField[]
   /** The filters the list shows by: none set until the stored ones are read. Once the instruments
    * are read, a tuning that is not offered reads as Any. */

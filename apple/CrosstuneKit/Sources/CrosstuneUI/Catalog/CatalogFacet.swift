@@ -48,7 +48,7 @@ public enum CatalogFacet: Hashable, Sendable {
         case .key: "Key"
         case .tuneType: "Type"
         case .mode: "Mode"
-        case .tuning(let instrument): "\(Vocabulary.instrumentName(instrument, played: played)) Tuning"
+        case .tuning(let instrument): TuneFieldLabels.tuning(instrument, played: played)
         case .genre: "Genre"
         case .timeSignature: TuneFieldLabels.timeSignature
         case .composer: TuneFieldLabels.composer
@@ -93,7 +93,7 @@ public enum CatalogFacet: Hashable, Sendable {
     /// "other" says nothing alone.
     public func capsuleLabel(_ value: String, played: Set<String>) -> String {
         switch self {
-        case .tuning(let instrument): "\(Vocabulary.instrumentName(instrument, played: played)): \(value)"
+        case .tuning(let instrument): withInstrumentName(value, instrument: instrument, played: played)
         case .composer, .learnedFrom: "\(label(played: played)): \(value)"
         case .timeSignature: "\(Self.timeSignatureCapsule): \(value)"
         default: valueLabel(value)

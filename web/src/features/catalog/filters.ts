@@ -42,7 +42,7 @@ export const FACET_LABELS: Record<Exclude<Facet, TuningKey>, string> = {
 
 /** A facet's label for a musician who plays `played`, which decide what a banjo is called. */
 export function facetLabel(facet: Facet, played: ReadonlySet<Instrument>): string {
-  return isTuningKey(facet) ? tuningLabel(tuningKeyInstrument(facet)!, played) : FACET_LABELS[facet]
+  return isTuningKey(facet) ? tuningLabel(tuningKeyInstrument(facet), played) : FACET_LABELS[facet]
 }
 
 /**

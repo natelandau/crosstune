@@ -40,7 +40,12 @@ public func tuningDisplay(
     case (nil, let capo?): text = "Capo \(capo)"
     case (let tuning?, let capo?): text = "\(tuning), capo \(capo)"
     }
-    return played.map { "\(Vocabulary.instrumentName(instrument, played: $0)): \(text)" } ?? text
+    return played.map { withInstrumentName(text, instrument: instrument, played: $0) } ?? text
+}
+
+/// A tuning's text after its instrument's name, "Mandolin: GDAE", as rows and filter capsules show it.
+public func withInstrumentName(_ text: String, instrument: String, played: Set<String>) -> String {
+    "\(Vocabulary.instrumentName(instrument, played: played)): \(text)"
 }
 
 /// The tunings map with one instrument's entry replaced by `tuning` and `capo`, every other key

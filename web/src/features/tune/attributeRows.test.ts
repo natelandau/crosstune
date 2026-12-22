@@ -245,7 +245,7 @@ describe('addableDetails', () => {
     expect(
       addableDetails(
         await view(tune as Parameters<typeof view>[0], user as Parameters<typeof view>[1]),
-        [],
+        NO_INSTRUMENTS,
       ),
     ).toEqual(ids)
   })
@@ -271,13 +271,16 @@ describe('addableDetails', () => {
       ['tuning:guitar'],
     ],
   ] as const)('offers a tuning for %s', async (_, tune, instruments, ids) => {
-    const offered = addableDetails(await view(tune as Parameters<typeof view>[0]), instruments)
+    const offered = addableDetails(
+      await view(tune as Parameters<typeof view>[0]),
+      new Set(instruments),
+    )
     expect(offered.filter((id) => id.startsWith('tuning:'))).toEqual(ids)
   })
 })
 
 describe('propertyButtons', () => {
-  const plays = (...instruments: Instrument[]) => instruments
+  const plays = (...instruments: Instrument[]) => new Set(instruments)
   const STATUS = { id: 'status', isEmpty: false }
 
   it.each([
@@ -359,7 +362,10 @@ describe('propertyButtons', () => {
       'Open G (gDGBD), capo 2',
     ],
   ] as const)('writes %s', async (_, tune, id, value) => {
-    const buttons = propertyButtons(await view(tune as Parameters<typeof view>[0]), ['violin'])
+    const buttons = propertyButtons(
+      await view(tune as Parameters<typeof view>[0]),
+      new Set(['violin']),
+    )
     expect(buttons.find((b) => b.id === id)?.value).toBe(value)
   })
 })

@@ -44,7 +44,7 @@ export function recordingsFilterLabel(
   played: ReadonlySet<Instrument>,
 ): string {
   return isTuningKey(field)
-    ? tuningLabel(tuningKeyInstrument(field)!, played)
+    ? tuningLabel(tuningKeyInstrument(field), played)
     : RECORDINGS_FILTER_LABELS[field]
 }
 
@@ -53,7 +53,7 @@ export function visibleRecordingsFilters(
   instruments: ReadonlySet<Instrument>,
 ): RecordingsFilterField[] {
   return RECORDINGS_FILTER_FIELDS.filter(
-    (field) => !isTuningKey(field) || instruments.has(tuningKeyInstrument(field)!),
+    (field) => !isTuningKey(field) || instruments.has(tuningKeyInstrument(field)),
   )
 }
 
@@ -80,7 +80,7 @@ export function recordingsFilterTokenLabel(
 ): string {
   const value = pick.kind === 'not_set' ? NOT_SET : pick.value
   return isTuningKey(field)
-    ? withInstrumentLabel(tuningKeyInstrument(field)!, value, played)
+    ? withInstrumentLabel(tuningKeyInstrument(field), value, played)
     : `${RECORDINGS_FILTER_LABELS[field]}: ${value}`
 }
 

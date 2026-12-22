@@ -88,13 +88,11 @@ struct RecordingsFilterSheet: View {
 
 /// Each set filter as a removable capsule, the recordings list's first row while one is set.
 struct RecordingsFilterBar: View {
-    let filters: RecordingsFilters
-    /// The instruments the musician plays, for a tuning capsule's name.
-    let played: Set<String>
+    let tokens: [RecordingsFilterToken]
     let onRemove: (RecordingsFilterField) -> Void
 
     var body: some View {
-        RecordingsFilterCapsules(filters: filters, played: played, onRemove: onRemove)
+        RecordingsFilterCapsules(tokens: tokens, onRemove: onRemove)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -102,13 +100,11 @@ struct RecordingsFilterBar: View {
 /// The iPhone recordings list's first row while a filter is set: each set filter as a removable
 /// token. The bar's Filters button opens the sheet.
 struct RecordingsFilterRow: View {
-    let filters: RecordingsFilters
-    /// The instruments the musician plays, for a tuning capsule's name.
-    let played: Set<String>
+    let tokens: [RecordingsFilterToken]
     let onRemove: (RecordingsFilterField) -> Void
 
     var body: some View {
-        RecordingsFilterCapsules(filters: filters, played: played, onRemove: onRemove)
+        RecordingsFilterCapsules(tokens: tokens, onRemove: onRemove)
             .phoneTransition(RemoveFilterCapsule.insertion)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -117,14 +113,12 @@ struct RecordingsFilterRow: View {
 /// One removable capsule per set filter, in the sheet's order, wrapping onto more lines when
 /// they do not fit.
 private struct RecordingsFilterCapsules: View {
-    let filters: RecordingsFilters
-    /// The instruments the musician plays, for a tuning capsule's name.
-    let played: Set<String>
+    let tokens: [RecordingsFilterToken]
     let onRemove: (RecordingsFilterField) -> Void
 
     var body: some View {
         FlowLayout(spacing: 6, lineSpacing: 6) {
-            ForEach(filters.tokens(played: played), id: \.field) { token in
+            ForEach(tokens, id: \.field) { token in
                 RemoveFilterCapsule(label: token.label, spokenLabel: token.spokenLabel, author: token.author) {
                     onRemove(token.field)
                 }

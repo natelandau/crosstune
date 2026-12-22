@@ -28,12 +28,11 @@ export function TunePropertyButtons({
   showsTip,
 }: {
   view: TuneView
-  instruments: Instrument[]
+  instruments: ReadonlySet<Instrument>
   write: AttributeWrite
   showsTip: boolean
 }) {
   const tip = useTip('tune_details', { ready: showsTip })
-  const played = new Set(instruments)
   const buttons = propertyButtons(view, instruments)
   const tuningCount = buttons.filter((button) => isTuningKey(button.id)).length
   const group = useRef<HTMLDivElement>(null)
@@ -65,7 +64,7 @@ export function TunePropertyButtons({
             key={button.id}
             button={button}
             view={view}
-            played={played}
+            played={instruments}
             write={write}
             namesInstrument={tuningCount > 1}
             onGone={keepFocusAfterButtonGone}

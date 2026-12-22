@@ -7,6 +7,7 @@ import { pressPage } from '../../test/pressPage'
 import { dataProviders } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
 import { recordingAnalytics } from '../../usage/testing'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { ARCHIVED } from './archiveLabels'
 import { TuneHeader } from './TuneHeader'
 import { TUNE_TITLE_LABEL } from './tuneFormCopy'
@@ -42,7 +43,7 @@ function HeaderUnderTest({ tuneId }: { tuneId: string }) {
       }}
       title={undefined}
       active
-      instruments={[]}
+      instruments={NO_INSTRUMENTS}
       showsTip={false}
       actions={null}
     />

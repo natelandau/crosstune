@@ -40,6 +40,8 @@ export function isTuningKey(key: string): key is TuningKey {
   return KEY_INSTRUMENTS.has(key)
 }
 
+export function tuningKeyInstrument(key: TuningKey): Instrument
+export function tuningKeyInstrument(key: string): Instrument | undefined
 export function tuningKeyInstrument(key: string): Instrument | undefined {
   return KEY_INSTRUMENTS.get(key)
 }

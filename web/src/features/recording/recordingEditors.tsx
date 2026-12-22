@@ -235,12 +235,12 @@ export function RecordingDetails({
         (isTuningKey(addingId) ? (
           <TuningEditor
             key={addingId}
-            instrument={tuningKeyInstrument(addingId)!}
+            instrument={tuningKeyInstrument(addingId)}
             played={instruments}
             tunings={view.recording.tunings}
             onChange={(patch) => {
               focus.markAdded(addingId)
-              void write.writeTuning(tuningKeyInstrument(addingId)!, patch)
+              void write.writeTuning(tuningKeyInstrument(addingId), patch)
             }}
             {...addEditorFrame}
           />

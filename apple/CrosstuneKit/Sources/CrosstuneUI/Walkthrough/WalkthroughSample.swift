@@ -1,3 +1,4 @@
+import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneRecordingActivity
 import CrosstuneVocabulary
@@ -51,7 +52,7 @@ enum SampleFilter: Equatable, Sendable {
     var label: String {
         switch self {
         case .key(let key): "\(WalkthroughCopy.keyChip): \(key)"
-        case .violinTuning(let tuning): "\(Vocabulary.instrumentName("violin", played: ["violin"])): \(tuning)"
+        case .violinTuning(let tuning): withInstrumentName(tuning, instrument: "violin", played: ["violin"])
         case .status(let status): StatusStyle.label(status)
         }
     }

@@ -58,12 +58,11 @@ export function TuneDetails({
   instruments,
 }: {
   view: TuneView
-  instruments: readonly Instrument[]
+  instruments: ReadonlySet<Instrument>
 }) {
   const write = useAttributeWrite(view.tune.id)
   const box = useFrame() === 'phone'
-  const played = new Set(instruments)
-  const rows = detailRows(view, played)
+  const rows = detailRows(view, instruments)
   const addable = addableDetails(view, instruments)
   const [openId, setOpenId] = useState<AttributeRow['id'] | null>(null)
   const adding = useClosingEditor<AddableId & EditorId>()
@@ -83,7 +82,7 @@ export function TuneDetails({
       trigger={<Button ref={addTrigger} variant="text" icon={Plus} label={ADD_DETAIL} />}
       items={addable.map((id) => ({
         id,
-        label: attributeLabel(id, played),
+        label: attributeLabel(id, instruments),
         onAction: () => {
           if (isSetWhenAdded(id)) {
             write.write(SET_WHEN_ADDED[id])
@@ -111,11 +110,11 @@ export function TuneDetails({
     (isTuningKey(addingId) ? (
       <TuningEditor
         key={addingId}
-        instrument={tuningKeyInstrument(addingId)!}
-        played={played}
+        instrument={tuningKeyInstrument(addingId)}
+        played={instruments}
         tunings={view.tune.tunings}
         onChange={(patch) =>
-          addWrite.write({ tuning: { instrument: tuningKeyInstrument(addingId)!, patch } })
+          addWrite.write({ tuning: { instrument: tuningKeyInstrument(addingId), patch } })
         }
         {...addEditorFrame}
       />
@@ -153,7 +152,7 @@ export function TuneDetails({
                       <AttributeMenu
                         id={row.menu}
                         view={view}
-                        played={played}
+                        played={instruments}
                         write={write}
                         {...anchor}
                       />

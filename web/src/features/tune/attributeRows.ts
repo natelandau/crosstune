@@ -166,7 +166,7 @@ const orNull = (value: string | null | undefined) => value || null
 
 /** What a field is called: on its button, row, menu, and editor, and in Add Detail…'s menu. */
 export function attributeLabel(id: AttributeId, played: ReadonlySet<Instrument>): string {
-  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id)!, played)
+  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id), played)
   return fieldLabel(id)
 }
 
@@ -241,7 +241,7 @@ export function detailRows(view: TuneView, played: ReadonlySet<Instrument>): Att
  * instrument a tuning button shows that holds none. Modes are stored in part order with no gaps,
  * so only the part after the last one set can take a mode.
  */
-export function addableDetails(view: TuneView, instruments: readonly Instrument[]): AddableId[] {
+export function addableDetails(view: TuneView, instruments: ReadonlySet<Instrument>): AddableId[] {
   const { tune } = view
   const nextPart = knownModes(view).length
   // Stored modes this client does not know take part places too.
@@ -253,7 +253,7 @@ export function addableDetails(view: TuneView, instruments: readonly Instrument[
     ...(tune.part_structure ? [] : (['part_structure'] as const)),
     ...(tune.is_crooked ? [] : (['is_crooked'] as const)),
     ...(['key', 'alternate_titles'] as const).filter(isEmpty),
-    ...addableTunings(tune.tunings, new Set(instruments)),
+    ...addableTunings(tune.tunings, instruments),
     ...LATER_DETAIL_IDS.filter(isEmpty),
   ]
 }
@@ -263,7 +263,10 @@ export function addableDetails(view: TuneView, instruments: readonly Instrument[
  * tuning for each instrument the musician plays, and for any other instrument whose tuning the
  * tune holds, so a stored tuning never goes out of sight.
  */
-export function propertyButtons(view: TuneView, instruments: Instrument[]): PropertyButton[] {
+export function propertyButtons(
+  view: TuneView,
+  instruments: ReadonlySet<Instrument>,
+): PropertyButton[] {
   const { tune, userTune } = view
   const button = (id: PropertyButton['id'], value: string | null): PropertyButton => ({ id, value })
   const whenSet = (id: 'tune_type' | 'time_signature' | 'genre'): PropertyButton[] => {
@@ -275,7 +278,7 @@ export function propertyButtons(view: TuneView, instruments: Instrument[]): Prop
     ...whenSet('tune_type'),
     ...whenSet('time_signature'),
     ...whenSet('genre'),
-    ...tuningInstruments(new Set(instruments), tune).map((instrument) =>
+    ...tuningInstruments(instruments, tune).map((instrument) =>
       button(tuningKey(instrument), tuningDisplay(instrument, tune.tunings)),
     ),
   ]

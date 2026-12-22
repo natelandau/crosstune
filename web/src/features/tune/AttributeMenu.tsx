@@ -52,7 +52,7 @@ export function AttributeMenu({
   const values = valuesFromRows(view.tune, view.userTune)
 
   if (isTuningKey(id)) {
-    const instrument = tuningKeyInstrument(id)!
+    const instrument = tuningKeyInstrument(id)
     return (
       <TuningMenu
         instrument={instrument}
