@@ -6,6 +6,7 @@ import { useDb } from '../../db/DbProvider'
 import { useAction } from '../../ui/useAction'
 import { useCatalog } from '../catalog/useCatalog'
 import { instrumentsFrom, tuningInstruments } from '../../domain/instruments'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { useSettingsRow } from '../settings/useSettingsRow'
 import {
   emptyValues,
@@ -83,8 +84,6 @@ export interface TuneForm {
   /** Starts the form over from its tune, for a form that opens again without remounting. */
   reset: () => void
 }
-
-const NO_INSTRUMENTS: ReadonlySet<Instrument> = new Set()
 
 export function useTuneForm(options: UseTuneFormOptions): TuneForm {
   const { tuneId, onSaved, enabled = true } = options

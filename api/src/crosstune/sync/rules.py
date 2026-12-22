@@ -5,17 +5,18 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from sqlalchemy import func, select
 
-from crosstune.db.base import bump_server_seq, next_server_seq
+from crosstune.db.base import bump_server_seq, next_server_seq, utc_now
 from crosstune.files.quota import OVER_QUOTA, revive_exceeds_quota
 from crosstune.links.detect import detect_provider, normalize_url, valid_slippery_hill_ref
 from crosstune.links.resolve import unresolved_link
 from crosstune.models import (
     Place,
     Recording,
+    RecordingLink,
     RecordingLoop,
     Scan,
     StatusChange,
@@ -58,7 +59,7 @@ from crosstune.recordings.split_rules import (
     waiting_pieces,
 )
 from crosstune.recordings.trim_rules import clamp_trim, original_range
-from crosstune.sync.tables import TABLES, scrub_values, stored_unfiled_values
+from crosstune.sync.tables import TABLES, fetch_owned, scrub_values, stored_unfiled_values
 from crosstune.vocabulary import (
     LIMITS,
     MAX_LOOPS_PER_RECORDING,
@@ -71,6 +72,7 @@ from crosstune.vocabulary import (
     SPLIT_ID_NOT_V7,
     SPLIT_REPLACED,
     SPLIT_UNNAMED,
+    Instrument,
     PlaceOrigin,
     RecordingOrigin,
     RecordingSource,
@@ -88,6 +90,7 @@ if TYPE_CHECKING:
     from crosstune.billing.access import Access
     from crosstune.links.resolve import ResolvedLink
     from crosstune.schemas.common import Change
+    from crosstune.sync.tables import SyncedRow
 
 
 class RowRules:
@@ -150,6 +153,10 @@ class RowRules:
             str | None: Why the change is refused, or None to write it.
         """
         return None
+
+    async def _owned(self, row_id: uuid.UUID) -> SyncedRow | None:
+        """The caller's row with this id in the change's table, or None if unknown or foreign."""
+        return await fetch_owned(self.session, TABLES[self.change.table], row_id, self.user_id)
 
     async def live_siblings(
         self, parent_column: InstrumentedAttribute[uuid.UUID], parent_id: uuid.UUID
@@ -330,7 +337,9 @@ class RecordingLinkRules(RowRules):
     """Store a pushed link in the shape the online paste path stores."""
 
     async def prepare(self, data: dict[str, Any]) -> str | None:
-        """Rewrite the link's url, provider, ref, title, and artwork in place."""
+        """Rewrite the link's url, provider, ref, title, artwork, and page details in place."""
+        brings_details = bool(data["key"] or data["tunings"])
+        resolved: ResolvedLink | None = None
         if self.resolved_links is not None and data.get("title") is None:
             resolved = self.resolved_links.get(data["url"]) or unresolved_link(data["url"])
             # Store what the online paste path would have stored: the canonical url and the
@@ -355,7 +364,37 @@ class RecordingLinkRules(RowRules):
             data.get("provider_ref") or ""
         ):
             data["provider_ref"] = None
+
+        stored = cast("RecordingLink | None", await self._owned(self.change.id))
+        self._settle_details(data, stored=stored, resolved=resolved)
+        was_read = (resolved is not None and resolved.page_read) or (
+            data["provider"] == "slippery_hill" and brings_details
+        )
+        if was_read and (stored is None or stored.page_read_at is None):
+            data["page_read_at"] = utc_now()
         return None
+
+    def _settle_details(
+        self,
+        data: dict[str, Any],
+        *,
+        stored: RecordingLink | None,
+        resolved: ResolvedLink | None,
+    ) -> None:
+        """Fill the key, mode, and tunings a push leaves empty, so it never clears them.
+
+        The mode belongs to the key, so the two are kept or replaced together and an old
+        mode never joins a new key.
+        """
+        if not data["key"]:
+            source = stored if stored is not None and stored.key else resolved
+            data["key"] = source.key if source else None
+            data["mode"] = source.mode if source else None
+        data["tunings"] = (
+            data["tunings"]
+            or (stored.tunings if stored else None)
+            or (resolved.tunings if resolved else {})
+        )
 
 
 # The origins of a fix the server links to a saved place on its own.
@@ -476,7 +515,7 @@ _SPLIT_PARENTS = "crosstune.split_parents"
 _SPLIT_COLUMNS = ("split_id", "split_size")
 _TRIM_COLUMNS = ("trim_start_ms", "trim_end_ms")
 # Recording columns that clients older than them leave out of every push.
-_RECORDING_DETAIL_COLUMNS = ("source_name", "source_url", "key", "mode")
+_RECORDING_DETAIL_COLUMNS = ("source_name", "source_url", "key", "mode", "tunings")
 
 
 def _keep_stored(data: dict[str, Any], stored: object, columns: Iterable[str]) -> None:
@@ -498,7 +537,7 @@ def _keep_omitted(
 
 # Recording columns a server job fills after the client created the row, in groups that a
 # push clears by leaving every column empty. The import and transcode jobs fill the recorded
-# date, and the import job alone fills the rest.
+# date, and the import job alone fills the rest, along with the violin entry of the tunings.
 _JOB_FILLED_DATE = ("recorded_at", "recorded_precision")
 _IMPORT_FILLED = (
     ("player_names", "players"),
@@ -509,13 +548,9 @@ _IMPORT_FILLED = (
 
 
 def _keep_unseen_job_fills(
-    data: dict[str, Any],
-    stored: Recording,
-    groups: Iterable[tuple[str, ...]],
-    *,
-    base_server_seq: int | None,
+    data: dict[str, Any], stored: Recording, *, base_server_seq: int | None
 ) -> None:
-    """Keep each stored group of job-filled columns that a push clears unseen, in place.
+    """Keep each job-filled value that a push clears unseen, in place.
 
     A client that edits before it pulls the job's result pushes those columns empty, so a
     client whose last copy of the row is older than the stored version keeps the stored
@@ -524,9 +559,24 @@ def _keep_unseen_job_fills(
     """
     if base_server_seq is None or base_server_seq >= stored.server_seq:
         return
+    groups = [_JOB_FILLED_DATE]
+    # The import job fills an import's details; an own recording's are the musician's.
+    if stored.origin != RecordingOrigin.OWN:
+        groups.extend(_IMPORT_FILLED)
+        _keep_violin_tuning(data, stored)
     for group in groups:
         if not any(data[column] for column in group):
             _keep_stored(data, stored, group)
+
+
+def _keep_violin_tuning(data: dict[str, Any], stored: Recording) -> None:
+    """Put the stored violin tuning back into pushed tunings that have none, in place.
+
+    Only that entry is job-filled, so the other instruments stay as pushed.
+    """
+    violin = Instrument.VIOLIN.value
+    if violin in stored.tunings and violin not in data["tunings"]:
+        data["tunings"] = {**data["tunings"], violin: stored.tunings[violin]}
 
 
 def _changes_trim(stored: Recording, data: dict[str, Any]) -> bool:
@@ -556,7 +606,7 @@ class RecordingRules(RowRules):
         rather than the pushed values, so a stale push, which the upsert's timestamp check
         rejects, never has its rewritten trim mistaken for what was actually written.
         """
-        self.stored = await self._owned(self.change.id)
+        self.stored = cast("Recording | None", await self._owned(self.change.id))
         split_id = data.get("split_id")
         # A stored split is echoed back by every device that pulled it, whatever its version.
         if (
@@ -581,13 +631,7 @@ class RecordingRules(RowRules):
             list_column="player_names",
         )
         if self.stored is not None:
-            # The import job fills an import's details; an own recording's are the musician's.
-            groups = [_JOB_FILLED_DATE]
-            if self.stored.origin != RecordingOrigin.OWN:
-                groups.extend(_IMPORT_FILLED)
-            _keep_unseen_job_fills(
-                data, self.stored, groups, base_server_seq=self.change.base_server_seq
-            )
+            _keep_unseen_job_fills(data, self.stored, base_server_seq=self.change.base_server_seq)
         # Before every check that asks whether the push brings a split, so a split that
         # loses the merge never counts as one.
         self._merge_split(data)
@@ -665,11 +709,6 @@ class RecordingRules(RowRules):
         return pushed_split_id in {None, stored.split_id} and await plays(
             self.session, stored, self.access
         )
-
-    async def _owned(self, recording_id: uuid.UUID) -> Recording | None:
-        """The caller's recording with this id, or None for an unknown or foreign id."""
-        recording = await self.session.get(Recording, recording_id)
-        return recording if recording is not None and recording.user_id == self.user_id else None
 
     async def _revive_over_quota(self, data: dict[str, Any]) -> bool:
         """Whether the upsert would revive a deleted recording past the account's quota.
@@ -849,7 +888,7 @@ class RecordingRules(RowRules):
         created_by = data.get("created_by_split_id")
         if created_by is None:
             return SPLIT_UNNAMED
-        parent = await self._owned(data["split_from_id"])
+        parent = cast("Recording | None", await self._owned(data["split_from_id"]))
         if parent is None:
             return None
         if (

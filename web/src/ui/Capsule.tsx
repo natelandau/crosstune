@@ -53,9 +53,12 @@ interface CapsuleProps extends Omit<
 // The visual capsule can be shorter than the target; ::after extends the hit area to it.
 export const CAPSULE_HIT =
   "relative after:absolute after:inset-x-0 after:top-1/2 after:h-(--target-filter) after:-translate-y-1/2 after:content-['']"
-/** A capsule's shape and label size. */
+/**
+ * A capsule's shape and label size, taller only when its text wraps. The set height keeps a flex
+ * row from stretching a capsule to match a taller one beside it.
+ */
 const CAPSULE_SHAPE =
-  't-secondary inline-flex h-(--size-compact) items-center rounded-(--radius-capsule) px-3'
+  't-secondary inline-flex h-fit min-h-(--size-compact) items-center rounded-(--radius-capsule) px-3 py-0.5 text-start [&>svg]:shrink-0'
 /**
  * A capsule's shape for text that may not fit its row: as tall as a capsule at least, never wider
  * than its row, and taller only when its text must wrap.

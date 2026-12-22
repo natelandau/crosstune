@@ -6,10 +6,7 @@ extension Vocabulary {
     /// Tuning suggestions per instrument, name then strings, lowercase for a drone. The first is
     /// standard when the instrument has one.
     public static let tuningSuggestions: [String: [String]] = [
-        "violin": [
-            "Standard (GDAE)", "Cross A (AEAE)", "Cross G (GDGD)", "High Bass (ADAE)", "Calico (AEAC#)",
-            "Dead Man (DDAD)",
-        ],
+        "violin": violinTunings,
         "five_string_banjo": [
             "Open G (gDGBD)", "Standard C (gCGBD)", "Double C (gCGCD)", "Sawmill (gDGCD)", "Double D (aDADE)",
         ],

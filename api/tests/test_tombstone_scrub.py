@@ -39,6 +39,7 @@ RECORDING_CONTENT = {
     "key": "D",
     "mode": "major",
 }
+TUNINGS = {"violin": {"tuning": "Cross A (AEAE)"}}
 
 
 async def seed_tune(client, headers) -> dict[str, str]:
@@ -78,12 +79,21 @@ async def seed_tune(client, headers) -> dict[str, str]:
             T0,
             tune_id=ids["tune"],
             url="https://example.com/watch?v=1",
-            provider="other",
-            provider_ref="abc123",
+            provider="slippery_hill",
+            provider_ref="tunes/a.mp3",
             title="A video",
             artwork_url="https://example.com/a.jpg",
+            key="A",
+            mode="minor",
+            tunings=TUNINGS,
         ),
-        recording(ids["own"], tune_id=ids["tune"], label="Recording one", **RECORDING_CONTENT),
+        recording(
+            ids["own"],
+            tune_id=ids["tune"],
+            label="Recording one",
+            tunings=TUNINGS,
+            **RECORDING_CONTENT,
+        ),
         recording(
             ids["imported"],
             tune_id=ids["tune"],
@@ -144,6 +154,9 @@ async def test_deleting_a_tune_clears_its_children(
 ) -> None:
     headers = auth_headers("user_a")
     ids = await seed_tune(client, headers)
+    seeded = await stored(verify_session, RecordingLink, ids["link"])
+    assert seeded.provider_ref is not None
+    assert seeded.page_read_at is not None
 
     await push(client, headers, change("tunes", ids["tune"], T1, op="delete"))
 
@@ -153,9 +166,12 @@ async def test_deleting_a_tune_clears_its_children(
     link = await stored(verify_session, RecordingLink, ids["link"])
     assert link.url == TOMBSTONE_URL
     assert (link.provider_ref, link.title, link.artwork_url) == (None, None, None)
+    assert (link.key, link.mode, link.tunings) == (None, None, {})
+    assert link.page_read_at is None
     assert link.deleted_at == T1
     own = await stored(verify_session, Recording, ids["own"])
     assert own.label is None
+    assert own.tunings == {}
     for column in RECORDING_CONTENT:
         assert getattr(own, column) is None, column
     assert own.deleted_at == T1

@@ -354,6 +354,7 @@ export function RecordingsScreen() {
           <RecordingsFilterSheet
             isOpen={filtersOpen}
             onOpenChange={setFiltersOpen}
+            fields={screen.filterFields}
             filters={screen.filters}
             choices={screen.filterChoices}
             onChange={screen.setFilters}

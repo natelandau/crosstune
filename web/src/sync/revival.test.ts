@@ -117,6 +117,7 @@ describe('applyPullPage revival holds', () => {
         row: {
           ...linkRow('link-1', 'tune-1', { title: 'Pulled', updated_at: AFTER_DELETE }),
           provider: 'other',
+          mode: null,
           added_by_user_id: 'user-1',
         },
       },
@@ -199,6 +200,7 @@ async function seedHeldTune(db: CrosstuneDb): Promise<void> {
         row: {
           ...linkRow('link-1', 'tune-1', { server_seq: 13, ...tombstone }),
           provider: 'other',
+          mode: null,
           added_by_user_id: 'user-1',
         },
       },
@@ -234,6 +236,7 @@ describe('releasing a revival hold on pull', () => {
           row: {
             ...linkRow('link-1', 'tune-1', { server_seq: 22, ...restored }),
             provider: 'other',
+            mode: null,
             added_by_user_id: 'user-1',
           },
         },
@@ -1108,6 +1111,7 @@ describe('releasing a revival hold on push', () => {
     const link = {
       ...linkRow('link-1', 'tune-1'),
       provider: 'other' as const,
+      mode: null,
       added_by_user_id: 'user-1',
     }
     await applyPullPage(

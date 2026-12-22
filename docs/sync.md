@@ -28,6 +28,10 @@ keeps serving older clients. The rest of the system: `architecture.md`.
   is at least the stored row's `server_seq`, or when it carries no
   `base_server_seq` (a client that predates the field). A client that
   edits before it pulls the filled row pushes that column empty.
+- A link's `key`, `mode`, and `tunings` are read-only in every client, so
+  an empty value in a push means the device has not received them, and the
+  server keeps the stored ones. If a screen ever lets a person edit them,
+  this rule must change, or clearing one will not work.
 - Every client sends, with each change, the `server_seq` of the newest
   copy of the row it holds, from a pull or a push result, and 0 for a row
   it never received.

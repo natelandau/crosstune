@@ -113,11 +113,39 @@ def test_bad_mode_names_list_and_value(tmp_path: Path) -> None:
         load_fixture(folder)
 
 
-def test_bad_tuning_names_instrument(tmp_path: Path) -> None:
-    """A tuning the instrument cannot hold names the instrument."""
-    folder = _fixture(tmp_path, '[tunes.tunings]\nviolin = [{ tuning = "Standard", capo = 2 }]')
+def _link(
+    *,
+    url: str = "https://www.slippery-hill.com/content/x",
+    provider_ref: str = "recordings/x.mp3",
+    held: str = 'key = "A"',
+) -> str:
+    return "\n".join(
+        ["[link]", f'url = "{url}"', f'provider_ref = "{provider_ref}"', 'title = "X"', held]
+    )
 
-    with pytest.raises(FixtureError, match=r"tunes\.tunings\.violin"):
+
+@pytest.mark.parametrize(
+    ("extra", "match"),
+    [
+        (
+            '[tunes.tunings]\nviolin = [{ tuning = "Standard", capo = 2 }]',
+            r"tunes\.tunings\.violin",
+        ),
+        (
+            '[[recordings.keys_and_tunings]]\ntunings = { violin = { tuning = "A", capo = 2 } }',
+            r"recordings\.keys_and_tunings value",
+        ),
+        (_link(held='tunings = { violin = { tuning = "A", capo = 2 } }'), r"link value"),
+        (_link(url="https://youtu.be/x"), r"link\.url.*youtu.*not a Slippery-Hill URL"),
+        (_link(provider_ref="../x.mp3"), r"link\.provider_ref.*'\.\./x\.mp3' is not"),
+        (_link(held=""), r"link: .*content/x' needs a key or tunings"),
+    ],
+)
+def test_bad_value_names_where_it_is(tmp_path: Path, extra: str, match: str) -> None:
+    """A value a row cannot hold names the place in the fixture that holds it."""
+    folder = _fixture(tmp_path, extra)
+
+    with pytest.raises(FixtureError, match=match):
         load_fixture(folder)
 
 
@@ -234,6 +262,36 @@ def test_plan_default_counts() -> None:
     assert len(plan.scans) == 5
 
 
+def test_plan_recordings_cover_each_kind_of_key_and_tuning() -> None:
+    """The default recordings hold each mix of key and tunings, the same each run."""
+    fixture = load_fixture(STANDARD)
+
+    plans = [_rows(_plan(fixture), "recordings") for _ in range(2)]
+    seeded = [(row["key"], row["tunings"]) for row in plans[0]]
+    violin_only = [t["violin"] for _, t in seeded if t.keys() == {"violin"}]
+
+    assert any(violin["tuning"] != "Standard (GDAE)" for violin in violin_only)
+    assert any(violin["tuning"] == "Standard (GDAE)" for violin in violin_only)
+    assert any(
+        "violin" in tunings and tunings.get("five_string_banjo", {}).get("capo")
+        for _, tunings in seeded
+    )
+    assert any(key and not tunings for key, tunings in seeded)
+    assert seeded == [(row["key"], row["tunings"]) for row in plans[1]]
+
+
+def test_plan_link_on_a_tune() -> None:
+    """One titled Slippery-Hill page link, with a key and a violin tuning, is on a tune."""
+    plan = _plan(load_fixture(STANDARD))
+    (link,) = _rows(plan, "recording_links")
+
+    assert link["tune_id"] in {str(c.id) for c in plan.changes if c.table == "tunes"}
+    assert link["provider"] == "slippery_hill"
+    assert link["title"]
+    assert link["key"]
+    assert link["tunings"]["violin"]["tuning"]
+
+
 def test_plan_tables_in_push_order() -> None:
     """Changes come parents first, as push applies them."""
     plan = _plan(load_fixture(STANDARD))
@@ -297,6 +355,7 @@ def test_plan_no_tunes() -> None:
 
     assert _rows(plan, "tunes") == []
     assert _rows(plan, "lists") == []
+    assert _rows(plan, "recording_links") == []
     recordings = _rows(plan, "recordings")
     assert len(recordings) == 10
     assert all(row["tune_id"] is None for row in recordings)

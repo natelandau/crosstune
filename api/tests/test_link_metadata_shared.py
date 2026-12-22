@@ -36,4 +36,7 @@ def test_reads_like_the_shared_case(case: SharedCase) -> None:
         "title": read.title,
         "artwork_url": read.artwork_url,
         "provider_ref": read.provider_ref,
-    } == case.expected
+        "key": read.key,
+        "mode": read.mode,
+        "tunings": read.tunings,
+    } == {"key": None, "mode": None, "tunings": {}, **case.expected}

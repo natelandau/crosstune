@@ -5,28 +5,32 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import Enum, auto
+from functools import partial
 from typing import TYPE_CHECKING
 
 from sqlalchemy import and_, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import Insert, insert
 
-from crosstune.billing.notices import RUN_EVERY as BILLING_NOTICES_EVERY
 from crosstune.billing.notices import (
+    BILLING_NOTICES_RUN,
     claim_billing_notices_run,
     next_billing_notices_run,
     run_billing_notices,
 )
+from crosstune.billing.notices import RUN_EVERY as BILLING_NOTICES_EVERY
 from crosstune.billing.withdrawal import complete_pending_withdrawals
 from crosstune.db.base import utc_now
 from crosstune.error_reports import account_scope
 from crosstune.inactivity.sweep import (
-    RUN_EVERY,
+    INACTIVITY_RUN,
     claim_inactivity_run,
     next_inactivity_run,
     run_inactivity,
 )
+from crosstune.inactivity.sweep import RUN_EVERY as INACTIVITY_EVERY
 from crosstune.jobs import analytics
 from crosstune.jobs.attempt import (
     LOCK_SECONDS,
@@ -38,6 +42,7 @@ from crosstune.jobs.attempt import (
 )
 from crosstune.jobs.handlers import HANDLERS
 from crosstune.jobs.handlers.place import hold_place_jobs
+from crosstune.jobs.schedule import set_next_run
 from crosstune.jobs.sweep import (
     ABANDONED_SLOT_GRACE,
     fail_overdue_pieces,
@@ -50,6 +55,13 @@ from crosstune.jobs.sweep import (
     release_abandoned_slots,
 )
 from crosstune.jobs.sweep import sweep_orphans as sweep_orphan_prefixes
+from crosstune.links.page_fill import (
+    LEASE,
+    LINK_PAGE_FILL_RUN,
+    claim_link_page_fill_run,
+    fill_next_page,
+    next_link_page_fill_run,
+)
 from crosstune.models import Job, JobLastClaim, Recording, Scan, UploadSlot, User
 from crosstune.models.job import job_claim_seq
 from crosstune.places.budget import prune as prune_maps_usage
@@ -58,6 +70,7 @@ from crosstune.ratelimit import RateLimiter
 from crosstune.vocabulary import JobKind
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
     from pathlib import Path
 
     import httpx2
@@ -105,6 +118,90 @@ class MapsFromSettings(Enum):
     DEFAULT = auto()
 
 
+@dataclass(kw_only=True, eq=False)
+class PeriodicPass:
+    """A pass that runs beside the loop as its own task, when it is due and this process claims it.
+
+    A pass can wait on other services for a long time, so queued jobs never wait on it. One
+    runs at a time.
+
+    name says what the pass is in logs and in its task's name.
+    run_name is the pass's row in the scheduled runs table, shared by every process.
+    every is how far one claim moves the due time.
+    run takes the claim's time, and may return how long to wait before the next claim in
+    place of `every`. None turns the pass off.
+    wake lets the idle loop read the next due time, which `next_due` leaves out while the
+    pass runs.
+    """
+
+    name: str
+    run_name: str
+    every: timedelta
+    sessionmaker: async_sessionmaker[AsyncSession]
+    next_run: Callable[[AsyncSession], Awaitable[datetime | None]]
+    claim: Callable[[async_sessionmaker[AsyncSession], datetime], Awaitable[bool]]
+    run: Callable[[datetime], Awaitable[timedelta | None]] | None
+    wake: Callable[[], None]
+    task: asyncio.Task[None] | None = None
+    # Read from the database once, then moved on by each claim, so an idle loop writes
+    # nothing until the pass falls due.
+    _due: datetime | None = None
+
+    async def next_due(self) -> datetime | None:
+        """When this process next tries to claim the pass, or None while it is off or running."""
+        if self.run is None or self._running():
+            return None
+        return await self._due_at(utc_now())
+
+    async def start_if_due(self) -> int:
+        """Start the pass when it is due and this process claims it.
+
+        Returns:
+            int: 1 when this call started the pass, else 0.
+        """
+        if self.run is None or self._running():
+            return 0
+        now = utc_now()
+        if now < await self._due_at(now):
+            return 0
+        if not await self.claim(self.sessionmaker, now):
+            # Another process claimed it; read the due time that claim stored.
+            self._due = None
+            return 0
+        self._due = now + self.every
+        self.task = asyncio.create_task(
+            self._run_claimed(self.run, now), name=self.name.replace(" ", "-")
+        )
+        return 1
+
+    def _running(self) -> bool:
+        return self.task is not None and not self.task.done()
+
+    async def _due_at(self, now: datetime) -> datetime:
+        if self._due is None:
+            async with self.sessionmaker() as session:
+                self._due = await self.next_run(session) or now
+        return self._due
+
+    async def _run_claimed(
+        self, run: Callable[[datetime], Awaitable[timedelta | None]], now: datetime
+    ) -> None:
+        """Run the pass once, store the wait it asks for, then wake the loop.
+
+        A failure leaves the claim's own due time, so the pass runs again when the claim ends.
+        """
+        failure = f"{self.name} failed"
+        try:
+            wait = await run(now)
+            if wait is not None:
+                due = utc_now() + wait
+                await set_next_run(self.sessionmaker, self.run_name, due)
+                self._due = due
+        except Exception:
+            log.exception(failure)
+        self.wake()
+
+
 class JobRunner:
     """A background loop over the jobs table. One instance per process."""
 
@@ -126,22 +223,50 @@ class JobRunner:
     ) -> None:
         self._sessionmaker = sessionmaker
         self._settings = settings
-        # Without both, no account can be warned, so the inactivity pass never runs.
-        self._warning_clients: tuple[Mailer, ClerkUsers] | None = (
-            (mailer, clerk_users) if mailer is not None and clerk_users is not None else None
+        # Without both clients, no account can be warned.
+        self.inactivity = PeriodicPass(
+            name="inactivity pass",
+            run_name=INACTIVITY_RUN,
+            every=INACTIVITY_EVERY,
+            sessionmaker=sessionmaker,
+            next_run=next_inactivity_run,
+            claim=claim_inactivity_run,
+            run=partial(self._run_inactivity, mailer, clerk_users)
+            if mailer is not None and clerk_users is not None
+            else None,
+            wake=self.wake,
         )
-        # Read from the database once, then moved on by each claim, so an idle loop
-        # writes nothing until the pass falls due.
-        self._inactivity_due: datetime | None = None
-        self.inactivity_task: asyncio.Task[None] | None = None
         # The daily billing pass finishes stuck withdrawals, which needs Stripe and
         # RevenueCat, and sends billing notices, which needs mail. It runs while either can.
         self._mailer = mailer
         self._withdrawal_clients: tuple[StripeSubscriptions, RevenueCat] | None = (
             (stripe, revenuecat) if stripe is not None and revenuecat is not None else None
         )
-        self._billing_notices_due: datetime | None = None
-        self.billing_notices_task: asyncio.Task[None] | None = None
+        self.billing_notices = PeriodicPass(
+            name="billing notices pass",
+            run_name=BILLING_NOTICES_RUN,
+            every=BILLING_NOTICES_EVERY,
+            sessionmaker=sessionmaker,
+            next_run=next_billing_notices_run,
+            claim=claim_billing_notices_run,
+            run=self._run_billing_notices
+            if mailer is not None or self._withdrawal_clients is not None
+            else None,
+            wake=self.wake,
+        )
+        self.link_page_fill = PeriodicPass(
+            name="link page fill",
+            run_name=LINK_PAGE_FILL_RUN,
+            every=LEASE,
+            sessionmaker=sessionmaker,
+            next_run=next_link_page_fill_run,
+            claim=claim_link_page_fill_run,
+            run=partial(self._run_link_page_fill, http_client)
+            if http_client is not None and settings.slippery_hill_link_fill
+            else None,
+            wake=self.wake,
+        )
+        self._periodic_passes = (self.inactivity, self.billing_notices, self.link_page_fill)
         # Without it, queued analytics deletions wait in their table until it is configured.
         self._analytics_persons = analytics_persons
         self._store = store
@@ -173,23 +298,22 @@ class JobRunner:
         return self.task
 
     async def stop(self) -> None:
-        """Ask the loop to finish its current job and the inactivity pass, waiting only so long.
+        """Ask the loop to finish its current job and periodic passes, waiting only so long.
 
         A job cancelled at the deadline hands its claim straight back, uncounted, so
         the next process retries it without waiting out the lock. A recording it
         moved to processing stays there until that retry. An inactivity pass cancelled
         at the deadline rolls back the account it was on, and the next pass takes it
-        up again.
+        up again. A link page fill cancelled there runs again once its claim ends.
         """
         self._stopping.set()
         self._wake.set()
         deadline = asyncio.get_running_loop().time() + STOP_TIMEOUT_SECONDS
         if self.task is not None:
             await _finish_by(self.task, deadline)
-        if self.inactivity_task is not None:
-            await _finish_by(self.inactivity_task, deadline)
-        if self.billing_notices_task is not None:
-            await _finish_by(self.billing_notices_task, deadline)
+        for periodic_pass in self._periodic_passes:
+            if periodic_pass.task is not None:
+                await _finish_by(periodic_pass.task, deadline)
 
     def wake(self) -> None:
         """Start a pass now, for work a request has just committed."""
@@ -198,8 +322,10 @@ class JobRunner:
     async def run_forever(self) -> None:
         """Run passes until one finds nothing, then sleep until woken or the next due time.
 
-        While idle the only timer is the orphan sweep, every `orphan_sweep_seconds`, so
-        the database and the host can both suspend between sweeps. A crash in one pass is
+        With nothing queued, the timers are the orphan sweep, every `orphan_sweep_seconds`,
+        and the daily inactivity and billing passes, so the database and the host can both
+        suspend between them. While the link page fill is on, it also wakes the loop for
+        each page while links are unread, and then once a day. A crash in one pass is
         logged and the loop continues.
         """
         try:
@@ -263,8 +389,8 @@ class JobRunner:
 
         That is a backed-off or expired job or analytics deletion lock, an upload slot of a
         pending or deleted row passing its abandonment grace, a stranded split piece passing
-        its grace, the daily inactivity and billing passes, or the next orphan sweep, which
-        bounds the sleep to `orphan_sweep_seconds`.
+        its grace, the daily inactivity and billing passes, the next link page fill, or the
+        next orphan sweep, which bounds the sleep to `orphan_sweep_seconds`.
         Other purges have no due time; the delete that makes one wakes the runner.
 
         Returns:
@@ -290,23 +416,10 @@ class JobRunner:
                 await analytics.next_due(session) if self._analytics_persons is not None else None
             )
             piece_due = await next_overdue_piece(session, grace=self._piece_grace)
-        # A running pass wakes the loop when it ends, so it sets no due time of its own.
-        inactivity_due = (
-            await self._inactivity_due_at(utc_now())
-            if self._warning_clients is not None and not self._inactivity_running()
-            else None
-        )
-        billing_due = (
-            await self._billing_notices_due_at(utc_now())
-            if self._billing_enabled() and not self._billing_notices_running()
-            else None
-        )
         candidates = [self._next_orphan_sweep]
-        candidates += [
-            due
-            for due in (job_due, deletion_due, piece_due, inactivity_due, billing_due)
-            if due is not None
-        ]
+        pass_dues = [await periodic_pass.next_due() for periodic_pass in self._periodic_passes]
+        dues = (job_due, deletion_due, piece_due, *pass_dues)
+        candidates += [due for due in dues if due is not None]
         candidates += [
             expiry + ABANDONED_SLOT_GRACE for expiry in slot_expiries if expiry is not None
         ]
@@ -331,8 +444,9 @@ class JobRunner:
         if self._analytics_persons is not None:
             done += await analytics.delete_due_person(self._sessionmaker, self._analytics_persons)
         done += await release_abandoned_slots(self._sessionmaker, self._store)
-        done += await self._start_inactivity()
-        done += await self._start_billing_notices()
+        for periodic_pass in self._periodic_passes:
+            if not self._stopping.is_set():
+                done += await periodic_pass.start_if_due()
         # Not counted as work, and not a due time of its own: it rides on passes that run
         # anyway, so it never wakes a sleeping host.
         if (now := utc_now()) >= self._next_maps_usage_prune:
@@ -345,110 +459,38 @@ class JobRunner:
             done += await self.sweep_orphans()
         return done
 
-    async def _inactivity_due_at(self, now: datetime) -> datetime:
-        """When this process next tries to claim the inactivity pass; `now` if it never ran."""
-        if self._inactivity_due is None:
-            async with self._sessionmaker() as session:
-                self._inactivity_due = await next_inactivity_run(session) or now
-        return self._inactivity_due
-
-    async def _start_inactivity(self) -> int:
-        """Start the inactivity pass as its own task when it is due and this process claims it.
-
-        The pass makes a Clerk lookup and a Resend send per account, so it runs beside
-        the loop rather than in it, one at a time, and queued jobs never wait on it.
-
-        Returns:
-            int: 1 when this call started the pass, else 0.
-        """
-        if self._warning_clients is None or self._stopping.is_set() or self._inactivity_running():
-            return 0
-        now = utc_now()
-        if now < await self._inactivity_due_at(now):
-            return 0
-        if not await claim_inactivity_run(self._sessionmaker, now):
-            # Another process claimed it; read the due time that claim stored.
-            self._inactivity_due = None
-            return 0
-        self._inactivity_due = now + RUN_EVERY
-        mailer, clerk_users = self._warning_clients
-        self.inactivity_task = asyncio.create_task(
-            self._run_inactivity(mailer, clerk_users, now), name="inactivity-pass"
-        )
-        return 1
-
-    def _inactivity_running(self) -> bool:
-        return self.inactivity_task is not None and not self.inactivity_task.done()
-
     async def _run_inactivity(self, mailer: Mailer, clerk_users: ClerkUsers, now: datetime) -> None:
-        """Run one claimed inactivity pass, then wake the loop to read the next due time."""
-        try:
-            await run_inactivity(
-                self._sessionmaker, mailer, clerk_users, self._settings, now, clock=utc_now
-            )
-        except Exception:
-            log.exception("inactivity pass failed")
-        self.wake()
-
-    def _billing_enabled(self) -> bool:
-        return self._mailer is not None or self._withdrawal_clients is not None
-
-    def _billing_notices_running(self) -> bool:
-        return self.billing_notices_task is not None and not self.billing_notices_task.done()
-
-    async def _billing_notices_due_at(self, now: datetime) -> datetime:
-        """When this process next tries to claim the billing pass; `now` if it never ran."""
-        if self._billing_notices_due is None:
-            async with self._sessionmaker() as session:
-                self._billing_notices_due = await next_billing_notices_run(session) or now
-        return self._billing_notices_due
-
-    async def _start_billing_notices(self) -> int:
-        """Start the daily billing pass as its own task when it is due and this process claims it.
-
-        Returns:
-            int: 1 when this call started the pass, else 0.
-        """
-        if (
-            not self._billing_enabled()
-            or self._stopping.is_set()
-            or self._billing_notices_running()
-        ):
-            return 0
-        now = utc_now()
-        if now < await self._billing_notices_due_at(now):
-            return 0
-        if not await claim_billing_notices_run(self._sessionmaker, now):
-            self._billing_notices_due = None
-            return 0
-        self._billing_notices_due = now + BILLING_NOTICES_EVERY
-        self.billing_notices_task = asyncio.create_task(
-            self._run_billing_notices(now), name="billing-notices-pass"
+        await run_inactivity(
+            self._sessionmaker, mailer, clerk_users, self._settings, now, clock=utc_now
         )
-        return 1
 
     async def _run_billing_notices(self, now: datetime) -> None:
-        """Finish pending withdrawals, then send owed billing notices, then wake the loop.
+        """Finish pending withdrawals, then send owed billing notices.
 
-        One part failing never skips the other. The wake lets the idle loop read the next
-        due time, which `next_due` leaves out while the pass runs.
+        One part failing never skips the other.
         """
-        try:
-            if self._withdrawal_clients is not None:
-                stripe, revenuecat = self._withdrawal_clients
-                try:
-                    await complete_pending_withdrawals(
-                        self._sessionmaker, stripe, revenuecat, self._mailer, self._settings, now
-                    )
-                except Exception:
-                    log.exception("completing pending withdrawals failed")
-            if self._mailer is not None:
-                try:
-                    await run_billing_notices(self._sessionmaker, self._mailer, self._settings, now)
-                except Exception:
-                    log.exception("billing notices pass failed")
-        finally:
-            self.wake()
+        if self._withdrawal_clients is not None:
+            stripe, revenuecat = self._withdrawal_clients
+            try:
+                await complete_pending_withdrawals(
+                    self._sessionmaker, stripe, revenuecat, self._mailer, self._settings, now
+                )
+            except Exception:
+                log.exception("completing pending withdrawals failed")
+        if self._mailer is not None:
+            await run_billing_notices(self._sessionmaker, self._mailer, self._settings, now)
+
+    async def _run_link_page_fill(
+        self,
+        client: httpx2.AsyncClient,
+        now: datetime,  # noqa: ARG002 -- the signature every periodic pass shares
+    ) -> timedelta:
+        return await fill_next_page(
+            self._sessionmaker,
+            client,
+            self._settings.link_resolve_timeout_seconds,
+            clock=utc_now,
+        )
 
     async def sweep_orphans(self) -> int:
         """Delete the bucket prefixes of users, recordings, and scans that have no row."""

@@ -61,6 +61,7 @@ const ROWS = {
   TombstoneUrl: { type: 'string', const: 'https://example.test/deleted' },
   MaxCascadedRows: { type: 'integer', const: 7 },
   CascadingTables: { type: 'array', items: { type: 'string' }, const: ['tunes', 'lists'] },
+  ViolinTunings: { type: 'array', items: { type: 'string' }, const: ['Standard (GDAE)'] },
   CascadeEdge: {
     type: 'object',
     properties: {

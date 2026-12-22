@@ -17,8 +17,17 @@ seed          = 7
     image_width  = 1700
 
 # The kinds are proportions, scaled when --recordings asks for another count.
+# Recordings take the keys_and_tunings entries in turn, starting over after the
+# last; {} leaves a recording with neither.
 [recordings]
     count = 10
+    keys_and_tunings = [
+        { tunings = { violin = "Cross A (AEAE)" } },
+        { tunings = { five_string_banjo = { capo = 2, tuning = "Open G (gDGBD)" }, violin = "Cross A (AEAE)" } },
+        { tunings = { violin = "Standard (GDAE)" } },
+        { key = "D" },
+        {},
+    ]
     labels = ["Jam recording", "Practice recording", "Slow run-through", "Up to tempo", "With the band"]
     microphone = 5
     slippery_hill = 2
@@ -29,6 +38,15 @@ seed          = 7
     ]
     unfiled = 3
     upload = 3
+
+# A tune page link on the first tune. The address, ref, and title are the page's.
+# The key and tuning are sample values, not what the page says.
+[link]
+    key          = "A"
+    provider_ref = "recordings/bearcreeksallygoodin_bobholt.mp3"
+    title        = "Bear Creek Sally Goodin - Bob Holt"
+    tunings      = { violin = "Cross A (AEAE)" }
+    url          = "https://www.slippery-hill.com/content/bear-creek-sally-goodin"
 
 [scans]
     count = 5
@@ -271,8 +289,8 @@ Don't she rock 'em, die-dee-oh."""]
 # microphone recordings get loops (one fewer on each) and practice sessions whose
 # speed walks up speed_steps, sessions_per_speed at a time, then stays at the last.
 # list_plays play through the list with the most tunes that have a recording; its
-# second such tune is skipped in every play-through but the first. The seed adds
-# no links, so there are no link plays.
+# second such tune is skipped in every play-through but the first. There are no
+# link plays.
 [history]
     audio_ms               = 30000
     list_plays             = 6

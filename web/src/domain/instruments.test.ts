@@ -5,6 +5,7 @@ import {
   capoLabel,
   instrumentsFrom,
   isTuningKey,
+  playedTuningParts,
   setTuning,
   TUNING_KEYS,
   tuningDisplay,
@@ -12,6 +13,7 @@ import {
   tuningInstruments,
   tuningKeyInstrument,
   tuningLabel,
+  tuningPartText,
   tuningSummary,
 } from './instruments'
 
@@ -167,12 +169,6 @@ describe('tuningSummary', () => {
   it('shows nothing for an instrument with no entry', () => {
     expect(tuningSummary('guitar', {})).toBeNull()
   })
-
-  it('adds the instrument label only when asked, for a row with more than one instrument', () => {
-    const tunings = { guitar: { tuning: 'DADGAD' } }
-    expect(tuningSummary('guitar', tunings, { withInstrument: true })).toBe('Guitar: DADGAD')
-    expect(tuningSummary('guitar', tunings)).toBe('DADGAD')
-  })
 })
 
 describe('tuningDisplay', () => {
@@ -192,4 +188,48 @@ describe('tuningDisplay', () => {
 it('names each tuning and capo after its instrument', () => {
   expect(tuningLabel('five_string_banjo')).toBe('5\u2011String Banjo Tuning')
   expect(capoLabel('guitar')).toBe('Guitar Capo')
+})
+
+describe('playedTuningParts', () => {
+  const tunings = {
+    violin: { tuning: 'Cross A (AEAE)' },
+    five_string_banjo: { tuning: 'Open G (gDGBD)', capo: 2 },
+  }
+
+  it.each([
+    [
+      'names no instrument for a player of one',
+      played('violin'),
+      { violin: { tuning: 'GDAD' } },
+      ['GDAD'],
+    ],
+    [
+      'names each instrument for a player of several',
+      played('violin', 'five_string_banjo'),
+      tunings,
+      ['Violin: Cross A (AEAE)', '5\u2011String Banjo: Open G (gDGBD), capo 2'],
+    ],
+    [
+      'leaves out an instrument not played',
+      played('five_string_banjo'),
+      { violin: { tuning: 'GDAD' } },
+      [],
+    ],
+    [
+      'says a standard tuning when asked to',
+      played('violin'),
+      { violin: { tuning: 'Standard (GDAE)' } },
+      ['Standard (GDAE)'],
+    ],
+    ['ignores an empty tuning', played('violin'), { violin: { tuning: '' } }, []],
+    [
+      'ignores an entry it cannot read',
+      played('violin'),
+      { violin: 'AEAE', hardanger: { tuning: 'x' } },
+      [],
+    ],
+  ])('%s', (_, instruments, stored, parts) => {
+    const shown = playedTuningParts(stored, instruments, { withStandard: true })
+    expect(shown.map(tuningPartText)).toEqual(parts)
+  })
 })

@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, NamedTuple
 
+import httpx2
 import pytest
 from sqlalchemy import Integer, event, func, literal, select, text, update
 
@@ -34,12 +35,12 @@ from tests.helpers import (
     pull,
     push,
     recording,
+    slippery_hill_field,
     split_uid,
     uid,
 )
 
 if TYPE_CHECKING:
-    import httpx2
     from sqlalchemy.ext.asyncio import AsyncSession
 
 pytestmark = pytest.mark.anyio
@@ -225,6 +226,127 @@ async def test_link_with_a_non_web_scheme_is_invalid(client, auth_headers) -> No
     )
     assert [r["status"] for r in results] == ["applied", "invalid", "applied"]
     assert "url" in results[1]["reason"]
+
+
+HILL_PAGE = "https://www.slippery-hill.com/content/sally-ann"
+CROSS_A = {"violin": {"tuning": "Cross A (AEAE)"}}
+HILL_HTML = (
+    "<title>Sally Ann | Slippery-Hill</title>"
+    + slippery_hill_field("field-r-key", "A")
+    + slippery_hill_field("field-r-tuning", "AEAE")
+)
+
+
+async def _push_hill_link(
+    client: httpx2.AsyncClient, headers: dict[str, str], **fields: object
+) -> dict:
+    """Push a tune with one Slippery-Hill link holding `fields`, and return the link's result."""
+    tune_id = uid()
+    link = {"tune_id": tune_id, "url": HILL_PAGE, "provider": "slippery_hill", **fields}
+    results = await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Sally Ann"),
+        change("recording_links", uid(), T0, **link),
+    )
+    assert [r["status"] for r in results] == ["applied", "applied"]
+    return results[1]
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        (httpx2.Response(200, text=HILL_HTML), ("A", CROSS_A, True)),
+        (httpx2.Response(403), (None, {}, False)),
+        (httpx2.Response(200, text="<title>Just a moment...</title>"), (None, {}, False)),
+    ],
+    ids=["page", "failed-lookup", "not-a-site-page"],
+)
+async def test_an_untitled_link_takes_its_key_and_tunings_from_its_page(
+    client,
+    auth_headers,
+    mock_http,
+    verify_session: AsyncSession,
+    response: httpx2.Response,
+    expected: tuple,
+) -> None:
+    key, tunings, read = expected
+    mock_http.add(HILL_PAGE, response)
+    result = await _push_hill_link(client, auth_headers("user_a"))
+    assert (result["row"]["key"], result["row"]["tunings"]) == (key, tunings)
+    stored = await verify_session.get(RecordingLink, uuid.UUID(result["id"]))
+    assert stored is not None
+    assert (stored.page_read_at is not None) is read
+
+
+@pytest.mark.parametrize(
+    ("fields", "read"),
+    [({"key": "A"}, True), ({"tunings": CROSS_A}, True), ({}, False)],
+    ids=["key", "tunings", "neither"],
+)
+async def test_a_titled_link_counts_as_read_when_it_brings_a_key_or_tunings(
+    client,
+    auth_headers,
+    verify_session: AsyncSession,
+    fields: dict,
+    read: bool,  # noqa: FBT001 -- parametrized value
+) -> None:
+    result = await _push_hill_link(client, auth_headers("user_a"), title="Sally Ann", **fields)
+    assert (result["row"]["key"], result["row"]["tunings"]) == (
+        fields.get("key"),
+        fields.get("tunings", {}),
+    )
+    stored = await verify_session.get(RecordingLink, uuid.UUID(result["id"]))
+    assert stored is not None
+    assert (stored.page_read_at is not None) is read
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({}, ("x", "A", "minor", CROSS_A)),
+        ({"key": None, "mode": None, "tunings": {}}, ("x", "A", "minor", CROSS_A)),
+        ({"key": "", "mode": "major"}, ("x", "A", "minor", CROSS_A)),
+        ({"key": "D"}, ("x", "D", None, CROSS_A)),
+        # The title shows the page was read again.
+        ({"title": None}, ("Sally Ann", "A", "minor", CROSS_A)),
+    ],
+    ids=["omitted", "empty", "mode-without-key", "new-key", "untitled"],
+)
+async def test_a_push_never_clears_a_links_key_mode_or_tunings(
+    client,
+    auth_headers,
+    mock_http,
+    verify_session: AsyncSession,
+    fields: dict,
+    expected: tuple,
+) -> None:
+    other_page = HILL_HTML.replace(">A<", ">D<").replace("AEAE", "GDGD")
+    mock_http.add(HILL_PAGE, httpx2.Response(200, text=other_page))
+    headers = auth_headers("user_a")
+    tune_id, link_id = uid(), uid()
+    link = {"tune_id": tune_id, "url": HILL_PAGE, "provider": "slippery_hill", "title": "x"}
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Sally Ann"),
+        change("recording_links", link_id, T0, key="A", mode="minor", tunings=CROSS_A, **link),
+    )
+    first = await verify_session.get(RecordingLink, uuid.UUID(link_id))
+    assert first is not None
+    read_at = first.page_read_at
+
+    [result] = await push(
+        client, headers, change("recording_links", link_id, T1, **{**link, **fields})
+    )
+
+    assert result["status"] == "applied"
+    row = result["row"]
+    assert (row["title"], row["key"], row["mode"], row["tunings"]) == expected
+    verify_session.expire_all()
+    stored = await verify_session.get(RecordingLink, uuid.UUID(link_id))
+    assert stored is not None
+    assert stored.page_read_at == read_at
 
 
 async def test_cannot_reference_another_users_tune(client, auth_headers) -> None:

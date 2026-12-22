@@ -7,7 +7,7 @@ import type { CrosstuneDb } from '../../db/schema'
 import { destination } from '../../layout/destinations'
 import { recordingPath, tuneHomePath } from '../../layout/tuneHome'
 import { openTestDb } from '../../test/db'
-import { fakePlaybackEngine } from '../../test/providers'
+import { fakePlaybackEngine, testSession } from '../../test/providers'
 import {
   entitlementRow,
   oldestRecordings,
@@ -15,6 +15,7 @@ import {
   recordingRow,
   tuneRow,
   userTuneRow,
+  userSettingsRow,
 } from '../../test/rows'
 import { renderApp } from '../../test/renderApp'
 import { EDIT_TITLE } from '../../ui/RenamableTitle'
@@ -61,6 +62,10 @@ import { entryOf } from './recordingPageState'
 import { OFFLINE } from '../../sync/labels'
 import { countRecordings, NOTES_LABEL, PLAYERS_LABEL } from '../recordings/recordingsCopy'
 import { RECORDING_NAME_LABEL } from '../recordings/recordingCopy'
+import { settingsId } from '../../commands/settings'
+import type { LocalRecording } from '../../db/types'
+import { capoLabel, tuningLabel } from '../../domain/instruments'
+import { ADD_DETAIL, CAPO_MENU } from '../tune/attributeCopy'
 
 const TUNE_PATH = '/catalog/t1'
 const RECORDINGS = destination('recordings')
@@ -1111,4 +1116,51 @@ it('notes save to their own recording', async () => {
   ).toBe(true)
   expect(writtenToB).not.toHaveLength(0)
   expect((await db.recordings.get('rA'))?.notes).toBe('Tune the A down')
+})
+
+it('sets a banjo tuning and capo from Details, leaving the rest as it was', async () => {
+  const unknown = { tuning: 'GDAD' }
+  const tuneTunings = { violin: { tuning: 'GDAE' } }
+  const { db, analytics } = await mount(recordingPath(TUNE_PATH, 'rA'), PHONE, {
+    before: async (db) => {
+      await db.user_settings.put(
+        userSettingsRow(settingsId(testSession.userId), { instruments: ['five_string_banjo'] }),
+      )
+      await db.tunes.update('t1', { tunings: tuneTunings })
+      // An instrument from a newer server, which this client's types do not allow.
+      const tunings = { hurdy_gurdy: unknown } as LocalRecording['tunings']
+      await db.recordings.update('rA', { tunings })
+    },
+  })
+  const label = tuningLabel('five_string_banjo')
+  const stored = async () => (await db.recordings.get('rA'))?.tunings
+  await showDetails()
+  await page.getByRole('button', { name: ADD_DETAIL, exact: true }).click()
+  await page.getByRole('menuitem', { name: label, exact: true }).click()
+  const editor = page.getByRole('dialog', { name: label })
+  await editor.getByRole('combobox', { name: label }).fill('Open G')
+  await page.getByRole('option', { name: 'Open G (gDGBD)', exact: true }).click()
+  await expect
+    .poll(stored)
+    .toEqual({ hurdy_gurdy: unknown, five_string_banjo: { tuning: 'Open G (gDGBD)' } })
+  await editor.getByRole('button', { name: DONE, exact: true }).click()
+  await expect.element(editor).not.toBeInTheDocument()
+
+  const tuningRow = page.getByRole('button', { name: `${label}, Open G (gDGBD)`, exact: true })
+  await expect.element(tuningRow).toHaveFocus()
+  await tuningRow.click()
+  const menuItem = (name: string) => page.getByRole('menu').last().getByText(name, { exact: true })
+  await menuItem(CAPO_MENU).click()
+  await menuItem('2').click()
+  await expect
+    .poll(stored)
+    .toEqual({ hurdy_gurdy: unknown, five_string_banjo: { tuning: 'Open G (gDGBD)', capo: 2 } })
+  await expect
+    .element(page.getByRole('button', { name: `${capoLabel('five_string_banjo')}, 2` }))
+    .toBeVisible()
+  expect((await db.tunes.get('t1'))?.tunings).toEqual(tuneTunings)
+  const edited = analytics.sends().filter((send) => send.name === 'recording_details_edited')
+  expect(edited.map((send) => send.props)).toEqual(
+    Array(2).fill({ fields_changed: ['tunings'], origin: 'recorded', recording_id: 'rA' }),
+  )
 })

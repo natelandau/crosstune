@@ -79,6 +79,9 @@ export function linkRow(
     provider_ref: null,
     title: null,
     artwork_url: null,
+    key: null,
+    mode: null,
+    tunings: {},
     position: 0,
     ...extra,
   }
@@ -102,6 +105,8 @@ export function recordingRow(id: string, extra: Partial<LocalRecording> = {}): L
     source_name: null,
     source_url: null,
     key: null,
+    mode: null,
+    tunings: {},
     place_name: null,
     place_id: null,
     place_origin: null,

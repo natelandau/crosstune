@@ -14,7 +14,7 @@ from typing import Final, Literal
 
 
 class Instrument(StrEnum):
-    """An instrument with a per-tune tuning. The order is the order the client lists them in."""
+    """An instrument with a tuning. The order is the order the client lists them in."""
 
     VIOLIN = "violin"
     FIVE_STRING_BANJO = "five_string_banjo"
@@ -29,7 +29,20 @@ FRETTED: Final[frozenset[Instrument]] = frozenset(Instrument) - {Instrument.VIOL
 """Instruments that take a capo."""
 
 TUNING_LENGTH: Final = 100
-"""Maximum length of one instrument's tuning inside a tune's tunings."""
+"""Maximum length of one instrument's tuning inside the tunings of a tune, recording, or link."""
+
+VIOLIN_TUNINGS: Final[tuple[str, ...]] = (
+    "Standard (GDAE)",
+    "Cross A (AEAE)",
+    "Cross G (GDGD)",
+    "High Bass (ADAE)",
+    "Calico (AEAC#)",
+    "Dead Man (DDAD)",
+)
+"""The violin tunings a client offers by name, in the order it lists them.
+
+Published as the `ViolinTunings` schema.
+"""
 
 
 class TuneStatus(StrEnum):
@@ -371,6 +384,7 @@ LIMITS: Final[dict[str, dict[str, int]]] = {
         "provider_ref": 200,
         "title": 300,
         "artwork_url": 2048,
+        "key": 10,
     },
     "recordings": {
         "label": 200,

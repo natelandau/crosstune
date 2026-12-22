@@ -297,7 +297,7 @@ const daysBefore = (now: Date, days: number, hour = 19) =>
 
 /**
  * Own recordings filed and unfiled, plus one Slippery Hill import, with players, a source with a
- * link, and keys, so the Details boxes show name capsules and the filters have values.
+ * link, keys, and tunings, so the Details boxes show name capsules and the filters have values.
  */
 function recordings(now: Date): LocalRecording[] {
   const recording = (id: string, days: number, extra: Partial<LocalRecording>) =>
@@ -314,12 +314,14 @@ function recordings(now: Date): LocalRecording[] {
       players: 'Bruce Molsky',
       player_names: ['Bruce Molsky'],
       key: 'D',
+      tunings: { violin: { tuning: 'Standard (GDAE)' } },
     }),
     recording('rec-joy-2', 40, {
       tune_id: FIXTURE_TUNE,
       label: 'Slow practice',
       duration_ms: 212_000,
       position: 1,
+      tunings: DOUBLE_C,
     }),
     recording('rec-hen-1', 9, { tune_id: FIXTURE_OTHER_TUNE, duration_ms: 98_000 }),
     recording('rec-sally-1', 22, { tune_id: slug('Sally Goodin'), duration_ms: 131_000 }),
@@ -334,6 +336,7 @@ function recordings(now: Date): LocalRecording[] {
       players: 'Henry Reed',
       player_names: ['Henry Reed'],
       key: 'D',
+      tunings: { violin: { tuning: 'Dead Man (DDAD)' } },
       duration_ms: 87_000,
       recorded_at: '1966-01-01T12:00:00.000Z',
       recorded_precision: 'year',
@@ -344,6 +347,7 @@ function recordings(now: Date): LocalRecording[] {
       players: 'Bruce Molsky, Rayna Gellert',
       player_names: ['Bruce Molsky', 'Rayna Gellert'],
       key: 'A',
+      tunings: { ...CROSS_A, ...SAWMILL },
     }),
     recording('rec-memo-1', 1, { label: 'B part idea', duration_ms: 41_000 }),
   ]
@@ -479,6 +483,9 @@ export async function seedFixture(db: CrosstuneDb, now = new Date()): Promise<vo
           url: 'https://www.slippery-hill.com/soldiers-joy',
           provider: 'slippery_hill',
           title: "Soldier's Joy, Henry Reed",
+          key: 'D',
+          mode: 'major',
+          tunings: { violin: { tuning: 'Standard (GDAE)' } },
         }),
         linkRow('link-hen-1', FIXTURE_OTHER_TUNE, {
           url: 'https://www.youtube.com/watch?v=cluck',

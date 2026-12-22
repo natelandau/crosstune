@@ -182,6 +182,9 @@ def test_a_stored_link_row_is_never_rechecked() -> None:
         deleted_at=None,
         server_seq=1,
         added_by_user_id="018f0000-0000-7000-8000-000000000004",
+        key=None,
+        mode=None,
+        tunings={},
     )
     assert row.url == "javascript:alert(1)"
 
@@ -339,6 +342,43 @@ def test_tunings_dump_drops_empty_entries() -> None:
 def test_tunings_keep_a_capo_without_a_tuning() -> None:
     dumped = Tunings.model_validate({"guitar": {"capo": 3}}).model_dump()
     assert dumped == {"guitar": {"capo": 3}}
+
+
+def _recording(tunings: dict[str, dict[str, str | int]]) -> RecordingData:
+    return RecordingData(source="microphone", added_at=NOW, tunings=tunings, created_at=NOW)
+
+
+def test_recording_accepts_a_tunings_map() -> None:
+    """A recording takes the tunings a tune takes."""
+    tunings = {"five_string_banjo": {"tuning": "Open G (gDGBD)", "capo": 2}}
+    assert _recording(tunings).model_dump()["tunings"] == tunings
+
+
+@pytest.mark.parametrize(
+    "tunings",
+    [
+        {"violin": {"tuning": "Cross A (AEAE)", "capo": 2}},
+        {"guitar": {"tuning": "a" * 101}},
+        {"kazoo": {"tuning": "x"}},
+    ],
+)
+def test_recording_rejects_what_a_tune_refuses(tunings: dict[str, dict[str, str | int]]) -> None:
+    """The limits on a tune's tunings hold on a recording."""
+    with pytest.raises(ValidationError):
+        _recording(tunings)
+
+
+def test_recording_link_accepts_a_key_and_mode() -> None:
+    """A link carries its own key and mode."""
+    link = RecordingLinkData(
+        tune_id="018f0000-0000-7000-8000-000000000002",
+        url="https://example.com/a",
+        provider="other",
+        key="A",
+        mode="minor",
+        created_at=NOW,
+    )
+    assert (link.key, link.mode) == ("A", "minor")
 
 
 def test_user_settings_search_providers_default_is_every_searchable_provider() -> None:

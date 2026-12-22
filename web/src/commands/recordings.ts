@@ -1,4 +1,5 @@
 import {
+  type Instrument,
   type IsolateEffect,
   type Mode,
   RECORDING_LIMITS,
@@ -18,6 +19,7 @@ import { pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecording } from '../db/types'
 import type { Undo } from './bulk'
+import { changedTunings, type TuningPatch } from '../domain/instruments'
 import { holdsSplitAudio, waitsForCut } from '../domain/recordingLimits'
 import { askToKeepStorage, isQuotaError } from '../platform/storage'
 import { localIsoDate, localIsoTime } from '../text/localDate'
@@ -103,6 +105,7 @@ async function putRecordingRow(
       : { source_name: null, source_url: null }),
     key: null,
     mode: null,
+    tunings: {},
     place_name: null,
     place_id: null,
     place_origin: fields.place ? 'device' : null,
@@ -398,6 +401,30 @@ export async function updateRecording(
     }
     await putRow(db, 'recordings', { ...next, updated_at: now() })
     await requeueFailedUpload(db, id)
+  })
+}
+
+/**
+ * Changes one instrument's tuning or capo on a recording. It reads the stored tunings inside the
+ * write, so two picks made in quick succession both survive. A pick that changes nothing queues
+ * nothing.
+ *
+ * @returns The recording as it was before the change, or null when nothing changed.
+ */
+export async function updateRecordingTuning(
+  db: CrosstuneDb,
+  recordingId: string,
+  instrument: Instrument,
+  patch: TuningPatch,
+): Promise<LocalRecording | null> {
+  return recordingTx(db, async () => {
+    const row = await db.recordings.get(recordingId)
+    if (!row || row.deleted_at) throw new Error(RECORDING_NOT_FOUND)
+    const tunings = changedTunings(row.tunings, instrument, patch)
+    if (!tunings) return null
+    await putRow(db, 'recordings', { ...row, tunings, updated_at: now() })
+    await requeueFailedUpload(db, recordingId)
+    return row
   })
 }
 

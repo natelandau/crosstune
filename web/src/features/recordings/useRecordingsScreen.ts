@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import type { ConfirmQuestion } from '../../ui/confirmQuestion'
 import type { RowAction } from '../../ui/rowTypes'
 import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
 import { freeCount, limitCount } from '../plan/planCopy'
+import { NO_INSTRUMENTS, useInstruments } from '../settings/useInstruments'
 import {
   arrangedViews,
   arrangeRecordings,
@@ -17,9 +18,12 @@ import { useRecordingActionsWith } from './useRecordingActionsWith'
 import {
   DEFAULT_RECORDINGS_FILTERS,
   filterRecordings,
+  hiddenRecordingsResets,
   recordingFilterChoices,
   setRecordingsFilterCount,
+  visibleRecordingsFilters,
   type RecordingFilterChoices,
+  type RecordingsFilterField,
   type RecordingsFilters,
 } from './recordingsFilters'
 import { useRecordingsFilters } from './useRecordingsFilters'
@@ -32,7 +36,7 @@ export interface RecordingsScreenOptions {
 }
 
 export interface RecordingsScreen {
-  /** False until the recordings and the filters have both been read. */
+  /** False until the recordings, the filters, and the instruments played have been read. */
   ready: boolean
   /** Every stored recording, whatever the filters and search. */
   total: number
@@ -50,7 +54,10 @@ export interface RecordingsScreen {
   query: string
   /** Sets the query and keeps it for the rest of the session. */
   setQuery: (value: string) => void
-  /** The filters the list shows by, none set while loading. */
+  /** The filters offered, in sheet order. */
+  filterFields: readonly RecordingsFilterField[]
+  /** The filters the list shows by: none set until the stored ones are read. Once the instruments
+   * are read, a tuning that is not offered reads as Any. */
   filters: RecordingsFilters
   setFilters: (patch: Partial<RecordingsFilters>) => void
   /** The values each filter offers, from every stored recording. */
@@ -75,9 +82,29 @@ export interface RecordingsScreen {
 /** Everything the Recordings screen reads and does. */
 export function useRecordingsScreen({ confirm }: RecordingsScreenOptions): RecordingsScreen {
   const loadedViews = useRecordingsWithFiles()
-  const [storedFilters, setFilters] = useRecordingsFilters()
-  const ready = loadedViews !== undefined && storedFilters !== undefined
-  const filters = storedFilters ?? DEFAULT_RECORDINGS_FILTERS
+  const [storedFilters, updateFilters] = useRecordingsFilters()
+  const instruments = useInstruments()
+  const ready =
+    loadedViews !== undefined && storedFilters !== undefined && instruments !== undefined
+  const filterFields = useMemo(
+    () => visibleRecordingsFilters(instruments ?? NO_INSTRUMENTS),
+    [instruments],
+  )
+  // A filter the musician cannot see must not narrow the list, and every write forgets it, so
+  // turning an instrument back on later does not bring a stale filter back with it.
+  // Until the instruments are read, none is known to be hidden.
+  const resets = useMemo(
+    () => (instruments === undefined ? {} : hiddenRecordingsResets(filterFields)),
+    [instruments, filterFields],
+  )
+  const filters = useMemo(
+    () => ({ ...(storedFilters ?? DEFAULT_RECORDINGS_FILTERS), ...resets }),
+    [storedFilters, resets],
+  )
+  const setFilters = useCallback(
+    (patch: Partial<RecordingsFilters>) => updateFilters({ ...resets, ...patch }),
+    [resets, updateFilters],
+  )
   const views = loadedViews ?? NO_VIEWS
   const { error, setUploadError, retry, actionsFor } = useRecordingActionsWith({
     confirm,
@@ -130,6 +157,7 @@ export function useRecordingsScreen({ confirm }: RecordingsScreenOptions): Recor
     setSort: setRecordingsSort,
     query,
     setQuery,
+    filterFields,
     filters,
     setFilters,
     filterChoices,

@@ -1,6 +1,7 @@
 import type { Provider } from '../api/vocabulary'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecordingLink } from '../db/types'
+import type { TuningsMap } from '../domain/instruments'
 import { TUNE_NOT_FOUND } from './messages'
 import { deleteCascading } from './cascade'
 import { activeByPosition, newId, nextPosition, now, putRow, writeTx } from './write'
@@ -19,6 +20,9 @@ export interface LinkInput {
   provider_ref?: string | null
   title?: string | null
   artwork_url?: string | null
+  key?: string | null
+  mode?: string | null
+  tunings?: TuningsMap
 }
 
 export async function addLink(db: CrosstuneDb, tuneId: string, link: LinkInput): Promise<string> {
@@ -41,6 +45,9 @@ export async function addLink(db: CrosstuneDb, tuneId: string, link: LinkInput):
       provider_ref: link.provider_ref ?? null,
       title: link.title ?? null,
       artwork_url: link.artwork_url ?? null,
+      key: link.key ?? null,
+      mode: link.mode ?? null,
+      tunings: link.tunings ?? {},
       position: nextPosition(active),
     })
   })

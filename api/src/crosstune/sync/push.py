@@ -18,7 +18,6 @@ from crosstune.billing.access import access_for
 from crosstune.db.base import all_uuid, any_uuid, next_server_seq, utc_now
 from crosstune.db.locks import lock_user
 from crosstune.db.session import request_runner_wake
-from crosstune.models import List, ListItem
 from crosstune.schemas.common import CHANGE_RESULTS, Change, ChangeResult
 from crosstune.sync.rules import RULES, RowRules, delete_applies
 from crosstune.sync.tables import (
@@ -30,6 +29,7 @@ from crosstune.sync.tables import (
     cascade_values,
     delete_judged_at,
     direct_delete_values,
+    fetch_owned,
     live_values,
     refile_values,
     resent_update_values,
@@ -271,21 +271,6 @@ def _result(
     )
 
 
-async def _fetch_owned(
-    session: AsyncSession, spec: TableSpec, row_id: uuid.UUID, user_id: uuid.UUID
-) -> SyncedRow | None:
-    """The row with this id if the caller owns it, else None."""
-    # spec.model varies by table at runtime; every synced model carries the SyncedRow columns.
-    row = cast("SyncedRow | None", await session.get(spec.model, row_id))
-    if row is None:
-        return None
-    if spec.owner_column is not None:
-        return row if spec.row_owned_by(row, user_id) else None
-    # list_items: owned when its list is owned.
-    parent = await session.get(List, cast("ListItem", row).list_id)
-    return row if parent is not None and parent.user_id == user_id else None
-
-
 @dataclass(frozen=True)
 class _ParentRefusal:
     """Why a change's parents refuse it, in which column, and when the parent was deleted.
@@ -329,7 +314,7 @@ async def _parents_owned(
             absent = key not in session.identity_map
             if absent and column in spec.absent_parents:
                 continue
-            parent = await _fetch_owned(session, target, parent_id, user_id)
+            parent = await fetch_owned(session, target, parent_id, user_id)
             if parent is None:
                 return _ParentRefusal(
                     reason=f"{column} does not reference one of your {parent_table}",
@@ -400,7 +385,7 @@ async def _checked(
     if refusal is None:
         return _CheckedChange(data, None, unfiled_from)
     if refusal.parent_deleted:
-        current = await _fetch_owned(session, spec, change.id, user_id)
+        current = await fetch_owned(session, spec, change.id, user_id)
         if current is not None:
             await session.refresh(current)
             stale = _result(
@@ -477,7 +462,7 @@ async def _with_newest_stamp(
         or cast("Any", result).row.updated_at >= change.updated_at
     ):
         return result
-    current = await _fetch_owned(session, spec, change.id, user_id)
+    current = await fetch_owned(session, spec, change.id, user_id)
     if current is None:
         msg = f"expected {spec.name} row {change.id} to be stored, got none for {result.status}"
         raise LookupError(msg)
@@ -521,7 +506,7 @@ async def _stores_unfiled(
         return True
     if refusal.parent_deleted_at is None:
         return False
-    stored = await _fetch_owned(session, spec, change.id, user_id)
+    stored = await fetch_owned(session, spec, change.id, user_id)
     # A direct delete can share the parent delete's stamp, so a table that records whether
     # the parent removed the row asks that too.
     reached_by_parent_delete = (
@@ -744,7 +729,7 @@ async def _refused_upsert(
     # The client keeps an edit under a revivable parent queued and resends it once it brings
     # the parent back, so the stored row must stay older than the edit for that to apply.
     revivable = getattr(rejection, "revivable_tune_id", None) is not None
-    stored = await _fetch_owned(session, spec, change.id, user_id)
+    stored = await fetch_owned(session, spec, change.id, user_id)
     if rejection.status == "stale" and stored is not None:
         # A later delete of the row is judged against this edit too.
         await _keep_stale_edit(session, spec, change, stored)
@@ -757,7 +742,7 @@ async def _refused_revive(
     """The stored tombstone when the rules keep the deleted row deleted, else None."""
     if not rules.may_refuse_revive():
         return None
-    stored = await _fetch_owned(session, spec, change.id, user_id)
+    stored = await fetch_owned(session, spec, change.id, user_id)
     if stored is None or stored.deleted_at is None:
         return None
     await session.refresh(stored)
@@ -772,7 +757,7 @@ async def _keep_sticky(
     """Keep the stored value of each sticky field the change leaves null, in place."""
     if not spec.sticky:
         return
-    stored = await _fetch_owned(session, spec, change.id, user_id)
+    stored = await fetch_owned(session, spec, change.id, user_id)
     if stored is None:
         return
     for column in spec.sticky:
@@ -803,7 +788,7 @@ async def _insert(
     if rejection:
         return rejection
 
-    current = written or await _fetch_owned(session, spec, change.id, user_id)
+    current = written or await fetch_owned(session, spec, change.id, user_id)
     if current is None:
         return _invalid(change, "id is not yours")
     return _result(spec, change, "applied", current)
@@ -822,7 +807,7 @@ async def _current_and_status(
     """
     if written is not None:
         return written, "applied"
-    current = await _fetch_owned(session, spec, change.id, user_id)
+    current = await fetch_owned(session, spec, change.id, user_id)
     if current is None:
         return None
     await session.refresh(current)
@@ -847,7 +832,7 @@ async def _delete_row(
     change: Change,
     access: Access,
 ) -> _RowOutcome:
-    current = await _fetch_owned(session, spec, change.id, user_id)
+    current = await fetch_owned(session, spec, change.id, user_id)
     if current is None:
         return _RowOutcome(_invalid(change, "not found"))
     rules = _rules(session, spec.name, user_id, change, None, access)

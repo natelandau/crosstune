@@ -1,5 +1,17 @@
+import type { Instrument } from '../../api/vocabulary'
 import { ALL_KEYS } from '../../constants'
 import type { LocalRecording } from '../../db/types'
+import { completeRecord } from '../../domain/completeRecord'
+import {
+  byTuningKey,
+  isTuningKey,
+  TUNING_KEYS,
+  tuningForKey,
+  tuningKey,
+  tuningKeyInstrument,
+  tuningLabel,
+  withInstrumentLabel,
+} from '../../domain/instruments'
 import { compareNames } from '../../text/collate'
 import { foldText } from '../../text/fold'
 import { groupByFold } from '../../text/spelling'
@@ -13,24 +25,53 @@ import { PLAYERS_LABEL } from './recordingsCopy'
 export type RecordingsFilterPick =
   { kind: 'any' } | { kind: 'not_set' } | { kind: 'is'; value: string }
 
-export const RECORDINGS_FILTER_FIELDS = ['source', 'players', 'key'] as const
+export const RECORDINGS_FILTER_FIELDS = ['source', 'players', 'key', ...TUNING_KEYS] as const
 export type RecordingsFilterField = (typeof RECORDINGS_FILTER_FIELDS)[number]
 
 export type RecordingsFilters = Record<RecordingsFilterField, RecordingsFilterPick>
 
-/** Each Recordings filter's label, in the sheet and on its capsule. */
+/** Each Recordings filter's label in the sheet, and on its capsule but for a tuning's. */
 export const RECORDINGS_FILTER_LABELS: Record<RecordingsFilterField, string> = {
   source: SOURCE_LABEL,
   players: PLAYERS_LABEL,
   key: KEY,
+  ...byTuningKey(tuningLabel),
 }
 
-/** A set filter's capsule text, which names its field: "Key: D", "Source: Not Set". */
+/** The filters the sheet offers: a tuning only for each instrument played. */
+export function visibleRecordingsFilters(
+  instruments: ReadonlySet<Instrument>,
+): RecordingsFilterField[] {
+  return RECORDINGS_FILTER_FIELDS.filter(
+    (field) => !isTuningKey(field) || instruments.has(tuningKeyInstrument(field)!),
+  )
+}
+
+/** A patch that returns every filter not offered to Any, so a hidden one never narrows the list. */
+export function hiddenRecordingsResets(
+  visible: readonly RecordingsFilterField[],
+): Partial<RecordingsFilters> {
+  return Object.fromEntries(
+    RECORDINGS_FILTER_FIELDS.filter((field) => !visible.includes(field)).map((field) => [
+      field,
+      ANY_PICK,
+    ]),
+  )
+}
+
+/**
+ * A set filter's capsule text, which names its field, and a tuning's its instrument alone: "Key: D",
+ * "Source: Not Set", "Violin: AEAE".
+ */
 export function recordingsFilterTokenLabel(
   field: RecordingsFilterField,
   pick: Exclude<RecordingsFilterPick, { kind: 'any' }>,
 ): string {
-  return `${RECORDINGS_FILTER_LABELS[field]}: ${pick.kind === 'not_set' ? NOT_SET : pick.value}`
+  const value = pick.kind === 'not_set' ? NOT_SET : pick.value
+  const instrument = tuningKeyInstrument(field)
+  return instrument
+    ? withInstrumentLabel(instrument, value)
+    : `${RECORDINGS_FILTER_LABELS[field]}: ${value}`
 }
 
 /** A set filter's capsule text as a screen reader should say it, with a key read in words. */
@@ -45,31 +86,34 @@ export function recordingsFilterTokenName(
 
 export const ANY_PICK: RecordingsFilterPick = { kind: 'any' }
 
-export const DEFAULT_RECORDINGS_FILTERS: RecordingsFilters = {
-  source: ANY_PICK,
-  players: ANY_PICK,
-  key: ANY_PICK,
+/** One pick per field, typed as a complete record. */
+function byField(pick: (field: RecordingsFilterField) => RecordingsFilterPick): RecordingsFilters {
+  return completeRecord(
+    RECORDINGS_FILTER_FIELDS,
+    RECORDINGS_FILTER_FIELDS.map((field) => [field, pick(field)] as const),
+  )
 }
 
+export const DEFAULT_RECORDINGS_FILTERS: RecordingsFilters = byField(() => ANY_PICK)
+
 /** The values each filter offers, from the recordings it narrows. */
-export interface RecordingFilterChoices {
-  sources: string[]
-  players: string[]
-  keys: string[]
-}
+export type RecordingFilterChoices = Record<RecordingsFilterField, string[]>
 
 /** The values a recording holds for a field: blank text holds none. */
 function heldValues(recording: LocalRecording, field: RecordingsFilterField): string[] {
-  const values =
-    field === 'players'
-      ? recording.player_names
-      : [field === 'source' ? recording.source_name : recording.key]
-  return values.filter(hasText)
+  if (field === 'players') return recording.player_names.filter(hasText)
+  const value = isTuningKey(field)
+    ? tuningForKey(recording.tunings, field)
+    : field === 'source'
+      ? recording.source_name
+      : recording.key
+  return [value].filter(hasText)
 }
 
 /** A test of a recording's values against the pick, with the picked value folded once. */
-function pickMatcher(pick: RecordingsFilterPick): (values: readonly string[]) => boolean {
-  if (pick.kind === 'any') return () => true
+function pickMatcher(
+  pick: Exclude<RecordingsFilterPick, { kind: 'any' }>,
+): (values: readonly string[]) => boolean {
   if (pick.kind === 'not_set') return (values) => values.length === 0
   const picked = foldText(pick.value)
   return (values) => values.some((value) => foldText(value) === picked)
@@ -80,11 +124,12 @@ export function filterRecordings(
   recordings: readonly LocalRecording[],
   filters: RecordingsFilters,
 ): LocalRecording[] {
-  const matchers = RECORDINGS_FILTER_FIELDS.map(
-    (field) => [field, pickMatcher(filters[field])] as const,
-  )
+  const matchers = RECORDINGS_FILTER_FIELDS.flatMap((field) => {
+    const pick = filters[field]
+    return pick.kind === 'any' ? [] : [{ field, matches: pickMatcher(pick) }]
+  })
   return recordings.filter((recording) =>
-    matchers.every(([field, matches]) => matches(heldValues(recording, field))),
+    matchers.every(({ field, matches }) => matches(heldValues(recording, field))),
   )
 }
 
@@ -105,15 +150,18 @@ const keyRank = (key: string) => {
   return at === -1 ? ALL_KEYS.length : at
 }
 
-/** Every source, player, and key the recordings hold, for the filter sheet's choices. */
+/** Every source, player, key, and tuning the recordings hold, for the filter sheet's choices. */
 export function recordingFilterChoices(
   recordings: readonly LocalRecording[],
 ): RecordingFilterChoices {
   return {
-    sources: distinctValues(recordings, 'source').sort(compareNames),
+    source: distinctValues(recordings, 'source').sort(compareNames),
     players: distinctValues(recordings, 'players').sort(compareNames),
-    keys: distinctValues(recordings, 'key').sort(
+    key: distinctValues(recordings, 'key').sort(
       (a, b) => keyRank(a) - keyRank(b) || compareNames(a, b),
+    ),
+    ...byTuningKey((instrument) =>
+      distinctValues(recordings, tuningKey(instrument)).sort(compareNames),
     ),
   }
 }
@@ -138,9 +186,5 @@ export function normalizeRecordingsFilters(value: unknown): RecordingsFilters {
     string,
     unknown
   >
-  return {
-    source: normalizePick(stored.source),
-    players: normalizePick(stored.players),
-    key: normalizePick(stored.key),
-  }
+  return byField((field) => normalizePick(stored[field]))
 }

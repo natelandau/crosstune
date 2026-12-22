@@ -139,7 +139,7 @@ def _empty(entry: InstrumentTuning | None) -> bool:
 # Unset fields and empty entries are left out of every dump, so a stored map, a pushed map,
 # and the wire share one compact shape: {} when empty, {"guitar": {"capo": 3}} with no nulls.
 class InstrumentTuning(BaseModel):
-    """One instrument's tuning on a tune."""
+    """One instrument's tuning on a tune, a recording, or a recording link."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -153,7 +153,7 @@ class FrettedTuning(InstrumentTuning):
 
 
 class Tunings(BaseModel):
-    """A tune's tunings, one optional entry per instrument."""
+    """The tunings of a tune, a recording, or a recording link, one optional entry per instrument."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -219,6 +219,9 @@ class _RecordingLinkFields(_Data):
     # stricter type could refuse, failing the push of a link the resolver itself filled in.
     artwork_url: str | None = Field(default=None, max_length=LINK["artwork_url"])
     position: int = 0
+    key: str | None = Field(default=None, max_length=LINK["key"])
+    mode: Mode | None = None
+    tunings: Tunings = Tunings()
 
 
 class RecordingLinkData(_RecordingLinkFields):
@@ -291,6 +294,7 @@ class _RecordingFields(_Data):
     source_url: Annotated[str, _text(LIMITS["recordings"]["source_url"])] | None = None
     key: str | None = Field(default=None, max_length=LIMITS["recordings"]["key"])
     mode: Mode | None = None
+    tunings: Tunings = Tunings()
     place_lat: float | None = Field(default=None, ge=-90, le=90)
     # Validated even when left out, so one coordinate sent alone is refused.
     place_lon: float | None = Field(default=None, ge=-180, le=180, validate_default=True)
@@ -600,6 +604,10 @@ class RecordingLinkRow(_RecordingLinkFields, _Row):
     model_config = ConfigDict(extra="ignore")
 
     added_by_user_id: uuid.UUID
+    # No default, so the contract promises these on every row the client reads.
+    key: str | None = Field(max_length=LINK["key"])
+    mode: Mode | None
+    tunings: Tunings
 
 
 class ListRow(ListData, _Row):
@@ -622,8 +630,9 @@ class RecordingRow(_RecordingFields, _Row):
     model_config = ConfigDict(extra="ignore")
 
     user_id: uuid.UUID
-    # No default, so the contract promises the list on every row the client reads.
+    # No default, so the contract promises these on every row the client reads.
     player_names: _PlayerNames = Field(max_length=MAX_NAMES)
+    tunings: Tunings
     state: RecordingState
     duration_ms: int | None
     playback_mime: str | None

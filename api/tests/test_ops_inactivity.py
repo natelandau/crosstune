@@ -12,7 +12,6 @@ from sqlalchemy import select
 
 from crosstune.config import Settings
 from crosstune.db.base import new_uuid7
-from crosstune.db.engine import make_sessionmaker
 from crosstune.email.resend import MailerRateLimitedError, MailerUnavailableError
 from crosstune.inactivity.rules import FIRST_NOTICE, INACTIVE_AFTER, NoticeState
 from crosstune.inactivity.sweep import Account
@@ -24,18 +23,13 @@ from tests.fakes import FakeClerkUsers, FakeMailer
 if TYPE_CHECKING:
     import argparse
 
-    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 pytestmark = pytest.mark.anyio
 
 NOW = datetime(2027, 3, 1, 9, 0, tzinfo=UTC)
 ACTIVE_SINCE = NOW - INACTIVE_AFTER + FIRST_NOTICE
 EMAIL = "musician@example.com"
-
-
-@pytest.fixture
-def sessionmaker(engine) -> async_sessionmaker[AsyncSession]:
-    return make_sessionmaker(engine)
 
 
 async def _seed(

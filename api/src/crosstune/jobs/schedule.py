@@ -44,3 +44,15 @@ async def claim_run(
             .returning(ScheduledRun.name)
         )
     return claimed is not None
+
+
+async def set_next_run(
+    sessionmaker: async_sessionmaker[AsyncSession], name: str, at: datetime
+) -> None:
+    """Move the named pass's due time to `at`, for a pass whose wait depends on its outcome."""
+    async with sessionmaker() as session, session.begin():
+        await session.execute(
+            insert(ScheduledRun)
+            .values(name=name, next_run_at=at)
+            .on_conflict_do_update(index_elements=[ScheduledRun.name], set_={"next_run_at": at})
+        )

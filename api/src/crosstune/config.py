@@ -251,6 +251,7 @@ class Settings(DatabaseSettings):
     posthog_third_delete_seconds: float = 86_400.0
     posthog_fourth_delete_seconds: float = 604_800.0
     link_resolve_timeout_seconds: float = 5.0
+    slippery_hill_link_fill: bool = False
     link_resolves_per_minute: int = 30
     # Counted in the outbound requests one account's searches cause, not in searches:
     # a TIDAL search costs two, and a search that calls no service costs one.

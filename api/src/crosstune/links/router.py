@@ -21,7 +21,8 @@ from crosstune.links.resolve import resolve_link
 from crosstune.links.search import service
 from crosstune.links.search.budget import search_cost
 from crosstune.request_log import INSTALL_ID_STATE_KEY
-from crosstune.vocabulary import SEARCHABLE_PROVIDERS, Provider, SearchStatus
+from crosstune.schemas.rows import Tunings
+from crosstune.vocabulary import SEARCHABLE_PROVIDERS, Mode, Provider, SearchStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -42,13 +43,16 @@ class ResolveRequest(BaseModel):
 
 
 class ResolveResponse(BaseModel):
-    """Provider, canonical URL, title, and artwork for a resolved link."""
+    """Provider, canonical URL, title, artwork, key, and tunings for a resolved link."""
 
     url: str
     provider: str
     provider_ref: str | None
     title: str | None
     artwork_url: str | None
+    key: str | None
+    mode: Mode | None
+    tunings: Tunings
 
 
 class SearchRequest(BaseModel):

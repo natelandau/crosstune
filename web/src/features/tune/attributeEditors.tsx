@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { MODES, TIME_SIGNATURES, TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
-import { CAPO_INSTRUMENTS, GENRES, PART_STRUCTURES } from '../../constants'
-import { tuningKeyInstrument } from '../../domain/instruments'
+import { MODES, TIME_SIGNATURES, TUNE_LIMITS } from '../../api/vocabulary'
+import { GENRES, PART_STRUCTURES } from '../../constants'
+import type { TuningKey } from '../../domain/instruments'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { Group } from '../../ui/form/Group'
 import { deviceToday, storedDay, storedText } from '../../ui/form/calendarDay'
@@ -26,13 +26,12 @@ import {
   type EditorId,
   type PartModeId,
 } from './attributeRows'
-import { KeyModeFields, TuningRows } from './tuneFieldRows'
+import { KeyModeFields } from './tuneFieldRows'
 import { orderedTypes } from './tuneTypes'
 import {
   asTimeSignature,
   modeRows,
   partModeChanged,
-  tuningValuesOf,
   unknownModeCount,
   valuesFromRows,
   type TuneFormValues,
@@ -41,7 +40,7 @@ import type { AttributePatch, AttributeWrite } from './useAttributeWrite'
 import type { TuneView } from './useTune'
 
 export interface AttributeEditorBodyProps {
-  id: EditorId
+  id: Exclude<EditorId, TuningKey>
   view: TuneView
   write: AttributeWrite
 }
@@ -60,10 +59,6 @@ export const editorPreload = (id: EditorId): (() => void) | undefined =>
  */
 export function AttributeEditorBody({ id, view, write }: AttributeEditorBodyProps) {
   const edit = useAttributeEdit<AttributePatch>()
-  const instrument = tuningKeyInstrument(id)
-  if (instrument) {
-    return <TuningBody instrument={instrument} view={view} write={write} edit={edit} />
-  }
   if (isPartModeId(id)) return <PartModeBody id={id} view={view} edit={edit} />
   switch (id) {
     case 'key':
@@ -134,40 +129,6 @@ function KeyBody({ view, write }: Pick<AttributeEditorBodyProps, 'view' | 'write
       onModeChange={(index, mode) => save({ modes: partModeChanged(modes, index, mode) })}
       onAddMode={() => setModes([...modeRows(modes), ''])}
     />
-  )
-}
-
-function TuningBody({
-  instrument,
-  view,
-  write,
-  edit,
-}: { instrument: Instrument; write: AttributeWrite } & BodyProps) {
-  const [tunings, setTunings] = useState(() => valuesFromRows(view.tune, view.userTune).tunings)
-  const entry = tuningValuesOf(tunings, instrument)
-  useEnterKey()
-  const change = (patch: Partial<typeof entry>) => {
-    const next = { ...tunings, [instrument]: { ...entry, ...patch } }
-    setTunings(next)
-    edit.onDraft({ tunings: next })
-    return next
-  }
-  return (
-    <Group>
-      <TuningRows
-        instrument={instrument}
-        entry={entry}
-        autoFocus
-        onChange={change}
-        onPickTuning={(tuning) => {
-          const tunings = change({ tuning })
-          // An instrument that takes a capo keeps its editor open for the capo, as Key keeps
-          // its open for the modes.
-          if (CAPO_INSTRUMENTS[instrument]) write.write({ tunings })
-          else edit.done({ tunings })
-        }}
-      />
-    </Group>
   )
 }
 

@@ -1,4 +1,11 @@
+import type { Instrument } from '../../api/vocabulary'
 import type { LocalRecording } from '../../db/types'
+import {
+  isTuningKey,
+  tuningKeyInstrument,
+  tuningLabel,
+  type TuningKey,
+} from '../../domain/instruments'
 import { isWebUrl } from '../../platform/openExternal'
 import { knownRecordedDate } from '../../text/format'
 import type { RowLink } from '../../ui/attributes/AttributeRowEditor'
@@ -8,34 +15,45 @@ import { KEY } from '../../ui/keyName'
 import { PLAYERS_LABEL } from '../recordings/recordingsCopy'
 import type { RecordingView } from '../recordings/useRecordings'
 import { keyRowText } from '../tune/keyMode'
+import { addableTunings, tuningDetailRows, type TuningRowId } from '../tune/tuningRows'
 import { RECORDED_HEADER } from '../stats/copy'
 import { LINKED_TUNE_LABEL, openSourceLabel, SOURCE_LABEL } from './recordingPageCopy'
 
-export type RecordingAttributeId = 'tune' | 'recorded' | 'players' | 'key' | 'source'
+export type RecordingAttributeId = 'tune' | 'recorded' | 'players' | 'key' | 'source' | TuningRowId
 
-/** The details a recording shows only once set, in the order its Details box shows them. */
-export type AddableRecordingDetail = Extract<RecordingAttributeId, 'key' | 'source'>
-const ADDABLE_DETAILS = ['key', 'source'] as const satisfies readonly AddableRecordingDetail[]
+/** The details a recording shows only once set. */
+export type AddableRecordingDetail = 'key' | 'source' | TuningKey
 
 export interface RecordingAttributeRow extends AttributeCardRow {
   id: RecordingAttributeId
 }
 
 /** What a detail is called: on its row, its editor, and Add Detail…'s menu. */
-export const addableDetailLabel = (id: AddableRecordingDetail): string =>
-  id === 'key' ? KEY : SOURCE_LABEL
+export function addableDetailLabel(id: AddableRecordingDetail): string {
+  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id)!)
+  return id === 'key' ? KEY : SOURCE_LABEL
+}
 
 const hasSource = (recording: LocalRecording) =>
   Boolean(recording.source_name || recording.source_url)
 
 const keyText = (recording: LocalRecording) => keyRowText(recording.key, recording.mode)
 
-const isSet = (recording: LocalRecording, id: AddableRecordingDetail): boolean =>
-  id === 'key' ? keyText(recording) !== null : hasSource(recording)
-
-/** The details a recording leaves empty, for Add Detail…'s menu. */
-export function addableRecordingDetails(recording: LocalRecording): AddableRecordingDetail[] {
-  return ADDABLE_DETAILS.filter((id) => !isSet(recording, id))
+/**
+ * The details a recording leaves empty, in the order its Details box shows them, for Add
+ * Detail…'s menu.
+ * @param instruments The instruments the musician plays, whose empty tunings are offered with
+ *   those of any other instrument the recording holds a capo for.
+ */
+export function addableRecordingDetails(
+  recording: LocalRecording,
+  instruments: ReadonlySet<Instrument>,
+): AddableRecordingDetail[] {
+  return [
+    ...(keyText(recording) === null ? (['key'] as const) : []),
+    ...addableTunings(recording.tunings, instruments),
+    ...(hasSource(recording) ? [] : (['source'] as const)),
+  ]
 }
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i
@@ -56,7 +74,7 @@ function sourceLink(recording: LocalRecording): RowLink | undefined {
 /**
  * A recording's detail rows, in the order every layout shows them: the tune it is filed under,
  * which runs `openTune` on press, only while it has one, then Recorded and Players, set or not,
- * then Key, with its mode, and Source only once set.
+ * then Key, with its mode, each tuning and capo, and Source only once set.
  */
 export function recordingRows(
   view: RecordingView,
@@ -85,6 +103,7 @@ export function recordingRows(
   ]
   const key = keyText(recording)
   if (key) rows.push({ id: 'key', label: KEY, ...key })
+  rows.push(...tuningDetailRows(recording.tunings))
   if (hasSource(recording)) {
     rows.push({
       id: 'source',

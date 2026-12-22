@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from crosstune.billing.access import access_for, refresh_entitlement
 from crosstune.billing.grants import grant_comp
 from crosstune.db.base import utc_now
-from crosstune.models import Entitlement, Grant, Job, Recording, Scan
+from crosstune.models import Entitlement, Grant, Job, Recording, RecordingLink, Scan
 from crosstune.ops.testdata.errors import DataCommandError
 from crosstune.ops.testdata.fixture import (
     DEFAULT_FIXTURES_DIR,
@@ -139,6 +139,16 @@ async def test_seed_queues_transcode_not_import(session: AsyncSession, settings:
     for planned in imports:
         recording = await session.get(Recording, planned.id)
         assert recording.state == RecordingState.UPLOADED
+
+
+async def test_seed_leaves_no_link_page_to_read(session: AsyncSession, settings: Settings) -> None:
+    user, _, _ = await _seed(session, settings, FakeObjectStore())
+
+    link = await session.scalar(
+        select(RecordingLink).where(RecordingLink.added_by_user_id == user.id)
+    )
+    assert link.title
+    assert link.page_read_at is not None
 
 
 async def test_seed_on_lapsed_account_under_temporary_comp(

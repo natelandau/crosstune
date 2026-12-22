@@ -6,10 +6,15 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html.parser import HTMLParser
+from typing import TYPE_CHECKING
 from urllib.parse import urljoin, urlsplit
 
 from crosstune.links.detect import SLIPPERY_HILL_ORIGIN, slippery_hill_ref
-from crosstune.vocabulary import Mode
+from crosstune.places.names import whole_characters
+from crosstune.vocabulary import TUNING_LENGTH, VIOLIN_TUNINGS, Instrument, Mode
+
+if TYPE_CHECKING:
+    from crosstune.models import Recording, RecordingLink
 
 TITLE_SUFFIX = " | Slippery-Hill"
 HOSTS = frozenset({"www.slippery-hill.com", "slippery-hill.com"})
@@ -43,6 +48,11 @@ _ACCIDENTAL_KEYS = frozenset({"A#", "Ab", "Bb", "C#", "D#", "Db", "Eb", "F#", "G
 _NAMED_MODES = {mode.value: mode for mode in Mode if mode is not Mode.OTHER}
 # Only a lowercase "m" is minor, since "M" often means major.
 _KEY = re.compile(r"([A-Ga-g])([#b\u266f\u266d]?)(?:(m)|\s+([A-Za-z]+))?")
+_PLAIN_ACCIDENTALS = str.maketrans({"\u266f": "#", "\u266d": "b"})
+# Each offered violin tuning by the strings its name gives in parentheses, such as "aeae".
+_NAMED_VIOLIN_TUNINGS = {
+    name.partition("(")[2].removesuffix(")").casefold(): name for name in VIOLIN_TUNINGS
+}
 
 
 @dataclass(frozen=True)
@@ -66,6 +76,17 @@ class TunePage:
     tuning: str | None = None
     release: str | None = None
     collection: str | None = None
+    # A challenge or error page can answer 200 and has none of the site's markup.
+    is_site_page: bool = False
+
+
+@dataclass(frozen=True)
+class PageDetails:
+    """The key and tunings a tune page gives a recording or a link."""
+
+    key: str | None
+    mode: str | None
+    tunings: dict[str, dict[str, str]]
 
 
 class _TunePageParser(HTMLParser):
@@ -167,7 +188,7 @@ def parse_key(text: str | None) -> PageKey | None:
     if match is None:
         return None
     letter, accidental, minor, mode_text = match.groups()
-    key = letter.upper() + accidental.replace("\u266f", "#").replace("\u266d", "b")
+    key = letter.upper() + accidental.translate(_PLAIN_ACCIDENTALS)
     if accidental and key not in _ACCIDENTAL_KEYS:
         return None
     if minor:
@@ -176,6 +197,63 @@ def parse_key(text: str | None) -> PageKey | None:
         return PageKey(key, None)
     mode = _NAMED_MODES.get(mode_text.lower())
     return PageKey(key, mode) if mode else None
+
+
+def violin_tuning(text: str | None) -> str | None:
+    """Read a page's tuning as the offered violin tuning it spells, so a picker selects it.
+
+    Args:
+        text: The tuning as a page writes it, such as "AEAE" or "A E A C#".
+
+    Returns:
+        str | None: The offered tuning's name, else the text itself cut to the longest
+            tuning a row stores, or None for blank text.
+    """
+    text = (text or "").strip()
+    if not text:
+        return None
+    strings = "".join(text.split()).translate(_PLAIN_ACCIDENTALS).casefold()
+    return _NAMED_VIOLIN_TUNINGS.get(strings) or whole_characters(text, TUNING_LENGTH).rstrip()
+
+
+def page_details(page: TunePage) -> PageDetails:
+    """Give the key and tunings to store from `page`, the same however it is read.
+
+    Args:
+        page: The parsed tune page.
+
+    Returns:
+        PageDetails: The page's key, mode, and violin tuning, each empty when the page
+            does not give it.
+    """
+    tuning = violin_tuning(page.tuning)
+    return PageDetails(
+        key=page.key.key if page.key else None,
+        mode=page.key.mode if page.key else None,
+        tunings={Instrument.VIOLIN.value: {"tuning": tuning}} if tuning else {},
+    )
+
+
+def fill_empty_details(row: Recording | RecordingLink, details: PageDetails) -> bool:
+    """Give a recording or a link the page details it lacks, so a person's own values stay.
+
+    Args:
+        row: The row to fill in place.
+        details: The page's key, mode, and tunings.
+
+    Returns:
+        bool: Whether any value a client sees changed.
+    """
+    changed = False
+    # The mode belongs to the key, so a row keeps both or takes both.
+    if details.key and not row.key and not row.mode:
+        row.key, row.mode = details.key, details.mode
+        changed = True
+    if details.tunings.keys() - row.tunings.keys():
+        # A new map, since SQLAlchemy does not see a change made inside the stored one.
+        row.tunings = {**details.tunings, **row.tunings}
+        changed = True
+    return changed
 
 
 def parse_tune_page(html: str) -> TunePage:
@@ -194,8 +272,9 @@ def parse_tune_page(html: str) -> TunePage:
     artist = parser.fields.get(SOURCE_FIELD) or parser.fields.get(SOURCE_TERM_FIELD)
     parts = [text for text in (parser.fields.get(TUNE_FIELD), artist) if text]
     title: str | None = " - ".join(parts) or None
-    if title is None and parser.page_title:
-        title = parser.page_title.strip().removesuffix(TITLE_SUFFIX).strip() or None
+    page_title = (parser.page_title or "").strip()
+    if title is None:
+        title = page_title.removesuffix(TITLE_SUFFIX).strip() or None
     return TunePage(
         title=title,
         ref=parser.upload_ref or parser.any_ref,
@@ -206,4 +285,5 @@ def parse_tune_page(html: str) -> TunePage:
         tuning=parser.fields.get(TUNING_FIELD),
         release=parser.fields.get(RELEASE_FIELD),
         collection=parser.fields.get(COLLECTION_FIELD),
+        is_site_page=TUNE_FIELD in parser.fields or page_title.endswith(TITLE_SUFFIX),
     )

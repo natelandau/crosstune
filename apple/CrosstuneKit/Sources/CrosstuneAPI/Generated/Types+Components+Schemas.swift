@@ -544,11 +544,11 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/GrantSource`.
         public typealias GrantSource = Swift.String
-        /// An instrument with a per-tune tuning. The order is the order the client lists them in.
+        /// An instrument with a tuning. The order is the order the client lists them in.
         ///
         /// - Remark: Generated from `#/components/schemas/Instrument`.
         public typealias Instrument = Swift.String
-        /// One instrument's tuning on a tune.
+        /// One instrument's tuning on a tune, a recording, or a recording link.
         ///
         /// - Remark: Generated from `#/components/schemas/InstrumentTuning`.
         public struct InstrumentTuning: Codable, Hashable, Sendable {
@@ -2688,6 +2688,8 @@ extension Components {
             public var trimStartMs: Swift.Int?
             /// - Remark: Generated from `#/components/schemas/RecordingData/tune_id`.
             public var tuneId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RecordingData/tunings`.
+            public var tunings: Components.Schemas.Tunings?
             /// Creates a new `RecordingData`.
             ///
             /// - Parameters:
@@ -2728,6 +2730,7 @@ extension Components {
             ///   - trimEndMs:
             ///   - trimStartMs:
             ///   - tuneId:
+            ///   - tunings:
             public init(
                 addedAt: Foundation.Date,
                 createdAt: Foundation.Date,
@@ -2765,7 +2768,8 @@ extension Components {
                 splitSize: Swift.Int? = nil,
                 trimEndMs: Swift.Int? = nil,
                 trimStartMs: Swift.Int? = nil,
-                tuneId: Swift.String? = nil
+                tuneId: Swift.String? = nil,
+                tunings: Components.Schemas.Tunings? = nil
             ) {
                 self.addedAt = addedAt
                 self.createdAt = createdAt
@@ -2804,6 +2808,7 @@ extension Components {
                 self.trimEndMs = trimEndMs
                 self.trimStartMs = trimStartMs
                 self.tuneId = tuneId
+                self.tunings = tunings
             }
             public enum CodingKeys: String, CodingKey {
                 case addedAt = "added_at"
@@ -2843,6 +2848,7 @@ extension Components {
                 case trimEndMs = "trim_end_ms"
                 case trimStartMs = "trim_start_ms"
                 case tuneId = "tune_id"
+                case tunings
             }
         }
         /// The outcome of one change to a recording link.
@@ -2935,6 +2941,10 @@ extension Components {
             public var deletedAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/RecordingLinkRow/id`.
             public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RecordingLinkRow/key`.
+            public var key: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RecordingLinkRow/mode`.
+            public var mode: Components.Schemas.Mode?
             /// - Remark: Generated from `#/components/schemas/RecordingLinkRow/position`.
             public var position: Swift.Int?
             /// - Remark: Generated from `#/components/schemas/RecordingLinkRow/provider`.
@@ -2947,6 +2957,8 @@ extension Components {
             public var title: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingLinkRow/tune_id`.
             public var tuneId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RecordingLinkRow/tunings`.
+            public var tunings: Components.Schemas.Tunings
             /// - Remark: Generated from `#/components/schemas/RecordingLinkRow/updated_at`.
             public var updatedAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/RecordingLinkRow/url`.
@@ -2961,12 +2973,15 @@ extension Components {
             ///   - createdAt:
             ///   - deletedAt:
             ///   - id:
+            ///   - key:
+            ///   - mode:
             ///   - position:
             ///   - provider:
             ///   - providerRef:
             ///   - serverSeq:
             ///   - title:
             ///   - tuneId:
+            ///   - tunings:
             ///   - updatedAt:
             ///   - url:
             ///   - additionalProperties: A container of undocumented properties.
@@ -2976,12 +2991,15 @@ extension Components {
                 createdAt: Foundation.Date,
                 deletedAt: Foundation.Date? = nil,
                 id: Swift.String,
+                key: Swift.String? = nil,
+                mode: Components.Schemas.Mode? = nil,
                 position: Swift.Int? = nil,
                 provider: Components.Schemas.Provider,
                 providerRef: Swift.String? = nil,
                 serverSeq: Swift.Int,
                 title: Swift.String? = nil,
                 tuneId: Swift.String,
+                tunings: Components.Schemas.Tunings,
                 updatedAt: Foundation.Date,
                 url: Swift.String,
                 additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()
@@ -2991,12 +3009,15 @@ extension Components {
                 self.createdAt = createdAt
                 self.deletedAt = deletedAt
                 self.id = id
+                self.key = key
+                self.mode = mode
                 self.position = position
                 self.provider = provider
                 self.providerRef = providerRef
                 self.serverSeq = serverSeq
                 self.title = title
                 self.tuneId = tuneId
+                self.tunings = tunings
                 self.updatedAt = updatedAt
                 self.url = url
                 self.additionalProperties = additionalProperties
@@ -3007,12 +3028,15 @@ extension Components {
                 case createdAt = "created_at"
                 case deletedAt = "deleted_at"
                 case id
+                case key
+                case mode
                 case position
                 case provider
                 case providerRef = "provider_ref"
                 case serverSeq = "server_seq"
                 case title
                 case tuneId = "tune_id"
+                case tunings
                 case updatedAt = "updated_at"
                 case url
             }
@@ -3038,6 +3062,14 @@ extension Components {
                     Swift.String.self,
                     forKey: .id
                 )
+                self.key = try container.decodeIfPresent(
+                    Swift.String.self,
+                    forKey: .key
+                )
+                self.mode = try container.decodeIfPresent(
+                    Components.Schemas.Mode.self,
+                    forKey: .mode
+                )
                 self.position = try container.decodeIfPresent(
                     Swift.Int.self,
                     forKey: .position
@@ -3062,6 +3094,10 @@ extension Components {
                     Swift.String.self,
                     forKey: .tuneId
                 )
+                self.tunings = try container.decode(
+                    Components.Schemas.Tunings.self,
+                    forKey: .tunings
+                )
                 self.updatedAt = try container.decode(
                     Foundation.Date.self,
                     forKey: .updatedAt
@@ -3076,12 +3112,15 @@ extension Components {
                     "created_at",
                     "deleted_at",
                     "id",
+                    "key",
+                    "mode",
                     "position",
                     "provider",
                     "provider_ref",
                     "server_seq",
                     "title",
                     "tune_id",
+                    "tunings",
                     "updated_at",
                     "url"
                 ])
@@ -3109,6 +3148,14 @@ extension Components {
                     forKey: .id
                 )
                 try container.encodeIfPresent(
+                    self.key,
+                    forKey: .key
+                )
+                try container.encodeIfPresent(
+                    self.mode,
+                    forKey: .mode
+                )
+                try container.encodeIfPresent(
                     self.position,
                     forKey: .position
                 )
@@ -3131,6 +3178,10 @@ extension Components {
                 try container.encode(
                     self.tuneId,
                     forKey: .tuneId
+                )
+                try container.encode(
+                    self.tunings,
+                    forKey: .tunings
                 )
                 try container.encode(
                     self.updatedAt,
@@ -3554,6 +3605,8 @@ extension Components {
             public var trimStartMs: Swift.Int?
             /// - Remark: Generated from `#/components/schemas/RecordingRow/tune_id`.
             public var tuneId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RecordingRow/tunings`.
+            public var tunings: Components.Schemas.Tunings
             /// - Remark: Generated from `#/components/schemas/RecordingRow/updated_at`.
             public var updatedAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/RecordingRow/user_id`.
@@ -3614,6 +3667,7 @@ extension Components {
             ///   - trimEndMs:
             ///   - trimStartMs:
             ///   - tuneId:
+            ///   - tunings:
             ///   - updatedAt:
             ///   - userId:
             ///   - additionalProperties: A container of undocumented properties.
@@ -3669,6 +3723,7 @@ extension Components {
                 trimEndMs: Swift.Int? = nil,
                 trimStartMs: Swift.Int? = nil,
                 tuneId: Swift.String? = nil,
+                tunings: Components.Schemas.Tunings,
                 updatedAt: Foundation.Date,
                 userId: Swift.String,
                 additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()
@@ -3724,6 +3779,7 @@ extension Components {
                 self.trimEndMs = trimEndMs
                 self.trimStartMs = trimStartMs
                 self.tuneId = tuneId
+                self.tunings = tunings
                 self.updatedAt = updatedAt
                 self.userId = userId
                 self.additionalProperties = additionalProperties
@@ -3780,6 +3836,7 @@ extension Components {
                 case trimEndMs = "trim_end_ms"
                 case trimStartMs = "trim_start_ms"
                 case tuneId = "tune_id"
+                case tunings
                 case updatedAt = "updated_at"
                 case userId = "user_id"
             }
@@ -3989,6 +4046,10 @@ extension Components {
                     Swift.String.self,
                     forKey: .tuneId
                 )
+                self.tunings = try container.decode(
+                    Components.Schemas.Tunings.self,
+                    forKey: .tunings
+                )
                 self.updatedAt = try container.decode(
                     Foundation.Date.self,
                     forKey: .updatedAt
@@ -4049,6 +4110,7 @@ extension Components {
                     "trim_end_ms",
                     "trim_start_ms",
                     "tune_id",
+                    "tunings",
                     "updated_at",
                     "user_id"
                 ])
@@ -4260,6 +4322,10 @@ extension Components {
                     forKey: .tuneId
                 )
                 try container.encode(
+                    self.tunings,
+                    forKey: .tunings
+                )
+                try container.encode(
                     self.updatedAt,
                     forKey: .updatedAt
                 )
@@ -4320,46 +4386,64 @@ extension Components {
                 case url
             }
         }
-        /// Provider, canonical URL, title, and artwork for a resolved link.
+        /// Provider, canonical URL, title, artwork, key, and tunings for a resolved link.
         ///
         /// - Remark: Generated from `#/components/schemas/ResolveResponse`.
         public struct ResolveResponse: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/artwork_url`.
             public var artworkUrl: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ResolveResponse/key`.
+            public var key: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ResolveResponse/mode`.
+            public var mode: Components.Schemas.Mode?
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/provider`.
             public var provider: Swift.String
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/provider_ref`.
             public var providerRef: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/title`.
             public var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ResolveResponse/tunings`.
+            public var tunings: Components.Schemas.Tunings
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/url`.
             public var url: Swift.String
             /// Creates a new `ResolveResponse`.
             ///
             /// - Parameters:
             ///   - artworkUrl:
+            ///   - key:
+            ///   - mode:
             ///   - provider:
             ///   - providerRef:
             ///   - title:
+            ///   - tunings:
             ///   - url:
             public init(
                 artworkUrl: Swift.String? = nil,
+                key: Swift.String? = nil,
+                mode: Components.Schemas.Mode? = nil,
                 provider: Swift.String,
                 providerRef: Swift.String? = nil,
                 title: Swift.String? = nil,
+                tunings: Components.Schemas.Tunings,
                 url: Swift.String
             ) {
                 self.artworkUrl = artworkUrl
+                self.key = key
+                self.mode = mode
                 self.provider = provider
                 self.providerRef = providerRef
                 self.title = title
+                self.tunings = tunings
                 self.url = url
             }
             public enum CodingKeys: String, CodingKey {
                 case artworkUrl = "artwork_url"
+                case key
+                case mode
                 case provider
                 case providerRef = "provider_ref"
                 case title
+                case tunings
                 case url
             }
         }
@@ -5582,7 +5666,7 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/TuneStatus`.
         public typealias TuneStatus = Swift.String
-        /// A tune's tunings, one optional entry per instrument.
+        /// The tunings of a tune, a recording, or a recording link, one optional entry per instrument.
         ///
         /// - Remark: Generated from `#/components/schemas/Tunings`.
         public struct Tunings: Codable, Hashable, Sendable {
@@ -6327,6 +6411,10 @@ extension Components {
                 try encoder.encodeAdditionalProperties(additionalProperties)
             }
         }
+        /// The violin tunings a client offers by name, in the order it lists them.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ViolinTunings`.
+        public typealias ViolinTunings = [Swift.String]
         /// - Remark: Generated from `#/components/schemas/WithdrawalRefusal`.
         public typealias WithdrawalRefusal = Swift.String
     }

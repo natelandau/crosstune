@@ -69,7 +69,7 @@ from crosstune.users.clerk import ClerkBackendUsers
 from crosstune.users.router import router as users_router
 from crosstune.users.status_router import router as account_status_router
 from crosstune.version_gate import VersionGate
-from crosstune.vocabulary import TOMBSTONE_URL
+from crosstune.vocabulary import TOMBSTONE_URL, VIOLIN_TUNINGS
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -239,6 +239,14 @@ def _publish_constants(app: FastAPI) -> None:
                 "title": "TombstoneUrl",
                 "description": "The URL a delete writes over a link's or an imported "
                 "recording's address. It names no page.",
+            }
+            schemas["ViolinTunings"] = {
+                "type": "array",
+                "items": {"type": "string"},
+                "const": list(VIOLIN_TUNINGS),
+                "title": "ViolinTunings",
+                "description": "The violin tunings a client offers by name, in the order it "
+                "lists them.",
             }
             schemas["MaxCascadedRows"] = {
                 "type": "integer",

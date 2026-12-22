@@ -1,106 +1,25 @@
 import { useState, type ReactElement, type RefObject } from 'react'
-import { MODES, STATUSES, TIME_SIGNATURES, type Instrument } from '../../api/vocabulary'
-import {
-  CAPO_FRETS,
-  CAPO_INSTRUMENTS,
-  GENRES,
-  PART_STRUCTURES,
-  STATUS_LABELS,
-  TUNINGS,
-} from '../../constants'
-import { isTuningKey, tuningKeyInstrument, type TuningKey } from '../../domain/instruments'
+import { MODES, STATUSES, TIME_SIGNATURES } from '../../api/vocabulary'
+import { GENRES, PART_STRUCTURES, STATUS_LABELS } from '../../constants'
+import { isTuningKey, tuningKeyInstrument } from '../../domain/instruments'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
 import { useClosingEditor } from '../../ui/attributes/useClosingEditor'
 import { haptic } from '../../ui/feedback'
 import { Menu, type MenuEntry, type MenuTriggerProps } from '../../ui/Menu'
 import { useCatalog } from '../catalog/useCatalog'
-import {
-  CAPO_MENU,
-  NONE_CHOICE,
-  OTHER_GENRE,
-  OTHER_PARTS,
-  OTHER_TUNING,
-  OTHER_TYPE,
-} from './attributeCopy'
+import { OTHER_GENRE, OTHER_PARTS, OTHER_TYPE } from './attributeCopy'
 import { AttributeEditorBody } from './attributeEditors'
 import { attributeLabel, isPartModeId, partModeIndex, type AttributeMenuId } from './attributeRows'
 import { DETAIL_LABELS } from './detailFields'
+import { choices } from './menuChoices'
 import { orderedTypes } from './tuneTypes'
-import {
-  partModeChanged,
-  tuningValuesOf,
-  valuesFromRows,
-  type TuneFormValues,
-  type TuningValues,
-} from './tuneFormValues'
+import { partModeChanged, valuesFromRows } from './tuneFormValues'
 import type { AttributeWrite } from './useAttributeWrite'
+import { TuningMenu } from './TuningMenu'
 import type { TuneView } from './useTune'
 
 /** The field an Other… item edits in its editor. */
-type OtherEditorId = 'tune_type' | 'part_structure' | 'genre' | TuningKey
-
-/**
- * A choice per value in `values`, after None, which clears the field. The stored value carries
- * the check; one not in the list leaves every choice unchecked.
- * @param options.label Each value's label, the value itself when left out.
- * @param options.withNone False for a field that always holds a value, which has no None.
- */
-function choices<V extends string>(
-  current: string,
-  values: readonly V[],
-  pick: (value: V | '') => void,
-  {
-    label = (value: V) => value,
-    withNone = true,
-  }: { label?: (value: V) => string; withNone?: boolean } = {},
-): MenuEntry[] {
-  const choice = (id: string, text: string, value: V | ''): MenuEntry => ({
-    id,
-    label: text,
-    checked: current === value,
-    onAction: () => {
-      if (current === value) return
-      haptic()
-      pick(value)
-    },
-  })
-  return [
-    ...(withNone ? [choice('none', NONE_CHOICE, '')] : []),
-    ...values.map((value) => choice(`choice:${value}`, label(value), value)),
-  ]
-}
-
-function tuningItems(
-  instrument: Instrument,
-  values: TuneFormValues,
-  write: AttributeWrite,
-  openOther: () => void,
-): MenuEntry[] {
-  const entry = tuningValuesOf(values.tunings, instrument)
-  // Only the picked part, so the other keeps whatever is stored when the write lands.
-  const save = (patch: Partial<TuningValues>) => write.write({ tunings: { [instrument]: patch } })
-  const items: MenuEntry[] = [
-    ...choices(entry.tuning, TUNINGS[instrument], (tuning) => save({ tuning })),
-    { id: 'other', label: OTHER_TUNING, onAction: openOther },
-  ]
-  // A capo stored on an instrument that takes none still shows, so its row can clear it. It
-  // offers only None there, as a save drops any fret on such an instrument.
-  const takesCapo = CAPO_INSTRUMENTS[instrument]
-  if (!takesCapo && entry.capo === '') return items
-  return [
-    ...items,
-    {
-      id: 'capo',
-      label: CAPO_MENU,
-      separatorBefore: true,
-      submenu: {
-        label: CAPO_MENU,
-        choiceMode: 'single',
-        items: choices(entry.capo, takesCapo ? CAPO_FRETS : [], (capo) => save({ capo })),
-      },
-    },
-  ]
-}
+type OtherEditorId = 'tune_type' | 'part_structure' | 'genre'
 
 /**
  * A field's menu behind `trigger`: one tap on a choice saves it, and an Other… item opens the
@@ -129,9 +48,21 @@ export function AttributeMenu({
   const openEditor = (editorId: OtherEditorId) => () => editor.open(editorId)
   const values = valuesFromRows(view.tune, view.userTune)
 
+  if (isTuningKey(id)) {
+    const instrument = tuningKeyInstrument(id)!
+    return (
+      <TuningMenu
+        instrument={instrument}
+        tunings={view.tune.tunings}
+        onChange={(patch) => write.write({ tuning: { instrument, patch } })}
+        trigger={trigger}
+        triggerRef={triggerRef}
+      />
+    )
+  }
+
   // Built only while the menu shows.
   const items = (): MenuEntry[] => {
-    if (isTuningKey(id)) return tuningItems(tuningKeyInstrument(id)!, values, write, openEditor(id))
     if (isPartModeId(id)) {
       const index = partModeIndex(id)
       return choices(values.modes[index] ?? '', MODES, (mode) =>

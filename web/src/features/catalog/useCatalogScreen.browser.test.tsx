@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import Dexie from 'dexie'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { recordingAnalytics } from '../../usage/testing'
 import { type DebounceClock } from '../../usage/searchDebouncer'
 import { setInstruments } from '../../commands/settings'
@@ -60,6 +61,14 @@ function setup() {
 
 async function ready(result: { current: ReturnType<typeof useCatalogScreen> }) {
   await expect.poll(() => result.current.ready).toBe(true)
+}
+
+/** Holds the settings row unread until the test ends. */
+function holdSettingsRead() {
+  let release = () => {}
+  const gate = new Dexie.Promise<undefined>((resolve) => (release = () => resolve(undefined)))
+  vi.spyOn(db.user_settings, 'get').mockReturnValue(gate as never)
+  onTestFinished(release)
 }
 
 describe('useCatalogScreen', () => {
@@ -174,6 +183,18 @@ describe('useCatalogScreen', () => {
     expect(result.current.query).toBe('maggie')
     act(() => result.current.refreshQuery())
     expect(result.current.query).toBe('joy')
+  })
+
+  it('keeps a saved tuning filter through a write made before the instruments are read', async () => {
+    await setInstruments(db, testSession.userId, ['guitar'])
+    await setMeta(db, META_CATALOG_FILTERS, { ...DEFAULT_FILTERS, 'tuning:guitar': 'DADGAD' })
+    holdSettingsRead()
+    const { result } = setup()
+    await expect.poll(() => result.current.entries.length).toBeGreaterThan(0)
+    await act(() => result.current.setFilters({ status: 'known' }))
+    await expect
+      .poll(async () => normalizeFilters(await getMeta(db, META_CATALOG_FILTERS, null)))
+      .toMatchObject({ status: 'known', 'tuning:guitar': 'DADGAD' })
   })
 
   it('merges a filter write onto the effective filters, clearing a hidden facet', async () => {

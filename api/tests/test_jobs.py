@@ -1886,11 +1886,11 @@ async def test_the_inactivity_pass_runs_once_a_day(
 
     before = utc_now()
     assert await job_runner.run_once() == 1
-    first_pass = job_runner.inactivity_task
+    first_pass = job_runner.inactivity.task
     assert first_pass is not None
     await first_pass
     assert await job_runner.run_once() == 0
-    assert job_runner.inactivity_task is first_pass
+    assert job_runner.inactivity.task is first_pass
 
     passes.assert_awaited_once()
     args = passes.await_args.args
@@ -1922,7 +1922,7 @@ async def test_a_running_inactivity_pass_never_holds_up_queued_work(
     )
 
     assert await job_runner.run_once() == 1
-    running = job_runner.inactivity_task
+    running = job_runner.inactivity.task
     assert running is not None
     await asyncio.wait_for(started.wait(), timeout=5)
 
@@ -1939,7 +1939,7 @@ async def test_a_running_inactivity_pass_never_holds_up_queued_work(
 
     # The loop goes on while the pass waits, and never starts a second one.
     assert await job_runner.run_once() == 0
-    assert job_runner.inactivity_task is running
+    assert job_runner.inactivity.task is running
     assert claims.await_count == 1
 
     release.set()
@@ -1967,7 +1967,7 @@ async def test_a_not_yet_due_inactivity_pass_writes_nothing(
 
     claims.assert_not_awaited()
     passes.assert_not_awaited()
-    assert job_runner.inactivity_task is None
+    assert job_runner.inactivity.task is None
 
 
 async def test_a_lost_inactivity_claim_rereads_the_due_time_once(
@@ -1987,14 +1987,14 @@ async def test_a_lost_inactivity_claim_rereads_the_due_time_once(
     assert await loser.next_due() <= utc_now()
 
     assert await winner.run_once() == 1
-    assert winner.inactivity_task is not None
-    await winner.inactivity_task
+    assert winner.inactivity.task is not None
+    await winner.inactivity.task
     assert await loser.run_once() == 0
     assert await loser.run_once() == 0
 
     assert claims.await_count == 2
     passes.assert_awaited_once()
-    assert loser.inactivity_task is None
+    assert loser.inactivity.task is None
     assert await loser.next_due() == await winner.next_due()
 
 
@@ -2015,7 +2015,7 @@ async def test_stop_cancels_an_inactivity_pass_that_will_not_finish(
     )
     job_runner.start()
     await asyncio.wait_for(started.wait(), timeout=5)
-    running = job_runner.inactivity_task
+    running = job_runner.inactivity.task
     assert running is not None
 
     await asyncio.wait_for(job_runner.stop(), timeout=5)
@@ -2042,7 +2042,7 @@ async def test_stop_waits_for_an_inactivity_pass_that_finishes_in_time(
     )
     job_runner.start()
     await asyncio.wait_for(started.wait(), timeout=5)
-    running = job_runner.inactivity_task
+    running = job_runner.inactivity.task
     assert running is not None
 
     stopping = asyncio.create_task(job_runner.stop())
@@ -2074,8 +2074,8 @@ async def test_stop_twice_in_a_row_is_safe(
 
     await asyncio.wait_for(job_runner.stop(), timeout=5)
     await asyncio.wait_for(job_runner.stop(), timeout=5)
-    assert job_runner.inactivity_task is not None
-    assert job_runner.inactivity_task.cancelled()
+    assert job_runner.inactivity.task is not None
+    assert job_runner.inactivity.task.cancelled()
 
 
 async def test_stop_finishes_the_inactivity_pass_after_the_loop_task_raised(
@@ -2096,7 +2096,7 @@ async def test_stop_finishes_the_inactivity_pass_after_the_loop_task_raised(
         engine, settings, monkeypatch, mailer=FakeMailer(), clerk=FakeClerkUsers()
     )
     pass_task = asyncio.create_task(stuck_pass())
-    job_runner.inactivity_task = pass_task
+    job_runner.inactivity.task = pass_task
     await asyncio.wait_for(started.wait(), timeout=5)
     loop_task = asyncio.create_task(failing_loop())
     job_runner.task = loop_task

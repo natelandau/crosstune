@@ -9,7 +9,6 @@ import { Sheet } from '../../ui/Sheet'
 import {
   ANY_PICK,
   DEFAULT_RECORDINGS_FILTERS,
-  RECORDINGS_FILTER_FIELDS,
   RECORDINGS_FILTER_LABELS,
   setRecordingsFilterCount,
   type RecordingFilterChoices,
@@ -20,12 +19,6 @@ import {
 
 // No value can be the Not Set choice's id: a stored value never holds a NUL.
 const NOT_SET_ID = '\u0000not_set'
-
-const CHOICES_OF: Record<RecordingsFilterField, keyof RecordingFilterChoices> = {
-  source: 'sources',
-  players: 'players',
-  key: 'keys',
-}
 
 /**
  * A filter's options and the id its pick selects. A picked value no recording holds any more
@@ -46,12 +39,13 @@ const pickOf = (id: string | null): RecordingsFilterPick =>
   id === null ? ANY_PICK : id === NOT_SET_ID ? { kind: 'not_set' } : { kind: 'is', value: id }
 
 /**
- * The Recordings filters: Source, Players, and Key, each Any, the values the recordings hold,
- * then Not Set. A choice applies at once, and Reset returns every filter to Any.
+ * The Recordings filters, `fields` in order, each Any, the values the recordings hold, then
+ * Not Set. A choice applies at once, and Reset returns every filter to Any.
  */
 export function RecordingsFilterSheet({
   isOpen,
   onOpenChange,
+  fields,
   filters,
   choices,
   onChange,
@@ -59,6 +53,7 @@ export function RecordingsFilterSheet({
 }: {
   isOpen: boolean
   onOpenChange: (open: boolean) => void
+  fields: readonly RecordingsFilterField[]
   filters: RecordingsFilters
   choices: RecordingFilterChoices
   onChange: (patch: Partial<RecordingsFilters>) => void
@@ -79,8 +74,8 @@ export function RecordingsFilterSheet({
       primary={{ label: DONE, onPress: () => onOpenChange(false) }}
     >
       <Group>
-        {RECORDINGS_FILTER_FIELDS.map((field) => {
-          const { options, selected } = pickerChoice(choices[CHOICES_OF[field]], filters[field])
+        {fields.map((field) => {
+          const { options, selected } = pickerChoice(choices[field], filters[field])
           return (
             <Picker
               key={field}

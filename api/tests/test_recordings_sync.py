@@ -198,7 +198,7 @@ async def test_an_older_push_of_more_names_than_a_list_holds_keeps_the_first(
     assert row["players"] == text
 
 
-async def test_an_older_push_keeps_source_key_and_mode(client, auth_headers) -> None:
+async def test_an_older_push_keeps_source_key_mode_and_tunings(client, auth_headers) -> None:
     rec = uid()
     headers = auth_headers("user_a")
     source = {
@@ -206,6 +206,7 @@ async def test_an_older_push_keeps_source_key_and_mode(client, auth_headers) -> 
         "source_url": "https://example.com/a",
         "key": "D",
         "mode": "major",
+        "tunings": {"violin": {"tuning": "GDAD"}},
     }
     await push(client, headers, recording(rec, **source))
     await push(client, headers, recording(rec, T1, label="Renamed"))
@@ -598,7 +599,8 @@ _FILLED_DETAILS = {
     "source_url": "https://www.slippery-hill.com/content/x",
     "key": "A",
     "mode": "minor",
-    "notes": "Tuning: GDAD",
+    "notes": "Release: Brunswick 556",
+    "tunings": {"violin": {"tuning": "GDAD"}},
 }
 
 
@@ -740,21 +742,33 @@ async def test_a_push_clears_a_filled_recorded_date_unless_its_client_missed_it(
         {"source_name": "A lesson", "source_url": None},
         {"key": None, "mode": "dorian"},
         {"notes": "Mine"},
+        {"tunings": {"five_string_banjo": {"tuning": "gDGBD"}}},
+        {"tunings": {"violin": {"tuning": "AEAE"}}},
     ],
-    ids=["all-empty", "other-source", "only-a-mode", "other-notes"],
+    ids=[
+        "all-empty",
+        "other-source",
+        "only-a-mode",
+        "other-notes",
+        "another-instruments-tuning",
+        "other-violin-tuning",
+    ],
 )
 async def test_a_push_clears_import_details_unless_its_client_missed_them(
     client, auth_headers, verify_session, *, base: str | None, imported: bool, replaced: dict
 ) -> None:
     headers = auth_headers("user_a")
     filled = await _filled_recording(client, headers, verify_session, imported=imported)
-    empty = dict.fromkeys(_FILLED_DETAILS)
+    empty = {**dict.fromkeys(_FILLED_DETAILS), "tunings": {}}
     edit = {**recording(filled.id, T1, **{**empty, **replaced}), **_seen(filled, base)}
     [result] = await push(client, headers, edit)
     assert result["status"] == "applied"
     row = await _pulled_recording(client, headers, filled.id)
     kept = imported and base not in _CLEAR_STANDS
     expected = {**(_FILLED_DETAILS if kept else empty), **replaced}
+    if kept:
+        # A missed violin tuning stays beside the tunings the push sets for other instruments.
+        expected["tunings"] = {**_FILLED_DETAILS["tunings"], **expected["tunings"]}
     assert {column: row[column] for column in _FILLED_DETAILS} == expected
 
 

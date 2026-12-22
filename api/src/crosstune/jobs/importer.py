@@ -6,13 +6,17 @@ import asyncio
 import contextlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, BinaryIO
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 import httpx2
 
 from crosstune.files.quota import OVER_QUOTA
 from crosstune.jobs.attempt import RecordingRefused
-from crosstune.links.detect import SLIPPERY_HILL_ORIGIN, slippery_hill_file_url
+from crosstune.links.detect import (
+    SLIPPERY_HILL_ORIGIN,
+    slippery_hill_file_url,
+    slippery_hill_page_url,
+)
 from crosstune.links.fetch import read_page_text
 from crosstune.links.resolve import unresolved_link
 from crosstune.links.slippery_hill import TunePage, parse_tune_page
@@ -189,10 +193,8 @@ async def _tune_page(
         return TunePage()
     if link.provider_ref is not None:
         return TunePage(ref=link.provider_ref)
-    # Any host the detector calls Slippery-Hill serves the same page, and `_get` only
-    # requests the canonical one.
-    page_url = urlunsplit(urlsplit(link.url)._replace(scheme="https", netloc=IMPORT_HOST))
-    async with _get(client, page_url, timeout) as response:
+    # `_get` only requests the site's own host.
+    async with _get(client, slippery_hill_page_url(link.url), timeout) as response:
         html = await read_page_text(response)
     return await asyncio.to_thread(parse_tune_page, html)
 

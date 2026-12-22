@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState, type RefObject } from 'react'
 import { useFocusAfterOverlay } from '../useFocusAfterOverlay'
+import type { AttributeEditorFrame } from './AttributeEditor'
+import type { useClosingEditor } from './useClosingEditor'
 
 /** A shown row's button by its id, while it is on the page. */
 export type RowButtonLookup = (id: string) => HTMLButtonElement | undefined
@@ -93,6 +95,23 @@ export function useAddDetailFocus<Id extends string>({
     onEditorClosed: () => {
       setFocusRow(added.current)
       added.current = null
+    },
+  }
+}
+
+/** The props of the editor Add Detail… opens, anchored on its button. */
+export function useAddEditorFrame<Id>(
+  addTrigger: RefObject<HTMLButtonElement | null>,
+  adding: ReturnType<typeof useClosingEditor<Id>>,
+  focus: Pick<AddDetailFocus<string>, 'onEditorClosed'>,
+): Pick<AttributeEditorFrame, 'triggerRef' | 'isOpen' | 'onOpenChange' | 'onClosed'> {
+  return {
+    triggerRef: addTrigger,
+    isOpen: adding.editor?.open ?? false,
+    onOpenChange: adding.onOpenChange,
+    onClosed: () => {
+      adding.onClosed()
+      focus.onEditorClosed()
     },
   }
 }

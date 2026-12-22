@@ -73,7 +73,7 @@ export const TUNE_FIELDS = [
   'learned_from',
   'learned_on',
 ] as const
-export const RECORDING_FIELDS = ['players', 'source', 'source_link', 'key'] as const
+export const RECORDING_FIELDS = ['players', 'source', 'source_link', 'key', 'tunings'] as const
 export const NAME_RENAME_SCOPES = ['here', 'everywhere'] as const
 export const NAME_FIELDS = ['players', 'learned_from', 'composer'] as const
 export const FILTERS = [

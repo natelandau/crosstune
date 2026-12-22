@@ -65,6 +65,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fastapi import FastAPI
+    from sqlalchemy.ext.asyncio import async_sessionmaker
     from types_boto3_s3 import S3Client
 
 # The test Postgres compose.yml starts, apart from the development one. Each run makes its
@@ -559,6 +560,11 @@ async def engine(settings: Settings):
     engine = make_engine(settings)
     yield engine
     await engine.dispose()
+
+
+@pytest.fixture
+def sessionmaker(engine) -> async_sessionmaker[AsyncSession]:
+    return make_sessionmaker(engine)
 
 
 @pytest.fixture

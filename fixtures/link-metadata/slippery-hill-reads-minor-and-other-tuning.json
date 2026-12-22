@@ -1,0 +1,24 @@
+{
+  "description": "An m after the key reads as minor, and a tuning the app does not offer is kept as written.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<html><head><title>Sally Ann | Slippery-Hill</title></head><body><div class=\"field field--name-field-r-key field--label-inline\"><div class=\"field__label\">Label</div><div class=\"field__item\">Bbm</div></div><div class=\"field field--name-field-r-tuning field--label-inline\"><div class=\"field__label\">Label</div><div class=\"field__item\">GDAD</div></div></body></html>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Sally Ann",
+    "artwork_url": null,
+    "provider_ref": null,
+    "key": "Bb",
+    "mode": "minor",
+    "tunings": {
+      "violin": {
+        "tuning": "GDAD"
+      }
+    }
+  }
+}

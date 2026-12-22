@@ -1,12 +1,12 @@
 import { Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Instrument } from '../../api/vocabulary'
-import { tuningKeyInstrument } from '../../domain/instruments'
+import { isTuningKey, tuningKeyInstrument } from '../../domain/instruments'
 import { useFrame } from '../../platform/frame'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
 import { useClosingEditor } from '../../ui/attributes/useClosingEditor'
+import { AttributeMenuRow } from '../../ui/attributes/AttributeMenuRow'
 import {
-  AttributeRowButton,
   AttributeRowEditor,
   type AttributeRowVariant,
 } from '../../ui/attributes/AttributeRowEditor'
@@ -18,7 +18,7 @@ import { Menu } from '../../ui/Menu'
 import { PageSection } from '../../ui/PageSection'
 import { INHERIT_CORNERS } from '../../ui/form/Group'
 import { ROW_BOX } from '../../ui/RowList'
-import { useAddDetailFocus } from '../../ui/attributes/useAddDetailFocus'
+import { useAddDetailFocus, useAddEditorFrame } from '../../ui/attributes/useAddDetailFocus'
 import { ADD_DETAIL, ADD_VALUE, DETAILS_SECTION } from './attributeCopy'
 import { AttributeMenu } from './AttributeMenu'
 import { AttributeEditorBody, editorPreload } from './attributeEditors'
@@ -33,6 +33,8 @@ import {
   type EditorId,
 } from './attributeRows'
 import { valuesFromRows } from './tuneFormValues'
+import { TuningEditor } from './TuningMenu'
+import { addedDetailRow } from './tuningRows'
 import { useAttributeWrite, type AttributeWrite } from './useAttributeWrite'
 import type { TuneView } from './useTune'
 
@@ -68,11 +70,7 @@ export function TuneDetails({
   const focus = useAddDetailFocus<AttributeRow['id']>({
     addTrigger,
     shownRows: rows.map((row) => row.id).join(),
-    // A tuning editor that saved only a capo adds the capo's row instead.
-    addedRow: (id, rowButton) => {
-      const instrument = tuningKeyInstrument(id)
-      return rowButton(id) ?? (instrument ? rowButton(`capo:${instrument}`) : undefined)
-    },
+    addedRow: addedDetailRow,
     // With every field set, nothing offers a cleared one, so the status row takes focus.
     fallback: (rowButton) => rowButton('status'),
   })
@@ -104,27 +102,30 @@ export function TuneDetails({
       write.write(patch)
     },
   }
-  const addEditor = adding.editor && (
-    <AttributeEditor
-      label={attributeLabel(adding.editor.id)}
-      triggerRef={addTrigger}
-      isOpen={adding.editor.open}
-      onOpenChange={adding.onOpenChange}
-      onClosed={() => {
-        adding.onClosed()
-        focus.onEditorClosed()
-      }}
-      stored={stored}
-      onCommit={addWrite.write}
-    >
-      <AttributeEditorBody
-        key={adding.editor.id}
-        id={adding.editor.id}
-        view={view}
-        write={addWrite}
+  const addingId = adding.editor?.id
+  const addEditorFrame = useAddEditorFrame(addTrigger, adding, focus)
+  const addEditor =
+    addingId &&
+    (isTuningKey(addingId) ? (
+      <TuningEditor
+        key={addingId}
+        instrument={tuningKeyInstrument(addingId)!}
+        tunings={view.tune.tunings}
+        onChange={(patch) =>
+          addWrite.write({ tuning: { instrument: tuningKeyInstrument(addingId)!, patch } })
+        }
+        {...addEditorFrame}
       />
-    </AttributeEditor>
-  )
+    ) : (
+      <AttributeEditor
+        label={attributeLabel(addingId)}
+        stored={stored}
+        onCommit={addWrite.write}
+        {...addEditorFrame}
+      >
+        <AttributeEditorBody key={addingId} id={addingId} view={view} write={addWrite} />
+      </AttributeEditor>
+    ))
   const variant: AttributeRowVariant = box ? 'grouped' : 'stacked'
   const rowRef = (id: AttributeRow['id']) => (button: HTMLButtonElement | null) =>
     focus.rowButtonRef(id, button)
@@ -138,12 +139,16 @@ export function TuneDetails({
             {rows.map((row) => (
               <div key={row.id} className={box ? `contents ${INHERIT_CORNERS}` : 'contents'}>
                 {row.kind === 'menu' ? (
-                  <MenuRow
-                    row={row}
+                  <AttributeMenuRow
+                    label={row.label}
+                    text={row.text}
+                    emptyText={ADD_VALUE}
                     variant={variant}
-                    view={view}
-                    write={write}
+                    wraps
                     buttonRef={rowRef(row.id)}
+                    menu={(anchor) => (
+                      <AttributeMenu id={row.menu} view={view} write={write} {...anchor} />
+                    )}
                   />
                 ) : (
                   <AttributeRowEditor
@@ -151,6 +156,7 @@ export function TuneDetails({
                     text={row.text}
                     names={row.names}
                     spokenText={row.spokenText}
+                    keyPill={row.keyPill}
                     emptyText={ADD_VALUE}
                     variant={variant}
                     wraps
@@ -182,43 +188,5 @@ export function TuneDetails({
       {addEditor}
       <ErrorLine error={write.error} place="inline" />
     </>
-  )
-}
-
-/** A row of a property button's value, which opens that button's menu. */
-function MenuRow({
-  row,
-  variant,
-  view,
-  write,
-  buttonRef,
-}: {
-  row: Extract<AttributeRow, { kind: 'menu' }>
-  variant: AttributeRowVariant
-  view: TuneView
-  write: AttributeWrite
-  buttonRef: (button: HTMLButtonElement | null) => void
-}) {
-  const trigger = useRef<HTMLButtonElement | null>(null)
-  return (
-    <AttributeMenu
-      id={row.menu}
-      view={view}
-      write={write}
-      triggerRef={trigger}
-      trigger={
-        <AttributeRowButton
-          ref={(button) => {
-            trigger.current = button
-            buttonRef(button)
-          }}
-          label={row.label}
-          text={row.text}
-          emptyText={ADD_VALUE}
-          variant={variant}
-          wraps
-        />
-      }
-    />
   )
 }

@@ -591,6 +591,29 @@ export class CrosstuneDb extends Dexie {
             })
         }
       })
+
+    // Recordings gain tunings, and links gain a key and tunings. A row pulled with a value keeps
+    // it, and queued changes stay as they are: a change that leaves a field out keeps the
+    // server's value.
+    this.version(29)
+      .stores({})
+      .upgrade(async (tx) => {
+        await repull(tx)
+        await tx
+          .table('recordings')
+          .toCollection()
+          .modify((row: Record<string, unknown>) => {
+            row.tunings ??= {}
+          })
+        await tx
+          .table('recording_links')
+          .toCollection()
+          .modify((row: Record<string, unknown>) => {
+            row.key ??= null
+            row.mode ??= null
+            row.tunings ??= {}
+          })
+      })
   }
 
   // Dexie's auto-open on the first query calls this method too.

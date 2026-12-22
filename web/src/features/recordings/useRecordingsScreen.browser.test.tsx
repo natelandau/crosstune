@@ -1,8 +1,10 @@
 import { act, renderHook } from '@testing-library/react'
+import Dexie from 'dexie'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { setInstruments } from '../../commands/settings'
 import { createTune } from '../../commands/tunes'
-import { META_RECORDINGS_FILTERS, setMeta } from '../../db/meta'
+import { getMeta, META_RECORDINGS_FILTERS, setMeta } from '../../db/meta'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
 import { dataProviders, fakePlayer } from '../../test/providers'
@@ -33,6 +35,14 @@ function setup() {
   const confirm = vi.fn().mockResolvedValue(true)
   const view = renderHook(() => useRecordingsScreen({ confirm }), { wrapper })
   return { ...view, confirm }
+}
+
+/** Holds the settings row unread until the test ends. */
+function holdSettingsRead() {
+  let release = () => {}
+  const gate = new Dexie.Promise<undefined>((resolve) => (release = () => resolve(undefined)))
+  vi.spyOn(db.user_settings, 'get').mockReturnValue(gate as never)
+  onTestFinished(release)
 }
 
 describe('useRecordingsScreen', () => {
@@ -74,6 +84,42 @@ describe('useRecordingsScreen', () => {
     act(() => result.current.setFilters({ players: { kind: 'is', value: 'ruth' } }))
     await expect.poll(() => result.current.listed).toBe(1)
     expect(result.current.unfiled.map((view) => view.recording.id)).toEqual(['r1'])
+  })
+
+  it('forgets a tuning filter saved for an instrument no longer played', async () => {
+    await setInstruments(db, 'user_1', ['violin'])
+    await db.recordings.put(recordingRow('r1'))
+    await setMeta(db, META_RECORDINGS_FILTERS, {
+      ...DEFAULT_RECORDINGS_FILTERS,
+      'tuning:guitar': { kind: 'is', value: 'DADGAD' },
+    })
+    const { result } = setup()
+    await expect.poll(() => result.current.ready).toBe(true)
+    expect(result.current.listed).toBe(1)
+    expect(result.current.setCount).toBe(0)
+    act(() => result.current.setFilters({ players: ANY_PICK }))
+    await expect
+      .poll(async () => (await getMeta(db, META_RECORDINGS_FILTERS, null)) as unknown)
+      .toEqual(DEFAULT_RECORDINGS_FILTERS)
+  })
+
+  it('keeps a saved tuning filter through a change made before the instruments are read', async () => {
+    await setInstruments(db, 'user_1', ['guitar'])
+    await setMeta(db, META_RECORDINGS_FILTERS, {
+      ...DEFAULT_RECORDINGS_FILTERS,
+      players: { kind: 'is', value: 'Ruth' },
+      'tuning:guitar': { kind: 'is', value: 'DADGAD' },
+    })
+    holdSettingsRead()
+    const { result } = setup()
+    await expect.poll(() => result.current.filters.players.kind).toBe('is')
+    act(() => result.current.setFilters({ players: ANY_PICK }))
+    await expect
+      .poll(async () => (await getMeta(db, META_RECORDINGS_FILTERS, null)) as unknown)
+      .toEqual({
+        ...DEFAULT_RECORDINGS_FILTERS,
+        'tuning:guitar': { kind: 'is', value: 'DADGAD' },
+      })
   })
 
   it('refuses a file that is not audio', async () => {

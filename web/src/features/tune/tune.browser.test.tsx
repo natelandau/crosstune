@@ -51,8 +51,10 @@ import {
   recordingRow,
   tuneRow,
   userTuneRow,
+  userSettingsRow,
 } from '../../test/rows'
-import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
+import { fakePlaybackEngine, fakePlayer, testSession } from '../../test/providers'
+import { settingsId } from '../../commands/settings'
 import { PREMIUM_RECORDINGS_TITLE } from '../plan/planCopy'
 import { countRecordings } from '../recordings/recordingsCopy'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
@@ -607,6 +609,68 @@ it("plays a recording from its row's play control", async () => {
   await expect
     .element(row.getByRole('button', { name: closeRecordingName('Fast recording'), exact: true }))
     .toBeVisible()
+})
+
+it('shows the key and tunings of each recording and link, also while one plays', async () => {
+  const db = openTestDb()
+  await seedTune(db, 't1', 'Old Joe Clark')
+  await db.user_settings.put(
+    userSettingsRow(settingsId(testSession.userId), { instruments: ['violin'] }),
+  )
+  const recordings = [
+    recordingRow('r1', {
+      tune_id: 't1',
+      label: 'Keyed take',
+      duration_ms: 3000,
+      key: 'F#',
+      mode: 'minor',
+      tunings: { violin: { tuning: 'Standard (GDAE)' } },
+    }),
+    recordingRow('r2', { tune_id: 't1', label: 'Bare take', duration_ms: 3000, position: 1 }),
+  ]
+  for (const recording of recordings) {
+    await db.recordings.put(recording)
+    await db.recording_files.put(
+      recordingFile(recording.id, {
+        blob: new Blob(['x'], { type: 'audio/mp4' }),
+        local_duration_ms: 3000,
+      }),
+    )
+  }
+  await db.recording_links.put(
+    linkRow('l1', 't1', {
+      title: 'Keyed link',
+      key: 'A',
+      tunings: { violin: { tuning: 'GDAD' } },
+    }),
+  )
+  await db.recording_links.put(
+    linkRow('l2', 't1', {
+      title: 'Banjo link',
+      key: 'D',
+      tunings: { five_string_banjo: { tuning: 'Open G (gDGBD)' } },
+      position: 1,
+    }),
+  )
+  await renderApp({ path: '/catalog/t1', db, frame: PHONE, playbackEngine: fakePlaybackEngine() })
+  const row = (title: string) => tunePage().getByRole('row', { name: new RegExp(title) })
+
+  await expect
+    .element(row('Keyed take'))
+    .toHaveAccessibleName(/, Key F sharp minor, Standard \(GDAE\)$/)
+  await expect.element(row('Keyed take')).toHaveTextContent('Standard (GDAE)')
+  await expect.element(row('Keyed link')).toHaveAccessibleName(/Keyed link, Key A, GDAD, /)
+  await expect.element(row('Keyed link')).toHaveTextContent('GDAD')
+  await expect.element(row('Banjo link')).toHaveAccessibleName(/Banjo link, Key D, /)
+  await expect.element(row('Banjo link')).not.toHaveTextContent('Open G')
+  await expect.element(row('Bare take')).toHaveAccessibleName(/^Bare take, 0:03 · [^,]+(, 2026)?$/)
+
+  await row('Keyed take')
+    .getByRole('button', { name: playName('Keyed take'), exact: true })
+    .click()
+  await expect
+    .poll(() => row('Keyed take').element().textContent)
+    .toMatch(/of 0:03.*F#m Standard \(GDAE\)/)
 })
 
 it.each([

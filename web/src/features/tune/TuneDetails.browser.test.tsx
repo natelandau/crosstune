@@ -559,6 +559,31 @@ it('focuses the capo row after Add Detail… saves only a capo', async () => {
   await expect.element(row(attributeRowName(capoLabel('guitar'), '2'))).toHaveFocus()
 })
 
+it.each([
+  [
+    "another instrument's tuning",
+    { violin: { tuning: 'GDAE' } },
+    attributeRowName(tuningLabel('violin'), 'GDAE'),
+    { violin: { tuning: 'GDAE' }, guitar: { tuning: 'DADGAD' } },
+  ],
+  [
+    "the same instrument's capo",
+    { guitar: { capo: 3 } },
+    attributeRowName(capoLabel('guitar'), '3'),
+    { guitar: { tuning: 'DADGAD', capo: 3 } },
+  ],
+])("keeps %s that arrives while Add Detail…'s editor is open", async (_, synced, shown, want) => {
+  const { db, tuneId } = await setup({ composer_names: [], title: 'Reel' }, 'wide', {}, ['guitar'])
+  await row(ADD_DETAIL).click()
+  await page.getByRole('menuitem', { name: tuningLabel('guitar') }).click()
+  await page.getByRole('combobox', { name: tuningLabel('guitar') }).fill('DADGAD')
+  // As a sync from another device would.
+  await db.tunes.update(tuneId, { tunings: synced })
+  await expect.element(details().getByRole('button', { name: shown })).toBeInTheDocument()
+  await userEvent.keyboard('{Enter}')
+  await expect.poll(async () => (await db.tunes.get(tuneId))!.tunings).toEqual(want)
+})
+
 it("adds the next part's mode from Add Detail… and shows it as a row", async () => {
   const { db, tuneId } = await setup({ composer_names: [], title: 'Reel', modes: ['major'] })
   await row(ADD_DETAIL).click()

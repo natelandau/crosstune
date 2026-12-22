@@ -12,6 +12,7 @@ import { keepFilesUntilDeleteConfirmed } from './fileDeletes'
 import { saveAccountDeletedAt } from './meta'
 import { clearAccountData, keptAccountIds } from './localData'
 import { CrosstuneDb, databaseName, openDatabase } from './schema'
+import { createNewerDatabase } from '../test/db'
 
 vi.mock('@sentry/react', { spy: true })
 
@@ -197,10 +198,7 @@ describe('keptAccountIds', () => {
   it('lists a database a newer build wrote as kept, without failing the others', async () => {
     const { userId: newerUser } = freshUser()
     onTestFinished(() => Dexie.delete(databaseName(newerUser)))
-    const newer = new Dexie(databaseName(newerUser))
-    newer.version(29).stores({ tunes: 'id', meta: 'key' })
-    await newer.table('tunes').put({ id: 't1' })
-    newer.close()
+    await createNewerDatabase(newerUser)
     const other = freshUser()
     await addUnuploadedRecording(other.db)
     other.db.close()

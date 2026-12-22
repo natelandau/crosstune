@@ -216,7 +216,7 @@ describe('useAttributeWrite', () => {
       tunings: { guitar: { tuning: 'DADGAD' }, violin: { tuning: 'AEAE' } },
     })
     const { result } = setup(tuneId)
-    result.current.write({ tunings: { guitar: { capo: '3' } } })
+    result.current.write({ tuning: { instrument: 'guitar', patch: { capo: 3 } } })
     await expect
       .poll(async () => (await stored(tuneId))?.tunings)
       .toEqual({ guitar: { tuning: 'DADGAD', capo: 3 }, violin: { tuning: 'AEAE' } })

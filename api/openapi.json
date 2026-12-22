@@ -652,7 +652,7 @@
         "type": "string"
       },
       "Instrument": {
-        "description": "An instrument with a per-tune tuning. The order is the order the client lists them in.",
+        "description": "An instrument with a tuning. The order is the order the client lists them in.",
         "enum": [
           "violin",
           "five_string_banjo",
@@ -667,7 +667,7 @@
       },
       "InstrumentTuning": {
         "additionalProperties": false,
-        "description": "One instrument's tuning on a tune.",
+        "description": "One instrument's tuning on a tune, a recording, or a recording link.",
         "properties": {
           "tuning": {
             "anyOf": [
@@ -2644,6 +2644,10 @@
             ],
             "default": null,
             "title": "Tune Id"
+          },
+          "tunings": {
+            "$ref": "#/components/schemas/Tunings",
+            "default": {}
           }
         },
         "required": [
@@ -2767,6 +2771,28 @@
             "title": "Id",
             "type": "string"
           },
+          "key": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "position": {
             "default": 0,
             "title": "Position",
@@ -2808,6 +2834,9 @@
             "title": "Tune Id",
             "type": "string"
           },
+          "tunings": {
+            "$ref": "#/components/schemas/Tunings"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -2829,6 +2858,9 @@
           "tune_id",
           "url",
           "provider",
+          "key",
+          "mode",
+          "tunings",
           "added_by_user_id"
         ],
         "title": "RecordingLinkRow",
@@ -3528,6 +3560,9 @@
             ],
             "title": "Tune Id"
           },
+          "tunings": {
+            "$ref": "#/components/schemas/Tunings"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -3548,6 +3583,7 @@
           "source",
           "added_at",
           "player_names",
+          "tunings",
           "user_id",
           "state",
           "duration_ms",
@@ -3636,7 +3672,7 @@
         "type": "object"
       },
       "ResolveResponse": {
-        "description": "Provider, canonical URL, title, and artwork for a resolved link.",
+        "description": "Provider, canonical URL, title, artwork, key, and tunings for a resolved link.",
         "properties": {
           "artwork_url": {
             "anyOf": [
@@ -3648,6 +3684,27 @@
               }
             ],
             "title": "Artwork Url"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "provider": {
             "title": "Provider",
@@ -3675,6 +3732,9 @@
             ],
             "title": "Title"
           },
+          "tunings": {
+            "$ref": "#/components/schemas/Tunings"
+          },
           "url": {
             "title": "Url",
             "type": "string"
@@ -3685,7 +3745,10 @@
           "provider",
           "provider_ref",
           "title",
-          "artwork_url"
+          "artwork_url",
+          "key",
+          "mode",
+          "tunings"
         ],
         "title": "ResolveResponse",
         "type": "object"
@@ -4719,7 +4782,7 @@
       },
       "Tunings": {
         "additionalProperties": false,
-        "description": "A tune's tunings, one optional entry per instrument.",
+        "description": "The tunings of a tune, a recording, or a recording link, one optional entry per instrument.",
         "properties": {
           "bouzouki": {
             "anyOf": [
@@ -5237,6 +5300,22 @@
         ],
         "title": "UserTuneRow",
         "type": "object"
+      },
+      "ViolinTunings": {
+        "const": [
+          "Standard (GDAE)",
+          "Cross A (AEAE)",
+          "Cross G (GDGD)",
+          "High Bass (ADAE)",
+          "Calico (AEAC#)",
+          "Dead Man (DDAD)"
+        ],
+        "description": "The violin tunings a client offers by name, in the order it lists them.",
+        "items": {
+          "type": "string"
+        },
+        "title": "ViolinTunings",
+        "type": "array"
       },
       "WithdrawalRefusal": {
         "enum": [

@@ -3,7 +3,13 @@ import { page, userEvent } from 'vitest/browser'
 import { afterAll, expect, it, vi } from 'vitest'
 import { createTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
-import { capoLabel, tuningLabel } from '../../domain/instruments'
+import {
+  capoLabel,
+  isTuningKey,
+  tuningKeyInstrument,
+  tuningLabel,
+  type TuningKey,
+} from '../../domain/instruments'
 import { openTestDb } from '../../test/db'
 import { pressPage } from '../../test/pressPage'
 import { dataProviders } from '../../test/providers'
@@ -11,10 +17,11 @@ import { renderWithProviders } from '../../test/render'
 import { spokenKey } from '../../ui/keyName'
 import { DETAIL_LABELS, PART_MODE_LABELS, TRADITIONAL } from './detailFields'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
-import type { EditorId } from './attributeRows'
+import { attributeLabel, type EditorId } from './attributeRows'
 import { AttributeEditorBody } from './attributeEditors'
 import { valuesFromRows } from './tuneFormValues'
 import { useAttributeWrite, type AttributePatch } from './useAttributeWrite'
+import { TuningEditor } from './TuningMenu'
 import { useTune } from './useTune'
 import { typeDate } from '../../test/dateField'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
@@ -41,11 +48,31 @@ function Harness({
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   if (!view) return null
+  const button = (
+    <button ref={trigger} type="button" onClick={() => setOpen(true)}>
+      Open
+    </button>
+  )
+  // A tuning has the editor that tunes and recordings share.
+  const instrument = tuningKeyInstrument(id)
+  if (instrument) {
+    return (
+      <>
+        {button}
+        <TuningEditor
+          instrument={instrument}
+          tunings={view.tune.tunings}
+          onChange={(patch) => write.write({ tuning: { instrument, patch } })}
+          triggerRef={trigger}
+          isOpen={open}
+          onOpenChange={setOpen}
+        />
+      </>
+    )
+  }
   return (
     <>
-      <button ref={trigger} type="button" onClick={() => setOpen(true)}>
-        Open
-      </button>
+      {button}
       <AttributeEditor
         label={LABEL}
         triggerRef={trigger}
@@ -58,7 +85,7 @@ function Harness({
           write.write(patch)
         }}
       >
-        <AttributeEditorBody id={id} view={view} write={write} />
+        <AttributeEditorBody id={id as Exclude<EditorId, TuningKey>} view={view} write={write} />
       </AttributeEditor>
     </>
   )
@@ -83,13 +110,13 @@ async function open(
     { density: 'pointer' },
   )
   await page.getByRole('button', { name: 'Open' }).click()
-  await expect.element(page.getByRole('dialog', { name: LABEL })).toBeVisible()
+  const name = isTuningKey(id) ? attributeLabel(id) : LABEL
+  await expect.element(page.getByRole('dialog', { name })).toBeVisible()
   return { db, tuneId, onCommit, analytics }
 }
 
 const dismiss = () => pressPage({ position: { x: 1200, y: 700 } })
-const closed = () =>
-  expect.element(page.getByRole('dialog', { name: LABEL })).not.toBeInTheDocument()
+const closed = () => expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
 
 it('saves a key pick and keeps modes reachable', async () => {
   const { db, tuneId } = await open('key')
@@ -159,12 +186,14 @@ it('saves a guitar tuning pick and stays open for its capo', async () => {
   await expect.poll(() => tuningOf(db, tuneId, 'guitar')).toMatchObject({ tuning: 'DADGAD' })
   // The capo is still there to set, in the same editor.
   await page.getByRole('button', { name: new RegExp(capoLabel('guitar')) }).click()
+  // As a sync from another device would, after the pick is saved.
+  await db.tunes.update(tuneId, { tunings: { guitar: { tuning: 'Drop D (DADGBE)' } } })
   await page.getByRole('option', { name: '2', exact: true }).click()
   await dismiss()
   await closed()
   await expect
     .poll(() => tuningOf(db, tuneId, 'guitar'))
-    .toMatchObject({ tuning: 'DADGAD', capo: 2 })
+    .toEqual({ tuning: 'Drop D (DADGBE)', capo: 2 })
 })
 
 it('saves a typed learned-on date on a click outside', async () => {
