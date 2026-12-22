@@ -15,7 +15,7 @@ from crosstune.jobs.attempt import RecordingRefused
 from crosstune.links.detect import SLIPPERY_HILL_ORIGIN, slippery_hill_file_url
 from crosstune.links.fetch import read_page_text
 from crosstune.links.resolve import unresolved_link
-from crosstune.links.slippery_hill import parse_tune_page
+from crosstune.links.slippery_hill import TunePage, parse_tune_page
 from crosstune.vocabulary import IMPORTABLE_PROVIDERS
 
 if TYPE_CHECKING:
@@ -37,11 +37,10 @@ TOO_LARGE = "File too large"
 
 @dataclass(frozen=True)
 class FetchedImport:
-    """A downloaded import: its size in bytes, and the year and artist its page gives, if any."""
+    """A downloaded import: its size in bytes, and what its page says about the recording."""
 
     size: int
-    year: int | None
-    artist: str | None
+    page: TunePage
 
 
 class ImportRefused(RecordingRefused):
@@ -72,7 +71,7 @@ async def fetch_import(
         timeout: The per-request timeout.
 
     Returns:
-        FetchedImport: The file's size, and the page's year and artist when a page was read.
+        FetchedImport: The file's size, and its page's details, empty for a file URL.
 
     Raises:
         ImportRefused: When the page has no audio, the file is gone, a request leaves
@@ -81,18 +80,18 @@ async def fetch_import(
     """
     try:
         async with asyncio.timeout(DOWNLOAD_TIMEOUT_SECONDS):
-            ref, year, artist = await _file_ref(client, recording.origin_url or "", timeout)
-            if ref is None:
+            page = await _tune_page(client, recording.origin_url or "", timeout)
+            if page.ref is None:
                 raise ImportRefused(NO_AUDIO)
             size = await _download(
                 client,
-                slippery_hill_file_url(ref),
+                slippery_hill_file_url(page.ref),
                 path,
                 max_bytes=max_bytes,
                 room_bytes=room_bytes,
                 timeout=timeout,
             )
-            return FetchedImport(size=size, year=year, artist=artist)
+            return FetchedImport(size=size, page=page)
     except TimeoutError as exc:
         msg = f"the download took longer than {DOWNLOAD_TIMEOUT_SECONDS} seconds"
         raise httpx2.TimeoutException(msg) from exc
@@ -175,28 +174,27 @@ async def _save(
     return size
 
 
-async def _file_ref(
+async def _tune_page(
     client: httpx2.AsyncClient,
     url: str,
     timeout: float,  # noqa: ASYNC109 -- forwarded to httpx2's per-request timeout, not asyncio cancellation
-) -> tuple[str | None, int | None, str | None]:
-    """The file ref `url` names and its page's year and artist, reading the page when it is not a file URL.
+) -> TunePage:
+    """Read the page `url` names, or give only the file ref when `url` is a file URL.
 
     Unlike `resolve_link`, a page that cannot be fetched raises, so the job retries
-    instead of reporting a page with no audio. A file URL has no page, so no year or artist.
+    instead of reporting a page with no audio. A file URL has no page, so no details.
     """
     link = unresolved_link(url)
     if link.provider not in IMPORTABLE_PROVIDERS:
-        return None, None, None
+        return TunePage()
     if link.provider_ref is not None:
-        return link.provider_ref, None, None
+        return TunePage(ref=link.provider_ref)
     # Any host the detector calls Slippery-Hill serves the same page, and `_get` only
     # requests the canonical one.
-    page = urlunsplit(urlsplit(link.url)._replace(scheme="https", netloc=IMPORT_HOST))
-    async with _get(client, page, timeout) as response:
+    page_url = urlunsplit(urlsplit(link.url)._replace(scheme="https", netloc=IMPORT_HOST))
+    async with _get(client, page_url, timeout) as response:
         html = await read_page_text(response)
-    page_info = await asyncio.to_thread(parse_tune_page, html)
-    return page_info.ref, page_info.year, page_info.artist
+    return await asyncio.to_thread(parse_tune_page, html)
 
 
 @contextlib.asynccontextmanager

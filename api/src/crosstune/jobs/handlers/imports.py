@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,8 +43,17 @@ if TYPE_CHECKING:
 
     from crosstune.jobs.attempt import JobContext
     from crosstune.jobs.importer import FetchedImport
+    from crosstune.links.slippery_hill import TunePage
 
 log = logging.getLogger(__name__)
+
+NOTES_TUNING_LABEL = "Tuning"
+NOTES_RELEASE_LABEL = "Release"
+NOTES_COLLECTION_LABEL = "Collection"
+
+_WITH = re.compile(r"\s+with\s+", re.IGNORECASE)
+# The first word of a band phrase after a player's name, as in "Gid Tanner & His Skillet Lickers".
+_BAND_PHRASE_WORDS = frozenset({"the", "his", "her", "their"})
 
 
 @dataclass
@@ -144,9 +154,9 @@ async def _commit(
     """Under the user's lock, check the quota and hand the uploaded file to a transcode.
 
     Dates the recording from its page's year unless it already has a recorded date, and
-    names its players, one per name in the page's artist, when the page names one and the
-    recording has no player names yet. Fills its source and link when it has neither and
-    no one has edited the recording since its creation, since an empty source on an edited
+    names its players when the page names any and the recording has no player names yet.
+    Fills its source and link, its key, and its notes, each when empty, only while no one
+    has edited the recording since its creation, since an empty field on an edited
     recording is one a person cleared. The user may have set any of these while the file
     downloaded. Leaves `write.committed` false when the job is no longer this attempt's to
     finish.
@@ -162,23 +172,19 @@ async def _commit(
         room = await room_bytes(session, recording.user_id, ctx.settings, exclude=(recording.id,))
         if fetched.size > room:
             raise ImportRefused(OVER_QUOTA)
-        if fetched.year is not None and recording.recorded_at is None:
-            recording.recorded_at = datetime(fetched.year, 1, 1, tzinfo=UTC)
+        page = fetched.page
+        if page.year is not None and recording.recorded_at is None:
+            recording.recorded_at = datetime(page.year, 1, 1, tzinfo=UTC)
             recording.recorded_precision = RecordingPrecision.YEAR.value
-        if fetched.artist is not None and not recording.player_names:
+        if (player_names := _player_names(page)) and not recording.player_names:
             names = [
                 whole_characters(name, LIMITS["recordings"]["player_names"]).rstrip()
-                for name in split_name_text(fetched.artist)
+                for name in player_names
             ]
             recording.player_names = tidy_names(names)[:MAX_NAMES]
             recording.players = names_text(recording.player_names, LIMITS["recordings"]["players"])
-        if (
-            recording.source_name is None
-            and recording.source_url is None
-            and _untouched_since_creation(recording)
-        ):
-            recording.source_name = SLIPPERY_HILL_SOURCE_NAME
-            recording.source_url = recording.origin_url
+        if _untouched_since_creation(recording):
+            _fill_empty_details(recording, page)
         recording.playback_bytes = fetched.size
         recording.state = "uploaded"
         recording.error = None
@@ -187,6 +193,48 @@ async def _commit(
         await enqueue_transcode(session, recording)
         write.committing = True
     write.committed = True
+
+
+def _player_names(page: TunePage) -> list[str]:
+    """Choose who played: "Played by" when it plainly names several people, else the artist.
+
+    "Played by" is free text that often holds more than names, such as "Lowe Stokes with
+    the Swamp Rooters" or "Ann Lee with probably Bo Ray, piano", where the artist is the
+    plain name.
+    """
+    parts = split_name_text(_WITH.sub(", ", page.played_by or ""))
+    names = [part for part in parts if _reads_as_name(part)]
+    if len(names) > 1 and len(names) == len(parts):
+        return names
+    return split_name_text(page.artist) or names or parts
+
+
+def _reads_as_name(text: str) -> bool:
+    """Whether text starts like a name, not like an instrument or a band phrase."""
+    return not text[0].islower() and text.split(maxsplit=1)[0].lower() not in _BAND_PHRASE_WORDS
+
+
+def _notes(page: TunePage) -> str | None:
+    """Write the page's details that have no field of their own, one to a line."""
+    details = (
+        (NOTES_TUNING_LABEL, page.tuning),
+        (NOTES_RELEASE_LABEL, page.release),
+        (NOTES_COLLECTION_LABEL, page.collection),
+    )
+    text = "\n".join(f"{label}: {value}" for label, value in details if value)
+    return whole_characters(text, LIMITS["recordings"]["notes"]) or None
+
+
+def _fill_empty_details(recording: Recording, page: TunePage) -> None:
+    """Fill the source, key, and notes, leaving any the user already set."""
+    if recording.source_name is None and recording.source_url is None:
+        recording.source_name = SLIPPERY_HILL_SOURCE_NAME
+        recording.source_url = recording.origin_url
+    if page.key is not None and recording.key is None and recording.mode is None:
+        recording.key = page.key.key
+        recording.mode = page.key.mode.value if page.key.mode else None
+    if recording.notes is None:
+        recording.notes = _notes(page)
 
 
 def _untouched_since_creation(recording: Recording) -> bool:

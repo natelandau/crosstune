@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
 from crosstune.links.detect import SLIPPERY_HILL_ORIGIN, slippery_hill_ref
+from crosstune.vocabulary import Mode
 
 TITLE_SUFFIX = " | Slippery-Hill"
 HOSTS = frozenset({"www.slippery-hill.com", "slippery-hill.com"})
@@ -17,23 +19,57 @@ SOURCE_FIELD = "field--name-field-r-source"
 SOURCE_TERM_FIELD = "field--name-field-r-source-term"
 UPLOAD_FIELD = "field--name-field-r-uploaded-file"
 YEAR_FIELD = "field--name-field-r-year"
-FIELDS = (TUNE_FIELD, SOURCE_FIELD, SOURCE_TERM_FIELD, YEAR_FIELD)
+KEY_FIELD = "field--name-field-r-key"
+PLAYED_BY_FIELD = "field--name-field-r-played-by"
+TUNING_FIELD = "field--name-field-r-tuning"
+RELEASE_FIELD = "field--name-field-r-media-source"
+COLLECTION_FIELD = "field--name-field-r-collections-reference"
+FIELDS = (
+    TUNE_FIELD,
+    SOURCE_FIELD,
+    SOURCE_TERM_FIELD,
+    YEAR_FIELD,
+    KEY_FIELD,
+    PLAYED_BY_FIELD,
+    TUNING_FIELD,
+    RELEASE_FIELD,
+    COLLECTION_FIELD,
+)
 # No recording is older than this, so an earlier year is a typo.
 EARLIEST_YEAR = 1800
+# Every sharp and flat the clients' key pickers offer. A picker cannot show any other.
+_ACCIDENTAL_KEYS = frozenset({"A#", "Ab", "Bb", "C#", "D#", "Db", "Eb", "F#", "G#", "Gb"})
+# `other` is not a mode a page names.
+_NAMED_MODES = {mode.value: mode for mode in Mode if mode is not Mode.OTHER}
+# Only a lowercase "m" is minor, since "M" often means major.
+_KEY = re.compile(r"([A-Ga-g])([#b\u266f\u266d]?)(?:(m)|\s+([A-Za-z]+))?")
+
+
+@dataclass(frozen=True)
+class PageKey:
+    """The one key a tune page names, spelled as the clients' key pickers spell it."""
+
+    key: str
+    mode: Mode | None
 
 
 @dataclass(frozen=True)
 class TunePage:
     """What a tune page says about its recording."""
 
-    title: str | None
-    ref: str | None
-    year: int | None
-    artist: str | None
+    title: str | None = None
+    ref: str | None = None
+    year: int | None = None
+    artist: str | None = None
+    key: PageKey | None = None
+    played_by: str | None = None
+    tuning: str | None = None
+    release: str | None = None
+    collection: str | None = None
 
 
 class _TunePageParser(HTMLParser):
-    """Track div depth to collect the first item of each title and artist field."""
+    """Track div depth to collect the first item of each field."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -117,8 +153,33 @@ def _year(text: str | None) -> int | None:
     return year if EARLIEST_YEAR <= year <= datetime.now(UTC).year else None
 
 
+def parse_key(text: str | None) -> PageKey | None:
+    """Read a key only when the text is one clear key, so an import never guesses.
+
+    Args:
+        text: The key as a page writes it, such as "G", "Bb major", or "Am".
+
+    Returns:
+        PageKey | None: The key and its mode when given, or None for any other text, such
+            as two keys.
+    """
+    match = _KEY.fullmatch(text.strip()) if text else None
+    if match is None:
+        return None
+    letter, accidental, minor, mode_text = match.groups()
+    key = letter.upper() + accidental.replace("\u266f", "#").replace("\u266d", "b")
+    if accidental and key not in _ACCIDENTAL_KEYS:
+        return None
+    if minor:
+        return PageKey(key, Mode.MINOR)
+    if mode_text is None:
+        return PageKey(key, None)
+    mode = _NAMED_MODES.get(mode_text.lower())
+    return PageKey(key, mode) if mode else None
+
+
 def parse_tune_page(html: str) -> TunePage:
-    """Read a tune's title, audio file ref, year, and artist from its page.
+    """Read a tune's title, audio file ref, and recording details from its page.
 
     The title joins the tune and artist fields, falls back to the `<title>` tag
     without its site suffix, and the ref is the audio source in the uploaded-file field,
@@ -140,4 +201,9 @@ def parse_tune_page(html: str) -> TunePage:
         ref=parser.upload_ref or parser.any_ref,
         year=_year(parser.fields.get(YEAR_FIELD)),
         artist=artist or None,
+        key=parse_key(parser.fields.get(KEY_FIELD)),
+        played_by=parser.fields.get(PLAYED_BY_FIELD),
+        tuning=parser.fields.get(TUNING_FIELD),
+        release=parser.fields.get(RELEASE_FIELD),
+        collection=parser.fields.get(COLLECTION_FIELD),
     )

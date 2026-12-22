@@ -593,6 +593,13 @@ async def test_two_imports_from_one_page_each_queue_a_job(
 _FILLED_NAMES = ["Tommy Jarrell", "Fred Cockerham"]
 _FILLED_TEXT = "Tommy Jarrell, Fred Cockerham"
 _FILLED_YEAR = datetime(1965, 1, 1, tzinfo=UTC)
+_FILLED_DETAILS = {
+    "source_name": "Slippery-Hill",
+    "source_url": "https://www.slippery-hill.com/content/x",
+    "key": "A",
+    "mode": "minor",
+    "notes": "Tuning: GDAD",
+}
 
 
 class _FilledRecording(NamedTuple):
@@ -606,7 +613,7 @@ class _FilledRecording(NamedTuple):
 async def _filled_recording(
     client, headers: dict, verify_session, *, imported: bool
 ) -> _FilledRecording:
-    """Push a recording, then fill its players and date as a job does, with a new server_seq."""
+    """Push a recording, then fill its details as a job does, with a new server_seq."""
     rec = uid()
     no_date = {"recorded_at": None, "recorded_precision": None}
     [created] = await push(client, headers, _import(rec) if imported else recording(rec, **no_date))
@@ -619,6 +626,7 @@ async def _filled_recording(
                 player_names=_FILLED_NAMES,
                 recorded_at=_FILLED_YEAR,
                 recorded_precision="year",
+                **_FILLED_DETAILS,
                 server_seq=next_server_seq(),
             )
             .returning(Recording.server_seq)
@@ -721,6 +729,33 @@ async def test_a_push_clears_a_filled_recorded_date_unless_its_client_missed_it(
     recorded_at = row["recorded_at"] and datetime.fromisoformat(row["recorded_at"])
     kept = (None, None) if base in _CLEAR_STANDS else (_FILLED_YEAR, "year")
     assert (recorded_at, row["recorded_precision"]) == (replaced or kept)
+
+
+@_BASES
+@pytest.mark.parametrize("imported", [True, False], ids=["import", "own"])
+@pytest.mark.parametrize(
+    "replaced",
+    [
+        {},
+        {"source_name": "A lesson", "source_url": None},
+        {"key": None, "mode": "dorian"},
+        {"notes": "Mine"},
+    ],
+    ids=["all-empty", "other-source", "only-a-mode", "other-notes"],
+)
+async def test_a_push_clears_import_details_unless_its_client_missed_them(
+    client, auth_headers, verify_session, *, base: str | None, imported: bool, replaced: dict
+) -> None:
+    headers = auth_headers("user_a")
+    filled = await _filled_recording(client, headers, verify_session, imported=imported)
+    empty = dict.fromkeys(_FILLED_DETAILS)
+    edit = {**recording(filled.id, T1, **{**empty, **replaced}), **_seen(filled, base)}
+    [result] = await push(client, headers, edit)
+    assert result["status"] == "applied"
+    row = await _pulled_recording(client, headers, filled.id)
+    kept = imported and base not in _CLEAR_STANDS
+    expected = {**(_FILLED_DETAILS if kept else empty), **replaced}
+    assert {column: row[column] for column in _FILLED_DETAILS} == expected
 
 
 @pytest.mark.parametrize(
