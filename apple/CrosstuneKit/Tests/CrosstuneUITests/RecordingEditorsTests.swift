@@ -14,6 +14,7 @@ import Testing
 @Suite struct RecordingEditorsTests {
     private let root = TemporaryRoot()
     private let sink = RecordingAnalyticsSink()
+    private let banjo = "five_string_banjo"
 
     private func recording(_ id: String = "r1", tuneID: String? = nil, label: String? = nil) -> Recording {
         Recording(id: id, tuneID: tuneID, source: "microphone", addedAt: noon, label: label, state: "ready")
@@ -195,6 +196,110 @@ import Testing
         #expect(saved.sourceName == "Slippery-Hill")
         #expect(saved.sourceURL == nil)
         #expect(sink.captures == [detailsEdited(["source", "source_link"]), detailsEdited(["source_link"])])
+    }
+
+    @Test func tuningAndCapoChangesLandOnTheRecordingAlone() async throws {
+        let store = try root.open()
+        let tuneID = try await tune("Kitchen Girl", in: store)
+        var opened = recording(tuneID: tuneID)
+        opened.tunings = ["theremin": .string("open")]
+        try await put(opened, in: store)
+        let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
+
+        await model.setTuning(TuningChange(instrument: banjo, tuning: .value("Open G (gDGBD)")))
+        await model.setTuning(TuningChange(instrument: banjo, capo: .value(2)))
+        // A change to what is already stored writes nothing and reports nothing.
+        await model.setTuning(TuningChange(instrument: banjo, capo: .value(2)))
+
+        let saved = try #require(try await stored(in: store))
+        #expect(
+            saved.tunings == [
+                "theremin": .string("open"),
+                banjo: .object(["tuning": .string("Open G (gDGBD)"), "capo": .integer(2)]),
+            ])
+        let tune = try await store.read { db in try Tune.fetchOne(db, key: tuneID) }
+        #expect(tune?.tunings == [:])
+        #expect(sink.captures == [detailsEdited(["tunings"]), detailsEdited(["tunings"])])
+    }
+
+    /// The Other Tuning… editor opens on the stored entry and saves only what was changed, trimmed.
+    @Test(
+        arguments: [
+            (TuningValues(tuning: " Sawmill ", capo: 2), .value("Sawmill"), .keep),
+            (TuningValues(tuning: "Open G", capo: 4), .keep, .value(4)),
+            (TuningValues(tuning: " ", capo: nil), .value(nil), .value(nil)),
+        ] as [(TuningValues, Patch<String?>, Patch<Int64?>)])
+    func theTuningEditorSavesOnlyThePartsChanged(
+        _ edited: TuningValues, _ tuning: Patch<String?>, _ capo: Patch<Int64?>
+    ) throws {
+        var opened = recording()
+        opened.tunings = [banjo: .object(["tuning": .string("Open G"), "capo": .integer(2)])]
+        var session = RecordingEdit.tuning(opened, instrument: banjo)
+        #expect(session.draft == TuningValues(tuning: "Open G", capo: 2))
+
+        session.draft = edited
+        let ended = session.end(.dismissed)
+        let value = try #require(ended)
+
+        #expect(
+            value.change(from: session.stored, instrument: banjo)
+                == TuningChange(instrument: banjo, tuning: tuning, capo: capo))
+    }
+
+    enum TuningOwner: CaseIterable, Sendable {
+        case recording
+        case tune
+    }
+
+    /// One part of the entry edited while the other part syncs in, and what is stored after.
+    struct SyncedTuningPart: Sendable {
+        let edited: TuningValues
+        let synced: TuningValues
+        let saved: TuningValues
+    }
+
+    @Test(
+        arguments: TuningOwner.allCases,
+        [
+            SyncedTuningPart(
+                edited: TuningValues(tuning: "Sawmill", capo: 2), synced: TuningValues(tuning: "Open G", capo: 5),
+                saved: TuningValues(tuning: "Sawmill", capo: 5)),
+            SyncedTuningPart(
+                edited: TuningValues(tuning: "Open G", capo: 4), synced: TuningValues(tuning: "Double C", capo: 2),
+                saved: TuningValues(tuning: "Double C", capo: 4)),
+        ])
+    func aPartThatSyncsWhileTheTuningEditorIsOpenIsKept(_ owner: TuningOwner, _ part: SyncedTuningPart) async throws {
+        let opened = setTuning([:], instrument: banjo, tuning: "Open G", capo: 2)
+        let synced = setTuning([:], instrument: banjo, tuning: part.synced.tuning, capo: part.synced.capo)
+        let saved: TuningValues
+        switch owner {
+        case .recording:
+            let store = try root.open()
+            var recording = recording()
+            recording.tunings = opened
+            var session = RecordingEdit.tuning(recording, instrument: banjo)
+            recording.tunings = synced
+            try await put(recording, in: store)
+            session.draft = part.edited
+            let ended = session.end(.done)
+            let value = try #require(ended)
+            let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
+            await model.setTuning(value.change(from: session.stored, instrument: banjo))
+            saved = TuningValues(try #require(try await stored(in: store)).tunings, instrument: banjo)
+        case .tune:
+            var tune = Tune(createdAt: noon, title: "T", tunings: opened)
+            let userTune = UserTune(createdAt: noon, tuneID: tune.id, status: "known")
+            let edit = AttributeEdit.tuning(banjo, TuneDetail(tune: tune, userTune: userTune))
+            var session = edit.session
+            tune.tunings = synced
+            session.draft = part.edited
+            let ended = session.end(.done)
+            let value = try #require(ended)
+            var values = TuneFormValues(tune: tune, userTune: userTune)
+            edit.patch(value, from: session.stored)(&values)
+            saved = values.tuning(banjo)
+        }
+        #expect(saved == part.saved)
     }
 
     @Test func aRenameReportsItsScopeAndTheList() throws {

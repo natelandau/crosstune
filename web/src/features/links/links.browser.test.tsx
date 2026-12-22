@@ -65,6 +65,9 @@ it('adds a pasted link as a row on the tune page', async () => {
     provider_ref: 'dQw4w9WgXcQ',
     title: 'Silver Spear at the session',
     artwork_url: null,
+    key: null,
+    mode: null,
+    tunings: {},
   }
   await renderApp({ path: '/catalog/t1', db, sync: { resolveLink: async () => resolved } })
   await openAdd(PASTE_LINK)

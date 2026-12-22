@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { deleteRecording } from '../../commands/recordings'
+import { setInstruments } from '../../commands/settings'
 import { META_RECORDINGS_FILTERS, setStorage } from '../../db/meta'
 import type { CrosstuneDb } from '../../db/schema'
 import { NOT_AUDIO_ERROR } from './addAudioFiles'
@@ -182,6 +183,21 @@ it('narrows by a player any recording lists and by a key, one token each', async
   await expect.element(row('Duet')).toBeVisible()
   await expect
     .element(token(recordingsFilterTokenLabel('players', { kind: 'is', value: 'Ruth' })))
+    .toBeVisible()
+})
+
+it('narrows by the tuning of an instrument the musician plays', async () => {
+  await setInstruments(db, 'user_1', ['violin'])
+  await db.recordings.bulkPut([
+    recordingRow('r1', { label: 'Cross tuned', tunings: { violin: { tuning: 'AEAE' } } }),
+    recordingRow('r2', { label: 'Standard tuned', tunings: { violin: { tuning: 'GDAE' } } }),
+  ])
+  await show()
+  await chooseFilter('tuning:violin', 'AEAE')
+  await expect.element(row('Cross tuned')).toBeVisible()
+  await expect.element(row('Standard tuned')).not.toBeInTheDocument()
+  await expect
+    .element(token(recordingsFilterTokenLabel('tuning:violin', { kind: 'is', value: 'AEAE' })))
     .toBeVisible()
 })
 

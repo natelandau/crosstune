@@ -233,7 +233,8 @@
                 "playback_rev": null,
                 "peaks_rev": null,
                 "split_completed_id": null,
-                "player_names": []
+                "player_names": [],
+                "tunings": {}
               }
             }
           ]

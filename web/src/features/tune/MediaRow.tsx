@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Key } from 'react-aria-components'
+import type { Instrument } from '../../api/vocabulary'
 import { closeLinkName, linkOutText, openOnProviderName } from '../links/linkNames'
 import { useLinkRow } from '../links/useLinkRow'
 import { openOn } from '../recordings/recordingCopy'
@@ -41,6 +42,8 @@ import { formatDuration } from '../../text/format'
 import { useEngineState, usePlaybackEngine } from '../player/PlaybackEngineProvider'
 import { usePlayhead, usePlayheadClock } from '../player/playheadClock'
 import { playingTime } from './tuneMediaCopy'
+import { mediaKeyTunings } from './keyTunings'
+import { MediaKeyTunings } from './MediaKeyTunings'
 
 const LINE = 't-secondary inline-flex min-h-6 max-w-full items-center gap-1'
 
@@ -113,18 +116,30 @@ export function PlainLine({ glyph, children }: { glyph?: ReactNode; children: st
 }
 
 /**
- * A recording's details line, such as its length, state, and date. Use it for every recording
+ * A row's details line, such as a recording's length, state, and date. Use it for every media
  * row, so a line too long for the row wraps between its parts rather than cut the date off.
+ * `children` end the line, and wrap as their own content allows. A link's row uses it with no
+ * parts, so both kinds of row draw the line alike.
  */
-export function RecordingDetails({ parts }: { parts: string[] }) {
+export function MediaDetailsLine({
+  parts = [],
+  children,
+}: {
+  parts?: string[]
+  children?: ReactNode
+}) {
+  if (parts.length === 0 && !children) return null
   return (
-    <span className="t-num block">
+    <span className="t-num block break-words">
       {parts.map((part, at) => (
         <Fragment key={at}>
           {at > 0 && ' · '}
           <span className="whitespace-nowrap">{part}</span>
         </Fragment>
       ))}
+      {/* The dot stays with the part before it, so no line starts with one. */}
+      {children && parts.length > 0 && '\u00a0· '}
+      {children}
     </span>
   )
 }
@@ -227,14 +242,14 @@ function RecordingLevelBars() {
 }
 
 /** The loaded recording's time, counting up: 1:12 of 3:04. */
-function PlayingTime() {
+function PlayingTime({ children }: { children?: ReactNode }) {
   const engine = usePlaybackEngine()
   const clock = usePlayheadClock(engine)
   const lengthMs = useEngineState(engine, (state) => state.lengthMs)
   const elapsed = usePlayhead(clock, (ms) => formatDuration(clamp(ms, 0, lengthMs)))
   // Nothing to count until the audio has loaded.
-  if (lengthMs <= 0) return null
-  return <span className="t-num block">{playingTime(elapsed, formatDuration(lengthMs))}</span>
+  const parts = lengthMs > 0 ? [playingTime(elapsed, formatDuration(lengthMs))] : []
+  return <MediaDetailsLine parts={parts}>{children}</MediaDetailsLine>
 }
 
 /**
@@ -243,7 +258,7 @@ function PlayingTime() {
  */
 export function RecordingRow({
   row: { view, pinned, actions, error },
-  kindShown = false,
+  instruments,
   onRetry,
   tuneNamedAbove = true,
   sort,
@@ -255,8 +270,9 @@ export function RecordingRow({
   selecting = false,
 }: {
   row: RecordingMediaRow
-  /** Shows the row's kind as its leading icon, where links share the list. */
-  kindShown?: boolean
+  /** The instruments the musician plays, for a tune page's row: it shows the key and their
+   * tunings, and the kind as its leading icon, since links share the list. Absent elsewhere. */
+  instruments?: ReadonlySet<Instrument>
   onRetry: (kind: 'upload' | 'transcode') => void
   /** True where a heading above the row already names the recording's tune. */
   tuneNamedAbove?: boolean
@@ -287,12 +303,14 @@ export function RecordingRow({
   const fresh = useNewRecording(view.recording.id)
   const { title, control, slot, retry, origin } = data
   const meta = data.meta.join(' · ')
+  const shown = instruments ? mediaKeyTunings(view.recording, instruments) : null
+  const keyTunings = shown && <MediaKeyTunings shown={shown} />
   const glyph = <RecordingControlGlyph control={control} offline={data.offlineDownload} />
   return (
     <MediaRow
       id={view.recording.id}
-      kind={kindShown ? 'recording' : undefined}
-      name={[title, meta].filter(Boolean).join(', ')}
+      kind={instruments ? 'recording' : undefined}
+      name={[title, meta, shown?.spoken].filter(Boolean).join(', ')}
       description={data.locked ? LOCKED : undefined}
       loaded={data.loaded}
       levelBars={<RecordingLevelBars />}
@@ -302,10 +320,10 @@ export function RecordingRow({
       fresh={fresh}
       details={
         <>
-          {data.loaded && kindShown ? (
-            <PlayingTime />
+          {data.loaded && instruments ? (
+            <PlayingTime>{keyTunings}</PlayingTime>
           ) : (
-            data.meta.length > 0 && <RecordingDetails parts={data.meta} />
+            <MediaDetailsLine parts={data.meta}>{keyTunings}</MediaDetailsLine>
           )}
           {/* While selecting a tap anywhere on the row toggles it, so the lines show as text. */}
           {origin && selecting ? (
@@ -365,40 +383,53 @@ export function RecordingRow({
 }
 
 /** A link to the tune elsewhere: it plays in the dock when it can, else opens its site. */
-export function LinkRow({ row: { link, pinned, actions } }: { row: LinkMediaRow }) {
+export function LinkRow({
+  row: { link, pinned, actions },
+  instruments,
+}: {
+  row: LinkMediaRow
+  /** The instruments the musician plays, whose tunings the row shows. */
+  instruments: ReadonlySet<Instrument>
+}) {
   const { title, provider, control, href, reportOpened, loaded, open } = useLinkRow(link)
   const actionLabel =
     control === 'close' ? closeLinkName(title) : open ? `${open.openName} ${title}` : title
+  const shown = mediaKeyTunings(link, instruments)
   return (
     <MediaRow
       id={link.id}
       kind="link"
-      name={`${actionLabel}, ${href ? linkOutText(provider) : provider}`}
+      name={[actionLabel, shown?.spoken, href ? linkOutText(provider) : provider]
+        .filter(Boolean)
+        .join(', ')}
       glyph={<LinkControlGlyph control={control} />}
       loaded={loaded}
       levelBars={<PlayingLevelBars moving={control === 'close'} />}
       title={title}
       pinned={pinned}
       details={
-        href ? (
-          <a
-            {...keepPress}
-            onClick={(event) => {
-              keepPress.onClick(event)
-              reportOpened()
-            }}
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={openOnProviderName(title, provider)}
-            className={`${LINE} text-primary min-h-(--target)`}
-          >
-            {linkOutText(provider)}
-            <ArrowUpRight className="size-4 shrink-0" aria-hidden />
-          </a>
-        ) : (
-          <span className={LINE}>{provider}</span>
-        )
+        <>
+          <MediaDetailsLine>{shown && <MediaKeyTunings shown={shown} />}</MediaDetailsLine>
+          {href ? (
+            <a
+              {...keepPress}
+              onClick={(event) => {
+                keepPress.onClick(event)
+                reportOpened()
+              }}
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={openOnProviderName(title, provider)}
+              className={`${LINE} text-primary min-h-(--target)`}
+            >
+              {linkOutText(provider)}
+              <ArrowUpRight className="size-4 shrink-0" aria-hidden />
+            </a>
+          ) : (
+            <span className={LINE}>{provider}</span>
+          )}
+        </>
       }
       actions={actions}
       onOpen={open?.onOpen}

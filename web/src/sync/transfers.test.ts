@@ -135,6 +135,7 @@ async function readyOnServer(id: string, tuneId: string | null = null): Promise<
     origin: 'own',
     origin_url: null,
     player_names: [],
+    tunings: {},
     added_at: AT,
     recorded_at: AT,
     recorded_precision: 'time',

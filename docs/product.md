@@ -127,14 +127,14 @@ with or without words. Irish, old-time, and bluegrass players say fiddle;
 klezmer, Romani, and classical players say violin, and every player
 understands it. Tuning values keep their traditional names.
 
-| Term           | Meaning                                                                                                                                                                      |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tune           | The catalog entity: a piece a musician plays, with or without words. A sung piece is a tune of type Song.                                                                    |
-| Key            | The tonal center, such as D or A. Different players use different keys for one tune.                                                                                         |
-| Mode           | The scale flavor: major, minor, mixolydian, dorian, or modal, a tune between minor and mixolydian. A tune can change mode between parts.                                     |
-| Type           | The tune's form, such as reel, jig, slip jig, breakdown, or waltz. It usually fixes the time signature.                                                                      |
-| Tuning         | The string tuning and capo for one instrument on a tune: cross-tuning (AEAE) on violin, double C on 5-string banjo, DADGAD capo 2 on guitar. The product name comes from it. |
-| Crooked        | A tune with an irregular number of beats or measures in a part.                                                                                                              |
-| Part structure | The order and repeats of a tune's sections: AABB, AABBCC.                                                                                                                    |
-| Status         | Known, learning, or want to learn. Want to learn is labeled "Unknown".                                                                                                       |
-| Scan           | One image attached to a tune: written music, a lyric sheet, or handwritten notes. Never notation, which names only the first.                                                |
+| Term           | Meaning                                                                                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tune           | The catalog entity: a piece a musician plays, with or without words. A sung piece is a tune of type Song.                                                                                   |
+| Key            | The tonal center, such as D or A. Different players use different keys for one tune.                                                                                                        |
+| Mode           | The scale flavor: major, minor, mixolydian, dorian, or modal, a tune between minor and mixolydian. A tune can change mode between parts.                                                    |
+| Type           | The tune's form, such as reel, jig, slip jig, breakdown, or waltz. It usually fixes the time signature.                                                                                     |
+| Tuning         | The string tuning and capo for one instrument on a tune or a recording: cross-tuning (AEAE) on violin, double C on 5-string banjo, DADGAD capo 2 on guitar. The product name comes from it. |
+| Crooked        | A tune with an irregular number of beats or measures in a part.                                                                                                                             |
+| Part structure | The order and repeats of a tune's sections: AABB, AABBCC.                                                                                                                                   |
+| Status         | Known, learning, or want to learn. Want to learn is labeled "Unknown".                                                                                                                      |
+| Scan           | One image attached to a tune: written music, a lyric sheet, or handwritten notes. Never notation, which names only the first.                                                               |

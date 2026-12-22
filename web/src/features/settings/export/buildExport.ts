@@ -98,6 +98,7 @@ export const RECORDINGS_HEADER: readonly string[] = [
   'source_link',
   'key',
   'mode',
+  'tunings',
   'place',
   'latitude',
   'longitude',
@@ -311,12 +312,11 @@ function planScans(
   return scans
 }
 
-function tuningsText(tune: LocalTune, instruments: readonly string[]): string {
+/** The tunings of a tune or a recording for the account's instruments, or all when it has none. */
+function tuningsText(tunings: unknown, instruments: readonly string[]): string {
   const chosen = new Set(instruments.filter(isInstrument))
   return INSTRUMENTS.filter((instrument) => chosen.size === 0 || chosen.has(instrument))
-    .flatMap(
-      (instrument) => tuningDisplay(instrument, tune.tunings, { withInstrument: true }) ?? [],
-    )
+    .flatMap((instrument) => tuningDisplay(instrument, tunings, { withInstrument: true }) ?? [])
     .join('; ')
 }
 
@@ -395,6 +395,7 @@ function recordingRows(
     recording.source_url ?? '',
     recording.key ?? '',
     recording.mode ? labelOf(MODE_LABELS, recording.mode) : '',
+    tuningsText(recording.tunings, input.instruments),
     shownPlaceName(recording, placesById) ?? '',
     recording.place_lat == null ? '' : decimalText(recording.place_lat),
     recording.place_lon == null ? '' : decimalText(recording.place_lon),
@@ -440,7 +441,7 @@ export function buildExport(input: ExportInput): ExportPlan {
     tune.part_structure ?? '',
     tune.is_crooked ? 'yes' : '',
     nameCell(tune.composer_names),
-    tuningsText(tune, input.instruments),
+    tuningsText(tune.tunings, input.instruments),
     nameCell(userTune.learned_from_names),
     userTune.learned_on ?? '',
     userTune.notes ?? '',

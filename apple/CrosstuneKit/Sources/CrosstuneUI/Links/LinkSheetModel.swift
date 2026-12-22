@@ -170,7 +170,7 @@ public final class LinkSheetModel {
         let link = resolved ?? unresolvedLink(url)
         return LinkInput(
             url: link.url, provider: link.provider, providerRef: link.providerRef, title: link.title,
-            artworkURL: link.artworkURL)
+            artworkURL: link.artworkURL, key: link.key, mode: link.mode, tunings: link.tunings)
     }
 }
 

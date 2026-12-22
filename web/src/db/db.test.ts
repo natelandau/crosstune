@@ -124,7 +124,7 @@ describe('schema', () => {
     expect(db.tables.map((t) => t.name)).toEqual(
       expect.arrayContaining(['recordings', 'recording_files', 'recording_chunks']),
     )
-    expect(db.verno).toBe(28)
+    expect(db.verno).toBe(29)
   })
 
   const CURRENT_STORES = [
@@ -196,7 +196,7 @@ describe('schema', () => {
     const upgraded = new CrosstuneDb(name)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(28)
+      expect(upgraded.verno).toBe(29)
       expect(Array.from(upgraded.backendDB().objectStoreNames).sort()).toEqual(CURRENT_STORES)
       const kept = ['meta', 'recording_files', 'recording_chunks']
       for (const table of upgraded.tables) {
@@ -301,7 +301,7 @@ describe('schema', () => {
       ])
       expect(await getPullCursor(opened)).toBe(0)
       expect(await opened.recording_loops.count()).toBe(0)
-      expect(opened.verno).toBe(28)
+      expect(opened.verno).toBe(29)
     } finally {
       await opened.delete()
     }
@@ -1155,6 +1155,70 @@ describe('schema', () => {
     }
   })
 
+  it('version 29 gives stored recordings their tunings and links their key and tunings', async () => {
+    const name = `crosstune-test-${crypto.randomUUID()}`
+    const v28 = new Dexie(name)
+    v28.version(28).stores({
+      tunes: 'id, title',
+      user_tunes: 'id, tune_id',
+      recording_links: 'id, tune_id',
+      lists: 'id',
+      list_items: 'id, list_id, user_tune_id',
+      user_settings: 'id',
+      recordings: 'id, tune_id, state, split_from_id, deleted_at',
+      recording_loops: 'id, recording_id',
+      scans: 'id, tune_id, state',
+      scan_files: 'id, origin, error',
+      recording_files: 'id, local_state',
+      recording_chunks: '[recording_id+idx], recording_id',
+      play_events: 'id, started_at',
+      practice_sessions: 'id, started_at',
+      status_changes: 'id, changed_at',
+      scan_views: 'id, started_at',
+      entitlements: 'id',
+      places: 'id',
+      outbox: '++seq, &[table+row_id]',
+      meta: 'key',
+    })
+    const recording: Record<string, unknown> = { ...recordingRow('rec-old') }
+    delete recording.tunings
+    const link: Record<string, unknown> = { ...linkRow('link-old', tune.id) }
+    for (const key of ['key', 'mode', 'tunings']) delete link[key]
+    // Pulled from the server before this build, so each already holds its values.
+    const tunings = { violin: { tuning: 'GDAD' } }
+    const pulledRecording = recordingRow('rec-pulled', { tunings })
+    const pulledLink = linkRow('link-pulled', tune.id, { key: 'G', mode: 'major', tunings })
+    await v28.table('recordings').bulkPut([recording, pulledRecording])
+    await v28.table('recording_links').bulkPut([link, pulledLink])
+    const queued = [
+      { table: 'recordings', row_id: 'rec-old', op: 'upsert', updated_at: '', data: recording },
+      { table: 'recording_links', row_id: 'link-old', op: 'upsert', updated_at: '', data: link },
+    ]
+    await v28.table('outbox').bulkAdd(queued)
+    await v28.table('meta').put({ key: META_PULL_CURSOR, value: 42 })
+    v28.close()
+
+    const opened = new CrosstuneDb(name)
+    try {
+      await opened.open()
+      expect(await opened.recordings.get('rec-old')).toEqual({ ...recording, tunings: {} })
+      expect(await opened.recording_links.get('link-old')).toEqual({
+        ...link,
+        key: null,
+        mode: null,
+        tunings: {},
+      })
+      expect(await opened.recordings.get('rec-pulled')).toEqual(pulledRecording)
+      expect(await opened.recording_links.get('link-pulled')).toEqual(pulledLink)
+      expect((await opened.outbox.orderBy('seq').toArray()).map((e) => e.data)).toEqual(
+        queued.map((e) => e.data),
+      )
+      expect(await getPullCursor(opened)).toBe(0)
+    } finally {
+      await opened.delete()
+    }
+  })
+
   it('migrates the places table', async () => {
     const name = `crosstune-test-${crypto.randomUUID()}`
     const v21 = new Dexie(name)
@@ -1726,7 +1790,7 @@ describe('schema', () => {
   it('refuses to open a database a newer client wrote and leaves its rows', async () => {
     const name = `crosstune-test-${crypto.randomUUID()}`
     const newer = new Dexie(name)
-    newer.version(29).stores({ tunes: 'id, title', pieces: 'id', meta: 'key' })
+    newer.version(30).stores({ tunes: 'id, title', pieces: 'id', meta: 'key' })
     await newer.table('tunes').put({ id: tune.id, title: tune.title })
     await newer.table('meta').put({ key: META_PULL_CURSOR, value: 42 })
     newer.close()
@@ -1742,7 +1806,7 @@ describe('schema', () => {
     const survivor = new Dexie(name)
     try {
       await survivor.open()
-      expect(survivor.verno).toBe(29)
+      expect(survivor.verno).toBe(30)
       expect(await survivor.table('tunes').count()).toBe(1)
       expect(await survivor.table('meta').get(META_PULL_CURSOR)).toEqual({
         key: META_PULL_CURSOR,

@@ -25,6 +25,7 @@ from crosstune.jobs.importer import (
     ImportRefused,
     fetch_import,
 )
+from crosstune.links.slippery_hill import fill_empty_details, page_details
 from crosstune.models import Job, Recording
 from crosstune.names import names_text, split_name_text, tidy_names
 from crosstune.places.names import whole_characters
@@ -47,7 +48,6 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-NOTES_TUNING_LABEL = "Tuning"
 NOTES_RELEASE_LABEL = "Release"
 NOTES_COLLECTION_LABEL = "Collection"
 
@@ -155,11 +155,11 @@ async def _commit(
 
     Dates the recording from its page's year unless it already has a recorded date, and
     names its players when the page names any and the recording has no player names yet.
-    Fills its source and link, its key, and its notes, each when empty, only while no one
-    has edited the recording since its creation, since an empty field on an edited
-    recording is one a person cleared. The user may have set any of these while the file
-    downloaded. Leaves `write.committed` false when the job is no longer this attempt's to
-    finish.
+    Fills its source and link, its key, its violin tuning, and its notes, each when empty,
+    only while no one has edited the recording since its creation, since an empty field on
+    an edited recording is one a person cleared. The user may have set any of these while
+    the file downloaded. Leaves `write.committed` false when the job is no longer this
+    attempt's to finish.
 
     Raises:
         ImportRefused: When the file would take the user past their quota.
@@ -184,7 +184,7 @@ async def _commit(
             recording.player_names = tidy_names(names)[:MAX_NAMES]
             recording.players = names_text(recording.player_names, LIMITS["recordings"]["players"])
         if _untouched_since_creation(recording):
-            _fill_empty_details(recording, page)
+            _fill_import_details(recording, page)
         recording.playback_bytes = fetched.size
         recording.state = "uploaded"
         recording.error = None
@@ -217,7 +217,6 @@ def _reads_as_name(text: str) -> bool:
 def _notes(page: TunePage) -> str | None:
     """Write the page's details that have no field of their own, one to a line."""
     details = (
-        (NOTES_TUNING_LABEL, page.tuning),
         (NOTES_RELEASE_LABEL, page.release),
         (NOTES_COLLECTION_LABEL, page.collection),
     )
@@ -225,14 +224,12 @@ def _notes(page: TunePage) -> str | None:
     return whole_characters(text, LIMITS["recordings"]["notes"]) or None
 
 
-def _fill_empty_details(recording: Recording, page: TunePage) -> None:
-    """Fill the source, key, and notes, leaving any the user already set."""
+def _fill_import_details(recording: Recording, page: TunePage) -> None:
+    """Fill the source, key, violin tuning, and notes, leaving any the user already set."""
     if recording.source_name is None and recording.source_url is None:
         recording.source_name = SLIPPERY_HILL_SOURCE_NAME
         recording.source_url = recording.origin_url
-    if page.key is not None and recording.key is None and recording.mode is None:
-        recording.key = page.key.key
-        recording.mode = page.key.mode.value if page.key.mode else None
+    fill_empty_details(recording, page_details(page))
     if recording.notes is None:
         recording.notes = _notes(page)
 

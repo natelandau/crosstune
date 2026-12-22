@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
 
 from crosstune.links.detect import detect_provider, normalize_url
 from crosstune.links.fetch import get_json, read_page_text
 from crosstune.links.opengraph import parse_open_graph
-from crosstune.links.slippery_hill import parse_tune_page
+from crosstune.links.slippery_hill import page_details, parse_tune_page
 from crosstune.vocabulary import LIMITS
 
 if TYPE_CHECKING:
@@ -41,6 +41,11 @@ class ResolvedLink:
     provider_ref: str | None
     title: str | None
     artwork_url: str | None
+    key: str | None = None
+    mode: str | None = None
+    tunings: dict[str, dict[str, str]] = field(default_factory=dict)
+    # Whether the link's page was fetched and read as a tune page. Never sent to a client.
+    page_read: bool = False
 
 
 def unresolved_link(url: str) -> ResolvedLink:
@@ -99,14 +104,16 @@ def read_metadata(link: ResolvedLink, body: object) -> ResolvedLink:
         body: The parsed JSON answer to a JSON request, or the page text of a page request.
 
     Returns:
-        ResolvedLink: The link with the title, artwork, and item ID the answer gives.
+        ResolvedLink: The link with the title, artwork, and item ID the answer gives, and
+            for a Slippery-Hill page its key and tunings.
 
     Raises:
         ValueError: If the answer is not the shape its service sends.
     """
-    title, artwork, ref = _read(link, body)
+    read = _read(link, body)
+    title, artwork, ref = read.title, read.artwork_url, read.provider_ref
     return replace(
-        link,
+        read,
         title=title[: LINK_LIMITS["title"]] if title else title,
         # A ref or artwork address cut short would point somewhere else, so one that
         # outgrows its column is dropped instead.
@@ -138,7 +145,7 @@ async def resolve_link(
                     client, request.url, params=request.params or None, timeout=timeout
                 )
             else:
-                body = await _read_page(client, request.url, timeout)
+                body = await read_page(client, request.url, timeout)
             # Up to MAX_PAGE_BYTES of pure-Python parsing, kept off the event loop.
             return await asyncio.to_thread(read_metadata, link, body)
     except Exception:  # noqa: BLE001  -- any upstream failure degrades to an untitled link
@@ -149,22 +156,34 @@ async def resolve_link(
     return link
 
 
-def _read(link: ResolvedLink, body: object) -> tuple[str | None, str | None, str | None]:
-    """The title, artwork, and item ID that `body` gives for `link`'s service."""
+def _read(link: ResolvedLink, body: object) -> ResolvedLink:
+    """Read into the link what `body` gives, before any column limit applies."""
+    if link.provider == "slippery_hill":
+        tune_page = parse_tune_page(_page_text(body))
+        details = page_details(tune_page)
+        return replace(
+            link,
+            title=tune_page.title,
+            provider_ref=tune_page.ref,
+            key=details.key,
+            mode=details.mode,
+            tunings=details.tunings,
+            page_read=tune_page.is_site_page,
+        )
     if link.provider in OEMBED_ENDPOINTS:
         answer = _json_object(body)
-        return _text(answer.get("title")), _text(answer.get("thumbnail_url")), link.provider_ref
+        return replace(
+            link, title=_text(answer.get("title")), artwork_url=_text(answer.get("thumbnail_url"))
+        )
     if link.provider == "apple_music" and link.provider_ref:
-        return (*_itunes(_json_object(body)), link.provider_ref)
+        title, artwork = _itunes(_json_object(body))
+        return replace(link, title=title, artwork_url=artwork)
     if link.provider == "internet_archive" and link.provider_ref:
-        return (*_internet_archive(_json_object(body), link.provider_ref), link.provider_ref)
-    html = _page_text(body)
-    if link.provider == "slippery_hill":
-        tune = parse_tune_page(html)
-        return tune.title, None, tune.ref
-    page = parse_open_graph(html)
+        title, artwork = _internet_archive(_json_object(body), link.provider_ref)
+        return replace(link, title=title, artwork_url=artwork)
+    page = parse_open_graph(_page_text(body))
     ref = page.bandcamp_ref if link.provider == "bandcamp" else link.provider_ref
-    return page.title, page.image, ref
+    return replace(link, title=page.title, artwork_url=page.image, provider_ref=ref)
 
 
 def _json_object(body: object) -> dict[str, object]:
@@ -214,13 +233,34 @@ def _internet_archive(answer: dict[str, object], identifier: str) -> tuple[str |
     return title, ARCHIVE_ARTWORK.format(identifier=identifier)
 
 
-async def _read_page(
+async def read_page(
     client: httpx2.AsyncClient,
     url: str,
     timeout: float,  # noqa: ASYNC109 -- forwarded to httpx2's per-request timeout, not asyncio cancellation
+    *,
+    follow_redirects: bool = True,
 ) -> str:
+    """Fetch a page as text, reading no more of it than a link lookup needs.
+
+    Args:
+        client: The outbound client, which enforces the address policy.
+        url: The page's address.
+        timeout: The per-request timeout in seconds.
+        follow_redirects: Whether to request a redirect's target at once. When False, a
+            redirect raises, and its response's `next_request` names the target.
+
+    Returns:
+        str: The start of the page, decoded.
+
+    Raises:
+        httpx2.HTTPStatusError: If the answer is not a success.
+    """
     async with client.stream(
-        "GET", url, timeout=timeout, headers={"Accept": "text/html"}
+        "GET",
+        url,
+        timeout=timeout,
+        headers={"Accept": "text/html"},
+        follow_redirects=follow_redirects,
     ) as response:
         response.raise_for_status()
         return await read_page_text(response)

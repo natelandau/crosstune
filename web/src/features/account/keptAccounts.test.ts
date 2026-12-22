@@ -9,6 +9,7 @@ import { readAccountDeletedAt, saveAccountDeletedAt, saveSessionToken } from '..
 import { CrosstuneDb, databaseName, openDatabase } from '../../db/schema'
 import { listAudioOnDevice } from '../../db/unsentWork'
 import { recoverInterruptedCaptures } from '../../sync/transfers'
+import { createNewerDatabase } from '../../test/db'
 import { interruptedCapture } from '../../test/interruptedCapture'
 import { sessionToken } from '../../test/sessionToken'
 import { forgetUser, rememberUser } from '../../auth/session'
@@ -210,10 +211,7 @@ describe('listKeptAccounts', () => {
     [
       'a database a newer build wrote',
       async (userId) => {
-        const newer = new Dexie(databaseName(userId))
-        newer.version(29).stores({ tunes: 'id', meta: 'key' })
-        await newer.table('tunes').put({ id: 't1' })
-        newer.close()
+        await createNewerDatabase(userId)
       },
       false,
     ],
@@ -268,10 +266,7 @@ describe('openAccountForReview', () => {
   it('lists nothing and reports nothing for a database a newer build wrote', async () => {
     const userId = `user_${crypto.randomUUID()}`
     onTestFinished(() => Dexie.delete(databaseName(userId)))
-    const newer = new Dexie(databaseName(userId))
-    newer.version(29).stores({ tunes: 'id', meta: 'key' })
-    await newer.table('tunes').put({ id: 't1' })
-    newer.close()
+    await createNewerDatabase(userId)
     const account = await openAccountForReview(userId, listAudioOnDevice)
     onTestFinished(() => account?.db.close())
     expect(account).toMatchObject({ items: [], writtenByNewerBuild: true })

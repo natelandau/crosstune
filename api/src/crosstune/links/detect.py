@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, unquote, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse, urlsplit, urlunparse, urlunsplit
 
 from crosstune.vocabulary import LIMITS
 
@@ -102,6 +102,17 @@ def slippery_hill_ref(path: str) -> str | None:
 def slippery_hill_file_url(ref: str) -> str:
     """Return the canonical URL of a Slippery-Hill file ref."""
     return f"{SLIPPERY_HILL_ORIGIN}{SLIPPERY_HILL_FILES}{ref}"
+
+
+def slippery_hill_page_url(url: str) -> str:
+    """Return a Slippery-Hill page's address on the site's own https host.
+
+    Args:
+        url: The page's address on any host the detector calls Slippery-Hill, which all serve
+            the same page.
+    """
+    site = urlsplit(SLIPPERY_HILL_ORIGIN)
+    return urlunsplit(urlsplit(url)._replace(scheme=site.scheme, netloc=site.netloc))
 
 
 def _slippery_hill_ref(parts: ParseResult) -> str | None:

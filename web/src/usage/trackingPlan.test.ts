@@ -132,7 +132,11 @@ const SAMPLES: { [N in EventName]: EventProps[N] } = {
   recording_filed: { from: 'unfiled', origin: 'recorded', recording_id: ID_2, tune_id: ID_1 },
   recording_unfiled: { origin: 'imported', recording_id: ID_2 },
   recording_renamed: { origin: 'recorded', recording_id: ID_2 },
-  recording_details_edited: { fields_changed: ['players'], origin: 'recorded', recording_id: ID_2 },
+  recording_details_edited: {
+    fields_changed: ['players', 'tunings'],
+    origin: 'recorded',
+    recording_id: ID_2,
+  },
   name_renamed: { scope: 'everywhere', field: 'players' },
   recording_location_set: { method: 'search', recording_id: ID_2, replaced: false },
   recording_location_cleared: { recording_id: ID_2 },

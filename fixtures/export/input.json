@@ -788,6 +788,10 @@
       "source_url": "https://www.slippery-hill.com/recording/12345",
       "key": "D",
       "mode": "major",
+      "tunings": {
+        "violin": { "tuning": "Cross A (AEAE)" },
+        "five_string_banjo": { "tuning": "Open G (gDGBD)", "capo": 2 }
+      },
       "place_name": "Ennis, Ireland",
       "place_lat": 52.8436,
       "place_lon": -8.9864,

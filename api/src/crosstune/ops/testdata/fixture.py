@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -28,7 +29,7 @@ from pydantic import (
 )
 
 from crosstune.db.base import new_uuid7
-from crosstune.links.detect import detect_provider
+from crosstune.links.detect import detect_provider, valid_slippery_hill_ref
 from crosstune.schemas.common import Change
 from crosstune.schemas.rows import DATA_SCHEMAS
 from crosstune.sync.tables import TABLE_ORDER
@@ -121,6 +122,65 @@ class MediaFiles:
     image_height: int
 
 
+TuningChoice = str | dict[str, Any]
+
+
+def _tuning_entry(choice: TuningChoice) -> dict[str, Any]:
+    """Read a bare tuning name as `{tuning = name}`."""
+    return {"tuning": choice} if isinstance(choice, str) else choice
+
+
+def _check_slippery_hill(url: str) -> str:
+    if detect_provider(url)[0] != "slippery_hill":
+        msg = f"{url!r} is not a Slippery-Hill URL"
+        raise ValueError(msg)
+    return url
+
+
+SlipperyHillUrl = Annotated[str, AfterValidator(_check_slippery_hill)]
+
+
+class KeyAndTunings(_Strict):
+    """The key and tunings one seeded recording or link holds."""
+
+    key: str | None = None
+    tunings: dict[str, TuningChoice] = {}
+
+    def row_fields(self) -> dict[str, Any]:
+        """Give the key and tunings as a row stores them."""
+        return {
+            "key": self.key,
+            "tunings": {
+                instrument: _tuning_entry(choice) for instrument, choice in self.tunings.items()
+            },
+        }
+
+
+class LinkConfig(KeyAndTunings):
+    """The Slippery-Hill tune page link seeded on the first tune."""
+
+    url: SlipperyHillUrl
+    provider_ref: str | None = None
+    # A link with no title is looked up, which would send a request to the site.
+    title: str = Field(min_length=1)
+
+    @field_validator("provider_ref")
+    @classmethod
+    def _file_ref(cls, ref: str | None) -> str | None:
+        if ref is not None and not valid_slippery_hill_ref(ref):
+            msg = f"{ref!r} is not a file path under Slippery-Hill's /system/files/"
+            raise ValueError(msg)
+        return ref
+
+    @model_validator(mode="after")
+    def _holds_something(self) -> LinkConfig:
+        # The background page read asks the site about a link that has neither.
+        if not (self.key or self.tunings):
+            msg = f"{self.url!r} needs a key or tunings"
+            raise ValueError(msg)
+        return self
+
+
 class RecordingsConfig(_Strict):
     """The default recording count and how it divides between kinds."""
 
@@ -130,16 +190,8 @@ class RecordingsConfig(_Strict):
     slippery_hill: NonNegative
     unfiled: NonNegative
     labels: list[Annotated[str, Field(min_length=1)]] = Field(min_length=1)
-    slippery_hill_urls: list[str] = []
-
-    @field_validator("slippery_hill_urls")
-    @classmethod
-    def _slippery_hill(cls, urls: list[str]) -> list[str]:
-        for url in urls:
-            if detect_provider(url)[0] != "slippery_hill":
-                msg = f"{url!r} is not a Slippery-Hill file URL"
-                raise ValueError(msg)
-        return urls
+    slippery_hill_urls: list[SlipperyHillUrl] = []
+    keys_and_tunings: list[KeyAndTunings] = []
 
     @property
     def mix(self) -> RecordingMix:
@@ -181,7 +233,6 @@ class ListsConfig(_Strict):
         return self
 
 
-TuningChoice = str | dict[str, Any]
 SpeedPercent = Annotated[int, Field(ge=SPEED_PERCENT_MIN, le=SPEED_PERCENT_MAX)]
 PitchCents = Annotated[int, Field(ge=PITCH_CENTS_MIN, le=PITCH_CENTS_MAX)]
 
@@ -239,9 +290,7 @@ class TunesConfig(_Strict):
     def tuning_choices(self) -> dict[str, list[dict[str, Any]]]:
         """Each instrument's tunings, with a bare name read as `{tuning = name}`."""
         return {
-            instrument: [
-                {"tuning": choice} if isinstance(choice, str) else choice for choice in choices
-            ]
+            instrument: [_tuning_entry(choice) for choice in choices]
             for instrument, choices in self.tunings.items()
         }
 
@@ -256,6 +305,7 @@ class _FixtureFile(_Strict):
     tunes: TunesConfig
     lists: ListsConfig | None = None
     history: HistoryConfig | None = None
+    link: LinkConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -272,6 +322,7 @@ class Fixture:
     lists: ListsConfig | None
     tunes: TunesConfig
     history: HistoryConfig | None = None
+    link: LinkConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -346,8 +397,19 @@ def _facet_value(facet: str, value: Any) -> Any:
     return [value] if facet in LIST_FACETS else value
 
 
-def _check_tune_choices(toml: Path, tunes: TunesConfig) -> None:
-    """Refuse a [tunes] value the push schema would, naming the list and the value."""
+def _link_fields(link: LinkConfig) -> dict[str, Any]:
+    return {
+        "url": link.url,
+        "provider": detect_provider(link.url)[0],
+        "provider_ref": link.provider_ref,
+        "title": link.title,
+        **link.row_fields(),
+    }
+
+
+def _check_choices(toml: Path, fixture: _FixtureFile) -> None:
+    """Refuse a fixture value the push schema would, naming its place and the value."""
+    tunes = fixture.tunes
     checks: list[tuple[str, Any, TableName, dict[str, Any]]] = [
         (f"tunes.{facet}", value, "tunes", {facet: _facet_value(facet, value)})
         for facet in TUNE_FACETS
@@ -362,9 +424,22 @@ def _check_tune_choices(toml: Path, tunes: TunesConfig) -> None:
         ("tunes.notes", note, "user_tunes", {"notes": note, "status": TuneStatus.LEARNING})
         for note in tunes.notes
     ]
+    checks += [
+        ("recordings.keys_and_tunings", fields, "recordings", fields)
+        for fields in (entry.row_fields() for entry in fixture.recordings.keys_and_tunings)
+    ]
+    if fixture.link is not None:
+        link = _link_fields(fixture.link)
+        checks.append(("link", link, "recording_links", link))
     base: dict[TableName, dict[str, Any]] = {
         "tunes": {"title": "Check", "created_at": CHECK_CREATED_AT},
         "user_tunes": {"created_at": CHECK_CREATED_AT, "tune_id": uuid.UUID(int=0)},
+        "recordings": {
+            "created_at": CHECK_CREATED_AT,
+            "added_at": CHECK_CREATED_AT,
+            "source": RecordingSource.MICROPHONE,
+        },
+        "recording_links": {"created_at": CHECK_CREATED_AT, "tune_id": uuid.UUID(int=0)},
     }
     for where, value, table, fields in checks:
         try:
@@ -384,9 +459,9 @@ def load_fixture(path: Path) -> Fixture:
         Fixture: The validated fixture, with its media paths resolved from its folder.
 
     Raises:
-        FixtureError: The file is missing or malformed, a key is unknown, a [tunes] value
-            fails the push schema, or a media file is missing. The message names the file,
-            and for a [tunes] value its list and the value.
+        FixtureError: The file is missing or malformed, a key is unknown, a value fails
+            the push schema, or a media file is missing. The message names the file, and
+            for a refused value its place and the value.
     """
     toml = path / FIXTURE_FILE if path.is_dir() else path
     try:
@@ -419,7 +494,7 @@ def load_fixture(path: Path) -> Fixture:
     if parsed.recordings.mix == RecordingMix(0, 0, 0, parsed.recordings.unfiled):
         msg = f"{toml}: recordings needs a nonzero microphone, upload, or slippery_hill"
         raise FixtureError(msg)
-    _check_tune_choices(toml, parsed.tunes)
+    _check_choices(toml, parsed)
 
     return Fixture(
         path=toml,
@@ -432,6 +507,7 @@ def load_fixture(path: Path) -> Fixture:
         lists=parsed.lists,
         tunes=parsed.tunes,
         history=parsed.history,
+        link=parsed.link,
     )
 
 
@@ -661,6 +737,8 @@ def _plan_recordings(
         if tune_id is not None:
             position = per_tune.get(tune_id, 0)
             per_tune[tune_id] = position + 1
+        entries = config.keys_and_tunings
+        key_and_tunings = entries[i % len(entries)].row_fields() if entries else {}
         imported = source == RecordingSource.IMPORT
         origin_url = next(urls) if imported else None
         recording_id = planner.add(
@@ -678,6 +756,7 @@ def _plan_recordings(
                 "recorded_precision": RecordingPrecision.DAY,
                 "recorded_at": today - timedelta(days=i),
                 "position": position,
+                **key_and_tunings,
             },
         )
         planner.recordings.append(
@@ -685,6 +764,16 @@ def _plan_recordings(
         )
         planned.append(PlannedRecording(id=recording_id, source=source, tune_id=tune_id))
     return planned
+
+
+def _plan_link(planner: _Planner, tune_ids: Sequence[uuid.UUID]) -> None:
+    link = planner.fixture.link
+    if link is None or not tune_ids:
+        return
+    planner.add(
+        "recording_links",
+        {"created_at": planner.now, "tune_id": tune_ids[0], **_link_fields(link)},
+    )
 
 
 def _plan_scans(planner: _Planner, count: int, tune_ids: Sequence[uuid.UUID]) -> None:
@@ -973,6 +1062,7 @@ def build_plan(
     )
     recordings = _plan_recordings(planner, recording_count, tune_ids)
     _plan_scans(planner, scan_count, tune_ids)
+    _plan_link(planner, tune_ids)
     if fixture.history is not None:
         tune_of = {user_tune_id: tune_id for tune_id, user_tune_id in planned}
         _plan_history(

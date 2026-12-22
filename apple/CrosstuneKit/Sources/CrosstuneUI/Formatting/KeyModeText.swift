@@ -30,6 +30,11 @@ public struct KeyModeText: Hashable, Sendable {
         spoken = "\(spokenKey) \(mode)"
     }
 
+    /// The key of a value that holds at most one mode, such as a recording.
+    public init?(key: String?, mode: String?) {
+        self.init(key: key, modes: mode.map { [$0] } ?? [])
+    }
+
     /// A key with its flat or sharp in words, "B flat" or "F sharp". Any other text comes back as
     /// it is.
     static func spokenKey(_ key: String) -> String {
@@ -51,14 +56,23 @@ public struct KeyModeText: Hashable, Sendable {
     public struct Row: Hashable, Sendable {
         public let text: String
         public let spoken: String?
+        /// The key, which the row shows as its pill in place of `text`. Nil where there is no key.
+        public let pill: KeyModeText?
     }
 
     /// A Key row's words: the key and its first mode, or a first mode stored with no key, so it
     /// never goes out of sight. Nil when neither shows.
     public static func row(key: String?, modes: [String]) -> Row? {
-        if let keyMode = KeyModeText(key: key, modes: modes) { return Row(text: keyMode.name, spoken: keyMode.spoken) }
+        if let keyMode = KeyModeText(key: key, modes: modes) {
+            return Row(text: keyMode.name, spoken: keyMode.spoken, pill: keyMode)
+        }
         guard let mode = modes.first, isNamed(mode) else { return nil }
-        return Row(text: mode, spoken: nil)
+        return Row(text: mode, spoken: nil, pill: nil)
+    }
+
+    /// The Key row of a value that holds at most one mode, such as a recording.
+    public static func row(key: String?, mode: String?) -> Row? {
+        row(key: key, modes: mode.map { [$0] } ?? [])
     }
 
     /// The key and its abbreviated mode together: `Dm`, `E dor`, `G`.

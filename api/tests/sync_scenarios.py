@@ -64,6 +64,7 @@ Action = Literal[
     "add_to_list",
     "remove_from_list",
     "create_link",
+    "move_link",
     "delete_link",
     "set_tuner",
     "create_recording",
@@ -154,6 +155,14 @@ LINKS: tuple[tuple[str, str], ...] = (
     ("https://www.youtube.com/watch?v=bbbbbbbbbbb", "Soldier's Joy, slow"),
     ("https://www.youtube.com/watch?v=ccccccccccc", "Forked Deer"),
 )
+# The key, mode, and tunings a link is created with, one of them none at all.
+LINK_DETAILS: tuple[dict[str, Any], ...] = (
+    {},
+    {"key": "A", "mode": "minor", "tunings": {"violin": {"tuning": "Cross A (AEAE)"}}},
+    {"key": "D", "tunings": {"guitar": {"tuning": "DADGAD", "capo": 2}}},
+)
+# Where a move puts a link among its tune's links.
+LINK_POSITIONS = (0, 1, 2)
 TUNER_PITCHES = (440, 442, 432, 445)
 # Where a trim moves its handles, each held inside the current trim. A None end leaves the end
 # handle where it is, so a trim that moves only its start keeps an end past a split's first cut.
@@ -842,8 +851,22 @@ def _create_link(device: SimulatedDevice, edit: Edit, now: datetime) -> None:
     if tune is None:
         return
     url, title = _choice(LINKS, edit.value)
-    fields = _every_field("recording_links", tune_id=tune, url=url, provider="youtube", title=title)
+    fields = _every_field(
+        "recording_links",
+        tune_id=tune,
+        url=url,
+        provider="youtube",
+        title=title,
+        **_choice(LINK_DETAILS, edit.value + edit.pick),
+    )
     device.create("recording_links", now, **fields)
+
+
+def _move_link(device: SimulatedDevice, edit: Edit, now: datetime) -> None:
+    link = _pick_live(device, "recording_links", edit.pick)
+    if link is None:
+        return
+    device.upsert("recording_links", link, now, position=_choice(LINK_POSITIONS, edit.value))
 
 
 def _add_to_list(device: SimulatedDevice, edit: Edit, now: datetime) -> None:
@@ -993,6 +1016,12 @@ _PIECE_COPIED_FIELDS = (
     "origin_url",
     "notes",
     "players",
+    "player_names",
+    "source_name",
+    "source_url",
+    "key",
+    "mode",
+    "tunings",
     "place_name",
     "place_id",
     "place_origin",
@@ -1188,6 +1217,7 @@ _WRITERS: dict[Action, Callable[[SimulatedDevice, Edit, datetime], None]] = {
     "rename_list": _rename_list,
     "add_to_list": _add_to_list,
     "create_link": _create_link,
+    "move_link": _move_link,
     "set_tuner": _set_tuner,
     "create_recording": _create_recording,
     "trim_recording": _trim_recording,

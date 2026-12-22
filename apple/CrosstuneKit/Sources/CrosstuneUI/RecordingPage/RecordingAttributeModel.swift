@@ -130,6 +130,18 @@ final class RecordingAttributeModel {
             reported: { analytics, before in analytics.recordingDetailsEdited(before, fields: [.key]) })
     }
 
+    /// Sets one instrument's tuning, capo, or both, leaving the fields `change` keeps.
+    func setTuning(_ change: TuningChange) async {
+        await write(
+            when: {
+                let entry = tuningEntry($0.tunings, instrument: change.instrument)
+                return change.tuning.resolved(from: entry.tuning) != entry.tuning
+                    || change.capo.resolved(from: entry.capo) != entry.capo
+            },
+            { writer, id, time in try writer.updateRecordingTuning(id, change, at: time) },
+            reported: { analytics, before in analytics.recordingDetailsEdited(before, fields: [.tunings]) })
+    }
+
     /// Sets the source and its link together, as the Source editor saves them, reporting each
     /// that changed.
     func setSource(_ source: RecordingSourceDraft) async {

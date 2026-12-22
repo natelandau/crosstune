@@ -20,8 +20,8 @@ export interface TuningEntry {
 }
 
 /**
- * A tune's tunings. A key can name an instrument this client does not know yet, and a value
- * can take a shape it does not know, so entries are read through `tuningEntry`.
+ * The tunings of a tune or a recording. A key can name an instrument this client does not know
+ * yet, and a value can take a shape it does not know, so entries are read through `tuningEntry`.
  */
 export type TuningsMap = Record<string, unknown>
 
@@ -42,6 +42,11 @@ export function isTuningKey(key: string): key is TuningKey {
 
 export function tuningKeyInstrument(key: string): Instrument | undefined {
   return KEY_INSTRUMENTS.get(key)
+}
+
+/** The tuning a filter's key reads out of the map, or null when none is set. */
+export function tuningForKey(tunings: unknown, key: TuningKey): string | null {
+  return tuningEntry(tunings, KEY_INSTRUMENTS.get(key)!).tuning
 }
 
 /** One value per tuning key, typed as a complete record. */
@@ -84,11 +89,17 @@ export function tuningEntry(
   }
 }
 
+/** A change to one instrument's entry: a part left out is kept, and null clears it. */
+export interface TuningPatch {
+  tuning?: string | null
+  capo?: number | null
+}
+
 /** The map with one instrument's entry changed and every other key kept. Never mutates. */
 export function setTuning(
   tunings: unknown,
   instrument: Instrument,
-  patch: { tuning?: string | null; capo?: number | null },
+  patch: TuningPatch,
 ): TuningsMap {
   const current = tuningEntry(tunings, instrument)
   const tuning = patch.tuning === undefined ? current.tuning : patch.tuning
@@ -104,6 +115,21 @@ export function setTuning(
   return next
 }
 
+/**
+ * The map `setTuning` gives, or null when the change leaves the instrument's tuning and capo as
+ * they are, so a pick of the stored value writes nothing.
+ */
+export function changedTunings(
+  tunings: unknown,
+  instrument: Instrument,
+  patch: TuningPatch,
+): TuningsMap | null {
+  const next = setTuning(tunings, instrument, patch)
+  const before = tuningEntry(tunings, instrument)
+  const after = tuningEntry(next, instrument)
+  return before.tuning === after.tuning && before.capo === after.capo ? null : next
+}
+
 /** Instruments to show a tuning for: every played one, plus any the tune already holds. */
 export function tuningInstruments(
   instruments: ReadonlySet<Instrument>,
@@ -116,9 +142,11 @@ export function tuningInstruments(
   })
 }
 
+const labeledText = (label: string, text: string) => `${label}: ${text}`
+
 /** A tuning's text prefixed with its instrument's label, as `Mandolin: GDAE`. */
 export function withInstrumentLabel(instrument: Instrument, text: string): string {
-  return `${INSTRUMENT_LABELS[instrument]}: ${text}`
+  return labeledText(INSTRUMENT_LABELS[instrument], text)
 }
 
 /**
@@ -138,26 +166,45 @@ export function tuningDisplay(
 
 /**
  * One tuning's text as `tuningDisplay` gives it, or null for the instrument's standard tuning
- * with no capo. `options.withInstrument` prefixes the instrument's label from `INSTRUMENT_LABELS`.
+ * with no capo.
  */
-export function tuningSummary(
-  instrument: Instrument,
-  tunings: unknown,
-  options?: DisplayOptions,
-): string | null {
+export function tuningSummary(instrument: Instrument, tunings: unknown): string | null {
   const { tuning, capo } = tuningEntry(tunings, instrument)
   if (capo === null && tuning !== null && tuning === STANDARD_TUNINGS[instrument]) return null
-  return tuningDisplay(instrument, tunings, options)
+  return tuningDisplay(instrument, tunings)
 }
 
+/** One instrument's tuning text, and the instrument's label where the text needs one. */
+export interface TuningPart {
+  label: string | null
+  text: string
+}
+
+/** A tuning part as one string, as `Mandolin: GDAE`. */
+export const tuningPartText = ({ label, text }: TuningPart): string =>
+  label === null ? text : labeledText(label, text)
+
 /**
- * A row's tunings: each played instrument's non-standard tuning or capo, in instrument order.
- * A player of one instrument knows whose tuning it is; two instruments can share a name.
+ * Each played instrument's tuning or capo, in instrument order. A player of one instrument knows
+ * whose tuning it is; two instruments can share a name, so several are named. `withStandard`
+ * keeps a standard tuning, for a list where no text means the tuning is not known.
  */
+export function playedTuningParts(
+  tunings: unknown,
+  instruments: ReadonlySet<Instrument>,
+  { withStandard }: { withStandard: boolean },
+): TuningPart[] {
+  const describe = withStandard ? tuningDisplay : tuningSummary
+  return INSTRUMENTS.filter((instrument) => instruments.has(instrument)).flatMap((instrument) => {
+    const text = describe(instrument, tunings)
+    if (!text) return []
+    return [{ label: instruments.size > 1 ? INSTRUMENT_LABELS[instrument] : null, text }]
+  })
+}
+
+/** A tune row's tunings as one line, with standard tunings left unsaid. */
 export function playedTunings(tunings: unknown, instruments: ReadonlySet<Instrument>): string {
-  const withInstrument = instruments.size > 1
-  return INSTRUMENTS.filter((instrument) => instruments.has(instrument))
-    .map((instrument) => tuningSummary(instrument, tunings, { withInstrument }))
-    .filter(Boolean)
+  return playedTuningParts(tunings, instruments, { withStandard: false })
+    .map(tuningPartText)
     .join(' · ')
 }

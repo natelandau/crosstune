@@ -2,7 +2,13 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ErrorLine } from '../ErrorLine'
 import { ROW_BOX } from '../RowList'
 import type { StoredValues } from './AttributeEditor'
-import { AttributeRowButton, AttributeRowEditor, type RowLink } from './AttributeRowEditor'
+import { AttributeMenuRow, type RowMenu } from './AttributeMenuRow'
+import {
+  AttributeRowButton,
+  AttributeRowEditor,
+  type RowKeyPill,
+  type RowLink,
+} from './AttributeRowEditor'
 
 export interface AttributeCardRow {
   id: string
@@ -22,13 +28,15 @@ export interface AttributeCardRow {
   names?: readonly string[]
   /** The value as a screen reader should say it, where `text` reads wrongly aloud. */
   spokenText?: string
+  /** Shows a key as its pill in place of `text`. */
+  keyPill?: RowKeyPill
   /** A web address the row opens from a button of its own. */
   link?: RowLink
 }
 
 /**
- * The attributes of one page, as one outlined box of rows. A row opens an editor in a popover,
- * or runs its own `onPress`.
+ * The attributes of one page, as one outlined box of rows. A row opens an editor in a popover
+ * or a menu from `menuFor`, or runs its own `onPress`.
  */
 export function AttributesCard<R extends AttributeCardRow, P extends object>({
   rows,
@@ -37,6 +45,7 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
   stored,
   onCommit,
   editorFor,
+  menuFor,
   error,
   rowButtonRef,
   footer,
@@ -51,6 +60,8 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
   onCommit: (patch: P) => void
   /** The body of the editor a row opens. */
   editorFor: (row: R) => ReactNode
+  /** The menu of a row that opens one rather than an editor. */
+  menuFor?: (row: R) => RowMenu | undefined
   /** Why the last write from a row was refused. */
   error?: string | null
   /**
@@ -84,9 +95,14 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
       chevron: row.chevron,
       names: row.names,
       spokenText: row.spokenText,
+      keyPill: row.keyPill,
       link: row.link,
     }
     const buttonRef = buttonRefs.get(row.id)
+    const menu = menuFor?.(row)
+    if (menu) {
+      return <AttributeMenuRow key={row.id} {...face} buttonRef={buttonRef} menu={menu} />
+    }
     if (!row.onPress) {
       return (
         <AttributeRowEditor

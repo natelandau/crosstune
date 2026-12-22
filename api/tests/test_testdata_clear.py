@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import func, select
 
 from crosstune.db.base import utc_now
-from crosstune.models import DeletedAccount, Entitlement, User
+from crosstune.models import DeletedAccount, Entitlement, RecordingLink, User
 from crosstune.ops.testdata.clear import clear_account
 from crosstune.ops.testdata.fixture import (
     DEFAULT_FIXTURES_DIR,
@@ -46,6 +46,7 @@ async def test_clear_removes_rows_and_files(session: AsyncSession, settings: Set
     old = await _seeded(session, settings, store)
     old_id = old.id
     assert [obj.key for obj in await store.list_objects(user_prefix(old_id))]
+    assert await session.scalar(select(func.count()).select_from(RecordingLink))
 
     cleared = await clear_account(session, CLERK_ID, EMAIL, settings)
 
@@ -53,10 +54,9 @@ async def test_clear_removes_rows_and_files(session: AsyncSession, settings: Set
     assert cleared.user.id != old_id
     # The caller deletes the files once the clear commits.
     assert [obj.key for obj in await store.list_objects(user_prefix(old_id))]
+    # Counted across every account, so a row the old account left behind is found too.
     for name, spec in TABLES.items():
-        count = await session.scalar(
-            select(func.count()).select_from(spec.model).where(spec.owned_by(cleared.user.id))
-        )
+        count = await session.scalar(select(func.count()).select_from(spec.model))
         assert count == (1 if name == "entitlements" else 0), name
 
 

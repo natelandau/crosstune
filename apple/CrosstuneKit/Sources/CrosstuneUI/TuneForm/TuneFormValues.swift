@@ -63,8 +63,7 @@ public struct TuneFormValues: Hashable, Sendable {
         composerNames = tune.composerNames
         tunings = Dictionary(
             uniqueKeysWithValues: Vocabulary.instruments.map { instrument in
-                let entry = tuningEntry(tune.tunings, instrument: instrument)
-                return (instrument, TuningValues(tuning: entry.tuning ?? "", capo: entry.capo))
+                (instrument, TuningValues(tune.tunings, instrument: instrument))
             })
         genre = tune.genre ?? ""
         tuneType = tune.tuneType ?? ""

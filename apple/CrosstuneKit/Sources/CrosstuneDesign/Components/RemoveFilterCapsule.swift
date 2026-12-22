@@ -19,7 +19,7 @@ package struct RemoveFilterCapsule: View {
     package let author: ChipTextAuthor
     package let action: () -> Void
 
-    /// `author` is who worded the value, which limits its lines at the accessibility text sizes.
+    /// `author` is who worded the value, which decides how many lines it takes before it is cut.
     package init(
         label: String, spokenLabel: String? = nil, author: ChipTextAuthor = .app, action: @escaping () -> Void
     ) {

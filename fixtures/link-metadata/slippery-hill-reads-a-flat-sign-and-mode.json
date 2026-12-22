@@ -1,0 +1,24 @@
+{
+  "description": "A flat sign and a mode word are read, and tuning strings match in any case.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<html><head><title>Sally Ann | Slippery-Hill</title></head><body><div class=\"field field--name-field-r-key field--label-inline\"><div class=\"field__label\">Label</div><div class=\"field__item\">E♭ Major</div></div><div class=\"field field--name-field-r-tuning field--label-inline\"><div class=\"field__label\">Label</div><div class=\"field__item\">gdae</div></div></body></html>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Sally Ann",
+    "artwork_url": null,
+    "provider_ref": null,
+    "key": "Eb",
+    "mode": "major",
+    "tunings": {
+      "violin": {
+        "tuning": "Standard (GDAE)"
+      }
+    }
+  }
+}

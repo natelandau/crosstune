@@ -28,9 +28,9 @@
   the `PrivacyInfo.xcprivacy` of every target it touches
   (`apple/Crosstune/`, `apple/Share/`) in the same change, so it and the
   App Store privacy label agree.
-- The API and its database sleep when idle, in every environment. Nothing
-  holds a connection open or runs on a timer that keeps the host awake. A
-  job runner never polls on a fixed interval.
+- The API and its database sleep when idle, in every environment.
+  Background work wakes them only when there is work to do, then lets them
+  sleep again.
 - A null `owner_user_id` and `merged_into_id` on tunes are reserved for a
   shared catalog (`product.md`, Constraints for every release). Keep
   them.

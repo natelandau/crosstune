@@ -58,6 +58,7 @@ import { LISTS_GROUP } from './attributeCopy'
 import { takeFresh } from './freshTune'
 import { useTuneFormLauncher } from './formLauncher'
 import { LinkRow, MediaList, RecordingRow } from './MediaRow'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { TuneNotesField } from './TuneNotesField'
 import { FirstRecordingCard } from './FirstRecordingCard'
 import { LinkRecordingSheet } from './LinkRecordingSheet'
@@ -472,6 +473,7 @@ function TuneSections({
   const [unfolded, setUnfolded] = useState(false)
   // A row's play starts this tune's queue at the row's item.
   const startTuneQueue = useStartTune(tuneId)
+  const instruments = screen.instruments ?? NO_INSTRUMENTS
   const recordingRows = folded && !unfolded ? [] : media.recordingRows
   const sections = tunePageSections({
     view,
@@ -542,14 +544,14 @@ function TuneSections({
               <RecordingRow
                 key={row.view.recording.id}
                 row={row}
-                kindShown
+                instruments={instruments}
                 onRetry={(kind) => media.retry(row.view, kind)}
                 storage={storage}
                 localOnlyRows={localOnlyRows}
               />
             ))}
             {media.linkRows.map((row) => (
-              <LinkRow key={row.link.id} row={row} />
+              <LinkRow key={row.link.id} row={row} instruments={instruments} />
             ))}
             {/* Only the page on screen draws the card, never one held or reading behind it. */}
             {shown &&

@@ -76,6 +76,13 @@ describe('splitRecording', () => {
     })
   })
 
+  it('copies the parent tunings', async () => {
+    const tunings = { violin: { tuning: 'GDAD' }, guitar: { capo: 2 } }
+    await db.recordings.put(recordingRow('rec-1', { trim_end_ms: 180_000, tunings }))
+    const ids = await splitRecording(db, 'rec-1', [60_000, 120_000])
+    for (const id of ids) expect((await db.recordings.get(id))?.tunings).toEqual(tunings)
+  })
+
   it('copies the parent isolate setting and mono flag', async () => {
     const isolate = {
       is_mono: true,

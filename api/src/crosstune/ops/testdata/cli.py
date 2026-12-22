@@ -502,7 +502,8 @@ async def run_account(
                 store,
                 orphan_sweep_seconds=None,
                 http_client=connections.http_client,
-                settings=settings,
+                # This runner stops with the command, so it must not start a page read.
+                settings=settings.model_copy(update={"slippery_hill_link_fill": False}),
             )
             await _wait_until_ready(
                 sessionmaker,

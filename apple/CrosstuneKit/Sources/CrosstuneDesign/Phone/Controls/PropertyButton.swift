@@ -115,7 +115,8 @@ package struct PropertyMenu<Items: View, Label: View>: View {
                     .padding(.vertical, outset)
                     .contentShape(.rect)
             }
-            .fixedSize()
+            // Never fixed in width, so a value wider than the page wraps rather than widening the page.
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, -outset)
         #endif
     }

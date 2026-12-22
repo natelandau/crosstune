@@ -31,6 +31,9 @@ public enum Vocabulary {
         CascadeEdge(parent: "lists", child: "list_items", column: "list_id", action: .delete),
         CascadeEdge(parent: "recordings", child: "recording_loops", column: "recording_id", action: .delete),
     ]
+    public static let violinTunings: [String] = [
+        "Standard (GDAE)", "Cross A (AEAE)", "Cross G (GDGD)", "High Bass (ADAE)", "Calico (AEAC#)", "Dead Man (DDAD)",
+    ]
 
     public struct CascadeEdge: Sendable, Hashable {
         public enum Action: String, CaseIterable, Sendable {
@@ -88,6 +91,7 @@ public enum Vocabulary {
         }
         public enum Link {
             public static let artworkUrl = 2048
+            public static let key = 10
             public static let providerRef = 200
             public static let title = 300
             public static let url = 2048

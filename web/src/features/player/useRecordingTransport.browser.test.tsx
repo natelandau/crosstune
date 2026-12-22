@@ -67,6 +67,7 @@ async function remoteRecording(): Promise<string> {
     origin: 'own',
     origin_url: null,
     player_names: [],
+    tunings: {},
     added_at: '2026-09-14T20:00:00.000Z',
     recorded_at: '2026-09-14T20:00:00.000Z',
     recorded_precision: 'time',

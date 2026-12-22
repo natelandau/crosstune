@@ -12,7 +12,13 @@ import type { TuneInput, UserTuneInput } from '../../commands/tunes'
 import type { LocalTune, LocalUserTune } from '../../db/types'
 import { isTuneStatus } from '../../domain/status'
 import { storedDay, storedText } from '../../ui/form/calendarDay'
-import { setTuning, tuningEntry, tuningsMap, type TuningsMap } from '../../domain/instruments'
+import {
+  setTuning,
+  tuningEntry,
+  tuningsMap,
+  type TuningPatch,
+  type TuningsMap,
+} from '../../domain/instruments'
 import { timeSignatureFor } from './tuneTypes'
 import { blankToNull } from '../../text/blank'
 import { tidyNames } from '../../text/names'
@@ -77,6 +83,23 @@ const asMode = (value: string | null | undefined): Mode | '' =>
 export const asTimeSignature = (value: string | null | undefined): TimeSignature | '' =>
   TIME_SIGNATURES.find((signature) => signature === value) ?? ''
 
+/** A tuning and capo, either of which may be unset, as the form holds them. */
+export const tuningValuesFrom = ({
+  tuning,
+  capo,
+}: {
+  tuning: string | null
+  capo: number | null
+}): TuningValues => ({ tuning: tuning ?? '', capo: capo === null ? '' : String(capo) })
+
+/** The change to store for the parts `values` names. */
+export function tuningPatchOf({ tuning, capo }: Partial<TuningValues>): TuningPatch {
+  return {
+    ...(tuning !== undefined && { tuning: blankToNull(tuning) }),
+    ...(capo !== undefined && { capo: capo === '' ? null : Number(capo) }),
+  }
+}
+
 /** One instrument's tuning and capo, both empty when the form holds none. */
 export const tuningValuesOf = (
   tunings: TuneFormValues['tunings'],
@@ -92,8 +115,7 @@ export function valuesFromRows(tune: LocalTune, userTune: LocalUserTune): TuneFo
     composer_names: [...tune.composer_names],
     tunings: Object.fromEntries(
       INSTRUMENTS.map((instrument) => {
-        const { tuning, capo } = tuningEntry(tune.tunings, instrument)
-        return [instrument, { tuning: tuning ?? '', capo: capo === null ? '' : String(capo) }]
+        return [instrument, tuningValuesFrom(tuningEntry(tune.tunings, instrument))]
       }),
     ),
     genre: tune.genre ?? '',
@@ -136,8 +158,7 @@ function tuningsFromValues(values: TuneFormValues, stored: unknown): TuningsMap 
   for (const instrument of INSTRUMENTS) {
     const entry = values.tunings[instrument]
     if (!entry) continue
-    const tuning = blankToNull(entry.tuning)
-    const capo = entry.capo === '' ? null : Number(entry.capo)
+    const { tuning = null, capo = null } = tuningPatchOf(entry)
     const current = tuningEntry(stored, instrument)
     if (tuning === current.tuning && capo === current.capo) continue
     tunings = setTuning(tunings, instrument, { tuning, capo })

@@ -4,6 +4,7 @@ import { RECORDING_LIMITS } from '../../api/vocabulary'
 import { updateRecording } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
 import { isRecordingPrecision } from '../../db/types'
+import { isTuningKey, tuningKeyInstrument } from '../../domain/instruments'
 import { blankToNull } from '../../text/blank'
 import { recordedTime } from '../../text/format'
 import { AttributesCard } from '../../ui/attributes/AttributesCard'
@@ -29,11 +30,18 @@ import { SuggestField } from '../../ui/form/SuggestField'
 import { TextField } from '../../ui/form/TextField'
 import { TEXT_BUTTON_ROW } from '../../ui/form/FieldRow'
 import { Menu } from '../../ui/Menu'
-import { useAddDetailFocus } from '../../ui/attributes/useAddDetailFocus'
+import { useAddDetailFocus, useAddEditorFrame } from '../../ui/attributes/useAddDetailFocus'
 import { NamesEditorBody } from '../tune/NamesEditorBody'
 import { ADD_DETAIL } from '../tune/attributeCopy'
 import { isMode } from '../tune/keyMode'
 import { KeyModeFields } from '../tune/tuneFieldRows'
+import { TuningEditor, TuningMenu } from '../tune/TuningMenu'
+import {
+  addedDetailRow,
+  isTuningRowId,
+  tuningRowInstrument,
+  type TuningRowId,
+} from '../tune/tuningRows'
 import { LocationMap } from '../../ui/LocationMap'
 import { PageSection } from '../../ui/PageSection'
 import { DAY_LABEL, MONTH_LABEL, YEAR_LABEL, type DateParts } from '../../ui/partialDate'
@@ -54,6 +62,7 @@ import { recordedAtNote } from '../recordings/recordingCopy'
 import { linkToTuneName, LOCATION_LABEL, NOTES_LABEL } from '../recordings/recordingsCopy'
 import { useAllRecordings } from '../recordings/useAllRecordings'
 import { useFileRecording } from '../recordings/useFileRecording'
+import { NO_INSTRUMENTS, useInstruments } from '../settings/useInstruments'
 import type { RecordingView } from '../recordings/useRecordings'
 import { LocationEditor } from './location/LocationEditor'
 import {
@@ -78,6 +87,9 @@ import type { RecordingLocation } from './useRecordingPageView'
 
 type Edit = AttributeEdit<RecordingPatch>
 
+/** The rows that open an editor of this page's own: a tuning row opens a menu instead. */
+type RecordingEditorId = Exclude<RecordingAttributeId, 'tune' | TuningRowId>
+
 /** The values the row editors compare their drafts with. The tune row opens the tune sheet. */
 function storedPatch(view: RecordingView): StoredValues<RecordingPatch> {
   const { recording } = view
@@ -96,10 +108,11 @@ function storedPatch(view: RecordingView): StoredValues<RecordingPatch> {
 
 /**
  * A recording's Details, top to bottom: Link to Tune… while it has no tune, its detail rows
- * with Key and Source only once set, and last in their box Add Detail…, which opens a menu of
- * the empty ones. Then its location or Add Location…, its notes, and the day it was added.
- * Each row, the location box, and each dashed button opens the editor for what it shows; a
- * row's editor saves on every dismissal but Escape, and the notes save as they are typed.
+ * with Key, tunings, and Source only once set, and last in their box Add Detail…, which opens a
+ * menu of the empty ones. Then its location or Add Location…, its notes, and the day it was
+ * added. Each row, the location box, and each dashed button opens the editor for what it shows,
+ * except a tuning or capo row, which opens its instrument's tuning menu. A row's editor saves on
+ * every dismissal but Escape, and the notes save as they are typed.
  */
 export function RecordingDetails({
   view,
@@ -132,11 +145,15 @@ export function RecordingDetails({
   }
   const adding = useClosingEditor<AddableRecordingDetail>()
   const rows = recordingRows(view, { openTune: () => editing.open('tune') })
-  const addable = addableRecordingDetails(view.recording)
+  const instruments = useInstruments() ?? NO_INSTRUMENTS
+  const addable = addableRecordingDetails(view.recording, instruments)
   const addTrigger = useRef<HTMLButtonElement>(null)
   const focus = useAddDetailFocus<AddableRecordingDetail>({
     addTrigger,
     shownRows: rows.map((row) => row.id).join(),
+    addedRow: addedDetailRow,
+    // With every detail set, nothing offers a cleared one, so the Recorded row takes focus.
+    fallback: (rowButton) => rowButton('recorded'),
   })
   const { rowButtonRef: detailButtonRef } = focus
   const rowButtonRef = useCallback(
@@ -148,6 +165,8 @@ export function RecordingDetails({
     [detailButtonRef],
   )
   const stored = storedPatch(view)
+  const addingId = adding.editor?.id
+  const addEditorFrame = useAddEditorFrame(addTrigger, adding, focus)
   const addRow = (addable.length > 0 || adding.editor) && (
     <div className={TEXT_BUTTON_ROW}>
       <Menu
@@ -187,30 +206,51 @@ export function RecordingDetails({
         emptyText={NOT_SET}
         stored={stored}
         onCommit={(patch) => void write.write(patch)}
-        editorFor={(row) => row.id !== 'tune' && <RecordingEditorBody id={row.id} view={view} />}
+        editorFor={(row) =>
+          row.id !== 'tune' &&
+          !isTuningRowId(row.id) && <RecordingEditorBody id={row.id} view={view} />
+        }
+        menuFor={(row) => {
+          if (!isTuningRowId(row.id)) return undefined
+          const instrument = tuningRowInstrument(row.id)
+          return (anchor) => (
+            <TuningMenu
+              instrument={instrument}
+              tunings={view.recording.tunings}
+              onChange={(patch) => void write.writeTuning(instrument, patch)}
+              {...anchor}
+            />
+          )
+        }}
         error={write.error}
         rowButtonRef={rowButtonRef}
         footer={addRow}
       />
-      {adding.editor && (
-        <AttributeEditor
-          label={addableDetailLabel(adding.editor.id)}
-          triggerRef={addTrigger}
-          isOpen={adding.editor.open}
-          onOpenChange={adding.onOpenChange}
-          onClosed={() => {
-            adding.onClosed()
-            focus.onEditorClosed()
-          }}
-          stored={stored}
-          onCommit={(patch) => {
-            if (adding.editor) focus.markAdded(adding.editor.id)
-            void write.write(patch)
-          }}
-        >
-          <RecordingEditorBody key={adding.editor.id} id={adding.editor.id} view={view} />
-        </AttributeEditor>
-      )}
+      {addingId &&
+        (isTuningKey(addingId) ? (
+          <TuningEditor
+            key={addingId}
+            instrument={tuningKeyInstrument(addingId)!}
+            tunings={view.recording.tunings}
+            onChange={(patch) => {
+              focus.markAdded(addingId)
+              void write.writeTuning(tuningKeyInstrument(addingId)!, patch)
+            }}
+            {...addEditorFrame}
+          />
+        ) : (
+          <AttributeEditor
+            label={addableDetailLabel(addingId)}
+            stored={stored}
+            onCommit={(patch) => {
+              focus.markAdded(addingId)
+              void write.write(patch)
+            }}
+            {...addEditorFrame}
+          >
+            <RecordingEditorBody key={addingId} id={addingId} view={view} />
+          </AttributeEditor>
+        ))}
       {hasPlace ? (
         <PageSection title={LOCATION_LABEL}>
           <LocationBox
@@ -319,13 +359,7 @@ function LocationBox({
 }
 
 /** The body of the editor one row opens. Typed text is a draft; a pick saves and closes. */
-function RecordingEditorBody({
-  id,
-  view,
-}: {
-  id: Exclude<RecordingAttributeId, 'tune'>
-  view: RecordingView
-}) {
+function RecordingEditorBody({ id, view }: { id: RecordingEditorId; view: RecordingView }) {
   const edit = useAttributeEdit<RecordingPatch>()
   switch (id) {
     case 'players':

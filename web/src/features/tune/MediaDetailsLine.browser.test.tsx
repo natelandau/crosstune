@@ -1,7 +1,7 @@
 import { page } from 'vitest/browser'
 import { expect, it } from 'vitest'
 import { renderWithProviders } from '../../test/render'
-import { RecordingDetails } from './MediaRow'
+import { MediaDetailsLine } from './MediaRow'
 
 const DATE = 'Dec 6, 2026'
 const PARTS = ['0:30', 'Over the free limit', DATE]
@@ -19,7 +19,7 @@ it.each([
 ] as const)('a recording details line %s', async (_, width, wraps) => {
   renderWithProviders(
     <div style={{ width }}>
-      <RecordingDetails parts={PARTS} />
+      <MediaDetailsLine parts={PARTS} />
     </div>,
   )
   const date = page.getByText(DATE, { exact: true })

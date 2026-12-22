@@ -1,5 +1,5 @@
-import CrosstuneCommands
 import CrosstuneDesign
+import CrosstuneStore
 import CrosstuneVocabulary
 import Foundation
 
@@ -25,6 +25,13 @@ public enum AttributeID: Hashable, Sendable {
 }
 
 extension AttributeID {
+    init(_ kind: TuningRow.Kind) {
+        switch kind {
+        case .tuning(let instrument): self = .tuning(instrument)
+        case .capo(let instrument): self = .capo(instrument)
+        }
+    }
+
     /// The field's label on the tune form: its row's label and its editor's title.
     var label: String {
         switch self {
@@ -63,12 +70,14 @@ public struct AttributeRow: Hashable, Sendable, Identifiable {
     public var names: [String]? = nil
     /// The value as a screen reader should say it, where it differs from `text`.
     public var spokenText: String? = nil
+    /// A key, shown as its pill in place of `text`.
+    public var keyPill: KeyModeText? = nil
 }
 
 extension AttributeRow {
     /// The row as an attribute row button draws it.
     var columnRow: AttributeColumnRow<AttributeID> {
-        AttributeColumnRow(id: id, label: label, text: text, names: names, spokenText: spokenText)
+        AttributeColumnRow(id: id, label: label, text: text, names: names, spokenText: spokenText, keyPill: keyPill)
     }
 }
 
@@ -85,14 +94,12 @@ public enum AttributeRows {
                 id: id, label: id.label, text: names.isEmpty ? nil : names.joined(separator: ", "), names: names)
         }
         let tunings = detail.tuningInstruments.flatMap { instrument in
-            let entry = tuningEntry(tune.tunings, instrument: instrument)
-            let tuning = row(.tuning(instrument), entry.tuning)
-            guard Vocabulary.capoInstruments.contains(instrument) || entry.capo != nil else { return [tuning] }
-            return [tuning, row(.capo(instrument), entry.capo.map { "\($0)" })]
+            TuningDetailRows.rows(tune.tunings, instrument: instrument).map { row(AttributeID($0.kind), $0.text) }
         }
         let keyText = KeyModeText.row(key: tune.key, modes: tune.modes)
         var keyRow = row(.key, keyText?.text)
         keyRow.spokenText = keyText?.spoken
+        keyRow.keyPill = keyText?.pill
         let partModes = partModeRows(tune.modes).map {
             row(.partMode($0.part), $0.mode)
         }

@@ -15,6 +15,8 @@ public struct MediaRow: View {
     public enum SecondLine {
         /// Metadata, already joined.
         case text(String)
+        /// Metadata in parts, shown with middle dots between them.
+        case parts([String])
         /// A link out: its visible text, where it goes, and its spoken name.
         case link(String, URL, name: String)
     }
@@ -61,6 +63,8 @@ public struct MediaRow: View {
     private let glyph: MediaGlyph
     private let title: String
     private let secondLine: SecondLine?
+    /// Follows the meta on its line, or stands above the link out on a link's row.
+    private let keyTunings: MediaKeyTunings?
     private let actionLabel: String?
     private let action: (() -> Void)?
     private let open: (() -> Void)?
@@ -97,7 +101,7 @@ public struct MediaRow: View {
     /// cannot act right now, such as a download offline. `isPinned` marks the row its tune plays
     /// first; `isCurrent` the row the player is on.
     public init(
-        glyph: MediaGlyph, title: String, secondLine: SecondLine?,
+        glyph: MediaGlyph, title: String, secondLine: SecondLine?, keyTunings: MediaKeyTunings? = nil,
         actionLabel: String? = nil, action: (() -> Void)? = nil, open: (() -> Void)? = nil,
         sourceLine: SourceLine? = nil, tuneLine: TuneLine? = nil, error: String? = nil, notice: String? = nil,
         retry: Retry? = nil, spokenState: String? = nil, dimmed: Bool = false, isPinned: Bool = false,
@@ -106,6 +110,7 @@ public struct MediaRow: View {
         self.glyph = glyph
         self.title = title
         self.secondLine = secondLine
+        self.keyTunings = keyTunings
         self.actionLabel = actionLabel
         self.action = action
         self.open = open
@@ -131,7 +136,7 @@ public struct MediaRow: View {
         // One clock for the playing row's time and its spoken value. Only the current row reads
         // the player, so a play or pause redraws no other row.
         let isPlaying = isCurrent && player.map { PlayerPlayState($0).isPlaying } == true
-        let showsTime = if case .text = secondLine { true } else { false }
+        let showsTime = metaParts != nil
         PlayingRowClock(isCurrent: isCurrent, isNeeded: showsTime || voiceOverEnabled) {
             rowBody(isPlaying: isPlaying)
         }
@@ -140,8 +145,8 @@ public struct MediaRow: View {
     private func rowBody(isPlaying: Bool) -> some View {
         HStack(alignment: .center, spacing: spacing(4)) {
             MediaRowLines(
-                title: title, meta: meta, notice: notice, error: error, fade: fade, isPinned: isPinned,
-                isCurrent: isCurrent
+                title: title, metaParts: metaParts, keyTunings: keyTunings, notice: notice, error: error, fade: fade,
+                isPinned: isPinned, isCurrent: isCurrent
             ) {
                 ForEach(lineControls) { control in
                     innerControl(control)
@@ -212,8 +217,13 @@ public struct MediaRow: View {
         return "\(state), \(ScrubDrag.positionText(elapsed, duration: duration))"
     }
 
-    private var meta: String? {
-        if case .text(let meta) = secondLine { meta } else { nil }
+    /// The second line's metadata, nil for a link out and for a row with no second line.
+    private var metaParts: [String]? {
+        switch secondLine {
+        case .text(let text): [text]
+        case .parts(let parts): parts
+        case .link, nil: nil
+        }
     }
 
     /// A control inside the row, over the row's own.
@@ -268,6 +278,16 @@ public struct MediaRow: View {
     /// and the later one would take the earlier one's taps.
     var stacksLineControls: Bool { lineControls.count > 1 }
 
+    /// Whether a site line's target stays within its own height. On the Mac it also does under
+    /// key and tunings, where a reach upward would take clicks meant for the row.
+    private var keepsSiteTargetHeight: Bool {
+        #if os(macOS)
+            stacksLineControls || keyTunings != nil
+        #else
+            stacksLineControls
+        #endif
+    }
+
     @ViewBuilder private func innerControl(_ control: InnerControl) -> some View {
         switch control {
         case .linkOut(let text, let url, let name): linkOut(text, url: url, name: name)
@@ -290,7 +310,7 @@ public struct MediaRow: View {
             #if os(macOS)
                 .macHoverAccent()
             #endif
-            .lineTarget(stacked: stacksLineControls, reach: 12)
+            .lineTarget(stacked: keepsSiteTargetHeight, reach: 12)
         }
         .buttonStyle(.labelOnly)
         #if !os(macOS)
@@ -318,7 +338,7 @@ public struct MediaRow: View {
             #else
                 .foregroundStyle(.textSecondary)
             #endif
-            .lineTarget(stacked: stacksLineControls, reach: 14)
+            .lineTarget(stacked: keepsSiteTargetHeight, reach: 14)
         }
         .buttonStyle(.rowLine)
         .accessibilityLabel(line.name)
@@ -369,7 +389,8 @@ public struct MediaRow: View {
 
     private var rowName: String {
         var details: [String] = []
-        if case .text(let meta) = secondLine { details.append(meta) }
+        if let metaParts { details.append(RecordingRowContent.joinedMeta(metaParts)) }
+        details += keyTunings?.spoken ?? []
         if let notice { details.append(notice) }
         if let error { details.append(error) }
         if let spokenState { details.append(spokenState) }
@@ -437,13 +458,14 @@ public struct MediaRow: View {
     }
 }
 
-/// A media row's lines: the title, the meta or the playing time, `lines`, the notice, the error,
-/// then `footer`. Every row that shows a recording's lines draws them through this, so their
-/// fonts, fading, and notice match. The lines only show; a press on them reaches the row under
-/// them.
+/// A media row's lines: the title, the meta or the playing time with any key and tunings,
+/// `lines`, the notice, the error, then `footer`. Every row that shows a recording's lines draws
+/// them through this, so their fonts, fading, and notice match. The lines only show; a press on
+/// them reaches the row under them.
 struct MediaRowLines<Lines: View, Footer: View>: View {
     let title: String
-    let meta: String?
+    let metaParts: [String]?
+    var keyTunings: MediaKeyTunings? = nil
     let notice: String?
     let error: String?
     /// The opacity of every line but the notice, which says why the row cannot act and so stays
@@ -473,14 +495,20 @@ struct MediaRowLines<Lines: View, Footer: View>: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .opacity(fade)
-            if let meta {
-                PlayingRowMeta(meta: meta, isCurrent: isCurrent)
-                    .font(.platform(.subheadline))
-                    .monospacedDigit()
-                    .foregroundStyle(.textSecondary)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .opacity(fade)
+            if metaParts != nil || keyTunings != nil {
+                Group {
+                    if let keyTunings {
+                        MediaKeyTuningsLine(metaParts: metaParts, keyTunings: keyTunings, isCurrent: isCurrent)
+                    } else if let metaParts {
+                        PlayingRowMeta(meta: RecordingRowContent.joinedMeta(metaParts), isCurrent: isCurrent)
+                    }
+                }
+                .font(.platform(.subheadline))
+                .monospacedDigit()
+                .foregroundStyle(.textSecondary)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .opacity(fade)
             }
             lines
             if let notice, !noticeInHeading {
@@ -505,12 +533,43 @@ struct MediaRowLines<Lines: View, Footer: View>: View {
 
 extension MediaRowLines where Footer == EmptyView {
     init(
-        title: String, meta: String?, notice: String?, error: String?, fade: Double, isCurrent: Bool,
+        title: String, metaParts: [String]?, notice: String?, error: String?, fade: Double, isCurrent: Bool,
         @ViewBuilder lines: () -> Lines
     ) {
         self.init(
-            title: title, meta: meta, notice: notice, error: error, fade: fade, isCurrent: isCurrent,
+            title: title, metaParts: metaParts, notice: notice, error: error, fade: fade, isCurrent: isCurrent,
             lines: lines, footer: { EmptyView() })
+    }
+}
+
+/// A row's meta or playing time, then its key and tunings, as one line that wraps between them.
+private struct MediaKeyTuningsLine: View {
+    let metaParts: [String]?
+    let keyTunings: MediaKeyTunings
+    let isCurrent: Bool
+
+    @Environment(\.spacing) private var spacing
+    @Environment(PlayerModel.self) private var player: PlayerModel?
+
+    var body: some View {
+        let words = keyTunings.words
+        FlowLayout(spacing: spacing(4), lineSpacing: spacing.rowLineGap) {
+            let time = PlayingRowMeta.time(of: player, isCurrent: isCurrent)
+            ForEach(Array(MediaKeyTunings.metaParts(metaParts, time: time).enumerated()), id: \.offset) { _, part in
+                Text(part + MediaKeyTunings.trailingDot)
+            }
+            if let key = keyTunings.key {
+                // One item, so the pill never ends a line with its tuning on the next.
+                HStack(spacing: spacing(4)) {
+                    // Fixed, or the stack takes the pill's padding to fit the word beside it.
+                    KeyPill(key.key, suffix: key.suffix, size: .compact).fixedSize()
+                    if let first = words.first { Text(first) }
+                }
+            }
+            ForEach(Array(words.enumerated().dropFirst(keyTunings.key == nil ? 0 : 1)), id: \.offset) { _, word in
+                Text(word)
+            }
+        }
     }
 }
 
@@ -576,11 +635,16 @@ struct PlayingRowMeta: View {
     @Environment(PlayerModel.self) private var player: PlayerModel?
 
     var body: some View {
-        if isCurrent, let transport = player?.transport, let duration = transport.duration, duration > 0 {
-            Text(ScrubDrag.positionText(transport.elapsed, duration: duration))
-        } else {
-            Text(meta)
+        Text(Self.time(of: player, isCurrent: isCurrent) ?? meta)
+    }
+
+    /// The time of the row the player is on, or nil for any other row and until the player knows
+    /// the length.
+    static func time(of player: PlayerModel?, isCurrent: Bool) -> String? {
+        guard isCurrent, let transport = player?.transport, let duration = transport.duration, duration > 0 else {
+            return nil
         }
+        return ScrubDrag.positionText(transport.elapsed, duration: duration)
     }
 }
 
@@ -629,13 +693,13 @@ extension MediaRow {
     /// opens the recording's page; `perform` runs what a press on the action slot does; `onRetry`
     /// runs Retry.
     public init(
-        recording row: RecordingRowContent, sourceLine: SourceLine? = nil, tuneLine: TuneLine? = nil,
-        open: @escaping () -> Void, perform: @escaping (RecordingRowContent.Tap) -> Void,
+        recording row: RecordingRowContent, keyTunings: MediaKeyTunings? = nil, sourceLine: SourceLine? = nil,
+        tuneLine: TuneLine? = nil, open: @escaping () -> Void, perform: @escaping (RecordingRowContent.Tap) -> Void,
         onRetry: @escaping (RecordingText.Retry) -> Void, isPinned: Bool = false, isCurrent: Bool = false
     ) {
         self.init(
-            glyph: row.glyph, title: row.title, secondLine: .text(row.meta), actionLabel: row.actionLabel,
-            action: row.tap.map { tap in { perform(tap) } }, open: open,
+            glyph: row.glyph, title: row.title, secondLine: .parts(row.metaParts), keyTunings: keyTunings,
+            actionLabel: row.actionLabel, action: row.tap.map { tap in { perform(tap) } }, open: open,
             sourceLine: sourceLine, tuneLine: tuneLine, error: row.error, notice: row.notice,
             retry: row.retry.flatMap { retry in row.retryName.map { Retry(name: $0) { onRetry(retry) } } },
             spokenState: row.lockedLabel, dimmed: row.isDimmed, isPinned: isPinned, isCurrent: isCurrent)
@@ -643,12 +707,13 @@ extension MediaRow {
 
     /// A linked recording's row. `perform` runs what a tap on the row does.
     public init(
-        link row: LinkRowContent, isPinned: Bool = false, isCurrent: Bool = false,
-        perform: @escaping (LinkRowContent.Tap) -> Void
+        link row: LinkRowContent, keyTunings: MediaKeyTunings? = nil, isPinned: Bool = false,
+        isCurrent: Bool = false, perform: @escaping (LinkRowContent.Tap) -> Void
     ) {
         self.init(
             glyph: row.glyph, title: row.title,
             secondLine: row.outboundURL.map { .link(row.outboundLabel, $0, name: row.outboundName) },
+            keyTunings: keyTunings,
             actionLabel: row.actionLabel, action: row.tap.map { tap in { perform(tap) } }, notice: row.notice,
             dimmed: row.isDimmed, isPinned: isPinned, isCurrent: isCurrent)
     }

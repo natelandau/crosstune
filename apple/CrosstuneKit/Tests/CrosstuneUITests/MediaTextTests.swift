@@ -562,3 +562,59 @@ struct LinkTextTests {
         #expect(LinkText.outboundName(link(title: "Tommy Jarrell")) == "Open Tommy Jarrell on YouTube")
     }
 }
+
+@MainActor
+struct MediaKeyTuningsTests {
+    private let tunings: JSONObject = [
+        "violin": .object(["tuning": .string("Cross A (AEAE)")]),
+        "five_string_banjo": .object(["tuning": .string("Open G (gDGBD)"), "capo": .integer(2)]),
+        "a_newer_instrument": .object(["tuning": .string("DADA")]),
+        "guitar": .string("a shape from a newer server"),
+    ]
+
+    @Test(
+        arguments: [
+            (nil, [], false), ("  ", [], false), (nil, ["guitar"], false), (nil, ["violin"], true), ("A", [], true),
+        ] as [(String?, Set<String>, Bool)])
+    func existsOnlyWithAKeyOrATuningToShow(key: String?, instruments: Set<String>, exists: Bool) {
+        let shown = MediaKeyTunings(key: key, mode: "dorian", tunings: tunings, instruments: instruments)
+        #expect((shown != nil) == exists)
+    }
+
+    @Test func wrapsBetweenWordsButNeverInsideAnInstrumentsName() throws {
+        let shown = try #require(
+            MediaKeyTunings(
+                key: nil, mode: nil, tunings: tunings, instruments: ["violin", "five_string_banjo"]))
+        #expect(
+            shown.words == [
+                "Violin:", "Cross", "A", "(AEAE)\u{00A0}·", "5\u{2011}String\u{00A0}Banjo:", "Open", "G", "(gDGBD),",
+                "capo", "2",
+            ])
+    }
+
+    @Test(
+        arguments: [
+            (["2:58", "1930"], nil, ["2:58", "1930"]), (["2:58", "1930"], "0:06 of 2:58", ["0:06 of 2:58"]),
+            ([], nil, []), ([], "0:06 of 2:58", ["0:06 of 2:58"]), (nil, "0:06 of 2:58", []),
+        ] as [([String]?, String?, [String])])
+    func thePlayingTimeTakesThePlaceOfTheMeta(meta: [String]?, time: String?, parts: [String]) {
+        #expect(MediaKeyTunings.metaParts(meta, time: time) == parts)
+    }
+
+    @Test func aRecordingsRowSaysItsKeyInWordsThenItsTunings() {
+        let row = RecordingRowContent(recording: recording(label: "Jam"), file: nil, uploadLimits: nil, tuneTitle: nil)
+        let keyTunings = MediaKeyTunings(key: "Bb", mode: "dorian", tunings: tunings, instruments: ["violin"])
+        let name = MediaRow(recording: row, keyTunings: keyTunings, open: {}, perform: { _ in }, onRetry: { _ in })
+            .controlNames.first
+        #expect(name?.contains("\(row.meta), Key B flat dorian, Cross A (AEAE)") == true)
+    }
+
+    @Test func aLinksRowSaysItsKeyInWordsThenItsTunings() {
+        let link = RecordingLink(
+            id: "l1", tuneID: "t1", url: "https://example.com/x", provider: "youtube", title: "Jam")
+        let keyTunings = MediaKeyTunings(key: "F#", mode: "minor", tunings: tunings, instruments: ["violin"])
+        let name = MediaRow(link: LinkRowContent(link: link, embeddable: true), keyTunings: keyTunings) { _ in }
+            .controlNames.first
+        #expect(name?.hasSuffix("Jam, Key F sharp minor, Cross A (AEAE)") == true)
+    }
+}

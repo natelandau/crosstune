@@ -1,6 +1,19 @@
 import CrosstuneStore
 import CrosstuneVocabulary
 
+/// An edit to one instrument's tuning, capo, or both, leaving every other instrument as stored.
+public struct TuningChange: Hashable, Sendable {
+    public let instrument: String
+    public let tuning: Patch<String?>
+    public let capo: Patch<Int64?>
+
+    public init(instrument: String, tuning: Patch<String?> = .keep, capo: Patch<Int64?> = .keep) {
+        self.instrument = instrument
+        self.tuning = tuning
+        self.capo = capo
+    }
+}
+
 /// The tuning and capo an instrument's entry in a tune's tunings holds, or nils when it has
 /// none. A pulled row can come from a server newer than this build, so an entry or field of a
 /// shape this build does not know reads as unset rather than failing.

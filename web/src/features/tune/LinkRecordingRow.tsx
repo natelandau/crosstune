@@ -14,7 +14,7 @@ import {
   unlinkRecordingName,
 } from './linkRecordingCopy'
 import type { LinkRecordingRow } from './linkRecordingGroups'
-import { PlainLine, RecordingDetails } from './MediaRow'
+import { PlainLine, MediaDetailsLine } from './MediaRow'
 
 /**
  * One recording in the tune's Link Recording picker: the Recordings tab row's lines and states,
@@ -72,7 +72,7 @@ export function LinkRecordingRowView({
       title={title}
       detail={
         <>
-          {data.meta.length > 0 && <RecordingDetails parts={data.meta} />}
+          {data.meta.length > 0 && <MediaDetailsLine parts={data.meta} />}
           {origin && <PlainLine>{origin.site}</PlainLine>}
           {tuneLine && (
             <PlainLine glyph={<Link className="size-4 shrink-0" aria-hidden />}>

@@ -1,7 +1,8 @@
-import { INSTRUMENTS, type Instrument } from '../../api/vocabulary'
+import type { Instrument } from '../../api/vocabulary'
 import { TUNE_NOT_FOUND } from '../../commands/messages'
 import { updateTuneEntry, type TuneInput, type UserTuneInput } from '../../commands/tunes'
 import { writeTx } from '../../commands/write'
+import { changedTunings, type TuningPatch } from '../../domain/instruments'
 import { useDb } from '../../db/DbProvider'
 import type { CatalogEntry } from '../../db/types'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
@@ -14,35 +15,21 @@ import {
   inputsFromValues,
   TITLE_REQUIRED,
   timeSignatureChanged,
-  tuningValuesOf,
   typeChanged,
   valuesFromRows,
   type TuneFormValues,
-  type TuningValues,
 } from './tuneFormValues'
 
-export type AttributePatch = Partial<TuneFormValues>
+/** The fields an editor's draft holds. An instrument's tuning is written on its own. */
+export type AttributePatch = Partial<Omit<TuneFormValues, 'tunings'>>
 
 /**
- * A write's fields. A tuning entry may name only the part it changes: the other part keeps the
- * value stored when the write lands, so a pick made from an older render never writes it back.
+ * A write's fields. `tuning` changes one instrument's entry and names only the parts it changes:
+ * the other part keeps the value stored when the write lands, so a pick made from an older render
+ * never writes it back.
  */
-export type AttributeWritePatch = Omit<AttributePatch, 'tunings'> & {
-  tunings?: Partial<Record<Instrument, Partial<TuningValues>>>
-}
-
-/** The stored tunings with each changed entry's named parts written over them. */
-function patchTunings(
-  stored: TuneFormValues['tunings'],
-  changes: AttributeWritePatch['tunings'],
-): TuneFormValues['tunings'] {
-  if (!changes) return stored
-  const tunings = { ...stored }
-  for (const instrument of INSTRUMENTS) {
-    const change = changes[instrument]
-    if (change) tunings[instrument] = { ...tuningValuesOf(stored, instrument), ...change }
-  }
-  return tunings
+export type AttributeWritePatch = AttributePatch & {
+  tuning?: { instrument: Instrument; patch: TuningPatch }
 }
 
 export interface AttributeWrite {
@@ -77,7 +64,7 @@ export function useAttributeWrite(tuneId: string): AttributeWrite {
   const tuneRef = useLatest(tuneId)
   useResetOnChange(tuneId, clear)
 
-  const write = (patch: AttributeWritePatch) => {
+  const write = ({ tuning, ...patch }: AttributeWritePatch) => {
     const mine = tuneId
     run(async () => {
       let edit: Parameters<typeof reportEdit> | undefined
@@ -90,12 +77,7 @@ export function useAttributeWrite(tuneId: string): AttributeWrite {
           if (!tune || tune.deleted_at || !userTune || userTune.deleted_at) {
             throw new Error(TUNE_NOT_FOUND)
           }
-          const stored = valuesFromRows(tune, userTune)
-          let values: TuneFormValues = {
-            ...stored,
-            ...patch,
-            tunings: patchTunings(stored.tunings, patch.tunings),
-          }
+          let values: TuneFormValues = { ...valuesFromRows(tune, userTune), ...patch }
           if (patch.time_signature !== undefined) {
             values = timeSignatureChanged(values, patch.time_signature)
           }
@@ -104,6 +86,11 @@ export function useAttributeWrite(tuneId: string): AttributeWrite {
           }
           if (values.title.trim() === '') throw new Error(TITLE_REQUIRED)
           const inputs = inputsFromValues(values, { tune })
+          if (tuning) {
+            inputs.tune.tunings =
+              changedTunings(inputs.tune.tunings, tuning.instrument, tuning.patch) ??
+              inputs.tune.tunings
+          }
           await updateTuneEntry(
             db,
             { tuneId: mine, userTuneId: userTune.id },

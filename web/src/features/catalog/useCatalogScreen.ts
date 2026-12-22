@@ -10,7 +10,7 @@ import type { Instrument } from '../../api/vocabulary'
 import type { SortChoice } from '../../ui/sortChoice'
 import { useTunesWithScans } from '../scans/useScans'
 import { isTuningKey } from '../../domain/instruments'
-import { useInstruments } from '../settings/useInstruments'
+import { NO_INSTRUMENTS, useInstruments } from '../settings/useInstruments'
 import { sortCatalog, type CatalogSort } from './catalogSort'
 import {
   DEFAULT_FILTERS,
@@ -37,8 +37,6 @@ import { useLastPlayed } from './useLastPlayed'
 import type { CatalogEntry, CatalogEntryWithAudio } from '../../db/types'
 
 const NO_ENTRIES: CatalogEntryWithAudio[] = []
-const NO_INSTRUMENTS: ReadonlySet<Instrument> = new Set()
-
 export interface CatalogScreenOptions {
   onOpenTune(id: string): void
   onCreate(title: string): void
@@ -124,10 +122,12 @@ export function useCatalogScreen({
   const facets = useMemo(() => facetValues(entries), [entries])
   const visibleFacetList = useMemo(() => visibleFacets(facets, instruments), [facets, instruments])
   // A facet the musician cannot see must not narrow the list, and every write forgets it, so
-  // turning an instrument back on later does not bring a stale filter back with it.
+  // turning an instrument back on later does not bring a stale filter back with it. Until the
+  // tunes and instruments are read, no facet is known to be hidden.
+  const facetsKnown = loadedEntries !== undefined && loadedInstruments !== undefined
   const resets = useMemo(
-    () => hiddenResets(visibleFacetList, filters.missing),
-    [visibleFacetList, filters.missing],
+    () => (facetsKnown ? hiddenResets(visibleFacetList, filters.missing) : {}),
+    [facetsKnown, visibleFacetList, filters.missing],
   )
   const missingOptions = useMemo(
     () =>

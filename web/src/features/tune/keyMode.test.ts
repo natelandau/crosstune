@@ -10,7 +10,8 @@ describe('keyModeLabel', () => {
     ['G', 'modal', ' modal', 'G modal'],
     ['C', 'other', '', 'C'],
     ['C', 'lydian', '', 'C'],
-    ['F#', undefined, '', 'F#'],
+    ['F#', undefined, '', 'F sharp'],
+    ['Bb', 'dorian', ' dor', 'B flat dorian'],
   ] as const)('%s %s shows %j and reads %j', (key, mode, suffix, spoken) => {
     expect(keyModeLabel(key, mode)).toEqual({ suffix, spoken })
   })

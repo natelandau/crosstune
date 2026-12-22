@@ -9,7 +9,7 @@ import {
   byTuningKey,
   isTuningKey,
   TUNING_KEYS,
-  tuningEntry,
+  tuningForKey,
   tuningKeyInstrument,
   tuningLabel,
 } from '../../domain/instruments'
@@ -52,8 +52,7 @@ function facetValuesOf(
   if (facet === 'composer') return tune.composer_names
   if (facet === 'mode') return tune.modes
   if (!isTuningKey(facet)) return [tune[facet]]
-  const instrument = tuningKeyInstrument(facet)
-  return [instrument ? tuningEntry(tune.tunings, instrument).tuning : null]
+  return [tuningForKey(tune.tunings, facet)]
 }
 
 /**

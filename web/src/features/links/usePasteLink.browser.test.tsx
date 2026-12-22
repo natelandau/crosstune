@@ -4,7 +4,7 @@ import { createTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
 import { recordingAnalytics } from '../../usage/testing'
 import { openTestDb } from '../../test/db'
-import { dataProviders } from '../../test/providers'
+import { dataProviders, fakeEngine } from '../../test/providers'
 import { LINK_NOT_WEB, LINK_REQUIRED } from './pasteLinkCopy'
 import { usePasteLink } from './usePasteLink'
 
@@ -20,13 +20,13 @@ beforeEach(async () => {
   ))
 })
 
-function setup(analytics = recordingAnalytics()) {
+function setup(analytics = recordingAnalytics(), engine = fakeEngine()) {
   const onClose = vi.fn()
   const onInvalid = vi.fn()
   const hook = renderHook(
     ({ target }: { target: string | null }) => usePasteLink(target, { onClose, onInvalid }),
     {
-      wrapper: dataProviders({ db, analytics }),
+      wrapper: dataProviders({ db, analytics, engine }),
       initialProps: { target: tuneId as string | null },
     },
   )
@@ -72,6 +72,26 @@ describe('usePasteLink', () => {
     expect(onClose).not.toHaveBeenCalled()
     act(() => result.current.dismissed())
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('saves the key, mode, and tunings the resolver found', async () => {
+    const found = { key: 'G', mode: 'major', tunings: { violin: { tuning: 'GDAD' } } } as const
+    const url = 'https://www.slippery-hill.com/content/x'
+    const engine = fakeEngine({
+      resolveLink: async () => ({
+        url,
+        provider: 'slippery_hill',
+        provider_ref: null,
+        title: 'X',
+        artwork_url: null,
+        ...found,
+      }),
+    })
+    const { result } = setup(recordingAnalytics(), engine)
+    act(() => result.current.setUrl(url))
+    act(() => void result.current.submit())
+    await expect.poll(() => result.current.closing).toBe(true)
+    expect(await db.recording_links.toArray()).toMatchObject([found])
   })
 
   it('starts clean when it opens again', () => {

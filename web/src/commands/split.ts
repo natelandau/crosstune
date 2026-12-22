@@ -114,6 +114,7 @@ function pieceRow(
     source_url: parent.source_url ?? null,
     key: parent.key ?? null,
     mode: parent.mode ?? null,
+    tunings: parent.tunings ?? {},
     place_name: parent.place_name,
     place_id: parent.place_id,
     place_origin: parent.place_origin,

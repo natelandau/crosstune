@@ -25,7 +25,7 @@ public struct TuneRowText: Hashable, Sendable {
         title = tune.title
         key = KeyModeText(key: tune.key, modes: tune.modes)
         status = StatusStyle.normalized(userTune.status)
-        tuningParts = TuningText.rowParts(tune.tunings, instruments: instruments)
+        tuningParts = TuningText.rowParts(tune.tunings, instruments: instruments).map(\.shown)
         tunings = TuningText.row(tune.tunings, instruments: instruments)
         isArchived = userTune.archivedAt != nil
         self.note = note

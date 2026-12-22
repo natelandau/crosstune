@@ -1,19 +1,15 @@
 import { useMemo } from 'react'
-import type { Instrument } from '../../api/vocabulary'
 import type { CatalogEntry } from '../../db/types'
 import { ChosenMark } from '../../ui/ChosenMark'
 import { PickerSheet, type PickerSubmit } from '../../ui/PickerSheet'
 import { PickGlyph } from '../../ui/PickGlyph'
-import { useInstruments } from '../settings/useInstruments'
+import { NO_INSTRUMENTS, useInstruments } from '../settings/useInstruments'
 import { AddTypedTitle } from './AddTypedTitle'
 import { pickRowName, SEARCH_TUNES, TUNE_LIST } from './catalogCopy'
 import { enterAction } from './searchIntent'
 import { listCatalog } from './tuneMatches'
 import { TuneRowView } from './TuneRow'
 import type { TuneMatches } from './useTuneMatches'
-
-// A row shows no tunings until the settings row is read, rather than the results waiting on it.
-const NO_INSTRUMENTS: ReadonlySet<Instrument> = new Set()
 
 /** How many tunes one visit to the picker takes. */
 export type TunePickerSelection =
@@ -75,6 +71,7 @@ export function TunePickerSheet({
   emptyHint?: string
   error?: string | null
 }) {
+  // A row shows no tunings until the settings row is read, rather than the results waiting on it.
   const instruments = useInstruments() ?? NO_INSTRUMENTS
   const { query, setQuery } = search
   const { entries, matches, outcome } = search.matches

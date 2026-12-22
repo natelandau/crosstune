@@ -243,6 +243,20 @@ extension StoreWriter {
         try requeueFailedUpload(recordingID, at: time)
     }
 
+    /// Changes one instrument's tuning on a recording. The change applies to the row as stored,
+    /// so it never writes over another instrument's newer entry with an older copy.
+    public func updateRecordingTuning(_ recordingID: String, _ change: TuningChange, at time: Timestamp) throws {
+        guard var recording = try Recording.fetchOne(db, key: recordingID), recording.deletedAt == nil else {
+            throw CommandError.recordingNotFound
+        }
+        let entry = tuningEntry(recording.tunings, instrument: change.instrument)
+        recording.tunings = setTuning(
+            recording.tunings, instrument: change.instrument, tuning: change.tuning.resolved(from: entry.tuning),
+            capo: change.capo.resolved(from: entry.capo))
+        try put(recording, at: time)
+        try requeueFailedUpload(recordingID, at: time)
+    }
+
     /// An edit re-pushes the row, so a failed upload gets another try with it.
     func requeueFailedUpload(_ recordingID: String, at time: Timestamp) throws {
         if var file = try RecordingFile.fetchOne(db, key: recordingID), file.localState == .failedUpload {
@@ -449,6 +463,12 @@ extension Commands {
                 playerNames: playerNames, sourceName: sourceName, sourceURL: sourceURL, key: key,
                 mode: mode, place: place, at: time)
         }
+    }
+
+    public func updateRecordingTuning(_ recordingID: String, _ change: TuningChange, at time: Timestamp = .now)
+        async throws
+    {
+        try await store.write { writer in try writer.updateRecordingTuning(recordingID, change, at: time) }
     }
 
     public func updateRecordingDate(

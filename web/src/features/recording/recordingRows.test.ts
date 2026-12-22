@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
+import type { Instrument } from '../../api/vocabulary'
 import type { LocalRecording } from '../../db/types'
+import { capoLabel, tuningLabel } from '../../domain/instruments'
 import { recordingRow } from '../../test/rows'
 import { spokenKey } from '../../ui/keyName'
 import type { RecordingView } from '../recordings/useRecordings'
@@ -72,13 +74,76 @@ it.each([
   expect(source?.link?.url).toBe(link)
 })
 
-it.each([
+it.each<{
+  case: string
+  extra: Partial<LocalRecording>
+  instruments?: Instrument[]
+  addable: string[]
+}>([
   { case: 'empty', extra: {}, addable: ['key', 'source'] },
   { case: 'with a key', extra: { key: 'D' }, addable: ['source'] },
   { case: 'with only a mode', extra: { mode: 'major' }, addable: ['source'] },
   { case: 'with only the mode other', extra: { mode: 'other' }, addable: ['key', 'source'] },
   { case: 'with a source', extra: { source_name: 'Slippery-Hill' }, addable: ['key'] },
   { case: 'with both', extra: { key: 'D', source_name: 'Slippery-Hill' }, addable: [] },
-])('Add Detail offers the details a recording $case leaves empty', ({ extra, addable }) => {
-  expect(addableRecordingDetails(recordingRow('r1', extra))).toEqual(addable)
+  {
+    case: 'empty, for two instruments',
+    extra: {},
+    instruments: ['violin', 'five_string_banjo'],
+    addable: ['key', 'tuning:violin', 'tuning:five_string_banjo', 'source'],
+  },
+  {
+    case: 'with a violin tuning, for two instruments',
+    extra: { tunings: { violin: { tuning: 'GDAD' } } },
+    instruments: ['violin', 'five_string_banjo'],
+    addable: ['key', 'tuning:five_string_banjo', 'source'],
+  },
+  {
+    case: 'with only a capo on an instrument not played',
+    extra: { tunings: { guitar: { capo: 2 } } },
+    instruments: ['violin'],
+    addable: ['key', 'tuning:violin', 'tuning:guitar', 'source'],
+  },
+])(
+  'Add Detail offers the details a recording $case leaves empty',
+  ({ extra, instruments = [], addable }) => {
+    const offered = addableRecordingDetails(recordingRow('r1', extra), new Set(instruments))
+    expect(offered).toEqual(addable)
+  },
+)
+
+it.each([
+  { case: 'no tunings', tunings: {}, rows: [] },
+  {
+    case: 'a violin tuning, whatever the musician plays',
+    tunings: { violin: { tuning: 'GDAD' } },
+    rows: [['tuning:violin', tuningLabel('violin'), 'GDAD']],
+  },
+  {
+    case: 'a banjo capo as a row of its own',
+    tunings: { five_string_banjo: { tuning: 'gDGBD', capo: 2 } },
+    rows: [
+      ['tuning:five_string_banjo', tuningLabel('five_string_banjo'), 'gDGBD'],
+      ['capo:five_string_banjo', capoLabel('five_string_banjo'), '2'],
+    ],
+  },
+  {
+    case: 'an unknown instrument and an entry that is not an object',
+    tunings: { hurdy_gurdy: { tuning: 'GDAD' }, violin: 'GDAD' },
+    rows: [],
+  },
+])('tuning rows for $case', ({ tunings, rows }) => {
+  // A pulled row can hold what this client's types do not allow.
+  const extra = { key: 'D', source_name: 'Slippery-Hill', tunings } as Partial<LocalRecording>
+  const shown = rowsOf(viewOf(null, extra))
+  expect(shown.map((row) => row.id)).toEqual([
+    'recorded',
+    'players',
+    'key',
+    ...rows.map(([id]) => id),
+    'source',
+  ])
+  expect(
+    shown.filter((row) => row.id.includes(':')).map((row) => [row.id, row.label, row.text]),
+  ).toEqual(rows)
 })

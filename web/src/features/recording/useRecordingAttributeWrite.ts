@@ -1,10 +1,16 @@
 import { useCallback, useState } from 'react'
 import type { RecordingRow } from '../../api/types'
+import type { Instrument } from '../../api/vocabulary'
 import { RECORDING_NOT_FOUND } from '../../commands/messages'
 import { same } from '../../commands/bulk'
-import { updateRecording, type RecordedDatePatch } from '../../commands/recordings'
+import {
+  updateRecording,
+  updateRecordingTuning,
+  type RecordedDatePatch,
+} from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
 import type { LocalRecording } from '../../db/types'
+import type { TuningPatch } from '../../domain/instruments'
 import { messageFor } from '../../ui/useAction'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { AnalyticsClient } from '../../usage/client'
@@ -17,13 +23,23 @@ export type RecordingPatch = RecordedDatePatch &
   Partial<
     Pick<
       RecordingRow,
-      'label' | 'tune_id' | 'player_names' | 'source_name' | 'source_url' | 'key' | 'mode' | 'notes'
+      | 'label'
+      | 'tune_id'
+      | 'player_names'
+      | 'source_name'
+      | 'source_url'
+      | 'key'
+      | 'mode'
+      | 'tunings'
+      | 'notes'
     >
   >
 
 export interface RecordingAttributeWrite {
   /** Writes the patch to the recording the hook was opened for. */
   write: (patch: RecordingPatch) => Promise<void>
+  /** Changes one instrument's tuning or capo on that recording. */
+  writeTuning: (instrument: Instrument, patch: TuningPatch) => Promise<void>
   /** Runs a write of the recording's own, such as its place, reporting a refusal as `write` does. */
   run: (save: () => Promise<unknown>) => Promise<void>
   /** The last write's refusal. */
@@ -39,6 +55,7 @@ const DETAIL_FIELDS = {
   source: ['source_name'],
   source_link: ['source_url'],
   key: ['key', 'mode'],
+  tunings: ['tunings'],
 } as const satisfies Record<
   RecordingField,
   readonly (keyof RecordingPatch & keyof LocalRecording)[]
@@ -96,5 +113,19 @@ export function useRecordingAttributeWrite(recordingId: string): RecordingAttrib
     [db, analytics, recordingId, run],
   )
 
-  return { write, run, error }
+  const writeTuning = useCallback(
+    (instrument: Instrument, patch: TuningPatch) =>
+      run(async () => {
+        const before = await updateRecordingTuning(db, recordingId, instrument, patch)
+        if (!before) return
+        analytics.send('recording_details_edited', {
+          fields_changed: ['tunings'],
+          origin: recordingOrigin(before),
+          recording_id: recordingId,
+        })
+      }),
+    [db, analytics, recordingId, run],
+  )
+
+  return { write, writeTuning, run, error }
 }

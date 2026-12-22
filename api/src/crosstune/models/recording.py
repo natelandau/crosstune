@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -20,7 +21,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from crosstune.db.base import Base, SyncColumns
@@ -144,6 +145,7 @@ class Recording(SyncColumns, Base):
             f"cardinality(player_names) <= {MAX_NAMES}", name="ck_recordings_player_names"
         ),
         CheckConstraint(in_list("mode", tuple(Mode)), name="ck_recordings_mode"),
+        CheckConstraint("jsonb_typeof(tunings) = 'object'", name="ck_recordings_tunings"),
         Index("ix_recordings_user_id_server_seq", "user_id", "server_seq"),
         # The purge sweep reads tombstones on every runner pass, across every user.
         Index("ix_recordings_tombstones", "id", postgresql_where=text("deleted_at is not null")),
@@ -206,6 +208,9 @@ class Recording(SyncColumns, Base):
     )
     key: Mapped[str | None] = mapped_column(String(LIMITS["recordings"]["key"]), nullable=True)
     mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    tunings: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
     # Coordinates are both set or both null, and a name or accuracy needs them. Stored at
     # full precision; accuracy is the reported radius in whole meters, null for a picked place.
     place_lat: Mapped[float | None] = mapped_column(Double, nullable=True)

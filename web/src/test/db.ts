@@ -1,5 +1,6 @@
+import Dexie from 'dexie'
 import { onTestFinished } from 'vitest'
-import { CrosstuneDb, deleteDatabase, openDatabase } from '../db/schema'
+import { CrosstuneDb, databaseName, deleteDatabase, openDatabase } from '../db/schema'
 
 /**
  * A fresh database the current test owns, deleted once the test finishes. The delete waits for
@@ -21,4 +22,12 @@ export async function createUserDb(
   await db.open()
   db.close()
   return userId
+}
+
+/** Leaves a user's database on disk, holding one tune, as an app one database version ahead does. */
+export async function createNewerDatabase(userId: string): Promise<void> {
+  const newer = new Dexie(databaseName(userId))
+  newer.version(openDatabase(userId).verno + 1).stores({ tunes: 'id', meta: 'key' })
+  await newer.table('tunes').put({ id: 't1' })
+  newer.close()
 }

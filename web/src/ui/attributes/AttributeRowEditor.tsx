@@ -5,6 +5,7 @@ import { CapsuleLabel } from '../Capsule'
 import { isWebUrl, openExternal } from '../../platform/openExternal'
 import { FIELD_LABEL, FIELD_VALUE_SHAPE } from '../form/FieldRow'
 import { IconButton } from '../IconButton'
+import { KeyPill } from '../KeyPill'
 import { ROW_PRESS } from '../press'
 import { AttributeEditor, type AttributeEditorFrame, type PatchSave } from './AttributeEditor'
 
@@ -19,7 +20,7 @@ const STACKED_SHAPE = `${ROW_PRESS} flex min-h-(--target) w-full flex-col justif
  */
 export type AttributeRowVariant = 'grouped' | 'stacked'
 
-interface RowFace {
+export interface RowFace {
   label: string
   /** Null when there is no value, which shows `emptyText`. */
   text: string | null
@@ -33,10 +34,18 @@ interface RowFace {
   names?: readonly string[]
   /** The value as a screen reader should say it, where `text` reads wrongly aloud, such as "Bb". */
   spokenText?: string
+  /** Shows a key as its pill in place of `text`. */
+  keyPill?: RowKeyPill
   /** A web address the row opens from a button of its own after it, the rest of the row still
    * opening the editor. `label` names that button. An address that is not an http or https page
    * shows no button. */
   link?: RowLink
+}
+
+/** A key a row shows as a pill, with the text that follows the key inside it. */
+export interface RowKeyPill {
+  value: string
+  suffix: string
 }
 
 /** A web address a row opens in a new tab, and the accessible name of the button that does. */
@@ -90,25 +99,28 @@ const valueOf = ({ names, text, emptyText }: RowFace): string =>
 
 function RowText(face: RowFace) {
   const shape = shapeOf(face)
-  const { names } = face
-  const value =
-    names && names.length > 0 ? (
-      // One capsule per name, wrapping between names and never inside one.
-      <span className={shape.names}>
-        {names.map((name) => (
-          // A name wider than the row wraps inside its capsule, and only then.
-          <CapsuleLabel key={name} set wraps className="py-0.5">
-            {name}
-          </CapsuleLabel>
-        ))}
-      </span>
-    ) : (
-      <span
-        className={`${shape.value} ${names || face.text === null ? 'text-secondary' : shape.filled}`}
-      >
-        {valueOf(face)}
-      </span>
-    )
+  const { names, keyPill } = face
+  const value = keyPill ? (
+    <span className={shape.value}>
+      <KeyPill value={keyPill.value} suffix={keyPill.suffix} />
+    </span>
+  ) : names && names.length > 0 ? (
+    // One capsule per name, wrapping between names and never inside one.
+    <span className={shape.names}>
+      {names.map((name) => (
+        // A name wider than the row wraps inside its capsule, and only then.
+        <CapsuleLabel key={name} set wraps className="py-0.5">
+          {name}
+        </CapsuleLabel>
+      ))}
+    </span>
+  ) : (
+    <span
+      className={`${shape.value} ${names || face.text === null ? 'text-secondary' : shape.filled}`}
+    >
+      {valueOf(face)}
+    </span>
+  )
   return (
     <>
       <span className={shape.label}>{face.label}</span>
@@ -181,6 +193,7 @@ export function AttributeRowEditor<P extends object>({
   wraps,
   names,
   spokenText,
+  keyPill,
   link,
   buttonRef,
   onOpen,
@@ -219,6 +232,7 @@ export function AttributeRowEditor<P extends object>({
         wraps={wraps}
         names={names}
         spokenText={spokenText}
+        keyPill={keyPill}
         link={link}
         onPress={onOpen}
         onPressStart={onPressStart}

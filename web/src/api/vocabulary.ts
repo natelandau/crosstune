@@ -116,6 +116,15 @@ export const CASCADE_EDGES = [
 ] as const
 export type CascadeEdge = (typeof CASCADE_EDGES)[number]
 
+export const VIOLIN_TUNINGS = [
+  'Standard (GDAE)',
+  'Cross A (AEAE)',
+  'Cross G (GDGD)',
+  'High Bass (ADAE)',
+  'Calico (AEAC#)',
+  'Dead Man (DDAD)',
+] as const
+
 export const TUNE_LIMITS = {
   alternate_titles: 200,
   alternate_titles_count: 50,
@@ -142,6 +151,7 @@ export const LIST_LIMITS = {
 
 export const LINK_LIMITS = {
   artwork_url: 2048,
+  key: 10,
   provider_ref: 200,
   title: 300,
   url: 2048,

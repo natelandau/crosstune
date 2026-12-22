@@ -587,7 +587,7 @@ async def test_the_daily_run_sends_notices_and_finishes_withdrawals_once_a_day(
 
     before = utc_now()
     assert await job_runner.run_once() == 1
-    task = job_runner.billing_notices_task
+    task = job_runner.billing_notices.task
     assert task is not None
     await task
     assert await job_runner.run_once() == 0
@@ -616,8 +616,8 @@ async def test_the_daily_run_finishes_withdrawals_without_a_mailer(
     job_runner = _runner(engine, settings, stripe=FakeStripe(), revenuecat=FakeRevenueCat())
 
     assert await job_runner.run_once() == 1
-    assert job_runner.billing_notices_task is not None
-    await job_runner.billing_notices_task
+    assert job_runner.billing_notices.task is not None
+    await job_runner.billing_notices.task
 
     withdrawals.assert_awaited_once()
     assert withdrawals.await_args.args[3] is None
@@ -634,8 +634,8 @@ async def test_the_daily_run_sends_notices_without_billing_clients(
     job_runner = _runner(engine, settings, mailer=FakeMailer())
 
     assert await job_runner.run_once() == 1
-    assert job_runner.billing_notices_task is not None
-    await job_runner.billing_notices_task
+    assert job_runner.billing_notices.task is not None
+    await job_runner.billing_notices.task
 
     notices.assert_awaited_once()
     withdrawals.assert_not_awaited()
@@ -654,8 +654,8 @@ async def test_a_failing_withdrawal_pass_still_sends_notices(
 
     with caplog.at_level(logging.ERROR):
         assert await job_runner.run_once() == 1
-        assert job_runner.billing_notices_task is not None
-        await job_runner.billing_notices_task
+        assert job_runner.billing_notices.task is not None
+        await job_runner.billing_notices.task
 
     notices.assert_awaited_once()
     assert any("pending withdrawals" in r.getMessage() for r in caplog.records)

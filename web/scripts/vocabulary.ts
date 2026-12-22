@@ -93,6 +93,7 @@ const CONSTANT_NAMES: Record<string, string> = {
   MaxCascadedRows: 'MAX_CASCADED_ROWS',
   CascadingTables: 'CASCADING_TABLES',
   CascadeEdges: 'CASCADE_EDGES',
+  ViolinTunings: 'VIOLIN_TUNINGS',
 }
 
 /** A number field's minimum and/or maximum, directly or under anyOf. */

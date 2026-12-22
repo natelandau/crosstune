@@ -168,7 +168,10 @@ final class RecordingPageModel {
         following?.cancel()
         let id = recordingID
         fields = RecordingAttributeModel(store: store, recordingID: id, analytics: analytics)
-        let query = LiveQuery<ScreenRows??>(store, initial: nil) { .some(try ScreenRows.fetch($0, id: id)) }
+        let settingsRow = settingsID(clerkUserID: store.userID)
+        let query = LiveQuery<ScreenRows??>(store, initial: nil) {
+            .some(try ScreenRows.fetch($0, id: id, settingsRow: settingsRow))
+        }
         self.query = query
         syncSinceOpen.follow { query.value.map { $0 != nil } }
         following = Task { [weak self] in
@@ -409,6 +412,8 @@ struct ScreenRows: Equatable, Sendable {
     var userTuneID: String?
     /// Whether the recording's tune plays it first in lists.
     var playsFirst = false
+    /// The instruments the musician plays, which Add Detail… offers tunings for.
+    var instruments: Set<String> = []
 
     var view: RecordingView {
         RecordingView(
@@ -424,7 +429,8 @@ struct ScreenRows: Equatable, Sendable {
         RecordingLimits.sourceEndMs(recording, file: file).map { max(0, $0 - recording.trimStartMs) }
     }
 
-    static func fetch(_ db: Database, id: String) throws -> ScreenRows? {
+    /// Reads the instruments only with the account's `settingsRow`.
+    static func fetch(_ db: Database, id: String, settingsRow: String?) throws -> ScreenRows? {
         guard let recording = try Recording.fetchOne(db, key: id), recording.deletedAt == nil else { return nil }
         let tune = try recording.tuneID.flatMap { try Tune.fetchOne(db, key: $0) }
         let live = tune?.deletedAt == nil ? tune : nil
@@ -433,6 +439,7 @@ struct ScreenRows: Equatable, Sendable {
         }
         let places = linked.map { [$0.id: $0] } ?? [:]
         let userTune = try live.flatMap { try UserTune.live(tuneID: $0.id, in: db) }
+        let settings = try settingsRow.flatMap { try StoredSettings.liveRow(db, settingsRow: $0) }
         return ScreenRows(
             recording: recording, file: try RecordingFile.fetchOne(db, key: id), tuneID: live?.id,
             tuneTitle: live?.title, tuneKey: live?.key, partStructure: live?.partStructure,
@@ -440,6 +447,7 @@ struct ScreenRows: Equatable, Sendable {
             holdsSplitAudio: RecordingLimits.holdsSplitAudio(
                 recording, waitingParentIDs: try RecordingLimits.waitingParentIDs(db)),
             loops: try RecordingLoop.filter(RecordingLoop.CodingKeys.recordingID == id).fetchAll(db),
-            linkedPlace: linked, userTuneID: userTune?.id, playsFirst: userTune?.playRecordingID == id)
+            linkedPlace: linked, userTuneID: userTune?.id, playsFirst: userTune?.playRecordingID == id,
+            instruments: Set(settings?.instruments ?? []))
     }
 }

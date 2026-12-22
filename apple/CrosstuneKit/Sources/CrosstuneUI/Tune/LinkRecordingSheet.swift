@@ -183,7 +183,8 @@ private struct LinkRecordingPickerRowLines: View {
 
     var body: some View {
         MediaRowLines(
-            title: content.title, meta: content.meta, notice: content.notice, error: content.error, fade: fade,
+            title: content.title, metaParts: content.metaParts, notice: content.notice, error: content.error,
+            fade: fade,
             isCurrent: isCurrent
         ) {
             if let siteLine {

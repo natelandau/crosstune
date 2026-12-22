@@ -14,7 +14,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import Row, UniqueConstraint, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from crosstune.db.locks import advisory_lock_key
 from crosstune.models import UploadSlot
@@ -5206,3 +5206,52 @@ async def test_0075_adds_a_recording_mode_that_takes_only_tune_modes(
     async with engine.begin() as conn:
         await conn.execute(text("update recordings set mode = 'dorian'"))
         assert (await conn.execute(text("select mode from recordings"))).scalar_one() == "dorian"
+
+
+async def test_0076_adds_tunings_and_link_key(
+    engine: AsyncEngine, database_url: str, truncate_all: None
+) -> None:
+    """Upgrading fills stored rows with no tunings and leaves their sync stamps alone."""
+    config = Config("alembic.ini")
+    config.set_main_option(name="sqlalchemy.url", value=database_url)
+    stamps = text(
+        "select server_seq, updated_at from recordings "
+        "union all select server_seq, updated_at from recording_links order by server_seq"
+    )
+    try:
+        await anyio.to_thread.run_sync(command.downgrade, config, "0075")
+        await _seed_recording(engine)
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "insert into tunes (id, owner_user_id, title, is_crooked, created_at, "
+                    "updated_at) select '018f0000-0000-7000-8000-000000000002', id, "
+                    "'Cluck Old Hen', false, now(), now() from users"
+                )
+            )
+            await conn.execute(
+                text(
+                    "insert into recording_links (id, tune_id, added_by_user_id, url, provider, "
+                    "created_at, updated_at) select '018f0000-0000-7000-8000-000000000003', "
+                    "'018f0000-0000-7000-8000-000000000002', id, 'https://x', 'other', now(), "
+                    "now() from users"
+                )
+            )
+            before = (await conn.execute(stamps)).all()
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+    async with engine.connect() as conn:
+        assert (await conn.execute(text("select tunings from recordings"))).scalar_one() == {}
+        link = (
+            await conn.execute(text("select tunings, key, mode, page_read_at from recording_links"))
+        ).one()
+        assert tuple(link) == ({}, None, None, None)
+        assert (await conn.execute(stamps)).all() == before
+    for statement, constraint in (
+        ("update recordings set tunings = '[]'", "ck_recordings_tunings"),
+        ("update recording_links set tunings = '[]'", "ck_recording_links_tunings"),
+        ("update recording_links set mode = 'lydian'", "ck_recording_links_mode"),
+    ):
+        with pytest.raises(expected_exception=IntegrityError, match=constraint):
+            async with engine.begin() as conn:
+                await conn.execute(text(statement))

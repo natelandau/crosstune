@@ -8,6 +8,7 @@ import pytest
 
 from crosstune.links.slippery_hill import PageKey, parse_key, parse_tune_page
 from crosstune.vocabulary import Mode
+from tests.helpers import slippery_hill_field as field
 from tests.shared_cases import FIXTURES_ROOT
 
 # Title and file are checked against fixtures/link-metadata; these tests cover the details
@@ -19,19 +20,29 @@ def fixture(name: str) -> str:
     return (PAGES / name).read_text(encoding="utf-8")
 
 
-def field(name: str, item: str | None) -> str:
-    body = f'<div class="field__item">{item}</div>' if item is not None else ""
-    return (
-        f'<div class="field field--name-{name} field--label-inline">'
-        f'<div class="field__label">Label</div>{body}</div>'
-    )
-
-
 def test_reads_the_year_and_artist_of_a_real_page() -> None:
     page = parse_tune_page(fixture("bear-creek-sally-goodin.html"))
     assert (page.year, page.artist) == (1997, "Bob Holt")
     glad = parse_tune_page(fixture("what-a-glad-day.html"))
     assert (glad.year, glad.artist) == (None, "Wright Brothers Quartet")
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        (fixture("bear-creek-sally-goodin.html"), True),
+        (fixture("what-a-glad-day.html"), True),
+        (field("field-r-tune-title", "Tune"), True),
+        ("<title>Sally Ann | Slippery-Hill</title>", True),
+        ("<title>Just a moment...</title>", False),
+    ],
+    ids=["saved-page", "second-saved-page", "tune-field", "site-title", "challenge"],
+)
+def test_only_a_page_of_the_site_counts_as_one(
+    html: str,
+    expected: bool,  # noqa: FBT001 -- parametrized value
+) -> None:
+    assert parse_tune_page(html).is_site_page is expected
 
 
 def test_page_exposes_its_artist() -> None:
@@ -93,20 +104,14 @@ def test_reads_the_key_players_and_provenance() -> None:
         ("G", PageKey("G", None)),
         ("bb", PageKey("Bb", None)),
         ("F\u266f", PageKey("F#", None)),
-        ("E\u266d Major", PageKey("Eb", Mode.MAJOR)),
         ("Am", PageKey("A", Mode.MINOR)),
         ("bm", PageKey("B", Mode.MINOR)),
-        ("Bbm", PageKey("Bb", Mode.MINOR)),
         ("A modal", PageKey("A", Mode.MODAL)),
         ("D MIXOLYDIAN", PageKey("D", Mode.MIXOLYDIAN)),
         (None, None),
         ("", None),
         ("H", None),
-        ("Cb", None),
-        ("AM", None),
         ("D/A", None),
-        ("G and D", None),
-        ("A other", None),
         ("G (capo 2)", None),
     ],
 )

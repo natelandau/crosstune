@@ -5,6 +5,7 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import { DbProvider, useDb } from './DbProvider'
 import type { CrosstuneDb } from './schema'
 import { databaseName, deleteDatabase } from './schema'
+import { createNewerDatabase } from '../test/db'
 
 function Probe() {
   const db = useDb()
@@ -69,10 +70,7 @@ describe('DbProvider', () => {
 describe('DbProvider with a newer database', () => {
   it('shows its fallback instead of the app and keeps the rows', async () => {
     const userId = testUser()
-    const newer = new Dexie(databaseName(userId))
-    newer.version(29).stores({ tunes: 'id', meta: 'key' })
-    await newer.table('tunes').put({ id: 't1' })
-    newer.close()
+    await createNewerDatabase(userId)
 
     render(
       <DbProvider userId={userId} whenNewer={<p>newer database</p>}>

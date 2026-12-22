@@ -12,7 +12,6 @@ import pytest
 from sqlalchemy import delete, select, update
 
 from crosstune.db.base import new_uuid7
-from crosstune.db.engine import make_sessionmaker
 from crosstune.db.locks import lock_user as real_lock_user
 from crosstune.email.resend import EmailMessage, MailerRateLimitedError, MailerUnavailableError
 from crosstune.inactivity import sweep as sweep_module
@@ -72,11 +71,6 @@ class Seeded:
     recording: Recording
     loop: RecordingLoop
     scan: Scan
-
-
-@pytest.fixture
-def sessionmaker(engine) -> async_sessionmaker[AsyncSession]:
-    return make_sessionmaker(engine)
 
 
 @pytest.fixture

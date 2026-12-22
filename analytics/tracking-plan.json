@@ -193,7 +193,8 @@
       "players",
       "source",
       "source_link",
-      "key"
+      "key",
+      "tunings"
     ],
     "name_rename_scope": [
       "here",
@@ -1523,7 +1524,7 @@
       }
     },
     "recording_details_edited": {
-      "description": "A recording's players, source, source link, or key were edited.",
+      "description": "A recording's players, source, source link, key, or tunings were edited. No key or tuning value is sent.",
       "clients": [
         "apple",
         "web"

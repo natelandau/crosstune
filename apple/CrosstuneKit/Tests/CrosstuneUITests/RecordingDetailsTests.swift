@@ -1,4 +1,5 @@
 import CrosstuneAnalytics
+import CrosstuneCommands
 import CrosstuneStore
 import CrosstuneTestSupport
 import Foundation
@@ -32,6 +33,12 @@ import Testing
             (
                 detailsRecording(tuneID: "t1", key: "D", sourceName: "Slippery-Hill"),
                 [.tune, .recorded, .players, .key, .source]
+            ),
+            (
+                detailsRecording(
+                    key: "D", sourceName: "Slippery-Hill",
+                    tunings: ["five_string_banjo": storedTuning(capo: 2), "violin": storedTuning("GDAE")]),
+                [.recorded, .players, .key, .tuning("violin"), .capo("five_string_banjo"), .source]
             ),
         ])
     func detailRowsInOrder(_ recording: Recording, ids: [RecordingAttributeID]) {
@@ -99,15 +106,65 @@ import Testing
 
     @Test(
         arguments: [
-            (detailsRecording(), [RecordingAttributeID.key, .source]),
-            (detailsRecording(key: "D"), [.source]),
-            (detailsRecording(sourceName: "Slippery-Hill"), [.key]),
-            (detailsRecording(key: "D", sourceURL: "slippery-hill.com/x"), []),
-            (detailsRecording(mode: "major"), [.source]),
-            (detailsRecording(mode: "other"), [.key, .source]),
+            (detailsRecording(), [RecordingAttributeID.key, .tuning("violin"), .source]),
+            (detailsRecording(key: "D"), [.tuning("violin"), .source]),
+            (detailsRecording(sourceName: "Slippery-Hill"), [.key, .tuning("violin")]),
+            (detailsRecording(key: "D", sourceURL: "slippery-hill.com/x"), [.tuning("violin")]),
+            (detailsRecording(mode: "major"), [.tuning("violin"), .source]),
+            (detailsRecording(mode: "other"), [.key, .tuning("violin"), .source]),
+            (detailsRecording(key: "D", tunings: ["violin": storedTuning("GDAE")]), [.source]),
         ])
     func addDetailOffersTheEmptyDetails(_ recording: Recording, addable: [RecordingAttributeID]) {
-        #expect(RecordingPageRows.addable(recording) == addable)
+        #expect(RecordingPageRows.addable(recording, instruments: ["violin"]) == addable)
+    }
+
+    /// Each set value is a row, a capo after its tuning and the instruments in their usual order.
+    /// An instrument this build does not know, and an entry that is not an object, give none.
+    @Test(
+        arguments: [
+            ([:], []),
+            (["violin": storedTuning("GDAE")], ["\(violinTuning): GDAE"]),
+            (
+                ["five_string_banjo": storedTuning("Open G (gDGBD)", capo: 2), "violin": storedTuning("AEAE")],
+                ["\(violinTuning): AEAE", "\(banjoTuning): Open G (gDGBD)", "\(banjoCapo): 2"]
+            ),
+            (["five_string_banjo": storedTuning(capo: 2)], ["\(banjoCapo): 2"]),
+            (["theremin": storedTuning("GDAE"), "violin": .string("GDAE")], []),
+        ] as [(JSONObject, [String])])
+    func everyStoredTuningIsARow(_ tunings: JSONObject, shown: [String]) {
+        let rows = TuningDetailRows.set(tunings)
+        #expect(rows.map { "\($0.label): \($0.text ?? "")" } == shown)
+    }
+
+    @Test(
+        arguments: [
+            ([:], ["violin", "five_string_banjo"], ["violin", "five_string_banjo"]),
+            (["violin": storedTuning("GDAE")], ["violin", "five_string_banjo"], ["five_string_banjo"]),
+            (["five_string_banjo": storedTuning(capo: 2)], ["five_string_banjo"], ["five_string_banjo"]),
+            (["violin": .string("GDAE")], ["violin"], ["violin"]),
+            (["guitar": storedTuning(capo: 3)], ["violin"], ["violin", "guitar"]),
+            ([:], [], []),
+        ] as [(JSONObject, Set<String>, [String])])
+    func aTuningIsOfferedForEachInstrumentPlayedOrWithACapo(
+        _ tunings: JSONObject, instruments: Set<String>, offered: [String]
+    ) {
+        #expect(TuningDetailRows.addable(tunings, instruments: instruments) == offered)
+    }
+
+    @Test func thePageReadsTheInstrumentsTheMusicianPlays() async throws {
+        let store = try root.open()
+        let settingsRow = settingsID(clerkUserID: store.userID)
+        try await store.write { writer in
+            try writer.put(detailsRecording("a"), at: noon)
+            try writer.put(
+                UserSettings(
+                    id: settingsRow, createdAt: noon, audioQuality: "standard", instruments: ["mandolin"]),
+                at: noon)
+        }
+
+        let read = try await store.read { db in try ScreenRows.fetch(db, id: "a", settingsRow: settingsRow) }
+
+        #expect(read?.instruments == ["mandolin"])
     }
 
     /// Fails until the web client's Source copy lands beside this lane's.
@@ -160,11 +217,15 @@ import Testing
     }
 }
 
+private let violinTuning = TuneFieldLabels.tuning("violin")
+private let banjoTuning = TuneFieldLabels.tuning("five_string_banjo")
+private let banjoCapo = TuneFieldLabels.capo("five_string_banjo")
+
 private func detailsRecording(
     _ id: String = "r1", tuneID: String? = nil, playerNames: [String] = [], key: String? = nil,
-    mode: String? = nil, sourceName: String? = nil, sourceURL: String? = nil
+    mode: String? = nil, sourceName: String? = nil, sourceURL: String? = nil, tunings: JSONObject = [:]
 ) -> Recording {
     Recording(
         id: id, tuneID: tuneID, source: "microphone", addedAt: noon, state: "ready", playerNames: playerNames,
-        sourceName: sourceName, sourceURL: sourceURL, key: key, mode: mode)
+        sourceName: sourceName, sourceURL: sourceURL, key: key, mode: mode, tunings: tunings)
 }

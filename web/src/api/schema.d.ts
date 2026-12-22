@@ -864,13 +864,13 @@ export interface components {
         GrantSource: "trial" | "apple" | "stripe" | "comp";
         /**
          * Instrument
-         * @description An instrument with a per-tune tuning. The order is the order the client lists them in.
+         * @description An instrument with a tuning. The order is the order the client lists them in.
          * @enum {string}
          */
         Instrument: "violin" | "five_string_banjo" | "tenor_banjo" | "guitar" | "mandolin" | "bouzouki" | "mountain_dulcimer";
         /**
          * InstrumentTuning
-         * @description One instrument's tuning on a tune.
+         * @description One instrument's tuning on a tune, a recording, or a recording link.
          */
         InstrumentTuning: {
             /** Tuning */
@@ -1766,6 +1766,8 @@ export interface components {
              * @default null
              */
             tune_id: string | null;
+            /** @default {} */
+            tunings: components["schemas"]["Tunings"];
         };
         /**
          * RecordingLinkChangeResult
@@ -1827,6 +1829,9 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Key */
+            key: string | null;
+            mode: components["schemas"]["Mode"] | null;
             /**
              * Position
              * @default 0
@@ -1844,6 +1849,7 @@ export interface components {
              * Format: uuid
              */
             tune_id: string;
+            tunings: components["schemas"]["Tunings"];
             /**
              * Updated At
              * Format: date-time
@@ -2090,6 +2096,7 @@ export interface components {
             trim_start_ms: number;
             /** Tune Id */
             tune_id?: string | null;
+            tunings: components["schemas"]["Tunings"];
             /**
              * Updated At
              * Format: date-time
@@ -2133,17 +2140,21 @@ export interface components {
         };
         /**
          * ResolveResponse
-         * @description Provider, canonical URL, title, and artwork for a resolved link.
+         * @description Provider, canonical URL, title, artwork, key, and tunings for a resolved link.
          */
         ResolveResponse: {
             /** Artwork Url */
             artwork_url: string | null;
+            /** Key */
+            key: string | null;
+            mode: components["schemas"]["Mode"] | null;
             /** Provider */
             provider: string;
             /** Provider Ref */
             provider_ref: string | null;
             /** Title */
             title: string | null;
+            tunings: components["schemas"]["Tunings"];
             /** Url */
             url: string;
         };
@@ -2632,7 +2643,7 @@ export interface components {
         TuneStatus: "known" | "learning" | "want_to_learn";
         /**
          * Tunings
-         * @description A tune's tunings, one optional entry per instrument.
+         * @description The tunings of a tune, a recording, or a recording link, one optional entry per instrument.
          */
         Tunings: {
             bouzouki?: components["schemas"]["FrettedTuning"] | null;
@@ -2845,6 +2856,19 @@ export interface components {
              */
             user_id: string;
         };
+        /**
+         * ViolinTunings
+         * @description The violin tunings a client offers by name, in the order it lists them.
+         * @constant
+         */
+        ViolinTunings: [
+            "Standard (GDAE)",
+            "Cross A (AEAE)",
+            "Cross G (GDGD)",
+            "High Bass (ADAE)",
+            "Calico (AEAC#)",
+            "Dead Man (DDAD)"
+        ];
         /** @enum {string} */
         WithdrawalRefusal: "no_web_subscription" | "window_closed" | "already_withdrawn";
     };

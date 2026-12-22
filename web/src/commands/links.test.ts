@@ -45,6 +45,22 @@ describe('links', () => {
     expect(queued?.data).not.toHaveProperty('added_by_user_id')
   })
 
+  it('stores and queues the key, mode, and tunings of a link', async () => {
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
+    const found = { key: 'G', mode: 'major', tunings: { violin: { tuning: 'GDAD' } } }
+    const id = await addLink(db, tuneId, {
+      url: 'https://www.slippery-hill.com/content/x',
+      provider: 'slippery_hill',
+      ...found,
+    })
+    expect(await db.recording_links.get(id)).toMatchObject(found)
+    expect((await pendingFor(db, 'recording_links', id))?.data).toMatchObject(found)
+  })
+
   it('removes with a tombstone', async () => {
     const { tuneId } = await createTune(
       db,

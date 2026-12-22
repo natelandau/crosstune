@@ -130,7 +130,16 @@ export function createFakeApi() {
       return page
     },
     async resolveLink(url) {
-      return { url, provider: 'other', provider_ref: null, title: 'Resolved', artwork_url: null }
+      return {
+        url,
+        provider: 'other',
+        provider_ref: null,
+        title: 'Resolved',
+        artwork_url: null,
+        key: null,
+        mode: null,
+        tunings: {},
+      }
     },
     async searchRecordings() {
       return { groups: [] }
@@ -369,6 +378,7 @@ export function serverRecording(overrides: Partial<RecordingRow> & { id: string 
     origin: 'own',
     origin_url: null,
     player_names: [],
+    tunings: {},
     added_at: '2026-09-11T00:00:00Z',
     recorded_at: '2026-09-11T00:00:00Z',
     recorded_precision: 'time',

@@ -27,6 +27,7 @@ import {
 } from './listsCopy'
 import { PLAY } from '../player/transportCopy'
 import type { Player } from '../player/usePlayer'
+import { openLinkName } from '../links/linkNames'
 import { closeRecordingName, playName } from '../recordings/recordingNames'
 import { countTunes } from '../../text/format'
 import { removedFromListToast, selectedTitle } from '../selection/selectionCopy'
@@ -702,35 +703,31 @@ it('selects the rows between on a Shift-click, beginning at the open tune', asyn
 })
 
 it.each([
-  ['recording', 'pointer', heldRecording],
-  ['recording', 'touch', heldRecording],
+  ['recording', 'pointer', playName("Soldier's Joy"), heldRecording],
+  ['recording', 'touch', playName("Soldier's Joy"), heldRecording],
   [
     'link',
     'pointer',
+    openLinkName('example.com'),
     // An address with no player, so its control opens the site.
     (db: CrosstuneDb) => db.recording_links.put(linkRow('k1', 'soldier-s-joy')),
   ],
 ] as const)(
-  "gives a row's key the space of its %s's play control while selecting on %s",
-  async (_, density, before) => {
+  "selects a row by its key, with its %s's play control out of reach, on %s",
+  async (_, density, controlName, before) => {
     const player = fakePlayer()
     const openWindow = vi.spyOn(window, 'open').mockReturnValue(null)
     const { router } = await mount('/lists/l1', WIDE, { player, before, density })
     const row = tuneRows().getByRole('row', { name: /^Soldier's Joy/ })
-    const ring = () => row.element().querySelector('[data-row-ring]')
-    const key = () => row.element().querySelector('[data-pitch]')!
-    await expect.poll(ring).not.toBeNull()
-    const resting = key().getBoundingClientRect()
-    const ringLeft = ring()!.getBoundingClientRect().left
+    const control = row.getByRole('button', { name: controlName })
+    await expect.element(control).toBeVisible()
     await page.getByRole('button', { name: MORE_ACTIONS }).click()
     await page.getByRole('menuitem', { name: SELECT_TUNES }).click()
     await expect.element(row).toHaveAttribute('aria-selected', 'false')
-    await expect.element(page.elementLocator(ring()!)).not.toBeVisible()
-    await expect.poll(() => key().getBoundingClientRect().right).toBeGreaterThan(ringLeft)
-    expect(key().getBoundingClientRect().top).toBe(resting.top)
+    await expect.element(control).not.toBeInTheDocument()
 
     const press = () => {
-      const target = page.elementLocator(key())
+      const target = page.elementLocator(row.element().querySelector('[data-pitch]')!)
       return density === 'touch' ? tap(target) : target.click()
     }
     await press()
@@ -742,7 +739,6 @@ it.each([
     expect(at(router)()).toBe('/lists/l1')
 
     await page.getByRole('button', { name: DONE, exact: true }).click()
-    await expect.element(page.elementLocator(ring()!)).toBeVisible()
-    await expect.poll(() => key().getBoundingClientRect().left).toBe(resting.left)
+    await expect.element(control).toBeVisible()
   },
 )

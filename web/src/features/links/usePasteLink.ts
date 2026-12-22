@@ -100,6 +100,9 @@ export function usePasteLink(
           provider_ref,
           title: resolved?.title ?? null,
           artwork_url: resolved?.artwork_url ?? null,
+          key: resolved?.key,
+          mode: resolved?.mode,
+          tunings: resolved?.tunings,
         })
         analytics.send('link_added', {
           service: serviceOf(provider),

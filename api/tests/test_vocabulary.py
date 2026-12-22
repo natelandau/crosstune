@@ -208,6 +208,7 @@ def test_pulled_rows_store_validated_values_as_plain_strings() -> None:
         recorded_precision="time",
         player_names=[],
         mode="major",
+        tunings={},
         state="ready",
         duration_ms=None,
         playback_mime=None,

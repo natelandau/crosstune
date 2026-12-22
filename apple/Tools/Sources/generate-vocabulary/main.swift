@@ -41,6 +41,7 @@ let constantNames: [(schema: String, swift: String)] = [
     ("MaxCascadedRows", "maxCascadedRows"),
     ("CascadingTables", "cascadingTables"),
     ("CascadeEdges", "cascadeEdges"),
+    ("ViolinTunings", "violinTunings"),
 ]
 
 /// A limits namespace to the row schemas it gathers string and array limits from, in the

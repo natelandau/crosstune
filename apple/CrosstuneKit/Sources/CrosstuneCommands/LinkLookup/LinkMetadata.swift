@@ -2,23 +2,30 @@ import CrosstuneStore
 import CrosstuneVocabulary
 import Foundation
 
-/// What a lookup found at a pasted link: its service, the form it is stored in, and the item
-/// ID, title, and artwork its service gives.
+/// What a lookup found at a pasted link: its service, the form it is stored in, the item ID,
+/// title, and artwork its service gives, and the key and tunings a Slippery-Hill page names.
 public struct ResolvedLink: Hashable, Sendable {
     public var provider: String
     public var url: String
     public var providerRef: String?
     public var title: String?
     public var artworkURL: String?
+    public var key: String?
+    public var mode: String?
+    public var tunings: JSONObject
 
     public init(
-        provider: String, url: String, providerRef: String? = nil, title: String? = nil, artworkURL: String? = nil
+        provider: String, url: String, providerRef: String? = nil, title: String? = nil, artworkURL: String? = nil,
+        key: String? = nil, mode: String? = nil, tunings: JSONObject = [:]
     ) {
         self.provider = provider
         self.url = url
         self.providerRef = providerRef
         self.title = title
         self.artworkURL = artworkURL
+        self.key = key
+        self.mode = mode
+        self.tunings = tunings
     }
 }
 
@@ -83,42 +90,54 @@ public func metadataRequest(for link: ResolvedLink) -> MetadataRequest? {
     return URL(string: link.url).map { MetadataRequest(url: $0, params: [:], kind: .html) }
 }
 
-/// `link` with the title, artwork, and item ID that `body` gives, within the column limits.
+/// `link` with the title, artwork, item ID, key, and tunings that `body` gives, within the column
+/// limits.
 /// Matches the API's `read_metadata`, checked against `fixtures/link-metadata`.
 ///
 /// - Throws: ``UnreadableMetadata`` when the answer is not the shape its service sends.
 public func readMetadata(_ link: ResolvedLink, body: MetadataBody) throws -> ResolvedLink {
-    let (title, artwork, ref) = try read(link, body)
-    var read = link
-    read.title = title.map { $0.cappedCodePoints(Vocabulary.Limits.Link.title) }
+    var read = try answered(link, body)
+    read.title = read.title.map { $0.cappedCodePoints(Vocabulary.Limits.Link.title) }
     // A ref or artwork address cut short would point somewhere else, so one that outgrows its
     // column is dropped instead.
-    read.artworkURL = artwork.flatMap { $0.unicodeScalars.count <= Vocabulary.Limits.Link.artworkUrl ? $0 : nil }
-    read.providerRef = ref.flatMap { $0.unicodeScalars.count <= Vocabulary.Limits.Link.providerRef ? $0 : nil }
+    read.artworkURL = read.artworkURL.flatMap {
+        $0.unicodeScalars.count <= Vocabulary.Limits.Link.artworkUrl ? $0 : nil
+    }
+    read.providerRef = read.providerRef.flatMap {
+        $0.unicodeScalars.count <= Vocabulary.Limits.Link.providerRef ? $0 : nil
+    }
     return read
 }
 
-private func read(_ link: ResolvedLink, _ body: MetadataBody) throws -> (String?, String?, String?) {
+/// `link` with what `body` says about it, before the column limits apply.
+private func answered(_ link: ResolvedLink, _ body: MetadataBody) throws -> ResolvedLink {
+    var read = link
     if oembedEndpoints[link.provider] != nil {
         let answer = try object(body)
-        return (text(answer["title"]), text(answer["thumbnail_url"]), link.providerRef)
+        (read.title, read.artworkURL) = (text(answer["title"]), text(answer["thumbnail_url"]))
+        return read
     }
     if link.provider == "apple_music", let ref = link.providerRef, !ref.isEmpty {
-        let (title, artwork) = itunes(try object(body))
-        return (title, artwork, ref)
+        (read.title, read.artworkURL) = itunes(try object(body))
+        return read
     }
     if link.provider == "internet_archive", let ref = link.providerRef, !ref.isEmpty {
-        let (title, artwork) = internetArchive(try object(body), identifier: ref)
-        return (title, artwork, ref)
+        (read.title, read.artworkURL) = internetArchive(try object(body), identifier: ref)
+        return read
     }
     guard case .page(let html) = body else { throw UnreadableMetadata(description: "expected page text") }
     let tokens = htmlTokens(html)
     if link.provider == "slippery_hill" {
         let page = SlipperyHillPage(tokens)
-        return (page.title, nil, page.ref)
+        (read.title, read.artworkURL, read.providerRef) = (page.title, nil, page.ref)
+        (read.key, read.mode) = (page.key?.key, page.key?.mode)
+        read.tunings = setTuning([:], instrument: "violin", tuning: page.violinTuning, capo: nil)
+        return read
     }
     let page = OpenGraphPage(tokens)
-    return (page.title, page.image, link.provider == "bandcamp" ? page.bandcampRef : link.providerRef)
+    (read.title, read.artworkURL) = (page.title, page.image)
+    if link.provider == "bandcamp" { read.providerRef = page.bandcampRef }
+    return read
 }
 
 private func object(_ body: MetadataBody) throws -> JSONObject {
@@ -227,14 +246,61 @@ private let sourceField = "field--name-field-r-source"
 private let sourceTermField = "field--name-field-r-source-term"
 private let uploadField = "field--name-field-r-uploaded-file"
 private let yearField = "field--name-field-r-year"
-private let fieldsRead = [tuneField, sourceField, sourceTermField, yearField]
+private let keyField = "field--name-field-r-key"
+private let tuningField = "field--name-field-r-tuning"
+private let fieldsRead = [tuneField, sourceField, sourceTermField, yearField, keyField, tuningField]
 
-/// A Slippery-Hill tune page's title and audio file. The site has no API and no Open Graph
-/// tags. Ported from the API's `slippery_hill.py`, which also reads the year and the artist for
-/// its import job.
+/// The one key a tune page names, spelled as the key pickers spell it.
+private struct PageKey {
+    let key: String
+    let mode: String?
+}
+
+/// Every sharp and flat the key pickers offer. A picker cannot show any other.
+private let accidentalKeys = Set(Vocabulary.allKeys.filter { $0.count > 1 })
+
+/// A key only when the text is one clear key, so a lookup never guesses. Two keys, for one, give
+/// nil.
+private func parseKey(_ text: String) -> PageKey? {
+    // Only a lowercase "m" is minor, since "M" often means major.
+    let pattern = /([A-Ga-g])([#b♯♭]?)(?:(m)|\s+([A-Za-z]+))?/.matchingSemantics(.unicodeScalar)
+    guard let match = text.trimmingCharacters(in: .whitespacesAndNewlines).wholeMatch(of: pattern) else { return nil }
+    let (_, letter, accidental, minor, modeText) = match.output
+    let key = letter.uppercased() + plainAccidentals(String(accidental))
+    if !accidental.isEmpty, !accidentalKeys.contains(key) { return nil }
+    if minor != nil { return PageKey(key: key, mode: "minor") }
+    guard let modeText else { return PageKey(key: key, mode: nil) }
+    // `other` is not a mode a page names.
+    let mode = modeText.lowercased()
+    guard mode != "other", Vocabulary.modes.contains(mode) else { return nil }
+    return PageKey(key: key, mode: mode)
+}
+
+private func plainAccidentals(_ text: String) -> String {
+    text.replacingOccurrences(of: "♯", with: "#").replacingOccurrences(of: "♭", with: "b")
+}
+
+/// The offered violin tuning whose strings `text` names, however it spaces or cases them, else
+/// the text as written within the tuning limit. Nil for blank text.
+private func violinTuningName(_ text: String) -> String? {
+    let strings = plainAccidentals(text.filter { !$0.isWhitespace }).lowercased()
+    let offered = Vocabulary.violinTunings.first { name in
+        guard let open = name.firstIndex(of: "("), let close = name.lastIndex(of: ")") else { return false }
+        return name[name.index(after: open)..<close].lowercased() == strings
+    }
+    if let offered { return offered }
+    let written = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return written.isEmpty ? nil : written.cappedCodePoints(Vocabulary.Limits.Tune.tuning)
+}
+
+/// A Slippery-Hill tune page's title, audio file, key, and violin tuning. The site has no API and
+/// no Open Graph tags. Ported from the API's `slippery_hill.py`, which also reads the details its
+/// import job keeps.
 private struct SlipperyHillPage {
     var title: String?
     var ref: String?
+    var key: PageKey?
+    var violinTuning: String?
 
     init(_ tokens: [HTMLToken]) {
         var pageTitle: String?
@@ -302,6 +368,8 @@ private struct SlipperyHillPage {
             title = trimmed.isEmpty ? nil : trimmed
         }
         ref = uploadRef ?? anyRef
+        key = fields[keyField].flatMap(parseKey)
+        violinTuning = fields[tuningField].flatMap(violinTuningName)
     }
 
     /// The file an audio element plays, on the site's own host only.

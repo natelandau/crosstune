@@ -39,31 +39,10 @@ struct PropertyMenusTests {
         return values
     }
 
-    /// A pick saves its value and changes no other field; the tuning and the capo each keep the
-    /// other.
+    /// A pick saves its value and changes no other field.
     @Test(
         arguments: [
             (PropertyPick.status("learning"), with { $0.status = "learning" }),
-            (
-                .tuning(instrument: "five_string_banjo", "Double C (gCGCD)"),
-                with { $0.tunings["five_string_banjo"] = TuningValues(tuning: "Double C (gCGCD)", capo: 2) }
-            ),
-            (
-                .tuning(instrument: "five_string_banjo", nil),
-                with { $0.tunings["five_string_banjo"] = TuningValues(tuning: "", capo: 2) }
-            ),
-            (
-                .capo(instrument: "five_string_banjo", 5),
-                with { $0.tunings["five_string_banjo"] = TuningValues(tuning: "Open G (gDGBD)", capo: 5) }
-            ),
-            (
-                .capo(instrument: "five_string_banjo", nil),
-                with { $0.tunings["five_string_banjo"] = TuningValues(tuning: "Open G (gDGBD)") }
-            ),
-            (
-                .tuning(instrument: "violin", "Cross A (AEAE)"),
-                with { $0.tunings["violin"] = TuningValues(tuning: "Cross A (AEAE)") }
-            ),
             (.tuneType("Waltz"), with { $0.tuneType = "Waltz" }),
             (.tuneType(nil), with { $0.tuneType = "" }),
             (.timeSignature("6/8"), with { $0.timeSignature = "6/8" }),
@@ -90,16 +69,6 @@ struct PropertyMenusTests {
     @Test(
         arguments: [
             (PropertyPick.status("known"), stored, true),
-            (.tuning(instrument: "five_string_banjo", "Open G (gDGBD)"), stored, true),
-            (.tuning(instrument: "five_string_banjo", nil), stored, false),
-            (.tuning(instrument: "violin", nil), stored, true),
-            (
-                .tuning(instrument: "violin", "Standard (GDAE)"),
-                with { $0.tunings["violin"] = TuningValues(tuning: "GDAE") }, false
-            ),
-            (.capo(instrument: "five_string_banjo", 2), stored, true),
-            (.capo(instrument: "five_string_banjo", nil), stored, false),
-            (.capo(instrument: "guitar", nil), stored, true),
             (.tuneType("Breakdown"), stored, true),
             (.tuneType(nil), with { $0.tuneType = "" }, true),
             (.timeSignature("2/4"), stored, true),
@@ -128,6 +97,65 @@ struct PropertyMenusTests {
         #expect(saved.isEmpty == checked)
     }
 
+    /// A tuning menu pick saves its value and changes no other field; the tuning and the capo
+    /// each keep the other.
+    @Test(
+        arguments: [
+            (
+                TuningPick.tuning(instrument: "five_string_banjo", "Double C (gCGCD)"),
+                with { $0.tunings["five_string_banjo"] = TuningValues(tuning: "Double C (gCGCD)", capo: 2) }
+            ),
+            (
+                .tuning(instrument: "five_string_banjo", nil),
+                with { $0.tunings["five_string_banjo"] = TuningValues(tuning: "", capo: 2) }
+            ),
+            (
+                .capo(instrument: "five_string_banjo", 5),
+                with { $0.tunings["five_string_banjo"] = TuningValues(tuning: "Open G (gDGBD)", capo: 5) }
+            ),
+            (
+                .capo(instrument: "five_string_banjo", nil),
+                with { $0.tunings["five_string_banjo"] = TuningValues(tuning: "Open G (gDGBD)") }
+            ),
+            (
+                .tuning(instrument: "violin", "Cross A (AEAE)"),
+                with { $0.tunings["violin"] = TuningValues(tuning: "Cross A (AEAE)") }
+            ),
+        ] as [(TuningPick, TuneFormValues)])
+    func aTuningPickSavesItsValue(_ pick: TuningPick, _ saved: TuneFormValues) throws {
+        let change = try #require(pick.change(over: Self.stored.tuningsMap(stored: [:])))
+        var values = Self.stored
+        values.apply(change)
+        #expect(values == saved)
+    }
+
+    /// The tuning menu checks and writes by the same rule as the other menus.
+    @Test(
+        arguments: [
+            (TuningPick.tuning(instrument: "five_string_banjo", "Open G (gDGBD)"), stored, true),
+            (.tuning(instrument: "five_string_banjo", nil), stored, false),
+            (.tuning(instrument: "violin", nil), stored, true),
+            (
+                .tuning(instrument: "violin", "Standard (GDAE)"),
+                with { $0.tunings["violin"] = TuningValues(tuning: "GDAE") }, false
+            ),
+            (.capo(instrument: "five_string_banjo", 2), stored, true),
+            (.capo(instrument: "five_string_banjo", nil), stored, false),
+            (.capo(instrument: "guitar", nil), stored, true),
+        ] as [(TuningPick, TuneFormValues, Bool)])
+    func theStoredTuningIsCheckedAndARepickWritesNothing(
+        _ pick: TuningPick, _ values: TuneFormValues, _ checked: Bool
+    ) {
+        let tunings = values.tuningsMap(stored: [:])
+        #expect(pick.isCurrent(in: tunings) == checked)
+        let change = pick.change(over: tunings)
+        #expect((change == nil) == checked)
+        var picked = values
+        if let change { picked.apply(change) }
+        let saved = picked.changedFields(from: values, storedTunings: tunings)
+        #expect(saved.isEmpty == checked)
+    }
+
     /// The tuning menu offers a capo on an instrument that takes one, and on any instrument
     /// holding a capo, so it can be cleared.
     @Test(
@@ -138,7 +166,7 @@ struct PropertyMenusTests {
             ("violin", with { $0.tunings["violin"] = TuningValues(tuning: "AEAE", capo: 2) }, true),
         ] as [(String, TuneFormValues, Bool)])
     func theTuningMenuOffersACapo(_ instrument: String, _ values: TuneFormValues, _ offered: Bool) {
-        #expect(PropertyMenuItems.offersCapo(instrument, values) == offered)
+        #expect(TuningMenuItems.offersCapo(instrument, capo: values.tuning(instrument).capo) == offered)
     }
 
     /// The Capo submenu offers every fret on an instrument that takes a capo, and only None on
@@ -147,28 +175,28 @@ struct PropertyMenusTests {
         arguments: [
             (
                 "guitar",
-                [PropertyPick.capo(instrument: "guitar", nil)]
+                [TuningPick.capo(instrument: "guitar", nil)]
                     + Vocabulary.capoFrets.map { .capo(instrument: "guitar", $0) }
             ),
             ("violin", [.capo(instrument: "violin", nil)]),
-        ] as [(String, [PropertyPick])])
-    func theCapoMenuOffersFretsOnlyWhereACapoFits(_ instrument: String, _ picks: [PropertyPick]) {
-        #expect(PropertyMenuItems.capoChoices(instrument).map(\.pick) == picks)
+        ] as [(String, [TuningPick])])
+    func theCapoMenuOffersFretsOnlyWhereACapoFits(_ instrument: String, _ picks: [TuningPick]) {
+        #expect(TuningMenuItems.capoChoices(instrument).map(\.pick) == picks)
     }
 
     /// A Details row opens its button's menu: a capo opens its instrument's tuning menu, and a
     /// row no button holds opens its editor.
     @Test(
         arguments: [
-            (AttributeID.status, PropertyMenuKind?.some(.status)),
+            (AttributeID.status, PropertyMenuKind?.some(.field(.status))),
             (.tuning("guitar"), .tuning("guitar")),
             (.capo("guitar"), .tuning("guitar")),
-            (.tuneType, .tuneType),
-            (.partStructure, .partStructure),
-            (.isCrooked, .crooked),
-            (.timeSignature, .timeSignature),
-            (.genre, .genre),
-            (.partMode(1), .partMode(1)),
+            (.tuneType, .field(.tuneType)),
+            (.partStructure, .field(.partStructure)),
+            (.isCrooked, .field(.crooked)),
+            (.timeSignature, .field(.timeSignature)),
+            (.genre, .field(.genre)),
+            (.partMode(1), .field(.partMode(1))),
             (.key, nil),
             (.learnedOn, nil),
             (.composer, nil),
@@ -182,16 +210,16 @@ struct PropertyMenusTests {
     @Test(
         arguments: [
             (
-                PropertyMenuKind.tuneType,
+                PropertyMenuField.tuneType,
                 [PropertyPick.tuneType(nil), .tuneType("Reel"), .tuneType("Jig")]
             ),
             (.partStructure, [.partStructure(nil)] + Vocabulary.partStructures.map { .partStructure($0) }),
             (.timeSignature, [.timeSignature(nil)] + Vocabulary.timeSignatures.map { .timeSignature($0) }),
             (.genre, [.genre(nil)] + Vocabulary.genres.map { .genre($0) }),
             (.partMode(2), [.partMode(part: 2, nil)] + Vocabulary.modes.map { .partMode(part: 2, $0) }),
-        ] as [(PropertyMenuKind, [PropertyPick])])
-    func eachMenuPicksOnlyItsOwnField(_ kind: PropertyMenuKind, _ picks: [PropertyPick]) {
-        let choices = PropertyMenuItems.choices(kind, types: ["Reel", "Jig"])
+        ] as [(PropertyMenuField, [PropertyPick])])
+    func eachMenuPicksOnlyItsOwnField(_ field: PropertyMenuField, _ picks: [PropertyPick]) {
+        let choices = PropertyMenuItems.choices(field, types: ["Reel", "Jig"])
         #expect(choices.map(\.pick) == picks)
         #expect(choices.first?.label == PropertyMenuCopy.none)
     }
@@ -199,16 +227,21 @@ struct PropertyMenusTests {
     /// Every item of a menu has its own identity, even a type named like the clearing None.
     @Test(
         arguments: [
-            (PropertyMenuKind.tuneType, [PropertyMenuCopy.none, "Reel"]),
+            (PropertyMenuField.tuneType, [PropertyMenuCopy.none, "Reel"]),
             (.status, []),
-            (.tuning("guitar"), []),
             (.partStructure, []),
             (.timeSignature, []),
             (.genre, []),
             (.partMode(1), []),
-        ] as [(PropertyMenuKind, [String])])
-    func eachMenuItemIsDistinct(_ kind: PropertyMenuKind, _ types: [String]) {
-        let choices = PropertyMenuItems.choices(kind, types: types)
+        ] as [(PropertyMenuField, [String])])
+    func eachMenuItemIsDistinct(_ field: PropertyMenuField, _ types: [String]) {
+        let choices = PropertyMenuItems.choices(field, types: types)
+        #expect(Set(choices.map(\.id)).count == choices.count)
+    }
+
+    @Test func eachTuningMenuItemIsDistinct() {
+        let choices = TuningMenuItems.choices("guitar")
+        #expect(!choices.isEmpty)
         #expect(Set(choices.map(\.id)).count == choices.count)
     }
 }

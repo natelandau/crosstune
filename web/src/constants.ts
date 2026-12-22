@@ -15,6 +15,7 @@ import type {
   TimeSignature,
   TuneStatus,
 } from './api/vocabulary'
+import { VIOLIN_TUNINGS } from './api/vocabulary'
 
 // ---- Instruments and tunings ---------------------------------------------------------------
 
@@ -31,14 +32,7 @@ export const INSTRUMENT_LABELS: Record<Instrument, string> = {
 /** Suggestions per instrument, name then strings, lowercase for a drone. The first is standard
  * when the instrument has one. */
 export const TUNINGS: Record<Instrument, readonly string[]> = {
-  violin: [
-    'Standard (GDAE)',
-    'Cross A (AEAE)',
-    'Cross G (GDGD)',
-    'High Bass (ADAE)',
-    'Calico (AEAC#)',
-    'Dead Man (DDAD)',
-  ],
+  violin: VIOLIN_TUNINGS,
   five_string_banjo: [
     'Open G (gDGBD)',
     'Standard C (gCGBD)',

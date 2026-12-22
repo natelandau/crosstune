@@ -3,7 +3,7 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import { markedForDeletion, markForDeletion, settleMarkedDeletion } from './deletion'
 import { saveAccountDeletedAt } from './meta'
 import { databaseName, openDatabase } from './schema'
-import { createUserDb } from '../test/db'
+import { createNewerDatabase, createUserDb } from '../test/db'
 
 describe('settleMarkedDeletion', () => {
   it.each([
@@ -62,10 +62,7 @@ describe('settleMarkedDeletion', () => {
 
   it('keeps and unmarks a marked database a newer build wrote', async () => {
     const userId = `user_${crypto.randomUUID()}`
-    const newer = new Dexie(databaseName(userId))
-    newer.version(29).stores({ tunes: 'id', meta: 'key' })
-    await newer.table('tunes').put({ id: 't1' })
-    newer.close()
+    await createNewerDatabase(userId)
     onTestFinished(() => Dexie.delete(databaseName(userId)))
     markForDeletion(userId)
     await settleMarkedDeletion(null)

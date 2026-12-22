@@ -5,6 +5,7 @@ import { pendingFor } from '../db/outbox'
 import { getKeepOffline, setKeepOffline } from '../db/meta'
 import { hasLocalAudio, readLocalAudio } from '../db/recordings'
 import type { CrosstuneDb } from '../db/schema'
+import type { TuningsMap } from '../domain/instruments'
 import { openTestDb } from '../test/db'
 import type * as StorageModule from '../platform/storage'
 import { askToKeepStorage } from '../platform/storage'
@@ -36,6 +37,7 @@ import {
   defaultRecordingLabel,
   linkRecordings,
   updateRecording,
+  updateRecordingTuning,
   type RecordedDatePatch,
 } from './recordings'
 import { addLink, removeLink } from './links'
@@ -525,6 +527,36 @@ describe('uploads and edits', () => {
     expect((await pendingFor(db, 'recordings', id))?.data).toMatchObject({ ...date, added_at: AT })
   })
 
+  it('updateRecordingTuning keeps both of two edits that do not wait for each other', async () => {
+    const id = await captured()
+    const unknown: TuningsMap = { nyckelharpa: { tuning: 'CGCA' } }
+    await db.recordings.update(id, { tunings: unknown })
+    await Promise.all([
+      updateRecordingTuning(db, id, 'guitar', { tuning: 'DADGAD' }),
+      updateRecordingTuning(db, id, 'guitar', { capo: 2 }),
+    ])
+    const tunings = { ...unknown, guitar: { tuning: 'DADGAD', capo: 2 } }
+    expect((await db.recordings.get(id))?.tunings).toEqual(tunings)
+    expect((await pendingFor(db, 'recordings', id))?.data).toMatchObject({ tunings })
+  })
+
+  it.each([
+    ['picks the stored tuning', 'guitar', { tuning: 'DADGAD' }],
+    ['clears a tuning that is not set', 'mandolin', { tuning: null }],
+    ['sets a capo on an instrument that takes none', 'violin', { capo: 2 }],
+  ] as const)(
+    'updateRecordingTuning writes nothing when it %s',
+    async (_name, instrument, patch) => {
+      const id = await captured()
+      await db.recordings.update(id, { tunings: { guitar: { tuning: 'DADGAD' } } })
+      await db.outbox.clear()
+      const before = await db.recordings.get(id)
+      await updateRecordingTuning(db, id, instrument, patch)
+      expect(await db.recordings.get(id)).toEqual(before)
+      expect(await pendingFor(db, 'recordings', id)).toBeUndefined()
+    },
+  )
+
   it('updateRecording clears the recorded date and keeps when it was added', async () => {
     const id = await captured()
     await updateRecording(db, id, { recorded_at: null, recorded_precision: null })
@@ -752,6 +784,7 @@ describe('keep offline and local audio', () => {
       origin: 'own',
       origin_url: null,
       player_names: [],
+      tunings: {},
       added_at: AT,
       recorded_at: AT,
       recorded_precision: 'time',

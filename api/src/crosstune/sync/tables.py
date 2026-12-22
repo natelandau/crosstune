@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict, cast
 
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import object_mapper
@@ -66,6 +66,7 @@ if TYPE_CHECKING:
 
     from pydantic import BaseModel
     from sqlalchemy import ColumnElement
+    from sqlalchemy.ext.asyncio import AsyncSession
 
     from crosstune.db.base import Base
     from crosstune.vocabulary import TableName
@@ -192,6 +193,21 @@ class TableSpec:
             msg = f"{self.name} has no owner column; check ownership through its parent"
             raise ValueError(msg)
         return getattr(row, self.owner_column) == user_id
+
+
+async def fetch_owned(
+    session: AsyncSession, spec: TableSpec, row_id: uuid.UUID, user_id: uuid.UUID
+) -> SyncedRow | None:
+    """The row with this id if the caller owns it, else None."""
+    # spec.model varies by table at runtime; every synced model carries the SyncedRow columns.
+    row = cast("SyncedRow | None", await session.get(spec.model, row_id))
+    if row is None:
+        return None
+    if spec.owner_column is not None:
+        return row if spec.row_owned_by(row, user_id) else None
+    # list_items: owned when its list is owned.
+    parent = await session.get(List, cast("ListItem", row).list_id)
+    return row if parent is not None and parent.user_id == user_id else None
 
 
 def scrub_values(spec: TableSpec) -> dict[str, Any]:
@@ -434,6 +450,10 @@ TABLES: dict[TableName, TableSpec] = {
             "provider_ref": None,
             "title": None,
             "artwork_url": None,
+            "key": None,
+            "mode": None,
+            "tunings": {},
+            "page_read_at": None,
         },
     ),
     "places": TableSpec(
@@ -480,6 +500,7 @@ TABLES: dict[TableName, TableSpec] = {
             "source_url": None,
             "key": None,
             "mode": None,
+            "tunings": {},
             "place_name": None,
             "place_lat": None,
             "place_lon": None,

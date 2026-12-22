@@ -5,6 +5,11 @@ import Testing
 
 @testable import CrosstuneUI
 
+extension AttributeEdit {
+    /// The write of the first save after the editor opens.
+    func patch(_ value: Value) -> AttributePatch { patch(value, from: session.stored) }
+}
+
 /// What each attribute's editor opens on, what its choices do to the open editor, and what a saved
 /// value writes.
 extension AttributeEditorTests {

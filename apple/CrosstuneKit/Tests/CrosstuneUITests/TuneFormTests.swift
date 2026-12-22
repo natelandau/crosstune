@@ -25,13 +25,6 @@ private func userTune(_ tuneID: String, status: String = "want_to_learn", notes:
     UserTune(createdAt: noon, tuneID: tuneID, status: status, notes: notes)
 }
 
-private func entry(_ tuning: String? = nil, capo: Int64? = nil) -> JSONValue {
-    var object: JSONObject = [:]
-    if let tuning { object["tuning"] = .string(tuning) }
-    if let capo { object["capo"] = .integer(capo) }
-    return .object(object)
-}
-
 struct TuneFormValuesTests {
     @Test func startsANewTuneAsWantToLearnIn44() {
         let values = TuneFormValues()
@@ -192,9 +185,9 @@ struct TuneFormValuesTests {
 
     @Test func readsEachTuningAndCapoAndWritesBackACompactMap() {
         let stored: JSONObject = [
-            "hardanger": entry("x"),
-            "guitar": entry("DADGAD", capo: 2),
-            "bouzouki": entry(capo: 3),
+            "hardanger": storedTuning("x"),
+            "guitar": storedTuning("DADGAD", capo: 2),
+            "bouzouki": storedTuning(capo: 3),
         ]
         let row = tune("Sally Ann", tunings: stored)
         var values = TuneFormValues(tune: row, userTune: userTune(row.id))
@@ -205,14 +198,15 @@ struct TuneFormValuesTests {
         values.tunings["guitar"] = TuningValues()
         #expect(
             values.tuningsMap(stored: stored) == [
-                "hardanger": entry("x"), "bouzouki": entry(capo: 3), "violin": entry("Cross A (AEAE)"),
+                "hardanger": storedTuning("x"), "bouzouki": storedTuning(capo: 3),
+                "violin": storedTuning("Cross A (AEAE)"),
             ])
     }
 
     @Test func keepsAnUntouchedTuningEntryExactlyAsStored() {
         let stored: JSONObject = [
             "guitar": .object(["tuning": .string("DADGAD"), "capo": .integer(2), "strings": .integer(6)]),
-            "violin": entry("AEAE", capo: 1),
+            "violin": storedTuning("AEAE", capo: 1),
         ]
         let row = tune("Sally Ann", tunings: stored)
         let values = TuneFormValues(tune: row, userTune: userTune(row.id))
@@ -220,17 +214,17 @@ struct TuneFormValuesTests {
     }
 
     @Test func keepsTheCapoWhenAStoredTuningIsCleared() {
-        let stored: JSONObject = ["guitar": entry("DADGAD", capo: 2)]
+        let stored: JSONObject = ["guitar": storedTuning("DADGAD", capo: 2)]
         let row = tune("Sally Ann", tunings: stored)
         var values = TuneFormValues(tune: row, userTune: userTune(row.id))
         values.tunings["guitar"]?.tuning = ""
-        #expect(values.tuningsMap(stored: stored) == ["guitar": entry(capo: 2)])
+        #expect(values.tuningsMap(stored: stored) == ["guitar": storedTuning(capo: 2)])
     }
 
     @Test func writesOnlyTheInstrumentsTheFormTouchedForANewTune() {
         var values = TuneFormValues()
         values.tunings["guitar"] = TuningValues(capo: 2)
-        #expect(values.tuneInput.tunings == ["guitar": entry(capo: 2)])
+        #expect(values.tuneInput.tunings == ["guitar": storedTuning(capo: 2)])
     }
 
     @Test func patchesOnlyTheFieldsTheMusicianChanged() {
@@ -252,7 +246,7 @@ struct TuneFormValuesTests {
     }
 
     @Test func patchesNothingForAnUntouchedForm() {
-        let stored = tune("Angeline", tunings: ["hardanger": entry("x")])
+        let stored = tune("Angeline", tunings: ["hardanger": storedTuning("x")])
         let opened = TuneFormValues(tune: stored, userTune: userTune(stored.id))
         let (tunePatch, userPatch) = opened.patches(from: opened, storedTunings: stored.tunings)
         #expect(tunePatch.isEmpty)
@@ -726,7 +720,7 @@ struct TuneFormControlTests {
         let store = try root.open()
         let stored = tune(
             "Sally Ann", key: "A", modes: ["major"], timeSignature: "7/8",
-            tunings: ["guitar": entry("DADGAD", capo: 2), "hardanger": entry("x")])
+            tunings: ["guitar": storedTuning("DADGAD", capo: 2), "hardanger": storedTuning("x")])
         try await seed(store, instruments: ["violin"], tunes: [stored])
         let userTuneID = try #require(
             try await store.read { db in try UserTune.filter(UserTune.CodingKeys.tuneID == stored.id).fetchOne(db) }
@@ -760,7 +754,7 @@ struct TuneFormControlTests {
     }
 
     @Test func showsATuningRowForAnUnplayedInstrumentOnlyWhenTheTuneHoldsOne() {
-        let tunings: JSONObject = ["guitar": entry(capo: 2), "hardanger": entry("x")]
+        let tunings: JSONObject = ["guitar": storedTuning(capo: 2), "hardanger": storedTuning("x")]
         #expect(TuneFormModel.tuningInstruments(["violin"], tunings: tunings) == ["violin", "guitar"])
         #expect(TuneFormModel.tuningInstruments([], tunings: [:]) == [])
     }

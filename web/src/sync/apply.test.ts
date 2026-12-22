@@ -407,6 +407,9 @@ describe('applyPullPage', () => {
       provider_ref: null,
       title: null,
       artwork_url: null,
+      key: null,
+      mode: null,
+      tunings: {},
       position: 0,
     }
     await applyPullPage(

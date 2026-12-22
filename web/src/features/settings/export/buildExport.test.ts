@@ -235,6 +235,20 @@ test('writes every stored tuning when no instrument set is known', () => {
   expect(row?.[TUNES_HEADER.indexOf('tunings')]).toBe('Guitar: DADGAD')
 })
 
+test("writes a recording's tunings for the account's instruments only", () => {
+  const plan = buildExport({
+    ...emptyInput(),
+    instruments: ['violin'],
+    recordings: [
+      recordingRow('r1', {
+        tunings: { violin: { tuning: 'AEAE' }, guitar: { tuning: 'DADGAD' } },
+      }),
+    ],
+  })
+  expect(plan.recordingsCsv).toContain('Violin: AEAE')
+  expect(plan.recordingsCsv).not.toContain('DADGAD')
+})
+
 test('orders tunes with equal titles and dates by user-tune id', () => {
   const plan = buildExport({
     ...emptyInput(),

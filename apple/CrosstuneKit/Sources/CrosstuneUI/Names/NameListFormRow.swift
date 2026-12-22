@@ -43,7 +43,7 @@ struct NameListFormRow: View {
         .attributeEditor(
             isPresented: $isEditing, label: label,
             session: Self.session(names: $names, opened: $opened, editor: editor), layout: .textField,
-            onCommit: { names = $0 },
+            onCommit: { edited, _ in names = edited },
             content: { controls in
                 AttributeEditorStack { editorBody(Self.writingThrough(controls.draft, to: $names)) }
             })

@@ -269,6 +269,15 @@ def sign(
     return {"svix-id": msg_id, "svix-timestamp": str(ts), "svix-signature": f"v1,{sig}"}
 
 
+def slippery_hill_field(name: str, item: str | None) -> str:
+    """Build one field of a Slippery-Hill tune page, with no item in it when `item` is None."""
+    body = f'<div class="field__item">{item}</div>' if item is not None else ""
+    return (
+        f'<div class="field field--name-{name} field--label-inline">'
+        f'<div class="field__label">Label</div>{body}</div>'
+    )
+
+
 def og_html(title: str) -> str:
     return f'<html><head><meta property="og:title" content="{title}" /></head></html>'
 

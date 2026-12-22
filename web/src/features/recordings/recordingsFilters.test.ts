@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { byTuningKey, withInstrumentLabel } from '../../domain/instruments'
 import { recordingRow } from '../../test/rows'
+import { NOT_SET } from '../../ui/fieldCopy'
 import {
   DEFAULT_RECORDINGS_FILTERS,
   filterRecordings,
   normalizeRecordingsFilters,
   recordingFilterChoices,
+  recordingsFilterTokenLabel,
+  recordingsFilterTokenName,
+  visibleRecordingsFilters,
   type RecordingsFilters,
 } from './recordingsFilters'
 
@@ -13,9 +18,19 @@ const recordings = [
     source_name: 'Slippery-Hill',
     player_names: ['Tommy Jarrell', 'Fred Cockerham'],
     key: 'A',
+    tunings: { violin: { tuning: 'Cross A (AEAE)' } },
   }),
-  recordingRow('lesson', { source_name: 'slippery-hill ', player_names: ['Bruce'], key: 'D' }),
-  recordingRow('jam', { source_name: 'Clifftop', player_names: ['tommy jarrell'] }),
+  recordingRow('lesson', {
+    source_name: 'slippery-hill ',
+    player_names: ['Bruce'],
+    key: 'D',
+    tunings: { violin: { tuning: 'cross a (aeae)' } },
+  }),
+  recordingRow('jam', {
+    source_name: 'Clifftop',
+    player_names: ['tommy jarrell'],
+    tunings: { five_string_banjo: { tuning: 'Sawmill (gDGCD)' } },
+  }),
   recordingRow('bare', {}),
 ]
 
@@ -47,6 +62,16 @@ describe('filterRecordings', () => {
     ['a key', { key: { kind: 'is', value: 'D' } }, ['lesson']],
     ['recordings with no key', { key: { kind: 'not_set' } }, ['jam', 'bare']],
     [
+      'a violin tuning in any case',
+      { 'tuning:violin': { kind: 'is', value: 'Cross A (AEAE)' } },
+      ['slippery', 'lesson'],
+    ],
+    [
+      'recordings with no violin tuning, whatever another instrument holds',
+      { 'tuning:violin': { kind: 'not_set' } },
+      ['jam', 'bare'],
+    ],
+    [
       'every set filter at once',
       { source: { kind: 'is', value: 'Slippery-Hill' }, key: { kind: 'is', value: 'A' } },
       ['slippery'],
@@ -65,10 +90,36 @@ describe('recordingFilterChoices', () => {
         recordingRow('bb', { key: 'Bb', source_name: '  ' }),
       ]),
     ).toEqual({
-      sources: ['Clifftop', 'Slippery-Hill'],
+      source: ['Clifftop', 'Slippery-Hill'],
       players: ['Ásta', 'Bruce', 'Fred Cockerham', 'Tommy Jarrell'],
-      keys: ['A', 'Bb', 'D', 'G'],
+      key: ['A', 'Bb', 'D', 'G'],
+      ...byTuningKey(() => []),
+      'tuning:violin': ['Cross A (AEAE)'],
+      'tuning:five_string_banjo': ['Sawmill (gDGCD)'],
     })
+  })
+})
+
+describe("a set tuning filter's text", () => {
+  it.each([
+    ['a tuning', { kind: 'is', value: 'Cross A (AEAE)' }, 'Cross A (AEAE)'],
+    ['no tuning', { kind: 'not_set' }, NOT_SET],
+  ] as const)('names %s by its instrument, shown and spoken', (_case, pick, value) => {
+    const named = withInstrumentLabel('violin', value)
+    expect(recordingsFilterTokenLabel('tuning:violin', pick)).toBe(named)
+    expect(recordingsFilterTokenName('tuning:violin', pick)).toBe(named)
+  })
+})
+
+describe('visibleRecordingsFilters', () => {
+  it('offers a tuning only for each instrument played', () => {
+    expect(visibleRecordingsFilters(new Set(['guitar', 'violin']))).toEqual([
+      'source',
+      'players',
+      'key',
+      'tuning:violin',
+      'tuning:guitar',
+    ])
   })
 })
 
@@ -84,8 +135,8 @@ describe('normalizeRecordingsFilters', () => {
         key: { kind: 'not_set' },
       },
       {
+        ...DEFAULT_RECORDINGS_FILTERS,
         source: { kind: 'is', value: 'Clifftop' },
-        players: { kind: 'any' },
         key: { kind: 'not_set' },
       },
     ],

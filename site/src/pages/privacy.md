@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-12-18
+Last updated: 2026-12-22
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -39,13 +39,13 @@ Everything you add to your catalog, which can include:
 
 - Tunes and their details: titles and other titles, key, mode, tunings, genre, type, time signature, part structure, composer, and lyrics.
 - Your relationship to each tune: its status, who or where you learned it from, when, and your notes. What you write here can name other people, such as a teacher.
-- Lists, links you paste, and the title we fetch for each link.
+- Lists, links you paste, and what we read from each link's page: its title and, for Slippery-Hill, its key and tuning.
 - Your saved locations: a name, an optional address, and coordinates for each location you save. They are stored with your account, and a recording can point to one.
 - Your settings, such as the instruments you play and the music services you search.
 
 ### Your recordings
 
-The audio you record, upload, or save from a link, with its label, notes, players, source and its link, key, mode, when it was added, when and where it was recorded, practice loops, and trims. When you upload an audio file, we keep the original file as you uploaded it, including any information stored inside it, such as a title or the device that made it.
+The audio you record, upload, or save from a link, with its label, notes, players, source and its link, key, mode, tunings, when it was added, when and where it was recorded, practice loops, and trims. When you upload an audio file, we keep the original file as you uploaded it, including any information stored inside it, such as a title or the device that made it.
 
 Where a recording was made is a precise location: its coordinates, and, for a recording made in the app, how accurate they are. We keep one when:
 
@@ -120,7 +120,7 @@ These companies receive data as independent companies under their own privacy po
 When you use these features, the service you use receives what that feature needs:
 
 - Find Recordings sends your search text from our server to Apple Music, TIDAL, or the Internet Archive. Our server's address is sent, not yours. For other services, the app opens that service's own search page with your search text, and the service sees your device as any visitor.
-- When you paste a link in the web app, our server fetches the page to read its title, and the site sees our server, not you. In the iPhone, iPad, and Mac apps, your device fetches the page, and the site sees your device's address. If the app finds no title, our server fetches the page later, after the link syncs.
+- When you paste a link in the web app, our server fetches the page to read its title and other details, and the site sees our server, not you. In the iPhone, iPad, and Mac apps, your device fetches the page, and the site sees your device's address. If the app finds no title, our server fetches the page later, after the link syncs. Our server may also read the page of a Slippery-Hill link you already saved, to fill in its key and tuning.
 - When you save audio from a Slippery-Hill link, our server downloads the file from Slippery-Hill into your storage.
 - When a link plays in the app, the player comes from that service, such as YouTube, Spotify, Apple Music, TIDAL, SoundCloud, Bandcamp, or the Internet Archive. It loads from your device, and that service can see your IP address and set its own cookies under its own privacy policy. YouTube players use YouTube's API Services, so [Google's privacy policy](https://policies.google.com/privacy) applies to them.
 - On iPhone, iPad, and Mac, Apple Music plays through your own Apple Account.
