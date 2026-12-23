@@ -57,7 +57,7 @@ function FirstDownloadScreen({ downloading }: { downloading: boolean }) {
   const [attempt, setAttempt] = useState(0)
   const tryAgain = () => {
     setAttempt(attempt + 1)
-    void engine.sync()
+    return engine.sync()
   }
   return (
     <motion.div
@@ -79,7 +79,7 @@ function FirstDownloadScreen({ downloading }: { downloading: boolean }) {
  * One wait: the strings, then a line of text, then the message once no page has landed for too
  * long. A page that lands after the message brings the strings back.
  */
-function FirstDownloadWait({ onTryAgain }: { onTryAgain: () => void }) {
+function FirstDownloadWait({ onTryAgain }: { onTryAgain: () => Promise<void> }) {
   const db = useDb()
   const cursor =
     useLiveQuery(
@@ -105,7 +105,7 @@ function FirstDownloadWait({ onTryAgain }: { onTryAgain: () => void }) {
   return <Splash>{slow && LOADING_TUNES}</Splash>
 }
 
-function LoadFailed({ onTryAgain }: { onTryAgain: () => void }) {
+function LoadFailed({ onTryAgain }: { onTryAgain: () => Promise<void> }) {
   const { signOut, offline, error } = useAccountSettings()
   const cannotSignOut = !useOnline() || offline
   return (
@@ -116,7 +116,7 @@ function LoadFailed({ onTryAgain }: { onTryAgain: () => void }) {
           <p className="t-secondary text-secondary m-0">{LOAD_FAILED_BODY}</p>
         </div>
         <div className="flex flex-col items-center gap-2 pt-3">
-          <Button label={TRY_AGAIN} variant="primary" onPress={onTryAgain} />
+          <Button label={TRY_AGAIN} variant="primary" showDone={false} onPress={onTryAgain} />
           <Button
             label={SIGN_OUT}
             variant="text"
