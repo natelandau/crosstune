@@ -55,7 +55,7 @@ import { ErrorLine } from '../../ui/ErrorLine'
 import { Menu } from '../../ui/Menu'
 import { menuEntries } from '../../ui/sharedActions'
 import { LISTS_GROUP } from './attributeCopy'
-import { takeFresh } from './freshTune'
+import { isFresh, takeFresh } from './freshTune'
 import { useTuneFormLauncher } from './formLauncher'
 import { LinkRow, MediaList, RecordingRow } from './MediaRow'
 import { NO_INSTRUMENTS } from '../settings/useInstruments'
@@ -215,6 +215,8 @@ function TuneDocument({
   const storage = useStorage() ?? null
   const localOnlyRows = useLocalOnlyRows()
   const { ready, missing, attributes, deletingName } = screen
+  // Read as the page opens, before the effect below takes the mark, and held until it is left.
+  const [isNew] = useState(() => isFresh(tuneId))
   useUndoWithdrawn(
     tuneId,
     !media.empty ||
@@ -293,6 +295,7 @@ function TuneDocument({
           title={title}
           active={!hidden}
           instruments={screen.instruments}
+          isNew={isNew}
           showsTip={current && !hidden}
           more={moreOnTitle ? moreMenu : undefined}
           actions={<TuneActionButtons tuneId={tuneId} media={media} />}

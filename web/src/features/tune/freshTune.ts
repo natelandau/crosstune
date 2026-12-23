@@ -9,6 +9,11 @@ export function markFresh(tuneId: string, toastId: number): void {
   fresh.set(tuneId, toastId)
 }
 
+/** Whether the tune was just added and its page has not opened yet. Leaves the mark in place. */
+export function isFresh(tuneId: string): boolean {
+  return fresh.has(tuneId)
+}
+
 /** The toast id a new tune was marked with, forgotten as it is returned. */
 export function takeFresh(tuneId: string): number | null {
   const toastId = fresh.get(tuneId) ?? null

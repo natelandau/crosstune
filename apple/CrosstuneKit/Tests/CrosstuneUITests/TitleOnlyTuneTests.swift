@@ -158,6 +158,17 @@ import Testing
         #expect(sink.captures.map(\.name) == ["tune_created", "tune_created"])
     }
 
+    /// Only the page that opens first after the add offers the empty tunings.
+    @Test func anAddedTuneIsUnopenedUntilItsPageOpens() async throws {
+        let store = try await seeded()
+        let added = AddedTuneUndo.held(store: store, analytics: sink.client)
+        let tuneID = try #require(await added.add(title: "Angeline", source: .search))
+
+        #expect(!added.takeUnopened("another-tune"))
+        #expect(added.takeUnopened(tuneID))
+        #expect(!added.takeUnopened(tuneID))
+    }
+
     // MARK: What counts as work
 
     @Test func aTuneWithOnlyItsTitleHasNoWork() async throws {

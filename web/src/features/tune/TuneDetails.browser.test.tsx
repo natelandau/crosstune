@@ -14,6 +14,7 @@ import { dataProviders } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
 import { ADD_TO_LIST } from '../lists/listPickerCopy'
 import { DONE } from '../../ui/confirmCopy'
+import { NOT_SET } from '../../ui/fieldCopy'
 import { KEY, spokenKey } from '../../ui/keyName'
 import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
@@ -54,7 +55,13 @@ function Page({ tuneId, instruments }: { tuneId: string; instruments: ReadonlySe
   if (!view) return null
   return (
     <MemoryRouter>
-      <TunePropertyButtons view={view} instruments={instruments} write={write} showsTip={false} />
+      <TunePropertyButtons
+        view={view}
+        instruments={instruments}
+        isNew
+        write={write}
+        showsTip={false}
+      />
       <TuneDetails view={view} instruments={instruments} />
     </MemoryRouter>
   )
@@ -453,8 +460,6 @@ it('Add Detail… opens a menu of only the empty fields, and an item opens its e
       DETAIL_LABELS.is_crooked,
       KEY,
       DETAIL_LABELS.alternate_titles,
-      tuningLabel('violin', NO_INSTRUMENTS),
-      tuningLabel('guitar', NO_INSTRUMENTS),
       DETAIL_LABELS.time_signature,
       DETAIL_LABELS.learned_from,
       DETAIL_LABELS.learned_on,
@@ -479,11 +484,6 @@ it.each([
     'alternate titles',
     DETAIL_LABELS.alternate_titles,
     () => page.getByRole('textbox', { name: DETAIL_LABELS.alternate_titles }),
-  ],
-  [
-    'a tuning',
-    tuningLabel('violin', NO_INSTRUMENTS),
-    () => page.getByRole('combobox', { name: tuningLabel('violin', NO_INSTRUMENTS) }),
   ],
 ] as const)('Add Detail… opens the editor for %s', async (_, item, field) => {
   await setup({ composer_names: [], title: 'Reel' })
@@ -521,7 +521,7 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
       part_structure: 'AABB',
       is_crooked: true,
       key: 'D',
-      modes: ['major', 'minor', 'dorian', 'mixolydian'],
+      modes: ['major', 'minor', 'dorian'],
       alternate_titles: ['Love Somebody'],
       time_signature: '2/4',
       genre: 'Old-time',
@@ -529,85 +529,30 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
     },
     'wide',
     { learned_from_names: ['Henry Reed'], learned_on: '2024-03-05' },
-    ['guitar'],
   )
   await row(ADD_DETAIL).click()
-  await page.getByRole('menuitem', { name: tuningLabel('guitar', NO_INSTRUMENTS) }).click()
-  await page.getByRole('combobox', { name: tuningLabel('guitar', NO_INSTRUMENTS) }).fill('DADG')
-  await page.getByRole('option', { name: 'DADGAD' }).click()
-  await expect
-    .poll(async () => tuningOf('guitar')((await db.tunes.get(tuneId))!))
-    .toEqual({
-      tuning: 'DADGAD',
-    })
+  await page.getByRole('menuitem', { name: PART_MODE_LABELS[3] }).click()
+  await page
+    .getByRole('dialog', { name: PART_MODE_LABELS[3] })
+    .getByRole('button', { name: new RegExp(`${PART_MODE_LABELS[3]}$`) })
+    .click()
+  await page.getByRole('option', { name: 'mixolydian' }).click()
+  await expect.poll(async () => (await db.tunes.get(tuneId))?.modes).toHaveLength(4)
   // The editor's anchor stays while it shows, though no empty detail is left to add.
-  await expect
-    .element(
-      details().getByRole('button', {
-        name: attributeRowName(tuningLabel('guitar', NO_INSTRUMENTS), 'DADGAD'),
-      }),
-    )
-    .toBeVisible()
   expect(row(ADD_DETAIL).query()).not.toBeNull()
-  await page.getByRole('button', { name: new RegExp(capoLabel('guitar', NO_INSTRUMENTS)) }).click()
-  await page.getByRole('option', { name: '2', exact: true }).click()
   await dismiss()
-  await expect
-    .poll(async () => tuningOf('guitar')((await db.tunes.get(tuneId))!))
-    .toEqual({
-      tuning: 'DADGAD',
-      capo: 2,
-    })
-  await expect
-    .element(
-      details().getByRole('button', {
-        name: attributeRowName(tuningLabel('guitar', NO_INSTRUMENTS), 'DADGAD'),
-      }),
-    )
-    .toHaveFocus()
-  expect(row(ADD_DETAIL).query()).toBeNull()
+  await expect.poll(() => row(ADD_DETAIL).query()).toBeNull()
 })
 
-it('focuses the capo row after Add Detail… saves only a capo', async () => {
-  const { db, tuneId } = await setup({ composer_names: [], title: 'Reel' }, 'wide', {}, ['guitar'])
-  await row(ADD_DETAIL).click()
-  await page.getByRole('menuitem', { name: tuningLabel('guitar', NO_INSTRUMENTS) }).click()
-  await page.getByRole('button', { name: new RegExp(capoLabel('guitar', NO_INSTRUMENTS)) }).click()
-  await page.getByRole('option', { name: '2', exact: true }).click()
-  await dismiss()
+it('sets an unset tuning from its Details row', async () => {
+  const { db, tuneId } = await setup({ composer_names: [], title: 'Reel' })
+  await details()
+    .getByRole('button', { name: `${tuningLabel('violin', NO_INSTRUMENTS)}, ${NOT_SET}` })
+    .click()
+  await pickAll([TUNINGS.violin[1]!])
   await expect
-    .poll(async () => tuningOf('guitar')((await db.tunes.get(tuneId))!))
-    .toEqual({
-      capo: 2,
-    })
-  await expect
-    .element(row(attributeRowName(capoLabel('guitar', NO_INSTRUMENTS), '2')))
-    .toHaveFocus()
-})
-
-it.each([
-  [
-    "another instrument's tuning",
-    { violin: { tuning: 'GDAE' } },
-    attributeRowName(tuningLabel('violin', NO_INSTRUMENTS), 'GDAE'),
-    { violin: { tuning: 'GDAE' }, guitar: { tuning: 'DADGAD' } },
-  ],
-  [
-    "the same instrument's capo",
-    { guitar: { capo: 3 } },
-    attributeRowName(capoLabel('guitar', NO_INSTRUMENTS), '3'),
-    { guitar: { tuning: 'DADGAD', capo: 3 } },
-  ],
-])("keeps %s that arrives while Add Detail…'s editor is open", async (_, synced, shown, want) => {
-  const { db, tuneId } = await setup({ composer_names: [], title: 'Reel' }, 'wide', {}, ['guitar'])
-  await row(ADD_DETAIL).click()
-  await page.getByRole('menuitem', { name: tuningLabel('guitar', NO_INSTRUMENTS) }).click()
-  await page.getByRole('combobox', { name: tuningLabel('guitar', NO_INSTRUMENTS) }).fill('DADGAD')
-  // As a sync from another device would.
-  await db.tunes.update(tuneId, { tunings: synced })
-  await expect.element(details().getByRole('button', { name: shown })).toBeInTheDocument()
-  await userEvent.keyboard('{Enter}')
-  await expect.poll(async () => (await db.tunes.get(tuneId))!.tunings).toEqual(want)
+    .poll(async () => tuningOf('violin')((await db.tunes.get(tuneId))!))
+    .toEqual({ tuning: TUNINGS.violin[1] })
 })
 
 it("adds the next part's mode from Add Detail… and shows it as a row", async () => {

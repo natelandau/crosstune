@@ -13,16 +13,12 @@ import {
 import { DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
 import { isMode, keyRowText } from './keyMode'
 import { STATUS_HEADER } from './tuneFormCopy'
+import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { valuesFromRows, type TuneFormValues } from './tuneFormValues'
 import type { RowKeyPill } from '../../ui/attributes/AttributeRowEditor'
 import { storedDay } from '../../ui/form/calendarDay'
 import { KEY } from '../../ui/keyName'
-import {
-  addableTunings,
-  tuningDetailRows,
-  tuningRowInstrument,
-  type TuningRowId,
-} from './tuningRows'
+import { tuningDetailRows, tuningRowInstrument, type TuningRowId } from './tuningRows'
 import type { TuneView } from './useTune'
 
 /** The modes of a tune's later parts; the first part's mode shows with the key. */
@@ -82,10 +78,13 @@ export type DetailId = Exclude<AttributeId, AttributeMenuId>
  */
 export type EditorId = Exclude<AttributeId, 'is_crooked' | 'status'>
 
-/** The fields Add Detail… can offer: every one but status, which always holds a value. */
-export type AddableId = Exclude<AttributeId, 'status'>
+/**
+ * The fields Add Detail… can offer: every one but status, which always holds a value, and the
+ * tunings, which have rows of their own.
+ */
+export type AddableId = Exclude<AttributeId, 'status' | TuningKey>
 
-/** A Details row: a field that holds a value, and that value as text. */
+/** A Details row: a field and its value as text. */
 export type AttributeRow =
   | {
       kind: 'editor'
@@ -104,7 +103,8 @@ export type AttributeRow =
       id: AttributeMenuId | TuningRowId
       menu: AttributeMenuId
       label: string
-      text: string
+      /** Null for an unset tuning. */
+      text: string | null
     }
 
 /**
@@ -141,6 +141,8 @@ const LATER_DETAIL_IDS = [
 export interface PropertyButton {
   id: 'status' | 'tune_type' | 'time_signature' | 'genre' | TuningKey
   value: string | null
+  /** True where a set tuning's value alone would not say which instrument it is for. */
+  namesInstrument?: boolean
 }
 
 const LEARNED_ON_FORMAT = new Intl.DateTimeFormat('en-US', {
@@ -211,8 +213,9 @@ function detailText(view: TuneView, id: Exclude<AttributeId, TuningKey>): string
 }
 
 /**
- * The Details rows of a tune: every field that holds a value, in their usual order. A row of a
- * field a menu picks opens that menu; any other opens its field's editor.
+ * The Details rows of a tune: every field that holds a value, and the tuning of each instrument the
+ * musician plays whether set or not, in their usual order. A row of a field a menu picks opens that
+ * menu; any other opens its field's editor.
  */
 export function detailRows(view: TuneView, played: ReadonlySet<Instrument>): AttributeRow[] {
   const fieldRows = (id: Exclude<AttributeId, TuningKey>): AttributeRow[] => {
@@ -227,21 +230,22 @@ export function detailRows(view: TuneView, played: ReadonlySet<Instrument>): Att
   }
   return [
     ...EARLIER_DETAIL_IDS.flatMap(fieldRows),
-    ...tuningDetailRows(view.tune.tunings, played).map((row): AttributeRow => ({
-      kind: 'menu',
-      ...row,
-      menu: tuningKey(tuningRowInstrument(row.id)),
-    })),
+    ...tuningDetailRows(view.tune.tunings, played, { showsUnset: true }).map(
+      (row): AttributeRow => ({
+        kind: 'menu',
+        ...row,
+        menu: tuningKey(tuningRowInstrument(row.id)),
+      }),
+    ),
     ...LATER_DETAIL_IDS.flatMap(fieldRows),
   ]
 }
 
 /**
- * The fields a tune leaves empty, in Details' order, for Add Detail…'s menu: a tuning for each
- * instrument a tuning button shows that holds none. Modes are stored in part order with no gaps,
- * so only the part after the last one set can take a mode.
+ * The fields a tune leaves empty, in Details' order, for Add Detail…'s menu. Modes are stored in
+ * part order with no gaps, so only the part after the last one set can take a mode.
  */
-export function addableDetails(view: TuneView, instruments: ReadonlySet<Instrument>): AddableId[] {
+export function addableDetails(view: TuneView): AddableId[] {
   const { tune } = view
   const nextPart = knownModes(view).length
   // Stored modes this client does not know take part places too.
@@ -253,19 +257,20 @@ export function addableDetails(view: TuneView, instruments: ReadonlySet<Instrume
     ...(tune.part_structure ? [] : (['part_structure'] as const)),
     ...(tune.is_crooked ? [] : (['is_crooked'] as const)),
     ...(['key', 'alternate_titles'] as const).filter(isEmpty),
-    ...addableTunings(tune.tunings, instruments),
     ...LATER_DETAIL_IDS.filter(isEmpty),
   ]
 }
 
 /**
  * The buttons under a tune's title: status, then type, time signature, and genre when set, then a
- * tuning for each instrument the musician plays, and for any other instrument whose tuning the
- * tune holds, so a stored tuning never goes out of sight.
+ * tuning for each instrument whose tuning or capo the tune holds, played or not, so a stored tuning
+ * never goes out of sight.
+ * @param offersEmptyTunings Also shows an empty tuning for each instrument the musician plays.
  */
 export function propertyButtons(
   view: TuneView,
-  instruments: ReadonlySet<Instrument>,
+  played: ReadonlySet<Instrument>,
+  { offersEmptyTunings }: { offersEmptyTunings: boolean },
 ): PropertyButton[] {
   const { tune, userTune } = view
   const button = (id: PropertyButton['id'], value: string | null): PropertyButton => ({ id, value })
@@ -273,13 +278,18 @@ export function propertyButtons(
     const value = orNull(tune[id])
     return value === null ? [] : [button(id, value)]
   }
+  const shown = tuningInstruments(offersEmptyTunings ? played : NO_INSTRUMENTS, tune)
+  // Two instruments can share a tuning's name, so only the one instrument played goes unnamed.
+  const namesInstrument = (instrument: Instrument) =>
+    shown.length > 1 || played.size > 1 || !played.has(instrument)
   return [
     button('status', statusText(userTune.status)),
     ...whenSet('tune_type'),
     ...whenSet('time_signature'),
     ...whenSet('genre'),
-    ...tuningInstruments(instruments, tune).map((instrument) =>
-      button(tuningKey(instrument), tuningDisplay(instrument, tune.tunings)),
-    ),
+    ...shown.map((instrument) => ({
+      ...button(tuningKey(instrument), tuningDisplay(instrument, tune.tunings)),
+      namesInstrument: namesInstrument(instrument),
+    })),
   ]
 }

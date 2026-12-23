@@ -34,16 +34,25 @@ export const tuningRowInstrument = (id: TuningRowId): Instrument => ROW_INSTRUME
 /**
  * A Details row for every set tuning and capo, each capo after its tuning.
  * @param played The instruments the musician plays, which decide what a banjo is called.
+ * @param showsUnset Also gives an unset tuning a row, with null text, for each instrument played or
+ *   holding a capo.
  */
 export function tuningDetailRows(
   tunings: unknown,
   played: ReadonlySet<Instrument>,
-): { id: TuningRowId; label: string; text: string }[] {
+  { showsUnset = false }: { showsUnset?: boolean } = {},
+): { id: TuningRowId; label: string; text: string | null }[] {
   return INSTRUMENTS.flatMap((instrument) => {
     const { tuning, capo } = tuningEntry(tunings, instrument)
     return [
-      ...(tuning
-        ? [{ id: tuningKey(instrument), label: tuningLabel(instrument, played), text: tuning }]
+      ...(tuning || (showsUnset && (played.has(instrument) || capo !== null))
+        ? [
+            {
+              id: tuningKey(instrument),
+              label: tuningLabel(instrument, played),
+              text: tuning || null,
+            },
+          ]
         : []),
       ...(capo === null
         ? []
