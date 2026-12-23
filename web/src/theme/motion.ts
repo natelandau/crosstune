@@ -43,6 +43,9 @@ export function AppMotion({ children }: { children: ReactNode }) {
   return createElement(MotionConfig, { reducedMotion: 'user', transition: SPRING }, children)
 }
 
+/** The shortest time the loading screen stays up once it shows, in ms. */
+export const SPLASH_MINIMUM_MS = 800
+
 /** When the loading screen of a device's first download says more, in ms. */
 export const FIRST_DOWNLOAD_WAIT = {
   /** From the start until it says what is loading. */

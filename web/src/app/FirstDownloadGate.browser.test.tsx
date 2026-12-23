@@ -14,7 +14,7 @@ import { dataProviders, fakeEngine } from '../test/providers'
 import { emulateReducedMotion } from '../test/reducedMotion'
 import { tuneRow } from '../test/rows'
 import { clickStill, elementStill, pollStill } from '../test/stillPoll'
-import { FIRST_DOWNLOAD_WAIT } from '../theme/motion'
+import { FIRST_DOWNLOAD_WAIT, SPLASH_MINIMUM_MS } from '../theme/motion'
 import { noopAnalytics } from '../usage/client'
 import { LOAD_FAILED_TITLE, LOADING_TUNES } from './firstDownloadCopy'
 import { FirstDownloadGate } from './FirstDownloadGate'
@@ -57,7 +57,7 @@ function setOnline(online: boolean) {
 }
 
 function fakeTimers() {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   onTestFinished(() => {
     vi.restoreAllMocks()
     vi.useRealTimers()
@@ -81,7 +81,19 @@ describe('FirstDownloadGate', () => {
     await expect.element(splash()).not.toBeInTheDocument()
   })
 
-  it('opens at once on a device that holds tunes, with no connection', async () => {
+  it('keeps a quick loading screen up long enough to see', async () => {
+    fakeTimers()
+    await db.tunes.put(tuneRow('kept', 'Kept'))
+    renderGate()
+    await waitStarted()
+    await advance(SPLASH_MINIMUM_MS - 1)
+    await elementStill(splash()).toBeInTheDocument()
+    await elementStill(app()).not.toBeInTheDocument()
+    await advance(1)
+    await elementStill(app()).toBeInTheDocument()
+  })
+
+  it('opens on a device that holds tunes, with no connection', async () => {
     onTestFinished(() => void vi.restoreAllMocks())
     setOnline(false)
     await db.tunes.put(tuneRow('kept', 'Kept'))

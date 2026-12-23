@@ -13,11 +13,12 @@ import { Button } from '../ui/Button'
 import { ErrorLine } from '../ui/ErrorLine'
 import { LOAD_FAILED_BODY, LOAD_FAILED_TITLE, LOADING_TUNES } from './firstDownloadCopy'
 import { Splash } from './Splash'
+import { useSplashHold } from './useSplashHold'
 
 /**
  * Keep the loading screen up until this device holds the account's first full copy, so nobody
  * meets an empty catalog or a sync error while it arrives. A device that already holds one opens
- * at once, connected or not. Once open, it stays open.
+ * as soon as the splash has shown long enough, connected or not. Once open, it stays open.
  */
 export function FirstDownloadGate({ children }: { children: ReactNode }) {
   const db = useDb()
@@ -33,18 +34,23 @@ export function FirstDownloadGate({ children }: { children: ReactNode }) {
       }),
     [db, open],
   )
-  if (pending === false && !open) setOpen(true)
-  if (!open && pending === undefined) return <Splash />
+  const held = useSplashHold(!open && pending !== false)
+  if (!held && !open) setOpen(true)
   return (
     <>
       {open && children}
-      <AnimatePresence>{!open && <FirstDownloadScreen key="waiting" />}</AnimatePresence>
+      <AnimatePresence>
+        {!open && <FirstDownloadScreen key="waiting" downloading={pending === true} />}
+      </AnimatePresence>
     </>
   )
 }
 
-/** Covers the app, then fades to show it. While it fades, the app under it takes all input. */
-function FirstDownloadScreen() {
+/**
+ * Covers the app, then fades to show it. While it fades, the app under it takes all input. Only a
+ * device that is `downloading` needs a connection.
+ */
+function FirstDownloadScreen({ downloading }: { downloading: boolean }) {
   const isPresent = useIsPresent()
   const online = useOnline()
   const engine = useSyncEngine()
@@ -60,7 +66,7 @@ function FirstDownloadScreen() {
       exit={{ opacity: 0 }}
       transition={{ duration: DURATION.base, ease: EASE }}
     >
-      {online ? (
+      {online || !downloading ? (
         <FirstDownloadWait key={attempt} onTryAgain={tryAgain} />
       ) : (
         <LoadFailed onTryAgain={tryAgain} />
