@@ -105,9 +105,8 @@ extension AttributeEditorTests {
     @Test func aTuningSaveWritesOnlyItsInstrument() {
         let tune = detail(
             Tune(createdAt: noon, title: "T", tunings: ["guitar": .object(["tuning": .string("DADGAD")])]))
-        let edit = AttributeEdit.tuning("violin", tune)
-        #expect(edit.session.stored == TuningValues())
-        let saved = applying(edit.patch(TuningValues(tuning: "AEAE")), to: tune)
+        let change = TuningValues(tuning: "AEAE").change(from: TuningValues(), instrument: "violin")
+        let saved = applying({ $0.apply(change) }, to: tune)
         #expect(saved.tuning("violin") == TuningValues(tuning: "AEAE"))
         #expect(saved.tuning("guitar") == TuningValues(tuning: "DADGAD"))
     }
@@ -278,9 +277,7 @@ extension AttributeEditorTests {
     /// A capo instrument's tuning pick saves while the editor stays open. Changing the draft back
     /// to the value it opened on still saves on close, since the tune now holds the pick.
     @Test func revertingATuningAfterAStayOpenSaveStillSaves() {
-        let tune = detail(
-            Tune(createdAt: noon, title: "T", tunings: ["guitar": .object(["tuning": .string("DADGAD")])]))
-        var session = AttributeEdit.tuning("guitar", tune).session
+        var session = AttributeEditSession(stored: TuningValues(tuning: "DADGAD"))
         #expect(session.save(TuningValues(tuning: "Open G")) == TuningValues(tuning: "Open G"))
         session.draft = TuningValues(tuning: "DADGAD")
         #expect(session.end(.dismissed) == TuningValues(tuning: "DADGAD"))

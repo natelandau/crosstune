@@ -520,8 +520,6 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
       tune_type: 'Reel',
       part_structure: 'AABB',
       is_crooked: true,
-      key: 'D',
-      modes: ['major', 'minor', 'dorian'],
       alternate_titles: ['Love Somebody'],
       time_signature: '2/4',
       genre: 'Old-time',
@@ -531,14 +529,14 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
     { learned_from_names: ['Henry Reed'], learned_on: '2024-03-05' },
   )
   await row(ADD_DETAIL).click()
-  await page.getByRole('menuitem', { name: PART_MODE_LABELS[3] }).click()
-  await page
-    .getByRole('dialog', { name: PART_MODE_LABELS[3] })
-    .getByRole('button', { name: new RegExp(`${PART_MODE_LABELS[3]}$`) })
-    .click()
-  await page.getByRole('option', { name: 'mixolydian' }).click()
-  await expect.poll(async () => (await db.tunes.get(tuneId))?.modes).toHaveLength(4)
+  await page.getByRole('menuitem', { name: KEY }).click()
+  await page.getByRole('option', { name: spokenKey('D'), exact: true }).click()
+  await expect.poll(async () => (await db.tunes.get(tuneId))?.key).toBe('D')
+  await expect
+    .element(details().getByRole('button', { name: attributeRowName(KEY, 'D') }))
+    .toBeInTheDocument()
   // The editor's anchor stays while it shows, though no empty detail is left to add.
+  await expect.element(page.getByRole('dialog', { name: KEY })).toBeVisible()
   expect(row(ADD_DETAIL).query()).not.toBeNull()
   await dismiss()
   await expect.poll(() => row(ADD_DETAIL).query()).toBeNull()
@@ -547,7 +545,7 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
 it('sets an unset tuning from its Details row', async () => {
   const { db, tuneId } = await setup({ composer_names: [], title: 'Reel' })
   await details()
-    .getByRole('button', { name: `${tuningLabel('violin', NO_INSTRUMENTS)}, ${NOT_SET}` })
+    .getByRole('button', { name: attributeRowName(tuningLabel('violin', NO_INSTRUMENTS), NOT_SET) })
     .click()
   await pickAll([TUNINGS.violin[1]!])
   await expect

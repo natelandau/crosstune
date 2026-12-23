@@ -190,8 +190,8 @@ struct TuneAttributesTests {
         #expect(TuneDetails.addableFields(for: detail).map(\.id).contains(.composer))
     }
 
-    /// Add Detail… offers every empty field in the usual order but no tuning or capo, whose rows
-    /// always show, and is gone once every one is set.
+    /// Add Detail… offers every empty field in the usual order but no tuning, whose row
+    /// always shows, and no capo, which its tuning's menu sets. It is gone once every one is set.
     @Test(
         arguments: [
             (

@@ -33,13 +33,10 @@ struct TuneDetails: View {
         var addable: [AttributeRow] = []
         for row in AttributeRows.rows(detail) {
             switch row.id {
-            case .tuning:
-                shown.append(row)
-            case .capo where row.text == nil:
-                // Its tuning's menu sets it.
-                break
-            default:
-                if row.text != nil { shown.append(row) } else { addable.append(row) }
+            case .tuning: shown.append(row)
+            case _ where row.text != nil: shown.append(row)
+            case .capo: break  // Its tuning's menu sets it.
+            default: addable.append(row)
             }
         }
         return (shown, addable)

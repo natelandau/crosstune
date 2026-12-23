@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { MODES, TIME_SIGNATURES, TUNE_LIMITS } from '../../api/vocabulary'
 import { GENRES, PART_STRUCTURES } from '../../constants'
-import type { TuningKey } from '../../domain/instruments'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { Group } from '../../ui/form/Group'
 import { deviceToday, storedDay, storedText } from '../../ui/form/calendarDay'
@@ -40,7 +39,7 @@ import type { AttributePatch, AttributeWrite } from './useAttributeWrite'
 import type { TuneView } from './useTune'
 
 export interface AttributeEditorBodyProps {
-  id: Exclude<EditorId, TuningKey>
+  id: EditorId
   view: TuneView
   write: AttributeWrite
 }
@@ -54,7 +53,7 @@ export const editorPreload = (id: EditorId): (() => void) | undefined =>
 
 /**
  * The editor for one attribute: a pick saves at once and closes, unless the editor holds more to
- * set, such as a capo; typed text is reported as a draft. A body with typed text focuses its
+ * set, such as Key's modes; typed text is reported as a draft. A body with typed text focuses its
  * first field as it opens.
  */
 export function AttributeEditorBody({ id, view, write }: AttributeEditorBodyProps) {

@@ -28,7 +28,6 @@ import {
   detailRows,
   isSetWhenAdded,
   SET_WHEN_ADDED,
-  type AddableId,
   type AttributeRow,
   type EditorId,
 } from './attributeRows'
@@ -46,8 +45,8 @@ const GRID =
 /**
  * A tune's Details: every field that holds a value and the tuning of each instrument played, set or
  * not, then Add Detail…, which opens a menu of the empty ones left. A row of a field a menu picks
- * opens that menu; each other row opens that field's editor. A menu item opens its field's editor, except Crooked, which it turns on. A field added
- * from the menu takes focus on its new row.
+ * opens that menu; each other row opens that field's editor. A menu item opens its field's editor,
+ * except Crooked, which it turns on. A field added from the menu takes focus on its new row.
  * @param instruments The instruments the musician plays, whose tunings always have a row.
  */
 export function TuneDetails({
@@ -62,7 +61,7 @@ export function TuneDetails({
   const rows = detailRows(view, instruments)
   const addable = addableDetails(view)
   const [openId, setOpenId] = useState<AttributeRow['id'] | null>(null)
-  const adding = useClosingEditor<AddableId & EditorId>()
+  const adding = useClosingEditor<EditorId>()
   const stored = valuesFromRows(view.tune, view.userTune)
   const addTrigger = useRef<HTMLButtonElement>(null)
   const focus = useAddDetailFocus<AttributeRow['id']>({

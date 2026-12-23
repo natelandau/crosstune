@@ -289,14 +289,13 @@ import Testing
         case .tune:
             var tune = Tune(createdAt: noon, title: "T", tunings: opened)
             let userTune = UserTune(createdAt: noon, tuneID: tune.id, status: "known")
-            let edit = AttributeEdit.tuning(banjo, TuneDetail(tune: tune, userTune: userTune))
-            var session = edit.session
+            var session = AttributeEditSession(stored: TuningValues(opened, instrument: banjo))
             tune.tunings = synced
             session.draft = part.edited
             let ended = session.end(.done)
             let value = try #require(ended)
             var values = TuneFormValues(tune: tune, userTune: userTune)
-            edit.patch(value, from: session.stored)(&values)
+            values.apply(value.change(from: session.stored, instrument: banjo))
             saved = values.tuning(banjo)
         }
         #expect(saved == part.saved)

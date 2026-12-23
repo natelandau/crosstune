@@ -91,9 +91,7 @@ it('Enter creates the tune and focuses Add key', async () => {
 it('offers the empty tunings on a new tune until its page is left', async () => {
   const { db, router } = await setup()
   await setInstruments(db, testSession.userId, ['violin'])
-  await page.getByRole('button', { name: ADD_TUNE }).first().click()
-  await title().fill('Sally Ann')
-  await userEvent.keyboard('{Enter}')
+  await createAnother(db)
   const buttons = page.getByRole('group', { name: PROPERTY_BUTTONS_LABEL })
   const emptyTuning = buttons.getByRole('button', {
     name: attributeRowName(tuningLabel('violin', new Set(['violin']))),

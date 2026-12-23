@@ -41,7 +41,7 @@ function Harness({
   onCommit,
 }: {
   tuneId: string
-  id: EditorId
+  id: EditorId | TuningKey
   onCommit: (patch: AttributePatch) => void
 }) {
   const view = useTune(tuneId)
@@ -55,8 +55,8 @@ function Harness({
     </button>
   )
   // A tuning has the editor that tunes and recordings share.
-  const instrument = tuningKeyInstrument(id)
-  if (instrument) {
+  if (isTuningKey(id)) {
+    const instrument = tuningKeyInstrument(id)
     return (
       <>
         {button}
@@ -87,14 +87,14 @@ function Harness({
           write.write(patch)
         }}
       >
-        <AttributeEditorBody id={id as Exclude<EditorId, TuningKey>} view={view} write={write} />
+        <AttributeEditorBody id={id} view={view} write={write} />
       </AttributeEditor>
     </>
   )
 }
 
 async function open(
-  id: EditorId,
+  id: EditorId | TuningKey,
   tune: Parameters<typeof createTune>[1] = { title: 'Reel', composer_names: [] },
 ) {
   await page.viewport(1280, 800)

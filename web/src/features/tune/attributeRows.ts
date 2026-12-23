@@ -73,16 +73,13 @@ export const isMenuId = (id: string): id is AttributeMenuId =>
 export type DetailId = Exclude<AttributeId, AttributeMenuId>
 
 /**
- * The fields an editor sets. Crooked is only ever on or off, so its menu holds the switch, and
- * status always holds one of a few values, so its menu holds them all.
- */
-export type EditorId = Exclude<AttributeId, 'is_crooked' | 'status'>
-
-/**
  * The fields Add Detail… can offer: every one but status, which always holds a value, and the
  * tunings, which have rows of their own.
  */
 export type AddableId = Exclude<AttributeId, 'status' | TuningKey>
+
+/** The fields an editor sets. Crooked is only ever on or off, so its menu holds the switch. */
+export type EditorId = Exclude<AddableId, 'is_crooked'>
 
 /** A Details row: a field and its value as text. */
 export type AttributeRow =
@@ -230,13 +227,11 @@ export function detailRows(view: TuneView, played: ReadonlySet<Instrument>): Att
   }
   return [
     ...EARLIER_DETAIL_IDS.flatMap(fieldRows),
-    ...tuningDetailRows(view.tune.tunings, played, { showsUnset: true }).map(
-      (row): AttributeRow => ({
-        kind: 'menu',
-        ...row,
-        menu: tuningKey(tuningRowInstrument(row.id)),
-      }),
-    ),
+    ...tuningDetailRows(view.tune.tunings, played).map((row): AttributeRow => ({
+      kind: 'menu',
+      ...row,
+      menu: tuningKey(tuningRowInstrument(row.id)),
+    })),
     ...LATER_DETAIL_IDS.flatMap(fieldRows),
   ]
 }
@@ -279,9 +274,6 @@ export function propertyButtons(
     return value === null ? [] : [button(id, value)]
   }
   const shown = tuningInstruments(offersEmptyTunings ? played : NO_INSTRUMENTS, tune)
-  // Two instruments can share a tuning's name, so only the one instrument played goes unnamed.
-  const namesInstrument = (instrument: Instrument) =>
-    shown.length > 1 || played.size > 1 || !played.has(instrument)
   return [
     button('status', statusText(userTune.status)),
     ...whenSet('tune_type'),
@@ -289,7 +281,8 @@ export function propertyButtons(
     ...whenSet('genre'),
     ...shown.map((instrument) => ({
       ...button(tuningKey(instrument), tuningDisplay(instrument, tune.tunings)),
-      namesInstrument: namesInstrument(instrument),
+      // Two instruments can share a tuning's name, so only the one instrument played goes unnamed.
+      namesInstrument: shown.length > 1 || played.size > 1 || !played.has(instrument),
     })),
   ]
 }

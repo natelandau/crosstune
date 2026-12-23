@@ -103,13 +103,6 @@ extension AttributeEdit where Value == KeyModes {
 }
 
 extension AttributeEdit where Value == TuningValues {
-    static func tuning(_ instrument: String, _ detail: TuneDetail) -> Self {
-        Self(session: AttributeEditSession(stored: TuningValues(detail.tune.tunings, instrument: instrument))) {
-            entry, stored in
-            { $0.apply(entry.change(from: stored, instrument: instrument)) }
-        }
-    }
-
     /// What picking a tuning does: saves it and stays open for the capo on an instrument that
     /// takes one, as the key's editor stays open for the modes; elsewhere saves and closes.
     static func choosing(
@@ -211,17 +204,13 @@ private struct AttributeEditing: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         switch id {
-        case .status, .isCrooked, .capo:
-            // Status and Crooked open their menus, and a capo its tuning's, never an editor.
+        case .status, .isCrooked, .tuning, .capo:
+            // Status, Crooked, and a tuning open their menus, and a capo its tuning's, never an editor here.
             content
         case .key:
             editing(content, .key(detail)) { controls in KeyEditor(controls: controls) }
         case .partMode(let part):
             editing(content, .partMode(part, detail)) { controls in PartModeEditor(part: part, controls: controls) }
-        case .tuning(let instrument):
-            editing(content, .tuning(instrument, detail)) { controls in
-                TuningEditor(instrument: instrument, played: detail.instruments, controls: controls)
-            }
         case .tuneType:
             editing(content, .tuneType(detail)) { controls in
                 SuggestionEditor(
