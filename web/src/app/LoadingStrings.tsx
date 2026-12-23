@@ -1,9 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useReducedMotion } from '../platform/motion'
-import { STRING_COUNT, stringVibration } from './stringVibration'
+import { stringVibration, type StringVibration } from './stringVibration'
 
 const STRING_WIDTHS = [4, 3.25, 2.5, 2] as const
-const STRINGS = Array.from({ length: STRING_COUNT }, (_, string) => string)
 
 const restY = (string: number) => 10 + string * 20
 
@@ -26,10 +25,11 @@ export function LoadingStrings({ playing }: { playing: boolean }) {
     if (!moves || svg === null) return
     // Written straight to the page each frame, since a render per frame would slow the app's start.
     const groups = [...svg.querySelectorAll('g')]
-    const draw = (levelOf: (string: number) => { level: number; bend: number }) => {
+    const draw = (vibrationOf: (string: number) => StringVibration) => {
       for (const [string, group] of groups.entries()) {
-        const { level, bend } = levelOf(string)
-        for (const path of group.children) path.setAttribute('d', stringPath(string, bend))
+        const { level, bend } = vibrationOf(string)
+        const d = stringPath(string, bend)
+        for (const path of group.children) path.setAttribute('d', d)
         group.lastElementChild?.setAttribute('opacity', Math.min(1, level * 1.4).toFixed(3))
       }
     }
@@ -53,8 +53,8 @@ export function LoadingStrings({ playing }: { playing: boolean }) {
       focusable="false"
       className="h-20 w-50 shrink-0"
     >
-      {STRINGS.map((string) => (
-        <g key={string} strokeWidth={STRING_WIDTHS[string]}>
+      {STRING_WIDTHS.map((width, string) => (
+        <g key={string} strokeWidth={width}>
           <path d={stringPath(string, 0)} stroke="var(--brand-secondary)" />
           <path d={stringPath(string, 0)} stroke="var(--brand)" opacity={0} />
         </g>

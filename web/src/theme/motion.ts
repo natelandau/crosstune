@@ -43,11 +43,11 @@ export function AppMotion({ children }: { children: ReactNode }) {
   return createElement(MotionConfig, { reducedMotion: 'user', transition: SPRING }, children)
 }
 
-/** When the loading screen of a device's first download says more, in ms from its start. */
+/** When the loading screen of a device's first download says more, in ms. */
 export const FIRST_DOWNLOAD_WAIT = {
-  /** It says what is loading. */
+  /** From the start until it says what is loading. */
   slowMs: 3000,
-  /** It says the tunes could not load, and offers another try. */
+  /** With no new page, until it says the tunes could not load and offers another try. */
   failedMs: 20_000,
 } as const
 

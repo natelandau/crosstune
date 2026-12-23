@@ -22,6 +22,9 @@ export function NewAccountSyncProvider({
     const current = sessionRef.current
     if (isNewClerkAccount(current.createdAt, current.now())) {
       markWalkthroughPending(current.userId)
+      // Fetched while the tunes download, so the walkthrough opens without a second wait. The
+      // gate imports it again and reports a failure.
+      import('./Walkthrough').catch(() => {})
     }
   }, [sessionRef])
   return <SyncProvider onAccountCreated={accountCreated}>{children}</SyncProvider>

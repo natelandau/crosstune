@@ -12,15 +12,17 @@ export function Splash({ playing = true, children }: { playing?: boolean; childr
   return (
     <main className="flex min-h-dvh flex-col items-center gap-6 px-6 pt-[max(1.5rem,calc(50dvh-4.5rem))] pb-6 text-center">
       <Mark className="h-10" />
-      <div
-        role={playing ? 'status' : undefined}
-        aria-label={playing ? SPLASH_LABEL : undefined}
-        className="flex flex-col items-center gap-6"
-      >
-        <LoadingStrings playing={playing} />
-        {playing && <div className="t-body text-secondary">{children}</div>}
-      </div>
-      {!playing && children}
+      {playing ? (
+        <div role="status" aria-label={SPLASH_LABEL} className="flex flex-col items-center gap-6">
+          <LoadingStrings playing />
+          <div className="t-body text-secondary">{children}</div>
+        </div>
+      ) : (
+        <>
+          <LoadingStrings playing={false} />
+          {children}
+        </>
+      )}
     </main>
   )
 }

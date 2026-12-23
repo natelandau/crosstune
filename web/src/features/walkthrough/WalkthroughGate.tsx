@@ -53,7 +53,7 @@ export function WalkthroughGate({ children }: { children: ReactNode }) {
 
   // A pending walkthrough keeps the splash until its code arrives, so the catalog never shows
   // under it first. Once the catalog shows, it stays mounted.
-  if (pending && load.status === 'idle' && !catalogShown) return <Splash />
+  if (loadNeeded && !catalogShown) return <Splash />
   if (!catalogShown) setCatalogShown(true)
   return (
     <FirstRunContext.Provider value={firstRunSignal}>

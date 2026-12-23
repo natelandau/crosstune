@@ -129,6 +129,17 @@ describe('FirstDownloadGate', () => {
     await elementStill(splash()).toBeInTheDocument()
   })
 
+  it('keeps waiting while pages still land', async () => {
+    fakeTimers()
+    renderGate()
+    await waitStarted()
+    await advance(FIRST_DOWNLOAD_WAIT.failedMs - 1000)
+    await pullPage('first', 1, true)
+    await advance(1000)
+    await elementStill(splash()).toBeInTheDocument()
+    await elementStill(loadFailed()).not.toBeInTheDocument()
+  })
+
   it('opens from the message once a later try succeeds', async () => {
     fakeTimers()
     renderGate()

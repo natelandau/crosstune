@@ -3,12 +3,14 @@ import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useDb } from '../db/DbProvider'
 import { isFirstPullPending } from '../db/firstPull'
+import { getPullCursor } from '../db/meta'
 import { TRY_AGAIN } from '../features/recordings/export/exportCopy'
 import { ACCOUNT_OFFLINE, SIGN_OUT } from '../features/settings/settingsCopy'
 import { useAccountSettings } from '../features/settings/useAccountSettings'
 import { useOnline, useSyncEngine } from '../sync/SyncProvider'
 import { DURATION, EASE, FIRST_DOWNLOAD_WAIT } from '../theme/motion'
 import { Button } from '../ui/Button'
+import { ErrorLine } from '../ui/ErrorLine'
 import { LOAD_FAILED_BODY, LOAD_FAILED_TITLE, LOADING_TUNES } from './firstDownloadCopy'
 import { Splash } from './Splash'
 
@@ -19,20 +21,20 @@ import { Splash } from './Splash'
  */
 export function FirstDownloadGate({ children }: { children: ReactNode }) {
   const db = useDb()
+  const [open, setOpen] = useState(false)
   const pending = useLiveQuery(
     () =>
+      // Watches nothing once open, since the answer no longer matters.
+      open ||
       isFirstPullPending(db).catch((error: unknown) => {
         // The screens read the same database and say what is wrong with it.
         console.warn('first download: could not read the local database', error)
         return false
       }),
-    [db],
+    [db, open],
   )
-  const [waited, setWaited] = useState(false)
-  const [open, setOpen] = useState(false)
-  if (pending === true && !waited) setWaited(true)
   if (pending === false && !open) setOpen(true)
-  if (!open && !waited) return <Splash />
+  if (!open && pending === undefined) return <Splash />
   return (
     <>
       {open && children}
@@ -47,6 +49,10 @@ function FirstDownloadScreen() {
   const online = useOnline()
   const engine = useSyncEngine()
   const [attempt, setAttempt] = useState(0)
+  const tryAgain = () => {
+    setAttempt(attempt + 1)
+    void engine.sync()
+  }
   return (
     <motion.div
       className={`bg-page fixed inset-0 z-50 overflow-y-auto ${isPresent ? '' : 'pointer-events-none'}`}
@@ -55,33 +61,33 @@ function FirstDownloadScreen() {
       transition={{ duration: DURATION.base, ease: EASE }}
     >
       {online ? (
-        <FirstDownloadWait
-          key={attempt}
-          onTryAgain={() => {
-            setAttempt(attempt + 1)
-            void engine.sync()
-          }}
-        />
+        <FirstDownloadWait key={attempt} onTryAgain={tryAgain} />
       ) : (
-        <LoadFailed onTryAgain={() => void engine.sync()} />
+        <LoadFailed onTryAgain={tryAgain} />
       )}
     </motion.div>
   )
 }
 
-/** One wait: the strings, then a line of text, then the message once it has taken too long. */
+/**
+ * One wait: the strings, then a line of text, then the message once no page has landed for too
+ * long. A page that lands after the message brings the strings back.
+ */
 function FirstDownloadWait({ onTryAgain }: { onTryAgain: () => void }) {
-  const [stage, setStage] = useState<'quick' | 'slow' | 'failed'>('quick')
+  const db = useDb()
+  const cursor = useLiveQuery(() => getPullCursor(db), [db]) ?? 0
+  const [slow, setSlow] = useState(false)
+  const [stalledAt, setStalledAt] = useState<number | null>(null)
   useEffect(() => {
-    const slow = setTimeout(() => setStage('slow'), FIRST_DOWNLOAD_WAIT.slowMs)
-    const failed = setTimeout(() => setStage('failed'), FIRST_DOWNLOAD_WAIT.failedMs)
-    return () => {
-      clearTimeout(slow)
-      clearTimeout(failed)
-    }
+    const timer = setTimeout(() => setSlow(true), FIRST_DOWNLOAD_WAIT.slowMs)
+    return () => clearTimeout(timer)
   }, [])
-  if (stage === 'failed') return <LoadFailed onTryAgain={onTryAgain} />
-  return <Splash>{stage === 'slow' && LOADING_TUNES}</Splash>
+  useEffect(() => {
+    const timer = setTimeout(() => setStalledAt(cursor), FIRST_DOWNLOAD_WAIT.failedMs)
+    return () => clearTimeout(timer)
+  }, [cursor])
+  if (stalledAt === cursor) return <LoadFailed onTryAgain={onTryAgain} />
+  return <Splash>{slow && LOADING_TUNES}</Splash>
 }
 
 function LoadFailed({ onTryAgain }: { onTryAgain: () => void }) {
@@ -105,11 +111,7 @@ function LoadFailed({ onTryAgain }: { onTryAgain: () => void }) {
             onPress={signOut}
           />
         </div>
-        {error !== null && (
-          <p role="alert" className="t-secondary text-danger m-0">
-            {error}
-          </p>
-        )}
+        <ErrorLine error={error} place="stack" />
       </div>
     </Splash>
   )

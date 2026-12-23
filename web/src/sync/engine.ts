@@ -462,7 +462,8 @@ export function createSyncEngine({
     isStopped,
   })
 
-  let firstPullPending = false
+  // Never pending again once it ends, so only a run before then reads it.
+  let firstPullPending = true
   const syncing = createLoop<SyncStatus>({
     idle: 'idle',
     busy: 'syncing',
@@ -473,7 +474,7 @@ export function createSyncEngine({
         stopped
           ? Promise.resolve()
           : watchingForDeletion(async () => {
-              firstPullPending = await isFirstPullPending(db)
+              firstPullPending &&= await isFirstPullPending(db)
               // Safe to run every pass: a capture is recovered only once no tab holds its
               // lock, falling back to last-chunk staleness where there is no lock manager.
               await recoverInterruptedCaptures(db)
