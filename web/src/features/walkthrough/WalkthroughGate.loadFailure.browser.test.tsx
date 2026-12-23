@@ -4,7 +4,6 @@ import { page } from 'vitest/browser'
 import { AuthProvider } from '../../auth/AuthContext'
 import { testSession } from '../../test/providers'
 import { useWalkthroughOpen } from '../../ui/firstRunSignal'
-import { NewAccountProvider } from './NewAccountProvider'
 import {
   clearWalkthroughPending,
   isWalkthroughPending,
@@ -27,11 +26,9 @@ it('opens the catalog and keeps the walkthrough pending when its code fails to l
   markWalkthroughPending(testSession.userId)
   render(
     <AuthProvider value={{ ...testSession, createdAt: null }}>
-      <NewAccountProvider>
-        <WalkthroughGate>
-          <Catalog />
-        </WalkthroughGate>
-      </NewAccountProvider>
+      <WalkthroughGate>
+        <Catalog />
+      </WalkthroughGate>
     </AuthProvider>,
   )
   await expect.element(page.getByText('The catalog')).toBeVisible()

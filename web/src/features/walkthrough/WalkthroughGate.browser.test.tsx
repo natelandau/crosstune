@@ -3,19 +3,19 @@ import { useLayoutEffect } from 'react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { AuthProvider, type AuthSession } from '../../auth/AuthContext'
+import { FirstDownloadGate } from '../../app/FirstDownloadGate'
 import { SPLASH_LABEL } from '../../auth/links'
 import { DbContext } from '../../db/DbProvider'
 import { openTestDb } from '../../test/db'
 import { testSession } from '../../test/providers'
 import { sessionToken } from '../../test/sessionToken'
 import { elementStill, pollStill } from '../../test/stillPoll'
-import { NEW_ACCOUNT_HOLD_MS } from '../../theme/motion'
 import { useWalkthroughOpen } from '../../ui/firstRunSignal'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
 import { useSyncStatus, useTransferStatus } from '../../sync/SyncProvider'
 import { settleHistoryAfterTest } from './browserBackForTest'
-import { NewAccountProvider, NewAccountSyncProvider } from './NewAccountProvider'
+import { NewAccountSyncProvider } from './NewAccountSyncProvider'
 import {
   clearWalkthroughPending,
   isWalkthroughPending,
@@ -92,15 +92,15 @@ function renderGate({
     <AnalyticsProvider client={recordingAnalytics()}>
       <AuthProvider value={session}>
         <DbContext.Provider value={openTestDb()}>
-          <NewAccountProvider now={() => NOW}>
-            <NewAccountSyncProvider>
-              <SyncProbe />
+          <NewAccountSyncProvider now={() => NOW}>
+            <SyncProbe />
+            <FirstDownloadGate>
               <WalkthroughGate>
                 <Catalog />
                 <OpenProbe />
               </WalkthroughGate>
-            </NewAccountSyncProvider>
-          </NewAccountProvider>
+            </FirstDownloadGate>
+          </NewAccountSyncProvider>
         </DbContext.Provider>
       </AuthProvider>
     </AnalyticsProvider>,
@@ -132,8 +132,8 @@ describe('WalkthroughGate', () => {
   it('opens the catalog with no walkthrough for an old account on an empty database', async () => {
     const api = heldApi()
     const gate = renderGate({ createdAt: new Date(NOW - THIRTY_DAYS_MS) })
-    await elementStill(catalog()).toBeInTheDocument()
     await api.answer('free')
+    await elementStill(catalog()).toBeInTheDocument()
     await gate.syncSettled()
     await elementStill(walkthrough()).not.toBeInTheDocument()
     expect(isWalkthroughPending(testSession.userId)).toBe(false)
@@ -150,37 +150,13 @@ describe('WalkthroughGate', () => {
     expect(isWalkthroughPending(testSession.userId)).toBe(false)
   })
 
-  it('releases the splash after the hold cap when the API never answers', async () => {
-    const api = heldApi()
-    const gate = renderGate({ createdAt: new Date(NOW) })
-    await elementStill(splash()).toBeInTheDocument()
-    await act(async () => vi.advanceTimersByTime(NEW_ACCOUNT_HOLD_MS))
-    await elementStill(catalog()).toBeInTheDocument()
-    await elementStill(walkthrough()).not.toBeInTheDocument()
-    // Answered only so the sync ends before the database closes.
-    await api.answer(null)
-    await gate.syncSettled()
-  })
-
-  it('opens the walkthrough over the catalog when the answer arrives after the cap', async () => {
-    const api = heldApi()
-    const gate = renderGate({ createdAt: new Date(NOW) })
-    await elementStill(splash()).toBeInTheDocument()
-    await act(async () => vi.advanceTimersByTime(NEW_ACCOUNT_HOLD_MS))
-    await elementStill(catalog()).toBeInTheDocument()
-    await api.answer('free')
-    await elementStill(walkthrough()).toBeInTheDocument()
-    await elementStill(catalog()).toBeInTheDocument()
-    await gate.syncSettled()
-  })
-
   it('shows no walkthrough to another user', async () => {
     onTestFinished(() => clearWalkthroughPending('user_other'))
     markWalkthroughPending('user_other')
     const api = heldApi()
     const gate = renderGate({ createdAt: new Date(NOW - THIRTY_DAYS_MS) })
-    await elementStill(catalog()).toBeInTheDocument()
     await api.answer(null)
+    await elementStill(catalog()).toBeInTheDocument()
     await gate.syncSettled()
     await elementStill(walkthrough()).not.toBeInTheDocument()
   })

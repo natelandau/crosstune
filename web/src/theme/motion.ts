@@ -43,8 +43,13 @@ export function AppMotion({ children }: { children: ReactNode }) {
   return createElement(MotionConfig, { reducedMotion: 'user', transition: SPRING }, children)
 }
 
-/** The longest the splash screen waits for the API to confirm a new account, in ms. */
-export const NEW_ACCOUNT_HOLD_MS = 5000
+/** When the loading screen of a device's first download says more, in ms from its start. */
+export const FIRST_DOWNLOAD_WAIT = {
+  /** It says what is loading. */
+  slowMs: 3000,
+  /** It says the tunes could not load, and offers another try. */
+  failedMs: 20_000,
+} as const
 
 /** Timing for the animated empty screens and one-time tips a new account meets after the walkthrough. Durations in seconds unless named in ms. */
 export const FIRST_RUN_MOTION = {

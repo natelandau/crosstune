@@ -12,7 +12,6 @@ import { holdMotionClock, motionFrames } from '../../test/motionClock'
 import { WALKTHROUGH_STEP_TIMES_MS, WALKTHROUGH_MOTION } from '../../theme/motion'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
-import { NewAccountProvider } from './NewAccountProvider'
 import { WALKTHROUGH_ENTRY_MARK } from './browserBack'
 import { settleHistoryAfterTest } from './browserBackForTest'
 import {
@@ -81,11 +80,9 @@ function renderGate({ reloadedWhileShowing = false }: { reloadedWhileShowing?: b
     <AnalyticsProvider client={analytics}>
       <AuthProvider value={{ ...testSession, createdAt: null }}>
         <BackStackProvider adapter={back.adapter}>
-          <NewAccountProvider>
-            <WalkthroughGate>
-              <p>The catalog</p>
-            </WalkthroughGate>
-          </NewAccountProvider>
+          <WalkthroughGate>
+            <p>The catalog</p>
+          </WalkthroughGate>
         </BackStackProvider>
       </AuthProvider>
     </AnalyticsProvider>

@@ -26,13 +26,10 @@ export const SyncContext = createContext<SyncEngine | null>(null)
 export function SyncProvider({
   children,
   onAccountCreated,
-  onFirstResponse,
 }: {
   children: ReactNode
   /** Called when the API says a request created the account. Keep it stable: a new one rebuilds the engine. */
   onAccountCreated?: () => void
-  /** Called once, when the API first answers with a status below 400. Keep it stable, as above. */
-  onFirstResponse?: () => void
 }) {
   const db = useDb()
   const { getToken, offline, userId } = useAuthSession()
@@ -50,11 +47,10 @@ export function SyncProvider({
             analytics.whenIdentified(userId, () => analytics.send('account_created', {}))
             onAccountCreated?.()
           },
-          onFirstResponse,
         }),
         analytics,
       }),
-    [db, getToken, analytics, userId, onAccountCreated, onFirstResponse],
+    [db, getToken, analytics, userId, onAccountCreated],
   )
   useEffect(() => {
     engine.resume()
