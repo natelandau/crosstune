@@ -230,12 +230,25 @@ export async function pullHoldsForPage(
 }
 
 /**
+ * Whether `rowKeptForRevival` must read the database to judge a pulled row. Ask first, and await
+ * that function only for a row that needs it: a browser commits a transaction early when many
+ * awaits pass with no database request, so a large page would fail.
+ */
+export function readsForRevival(holds: PullHolds, { table, row }: PullRow): boolean {
+  if (holds.held.size === 0) return false
+  const unfileEdge = unfileEdgeOf(table)
+  if (unfileEdge !== undefined) return isUnfiled(unfileEdge, row)
+  if (isLiveRow(row)) return false
+  return table === 'tunes' ? holds.held.has(row.id) : KEPT_EDGES.has(table)
+}
+
+/**
  * The row a pull stores for `pulled` while `holds.held` tunes wait to come back, or null to
  * skip it. A held tune keeps its tune, user tunes, links, and list entries live, and its
  * live recordings stay filed under it, unless the pulled row is newer (see
  * `isUnfiledByNewerWrite`). A scan's or a recording's tombstone applies, since a revival never
  * brings those back. Each row kept this way joins `holds.kept`. Call inside the pull page's
- * transaction.
+ * transaction, only for a row `readsForRevival` picks.
  */
 export async function rowKeptForRevival(
   db: CrosstuneDb,
@@ -243,10 +256,8 @@ export async function rowKeptForRevival(
   pulled: PullRow,
   row: LocalRow,
 ): Promise<LocalRow | null> {
-  if (holds.held.size === 0) return row
   const unfileEdge = unfileEdgeOf(pulled.table)
   if (unfileEdge !== undefined) {
-    if (!isUnfiled(unfileEdge, row)) return row
     const local = await rowsTable(db, unfileEdge.child).get(row.id)
     if (local === undefined || isUnfiledByNewerWrite(unfileEdge, row, local)) return row
     const filing = await filingOf(db, unfileEdge, local)
@@ -255,7 +266,6 @@ export async function rowKeptForRevival(
     addKeptRow(holds.kept, filing.tuneId, filed.kept)
     return filed.row
   }
-  if (isLiveRow(pulled.row)) return row
   const tuneId = await localTuneIdOf(db, pulled.table, row.id)
   if (tuneId === null || !holds.held.has(tuneId)) return row
   const table = pulled.table as SyncTableName
@@ -450,6 +460,13 @@ function isTuneRefused(result: TuneChangeResult): boolean {
   return result.status === 'invalid' || (result.row != null && !isLiveRow(result.row))
 }
 
+type StaleOverDeletedTune = TuneChangeResult & { row: NonNullable<TuneChangeResult['row']> }
+
+/** Whether the server refused a tune's change as older than the tune's delete. */
+function isStaleOverDeletedTune(result: TuneChangeResult): result is StaleOverDeletedTune {
+  return result.status === 'stale' && result.row != null && !isLiveRow(result.row)
+}
+
 /** A row the results return unfiled while the local copy is filed under a tune. */
 interface UnfiledRow {
   table: string
@@ -497,8 +514,10 @@ async function unfiledRows(
     const locals = await rowsTable(db, edge.child).bulkGet(rows.map((row) => row.id))
     for (const [i, row] of rows.entries()) {
       const local = locals[i]
+      // Checked before the await, as `readsForRevival` explains.
+      if (local === undefined || stringField(local, edge.column) === null) continue
       const filing = await filingOf(db, edge, local)
-      if (local === undefined || filing === null) continue
+      if (filing === null) continue
       const key = rowKey(table, row.id)
       if (isUnfiledByNewerWrite(edge, row, local)) unfiled.byNewerWrite.add(key)
       else unfiled.keepingFiling.set(key, { table, id: row.id, filing })
@@ -624,6 +643,8 @@ export async function applyRevivalResults(
   }
   const revivingNow = new Set<string>()
   for (const result of tuneResults.values()) {
+    // Checked before the await, as `readsForRevival` explains.
+    if (!isStaleOverDeletedTune(result) || push.get(result.id)?.requeued === true) continue
     if (await reviveForQueuedUserTuneEdit(db, result, push)) {
       revivingNow.add(result.id)
       added.add(result.id)
@@ -719,19 +740,16 @@ async function queueTuneBringBack(
  */
 async function reviveForQueuedUserTuneEdit(
   db: CrosstuneDb,
-  result: TuneChangeResult,
+  result: StaleOverDeletedTune,
   push: RevivalPushState,
 ): Promise<boolean> {
-  const row = result.row
-  if (result.status !== 'stale' || row == null || isLiveRow(row)) return false
-  if (push.get(result.id)?.requeued === true) return false
   const tune = await db.tunes.get(result.id)
   if (tune === undefined || tune.deleted_at) return false
   const userTuneIds = await db.user_tunes.where('tune_id').equals(result.id).primaryKeys()
   const edits: OutboxEntry[] = []
   for (const id of userTuneIds) {
     const entry = await pendingFor(db, 'user_tunes', id)
-    if (entry !== undefined && isRevivingUpsert(entry, row.updated_at)) edits.push(entry)
+    if (entry !== undefined && isRevivingUpsert(entry, result.row.updated_at)) edits.push(entry)
   }
   if (edits.length === 0) return false
   // The newest qualifying edit is the one the server will name the tune for.

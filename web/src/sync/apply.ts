@@ -29,6 +29,7 @@ import {
   newRevivalPushState,
   type RevivalPushState,
   pullHoldsForPage,
+  readsForRevival,
   rowKeptForRevival,
   settleRevivalHolds,
   storePullHolds,
@@ -291,7 +292,10 @@ export async function applyPullPage(
       const key = rowKey(pulled.table, pulled.row.id)
       const entry = pending.get(key)
       if (entry && compareTimestamps(entry.updated_at, pulled.row.updated_at) > 0) continue
-      const row = await rowKeptForRevival(db, holds, pulled, toLocalRow(pulled.row))
+      const local = toLocalRow(pulled.row)
+      const row = readsForRevival(holds, pulled)
+        ? await rowKeptForRevival(db, holds, pulled, local)
+        : local
       if (row === null) continue
       const stored = stores.get(pulled.table) ?? []
       stored.push(row)
