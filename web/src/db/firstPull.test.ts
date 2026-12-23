@@ -3,7 +3,7 @@ import type { PullRow } from '../api/types'
 import { applyPullPage } from '../sync/apply'
 import { openTestDb } from '../test/db'
 import { serverTune } from '../test/fakeApi'
-import { tuneRow } from '../test/rows'
+import { recordingRow, tuneRow } from '../test/rows'
 import { isFirstPullPending } from './firstPull'
 import type { CrosstuneDb } from './schema'
 
@@ -36,6 +36,11 @@ describe('isFirstPullPending', () => {
         await db.tunes.put(tuneRow('kept', 'Kept'))
         await applyPullPage(db, page, 1, true)
       },
+      pending: false,
+    },
+    {
+      device: 'holds only recordings and waits to refresh every row',
+      prepare: (db) => db.recordings.put(recordingRow('kept')),
       pending: false,
     },
   ])('is $pending on a device that $device', async ({ prepare, pending }) => {

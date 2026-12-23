@@ -11,6 +11,7 @@ import { readLocalAudio } from '../db/recordings'
 import type { CrosstuneDb } from '../db/schema'
 import { rowKey, type OutboxEntry, type TableName } from '../db/types'
 import { type BackgroundUploads, browserBackgroundUploads } from '../platform/backgroundSync'
+import { isQuotaError } from '../platform/storage'
 import { applyEventsPage, applyPullPage, applyPushResults, type InvalidChange } from './apply'
 import { heldBackRows, newRevivalPushState } from './revival'
 import { scanDownloadPass, scanUploadPass } from './scanTransfers'
@@ -111,8 +112,8 @@ function createLoop<S extends string>({
   afterRun?: () => void
   /** Called when a run fails into a state, other than offline, not yet reported since the last success. */
   onFailure?: (state: S, error: unknown) => void
-  /** Caps the wait before the retry of the run that just failed. */
-  longestRetryMs?: () => number
+  /** Caps the wait before the retry of the run that just failed with `error`. */
+  longestRetryMs?: (error: unknown) => number
 }): Loop<S> {
   let status = idle
   const listeners = new Set<(status: S) => void>()
@@ -135,10 +136,10 @@ function createLoop<S extends string>({
     retry = null
   }
 
-  function scheduleRetry() {
+  function scheduleRetry(error: unknown) {
     cancelRetry()
     const backoff = BACKOFF_MS[Math.min(failures, BACKOFF_MS.length - 1)]!
-    const delay = Math.min(backoff, longestRetryMs())
+    const delay = Math.min(backoff, longestRetryMs(error))
     failures++
     retry = setTimeout(() => {
       retry = null
@@ -166,7 +167,7 @@ function createLoop<S extends string>({
         onFailure?.(next, error)
       }
       setStatus(next)
-      if (!isStopped()) scheduleRetry()
+      if (!isStopped()) scheduleRetry(error)
     }
   }
 
@@ -498,7 +499,9 @@ export function createSyncEngine({
       ),
     classify: (error) => classifyFailure(error, isOnline),
     isStopped,
-    longestRetryMs: () => (firstPullPending ? FIRST_PULL_RETRY_MS : Infinity),
+    // A full device refuses the same page again, so quick tries would only download it over and over.
+    longestRetryMs: (error) =>
+      firstPullPending && !isQuotaError(error) ? FIRST_PULL_RETRY_MS : Infinity,
     onFailure: (_state, error) =>
       analytics.send('sync_failed', { failure_reason: syncFailureReason(error) }),
     // A pushed row can now take its upload, and a pulled one its download.

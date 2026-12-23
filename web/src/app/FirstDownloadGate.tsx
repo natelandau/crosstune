@@ -75,7 +75,16 @@ function FirstDownloadScreen() {
  */
 function FirstDownloadWait({ onTryAgain }: { onTryAgain: () => void }) {
   const db = useDb()
-  const cursor = useLiveQuery(() => getPullCursor(db), [db]) ?? 0
+  const cursor =
+    useLiveQuery(
+      () =>
+        getPullCursor(db).catch((error: unknown) => {
+          // No error boundary sits above the gate, so a throw here would leave a blank page.
+          console.warn('first download: could not read the pull cursor', error)
+          return 0
+        }),
+      [db],
+    ) ?? 0
   const [slow, setSlow] = useState(false)
   const [stalledAt, setStalledAt] = useState<number | null>(null)
   useEffect(() => {

@@ -268,19 +268,30 @@ describe('createSyncEngine', () => {
 
   it.each([
     {
-      device: 'often before its first pull ends',
+      failure: 'a refused token often before the first pull ends',
+      error: new ApiError(401, null),
+      status: 'unauthorized',
       pulledBefore: false,
       waitsMs: [BACKOFF_MS[0]!, FIRST_PULL_RETRY_MS, FIRST_PULL_RETRY_MS, FIRST_PULL_RETRY_MS],
     },
     {
-      device: 'ever further apart after its first pull',
+      failure: 'a refused token ever further apart after the first pull',
+      error: new ApiError(401, null),
+      status: 'unauthorized',
       pulledBefore: true,
       waitsMs: BACKOFF_MS.slice(0, 4),
     },
-  ])('retries a refused token $device', async ({ pulledBefore, waitsMs }) => {
+    {
+      failure: 'a full device ever further apart before the first pull ends',
+      error: new DOMException('The device is full', 'QuotaExceededError'),
+      status: 'error',
+      pulledBefore: false,
+      waitsMs: BACKOFF_MS.slice(0, 4),
+    },
+  ])('retries $failure', async ({ error, status, pulledBefore, waitsMs }) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     if (pulledBefore) await applyPullPage(db, [], 1)
-    fake.fail(new ApiError(401, null))
+    fake.fail(error)
     const engine = createSyncEngine({
       analytics: noopAnalytics,
       db,
@@ -294,7 +305,7 @@ describe('createSyncEngine', () => {
       expect(engine.syncRunsStarted()).toBe(index + 1)
       await vi.advanceTimersByTimeAsync(1)
       expect(engine.syncRunsStarted()).toBe(index + 2)
-      await pollStill(() => engine.status()).toBe('unauthorized')
+      await pollStill(() => engine.status()).toBe(status)
     }
   })
 
