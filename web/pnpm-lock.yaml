@@ -304,7 +304,7 @@ importers:
         version: 11.0.12
       neonctl:
         specifier: 9.15.3
-        version: 9.15.3(hono@4.13.23)(rollup@4.69.1)(supports-color@10.2.2)
+        version: 9.15.3(hono@4.13.28)(rollup@4.69.1)(supports-color@10.2.2)
       openapi-typescript:
         specifier: ^7.13.0
         version: 7.13.0(typescript@5.9.3)
@@ -3791,8 +3791,8 @@ packages:
   hermes-parser@0.25.1:
     resolution: {integrity: sha512-6pEjquH3rqaI6cYAXYPcz9MS4rY6R4ngRgrgfDshRptUZIc3lw0MCIJIGDj9++mfySOuPTHB4nrSW99BCvOPIA==}
 
-  hono@4.13.23:
-    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
+  hono@4.13.28:
+    resolution: {integrity: sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw==}
     engines: {node: '>=16.9.0'}
 
   hookified@1.15.1:
@@ -6528,9 +6528,9 @@ snapshots:
 
   '@fontsource-variable/geist@5.3.1': {}
 
-  '@hono/node-server@2.0.4(hono@4.13.23)':
+  '@hono/node-server@2.0.4(hono@4.13.28)':
     dependencies:
-      hono: 4.13.23
+      hono: 4.13.28
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -8727,7 +8727,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.25.1
 
-  hono@4.13.23: {}
+  hono@4.13.28: {}
 
   hookified@1.15.1: {}
 
@@ -9177,11 +9177,11 @@ snapshots:
 
   natural-compare@1.4.0: {}
 
-  neon@9.15.3(hono@4.13.23)(rollup@4.69.1)(supports-color@10.2.2):
+  neon@9.15.3(hono@4.13.28)(rollup@4.69.1)(supports-color@10.2.2):
     dependencies:
       '@clack/core': 0.4.2
       '@clack/prompts': 0.10.1
-      '@hono/node-server': 2.0.4(hono@4.13.23)
+      '@hono/node-server': 2.0.4(hono@4.13.28)
       '@neon/config': 1.14.18
       '@neon/config-runtime': 1.14.9(rollup@4.69.1)(supports-color@10.2.2)
       '@neon/realtime': 0.2.3(ws@8.23.1)
@@ -9226,9 +9226,9 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  neonctl@9.15.3(hono@4.13.23)(rollup@4.69.1)(supports-color@10.2.2):
+  neonctl@9.15.3(hono@4.13.28)(rollup@4.69.1)(supports-color@10.2.2):
     dependencies:
-      neon: 9.15.3(hono@4.13.23)(rollup@4.69.1)(supports-color@10.2.2)
+      neon: 9.15.3(hono@4.13.28)(rollup@4.69.1)(supports-color@10.2.2)
     transitivePeerDependencies:
       - bufferutil
       - encoding
