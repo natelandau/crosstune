@@ -71,6 +71,16 @@ async function releaseDeletedLocalOnlyRows(
   )
 }
 
+const PARENT_TABLES: ReadonlySet<string> = new Set(CASCADE_EDGES.map((edge) => edge.parent))
+
+/**
+ * Whether a delete of a `table` row reaches other rows. Ask before awaiting a walk below each of
+ * many rows: a browser commits a transaction early when many awaits pass with no database request.
+ */
+export function hasDependents(table: SyncTableName): boolean {
+  return PARENT_TABLES.has(table)
+}
+
 /**
  * Walk the graph below one row depth first. A kept row is unfiled to the state the server
  * writes: the column cleared, `updated_at` unchanged, and no queued change. A dependent queues
@@ -102,7 +112,9 @@ async function cascadeFrom(
     const childIds = await rowsTable(db, edge.child).where(edge.column).equals(id).primaryKeys()
     // A dependent already deleted may still hold live rows of its own, so the walk visits it.
     for (const childId of childIds) {
-      newest = later(newest, await cascadeFrom(db, edge.child, childId, at, cascaded, keep))
+      if (hasDependents(edge.child)) {
+        newest = later(newest, await cascadeFrom(db, edge.child, childId, at, cascaded, keep))
+      }
       if (keep.has(rowKey(edge.child, childId))) continue
       if (edge.child === 'user_tunes') await dropQueuedUserTuneEdit(db, childId)
       const stamp = await tombstone(db, edge.child, childId, at, { enqueueDelete: false })

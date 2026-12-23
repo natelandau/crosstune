@@ -1,7 +1,7 @@
 import type { Table } from 'dexie'
 import type { ChangeResult, PullRow } from '../api/types'
 import { CASCADE_EDGES, type CascadeEdge } from '../api/vocabulary'
-import { deleteDependentsLocally } from '../commands/cascade'
+import { deleteDependentsLocally, hasDependents } from '../commands/cascade'
 import { putRow, tombstone } from '../commands/write'
 import { pendingByRow, pendingFor } from '../db/outbox'
 import { rowsTable, type CrosstuneDb } from '../db/schema'
@@ -109,9 +109,9 @@ interface LocalFiling {
 async function filingOf(
   db: CrosstuneDb,
   edge: CascadeEdge,
-  local: object | undefined,
+  local: object,
 ): Promise<LocalFiling | null> {
-  const parentId = local === undefined ? null : stringField(local, edge.column)
+  const parentId = stringField(local, edge.column)
   if (parentId === null) return null
   const tuneId = await localTuneIdOf(db, edge.parent, parentId)
   return tuneId === null ? null : { parentId, tuneId }
@@ -390,7 +390,7 @@ async function resendDependents(
         queued++
       }
       // An unfiled row keeps its own dependents, so only a deleted one's are sent again.
-      if (edge.action === 'delete') {
+      if (edge.action === 'delete' && hasDependents(edge.child)) {
         queued += await resendDependents(
           db,
           edge.child,
@@ -514,10 +514,13 @@ async function unfiledRows(
     const locals = await rowsTable(db, edge.child).bulkGet(rows.map((row) => row.id))
     for (const [i, row] of rows.entries()) {
       const local = locals[i]
-      // Checked before the await, as `readsForRevival` explains.
-      if (local === undefined || stringField(local, edge.column) === null) continue
-      const filing = await filingOf(db, edge, local)
-      if (filing === null) continue
+      const parentId = local === undefined ? null : stringField(local, edge.column)
+      if (local === undefined || parentId === null) continue
+      // Awaited only for a parent that needs a read, as `readsForRevival` explains.
+      const tuneId =
+        edge.parent === 'tunes' ? parentId : await localTuneIdOf(db, edge.parent, parentId)
+      if (tuneId === null) continue
+      const filing: LocalFiling = { parentId, tuneId }
       const key = rowKey(table, row.id)
       if (isUnfiledByNewerWrite(edge, row, local)) unfiled.byNewerWrite.add(key)
       else unfiled.keepingFiling.set(key, { table, id: row.id, filing })
