@@ -41,9 +41,9 @@ struct TuneAttributesTests {
             instruments: instruments)
     }
 
-    /// Status, then type, time signature, and genre only where set, then one tuning per instrument
-    /// played, dashed while empty, and per other instrument holding a tuning. Parts and crooked
-    /// never show.
+    /// On a new tune: status, then type, time signature, and genre only where set, then one tuning
+    /// per instrument played, dashed while empty, and per other instrument holding a tuning. Parts
+    /// and crooked never show. Once the tune is no longer new, the empty ones are gone.
     @Test(
         arguments: [
             (
@@ -77,16 +77,19 @@ struct TuneAttributesTests {
     func thePropertyButtonsAreStatusTheSetFieldsAndATuningPerInstrument(
         _ name: String, _ tune: Tune, _ instruments: Set<String>, _ ids: [PropertyMenuKind], _ empty: [PropertyMenuKind]
     ) {
-        let buttons = TunePropertyButtons.buttons(for: tuneDetail(tune, instruments: instruments))
+        let detail = tuneDetail(tune, instruments: instruments)
+        let buttons = TunePropertyButtons.buttons(for: detail, offersEmptyTunings: true)
         #expect(buttons.map(\.id) == ids, "\(name)")
         #expect(buttons.filter(\.isEmpty).map(\.id) == empty, "\(name)")
+        let later = TunePropertyButtons.buttons(for: detail, offersEmptyTunings: false)
+        #expect(later.map(\.id) == ids.filter { !empty.contains($0) }, "\(name)")
     }
 
     private static let violin = Vocabulary.instrumentName("violin", played: ["violin", "five_string_banjo"])
     private static let banjo = Vocabulary.instrumentName(
         "five_string_banjo", played: ["violin", "five_string_banjo"])
 
-    /// A set tuning button names its instrument only beside another tuning button, set or empty.
+    /// A set tuning button names its instrument unless it stands alone for the one instrument played.
     @Test(
         arguments: [
             ("one set tuning", ["violin"], ["violin": "GDAE"], [PropertyMenuKind.tuning("violin"): String?.none]),
@@ -96,16 +99,18 @@ struct TuneAttributesTests {
                 [.tuning("violin"): violin, .tuning("five_string_banjo"): banjo]
             ),
             (
-                "one set, one empty", ["violin", "five_string_banjo"], ["violin": "GDAE"],
-                [.tuning("violin"): violin, .tuning("five_string_banjo"): nil]
+                "one set of two played", ["violin", "five_string_banjo"], ["violin": "GDAE"],
+                [.tuning("violin"): violin]
             ),
+            ("one set, not played", ["guitar"], ["violin": "GDAE"], [.tuning("violin"): violin]),
         ] as [(String, Set<String>, [String: String], [PropertyMenuKind: String?])])
-    func aSetTuningNamesItsInstrumentBesideAnotherTuning(
+    func aSetTuningNamesItsInstrumentUnlessItIsTheOnlyOnePlayed(
         _ name: String, _ instruments: Set<String>, _ tunings: [String: String], _ named: [PropertyMenuKind: String?]
     ) {
         let tune = Tune(
             createdAt: noon, title: "T", tunings: tunings.mapValues { .object(["tuning": .string($0)]) })
-        let buttons = TunePropertyButtons.buttons(for: tuneDetail(tune, instruments: instruments))
+        let buttons = TunePropertyButtons.buttons(
+            for: tuneDetail(tune, instruments: instruments), offersEmptyTunings: false)
         let shown = Dictionary(
             uniqueKeysWithValues: buttons.filter { named.keys.contains($0.id) }.map { ($0.id, $0.instrument) })
         #expect(shown == named, "\(name)")
@@ -123,13 +128,15 @@ struct TuneAttributesTests {
         var values = TuneFormValues()
         values.tunings["five_string_banjo"] = entry
         let tune = Tune(createdAt: noon, title: "T", tunings: values.tuningsMap(stored: [:]))
-        let buttons = TunePropertyButtons.buttons(for: tuneDetail(tune, instruments: ["five_string_banjo"]))
+        let buttons = TunePropertyButtons.buttons(
+            for: tuneDetail(tune, instruments: ["five_string_banjo"]), offersEmptyTunings: true)
         #expect(buttons.first { $0.id == .tuning("five_string_banjo") }?.value == shown)
     }
 
     // MARK: Details
 
-    /// Details shows every field set, in the usual order, the button values among them.
+    /// Details shows every field set and the violin's tuning, set or not, since the musician plays
+    /// it, in the usual order.
     @Test(
         arguments: [
             (
@@ -137,16 +144,17 @@ struct TuneAttributesTests {
                 Tune(
                     createdAt: noon, title: "T", composer: "Traditional", composerNames: ["Traditional"],
                     tuneType: "Reel", key: "D"),
-                "Tommy Jarrell", false, [AttributeID.status, .tuneType, .key, .composer, .learnedFrom]
+                "Tommy Jarrell", false,
+                [AttributeID.status, .tuneType, .key, .tuning("violin"), .composer, .learnedFrom]
             ),
-            ("nothing", Tune(createdAt: noon, title: "T"), nil, false, [.status]),
+            ("nothing", Tune(createdAt: noon, title: "T"), nil, false, [.status, .tuning("violin")]),
             (
                 "alternate titles alone", Tune(createdAt: noon, title: "T", alternateTitles: ["Other"]), nil, false,
-                [.status, .alternateTitles]
+                [.status, .alternateTitles, .tuning("violin")]
             ),
             (
                 "a B part mode", Tune(createdAt: noon, title: "T", key: "A", modes: ["major", "minor"]), nil, false,
-                [.status, .key, .partMode(1)]
+                [.status, .key, .tuning("violin"), .partMode(1)]
             ),
             (
                 "every field", everyFieldSet, "Tommy Jarrell", true,
@@ -157,7 +165,7 @@ struct TuneAttributesTests {
                 ]
             ),
         ] as [(String, Tune, String?, Bool, [AttributeID])])
-    func detailsShowEveryFieldSet(
+    func detailsShowEveryFieldSetAndThePlayedTunings(
         _ name: String, _ tune: Tune, _ learnedFrom: String?, _ learned: Bool, _ ids: [AttributeID]
     ) {
         let detail = tuneDetail(tune, learnedFrom: learnedFrom, learnedOn: learned ? "2025-03-03" : nil)
@@ -182,15 +190,15 @@ struct TuneAttributesTests {
         #expect(TuneDetails.addableFields(for: detail).map(\.id).contains(.composer))
     }
 
-    /// Add Detail… offers every empty field in the usual order, a tuning for each instrument
-    /// played that has none but never a lone capo, and is gone once every one is set.
+    /// Add Detail… offers every empty field in the usual order but no tuning, whose row
+    /// always shows, and no capo, which its tuning's menu sets. It is gone once every one is set.
     @Test(
         arguments: [
             (
                 "a new tune", Tune(createdAt: noon, title: "New"), nil, ["violin", "five_string_banjo"],
                 [
-                    AttributeID.tuneType, .partStructure, .isCrooked, .key, .alternateTitles, .tuning("violin"),
-                    .tuning("five_string_banjo"), .timeSignature, .genre, .composer, .learnedFrom, .learnedOn,
+                    AttributeID.tuneType, .partStructure, .isCrooked, .key, .alternateTitles, .timeSignature, .genre,
+                    .composer, .learnedFrom, .learnedOn,
                 ]
             ),
             (

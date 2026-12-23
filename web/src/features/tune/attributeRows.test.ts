@@ -81,6 +81,7 @@ describe('detailRows', () => {
         'tuning:violin',
         'tuning:five_string_banjo',
         'capo:five_string_banjo',
+        'tuning:guitar',
         'capo:guitar',
       ],
     ],
@@ -111,6 +112,31 @@ describe('detailRows', () => {
       NO_INSTRUMENTS,
     )
     expect(rows.map((r) => r.id)).toEqual(ids)
+  })
+
+  it.each([
+    ['an instrument played', {}, ['violin'], [['tuning:violin', null]]],
+    [
+      'an instrument played, beside one that is set',
+      { guitar: { tuning: 'DADGAD' } },
+      ['violin', 'guitar'],
+      [
+        ['tuning:violin', null],
+        ['tuning:guitar', 'DADGAD'],
+      ],
+    ],
+    [
+      'an instrument that holds only a capo',
+      { guitar: { capo: 2 } },
+      [],
+      [
+        ['tuning:guitar', null],
+        ['capo:guitar', '2'],
+      ],
+    ],
+  ] as const)('shows the unset tuning of %s', async (_, tunings, played, want) => {
+    const rows = detailRows(await view({ tunings }), new Set(played))
+    expect(rows.slice(1).map(({ id, text }) => [id, text])).toEqual(want)
   })
 
   it("reads each part's mode from its place", async () => {
@@ -245,37 +271,8 @@ describe('addableDetails', () => {
     expect(
       addableDetails(
         await view(tune as Parameters<typeof view>[0], user as Parameters<typeof view>[1]),
-        NO_INSTRUMENTS,
       ),
     ).toEqual(ids)
-  })
-
-  it.each([
-    [
-      'each instrument played with no tuning',
-      {},
-      ['violin', 'guitar'],
-      ['tuning:violin', 'tuning:guitar'],
-    ],
-    [
-      'none for an instrument with a tuning',
-      { tunings: { violin: { tuning: 'GDAE' } } },
-      ['violin'],
-      [],
-    ],
-    // A capo alone shows a tuning button, which a tuning can still fill.
-    [
-      'an instrument not played that holds only a capo',
-      { tunings: { guitar: { capo: 2 } } },
-      [],
-      ['tuning:guitar'],
-    ],
-  ] as const)('offers a tuning for %s', async (_, tune, instruments, ids) => {
-    const offered = addableDetails(
-      await view(tune as Parameters<typeof view>[0]),
-      new Set(instruments),
-    )
-    expect(offered.filter((id) => id.startsWith('tuning:'))).toEqual(ids)
   })
 })
 
@@ -343,9 +340,11 @@ describe('propertyButtons', () => {
       [STATUS, { id: 'tuning:mandolin', isEmpty: false }],
     ],
   ] as const)(
-    'shows the set facets, then each tuning, for %s',
+    'shows the set facets, then each tuning, on a new tune for %s',
     async (_, tune, instruments, want) => {
-      const buttons = propertyButtons(await view(tune as Parameters<typeof view>[0]), instruments)
+      const buttons = propertyButtons(await view(tune as Parameters<typeof view>[0]), instruments, {
+        offersEmptyTunings: true,
+      })
       expect(buttons.map(({ id, value }) => ({ id, isEmpty: value === null }))).toEqual(want)
     },
   )
@@ -365,7 +364,31 @@ describe('propertyButtons', () => {
     const buttons = propertyButtons(
       await view(tune as Parameters<typeof view>[0]),
       new Set(['violin']),
+      { offersEmptyTunings: false },
     )
     expect(buttons.find((b) => b.id === id)?.value).toBe(value)
+  })
+
+  it('shows only the set tunings once a tune is no longer new', async () => {
+    const buttons = propertyButtons(
+      await view({ tunings: { guitar: { tuning: 'DADGAD' } } }),
+      plays('violin', 'guitar'),
+      { offersEmptyTunings: false },
+    )
+    expect(buttons.map(({ id }) => id)).toEqual(['status', 'tuning:guitar'])
+  })
+
+  it.each([
+    ['the one instrument played', plays('violin'), false],
+    ['one of two instruments played', plays('violin', 'mandolin'), true],
+    ['an instrument not played', plays('guitar'), true],
+    ['no instrument played', plays(), true],
+  ])('names the instrument of a lone tuning as needed for %s', async (_, played, named) => {
+    const buttons = propertyButtons(
+      await view({ tunings: { violin: { tuning: 'GDAE' } } }),
+      played,
+      { offersEmptyTunings: false },
+    )
+    expect(buttons.at(-1)?.namesInstrument).toBe(named)
   })
 })

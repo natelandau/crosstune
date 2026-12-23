@@ -44,6 +44,7 @@ function HeaderUnderTest({ tuneId }: { tuneId: string }) {
       title={undefined}
       active
       instruments={NO_INSTRUMENTS}
+      isNew={false}
       showsTip={false}
       actions={null}
     />

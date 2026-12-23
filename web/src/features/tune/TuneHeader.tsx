@@ -47,6 +47,7 @@ export function TuneHeader({
   more,
   instruments,
   showsTip,
+  isNew,
 }: {
   tuneId: string
   /** The live tune, for the key editor; undefined while it reads and once it is gone. */
@@ -58,8 +59,10 @@ export function TuneHeader({
   actions: ReactNode
   /** The page's More, where it sits on the title's row rather than in the pane bar. */
   more?: ReactNode
-  /** The instruments the musician plays, one tuning button each; undefined while they read. */
+  /** The instruments the musician plays; undefined while they read. */
   instruments: ReadonlySet<Instrument> | undefined
+  /** True on the page that opens as the tune is added, whose buttons offer the empty tunings. */
+  isNew: boolean
   /** True only on the page on screen, which may show the property buttons' tip. */
   showsTip: boolean
 }) {
@@ -107,6 +110,7 @@ export function TuneHeader({
           <TunePropertyButtons
             view={view}
             instruments={instruments}
+            isNew={isNew}
             write={write}
             showsTip={showsTip}
           />

@@ -58,6 +58,17 @@ public final class AddedTuneUndo {
     /// The Edit menu's name for the Undo.
     nonisolated public static let undoActionName = "Add Tune"
 
+    /// The last tune added, until its page first opens.
+    @ObservationIgnored private var unopenedTuneID: String?
+
+    /// Whether `tuneID` was just added and its page has not opened before. The page that asks is
+    /// that first page, so any later one hears false.
+    func takeUnopened(_ tuneID: String) -> Bool {
+        guard unopenedTuneID == tuneID else { return false }
+        unopenedTuneID = nil
+        return true
+    }
+
     /// What the banner shows, nil when nothing.
     public var undoBannerItem: UndoBannerItem?
     /// The last tune an Undo deleted, which its page leaves.
@@ -137,6 +148,7 @@ public final class AddedTuneUndo {
         }
         do {
             let created = try await create(title, source)
+            unopenedTuneID = created.tuneID
             showUndo(tuneID: created.tuneID, title: created.title)
             return created.tuneID
         } catch {

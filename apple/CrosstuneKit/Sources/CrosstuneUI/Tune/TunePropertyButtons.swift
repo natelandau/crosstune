@@ -18,9 +18,10 @@ struct PropertyButton: Hashable, Sendable, Identifiable {
 
 /// The buttons under a tune's title that change its status, type, time signature, genre, and
 /// tunings in place. Each opens a menu that saves the item picked; an Other item opens the field's
-/// editor. Status and the tunings of the instruments the musician plays always show, dashed while
-/// empty; every other button shows only once its field is set. A one-time tip under them says
-/// what they do. A refused write from one of them says so under them.
+/// editor. Status always shows, and every other button only once its field is set, except on the
+/// page that opens as a tune is added, which offers a dashed empty tuning for each instrument the
+/// musician plays. A one-time tip under them says what they do. A refused write from one of them
+/// says so under them.
 ///
 /// The buttons belong to `model`'s tune: a new tune tears them down, so an open editor saves to
 /// the tune it was opened for, through that tune's own model.
@@ -31,8 +32,9 @@ struct TunePropertyButtons: View {
     @State private var tip = TipPresence.hidden
 
     /// Status, then type, time signature, and genre where set, then a tuning with its capo for
-    /// each instrument the musician plays or the tune holds a tuning for.
-    nonisolated static func buttons(for detail: TuneDetail) -> [PropertyButton] {
+    /// each instrument the tune holds one for, and with `offersEmptyTunings` for each other
+    /// instrument the musician plays.
+    nonisolated static func buttons(for detail: TuneDetail, offersEmptyTunings: Bool) -> [PropertyButton] {
         let tune = detail.tune
         func button(_ id: PropertyMenuKind, _ label: String, _ value: String?) -> PropertyButton {
             PropertyButton(id: id, label: label, value: value?.isEmpty == false ? value : nil)
@@ -42,10 +44,12 @@ struct TunePropertyButtons: View {
             button(.field(.timeSignature), TuneFieldLabels.timeSignature, tune.timeSignature),
             button(.field(.genre), TuneFieldLabels.genre, tune.genre),
         ].filter { !$0.isEmpty }
-        let instruments = detail.tuningInstruments
-        let namesInstrument = tuningNamesInstrument(tuningButtons: instruments.count)
+        let instruments = TuneFormModel.tuningInstruments(
+            offersEmptyTunings ? detail.instruments : [], tunings: tune.tunings)
         let tunings = instruments.map { instrument in
-            let value = tuningDisplay(detail.tune.tunings, instrument: instrument)
+            let value = tuningDisplay(tune.tunings, instrument: instrument)
+            // Two instruments can share a tuning's name, so only the one instrument played goes unnamed.
+            let namesInstrument = instruments.count > 1 || detail.instruments != [instrument]
             return PropertyButton(
                 id: .tuning(instrument), label: TuneFieldLabels.tuning(instrument, played: detail.instruments),
                 value: value,
@@ -56,16 +60,10 @@ struct TunePropertyButtons: View {
             + tunings
     }
 
-    /// Whether a set tuning button names its instrument: only beside another tuning button, set
-    /// or empty, so the two can be told apart.
-    nonisolated static func tuningNamesInstrument(tuningButtons: Int) -> Bool {
-        tuningButtons > 1
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             FlowLayout(spacing: 8, lineSpacing: PageStyle.tokenLineGap(8)) {
-                ForEach(Self.buttons(for: detail)) { button in
+                ForEach(Self.buttons(for: detail, offersEmptyTunings: model.isNew)) { button in
                     PropertyMenuButton(model: model, detail: detail, button: button)
                 }
             }

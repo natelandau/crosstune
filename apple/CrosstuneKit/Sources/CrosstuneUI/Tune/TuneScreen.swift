@@ -47,6 +47,7 @@ public struct TuneScreen: View {
     @Environment(\.analytics) private var analytics
     @Environment(SyncEngine.self) private var engine: SyncEngine?
     @Environment(AccountSession.self) private var session: AccountSession?
+    @Environment(AddedTuneUndo.self) private var addedTune: AddedTuneUndo?
     @Environment(\.inPadSplit) private var inPadSplit
     @Environment(\.heldDraftChanged) private var heldDraftChanged
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -171,8 +172,11 @@ public struct TuneScreen: View {
             arriving = nil
             return
         }
+        // A page that comes back, as from a recording pushed over it, was never left.
+        let onScreen = [model, arriving].contains { $0?.tuneID == tuneID && $0?.isNew == true }
         let next = TuneModel(
-            store: store, tuneID: tuneID, analytics: analytics,
+            store: store, tuneID: tuneID, isNew: addedTune?.takeUnopened(tuneID) == true || onScreen,
+            analytics: analytics,
             syncSinceOpen: SyncSinceOpen(engine: engine, session: session))
         if holdsPage { arriving = next } else { model = next }
     }

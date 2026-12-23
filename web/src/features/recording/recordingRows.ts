@@ -107,7 +107,8 @@ export function recordingRows(
   ]
   const key = keyText(recording)
   if (key) rows.push({ id: 'key', label: KEY, ...key })
-  if (played) rows.push(...tuningDetailRows(recording.tunings, played))
+  if (played)
+    rows.push(...tuningDetailRows(recording.tunings, played).filter((row) => row.text !== null))
   if (hasSource(recording)) {
     rows.push({
       id: 'source',

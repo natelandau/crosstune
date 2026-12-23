@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Instrument } from '../../api/vocabulary'
-import { instrumentName, isTuningKey, tuningKeyInstrument } from '../../domain/instruments'
+import { instrumentName, tuningKeyInstrument } from '../../domain/instruments'
 import { Capsule } from '../../ui/Capsule'
 import { StatusGlyph } from '../../ui/StatusGlyph'
 import { useFocusAfterOverlay } from '../../ui/useFocusAfterOverlay'
@@ -15,29 +15,31 @@ import type { TuneView } from './useTune'
 
 /**
  * The buttons under a tune's title that edit its status, type, time signature, genre, and tunings
- * in place: each opens a menu that saves on pick. A set button shows its value, and an empty
- * tuning is dashed. The tip that explains
- * them shows under them on the page on screen.
+ * in place: each opens a menu that saves on pick. A set button shows its value. Empty tunings show
+ * only on a new tune's page, dashed. The tip that explains them shows under them on the page on
+ * screen.
+ * @param isNew True on the page that opens as the tune is added.
  * @param write The header's writer, so a refusal shows under the title with any other.
  * @param showsTip True only on the page on screen, never on one held or reading behind it.
  */
 export function TunePropertyButtons({
   view,
   instruments,
+  isNew,
   write,
   showsTip,
 }: {
   view: TuneView
   instruments: ReadonlySet<Instrument>
+  isNew: boolean
   write: AttributeWrite
   showsTip: boolean
 }) {
   const tip = useTip('tune_details', { ready: showsTip })
-  const buttons = propertyButtons(view, instruments)
-  const tuningCount = buttons.filter((button) => isTuningKey(button.id)).length
+  const buttons = propertyButtons(view, instruments, { offersEmptyTunings: isNew })
   const group = useRef<HTMLDivElement>(null)
-  // Clearing the type, time signature, or genre takes its button away, often with focus on it,
-  // which the browser then drops to the page. Focus moves to Status, which always shows first.
+  // Clearing any field but status can take its button away, often with focus on it, which the
+  // browser then drops to the page. Focus moves to Status, which always shows first.
   const [focusStatus, setFocusStatus] = useState(false)
   const keepFocusAfterButtonGone = (button: HTMLElement) => {
     const focused = document.activeElement
@@ -66,7 +68,6 @@ export function TunePropertyButtons({
             view={view}
             played={instruments}
             write={write}
-            namesInstrument={tuningCount > 1}
             onGone={keepFocusAfterButtonGone}
           />
         ))}
@@ -87,8 +88,6 @@ function buttonLabel(
 }
 
 /**
- * @param namesInstrument True when more than one tuning button shows, so a set tuning names its
- *   instrument to tell them apart. Every other set button shows its value alone.
  * @param onGone Called with the button as it leaves the page, and as a render swaps its ref.
  */
 function PropertyButtonMenu({
@@ -96,14 +95,12 @@ function PropertyButtonMenu({
   view,
   played,
   write,
-  namesInstrument,
   onGone,
 }: {
   button: PropertyButton
   view: TuneView
   played: ReadonlySet<Instrument>
   write: AttributeWrite
-  namesInstrument: boolean
   onGone: (button: HTMLElement) => void
 }) {
   const trigger = useRef<HTMLElement | null>(null)
@@ -116,7 +113,7 @@ function PropertyButtonMenu({
         <Plus className="size-3.5 shrink-0" aria-hidden />
         {name}
       </>
-    ) : namesInstrument && isTuningKey(button.id) ? (
+    ) : button.namesInstrument ? (
       <>
         <span className="text-secondary">{short}</span>
         {button.value}

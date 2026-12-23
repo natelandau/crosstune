@@ -1,11 +1,14 @@
 import { page, userEvent } from 'vitest/browser'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { setInstruments } from '../../commands/settings'
 import * as tunes from '../../commands/tunes'
 import type { AppRouter } from '../../app/router'
 import { createTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
 import { onPlatform } from '../../test/platform'
 import { openTestDb } from '../../test/db'
+import { testSession } from '../../test/providers'
+import { tuningLabel } from '../../domain/instruments'
 import { renderApp } from '../../test/renderApp'
 import { recordingAnalytics } from '../../usage/testing'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
@@ -15,6 +18,7 @@ import { NEW_TUNE_TITLE, QUICK_FIND } from '../keyboard/keymap'
 import { QUICK_FIND_PLACEHOLDER } from '../quickFind/quickFindResults'
 import { destination } from '../../layout/destinations'
 import { NEW_TUNE_PATH } from '../../layout/tuneHome'
+import { attributeRowName, PROPERTY_BUTTONS_LABEL } from './attributeCopy'
 import { clearFresh } from './freshTune'
 import { TUNE_TITLE_LABEL } from './tuneFormCopy'
 import { TUNE } from './tunePageCopy'
@@ -82,6 +86,21 @@ it('Enter creates the tune and focuses Add key', async () => {
     .toBeVisible()
   await expect.element(page.getByRole('status').getByRole('button', { name: UNDO })).toBeVisible()
   await expect.poll(() => created(analytics)).toBe('catalog')
+})
+
+it('offers the empty tunings on a new tune until its page is left', async () => {
+  const { db, router } = await setup()
+  await setInstruments(db, testSession.userId, ['violin'])
+  await createAnother(db)
+  const buttons = page.getByRole('group', { name: PROPERTY_BUTTONS_LABEL })
+  const emptyTuning = buttons.getByRole('button', {
+    name: attributeRowName(tuningLabel('violin', new Set(['violin']))),
+  })
+  await expect.element(emptyTuning).toBeVisible()
+  await backToCatalog(router)
+  await page.getByRole('row', { name: /Sally Ann/ }).click()
+  await expect.element(buttons).toBeVisible()
+  await expect.element(emptyTuning).not.toBeInTheDocument()
 })
 
 /** Back to the catalog, and its rows rendered, so what Back did has settled. */

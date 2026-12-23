@@ -60,6 +60,9 @@ public final class TuneModel {
     }
 
     public let tuneID: String
+    /// Whether this is the page that opened as the tune was added, which offers its empty tunings
+    /// under the title until the musician leaves it.
+    let isNew: Bool
     /// The tune's scans and the writes the Scans section makes.
     public let scans: ScansModel
     /// The last write failure above the rows, under the media, or under the lists, cleared by the
@@ -90,12 +93,13 @@ public final class TuneModel {
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "tune")
 
     init(
-        store: CrosstuneStore, tuneID: String, analytics: AnalyticsClient = .noop,
+        store: CrosstuneStore, tuneID: String, isNew: Bool = false, analytics: AnalyticsClient = .noop,
         syncSinceOpen: SyncSinceOpen = SyncSinceOpen()
     ) {
         self.store = store
         self.syncSinceOpen = syncSinceOpen
         self.tuneID = tuneID
+        self.isNew = isNew
         self.analytics = analytics
         let settingsRow = settingsID(clerkUserID: store.userID)
         detail = LiveQuery(store, initial: nil) { db in

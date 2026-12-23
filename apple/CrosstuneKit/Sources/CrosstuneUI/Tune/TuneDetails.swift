@@ -1,14 +1,14 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// The tune's details that have a value, each a row that edits in place, then Add Detail…, a
-/// menu of the empty ones. A tune always has a status, so Details always has a row. In a wide
-/// column the rows sit in a grid of label over value; in a narrow one, in an
-/// outlined box of rows.
+/// The tune's details that have a value and the tuning of each instrument played, set or not, each
+/// a row that edits in place, then Add Detail…, a menu of the empty ones left. A tune always has a
+/// status, so Details always has a row. In a wide column the rows sit in a grid of label over
+/// value; in a narrow one, in an outlined box of rows.
 ///
 /// Every field that holds a value shows here, those with a button under the title too, and
-/// their rows open the same menus. Add Detail… offers every empty one and opens its editor, or
-/// sets a field with no editor at once.
+/// their rows open the same menus. Add Detail… offers every field with no row and opens its
+/// editor, or sets a field with no editor at once.
 ///
 /// The rows belong to `model`'s tune: a new tune tears them down, so an open editor saves to
 /// the tune it was opened for, through that tune's own model.
@@ -26,41 +26,36 @@ struct TuneDetails: View {
     /// saves and stays open, such as the key's, outlives its field leaving the menu.
     @State private var adding: AttributeRow?
 
-    /// The set fields Details shows and the empty fields Add Detail… offers, each in their usual
+    /// The fields Details shows and the empty fields Add Detail… offers, each in their usual
     /// order, from one pass over the tune's fields.
-    nonisolated static func fields(for detail: TuneDetail) -> (set: [AttributeRow], empty: [AttributeRow]) {
-        var set: [AttributeRow] = []
-        var empty: [AttributeRow] = []
+    nonisolated static func fields(for detail: TuneDetail) -> (shown: [AttributeRow], addable: [AttributeRow]) {
+        var shown: [AttributeRow] = []
+        var addable: [AttributeRow] = []
         for row in AttributeRows.rows(detail) {
-            if row.text != nil {
-                set.append(row)
-            } else if isAddable(row.id) {
-                empty.append(row)
+            switch row.id {
+            case .tuning: shown.append(row)
+            case _ where row.text != nil: shown.append(row)
+            case .capo: break  // Its tuning's menu sets it.
+            default: addable.append(row)
             }
         }
-        return (set, empty)
+        return (shown, addable)
     }
 
-    /// The set fields Details shows, in their usual order.
+    /// The fields Details shows, in their usual order.
     nonisolated static func rows(for detail: TuneDetail) -> [AttributeRow] {
-        fields(for: detail).set
+        fields(for: detail).shown
     }
 
     /// The empty fields Add Detail… offers, in their usual order.
     nonisolated static func addableFields(for detail: TuneDetail) -> [AttributeRow] {
-        fields(for: detail).empty
+        fields(for: detail).addable
     }
 
     /// Whether the Add Detail… row shows: while it offers a field, and while an editor it opened
     /// is open, since that editor is anchored on the row and closes with it.
     nonisolated static func showsAddDetail(addable: [AttributeRow], adding: AttributeRow?) -> Bool {
         !addable.isEmpty || adding != nil
-    }
-
-    /// Whether Add Detail… offers the field while it is empty: not a capo, which its tuning's
-    /// editor sets.
-    private nonisolated static func isAddable(_ id: AttributeID) -> Bool {
-        if case .capo = id { false } else { true }
     }
 
     var body: some View {
@@ -148,7 +143,7 @@ struct TuneDetails: View {
     }
 }
 
-/// One set field: its label and value, which opens the field's menu, as its button under the
+/// One field: its label and value, which opens the field's menu, as its button under the
 /// title does, or else the field's editor anchored on the row.
 private struct DetailRow: View {
     let model: TuneModel
@@ -164,11 +159,14 @@ private struct DetailRow: View {
             TunePropertyMenu(
                 kind: kind, detail: detail, style: .row, name: row.label, value: row.text, write: model.writeDetail
             ) {
-                AttributeRowLabel(row: row.columnRow, layout: layout, arrangement: arrangement, emptyText: "")
+                AttributeRowLabel(
+                    row: row.columnRow, layout: layout, arrangement: arrangement, emptyText: TuneFieldLabels.notSet)
             }
             .attributeRowMargin(column: layout == .column)
         } else {
-            AttributeRowButton(row: row.columnRow, layout: layout, arrangement: arrangement, emptyText: "") {
+            AttributeRowButton(
+                row: row.columnRow, layout: layout, arrangement: arrangement, emptyText: TuneFieldLabels.notSet
+            ) {
                 editing = true
             }
             .attributeEditor(

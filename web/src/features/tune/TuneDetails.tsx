@@ -1,7 +1,6 @@
 import { Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Instrument } from '../../api/vocabulary'
-import { isTuningKey, tuningKeyInstrument } from '../../domain/instruments'
 import { useFrame } from '../../platform/frame'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
 import { useClosingEditor } from '../../ui/attributes/useClosingEditor'
@@ -19,23 +18,20 @@ import { PageSection } from '../../ui/PageSection'
 import { INHERIT_CORNERS } from '../../ui/form/Group'
 import { ROW_BOX } from '../../ui/RowList'
 import { useAddDetailFocus, useAddEditorFrame } from '../../ui/attributes/useAddDetailFocus'
-import { ADD_DETAIL, ADD_VALUE, DETAILS_SECTION } from './attributeCopy'
+import { NOT_SET } from '../../ui/fieldCopy'
+import { ADD_DETAIL, DETAILS_SECTION } from './attributeCopy'
 import { AttributeMenu } from './AttributeMenu'
 import { AttributeEditorBody, editorPreload } from './attributeEditors'
 import {
   addableDetails,
-  attributeLabel,
   fieldLabel,
   detailRows,
   isSetWhenAdded,
   SET_WHEN_ADDED,
-  type AddableId,
   type AttributeRow,
   type EditorId,
 } from './attributeRows'
 import { valuesFromRows } from './tuneFormValues'
-import { TuningEditor } from './TuningMenu'
-import { addedDetailRow } from './tuningRows'
 import { useAttributeWrite, type AttributeWrite } from './useAttributeWrite'
 import type { TuneView } from './useTune'
 
@@ -47,11 +43,11 @@ const GRID =
   'border-default grid grid-cols-[repeat(auto-fill,minmax(min(12rem,100%),1fr))] gap-1 rounded-(--radius) border p-1'
 
 /**
- * A tune's Details: every field that holds a value, then Add Detail…, which opens a menu of the
- * empty ones. A row of a field a menu picks opens that menu; each other row opens that field's
- * editor. A menu item opens its field's editor, except Crooked, which it turns on. A field added
- * from the menu takes focus on its new row.
- * @param instruments The instruments the musician plays, whose empty tunings Add Detail… offers.
+ * A tune's Details: every field that holds a value and the tuning of each instrument played, set or
+ * not, then Add Detail…, which opens a menu of the empty ones left. A row of a field a menu picks
+ * opens that menu; each other row opens that field's editor. A menu item opens its field's editor,
+ * except Crooked, which it turns on. A field added from the menu takes focus on its new row.
+ * @param instruments The instruments the musician plays, whose tunings always have a row.
  */
 export function TuneDetails({
   view,
@@ -63,15 +59,14 @@ export function TuneDetails({
   const write = useAttributeWrite(view.tune.id)
   const box = useFrame() === 'phone'
   const rows = detailRows(view, instruments)
-  const addable = addableDetails(view, instruments)
+  const addable = addableDetails(view)
   const [openId, setOpenId] = useState<AttributeRow['id'] | null>(null)
-  const adding = useClosingEditor<AddableId & EditorId>()
+  const adding = useClosingEditor<EditorId>()
   const stored = valuesFromRows(view.tune, view.userTune)
   const addTrigger = useRef<HTMLButtonElement>(null)
   const focus = useAddDetailFocus<AttributeRow['id']>({
     addTrigger,
     shownRows: rows.map((row) => row.id).join(),
-    addedRow: addedDetailRow,
     // With every field set, nothing offers a cleared one, so the status row takes focus.
     fallback: (rowButton) => rowButton('status'),
   })
@@ -82,7 +77,7 @@ export function TuneDetails({
       trigger={<Button ref={addTrigger} variant="text" icon={Plus} label={ADD_DETAIL} />}
       items={addable.map((id) => ({
         id,
-        label: attributeLabel(id, instruments),
+        label: fieldLabel(id),
         onAction: () => {
           if (isSetWhenAdded(id)) {
             write.write(SET_WHEN_ADDED[id])
@@ -105,29 +100,16 @@ export function TuneDetails({
   }
   const addingId = adding.editor?.id
   const addEditorFrame = useAddEditorFrame(addTrigger, adding, focus)
-  const addEditor =
-    addingId &&
-    (isTuningKey(addingId) ? (
-      <TuningEditor
-        key={addingId}
-        instrument={tuningKeyInstrument(addingId)}
-        played={instruments}
-        tunings={view.tune.tunings}
-        onChange={(patch) =>
-          addWrite.write({ tuning: { instrument: tuningKeyInstrument(addingId), patch } })
-        }
-        {...addEditorFrame}
-      />
-    ) : (
-      <AttributeEditor
-        label={fieldLabel(addingId)}
-        stored={stored}
-        onCommit={addWrite.write}
-        {...addEditorFrame}
-      >
-        <AttributeEditorBody key={addingId} id={addingId} view={view} write={addWrite} />
-      </AttributeEditor>
-    ))
+  const addEditor = addingId && (
+    <AttributeEditor
+      label={fieldLabel(addingId)}
+      stored={stored}
+      onCommit={addWrite.write}
+      {...addEditorFrame}
+    >
+      <AttributeEditorBody key={addingId} id={addingId} view={view} write={addWrite} />
+    </AttributeEditor>
+  )
   const variant: AttributeRowVariant = box ? 'grouped' : 'stacked'
   const rowRef = (id: AttributeRow['id']) => (button: HTMLButtonElement | null) =>
     focus.rowButtonRef(id, button)
@@ -144,7 +126,7 @@ export function TuneDetails({
                   <AttributeMenuRow
                     label={row.label}
                     text={row.text}
-                    emptyText={ADD_VALUE}
+                    emptyText={NOT_SET}
                     variant={variant}
                     wraps
                     buttonRef={rowRef(row.id)}
@@ -165,7 +147,7 @@ export function TuneDetails({
                     names={row.names}
                     spokenText={row.spokenText}
                     keyPill={row.keyPill}
-                    emptyText={ADD_VALUE}
+                    emptyText={NOT_SET}
                     variant={variant}
                     wraps
                     buttonRef={rowRef(row.id)}

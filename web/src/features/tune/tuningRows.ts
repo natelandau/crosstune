@@ -32,19 +32,18 @@ export const isTuningRowId = (id: string): id is TuningRowId => ROW_INSTRUMENTS.
 export const tuningRowInstrument = (id: TuningRowId): Instrument => ROW_INSTRUMENTS.get(id)!
 
 /**
- * A Details row for every set tuning and capo, each capo after its tuning.
- * @param played The instruments the musician plays, which decide what a banjo is called.
+ * A row for the tuning of each instrument the musician plays or that holds a tuning or capo, with
+ * null text while unset, and one after it for each set capo.
+ * @param played The instruments the musician plays, which also decide what a banjo is called.
  */
 export function tuningDetailRows(
   tunings: unknown,
   played: ReadonlySet<Instrument>,
-): { id: TuningRowId; label: string; text: string }[] {
-  return INSTRUMENTS.flatMap((instrument) => {
+): { id: TuningRowId; label: string; text: string | null }[] {
+  return tuningInstruments(played, { tunings }).flatMap((instrument) => {
     const { tuning, capo } = tuningEntry(tunings, instrument)
     return [
-      ...(tuning
-        ? [{ id: tuningKey(instrument), label: tuningLabel(instrument, played), text: tuning }]
-        : []),
+      { id: tuningKey(instrument), label: tuningLabel(instrument, played), text: tuning || null },
       ...(capo === null
         ? []
         : [{ id: capoKey(instrument), label: capoLabel(instrument, played), text: String(capo) }]),
