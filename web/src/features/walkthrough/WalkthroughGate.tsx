@@ -3,7 +3,6 @@ import { Splash } from '../../app/Splash'
 import { useAuthSession } from '../../auth/AuthContext'
 import { AppMotion } from '../../theme/motion'
 import { FirstRunContext } from '../../ui/firstRunSignal'
-import { useCatalogHold } from './NewAccountProvider'
 import { isWalkthroughPending, subscribeWalkthroughPending } from './pendingWalkthrough'
 import type { Walkthrough as WalkthroughComponent } from './Walkthrough'
 
@@ -28,10 +27,9 @@ const loadWalkthrough = () =>
     },
   )
 
-/** Keep a new account on the splash screen until the API answers, then show its walkthrough. */
+/** Show a new account's walkthrough over the app, waiting on the splash screen for its code. */
 export function WalkthroughGate({ children }: { children: ReactNode }) {
   const { userId } = useAuthSession()
-  const held = useCatalogHold()
   const pending = useSyncExternalStore(subscribeWalkthroughPending, () =>
     isWalkthroughPending(userId),
   )
@@ -41,7 +39,7 @@ export function WalkthroughGate({ children }: { children: ReactNode }) {
   // for it to close.
   const walkthroughOpen = pending && load.status !== 'failed'
   const firstRunSignal = useMemo(() => ({ walkthroughOpen }), [walkthroughOpen])
-  const loadNeeded = (held || pending) && load.status === 'idle'
+  const loadNeeded = pending && load.status === 'idle'
 
   useEffect(() => {
     if (!loadNeeded) return
@@ -53,9 +51,9 @@ export function WalkthroughGate({ children }: { children: ReactNode }) {
     })
   }, [loadNeeded])
 
-  // A walkthrough pending as the hold ends keeps the splash until its code arrives, so the
-  // catalog never shows under it first. Once the catalog shows, it stays mounted.
-  if (held || (pending && load.status === 'idle' && !catalogShown)) return <Splash />
+  // A pending walkthrough keeps the splash until its code arrives, so the catalog never shows
+  // under it first. Once the catalog shows, it stays mounted.
+  if (loadNeeded && !catalogShown) return <Splash />
   if (!catalogShown) setCatalogShown(true)
   return (
     <FirstRunContext.Provider value={firstRunSignal}>

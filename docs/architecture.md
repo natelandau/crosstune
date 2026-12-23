@@ -508,3 +508,7 @@ last version tag promoted.
 | A streaming provider | New links save untitled. Embeds fail. Its search group offers only its own search page.                                                        |
 | Apple Maps           | Location jobs wait and retry. Web location search says so. A web map says why it cannot show.                                                  |
 | Sentry or GitHub     | Nothing visible. Errors are dropped, or deploys and checks wait.                                                                               |
+
+- Web: no screen opens until a device's first pull finishes, so an
+  empty or partial catalog never looks like the whole account. Until
+  then, a row above that says reads and writes work does not apply.

@@ -5,11 +5,13 @@ import { ApiError, NetworkError, NoTokenError } from '../api/client'
 import type { Change, DeleteAccountOptions, ResolveResponse } from '../api/types'
 import { readPlan } from '../billing/entitlement'
 import { countInvalidChanges, getEventsCursor, getPullCursor } from '../db/meta'
+import { isFirstPullPending } from '../db/firstPull'
 import { PUSH_BATCH_SIZE, type HeldRows, pendingBatch, readHeldRows } from '../db/outbox'
 import { readLocalAudio } from '../db/recordings'
 import type { CrosstuneDb } from '../db/schema'
 import { rowKey, type OutboxEntry, type TableName } from '../db/types'
 import { type BackgroundUploads, browserBackgroundUploads } from '../platform/backgroundSync'
+import { isQuotaError } from '../platform/storage'
 import { applyEventsPage, applyPullPage, applyPushResults, type InvalidChange } from './apply'
 import { heldBackRows, newRevivalPushState } from './revival'
 import { scanDownloadPass, scanUploadPass } from './scanTransfers'
@@ -43,6 +45,12 @@ import { isAccountDeleted, isAuthFailure } from './errors'
 const DEFAULT_RETRY_AFTER_SECONDS = 60
 
 export const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 32000, 60000] as const
+
+/**
+ * The longest wait before another try while the device's first pull is pending, since the person
+ * is looking at a loading screen.
+ */
+export const FIRST_PULL_RETRY_MS = 2000
 
 export interface EngineOptions {
   db: CrosstuneDb
@@ -93,6 +101,7 @@ function createLoop<S extends string>({
   isStopped,
   afterRun,
   onFailure,
+  longestRetryMs = () => Infinity,
 }: {
   idle: S
   busy: S
@@ -103,6 +112,8 @@ function createLoop<S extends string>({
   afterRun?: () => void
   /** Called when a run fails into a state, other than offline, not yet reported since the last success. */
   onFailure?: (state: S, error: unknown) => void
+  /** Caps the wait before the retry of the run that just failed with `error`. */
+  longestRetryMs?: (error: unknown) => number
 }): Loop<S> {
   let status = idle
   const listeners = new Set<(status: S) => void>()
@@ -125,9 +136,10 @@ function createLoop<S extends string>({
     retry = null
   }
 
-  function scheduleRetry() {
+  function scheduleRetry(error: unknown) {
     cancelRetry()
-    const delay = BACKOFF_MS[Math.min(failures, BACKOFF_MS.length - 1)]!
+    const backoff = BACKOFF_MS[Math.min(failures, BACKOFF_MS.length - 1)]!
+    const delay = Math.min(backoff, longestRetryMs(error))
     failures++
     retry = setTimeout(() => {
       retry = null
@@ -155,7 +167,7 @@ function createLoop<S extends string>({
         onFailure?.(next, error)
       }
       setStatus(next)
-      if (!isStopped()) scheduleRetry()
+      if (!isStopped()) scheduleRetry(error)
     }
   }
 
@@ -318,7 +330,7 @@ export function createSyncEngine({
     pullPages(
       getPullCursor,
       (since) => api.pull(since),
-      (page) => applyPullPage(db, page.rows, page.next_since),
+      (page) => applyPullPage(db, page.rows, page.next_since, page.has_more),
     )
 
   /** The held rows as a push started now would judge them. */
@@ -451,6 +463,8 @@ export function createSyncEngine({
     isStopped,
   })
 
+  // Never pending again once it ends, so only a run before then reads it.
+  let firstPullPending = true
   const syncing = createLoop<SyncStatus>({
     idle: 'idle',
     busy: 'syncing',
@@ -461,6 +475,7 @@ export function createSyncEngine({
         stopped
           ? Promise.resolve()
           : watchingForDeletion(async () => {
+              firstPullPending &&= await isFirstPullPending(db)
               // Safe to run every pass: a capture is recovered only once no tab holds its
               // lock, falling back to last-chunk staleness where there is no lock manager.
               await recoverInterruptedCaptures(db)
@@ -484,6 +499,9 @@ export function createSyncEngine({
       ),
     classify: (error) => classifyFailure(error, isOnline),
     isStopped,
+    // A full device refuses the same page again, so quick tries would only download it over and over.
+    longestRetryMs: (error) =>
+      firstPullPending && !isQuotaError(error) ? FIRST_PULL_RETRY_MS : Infinity,
     onFailure: (_state, error) =>
       analytics.send('sync_failed', { failure_reason: syncFailureReason(error) }),
     // A pushed row can now take its upload, and a pulled one its download.

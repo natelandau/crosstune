@@ -37,7 +37,8 @@ import {
 import { putRow, recordingTx } from '../commands/write'
 import { pollStill } from '../test/stillPoll'
 import { retryDelayMs } from './transfers'
-import { BACKOFF_MS, classifyFailure, createSyncEngine } from './engine'
+import { applyPullPage } from './apply'
+import { BACKOFF_MS, FIRST_PULL_RETRY_MS, classifyFailure, createSyncEngine } from './engine'
 import {
   ACCOUNT_DELETED_PROBLEM,
   MISSING_RECORDING_REASON,
@@ -263,6 +264,49 @@ describe('createSyncEngine', () => {
     await drainRealTasks()
     expect(engine.status()).toBe('idle')
     expect(seen).toEqual(['syncing', 'offline', 'syncing', 'idle'])
+  })
+
+  it.each([
+    {
+      failure: 'a refused token often before the first pull ends',
+      error: new ApiError(401, null),
+      status: 'unauthorized',
+      pulledBefore: false,
+      waitsMs: [BACKOFF_MS[0]!, FIRST_PULL_RETRY_MS, FIRST_PULL_RETRY_MS, FIRST_PULL_RETRY_MS],
+    },
+    {
+      failure: 'a refused token ever further apart after the first pull',
+      error: new ApiError(401, null),
+      status: 'unauthorized',
+      pulledBefore: true,
+      waitsMs: BACKOFF_MS.slice(0, 4),
+    },
+    {
+      failure: 'a full device ever further apart before the first pull ends',
+      error: new DOMException('The device is full', 'QuotaExceededError'),
+      status: 'error',
+      pulledBefore: false,
+      waitsMs: BACKOFF_MS.slice(0, 4),
+    },
+  ])('retries $failure', async ({ error, status, pulledBefore, waitsMs }) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    if (pulledBefore) await applyPullPage(db, [], 1)
+    fake.fail(error)
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => true,
+    })
+    onTestFinished(() => engine.stop())
+    await engine.sync()
+    for (const [index, waitMs] of waitsMs.entries()) {
+      await vi.advanceTimersByTimeAsync(waitMs - 1)
+      expect(engine.syncRunsStarted()).toBe(index + 1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(engine.syncRunsStarted()).toBe(index + 2)
+      await pollStill(() => engine.status()).toBe(status)
+    }
   })
 
   it('reports error for a server failure while online and stop() cancels the retry', async () => {

@@ -79,8 +79,6 @@ export interface ApiClientOptions {
   gatewayRetryDelaysMs?: readonly number[]
   /** Called when a response says its request created the account. */
   onAccountCreated?: () => void
-  /** Called once, for the first response below 400 after gateway retries, after `onAccountCreated`. */
-  onFirstResponse?: () => void
 }
 
 /** The `sub` claim of a JWT, or null when the token is not one. Unverified: only the server trusts it. */
@@ -149,17 +147,16 @@ export function createApiClient(options: ApiClientOptions): SyncApi {
     baseUrl: options.baseUrl || globalThis.location?.origin || '',
     fetch: withGatewayRetries,
   })
-  let responded = false
-  // Runs on the answer the retry wrapper settled on, so a gateway error it retried past never counts.
   const accountSignals: Middleware = {
     onResponse({ response }) {
       const kind = response.headers.get('X-Account-Created')
-      if (kind === 'free' || kind === 'comp') report('onAccountCreated', options.onAccountCreated)
-      // The API sets the account-created header only below 400 and rolls back the account on
-      // an error, so an error answer cannot settle whether the account is new.
-      if (responded || response.status >= 400) return
-      responded = true
-      report('onFirstResponse', options.onFirstResponse)
+      if (kind !== 'free' && kind !== 'comp') return
+      try {
+        options.onAccountCreated?.()
+      } catch (error) {
+        // A callback must never fail the request that carried it.
+        console.warn('API client callback onAccountCreated threw; expected it to return', error)
+      }
     },
   }
   client.use(auth)
@@ -302,15 +299,6 @@ export function createApiClient(options: ApiClientOptions): SyncApi {
       // Reading the body can still time out or drop, so it needs its own wrapper.
       return withNetworkErrors(() => readBody(response, signal))
     },
-  }
-}
-
-function report(name: string, callback: (() => void) | undefined): void {
-  try {
-    callback?.()
-  } catch (error) {
-    // A callback must never fail the request that carried it.
-    console.warn(`API client callback ${name} threw; expected it to return normally`, error)
   }
 }
 

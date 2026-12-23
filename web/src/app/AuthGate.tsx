@@ -10,6 +10,7 @@ import { ConfirmProvider } from '../ui/Confirm'
 import { SignIn } from './SignIn'
 import { SignUp } from './SignUp'
 import { Splash } from './Splash'
+import { useSplashHold } from './useSplashHold'
 
 /** The sign-in gate, which makes its decisions through `useAuthGate`. */
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -19,6 +20,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   // Held as a number so a fresh Date for the same moment keeps the session unchanged.
   const createdAtMs = user?.createdAt?.getTime() ?? null
   const offline = state === 'offline'
+  // Only for the signed-out screens. The signed-in app starts at once and holds the splash itself.
+  const splashHeld = useSplashHold(state === 'splash')
   const deletedHere = useSyncExternalStore(subscribeAccountDeletedHere, accountDeletedHere)
   // Closing keeps everything and the mark, so the sign-in screen can lead back to it; only a
   // reload opens it here again.
@@ -45,7 +48,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     <AppMotion>
       <ConfirmProvider>
         <SignedOutScreen
-          state={state}
+          state={splashHeld ? 'splash' : state}
           deletedHere={closedFor === deletedHere ? null : deletedHere}
           staleSession={staleSession}
           onCloseDeleted={() => setClosedFor(deletedHere)}

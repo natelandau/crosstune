@@ -7,6 +7,7 @@ import {
   setEventsCursor,
   setPullCursor,
 } from '../db/meta'
+import { isFirstPullPending, markFirstPull } from '../db/firstPull'
 import { dependentRecordingId, pendingByRow } from '../db/outbox'
 import { eventTables, rowsTable, syncTables, type CrosstuneDb } from '../db/schema'
 import {
@@ -29,6 +30,7 @@ import {
   newRevivalPushState,
   type RevivalPushState,
   pullHoldsForPage,
+  readsForRevival,
   rowKeptForRevival,
   settleRevivalHolds,
   storePullHolds,
@@ -274,14 +276,17 @@ export async function applyPushResults(
  * server to judge: it carries rows tombstoned locally that only the server's answer to it
  * restores. While a queued edit brings back a tune the pull deletes, the tune's rows stay live
  * (see `rowKeptForRevival`), and the hold is stored with the page, or released once no such
- * edit is left (see `storePullHolds`).
+ * edit is left (see `storePullHolds`). `hasMore` says whether another page follows, which keeps
+ * a device's first pull pending.
  */
 export async function applyPullPage(
   db: CrosstuneDb,
   rows: PullRow[],
   nextSince: number,
+  hasMore = false,
 ): Promise<void> {
   await db.transaction('rw', [...syncTables(db), db.entitlements, db.outbox, db.meta], async () => {
+    const firstPullPending = await isFirstPullPending(db)
     const pending = await pendingByRow(db)
     const holds = await pullHoldsForPage(db, rows, pending)
     const stores = new Map<TableName, LocalRow[]>()
@@ -291,7 +296,10 @@ export async function applyPullPage(
       const key = rowKey(pulled.table, pulled.row.id)
       const entry = pending.get(key)
       if (entry && compareTimestamps(entry.updated_at, pulled.row.updated_at) > 0) continue
-      const row = await rowKeptForRevival(db, holds, pulled, toLocalRow(pulled.row))
+      const local = toLocalRow(pulled.row)
+      const row = readsForRevival(holds, pulled)
+        ? await rowKeptForRevival(db, holds, pulled, local)
+        : local
       if (row === null) continue
       const stored = stores.get(pulled.table) ?? []
       stored.push(row)
@@ -310,6 +318,7 @@ export async function applyPullPage(
     await releaseLocalOnlyRows(db, supersededHolds)
     await storePullHolds(db, holds, pending)
     await setPullCursor(db, nextSince)
+    if (firstPullPending) await markFirstPull(db, { finished: !hasMore })
   })
 }
 

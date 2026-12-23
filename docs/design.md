@@ -251,5 +251,5 @@ Decide any case the rules below do not name.
   transitions between screens and states, content arriving, a chart
   drawing in.
 - Motion never gets in the way. Controls take input while anything
-  animates, and no animation delays content the user asked for.
+  animates, and no transition delays content the user asked for.
 - Reduced motion: cross-fade or instant.
