@@ -1,6 +1,6 @@
 import { PLACE_LIMITS } from '../api/vocabulary'
 import type { CrosstuneDb } from '../db/schema'
-import type { LocalPlace } from '../db/types'
+import type { LocalPlace, LocalRecording } from '../db/types'
 import { byDistance, isPrecise, MATCH_RADIUS_M, metersFrom } from '../domain/placeDistances'
 import { PLACE_NAME_REQUIRED, PLACE_NOT_FOUND, RECORDING_NOT_FOUND } from './messages'
 import { requeueFailedUpload, updateRecording, type RecordingPlace } from './recordings'
@@ -84,6 +84,44 @@ export async function deleteSavedPlace(db: CrosstuneDb, id: string): Promise<voi
   await writeTx(db, async () => {
     await livePlace(db, id)
     await deleteCascading(db, 'places', id, now())
+  })
+}
+
+/** Whether the recording's point is only a copy of the saved place's, so it says nothing of its own. */
+const borrowsPoint = (recording: LocalRecording, place: LocalPlace) =>
+  recording.place_origin === 'picked' &&
+  recording.place_accuracy_m == null &&
+  recording.place_lat === place.lat &&
+  recording.place_lon === place.lon
+
+/**
+ * Links every live recording of one saved place to another, all or none, and with `deleteSource`
+ * deletes the emptied place in the same write. A recording keeps its own point; one that took the
+ * old place's point takes the new one's, unnamed so the server names it.
+ */
+export async function moveSavedPlaceRecordings(
+  db: CrosstuneDb,
+  fromId: string,
+  toId: string,
+  { deleteSource }: { deleteSource: boolean },
+): Promise<void> {
+  if (fromId === toId) throw new Error(`Expected two different saved places, got ${fromId} twice`)
+  await recordingTx(db, async () => {
+    const from = await livePlace(db, fromId)
+    const to = await livePlace(db, toId)
+    const linked = await db.recordings
+      .filter((row) => row.place_id === fromId && !row.deleted_at)
+      .toArray()
+    for (const row of linked) {
+      await putRow(db, 'recordings', {
+        ...row,
+        ...(borrowsPoint(row, from) && { place_lat: to.lat, place_lon: to.lon, place_name: null }),
+        place_id: to.id,
+        updated_at: now(),
+      })
+      await requeueFailedUpload(db, row.id)
+    }
+    if (deleteSource) await deleteSavedPlace(db, fromId)
   })
 }
 

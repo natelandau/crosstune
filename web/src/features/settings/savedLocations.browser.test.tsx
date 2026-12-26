@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { countRecordings } from '../../text/format'
 import { page, userEvent } from 'vitest/browser'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DbContext } from '../../db/DbProvider'
@@ -21,10 +22,14 @@ import {
   DELETE_LOCATION_MESSAGE,
   deleteLocationTitle,
   LOCATION_GONE,
+  MOVE_AND_DELETE_LOCATION,
+  MOVE_ONLY,
+  MOVE_RECORDINGS,
+  moveRecordingsQuestion,
+  moveRecordingsTitle,
   SAVED_LOCATION_NAME_LABEL,
   RECORDINGS_SETTINGS,
   SAVED_LOCATIONS_EMPTY_HINT,
-  savedLocationRecordings,
   SETTINGS_CATEGORIES,
 } from './settingsCopy'
 import { savedLocationPath, settingsPagePath } from './settingsPaths'
@@ -128,9 +133,8 @@ it('lists the locations by name with address and how many live recordings use ea
   await expect.poll(names).toEqual(['Barn', 'Town Hall'])
   await expect
     .element(link(/^Town Hall/))
-    .toHaveTextContent(`1 Main St, Galax, VA${savedLocationRecordings(2)}`)
-  await expect.element(link(/^Barn/)).toHaveTextContent(savedLocationRecordings(1))
-  expect(savedLocationRecordings(0)).toBe('0 recordings')
+    .toHaveTextContent(`1 Main St, Galax, VA${countRecordings(2)}`)
+  await expect.element(link(/^Barn/)).toHaveTextContent(countRecordings(1))
 })
 
 it('leaves a deleted location out and masks the names from session replay', async () => {
@@ -190,7 +194,7 @@ it('opens a location at its own address, titled with its name, and browser Back 
   await expect.element(page.getByRole('heading', { level: 1, name: 'Town Hall' })).toBeVisible()
   await expect.element(nameField()).toHaveValue('Town Hall')
   await expect.element(page.getByRole('main').getByText('1 Main St, Galax, VA')).toBeVisible()
-  await expect.element(page.getByRole('main').getByText(savedLocationRecordings(1))).toBeVisible()
+  await expect.element(page.getByRole('main').getByText(countRecordings(1))).toBeVisible()
   await expect.poll(() => fake.seen.maps.length).toBe(1)
   await router.navigate(-1)
   await expect.poll(at(router)).toBe(LIST)
@@ -358,4 +362,52 @@ it('leaves the list when the location is deleted elsewhere', async () => {
   await db.places.update('p1', { deleted_at: '2026-02-01T00:00:00.000Z' })
   await expect.element(link(/^Town Hall/)).not.toBeInTheDocument()
   await expect.element(link(/^Barn/)).toBeVisible()
+})
+
+const moveButton = () => page.getByRole('button', { name: MOVE_RECORDINGS })
+const linkedTo = async (id: string) => (await db.recordings.get(id))?.place_id
+
+it.each([
+  { frame: 'phone', size: PHONE, deletes: true },
+  { frame: 'wide', size: WIDE, deletes: false },
+])(
+  'moves the recordings to the picked location on $frame, deleting the old one: $deletes',
+  async ({ size, deletes }) => {
+    const { analytics, router } = await setup(savedLocationPath('p1'), {
+      places: [TOWN_HALL, BARN],
+      recordings: [recordingRow('r1', { place_id: 'p1' }), recordingRow('r2', { place_id: 'p1' })],
+      frame: size,
+    })
+    await moveButton().click()
+    const sheet = page.getByRole('dialog', { name: moveRecordingsTitle(2) })
+    await expect.element(sheet.getByText('Town Hall')).not.toBeInTheDocument()
+    await sheet.getByText('Barn').click()
+    await expect
+      .element(page.getByRole('heading', { name: moveRecordingsQuestion(2, 'Barn') }))
+      .toBeVisible()
+    expect(await linkedTo('r1')).toBe('p1')
+    const action = deletes ? MOVE_AND_DELETE_LOCATION : MOVE_ONLY
+    await page.getByRole('button', { name: action }).click()
+    await expect.poll(() => linkedTo('r1')).toBe('p2')
+    expect(await linkedTo('r2')).toBe('p2')
+    await expect
+      .poll(sentNames(analytics))
+      .toEqual(['saved_location_recordings_moved', ...(deletes ? ['saved_location_deleted'] : [])])
+    await expect.poll(at(router)).toBe(deletes ? LIST : savedLocationPath('p1'))
+    expect((await db.places.get('p1'))?.deleted_at === null).toBe(!deletes)
+    if (!deletes) await expect.element(moveButton()).not.toBeInTheDocument()
+  },
+)
+
+it.each([
+  { without: 'recordings', places: [TOWN_HALL, BARN], recordings: [] },
+  {
+    without: 'another location',
+    places: [TOWN_HALL],
+    recordings: [recordingRow('r1', { place_id: 'p1' })],
+  },
+])('offers no move without $without', async ({ places, recordings }) => {
+  await setup(savedLocationPath('p1'), { places, recordings })
+  await expect.element(page.getByRole('button', { name: DELETE_LOCATION })).toBeVisible()
+  await expect.element(moveButton()).not.toBeInTheDocument()
 })

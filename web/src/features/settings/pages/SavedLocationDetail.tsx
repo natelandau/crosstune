@@ -1,10 +1,11 @@
 import { MapPin } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { countRecordings } from '../../../text/format'
+import { useEffect, useRef, useState } from 'react'
 import { PLACE_LIMITS } from '../../../api/vocabulary'
 import { ColumnTitle } from '../../../layout/ColumnTitle'
 import { useLeaveTo } from '../../../layout/backHistory'
 import { BackLink, PaneBar } from '../../../layout/PaneBar'
-import { DELETE, useConfirm } from '../../../ui/Confirm'
+import { DELETE, useConfirm, useConfirmWithOption } from '../../../ui/Confirm'
 import { EmptyState } from '../../../ui/EmptyState'
 import { ButtonRow } from '../../../ui/form/ButtonRow'
 import { Group } from '../../../ui/form/Group'
@@ -18,24 +19,31 @@ import {
   DELETE_LOCATION_MESSAGE,
   deleteLocationTitle,
   LOCATION_GONE,
+  MOVE_AND_DELETE_LOCATION,
+  MOVE_ONLY,
+  MOVE_RECORDINGS,
+  moveRecordingsHelp,
+  moveRecordingsMessage,
+  moveRecordingsQuestion,
   SAVED_LOCATION_NAME_HELP,
   SAVED_LOCATION_NAME_LABEL,
   SAVED_LOCATION_RECORDINGS,
-  savedLocationRecordings,
 } from '../settingsCopy'
 import { settingsPagePath } from '../settingsPaths'
-import { useSavedLocations } from '../useSavedLocations'
+import { useSavedLocations, type SavedLocationRow } from '../useSavedLocations'
+import { MoveRecordingsSheet } from './MoveRecordingsSheet'
 
 const LIST = settingsPagePath('recordings')
 
 /**
  * One saved location, titled with its name: its map, a Name field that renames at once, its
- * address, how many recordings use it, and Delete. A name typed and left unsaved is saved when
- * the page is left.
+ * address, how many recordings use it, a way to move them to another location, and Delete. A name
+ * typed and left unsaved is saved when the page is left.
  */
 export function SavedLocationDetail({ placeId }: { placeId: string }) {
-  const { rows, failure, clearFailure, rename, remove } = useSavedLocations()
+  const { rows, failure, clearFailure, rename, moveRecordings, remove } = useSavedLocations()
   const confirm = useConfirm()
+  const confirmMove = useConfirmWithOption()
   const leave = useLeaveTo()
   const row = rows?.find((one) => one.place.id === placeId)
   const stored = row?.place.name
@@ -81,6 +89,27 @@ export function SavedLocationDetail({ placeId }: { placeId: string }) {
     if (ok && (await remove(placeId))) leave(LIST)
   }
 
+  const [choosing, setChoosing] = useState(false)
+  // Asked once the sheet has closed, since on touch the question is a sheet of its own.
+  const picked = useRef<SavedLocationRow | null>(null)
+  const others = rows?.filter((one) => one.place.id !== placeId) ?? []
+
+  const askMove = async () => {
+    const to = picked.current
+    picked.current = null
+    if (!row || !to) return
+    const [from, into, count] = [row.place.name, to.place.name, row.recordings]
+    const { confirmed, optionChosen: keepsSource } = await confirmMove({
+      title: moveRecordingsQuestion(count, into),
+      message: moveRecordingsMessage(count, from, into),
+      action: MOVE_AND_DELETE_LOCATION,
+      option: { action: MOVE_ONLY, tone: 'neutral' },
+    })
+    if (!confirmed) return
+    const moved = await moveRecordings(placeId, to.place.id, { deleteSource: !keepsSource })
+    if (moved && !keepsSource) leave(LIST)
+  }
+
   const title = stored ?? SAVED_LOCATIONS
   return (
     <>
@@ -120,9 +149,28 @@ export function SavedLocationDetail({ placeId }: { placeId: string }) {
                 )}
                 <p className="t-body flex min-h-(--size-row) items-center justify-between px-4 py-3">
                   <span>{SAVED_LOCATION_RECORDINGS}</span>
-                  <span className="text-secondary">{savedLocationRecordings(row.recordings)}</span>
+                  <span className="text-secondary">{countRecordings(row.recordings)}</span>
                 </p>
               </Group>
+              {row.recordings > 0 && others.length > 0 && (
+                <Group>
+                  <ButtonRow
+                    description={moveRecordingsHelp(row.recordings)}
+                    button={{ label: MOVE_RECORDINGS, onPress: () => setChoosing(true) }}
+                  />
+                </Group>
+              )}
+              <MoveRecordingsSheet
+                recordings={row.recordings}
+                locations={others}
+                isOpen={choosing}
+                onOpenChange={setChoosing}
+                onPick={(location) => {
+                  picked.current = location
+                  setChoosing(false)
+                }}
+                onClosed={() => void askMove()}
+              />
               <Group>
                 <ButtonRow
                   title={row.place.name}

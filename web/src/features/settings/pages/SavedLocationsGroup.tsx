@@ -1,13 +1,10 @@
 import { useScheme } from '../../../theme/useScheme'
+import { countRecordings } from '../../../text/format'
 import { PressableRow } from '../../../ui/PressableRow'
 import { Group } from '../../../ui/form/Group'
 import { useLocationSnapshot } from '../../recordings/useLocationSnapshot'
 import { SAVED_LOCATIONS } from '../../recordings/recordingsCopy'
-import {
-  SAVED_LOCATIONS_EMPTY_HINT,
-  SAVED_LOCATIONS_HELP,
-  savedLocationRecordings,
-} from '../settingsCopy'
+import { SAVED_LOCATIONS_EMPTY_HINT, SAVED_LOCATIONS_HELP } from '../settingsCopy'
 import { useSavedLocations, type SavedLocationRow } from '../useSavedLocations'
 import { savedLocationPath, SETTINGS_GROUPS } from '../settingsPaths'
 import { PendingGroup } from '../PendingGroup'
@@ -43,9 +40,7 @@ function LocationItem({ row }: { row: SavedLocationRow }) {
         {place.address && (
           <span className="t-secondary text-secondary ph-no-capture truncate">{place.address}</span>
         )}
-        <span className="t-secondary text-secondary">
-          {savedLocationRecordings(row.recordings)}
-        </span>
+        <span className="t-secondary text-secondary">{countRecordings(row.recordings)}</span>
       </span>
     </PressableRow>
   )

@@ -92,6 +92,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case savedLocationCreated(method: SavedLocationMethod)
     case savedLocationRenamed
     case savedLocationDeleted
+    case savedLocationRecordingsMoved
     case locationOpenedInMaps
     case recordingsPlaceOpened(recordings: Int)
     case recordingDeleted(origin: RecordingOrigin, recordingID: String)
@@ -195,6 +196,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .savedLocationCreated: "saved_location_created"
         case .savedLocationRenamed: "saved_location_renamed"
         case .savedLocationDeleted: "saved_location_deleted"
+        case .savedLocationRecordingsMoved: "saved_location_recordings_moved"
         case .locationOpenedInMaps: "location_opened_in_maps"
         case .recordingsPlaceOpened: "recordings_place_opened"
         case .recordingDeleted: "recording_deleted"
@@ -241,7 +243,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
     public var properties: [String: AnalyticsValue] {
         switch self {
         case .signedIn, .signedOut, .accountDeleted, .accountDeletionStarted, .accountDeletionCancelled,
-            .usageSharingDisabled, .savedLocationRenamed, .savedLocationDeleted,
+            .usageSharingDisabled, .savedLocationRenamed, .savedLocationDeleted, .savedLocationRecordingsMoved,
             .locationOpenedInMaps, .recordingLimitReached, .accountCreated:
             [:]
         case .accountOfferShown(let place):

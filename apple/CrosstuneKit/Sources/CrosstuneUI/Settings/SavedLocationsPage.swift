@@ -2,6 +2,7 @@ import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
+import CrosstuneVocabulary
 import GRDB
 import SwiftUI
 
@@ -23,6 +24,35 @@ enum SavedLocationsText {
     /// The Mac row's button, which asks before it deletes.
     static let deleteMac = "Delete…"
 
+    static let moveRecordings = "Move Recordings…"
+    static let moveOnly = "Move Only"
+    static let moveAndDelete = "Move and Delete Location"
+
+    static func moveHelp(_ count: Int) -> String {
+        count == 1
+            ? "Moves its recording to another saved location."
+            : "Moves all \(recordingsCount(count)) to another saved location."
+    }
+
+    /// `Move 5 Recordings`
+    static func moveTitle(_ count: Int) -> String {
+        count == 1 ? "Move 1 Recording" : "Move \(groupedThousands(count)) Recordings"
+    }
+
+    static func chooseHelp(_ count: Int) -> String {
+        "Choose the location to move \(count == 1 ? "it" : "them") to."
+    }
+
+    /// `Move 5 recordings to "Grange Hall"?`
+    static func moveQuestion(_ count: Int, to destination: String) -> String {
+        "Move \(recordingsCount(count)) to \"\(destination)\"?"
+    }
+
+    static func moveMessage(_ count: Int, from source: String, to destination: String) -> String {
+        "\(count == 1 ? "It" : "They") will show the name \"\(destination)\". "
+            + "You can also delete \"\(source)\", which will have no recordings."
+    }
+
     static func recordingsCount(_ count: Int) -> String {
         RecordingsListText.recordings(count)
     }
@@ -41,14 +71,14 @@ struct SavedLocationRow: Hashable, Sendable, Identifiable {
     var id: String { place.id }
 }
 
-/// The saved locations, sorted by name, and the two things Settings does with one: rename and delete.
-/// Neither event carries any part of the location.
+/// The saved locations, sorted by name, and what Settings does with one: rename, move its recordings
+/// to another, and delete. No event carries any part of the location.
 @MainActor
 @Observable
 final class SavedLocationsModel {
     /// Nil until the first read.
     var rows: [SavedLocationRow]? { query.value }
-    /// Why the last rename or delete failed, cleared by the next one.
+    /// Why the last rename, move, or delete failed, cleared by the next one.
     private(set) var failure: String?
     /// The location a Delete confirmation is open for.
     private(set) var pendingDelete: String?
@@ -129,16 +159,38 @@ final class SavedLocationsModel {
         return Task { await delete(placeID) }
     }
 
+    /// The locations `placeID`'s recordings can move to: every other one, or none when it has no
+    /// recordings to move.
+    func moveDestinations(from placeID: String) -> [SavedLocationRow] {
+        guard let rows, let source = rows.first(where: { $0.id == placeID }), source.recordings > 0 else { return [] }
+        return rows.filter { $0.id != placeID }
+    }
+
+    /// Moves every recording of one location to another, and with `deletingSource` deletes the
+    /// emptied one. Returns whether it did.
+    func moveRecordings(from sourceID: String, to destinationID: String, deletingSource: Bool) async -> Bool {
+        await attempt(sending: [.savedLocationRecordingsMoved] + (deletingSource ? [.savedLocationDeleted] : [])) {
+            try await $0.moveSavedPlaceRecordings(from: sourceID, to: destinationID, deletingSource: deletingSource)
+        }
+    }
+
     func delete(_ placeID: String) async -> Bool {
+        await attempt(sending: [.savedLocationDeleted]) { try await $0.deleteSavedPlace(placeID) }
+    }
+
+    /// Runs one action and sends its events once it has worked, or keeps why it failed. Returns
+    /// whether it worked.
+    private func attempt(
+        sending events: [AnalyticsEvent], _ action: @Sendable (CrosstuneCommands.Commands) async throws -> Void
+    ) async -> Bool {
         failure = nil
-        let store = store
         do {
-            try await Commands(store: store).deleteSavedPlace(placeID)
+            try await action(Commands(store: store))
         } catch {
             failure = failureMessage(error)
             return false
         }
-        analytics.send(.savedLocationDeleted)
+        for event in events { analytics.send(event) }
         return true
     }
 }

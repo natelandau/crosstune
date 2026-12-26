@@ -376,6 +376,7 @@ export interface EventProps {
   saved_location_created: { method: SavedLocationMethod }
   saved_location_renamed: Empty
   saved_location_deleted: Empty
+  saved_location_recordings_moved: Empty
   location_opened_in_maps: Empty
   recordings_place_opened: { recordings_count: CountBucket }
   recording_deleted: { origin: Origin; recording_id: string }

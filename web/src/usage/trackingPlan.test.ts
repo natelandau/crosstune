@@ -143,6 +143,7 @@ const SAMPLES: { [N in EventName]: EventProps[N] } = {
   saved_location_created: { method: 'nearby' },
   saved_location_renamed: {},
   saved_location_deleted: {},
+  saved_location_recordings_moved: {},
   location_opened_in_maps: {},
   recordings_place_opened: { recordings_count: '1-9' },
   recording_deleted: { origin: 'archive', recording_id: ID_2 },

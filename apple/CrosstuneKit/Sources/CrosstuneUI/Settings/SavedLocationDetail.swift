@@ -4,7 +4,7 @@ import CrosstuneVocabulary
 import SwiftUI
 
 /// One saved location: its map, a Name field that renames at once, how many recordings use it,
-/// and Delete.
+/// a way to move them to another location, and Delete.
 struct SavedLocationDetail: View {
     let model: SavedLocationsModel
     let placeID: String
@@ -17,6 +17,8 @@ struct SavedLocationDetail: View {
     @State private var name = ""
     /// The name the confirmation was asked for, kept while it fades out.
     @State private var deleteName = ""
+    /// The location as its recordings are moved, kept so the picker's words hold still once they have.
+    @State private var moving: SavedLocationRow?
     @FocusState private var focused: Bool
     #if os(macOS)
         /// Whether this is the key window; every visible Mac window reads active otherwise.
@@ -24,6 +26,8 @@ struct SavedLocationDetail: View {
     #endif
 
     private var row: SavedLocationRow? { model.rows?.first { $0.id == placeID } }
+
+    private var canMove: Bool { !model.moveDestinations(from: placeID).isEmpty }
 
     private var asksDelete: Binding<Bool> {
         Binding(
@@ -35,6 +39,9 @@ struct SavedLocationDetail: View {
         private var page: some View {
             form
                 .navigationTitle(row?.place.name ?? SavedLocationsText.title)
+                .sheet(item: $moving) { source in
+                    MoveRecordingsPicker(model: model, source: source, onCancel: endMove, onMoved: finishMove)
+                }
         }
 
         private var form: some View {
@@ -61,6 +68,13 @@ struct SavedLocationDetail: View {
                         SettingsHelp(SavedLocationsText.nameHelp)
                     } footer: {
                         SettingsFailure(model.failure)
+                    }
+                    if canMove {
+                        Section {
+                            Button(SavedLocationsText.moveRecordings) { startMove(row) }
+                        } footer: {
+                            Text(SavedLocationsText.moveHelp(row.recordings))
+                        }
                     }
                     Section {
                         confirmsDelete(
@@ -123,6 +137,22 @@ struct SavedLocationDetail: View {
             }
     }
 
+    private func startMove(_ row: SavedLocationRow) {
+        focused = false
+        model.clearFailure()
+        moving = row
+    }
+
+    private func endMove() {
+        model.clearFailure()
+        moving = nil
+    }
+
+    private func finishMove(deletedSource: Bool) {
+        moving = nil
+        if deletedSource { leave() }
+    }
+
     /// Leaves the location once it is gone.
     private func leave() {
         #if os(macOS)
@@ -150,9 +180,22 @@ struct SavedLocationDetail: View {
         /// The sheet over the Settings window that one location opens in.
         static let macSize = MacSheetSize.overSettings()
 
-        /// The location in a sheet over the Settings window: its map, then a card with the Name field,
-        /// the address, and the recordings count, then Delete.
+        /// The location, or the step that picks where its recordings move, in one sheet over the
+        /// Settings window.
         fileprivate var page: some View {
+            Group {
+                if let moving {
+                    MoveRecordingsPicker(model: model, source: moving, onCancel: endMove, onMoved: finishMove)
+                } else {
+                    details
+                }
+            }
+            .shellSheet()
+        }
+
+        /// Its map, then a card with the Name field, the address, and the recordings count, then
+        /// Move Recordings and Delete.
+        private var details: some View {
             let close: @MainActor () -> Void = { onDone() }
             return MacSheet(
                 title: row?.place.name ?? SavedLocationsText.title, size: Self.macSize, cancel: nil,
@@ -191,6 +234,15 @@ struct SavedLocationDetail: View {
                                     .padding(.leading, MacFieldStyle.horizontalInset)
                             }
                         }
+                        if canMove {
+                            MacFormSection {
+                                MacSettingsRow(
+                                    SettingsModel.recordings, help: SavedLocationsText.moveHelp(row.recordings)
+                                ) {
+                                    MacSettingsButton(SavedLocationsText.moveRecordings) { startMove(row) }
+                                }
+                            }
+                        }
                         MacFormSection {
                             MacSettingsRow(SavedLocationsText.deleteLocation, help: SavedLocationsText.deleteMessage) {
                                 confirmsDelete(
@@ -209,7 +261,6 @@ struct SavedLocationDetail: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .shellSheet()
         }
     }
 #endif
