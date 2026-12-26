@@ -1,0 +1,26 @@
+---
+name: Move a production branch
+description: Move a production branch to the checked-out commit and delete the temporary branch
+
+# Needs a checkout with full history that keeps its credentials, and `contents: write`.
+inputs:
+  production-branch:
+    description: Name of the branch the hosts deploy from
+    required: true
+  temporary-branch:
+    description: Name of the branch that keep-release-commit made
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PRODUCTION: ${{ inputs.production-branch }}
+        TEMPORARY: ${{ inputs.temporary-branch }}
+      run: |
+        git push --force origin "HEAD:refs/heads/$PRODUCTION"
+        # Production now holds the workflow files. A rerun finds the branch already deleted.
+        if git ls-remote --exit-code origin "refs/heads/$TEMPORARY" > /dev/null; then
+          git push origin --delete "$TEMPORARY" || echo "::warning::could not delete the branch $TEMPORARY"
+        fi

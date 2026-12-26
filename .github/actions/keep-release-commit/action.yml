@@ -1,0 +1,25 @@
+---
+name: Keep the release commit on a branch
+description: Point a temporary branch at the checked-out commit until production moves to it
+
+# GitHub refuses a workflow token's push that adds or changes a workflow file, unless a branch
+# already holds the same file. `main` does when the tag is new, but a merge during the release
+# can change the file there, so this branch keeps the tag's copy. Needs a checkout with full
+# history that keeps its credentials, and `contents: write`.
+inputs:
+  branch:
+    description: Name of the temporary branch
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BRANCH: ${{ inputs.branch }}
+      run: |
+        # Passes when the branch already holds the commit, so a person can push it first.
+        if ! git push --force origin "HEAD:refs/heads/$BRANCH"; then
+          echo "::error::could not push $GITHUB_REF_NAME to $BRANCH. If its workflow files differ from every branch, run this on your computer, then rerun the failed jobs: git push --force origin '$GITHUB_REF_NAME^{}:refs/heads/$BRANCH'"
+          exit 1
+        fi

@@ -40,6 +40,20 @@ jobs:
       # points at a commit that never reaches `main`. Refuse it.
       - name: require the tagged commit to be on main
         run: git merge-base --is-ancestor HEAD origin/main
+  keep-commit:
+    name: Keep the tagged commit on a branch
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:  # zizmor: ignore[artipacked] the push below needs the token
+          fetch-depth: 0
+      - uses: ./.github/actions/keep-release-commit
+        with:
+          branch: site-release-candidate
   site:
     name: Site
     needs: guard
@@ -51,7 +65,7 @@ jobs:
     uses: ./.github/workflows/site.yml
   promote:
     name: Move the site-production branch to the tag
-    needs: site
+    needs: [keep-commit, site]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -60,4 +74,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:  # zizmor: ignore[artipacked] the push below needs the token
           fetch-depth: 0
-      - run: git push --force origin "HEAD:refs/heads/site-production"
+      - uses: ./.github/actions/promote
+        with:
+          production-branch: site-production
+          temporary-branch: site-release-candidate
