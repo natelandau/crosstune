@@ -8,6 +8,9 @@ fail_fast: true
 #
 # Every pre-push test gate sets include_deleted, because prek otherwise ignores deleted files and a
 # push that only deletes files runs no tests.
+#
+# The module-lint group holds the hooks that a module's own lint recipe covers. `just lint` and CI
+# run those recipes directly, so `just lint-repo` leaves the group out.
 priorities:
   push-commits: 100
   push-api-tests: 101
@@ -44,7 +47,9 @@ repos:
     rev: v0.17.6
     hooks:
       - id: ruff-check
+        groups: [module-lint]
       - id: ruff-format
+        groups: [module-lint]
         args: [--check]
 
   - repo: "https://github.com/adhtruong/mirrors-typos"
@@ -99,6 +104,7 @@ repos:
   - repo: local
     hooks:
       - id: ty
+        groups: [module-lint]
         name: ty
         entry: just api::ty
         pass_filenames: false
@@ -108,6 +114,7 @@ repos:
       # The ruff hooks above check only the files a commit changes, so a rule change re-checks
       # the API here.
       - id: api-ruff-config
+        groups: [module-lint]
         name: ruff (api, rule change)
         entry: just api::ruff api::format
         pass_filenames: false
@@ -142,6 +149,7 @@ repos:
         priority: push-commits
 
       - id: web-eslint
+        groups: [module-lint]
         name: eslint
         entry: just web::eslint
         language: system
@@ -149,6 +157,7 @@ repos:
         files: ^web/.*\.(ts|tsx|js|cjs|mjs)$
 
       - id: web-prettier
+        groups: [module-lint]
         name: prettier
         entry: just web::format
         language: system
@@ -156,6 +165,7 @@ repos:
         files: ^web/
 
       - id: web-tsc
+        groups: [module-lint]
         name: tsc
         entry: just web::tsc
         language: system
@@ -193,6 +203,7 @@ repos:
         exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: site-eslint
+        groups: [module-lint]
         name: eslint
         entry: just site::eslint
         language: system
@@ -200,6 +211,7 @@ repos:
         files: ^site/.*\.(ts|js|cjs|mjs|astro)$
 
       - id: site-prettier
+        groups: [module-lint]
         name: prettier
         entry: just site::format
         language: system
@@ -207,6 +219,7 @@ repos:
         files: ^site/
 
       - id: site-tsc
+        groups: [module-lint]
         name: tsc
         entry: just site::tsc
         language: system
@@ -225,6 +238,7 @@ repos:
         exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: apple-swift-format
+        groups: [module-lint]
         name: swift format
         entry: just apple::format
         language: system
@@ -239,6 +253,7 @@ repos:
         files: ^apple/(Config/Info\.plist|scripts/info_plist\.py)$
 
       - id: analytics-check
+        groups: [module-lint]
         name: tracking plan
         entry: just analytics::check
         language: system
@@ -258,6 +273,7 @@ repos:
         exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: scripts-lint
+        groups: [module-lint]
         name: scripts lint
         entry: just scripts::lint
         language: system

@@ -19,9 +19,6 @@ mod scripts
 [doc("Operator commands that change accounts")]
 mod ops 'api/ops.just'
 
-# The prek hooks that only call a module's lint recipe, which `just lint` and CI run directly
-module_hooks := "ty,ruff-check,ruff-format,api-ruff-config,web-eslint,web-prettier,web-tsc,site-eslint,site-prettier,site-tsc,apple-swift-format,analytics-check,scripts-lint"
-
 [default]
 _default:
     @just --list
@@ -33,10 +30,12 @@ lint: api::lint web::lint site::lint apple::lint analytics::check scripts::lint
     # Its hooks rewrite files, so it waits until no module linter is reading them.
     just lint-repo
 
+# prek's group filter selects hooks from every stage, so the recipe names the stage.
+
 # Run the prek hooks no module lint covers
 [group('check')]
 lint-repo:
-    PREK_SKIP={{ module_hooks }} uv run prek run --all-files --config .pre-commit-config.yaml
+    uv run prek run --all-files --stage pre-commit --no-group module-lint --config .pre-commit-config.yaml
 
 # Not a cached gate: a new advisory changes the result with no change to the files.
 
