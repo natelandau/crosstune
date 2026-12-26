@@ -203,9 +203,10 @@ Hooks, people, and agents share the passes, in every worktree. Off when
   `--junit`).
 - A gated recipe runs through `{{ gate }}` under a name that no other
   gate uses.
-- Every pre-push test gate shares one prek `priority`, so the gates run
-  at the same time. A new pre-push test gate joins it. A hook that
-  writes files never does.
+- The API test gate runs first, alone: it uses every core, and its
+  tests with time limits fail on a loaded machine. Every other pre-push
+  test gate shares one prek `priority`, so those run at the same time. A
+  new pre-push test gate joins them. A hook that writes files never does.
 - A gate's `--path` list starts from its module's `{{ paths }}` and adds
   every config, lockfile, fixture, or contract it reads outside it. A
   missing path hides a real failure, so add a path you are unsure of. No

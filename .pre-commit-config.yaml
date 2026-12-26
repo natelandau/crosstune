@@ -2,11 +2,19 @@
 default_install_hook_types: [pre-commit, pre-push, commit-msg]
 default_stages: [pre-commit, manual]
 fail_fast: true
-# Every pre-push test gate shares push-tests, so they run at the same time. The commit message
-# check runs first, so a bad message fails before the tests start.
+# The commit message check runs first, so a bad message fails before the tests start. The API
+# tests run next, alone: they use every core, and their time limits fail on a loaded machine.
+# Every other pre-push test gate shares push-tests, so those run at the same time.
+#
+# Every pre-push test gate sets include_deleted, because prek otherwise ignores deleted files and a
+# push that only deletes files runs no tests.
+#
+# The module-lint group holds the hooks that a module's own lint recipe covers. `just lint` and CI
+# run those recipes directly, so `just lint-repo` leaves the group out.
 priorities:
   push-commits: 100
-  push-tests: 101
+  push-api-tests: 101
+  push-tests: 102
 repos:
   - repo: "https://github.com/pre-commit/pre-commit-hooks"
     rev: v6.0.0
@@ -39,7 +47,9 @@ repos:
     rev: v0.17.6
     hooks:
       - id: ruff-check
+        groups: [module-lint]
       - id: ruff-format
+        groups: [module-lint]
         args: [--check]
 
   - repo: "https://github.com/adhtruong/mirrors-typos"
@@ -94,6 +104,7 @@ repos:
   - repo: local
     hooks:
       - id: ty
+        groups: [module-lint]
         name: ty
         entry: just api::ty
         pass_filenames: false
@@ -103,6 +114,7 @@ repos:
       # The ruff hooks above check only the files a commit changes, so a rule change re-checks
       # the API here.
       - id: api-ruff-config
+        groups: [module-lint]
         name: ruff (api, rule change)
         entry: just api::ruff api::format
         pass_filenames: false
@@ -115,7 +127,8 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
-        priority: push-tests
+        include_deleted: true
+        priority: push-api-tests
         files: ^(api/|compose\.yml$|fixtures/|scripts/((gate-cache|media-tools)\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
@@ -136,6 +149,7 @@ repos:
         priority: push-commits
 
       - id: web-eslint
+        groups: [module-lint]
         name: eslint
         entry: just web::eslint
         language: system
@@ -143,6 +157,7 @@ repos:
         files: ^web/.*\.(ts|tsx|js|cjs|mjs)$
 
       - id: web-prettier
+        groups: [module-lint]
         name: prettier
         entry: just web::format
         language: system
@@ -150,6 +165,7 @@ repos:
         files: ^web/
 
       - id: web-tsc
+        groups: [module-lint]
         name: tsc
         entry: just web::tsc
         language: system
@@ -170,8 +186,9 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
-        files: ^(web/|apple/CrosstuneKit/Sources/CrosstuneDesign/Style/|apple/CrosstuneKit/Sources/CrosstunePalette/|brand/|fixtures/|analytics/tracking-plan\.json$|api/openapi\.json$|scripts/(gate-cache\.sh|settings\.just)$)
+        files: ^(web/|apple/CrosstuneKit/Sources/CrosstuneDesign/Style/|apple/CrosstuneKit/Sources/CrosstunePalette/|brand/|fixtures/|analytics/tracking-plan\.json$|api/openapi\.json$|api/src/crosstune/billing/emails\.py$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: web-size-budget
@@ -180,11 +197,13 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         files: ^(web/|scripts/(check_main_file_size\.py|gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: site-eslint
+        groups: [module-lint]
         name: eslint
         entry: just site::eslint
         language: system
@@ -192,6 +211,7 @@ repos:
         files: ^site/.*\.(ts|js|cjs|mjs|astro)$
 
       - id: site-prettier
+        groups: [module-lint]
         name: prettier
         entry: just site::format
         language: system
@@ -199,6 +219,7 @@ repos:
         files: ^site/
 
       - id: site-tsc
+        groups: [module-lint]
         name: tsc
         entry: just site::tsc
         language: system
@@ -211,11 +232,13 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         files: ^(site/|brand/|analytics/tracking-plan\.json$|web/src/features/plan/planCopy\.ts$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: apple-swift-format
+        groups: [module-lint]
         name: swift format
         entry: just apple::format
         language: system
@@ -230,6 +253,7 @@ repos:
         files: ^apple/(Config/Info\.plist|scripts/info_plist\.py)$
 
       - id: analytics-check
+        groups: [module-lint]
         name: tracking plan
         entry: just analytics::check
         language: system
@@ -243,11 +267,13 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         files: ^(analytics/|pyproject\.toml$|uv\.lock$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: scripts-lint
+        groups: [module-lint]
         name: scripts lint
         entry: just scripts::lint
         language: system
@@ -261,6 +287,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         # The tests also read every justfile, workflow, and hook, and every fixture and the
         # files fixtures/manifest.json lists.
@@ -273,6 +300,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         files: ^(apple/(?!scripts/)|apple/scripts/(scrub-env\.sh|xcodebuild\.sh|source_packages\.py)$|fixtures/|api/openapi\.json$|analytics/tracking-plan\.json$|web/src/(.*/)?[^/]*Copy\.ts$|web/src/sync/labels\.ts$|web/src/text/format\.ts$|web/src/features/tune/playSourceText\.ts$|web/src/ui/(partialDate\.ts|form/NotesField\.tsx|RenamableTitle\.tsx)$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
@@ -283,6 +311,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         files: ^(apple/(?!scripts/)|apple/scripts/(scrub-env\.sh|xcodebuild\.sh|source_packages\.py)$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
