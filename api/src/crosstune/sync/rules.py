@@ -973,15 +973,16 @@ class RecordingRules(RowRules):
     async def _settle_place(self, data: dict[str, Any]) -> None:
         """Set the pushed place link and origin in place, and link a new fix to its place.
 
-        A client that predates saved places omits both keys, and an omitted key keeps the
-        stored value rather than writing null. A 1.0.0 client may instead echo the stored
-        values it kept from an earlier pull, so an origin pushed unchanged with new
-        coordinates is inferred again rather than trusted. A link is stored only when it
-        names a live place of this user, and a link the stored row already had survives
-        new coordinates only while they stay within the match radius of the place, so a
-        stale or raced link is dropped instead of refusing the recording. A device or file fix
-        at new coordinates is linked to the one saved place it matches, so it shows that
-        name even before, or without, an Apple Maps lookup.
+        A client that predates saved places omits both keys, and an omitted key keeps
+        the stored value rather than writing null. A 1.0.0 client may instead echo the
+        stored values it kept from an earlier pull, so an origin pushed unchanged with
+        new coordinates is inferred again rather than trusted, unless it is a pick that
+        links another place. A link is stored only when it names a live place of this
+        user, and a link the stored row already had survives new coordinates only while
+        they stay within the match radius of the place, so a stale or raced link is
+        dropped instead of refusing the recording. A device or file fix at new
+        coordinates is linked to the one saved place it matches, so it shows that name
+        even before, or without, an Apple Maps lookup.
         """
         # Locals stay scrubbable by name or non-sensitive: error reports keep frame locals.
         stored = self.stored
@@ -1008,13 +1009,23 @@ class RecordingRules(RowRules):
             data["place_origin"] = None
             return
 
+        # A pick that links another place is no echo, which repeats the link it pulled.
+        relinked = (
+            stored is not None
+            and data["place_origin"] == PlaceOrigin.PICKED.value
+            and data["place_id"] is not None
+            and data["place_id"] != stored.place_id
+        )
         if data["place_id"] is not None and not await self._keeps_link(
             data, stored, same_point=same_point
         ):
             data["place_id"] = None
 
         echoed = (
-            stored is not None and not same_point and data["place_origin"] == stored.place_origin
+            stored is not None
+            and not same_point
+            and not relinked
+            and data["place_origin"] == stored.place_origin
         )
         if data["place_origin"] is None or echoed:
             if data["place_accuracy_m"] is not None:

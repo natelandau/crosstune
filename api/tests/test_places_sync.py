@@ -469,6 +469,31 @@ async def test_an_old_client_echo_of_the_stored_origin_with_new_coordinates_is_i
     assert result["row"]["place_origin"] == "picked"
 
 
+async def test_an_old_client_echo_of_an_outdated_link_is_inferred_again(
+    client, auth_headers
+) -> None:
+    """The recording moved to another place after the client last pulled it."""
+    old, new, rec = uid(), uid(), uid()
+    headers = auth_headers("user_a")
+    await push(client, headers, place(old), recording_near_galax(rec))
+    await push(client, headers, place(new, name="Barn", lat=40.0, lon=-75.0))
+    await push(client, headers, recording_near_galax(rec, T1, place_id=new, place_origin="device"))
+    [result] = await push(
+        client,
+        headers,
+        recording(
+            rec,
+            T2,
+            place_name="Town Hall",
+            place_lat=41.0,
+            place_lon=-76.0,
+            place_origin="device",
+            place_id=old,
+        ),
+    )
+    assert result["row"]["place_origin"] == "picked"
+
+
 async def test_an_old_client_repick_at_the_same_point_reads_as_picked(client, auth_headers) -> None:
     """A 1.0.0 hand pick at the recording's own point drops the accuracy and echoes the rest."""
     pid, rec = uid(), uid()
@@ -537,6 +562,23 @@ async def test_a_search_pick_of_the_place_a_recording_is_linked_to_keeps_the_lin
         recording(rec, T1, place_id=pid, place_origin="picked", **spot()),
     )
     assert result["row"]["place_id"] == pid
+    assert result["row"]["place_origin"] == "picked"
+
+
+async def test_an_upload_moved_to_another_place_without_a_name_stays_picked(
+    client, auth_headers
+) -> None:
+    old, new, rec = uid(), uid(), uid()
+    headers = auth_headers("user_a")
+    await push(client, headers, place(old), place(new, name="Barn", lat=40.0, lon=-75.0))
+    upload = {"source": "upload", "place_origin": "picked"}
+    await push(client, headers, recording(rec, place_id=old, **upload, **spot()))
+    [result] = await push(
+        client,
+        headers,
+        recording(rec, T1, place_id=new, place_lat=40.0, place_lon=-75.0, **upload),
+    )
+    assert result["row"]["place_id"] == new
     assert result["row"]["place_origin"] == "picked"
 
 
