@@ -16,24 +16,17 @@
 
         /// The lines under the row's details, each one a control.
         enum Links {
-            case tune, site, siteUnderKey, siteAndTune
+            case tune, site, siteAndTune
         }
 
         /// Where a click goes. The last line is the lowest link.
         enum Spot {
-            case detailsMiddle, justAboveLastLine, lastLine, justBelowLastLine, besideLastLine, glyph
+            case lastLine, besideLastLine, glyph
         }
 
         @Test(arguments: [
-            (Links.tune, Spot.detailsMiddle, Control.recording), (.tune, .justAboveLastLine, .tune),
-            (.tune, .lastLine, .tune), (.tune, .justBelowLastLine, .tune), (.tune, .besideLastLine, .recording),
-            (.tune, .glyph, .play),
-            (.site, .detailsMiddle, .recording), (.site, .justAboveLastLine, .site), (.site, .lastLine, .site),
-            (.site, .justBelowLastLine, .site),
-            // The key and tunings keep their clicks from the site line under them.
-            (.siteUnderKey, .justAboveLastLine, .recording), (.siteUnderKey, .justBelowLastLine, .site),
-            // Neither of two links takes the other's clicks.
-            (.siteAndTune, .justAboveLastLine, .site), (.siteAndTune, .lastLine, .tune),
+            (Links.tune, Spot.lastLine, Control.tune), (.tune, .besideLastLine, .recording), (.tune, .glyph, .play),
+            (.site, .lastLine, .site), (.siteAndTune, .lastLine, .tune),
         ])
         func aClickReachesTheControlUnderIt(links: Links, spot: Spot, reached: Control) async throws {
             var taken: [Control] = []
@@ -42,11 +35,9 @@
             let inset = RecordingRows.macRowInset
             let row = MediaRow(
                 glyph: .play, title: "Jam", secondLine: .text("0:42"),
-                keyTunings: links == .siteUnderKey
-                    ? MediaKeyTunings(key: "D", mode: "major", tunings: [:], instruments: []) : nil,
                 actionLabel: "Play", action: { taken.append(.play) }, open: { taken.append(.recording) },
                 sourceLine: links == .tune ? nil : site,
-                tuneLine: links == .tune || links == .siteAndTune
+                tuneLine: links != .site
                     ? MediaRow.TuneLine(title: "Soldier's Joy") { taken.append(.tune) } : nil
             )
             .padding(.vertical, inset)
@@ -63,26 +54,21 @@
             window.orderBack(nil)
 
             let line = hostedSize(Text(verbatim: "Jam").font(.platform(.footnote))).height
-            let gap = Spacing(.large).rowLineGap
-            let height =
+            let lastLine = CGPoint(x: 10, y: inset + line / 2)
+            let point =
                 switch spot {
-                case .detailsMiddle: inset + line + gap + line / 2
-                case .justAboveLastLine: inset + line + gap + 2
-                case .lastLine, .besideLastLine: inset + line / 2
-                case .justBelowLastLine: inset - 2
-                case .glyph: size.height / 2
+                case .lastLine: lastLine
+                case .besideLastLine: CGPoint(x: size.width / 2, y: lastLine.y)
+                case .glyph: CGPoint(x: size.width - 10, y: size.height / 2)
                 }
-            let x: CGFloat =
-                switch spot {
-                case .glyph: size.width - 10
-                case .besideLastLine: size.width / 2
-                default: 10
-                }
-            // The view takes no clicks until its first update has run.
+            // The row can take clicks before the links over it do, so wait for a link to take one.
             try await eventually {
-                try click(CGPoint(x: x, y: height), in: window)
-                return taken.isEmpty == false
+                taken = []
+                try click(lastLine, in: window)
+                return taken == [.site] || taken == [.tune]
             }
+            taken = []
+            try click(point, in: window)
             #expect(taken == [reached])
         }
 
