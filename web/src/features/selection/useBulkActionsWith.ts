@@ -183,11 +183,11 @@ export function useBulkActionsWith({
   const confirmDelete = async () => {
     const signal = questionSignal()
     const question = await deleteTunesQuestion(db, entries)
-    const { confirmed, optionSelected } = await confirm({ ...question, signal })
+    const { confirmed, optionChosen } = await confirm({ ...question, signal })
     if (!confirmed) return
     // No toast: this is the one bulk action with nothing to undo.
     void bar.attempt(async () => {
-      await deleteTunes(db, ids, { deleteRecordings: optionSelected })
+      await deleteTunes(db, ids, { deleteRecordings: optionChosen })
       analytics.send('bulk_edit_applied', {
         count_bucket: countBucket(ids.length),
         action: 'delete',

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { useDeleteAndLeave } from './useDeleteAndLeave'
 import { renderWithProviders } from '../test/render'
 import { Button } from './Button'
@@ -82,11 +82,7 @@ it.each(['touch', 'pointer'] as const)(
   },
 )
 
-const OPTION = {
-  label: 'Also delete its notes',
-  selectedAction: 'Delete tune and notes',
-  selectedMessage: 'It goes with its notes.',
-}
+const OPTION = { action: 'Delete tune and notes' }
 
 function OptionPage({
   withOption,
@@ -108,22 +104,34 @@ function OptionPage({
   )
 }
 
-it.each(['touch', 'pointer'] as const)(
-  'reports the option checked through its label on %s',
-  async (density) => {
+it.each([
+  { density: 'touch', action: OPTION.action, optionChosen: true },
+  { density: 'pointer', action: OPTION.action, optionChosen: true },
+  { density: 'touch', action: DELETE, optionChosen: false },
+  { density: 'pointer', action: DELETE, optionChosen: false },
+] as const)(
+  'reports which way to go ahead was chosen on $density: $action',
+  async ({ density, action, optionChosen }) => {
     const onAnswer = vi.fn()
     renderWithProviders(<OptionPage withOption onAnswer={onAnswer} />, { density })
     await page.getByRole('button', { name: 'Ask' }).click()
-    const box = page.getByRole('checkbox', { name: OPTION.label })
-    await expect.element(box).not.toBeChecked()
-    await page.getByText(OPTION.label).click()
-    await expect.element(box).toBeChecked()
-    await page.getByRole('button', { name: OPTION.selectedAction }).click()
+    await page.getByRole('button', { name: action, exact: true }).click()
     await expect
       .poll(() => onAnswer)
-      .toHaveBeenCalledExactlyOnceWith({ confirmed: true, optionSelected: true })
+      .toHaveBeenCalledExactlyOnceWith({ confirmed: true, optionChosen })
   },
 )
+
+it('starts on Cancel when there are two ways to go ahead, so Return declines', async () => {
+  const onAnswer = vi.fn()
+  renderWithProviders(<OptionPage withOption onAnswer={onAnswer} />, { density: 'pointer' })
+  await page.getByRole('button', { name: 'Ask' }).click()
+  await expect.element(page.getByRole('button', { name: CANCEL })).toHaveFocus()
+  await userEvent.keyboard('{Enter}')
+  await expect
+    .poll(() => onAnswer)
+    .toHaveBeenCalledExactlyOnceWith({ confirmed: false, optionChosen: false })
+})
 
 it('leaves the option out of a plain confirmation', async () => {
   const onAnswer = vi.fn()
@@ -132,7 +140,7 @@ it('leaves the option out of a plain confirmation', async () => {
   })
   await page.getByRole('button', { name: 'Ask' }).click()
   await expect.element(page.getByText('It goes.')).toBeVisible()
-  expect(page.getByRole('checkbox').query()).toBeNull()
+  expect(page.getByRole('button', { name: OPTION.action }).query()).toBeNull()
   await page.getByRole('button', { name: DELETE }).click()
   await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(true)
 })

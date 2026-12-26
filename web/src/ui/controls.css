@@ -162,15 +162,18 @@ html[data-density='pointer'] {
 /* A hairline between a group's rows, inset to the text and none above the first, and the card's
    corners on its first and last rows. A row may sit in a display: contents wrapper, such as a
    date's parts, so its rows count as the group's. A picker leaves an unrendered template before
-   its row, which never counts as a row. In a layer, so a row's own utilities still win. */
+   its row, and a focus scope a hidden element at each end; neither counts as a row. In a layer,
+   so a row's own utilities still win. */
 @layer components {
-  .group-rows > :not(template, .contents),
-  .group-rows > .contents > :not(template) {
+  .group-rows > :not(template, [hidden], .contents),
+  .group-rows > .contents > :not(template, [hidden]) {
     position: relative;
   }
-  .group-rows > :not(template) ~ :not(template, .contents)::before,
-  .group-rows > .contents > :not(template) ~ :not(template)::before,
-  .group-rows > :not(template) ~ .contents > :not(template):not(:not(template) ~ *)::before {
+  .group-rows > :nth-child(n + 2 of :not(template, [hidden])):not(.contents)::before,
+  .group-rows > .contents > :nth-child(n + 2 of :not(template, [hidden]))::before,
+  .group-rows
+    > .contents:nth-child(n + 2 of :not(template, [hidden]))
+    > :nth-child(1 of :not(template, [hidden]))::before {
     content: '';
     position: absolute;
     top: 0;
@@ -179,13 +182,17 @@ html[data-density='pointer'] {
     background: var(--border);
     pointer-events: none;
   }
-  .group-rows > :not(template, .contents):not(:not(template) ~ *),
-  .group-rows > .contents:not(:not(template) ~ *) > :not(template):not(:not(template) ~ *) {
+  .group-rows > :nth-child(1 of :not(template, [hidden])):not(.contents),
+  .group-rows
+    > .contents:nth-child(1 of :not(template, [hidden]))
+    > :nth-child(1 of :not(template, [hidden])) {
     border-start-start-radius: var(--radius);
     border-start-end-radius: var(--radius);
   }
-  .group-rows > :not(template, .contents):last-child,
-  .group-rows > .contents:last-child > :not(template):last-child {
+  .group-rows > :nth-last-child(1 of :not(template, [hidden])):not(.contents),
+  .group-rows
+    > .contents:nth-last-child(1 of :not(template, [hidden]))
+    > :nth-last-child(1 of :not(template, [hidden])) {
     border-end-start-radius: var(--radius);
     border-end-end-radius: var(--radius);
   }

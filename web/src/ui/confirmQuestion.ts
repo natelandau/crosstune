@@ -1,14 +1,14 @@
+import type { ActionTone } from './buttonTone'
+
 /**
- * A choice a confirmation offers beside its action, such as also deleting a tune's recordings.
- * It starts unchecked, and checking it renames the action and rewrites the message.
+ * A second way to go ahead that a confirmation offers, such as deleting a tune with its
+ * recordings. It shows as a button under the first action.
  */
 export interface ConfirmOption {
-  /** The checkbox's label: Also Delete Its 3 Recordings. */
-  label: string
-  /** The confirming button's label while the option is checked. */
-  selectedAction: string
-  /** The message while the option is checked. */
-  selectedMessage: string
+  /** The button's label, which says all it does: Delete Tune and 3 Recordings. */
+  action: string
+  /** The question's own tone by default. */
+  tone?: ActionTone
 }
 
 /** What a confirmation asks; `useConfirm` accepts at least this. */
@@ -27,6 +27,6 @@ export interface ConfirmQuestion {
 /** How a confirmation with an option was answered. */
 export interface ConfirmAnswer {
   confirmed: boolean
-  /** Whether the option was checked when the action was chosen; false when declined. */
-  optionSelected: boolean
+  /** Whether the option went ahead rather than the first action; false when declined. */
+  optionChosen: boolean
 }

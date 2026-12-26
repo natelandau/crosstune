@@ -94,8 +94,7 @@ export function useTuneScreen(
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const deletion = useDeleteAndLeave({
     confirm,
-    remove: ({ optionSelected }) =>
-      tuneActions.remove(tuneId, { deleteRecordings: optionSelected }),
+    remove: ({ optionChosen }) => tuneActions.remove(tuneId, { deleteRecordings: optionChosen }),
     leave,
     onStart: () => {
       setDeleteError(null)

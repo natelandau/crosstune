@@ -34,6 +34,10 @@ export function deleteTunesWithRecordingsAction(tuneCount: number, recordingCoun
   return `${deleteTunesAction(tuneCount)} and ${namedRecordingsTitleCase(recordingCount)}`
 }
 
+/** Follows the message when a recording the delete can remove exists only on this device. */
+export const RECORDINGS_NOT_UPLOADED =
+  'If you delete the recordings, some have not uploaded and cannot be recovered.'
+
 /** Only each recording's file state is read, so any recording view satisfies this. */
 interface Recorded {
   file: { local_state: LocalFileState } | null | undefined
@@ -62,16 +66,12 @@ export function deleteTunesCopy(
   if (count === 0) return { message: removes, action: DELETE }
   const named = namedRecordings(count)
   const kept = `${named} ${count === 1 ? 'is' : 'are'}`
-  const selectedMessage = `This removes ${possessive} links, list entries, and ${countRecordings(count)}.`
+  const message = `${removes} ${leadingPossessive} ${kept} kept under Unfiled in Recordings.`
   return {
-    message: `${removes} ${leadingPossessive} ${kept} kept under Unfiled in Recordings.`,
+    message: recordings.some((view) => isNotUploaded(view.file))
+      ? `${message} ${RECORDINGS_NOT_UPLOADED}`
+      : message,
     action: deleteTunesAction(tuneCount),
-    option: {
-      label: `Also Delete ${leadingPossessive} ${namedRecordingsTitleCase(count)}`,
-      selectedAction: deleteTunesWithRecordingsAction(tuneCount, count),
-      selectedMessage: recordings.some((view) => isNotUploaded(view.file))
-        ? `${selectedMessage} Some of these recordings have not uploaded, so they cannot be recovered.`
-        : selectedMessage,
-    },
+    option: { action: deleteTunesWithRecordingsAction(tuneCount, count) },
   }
 }
