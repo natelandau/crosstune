@@ -5,9 +5,10 @@ name: Release
 # and neither host can trigger on a tag. Pushing a version tag moves that
 # branch to the tagged commit, so a tag is the only thing that reaches
 # production. The branch moves only after the Repo, API, and Web workflows pass
-# on that commit. When the Apple app changed since the commit production holds, the
-# Apple workflow and the Apple release builds also gate the branch, and the
-# archives then go to TestFlight. A manual run started from a tag, under "Use
+# on that commit. When the Apple app changed since the commit production holds, an
+# Apple check or release build that fails also holds the branch, and the archives
+# then go to TestFlight. An Apple job that never gets a macOS runner holds only
+# TestFlight. A manual run started from a tag, under "Use
 # workflow from", moves the branch to that tag, which is how an older version is
 # put back. It builds the Apple app only when its "Build the Apple app" box is
 # checked.
@@ -76,6 +77,20 @@ jobs:
             build="$(uv run --no-project python scripts/apple_release.py origin/production "$GITHUB_REF_NAME")"
           fi
           printf 'build=%s\n' "$build" >> "$GITHUB_OUTPUT"
+  keep-commit:
+    name: Keep the tagged commit on a branch
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:  # zizmor: ignore[artipacked] the push below needs the token
+          fetch-depth: 0
+      - uses: ./.github/actions/keep-release-commit
+        with:
+          branch: release-candidate
   repo:
     name: Repo
     needs: guard
@@ -103,25 +118,41 @@ jobs:
       skip_build: true
   promote:
     name: Move the production branch to the tag
-    needs: [guard, repo, api, web, apple, archive]
-    # The Apple jobs skip when the app did not change. A skipped job passes here, but a
-    # failed or canceled one still holds production.
+    needs: [guard, keep-commit, repo, api, web, apple, archive]
+    # GitHub does not report one fixed result for a job that never got a runner, so the Apple
+    # results stay out of this condition and the first step reads the jobs themselves.
     if: >-
       !cancelled()
-      && !contains(needs.*.result, 'failure')
-      && !contains(needs.*.result, 'cancelled')
+      && needs.guard.result == 'success'
+      && needs.keep-commit.result == 'success'
+      && needs.repo.result == 'success'
+      && needs.api.result == 'success'
+      && needs.web.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:  # zizmor: ignore[artipacked] the push below needs the token
           fetch-depth: 0
-      - run: git push --force origin "HEAD:refs/heads/production"
+      - name: stop when an Apple job failed
+        if: needs.guard.outputs.build_apple == 'true'
+        # Named so that a failed `gh` fails the pipe.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[]' | python3 scripts/apple_job_failures.py
+      - uses: ./.github/actions/promote
+        with:
+          production-branch: production
+          temporary-branch: release-candidate
 
   # Runs beside the checks, so a release build that fails to compile holds
-  # promote. The environment admits `v*` tags only. Each platform archives on its
+  # production. The environment admits `v*` tags only. Each platform archives on its
   # own runner, so the slower one sets the time rather than the two added together.
   archive:
     name: Archive the Apple app (${{ matrix.platform }})
@@ -236,15 +267,16 @@ jobs:
           rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/development.p12"
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
 
-  # A macOS runner that never starts cancels its job. Tells the person releasing how to reach
-  # production and TestFlight without them.
+  # Production moves without the Apple jobs that never got a macOS runner. Tells the person
+  # releasing how to get the app to TestFlight.
   apple-fallback:
-    name: Explain how to release without the macOS runners
-    needs: [guard, apple, archive, promote, testflight]
+    name: Explain how to finish the TestFlight upload
+    needs: [guard, promote, testflight]
     if: >-
       always()
       && needs.guard.outputs.build_apple == 'true'
-      && contains(needs.*.result, 'cancelled')
+      && needs.promote.result == 'success'
+      && needs.testflight.result != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -252,24 +284,21 @@ jobs:
       - name: print the steps
         env:
           TAG: ${{ github.ref_name }}
-          PROMOTED: ${{ needs.promote.result == 'success' }}
         run: |
           {
-            printf '## Release %s without the macOS runners\n\n' "$TAG"
-            if [[ "$PROMOTED" != true ]]; then
-              printf '1. Actions tab, Release workflow, "Run workflow", %s under "Use workflow from", "Build the Apple app" unchecked.\n' "$TAG"
-              printf "2. Once production moves, from a Mac: \`just apple::testflight %s\`\n" "$TAG"
-            else
-              printf "Production is at %s. From a Mac: \`just apple::testflight %s\`\n" "$TAG" "$TAG"
-            fi
+            printf '## %s is in production but not on TestFlight\n\n' "$TAG"
+            printf 'Do one of these:\n\n'
+            printf -- '- An archive job never got a runner: on this page, "Re-run failed jobs".\n'
+            printf -- "- Any other cause, or no runners: from a Mac, \`just apple::testflight %s\`\n" "$TAG"
           } >> "$GITHUB_STEP_SUMMARY"
-          printf '::notice::A job of this release was cancelled; the run summary has the steps to release %s from a Mac\n' "$TAG"
+          printf '::warning::%s is in production but not on TestFlight; the run summary has the steps to upload it\n' "$TAG"
 
   # Runs after promote, so the build reaches testers only once the tag is on
   # main and production is deploying the API it calls.
   testflight:
     name: Upload to TestFlight
     needs: [archive, promote]
+    if: ${{ !cancelled() && needs.promote.result == 'success' && needs.archive.result == 'success' }}
     runs-on: xcode-27
     environment: app-store
     timeout-minutes: 20
@@ -290,6 +319,11 @@ jobs:
           path: ${{ runner.temp }}/archives
       - name: unpack the archives
         run: |
+          # The archive job can count as passed when one platform never got a runner.
+          for platform in ios macos; do
+            [[ -f "$RUNNER_TEMP/archives/archive-$platform.tar" ]] \
+              || { echo "::error::the $platform archive is missing"; exit 1; }
+          done
           mkdir -p .build
           for tarball in "$RUNNER_TEMP"/archives/*.tar; do tar -xf "$tarball" -C .build; done
       - name: write the App Store Connect key

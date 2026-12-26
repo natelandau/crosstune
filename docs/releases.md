@@ -52,16 +52,14 @@ git push --follow-tags origin main
 - The tag push runs `Repo`, `API`, and `Web` on the tagged commit, then
   force-pushes `production`.
 - The Apple app builds only when `apple/` changed since the commit
-  `production` points at. When it builds, the `Apple` check (lint or contract, not
-  the tests) and "Archive the Apple app", one per platform, also gate
-  `production`, and a failure stops the whole release.
+  `production` points at. When it builds, an `Apple` check or "Archive
+  the Apple app" job that fails stops the whole release.
 - After `production` moves, "Upload to TestFlight" uploads the archives,
   built as `<run number>.<attempt>`.
-- macOS runners that fail or never start hold production for every
-  host. To release without them:
-  1. Actions tab, `Release` workflow, "Run workflow", the tag under
-     "Use workflow from", "Build the Apple app" unchecked.
-  2. Once production moves, from a Mac: `just apple::testflight <tag>`.
+- An Apple job that never gets a macOS runner holds only TestFlight,
+  never `production`. To upload the app after that:
+  - "Re-run failed jobs" on the release run.
+  - Or from a Mac: `just apple::testflight <tag>`.
 - A failed upload does not undo production.
   - Run both "Archive the Apple app" jobs again, which raises the
     attempt. A second run of the upload alone sends the same build number,
@@ -134,6 +132,11 @@ required field, and that edit is lost. A shape change goes out in stages:
   tag under "Use workflow from". The Apple app builds and goes to
   TestFlight only when "Build the Apple app" is checked. App Store
   installs keep their build.
+- GitHub refuses to move a production branch to a tag whose workflow
+  files match no branch. Before the rollback run, push the tag to
+  `release-candidate`, or `site-release-candidate` for the site:
+  `git push --force origin '<tag>^{}:refs/heads/release-candidate'`.
+  Delete the branch after the run if it is still there.
 - Roll forward, never back, past:
   - An API release that accepts a new shape. The API would refuse pushes
     from App Store builds that send it, and those edits are lost.
