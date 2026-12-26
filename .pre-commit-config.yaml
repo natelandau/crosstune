@@ -5,6 +5,9 @@ fail_fast: true
 # The commit message check runs first, so a bad message fails before the tests start. The API
 # tests run next, alone: they use every core, and their time limits fail on a loaded machine.
 # Every other pre-push test gate shares push-tests, so those run at the same time.
+#
+# Every pre-push test gate sets include_deleted, because prek otherwise ignores deleted files and a
+# push that only deletes files runs no tests.
 priorities:
   push-commits: 100
   push-api-tests: 101
@@ -117,6 +120,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-api-tests
         files: ^(api/|compose\.yml$|fixtures/|scripts/((gate-cache|media-tools)\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
@@ -172,8 +176,9 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
-        files: ^(web/|apple/CrosstuneKit/Sources/CrosstuneDesign/Style/|apple/CrosstuneKit/Sources/CrosstunePalette/|brand/|fixtures/|analytics/tracking-plan\.json$|api/openapi\.json$|scripts/(gate-cache\.sh|settings\.just)$)
+        files: ^(web/|apple/CrosstuneKit/Sources/CrosstuneDesign/Style/|apple/CrosstuneKit/Sources/CrosstunePalette/|brand/|fixtures/|analytics/tracking-plan\.json$|api/openapi\.json$|api/src/crosstune/billing/emails\.py$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: web-size-budget
@@ -182,6 +187,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         files: ^(web/|scripts/(check_main_file_size\.py|gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
@@ -213,6 +219,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         files: ^(site/|brand/|analytics/tracking-plan\.json$|web/src/features/plan/planCopy\.ts$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
@@ -245,6 +252,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         files: ^(analytics/|pyproject\.toml$|uv\.lock$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
@@ -263,6 +271,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         # The tests also read every justfile, workflow, and hook, and every fixture and the
         # files fixtures/manifest.json lists.
@@ -275,6 +284,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         files: ^(apple/(?!scripts/)|apple/scripts/(scrub-env\.sh|xcodebuild\.sh|source_packages\.py)$|fixtures/|api/openapi\.json$|analytics/tracking-plan\.json$|web/src/(.*/)?[^/]*Copy\.ts$|web/src/sync/labels\.ts$|web/src/text/format\.ts$|web/src/features/tune/playSourceText\.ts$|web/src/ui/(partialDate\.ts|form/NotesField\.tsx|RenamableTitle\.tsx)$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
@@ -285,6 +295,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        include_deleted: true
         priority: push-tests
         files: ^(apple/(?!scripts/)|apple/scripts/(scrub-env\.sh|xcodebuild\.sh|source_packages\.py)$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$

@@ -59,6 +59,7 @@ AREAS = {
             "fixtures/**",
             "analytics/tracking-plan.json",
             "api/openapi.json",
+            "api/src/crosstune/billing/emails.py",
             ".github/workflows/web.yml",
             ".github/actions/setup-node/**",
             "scripts/gate-cache.sh",
