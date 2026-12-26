@@ -156,7 +156,7 @@ struct CrosstuneApp: App {
     }
 
     var body: some Scene {
-        WindowGroup(id: AppCommands.mainWindow) {
+        let mainWindow = WindowContent {
             content
                 .environment(\.analytics, analytics)
                 .environment(\.diagnostics, diagnostics)
@@ -177,6 +177,11 @@ struct CrosstuneApp: App {
                 .followsDisplaySettings()
                 .keyboardDismissal()
                 .tint(appTint)
+        }
+        // SwiftUI can call this closure on its drawing thread while the window animates, where a
+        // main actor closure stops the app. So it only returns a view, and reads nothing.
+        WindowGroup(id: AppCommands.mainWindow) { @Sendable in
+            mainWindow
         }
         .commands {
             SidebarCommands()
@@ -306,6 +311,13 @@ struct CrosstuneApp: App {
             session: session, player: player, playbackQueue: playbackQueue, stage: stage, recorders: recorders,
             tuner: tuner, walkthroughHistory: walkthroughHistory)
     }
+}
+
+/// Builds the main window's content in a view's body, which SwiftUI runs on the main actor.
+private struct WindowContent<Content: View>: View {
+    @ViewBuilder let content: @MainActor () -> Content
+
+    var body: some View { content() }
 }
 
 #if os(iOS)
