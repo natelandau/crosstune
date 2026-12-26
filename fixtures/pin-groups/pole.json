@@ -1,0 +1,37 @@
+{
+  "description": "A place at a pole is drawn at the edge of the map, with the places past the edge near it.",
+  "input": {
+    "places": [
+      {
+        "key": "a",
+        "lat": 90,
+        "lon": 0,
+        "count": 2
+      },
+      {
+        "key": "b",
+        "lat": 89,
+        "lon": 0,
+        "count": 1
+      }
+    ],
+    "level": 10
+  },
+  "expected": {
+    "groups": [
+      {
+        "members": [
+          "a",
+          "b"
+        ],
+        "lat": 90,
+        "lon": 0,
+        "count": 3,
+        "offset": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    ]
+  }
+}

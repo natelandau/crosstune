@@ -10,7 +10,7 @@
       {"id": "r1", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "place_id": "pl1", "place_name": "Village Hall", "place_lat": 10.5, "place_lon": 20.5},
       {"id": "r2", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "place_id": "pl1", "place_lat": 11.5, "place_lon": 21.5},
       {"id": "r3", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "place_id": "pl2", "place_name": "The Pub", "place_lat": 40.25, "place_lon": -3.5},
-      {"id": "r4", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "place_name": " the pub ", "place_lat": 40.75, "place_lon": -3.0},
+      {"id": "r4", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "place_name": " the pub ", "place_lat": 40.5, "place_lon": -3.25},
       {"id": "r5", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "place_id": "missing", "place_name": "Kitchen"},
       {"id": "r6", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "place_lat": -0.0625, "place_lon": -1.0625},
       {"id": "r7", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "place_name": "  ", "place_lat": -0.0634765625, "place_lon": -1.0634765625},
@@ -65,7 +65,7 @@
         "players": [],
         "places": [
           {"key": "id:pl1", "name": "Hall", "lat": 11, "lon": 21, "count": 2},
-          {"key": "name:the pub", "name": "The Pub", "lat": 40.5, "lon": -3.25, "count": 2},
+          {"key": "name:the pub", "name": "The Pub", "lat": 40.375, "lon": -3.375, "count": 2},
           {"key": "at:-63,-1063", "name": null, "lat": -0.06298828125, "lon": -1.06298828125, "count": 2},
           {"key": "id:pl3", "name": "Barn", "lat": 5, "lon": 6, "count": 1},
           {"key": "at:0,2000", "name": null, "lat": -0.0004, "lon": 2, "count": 1}

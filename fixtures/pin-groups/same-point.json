@@ -1,0 +1,38 @@
+{
+  "description": "Places at one point stay in one group until the closest level.",
+  "input": {
+    "places": [
+      {
+        "key": "a",
+        "lat": 0,
+        "lon": 0,
+        "count": 2
+      },
+      {
+        "key": "b",
+        "lat": 0,
+        "lon": 0,
+        "count": 1
+      }
+    ],
+    "level": 10
+  },
+  "expected": {
+    "groups": [
+      {
+        "members": [
+          "a",
+          "b"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 3,
+        "offset": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    ],
+    "split_level": 19
+  }
+}

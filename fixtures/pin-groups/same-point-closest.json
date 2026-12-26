@@ -1,0 +1,48 @@
+{
+  "description": "At the closest level, two places at one point sit above and below it.",
+  "input": {
+    "places": [
+      {
+        "key": "a",
+        "lat": 0,
+        "lon": 0,
+        "count": 2
+      },
+      {
+        "key": "b",
+        "lat": 0,
+        "lon": 0,
+        "count": 1
+      }
+    ],
+    "level": 19
+  },
+  "expected": {
+    "groups": [
+      {
+        "members": [
+          "a"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 2,
+        "offset": {
+          "x": 0,
+          "y": -22
+        }
+      },
+      {
+        "members": [
+          "b"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 1,
+        "offset": {
+          "x": 0,
+          "y": 22
+        }
+      }
+    ]
+  }
+}

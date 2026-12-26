@@ -1,0 +1,40 @@
+{
+  "description": "One name at two points about 10 km apart is one place, and its key holds no coordinates.",
+  "input": {
+    "recordings": [
+      {
+        "id": "r1",
+        "place_id": null,
+        "place_name": "VFW Hall",
+        "place_lat": 36.625,
+        "place_lon": -80.5,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r2",
+        "place_id": null,
+        "place_name": "VFW Hall",
+        "place_lat": 36.71875,
+        "place_lon": -80.5,
+        "place_accuracy_m": null
+      }
+    ],
+    "places": []
+  },
+  "expected": {
+    "places": [
+      {
+        "key": "name:vfw hall",
+        "name": "VFW Hall",
+        "address": null,
+        "lat": 36.671875,
+        "lon": -80.5,
+        "isApproximate": false,
+        "recordingIds": [
+          "r1",
+          "r2"
+        ]
+      }
+    ]
+  }
+}

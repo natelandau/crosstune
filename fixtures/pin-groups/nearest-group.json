@@ -1,0 +1,55 @@
+{
+  "description": "A place near two groups joins the nearer one, not the larger one.",
+  "input": {
+    "places": [
+      {
+        "key": "a",
+        "lat": 0,
+        "lon": 0,
+        "count": 10
+      },
+      {
+        "key": "b",
+        "lat": 0,
+        "lon": 0.07,
+        "count": 9
+      },
+      {
+        "key": "c",
+        "lat": 0,
+        "lon": 0.04,
+        "count": 1
+      }
+    ],
+    "level": 10
+  },
+  "expected": {
+    "groups": [
+      {
+        "members": [
+          "a"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 10,
+        "offset": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "members": [
+          "b",
+          "c"
+        ],
+        "lat": 0,
+        "lon": 0.07,
+        "count": 10,
+        "offset": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    ]
+  }
+}
