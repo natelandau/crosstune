@@ -341,6 +341,8 @@ describe('the list header count', () => {
     expect(recordingCountLabel(1, 1)).toBe('1 recording')
     expect(recordingCountLabel(3, 24)).toBe('3 of 24 recordings')
     expect(recordingCountLabel(0, 24)).toBe('0 of 24 recordings')
+    expect(recordingCountLabel(1_200, 1_200)).toBe('1,200 recordings')
+    expect(recordingCountLabel(1_199, 1_200)).toBe('1,199 of 1,200 recordings')
   })
 })
 

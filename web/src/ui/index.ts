@@ -77,6 +77,8 @@ export const NOT_LIBRARY_CONTROLS: Readonly<Record<string, string>> = {
   ListHeader: 'app list chrome',
   MapMessage: 'part of the location map',
   LocationMap: 'app content: a map',
+  Grabber: 'a mark that Sheet and PanelHandle draw, not a control',
+  PanelHandle: "part of an app panel, shown on the recordings map's open place",
   PopoverDialog: 'overlay container used by other controls',
   ToolPanelPopover: 'the popover of ToolPopover, shown through ToolPopover',
   PageSection: 'page layout, not a control',

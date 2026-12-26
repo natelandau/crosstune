@@ -24,6 +24,7 @@ import { createServer } from 'vite'
 import type * as catalogCopy from '../src/features/catalog/catalogCopy.ts'
 import type * as filterCopy from '../src/ui/filterCopy.ts'
 import type * as keymapCopy from '../src/features/keyboard/keymap.ts'
+import type * as locationMapCopy from '../src/ui/LocationMap.tsx'
 import type * as menuCopy from '../src/ui/menuCopy.ts'
 import type * as playerToolCopy from '../src/ui/player/playerToolCopy.ts'
 import type * as practiceCopy from '../src/features/practice/practiceCopy.ts'
@@ -109,6 +110,7 @@ const COPY_MODULES = {
   catalog: '/src/features/catalog/catalogCopy.ts',
   filter: '/src/ui/filterCopy.ts',
   keymap: '/src/features/keyboard/keymap.ts',
+  locationMap: '/src/ui/LocationMap.tsx',
   menu: '/src/ui/menuCopy.ts',
   playerTool: '/src/ui/player/playerToolCopy.ts',
   practice: '/src/features/practice/practiceCopy.ts',
@@ -125,6 +127,7 @@ interface Copy {
   catalog: typeof catalogCopy
   filter: typeof filterCopy
   keymap: typeof keymapCopy
+  locationMap: typeof locationMapCopy
   menu: typeof menuCopy
   playerTool: typeof playerToolCopy
   practice: typeof practiceCopy
@@ -526,6 +529,13 @@ async function captureLibrary(
   ;({ context, page } = await at('/recordings'))
   await recordingsReady(page, density)
   await shoot(page, `${name}-recordings`)
+  // The fixture has no network, so the map's area holds its message.
+  await page.getByRole('radio', { name: copy.recordings.MAP_VIEW, exact: true }).click()
+  await page.getByText(copy.locationMap.MAP_UNAVAILABLE, { exact: true }).waitFor()
+  await settle(page, density)
+  await shoot(page, `${name}-recordings-map`)
+  await page.getByRole('radio', { name: copy.recordings.LIST_VIEW, exact: true }).click()
+  await recordingsReady(page, density)
   await page.getByRole('button', { name: startsWith(copy.filter.FILTERS) }).click()
   await still(page.getByRole('dialog', { name: copy.filter.FILTERS }))
   await shoot(page, `${name}-recordings-filters`)

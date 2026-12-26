@@ -1,6 +1,7 @@
 import { isRecordingPrecision } from '../../db/types'
 import { nextSort as nextChoice, type SortChoice as Choice } from '../../ui/sortChoice'
 import { recordingLabel, recordingMatches } from './recordingMatch'
+import { countRecordings, formatCount } from '../../text/format'
 import type { RecordingView } from './useRecordings'
 import { compareNames } from '../../text/collate'
 import { compareIds } from '../../text/compareIds'
@@ -155,6 +156,6 @@ export function arrangedViews({ unfiled, filed }: Arrangement): RecordingView[] 
 
 /** The Recordings list header's count: "24 recordings", or "3 of 24 recordings" when narrowed. */
 export function recordingCountLabel(visible: number, total: number): string {
-  if (visible !== total) return `${visible} of ${total} recordings`
-  return total === 1 ? '1 recording' : `${total} recordings`
+  if (visible !== total) return `${formatCount(visible)} of ${formatCount(total)} recordings`
+  return countRecordings(total)
 }

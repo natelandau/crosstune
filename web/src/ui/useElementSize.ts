@@ -27,6 +27,16 @@ export function useElementSize(ref: RefObject<HTMLElement | null>): {
 }
 
 /**
+ * The last length above zero, for a layout that must come back as it was. An element measures
+ * zero while it is hidden, and for a moment after it shows again.
+ */
+export function useShownLength(length: number): number {
+  const [shown, setShown] = useState(length)
+  if (length > 0 && length !== shown) setShown(length)
+  return length > 0 ? length : shown
+}
+
+/**
  * Runs `measure` after any of `elements` resizes and after a web font swaps in, for a layout
  * chosen from measured text, which a font swap changes without resizing anything watched. Call
  * it from a layout effect after measuring once, and return what it returns to stop watching.

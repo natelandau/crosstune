@@ -1,6 +1,5 @@
 import type { Instrument } from '../../api/vocabulary'
 import { ALL_KEYS } from '../../constants'
-import type { LocalRecording } from '../../db/types'
 import { completeRecord } from '../../domain/completeRecord'
 import {
   byTuningKey,
@@ -20,13 +19,20 @@ import { NOT_SET } from '../../ui/fieldCopy'
 import { KEY, spokenKey } from '../../ui/keyName'
 import { hasText } from '../catalog/filters'
 import { SOURCE_LABEL } from '../recording/recordingPageCopy'
-import { PLAYERS_LABEL } from './recordingsCopy'
+import { LOCATION_LABEL, PLAYERS_LABEL } from './recordingsCopy'
+import type { RecordingView } from './useRecordings'
 
 /** One field's filter: every recording, those with the field empty, or those holding a value. */
 export type RecordingsFilterPick =
   { kind: 'any' } | { kind: 'not_set' } | { kind: 'is'; value: string }
 
-export const RECORDINGS_FILTER_FIELDS = ['source', 'players', 'key', ...TUNING_KEYS] as const
+export const RECORDINGS_FILTER_FIELDS = [
+  'source',
+  'players',
+  'key',
+  'location',
+  ...TUNING_KEYS,
+] as const
 export type RecordingsFilterField = (typeof RECORDINGS_FILTER_FIELDS)[number]
 
 export type RecordingsFilters = Record<RecordingsFilterField, RecordingsFilterPick>
@@ -36,6 +42,7 @@ export const RECORDINGS_FILTER_LABELS: Record<Exclude<RecordingsFilterField, Tun
   source: SOURCE_LABEL,
   players: PLAYERS_LABEL,
   key: KEY,
+  location: LOCATION_LABEL,
 }
 
 /** A filter's label in the sheet for a musician who plays `played`, which decide what a banjo is called. */
@@ -111,46 +118,52 @@ export const DEFAULT_RECORDINGS_FILTERS: RecordingsFilters = byField(() => ANY_P
 export type RecordingFilterChoices = Record<RecordingsFilterField, string[]>
 
 /** The values a recording holds for a field: blank text holds none. */
-function heldValues(recording: LocalRecording, field: RecordingsFilterField): string[] {
+function heldValues(view: RecordingView, field: RecordingsFilterField): string[] {
+  const { recording } = view
   if (field === 'players') return recording.player_names.filter(hasText)
   const value = isTuningKey(field)
     ? tuningForKey(recording.tunings, field)
     : field === 'source'
       ? recording.source_name
-      : recording.key
+      : field === 'location'
+        ? view.shownPlace
+        : recording.key
   return [value].filter(hasText)
 }
 
-/** A test of a recording's values against the pick, with the picked value folded once. */
+/** Whether a recording's location is not set. A point with no name is still a location. */
+export const hasNoLocation = ({ recording }: RecordingView): boolean =>
+  (recording.place_lat ?? null) === null
+
+/** A test of a recording against a field's pick, with the picked value folded once. */
 function pickMatcher(
+  field: RecordingsFilterField,
   pick: Exclude<RecordingsFilterPick, { kind: 'any' }>,
-): (values: readonly string[]) => boolean {
-  if (pick.kind === 'not_set') return (values) => values.length === 0
-  const picked = foldText(pick.value)
-  return (values) => values.some((value) => foldText(value) === picked)
+): (view: RecordingView) => boolean {
+  if (pick.kind === 'is') {
+    const picked = foldText(pick.value)
+    return (view) => heldValues(view, field).some((value) => foldText(value) === picked)
+  }
+  if (field === 'location') return hasNoLocation
+  return (view) => heldValues(view, field).length === 0
 }
 
 /** The recordings every set filter lets through. A player filter keeps a recording that lists the name anywhere. */
 export function filterRecordings(
-  recordings: readonly LocalRecording[],
+  views: readonly RecordingView[],
   filters: RecordingsFilters,
-): LocalRecording[] {
+): RecordingView[] {
   const matchers = RECORDINGS_FILTER_FIELDS.flatMap((field) => {
     const pick = filters[field]
-    return pick.kind === 'any' ? [] : [{ field, matches: pickMatcher(pick) }]
+    return pick.kind === 'any' ? [] : [pickMatcher(field, pick)]
   })
-  return recordings.filter((recording) =>
-    matchers.every(({ field, matches }) => matches(heldValues(recording, field))),
-  )
+  return views.filter((view) => matchers.every((matches) => matches(view)))
 }
 
 /** One spelling per value the fold calls the same, the one most recordings hold. */
-function distinctValues(
-  recordings: readonly LocalRecording[],
-  field: RecordingsFilterField,
-): string[] {
+function distinctValues(views: readonly RecordingView[], field: RecordingsFilterField): string[] {
   return groupByFold(
-    recordings.flatMap((recording) => heldValues(recording, field)),
+    views.flatMap((view) => heldValues(view, field)),
     (value) => value,
   ).map(({ shown }) => shown)
 }
@@ -161,19 +174,14 @@ const keyRank = (key: string) => {
   return at === -1 ? ALL_KEYS.length : at
 }
 
-/** Every source, player, key, and tuning the recordings hold, for the filter sheet's choices. */
-export function recordingFilterChoices(
-  recordings: readonly LocalRecording[],
-): RecordingFilterChoices {
+/** Every source, player, key, location, and tuning the recordings hold, for the filter sheet's choices. */
+export function recordingFilterChoices(views: readonly RecordingView[]): RecordingFilterChoices {
   return {
-    source: distinctValues(recordings, 'source').sort(compareNames),
-    players: distinctValues(recordings, 'players').sort(compareNames),
-    key: distinctValues(recordings, 'key').sort(
-      (a, b) => keyRank(a) - keyRank(b) || compareNames(a, b),
-    ),
-    ...byTuningKey((instrument) =>
-      distinctValues(recordings, tuningKey(instrument)).sort(compareNames),
-    ),
+    source: distinctValues(views, 'source').sort(compareNames),
+    players: distinctValues(views, 'players').sort(compareNames),
+    key: distinctValues(views, 'key').sort((a, b) => keyRank(a) - keyRank(b) || compareNames(a, b)),
+    location: distinctValues(views, 'location').sort(compareNames),
+    ...byTuningKey((instrument) => distinctValues(views, tuningKey(instrument)).sort(compareNames)),
   }
 }
 

@@ -12,7 +12,7 @@ import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { SPRING } from '../theme/motion'
 import { SIZE_CLASS, useControlSize } from './inRow'
 import { PRESS } from './press'
-import { TAP_AREA } from './tapArea'
+import { TAP_AREA, TAP_AREA_BELOW } from './tapArea'
 import { useLatest } from './useLatest'
 
 interface Fit {
@@ -20,8 +20,11 @@ interface Fit {
   width: number
 }
 
-/** The track a row of segments sits on. */
-const SEGMENTED_TRACK = 'bg-field relative rounded-(--radius) p-0.5'
+/**
+ * The track a row of segments sits on. Isolated, so the segments stack over the pill and never
+ * over a bar the control scrolls under.
+ */
+const SEGMENTED_TRACK = 'bg-field relative isolate rounded-(--radius) p-0.5'
 
 /** The pill behind the chosen segment, placed by the component. */
 const PILL_CLASS =
@@ -51,6 +54,7 @@ export function SegmentedChoice<T extends string>({
   selected,
   onChange,
   fill = false,
+  isUnderBar = false,
   ...data
 }: {
   ref?: Ref<HTMLDivElement>
@@ -60,6 +64,8 @@ export function SegmentedChoice<T extends string>({
   onChange: (next: T) => void
   /** Equal widths across the whole row, rather than each segment fitting its label. */
   fill?: boolean
+  /** Right under a pinned bar, which covers any touch area above the track. */
+  isUnderBar?: boolean
 } & { [attribute: `data-${string}`]: boolean | undefined }) {
   const size = useControlSize()
   const [track, setTrack] = useState<HTMLDivElement | null>(null)
@@ -122,7 +128,7 @@ export function SegmentedChoice<T extends string>({
           onFocus={(event) => {
             if (track?.contains(event.relatedTarget as Node | null)) choose(segment.id)
           }}
-          className={`${SEGMENT_BUTTON} ${size === 'compact' ? 'text-[0.875rem] in-data-[density=pointer]:text-[0.78125rem]' : 'text-[0.9375rem] in-data-[density=pointer]:text-[0.8125rem]'} ${fill ? 'flex-1' : 'flex-none px-4'} ${TAP_AREA} ${PRESS}`}
+          className={`${SEGMENT_BUTTON} ${size === 'compact' ? 'text-[0.875rem] in-data-[density=pointer]:text-[0.78125rem]' : 'text-[0.9375rem] in-data-[density=pointer]:text-[0.8125rem]'} ${fill ? 'flex-1' : 'flex-none px-4'} ${isUnderBar ? TAP_AREA_BELOW : TAP_AREA} ${PRESS}`}
         >
           {segment.label}
         </ToggleButton>

@@ -7,6 +7,7 @@ import { TAP_AREA } from '../../ui/tapArea'
 import { providerLabel } from '../links/display'
 import { shownPeaks } from '../practice/recordingRange'
 import { tunePageFor } from '../recording/recordingPageParent'
+import { keepRecordingsView } from '../../layout/recordingsView'
 import { keyModeLabel } from '../tune/keyMode'
 import { useLiveTune } from '../tune/useLiveTune'
 import { QUEUE_PLACE } from './fullPlayerCopy'
@@ -38,8 +39,9 @@ export function PlayingTitle({
   onNavigate?: () => void
   className?: string
 }) {
-  const pathname = useLocation().pathname
-  const to = tuneId === null ? null : tunePageFor(pathname, tuneId)
+  const { pathname, search } = useLocation()
+  const path = tuneId === null ? null : tunePageFor(pathname, tuneId)
+  const to = path === null ? null : keepRecordingsView(path, search)
   return (
     <h2
       id={id}
@@ -52,7 +54,7 @@ export function PlayingTitle({
         // In place when the tune's page already shows, so Back leaves it.
         <Link
           to={to}
-          replace={to === pathname}
+          replace={path === pathname}
           onClick={onNavigate}
           className={`text-primary inline-flex min-h-(--target) max-w-full items-center justify-center break-words ${TAP_AREA}`}
         >
@@ -69,12 +71,12 @@ export function PlayingTitle({
  */
 export function QueuePlaceLink({ onNavigate }: { onNavigate?: () => void }) {
   const { active } = usePlaybackQueue()
-  const pathname = useLocation().pathname
+  const { pathname, search } = useLocation()
   if (!active) return null
   return (
     <div className="flex min-w-0 flex-col items-center text-center">
       <Link
-        to={sourcePath(active, pathname)}
+        to={keepRecordingsView(sourcePath(active, pathname), search)}
         onClick={onNavigate}
         className="t-secondary text-primary inline-flex min-h-(--target) max-w-full items-center break-words"
       >

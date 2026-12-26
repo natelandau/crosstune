@@ -7,7 +7,7 @@ import type { TuneStatus } from '../api/vocabulary'
 import { useCatalogFilters } from '../features/catalog/useCatalogFilters'
 import { useStatusCounts } from '../features/catalog/useStatusCounts'
 import { useActiveLists, useMembershipCounts } from '../features/lists/useLists'
-import { countTunes } from '../text/format'
+import { countTunes, formatCount } from '../text/format'
 import { destination, type Destination } from '../layout/destinations'
 import { useDestination } from '../layout/useDestination'
 import { IconButton } from '../ui/IconButton'
@@ -50,7 +50,7 @@ function Count({
         data-count
         className={`t-caption t-num ms-auto ${selected ? 'text-primary' : 'text-secondary'}`}
       >
-        {value}
+        {formatCount(value)}
       </span>
       <span id={id} hidden>
         {countTunes(value)}

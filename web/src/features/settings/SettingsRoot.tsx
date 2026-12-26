@@ -29,6 +29,7 @@ import { Row } from '../../ui/Row'
 import { RowList } from '../../ui/RowList'
 import { StatusSplitBar } from '../../ui/StatusSplitBar'
 import { useNow } from '../../ui/useNow'
+import { isPlainClick } from '../../ui/isPlainClick'
 import { isSettingsPage, SETTINGS_PAGES, type SettingsValues } from './settingsPages'
 
 const SETTINGS = destination('settings')
@@ -189,8 +190,7 @@ function StatsBlock({
       aria-current={current ? 'page' : undefined}
       className={`${BLOCK} aria-[current=page]:bg-tint`}
       onClick={(event) => {
-        if (!fromTune || event.defaultPrevented || event.button !== 0) return
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        if (!fromTune || !isPlainClick(event)) return
         event.preventDefault()
         leave(SETTINGS_STATS_PATH)
       }}

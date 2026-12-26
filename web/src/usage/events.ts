@@ -21,6 +21,7 @@ export const SOURCES = [
   'share',
   'widget',
   'stats',
+  'recordings_map',
 ] as const
 export const ORIGINS = ['recorded', 'imported', 'archive'] as const
 export const KINDS = ['recorded', 'imported', 'archive', 'link'] as const
@@ -156,6 +157,7 @@ export const SCREENS = [
   'lists',
   'list',
   'recordings',
+  'recordings_map',
   'recording',
   'find_recordings',
   'settings',
@@ -375,6 +377,7 @@ export interface EventProps {
   saved_location_renamed: Empty
   saved_location_deleted: Empty
   location_opened_in_maps: Empty
+  recordings_place_opened: { recordings_count: CountBucket }
   recording_deleted: { origin: Origin; recording_id: string }
   recording_trimmed: { recording_id: string }
   recording_split: { recording_id: string; piece_count: CountBucket; over_limit: boolean }

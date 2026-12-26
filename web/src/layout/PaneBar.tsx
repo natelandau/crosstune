@@ -3,8 +3,9 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useLeaveTo } from './backHistory'
 import { useFrame } from '../platform/frame'
-import { usePane, usePinnedBarClearance } from './pane'
+import { usePane } from './pane'
 import { InBar } from '../ui/inBar'
+import { isPlainClick } from '../ui/isPlainClick'
 import { TAP_AREA } from '../ui/tapArea'
 import { watchLayout } from '../ui/useElementSize'
 
@@ -37,7 +38,6 @@ export function PaneBar({
   const [fits, setFits] = useState(true)
   const [leadingRoom, setLeadingRoom] = useState<number>()
   const compact = compactTitle !== undefined
-  usePinnedBarClearance(pane?.bar, !bare)
 
   // The title's track grows only to its own content, so the room it could have is measured
   // from the bar less both sides at their natural widths. The leading side may take all the
@@ -70,7 +70,7 @@ export function PaneBar({
   // title over and truncates it instead of drawing over it.
   return (
     <div
-      ref={bare ? undefined : pane?.bar}
+      ref={bare ? undefined : pane?.barRef}
       data-pane-bar={bare ? undefined : true}
       data-root-row={bare ? true : undefined}
       className={`grid grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-2 ${bare ? 'h-11' : 'bg-page sticky top-0 z-10 min-h-11'}`}
@@ -78,6 +78,7 @@ export function PaneBar({
       <div className="flex min-w-0 items-center justify-start">
         <div
           ref={leadingRef}
+          data-bar-leading
           className="flex min-w-0 items-center"
           style={{ maxWidth: leadingRoom }}
         >
@@ -146,8 +147,7 @@ export function BackLink({
       to={to}
       className={`t-body text-primary flex min-h-(--size-regular) min-w-0 items-center gap-1 pe-2 ${TAP_AREA}`}
       onClick={(event) => {
-        if (event.defaultPrevented || event.button !== 0) return
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        if (!isPlainClick(event)) return
         event.preventDefault()
         leave(to)
       }}

@@ -12,6 +12,7 @@ import {
   type CatalogFilters,
   type Facet,
 } from './filters'
+import { formatCount } from '../../text/format'
 
 /** Wording shared by the filter sheet, the filter bar's pills, and the tests that query them. */
 export const MISSING_LABEL = 'Missing'
@@ -73,7 +74,7 @@ function filterTokens(
 
 /** The archived count under Show archived: "2 archived tunes". */
 export function archivedCountLabel(count: number): string {
-  return `${count} archived ${count === 1 ? 'tune' : 'tunes'}`
+  return `${formatCount(count)} archived ${count === 1 ? 'tune' : 'tunes'}`
 }
 
 /** The sheet's side of a screen's filters, from the one list of facets the screen shows itself. */

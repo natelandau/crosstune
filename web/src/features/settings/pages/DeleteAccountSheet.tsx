@@ -20,6 +20,7 @@ import {
   UNSYNCED_LINE,
 } from '../deleteAccountCopy'
 import { useDeleteAccount } from '../useDeleteAccount'
+import { formatCount } from '../../../text/format'
 
 /**
  * The last stop before an account and everything in it, on every device, is gone for good.
@@ -89,7 +90,7 @@ export function DeleteAccountSheet({ open, onClosed }: { open: boolean; onClosed
         <div className="mt-4 flex flex-col items-start gap-2">
           <LocalOnlyItemList items={itemsOnDevice} />
           <Button
-            label={exportItemsLabel(itemsOnDevice.length)}
+            label={exportItemsLabel(itemsOnDevice.length, formatCount(itemsOnDevice.length))}
             onPress={exportItemsOnDevice}
             isDisabled={pending}
           />

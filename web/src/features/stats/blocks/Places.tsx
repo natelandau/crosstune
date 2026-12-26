@@ -9,23 +9,23 @@ import {
 import type { MapKit, MapKitMap } from '../../../platform/mapkit'
 import { MapMessage, useStillMap } from '../../../ui/LocationMap'
 import {
-  countRecordings,
-  formatCount,
+  placeName,
   PLACES_HEADER,
   PLACES_LINE,
   placesHeadline,
   rankedRowLabel,
   SUMMARY_SEPARATOR,
-  UNNAMED_PLACE,
 } from '../copy'
 import { periodKey } from '../period'
 import type { Period, RecordingPlace } from '../types'
 import { DRAW_TRANSITION, useCardDrawIn } from '../useDrawIn'
+import { centeredAnchor } from '../../../ui/mapRegion'
 import { useLatest } from '../../../ui/useLatest'
 import { useResetOnChange } from '../../../ui/useResetOnChange'
 import { DURATION, EASE_CSS } from '../../../theme/motion'
 import { useScheme } from '../../../theme/useScheme'
 import { StatsCard } from './StatsCard'
+import { countRecordings, formatCount } from '../../../text/format'
 
 const MAP_HEIGHT = 240
 /** The pin sizes, in CSS pixels, of a place with the fewest and the most recordings. */
@@ -35,8 +35,6 @@ const PIN_MAX = 44
 const FIT_PADDING = PIN_MAX
 /** The least ground the map spans, in degrees, so a single place shows its surroundings. */
 const MINIMUM_SPAN_DEGREES = 0.02
-
-const placeName = (place: RecordingPlace) => place.name ?? UNNAMED_PLACE
 
 /** A pin's diameter, by area, so a place with four times the recordings looks four times as big. */
 function pinSize(count: number, most: number): number {
@@ -88,7 +86,7 @@ function pinPlaces(
     pins.set(place.key, pin)
     return map.addAnnotation(
       new mapkit.Annotation(new mapkit.Coordinate(place.lat, place.lon), () => pin.button, {
-        anchorOffset: new DOMPoint(0, size / 2),
+        anchorOffset: centeredAnchor(size),
         calloutEnabled: false,
       }),
     )
@@ -200,7 +198,7 @@ function PlacesMap({
   onToggle: (key: string) => void
 }) {
   // A new period or scheme tries a failed map again.
-  const { mapkit, scheme, element, map, failed, fail, message } = useStillMap(
+  const { mapkit, scheme, element, map, isShown, fail, message } = useStillMap(
     `${periodKey(period)},${useScheme()}`,
   )
   const pins = useRef(new Map<string, Pin>())
@@ -234,7 +232,7 @@ function PlacesMap({
     } catch {
       fail()
     }
-  }, [mapkit, scheme, failed, places, map, fail, drawIn, reduceMotionRef, onToggleRef])
+  }, [mapkit, scheme, isShown, places, map, fail, drawIn, reduceMotionRef, onToggleRef])
 
   useMotionValueEvent(drawIn, 'change', (progress) => {
     for (const { face } of pins.current.values()) {
@@ -242,10 +240,13 @@ function PlacesMap({
     }
   })
 
-  useEffect(() => markSelectedPin(pins.current, selectedKey), [selectedKey, places, mapkit, scheme])
+  useEffect(
+    () => markSelectedPin(pins.current, selectedKey),
+    [selectedKey, places, isShown, scheme],
+  )
 
   if (message) return <MapMessage message={message} height={MAP_HEIGHT} />
-  if (!mapkit || failed) return null
+  if (!isShown) return null
   return (
     <div
       ref={element}

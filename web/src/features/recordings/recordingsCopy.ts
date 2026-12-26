@@ -1,4 +1,4 @@
-import { waitLabel } from '../../text/format'
+import { countRecordings, formatCount, waitLabel } from '../../text/format'
 
 export const NO_RECORDINGS_TITLE = 'No recordings yet'
 export const NO_RECORDINGS_HINT = 'Use the record button to make one, or import an audio file.'
@@ -44,9 +44,9 @@ export const pickLocationName = (name: string, detail?: string | null) =>
 /** The More menu item, and the Quick Find command, that opens selection. */
 export const SELECT_RECORDINGS = 'Select Recordings'
 export const LINK_TO_TUNE = 'Link to Tune'
-export const countRecordings = (n: number) => (n === 1 ? '1 recording' : `${n} recordings`)
 /** A number of recordings inside a control label, which takes title case: "3 Recordings". */
-export const countRecordingsTitleCase = (n: number) => (n === 1 ? '1 Recording' : `${n} Recordings`)
+export const countRecordingsTitleCase = (n: number) =>
+  n === 1 ? '1 Recording' : `${formatCount(n)} Recordings`
 export const linkedRecordingsToast = (n: number, tune: string) =>
   `Linked ${countRecordings(n)} to ${tune}`
 export const deleteRecordingsTitle = (n: number) => `Delete ${countRecordings(n)}?`
@@ -55,4 +55,30 @@ export const DELETE_RECORDINGS_UNSYNCED_NOTE =
   'Some have not been uploaded, so this cannot be undone.'
 /** After the bulk delete's note, for the split parents the delete leaves. */
 export const heldRecordingsLine = (k: number) =>
-  k === 1 ? '1 is still splitting and will stay.' : `${k} are still splitting and will stay.`
+  k === 1
+    ? '1 is still splitting and will stay.'
+    : `${formatCount(k)} are still splitting and will stay.`
+
+/** The control that shows the recordings a map cannot: "12 without a location". */
+export const withoutLocationLabel = (n: number) => `${formatCount(n)} without a location`
+/** The names a screen reader gives the control that changes how the recordings show. */
+export const SHOW_RECORDINGS_AS = 'Show Recordings As'
+export const LIST_VIEW = 'List'
+export const MAP_VIEW = 'Map'
+/** The map's message while no recording at all has a location. */
+export const NO_LOCATIONS_TITLE = 'No locations yet'
+export const NO_LOCATIONS_HINT =
+  "Recordings with a location show here. Add one from a recording's page."
+/** The name a screen reader gives the handle that makes a place's panel tall. */
+export const EXPAND_PLACE_PANEL = 'Expand Panel'
+export const ZOOM_IN = 'Zoom In'
+export const ZOOM_OUT = 'Zoom Out'
+/** The map's button for the device's position, and the name of the mark it puts there. */
+export const SHOW_MY_LOCATION = 'Show My Location'
+export const YOUR_LOCATION = 'Your location'
+export const MAP_LOCATION_NOTE_TITLE = 'Show where you are'
+export const MAP_LOCATION_NOTE_BODY =
+  'Crosstune uses your location to move the map to you, and to save where you make each recording.'
+/** On the map, after a press on its position button, while the browser denies location. */
+export const MAP_LOCATION_ACCESS_OFF =
+  'Location access is off. Allow location for this site in your browser’s settings.'

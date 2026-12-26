@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react'
 // eslint-disable-next-line no-restricted-imports -- Disclosure heading that shows or hides the list
 import { Button as AriaButton } from 'react-aria-components'
 import { ROW_PRESS } from '../../ui/press'
-import { countRecordings } from '../recordings/recordingsCopy'
+import { countRecordings } from '../../text/format'
 
 /**
  * A tune's recordings when the plan plays none of them, folded into one line that expands in

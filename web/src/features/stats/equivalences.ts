@@ -1,5 +1,5 @@
-import { formatCount } from './copy'
 import type { Equivalence } from './types'
+import { formatCount } from '../../text/format'
 
 export interface EquivalenceEntry {
   id: string

@@ -1,4 +1,4 @@
-import { formatBytes } from '../../text/format'
+import { formatBytes, formatCount } from '../../text/format'
 import { NAME_LOCATION_TITLE } from '../recordings/recordingsCopy'
 
 export const SIGN_OUT = 'Sign Out'
@@ -19,7 +19,7 @@ export const ONE_REJECTED = '1 change was rejected by the server and is only on 
 export const rejectedChanges = (count: number) =>
   count === 1
     ? ONE_REJECTED
-    : `${count} changes were rejected by the server and are only on this device.`
+    : `${formatCount(count)} changes were rejected by the server and are only on this device.`
 export const SYNC_NOW = 'Sync Now'
 export const audioOnDevice = (bytes: number) => `${formatBytes(bytes)} of audio on this device`
 export const DOWNLOADS_HELD_FOR_SPACE =
@@ -86,7 +86,7 @@ export const DELETE_LOCATION_MESSAGE =
 export const LOCATION_GONE = 'Location not found'
 
 export const savedLocationRecordings = (count: number) =>
-  count === 1 ? '1 recording' : `${count} recordings`
+  count === 1 ? '1 recording' : `${formatCount(count)} recordings`
 
 /** `Delete "Town Hall"?` */
 export const deleteLocationTitle = (name: string) => `Delete "${name}"?`

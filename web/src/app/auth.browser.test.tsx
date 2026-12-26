@@ -27,6 +27,13 @@ import { createUserDb } from '../test/db'
 import { CLOSE, DELETE } from '../ui/confirmCopy'
 import { readSearchQuery, writeSearchQuery } from '../ui/searchSession'
 import { CLERK_LOAD_GRACE_MS, useAuthGate, type GateClock } from '../auth/useAuthGate'
+import {
+  heldDevicePoint,
+  heldMapRegion,
+  holdDevicePoint,
+  holdMapRegion,
+} from '../ui/mapRegionSession'
+import { setOpenPlace, useOpenPlace } from '../ui/openPlaceSession'
 import { renderWithProviders } from '../test/render'
 import {
   ACCOUNT_DELETED_TITLE,
@@ -256,14 +263,26 @@ describe('useAuthGate', () => {
     await act(async () => resolve())
   })
 
-  it('forgets the user and their searches once signed out', () => {
+  it('forgets the user, their searches, their open place, and their map position once signed out', () => {
+    const openPlace = renderHook(() => useOpenPlace())
+    act(() => setOpenPlace({ key: 'name:the barn', recordingIds: ['r1'] }))
     rememberUser('user_1')
     writeSearchQuery('catalog', 'soldier')
     writeSearchQuery('recordings', 'jig')
+    holdMapRegion({
+      area: { latitude: 38, longitude: -81, latitudeDelta: 1, longitudeDelta: 1 },
+      narrowing: '[]',
+      openKey: null,
+      followsOpenPin: false,
+    })
+    holdDevicePoint({ lat: 38, lon: -81 })
     renderHook(() => useAuthGate(fakeClock().clock))
     expect(rememberedUser()).toBeNull()
     expect(readSearchQuery('catalog')).toBe('')
     expect(readSearchQuery('recordings')).toBe('')
+    expect(openPlace.result.current).toBeNull()
+    expect(heldMapRegion()).toBeNull()
+    expect(heldDevicePoint()).toBeNull()
   })
 
   it('hands out one token getter that follows the Clerk state', async () => {

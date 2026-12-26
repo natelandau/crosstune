@@ -2,7 +2,7 @@ import { STATUSES, type Instrument, type TuneStatus } from '../../api/vocabulary
 import type { CatalogEntry, CatalogEntryWithAudio, LocalTune, LocalUserTune } from '../../db/types'
 import { containsText, foldText, sameText } from '../../text/fold'
 import { groupByFold } from '../../text/spelling'
-import { countTunes } from '../../text/format'
+import { countTunes, formatCount } from '../../text/format'
 import { KEY } from '../../ui/keyName'
 import { DETAIL_LABELS } from '../tune/detailFields'
 import {
@@ -338,7 +338,7 @@ export interface CatalogCounts {
 
 /** The one wording for a catalog count, so the bar and the filter sheet never disagree. */
 export function tuneCountLabel(visible: number, total: number): string {
-  if (visible !== total) return `${visible} of ${total} tunes`
+  if (visible !== total) return `${formatCount(visible)} of ${formatCount(total)} tunes`
   return countTunes(total)
 }
 

@@ -22,6 +22,8 @@ interface CapsuleProps extends Omit<
   children?: ReactNode
   /** The button, or the link when `to` is set. */
   ref?: Ref<HTMLElement>
+  /** Masks the whole control, its accessible name included, from session capture. */
+  isMasked?: boolean
   /** The filter holds a value. Marks the element with `data-set` so a `FilterRow` can find it. */
   set?: boolean
   /** Renders a token with a trailing remove control. */
@@ -90,6 +92,7 @@ export function Capsule({
   label,
   children,
   set,
+  isMasked = false,
   onRemove,
   removeLabel,
   isCurrent = false,
@@ -105,7 +108,8 @@ export function Capsule({
   const buttonRef = ref as Ref<HTMLButtonElement> | undefined
   const name = children === undefined ? undefined : label
   const tone = set ? SET_TONE : UNSET_TONE
-  const look = outline ? `${OUTLINE_PRESSABLE} ${OUTLINE_TONE[outline]}` : `${PRESSABLE} ${tone}`
+  const mask = isMasked ? 'ph-no-capture' : ''
+  const look = `${outline ? `${OUTLINE_PRESSABLE} ${OUTLINE_TONE[outline]}` : `${PRESSABLE} ${tone}`} ${mask}`
   if (to !== undefined) {
     return (
       <CapsuleLink
@@ -129,8 +133,8 @@ export function Capsule({
         aria-label={name}
         className={
           chartColor
-            ? CHART_CHIP
-            : `${PRESSABLE} ${UNSET_TONE} data-[selected]:bg-tint data-[selected]:text-on-tint data-[selected]:hover:bg-tint-strongest disabled:opacity-40 data-[selected]:font-semibold`
+            ? `${CHART_CHIP} ${mask}`
+            : `${mask} ${PRESSABLE} ${UNSET_TONE} data-[selected]:bg-tint data-[selected]:text-on-tint data-[selected]:hover:bg-tint-strongest disabled:opacity-40 data-[selected]:font-semibold`
         }
         {...(chartColor && {
           style: {
@@ -161,7 +165,7 @@ export function Capsule({
     <CapsuleLabel
       set={tokenSet}
       wraps
-      className={`${tokenSet ? 'hover:bg-tint-strong' : 'hover:bg-field-hover'} aria-[current=true]:bg-tint-strong ps-3 pe-0`}
+      className={`${mask} ${tokenSet ? 'hover:bg-tint-strong' : 'hover:bg-field-hover'} aria-[current=true]:bg-tint-strong ps-3 pe-0`}
       role="group"
       aria-label={label}
       aria-current={isCurrent || undefined}

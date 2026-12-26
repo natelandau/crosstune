@@ -7,18 +7,12 @@ import { ErrorLine } from '../../../ui/ErrorLine'
 import { PressableRow } from '../../../ui/PressableRow'
 import { StatusGlyph } from '../../../ui/StatusGlyph'
 import { STATUS_COLORS } from '../../../ui/statusColors'
-import {
-  CATALOG_HEADER,
-  catalogCountsLine,
-  formatCount,
-  TODAY,
-  TUNES_LABEL,
-  valueLabel,
-} from '../copy'
+import { CATALOG_HEADER, catalogCountsLine, TODAY, TUNES_LABEL, valueLabel } from '../copy'
 import type { Counts } from '../types'
 import { useDrawnValues, useFadeOnChange } from '../useDrawIn'
 import { AnimatedNumber } from './AnimatedNumber'
 import { StatsCard } from './StatsCard'
+import { formatCount } from '../../../text/format'
 
 const SIZE = 128
 const STROKE = 14

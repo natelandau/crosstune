@@ -1,5 +1,4 @@
-import { countTunes } from '../../text/format'
-import { countRecordings } from '../recordings/recordingsCopy'
+import { countRecordings, countTunes, formatCount } from '../../text/format'
 
 /** The name editor's field label, and the rename dialog's. */
 export const NAME_LABEL = 'Name'
@@ -16,7 +15,7 @@ export const USED_BEFORE = 'Used Before'
 export const MATCHES = 'Matches'
 /** The suggestions' title once every name shows. */
 export const ALL_NAMES = 'All Names'
-export const showAllNames = (count: number) => `Show All ${count} Names…`
+export const showAllNames = (count: number) => `Show All ${formatCount(count)} Names…`
 export const addName = (text: string) => `Add "${text}"`
 export const removeName = (name: string) => `Remove ${name}`
 /** Heard only: the capsule a Backspace in the empty field picked, which a second removes. */

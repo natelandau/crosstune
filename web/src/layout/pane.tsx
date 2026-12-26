@@ -1,12 +1,13 @@
 import {
   createContext,
+  useCallback,
   useContext,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type HTMLAttributes,
   type ReactNode,
+  type RefCallback,
   type RefObject,
 } from 'react'
 import { useElementSize } from '../ui/useElementSize'
@@ -15,6 +16,8 @@ interface PaneScope {
   scroller: RefObject<HTMLDivElement | null>
   /** The lowest pinned part of the pane's top bar: everything above its bottom edge is covered. */
   bar: RefObject<HTMLDivElement | null>
+  /** The ref that sets `bar`, which also keeps a control that takes focus from scrolling under it. */
+  barRef: RefCallback<HTMLDivElement>
   /** Whether the column title has scrolled away; null while the pane has no column title. */
   titleOut: boolean | null
   setTitleOut: (out: boolean | null) => void
@@ -52,10 +55,30 @@ export function PaneScroller({
   const own = useRef<HTMLDivElement>(null)
   const scroller = scrollerRef ?? own
   const bar = useRef<HTMLDivElement>(null)
+  const barRef = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return
+    bar.current = element
+    // The scroller's own ref is not attached yet when the pane mounts.
+    const pane = element.closest<HTMLElement>('[data-pane-scroller]')
+    const measure = () => {
+      pane?.style.setProperty('--pane-bar-clearance', `${pinnedBottom(element)}px`)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => {
+      bar.current = null
+      observer.disconnect()
+      pane?.style.removeProperty('--pane-bar-clearance')
+    }
+  }, [])
   const [titleOut, setTitleOut] = useState<boolean | null>(null)
   // Measured here, since a child's layout effect runs before this element's ref is attached.
   const { height } = useElementSize(scroller)
-  const scope = useMemo(() => ({ scroller, bar, titleOut, setTitleOut }), [scroller, titleOut])
+  const scope = useMemo(
+    () => ({ scroller, bar, barRef, titleOut, setTitleOut }),
+    [scroller, barRef, titleOut],
+  )
   return (
     <PaneContext value={scope}>
       <PaneHeightContext value={height}>
@@ -80,30 +103,4 @@ export function PaneScroller({
 // eslint-disable-next-line react-refresh/only-export-components
 export function pinnedBottom(element: HTMLElement): number {
   return element.offsetHeight + (parseFloat(getComputedStyle(element).top) || 0)
-}
-
-/**
- * Holds the pane's top scroll padding at the bottom edge of `bar` while pinned, so a control
- * that takes focus never scrolls under the bar.
- */
-// eslint-disable-next-line react-refresh/only-export-components
-export function usePinnedBarClearance(
-  bar: RefObject<HTMLElement | null> | undefined,
-  active = true,
-) {
-  useLayoutEffect(() => {
-    const element = bar?.current
-    const scroller = element?.closest<HTMLElement>('[data-pane-scroller]')
-    if (!active || !element || !scroller) return
-    const measure = () => {
-      scroller.style.setProperty('--pane-bar-clearance', `${pinnedBottom(element)}px`)
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-      scroller.style.removeProperty('--pane-bar-clearance')
-    }
-  }, [bar, active])
 }

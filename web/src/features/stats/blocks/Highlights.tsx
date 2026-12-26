@@ -15,12 +15,11 @@ import type { Instrument } from '../../../api/vocabulary'
 import { useOpenRecordingPage, type OpenRecordingPage } from '../../player/recordingPageOpener'
 import type { StatsColor } from '../../../theme/tokens'
 import { statsTunePath } from '../../settings/settingsPaths'
-import { formatDuration } from '../../../text/format'
+import { countRecordings, formatDuration } from '../../../text/format'
 import { localDate } from '../calendar'
 import {
   activityDayParts,
   addedMonthLine,
-  countRecordings,
   dayLabel,
   HIGHLIGHT_LABELS,
   HIGHLIGHTS_HEADER,

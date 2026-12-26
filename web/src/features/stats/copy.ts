@@ -17,6 +17,7 @@ import type {
   PlayStats,
   Rarity,
 } from './types'
+import { countRecordings, formatCount } from '../../text/format'
 
 // Every word the stats page and the Settings summary row show.
 
@@ -38,18 +39,11 @@ const TUNES_ADDED_LABEL = 'Tunes Added'
 /** The period that covers every year with data. */
 export const ALL_TIME = 'All Time'
 
-/** A count as every stats line writes it: `1,204`. */
-export function formatCount(n: number): string {
-  return n.toLocaleString('en-US')
-}
-
 function count(n: number, one: string, many: string): string {
   return `${formatCount(n)} ${n === 1 ? one : many}`
 }
 
 const countTunes = (n: number) => count(n, 'tune', 'tunes')
-/** A count of recordings: `7 recordings`, as the Most recorded detail and a Played with row show it. */
-export const countRecordings = (n: number) => count(n, 'recording', 'recordings')
 /** A count of scans: `3 scans`. */
 export const countScans = (n: number) => count(n, 'scan', 'scans')
 
@@ -259,6 +253,7 @@ export const LAST_12_MONTHS = 'Last 12 months'
 export const TODAY = 'Today'
 export const FIRST_YEAR = 'First year'
 export const UNNAMED_PLACE = 'Unnamed place'
+export const placeName = (place: { name: string | null }) => place.name ?? UNNAMED_PLACE
 export const MOST_PLAYED_LINE = 'Time playing your recordings of each tune'
 export const PLAYED_WITH_LINE = 'People on your recordings'
 export const PLACES_LINE = 'Where your recordings were made'

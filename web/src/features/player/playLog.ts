@@ -52,6 +52,11 @@ export const RECORDINGS_ROW_ORIGIN: PlayOrigin = {
   context: 'row',
   report: tappedFrom('recordings'),
 }
+/** A play from a row of a place open on the recordings map. */
+export const RECORDINGS_MAP_ROW_ORIGIN: PlayOrigin = {
+  context: 'row',
+  report: tappedFrom('recordings_map'),
+}
 
 /** A play that closed after sounding, as it is reported. */
 export interface ReportedPlay {

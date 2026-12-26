@@ -22,6 +22,7 @@ import {
 } from 'react'
 import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
 import { BACK, CANCEL, CLOSE } from './confirmCopy'
+import { Grabber } from './Grabber'
 import { useLatest } from './useLatest'
 import { useStampedDensity } from '../platform/density'
 import { DURATION, EASE, SPRING } from '../theme/motion'
@@ -700,7 +701,7 @@ function TouchSheet(props: SheetProps) {
             onPointerDown={startDrag}
           >
             <div className="flex touch-none justify-center pt-2" aria-hidden>
-              <div className="bg-handle h-1.5 w-10 rounded-(--radius-capsule)" />
+              <Grabber />
             </div>
             <div className="touch-none">
               {header ?? (

@@ -17,7 +17,6 @@ import {
   catalogCountsLine,
   countKeys,
   countTimes,
-  countRecordings,
   formatTimePlaying,
   HIGHLIGHT_LABELS,
   HOW_YOU_PLAY_HEADER,
@@ -77,6 +76,7 @@ import {
   TUNES_LABEL,
   valueLabel,
 } from './copy'
+import { countRecordings } from '../../text/format'
 import { shownMeasures } from './measures'
 import type { ActivityDay } from './types'
 import { openTestDb } from '../../test/db'

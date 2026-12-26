@@ -6,6 +6,16 @@ export interface MapKitCoordinate {
   longitude: number
 }
 
+export interface MapKitSpan {
+  latitudeDelta: number
+  longitudeDelta: number
+}
+
+export interface MapKitRegion {
+  center: MapKitCoordinate
+  span: MapKitSpan
+}
+
 export interface MapKitPlace {
   id?: string
   name: string
@@ -25,12 +35,43 @@ export interface MapKitPlace {
   formattedAddress?: string | null
 }
 
+/**
+ * What a map reports. `region-change-start` and `region-change-end` surround every move, by the
+ * musician or by code. `scroll-start` comes only from the musician. `zoom-end` follows the
+ * `region-change-end` of the same zoom. `single-tap` is a tap on neither a pin nor a control.
+ */
+export type MapKitMapEvent =
+  | 'region-change-start'
+  | 'region-change-end'
+  | 'scroll-start'
+  | 'scroll-end'
+  | 'zoom-start'
+  | 'zoom-end'
+  | 'single-tap'
+
+/** The options of a map that this app sets. */
+export interface MapKitMapOptions {
+  colorScheme?: string
+  isRotationEnabled?: boolean
+  isScrollEnabled?: boolean
+  isZoomEnabled?: boolean
+  mapType?: 'standard' | 'mutedStandard'
+  showsCompass?: string
+  showsMapTypeControl?: boolean
+  showsPointsOfInterest?: boolean
+  showsScale?: string
+  showsZoomControl?: boolean
+}
+
 export interface MapKitMap {
-  region: unknown
+  /** The area that shows. A set one is widened to the map's shape. */
+  region: MapKitRegion
+  /** Sets the region, with an animation unless `animate` is false. */
+  setRegionAnimated(region: MapKitRegion, animate?: boolean): unknown
   /** The point at the map's center, which moves as the musician drags. */
   readonly center: MapKitCoordinate
-  addEventListener(type: string, listener: () => void): void
-  removeEventListener(type: string, listener: () => void): void
+  addEventListener(type: MapKitMapEvent, listener: () => void): void
+  removeEventListener(type: MapKitMapEvent, listener: () => void): void
   addAnnotation(annotation: unknown): unknown
   addOverlay(overlay: unknown): unknown
   removeAnnotation(annotation: unknown): void
@@ -53,8 +94,8 @@ export interface MapKit {
   removeEventListener(type: string, listener: (event: MapKitEvent) => void): void
   init(options: { authorizationCallback: (done: (token: string) => void) => void }): void
   Coordinate: new (latitude: number, longitude: number) => MapKitCoordinate
-  CoordinateSpan: new (latitudeDelta: number, longitudeDelta: number) => unknown
-  CoordinateRegion: new (center: MapKitCoordinate, span: unknown) => unknown
+  CoordinateSpan: new (latitudeDelta: number, longitudeDelta: number) => MapKitSpan
+  CoordinateRegion: new (center: MapKitCoordinate, span: MapKitSpan) => MapKitRegion
   Style: new (options: Record<string, unknown>) => unknown
   MarkerAnnotation: new (coordinate: MapKitCoordinate, options?: Record<string, unknown>) => unknown
   /** A pin drawn by the element `factory` returns. */
@@ -69,7 +110,7 @@ export interface MapKit {
     radius: number,
     options?: Record<string, unknown>,
   ) => unknown
-  Map: new (element: HTMLElement, options: Record<string, unknown>) => MapKitMap
+  Map: new (element: HTMLElement, options: MapKitMapOptions) => MapKitMap
   PointOfInterestCategory: Record<string, string>
   PointOfInterestFilter: { including(categories: string[]): unknown }
   PointsOfInterestSearch: new () => {
@@ -275,6 +316,28 @@ function reportMapKitError(event: MapKitEvent): void {
       message: event.message,
       stopsMapKit: STOPPING_ERRORS.has(event.status ?? ''),
     },
+  })
+}
+
+/**
+ * Reports an error that `what`, code that draws on a map, threw. Only its type and the places in
+ * the code it came from go in the report: MapKit writes the value it refused into its messages,
+ * which can be the coordinate of a place.
+ */
+export function reportMapDrawError(what: string, error: unknown): void {
+  const report = new Error(`mapkit: ${what} failed`)
+  const isError = error instanceof Error
+  if (isError) {
+    // Chrome starts a stack with the message, and other browsers leave it out.
+    const heading = String(error)
+    const stack = error.stack ?? ''
+    const frames = stack.startsWith(heading) ? stack.slice(heading.length) : `\n${stack}`
+    const isClean = error.message === '' || !frames.includes(error.message)
+    if (isClean) report.stack = `${String(report)}${frames}`
+  }
+  Sentry.captureException(report, {
+    level: 'warning',
+    extra: { type: isError ? error.constructor.name : typeof error },
   })
 }
 

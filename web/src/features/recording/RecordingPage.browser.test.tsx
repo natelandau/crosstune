@@ -59,8 +59,10 @@ import { NAME_LABEL } from '../names/namesCopy'
 import { PRACTICE as PRACTICE_BUTTON } from '../tune/tuneActionsCopy'
 import { DETAILS, LINK_TO_TUNE, LINKED_TUNE_LABEL, LISTEN } from './recordingPageCopy'
 import { entryOf } from './recordingPageState'
+import { withRecordingsView, type RecordingsView } from '../../layout/recordingsView'
 import { OFFLINE } from '../../sync/labels'
-import { countRecordings, NOTES_LABEL, PLAYERS_LABEL } from '../recordings/recordingsCopy'
+import { NOTES_LABEL, PLAYERS_LABEL } from '../recordings/recordingsCopy'
+import { countRecordings } from '../../text/format'
 import { RECORDING_NAME_LABEL } from '../recordings/recordingCopy'
 import type { Instrument } from '../../api/vocabulary'
 import { settingsId } from '../../commands/settings'
@@ -436,6 +438,24 @@ it('sends recording_page_opened with the layout', async () => {
   await expect.poll(opened).toHaveLength(1)
 })
 
+it('stays closed when the musician leaves as the page reports that it opened', async () => {
+  const { analytics, router } = await mount(RECORDINGS.root)
+  // The page is still on screen when it reports, though the router has moved on.
+  onTestFinished(
+    analytics.onEvent((name) => {
+      if (name === 'recording_page_opened') void router.navigate(RECORDINGS.root)
+    }),
+  )
+  await act(() => router.navigate(recordingPath(RECORDINGS.root, 'rA')))
+  await expect
+    .poll(() => analytics.sends().map(({ name }) => name))
+    .toContain('recording_page_opened')
+  await expect
+    .element(page.getByRole('main', { name: RECORDINGS.label, exact: true }))
+    .toBeVisible()
+  expect(address(router)).toBe(RECORDINGS.root)
+})
+
 /** Plays `label` from its row on the tune page, at its own speed and pitch. */
 const slowAtItsSettings = (db: CrosstuneDb) =>
   db.recordings.update('rB', { speed_percent: 80, pitch_cents: -200 })
@@ -516,13 +536,62 @@ it("lets N from the list beside it reach the app's new tune", async () => {
   expect(await liveLoops(db, 'rA')).toHaveLength(0)
 })
 
-it('back from a tune shown in Recordings returns to that tune', async () => {
-  const { router } = await mount(`${RECORDINGS.root}/t1`)
-  await page.getByRole('button', { name: PRACTICE_BUTTON, exact: true }).click()
-  await expect.poll(() => router.state.location.pathname).toBe(recordingPath(RECORDINGS.root, 'rA'))
-  await page.getByRole('main').getByRole('link', { name: 'Old Joe Clark', exact: true }).click()
-  await expect.poll(() => router.state.location.pathname).toBe(`${RECORDINGS.root}/t1`)
+const address = ({ state }: { state: { location: { pathname: string; search: string } } }) =>
+  state.location.pathname + state.location.search
+
+it.each<RecordingsView>(['list', 'map'])(
+  'back from a tune shown in Recordings returns to that tune, on the %s view',
+  async (view) => {
+    const tune = withRecordingsView(`${RECORDINGS.root}/t1`, view)
+    const { router } = await mount(tune)
+    await page.getByRole('button', { name: PRACTICE_BUTTON, exact: true }).click()
+    await expect
+      .poll(() => address(router))
+      .toBe(withRecordingsView(recordingPath(RECORDINGS.root, 'rA'), view))
+    await page.getByRole('main').getByRole('link', { name: 'Old Joe Clark', exact: true }).click()
+    await expect.poll(() => address(router)).toBe(tune)
+    expect(router.state.historyAction).toBe('POP')
+  },
+)
+
+const backToRecordings = () =>
+  page.getByRole('main').getByRole('link', { name: RECORDINGS.label, exact: true })
+
+/** Opens the recording's page from its row beside the map view, then narrows to a phone. */
+async function openFromMapView() {
+  const { router } = await mount(withRecordingsView(RECORDINGS.root, 'map'), WIDE)
+  await page
+    .getByRole('row', { name: new RegExp(FAST) })
+    .first()
+    .getByText(FAST, { exact: true })
+    .click()
+  await expect
+    .poll(() => address(router))
+    .toBe(withRecordingsView(recordingPath(RECORDINGS.root, 'rA'), 'map'))
+  await page.viewport(PHONE.width, PHONE.height)
+  await expect.element(heading(FAST)).toBeVisible()
+  return router
+}
+
+it('walks back to the map view a recording opened from', async () => {
+  const router = await openFromMapView()
+  await backToRecordings().click()
+  await expect.poll(() => address(router)).toBe(withRecordingsView(RECORDINGS.root, 'map'))
   expect(router.state.historyAction).toBe('POP')
+})
+
+it('does not walk back to the map view once the page shows the list', async () => {
+  const router = await openFromMapView()
+  await act(() =>
+    router.navigate(recordingPath(RECORDINGS.root, 'rA'), {
+      replace: true,
+      state: router.state.location.state,
+    }),
+  )
+  await expect.poll(() => address(router)).toBe(recordingPath(RECORDINGS.root, 'rA'))
+  await backToRecordings().click()
+  await expect.poll(() => address(router)).toBe(RECORDINGS.root)
+  expect(router.state.historyAction).toBe('REPLACE')
 })
 
 it('back still returns to the tune in Recordings after its row reopens the page', async () => {

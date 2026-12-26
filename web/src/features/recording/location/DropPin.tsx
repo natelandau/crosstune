@@ -2,16 +2,14 @@ import { MapPin } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { PlaceHint } from '../../../api/types'
 import { PLACE_LIMITS } from '../../../api/vocabulary'
-import type { MapKit, MapKitMap } from '../../../platform/mapkit'
-import { useMapKitState } from '../../../platform/useMapKit'
+import { reportMapDrawError, type MapKitMapOptions } from '../../../platform/mapkit'
 import type { PlaceReverseOutcome } from '../../../sync/types'
-import { useScheme } from '../../../theme/useScheme'
-import { MapMessage, useMapMessage } from '../../../ui/LocationMap'
+import { MapMessage, useMapKitMap } from '../../../ui/LocationMap'
 import { useEnterKey } from '../../../ui/attributes/AttributeEditor'
 import { Button } from '../../../ui/Button'
 import { Group } from '../../../ui/form/Group'
 import { TextField } from '../../../ui/form/TextField'
-import { mapOptions, regionAround } from '../../../ui/mapRegion'
+import { regionAround, worldRegion } from '../../../ui/mapRegion'
 import { useLatest } from '../../../ui/useLatest'
 import {
   LOCATION_NAME_LABEL,
@@ -34,10 +32,6 @@ export type PinSpot = {
   /** A name typed for a saved location there, null for none. */
   savedName: string | null
 }
-
-/** The whole world, for a pin with nowhere better to start. */
-const worldRegion = (mapkit: MapKit) =>
-  new mapkit.CoordinateRegion(new mapkit.Coordinate(20, 0), new mapkit.CoordinateSpan(140, 360))
 
 /** Why a lookup gave no address, when the musician can do something about it. */
 function lookupMessage(outcome: PlaceReverseOutcome | null): string | null {
@@ -121,6 +115,8 @@ export function DropPin({
   )
 }
 
+const OPTIONS: MapKitMapOptions = {}
+
 /**
  * The movable map under a fixed pin. It reports the center once the musician has moved the map
  * and it has stopped, never for the region it opens on.
@@ -132,24 +128,24 @@ function PinMap({
   start: PlaceHint | null
   onSettle: (point: PlaceHint) => void
 }) {
-  const { mapkit, status } = useMapKitState()
-  const scheme = useScheme()
-  const element = useRef<HTMLDivElement>(null)
-  const [failed, setFailed] = useState(false)
+  // One subject, so a map that failed tries again only when the pin is dropped again.
+  const { mapkit, scheme, element, map, isShown, fail, message } = useMapKitMap('', OPTIONS)
   const onSettleRef = useLatest(onSettle)
   // Where the map is, so a map drawn again for a new scheme opens where the musician left it.
   const at = useRef(start)
 
   useEffect(() => {
-    if (!mapkit || !element.current) return
-    let map: MapKitMap
+    const shown = map.current
+    if (!mapkit || !shown) return
     try {
-      map = new mapkit.Map(element.current, mapOptions(scheme))
       const from = at.current
-      map.region = from ? regionAround(mapkit, from.lat, from.lon) : worldRegion(mapkit)
-    } catch {
-      // Deferred so the effect makes no synchronous state write.
-      queueMicrotask(() => setFailed(true))
+      shown.setRegionAnimated(
+        from ? regionAround(mapkit, from.lat, from.lon) : worldRegion(mapkit),
+        false,
+      )
+    } catch (error) {
+      reportMapDrawError('placing the map under a pin', error)
+      fail()
       return
     }
     // MapKit also reports the region it was given, which is not a spot the musician chose.
@@ -159,26 +155,24 @@ function PinMap({
     }
     const onEnd = () => {
       if (!moved) return
-      const { latitude, longitude } = map.center
+      const { latitude, longitude } = shown.center
       at.current = { lat: latitude, lon: longitude }
       onSettleRef.current(at.current)
     }
-    map.addEventListener('scroll-start', onMove)
-    map.addEventListener('zoom-start', onMove)
-    map.addEventListener('region-change-end', onEnd)
+    shown.addEventListener('scroll-start', onMove)
+    shown.addEventListener('zoom-start', onMove)
+    shown.addEventListener('region-change-end', onEnd)
     return () => {
       try {
-        map.removeEventListener('scroll-start', onMove)
-        map.removeEventListener('zoom-start', onMove)
-        map.removeEventListener('region-change-end', onEnd)
-        map.destroy()
+        shown.removeEventListener('scroll-start', onMove)
+        shown.removeEventListener('zoom-start', onMove)
+        shown.removeEventListener('region-change-end', onEnd)
       } catch {
-        // A map that cannot be torn down has nothing left to lose.
+        // A map that cannot be cleared has nothing left to lose.
       }
     }
-  }, [mapkit, scheme, onSettleRef])
+  }, [mapkit, scheme, isShown, map, fail, onSettleRef])
 
-  const message = useMapMessage(status, failed)
   if (message) {
     return (
       <div className="mt-2">
@@ -186,7 +180,7 @@ function PinMap({
       </div>
     )
   }
-  if (!mapkit || failed) return null
+  if (!isShown) return null
   return (
     // A drag on the map moves the map, never the sheet around it.
     <div

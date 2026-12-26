@@ -1,4 +1,5 @@
 import { MAX_SCANS } from '../../commands/scans'
+import { formatCount } from '../../text/format'
 import { SCAN_REFUSED_ERROR, SCAN_STORAGE_FULL_ERROR, type ScanFile } from '../../db/scans'
 
 /** The section on the tune screen, the row action that opens the viewer, and the viewer's name. */
@@ -68,7 +69,7 @@ export function scanErrorLabel(file: Pick<ScanFile, 'origin' | 'error'>): string
 
 /** Says how many picked files a tune had no room for. */
 export function scansNotAddedMessage(count: number): string {
-  const scans = count === 1 ? '1 scan was' : `${count} scans were`
+  const scans = count === 1 ? '1 scan was' : `${formatCount(count)} scans were`
   return `${scans} not added. ${SCAN_LIMIT_NOTE}`
 }
 

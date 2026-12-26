@@ -6,6 +6,7 @@ import {
   loadMapKit,
   MAPKIT_LIBRARIES,
   MAPKIT_SCRIPT_URL,
+  reportMapDrawError,
   watchMapKit,
   type MapKit,
   type MapKitEnv,
@@ -15,6 +16,7 @@ vi.mock('@sentry/react', { spy: true })
 
 beforeEach(() => {
   vi.mocked(Sentry.captureMessage).mockClear()
+  vi.mocked(Sentry.captureException).mockClear()
 })
 
 /** A fresh environment per test, since a loaded MapKit is remembered per environment. */
@@ -324,4 +326,18 @@ it('names each script load its own callback', async () => {
   first.abort()
   second.abort()
   await Promise.allSettled(loads)
+})
+
+it('reports where drawing failed without the value MapKit refused', () => {
+  const refused = '40.6795'
+  const error = new RangeError(`[MapKit] Expected a number, but got \`${refused}\``)
+  reportMapDrawError('drawing a map', error)
+  const [report] = vi.mocked(Sentry.captureException).mock.calls.at(-1)!
+  expect(JSON.stringify(vi.mocked(Sentry.captureException).mock.calls.at(-1))).not.toContain(
+    refused,
+  )
+  expect((report as Error).message).not.toContain(refused)
+  expect((report as Error).stack).not.toContain(refused)
+  // The code the error came from, which is what the report is for.
+  expect((report as Error).stack).toContain('mapkit.browser.test')
 })

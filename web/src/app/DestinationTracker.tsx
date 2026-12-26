@@ -15,11 +15,11 @@ export function DestinationTracker() {
   const notFound = useMatches().some((match) => isNotFound(match.handle))
   const analytics = useAnalytics()
   useBackHistory()
-  // Pathname only, so a search or filter change is not a new screen view.
+  const screen = screenFor(pathname, notFound, search)
+  // Never the search itself, so a search or filter change is not a new screen view.
   useEffect(() => {
-    const screen = screenFor(pathname, notFound)
     if (screen) analytics.screen(screen)
-  }, [pathname, notFound, analytics])
+  }, [pathname, screen, analytics])
   useEffect(() => {
     const destination = destinationOf(pathname)
     if (destination && !notFound) rememberLocation(destination, pathname + search)

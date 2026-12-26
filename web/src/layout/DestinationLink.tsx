@@ -1,6 +1,7 @@
 import type { DOMAttributes, MouseEvent, ReactNode, Ref } from 'react'
 import { mergeProps } from 'react-aria'
 import { Link } from 'react-router'
+import { isPlainClick } from '../ui/isPlainClick'
 import { useDestination } from './useDestination'
 import type { Destination } from './destinations'
 
@@ -46,8 +47,7 @@ export function DestinationLink({
       className={className}
       {...mergeProps(triggerProps, {
         onClick: (event: MouseEvent<HTMLAnchorElement>) => {
-          if (event.defaultPrevented || event.button !== 0) return
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          if (!isPlainClick(event)) return
           event.preventDefault()
           // A failed write is already surfaced by its owner; navigation still proceeds.
           void Promise.resolve(onChoose?.())

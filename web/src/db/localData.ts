@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/react'
 import Dexie from 'dexie'
 import { forgetUser } from '../auth/session'
-import { clearSearchQueries } from '../ui/searchSession'
+import { clearSessionState } from '../ui/clearSessionState'
 import type { AnalyticsClient } from '../usage/client'
 import { deleteMarkedDatabase, markedForDeletion, unmarkForDeletion } from './deletion'
 import { DATABASE_NAME_PREFIX } from './names'
@@ -68,7 +68,7 @@ export async function releaseAccountData({
   analytics.reset()
   forgetUser()
   db.close()
-  clearSearchQueries()
+  clearSessionState()
   // Staged export files hold this user's audio, so they go even when the database stays. A
   // failure here must not keep the person signed in, and clearing releases this page's locks,
   // so the next sweep removes whatever is left.

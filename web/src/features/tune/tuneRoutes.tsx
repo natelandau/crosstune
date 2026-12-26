@@ -1,6 +1,7 @@
-import { useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
 import { SETTINGS_STATS_PATH } from '../settings/settingsPaths'
 import { useActiveLists } from '../lists/useLists'
+import { keepRecordingsView } from '../../layout/recordingsView'
 import { STATS_TITLE } from '../stats/copy'
 import { destination } from '../../layout/destinations'
 import { NewTunePage } from './NewTunePage'
@@ -35,7 +36,8 @@ export function ListTune() {
 export function RecordingsTune() {
   const { tuneId = '' } = useParams()
   const recordings = destination('recordings')
-  return <TunePage tuneId={tuneId} parent={recordings.root} parentLabel={recordings.label} />
+  const parent = keepRecordingsView(recordings.root, useLocation().search)
+  return <TunePage tuneId={tuneId} parent={parent} parentLabel={recordings.label} />
 }
 
 /** A tune opened from stats, in the settings' detail column; Back returns to the stats. */

@@ -1,7 +1,7 @@
 import type { TuneStatus } from '../../api/vocabulary'
 import { STATUS_LABELS } from '../../constants'
 import { ARCHIVE, UNARCHIVE } from '../tune/archiveLabels'
-import { countTunes, countTunesTitleCase } from '../../text/format'
+import { countTunes, countTunesTitleCase, formatCount } from '../../text/format'
 
 export const SELECT_ALL = 'Select All'
 export const DESELECT_ALL = 'Deselect All'
@@ -17,7 +17,7 @@ export const SAVE_EDIT = 'Save'
 export const YES = 'Yes'
 export const NO = 'No'
 
-export const selectedTitle = (n: number) => `${n} Selected`
+export const selectedTitle = (n: number) => `${formatCount(n)} Selected`
 export const editTunesTitle = (n: number) => `Edit ${countTunesTitleCase(n)}`
 
 export const setStatusLabel = (n: number, status: TuneStatus) =>
@@ -27,7 +27,7 @@ export const setStatusLabel = (n: number, status: TuneStatus) =>
 export const archiveLabel = (n: number, archive: boolean) =>
   `${archive ? ARCHIVE : UNARCHIVE} ${countTunesTitleCase(n)}`
 
-export const removeFromListLabel = (n: number) => `Remove ${n} from List`
+export const removeFromListLabel = (n: number) => `Remove ${formatCount(n)} from List`
 export const deleteTunesLabel = (n: number) => `Delete ${countTunesTitleCase(n)}`
 
 export const archivedToast = (n: number, archive: boolean) =>

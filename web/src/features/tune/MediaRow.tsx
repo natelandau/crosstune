@@ -4,6 +4,7 @@ import {
   Fragment,
   useContext,
   useLayoutEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -253,6 +254,42 @@ function PlayingTime({ children }: { children?: ReactNode }) {
 }
 
 /**
+ * The recording's tune, as a line that opens it. A press beside the line is the row's.
+ *
+ * Browsers aim a tap near a button at that button, and React Aria drops it, since the finger was
+ * lifted elsewhere. Such a click goes on to the row. Only `pointerup` tells it apart: Chromium
+ * moves the click's own position onto the button.
+ */
+function TuneLine({ title, onOpen }: { title: string; onOpen: () => void }) {
+  const liftedHere = useRef(false)
+  return (
+    <span
+      {...keepPress}
+      onPointerDownCapture={() => {
+        liftedHere.current = false
+      }}
+      onPointerUpCapture={() => {
+        liftedHere.current = true
+      }}
+      onClickCapture={(event) => {
+        const isOnLine = liftedHere.current
+        liftedHere.current = false
+        // A key clicks with no pointer, and so can a screen reader. Where one sends pointer events,
+        // as iOS VoiceOver can, the check above judges its click like a tap.
+        if (isOnLine || event.detail === 0) return
+        event.stopPropagation()
+        event.currentTarget.parentElement?.click()
+      }}
+      className="block w-fit max-w-full"
+    >
+      <PressableRow variant="line" aria-label={openTuneName(title)} onPress={onOpen} chevron>
+        <span className="min-w-0 break-words break-keep">{title}</span>
+      </PressableRow>
+    </span>
+  )
+}
+
+/**
  * A recording: its tap opens the recording's page, or the Plan sheet for one the plan does not
  * play, and its slot plays what this device holds and fetches what it does not.
  */
@@ -344,16 +381,7 @@ export function RecordingRow({
           {onOpenTune && view.tuneTitle && selecting ? (
             <PlainLine>{view.tuneTitle}</PlainLine>
           ) : onOpenTune && view.tuneTitle ? (
-            <span {...keepPress} className="block">
-              <PressableRow
-                variant="line"
-                aria-label={openTuneName(view.tuneTitle)}
-                onPress={onOpenTune}
-                chevron
-              >
-                <span className="min-w-0 break-words break-keep">{view.tuneTitle}</span>
-              </PressableRow>
-            </span>
+            <TuneLine title={view.tuneTitle} onOpen={onOpenTune} />
           ) : null}
           {data.error && <span className="text-danger block">{data.error}</span>}
         </>

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { recordingPath } from '../../layout/tuneHome'
 import { newId } from '../../commands/write'
 import { useLatest } from '../../ui/useLatest'
+import { keepRecordingsView } from '../../layout/recordingsView'
 import { RecordingPageOpenerContext, type OpenRecordingPage } from '../player/recordingPageOpener'
 import { recordingPageParent } from './recordingPageParent'
 import { entryOf, type RecordingPageState } from './recordingPageState'
@@ -16,18 +17,19 @@ export function RecordingPageOpener({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const pathnameRef = useLatest(location.pathname)
+  const searchRef = useLatest(location.search)
   const stateRef = useLatest(location.state)
   const open = useCallback<OpenRecordingPage>(
     (recordingId, { tuneId, ...opening }) => {
       const at = pathnameRef.current
-      const to = recordingPath(recordingPageParent(at, tuneId), recordingId)
-      const replace = to === at
+      const path = recordingPath(recordingPageParent(at, tuneId), recordingId)
+      const replace = path === at
       // Opening the page that shows keeps where it came from, so Back still returns there.
       const from = (replace ? entryOf(stateRef.current).from : undefined) ?? at
       const state: RecordingPageState = { recordingPage: { ...opening, id: newId(), from } }
-      void navigate(to, { state, replace })
+      void navigate(keepRecordingsView(path, searchRef.current), { state, replace })
     },
-    [navigate, pathnameRef, stateRef],
+    [navigate, pathnameRef, searchRef, stateRef],
   )
   return (
     <RecordingPageOpenerContext.Provider value={open}>
