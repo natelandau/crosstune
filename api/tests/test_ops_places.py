@@ -230,6 +230,13 @@ async def test_rename_automatic_stops_when_the_team_s_daily_budget_is_spent(
     assert sorted(names) == ["Galax, VA", "Renamed, VA", "Renamed, VA"]
 
 
+def test_a_run_reports_high_use_against_the_whole_team_limit(settings) -> None:
+    limits = ops_places._run_limits(settings)
+
+    assert limits.team < settings.place_service_calls_per_day
+    assert limits.report_against == settings.place_service_calls_per_day
+
+
 def test_main_prints_the_environment_line_first(monkeypatch, capsys, settings) -> None:
     monkeypatch.setattr(ops_places, "load_settings", lambda: settings)
 

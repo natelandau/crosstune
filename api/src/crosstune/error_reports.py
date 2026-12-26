@@ -366,6 +366,21 @@ def account_scope(user_id: UUID) -> Generator[None]:
             raise
 
 
+@contextmanager
+def separate_issue(*fingerprint: str) -> Generator[None]:
+    """Group the error reports made inside it by `fingerprint` alone, not by their message.
+
+    Sentry puts every report of one log message in one issue, and an alert on new issues fires
+    only for the first. Use it when some reports of one message each need an alert.
+
+    Args:
+        *fingerprint: What tells the issue apart. Sent unscrubbed, so never user content.
+    """
+    with sentry_sdk.new_scope() as scope:
+        scope.fingerprint = list(fingerprint)
+        yield
+
+
 TRACE_ID_HEADER = "X-Trace-ID"
 
 

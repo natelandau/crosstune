@@ -5,6 +5,7 @@ import logging
 import re
 import sys
 from collections import deque
+from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
@@ -41,11 +42,11 @@ from crosstune.main import (
     traces_sampler,
 )
 from crosstune.models import Job
-from crosstune.places.budget import DailyLimits
+from crosstune.places.budget import DailyLimits, charge
 from crosstune.places.maps import PlaceHit
 from crosstune.sync.rules import RecordingRules
 from crosstune.trace_header import TraceIDHeader
-from crosstune.vocabulary import JobKind
+from crosstune.vocabulary import JobKind, MapsUsageKind
 from tests.fakes import FakeMailer
 from tests.helpers import OEMBED, T1, change, fetch_user_id, og_html, push, recording, uid
 
@@ -678,6 +679,33 @@ async def test_an_error_report_names_the_account_by_its_internal_id_alone(
     user_id = await fetch_user_id(client, auth_headers("user_a"))
     [event] = _events(live_sentry)
     assert event["user"] == {"id": str(user_id)}
+
+
+@pytest.mark.anyio
+async def test_each_maps_use_report_is_an_issue_of_its_own(
+    live_sentry, engine, verify_session
+) -> None:
+    first_day = datetime(2026, 11, 14, 12, tzinfo=UTC)
+    kinds = (MapsUsageKind.SERVICE_CALL, MapsUsageKind.SNAPSHOT)
+    async with make_sessionmaker(engine)() as session, session.begin():
+        for now in (first_day, first_day + timedelta(days=1)):
+            for kind in kinds:
+                for _ in range(10):
+                    await charge(
+                        session,
+                        user_id=None,
+                        kind=kind,
+                        limits=DailyLimits(per_account=1, team=10),
+                        now=now,
+                    )
+    logging.getLogger("crosstune.test").error("after the charges")
+    sentry_sdk.flush()
+
+    *reports, after = _events(live_sentry)
+    # Two levels of two kinds on two days, one event each.
+    assert len(reports) == 8
+    assert len({tuple(report["fingerprint"]) for report in reports}) == 8
+    assert "fingerprint" not in after
 
 
 @pytest.mark.anyio

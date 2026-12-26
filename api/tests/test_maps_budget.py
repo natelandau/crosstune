@@ -16,6 +16,7 @@ from crosstune.vocabulary import MapsUsageKind
 from tests.test_jobs import make_user
 
 if TYPE_CHECKING:
+    import logging
     import uuid
 
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -131,6 +132,71 @@ async def test_concurrent_charges_never_pass_a_limit(
         select(MapsUsage.count).where(MapsUsage.user_id.is_(None), MapsUsage.kind == kind.value)
     )
     assert team == allowed
+
+
+def _reports(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [record for record in caplog.records if record.levelname == "ERROR"]
+
+
+@KINDS
+async def test_the_team_count_reports_once_at_each_level(
+    engine, verify_session, caplog, kind: MapsUsageKind
+) -> None:
+    sessionmaker = make_sessionmaker(engine)
+    first, second = await _users(verify_session, 2)
+    limits = DailyLimits(per_account=100, team=10)
+
+    # Ten counted charges, then one the team refuses.
+    for user in (first, second, None, first, second, first, second, first, second, first, second):
+        await _charge(sessionmaker, user, kind, limits)
+
+    reports = _reports(caplog)
+    assert [(record.args, record.count) for record in reports] == [((50,), 5), ((80,), 8)]
+    assert {(record.kind, record.limit) for record in reports} == {(kind.value, 10)}
+
+
+async def test_a_new_day_reports_again(engine, verify_session, caplog) -> None:
+    sessionmaker = make_sessionmaker(engine)
+    [user] = await _users(verify_session, 1)
+    limits = DailyLimits(per_account=100, team=10)
+
+    for now in (LATE, MIDNIGHT):
+        for _ in range(6):
+            await _charge(sessionmaker, user, MapsUsageKind.SNAPSHOT, limits, now=now)
+
+    assert [(record.args, record.count) for record in _reports(caplog)] == [((50,), 5)] * 2
+
+
+async def test_a_share_of_the_limit_reports_against_the_whole(
+    engine, verify_session, caplog
+) -> None:
+    sessionmaker = make_sessionmaker(engine)
+    limits = DailyLimits(per_account=100, team=5, report_against=10)
+
+    for _ in range(5):
+        await _charge(sessionmaker, None, MapsUsageKind.SERVICE_CALL, limits)
+
+    assert [(record.count, record.limit) for record in _reports(caplog)] == [(5, 10)]
+
+
+async def test_a_report_names_no_account(engine, verify_session, caplog) -> None:
+    sessionmaker = make_sessionmaker(engine)
+    [user] = await _users(verify_session, 1)
+
+    await _charge(sessionmaker, user, MapsUsageKind.SNAPSHOT, DailyLimits(per_account=100, team=2))
+
+    [report] = _reports(caplog)
+    assert str(user) not in str(vars(report))
+
+
+async def test_levels_that_share_a_count_report_only_the_higher(
+    engine, verify_session, caplog
+) -> None:
+    limits = DailyLimits(per_account=100, team=1)
+
+    await _charge(make_sessionmaker(engine), None, MapsUsageKind.SNAPSHOT, limits)
+
+    assert [record.args for record in _reports(caplog)] == [(80,)]
 
 
 async def test_prune_keeps_only_recent_days(engine, verify_session) -> None:

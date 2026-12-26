@@ -12,7 +12,7 @@ import argparse
 import asyncio
 import math
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
 from pydantic import ValidationError
@@ -283,7 +283,7 @@ async def run(settings, args: argparse.Namespace) -> None:  # noqa: ANN001
 def _run_limits(settings: Settings) -> DailyLimits:
     """The team's daily service-call budget, cut to the share a rename run may spend."""
     limits = daily_limits(settings, kind=MapsUsageKind.SERVICE_CALL)
-    return DailyLimits(per_account=limits.per_account, team=max(1, int(limits.team * _TEAM_SHARE)))
+    return replace(limits, team=max(1, int(limits.team * _TEAM_SHARE)), report_against=limits.team)
 
 
 def main(argv: list[str] | None = None) -> int:
