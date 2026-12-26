@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-12-22
+Last updated: 2026-12-26
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -127,13 +127,15 @@ When you use these features, the service you use receives what that feature need
 
 ### Apple Maps
 
-Apple Maps names the locations where your recordings were made and finds the locations you search for:
+Apple Maps names the locations where your recordings were made, finds the locations you search for, and draws the maps in the app:
 
 - To name a recording's location, the iPhone, iPad, and Mac apps send its coordinates from your device to Apple Maps, under [Apple's privacy policy](https://www.apple.com/legal/privacy/). If a recording reaches our server without a name, our server sends its coordinates to Apple Maps instead. Our server's address is sent, not yours, and nothing else about you or the recording.
 - When you search for a location in the web app, our server sends your search text to Apple Maps in the same way, with one point to rank results near: the recording's coordinates or its saved location's, your device's location if you have allowed location access, or the coordinates of your latest recording that has a location. Without any of these, it sends a point in your account's country. In the iPhone, iPad, and Mac apps, the search and the same point go from your device to Apple Maps, under [Apple's privacy policy](https://www.apple.com/legal/privacy/).
 - When you drop a pin on the map in the web app, our server sends the pin's coordinates to Apple Maps to name the spot, in the same way. In the iPhone, iPad, and Mac apps, your device sends them to Apple Maps.
 - In the web app, your browser loads Apple's MapKit JS and sends Apple a point to draw the map and list the locations nearby. The point is the recording's coordinates or its saved location's, or your device's location if the recording has neither and you have allowed location access. Apple sees your browser's address, under its own privacy policy. In the iPhone, iPad, and Mac apps, the map and nearby locations come from your device to Apple Maps in the same way.
+- The map in Recordings and the map in Stats also come from Apple Maps. To draw them, your device sends Apple the area of the map on your screen, which can show roughly where your recordings were made. Apple sees your device's address, under [Apple's privacy policy](https://www.apple.com/legal/privacy/).
 - Use current location reads your device's location only when you choose it, and only with location access allowed. The recording keeps those coordinates, and the location is named as above.
+- On the map in Recordings, Show My Location reads your device's location only after you choose it, and only with location access allowed. The map moves to that location, so Apple receives the area around it. In the iPhone, iPad, and Mac apps, the map then keeps showing your location while the map is on the screen. We do not save this location or send it to our servers.
 
 ### AI providers
 
