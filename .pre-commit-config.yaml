@@ -2,11 +2,13 @@
 default_install_hook_types: [pre-commit, pre-push, commit-msg]
 default_stages: [pre-commit, manual]
 fail_fast: true
-# Every pre-push test gate shares push-tests, so they run at the same time. The commit message
-# check runs first, so a bad message fails before the tests start.
+# The commit message check runs first, so a bad message fails before the tests start. The API
+# tests run next, alone: they use every core, and their time limits fail on a loaded machine.
+# Every other pre-push test gate shares push-tests, so those run at the same time.
 priorities:
   push-commits: 100
-  push-tests: 101
+  push-api-tests: 101
+  push-tests: 102
 repos:
   - repo: "https://github.com/pre-commit/pre-commit-hooks"
     rev: v6.0.0
@@ -115,7 +117,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
-        priority: push-tests
+        priority: push-api-tests
         files: ^(api/|compose\.yml$|fixtures/|scripts/((gate-cache|media-tools)\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
