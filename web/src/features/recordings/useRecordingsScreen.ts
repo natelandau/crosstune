@@ -19,6 +19,7 @@ import { useRecordingActionsWith } from './useRecordingActionsWith'
 import {
   DEFAULT_RECORDINGS_FILTERS,
   filterRecordings,
+  hasNoLocation,
   hiddenRecordingsResets,
   recordingFilterChoices,
   setRecordingsFilterCount,
@@ -41,6 +42,8 @@ export interface RecordingsScreen {
   ready: boolean
   /** Every stored recording, whatever the filters and search. */
   total: number
+  /** Whether any stored recording has coordinates, whatever the filters and search. */
+  hasLocations: boolean
   /** How many recordings the filters and search leave showing. */
   listed: number
   /** "24 recordings", "2 of 5 free recordings" on a plan with a limit, or "3 of 24 recordings"
@@ -113,19 +116,9 @@ export function useRecordingsScreen({ confirm }: RecordingsScreenOptions): Recor
     confirm,
   })
 
-  const filterChoices = useMemo(
-    () => recordingFilterChoices(views.map((view) => view.recording)),
-    [views],
-  )
-  const shown = useMemo(() => {
-    const kept = new Set(
-      filterRecordings(
-        views.map((view) => view.recording),
-        filters,
-      ),
-    )
-    return views.filter((view) => kept.has(view.recording))
-  }, [views, filters])
+  const hasLocations = useMemo(() => views.some((view) => !hasNoLocation(view)), [views])
+  const filterChoices = useMemo(() => recordingFilterChoices(views), [views])
+  const shown = useMemo(() => filterRecordings(views, filters), [views, filters])
 
   const setCount = setRecordingsFilterCount(filters)
   const showsFilters = ready && (views.length > 0 || setCount > 0)
@@ -151,6 +144,7 @@ export function useRecordingsScreen({ confirm }: RecordingsScreenOptions): Recor
   return {
     ready,
     total: views.length,
+    hasLocations,
     listed,
     countLabel,
     unfiled: arrangement.unfiled,

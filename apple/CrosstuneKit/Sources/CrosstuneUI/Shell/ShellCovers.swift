@@ -241,6 +241,11 @@ enum MenuCommandAvailability {
         isShown && !sheetsOpen && !selecting
     }
 
+    /// Show Recordings As acts as Sort By does, where the recordings can show on a map.
+    static func recordingsView(hasMap: Bool, isShown: Bool, sheetsOpen: Bool, selecting: Bool) -> Bool {
+        hasMap && sort(isShown: isShown, sheetsOpen: sheetsOpen, selecting: selecting)
+    }
+
     /// Select tunes enters the selection of the screen on show, unless a sheet or dialog is up,
     /// the screen is already selecting, or it shows no tune to select.
     static func select(isShown: Bool, sheetsOpen: Bool, selecting: Bool, hasRows: Bool) -> Bool {

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useState } from 'react'
 // eslint-disable-next-line no-restricted-imports -- Record control, in the record color
 import { Button as AriaButton } from 'react-aria-components'
 import { useLocation, useNavigate } from 'react-router'
@@ -21,13 +21,12 @@ import {
 } from './recordCopy'
 import { type RecordTarget, useRecordState } from './RecordState'
 import { type RecordSession, type SavedRecording, useRecordSession } from './useRecordSession'
-import { type LocationNote as LocationNoteState, useLocationNote } from './useLocationNote'
-import { Button } from '../../ui/Button'
+import { LocationNote } from './LocationNote'
+import { useLocationNote } from './useLocationNote'
 import { useBackGuard } from '../../layout/backGuard'
 import { useLatest } from '../../ui/useLatest'
 import { useConfirm } from '../../ui/Confirm'
 import { ErrorLine } from '../../ui/ErrorLine'
-import { CONTINUE } from '../../ui/confirmCopy'
 import { Sheet } from '../../ui/Sheet'
 import { PRESS } from '../../ui/press'
 
@@ -129,35 +128,16 @@ function RecordingSheet({
       {note.armed ? (
         <Recorder tuneId={tuneId} session={session} />
       ) : (
-        note.showing && <LocationNote note={note} />
+        note.showing && (
+          <LocationNote
+            title={LOCATION_NOTE_TITLE}
+            body={LOCATION_NOTE_BODY}
+            isAsking={note.asking}
+            onContinue={note.proceed}
+          />
+        )
       )}
     </Sheet>
-  )
-}
-
-/** Why the browser is about to ask for location, before the recording that asks. */
-function LocationNote({ note }: { note: LocationNoteState }) {
-  const titleId = useId()
-  return (
-    <section
-      aria-labelledby={titleId}
-      className="bg-surface flex flex-col gap-2 rounded-(--radius) p-4"
-    >
-      <h3 id={titleId} className="t-heading">
-        {LOCATION_NOTE_TITLE}
-      </h3>
-      <p className="t-secondary text-secondary">{LOCATION_NOTE_BODY}</p>
-      <div className="flex pt-2">
-        <Button
-          variant="primary"
-          fullWidth
-          size="large"
-          label={CONTINUE}
-          isDisabled={note.asking}
-          onPress={note.proceed}
-        />
-      </div>
-    </section>
   )
 }
 

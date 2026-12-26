@@ -108,6 +108,7 @@
                     let empty = screen?.isEmpty == true
                     let opened = try await SampleCatalog.makeStore(withAudio: true, empty: empty)
                     if !empty { try await SampleScans.add(to: opened) }
+                    if screen == .recordingsMap { try await SampleCatalog.addMapRecordings(to: opened) }
                     if screen == .record {
                         try? FileManager.default.removeItem(at: Self.recordTone)
                         try await SampleAudio.writeTone(to: Self.recordTone, seconds: 30)

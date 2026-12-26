@@ -25,6 +25,7 @@ struct OpensList<Label: View>: View {
             // pushing a list value there replaces the open list instead of stacking on it.
             NavigationLink {
                 ListScreen(listID: listID)
+                    .clearsPadBottomBar()
             } label: {
                 label(false)
             }

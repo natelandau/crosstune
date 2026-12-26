@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneAudio
+import CrosstuneDesign
 import SwiftUI
 
 /// Something a menu command does, published by the screen or shell that can do it. A command
@@ -52,6 +53,8 @@ enum ShellActionID: Hashable {
     case syncNow(ObjectIdentifier)
     case newTune(catalog: ObjectIdentifier?, window: UUID?)
     case newList(window: UUID?)
+    case zoomIn(ObjectIdentifier)
+    case zoomOut(ObjectIdentifier)
 }
 
 /// The names of the app's menu commands.
@@ -65,6 +68,10 @@ public enum MenuCommand {
     public static let goToRecording = "Go to Recording"
     /// The View menu's choice of how the screen on show is sorted.
     public static let sortBy = "Sort By"
+    /// The View menu's choice of list or map for the recordings.
+    public static let showRecordingsAs = RecordingsMapText.showAs
+    public static let zoomIn = ZoomControl.zoomIn
+    public static let zoomOut = ZoomControl.zoomOut
     /// The View menu's way into the showing column's selection.
     public static let selectTunes = "Select Tunes"
     public static let selectRecordings = RecordingsListText.selectRecordings
@@ -92,6 +99,17 @@ public struct SelectMenuAction: Equatable {
         let canSelect = MenuCommandAvailability.select(
             isShown: true, sheetsOpen: sheetsOpen, selecting: selecting, hasRows: hasRows)
         return SelectMenuAction(title: title, action: canSelect ? action : nil)
+    }
+}
+
+/// The View menu's zoom of the map of recordings, a step at a time.
+public struct MapZoomActions: Equatable {
+    public let zoomIn: MenuAction
+    public let zoomOut: MenuAction
+
+    @MainActor init(_ map: RecordingsMapModel) {
+        zoomIn = MenuAction(id: ShellActionID.zoomIn(ObjectIdentifier(map))) { map.zoom(by: 1) }
+        zoomOut = MenuAction(id: ShellActionID.zoomOut(ObjectIdentifier(map))) { map.zoom(by: -1) }
     }
 }
 
@@ -130,6 +148,11 @@ extension FocusedValues {
     @Entry public var showRecordingsAction: MenuAction?
     /// How the recordings are sorted. Published by the recordings screen while it shows.
     @Entry public var recordingsSort: Binding<RecordingSortChoice>?
+    /// How the recordings show, as a list or on a map. Published by the recordings screen while it
+    /// shows, where it has both.
+    @Entry public var recordingsView: Binding<RecordingsViewChoice>?
+    /// Zooms the map of recordings. Published by the map while nothing covers it.
+    @Entry public var mapZoom: MapZoomActions?
     /// Enters the showing column's selection, under the item's name for what it selects.
     /// Published on the Mac by the catalog, a list, and the recordings while they have rows to
     /// select.

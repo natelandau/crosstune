@@ -21,6 +21,16 @@ extension ShellPlace {
         }
     }
 
+    /// What `destination`'s tab has open over its screen, as a screen that pushes it reads and
+    /// writes it.
+    func stackPathValue(in destination: Destination) -> ShellValue<PagePath> {
+        ShellValue {
+            self.pagePath(in: destination)
+        } set: { path in
+            self.tabPaths[destination] = path
+        }
+    }
+
     private func pagePath(in destination: Destination?) -> PagePath {
         guard let destination else { return detailPath }
         return tabPaths[destination] ?? PagePath()

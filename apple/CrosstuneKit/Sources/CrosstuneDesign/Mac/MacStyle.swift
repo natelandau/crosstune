@@ -50,6 +50,9 @@
         public static let smallControlHeight = MacControl.smallHeight
         /// The least height a media row takes.
         public static let mediaRowMinHeight: CGFloat = 28
+        /// How far a link line in a media row takes clicks above its text: to just short of the
+        /// middle of the line above, whose own clicks open the row.
+        package static let mediaLinkReachAbove: CGFloat = 8
         public static let pageMaxWidth: CGFloat = 680
         public static let pageMargin: CGFloat = 32
         public static let sectionGap: CGFloat = 28

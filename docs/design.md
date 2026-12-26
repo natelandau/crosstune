@@ -155,7 +155,7 @@ Decide any case the rules below do not name.
 
 - A section's button sits trailing on that section's heading.
 - A control sits over the pane it acts on.
-- The detail column shows a page, never a list. With nothing chosen, it
+- The detail column shows a page or a map, never a list. With neither, it
   says what to choose and how.
 - Resizing the window or rotating the device keeps the selection, the
   scroll position, the open page, and what is playing.
@@ -193,8 +193,8 @@ Decide any case the rules below do not name.
 
 ## Selection
 
-- Select is in the More menu and in every row's menu. Escape, leaving the
-  screen, or finishing an action ends selection.
+- On a list, Select is in the More menu and in every row's menu. Escape,
+  leaving the screen, or finishing an action ends selection.
 - Selection holds only what the person can see. A row hidden by search
   or a filter leaves the selection, so a bulk action never touches rows
   out of view.

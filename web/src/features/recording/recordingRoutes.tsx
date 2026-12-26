@@ -1,6 +1,7 @@
 import { matchPath, useLocation, useParams } from 'react-router'
 import { destination } from '../../layout/destinations'
 import { listTunePath, tuneHomePath } from '../../layout/tuneHome'
+import { keepRecordingsView } from '../../layout/recordingsView'
 import { statsTunePath } from '../settings/settingsPaths'
 import { TUNE } from '../tune/tunePageCopy'
 import { useLiveTune } from '../tune/useLiveTune'
@@ -36,13 +37,14 @@ function useTuneLabel(tuneId: string): string {
  */
 export function RecordingsRecording() {
   const recordings = destination('recordings')
-  const from = entryOf(useLocation().state).from
+  const { state, search } = useLocation()
+  const from = entryOf(state).from
   const tuneId = from ? matchPath(`${recordings.root}/:tuneId`, from)?.params.tuneId : undefined
   const tuneLabel = useTuneLabel(tuneId ?? '')
   return tuneId && from ? (
-    <Page parent={from} parentLabel={tuneLabel} />
+    <Page parent={keepRecordingsView(from, search)} parentLabel={tuneLabel} />
   ) : (
-    <Page parent={recordings.root} parentLabel={recordings.label} />
+    <Page parent={keepRecordingsView(recordings.root, search)} parentLabel={recordings.label} />
   )
 }
 

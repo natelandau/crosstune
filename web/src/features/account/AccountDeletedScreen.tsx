@@ -25,6 +25,7 @@ import {
   exportItemsLabel,
 } from './keptDataCopy'
 import { LocalOnlyItemList } from './LocalOnlyItemList'
+import { formatCount } from '../../text/format'
 
 /**
  * Whether `db` holds its account-deleted mark, writing it when missing. Without the mark, a
@@ -108,7 +109,7 @@ export function AccountDeletedScreen({
         <div className="flex flex-wrap justify-center gap-3">
           {listed && (
             <Button
-              label={exportItemsLabel(items.length)}
+              label={exportItemsLabel(items.length, formatCount(items.length))}
               variant="secondary"
               onPress={() => attempt(() => exportLocalFiles(db, userId))}
             />

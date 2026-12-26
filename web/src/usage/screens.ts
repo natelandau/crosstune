@@ -1,4 +1,5 @@
 import { matchPath } from 'react-router'
+import { recordingsViewOf } from '../layout/recordingsView'
 import type { Screen } from './events'
 
 // The route strings of `app/routes.tsx` that name a screen. The tune routes end in `:tuneId`
@@ -25,10 +26,11 @@ const SCREEN_PATTERNS: [pattern: string, screen: Screen][] = [
 ]
 
 /** The screen an address shows, or null for the not-found page, `/gallery`, and redirect-only paths. */
-export function screenFor(pathname: string, notFound: boolean): Screen | null {
+export function screenFor(pathname: string, notFound: boolean, search = ''): Screen | null {
   if (notFound) return null
   for (const [pattern, screen] of SCREEN_PATTERNS) {
-    if (matchPath({ path: pattern, end: true }, pathname)) return screen
+    if (!matchPath({ path: pattern, end: true }, pathname)) continue
+    return screen === 'recordings' && recordingsViewOf(search) === 'map' ? 'recordings_map' : screen
   }
   return null
 }

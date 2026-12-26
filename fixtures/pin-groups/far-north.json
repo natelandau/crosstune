@@ -1,0 +1,48 @@
+{
+  "description": "The map stretches with latitude, so places that would join at the equator stay apart in the north.",
+  "input": {
+    "places": [
+      {
+        "key": "a",
+        "lat": 60,
+        "lon": 0,
+        "count": 2
+      },
+      {
+        "key": "b",
+        "lat": 60.04,
+        "lon": 0,
+        "count": 1
+      }
+    ],
+    "level": 10
+  },
+  "expected": {
+    "groups": [
+      {
+        "members": [
+          "a"
+        ],
+        "lat": 60,
+        "lon": 0,
+        "count": 2,
+        "offset": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "members": [
+          "b"
+        ],
+        "lat": 60.04,
+        "lon": 0,
+        "count": 1,
+        "offset": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    ]
+  }
+}

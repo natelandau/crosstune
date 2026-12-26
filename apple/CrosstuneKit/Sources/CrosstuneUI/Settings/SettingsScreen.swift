@@ -134,17 +134,13 @@ public struct SettingsScreen: View {
             #endif
             .modifier(StatsDestination(isPushed: !opensStatsInSheet && registersStats))
             #if !os(macOS)
-                .navigationDestination(for: SavedLocationRoute.self) { route in
-                    if let savedLocations { SavedLocationDetail(model: savedLocations, placeID: route.id) }
-                }
-                #if DEBUG
-                    .navigationDestination(item: $sampleLocation) { route in
-                        if let savedLocations { SavedLocationDetail(model: savedLocations, placeID: route.id) }
-                    }
-                    .opensForSample(.savedLocations, when: savedLocations?.rows?.isEmpty == false) {
-                        sampleLocation = savedLocations?.rows?.first.map { SavedLocationRoute(id: $0.id) }
-                    }
-                #endif
+                .navigationDestination(for: SavedLocationRoute.self) { savedLocation($0) }
+                    #if DEBUG
+                        .navigationDestination(item: $sampleLocation) { savedLocation($0) }
+                        .opensForSample(.savedLocations, when: savedLocations?.rows?.isEmpty == false) {
+                            sampleLocation = savedLocations?.rows?.first.map { SavedLocationRoute(id: $0.id) }
+                        }
+                    #endif
             #endif
             .navigationTitle(title)
             .task(id: ModelKey(store: store, engine: engine)) {
@@ -157,6 +153,15 @@ public struct SettingsScreen: View {
                 #endif
             }
     }
+
+    #if !os(macOS)
+        @ViewBuilder private func savedLocation(_ route: SavedLocationRoute) -> some View {
+            if let savedLocations {
+                SavedLocationDetail(model: savedLocations, placeID: route.id)
+                    .clearsPadBottomBar()
+            }
+        }
+    #endif
 
     /// The appearance as the musician changes it, which is what reports.
     private var appearanceBinding: Binding<Appearance> {

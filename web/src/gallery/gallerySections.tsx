@@ -65,6 +65,8 @@ import type { NameUse } from '../features/names/nameIndex'
 import { useSelectionMode } from '../features/selection/useSelectionMode'
 import { Switch } from '../ui/form/Switch'
 import { TextField } from '../ui/form/TextField'
+import { ViewSwitch } from '../features/recordings/map/ViewSwitch'
+import type { RecordingsView } from '../layout/recordingsView'
 
 /** Sample names a name list suggests, each used on a few made-up rows. */
 const SAMPLE_NAMES: NameUse[] = [
@@ -620,6 +622,7 @@ type Choice = 'small' | 'medium' | 'large'
 export function ChoicesSection({ components }: { components: Record<string, { name: string }> }) {
   const [layout, setLayout] = useState('list')
   const [size, setSize] = useState<Choice>('medium')
+  const [view, setView] = useState<RecordingsView>('list')
   const [filters, setFilters] = useState(false)
   const [status, setStatus] = useState('active')
   const [tag, setTag] = useState(true)
@@ -658,6 +661,7 @@ export function ChoicesSection({ components }: { components: Record<string, { na
           selected={size}
           onChange={setSize}
         />
+        <ViewSwitch view={view} onChange={setView} />
       </ControlSection>
       <ControlSection
         control={components.Capsule!}

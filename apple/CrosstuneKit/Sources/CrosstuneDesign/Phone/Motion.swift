@@ -124,6 +124,9 @@ package enum Motion {
     /// How far a map is zoomed in before it settles to rest.
     package static let mapSettleScale: CGFloat = 1.18
 
+    /// A map moving to another area, slow enough to follow where it goes.
+    package static let mapMove: Animation = .easeInOut(duration: 0.5)
+
     /// A map pin dropping onto its place, overshooting a little before it rests.
     package static let pinDrop: Animation = .spring(duration: 0.6, bounce: 0.35)
 

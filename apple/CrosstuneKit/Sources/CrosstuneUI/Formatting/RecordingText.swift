@@ -52,7 +52,7 @@ public enum RecordingText {
 
     /// How many times in a row an upload has failed, as `2 failed tries`.
     public static func failedTries(_ count: Int) -> String {
-        "\(count) failed \(count == 1 ? "try" : "tries")"
+        "\(groupedThousands(count)) failed \(count == 1 ? "try" : "tries")"
     }
 
     /// When the music was played, worded only as far as its precision knows. A recording reads as a

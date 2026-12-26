@@ -82,7 +82,8 @@
       "command",
       "share",
       "widget",
-      "stats"
+      "stats",
+      "recordings_map"
     ],
     "origin": [
       "recorded",
@@ -225,6 +226,7 @@
       "lists",
       "list",
       "recordings",
+      "recordings_map",
       "recording",
       "find_recordings",
       "settings",
@@ -1658,6 +1660,23 @@
       "answers": [
         "feature_usage"
       ]
+    },
+    "recordings_place_opened": {
+      "description": "A place on the recordings map was opened to show its recordings.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "feature_usage"
+      ],
+      "properties": {
+        "recordings_count": {
+          "type": "string",
+          "bucket": "count",
+          "required": true
+        }
+      }
     },
     "recording_deleted": {
       "description": "A recording was deleted.",

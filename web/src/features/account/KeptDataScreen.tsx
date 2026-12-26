@@ -5,7 +5,8 @@ import { CLOSE } from '../../ui/confirmCopy'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { IconButton } from '../../ui/IconButton'
 import { Mark } from '../../ui/Mark'
-import { countRecordings, countScans } from '../stats/copy'
+import { countScans } from '../stats/copy'
+import { countRecordings } from '../../text/format'
 
 /** One line per kind of item, such as "2 recordings", leaving out a kind with none. */
 function keptCountLines(items: readonly LocalOnlyItem[]): string[] {

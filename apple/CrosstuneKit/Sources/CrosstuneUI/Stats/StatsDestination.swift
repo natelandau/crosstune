@@ -8,6 +8,7 @@ struct StatsDestination: ViewModifier {
         if isPushed {
             content.navigationDestination(for: StatsRoute.self) { _ in
                 StatsScreen()
+                    .clearsPadBottomBar()
                     // A tune opened from the stats screen is not the tab's own pushed tune.
                     .environment(\.stackPath, nil)
             }

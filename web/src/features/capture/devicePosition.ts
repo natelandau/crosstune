@@ -3,8 +3,14 @@ import type { RecordingPlace } from '../../commands/recordings'
 
 const { max: WIDEST_ACCURACY } = RECORDING_RANGES.place_accuracy_m
 
-/** The device's position, or null on any failure, a denial, or no geolocation API. */
-export function devicePosition(geo: Geolocation | undefined): Promise<RecordingPlace | null> {
+/**
+ * The device's position, or null on any failure, a denial, or no geolocation API. `onError` gets
+ * the browser's reason, for a caller that tells a denial from a position not found.
+ */
+export function devicePosition(
+  geo: Geolocation | undefined,
+  onError?: (error: GeolocationPositionError) => void,
+): Promise<RecordingPlace | null> {
   return new Promise((resolve) => {
     if (!geo) return resolve(null)
     try {
@@ -17,7 +23,10 @@ export function devicePosition(geo: Geolocation | undefined): Promise<RecordingP
               ? Math.min(Math.round(coords.accuracy), WIDEST_ACCURACY)
               : null,
           }),
-        () => resolve(null),
+        (error) => {
+          onError?.(error)
+          resolve(null)
+        },
         { enableHighAccuracy: true, maximumAge: 60_000, timeout: 30_000 },
       )
     } catch {

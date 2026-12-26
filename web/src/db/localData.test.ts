@@ -1,7 +1,10 @@
 import * as Sentry from '@sentry/react'
+import { act, renderHook } from '@testing-library/react'
 import Dexie from 'dexie'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { rememberedUser, rememberUser } from '../auth/session'
+import { heldMapRegion, holdMapRegion } from '../ui/mapRegionSession'
+import { setOpenPlace, useOpenPlace } from '../ui/openPlaceSession'
 import { readSearchQuery, writeSearchQuery } from '../ui/searchSession'
 import { addScans } from '../commands/scans'
 import { addUploadedFile, setFileState } from '../commands/recordings'
@@ -104,6 +107,14 @@ describe('clearAccountData', () => {
     await addUnuploadedRecording(db)
     rememberUser(userId)
     writeSearchQuery('catalog', 'X')
+    const openPlace = renderHook(() => useOpenPlace())
+    act(() => setOpenPlace({ key: 'name:the barn', recordingIds: ['r1'] }))
+    holdMapRegion({
+      area: { latitude: 38, longitude: -81, latitudeDelta: 1, longitudeDelta: 1 },
+      narrowing: '[]',
+      openKey: null,
+      followsOpenPin: false,
+    })
     const reset = vi.fn()
     const clearStaging = vi.fn(async () => {})
     await clearAccountData({
@@ -117,6 +128,8 @@ describe('clearAccountData', () => {
     expect(clearStaging).toHaveBeenCalled()
     expect(rememberedUser()).toBeNull()
     expect(readSearchQuery('catalog')).toBe('')
+    expect(openPlace.result.current).toBeNull()
+    expect(heldMapRegion()).toBeNull()
   })
 
   it('clears when the server holds everything', async () => {

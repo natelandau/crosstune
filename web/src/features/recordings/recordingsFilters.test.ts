@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { NO_INSTRUMENTS } from '../settings/useInstruments'
 import { byTuningKey, withInstrumentLabel } from '../../domain/instruments'
+import type { LocalRecording } from '../../db/types'
 import { recordingRow } from '../../test/rows'
 import { NOT_SET } from '../../ui/fieldCopy'
+import type { RecordingView } from './useRecordings'
 import {
   DEFAULT_RECORDINGS_FILTERS,
   filterRecordings,
@@ -35,10 +37,36 @@ const recordings = [
   recordingRow('bare', {}),
 ]
 
-const ids = (filters: Partial<RecordingsFilters>) =>
-  filterRecordings(recordings, { ...DEFAULT_RECORDINGS_FILTERS, ...filters }).map(
-    (recording) => recording.id,
+const view = (
+  recording: LocalRecording,
+  shownPlace: string | null = recording.place_name ?? null,
+): RecordingView => ({
+  recording,
+  file: undefined,
+  tuneId: null,
+  tuneTitle: null,
+  tuneKey: null,
+  holdsSplitAudio: false,
+  shownPlace,
+})
+
+const views = recordings.map((recording) => view(recording))
+
+const idsOf = (from: readonly RecordingView[], filters: Partial<RecordingsFilters>) =>
+  filterRecordings(from, { ...DEFAULT_RECORDINGS_FILTERS, ...filters }).map(
+    (kept) => kept.recording.id,
   )
+
+const ids = (filters: Partial<RecordingsFilters>) => idsOf(views, filters)
+
+const at = { place_lat: 40.69, place_lon: -73.99 }
+// A saved location's name is the one shown, whatever the recording carries itself.
+const placed = [
+  view(recordingRow('saved', { ...at, place_id: 'p1', place_name: 'Old name' }), 'Jalopy Theatre'),
+  view(recordingRow('own', { ...at, place_name: 'jalopy theatre' })),
+  view(recordingRow('unnamed', at)),
+  view(recordingRow('nowhere')),
+]
 
 describe('filterRecordings', () => {
   it.each<[string, Partial<RecordingsFilters>, string[]]>([
@@ -80,20 +108,35 @@ describe('filterRecordings', () => {
   ])('keeps %s', (_case, filters, expected) => {
     expect(ids(filters)).toEqual(expected)
   })
+
+  it.each<[string, RecordingsFilters['location'], string[]]>([
+    ['every recording for Any', { kind: 'any' }, ['saved', 'own', 'unnamed', 'nowhere']],
+    ['recordings with no coordinates', { kind: 'not_set' }, ['nowhere']],
+    [
+      "the shown name, a saved location's or the recording's own, in any case",
+      { kind: 'is', value: 'JALOPY THEATRE' },
+      ['saved', 'own'],
+    ],
+    ['no recording for a name a saved location replaced', { kind: 'is', value: 'Old name' }, []],
+  ])('by location keeps %s', (_case, location, expected) => {
+    expect(idsOf(placed, { location })).toEqual(expected)
+  })
 })
 
 describe('recordingFilterChoices', () => {
   it('offers each value once, sources and players A to Z, keys in key order', () => {
     expect(
       recordingFilterChoices([
-        ...recordings,
-        recordingRow('g', { key: 'G', player_names: ['Ásta'] }),
-        recordingRow('bb', { key: 'Bb', source_name: '  ' }),
+        ...views,
+        ...placed,
+        view(recordingRow('g', { key: 'G', player_names: ['Ásta'] })),
+        view(recordingRow('bb', { key: 'Bb', source_name: '  ' })),
       ]),
     ).toEqual({
       source: ['Clifftop', 'Slippery-Hill'],
       players: ['Ásta', 'Bruce', 'Fred Cockerham', 'Tommy Jarrell'],
       key: ['A', 'Bb', 'D', 'G'],
+      location: ['Jalopy Theatre'],
       ...byTuningKey(() => []),
       'tuning:violin': ['Cross A (AEAE)'],
       'tuning:five_string_banjo': ['Sawmill (gDGCD)'],
@@ -118,6 +161,7 @@ describe('visibleRecordingsFilters', () => {
       'source',
       'players',
       'key',
+      'location',
       'tuning:violin',
       'tuning:guitar',
     ])
@@ -127,6 +171,11 @@ describe('visibleRecordingsFilters', () => {
 describe('normalizeRecordingsFilters', () => {
   it.each<[string, unknown, RecordingsFilters]>([
     ['nothing stored', undefined, DEFAULT_RECORDINGS_FILTERS],
+    [
+      'picks stored with no location, which reads as Any',
+      { key: { kind: 'not_set' } },
+      { ...DEFAULT_RECORDINGS_FILTERS, location: { kind: 'any' }, key: { kind: 'not_set' } },
+    ],
     ['a retired source choice', 'slippery_hill', DEFAULT_RECORDINGS_FILTERS],
     [
       'stored picks, with an unreadable one as Any',

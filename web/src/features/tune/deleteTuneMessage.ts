@@ -1,6 +1,6 @@
 import { isNotUploaded, type LocalFileState } from '../../db/recordings'
-import { countTunes, countTunesTitleCase } from '../../text/format'
-import { countRecordings, countRecordingsTitleCase } from '../recordings/recordingsCopy'
+import { countRecordings, countTunes, countTunesTitleCase } from '../../text/format'
+import { countRecordingsTitleCase } from '../recordings/recordingsCopy'
 import { DELETE } from '../../ui/confirmCopy'
 import type { ConfirmOption } from '../../ui/confirmQuestion'
 

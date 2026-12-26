@@ -1,11 +1,6 @@
 import { Users } from 'lucide-react'
-import {
-  countRecordings,
-  PLAYED_WITH_HEADER,
-  PLAYED_WITH_LINE,
-  playedWithHeadline,
-  rankedRowLabel,
-} from '../copy'
+import { countRecordings } from '../../../text/format'
+import { PLAYED_WITH_HEADER, PLAYED_WITH_LINE, playedWithHeadline, rankedRowLabel } from '../copy'
 import { STATS_COLOR_VALUES, STATS_TINT_VALUES } from '../measures'
 import type { PlayerCount } from '../types'
 import { RankedRow } from './RankedRow'

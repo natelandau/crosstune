@@ -482,7 +482,7 @@ struct NamesCopyWebTests {
                 ("LIST_FULL", NamesCopy.listFull),
             ])
         let showAll = try #require(try webTemplate("showAllNames", in: Self.path))
-        #expect(NamesCopy.showAllNames(12) == showAll.replacing("${count}", with: "12"))
+        #expect(NamesCopy.showAllNames(12) == showAll.replacing("${formatCount(count)}", with: "12"))
         let templates: [(name: String, value: String)] = [
             ("addName", NamesCopy.addName("${text}")),
             ("removeName", NamesCopy.removeName("${name}")),

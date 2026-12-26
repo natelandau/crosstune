@@ -1,5 +1,6 @@
 import CrosstuneCommands
 import CrosstuneDesign
+import CrosstuneVocabulary
 import SwiftUI
 
 /// The tools How you play has a tile for, in the order the tiles show.

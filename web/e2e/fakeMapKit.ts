@@ -10,8 +10,10 @@ interface FakeMapKitWindow {
 
 /**
  * MapKit JS as the page loads it, run in the page. Each map follows a pointer drag on its own
- * element the way MapKit's does: it reports `scroll-start` as the drag begins, moves its center
- * against the drag, and reports `region-change-end` once the pointer lifts.
+ * element the way MapKit's does: it reports `scroll-start` and `region-change-start` as the drag
+ * begins, moves its center against the drag, and reports `region-change-end` and `scroll-end`
+ * once the pointer lifts. A press that does not move, away from a pin, reports `single-tap`, and
+ * a turn of the wheel zooms.
  */
 function installFakeMapKit() {
   type Listener = (event: { status?: string }) => void
@@ -28,7 +30,8 @@ function installFakeMapKit() {
     center: Coordinate = { latitude: 0, longitude: 0 }
     span: Span = { latitudeDelta: 1, longitudeDelta: 1 }
     private readonly events = new Map<string, Set<() => void>>()
-    constructor(element: HTMLElement) {
+    private animation: ReturnType<typeof setTimeout> | null = null
+    constructor(private readonly element: HTMLElement) {
       maps.push(this)
       let last: { x: number; y: number } | null = null
       let moved = false
@@ -38,7 +41,10 @@ function installFakeMapKit() {
       })
       element.addEventListener('pointermove', (event) => {
         if (!last) return
-        if (!moved) this.dispatch('scroll-start')
+        if (!moved) {
+          this.dispatch('scroll-start')
+          this.dispatch('region-change-start')
+        }
         moved = true
         const { width, height } = element.getBoundingClientRect()
         this.center = {
@@ -49,14 +55,57 @@ function installFakeMapKit() {
         }
         last = { x: event.clientX, y: event.clientY }
       })
-      element.addEventListener('pointerup', () => {
+      element.addEventListener('wheel', (event) => {
+        event.preventDefault()
+        const factor = event.deltaY < 0 ? 0.5 : 2
+        this.pinchTo({
+          latitudeDelta: Math.min(180, this.span.latitudeDelta * factor),
+          longitudeDelta: Math.min(360, this.span.longitudeDelta * factor),
+        })
+      })
+      element.addEventListener('pointerup', (event) => {
         last = null
-        if (moved) this.dispatch('region-change-end')
+        if (moved) {
+          this.dispatch('region-change-end')
+          this.dispatch('scroll-end')
+        } else if (event.target === element) {
+          // MapKit waits this long for the second press of a double one.
+          setTimeout(() => this.dispatch('single-tap'), 350)
+        }
       })
     }
+    /** Shows `span` around the same center, as a zoom by the musician does. */
+    private pinchTo(span: Span) {
+      this.dispatch('zoom-start')
+      this.dispatch('region-change-start')
+      this.span = span
+      this.dispatch('region-change-end')
+      this.dispatch('zoom-end')
+    }
     set region(region: { center: Coordinate; span: Span }) {
-      this.center = region.center
-      this.span = region.span
+      this.setRegionAnimated(region, false)
+    }
+    setRegionAnimated(region: { center: Coordinate; span: Span }, animate = true) {
+      // MapKit drops a region set while it animates to another.
+      if (this.animation !== null) return this
+      const isZoom =
+        region.span.latitudeDelta !== this.span.latitudeDelta ||
+        region.span.longitudeDelta !== this.span.longitudeDelta
+      const isMove =
+        region.center.latitude !== this.center.latitude ||
+        region.center.longitude !== this.center.longitude
+      if (!isZoom && !isMove) return this
+      this.dispatch('region-change-start')
+      const arrive = () => {
+        this.animation = null
+        this.center = region.center
+        this.span = region.span
+        this.dispatch('region-change-end')
+        if (isZoom) this.dispatch('zoom-end')
+      }
+      if (animate) this.animation = setTimeout(arrive, 250)
+      else arrive()
+      return this
     }
     get region() {
       return { center: this.center, span: this.span }
@@ -70,15 +119,22 @@ function installFakeMapKit() {
     private dispatch(type: string) {
       ;[...(this.events.get(type) ?? [])].forEach((listener) => listener())
     }
-    addAnnotation(annotation: unknown) {
+    addAnnotation(annotation: { element?: HTMLElement }) {
+      if (annotation.element) this.element.append(annotation.element)
       return annotation
     }
     addOverlay(overlay: unknown) {
       return overlay
     }
-    removeAnnotation() {}
+    removeAnnotation(annotation: { element?: HTMLElement }) {
+      annotation.element?.remove()
+    }
+    showItems(items: unknown[]) {
+      return items
+    }
     removeOverlay() {}
     destroy() {
+      if (this.animation !== null) clearTimeout(this.animation)
       maps.splice(maps.indexOf(this), 1)
     }
   }
@@ -108,6 +164,16 @@ function installFakeMapKit() {
     },
     Style: class {},
     MarkerAnnotation: class {},
+    Annotation: class {
+      readonly element: HTMLElement
+      constructor(
+        readonly coordinate: Coordinate,
+        factory: () => HTMLElement,
+      ) {
+        this.element = factory()
+      }
+    },
+    Padding: class {},
     CircleOverlay: class {},
     Map: FakeMap,
     PointOfInterestCategory: { MusicVenue: 'MusicVenue', Cafe: 'Cafe', Restaurant: 'Restaurant' },

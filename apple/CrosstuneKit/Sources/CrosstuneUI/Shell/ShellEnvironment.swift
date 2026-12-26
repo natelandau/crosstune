@@ -58,6 +58,10 @@ extension EnvironmentValues {
     /// Opens a recording's page in this window, and holds the request until the page reports it.
     /// Nil outside the shell.
     @Entry var openRecordingPage: RecordingPageOpener?
+    /// Whether the window is an iPhone's held sideways, where a screen has little height.
+    @Entry var phoneIsSideways = false
+    /// The map the Recordings screen offers. Nil leaves out the List and Map choice.
+    @Entry var recordingsMap: RecordingsScreenMap?
     /// The counts beside the catalog's status choices, read once for the window and shared by
     /// every screen that shows them. Nil outside the shell.
     @Entry var catalogCounts: LiveQuery<CatalogCounts?>?
@@ -189,6 +193,39 @@ extension RecordingPageOpener {
             player.pageSource = source
             place.openRecordingPage(id, tab: tab, source: source)
         }
+    }
+}
+
+/// The map the Recordings screen offers in one window, through its shell's place, and what draws it.
+struct RecordingsScreenMap: Equatable {
+    enum Drawer {
+        /// The Recordings screen itself, in place of its list, or at the right of it on a phone held
+        /// sideways. Only where the screen is the whole column.
+        case screen
+        /// The detail column. The list then stays, and an open place's recordings take its place.
+        case detailColumn
+    }
+
+    private let place: ShellPlace
+    let drawer: Drawer
+
+    init(_ place: ShellPlace, drawnBy drawer: Drawer) {
+        self.place = place
+        self.drawer = drawer
+    }
+
+    static func == (lhs: RecordingsScreenMap, rhs: RecordingsScreenMap) -> Bool {
+        lhs.place === rhs.place && lhs.drawer == rhs.drawer
+    }
+
+    @MainActor var model: RecordingsMapModel { place.recordingsMap }
+
+    /// The choice of list or map, for a control that sets it.
+    @MainActor var chosenView: Binding<RecordingsViewChoice> { Bindable(place).recordingsView }
+
+    /// The selection that a change of width is carrying to the new shell, once.
+    @MainActor func takeCarriedSelection() -> TuneSelection? {
+        place.takeCarriedSelection()
     }
 }
 

@@ -1,0 +1,84 @@
+{
+  "description": "At the closest level, two pairs whose pins would cover each other share one circle around the larger place.",
+  "input": {
+    "places": [
+      {
+        "key": "a",
+        "lat": 0,
+        "lon": 0,
+        "count": 4
+      },
+      {
+        "key": "b",
+        "lat": 0,
+        "lon": 0,
+        "count": 3
+      },
+      {
+        "key": "c",
+        "lat": -0.00011935830116271973,
+        "lon": 0,
+        "count": 2
+      },
+      {
+        "key": "d",
+        "lat": -0.00011935830116271973,
+        "lon": 0,
+        "count": 1
+      }
+    ],
+    "level": 19
+  },
+  "expected": {
+    "groups": [
+      {
+        "members": [
+          "a"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 4,
+        "offset": {
+          "x": 0,
+          "y": -31.112698372208
+        }
+      },
+      {
+        "members": [
+          "b"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 3,
+        "offset": {
+          "x": 31.112698372208,
+          "y": 0
+        }
+      },
+      {
+        "members": [
+          "c"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 2,
+        "offset": {
+          "x": 0,
+          "y": 31.112698372208
+        }
+      },
+      {
+        "members": [
+          "d"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 1,
+        "offset": {
+          "x": -31.112698372208,
+          "y": 0
+        }
+      }
+    ]
+  }
+}

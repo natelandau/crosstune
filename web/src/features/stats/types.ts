@@ -288,7 +288,7 @@ export interface PlayerCount {
 
 /** The recordings made at one place, pinned at the mean of their coordinates. */
 export interface RecordingPlace {
-  /** `id:<place_id>`, `name:<folded name>`, or `at:<lat>,<lon>` in thousandths of a degree. */
+  /** The key `placesOfRecordings` gives the place. */
   key: string
   /** Null for a place known only by its coordinates. */
   name: string | null

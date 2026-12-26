@@ -35,6 +35,8 @@ interface MenuEntryBase extends Omit<RowAction, 'icon' | 'shortLabel' | 'disable
   separatorBefore?: boolean
   /** The name a screen reader reads in place of the label, when the label reads badly aloud. */
   accessibleName?: string
+  /** Masks the item from session capture, such as a place name. */
+  isMasked?: boolean
 }
 
 /** A menu item that runs an action. Any row action is one. */
@@ -194,6 +196,7 @@ function MenuList({
     disabled,
     submenu,
     accessibleName,
+    isMasked,
   }: MenuEntry) => (
     <MenuItem
       key={id}
@@ -201,7 +204,7 @@ function MenuList({
       textValue={text}
       aria-label={accessibleName}
       isDisabled={disabled}
-      className={`${OPTION_ROW} data-[disabled]:text-secondary ${TONE[tone]}`}
+      className={`${OPTION_ROW} data-[disabled]:text-secondary ${TONE[tone]} ${isMasked ? 'ph-no-capture' : ''}`}
     >
       {({ isSelected }) => (
         <>

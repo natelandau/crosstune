@@ -1,0 +1,78 @@
+{
+  "description": "The limit is measured on a sphere. Two halls about 50,004 m apart north to south are two places, and two granges about 49,972 m apart east to west are one, though a measure on the flattened Earth puts each pair on the other side of 50 km.",
+  "input": {
+    "recordings": [
+      {
+        "id": "r1",
+        "place_id": null,
+        "place_name": "VFW Hall",
+        "place_lat": 36,
+        "place_lon": -80.5,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r2",
+        "place_id": null,
+        "place_name": "VFW Hall",
+        "place_lat": 36.4497,
+        "place_lon": -80.5,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r3",
+        "place_id": null,
+        "place_name": "Grange",
+        "place_lat": 36,
+        "place_lon": -80.5,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r4",
+        "place_id": null,
+        "place_name": "Grange",
+        "place_lat": 36,
+        "place_lon": -79.9445,
+        "place_accuracy_m": null
+      }
+    ],
+    "places": []
+  },
+  "expected": {
+    "places": [
+      {
+        "key": "name:grange",
+        "name": "Grange",
+        "address": null,
+        "lat": 36,
+        "lon": -80.22225,
+        "isApproximate": false,
+        "recordingIds": [
+          "r3",
+          "r4"
+        ]
+      },
+      {
+        "key": "name:vfw hall@36000,-80500",
+        "name": "VFW Hall",
+        "address": null,
+        "lat": 36,
+        "lon": -80.5,
+        "isApproximate": false,
+        "recordingIds": [
+          "r1"
+        ]
+      },
+      {
+        "key": "name:vfw hall@36450,-80500",
+        "name": "VFW Hall",
+        "address": null,
+        "lat": 36.4497,
+        "lon": -80.5,
+        "isApproximate": false,
+        "recordingIds": [
+          "r2"
+        ]
+      }
+    ]
+  }
+}

@@ -51,6 +51,16 @@ it('reports nothing for a search-only change', async () => {
   await expect.poll(() => screens(analytics)).toEqual(['catalog', 'lists'])
 })
 
+it('reports the map view, and nothing for another search change on it', async () => {
+  const { analytics, router } = await mount('/recordings')
+  await expect.poll(() => screens(analytics)).toEqual(['recordings'])
+  await act(() => router.navigate('/recordings?view=map'))
+  await expect.poll(() => screens(analytics)).toEqual(['recordings', 'recordings_map'])
+  await act(() => router.navigate('/recordings?view=map&q=reel'))
+  await expect.poll(() => rememberedLocation('recordings')).toBe('/recordings?view=map&q=reel')
+  expect(screens(analytics)).toEqual(['recordings', 'recordings_map'])
+})
+
 it('reports nothing for the not-found page', async () => {
   const { analytics, router } = await mount('/nowhere')
   await expect.element(page.getByRole('main', { name: NOT_FOUND_TITLE })).toBeVisible()

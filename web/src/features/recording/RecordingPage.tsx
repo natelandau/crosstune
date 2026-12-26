@@ -1,5 +1,6 @@
 import { Ellipsis, Info, Play } from 'lucide-react'
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -19,7 +20,9 @@ import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { useLeaveTo, useLeaveWhenMissing } from '../../layout/backHistory'
 import { destination } from '../../layout/destinations'
 import { usePaneHeight } from '../../layout/pane'
-import { BackLink, PaneBar } from '../../layout/PaneBar'
+import { AppRouterContext, latestLocation } from '../../layout/appRouterContext'
+import { PageBack } from '../../layout/PageBack'
+import { PaneBar } from '../../layout/PaneBar'
 import { tuneHomePath } from '../../layout/tuneHome'
 import { useFrame } from '../../platform/frame'
 import { useWakeLock } from '../../platform/wakeLock'
@@ -110,7 +113,9 @@ export function RecordingPage({
 }) {
   const location = useLocation()
   const [opening] = useState(() => entryOf(location.state))
-  const source: Source = opening.source ?? (parent === RECORDINGS.root ? 'recordings' : 'tune')
+  // A Recordings parent carries the view in its search.
+  const [parentPath = parent] = parent.split('?')
+  const source: Source = opening.source ?? (parentPath === RECORDINGS.root ? 'recordings' : 'tune')
   useShowsRecordingPage(recordingId)
   // Opening the page of the recording a queue already plays ends the queue and stops the
   // playback, as if the person had browsed here with nothing playing. A queue that reaches the
@@ -151,7 +156,8 @@ export function RecordingPage({
   })
 
   const navigate = useNavigate()
-  const pathRef = useLatest(location.pathname + location.search)
+  const router = useContext(AppRouterContext)
+  const locationRef = useLatest(location)
   useOpenedReport({
     recordingId,
     source,
@@ -159,8 +165,14 @@ export function RecordingPage({
     ready: measured && view !== null && opening.reported !== true,
     // The entry keeps who opened it and from where, so Back and reload onto it neither report
     // it again nor reopen the tab this open asked for.
-    onReported: () =>
-      void navigate(pathRef.current, { replace: true, state: reportedEntry(opening) }),
+    onReported: () => {
+      const { key, pathname, search } = locationRef.current
+      const latest = router && latestLocation(router)
+      // The page stays on screen for a moment after the musician leaves it, and replacing the
+      // entry they left for would bring them back.
+      if (latest && latest.key !== key) return
+      void navigate(pathname + search, { replace: true, state: reportedEntry(opening) })
+    },
   })
   useLeaveWhenMissing(state.missing, parent)
 
@@ -186,7 +198,7 @@ export function RecordingPage({
 
   const leaveTo = useLeaveTo()
   const openTune = (tuneId: string) => {
-    if (parent.split('/').at(-1) === tuneId) leaveTo(parent)
+    if (parentPath.split('/').at(-1) === tuneId) leaveTo(parent)
     else void navigate(tuneHomePath(tuneId))
   }
   const confirm = useConfirm()
@@ -405,7 +417,7 @@ function PageHeader({
   return (
     <>
       <PaneBar
-        leading={<BackLink to={parent} label={parentLabel} />}
+        leading={<PageBack to={parent} label={parentLabel} />}
         trailing={!moreOnTitle && more}
       />
       <header className="flex flex-col gap-1 px-4 pt-2 pb-4">

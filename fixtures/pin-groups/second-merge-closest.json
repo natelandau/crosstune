@@ -1,0 +1,102 @@
+{
+  "description": "At the closest level, the larger circle of two joined pairs reaches a third place, which joins it too.",
+  "input": {
+    "places": [
+      {
+        "key": "a",
+        "lat": 0,
+        "lon": 0,
+        "count": 5
+      },
+      {
+        "key": "b",
+        "lat": 0,
+        "lon": 0,
+        "count": 4
+      },
+      {
+        "key": "c",
+        "lat": -0.00011935830116271973,
+        "lon": 0,
+        "count": 3
+      },
+      {
+        "key": "d",
+        "lat": -0.00011935830116271973,
+        "lon": 0,
+        "count": 2
+      },
+      {
+        "key": "e",
+        "lat": 0,
+        "lon": 0.0001609325408935547,
+        "count": 1
+      }
+    ],
+    "level": 19
+  },
+  "expected": {
+    "groups": [
+      {
+        "members": [
+          "a"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 5,
+        "offset": {
+          "x": 0,
+          "y": -37.42863556749
+        }
+      },
+      {
+        "members": [
+          "b"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 4,
+        "offset": {
+          "x": 35.596747752498,
+          "y": -11.566084466621
+        }
+      },
+      {
+        "members": [
+          "c"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 3,
+        "offset": {
+          "x": 22,
+          "y": 30.280402250366
+        }
+      },
+      {
+        "members": [
+          "d"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 2,
+        "offset": {
+          "x": -22,
+          "y": 30.280402250366
+        }
+      },
+      {
+        "members": [
+          "e"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 1,
+        "offset": {
+          "x": -35.596747752498,
+          "y": -11.566084466621
+        }
+      }
+    ]
+  }
+}

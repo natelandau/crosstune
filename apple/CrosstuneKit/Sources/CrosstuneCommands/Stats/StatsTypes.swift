@@ -1089,7 +1089,7 @@ extension PeriodStats {
 
     /// The recordings made at one place, pinned at the mean of their coordinates.
     public struct Place: Codable, Equatable, Sendable {
-        /// `id:<place_id>`, `name:<folded name>`, or `at:<lat>,<lon>` in thousandths of a degree.
+        /// The key ``placesOfRecordings(_:saved:)`` gives the place.
         public var key: String
         /// Nil for a place known only by its coordinates.
         public var name: String?

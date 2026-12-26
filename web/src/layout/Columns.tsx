@@ -39,6 +39,10 @@ const inlineSign = (element: Element) => (getComputedStyle(element).direction ==
  * `list`. The list stays mounted while hidden, so its scroll, selection, and focus survive a
  * push and every frame change.
  *
+ * A layout whose wide detail column has content of its own, such as a map, gives it as `backdrop`.
+ * It stays mounted, hidden and inert, while a page is over it. With `isBesideOnPhone` it
+ * also shows beside the list off wide, until a page opens over both.
+ *
  * The columns own the landmarks: the detail is the page's one main, named `detailLabel`, and
  * the list is a region named `listLabel`, or the main itself while it is the only pane.
  */
@@ -46,19 +50,27 @@ export function Columns({
   list,
   detail,
   empty,
+  backdrop,
   listLabel,
   detailLabel,
 }: {
   list: ReactNode
   detail: ReactNode | null
   empty: ReactNode
+  /** `isShown` false keeps it mounted and shows `empty`, such as while a map is not chosen. */
+  backdrop?: { content: ReactNode; isShown: boolean; isBesideOnPhone?: boolean }
   listLabel: string
   detailLabel: string
 }) {
   const frame = useFrame()
   const wide = frame === 'wide'
+  // Off wide, the backdrop has its place only while it shows. A page open over it keeps it mounted.
+  const hasBackdrop =
+    backdrop !== undefined && (wide || (backdrop.isShown && backdrop.isBesideOnPhone === true))
+  const backdropShown = hasBackdrop && detail == null && backdrop.isShown
+  const isNarrowPair = !wide && backdropShown
   const listShown = wide || detail == null
-  const detailShown = wide || detail != null
+  const detailShown = wide || detail != null || isNarrowPair
   const detailAlone = !wide && detail != null
   const { pathname } = useLocation()
   const [width, setWidth] = useState(readColumnWidth)
@@ -81,6 +93,15 @@ export function Columns({
       focused.focus({ preventScroll: true })
     }
   }, [listShown, wide])
+
+  // A page closed over the backdrop gives focus back to the row it was opened from.
+  useLayoutEffect(() => {
+    const focused = lastFocus.current
+    if (!backdropShown || !isFocusLost()) return
+    if (focused?.isConnected && listRef.current?.contains(focused)) {
+      focused.focus({ preventScroll: true })
+    }
+  }, [backdropShown])
 
   // A pushed page hides the list, and focus would fall to the body with it; it lands on the
   // page instead, at its title when it has one.
@@ -108,7 +129,7 @@ export function Columns({
   }, [pathname])
 
   return (
-    <div data-columns className="flex h-full min-h-0 flex-col">
+    <div data-columns className="group/columns flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1">
         <PaneScroller
           scrollerRef={listRef}
@@ -117,7 +138,7 @@ export function Columns({
           hidden={!listShown}
           inert={!listShown}
           style={wide ? { width } : undefined}
-          className={`min-h-0 overflow-y-auto pb-(--float-clearance) ${wide ? 'shrink-0' : 'min-w-0 flex-1'}`}
+          className={`min-h-0 overflow-y-auto pb-(--float-clearance) ${wide ? 'shrink-0' : isNarrowPair ? 'border-border w-[46%] min-w-72 shrink-0 border-e pl-[env(safe-area-inset-left)]' : 'min-w-0 flex-1'}`}
           onFocus={(event) => {
             lastFocus.current = event.target
           }}
@@ -149,10 +170,21 @@ export function Columns({
             className="min-h-0 flex-1 overflow-y-auto pb-(--float-clearance)"
           >
             <main ref={pageRef} aria-label={detailLabel} data-pane-focus className="min-h-full">
+              {hasBackdrop && (
+                <div
+                  hidden={!backdropShown}
+                  inert={!backdropShown}
+                  className="absolute inset-0 overflow-hidden"
+                >
+                  {backdrop.content}
+                </div>
+              )}
               {/* Already shown when a page opens, so a page that waits to read holds the one
                   before it in place rather than blanking the column. */}
               <DetailPageContext value={showPage}>
-                <Suspense fallback={null}>{wide ? (detail ?? empty) : detail}</Suspense>
+                <Suspense fallback={null}>
+                  {wide && !backdropShown ? (detail ?? empty) : detail}
+                </Suspense>
               </DetailPageContext>
             </main>
           </PaneScroller>
@@ -197,6 +229,8 @@ function ColumnSeparator({
 }) {
   // A finger gets a full target centered on the hairline. A pointer's reach stays on the
   // detail side, clear of the list's scrollbar at its trailing edge.
+  // While the detail's bar has a leading control, the reach starts under the bar. The bar's own
+  // z-index cannot be relied on: a view transition's name on the page traps it below the handle.
   const density = useStampedDensity()
   const drag = useRef<{ x: number; width: number; sign: number; last: number } | null>(null)
 
@@ -254,7 +288,7 @@ function ColumnSeparator({
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
-      className={`group bg-border relative z-10 w-px shrink-0 cursor-col-resize touch-none before:absolute before:inset-y-0 before:content-[''] ${
+      className={`group bg-border relative z-10 w-px shrink-0 cursor-col-resize touch-none before:absolute before:inset-y-0 before:content-[''] group-has-[[data-column=detail]_[data-bar-leading]:not(:empty)]/columns:before:top-11 ${
         density === 'touch'
           ? 'before:start-[calc(0.5px-var(--target)/2)] before:w-(--target)'
           : 'before:start-0 before:w-[24px]'

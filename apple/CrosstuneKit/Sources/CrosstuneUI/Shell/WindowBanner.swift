@@ -4,13 +4,16 @@ import SwiftUI
 extension View {
     /// Shows the window's own banners over this view while it is on screen: the Added banner, and the
     /// one for a save that filled the plan's last place. Each tab or column that can show one carries
-    /// this, and only the one on screen draws it, so a banner is announced once.
-    func windowBanner() -> some View {
-        modifier(WindowBanner())
+    /// this, and only the one on screen draws it, so a banner is announced once. `isActive` false
+    /// leaves the banners to another view beside this one.
+    func windowBanner(isActive: Bool = true) -> some View {
+        modifier(WindowBanner(isActive: isActive))
     }
 }
 
 struct WindowBanner: ViewModifier {
+    let isActive: Bool
+
     @Environment(AddedTuneUndo.self) private var added: AddedTuneUndo?
     @Environment(RecordingPlaces.self) private var places: RecordingPlaces?
     @Environment(\.openSheets) private var openSheets
@@ -33,7 +36,7 @@ struct WindowBanner: ViewModifier {
     }
 
     private var turn: Turn? {
-        guard isShown else { return nil }
+        guard isActive, isShown else { return nil }
         return Self.turn(
             hasAdded: added?.undoBannerItem != nil, hasLastPlace: places?.banner != nil,
             undoBannerShows: undoBanners?.isCovered == true, sheetShows: openSheets?.isCovered == true)

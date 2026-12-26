@@ -7,20 +7,13 @@ import { KeyPill } from '../../../ui/KeyPill'
 import { PressableRow } from '../../../ui/PressableRow'
 import { keyColor, pitchClass } from '../../../ui/keyColor'
 import { breakdownGroups, valueFilter } from '../breakdowns'
-import {
-  formatCount,
-  KEYS_HEADER,
-  keysHeadline,
-  SHOW_ALL,
-  SHOW_LESS,
-  TODAY,
-  valueLabel,
-} from '../copy'
+import { KEYS_HEADER, keysHeadline, SHOW_ALL, SHOW_LESS, TODAY, valueLabel } from '../copy'
 import { keyRanking } from '../keyRanking'
 import type { Breakdowns as BreakdownsData, KeyRow } from '../types'
 import { keyModeLabel } from '../../tune/keyMode'
 import { RankedRow } from './RankedRow'
 import { StatsCard } from './StatsCard'
+import { formatCount } from '../../../text/format'
 
 /** How many rows a breakdown shows before Show all. */
 const VISIBLE = 6

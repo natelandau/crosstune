@@ -75,7 +75,7 @@ private let presigned = "https://r2.example/a/b.m4a?X-Amz-Signature=abc&X-Amz-Da
     let error = URLError(
         .badServerResponse,
         userInfo: [
-            NSURLErrorFailingURLErrorKey: url, NSURLErrorFailingURLStringErrorKey: presigned,
+            NSURLErrorFailingURLErrorKey: url, "NSErrorFailingURLStringKey": presigned,
             "nested": ["list": [presigned]],
         ])
     let nsError = error as NSError
@@ -95,7 +95,7 @@ private let presigned = "https://r2.example/a/b.m4a?X-Amz-Signature=abc&X-Amz-Da
 
 @Test func scrubsAnUnderlyingErrorAndExtraInTheContext() throws {
     let underlying = NSError(
-        domain: "NSPOSIXErrorDomain", code: 54, userInfo: [NSURLErrorFailingURLStringErrorKey: presigned])
+        domain: "NSPOSIXErrorDomain", code: 54, userInfo: ["NSErrorFailingURLStringKey": presigned])
     let event = Event(level: .error)
     event.context = ["user info": [NSUnderlyingErrorKey: underlying]]
     event.extra = ["detail": ["failed \(presigned)": presigned]]

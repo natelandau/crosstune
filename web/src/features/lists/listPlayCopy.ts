@@ -1,10 +1,12 @@
+import { formatCount } from '../../text/format'
+
 /** A list's play row. */
 
 export const SHUFFLE = 'Shuffle'
 
 /** `2 of 3 tunes will play`. Counts the list's rows, so a tune listed twice counts twice. */
 export function willPlayLabel(playable: number, total: number): string {
-  return `${playable} of ${total} tunes will play`
+  return `${formatCount(playable)} of ${formatCount(total)} tunes will play`
 }
 
 export const NOTHING_PLAYS = 'No tunes in this list can play'

@@ -1,0 +1,37 @@
+{
+  "description": "Places on each side of longitude 180 are near each other.",
+  "input": {
+    "places": [
+      {
+        "key": "a",
+        "lat": 0,
+        "lon": 179.98,
+        "count": 2
+      },
+      {
+        "key": "b",
+        "lat": 0,
+        "lon": -179.98,
+        "count": 1
+      }
+    ],
+    "level": 10
+  },
+  "expected": {
+    "groups": [
+      {
+        "members": [
+          "a",
+          "b"
+        ],
+        "lat": 0,
+        "lon": 179.98,
+        "count": 3,
+        "offset": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    ]
+  }
+}

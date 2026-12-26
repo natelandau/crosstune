@@ -1,3 +1,5 @@
+import { formatCount } from '../../text/format'
+
 /** The full player's own copy, which the phone bar shares for where the queue is. */
 
 export const OPEN_RECORDING_PAGE = 'Open Recording'
@@ -13,7 +15,7 @@ export function QUEUE_PLACE(name: string, position: number, count: number): stri
 
 /** ` · 3 of 14`, where the queue is, after the list or tune's name. */
 export function QUEUE_POSITION(position: number, count: number): string {
-  return ` · ${position} of ${count}`
+  return ` · ${formatCount(position)} of ${formatCount(count)}`
 }
 
 export const UP_NEXT = 'Up Next'

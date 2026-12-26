@@ -1155,16 +1155,14 @@ import Testing
         try await eventually { gate.isWaiting }
 
         var began = false
-        var opened = false
         var finishedAfterTheDownload = false
         let stopping = Task {
             began = true
             await engine.stopAndWait()
-            finishedAfterTheDownload = opened
+            finishedAfterTheDownload = !gate.isWaiting
         }
         try await eventually { began }
 
-        opened = true
         gate.open()
         await stopping.value
         #expect(finishedAfterTheDownload)

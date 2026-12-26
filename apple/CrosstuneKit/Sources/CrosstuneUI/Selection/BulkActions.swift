@@ -2,6 +2,7 @@ import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
+import CrosstuneVocabulary
 import Foundation
 import GRDB
 import Observation
@@ -27,7 +28,7 @@ public enum BulkActionText {
 
     /// "Remove 3 from List".
     public static func remove(_ count: Int) -> String {
-        "Remove \(count) from List"
+        "Remove \(groupedThousands(count)) from List"
     }
 
     /// "Delete 3 Tunes".

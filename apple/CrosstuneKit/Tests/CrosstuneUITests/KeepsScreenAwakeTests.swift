@@ -5,7 +5,7 @@ import Testing
 
 struct KeepsScreenAwakeTests {
     @Test(arguments: [ScenePhase.active, .inactive, .background], [true, false])
-    func holdsOnlyWhileActiveInTheForeground(phase: ScenePhase, active: Bool) {
+    @MainActor func holdsOnlyWhileActiveInTheForeground(phase: ScenePhase, active: Bool) {
         #expect(KeepsScreenAwake.holds(active: active, phase: phase) == (active && phase == .active))
     }
 

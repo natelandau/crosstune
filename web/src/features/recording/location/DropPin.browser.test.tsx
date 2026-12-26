@@ -594,6 +594,22 @@ it('says the map needs a connection when the browser is offline', async () => {
   await expect.element(spotButton()).toBeDisabled()
 })
 
+it('draws the map again once the browser is back online', async () => {
+  const { seen } = await setup()
+  await dropPin()
+  const before = seen.maps.length
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  act(() => void window.dispatchEvent(new Event('offline')))
+  await expect.element(editor().getByText(MAP_NEEDS_CONNECTION)).toBeVisible()
+
+  onLine.mockReturnValue(true)
+  act(() => void window.dispatchEvent(new Event('online')))
+
+  await expect.poll(() => seen.maps.length).toBe(before + 1)
+  expect(seen.maps.at(-1)!.element.isConnected).toBe(true)
+  expect(startedAt(seen)).toEqual(SPOT)
+})
+
 it('says nothing about the map while MapKit loads', async () => {
   await setup({ mapkitLoad: 'never', recording: recordingRow('r1') })
   await dropPin('x', { drawsMap: false })

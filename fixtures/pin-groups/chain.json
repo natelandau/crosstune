@@ -1,0 +1,55 @@
+{
+  "description": "A place near a group's second place, but not near its first, starts a group.",
+  "input": {
+    "places": [
+      {
+        "key": "a",
+        "lat": 0,
+        "lon": 0,
+        "count": 10
+      },
+      {
+        "key": "b",
+        "lat": 0,
+        "lon": 0.05,
+        "count": 5
+      },
+      {
+        "key": "c",
+        "lat": 0,
+        "lon": 0.1,
+        "count": 1
+      }
+    ],
+    "level": 10
+  },
+  "expected": {
+    "groups": [
+      {
+        "members": [
+          "a",
+          "b"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 15,
+        "offset": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "members": [
+          "c"
+        ],
+        "lat": 0,
+        "lon": 0.1,
+        "count": 1,
+        "offset": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    ]
+  }
+}

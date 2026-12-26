@@ -33,14 +33,18 @@ it.each([
   ['/lists/l1', 'list'],
   ['/lists/l1/tunes/t1', 'tune'],
   ['/recordings', 'recordings'],
+  ['/recordings?view=map', 'recordings_map'],
+  ['/recordings?view=list', 'recordings'],
+  ['/recordings/t1?view=map', 'tune'],
   ['/recordings/t1', 'tune'],
   ['/settings', 'settings'],
   ['/settings/appearance', 'settings'],
   ['/settings/recordings/locations/p1', 'settings'],
   ['/settings/stats', 'stats'],
   ['/settings/stats/tunes/t1', 'tune'],
-])('maps %s to %s', (path, screen) => {
-  expect(screenFor(path, false)).toBe(screen)
+])('maps %s to %s', (address, screen) => {
+  const { pathname, search } = new URL(address, 'https://example.test')
+  expect(screenFor(pathname, false, search)).toBe(screen)
 })
 
 it('maps the not-found page, the gallery, and a redirect to nothing', () => {

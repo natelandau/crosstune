@@ -1,3 +1,4 @@
+import CrosstuneVocabulary
 import Foundation
 
 /// The words the name editor and its Rename alert show, the same as the web's.
@@ -22,7 +23,7 @@ public enum NamesCopy {
 
     /// The last suggestion row, which lists every name A to Z.
     public static func showAllNames(_ count: Int) -> String {
-        "Show All \(count) Names\u{2026}"
+        "Show All \(groupedThousands(count)) Names\u{2026}"
     }
 
     /// The first suggestion row while the typed text is not a name yet.
@@ -53,8 +54,8 @@ public enum NamesCopy {
     /// zero count. Nil when it is used nowhere yet.
     public static func usedOn(recordings: Int, tunes: Int) -> String? {
         var counts: [String] = []
-        if recordings > 0 { counts.append("\(recordings) \(recordings == 1 ? "recording" : "recordings")") }
-        if tunes > 0 { counts.append("\(tunes) \(tunes == 1 ? "tune" : "tunes")") }
+        if recordings > 0 { counts.append(StatsCopy.countRecordings(recordings)) }
+        if tunes > 0 { counts.append(StatsCopy.countTunes(tunes)) }
         guard !counts.isEmpty else { return nil }
         return "Used on \(counts.joined(separator: " and "))."
     }

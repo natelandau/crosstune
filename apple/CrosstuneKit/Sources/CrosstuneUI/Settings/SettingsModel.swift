@@ -492,7 +492,7 @@ public final class SettingsModel {
         switch count {
         case ..<1: nil
         case 1: oneRejected
-        default: "\(count) changes were rejected by the server and are only on this device."
+        default: "\(groupedThousands(count)) changes were rejected by the server and are only on this device."
         }
     }
 

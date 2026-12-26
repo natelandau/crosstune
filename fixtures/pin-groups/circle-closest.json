@@ -1,0 +1,66 @@
+{
+  "description": "At the closest level, places at one point go clockwise around it from the top, by count and then by key.",
+  "input": {
+    "places": [
+      {
+        "key": "c",
+        "lat": 0,
+        "lon": 0,
+        "count": 1
+      },
+      {
+        "key": "b",
+        "lat": 0,
+        "lon": 0,
+        "count": 1
+      },
+      {
+        "key": "a",
+        "lat": 0,
+        "lon": 0,
+        "count": 2
+      }
+    ],
+    "level": 19
+  },
+  "expected": {
+    "groups": [
+      {
+        "members": [
+          "a"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 2,
+        "offset": {
+          "x": 0,
+          "y": -25.403411844343534
+        }
+      },
+      {
+        "members": [
+          "b"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 1,
+        "offset": {
+          "x": 22,
+          "y": 12.701705922171767
+        }
+      },
+      {
+        "members": [
+          "c"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 1,
+        "offset": {
+          "x": -22,
+          "y": 12.701705922171767
+        }
+      }
+    ]
+  }
+}

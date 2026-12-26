@@ -12,7 +12,7 @@ import {
 import { markedForDeletion, settleMarkedDeletion } from '../db/deletion'
 import { saveSessionToken } from '../db/meta'
 import { openDatabaseYieldingToDelete } from '../db/existingDatabase'
-import { clearSearchQueries } from '../ui/searchSession'
+import { clearSessionState } from '../ui/clearSessionState'
 import { useLatest } from '../ui/useLatest'
 import {
   accountDeletedHere,
@@ -119,7 +119,7 @@ export function useAuthGate(clock: GateClock = REAL_CLOCK): AuthGateResult {
       if (deletedHere !== null && deletedHere !== userId) clearAccountDeletedHere()
     } else {
       forgetUser()
-      clearSearchQueries()
+      clearSessionState()
     }
     // Once per load: a sign-out in this page finishes its own delete, and a delete started here
     // mid sign-out would let the still-open connection reopen the database.

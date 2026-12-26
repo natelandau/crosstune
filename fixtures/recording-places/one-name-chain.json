@@ -1,0 +1,59 @@
+{
+  "description": "Each recording is compared with the first recording of a part, in ID order whatever the input order, so a line of points about 42 km apart splits.",
+  "input": {
+    "recordings": [
+      {
+        "id": "r2",
+        "place_id": null,
+        "place_name": "VFW Hall",
+        "place_lat": 36.375,
+        "place_lon": -80.5,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r3",
+        "place_id": null,
+        "place_name": "VFW Hall",
+        "place_lat": 36.75,
+        "place_lon": -80.5,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r1",
+        "place_id": null,
+        "place_name": "VFW Hall",
+        "place_lat": 36,
+        "place_lon": -80.5,
+        "place_accuracy_m": null
+      }
+    ],
+    "places": []
+  },
+  "expected": {
+    "places": [
+      {
+        "key": "name:vfw hall@36000,-80500",
+        "name": "VFW Hall",
+        "address": null,
+        "lat": 36.1875,
+        "lon": -80.5,
+        "isApproximate": false,
+        "recordingIds": [
+          "r2",
+          "r1"
+        ]
+      },
+      {
+        "key": "name:vfw hall@36750,-80500",
+        "name": "VFW Hall",
+        "address": null,
+        "lat": 36.75,
+        "lon": -80.5,
+        "isApproximate": false,
+        "recordingIds": [
+          "r3"
+        ]
+      }
+    ]
+  }
+}

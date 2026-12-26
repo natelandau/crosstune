@@ -13,7 +13,7 @@ import { AuthGate } from '../../app/AuthGate'
 import { renderWithProviders, stampAxes } from '../../test/render'
 import { sessionToken } from '../../test/sessionToken'
 import { CANCEL, DELETE } from '../../ui/confirmCopy'
-import { countRecordings } from '../stats/copy'
+import { countRecordings } from '../../text/format'
 import {
   ACCOUNT_DELETED_TITLE,
   DELETE_EVERYTHING_CONFIRM_TITLE,

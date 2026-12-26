@@ -19,7 +19,7 @@ const SHAPE: Record<PressableRowVariant, string> = {
   // A row in a list of results, rounded on its own.
   list: `t-body text-primary flex min-h-(--target) w-full items-center gap-3 rounded-(--radius) px-3 text-start ${ROW_PRESS}`,
   // A secondary line inside a list row, such as the tune a recording belongs to.
-  line: 't-secondary inline-flex max-w-full items-center gap-1 min-h-(--target) text-start',
+  line: 't-secondary inline-flex max-w-full items-center gap-1 min-h-(--target) text-start in-data-[density=touch]:min-w-(--target)',
   // A picture in a grid, which rises under the pointer.
   tile: `block overflow-hidden rounded-(--radius) ${PRESS}`,
   // A control whose caller lays out its content, such as a chart's ranked row: a tint under the

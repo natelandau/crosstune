@@ -145,6 +145,8 @@ Rules the cases pin that every implementation must match:
   exists and is not deleted; `name:<fold>` when `place_name` is not
   blank; `at:<lat>,<lon>` in thousandths of a degree when the recording
   has both coordinates. A recording with none of these has no place.
+  Recordings that share a `name:` key but lie more than 50 km apart are
+  separate places, as `fixtures/recording-places/` pins.
 - A place's name is its saved place's name, else its most common
   `place_name` spelling, else null. Its coordinates are the mean of its
   recordings' coordinates, summed in input order, else the saved place's.

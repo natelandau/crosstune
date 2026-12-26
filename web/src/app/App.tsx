@@ -34,6 +34,7 @@ import { BackStackProvider } from './BackStackProvider'
 import { ScreenCommandsProvider } from './screenCommands'
 import type { AppRouter } from './router'
 import { AppRouterContext } from '../layout/appRouterContext'
+import { keepRecordingsView } from '../layout/recordingsView'
 
 /** The app's root. The sole caller of `useDensity`, so every leaf reads it stamped. */
 export function App({
@@ -70,7 +71,12 @@ export function App({
               <RouterProvider router={router} />
             </AppRouterContext>
             <ShortcutSheet />
-            <QuickFind navigate={(to, state) => void router.navigate(to, { state })} />
+            <QuickFind
+              navigate={(to, state) => {
+                const { search } = router.state.location
+                void router.navigate(keepRecordingsView(to, search), { state })
+              }}
+            />
           </ListNameLauncherProvider>
         </ScreenCommandsProvider>
       </QuickFindProvider>

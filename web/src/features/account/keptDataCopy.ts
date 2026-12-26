@@ -9,10 +9,13 @@ export const ACCOUNT_DELETED_BODY_WITH_LIST =
 export const ACCOUNT_DELETED_BODY_EMPTY = 'Your Crosstune account no longer exists.'
 /** Export button on a kept-data screen when it lists one item. */
 export const EXPORT_ONE_ITEM = 'Export 1 Item'
-/** Export button on a kept-data screen, counting every item the screen lists. */
-export function exportItemsLabel(count: number): string {
+/**
+ * Export button on a kept-data screen, counting every item the screen lists. `shownCount` is
+ * the count as written, which the caller formats since this file has no imports.
+ */
+export function exportItemsLabel(count: number, shownCount = String(count)): string {
   if (count === 1) return EXPORT_ONE_ITEM
-  return `Export ${count} Items`
+  return `Export ${shownCount} Items`
 }
 /** Account-deleted screen button that removes the kept data. */
 export const DELETE_EVERYTHING_FROM_DEVICE = 'Delete Everything from This Device'

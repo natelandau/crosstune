@@ -8,6 +8,13 @@ export const PLACED_TAP_AREA =
 export const TAP_AREA = `relative ${PLACED_TAP_AREA}`
 
 /**
+ * For a segment under a bar that takes the space above it: the area starts at the top of the
+ * segment's track, 0.125rem up, and reaches down to the target.
+ */
+export const TAP_AREA_BELOW =
+  "relative after:absolute after:-top-0.5 after:left-1/2 after:-translate-x-1/2 after:content-[''] in-data-[density=touch]:after:h-[max(100%,var(--target))] in-data-[density=touch]:after:w-[max(100%,var(--target))]"
+
+/**
  * For the input inside a field of the regular height: it fills the field and reaches past its
  * top and bottom to the target, where an ::after on the field would cover the input.
  */

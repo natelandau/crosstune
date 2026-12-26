@@ -1,0 +1,143 @@
+{
+  "description": "A place is approximate when it is not a saved location and none of its points is precise. A recording with no coordinates has no point to be precise.",
+  "input": {
+    "recordings": [
+      {
+        "id": "r1",
+        "place_id": null,
+        "place_name": "Church",
+        "place_lat": 36.5,
+        "place_lon": -80.5,
+        "place_accuracy_m": 800
+      },
+      {
+        "id": "r2",
+        "place_id": null,
+        "place_name": "Church",
+        "place_lat": 36.5,
+        "place_lon": -80.5,
+        "place_accuracy_m": 60
+      },
+      {
+        "id": "r3",
+        "place_id": null,
+        "place_name": "Grange",
+        "place_lat": 37.5,
+        "place_lon": -80.5,
+        "place_accuracy_m": 800
+      },
+      {
+        "id": "r4",
+        "place_id": null,
+        "place_name": "Grange",
+        "place_lat": 37.5,
+        "place_lon": -80.5,
+        "place_accuracy_m": 40
+      },
+      {
+        "id": "r5",
+        "place_id": null,
+        "place_name": "Mill",
+        "place_lat": 38.5,
+        "place_lon": -80.5,
+        "place_accuracy_m": 800
+      },
+      {
+        "id": "r6",
+        "place_id": null,
+        "place_name": "Mill",
+        "place_lat": null,
+        "place_lon": null,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r7",
+        "place_id": "pl1",
+        "place_name": null,
+        "place_lat": 39.5,
+        "place_lon": -80.5,
+        "place_accuracy_m": 800
+      },
+      {
+        "id": "r8",
+        "place_id": null,
+        "place_name": "School",
+        "place_lat": 40.5,
+        "place_lon": -80.5,
+        "place_accuracy_m": null
+      }
+    ],
+    "places": [
+      {
+        "id": "pl1",
+        "name": "Library",
+        "address": null,
+        "lat": 39.5,
+        "lon": -80.5,
+        "deleted_at": null
+      }
+    ]
+  },
+  "expected": {
+    "places": [
+      {
+        "key": "name:church",
+        "name": "Church",
+        "address": null,
+        "lat": 36.5,
+        "lon": -80.5,
+        "isApproximate": true,
+        "recordingIds": [
+          "r1",
+          "r2"
+        ]
+      },
+      {
+        "key": "name:grange",
+        "name": "Grange",
+        "address": null,
+        "lat": 37.5,
+        "lon": -80.5,
+        "isApproximate": false,
+        "recordingIds": [
+          "r3",
+          "r4"
+        ]
+      },
+      {
+        "key": "name:mill",
+        "name": "Mill",
+        "address": null,
+        "lat": 38.5,
+        "lon": -80.5,
+        "isApproximate": true,
+        "recordingIds": [
+          "r5",
+          "r6"
+        ]
+      },
+      {
+        "key": "id:pl1",
+        "name": "Library",
+        "address": null,
+        "lat": 39.5,
+        "lon": -80.5,
+        "isApproximate": false,
+        "recordingIds": [
+          "r7"
+        ]
+      },
+      {
+        "key": "name:school",
+        "name": "School",
+        "address": null,
+        "lat": 40.5,
+        "lon": -80.5,
+        "isApproximate": false,
+        "recordingIds": [
+          "r8"
+        ]
+      }
+    ]
+  }
+}

@@ -4,30 +4,6 @@ import CrosstuneStore
 import Foundation
 import MapKit
 
-/// The distances the location editor works to, the same on every client.
-enum PlaceDistances {
-    /// How far from a recording the editor looks for places near it.
-    static let nearbyRadiusM = 150.0
-    /// The most places the editor lists as near a recording.
-    static let nearbyLimit = 7
-    /// How close a saved location sits to count as the same spot.
-    static let matchRadiusM = 30.0
-    /// The loosest fix that is precise enough to name or match a spot.
-    static let preciseAccuracyM = 50
-
-    /// The distance between two points in meters, along the Earth's surface.
-    static func meters(_ from: Coordinate, _ toLat: Double, _ toLon: Double) -> Double {
-        CLLocation(latitude: from.lat, longitude: from.lon).distance(
-            from: CLLocation(latitude: toLat, longitude: toLon))
-    }
-
-    /// Whether a point with `accuracyM` is precise: a fix of at most 50 m, or a point with no
-    /// accuracy, as a file location and a pick have.
-    static func isPrecise(accuracyM: Int?) -> Bool {
-        accuracyM.map { $0 <= preciseAccuracyM } ?? true
-    }
-}
-
 extension Coordinate {
     /// The point as Core Location and MapKit take it.
     var clCoordinate: CLLocationCoordinate2D {

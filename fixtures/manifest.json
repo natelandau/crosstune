@@ -100,13 +100,18 @@
         "web/src/features/stats/learned.ts",
         "web/src/features/stats/calendar.ts",
         "web/src/features/stats/playStats.ts",
+        "web/src/features/stats/places.ts",
+        "web/src/domain/recordingPlaces.ts",
+        "web/src/domain/placeDistances.ts",
         "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/PeriodStats.swift",
         "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/PlayStats.swift",
         "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Calendar.swift",
         "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Learned.swift",
         "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Hours.swift",
         "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Places.swift",
-        "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Players.swift"
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Players.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/PlaceGrouping.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/PlaceDistances.swift"
       ],
       "readers": [
         "web/src/features/stats/periodStats.test.ts",
@@ -407,6 +412,23 @@
         "CrosstuneSyncTests/SharedUploadHandoffCases"
       ]
     },
+    "recording-places": {
+      "sources": [
+        "web/src/domain/recordingPlaces.ts",
+        "web/src/domain/placeDistances.ts",
+        "web/src/features/stats/places.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/PlaceGrouping.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/PlaceDistances.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Places.swift"
+      ],
+      "readers": [
+        "web/src/domain/recordingPlaces.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/SharedPlaceGroupingCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneCommandsTests/SharedPlaceGroupingCases"
+      ]
+    },
     "revival": {
       "sources": [
         "web/src/sync/revival.ts",
@@ -494,6 +516,19 @@
       ],
       "apple_suites": [
         "CrosstuneCommandsTests/SharedPlaceNameCases"
+      ]
+    },
+    "pin-groups": {
+      "sources": [
+        "web/src/domain/pinGroups.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/PinGroups.swift"
+      ],
+      "readers": [
+        "web/src/domain/pinGroups.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/SharedPinGroupCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneCommandsTests/SharedPinGroupCases"
       ]
     },
     "play-queue": {

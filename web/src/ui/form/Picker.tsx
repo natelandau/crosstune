@@ -30,6 +30,8 @@ export interface PickerOption {
   description?: string
   /** The name a screen reader reads in place of the label, such as "B flat" for "Bb". */
   accessibleName?: string
+  /** Masks the label from session capture, such as a place name. */
+  isMasked?: boolean
 }
 
 // No option id can be the empty choice's: ids are stored values, which never hold a NUL.
@@ -93,9 +95,11 @@ export function Picker({
   ]
   const selected = value ?? EMPTY
   const choose = (id: Key | null) => onChange(id === null || id === EMPTY ? null : String(id))
-  const shown = all.find((option) => option.id === selected)?.label ?? emptyLabel ?? ''
+  const chosen = all.find((option) => option.id === selected)
+  const shown = chosen?.label ?? emptyLabel ?? ''
+  const mask = (option?: PickerOption) => (option?.isMasked ? 'ph-no-capture' : '')
   // A chosen value reads as a value; the empty choice reads like Not set in a text field.
-  const valueClass = `${FIELD_VALUE_SHAPE} ${selected === EMPTY ? 'text-secondary' : 'text-primary'}`
+  const valueClass = `${FIELD_VALUE_SHAPE} ${selected === EMPTY ? 'text-secondary' : 'text-primary'} ${mask(chosen)}`
 
   if (touch) {
     return (
@@ -120,6 +124,7 @@ export function Picker({
           label: option.label,
           description: option.description,
           accessibleName: option.accessibleName,
+          isMasked: option.isMasked,
           checked: option.id === selected,
           onAction: () => {
             choose(option.id)
@@ -145,7 +150,8 @@ export function Picker({
             picking.current = false
           })
       }}
-      className={`${FIELD_ROW_BARE} ${ROW_HOVER} relative data-[disabled]:opacity-40 data-[disabled]:hover:bg-transparent ${invalid}`}
+      // The whole root: React Aria adds a hidden native select holding every option's label.
+      className={`${FIELD_ROW_BARE} ${ROW_HOVER} relative data-[disabled]:opacity-40 data-[disabled]:hover:bg-transparent ${invalid} ${all.some((option) => option.isMasked) ? 'ph-no-capture' : ''}`}
     >
       <Label className={`${FIELD_LABEL} ps-4`}>{label}</Label>
       {/* The button's hit area covers the whole row, so a press on the label opens it too. */}
@@ -173,7 +179,7 @@ export function Picker({
                 aria-label={option.accessibleName}
                 onPressStart={() => void (picking.current = true)}
                 onPressEnd={() => void setTimeout(() => void (picking.current = false))}
-                className={OPTION_ROW}
+                className={`${OPTION_ROW} ${mask(option)}`}
               >
                 {({ isSelected }) => (
                   <>

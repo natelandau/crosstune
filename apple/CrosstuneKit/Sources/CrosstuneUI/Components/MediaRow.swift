@@ -273,19 +273,34 @@ public struct MediaRow: View {
         }
     }
 
-    /// Whether the lines under the meta stack as full 44 point rows. One line's target reaches
-    /// into the space around it without growing the row; two padded that way would overlap,
-    /// and the later one would take the earlier one's taps.
+    /// Whether the lines under the meta stack, each with a target of its own height. One line's
+    /// target reaches into the space around it without growing the row; two that reach that way
+    /// would overlap, and the later one would take the earlier one's taps.
     var stacksLineControls: Bool { lineControls.count > 1 }
 
-    /// Whether a site line's target stays within its own height. On the Mac it also does under
-    /// key and tunings, where a reach upward would take clicks meant for the row.
-    private var keepsSiteTargetHeight: Bool {
+    /// Whether a line's target stops at the line above it. On the Mac it also does under key and
+    /// tunings: they describe the recording, so the row takes their clicks, and a pointer is
+    /// exact enough to tell the two lines apart.
+    private var stopsAtLineAbove: Bool {
         #if os(macOS)
             stacksLineControls || keyTunings != nil
         #else
             stacksLineControls
         #endif
+    }
+
+    /// The press of a site or tune line. Alone, the line also takes the space around its text: down
+    /// by the row's inset, to the row's edge where no notice is under it, and up to just short of the
+    /// middle of the line above, so a press aimed at the details still opens the recording.
+    private var linkLineStyle: RowButtonStyle {
+        #if os(macOS)
+            let above = MacStyle.mediaLinkReachAbove
+            let below = RecordingRows.macRowInset
+        #else
+            let above = spacing.rowInset
+            let below = spacing.rowInset
+        #endif
+        return .rowLine(reachAbove: stopsAtLineAbove ? 0 : above, below: stacksLineControls ? 0 : below)
     }
 
     @ViewBuilder private func innerControl(_ control: InnerControl) -> some View {
@@ -310,7 +325,7 @@ public struct MediaRow: View {
             #if os(macOS)
                 .macHoverAccent()
             #endif
-            .lineTarget(stacked: keepsSiteTargetHeight, reach: 12)
+            .lineTarget(stacked: stopsAtLineAbove, reach: 12)
         }
         .buttonStyle(.labelOnly)
         #if !os(macOS)
@@ -338,14 +353,14 @@ public struct MediaRow: View {
             #else
                 .foregroundStyle(.textSecondary)
             #endif
-            .lineTarget(stacked: keepsSiteTargetHeight, reach: 14)
+            .lineTarget(stacked: stacksLineControls)
         }
-        .buttonStyle(.rowLine)
+        .buttonStyle(linkLineStyle)
         .accessibilityLabel(line.name)
     }
 
-    /// Its own control over the row's, so a tap on the tune's name opens the tune rather than
-    /// playing. Only as wide as its text, leaving the rest of the line to the row.
+    /// Its own control over the row's, so a press on the tune's name opens the tune rather than
+    /// the recording. Only as wide as its text, leaving the rest of the line to the row.
     private func tuneLineButton(_ line: TuneLine) -> some View {
         Button(action: line.action) {
             HStack(spacing: Self.lineGlyphSpacing) {
@@ -362,9 +377,9 @@ public struct MediaRow: View {
             #else
                 .foregroundStyle(.textSecondary)
             #endif
-            .lineTarget(stacked: stacksLineControls, reach: 14)
+            .lineTarget(stacked: stacksLineControls)
         }
-        .buttonStyle(.rowLine)
+        .buttonStyle(linkLineStyle)
         .accessibilityLabel(line.name)
     }
 
@@ -669,9 +684,11 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// A 44 point hit area for a line inside a row. Alone, it reaches `reach` past the text into
-    /// the space around it without growing the row; stacked, each line takes a full 44 points.
-    fileprivate func lineTarget(stacked: Bool, reach: CGFloat) -> some View {
+    /// The hit area of a line inside a row. Stacked, each line is a full tap target tall on iPhone
+    /// and iPad, which grows the row, and its own height on the Mac. Alone, it reaches `reach` past
+    /// the text without growing the row, where its button's style takes presses across its label's
+    /// content shape. A borderless style does not: it takes its reach in ``RowButtonStyle``.
+    fileprivate func lineTarget(stacked: Bool, reach: CGFloat = 0) -> some View {
         Group {
             if stacked {
                 #if os(macOS)

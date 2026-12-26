@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { act } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { PlaceHint, PlaceResult } from '../../../api/types'
 import { PLACE_NAME_REQUIRED } from '../../../commands/messages'
 import type { CrosstuneDb } from '../../../db/schema'
@@ -10,6 +10,7 @@ import type { MapKit } from '../../../platform/mapkit'
 import { MapKitContext } from '../../../platform/useMapKit'
 import type { PlaceSearchOutcome } from '../../../sync/types'
 import { openTestDb } from '../../../test/db'
+import { fakeGeolocationForTest } from '../../../test/fakeGeolocation'
 import { fakeLocationPermissionForTest } from '../../../test/fakeLocationPermission'
 import { MAP_UNAVAILABLE } from '../../../ui/LocationMap'
 import { fakeMapKit, type FakeMapKitOptions } from '../../../test/fakeMapKit'
@@ -91,48 +92,6 @@ const captured = (extra: Partial<LocalRecording> = {}) =>
     ...extra,
   })
 
-/**
- * Answers `navigator.geolocation` with `at` for one test, or a refusal for null. A held answer
- * waits for the returned `release`.
- */
-function fakeGeolocation(at: { lat: number; lon: number; accuracy: number } | null, held: boolean) {
-  const waiting: (() => void)[] = []
-  let now = at
-  let reads = 0
-  const descriptor = Object.getOwnPropertyDescriptor(navigator, 'geolocation')
-  Object.defineProperty(navigator, 'geolocation', {
-    configurable: true,
-    value: {
-      getCurrentPosition: (
-        ok: (position: {
-          coords: { latitude: number; longitude: number; accuracy: number }
-        }) => void,
-        fail?: (error: unknown) => void,
-      ) => {
-        reads += 1
-        const answer = () => {
-          if (!now) return fail?.({ code: 1 })
-          ok({ coords: { latitude: now.lat, longitude: now.lon, accuracy: now.accuracy } })
-        }
-        if (held) waiting.push(answer)
-        else answer()
-      },
-    },
-  })
-  onTestFinished(() => {
-    if (descriptor) Object.defineProperty(navigator, 'geolocation', descriptor)
-    else Reflect.deleteProperty(navigator, 'geolocation')
-  })
-  const release = () => waiting.splice(0).forEach((answer) => answer())
-  /** Changes what the next read answers. */
-  release.answerWith = (next: typeof at) => {
-    now = next
-  }
-  /** How many times the device's location was read. */
-  release.reads = () => reads
-  return release
-}
-
 async function setup({
   recording = captured(),
   places = [],
@@ -140,7 +99,6 @@ async function setup({
   mapkitLoading = false,
   permission = 'unknown',
   device = null,
-  holdDevice = false,
   searchPlaces = async () => ({ kind: 'ok', results: [] }),
   density,
 }: {
@@ -151,14 +109,13 @@ async function setup({
   /** Holds MapKit's load, so it never finishes. */
   mapkitLoading?: boolean
   permission?: LocationPermission
-  device?: { lat: number; lon: number; accuracy: number } | null
-  /** Holds the device's answer until `releaseDevice`. */
-  holdDevice?: boolean
+  /** Where the device is, null for one that cannot say, or `held` for a test that answers later. */
+  device?: { lat: number; lon: number } | 'held' | null
   searchPlaces?: (q: string, near?: PlaceHint) => Promise<PlaceSearchOutcome>
   density?: 'touch' | 'pointer'
 } = {}) {
   fakeLocationPermissionForTest(permission)
-  const releaseDevice = fakeGeolocation(device, holdDevice)
+  const geolocation = fakeGeolocationForTest(device === 'held' ? undefined : device)
   await db.recordings.put(recording)
   if (places.length) await db.places.bulkPut(places)
   const analytics = recordingAnalytics()
@@ -203,7 +160,7 @@ async function setup({
     await Promise.all(writes)
     return writes.length
   }
-  return { analytics, search, seen: fake?.seen ?? null, releaseDevice, settledWrites }
+  return { analytics, search, seen: fake?.seen ?? null, geolocation, settledWrites }
 }
 
 const editor = () => page.getByRole('dialog', { name: LOCATION_LABEL })
@@ -248,7 +205,7 @@ it('Use current location sets a device place on dismissal', async () => {
   const { analytics, settledWrites } = await setup({
     recording: recordingRow('r1', { label: 'Fast version' }),
     permission: 'granted',
-    device: { ...DEVICE, accuracy: 8 },
+    device: DEVICE,
   })
   await row(USE_CURRENT_LOCATION).click()
   await expect.element(section(CURRENT_LOCATION)).toBeVisible()
@@ -258,7 +215,7 @@ it('Use current location sets a device place on dismissal', async () => {
   expect(await db.recordings.get('r1')).toMatchObject({
     place_lat: DEVICE.lat,
     place_lon: DEVICE.lon,
-    place_accuracy_m: 8,
+    place_accuracy_m: 12,
     place_name: null,
     place_id: null,
   })
@@ -271,7 +228,7 @@ it('Use current location sets a device place on dismissal', async () => {
 })
 
 it('Use current location says so when there is no fix, and clears on the next press', async () => {
-  const { releaseDevice, settledWrites } = await setup({
+  const { geolocation, settledWrites } = await setup({
     recording: recordingRow('r1'),
     permission: 'granted',
     device: null,
@@ -280,7 +237,7 @@ it('Use current location says so when there is no fix, and clears on the next pr
   await expect.element(editor().getByText(NO_CURRENT_LOCATION)).toBeVisible()
   await expect.element(row(USE_CURRENT_LOCATION)).toBeEnabled()
   expect(await settledWrites()).toBe(0)
-  releaseDevice.answerWith({ ...DEVICE, accuracy: 8 })
+  geolocation.answerWith(DEVICE)
   await row(USE_CURRENT_LOCATION).click()
   await expect.element(section(CURRENT_LOCATION)).toBeVisible()
   await expect.element(editor().getByText(NO_CURRENT_LOCATION)).not.toBeInTheDocument()
@@ -290,16 +247,15 @@ it.each([
   ['while the browser asks for access', 'prompt', ''],
   ['once access is granted', 'granted', WORKING],
 ] as const)('Use current location shows its spinner only %s', async (_, permission, shown) => {
-  const { releaseDevice } = await setup({
+  const { geolocation } = await setup({
     recording: recordingRow('r1'),
     permission,
-    device: { ...DEVICE, accuracy: 8 },
-    holdDevice: true,
+    device: 'held',
   })
   const button = row(USE_CURRENT_LOCATION)
   await expect.element(button).toBeEnabled()
   // With access on, the editor reads the device once it learns so, which nothing on screen shows.
-  if (permission === 'granted') await expect.poll(() => releaseDevice.reads()).toBe(1)
+  if (permission === 'granted') await expect.poll(() => geolocation.requests()).toBe(1)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
     ;(button.element() as HTMLElement).click()
@@ -310,31 +266,29 @@ it.each([
   } finally {
     vi.useRealTimers()
   }
-  releaseDevice()
+  geolocation.find(DEVICE.lat, DEVICE.lon)
   await expect.element(section(CURRENT_LOCATION)).toBeVisible()
 })
 
 it('Use current location links a saved location made while the fix is pending', async () => {
-  const { releaseDevice } = await setup({
+  const { geolocation } = await setup({
     permission: 'granted',
-    device: { ...north(5), accuracy: 8 },
-    holdDevice: true,
+    device: 'held',
   })
   await row(USE_CURRENT_LOCATION).click()
   await db.places.put(placeRow('p1', 'The barn', north(10)))
-  releaseDevice()
+  geolocation.find(north(5).lat, north(5).lon)
   await expect.element(section(CURRENT_LOCATION).getByText('The barn')).toBeVisible()
 })
 
 it('Use current location says so when the saved locations cannot be read', async () => {
-  const { releaseDevice, settledWrites } = await setup({
+  const { geolocation, settledWrites } = await setup({
     permission: 'granted',
-    device: { ...north(5), accuracy: 8 },
-    holdDevice: true,
+    device: 'held',
   })
   await row(USE_CURRENT_LOCATION).click()
   vi.spyOn(db.places, 'toArray').mockRejectedValue(new Error('Database closed'))
-  releaseDevice()
+  geolocation.find(north(5).lat, north(5).lon)
   await expect.element(editor().getByText(NO_CURRENT_LOCATION)).toBeVisible()
   expect(await settledWrites()).toBe(0)
 })
@@ -361,18 +315,17 @@ it('access off: current location is inert, Nearby empty, opens on Saved', async 
 })
 
 it("opens on Nearby while the device's fix is read, and stays there once it lands", async () => {
-  const { releaseDevice, seen } = await setup({
+  const { geolocation, seen } = await setup({
     recording: recordingRow('r1'),
     places: [placeRow('p1', 'The barn')],
     permission: 'granted',
-    device: { ...DEVICE, accuracy: 8 },
-    holdDevice: true,
+    device: 'held',
     mapkit: {},
   })
   const nearby = editor().getByRole('tab', { name: NEARBY_LOCATIONS })
   await expect.element(nearby).toHaveAttribute('aria-selected', 'true')
-  await expect.poll(() => releaseDevice.reads()).toBe(1)
-  releaseDevice()
+  await expect.poll(() => geolocation.requests()).toBe(1)
+  geolocation.find(DEVICE.lat, DEVICE.lon)
   await expect.poll(() => seen!.searches.length).toBeGreaterThan(0)
   await expect.element(nearby).toHaveAttribute('aria-selected', 'true')
 })
@@ -382,7 +335,7 @@ it('keeps the list it opened on when a fix arrives after location access turns o
     recording: recordingRow('r1'),
     places: [placeRow('p1', 'The barn', DEVICE)],
     permission: 'prompt',
-    device: { ...DEVICE, accuracy: 8 },
+    device: DEVICE,
   })
   const saved = editor().getByRole('tab', { name: SAVED_LOCATIONS })
   await expect.element(saved).toHaveAttribute('aria-selected', 'true')
@@ -698,11 +651,11 @@ it('shows a linked recording with no point of its own at its saved location', as
 
 it('centers Nearby on the saved location of a linked recording with no point of its own', async () => {
   const shed = { lat: DEVICE.lat + 12 / M_PER_DEGREE, lon: DEVICE.lon }
-  const { releaseDevice, seen } = await setup({
+  const { geolocation, seen } = await setup({
     recording: linkedOnly(),
     places: [BARN],
     permission: 'granted',
-    device: { ...SPOT, accuracy: 8 },
+    device: SPOT,
     mapkit: {
       places: [
         { id: 'v1', name: 'The shed', coordinate: { latitude: shed.lat, longitude: shed.lon } },
@@ -719,7 +672,7 @@ it('centers Nearby on the saved location of a linked recording with no point of 
     .poll(() => seen!.searches.at(-1)?.center)
     .toMatchObject({ latitude: DEVICE.lat, longitude: DEVICE.lon })
   // Read once the distance and the search show the settled center, so a late read would count.
-  expect(releaseDevice.reads()).toBe(0)
+  expect(geolocation.requests()).toBe(0)
 })
 
 it('offers Rename, not Name, once a saved location is picked', async () => {
@@ -900,17 +853,16 @@ it('Escape on the naming step goes back with the pick kept, and a second discard
 })
 
 it('a fix that arrives after a later pick never replaces it', async () => {
-  const { releaseDevice } = await setup({
+  const { geolocation } = await setup({
     permission: 'granted',
-    device: { ...DEVICE, accuracy: 8 },
-    holdDevice: true,
+    device: 'held',
     searchPlaces: async () => ({ kind: 'ok', results: [JALOPY] }),
   })
   await row(USE_CURRENT_LOCATION).click()
   await searchFor('jalopy')
   await option(pickLocationName(JALOPY.title, JALOPY.subtitle)).click()
   await expect.element(section(CURRENT_LOCATION).getByText(JALOPY.name)).toBeVisible()
-  releaseDevice()
+  geolocation.find(DEVICE.lat, DEVICE.lon)
   await expect.element(row(USE_CURRENT_LOCATION)).toBeEnabled()
   await done()
   await expect.poll(async () => (await db.recordings.get('r1'))?.place_name).toBe(JALOPY.name)
@@ -918,10 +870,9 @@ it('a fix that arrives after a later pick never replaces it', async () => {
 })
 
 it('a fix whose saved locations are still being read never replaces a later pick', async () => {
-  const { releaseDevice } = await setup({
+  const { geolocation } = await setup({
     permission: 'granted',
-    device: { ...DEVICE, accuracy: 8 },
-    holdDevice: true,
+    device: 'held',
     searchPlaces: async () => ({ kind: 'ok', results: [JALOPY] }),
   })
   await row(USE_CURRENT_LOCATION).click()
@@ -935,7 +886,7 @@ it('a fix whose saved locations are still being read never replaces a later pick
       () =>
         read.then(() => toArray()).finally(() => (readDone = true)) as ReturnType<typeof toArray>,
     )
-  releaseDevice()
+  geolocation.find(DEVICE.lat, DEVICE.lon)
   await expect.poll(() => held.mock.calls.length).toBeGreaterThan(0)
   await searchFor('jalopy')
   await option(pickLocationName(JALOPY.title, JALOPY.subtitle)).click()

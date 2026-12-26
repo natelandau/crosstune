@@ -107,8 +107,10 @@ private let contextCases: [ContextCase] = [
         let comparison = Dictionary(
             uniqueKeysWithValues: PlanSheet.comparison(recordingLimit: 5).map { ($0.title, $0.symbol) })
         let included = Dictionary(uniqueKeysWithValues: PlanSheet.included.map { ($0.title, $0.symbol) })
-        #expect(try #require(comparison[PlanText.featureRecordings]) == included[PlanText.includedRecord])
-        #expect(try #require(comparison[PlanText.featureSyncedStorage]) == included[PlanText.includedEveryDevice])
+        let recordings = try #require(comparison[PlanText.featureRecordings])
+        let syncedStorage = try #require(comparison[PlanText.featureSyncedStorage])
+        #expect(recordings == included[PlanText.includedRecord])
+        #expect(syncedStorage == included[PlanText.includedEveryDevice])
     }
 
     @Test func annualCarriesTheSavingAndMonthlyDoesNot() {

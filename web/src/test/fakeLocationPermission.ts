@@ -19,9 +19,13 @@ let active: { state: LocationPermission; status: FakeStatus | null } | null = nu
 /**
  * Answers `navigator.permissions` for geolocation with `state` for one test, 'unknown' being a
  * query that fails. A second call in the same test changes the answer in place, and the real
- * `navigator.permissions` comes back when the test ends.
+ * `navigator.permissions` comes back when the test ends. Each query answers once `answersAfter`
+ * settles.
  */
-export function fakeLocationPermissionForTest(state: LocationPermission): FakeLocationPermission {
+export function fakeLocationPermissionForTest(
+  state: LocationPermission,
+  { answersAfter }: { answersAfter?: Promise<unknown> } = {},
+): FakeLocationPermission {
   const controller: FakeLocationPermission = {
     set: (next) => {
       if (!active) return
@@ -44,6 +48,7 @@ export function fakeLocationPermissionForTest(state: LocationPermission): FakeLo
     configurable: true,
     value: {
       query: async ({ name }: PermissionDescriptor) => {
+        await answersAfter
         if (name !== 'geolocation' || fake.state === 'unknown') {
           throw new TypeError(`No permission state for ${name}`)
         }

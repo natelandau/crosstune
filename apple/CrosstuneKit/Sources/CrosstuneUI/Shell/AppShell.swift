@@ -57,6 +57,8 @@ public struct AppShell: View {
     @State private var widgetFailure: String?
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var sizeClass
+        /// Compact on an iPhone held sideways and nowhere else.
+        @Environment(\.verticalSizeClass) private var heightClass
         @SceneStorage("shell.tab") private var savedTab: Destination = .catalog
     #endif
 
@@ -89,7 +91,10 @@ public struct AppShell: View {
     public var body: some View {
         layout
             #if os(iOS)
+                .onChange(of: heightClass, initial: true) { place.isSideways = heightClass == .compact }
                 .onChange(of: sizeClass) { _, next in
+                    // Which pages the wider shell can keep depends on it.
+                    place.isSideways = heightClass == .compact
                     if next == .compact { place.narrowed() } else if next == .regular { place.widened() }
                 }
             #endif
@@ -218,6 +223,7 @@ public struct AppShell: View {
             #if os(iOS)
                 // The shell's own layout rather than the size class, which turns a frame before it.
                 .environment(\.windowIsRegular, !place.showsCompactShell(windowIsCompact: sizeClass == .compact))
+                .environment(\.phoneIsSideways, heightClass == .compact)
                 .onAppear { place.restore(tab: savedTab, compact: sizeClass == .compact) }
                 .onChange(of: place.tabToSave(saved: savedTab)) { _, next in savedTab = next }
             #endif

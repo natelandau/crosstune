@@ -55,4 +55,16 @@ extension View {
     package func elevation(_ elevation: Elevation, isShown: Bool = true) -> some View {
         modifier(ElevationShadow(elevation: elevation, isShown: isShown))
     }
+
+    /// Draws this view as a card that floats over content, such as a map, with corners of `radius`.
+    package func floatingCard(radius: CGFloat) -> some View {
+        background(Palette.pageBackground)
+            .clipShape(.rect(cornerRadius: radius))
+            // On a shape of its own, since the clip would cut the shadow off.
+            .background {
+                RoundedRectangle(cornerRadius: radius)
+                    .fill(Palette.pageBackground)
+                    .elevation(.float)
+            }
+    }
 }

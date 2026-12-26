@@ -219,10 +219,10 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let built: [(String, [String: String], String)] = [
             ("freeHelp", ["limit": "5", "STORAGE_FREE": PlanText.storageFree], PlanText.freeHelp(5)),
             ("atLimitBody", ["limit": "5"], PlanText.atLimitBody(5)),
-            ("overLimitBody", ["limit": "5", "counted": "40"], PlanText.overLimitBody(5, 40)),
-            ("freeCount", ["counted": "2", "limit": "5"], PlanText.freeCount(2, 5)),
-            ("planCount", ["counted": "2", "limit": "5"], PlanText.planCount(2, 5)),
-            ("overLimitCount", ["limit": "5", "counted": "40"], PlanText.overLimitCount(5, 40)),
+            ("overLimitBody", ["limit": "5", "formatCount(counted)": "40"], PlanText.overLimitBody(5, 40)),
+            ("freeCount", ["formatCount(counted)": "2", "limit": "5"], PlanText.freeCount(2, 5)),
+            ("planCount", ["formatCount(counted)": "2", "limit": "5"], PlanText.planCount(2, 5)),
+            ("overLimitCount", ["limit": "5", "formatCount(counted)": "40"], PlanText.overLimitCount(5, 40)),
             ("recordingPlace", ["place": "2", "limit": "5"], PlanText.recordingPlace(2, 5)),
             (
                 "lastPlaceFilled",

@@ -1,4 +1,5 @@
 #if os(macOS)
+    import CrosstuneAnalytics
     import CrosstuneStore
     import CrosstuneTestSupport
     import Foundation
@@ -43,6 +44,40 @@
             place.openRecordingPage("r1", source: .recordings)
             #expect(place.sidebar == .recordings)
             #expect(place.detailPath.detail == .recording("r1"))
+        }
+
+        /// A page over the map closes back to the map. Elsewhere it closes back to the tune under it.
+        @Test(
+            arguments: [
+                (.map, .recordings, nil), (.map, .recordingsMap, nil), (.map, .player, "t1"),
+                (.list, .recordings, "t1"),
+            ] as [(RecordingsViewChoice, ActionSource, String?)])
+        func aRecordingFromTheRowsClearsAnEarlierTuneOnlyOverTheMap(
+            view: RecordingsViewChoice, source: ActionSource, tune: String?
+        ) {
+            let place = ShellPlace()
+            place.sidebar = .recordings
+            place.recordingsMap.view = view
+            place.detailPath.tune = "t1"
+
+            place.openRecordingPage("r1", source: source)
+
+            #expect(place.detailPath.recording == "r1")
+            #expect(place.detailPath.tune == tune)
+        }
+
+        /// A tune opened beside another screen would cover the map.
+        @Test(arguments: [(.map, nil), (.list, "t1")] as [(RecordingsViewChoice, String?)])
+        func goingToTheRecordingsShowsTheMapInPlaceOfAnotherScreensTune(view: RecordingsViewChoice, tune: String?) {
+            let place = ShellPlace()
+            place.recordingsMap.view = view
+            place.detailPath.tune = "t1"
+            place.sidebar = .recordings
+            #expect(place.detailPath.tune == tune)
+
+            place.detailPath.tune = "t2"
+            place.sidebar = .recordings
+            #expect(place.detailPath.tune == "t2")
         }
 
         @Test func openingAnyTuneClosesTheRecordingPage() {

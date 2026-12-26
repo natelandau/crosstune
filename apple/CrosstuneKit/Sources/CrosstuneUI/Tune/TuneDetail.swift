@@ -188,7 +188,7 @@ public enum DeleteTuneMessage {
         let kept =
             count == 1
             ? "\(capitalized) recording is kept under Unfiled in Recordings."
-            : "\(capitalized) \(count) recordings are kept under Unfiled in Recordings."
+            : "\(capitalized) \(StatsCopy.countRecordings(count)) are kept under Unfiled in Recordings."
         let text = "\(removed) \(kept)"
         return recordingFiles.contains(where: { $0?.localState.isNotUploaded == true })
             ? "\(text) \(notUploaded)" : text
@@ -202,7 +202,7 @@ public enum DeleteTuneMessage {
     /// The button that also deletes the recordings, nil when the delete can remove none.
     public static func deleteRecordingsButton(tuneCount: Int, recordingCount: Int) -> String? {
         guard recordingCount > 0 else { return nil }
-        let recordings = recordingCount == 1 ? "Recording" : "\(recordingCount) Recordings"
+        let recordings = recordingCount == 1 ? "Recording" : "\(groupedThousands(recordingCount)) Recordings"
         return "\(keepButton(tuneCount: tuneCount)) and \(recordings)"
     }
 }

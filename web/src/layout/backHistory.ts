@@ -45,7 +45,7 @@ function record(key: string, from: string) {
 
 const trimSlash = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
 
-/** The pathname of the entry behind the one with `key`, when this session saw it pushed. */
+/** The path and search of the entry behind the one with `key`, when this session saw it pushed. */
 function enteredFrom(key: string): string | undefined {
   return entered.get(key)
 }
@@ -58,7 +58,7 @@ export function useBackHistory() {
     const prev = previous.current
     previous.current = location
     if (!prev || prev.key === location.key) return
-    if (type === 'PUSH') record(location.key, trimSlash(prev.pathname))
+    if (type === 'PUSH') record(location.key, trimSlash(prev.pathname) + prev.search)
     else if (type === 'REPLACE') {
       const behind = entered.get(prev.key)
       if (behind !== undefined) record(location.key, behind)

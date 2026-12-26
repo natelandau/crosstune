@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneStore
+import CrosstuneVocabulary
 import Foundation
 
 /// The words for the account's plan, identical to the web's.
@@ -96,22 +97,22 @@ public enum PlanText {
 
     /// The Plan sheet's line for an account that holds more recordings than its limit lets play.
     nonisolated public static func overLimitBody(_ limit: Int, _ counted: Int) -> String {
-        "Your \(limit) oldest recordings play. Get Premium to play all \(counted)."
+        "Your \(limit) oldest recordings play. Get Premium to play all \(groupedThousands(counted))."
     }
 
     /// The Recordings screen's count of a free account's recordings.
     nonisolated public static func freeCount(_ counted: Int, _ limit: Int) -> String {
-        "\(counted) of \(limit) free recordings"
+        "\(groupedThousands(counted)) of \(limit) free recordings"
     }
 
     /// The Settings count of a free account's recordings.
     nonisolated public static func planCount(_ counted: Int, _ limit: Int) -> String {
-        "\(counted) of \(limit) recordings"
+        "\(groupedThousands(counted)) of \(limit) recordings"
     }
 
     /// The count of an account that holds more recordings than its limit lets play.
     nonisolated public static func overLimitCount(_ limit: Int, _ counted: Int) -> String {
-        "\(limit) of \(counted) recordings play"
+        "\(limit) of \(groupedThousands(counted)) recordings play"
     }
 
     /// The count of a limited account's recordings: worded by `within` while they all play, and by how
@@ -143,7 +144,7 @@ public enum PlanText {
 
     /// The message for picked recording files a free plan had no room for.
     nonisolated public static func notAdded(_ count: Int, _ limit: Int) -> String {
-        let files = count == 1 ? "1 file was" : "\(count) files were"
+        let files = count == 1 ? "1 file was" : "\(groupedThousands(count)) files were"
         return "\(files) not added. Your free plan holds \(limit) recordings."
     }
 

@@ -60,13 +60,13 @@ extension RecordingsFilterPick: Codable {
 
 /// The recording fields the Recordings list filters by.
 public enum RecordingsFilterField: Hashable, Sendable {
-    case source, players, key
+    case source, players, key, location
     /// One instrument's tuning, so each instrument's tunings filter on their own.
     case tuning(String)
 
     /// The fields a musician who plays `instruments` filters by, in the sheet's order.
     public static func visible(instruments: Set<String>) -> [RecordingsFilterField] {
-        [.source, .players, .key] + Vocabulary.instruments.filter(instruments.contains).map(tuning)
+        [.source, .players, .key, .location] + Vocabulary.instruments.filter(instruments.contains).map(tuning)
     }
 
     /// The filter's label in the sheet.
@@ -75,6 +75,7 @@ public enum RecordingsFilterField: Hashable, Sendable {
         case .source: RecordingPageCopy.source
         case .players: RecordingPageCopy.players
         case .key: TuneFieldLabels.key
+        case .location: RecordingPageCopy.location
         case .tuning(let instrument): TuneFieldLabels.tuning(instrument, played: played)
         }
     }
@@ -97,18 +98,29 @@ public enum RecordingsFilterField: Hashable, Sendable {
     /// capsules.
     var author: ChipTextAuthor {
         switch self {
-        case .source, .players: .person
+        case .source, .players, .location: .person
         case .key, .tuning: .app
         }
     }
 
-    /// The values a recording holds for the field. Blank text holds none.
-    func values(of recording: Recording) -> [String] {
+    /// Make the test of whether `pick` lets a recording through, by this field's values. Location's
+    /// Not Set asks for coordinates, not a name: a recording with a point and no name is on a map.
+    func matcher(_ pick: RecordingsFilterPick) -> (RecordingView) -> Bool {
+        if self == .location, pick == .notSet { return { $0.recording.placeLat == nil } }
+        let test = pick.matcher()
+        return { view in test(values(of: view)) }
+    }
+
+    /// The values a recording holds for the field, a location by the name the app shows. Blank
+    /// text holds none.
+    func values(of view: RecordingView) -> [String] {
+        let recording = view.recording
         let values =
             switch self {
             case .source: [recording.sourceName].compactMap(\.self)
             case .players: recording.playerNames
             case .key: [recording.key].compactMap(\.self)
+            case .location: [view.shownPlace].compactMap(\.self)
             case .tuning(let instrument):
                 [tuningEntry(recording.tunings, instrument: instrument).tuning].compactMap(\.self)
             }
@@ -121,6 +133,7 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
     public var source: RecordingsFilterPick
     public var players: RecordingsFilterPick
     public var key: RecordingsFilterPick
+    public var location: RecordingsFilterPick
     /// Each set tuning filter by instrument. An instrument missing here is at Any.
     private var tunings: [String: RecordingsFilterPick]
 
@@ -132,11 +145,12 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
 
     public init(
         source: RecordingsFilterPick, players: RecordingsFilterPick, key: RecordingsFilterPick,
-        tunings: [String: RecordingsFilterPick] = [:]
+        location: RecordingsFilterPick = .any, tunings: [String: RecordingsFilterPick] = [:]
     ) {
         self.source = source
         self.players = players
         self.key = key
+        self.location = location
         self.tunings = tunings.filter { $0.value != .any }
     }
 
@@ -166,6 +180,7 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
                 case .source: "source"
                 case .players: "players"
                 case .key: "key"
+                case .location: "location"
                 case .tuning(let instrument): "tuning:\(instrument)"
                 }
         }
@@ -180,6 +195,7 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
             case .source: source
             case .players: players
             case .key: key
+            case .location: location
             case .tuning(let instrument): tunings[instrument] ?? .any
             }
         }
@@ -188,6 +204,7 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
             case .source: source = newValue
             case .players: players = newValue
             case .key: key = newValue
+            case .location: location = newValue
             case .tuning(let instrument): tunings[instrument] = newValue == .any ? nil : newValue
             }
         }
@@ -212,15 +229,15 @@ public struct RecordingsFilters: Hashable, Sendable, Codable {
 
     /// Whether the recording passes every set filter. A players filter keeps a recording that
     /// lists the name anywhere.
-    public func matches(_ recording: Recording) -> Bool {
-        matcher()(recording)
+    public func matches(_ view: RecordingView) -> Bool {
+        matcher()(view)
     }
 
     /// ``matches(_:)`` with each picked value folded once, for a pass over many recordings. A
     /// field left at Any is never read.
-    func matcher() -> (Recording) -> Bool {
-        let tests = setFields.map { ($0, self[$0].matcher()) }
-        return { recording in tests.allSatisfy { field, test in test(field.values(of: recording)) } }
+    func matcher() -> (RecordingView) -> Bool {
+        let tests = setFields.map { $0.matcher(self[$0]) }
+        return { view in tests.allSatisfy { $0(view) } }
     }
 
     /// Whether a recording with every filtered field empty passes, as a capture never saved does.
@@ -254,7 +271,7 @@ struct RecordingsFilterToken: Hashable {
     let label: String
     /// The text a screen reader speaks: "Key: B flat".
     let spokenLabel: String
-    /// A source or a player is the person's words, held to fewer lines at large text sizes.
+    /// A source, a player, or a location is the person's words, held to fewer lines at large text sizes.
     let author: ChipTextAuthor
 }
 
@@ -264,23 +281,28 @@ public struct RecordingFilterChoices: Hashable, Sendable {
     public var players: [String]
     /// In the key chooser's order, a key this build does not know last.
     public var keys: [String]
+    /// Each location by the name the app shows.
+    public var locations: [String]
     /// Each instrument's tunings, by instrument.
     public var tunings: [String: [String]]
 
-    public static let none = RecordingFilterChoices(sources: [], players: [], keys: [], tunings: [:])
+    public static let none = RecordingFilterChoices(sources: [], players: [], keys: [], locations: [], tunings: [:])
 
-    public init(sources: [String], players: [String], keys: [String], tunings: [String: [String]]) {
+    public init(
+        sources: [String], players: [String], keys: [String], locations: [String], tunings: [String: [String]]
+    ) {
         self.sources = sources
         self.players = players
         self.keys = keys
+        self.locations = locations
         self.tunings = tunings
     }
 
     /// One spelling per value the fold calls the same, the one most recordings hold. Sources,
-    /// players, and tunings A to Z, keys in the key chooser's order.
-    public init(_ recordings: [Recording]) {
+    /// players, locations, and tunings A to Z, keys in the key chooser's order.
+    public init(_ views: [RecordingView]) {
         func distinct(_ field: RecordingsFilterField) -> [String] {
-            groupByFold(recordings.flatMap(field.values(of:))) { $0 }.map(\.shown)
+            groupByFold(views.flatMap(field.values(of:))) { $0 }.map(\.shown)
         }
         let keyRank = { (key: String) in Vocabulary.allKeys.firstIndex(of: key) ?? Vocabulary.allKeys.count }
         self.init(
@@ -289,6 +311,7 @@ public struct RecordingFilterChoices: Hashable, Sendable {
             keys: distinct(.key).sorted { a, b in
                 keyRank(a) != keyRank(b) ? keyRank(a) < keyRank(b) : isAlphabeticallyBefore(a, b)
             },
+            locations: distinct(.location).sorted(by: isAlphabeticallyBefore),
             tunings: Dictionary(
                 uniqueKeysWithValues: Vocabulary.instruments.map {
                     ($0, distinct(.tuning($0)).sorted(by: isAlphabeticallyBefore))
@@ -300,6 +323,7 @@ public struct RecordingFilterChoices: Hashable, Sendable {
         case .source: sources
         case .players: players
         case .key: keys
+        case .location: locations
         case .tuning(let instrument): tunings[instrument] ?? []
         }
     }

@@ -1,0 +1,38 @@
+{
+  "description": "A place less than 44 points from a larger one joins its group, which sits at the larger place.",
+  "input": {
+    "places": [
+      {
+        "key": "a",
+        "lat": 0,
+        "lon": 0,
+        "count": 10
+      },
+      {
+        "key": "b",
+        "lat": 0,
+        "lon": 0.05,
+        "count": 5
+      }
+    ],
+    "level": 10
+  },
+  "expected": {
+    "groups": [
+      {
+        "members": [
+          "a",
+          "b"
+        ],
+        "lat": 0,
+        "lon": 0,
+        "count": 15,
+        "offset": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    ],
+    "split_level": 10.5
+  }
+}

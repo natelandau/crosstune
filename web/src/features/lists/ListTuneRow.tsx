@@ -13,6 +13,7 @@ import type { RowAction } from '../../ui/Row'
 import { moveActions } from '../../ui/sharedActions'
 import { scansAction } from '../scans/scansAction'
 import { ListRowPlay } from './ListRowPlay'
+import { formatCount } from '../../text/format'
 
 /**
  * A tune in a list: the tune row's parts, then its own play control. Its position shows
@@ -97,7 +98,7 @@ export const ListTuneRow = memo(function ListTuneRow({
           playing={playing}
         />
       }
-      lead={<span className="sr-only">{position}, </span>}
+      lead={<span className="sr-only">{formatCount(position)}, </span>}
     />
   )
 })

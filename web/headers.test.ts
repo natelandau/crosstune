@@ -199,10 +199,13 @@ describe('_headers', () => {
     expect(cspDirective('worker-src')).toContain('blob:')
   })
 
-  it('keeps the microphone for recording and refuses framing', () => {
+  it.each(['geolocation', 'microphone'])('allows the %s for the app itself', (feature) => {
     expect(rulesFor('/*')).toContainEqual(
-      expect.stringMatching(/^Permissions-Policy: .*microphone=\(self\)/),
+      expect.stringMatching(new RegExp(`^Permissions-Policy: .*${feature}=\\(self\\)`)),
     )
+  })
+
+  it('refuses framing', () => {
     expect(cspDirective('frame-ancestors')).toEqual(["'none'"])
     expect(cspDirective('object-src')).toEqual(["'none'"])
   })

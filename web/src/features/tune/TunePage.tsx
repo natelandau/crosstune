@@ -45,7 +45,8 @@ import { useFrame } from '../../platform/frame'
 import { useStampedDensity } from '../../platform/density'
 import { ListPickerSheet } from '../selection/ListPickerSheet'
 import { useDetailPage } from '../../layout/Columns'
-import { BackLink, PaneBar } from '../../layout/PaneBar'
+import { PageBack } from '../../layout/PageBack'
+import { PaneBar } from '../../layout/PaneBar'
 import { RECORD_UNAVAILABLE, useRecordLauncher } from '../../app/recordLauncher'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
@@ -284,7 +285,7 @@ function TuneDocument({
     <div hidden={hidden} inert={hidden}>
       <PaneBar
         title={title}
-        leading={<BackLink to={parent} label={parentLabel} />}
+        leading={<PageBack to={parent} label={parentLabel} />}
         trailing={!moreOnTitle && moreMenu}
       />
       <article>

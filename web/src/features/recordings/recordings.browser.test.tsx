@@ -1,3 +1,4 @@
+import { act } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { NO_INSTRUMENTS } from '../settings/useInstruments'
@@ -37,7 +38,9 @@ import { FILTERS, filtersLabel, removeFilterLabel, RESET } from '../../ui/filter
 import { SORT_CONTROL_LEAD } from '../../ui/sortCopy'
 import { destination } from '../../layout/destinations'
 import { CHOOSE_FROM_RECORDING, NO_TUNE_SELECTED } from '../../layout/DetailEmpty'
+import type { Density } from '../../platform/density'
 import { renderApp } from '../../test/renderApp'
+import { tapAt } from '../../test/tap'
 import { TUNE } from '../tune/tunePageCopy'
 import { NOTHING_MATCHES } from '../catalog/catalogCopy'
 import { DROP_TO_IMPORT } from './DropOverlay'
@@ -79,9 +82,9 @@ beforeEach(() => {
   window.dispatchEvent(new StorageEvent('storage', { key: null }))
 })
 
-function show(frame = WIDE) {
+function show(frame = WIDE, density?: Density) {
   listRole = frame === WIDE ? 'region' : 'main'
-  return renderApp({ path: RECORDINGS.root, db, frame })
+  return renderApp({ path: RECORDINGS.root, db, frame, density })
 }
 
 // A tune page's own Recordings section keeps the same name, so the column is the one that
@@ -430,6 +433,59 @@ it("pushes a filed recording's tune from its tune line on the phone", async () =
     .element(page.getByRole('main', { name: TUNE }).getByRole('heading', { level: 1 }))
     .toHaveTextContent("Soldier's Joy")
 })
+
+it.each(['Q', "Soldier's Joy"])('gives the tune line of %s a full touch target', async (title) => {
+  await db.tunes.put(tuneRow('line', title))
+  await db.recordings.put(recordingRow('r2', { label: 'Joy recording', tune_id: 'line' }))
+  await show(PHONE, 'touch')
+  const line = row('Joy recording').getByRole('button', { name: openTuneName(title) })
+  await expect.element(line).toBeVisible()
+  const { width, height } = line.element().getBoundingClientRect()
+  expect(width).toBeGreaterThanOrEqual(44)
+  expect(height).toBeGreaterThanOrEqual(44)
+})
+
+it.each<[string, string, (line: DOMRect) => { x: number; y: number }]>([
+  ['the tune', 'on the tune line', (line) => ({ x: line.left + 20, y: line.top + 2 })],
+  ['the recording', 'just above it', (line) => ({ x: line.left + 20, y: line.top - 4 })],
+  ['the recording', 'just below it', (line) => ({ x: line.left + 20, y: line.bottom + 4 })],
+  ['the recording', 'just past its end', (line) => ({ x: line.right + 6, y: line.top + 22 })],
+  ['the recording', 'far past its end', (line) => ({ x: line.right + 60, y: line.top + 22 })],
+])('opens %s from a tap %s', async (opened, _, at) => {
+  await db.tunes.put(tuneRow('line', "Soldier's Joy"))
+  await db.recordings.put(recordingRow('r2', { label: 'Joy recording', tune_id: 'line' }))
+  const { router } = await show(PHONE, 'touch')
+  const line = row('Joy recording').getByRole('button', { name: openTuneName("Soldier's Joy") })
+  await expect.element(line).toBeVisible()
+  await tapAt(at(line.element().getBoundingClientRect()))
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe(opened === 'the tune' ? `${RECORDINGS.root}/line` : `${RECORDINGS.root}/recording/r2`)
+})
+
+it.each(['heading', 'tune line'])(
+  'keeps the map view in the address of a tune opened from its %s',
+  async (from) => {
+    await seedTunes()
+    await db.recordings.put(recordingRow('r2', { label: 'Joy recording', tune_id: 'joy' }))
+    const { router } = await show(WIDE)
+    await act(() => router.navigate(`${RECORDINGS.root}?view=map`))
+    await expect.element(row('Joy recording')).toBeVisible()
+    if (from === 'heading') {
+      await column()
+        .getByRole('button', { name: new RegExp(`^${SORT_CONTROL_LEAD} `) })
+        .click()
+      await page.getByRole('menuitemradio', { name: new RegExp(SORT_LABELS.tune) }).click()
+      // A heading is drawn only under the Tune sort.
+      await column().getByRole('link', { name: "Soldier's Joy" }).click()
+    } else
+      await row('Joy recording')
+        .getByRole('button', { name: openTuneName("Soldier's Joy") })
+        .click()
+    await expect.poll(() => router.state.location.pathname).toBe(`${RECORDINGS.root}/joy`)
+    expect(router.state.location.search).toBe('?view=map')
+  },
+)
 
 it('sits the storage summary after the last group', async () => {
   await setStorage(db, { used_bytes: 1_000_000, quota_bytes: 2_000_000, max_file_bytes: 500_000 })

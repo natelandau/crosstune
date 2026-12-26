@@ -91,6 +91,7 @@ export function RecordingsFilterSheet({
                   id: value,
                   label: value,
                   accessibleName: field === 'key' ? spokenKey(value) : undefined,
+                  isMasked: field === 'location',
                 })),
                 { id: NOT_SET_ID, label: NOT_SET },
               ]}

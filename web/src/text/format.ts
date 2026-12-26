@@ -124,7 +124,7 @@ export function waitLabel(seconds: number): string {
 
 /** How many uploads of a waiting recording have failed so far. */
 export function failedTriesLabel(count: number): string {
-  return `${count} failed ${count === 1 ? 'try' : 'tries'}`
+  return `${formatCount(count)} failed ${count === 1 ? 'try' : 'tries'}`
 }
 
 const LOCAL_LABELS: Partial<Record<LocalFileState, string>> = {
@@ -167,12 +167,22 @@ export function fileStateLabel(
   return SERVER_LABELS[row.state] ?? ''
 }
 
+/** A number as every count is written: `1,204`. */
+export function formatCount(n: number): string {
+  return n.toLocaleString('en-US')
+}
+
+/** A number of recordings in running text: "3 recordings". */
+export function countRecordings(n: number): string {
+  return n === 1 ? '1 recording' : `${formatCount(n)} recordings`
+}
+
 /** A number of tunes in running text, such as a message or a row: "3 tunes". */
 export function countTunes(n: number): string {
-  return n === 1 ? '1 tune' : `${n} tunes`
+  return n === 1 ? '1 tune' : `${formatCount(n)} tunes`
 }
 
 /** A number of tunes inside a control label, which takes title case: "3 Tunes". */
 export function countTunesTitleCase(n: number): string {
-  return n === 1 ? '1 Tune' : `${n} Tunes`
+  return n === 1 ? '1 Tune' : `${formatCount(n)} Tunes`
 }

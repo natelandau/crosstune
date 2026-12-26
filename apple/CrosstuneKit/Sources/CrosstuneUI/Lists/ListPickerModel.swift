@@ -1,6 +1,7 @@
 import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneStore
+import CrosstuneVocabulary
 import Foundation
 import GRDB
 import Observation
@@ -96,7 +97,7 @@ public final class ListPickerModel {
 
     /// `1 of 3 already in this list`.
     public static func someAlreadyIn(_ inList: Int, of total: Int) -> String {
-        "\(inList) of \(total) already in this list"
+        "\(groupedThousands(inList)) of \(groupedThousands(total)) already in this list"
     }
 
     public let userTuneIDs: [String]

@@ -1,4 +1,5 @@
 import CrosstuneDesign
+import CrosstuneVocabulary
 import SwiftUI
 
 /// The catalog's filters on one row: the status and key pull-downs, then each set sheet filter as
@@ -200,7 +201,7 @@ struct CatalogFilterRow: View {
                     }
                 ) {
                     Label {
-                        Text(choice.count.map { "\(choice.label) \($0)" } ?? choice.label)
+                        Text(choice.count.map { "\(choice.label) \(groupedThousands($0))" } ?? choice.label)
                     } icon: {
                         if let status = choice.status {
                             StatusMenuIcon.image(status, scheme: colorScheme)

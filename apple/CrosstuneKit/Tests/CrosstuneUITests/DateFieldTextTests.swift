@@ -15,7 +15,7 @@ import Testing
             ])
     }
 
-    @Test func gridArrowWordsMatchWeb() throws {
+    @MainActor @Test func gridArrowWordsMatchWeb() throws {
         try expectMatchesWeb(
             "web/src/ui/partialDate.ts",
             [

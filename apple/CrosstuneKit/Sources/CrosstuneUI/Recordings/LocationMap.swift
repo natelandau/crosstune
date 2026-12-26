@@ -1,4 +1,5 @@
 import CoreLocation
+import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
 import MapKit

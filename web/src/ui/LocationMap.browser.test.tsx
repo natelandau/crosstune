@@ -1,11 +1,16 @@
+import * as Sentry from '@sentry/react'
 import { act } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { page } from 'vitest/browser'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { MapKitContext } from '../platform/useMapKit'
 import { fakeMapKit, type FakeMapKitOptions } from '../test/fakeMapKit'
 import { renderWithProviders } from '../test/render'
 import { LocationMap, MAP_NEEDS_CONNECTION, MAP_UNAVAILABLE } from './LocationMap'
+
+vi.mock('@sentry/react', { spy: true })
+
+beforeEach(() => void vi.mocked(Sentry.captureException).mockClear())
 
 function setup(
   point: { accuracyM: number | null },
@@ -93,6 +98,7 @@ it('says the map is unavailable when the map cannot be made', async () => {
   await expect.poll(() => load.mock.calls.length).toBe(1)
   await expect.element(page.getByText(MAP_UNAVAILABLE)).toBeVisible()
   expect(seen.maps).toEqual([])
+  expect(Sentry.captureException).toHaveBeenCalledOnce()
 })
 
 it('says the map needs a connection when the browser is offline', async () => {
@@ -100,6 +106,21 @@ it('says the map needs a connection when the browser is offline', async () => {
   setup({ accuracyM: 20 })
   await expect.element(page.getByText(MAP_NEEDS_CONNECTION)).toBeVisible()
   expect(page.getByText(MAP_UNAVAILABLE).query()).toBeNull()
+})
+
+it('draws the map and its mark again once the browser is back online', async () => {
+  const { container, seen } = setup({ accuracyM: 20 })
+  await expect.poll(() => seen.annotations.length).toBe(1)
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  act(() => void window.dispatchEvent(new Event('offline')))
+  await expect.element(page.getByText(MAP_NEEDS_CONNECTION)).toBeVisible()
+
+  onLine.mockReturnValue(true)
+  act(() => void window.dispatchEvent(new Event('online')))
+
+  await expect.poll(() => drawn(container)).not.toBeNull()
+  expect(seen.maps.at(-1)!.element).toBe(drawn(container))
+  expect(seen.annotations).toHaveLength(1)
 })
 
 it('moves the same map and its mark to a new point', async () => {
@@ -169,6 +190,7 @@ it('lets a half-built map go when the pin cannot be added', async () => {
   await expect.poll(() => seen.maps.length).toBe(1)
   await expect.poll(() => drawn(container)).toBeNull()
   expect(seen.maps[0]!.destroyed).toBe(true)
+  expect(Sentry.captureException).toHaveBeenCalledOnce()
 })
 
 it('keeps the map out of session replay', async () => {

@@ -34,6 +34,7 @@ import {
   SETTINGS_LINE,
   STRIPE_SUBSCRIPTION_LINE,
 } from './deleteAccountCopy'
+import { formatCount } from '../../text/format'
 
 /** What deleting does to a subscription, and where an App Store subscriber cancels it. */
 export interface SubscriptionNote {
@@ -50,7 +51,7 @@ const SUBSCRIPTIONS: Record<PaidSource, SubscriptionNote> = {
 /** One count line, or none for a zero count. */
 function countLine(count: number, singular: string, plural: string): string | null {
   if (count <= 0) return null
-  return `${count} ${count === 1 ? singular : plural}`
+  return `${formatCount(count)} ${count === 1 ? singular : plural}`
 }
 
 function linesFor(counts: { tunes: number; lists: number; recordings: number }): string[] {

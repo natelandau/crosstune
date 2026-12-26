@@ -160,7 +160,7 @@ private struct CatalogContent: View {
                 .measuresMacEmptyStateRoom($emptyStateRoom, isMeasuring: isEmptyCatalog)
             #else
                 .listStyle(.plain)
-                .rootTitleList()
+                .rootTitleList(isSelecting: selection.isActive)
                 .columnListBackground()
                 .accentSelectionTint()
                 .swipeGroup()
@@ -691,33 +691,40 @@ struct PushesTune: ViewModifier {
     @Environment(\.stackPath) private var stackPath
 
     func body(content: Content) -> some View {
-        if isPushing {
-            content.navigationDestination(item: keptTuneID) { tuneID in
-                TuneScreen(tuneID: tuneID)
-                    // A recording page opened over the tune is pushed over it, never under it.
-                    .modifier(PushesRecordingPage(path: stackPath, isActive: true))
-                    // A list opened from the tune pushes its own tunes, which the shell does not keep.
-                    .environment(\.stackPath, nil)
-                    .environment(\.pushedTune, keptTuneID)
-                    #if os(iOS)
-                        .modifier(ZoomsFromSource(sourceID: tuneID, zoom: zoom))
-                    #endif
-            }
-            // The tab's own recording page, while no tune is pushed over this screen.
-            .modifier(PushesRecordingPage(path: stackPath, isActive: tuneID == nil))
-            .onChange(of: tuneID) {
-                if let stackPath, stackPath.value.tune != tuneID { stackPath.value.tune = tuneID }
-            }
-            .onChange(of: stackPath?.value.tune) { _, kept in
-                if stackPath != nil, kept != tuneID { tuneID = kept }
-            }
-            // After the screen is on show: a push made while the screen itself is being pushed is
-            // dropped.
-            .task {
-                if let kept = stackPath?.value.tune, kept != tuneID { tuneID = kept }
-            }
-        } else {
-            content
+        #if os(iOS)
+            // One view for both, so a list that gets or loses a detail column keeps its place.
+            pushing(from: content)
+        #else
+            // A column with no navigation stack can hold no destination.
+            if isPushing { pushing(from: content) } else { content }
+        #endif
+    }
+
+    private func pushing(from content: Content) -> some View {
+        content.navigationDestination(item: keptTuneID) { tuneID in
+            TuneScreen(tuneID: tuneID)
+                .clearsPadBottomBar()
+                // A recording page opened over the tune is pushed over it, never under it.
+                .modifier(PushesRecordingPage(path: stackPath, isActive: true))
+                // A list opened from the tune pushes its own tunes, which the shell does not keep.
+                .environment(\.stackPath, nil)
+                .environment(\.pushedTune, keptTuneID)
+                #if os(iOS)
+                    .modifier(ZoomsFromSource(sourceID: tuneID, zoom: zoom))
+                #endif
+        }
+        // The tab's own recording page, while no tune is pushed over this screen.
+        .modifier(PushesRecordingPage(path: stackPath, isActive: isPushing && tuneID == nil))
+        .onChange(of: tuneID) {
+            if isPushing, let stackPath, stackPath.value.tune != tuneID { stackPath.value.tune = tuneID }
+        }
+        .onChange(of: isPushing ? stackPath?.value.tune : nil) { _, kept in
+            if isPushing, stackPath != nil, kept != tuneID { tuneID = kept }
+        }
+        // After the screen is on show: a push made while the screen itself is being pushed is
+        // dropped.
+        .task(id: isPushing) {
+            if isPushing, let kept = stackPath?.value.tune, kept != tuneID { tuneID = kept }
         }
     }
 
@@ -741,8 +748,9 @@ struct PushesTune: ViewModifier {
     /// popped tune back.
     private var keptTuneID: Binding<String?> {
         Binding {
-            tuneID
+            isPushing ? tuneID : nil
         } set: { new in
+            guard isPushing else { return }
             tuneID = new
             if let stackPath, stackPath.value.tune != new { stackPath.value.tune = new }
         }

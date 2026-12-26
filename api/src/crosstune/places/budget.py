@@ -7,6 +7,7 @@ a sleeping or restarted process, which the per-minute limiters do not.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from enum import Enum, auto
@@ -14,19 +15,26 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import delete, text
 
+from crosstune.error_reports import separate_issue
 from crosstune.models import MapsUsage
 from crosstune.reportable import reportable
 from crosstune.vocabulary import MapsUsageKind
 
 if TYPE_CHECKING:
     import uuid
+    from datetime import date
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from crosstune.config import Settings
 
+log = logging.getLogger(__name__)
+
 # How many past days of counts the sweep keeps, so recent use can still be read.
 KEPT_DAYS = 7
+# The shares of the team's daily limit that are reported when the count reaches them. Highest
+# first, so a count that two shares of a small limit round up to is reported as the higher.
+_REPORTED_PERCENTS = (80, 50)
 
 
 class SpentBy(Enum):
@@ -39,10 +47,15 @@ class SpentBy(Enum):
 @reportable
 @dataclass(frozen=True, slots=True)
 class DailyLimits:
-    """How many uses of one kind one account, and the whole team, may make in a UTC day."""
+    """How many uses of one kind one account, and the whole team, may make in a UTC day.
+
+    Set `report_against` to the whole team limit when `team` is only a share of it, so high
+    use is not reported too early. None means `team`.
+    """
 
     per_account: int
     team: int
+    report_against: int | None = None
 
 
 @reportable
@@ -103,9 +116,9 @@ _CHARGE_ACCOUNT_AND_TEAM = text("""
         where exists (select from account)
         on conflict (kind, day) where user_id is null
         do update set count = maps_usage.count + 1 where maps_usage.count < :team_limit
-        returning 1
+        returning count
     )
-    select exists (select from account), exists (select from team)
+    select exists (select from account), (select count from team)
 """)
 _CHARGE_TEAM = text("""
     with team as (
@@ -113,10 +126,25 @@ _CHARGE_TEAM = text("""
         values (null, cast(:kind as varchar), cast(:day as date), 1)
         on conflict (kind, day) where user_id is null
         do update set count = maps_usage.count + 1 where maps_usage.count < :team_limit
-        returning 1
+        returning count
     )
-    select true, exists (select from team)
+    select true, (select count from team)
 """)
+
+
+def _report_high_use(*, kind: MapsUsageKind, day: date, count: int, limit: int) -> None:
+    """Log an error, which Sentry reports, when `count` is the one that reaches a reported share."""
+    for percent in _REPORTED_PERCENTS:
+        # Rounded up in whole numbers, since a float product can land just above the count.
+        if count == -(-limit * percent // 100):
+            # An issue for each, so an alert on new issues fires for every level of every day.
+            with separate_issue("apple-maps-use", kind.value, str(percent), day.isoformat()):
+                log.error(
+                    "Apple Maps use passed %d%% of the daily limit",
+                    percent,
+                    extra={"kind": kind.value, "count": count, "limit": limit},
+                )
+            return
 
 
 async def charge(
@@ -136,19 +164,25 @@ async def charge(
     spent, for every account, until the day ends. With no `user_id`, only the team is charged,
     for work no account asked for.
 
+    The team count rises by one per charge in every process, so exactly one charge a day
+    reaches each reported share of the limit, and that charge logs the error.
+
     Returns:
         BudgetSpent | None: None when the use is counted, else which budget is spent.
     """
+    day = now.astimezone(UTC).date()
     params = {
         "user_id": user_id,
         "kind": kind.value,
-        "day": now.astimezone(UTC).date(),
+        "day": day,
         "account_limit": limits.per_account,
         "team_limit": limits.team,
     }
     statement = _CHARGE_TEAM if user_id is None else _CHARGE_ACCOUNT_AND_TEAM
-    account_taken, team_taken = (await session.execute(statement, params)).one()
-    if account_taken and team_taken:
+    account_taken, team_count = (await session.execute(statement, params)).one()
+    if team_count is not None:
+        limit = limits.team if limits.report_against is None else limits.report_against
+        _report_high_use(kind=kind, day=day, count=team_count, limit=limit)
         return None
     by = SpentBy.ACCOUNT if not account_taken else SpentBy.TEAM
     return BudgetSpent(by=by, resets_at=next_day_start(now))

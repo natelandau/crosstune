@@ -81,7 +81,7 @@ func storeWithAudioOnDevice(_ root: TemporaryRoot, userID: String = "user_b") as
             ])
         let template = try #require(
             try webTemplate("exportItemsLabel", in: "web/src/features/account/keptDataCopy.ts"))
-        #expect(ExportRecordingsButton.title(count: 3) == template.replacing("${count}", with: "3"))
+        #expect(ExportRecordingsButton.title(count: 3) == template.replacing("${shownCount}", with: "3"))
         try expectMatchesWeb(
             "web/src/ui/confirmCopy.ts",
             [

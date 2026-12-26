@@ -1,4 +1,5 @@
 #if DEBUG
+    import MapKit
     import SwiftUI
 
     /// A surface the sample shell opens at launch, named by `-SampleScreen <name>` beside
@@ -7,6 +8,9 @@
     public enum SampleScreen: String, CaseIterable, Sendable {
         case catalog
         case recordings
+        /// The recordings on a map, with more of them than the other screens have. On the Mac, with
+        /// a place open.
+        case recordingsMap = "recordings-map"
         case list
         case tune
         /// An archived tune with few sections: no recordings, scans, lyrics, or lists.
@@ -119,9 +123,15 @@
             let place = ShellPlace()
             place.restoresTab = false
             switch self {
-            case .recordings, .recordingsFilters, .recordingsSetFilters:
+            case .recordings, .recordingsMap, .recordingsFilters, .recordingsSetFilters:
                 place.sidebar = .recordings
                 place.tab = .recordings
+                if self == .recordingsMap {
+                    place.recordingsMap.view = .map
+                    #if os(macOS)
+                        place.recordingsMap.region = Self.mapRegion
+                    #endif
+                }
             case .list, .listSelecting, .tunePicker:
                 place.sidebar = .list(id: Self.listID)
                 place.tab = .lists
@@ -134,11 +144,20 @@
                 case .tuneBare, .linkRecording: Self.bareTuneID
                 default: Self.tuneID
                 }
-            if !isEmpty { place.detailPath.tune = tuneID }
+            // A tune would cover the map.
+            if !isEmpty, self != .recordingsMap { place.detailPath.tune = tuneID }
             // On iPhone a tune covers the tab's own screen, so only a screen shown from a tune opens one.
             if opensFromTune { place.tabPaths[place.tab, default: PagePath()].tune = tuneID }
             return place
         }
+
+        #if os(macOS)
+            /// Where the Mac's map opens, around every sample place, so each capture shows the same
+            /// ground.
+            private static let mapRegion = MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: 36.05, longitude: -86.80),
+                span: MKCoordinateSpan(latitudeDelta: 0.5, longitudeDelta: 0.8))
+        #endif
 
         /// Shown from a tune's screen, so iPhone and iPad must open that tune first.
         private var opensFromTune: Bool {

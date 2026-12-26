@@ -1,0 +1,175 @@
+{
+  "description": "A recording joins its live saved place, else its place name, else its rounded coordinates. A deleted or missing saved place falls back to the next key with no address, a saved place lends its coordinates, and a place with no coordinates is dropped.",
+  "input": {
+    "recordings": [
+      {
+        "id": "r1",
+        "place_id": "pl1",
+        "place_name": "Village Hall",
+        "place_lat": 10.5,
+        "place_lon": 20.5,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r2",
+        "place_id": "pl1",
+        "place_name": null,
+        "place_lat": 11.5,
+        "place_lon": 21.5,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r3",
+        "place_id": "pl2",
+        "place_name": "The Pub",
+        "place_lat": 40.25,
+        "place_lon": -3.5,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r4",
+        "place_id": null,
+        "place_name": " the pub ",
+        "place_lat": 40.5,
+        "place_lon": -3.25,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r5",
+        "place_id": "missing",
+        "place_name": "Kitchen",
+        "place_lat": null,
+        "place_lon": null,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r6",
+        "place_id": null,
+        "place_name": null,
+        "place_lat": -0.0625,
+        "place_lon": -1.0625,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r7",
+        "place_id": null,
+        "place_name": "  ",
+        "place_lat": -0.0634765625,
+        "place_lon": -1.0634765625,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r8",
+        "place_id": "pl3",
+        "place_name": null,
+        "place_lat": null,
+        "place_lon": null,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r10",
+        "place_id": null,
+        "place_name": null,
+        "place_lat": null,
+        "place_lon": null,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r11",
+        "place_id": null,
+        "place_name": null,
+        "place_lat": -0.0004,
+        "place_lon": 2,
+        "place_accuracy_m": null
+      }
+    ],
+    "places": [
+      {
+        "id": "pl1",
+        "name": "Hall",
+        "address": null,
+        "lat": 10,
+        "lon": 20,
+        "deleted_at": null
+      },
+      {
+        "id": "pl2",
+        "name": "Old Pub",
+        "address": "1 Old Mill Rd, Galax, VA",
+        "lat": 1,
+        "lon": 1,
+        "deleted_at": "2026-01-20T12:00:00.000Z"
+      },
+      {
+        "id": "pl3",
+        "name": "Barn",
+        "address": null,
+        "lat": 5,
+        "lon": 6,
+        "deleted_at": null
+      }
+    ]
+  },
+  "expected": {
+    "places": [
+      {
+        "key": "id:pl1",
+        "name": "Hall",
+        "address": null,
+        "lat": 11,
+        "lon": 21,
+        "isApproximate": false,
+        "recordingIds": [
+          "r1",
+          "r2"
+        ]
+      },
+      {
+        "key": "name:the pub",
+        "name": "The Pub",
+        "address": null,
+        "lat": 40.375,
+        "lon": -3.375,
+        "isApproximate": false,
+        "recordingIds": [
+          "r3",
+          "r4"
+        ]
+      },
+      {
+        "key": "at:-63,-1063",
+        "name": null,
+        "address": null,
+        "lat": -0.06298828125,
+        "lon": -1.06298828125,
+        "isApproximate": false,
+        "recordingIds": [
+          "r6",
+          "r7"
+        ]
+      },
+      {
+        "key": "id:pl3",
+        "name": "Barn",
+        "address": null,
+        "lat": 5,
+        "lon": 6,
+        "isApproximate": false,
+        "recordingIds": [
+          "r8"
+        ]
+      },
+      {
+        "key": "at:0,2000",
+        "name": null,
+        "address": null,
+        "lat": -0.0004,
+        "lon": 2,
+        "isApproximate": false,
+        "recordingIds": [
+          "r11"
+        ]
+      }
+    ]
+  }
+}

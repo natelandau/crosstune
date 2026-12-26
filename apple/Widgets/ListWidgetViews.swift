@@ -198,7 +198,7 @@ private struct PageButtons: View {
                 listID: listID, size: size, shownPage: pager.page, page: pager.previousPage,
                 systemImage: "chevron.left", label: WidgetText.previousPage)
             Spacer(minLength: 0)
-            Text(WidgetText.position(pager.page + 1, of: pager.pageCount))
+            Text(ListLabels.position(pager.page + 1, of: pager.pageCount))
                 .font(.footnote)
                 .foregroundStyle(Palette.textSecondary)
             Spacer(minLength: 0)
@@ -437,7 +437,7 @@ extension ListWidgetCount {
     fileprivate var text: String {
         switch self {
         case .tunes(let count): ListLabels.tunes(count)
-        case .position(let position, let count): WidgetText.position(position, of: count)
+        case .position(let position, let count): ListLabels.position(position, of: count)
         }
     }
 }

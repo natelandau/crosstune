@@ -327,7 +327,7 @@ struct TuneFormControlTests {
         (["Ed Reavy", "Paddy Fahey"], "Composer, Ed Reavy, Paddy Fahey"),
         ([], "Composer, Not Set"),
     ])
-    func aNamesRowReadsItsNamesOrNotSet(names: [String], expected: String) {
+    @MainActor func aNamesRowReadsItsNamesOrNotSet(names: [String], expected: String) {
         #expect(NameListFormRow.accessibilityLabel(TuneFieldLabels.composer, names: names) == expected)
     }
 

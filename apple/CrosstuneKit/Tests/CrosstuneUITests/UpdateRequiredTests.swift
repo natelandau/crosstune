@@ -8,7 +8,7 @@ struct UpdateRequiredTests {
     private let appStore = URL(string: "https://apps.apple.com/app/id123")
     private let testFlight = URL(string: "itms-beta://beta.example/app")
 
-    @Test func wordsAreTheWebs() throws {
+    @MainActor @Test func wordsAreTheWebs() throws {
         try expectMatchesWeb(
             "web/src/features/account/keptDataCopy.ts",
             [
@@ -21,18 +21,18 @@ struct UpdateRequiredTests {
         (isTestFlight: true, expected: "itms-beta://beta.example/app"),
         (isTestFlight: false, expected: "https://apps.apple.com/app/id123"),
     ])
-    func updateOpensTheStoreTheBuildCameFrom(isTestFlight: Bool, expected: String) {
+    @MainActor func updateOpensTheStoreTheBuildCameFrom(isTestFlight: Bool, expected: String) {
         let url = UpdateRequiredView.destination(
             isTestFlight: isTestFlight, appStoreURL: appStore, testFlightURL: testFlight)
         #expect(url?.absoluteString == expected)
     }
 
-    @Test func updateGoesNowhereUntilTheBuildsStoreIsKnown() {
+    @MainActor @Test func updateGoesNowhereUntilTheBuildsStoreIsKnown() {
         let url = UpdateRequiredView.destination(isTestFlight: nil, appStoreURL: appStore, testFlightURL: testFlight)
         #expect(url == nil)
     }
 
-    @Test func aTestFlightBuildWithoutATestFlightLinkUsesTheAppStore() {
+    @MainActor @Test func aTestFlightBuildWithoutATestFlightLinkUsesTheAppStore() {
         let url = UpdateRequiredView.destination(isTestFlight: true, appStoreURL: appStore, testFlightURL: nil)
         #expect(url == appStore)
     }

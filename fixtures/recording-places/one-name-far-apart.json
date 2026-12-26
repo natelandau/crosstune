@@ -1,0 +1,59 @@
+{
+  "description": "One name at two points more than 50 km apart is two places, and a recording with no coordinates joins the first one.",
+  "input": {
+    "recordings": [
+      {
+        "id": "r3",
+        "place_id": null,
+        "place_name": "VFW Hall",
+        "place_lat": null,
+        "place_lon": null,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r1",
+        "place_id": null,
+        "place_name": "VFW Hall",
+        "place_lat": 36.6,
+        "place_lon": -80.9,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r2",
+        "place_id": null,
+        "place_name": "VFW Hall",
+        "place_lat": 40.7,
+        "place_lon": -74,
+        "place_accuracy_m": null
+      }
+    ],
+    "places": []
+  },
+  "expected": {
+    "places": [
+      {
+        "key": "name:vfw hall@36600,-80900",
+        "name": "VFW Hall",
+        "address": null,
+        "lat": 36.6,
+        "lon": -80.9,
+        "isApproximate": false,
+        "recordingIds": [
+          "r3",
+          "r1"
+        ]
+      },
+      {
+        "key": "name:vfw hall@40700,-74000",
+        "name": "VFW Hall",
+        "address": null,
+        "lat": 40.7,
+        "lon": -74,
+        "isApproximate": false,
+        "recordingIds": [
+          "r2"
+        ]
+      }
+    ]
+  }
+}

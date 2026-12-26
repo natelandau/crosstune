@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { Button as AriaButton } from 'react-aria-components'
 import type { MenuTriggerProps } from './Menu'
 import { PRESS, TINT_HOVER } from './press'
@@ -14,12 +14,22 @@ export interface ListSort {
   menu: (trigger: ReactElement<MenuTriggerProps>) => ReactElement
 }
 
-/** The count of what a list shows, leading, and its sort control, trailing. */
-export function ListHeader({ count, sort }: { count: string; sort?: ListSort }) {
+/** The count of what a screen shows, leading, and its sort or another control, trailing. */
+export function ListHeader({
+  count,
+  sort,
+  trailing,
+}: {
+  count: string
+  sort?: ListSort
+  /** Takes the sort's place on a view with no order, such as a map. */
+  trailing?: ReactNode
+}) {
   return (
     <div className="flex min-h-(--target) items-center justify-between gap-3 px-4">
       <p className="t-secondary t-num text-secondary">{count}</p>
       {sort && <SortControl sort={sort} />}
+      {trailing}
     </div>
   )
 }

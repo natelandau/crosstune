@@ -1,5 +1,5 @@
 import type { PlayingRecordings } from '../../billing/playingRecordings'
-import { addedDay, recordedTime } from '../../text/format'
+import { addedDay, formatCount, recordedTime } from '../../text/format'
 import type { PremiumReason, PurchasePeriod } from '../../usage/events'
 
 export const PLAN_GROUP = 'Plan'
@@ -76,22 +76,22 @@ export function atLimitBody(limit: number): string {
 
 /** The Plan sheet's line for an account that holds more recordings than its limit lets play. */
 export function overLimitBody(limit: number, counted: number): string {
-  return `Your ${limit} oldest recordings play. Get Premium to play all ${counted}.`
+  return `Your ${limit} oldest recordings play. Get Premium to play all ${formatCount(counted)}.`
 }
 
 /** The Recordings screen's count of a free account's recordings. */
 export function freeCount(counted: number, limit: number): string {
-  return `${counted} of ${limit} free recordings`
+  return `${formatCount(counted)} of ${limit} free recordings`
 }
 
 /** The Settings count of a free account's recordings. */
 export function planCount(counted: number, limit: number): string {
-  return `${counted} of ${limit} recordings`
+  return `${formatCount(counted)} of ${limit} recordings`
 }
 
 /** The count of an account that holds more recordings than its limit lets play. */
 export function overLimitCount(limit: number, counted: number): string {
-  return `${limit} of ${counted} recordings play`
+  return `${limit} of ${formatCount(counted)} recordings play`
 }
 
 /**
@@ -121,7 +121,7 @@ export function lastPlaceFilled(limit: number): string {
 
 /** The message for picked recording files a free plan had no room for. */
 export function notAdded(count: number, limit: number): string {
-  const files = count === 1 ? '1 file was' : `${count} files were`
+  const files = count === 1 ? '1 file was' : `${formatCount(count)} files were`
   return `${files} not added. Your free plan holds ${limit} recordings.`
 }
 

@@ -1,0 +1,59 @@
+{
+  "description": "A saved location's address is returned, and an unsaved place has none.",
+  "input": {
+    "recordings": [
+      {
+        "id": "r1",
+        "place_id": "pl1",
+        "place_name": null,
+        "place_lat": 36.5,
+        "place_lon": -80.5,
+        "place_accuracy_m": null
+      },
+      {
+        "id": "r2",
+        "place_id": null,
+        "place_name": "Porch",
+        "place_lat": 37.5,
+        "place_lon": -80.5,
+        "place_accuracy_m": null
+      }
+    ],
+    "places": [
+      {
+        "id": "pl1",
+        "name": "Barn",
+        "address": "100 Main St, Galax, VA",
+        "lat": 36.5,
+        "lon": -80.5,
+        "deleted_at": null
+      }
+    ]
+  },
+  "expected": {
+    "places": [
+      {
+        "key": "id:pl1",
+        "name": "Barn",
+        "address": "100 Main St, Galax, VA",
+        "lat": 36.5,
+        "lon": -80.5,
+        "isApproximate": false,
+        "recordingIds": [
+          "r1"
+        ]
+      },
+      {
+        "key": "name:porch",
+        "name": "Porch",
+        "address": null,
+        "lat": 37.5,
+        "lon": -80.5,
+        "isApproximate": false,
+        "recordingIds": [
+          "r2"
+        ]
+      }
+    ]
+  }
+}

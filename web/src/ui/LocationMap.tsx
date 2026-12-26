@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { isPrecise } from '../domain/placeDistances'
-import type { MapKit, MapKitMap } from '../platform/mapkit'
+import {
+  reportMapDrawError,
+  type MapKit,
+  type MapKitMap,
+  type MapKitMapOptions,
+} from '../platform/mapkit'
 import { useMapKitState } from '../platform/useMapKit'
 import { useOnline } from '../sync/SyncProvider'
 import { PALETTE, type Scheme } from '../theme/tokens'
@@ -56,15 +61,19 @@ export function useMapMessage(
   return status === 'unavailable' || (status === 'ready' && failed) ? MAP_UNAVAILABLE : null
 }
 
-/** A still map's parts: what draws it, where, and whether it failed. */
-export interface StillMap {
+/** A map's parts: what draws it, where, and whether it shows. */
+export interface DrawnMap {
   mapkit: MapKit | null
   scheme: Scheme
   /** The element the map draws into. */
   element: RefObject<HTMLDivElement | null>
   /** The map once drawn, else null. */
   map: RefObject<MapKitMap | null>
-  failed: boolean
+  /**
+   * Whether the map is drawn. An effect that draws on it depends on this, since a map that comes
+   * back, such as after a time offline, is a new one.
+   */
+  isShown: boolean
   /** Marks the map failed, from an effect that drew on it and threw. */
   fail(): void
   /** What the map's space says in place of the map, or null while it shows. */
@@ -72,20 +81,21 @@ export interface StillMap {
 }
 
 /**
- * A still MapKit map with no scroll, zoom, or zoom control: one map per scheme, made in
- * `element` and torn down when it unmounts. A throw from MapKit marks it failed and shows the
- * unavailable message. `subject` names what the map shows; a new one clears a failure, so the
- * map tries again.
+ * A MapKit map: one map per scheme, made in `element` and torn down when it unmounts or a message
+ * takes its place. A throw from MapKit marks it failed and shows the unavailable message.
+ * `subject` names what the map shows; a new one clears a failure, so the map tries again.
+ * `options` add to `mapOptions` and must not change between renders.
  */
 // eslint-disable-next-line react-refresh/only-export-components
-export function useStillMap(subject: string): StillMap {
+export function useMapKitMap(subject: string, options: MapKitMapOptions): DrawnMap {
   const { mapkit, status } = useMapKitState()
   const scheme = useScheme()
   const element = useRef<HTMLDivElement>(null)
   const map = useRef<MapKitMap | null>(null)
   const [failedFor, setFailedFor] = useState<string | null>(null)
   useResetOnChange(subject, () => setFailedFor(null))
-  const failed = failedFor === subject
+  const message = useMapMessage(status, failedFor === subject)
+  const isShown = mapkit !== null && message === null
   const subjectRef = useLatest(subject)
   const fail = useCallback(() => {
     const failedSubject = subjectRef.current
@@ -94,16 +104,12 @@ export function useStillMap(subject: string): StillMap {
   }, [subjectRef])
 
   useEffect(() => {
-    if (!mapkit || !element.current || failed) return
+    if (!mapkit || !element.current || !isShown) return
     let made: MapKitMap
     try {
-      made = new mapkit.Map(element.current, {
-        ...mapOptions(scheme),
-        isScrollEnabled: false,
-        isZoomEnabled: false,
-        showsZoomControl: false,
-      })
-    } catch {
+      made = new mapkit.Map(element.current, { ...mapOptions(scheme), ...options })
+    } catch (error) {
+      reportMapDrawError('making a map', error)
       fail()
       return
     }
@@ -116,11 +122,20 @@ export function useStillMap(subject: string): StillMap {
         // A map that cannot be torn down has nothing left to lose.
       }
     }
-  }, [mapkit, scheme, failed, fail])
+  }, [mapkit, scheme, isShown, options, fail])
 
-  const message = useMapMessage(status, failed)
-  return { mapkit, scheme, element, map, failed, fail, message }
+  return { mapkit, scheme, element, map, isShown, fail, message }
 }
+
+const STILL: MapKitMapOptions = {
+  isScrollEnabled: false,
+  isZoomEnabled: false,
+  showsZoomControl: false,
+}
+
+/** A `useMapKitMap` with no scroll, zoom, or zoom control. */
+// eslint-disable-next-line react-refresh/only-export-components
+export const useStillMap = (subject: string): DrawnMap => useMapKitMap(subject, STILL)
 
 /** The message in the muted style of an empty state, filling the map's own space. */
 export function MapMessage({ message, height }: { message: string; height: string | number }) {
@@ -154,7 +169,7 @@ export function LocationMap({
   height?: number
 }) {
   // A new spot or scheme tries a failed map again.
-  const { mapkit, scheme, element, map, failed, fail, message } = useStillMap(
+  const { mapkit, scheme, element, map, isShown, fail, message } = useStillMap(
     `${lat},${lon},${accuracyM},${useScheme()}`,
   )
 
@@ -170,13 +185,14 @@ export function LocationMap({
           // A map that cannot be cleared has nothing left to lose.
         }
       }
-    } catch {
+    } catch (error) {
+      reportMapDrawError('marking a spot on a map', error)
       fail()
     }
-  }, [mapkit, scheme, failed, lat, lon, accuracyM, map, fail])
+  }, [mapkit, scheme, isShown, lat, lon, accuracyM, map, fail])
 
   if (message) return <MapMessage message={message} height={height} />
-  if (!mapkit || failed) return null
+  if (!isShown) return null
   return (
     <div
       ref={element}
