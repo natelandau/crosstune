@@ -3,6 +3,7 @@ import CrosstuneDesign
 import CrosstuneDiagnostics
 import CrosstuneStore
 import CrosstuneSync
+import CrosstuneVocabulary
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -16,7 +17,7 @@ public struct ExportDataSheet: View {
         "Exports your tunes, lists, and recording details as spreadsheets, with every recording and scan, in one zip file."
 
     public static func progress(done: Int, total: Int) -> String {
-        "Preparing file \(done) of \(total)"
+        "Preparing file \(groupedThousands(done)) of \(groupedThousands(total))"
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -153,6 +154,6 @@ public enum ExportText {
     nonisolated public static let fetchFailed = "Couldn't download a file. Try exporting again."
     nonisolated public static func needsConnection(missing: Int) -> String {
         let files = missing == 1 ? "file that is" : "files that are"
-        return "Connect to the internet to export \(missing) \(files) not on this device."
+        return "Connect to the internet to export \(groupedThousands(missing)) \(files) not on this device."
     }
 }

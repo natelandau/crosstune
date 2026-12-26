@@ -52,7 +52,7 @@ public enum RecordingsListText {
 
     /// The list header's count: "24 recordings", or "3 of 24 recordings" when narrowed.
     public static func countLabel(visible: Int, total: Int) -> String {
-        if visible != total { return "\(visible) of \(total) recordings" }
+        if visible != total { return "\(groupedThousands(visible)) of \(groupedThousands(total)) recordings" }
         return recordings(total)
     }
 
@@ -68,7 +68,7 @@ public enum RecordingsListText {
 
     /// "1 recording" or "3 recordings": the selection's title, and the count in its words.
     nonisolated public static func recordings(_ count: Int) -> String {
-        count == 1 ? "1 recording" : "\(count) recordings"
+        StatsCopy.countRecordings(count)
     }
 
     /// The undo banner after a link: "Linked 3 recordings to Kitchen Girl".
@@ -78,7 +78,7 @@ public enum RecordingsListText {
 
     /// The Mac Actions menu's delete: "Delete 3 Recordings".
     nonisolated public static func delete(_ count: Int) -> String {
-        "Delete \(count == 1 ? "1 Recording" : "\(count) Recordings")"
+        "Delete \(count == 1 ? "1 Recording" : "\(groupedThousands(count)) Recordings")"
     }
 
     /// The bulk delete question: "Delete 3 recordings?".
@@ -89,7 +89,8 @@ public enum RecordingsListText {
     /// How many selected recordings a delete keeps, since a piece split from each still plays
     /// from its audio.
     nonisolated public static func held(_ count: Int) -> String {
-        count == 1 ? "1 is still splitting and will stay." : "\(count) are still splitting and will stay."
+        count == 1
+            ? "1 is still splitting and will stay." : "\(groupedThousands(count)) are still splitting and will stay."
     }
 
     /// What deleting the selected `views` costs. One recording that the delete takes is asked
@@ -158,6 +159,24 @@ public struct RecordingArrangement: Equatable, Sendable {
         case .flat(let views): return views.isEmpty
         case .byTune(let tunes): return tunes.isEmpty
         }
+    }
+
+    /// The same sections in the same order with only the recordings in `ids`, so one place's
+    /// recordings show as the list shows them. A tune with none of them is left out.
+    func narrowed(to ids: Set<String>) -> RecordingArrangement {
+        func kept(_ views: [RecordingView]) -> [RecordingView] { views.filter { ids.contains($0.id) } }
+        let filed: FiledRecordings =
+            switch filed {
+            case .flat(let views): .flat(kept(views))
+            case .byTune(let tunes):
+                .byTune(
+                    tunes.compactMap { tune in
+                        let views = kept(tune.views)
+                        guard !views.isEmpty else { return nil }
+                        return TuneRecordings(tuneID: tune.tuneID, tuneTitle: tune.tuneTitle, views: views)
+                    })
+            }
+        return RecordingArrangement(unfiled: kept(unfiled), filed: filed)
     }
 
     /// How many recordings both sections show.

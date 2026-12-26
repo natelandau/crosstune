@@ -135,6 +135,57 @@
             recording("transcode_failed", tune: 4, state: "failed", seconds: 12, file: nil, minutesAgo: 90),
         ]
 
+        /// More recordings with a location, for the map alone. With ``recordings`` they give two saved
+        /// locations near each other, one location never saved and known only roughly, and one with a
+        /// single recording.
+        private static var mapRecordings: [Recording] {
+            let entries = [
+                recording(
+                    "map_porch", tune: 0, label: "Slow version", state: "ready", seconds: 96, file: nil,
+                    minutesAgo: 60 * 74, place: savedPlaces[0]),
+                recording(
+                    "map_station_first", tune: 3, label: "First set", state: "ready", seconds: 214, file: nil,
+                    minutesAgo: 60 * 98, place: savedPlaces[1]),
+                recording(
+                    "map_station_second", tune: nil, label: "Second set", state: "ready", seconds: 187, file: nil,
+                    minutesAgo: 60 * 97, place: savedPlaces[1]),
+                recording(
+                    "map_station_waltz", tune: 4, label: "Last waltz", state: "ready", seconds: 143, file: nil,
+                    minutesAgo: 60 * 96, place: savedPlaces[1]),
+                recording(
+                    "map_park_first", tune: 6, label: "By the lake", state: "ready", seconds: 121, file: nil,
+                    minutesAgo: 60 * 200),
+                recording(
+                    "map_park_second", tune: nil, label: "Under the oak", state: "ready", seconds: 88, file: nil,
+                    minutesAgo: 60 * 199),
+                recording(
+                    "map_barn", tune: 7, label: "Barn dance", state: "ready", seconds: 240, file: nil,
+                    minutesAgo: 60 * 400),
+            ]
+            return entries.map { entry in
+                var recording = entry.recording
+                if recording.id.contains("park") {
+                    recording.placeName = "Percy Priest Lake"
+                    recording.placeLat = 36.1000
+                    recording.placeLon = -86.6100
+                    recording.placeAccuracyM = 1_500
+                } else if recording.id.contains("barn") {
+                    recording.placeName = "Leiper's Fork"
+                    recording.placeLat = 35.8959
+                    recording.placeLon = -87.0004
+                }
+                return recording
+            }
+        }
+
+        /// Adds the recordings that only the map's screen shows, so every other sample screen keeps
+        /// the rows it has.
+        static func addMapRecordings(to store: CrosstuneStore) async throws {
+            try await store.write { writer in
+                for recording in mapRecordings { try writer.put(recording, at: now) }
+            }
+        }
+
         /// A capture an earlier run left that recovery could not save.
         public static let unfinishedCaptures: [RecordingFile] = [
             RecordingFile(

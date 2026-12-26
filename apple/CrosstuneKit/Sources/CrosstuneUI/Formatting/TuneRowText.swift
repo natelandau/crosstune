@@ -1,5 +1,6 @@
 import CrosstuneDesign
 import CrosstuneStore
+import CrosstuneVocabulary
 
 /// What a tune row says: its title, then its key and mode, status, tunings for the instruments
 /// played, whether it is archived, and a note from the screen showing it, each left out when unset.
@@ -52,7 +53,7 @@ public struct TuneRowText: Hashable, Sendable {
     /// The whole row as one spoken name, a comma between parts. `position` leads for a row in
     /// a list.
     public func accessibilityLabel(position: Int? = nil) -> String {
-        let lead = position.map { ["\($0)"] } ?? []
+        let lead = position.map { [groupedThousands($0)] } ?? []
         return (lead + [title] + spokenDetails).joined(separator: ", ")
     }
 }

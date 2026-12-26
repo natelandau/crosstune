@@ -1,3 +1,5 @@
+import CrosstuneVocabulary
+
 /// One comparison the recorded total can read as.
 public struct EquivalenceEntry: Sendable {
     public let id: Stats.EquivalenceID
@@ -27,15 +29,4 @@ public func equivalenceText(_ eq: Stats.Equivalence, tuneTitle: String?) -> Stri
     case .workWeek: "About \(n) working \(one ? "week" : "weeks")"
     case .crossCountry: "About \(n) \(one ? "drive" : "drives") from New York to Los Angeles"
     }
-}
-
-/// `1,200`, as the web's `en-US` number format writes it whatever the device's locale.
-public func groupedThousands(_ value: Int) -> String {
-    let digits = String(value.magnitude)
-    var grouped = ""
-    for (index, digit) in digits.enumerated() {
-        if index > 0 && (digits.count - index) % 3 == 0 { grouped.append(",") }
-        grouped.append(digit)
-    }
-    return value < 0 ? "-" + grouped : grouped
 }

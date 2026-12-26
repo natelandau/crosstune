@@ -14,8 +14,10 @@ struct PushesRecordingPage: ViewModifier {
             RecordingPage(
                 recordingID: id, parent: RecordingPageParent(showsClose: false) { path?.value.recording = nil }
             )
+            .clearsPadBottomBar()
             .navigationDestination(item: shownTune) { tuneID in
                 TuneScreen(tuneID: tuneID)
+                    .clearsPadBottomBar()
                     // What the pushed tune opens is pushed over it, and the shell does not keep it.
                     .environment(\.stackPath, nil)
             }

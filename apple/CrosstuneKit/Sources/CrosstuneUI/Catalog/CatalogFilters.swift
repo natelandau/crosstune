@@ -336,7 +336,7 @@ public enum CatalogSearch {
 
     /// "84 tunes", or "11 of 84 tunes" while narrowed: the one wording for a catalog count.
     public static func countLabel(visible: Int, total: Int) -> String {
-        if visible != total { return "\(visible) of \(total) tunes" }
+        if visible != total { return "\(groupedThousands(visible)) of \(groupedThousands(total)) tunes" }
         return tunes(total)
     }
 

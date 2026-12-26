@@ -301,7 +301,7 @@ struct RootTitleTests {
             }
         }
 
-        @Test func theMacSidebarPutsTunerAfterRecordings() {
+        @MainActor @Test func theMacSidebarPutsTunerAfterRecordings() {
             let rows = MacSidebar.destinationRows(statuses: ["learning", "known"])
             #expect(rows == [.catalog, .status("learning"), .status("known"), .recordings, .tuner])
         }
@@ -585,6 +585,19 @@ struct MenuCommandAvailabilityTests {
         #expect(MenuCommandAvailability.sort(isShown: true, sheetsOpen: true) == false)
     }
 
+    /// Each row turns off one thing the command needs.
+    @Test(arguments: [
+        (true, true, false, false, true), (false, true, false, false, false), (true, false, false, false, false),
+        (true, true, true, false, false), (true, true, false, true, false),
+    ])
+    func showRecordingsAsActsOnlyWhereTheRecordingsShowAndHaveAMap(
+        hasMap: Bool, isShown: Bool, sheetsOpen: Bool, selecting: Bool, acts: Bool
+    ) {
+        #expect(
+            MenuCommandAvailability.recordingsView(
+                hasMap: hasMap, isShown: isShown, sheetsOpen: sheetsOpen, selecting: selecting) == acts)
+    }
+
     @Test func sortByIsDisabledWhileTheScreenSelects() {
         #expect(MenuCommandAvailability.sort(isShown: true, sheetsOpen: false, selecting: true) == false)
         #expect(MenuCommandAvailability.sort(isShown: true, sheetsOpen: false, selecting: false))
@@ -745,17 +758,36 @@ struct ShellPlaceTests {
         #expect(path.listedTune == "t1")
     }
 
-    @Test func wideningDropsATunePushedOverAPage() {
+    /// A split view has no place for the tune. The map on the largest iPhones held sideways has, and
+    /// a tune opened there is pushed over the page too.
+    @Test(
+        arguments: [
+            (false, RecordingsViewChoice.list, nil), (false, .map, nil), (true, .list, nil), (true, .map, "t1"),
+        ] as [(Bool, RecordingsViewChoice, String?)])
+    func wideningKeepsATunePushedOverAPageOnlyWherePagesArePushed(
+        sideways: Bool, view: RecordingsViewChoice, kept: String?
+    ) {
         let place = ShellPlace()
         place.isCompact = true
+        place.recordingsMap.view = view
         place.tab = .recordings
         place.tabPaths[.recordings, default: PagePath()].recording = "r1"
+        place.tabPaths[.catalog] = PagePath(tune: nil, recording: "r2", pageTune: "t2")
         place.openTuneInTabs("t1")
+
+        place.isSideways = sideways
         place.widened()
-        #expect(place.tabPaths.values.allSatisfy { $0.pageTune == nil })
+        #expect(place.tabPaths[.recordings] == PagePath(recording: "r1", pageTune: kept))
+        #expect(place.tabPaths[.catalog]?.pageTune == nil)
+
+        place.tabPaths[.recordings]?.pageTune = nil
+        place.openTuneInTabs("t3")
+        #expect(place.tabPaths[.recordings]?.recording == (kept == nil ? nil : "r1"))
+        #expect(place.tabPaths[.recordings]?.pageTune == (kept == nil ? nil : "t3"))
+
+        place.isSideways = false
         place.narrowed()
-        #expect(place.tabPaths.values.allSatisfy { $0.pageTune == nil })
-        #expect(place.tabPaths[.recordings]?.recording == "r1")
+        #expect(place.tabPaths[.recordings]?.pageTune == (kept == nil ? nil : "t3"))
     }
 
     private func page(_ id: String) -> RecordingPageModel {
@@ -1157,7 +1189,7 @@ struct PadShellTests {
     struct MacUpdatePromptTests {
         /// The prompt is a notice sheet: Update the primary, pressed by Return, Not Now beside it
         /// on Escape.
-        @Test func updateIsThePrimaryAndNotNowCancels() {
+        @MainActor @Test func updateIsThePrimaryAndNotNowCancels() {
             let footer = UpdatePromptSheet.footer(canUpdate: true, update: {}, notNow: {})
             #expect(footer.primary?.title == UpdatePromptText.update)
             #expect(footer.cancel?.title == UpdatePromptText.notNow)
@@ -1169,7 +1201,7 @@ struct PadShellTests {
 
         /// Without an App Store page there is nothing to update from, so Not now is the one
         /// primary.
-        @Test func withoutAStorePageNotNowIsThePrimary() {
+        @MainActor @Test func withoutAStorePageNotNowIsThePrimary() {
             let footer = UpdatePromptSheet.footer(canUpdate: false, update: {}, notNow: {})
             #expect(footer.cancel == nil)
             #expect(footer.primary?.title == UpdatePromptText.notNow)

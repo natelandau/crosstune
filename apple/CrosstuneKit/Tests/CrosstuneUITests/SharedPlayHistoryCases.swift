@@ -53,8 +53,9 @@ private struct Expected: Decodable, Sendable {
         #expect(
             row
                 == PlayRowFields(
-                    listenedMs: try #require(expected.listenedMs), timed: try #require(expected.timed),
-                    skipped: try #require(expected.skipped), repeated: try #require(expected.repeated),
-                    openedExternally: try #require(expected.openedExternally), service: expected.service))
+                    listenedMs: try #require(expected.listenedMs), timed: try #require(expected.timed as Bool?),
+                    skipped: try #require(expected.skipped as Bool?),
+                    repeated: try #require(expected.repeated as Bool?),
+                    openedExternally: try #require(expected.openedExternally as Bool?), service: expected.service))
     }
 }

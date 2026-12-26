@@ -87,6 +87,7 @@ public struct ListsScreen: View {
         #endif
         .navigationDestination(for: ListRoute.self) { route in
             ListScreen(listID: route.id)
+                .clearsPadBottomBar()
                 // A destination takes the stack's environment, not this screen's.
                 .environment(\.stackPath, stackPath)
                 #if os(iOS)

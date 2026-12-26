@@ -40,6 +40,8 @@
 
         @Test func linksMovesAndUndoesInOneVisit() async throws {
             let store = try root.open()
+            // SQLite reports a file removed while it is open, and the folder goes with the test.
+            defer { #expect(throws: Never.self) { try store.close() } }
             let commands = Commands(store: store)
             let thisTune = try await commands.createTune(
                 TuneInput(title: "Forked Deer"), userTune: UserTuneInput(status: "known"), at: noon
@@ -66,7 +68,10 @@
             let visit = PickerVisit()
             let window = hiddenWindow(
                 size: CGSize(width: 700, height: 600), styleMask: [.titled], appearance: .aqua, reportsKey: true)
-            defer { window.close() }
+            defer {
+                window.contentView = nil
+                window.close()
+            }
             window.contentView = NSHostingView(
                 rootView: PickerOpener(visit: visit, tuneID: thisTune)
                     .modifier(LinkRecordingSheets())

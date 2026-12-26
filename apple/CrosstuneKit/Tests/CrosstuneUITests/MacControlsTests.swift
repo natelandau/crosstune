@@ -9,7 +9,7 @@
         /// A segment's label and its badge read on the chosen token and on the bare track, on
         /// every container.
         @Test(arguments: [ColorScheme.light, .dark], MacContainer.allCases)
-        func macSegmentedTextPassesContrast(scheme: ColorScheme, container: MacContainer) {
+        @MainActor func macSegmentedTextPassesContrast(scheme: ColorScheme, container: MacContainer) {
             let fills = [MacSegmented<Int>.chosenFillToken(on: container), container.controlFill]
             for back in fills.map({ Palette.hex($0, scheme) }) {
                 #expect(contrastRatio(Palette.hex(.textPrimary, scheme), back) >= 4.5, "label on \(back)")
@@ -74,7 +74,7 @@
 
         /// The snap haptic fires on the change that reaches the default, never while the value
         /// stays on it or moves elsewhere.
-        @Test func snapFiresOnceOnEntering() {
+        @MainActor @Test func snapFiresOnceOnEntering() {
             #expect(MacSlider.entersDetent(from: 95, to: 100, detent: 100))
             #expect(MacSlider.entersDetent(from: 100, to: 100, detent: 100) == false)
             #expect(MacSlider.entersDetent(from: 95, to: 96, detent: 100) == false)
@@ -89,12 +89,12 @@
             (atLimit: false, isControlEnabled: false, dims: false),
             (atLimit: true, isControlEnabled: false, dims: false),
         ])
-        func stepperHalfDimsOnlyAtItsLimit(atLimit: Bool, isControlEnabled: Bool, dims: Bool) {
+        @MainActor func stepperHalfDimsOnlyAtItsLimit(atLimit: Bool, isControlEnabled: Bool, dims: Bool) {
             let opacity = MacStepper.glyphOpacity(atLimit: atLimit, isControlEnabled: isControlEnabled)
             #expect((opacity < 1) == dims)
         }
 
-        @Test func macSliderStepsWithinItsRange() {
+        @MainActor @Test func macSliderStepsWithinItsRange() {
             #expect(MacSlider.stepped(48, by: 5, in: -50...50) == 50)
             #expect(MacSlider.stepped(-48, by: -5, in: -50...50) == -50)
             #expect(MacSlider.stepped(0, by: 1, in: -50...50) == 1)
@@ -103,7 +103,7 @@
         /// The checkbox's outline at rest holds 3:1 on every fill a row sits on, and its check
         /// reads on its fill.
         @Test(arguments: [ColorScheme.light, .dark])
-        func macCheckboxPassesContrast(scheme: ColorScheme) {
+        @MainActor func macCheckboxPassesContrast(scheme: ColorScheme) {
             let stroke = Palette.hex(MacCheckboxStyle.restStroke, scheme)
             for background in [Palette.Token.pageBackground, .surface, .field] {
                 #expect(contrastRatio(stroke, Palette.hex(background, scheme)) >= 3, "\(background)")
@@ -129,7 +129,7 @@
 
         /// Storage reads on one shared meter wherever it shows on the Mac, never the system's
         /// progress bar.
-        @Test func storageShowsOnTheSharedMeter() throws {
+        @MainActor @Test func storageShowsOnTheSharedMeter() throws {
             for name in ["Settings/StorageMeter.swift", "Recordings/StorageSummary.swift"] {
                 let text = SourceScan.macCompiled(
                     SourceScan.withoutComments(try SourceScan.text(at: SourceScan.url(of: name))))

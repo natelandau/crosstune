@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneDesign
+import CrosstuneVocabulary
 import SwiftUI
 
 /// Every filter the catalog has: status, every facet, and the archived setting. Each choice
@@ -15,7 +16,7 @@ struct CatalogFilterSheet: View {
 
     /// "3 archived tunes", under the Show archived switch.
     nonisolated static func archivedFooter(_ count: Int) -> String {
-        "\(count) archived \(count == 1 ? "tune" : "tunes")"
+        "\(groupedThousands(count)) archived \(count == 1 ? "tune" : "tunes")"
     }
 
     /// The Mac footer's count: the catalog's own count wording.

@@ -93,6 +93,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case savedLocationRenamed
     case savedLocationDeleted
     case locationOpenedInMaps
+    case recordingsPlaceOpened(recordings: Int)
     case recordingDeleted(origin: RecordingOrigin, recordingID: String)
     case recordingTrimmed(recordingID: String)
     case recordingSplit(recordingID: String, pieceCount: Int, overLimit: Bool)
@@ -195,6 +196,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .savedLocationRenamed: "saved_location_renamed"
         case .savedLocationDeleted: "saved_location_deleted"
         case .locationOpenedInMaps: "location_opened_in_maps"
+        case .recordingsPlaceOpened: "recordings_place_opened"
         case .recordingDeleted: "recording_deleted"
         case .recordingTrimmed: "recording_trimmed"
         case .recordingSplit: "recording_split"
@@ -340,6 +342,8 @@ public enum AnalyticsEvent: Sendable, Equatable {
             ["recording_id": .string(recordingID), "method": .string(method.rawValue), "replaced": .bool(replaced)]
         case .savedLocationCreated(let method):
             ["method": .string(method.rawValue)]
+        case .recordingsPlaceOpened(let recordings):
+            ["recordings_count": .count(recordings)]
         case .recordingTrimmed(let recordingID), .recordingLocationCleared(let recordingID), .loopSet(let recordingID):
             ["recording_id": .string(recordingID)]
         case .recordingSplit(let recordingID, let pieceCount, let overLimit):

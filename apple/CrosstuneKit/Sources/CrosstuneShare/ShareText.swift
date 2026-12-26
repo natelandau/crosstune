@@ -1,3 +1,5 @@
+import CrosstuneVocabulary
+
 /// The share extension's words.
 public enum ShareText {
     public static let title = "Add to Crosstune"
@@ -16,6 +18,6 @@ public enum ShareText {
     }
 
     public static func savedRecordings(_ count: Int) -> String {
-        count == 1 ? "Saved to Recordings." : "Saved \(count) recordings."
+        count == 1 ? "Saved to Recordings." : "Saved \(groupedThousands(count)) recordings."
     }
 }

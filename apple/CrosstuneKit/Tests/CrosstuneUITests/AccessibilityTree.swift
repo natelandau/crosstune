@@ -2,26 +2,53 @@
     import AppKit
     import Testing
 
+    /// How many tests read accessibility elements now. The switch is the whole process's, and suites
+    /// take turns on the main actor, so the first to finish must not turn it off for the rest.
+    @MainActor private var accessibilityReaders = 0
+
     /// Has SwiftUI build every window's accessibility elements, which it does only while assistive
-    /// technology asks. Call the returned closure to stop.
+    /// technology asks. Call the returned closure once to stop.
     @MainActor
     func buildAccessibilityElements() -> () -> Void {
-        // The setter is reached by selector, as AppKit offers no other way to set this.
-        let setAttribute = NSSelectorFromString("accessibilitySetValue:forAttribute:")
-        let enhanced = "AXEnhancedUserInterface"
-        NSApplication.shared.perform(setAttribute, with: NSNumber(value: true), with: enhanced)
-        return { NSApplication.shared.perform(setAttribute, with: NSNumber(value: false), with: enhanced) }
+        accessibilityReaders += 1
+        setEnhancedUserInterface(true)
+        return {
+            accessibilityReaders -= 1
+            if accessibilityReaders == 0 { setEnhancedUserInterface(false) }
+        }
     }
 
-    /// The first accessibility element under `root` whose label passes `matches`.
+    @MainActor
+    private func setEnhancedUserInterface(_ isOn: Bool) {
+        // The setter is reached by selector, as AppKit offers no other way to set this.
+        NSApplication.shared.perform(
+            NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(value: isOn),
+            with: "AXEnhancedUserInterface")
+    }
+
+    /// The first accessibility element under `root` whose label, or whose text when it has none,
+    /// passes `matches`.
     @MainActor
     func accessibilityElement(in root: Any, where matches: (String) -> Bool) -> NSObject? {
         guard let object = root as? NSObject else { return nil }
-        if let label = askAccessibility(object, "accessibilityLabel") as? String, matches(label) { return object }
-        for child in askAccessibility(object, "accessibilityChildren") as? [Any] ?? [] {
+        let spoken = askAccessibility(object, "accessibilityLabel") ?? askAccessibility(object, "accessibilityValue")
+        if let spoken = spoken as? String, matches(spoken) { return object }
+        for child in accessibilityChildren(of: object) {
             if let found = accessibilityElement(in: child, where: matches) { return found }
         }
         return nil
+    }
+
+    /// A table's children stand for its rows and do not lead to what the rows hold, so the views in
+    /// its rows take their place.
+    @MainActor
+    private func accessibilityChildren(of object: NSObject) -> [Any] {
+        guard let table = object as? NSTableView else {
+            return askAccessibility(object, "accessibilityChildren") as? [Any] ?? []
+        }
+        return (0..<table.numberOfRows)
+            .compactMap { table.rowView(atRow: $0, makeIfNecessary: false) }
+            .flatMap(\.subviews)
     }
 
     /// Presses `element` as VoiceOver does.

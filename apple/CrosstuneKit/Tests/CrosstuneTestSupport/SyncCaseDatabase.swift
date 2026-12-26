@@ -187,7 +187,7 @@ public enum SyncCaseDatabase {
             holds.flatMap(\.keptRows).map { kept in
                 let deletedAt: Timestamp? =
                     if case .string(let text) = kept.pulled["deleted_at"] {
-                        try #require(Timestamp(iso: text), "kept row deleted_at \(text)")
+                        try #require(Timestamp(iso: text) as Timestamp?, "kept row deleted_at \(text)")
                     } else {
                         nil
                     }

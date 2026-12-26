@@ -42,6 +42,8 @@ public struct TuneScreen: View {
     }
 
     private let tuneID: String
+    /// Closes the tune, back to the map it lies over. Nil elsewhere, which shows no Close button.
+    private let onClose: (@MainActor () -> Void)?
 
     @Environment(\.store) private var store
     @Environment(\.analytics) private var analytics
@@ -58,8 +60,9 @@ public struct TuneScreen: View {
     /// The tune the new-tune draft on this screen made, whose page replaces the draft.
     @State private var held: HeldDraft?
 
-    public init(tuneID: String) {
+    public init(tuneID: String, onClose: (@MainActor () -> Void)? = nil) {
         self.tuneID = tuneID
+        self.onClose = onClose
     }
 
     /// Whether the next tune can replace the page on screen: once it has read, or once its
@@ -99,6 +102,18 @@ public struct TuneScreen: View {
                 pushedPage
             }
         }
+        #if os(iOS)
+            .toolbar {
+                if let onClose {
+                    ToolbarItem(placement: .cancellationAction) {
+                        SheetCloseButton(action: onClose)
+                        .help(SheetCloseButton.close)
+                        // Escape belongs to the search and dialogs over the page.
+                        .keyboardShortcut(nil)
+                    }
+                }
+            }
+        #endif
         .task(id: tuneID) { load() }
         .onChange(of: held, initial: true) { heldDraftChanged?(held) }
     }
@@ -153,7 +168,7 @@ public struct TuneScreen: View {
 
     private func content(_ model: TuneModel) -> some View {
         let held = held.flatMap { $0.tuneID == model.tuneID ? $0 : nil }
-        return TuneContent(model: model, replacesDraft: held != nil)
+        return TuneContent(model: model, onClose: onClose, replacesDraft: held != nil)
             .environment(\.focusesKeyTile, held?.created.byReturn == true)
     }
 
@@ -221,6 +236,7 @@ private struct PageFade: Transition {
 
 private struct TuneContent: View {
     let model: TuneModel
+    let onClose: (@MainActor () -> Void)?
     /// Whether the page replaces the new-tune draft its tune was made on.
     var replacesDraft = false
 
@@ -245,6 +261,9 @@ private struct TuneContent: View {
 
     var body: some View {
         page
+            #if os(macOS)
+                .modifier(TunePaneBar(isShown: model.phase.isShown, onClose: onClose))
+            #endif
             // The Added banner's Undo deleted this tune, which leaves the musician where they were.
             .onChange(of: addedTune?.undone) { _, undone in
                 if undone == model.tuneID { leave() }
@@ -283,10 +302,7 @@ private struct TuneContent: View {
             .screenView(.tune, visit: $visited, stillShown: { model.phase.isShown })
             .modifier(RefreshesBySync(engine: engine))
             .navigationTitle(detail.tune.title)
-            #if os(macOS)
-                // Empty, so the page's title keeps the baseline every column's title shares.
-                .paneBar {}
-            #else
+            #if os(iOS)
                 .toolbar {
                     if !moreOnPage { toolbar(detail) }
                 }
@@ -353,6 +369,30 @@ private struct TuneContent: View {
         }
     }
 }
+
+#if os(macOS)
+    /// The bar over a tune's page, with Close where the page can close. It stays while empty, so
+    /// the page's title keeps the baseline every column's title shares. A tune that does not show
+    /// has no title to place, and a bar only to close it.
+    private struct TunePaneBar: ViewModifier {
+        let isShown: Bool
+        let onClose: (@MainActor () -> Void)?
+
+        func body(content: Content) -> some View {
+            if isShown || onClose != nil {
+                content.paneBar {
+                    if let onClose {
+                        Button(SheetCloseButton.close) { onClose() }
+                            .buttonStyle(.macSecondary)
+                            .help(SheetCloseButton.close)
+                    }
+                }
+            } else {
+                content
+            }
+        }
+    }
+#endif
 
 #if DEBUG
     /// Opens the surface the sample launch names from the tune page, by the page's own actions.

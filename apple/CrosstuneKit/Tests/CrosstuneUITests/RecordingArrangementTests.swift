@@ -324,6 +324,35 @@ struct RecordingSortChoicesTests {
     }
 }
 
+struct RecordingArrangementNarrowingTests {
+    let views = [
+        view("u1", minutes: 1), view("u2", minutes: 2), view("u3", minutes: 3),
+        view("a1", tune: "ta", title: "Arkansas", minutes: 4), view("a2", tune: "ta", title: "Arkansas", minutes: 5),
+        view("b1", tune: "tb", title: "Banks", minutes: 6), view("c1", tune: "tc", title: "Cluck", minutes: 7),
+    ]
+    let kept: Set<String> = ["c1", "u1", "a1", "a2", "u3", "gone"]
+
+    @Test func keepsTheFlatGroupsInTheirOrder() {
+        let result = RecordingArrangement.arrange(views, choice: .default, query: "").narrowed(to: kept)
+        #expect(ids(result.unfiled) == ["u3", "u1"])
+        #expect(ids(flat(result.filed)) == ["c1", "a2", "a1"])
+    }
+
+    @Test func keepsTheTuneGroupsInTheirOrderWithoutTheEmptyOnes() {
+        let result = RecordingArrangement.arrange(views, choice: choice(.tune, true), query: "").narrowed(to: kept)
+        #expect(ids(result.unfiled) == ["u1", "u3"])
+        let found = groups(result.filed)
+        #expect(found.map(\.tuneTitle) == ["Cluck", "Arkansas"])
+        #expect(found.map { ids($0.views) } == [["c1"], ["a2", "a1"]])
+    }
+
+    @Test(arguments: [RecordingSort.added, .tune])
+    func isEmptyWithNoneOfItsRecordings(sort: RecordingSort) {
+        let result = RecordingArrangement.arrange(views, choice: choice(sort, false), query: "")
+        #expect(result.narrowed(to: ["gone"]).isEmpty)
+    }
+}
+
 struct RecordingArrangementCountTests {
     let views = [
         view("u1", minutes: 1), view("f1", tune: "t", title: "T", minutes: 2),
@@ -352,6 +381,8 @@ struct RecordingArrangementCountTests {
         #expect(RecordingsListText.countLabel(visible: 1, total: 1) == "1 recording")
         #expect(RecordingsListText.countLabel(visible: 3, total: 24) == "3 of 24 recordings")
         #expect(RecordingsListText.countLabel(visible: 0, total: 24) == "0 of 24 recordings")
+        #expect(RecordingsListText.countLabel(visible: 1_200, total: 1_200) == "1,200 recordings")
+        #expect(RecordingsListText.countLabel(visible: 1_199, total: 1_200) == "1,199 of 1,200 recordings")
     }
 }
 

@@ -1,3 +1,5 @@
+import CrosstuneVocabulary
+
 /// Words the full player and the player's bar show.
 public enum FullPlayerText {
     public static let openRecording = "Open Recording"
@@ -6,7 +8,7 @@ public enum FullPlayerText {
 
     /// Where a list or tune page source is: "Session set · 2 of 5", "Kitchen Girl · 2 of 4".
     public static func position(sourceName: String, position: Int, count: Int) -> String {
-        "\(sourceName) \u{B7} \(position) of \(count)"
+        "\(sourceName) \u{B7} \(groupedThousands(position)) of \(groupedThousands(count))"
     }
 
     /// The line under the title: what the item is, then when a recording was played, then the

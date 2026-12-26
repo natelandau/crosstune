@@ -1,6 +1,7 @@
 import CoreLocation
 import CrosstuneCommands
 import CrosstuneDesign
+import CrosstuneVocabulary
 import MapKit
 import SwiftUI
 
@@ -60,7 +61,9 @@ private struct PlacesMap: View {
 
     var body: some View {
         let most = places.map(\.count).max() ?? 1
-        Map(initialPosition: .region(Self.fittedRegion(places)), interactionModes: [], selection: $selectedKey) {
+        let region = MapFraming.fittedRegion(
+            places.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
+        Map(initialPosition: .region(region), interactionModes: [], selection: $selectedKey) {
             ForEach(places, id: \.key) { place in
                 Annotation(
                     place.name ?? StatsCopy.unnamedPlace,
@@ -82,23 +85,6 @@ private struct PlacesMap: View {
     /// A pin's diameter by area, so a place with four times the recordings looks four times as big.
     private func pinSize(_ count: Int, most: Int) -> CGFloat {
         smallestPin + (largestPin - smallestPin) * sqrt(Double(count) / Double(max(most, 1)))
-    }
-
-    /// The least ground the map spans, in degrees, so a single place shows its surroundings.
-    nonisolated private static let minimumSpanDegrees = 0.02
-
-    /// The region around every place, with room past the outer pins for their size.
-    nonisolated static func fittedRegion(_ places: [PeriodStats.Place]) -> MKCoordinateRegion {
-        let lats = places.map(\.lat)
-        let lons = places.map(\.lon)
-        guard let south = lats.min(), let north = lats.max(), let west = lons.min(), let east = lons.max() else {
-            return MKCoordinateRegion(.world)
-        }
-        let center = CLLocationCoordinate2D(latitude: (south + north) / 2, longitude: (west + east) / 2)
-        let span = MKCoordinateSpan(
-            latitudeDelta: min(180, max(minimumSpanDegrees, (north - south) * 1.5)),
-            longitudeDelta: min(360, max(minimumSpanDegrees, (east - west) * 1.5)))
-        return MKCoordinateRegion(center: center, span: span)
     }
 }
 

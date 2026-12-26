@@ -1,5 +1,6 @@
 import CrosstuneCommands
 import CrosstuneStore
+import CrosstuneVocabulary
 import Foundation
 
 /// Every word the Scans section, its add menu, the viewer, and the row action say, in the web
@@ -64,7 +65,7 @@ public enum ScanCopy {
 
     /// Says how many picked images a tune had no room for.
     public static func scansNotAdded(_ count: Int) -> String {
-        let scans = count == 1 ? "1 scan was" : "\(count) scans were"
+        let scans = count == 1 ? "1 scan was" : "\(groupedThousands(count)) scans were"
         return "\(scans) not added. \(limitNote)"
     }
 

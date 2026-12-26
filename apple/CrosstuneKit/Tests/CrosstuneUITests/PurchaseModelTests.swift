@@ -307,7 +307,7 @@ private struct RefreshFailed: Error {}
         client.holdsPremiumAnswer = true
         var plan = StorePlan.bind(store, player: player, purchases: client, diagnostics: diagnostics.client)
         let follow = try #require(plan?.devicePurchases)
-        weak var released = plan
+        weak let released = plan
         plan = nil
         try await eventually { client.isAnsweringPremium }
 

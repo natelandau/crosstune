@@ -923,6 +923,9 @@
         @State private var notes = ""
         // periphery:ignore - read only as a $ binding
         @State private var summary = ""
+        // periphery:ignore - read only as a $ binding
+        @State private var query = ""
+        @FocusState private var searchFocused: Bool
         @State private var meter = "4/4"
         @State private var page: String? = "Chosen page"
         @ScaledMetric(relativeTo: .body) private var selectionFormHeight: CGFloat = 200
@@ -1000,6 +1003,10 @@
                         .contentMask()
                         .textEntry(.prose)
                         .textFieldStyle(.filledMultiline)
+                }
+                GalleryItem(heading: "Search in a list: SearchField") {
+                    SearchField(prompt: "Search", query: $query, isFocused: $searchFocused)
+                    SearchField(prompt: "Search", query: .constant("Forked Deer"), isFocused: $searchFocused)
                 }
                 GalleryItem(heading: "Multiline field: MultilineTextField") {
                     MultilineTextField("Description", text: $summary, prompt: "Write a description")

@@ -697,7 +697,7 @@ struct TunePageTests {
         return TuneDetail(tune: tune, userTune: UserTune(createdAt: noon, tuneID: tune.id, status: "learning"))
     }
 
-    @Test func addLyricsOpensTheFormOnLyricsAndEditAllOpensItPlain() {
+    @MainActor @Test func addLyricsOpensTheFormOnLyricsAndEditAllOpensItPlain() {
         let bare = detail()
         #expect(
             TuneScreen.formTarget(bare, focus: .lyrics)

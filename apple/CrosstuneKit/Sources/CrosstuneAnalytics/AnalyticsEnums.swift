@@ -6,6 +6,7 @@ public enum Screen: String, CaseIterable, Sendable {
     case lists
     case list
     case recordings
+    case recordingsMap = "recordings_map"
     case recording
     case findRecordings = "find_recordings"
     case settings
@@ -33,6 +34,7 @@ public enum ActionSource: String, CaseIterable, Sendable {
     case widget
     /// The stats page, such as a recording opened from a highlight.
     case stats
+    case recordingsMap = "recordings_map"
 }
 
 /// Where the tune import was opened.

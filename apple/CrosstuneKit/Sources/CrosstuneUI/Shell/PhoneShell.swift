@@ -107,12 +107,7 @@ enum TabSlot: Hashable {
         init(destination: Destination, place: ShellPlace) {
             self.destination = destination
             self.place = place
-            _stackPath = State(
-                initialValue: ShellValue {
-                    place.tabPaths[destination] ?? PagePath()
-                } set: {
-                    place.tabPaths[destination] = $0
-                })
+            _stackPath = State(initialValue: place.stackPathValue(in: destination))
         }
 
         var body: some View {
@@ -130,11 +125,13 @@ enum TabSlot: Hashable {
 
         private var root: some View {
             DestinationScreen(destination: destination)
+                .clearsPadBottomBar()
                 .rootTitle(destination.title, collapse: titleCollapse)
                 .environment(titleCollapse)
                 .syncBadgeToolbar(leading: destination == .catalog)
                 .environment(\.showAccount, MenuAction(id: ObjectIdentifier(place)) { place.showSettings() })
                 .environment(\.stackPath, stackPath)
+                .environment(\.recordingsMap, RecordingsScreenMap(place, drawnBy: .screen))
         }
     }
 

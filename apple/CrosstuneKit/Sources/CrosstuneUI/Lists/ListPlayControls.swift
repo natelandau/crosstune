@@ -1,5 +1,6 @@
 import CrosstuneCommands
 import CrosstuneDesign
+import CrosstuneVocabulary
 import CrosstuneWidgetData
 import SwiftUI
 
@@ -11,7 +12,7 @@ public enum ListPlayText {
     public static let none = "No tunes in this list can play"
 
     public static func count(playable: Int, total: Int) -> String {
-        "\(playable) of \(total) tunes will play"
+        "\(groupedThousands(playable)) of \(groupedThousands(total)) tunes will play"
     }
 
     /// The line under the buttons for what a list can play now.

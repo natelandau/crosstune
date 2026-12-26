@@ -62,6 +62,10 @@ struct RecordingsSnapshot: Equatable, Sendable {
     var filterChoices: RecordingFilterChoices
     /// Captures an earlier run left that recovery could not save, newest first.
     var unfinished: [RecordingFile]
+    /// Every saved location, deleted ones included.
+    var savedPlaces: [SavedPlace]
+    /// Whether any live recording has a place on the map.
+    var hasPlaces: Bool
 }
 
 /// The recordings screen's settings from the store's meta, read apart from the recordings so a
@@ -97,6 +101,9 @@ public final class RecordingsModel {
     private let recordings: LiveQuery<RecordingsSnapshot?>
     private let settings: LiveQuery<RecordingsSettings?>
     @ObservationIgnored private var arranged: (key: ArrangementKey, arrangement: RecordingArrangement)?
+    /// The last arrangement narrowed to one place.
+    @ObservationIgnored private var narrowed:
+        (whole: RecordingArrangement, recordingIDs: [String], arrangement: RecordingArrangement)?
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "recordings")
 
     init(store: CrosstuneStore, analytics: AnalyticsClient = .noop, places: RecordingPlaces? = nil) {
@@ -138,6 +145,17 @@ public final class RecordingsModel {
         return arrangement
     }
 
+    /// The recordings of `arrangement` made at `place`, as the list shows them. Worked out again only
+    /// when either changes.
+    func arrangement(_ arrangement: RecordingArrangement, in place: PlaceOfRecordings) -> RecordingArrangement {
+        if let narrowed, narrowed.recordingIDs == place.recordingIDs, narrowed.whole == arrangement {
+            return narrowed.arrangement
+        }
+        let atPlace = arrangement.narrowed(to: Set(place.recordingIDs))
+        narrowed = (arrangement, place.recordingIDs, atPlace)
+        return atPlace
+    }
+
     /// The list header's count of what `arrangement` shows, out of every live recording whatever
     /// the filters or query. A limited account's whole list counts against the limit instead.
     func countLabel(_ arrangement: RecordingArrangement, playing: PlayingRecordings) -> String {
@@ -147,6 +165,9 @@ public final class RecordingsModel {
         }
         return RecordingsListText.countLabel(visible: arrangement.count, total: total)
     }
+
+    /// Whether the store is read, so what the model says of the recordings is true.
+    var isRead: Bool { snapshot != nil }
 
     /// Whether the store holds no live recordings at all, whatever the filters or query. False
     /// until the store is read.
@@ -167,6 +188,12 @@ public final class RecordingsModel {
 
     /// The values each filter offers, from every live recording.
     public var filterChoices: RecordingFilterChoices { snapshot?.filterChoices ?? .none }
+
+    /// Every saved location, deleted ones included, for the map's places.
+    var savedPlaces: [SavedPlace] { snapshot?.savedPlaces ?? [] }
+
+    /// Whether any live recording has a place on the map, whatever the filters or query.
+    var hasPlaces: Bool { snapshot?.hasPlaces ?? false }
 
     /// How many filters are set.
     public var filterCount: Int { filters.setCount }
@@ -197,7 +224,7 @@ public final class RecordingsModel {
         let filters = filters
         guard filters.setCount > 0 else { return recordings }
         let matches = filters.matcher()
-        return recordings.filter { matches($0.view.recording) }
+        return recordings.filter { matches($0.view) }
     }
 
     /// Lists every recording again, whatever the filters.
@@ -251,27 +278,30 @@ public final class RecordingsModel {
 
     nonisolated static func fetch(_ db: Database) throws -> RecordingsSnapshot {
         let files = try RecordingFile.fetchAll(db)
-        let views = try fetchViews(db, files: files)
+        let savedPlaces = try SavedPlace.fetchAll(db)
+        let views = try fetchViews(db, files: files, savedPlaces: savedPlaces)
         let unfinished = files.filter { $0.localState == .capturing }
             .sorted { ($0.recordedAt?.milliseconds ?? 0) > ($1.recordedAt?.milliseconds ?? 0) }
         return RecordingsSnapshot(
             views: views, recordings: views.map(ArrangeableRecording.init),
-            filterChoices: RecordingFilterChoices(views.map(\.recording)), unfinished: unfinished)
+            filterChoices: RecordingFilterChoices(views), unfinished: unfinished, savedPlaces: savedPlaces,
+            hasPlaces: hasPlacesOfRecordings(views, saved: savedPlaces))
     }
 
     /// Every recording not deleted, with its file, tune, and place, for a list that sorts and
     /// searches the views itself.
     nonisolated static func fetchViews(_ db: Database) throws -> [RecordingView] {
-        try fetchViews(db, files: RecordingFile.fetchAll(db))
+        try fetchViews(db, files: RecordingFile.fetchAll(db), savedPlaces: SavedPlace.fetchAll(db))
     }
 
-    nonisolated private static func fetchViews(_ db: Database, files: [RecordingFile]) throws -> [RecordingView] {
+    nonisolated private static func fetchViews(
+        _ db: Database, files: [RecordingFile], savedPlaces: [SavedPlace]
+    ) throws -> [RecordingView] {
         let live = try Recording.filter(Recording.CodingKeys.deletedAt == nil).fetchAll(db)
         let filesByID = Dictionary(files.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let tuneIDs = Set(live.compactMap(\.tuneID))
         let tunes = try Tune.fetchAll(db, keys: tuneIDs).filter { $0.deletedAt == nil }
-        let places = Dictionary(
-            try SavedPlace.fetchAll(db).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let places = Dictionary(savedPlaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let titles = Dictionary(tunes.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         let waiting = RecordingLimits.waitingParentIDs(in: live)
         return live.map { recording in

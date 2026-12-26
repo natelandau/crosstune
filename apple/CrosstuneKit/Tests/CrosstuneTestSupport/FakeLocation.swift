@@ -12,6 +12,8 @@ public final class FakeLocation: LocationProvider {
     public var answersCancelledAtOnce = false
     public private(set) var requests = 0
     private var pending: [(key: Int, continuation: CheckedContinuation<Coordinate?, Never>)] = []
+    /// How many requests wait for an answer.
+    public var heldCount: Int { pending.count }
     private var nextKey = 0
 
     public init(_ fix: Coordinate? = nil) {

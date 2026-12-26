@@ -14,7 +14,7 @@ struct ToolPanelTests {
         ])
     func focusReturnsOnceThePopoverHasGone(pending: Bool, popoverOnScreen: Bool, windowIsKey: Bool, returns: Bool) {
         #expect(
-            ToolPopoverButton<EmptyView>.focusReturns(
-                pending: pending, popoverOnScreen: popoverOnScreen, windowIsKey: windowIsKey) == returns)
+            PopoverFocusReturn(isPending: pending, isPopoverOnScreen: popoverOnScreen)
+                .isDue(windowIsKey: windowIsKey) == returns)
     }
 }

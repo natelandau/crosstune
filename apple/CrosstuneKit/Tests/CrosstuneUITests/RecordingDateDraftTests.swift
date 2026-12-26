@@ -188,7 +188,7 @@ struct MonthGridTests {
     private let latest = CalendarMonth(year: 2026, month: 10)
 
     @Test(arguments: [(Int?.some(1998), 1998), (nil, 2026), (2030, 2026)])
-    func opensOnTheKeptYear(year: Int?, expected: Int) {
+    @MainActor func opensOnTheKeptYear(year: Int?, expected: Int) {
         #expect(MonthGrid.openingYear(showing: year, latest: latest) == expected)
     }
 }

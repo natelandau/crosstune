@@ -126,6 +126,52 @@ struct RecordingsFilterTests {
         recording("bare"),
     ]
 
+    private static func view(_ recording: Recording, shownPlace: String? = nil) -> RecordingView {
+        RecordingView(recording: recording, file: nil, tuneID: nil, tuneTitle: nil, shownPlace: shownPlace)
+    }
+
+    /// A recording with a place's name, a point, both, or neither.
+    private static func placed(_ id: String, name: String? = nil, at point: Bool, shownPlace: String? = nil)
+        -> RecordingView
+    {
+        var recording = recording(id)
+        recording.placeName = name
+        if point {
+            recording.placeLat = 40.7265
+            recording.placeLon = -73.9815
+        }
+        return view(recording, shownPlace: shownPlace)
+    }
+
+    private static let placedViews = [
+        placed("saved", name: "The back room", at: true, shownPlace: "Jalopy Theatre"),
+        placed("own", name: "jalopy theatre ", at: true),
+        placed("named only", name: "Clifftop", at: false),
+        placed("point only", at: true),
+        placed("nowhere", at: false),
+    ]
+
+    private static func located(_ location: RecordingsFilterPick) -> RecordingsFilters {
+        RecordingsFilters(source: .any, players: .any, key: .any, location: location)
+    }
+
+    @Test(arguments: [
+        (RecordingsFilterPick.any, ["saved", "own", "named only", "point only", "nowhere"]),
+        (.notSet, ["named only", "nowhere"]),
+        (.is("Jalopy Theatre"), ["saved", "own"]),
+        (.is("CLIFFTOP"), ["named only"]),
+        (.is("The back room"), []),
+    ])
+    func keepsTheRecordingsALocationFilterLetsThrough(_ location: RecordingsFilterPick, _ expected: [String]) {
+        #expect(Self.placedViews.filter(Self.located(location).matches).map(\.id) == expected)
+    }
+
+    @Test func offersEachShownLocationNameOnceAToZ() {
+        let choices = RecordingFilterChoices(
+            Self.placedViews + [Self.placed("again", name: "Jalopy Theatre", at: true)])
+        #expect(choices[.location] == ["Clifftop", "Jalopy Theatre"])
+    }
+
     private static func tuned(_ violin: RecordingsFilterPick) -> RecordingsFilters {
         RecordingsFilters(source: .any, players: .any, key: .any, tunings: ["violin": violin])
     }
@@ -144,11 +190,12 @@ struct RecordingsFilterTests {
         (.notSet, ["banjo", "blank"]),
     ])
     func keepsTheRecordingsATuningFilterLetsThrough(_ violin: RecordingsFilterPick, _ expected: [String]) {
-        #expect(Self.tunedRecordings.filter(Self.tuned(violin).matches).map(\.id) == expected)
+        #expect(Self.tunedRecordings.map { Self.view($0) }.filter(Self.tuned(violin).matches).map(\.id) == expected)
     }
 
     @Test func offersEachTuningOnceAToZForItsInstrument() {
-        let choices = RecordingFilterChoices(Self.tunedRecordings + [Self.recording("g", violin: "Cross A (AEAE)")])
+        let choices = RecordingFilterChoices(
+            (Self.tunedRecordings + [Self.recording("g", violin: "Cross A (AEAE)")]).map { Self.view($0) })
         #expect(choices[.tuning("violin")] == ["Cross A (AEAE)", "Standard (GDAE)"])
         #expect(choices[.tuning("five_string_banjo")] == ["Open G (gDGBD)", "Sawmill (gDGCD)"])
         #expect(choices[.tuning("mandolin")] == [])
@@ -157,8 +204,8 @@ struct RecordingsFilterTests {
     @Test func filtersByEachPlayedInstrumentsTuningAfterKeyInInstrumentOrder() {
         #expect(
             RecordingsFilterField.visible(instruments: ["five_string_banjo", "violin", "theremin"])
-                == [.source, .players, .key, .tuning("violin"), .tuning("five_string_banjo")])
-        #expect(RecordingsFilterField.visible(instruments: []) == [.source, .players, .key])
+                == [.source, .players, .key, .location, .tuning("violin"), .tuning("five_string_banjo")])
+        #expect(RecordingsFilterField.visible(instruments: []) == [.source, .players, .key, .location])
     }
 
     @Test(arguments: [
@@ -173,7 +220,7 @@ struct RecordingsFilterTests {
         (RecordingsFilters(source: .is("Slippery-Hill"), players: .any, key: .is("A")), ["slippery"]),
     ])
     func keepsTheRecordingsEverySetFilterLetsThrough(_ filters: RecordingsFilters, _ expected: [String]) {
-        #expect(Self.recordings.filter(filters.matches).map(\.id) == expected)
+        #expect(Self.recordings.map { Self.view($0) }.filter(filters.matches).map(\.id) == expected)
     }
 
     /// A key filter reads a flat or sharp in words; other fields read their value as it is.
@@ -184,17 +231,17 @@ struct RecordingsFilterTests {
     }
 
     @Test func offersEachValueOnceSourcesAndPlayersAToZKeysInKeyOrder() {
-        let choices = RecordingFilterChoices(
-            Self.recordings + [
-                Self.recording("g", players: ["\u{C1}sta"], key: "G"), Self.recording("bb", source: "  ", key: "Bb"),
-            ])
+        let added = [
+            Self.recording("g", players: ["\u{C1}sta"], key: "G"), Self.recording("bb", source: "  ", key: "Bb"),
+        ]
+        let choices = RecordingFilterChoices((Self.recordings + added).map { Self.view($0) })
         #expect(choices.sources == ["Clifftop", "Slippery-Hill"])
         #expect(choices.players == ["\u{C1}sta", "Bruce", "Fred Cockerham", "Tommy Jarrell"])
         #expect(choices.keys == ["A", "Bb", "D", "G"])
     }
 
     @Test func offersAnyTheValuesThenNotSetAndKeepsAPickedValueNoRecordingHolds() {
-        let choices = RecordingFilterChoices(Self.recordings)
+        let choices = RecordingFilterChoices(Self.recordings.map { Self.view($0) })
         let any = choices.options(for: .source, picked: .any)
         #expect(any.options == [.any, .is("Clifftop"), .is("Slippery-Hill"), .notSet])
         #expect(any.selected == .any)
@@ -244,8 +291,9 @@ struct RecordingsFilterTests {
                 "source": .object(["kind": .string("is"), "value": .string("Clifftop")]),
                 "players": .object(["kind": .string("is")]),
                 "key": .object(["kind": .string("not_set")]),
+                "location": .object(["kind": .string("is"), "value": .string("Jalopy Theatre")]),
             ]),
-            RecordingsFilters(source: .is("Clifftop"), players: .any, key: .notSet)
+            RecordingsFilters(source: .is("Clifftop"), players: .any, key: .notSet, location: .is("Jalopy Theatre"))
         ),
         (
             "tuning picks, with an unreadable one as Any",
@@ -382,6 +430,25 @@ struct RecordingsFilterTests {
         #expect(model.filterCount == 2)
     }
 
+    @Test func filtersByASavedLocationsName() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let place = try await Commands(store: store).createSavedPlace(
+            name: "Jalopy Theatre", lat: 40.6855, lon: -74.0046, address: nil, applePlaceID: nil)
+        try await store.write { writer in
+            var recording = Recording(id: "linked", tuneID: nil, source: "microphone", addedAt: noon)
+            recording.placeID = place.id
+            recording.placeName = "Old name"
+            try writer.put(recording, at: noon)
+        }
+        try await putRecording(store, "elsewhere", minutes: 1)
+        let model = RecordingsModel(store: store)
+        try await eventually { model.arrangement(.default)?.unfiled.count == 2 }
+        #expect(model.filterChoices[.location] == ["Jalopy Theatre"])
+        await model.setFilter(.location, to: .is("Jalopy Theatre"))
+        #expect(model.arrangement(.default)?.unfiled.map(\.id) == ["linked"])
+    }
+
     @Test func resetReturnsEveryFilterToAny() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -485,6 +552,8 @@ struct RecordingsFilterTests {
         (RecordingsFilters(source: .any, players: .notSet, key: .notSet), true),
         (RecordingsFilters(source: .is("Slippery-Hill"), players: .any, key: .any), false),
         (RecordingsFilters(source: .any, players: .any, key: .is("D")), false),
+        (RecordingsFilters(source: .any, players: .any, key: .any, location: .notSet), true),
+        (RecordingsFilters(source: .any, players: .any, key: .any, location: .is("Jalopy Theatre")), false),
     ])
     func showsNotSavedOnlyUnderAnyOrNotSet(_ filters: RecordingsFilters, _ shows: Bool) async throws {
         let root = TemporaryRoot()
@@ -518,7 +587,7 @@ struct RecordingsFilterTests {
                 source: .any, players: .any, key: .any, tunings: ["five_string_banjo": .is("Sawmill (gDGCD)")]))
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
-        #expect(model.filterFields == [.source, .players, .key, .tuning("violin")])
+        #expect(model.filterFields == [.source, .players, .key, .location, .tuning("violin")])
         #expect(model.filters == .none)
         #expect(model.filterCount == 0)
         #expect(model.filters.tokens(played: []).isEmpty)

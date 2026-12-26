@@ -153,7 +153,7 @@
         /// The filters control at rest is a glyph in secondary text; set, it is a set chip whose
         /// count reads on the field it sits in.
         @Test(arguments: [ColorScheme.light, .dark])
-        func searchFiltersCountReadsOnTheField(scheme: ColorScheme) {
+        @MainActor func searchFiltersCountReadsOnTheField(scheme: ColorScheme) {
             let field = Palette.hex(.field, scheme)
             let label = MacChip.labelRGB(state: .set, scheme: scheme).hex
             for press in [MacPressState.rest, .hover, .pressed] {
@@ -165,7 +165,7 @@
         }
 
         @Test(arguments: [ColorScheme.light, .dark], [false, true])
-        func popUpValuePassesContrastOnEveryBackground(scheme: ColorScheme, isSet: Bool) {
+        @MainActor func popUpValuePassesContrastOnEveryBackground(scheme: ColorScheme, isSet: Bool) {
             let value = MacPopUpStyle.valueRGB(isSet: isSet, scheme: scheme).hex
             for background in [Palette.Token.pageBackground, .surface, .field, .surfaceRaised] {
                 #expect(contrastRatio(value, Palette.hex(background, scheme)) >= 4.5, "\(background)")

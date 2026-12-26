@@ -551,7 +551,7 @@ struct ScanZoomSourceTests {
         var actions = TuneScreenActions()
         actions.viewScans = { _, index, _ in viewed.append(index) }
 
-        await model.add((1...2).map { _ in ScanPick(name: "page") { try await preparedScan() } }, via: .file)
+        await model.add((1...2).map { _ in ScanPick(name: "page") { try preparedScan() } }, via: .file)
         try await eventually { model.scans.count == 2 && tunes.ids == [tuneID] }
 
         let added = model.scans.map(\.id)

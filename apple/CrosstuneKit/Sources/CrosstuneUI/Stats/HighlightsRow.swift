@@ -264,6 +264,7 @@ struct StatsOpenLink<Label: View>: View {
             // no path for a tune, and the Lists tab's path holds at most one list.
             NavigationLink {
                 TuneScreen(tuneID: id)
+                    .clearsPadBottomBar()
                     .environment(\.stackPath, nil)
             } label: {
                 label

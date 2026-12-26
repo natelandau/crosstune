@@ -58,14 +58,14 @@ struct IsolateRangeTests {
         #expect(step(frequency, .end, by: -1, start: 40, end: 16000) == IsolateSpan(start: 40, end: 8000))
     }
 
-    @Test func thePanelStepsMatchTheWeb() {
+    @MainActor @Test func thePanelStepsMatchTheWeb() {
         #expect(IsolatePanel.stereoSteps == IsolateRangeSteps(step: 5, largeStep: 20))
         #expect(IsolatePanel.frequencySteps == IsolateRangeSteps(step: 1.0 / 12, largeStep: 1))
         #expect(IsolatePanel.stereoBounds == stereo)
         #expect(IsolatePanel.frequencyBounds == frequency)
     }
 
-    @Test func aMonoRecordingShowsTheNoticeInPlaceOfTheStereoRow() {
+    @MainActor @Test func aMonoRecordingShowsTheNoticeInPlaceOfTheStereoRow() {
         func panel(isMono: Bool?) -> IsolatePanel {
             IsolatePanel(value: .standard, isMono: isMono, outline: { nil }, isLive: false, onChange: { _ in })
         }
@@ -75,7 +75,7 @@ struct IsolateRangeTests {
         #expect(panel(isMono: nil).showsMonoNotice == false)
     }
 
-    @Test func aLargeStepMovesAnEdgeByTheLargeStepWithinTheEndsAndTheShortestSpan() {
+    @MainActor @Test func aLargeStepMovesAnEdgeByTheLargeStepWithinTheEndsAndTheShortestSpan() {
         let pan = IsolatePanel.stereoSteps
         let hz = IsolatePanel.frequencySteps
         #expect(

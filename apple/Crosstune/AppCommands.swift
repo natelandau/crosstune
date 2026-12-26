@@ -50,6 +50,10 @@ private struct ViewCommands: Commands {
     @FocusedValue(\.recordingsSort) private var recordingsSort
     @FocusedValue(\.catalogSort) private var catalogSort
     @FocusedValue(\.selectAction) private var select
+    #if os(macOS)
+        @FocusedValue(\.recordingsView) private var recordingsView
+        @FocusedValue(\.mapZoom) private var mapZoom
+    #endif
 
     var body: some Commands {
         CommandGroup(before: .sidebar) {
@@ -69,6 +73,16 @@ private struct ViewCommands: Commands {
             }
             .disabled(recordingsSort == nil && catalogSort == nil)
             #if os(macOS)
+                Menu(MenuCommand.showRecordingsAs) {
+                    RecordingsViewChoices(choice: recordingsView ?? .constant(.list))
+                }
+                .disabled(recordingsView == nil)
+                // A disabled item still takes its shortcut, and a recording's page zooms its wave with
+                // the same keys.
+                MenuItem(title: MenuCommand.zoomIn, action: mapZoom?.zoomIn)
+                    .keyboardShortcut(mapZoom == nil ? nil : KeyboardShortcut("+"))
+                MenuItem(title: MenuCommand.zoomOut, action: mapZoom?.zoomOut)
+                    .keyboardShortcut(mapZoom == nil ? nil : KeyboardShortcut("-"))
                 // No shortcut: neither Finder nor Mail gives one to entering a selection. The
                 // item names what the showing screen selects.
                 MenuItem(title: select?.title ?? MenuCommand.selectTunes, action: select?.action)

@@ -54,6 +54,7 @@ import CrosstuneDesign
 
         @Environment(\.listSheets) private var listSheets
         @Environment(\.selecting) private var selecting
+        @Environment(\.openSheets) private var openSheets
         @Environment(\.catalogCounts) private var counts
         @Environment(CatalogModel.self) private var catalog: CatalogModel?
         /// Nil until the first read, so a list chosen before the lists load is not taken for a deleted one.
@@ -137,6 +138,22 @@ import CrosstuneDesign
                 }
                 .onChange(of: place.sidebar, initial: true) { syncSidebar(place: place, catalog: catalog) }
                 .onChange(of: catalog?.status) { syncSidebar(place: place, catalog: catalog) }
+                .background { UnusedEscape { closesOpenPlace() } }
+                #if DEBUG
+                    .opensForSample(.recordingsMap, when: recordingsMap?.places.isEmpty == false) {
+                        place.recordingsMap.open(place.recordingsMap.places.first?.key)
+                    }
+                #endif
+        }
+
+        /// Closes the place open on the recordings map. Returns false where none is open, where a
+        /// page covers the map, or under a sheet, whose keys can reach the shell.
+        private func closesOpenPlace() -> Bool {
+            guard let recordingsMap, recordingsMap.view == .map, recordingsMap.openPlace != nil,
+                place.detailPath.detail == .placeholder, openSheets?.isCovered != true
+            else { return false }
+            recordingsMap.open(nil)
+            return true
         }
 
         @ViewBuilder private var split: some View {
@@ -163,6 +180,10 @@ import CrosstuneDesign
                         .navigationSplitViewColumnWidth(min: Self.contentMinWidth, ideal: Self.contentIdealWidth)
                         .environment(\.detailTune, detailTune)
                         .environment(\.detailRecording, detailRecording)
+                        .environment(
+                            \.recordingsMap,
+                            place.sidebar == .recordings ? RecordingsScreenMap(place, drawnBy: .detailColumn) : nil
+                        )
                         .environment(\.sidebarSelection, openedRow)
                         .environment(\.startRecording, recordShows ? onRecordFromRecordings : nil)
                 } detail: {
@@ -182,9 +203,11 @@ import CrosstuneDesign
         }
 
         /// The least width the detail column's page takes: a recording page's, which holds the
-        /// practice view's fixed controls, or any other page's beside the Now Playing panel.
+        /// practice view's fixed controls, the map's, or any other page's beside the Now Playing panel.
         private func pageMinWidth(twoColumn: Bool) -> CGFloat {
             if !twoColumn, case .recording = place.detailPath.detail { return RecordingScreen.minimumWidth }
+            // The map keeps its width under a tune.
+            if !twoColumn, recordingsMap?.view == .map { return macMapMinimumWidth }
             return PageStyle.nowPlayingDetailMinWidth
         }
 
@@ -197,16 +220,34 @@ import CrosstuneDesign
             .navigationSplitViewColumnWidth(min: Self.sidebarMinWidth, ideal: Self.sidebarIdealWidth)
         }
 
-        @ViewBuilder private var detail: some View {
+        /// The map beside the Recordings list, nil beside any other column.
+        private var recordingsMap: RecordingsMapModel? {
+            place.sidebar == .recordings ? place.recordingsMap : nil
+        }
+
+        private var detail: some View {
+            RecordingsMapColumn(map: recordingsMap, hasPage: place.detailPath.detail != .placeholder) { isOverMap in
+                detailPage(isOverMap: isOverMap)
+            }
+            // Inside the dock, so the banner rises clear of it.
+            .windowBanner()
+            // One dock for the column, so the embed it hosts never moves to a layer that is hidden.
+            .playerDock(player, stage: stage)
+        }
+
+        private func detailPage(isOverMap: Bool) -> some View {
             let detail = place.detailPath.detail
             let covered = if case .recording = detail { true } else { false }
-            ZStack {
+            return ZStack {
                 // The tune page stays mounted under a recording page, so closing that returns to
-                // the tune as it was left, scrolled where it was.
-                tunePage
-                    .opacity(covered ? 0 : 1)
-                    .disabled(covered)
-                    .accessibilityHidden(covered)
+                // the tune as it was left, scrolled where it was. Over the map with no tune there is
+                // nothing to return to but the map.
+                if !isOverMap || place.detailPath.tune != nil {
+                    tunePage(isOverMap: isOverMap)
+                        .opacity(covered ? 0 : 1)
+                        .disabled(covered)
+                        .accessibilityHidden(covered)
+                }
                 if case .recording(let id) = detail {
                     // Its own stack, so the trim and split editors push over the page alone.
                     NavigationStack {
@@ -219,18 +260,18 @@ import CrosstuneDesign
                     .frame(minWidth: RecordingScreen.minimumWidth)
                 }
             }
-            // Inside the dock, so the banner rises clear of it.
-            .windowBanner()
-            // One dock for the column, so the embed it hosts never moves to a layer that is hidden.
-            .playerDock(player, stage: stage)
         }
 
-        @ViewBuilder private var tunePage: some View {
+        @ViewBuilder private func tunePage(isOverMap: Bool) -> some View {
             if let detailTune = place.detailPath.tune {
-                TuneScreen(tuneID: detailTune)
+                TuneScreen(tuneID: detailTune, onClose: isOverMap ? closeTune : nil)
             } else {
                 TuneDetailPlaceholder()
             }
+        }
+
+        private func closeTune() {
+            place.detailPath.tune = nil
         }
 
         /// A selecting screen's toolbar holds only what acts on the selection.
@@ -286,6 +327,39 @@ import CrosstuneDesign
             } else if let destination = place.sidebar.destination {
                 DestinationScreen(destination: destination)
             }
+        }
+    }
+
+    /// Runs `action` on an Escape that nothing in the window used, whether or not a view has the
+    /// keyboard. It leaves an Escape pressed in a popover, whose keys also reach the window under
+    /// it. `action` returns whether it used the key.
+    ///
+    /// Never an `onKeyPress` around the split view: one there, even one that ignores the key, keeps
+    /// Escape from the `onKeyPress` of a field in a column.
+    private struct UnusedEscape: NSViewRepresentable {
+        let action: @MainActor () -> Bool
+
+        func makeNSView(context: Context) -> UnusedEscapeView { UnusedEscapeView() }
+
+        func updateNSView(_ view: UnusedEscapeView, context: Context) { view.action = action }
+    }
+
+    private final class UnusedEscapeView: NSView {
+        private static let escapeKeyCode: UInt16 = 53
+
+        var action: @MainActor () -> Bool = { false }
+
+        /// Whether a popover over the window has the keyboard.
+        private var isUnderPopover: Bool { window?.childWindows?.contains(where: \.isKeyWindow) ?? false }
+
+        // AppKit sends an Escape that no view used, a text view included, through the window's views
+        // as a key equivalent. It can send one press twice. A repeat is a key held down since it
+        // did something else, such as empty a search.
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            guard event.type == .keyDown, event.keyCode == Self.escapeKeyCode, !event.isARepeat,
+                event.modifierFlags.isDisjoint(with: [.shift, .control, .option, .command]), !isUnderPopover
+            else { return super.performKeyEquivalent(with: event) }
+            return action()
         }
     }
 

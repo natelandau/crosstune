@@ -1,4 +1,5 @@
 import CrosstuneAnalytics
+import CrosstuneCommands
 import CrosstuneRecording
 import CrosstuneStore
 import Foundation

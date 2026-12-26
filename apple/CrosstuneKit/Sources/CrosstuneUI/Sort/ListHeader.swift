@@ -10,6 +10,8 @@ struct ListHeader<Sort: SortKind>: View {
     var choice: Binding<SortChoice<Sort>>?
     /// A link right after the count about where every row is kept.
     var note: ListHeaderNote?
+    /// A second count at the trailing edge, in place of the sort, that opens the rows it counts.
+    var trailing: ListHeaderNote?
 
     var body: some View {
         // At the largest text sizes they no longer share a line, and each drops below the last.
@@ -19,12 +21,16 @@ struct ListHeader<Sort: SortKind>: View {
                 noteButton
                 Spacer(minLength: 8)
                 sort
+                trailingButton
             }
             VStack(alignment: .leading, spacing: 4) {
                 countText
                 noteButton
                 sort
+                trailingButton
             }
+            // The trailing button makes the lines fill the row's height, with no space over them.
+            .padding(.top, trailing == nil ? 0 : 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: PageStyle.listHeaderHeight)
@@ -54,10 +60,46 @@ struct ListHeader<Sort: SortKind>: View {
     @ViewBuilder private var sort: some View {
         if let choice { SortMenu(choice: choice) }
     }
+
+    @ViewBuilder private var trailingButton: some View {
+        if let trailing {
+            Button(action: trailing.action) {
+                ListHeaderNoteLabel(note: trailing)
+                    #if os(macOS)
+                        .font(MacStyle.secondary.weight(.medium))
+                        .foregroundStyle(Palette.textSecondary)
+                    #else
+                        .font(.footnote)
+                        .foregroundStyle(.textSecondary)
+                    #endif
+                    .frame(minHeight: PageStyle.lineButtonHeight)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.labelOnly)
+        }
+    }
 }
 
 /// A link beside a list's count, such as where its rows are kept, that opens more about it.
 struct ListHeaderNote {
     let label: String
     let action: () -> Void
+}
+
+/// The words of a note that opens the rows it counts, with the chevron that says so. The button
+/// around it sets the type.
+struct ListHeaderNoteLabel: View {
+    let note: ListHeaderNote
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(note.label)
+                .monospacedDigit()
+                .multilineTextAlignment(.leading)
+            Image(systemName: "chevron.right")
+                .imageScale(.small)
+                .foregroundStyle(.textSecondary)
+                .accessibilityHidden(true)
+        }
+    }
 }

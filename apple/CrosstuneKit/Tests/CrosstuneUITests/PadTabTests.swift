@@ -1,5 +1,7 @@
+import CrosstuneAnalytics
 import CrosstuneStore
 import CrosstuneTestSupport
+import SwiftUI
 import Testing
 
 @testable import CrosstuneUI
@@ -163,6 +165,72 @@ import Testing
         place.tabPaths[.recordings]?.recording = nil
         #expect(open.value == nil)
     }
+
+    /// A page over the map closes back to the map. Elsewhere it closes back to the tune under it.
+    @Test(
+        arguments: [
+            (.map, .recordings, nil), (.map, .recordingsMap, nil), (.map, .player, "t1"),
+            (.list, .recordings, "t1"),
+        ] as [(RecordingsViewChoice, ActionSource, String?)])
+    func aRecordingFromTheRowsClearsAnEarlierTuneOnlyOverTheMap(
+        view: RecordingsViewChoice, source: ActionSource, tune: String?
+    ) {
+        let place = ShellPlace()
+        place.tab = .recordings
+        place.recordingsMap.view = view
+        place.tabPaths[.recordings] = PagePath(tune: "t1")
+
+        place.openRecordingPageInTabs("r1", source: source)
+
+        #expect(place.tabPaths[.recordings]?.recording == "r1")
+        #expect(place.tabPaths[.recordings]?.tune == tune)
+    }
+
+    #if os(iOS)
+        /// As when a phone held sideways goes between List and Map. A screen made again loses where
+        /// its list is and what is searched.
+        @Test func aScreenThatGetsADetailColumnKeepsItsState() async throws {
+            let kept = KeptStates()
+            let host = UIHostingController(rootView: ScreenWithState(kept: kept, isPushing: true))
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            for isPushing in [true, false, true] {
+                host.rootView = ScreenWithState(kept: kept, isPushing: isPushing)
+                try await eventually { kept.shown.last?.isPushing == isPushing }
+            }
+            #expect(Set(kept.shown.map(\.state)).count == 1)
+        }
+
+        @MainActor private final class KeptStates {
+            var shown: [(isPushing: Bool, state: UUID)] = []
+        }
+
+        private struct ScreenWithState: View {
+            let kept: KeptStates
+            let isPushing: Bool
+
+            var body: some View {
+                NavigationStack {
+                    StateHolder(kept: kept, isPushing: isPushing)
+                        .modifier(PushesTune(tuneID: .constant(nil), isPushing: isPushing, zoom: nil))
+                }
+            }
+        }
+
+        private struct StateHolder: View {
+            let kept: KeptStates
+            let isPushing: Bool
+
+            @State private var state = UUID()
+
+            var body: some View {
+                Color.clear
+                    .onChange(of: isPushing, initial: true) { kept.shown.append((isPushing, state)) }
+            }
+        }
+    #endif
 
     @Test func choosingARowWritesTheTabsPage() {
         let place = ShellPlace()

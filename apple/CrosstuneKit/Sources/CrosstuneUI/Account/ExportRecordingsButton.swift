@@ -1,4 +1,5 @@
 import CrosstuneDesign
+import CrosstuneVocabulary
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9,7 +10,7 @@ struct ExportRecordingsButton: View {
 
     /// The button's text, counting every item the screen lists.
     nonisolated static func title(count: Int) -> String {
-        count == 1 ? oneItemTitle : "Export \(count) Items"
+        count == 1 ? oneItemTitle : "Export \(groupedThousands(count)) Items"
     }
 
     let model: ExportDataModel

@@ -237,11 +237,16 @@ struct SelectedRows<Row: Identifiable>: Identifiable where Row.ID == String {
         @ViewBuilder let actions: Actions
 
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @Environment(\.phoneIsSideways) private var isSideways
         @Environment(\.spacing) private var spacing
 
         /// Between wrapped actions, and from them to the bar's sides. It does not grow with the
         /// text, so a small iPhone holds the words on as few lines as it can.
         private static var wrappedGap: CGFloat { 16 }
+
+        /// The sides the bar's surface fills past the safe area. Only a phone held sideways has any:
+        /// on iPad the safe area also keeps the bar clear of the sidebar.
+        private var sideEdges: Edge.Set { isSideways ? .horizontal : [] }
 
         var body: some View {
             Group {
@@ -261,9 +266,9 @@ struct SelectedRows<Row: Identifiable>: Identifiable where Row.ID == String {
             }
             .buttonStyle(.selectionAction)
             .padding(.vertical, spacing.stackGap)
-            .background(Palette.surface, ignoresSafeAreaEdges: .bottom)
+            .background(Palette.surface, ignoresSafeAreaEdges: sideEdges.union(.bottom))
             .overlay(alignment: .top) {
-                Palette.border.frame(height: 1)
+                Palette.border.frame(height: 1).ignoresSafeArea(edges: sideEdges)
             }
         }
 

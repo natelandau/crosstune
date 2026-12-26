@@ -1,3 +1,4 @@
+import CrosstuneVocabulary
 import SwiftUI
 
 /// Selection mode on a screen of tune rows: whether it is on, and which rows are in it, by the
@@ -27,7 +28,7 @@ public struct TuneSelection: Equatable, Sendable {
 
     /// The Mac column title while selecting: "3 Selected".
     public static func selectedTitle(_ count: Int) -> String {
-        "\(count) Selected"
+        "\(groupedThousands(count)) Selected"
     }
 
     /// Turns the mode on, with `row` selected when it is entered from one.

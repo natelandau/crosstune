@@ -103,7 +103,7 @@ import Testing
         catalog.query = "  "
         catalog.leftForeground()
         catalog.searchResultOpened()
-        _ = catalog.newTune()
+        catalog.newTune()
 
         #expect(sink.calls.isEmpty)
     }

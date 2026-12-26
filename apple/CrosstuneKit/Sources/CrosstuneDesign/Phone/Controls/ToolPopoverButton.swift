@@ -21,10 +21,7 @@ package struct ToolPopoverButton<Panel: View>: View {
 
     #if os(macOS)
         @FocusState private var isFocused: Bool
-        /// Escape closed the popover, and focus waits to come back to the button.
-        @State private var focusIsPending = false
-        @State private var popoverOnScreen = false
-        @Environment(\.controlActiveState) private var windowState
+        @State private var focusReturn = PopoverFocusReturn()
         @Environment(\.isEnabled) private var isEnabled
     #endif
 
@@ -44,13 +41,6 @@ package struct ToolPopoverButton<Panel: View>: View {
         self.panel = panel()
     }
 
-    /// Whether focus comes back to the button now: once Escape has closed its popover, the popover
-    /// is off screen, and the window holds the keyboard again. Focus asked for sooner is lost as
-    /// the popover's window hands the keyboard back.
-    package nonisolated static func focusReturns(pending: Bool, popoverOnScreen: Bool, windowIsKey: Bool) -> Bool {
-        pending && !popoverOnScreen && windowIsKey
-    }
-
     package var body: some View {
         ToolButton(
             systemImage: systemImage, name: name, caption: caption, state: state, isPressed: isPressed, action: action
@@ -58,17 +48,15 @@ package struct ToolPopoverButton<Panel: View>: View {
         #if os(macOS)
             .focused($isFocused)
             .onChange(of: isPresented) { _, shown in
-                if shown { focusIsPending = false }
+                if shown { focusReturn.isPending = false }
             }
-            .onChange(of: focusIsPending) { returnFocus() }
-            .onChange(of: popoverOnScreen) { returnFocus() }
-            .onChange(of: windowState) { returnFocus() }
+            .takesFocusBack($focusReturn) { isFocused = true }
             .onChange(of: isEnabled) { _, enabled in
                 guard !enabled else { return }
                 // A disabled button never takes focus back from Escape.
-                focusIsPending = false
+                focusReturn.isPending = false
                 // Focus on the button, or in its popover, would be lost.
-                if popoverOnScreen || isFocused { onFocusLeaves() }
+                if focusReturn.isPopoverOnScreen || isFocused { onFocusLeaves() }
             }
         #endif
         .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: PageStyle.popoverArrowEdge) {
@@ -103,36 +91,93 @@ package struct ToolPopoverButton<Panel: View>: View {
         .padding(14)
         .frame(width: Self.popoverWidth)
         #if os(macOS)
-            .macOpensUnfocused()
-            // Unhandled key presses in the popover reach the views around the button, so the
-            // popover takes Escape before a page's own Escape can act under it.
-            .onKeyPress(.escape, phases: .down) { _ in
-                closeOnEscape()
-                return .handled
-            }
-            // Escape can reach the window as its cancel command rather than as a key press.
-            .onExitCommand(perform: closeOnEscape)
-            .onAppear { popoverOnScreen = true }
-            .onDisappear { popoverOnScreen = false }
+            .closesOnEscape($focusReturn) { isPresented = false }
         #else
             .presentationCompactAdaptation(.popover)
         #endif
     }
+}
 
-    #if os(macOS)
-        private func closeOnEscape() {
-            isPresented = false
-            focusIsPending = true
+/// Whether the keyboard has to go back to a button from its popover. The button holds it as
+/// state, and gives it to `takesFocusBack` on itself and `closesOnEscape` in the popover.
+package struct PopoverFocusReturn: Equatable {
+    /// Escape closed the popover, and focus waits to come back to the button.
+    package var isPending: Bool
+    package var isPopoverOnScreen: Bool
+
+    package init(isPending: Bool = false, isPopoverOnScreen: Bool = false) {
+        self.isPending = isPending
+        self.isPopoverOnScreen = isPopoverOnScreen
+    }
+
+    /// Whether focus comes back to the button now: once Escape has closed its popover, the
+    /// popover is off screen, and the window holds the keyboard again. Focus asked for sooner is
+    /// lost as the popover's window hands the keyboard back.
+    package func isDue(windowIsKey: Bool) -> Bool {
+        isPending && !isPopoverOnScreen && windowIsKey
+    }
+}
+
+#if os(macOS)
+    extension View {
+        /// Gives this button focus through `takeFocus` once Escape has closed its popover.
+        package func takesFocusBack(
+            _ focusReturn: Binding<PopoverFocusReturn>, takeFocus: @escaping @MainActor () -> Void
+        ) -> some View {
+            modifier(TakesFocusBack(focusReturn: focusReturn, takeFocus: takeFocus))
+        }
+
+        /// Makes Escape in this popover's content close only the popover, through `close`, and send
+        /// focus back to its button.
+        package func closesOnEscape(
+            _ focusReturn: Binding<PopoverFocusReturn>, close: @escaping @MainActor () -> Void
+        ) -> some View {
+            modifier(ClosesOnEscape(focusReturn: focusReturn, close: close))
+        }
+    }
+
+    private struct TakesFocusBack: ViewModifier {
+        @Binding var focusReturn: PopoverFocusReturn
+        let takeFocus: @MainActor () -> Void
+
+        @Environment(\.controlActiveState) private var windowState
+
+        func body(content: Content) -> some View {
+            content
+                .onChange(of: focusReturn) { returnFocus() }
+                .onChange(of: windowState) { returnFocus() }
         }
 
         private func returnFocus() {
-            guard
-                Self.focusReturns(
-                    pending: focusIsPending, popoverOnScreen: popoverOnScreen, windowIsKey: windowState == .key)
-            else { return }
-            focusIsPending = false
+            guard focusReturn.isDue(windowIsKey: windowState == .key) else { return }
+            focusReturn.isPending = false
             // A turn later, so the window has settled the focus it restores on taking the keyboard.
-            Task { isFocused = true }
+            Task { takeFocus() }
         }
-    #endif
-}
+    }
+
+    private struct ClosesOnEscape: ViewModifier {
+        @Binding var focusReturn: PopoverFocusReturn
+        let close: @MainActor () -> Void
+
+        func body(content: Content) -> some View {
+            content
+                .macOpensUnfocused()
+                // Unhandled key presses in the popover reach the views around the button, so the
+                // popover takes Escape before a page's own Escape can act under it.
+                .onKeyPress(.escape, phases: .down) { _ in
+                    closeAndReturnFocus()
+                    return .handled
+                }
+                // Escape can reach the window as its cancel command rather than as a key press.
+                .onExitCommand(perform: closeAndReturnFocus)
+                .onAppear { focusReturn.isPopoverOnScreen = true }
+                .onDisappear { focusReturn.isPopoverOnScreen = false }
+        }
+
+        private func closeAndReturnFocus() {
+            close()
+            focusReturn.isPending = true
+        }
+    }
+#endif

@@ -1,4 +1,5 @@
 import CrosstuneExport
+import CrosstuneVocabulary
 
 /// The copy for sharing and exporting recordings, shared by the page menu and the export sheet.
 public enum RecordingExportText {
@@ -15,15 +16,15 @@ public enum RecordingExportText {
     /// Before a bulk export starts: how many of the `selected` recordings it leaves out, and why.
     nonisolated public static func skipped(_ count: Int, of selected: Int) -> String {
         count == 1
-            ? "1 of \(selected) recordings can't be exported. It is still recording, still processing, or not on this device while offline."
-            : "\(count) of \(selected) recordings can't be exported. They are still recording, still processing, or not on this device while offline."
+            ? "1 of \(groupedThousands(selected)) recordings can't be exported. It is still recording, still processing, or not on this device while offline."
+            : "\(groupedThousands(count)) of \(groupedThousands(selected)) recordings can't be exported. They are still recording, still processing, or not on this device while offline."
     }
 
     /// After a bulk export: how many recordings it left out because their download failed.
     nonisolated public static func leftOut(_ count: Int) -> String {
         count == 1
             ? "1 recording could not be downloaded and was left out."
-            : "\(count) recordings could not be downloaded and were left out."
+            : "\(groupedThousands(count)) recordings could not be downloaded and were left out."
     }
 
     /// Why a recording cannot be exported now, or nil when it can.

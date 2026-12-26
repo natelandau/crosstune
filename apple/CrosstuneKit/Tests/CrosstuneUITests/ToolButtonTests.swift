@@ -25,6 +25,7 @@ struct ToolButtonTests {
             (.changed, true, true),
             (.loop(color: 2), true, true),
         ] as [(ToolCaptionResult.State, Bool, Bool)])
+    @MainActor
     func ringMarksAnOpenToolAwayFromItsDefault(state: ToolCaptionResult.State, isOpen: Bool, showsRing: Bool) {
         #expect(ToolButtonFace(caption: "", state: state, isOpen: isOpen) { EmptyView() }.showsRing == showsRing)
     }

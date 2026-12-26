@@ -36,6 +36,9 @@ import CrosstuneDesign
         @State private var scrollAnchors: [Destination: ShellValue<String?>]
         @State private var tabRecordings: [Destination: ShellValue<String?>]
         @State private var openList: ShellValue<SidebarItem>
+        /// What the Recordings screen pushes, and its title, while it fills its tab.
+        @State private var recordingsPath: ShellValue<PagePath>
+        @State private var recordingsTitle = RootTitleCollapse()
 
         init(
             player: PlayerModel, stage: EmbedStage, place: ShellPlace, recordingsShown: Int,
@@ -52,6 +55,7 @@ import CrosstuneDesign
             _tabRecordings = State(
                 initialValue: Dictionary(
                     uniqueKeysWithValues: Destination.allCases.map { ($0, place.recordingValue(in: $0)) }))
+            _recordingsPath = State(initialValue: place.stackPathValue(in: .recordings))
             _scrollAnchors = State(initialValue: Self.perDestination(\.scrollAnchors, of: place))
             _openList = State(
                 initialValue: ShellValue {
@@ -223,15 +227,23 @@ import CrosstuneDesign
 
         /// A tab's columns, with the environment its screens read.
         private func split(_ destination: Destination) -> some View {
-            columns(destination)
-                .environment(\.inPadSplit, true)
-                .environment(\.detailTune, destination == .settings ? nil : tabTunes[destination])
-                .environment(\.detailRecording, destination == .settings ? nil : tabRecordings[destination])
+            let isSplit = !fillsTab(destination)
+            let hasDetail = isSplit && destination != .settings
+            return columns(destination)
+                .environment(\.inPadSplit, isSplit)
+                .environment(\.detailTune, hasDetail ? tabTunes[destination] : nil)
+                .environment(\.detailRecording, hasDetail ? tabRecordings[destination] : nil)
                 .environment(\.scrollAnchor, scrollAnchors[destination])
                 .modifier(PadTabWidthReader(width: tabWidth))
                 .background {
                     TabBarPlacementReader { inSidebar = $0 }
                 }
+        }
+
+        /// Whether the screen shows as every iPhone shows it, with no detail column. The largest
+        /// iPhones held sideways have this shell too.
+        private func fillsTab(_ destination: Destination) -> Bool {
+            destination == .recordings && place.recordingsFillSidewaysTab
         }
 
         /// The content column beside the detail column, or the content alone for a destination
@@ -243,8 +255,10 @@ import CrosstuneDesign
                 .toolbarTitleDisplayMode(.inlineLarge)
                 .modifier(PadBottomBarClearance(player: player))
             if PadTab.hasDetailColumn(destination) {
-                PadColumns(width: tabWidth, listIsLeftmost: !inSidebar) {
-                    column
+                let fillsTab = fillsTab(destination)
+                PadColumns(width: tabWidth, listIsLeftmost: !inSidebar, showsDetail: !fillsTab) {
+                    // The detail column shows the banners while there is one.
+                    column.windowBanner(isActive: fillsTab)
                 } detail: {
                     detail(destination)
                         .modifier(PadBottomBarClearance(player: player))
@@ -270,11 +284,22 @@ import CrosstuneDesign
         }
 
         @ViewBuilder private func column(_ destination: Destination) -> some View {
-            let screen = DestinationScreen(destination: destination)
-            if destination == .catalog {
+            let screen = DestinationScreen(destination: destination).clearsPadBottomBar()
+            switch destination {
+            case .catalog:
                 // The sidebar's header holds the badge in the sidebar form.
                 screen.syncBadgeToolbar(leading: true, isShown: !inSidebar)
-            } else {
+            case .recordings:
+                // One view for both, so a change of List or Map on a phone held sideways keeps where
+                // the list is and what is searched.
+                let fillsTab = fillsTab(destination)
+                screen
+                    .rootTitle(destination.title, collapse: recordingsTitle, isInColumn: !fillsTab)
+                    .environment(fillsTab ? recordingsTitle : nil)
+                    .environment(\.stackPath, fillsTab ? recordingsPath : nil)
+                    .environment(
+                        \.recordingsMap, RecordingsScreenMap(place, drawnBy: fillsTab ? .screen : .detailColumn))
+            case .tuner, .lists, .settings:
                 screen
             }
         }
@@ -283,14 +308,19 @@ import CrosstuneDesign
             if destination == .settings {
                 NavigationStack {
                     SettingsDetail(page: place.settingsPage)
+                        .clearsPadBottomBar()
                 }
                 // A tune pushed over one page does not belong to the next.
                 .id(place.settingsPage)
             } else {
                 NavigationStack {
-                    PadDetail(detail: (place.tabPaths[destination] ?? PagePath()).detail) {
-                        place.tabPaths[destination]?.recording = nil
-                    }
+                    PadDetail(
+                        detail: (place.tabPaths[destination] ?? PagePath()).detail,
+                        recordingsMap: destination == .recordings ? place.recordingsMap : nil,
+                        onCloseRecording: { place.tabPaths[destination]?.recording = nil },
+                        onCloseTune: { place.tabPaths[destination]?.tune = nil }
+                    )
+                    .clearsPadBottomBar()
                 }
                 .windowBanner()
                 // A tune page opens one of its lists on the Lists tab, never over the detail column.
@@ -331,7 +361,7 @@ import CrosstuneDesign
         }
     }
 
-    /// Leaves room under a column's last row for the bottom bar while it shows.
+    /// Tells a column's screens how much room the bottom bar takes while it shows.
     private struct PadBottomBarClearance: ViewModifier {
         let player: PlayerModel
 
@@ -341,7 +371,8 @@ import CrosstuneDesign
         func body(content: Content) -> some View {
             let bottomBarShown = PadBottomBar.isShown(
                 showsRecord: !RecordControl.isTab, player, playback, in: window)
-            content.safeAreaPadding(.bottom, PadStyle.bottomBarClearance(bottomBarShown: bottomBarShown))
+            content.environment(
+                \.padBottomBarClearance, PadStyle.bottomBarClearance(bottomBarShown: bottomBarShown))
         }
     }
 
@@ -423,21 +454,25 @@ import CrosstuneDesign
     }
 
     /// The content column at its share of the tab's width beside the detail column. The column
-    /// sits on `surface` where it is the leftmost, that is, where no sidebar shows.
+    /// sits on `surface` where it is the leftmost, that is, where no sidebar shows. Without the
+    /// detail column it has the whole width.
     private struct PadColumns<Content: View, Detail: View>: View {
         let width: PadTabWidth
         let listIsLeftmost: Bool
+        let showsDetail: Bool
         @ViewBuilder let content: Content
         @ViewBuilder let detail: Detail
 
         var body: some View {
             HStack(spacing: 0) {
                 content
-                    .frame(width: PadStyle.contentColumnWidth(in: width.value))
-                    .environment(\.columnIsLeftmost, listIsLeftmost)
-                Divider().ignoresSafeArea()
-                detail
-                    .frame(maxWidth: .infinity)
+                    .frame(width: showsDetail ? PadStyle.contentColumnWidth(in: width.value) : nil)
+                    .environment(\.columnIsLeftmost, showsDetail && listIsLeftmost)
+                if showsDetail {
+                    Divider().ignoresSafeArea()
+                    detail
+                        .frame(maxWidth: .infinity)
+                }
             }
         }
     }

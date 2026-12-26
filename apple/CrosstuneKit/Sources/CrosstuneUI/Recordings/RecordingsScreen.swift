@@ -1,4 +1,5 @@
 import CrosstuneAnalytics
+import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneDiagnostics
 import CrosstuneStore
@@ -26,14 +27,22 @@ public struct RecordingsScreen: View {
     }
 
     @Environment(RecordingsModel.self) private var model: RecordingsModel?
+    @Environment(\.recordingsMap) private var map
+    @Environment(\.phoneIsSideways) private var isSideways
 
     public init() {}
 
     public var body: some View {
         Group {
             if let model {
-                RecordingsContent(model: model)
-                    .screenView(.recordings)
+                // With no recordings the list says how to make one.
+                let isMapChosen = map?.model.view == .map && !model.hasNoRecordings
+                RecordingsContent(
+                    model: model, map: map?.model, isMapChosen: isMapChosen,
+                    mapPlacement: isMapChosen && map?.drawer == .screen
+                        ? (isSideways ? .besideList : .inPlaceOfList) : nil
+                )
+                .screenView(.recordings, second: isMapChosen ? .recordingsMap : nil)
             } else {
                 // Loading is silence.
                 Color.clear
@@ -47,10 +56,14 @@ public struct RecordingsScreen: View {
 
 extension RecordingsScreen {
     /// Opens the page of the recording a Mac click or arrow key selected, leaving playback as it
-    /// is. Every listed recording opens, whether or not it can play.
-    static func openSelected(_ id: String?, isListed: (String) -> Bool, open: RecordingPageOpener?) {
+    /// is. Every listed recording opens, whether or not it can play. `source` is the list it was
+    /// selected in.
+    static func openSelected(
+        _ id: String?, from source: ActionSource = .recordings, isListed: (String) -> Bool,
+        open: RecordingPageOpener?
+    ) {
         guard let id, isListed(id) else { return }
-        open?(id, source: .recordings)
+        open?(id, source: source)
     }
 
     #if os(macOS)
@@ -59,10 +72,11 @@ extension RecordingsScreen {
         /// never does, so the list's selection opens only for the arrow keys. `cause` is the event
         /// the selection came from, nil when there is none.
         static func openSelected(
-            _ id: String?, isListed: (String) -> Bool, open: RecordingPageOpener?, cause: NSEvent.EventType?
+            _ id: String?, from source: ActionSource = .recordings, isListed: (String) -> Bool,
+            open: RecordingPageOpener?, cause: NSEvent.EventType?
         ) {
             guard !(cause.map(isPointerPress) ?? false) else { return }
-            openSelected(id, isListed: isListed, open: open)
+            openSelected(id, from: source, isListed: isListed, open: open)
         }
 
         private static func isPointerPress(_ type: NSEvent.EventType) -> Bool {
@@ -76,31 +90,16 @@ extension RecordingsScreen {
     #endif
 }
 
-/// A group's title over its recordings, as a plain heading with no card behind it.
-struct RecordingsGroupHeading: View {
-    let title: String
-
-    var body: some View {
-        Text(title)
-            .font(PageStyle.sectionHeading)
-            #if os(macOS)
-                .foregroundStyle(Palette.textPrimary)
-            #else
-                .foregroundStyle(.textPrimary)
-            #endif
-            .textCase(nil)
-            .padding(.top, PageStyle.groupHeadingTop)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 private struct RecordingsContent: View {
     @Bindable var model: RecordingsModel
+    /// The map that can show in place of the list or beside it. Nil where there is none.
+    let map: RecordingsMapModel?
+    let isMapChosen: Bool
+    /// Where this screen draws the map while nothing is selected. Nil where it draws none, as with
+    /// the map in a detail column.
+    let mapPlacement: RecordingsOwnMap?
 
-    @Environment(PlayerModel.self) private var player: PlayerModel?
-    @Environment(RecordingTransferActions.self) private var transfers: RecordingTransferActions?
     @Environment(SyncEngine.self) private var engine: SyncEngine?
-    @Environment(RecorderHost.self) private var recorders: RecorderHost?
     @Environment(\.detailTune) private var detailTune
     @Environment(\.detailRecording) private var detailRecording
     @Environment(\.openRecordingPage) private var openRecordingPage
@@ -111,23 +110,39 @@ private struct RecordingsContent: View {
     @AppStorage(RecordingSortChoice.storageKey) private var sort = RecordingSortChoice.default
     @FocusState private var searchFocused: Bool
     private var plan: Plan { planModel?.plan ?? .unknown }
+    /// Where this screen draws the map now. A selection needs the list, so the map leaves it to show
+    /// until the selection ends.
+    private var ownMap: RecordingsOwnMap? {
+        mapPlacement == .inPlaceOfList && selection.isActive ? nil : mapPlacement
+    }
+    /// What covers the list, nil while it shows. Beside the map it shows until a place opens.
+    private var cover: RecordingsListCover? {
+        if ownMap == .inPlaceOfList { return .map }
+        return isMapChosen && map?.openPlace != nil ? .place : nil
+    }
+    /// Whether the map is at the right of the list on a phone held sideways, where the search and
+    /// the choice of list or map scroll with the list.
+    private var isBesideOwnMap: Bool { ownMap == .besideList }
     @State private var isShown = false
     @State private var pushed: String?
-    /// Whether the pushed tune opened from its tune label line, the one place that marks a zoom
+    /// Set when the pushed tune opened from its tune label line, the one place that marks a zoom
     /// source; a flat row's tune line and Go to tune share a tune with other rows.
-    @State private var pushZooms = false
+    @State private var pushZoom: Namespace.ID?
     @State private var importing = false
     @State private var dropTargeted = false
     @State private var showsFilters = false
-    @State private var deleting: RecordingView?
     @State private var discarding: RecordingFile?
     @State private var selection = TuneSelection()
     #if os(macOS)
+        @Environment(PlayerModel.self) private var player: PlayerModel?
+        @Environment(\.recordingsMap) private var screenMap
         /// This screen's own Select recordings, never taken for another window's.
         @State private var selectActionID = UUID()
         @Environment(\.startRecording) private var startRecording
         /// The part of the column the no-recordings state may use.
         @State private var emptyStateRoom = MacEmptyStateRoom()
+        @AccessibilityFocusState private var isPlaceFocused: Bool
+        @State private var listPosition = PlaceListPosition()
     #endif
     @AccessibilityFocusState private var focusedRow: String?
     @Namespace private var zoom
@@ -147,6 +162,13 @@ private struct RecordingsContent: View {
     @State private var reminderPresence = ListRowPresence.hidden
     #if os(iOS)
         @Environment(\.pulseRecordControl) private var pulseRecordControl
+    #endif
+
+    #if os(macOS)
+        /// The map while the detail column draws it, nil where this screen does.
+        private var mapBesideList: RecordingsScreenMap? {
+            screenMap?.drawer == .detailColumn ? screenMap : nil
+        }
     #endif
 
     private var countNote: ListHeaderNote? {
@@ -246,38 +268,72 @@ private struct RecordingsContent: View {
     var body: some View {
         let arrangement = model.arrangement(sort)
         let sheetsOpen = openSheets?.isCovered == true
-        let rows = arrangement?.views ?? []
-        let ids = arrangement?.ids ?? []
+        #if os(macOS)
+            let openPlace = openPlace(in: arrangement)
+            let listed = openPlace?.arrangement ?? arrangement
+            let source: ActionSource = openPlace == nil ? .recordings : .recordingsMap
+        #else
+            let listed = arrangement
+            let source = ActionSource.recordings
+        #endif
+        let rows = listed?.views ?? []
+        let ids = listed?.ids ?? []
+        // More holds only Select, which needs the list.
+        let offersMore = !rows.isEmpty && cover == nil
         List(
-            selection: TuneSelection.listBinding($selection, visible: { ids }, detail: openRecording)
+            selection: TuneSelection.listBinding($selection, visible: { ids }, detail: openRecording(from: source))
         ) {
             RootTitleListRows {
+                if isBesideOwnMap {
+                    RecordingsListTop(
+                        query: $model.query, isSearchFocused: $searchFocused, showsPicker: !selection.isActive)
+                }
                 #if os(macOS)
                     // Title, then the set filters, then one header line, then the groups, as the
                     // catalog's column runs; the storage meter sits in a bar at the column's foot.
-                    ColumnTitle(macTitle)
+                    ColumnTitle(columnTitle)
                         .columnTitleBaseline(.insetList)
                         .listRowInsets(MacStyle.columnRowInsets())
                         .plainListRow()
+                        .selectionDisabled()
+                        .background { ListPositionReader(position: listPosition) }
+                        .id(PlaceListPosition.firstRow)
+                    if let mapBesideList, arrangement != nil, !model.hasNoRecordings, !selection.isActive {
+                        MacSegmented(
+                            selection: mapBesideList.chosenView,
+                            options: RecordingsViewChoice.allCases, label: \.label, title: RecordingsMapText.showAs,
+                            fillsWidth: true
+                        )
+                        .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 2))
+                        .plainListRow()
+                        .selectionDisabled()
+                    }
                     if selection.isActive {
                         SelectionBarSlot()
                             .listRowInsets(MacStyle.columnBarInsets)
                             .plainListRow()
+                            .selectionDisabled()
                     } else if model.filterCount > 0 {
                         RecordingsFilterBar(tokens: model.filters.tokens(played: model.instruments)) { field in
                             Task { await model.setFilter(field, to: .any) }
                         }
                         .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 2))
                         .plainListRow()
+                        .selectionDisabled()
                     }
-                    reminderRow
-                    if let arrangement, showsCount {
+                    if let openPlace {
+                        openPlaceHeader(openPlace)
+                    } else {
+                        reminderRow
+                    }
+                    if openPlace == nil, let arrangement, showsCount {
                         ListHeader(
                             count: model.countLabel(arrangement, playing: planModel.playing),
                             choice: arrangement.isEmpty ? nil : sortChoice, note: countNote
                         )
                         .listRowInsets(MacStyle.columnRowInsets())
                         .plainListRow()
+                        .selectionDisabled()
                     }
                 #else
                     reminderRow
@@ -295,11 +351,8 @@ private struct RecordingsContent: View {
                     }
                 #endif
                 #if os(macOS)
-                    if model.showsUnfinished { unfinishedSection }
-                    if let arrangement {
-                        if !arrangement.unfiled.isEmpty { unfiledSection(arrangement) }
-                        filedSection(arrangement.filed, listHeader: nil)
-                    }
+                    if model.showsUnfinished, openPlace == nil { unfinishedSection }
+                    if let listed { recordingRows(listed, source: source) }
                 #else
                     let order = RecordingArrangement.sectionOrder(
                         hasUnfinished: model.showsUnfinished, hasUnfiled: arrangement?.unfiled.isEmpty == false,
@@ -310,9 +363,8 @@ private struct RecordingsContent: View {
                         switch section {
                         case .unfinished: unfinishedSection
                         case .count: arrangement.map(countSection)
-                        case .unfiled: arrangement.map(unfiledSection)
-                        case .tunes:
-                            arrangement.map { filedSection($0.filed, listHeader: $0.unfiled.isEmpty ? $0 : nil) }
+                        case .unfiled: arrangement.map { recordingRows($0, parts: [.unfiled]) }
+                        case .tunes: arrangement.map { recordingRows($0, parts: [.filed]) }
                         case .storage:
                             if let storage = model.storage(plan: plan) {
                                 StorageSummary(storage: storage)
@@ -336,7 +388,7 @@ private struct RecordingsContent: View {
             .columnListBackground()
             .accentSelectionTint()
             .swipeGroup()
-            .rootTitleList()
+            .rootTitleList(isSelecting: selection.isActive)
         #endif
         #if os(macOS)
             // Inside the pane bar, so the outline frames the rows and never crosses the search.
@@ -345,21 +397,51 @@ private struct RecordingsContent: View {
             }
             // Before the failure inset, so the measured frame stops at it as at the bars.
             .measuresMacEmptyStateRoom($emptyStateRoom, isMeasuring: hasNoRecordingsAtAll)
+            // A place opened from the map shows from its name down, wherever the list was.
+            .keepsPositionUnderPlace(
+                listPosition, showsPlace: openPlace != nil, map: map,
+                rows: ListRowsChoice(query: model.query, filters: model.filters, sort: sort)
+            )
+            .onChange(of: map?.openings) {
+                // A turn later, once the place's name is there to take it.
+                Task { isPlaceFocused = true }
+            }
         #endif
+        // On the list alone, so a place's recordings over the map have no pull to refresh.
+        .modifier(RefreshesBySync(engine: engine))
+        .modifier(
+            RecordingsMapOverList(
+                model: model, map: map, isMapChosen: isMapChosen, ownMap: ownMap,
+                cover: listHoldsPlace ? nil : cover, showsPicker: !listHoldsPlace && !isBesideOwnMap,
+                arrangement: arrangement, sort: $sort, isSelecting: selection.isActive,
+                openRecording: openRecording(from: .recordingsMap), openTune: openTune)
+        )
+        .overlay {
+            if isBesideOwnMap, !selection.isActive {
+                MapToolbar {
+                    importButton
+                    if model.showsFilters { filtersButton }
+                    if offersMore { moreMenu(hasRows: true).iconButtonMenuAppearance() }
+                }
+                .buttonStyle(.icon)
+            }
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
             if let failure = model.failure {
-                Text(failure)
-                    .font(.platform(.footnote))
-                    .foregroundStyle(Palette.danger)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, spacing.stackGap)
+                SidewaysPart(part: isBesideOwnMap ? .list : .whole) {
+                    Text(failure)
+                        .font(.platform(.footnote))
+                        .foregroundStyle(Palette.danger)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, spacing.stackGap)
+                }
             }
         }
         #if os(macOS)
             .macColumnList()
             .safeAreaBar(edge: .bottom, spacing: 0) {
-                if let storage = model.storage(plan: plan) {
+                if openPlace == nil, let storage = model.storage(plan: plan) {
                     StorageBar(storage: storage)
                 }
             }
@@ -371,11 +453,12 @@ private struct RecordingsContent: View {
             } _: {
                 Group {
                     importButton.labelStyle(.iconOnly)
-                    moreMenu(hasRows: !rows.isEmpty).help(TuneScreen.moreActions)
+                    // Select acts on the full list.
+                    moreMenu(hasRows: !rows.isEmpty && openPlace == nil).help(TuneScreen.moreActions)
                 }
                 .disabled(selection.isActive)
             }
-            .columnTitled(macTitle)
+            .columnTitled(columnTitle)
             .overlay {
                 if hasNoRecordingsAtAll {
                     MacEmptyRecordings(
@@ -383,24 +466,26 @@ private struct RecordingsContent: View {
                 }
             }
         #else
-            .listSearch(text: $model.query, prompt: RecordingsListText.search)
-            .searchFocused($searchFocused)
-            .onSubmit(of: .search) { searchFocused = false }
-            .navigationTitle(
-                selection.isActive ? RecordingsListText.recordings(selection.ids.count) : Destination.recordings.title
-            )
+            // Under the list rather than on it, so the list stays the same view where the search is
+            // one of its rows instead.
+            .background {
+                if !isBesideOwnMap {
+                    Color.clear
+                    .listSearch(text: $model.query, prompt: RecordingsListText.search)
+                    .searchFocused($searchFocused)
+                    .onSubmit(of: .search) { searchFocused = false }
+                }
+            }
+            .modifier(KeepsSearchFocus(isFocused: $searchFocused, isInList: isBesideOwnMap))
+            .scrollDismissesKeyboard(.immediately)
+            .navigationTitle(columnTitle)
             .toolbar {
                 if !selection.isActive {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(RecordingImport.importAction, systemImage: "plus", action: importAudioFiles)
-                        .accessibilityLabel(RecordingImport.importAudio)
-                    }
+                    ToolbarItem(placement: .primaryAction) { importButton }
                     if model.showsFilters {
-                        ToolbarItem(placement: .primaryAction) {
-                            FiltersButton(setCount: model.filterCount, iconOnly: true) { showsFilters = true }
-                        }
+                        ToolbarItem(placement: .primaryAction) { filtersButton }
                     }
-                    if !rows.isEmpty {
+                    if offersMore {
                         ToolbarItem(placement: .primaryAction) { moreMenu(hasRows: true) }
                     }
                 }
@@ -408,6 +493,10 @@ private struct RecordingsContent: View {
             }
         #endif
         .recordingSelectionMode($selection, rows: rows, visibleIDs: ids, focusedRow: $focusedRow)
+        .modifier(
+            SelectionBesideMap(
+                selection: $selection, map: map, isMapChosen: isMapChosen, isListCovered: cover != nil)
+        )
         .coversShell(importing)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio], allowsMultipleSelection: true) {
             result in
@@ -429,8 +518,8 @@ private struct RecordingsContent: View {
                 dropTargeted = $0
             }
         #endif
-        .modifier(RefreshesBySync(engine: engine))
-        .modifier(PushesTune(tuneID: $pushed, isPushing: detailTune == nil, zoom: pushZooms ? zoom : nil))
+        .environment(\.groupHeadingsScroll, isBesideOwnMap)
+        .modifier(PushesTune(tuneID: $pushed, isPushing: detailTune == nil, zoom: pushZoom))
         .sheet(isPresented: $showsFilters) {
             RecordingsFilterSheet(model: model)
         }
@@ -453,7 +542,7 @@ private struct RecordingsContent: View {
             model.clearFailure()
         }
         .onChange(of: pushed) { _, tuneID in
-            if tuneID == nil { pushZooms = false }
+            if tuneID == nil { pushZoom = nil }
         }
         // A tab the musician is not looking at stays alive, so it must not answer the menu.
         .focusedSceneValue(
@@ -471,18 +560,65 @@ private struct RecordingsContent: View {
                 \.selectAction,
                 SelectMenuAction.column(
                     MenuCommand.selectRecordings, isShown: isShown, sheetsOpen: sheetsOpen,
-                    selecting: selection.isActive, hasRows: !rows.isEmpty,
+                    selecting: selection.isActive, hasRows: !rows.isEmpty && openPlace == nil,
                     action: MenuAction(id: selectActionID) { selection.enter() })
+            )
+            .focusedSceneValue(
+                \.recordingsView,
+                MenuCommandAvailability.recordingsView(
+                    hasMap: mapBesideList != nil && !model.hasNoRecordings, isShown: isShown, sheetsOpen: sheetsOpen,
+                    selecting: selection.isActive)
+                    ? mapBesideList?.chosenView : nil
             )
         #endif
     }
 
+    /// Whether the list itself shows an open place's recordings, under the column's own title and
+    /// filters, rather than having them laid over it.
+    private var listHoldsPlace: Bool {
+        #if os(macOS)
+            mapBesideList != nil
+        #else
+            false
+        #endif
+    }
+
     #if os(macOS)
-        /// The column title, which counts the selection in its place.
-        private var macTitle: String {
-            selection.isActive ? TuneSelection.selectedTitle(selection.ids.count) : Destination.recordings.title
+        /// An open place and its recordings, in the list's sort.
+        private struct OpenPlace {
+            let place: PlaceOfRecordings
+            let arrangement: RecordingArrangement
+        }
+
+        /// The place whose recordings the list shows in place of all of `arrangement`.
+        private func openPlace(in arrangement: RecordingArrangement?) -> OpenPlace? {
+            guard listHoldsPlace, cover == .place, let place = map?.openPlace, let arrangement else { return nil }
+            return OpenPlace(place: place, arrangement: model.arrangement(arrangement, in: place))
+        }
+
+        @ViewBuilder private func openPlaceHeader(_ open: OpenPlace) -> some View {
+            PlaceHeader(
+                place: open.place, showsCount: false, isFocused: $isPlaceFocused, onClose: { map?.open(nil) }
+            )
+            .listRowInsets(MacStyle.columnRowInsets(top: 12))
+            .plainListRow()
+            .selectionDisabled()
+            ListHeader(count: StatsCopy.countRecordings(open.arrangement.count), choice: $sort)
+                .listRowInsets(MacStyle.columnRowInsets())
+                .plainListRow()
+                .selectionDisabled()
         }
     #endif
+
+    /// The column title, which counts the selection in its place.
+    private var columnTitle: String {
+        guard selection.isActive else { return Destination.recordings.title }
+        #if os(macOS)
+            return TuneSelection.selectedTitle(selection.ids.count)
+        #else
+            return RecordingsListText.recordings(selection.ids.count)
+        #endif
+    }
 
     /// The sort the list header offers, none while selecting, as the catalog's.
     private var sortChoice: Binding<RecordingSortChoice>? {
@@ -508,154 +644,57 @@ private struct RecordingsContent: View {
         }
     }
 
-    /// A group of rows under its heading. On the Mac the heading is a row of its own, so the
-    /// space above it is the list's row spacing and not the wider gap the system sets between
-    /// sections.
-    @ViewBuilder private func recordingGroup(
-        @ViewBuilder rows: () -> some View, @ViewBuilder header: () -> some View
+    /// `parts` of the recordings the list shows. The count and sort ride on the first group's
+    /// header, never on the Mac, where they have a line of their own under the title.
+    private func recordingRows(
+        _ arrangement: RecordingArrangement, parts: [RecordingRows.Part] = [.unfiled, .filed],
+        source: ActionSource = .recordings
     ) -> some View {
         #if os(macOS)
-            header()
-                .listRowInsets(MacStyle.columnRowInsets(top: 12, bottom: 2))
-                .plainListRow()
-            rows()
+            let listHeader: ListHeader<RecordingSort>? = nil
         #else
-            Section {
-                rows()
-            } header: {
-                header()
-            }
+            let listHeader = listHeader(arrangement, choice: sortChoice)
         #endif
+        return RecordingRows(
+            model: model, arrangement: arrangement, parts: parts, listHeader: listHeader, source: source,
+            sort: sort.sort, offersSelect: source == .recordings, selection: $selection, focusedRow: $focusedRow,
+            zoom: zoom, openTune: openTune)
     }
 
     private var unfinishedSection: some View {
-        recordingGroup {
+        RecordingsGroup {
             ForEach(model.unfinished) { capture in
                 // A capture shares its recording's id, so it must never replace that row.
                 unfinishedRow(capture)
                     .selectionDisabled()
             }
         } header: {
-            heading(RecordingsScreen.unfinishedHeader)
+            RecordingsGroupHeading(title: RecordingsScreen.unfinishedHeader)
+                .headerInsets()
         }
     }
 
     #if os(iOS)
         private func countSection(_ arrangement: RecordingArrangement) -> some View {
-            Section {
+            RecordingsGroup {
             } header: {
-                ListHeader<RecordingSort>(
-                    count: model.countLabel(arrangement, playing: planModel.playing), choice: nil, note: countNote
-                )
-                .textCase(nil)
-                .headerInsets()
+                listHeader(arrangement, choice: nil)
+                    .textCase(nil)
+                    .headerInsets()
             }
+        }
+
+        /// The count over the rows. Beside its own map it has what the map's count has on an upright
+        /// phone: the recordings without a location, and no sort.
+        private func listHeader(
+            _ arrangement: RecordingArrangement, choice: Binding<RecordingSortChoice>?
+        ) -> ListHeader<RecordingSort> {
+            let count = model.countLabel(arrangement, playing: planModel.playing)
+            guard isBesideOwnMap, let map else { return ListHeader(count: count, choice: choice, note: countNote) }
+            return ListHeader(
+                count: count, trailing: model.withoutLocationNote(map, isSelecting: selection.isActive))
         }
     #endif
-
-    private func unfiledSection(_ arrangement: RecordingArrangement) -> some View {
-        recordingGroup {
-            ForEach(arrangement.unfiled) { view in
-                row(view)
-            }
-        } header: {
-            sectionHeader(
-                RecordingsListText.unfiled, listHeader: macListHeader(arrangement), rows: arrangement.unfiled)
-        }
-    }
-
-    /// The filed recordings in one section: flat, each row naming its tune, or under a line per
-    /// tune.
-    @ViewBuilder private func filedSection(
-        _ filed: FiledRecordings, listHeader arrangement: RecordingArrangement?
-    ) -> some View {
-        switch filed {
-        case .flat(let views):
-            if !views.isEmpty {
-                recordingGroup {
-                    ForEach(views) { view in
-                        row(view, opensTune: true)
-                    }
-                } header: {
-                    sectionHeader(RecordingsListText.filed, listHeader: arrangement, rows: views)
-                }
-            }
-        case .byTune(let tunes):
-            if !tunes.isEmpty {
-                recordingGroup {
-                    ForEach(tunes) { tune in
-                        tuneLabel(tune)
-                        ForEach(tune.views) { view in
-                            row(view)
-                        }
-                    }
-                } header: {
-                    sectionHeader(
-                        RecordingsListText.filed, listHeader: arrangement, rows: tunes.flatMap(\.views))
-                }
-            }
-        }
-    }
-
-    /// A section's title, under the list header when the section leads the recordings. A row of
-    /// its own between two sections would sit apart from both, so the count and sort ride on
-    /// the first section's header, directly above the rows they describe.
-    @ViewBuilder private func sectionHeader(
-        _ title: String, listHeader arrangement: RecordingArrangement?, rows: [RecordingView]
-    ) -> some View {
-        if let arrangement {
-            VStack(alignment: .leading, spacing: 0) {
-                ListHeader(
-                    count: model.countLabel(arrangement, playing: planModel.playing), choice: sortChoice,
-                    note: countNote
-                )
-                .textCase(nil)
-                RecordingsGroupHeading(title: title)
-            }
-            .headerInsets()
-        } else {
-            heading(title, rows: rows)
-        }
-    }
-
-    /// A group's heading; on the Mac it says Stop recording to play once for `rows`, when one of
-    /// them would.
-    private func heading(_ title: String, rows: [RecordingView] = []) -> some View {
-        #if os(macOS)
-            VStack(alignment: .leading, spacing: 2) {
-                RecordingsGroupHeading(title: title)
-                if blocksPlay(rows) {
-                    Text(MediaText.stopRecordingToPlay)
-                        .font(MacStyle.secondary)
-                        .foregroundStyle(Palette.textSecondary)
-                }
-            }
-            .headerInsets()
-        #else
-            RecordingsGroupHeading(title: title)
-                .headerInsets()
-        #endif
-    }
-
-    /// Whether a recording under way disables one of `rows`' plays.
-    private func blocksPlay(_ rows: [RecordingView]) -> Bool {
-        guard recorders?.isCapturing == true else { return false }
-        return rows.contains { view in
-            RecordingRowContent.blocksPlay(
-                view.recording, file: view.file, loaded: player?.holds(.recording, id: view.id) ?? false,
-                downloading: transfers?.isDownloading(view.id) ?? false)
-        }
-    }
-
-    /// The arrangement whose count and sort ride on a group's header: never on the Mac, where
-    /// they have a line of their own under the title.
-    private func macListHeader(_ arrangement: RecordingArrangement) -> RecordingArrangement? {
-        #if os(macOS)
-            nil
-        #else
-            arrangement
-        #endif
-    }
 
     #if os(macOS)
         private var searchField: some View {
@@ -665,12 +704,22 @@ private struct RecordingsContent: View {
                 onSubmit: { searchFocused = false }, onFilters: { showsFilters = true })
         }
 
-        private var importButton: some View {
-            Button(RecordingImport.importAction, systemImage: "square.and.arrow.down", action: importAudioFiles)
-                .help(RecordingImport.importAudio)
-                .accessibilityLabel(RecordingImport.importAudio)
-        }
     #endif
+
+    private var importButton: some View {
+        #if os(macOS)
+            let systemImage = "square.and.arrow.down"
+        #else
+            let systemImage = "plus"
+        #endif
+        return Button(RecordingImport.importAction, systemImage: systemImage, action: importAudioFiles)
+            .help(RecordingImport.importAudio)
+            .accessibilityLabel(RecordingImport.importAudio)
+    }
+
+    private var filtersButton: some View {
+        FiltersButton(setCount: model.filterCount, iconOnly: true) { showsFilters = true }
+    }
 
     /// Opens the file picker, or the Plan sheet when the plan has no room for one.
     private func importAudioFiles() {
@@ -679,8 +728,8 @@ private struct RecordingsContent: View {
 
     /// The recording whose page the detail column shows, as the list's selection, so its row reads
     /// as the open one and, on the Mac, the arrow keys open its neighbors. Nil on a phone, where the
-    /// page replaces the list.
-    private var openRecording: Binding<String?>? {
+    /// page replaces the list. `source` is the list the binding is for.
+    private func openRecording(from source: ActionSource) -> Binding<String?>? {
         #if os(macOS)
             guard player != nil else { return nil }
         #else
@@ -691,115 +740,22 @@ private struct RecordingsContent: View {
         } set: { id in
             #if os(macOS)
                 RecordingsScreen.openSelected(
-                    id, isListed: { model.view($0) != nil }, open: openRecordingPage,
+                    id, from: source, isListed: { model.view($0) != nil }, open: openRecordingPage,
                     cause: NSApp.currentEvent?.type)
             #else
-                RecordingsScreen.openSelected(id, isListed: { model.view($0) != nil }, open: openRecordingPage)
+                RecordingsScreen.openSelected(
+                    id, from: source, isListed: { model.view($0) != nil }, open: openRecordingPage)
             #endif
         }
-    }
-
-    /// The space above and below a media row on the Mac, which sits at the column's tune row edges.
-    private static let macRowInset: CGFloat = 4
-
-    /// A recording's row. A filed one names its tune in a tune line when `opensTune`, and
-    /// otherwise sits under a line naming it; either way its title never falls back to the tune.
-    private func row(_ view: RecordingView, opensTune: Bool = false) -> some View {
-        let isSelected = TuneSelection.rowIsSelected(view.id, selection: selection, detailTune: detailRecording)
-        let rowItem = item(view, opensTune: opensTune)
-        return
-            rowItem
-            .newRecordingHighlight(view.id)
-            #if os(macOS)
-                // The space above and below the row is inside the row's open button rather than in
-                // the list's row insets, so a click anywhere on the row but its slot opens the page,
-                // and the list's selection never has to.
-                .padding(.vertical, Self.macRowInset)
-                .selectionRow(
-                    $selection, row: view.id,
-                    title: RecordingText.title(
-                        view.recording, tuneTitle: view.tuneTitle, tuneNamedAbove: view.tuneID != nil)
-                )
-                .background {
-                    if !selection.isActive {
-                        Button {
-                            rowItem.openPage(openRecordingPage, player: player, premium: premium)
-                        } label: {
-                            Color.clear.contentShape(.rect)
-                        }
-                        .buttonStyle(.labelOnly)
-                        .accessibilityHidden(true)
-                        // The row's own button takes the same press, so keyboard focus stops there alone.
-                        .leavesFocusOnPress()
-                    }
-                }
-                .listItemRow()
-            #else
-                .listItemRow(macVerticalInset: Self.macRowInset)
-            #endif
-            .unselectedRowBackground(isSelected: isSelected)
-            #if os(macOS)
-                .macRowSelected(isSelected)
-            #endif
-            .accessibilityFocused($focusedRow, equals: view.id)
-            .tag(view.id)
-            .recordingRowActions(
-                id: view.id, onDelete: { deleting = view },
-                deleteDisabledReason: RecordingScreenText.deleteDisabledReason(view),
-                isSelecting: selection.isActive, onSelect: { selection.enter(with: view.id) }
-            )
-            .confirmsRecordingDelete($deleting.matching(view.id), delete: delete)
-    }
-
-    /// The row itself, whose open the Mac inset around it shares, so both presses gate alike.
-    private func item(_ view: RecordingView, opensTune: Bool) -> RecordingItem {
-        let open = view.tuneID.map { tuneID in { openTune(tuneID) } }
-        return RecordingItem(
-            view: view, source: .recordings, tuneNamedAbove: view.tuneID != nil, storage: model.storage(plan: plan),
-            uploadLimits: model.uploadLimits, sort: sort.sort, onOpenTune: opensTune ? open : nil,
-            isSelecting: selection.isActive
-        ) { kind in
-            retry(view.id, kind)
-        }
-    }
-
-    /// The line over one tune's recordings under Tune sort. The whole line opens the tune.
-    private func tuneLabel(_ tune: TuneRecordings) -> some View {
-        Button {
-            openTune(tune.tuneID, zooms: true)
-        } label: {
-            HStack(spacing: 4) {
-                Text(tune.tuneTitle)
-                    .contentMask()
-                    .lineLimit(1)
-                Image(systemName: "chevron.right")
-                    .imageScale(.small)
-                    .accessibilityHidden(true)
-                Spacer(minLength: 0)
-            }
-            .font(PageStyle.groupLabel)
-            .foregroundStyle(.textSecondary)
-            .frame(minHeight: PageStyle.lineButtonHeight)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.labelOnly)
-        // Leaving for the tune would end the selection.
-        .disabled(selection.isActive)
-        .matchedTransitionSource(id: tune.tuneID, in: zoom)
-        .accessibilityAddTraits(.isHeader)
-        .selectionDisabled()
-        #if os(macOS)
-            .listItemRow(macVerticalInset: Self.macRowInset)
-        #endif
     }
 
     /// Opens a tune: pushed on iPhone, in the detail column on iPad and Mac. Only a push from a
     /// tune label line zooms.
-    private func openTune(_ tuneID: String, zooms: Bool = false) {
+    private func openTune(_ tuneID: String, zoom: Namespace.ID?) {
         if let detailTune {
             detailTune.value = tuneID
         } else {
-            pushZooms = zooms
+            pushZoom = zoom
             pushed = tuneID
         }
     }
@@ -814,7 +770,7 @@ private struct RecordingsContent: View {
             secondLine: .text(UnfinishedCaptureRowContent.note),
             actionLabel: row.actionLabel, action: isSelecting ? nil : { discarding = capture }
         )
-        .listItemRow(macVerticalInset: Self.macRowInset)
+        .listItemRow(macVerticalInset: RecordingRows.macRowInset)
         .unselectedRowBackground(isSelected: false)
         .selectableRowActions(id: capture.id, isSelecting: isSelecting) {
             RowSwipeAction(.delete) { discarding = capture }
@@ -832,34 +788,51 @@ private struct RecordingsContent: View {
             Text(RecordingsModel.deleteUnsyncedNote)
         }
     }
+}
 
-    private func retry(_ recordingID: String, _ kind: RecordingText.Retry) {
-        guard let transfers else { return }
-        Task {
-            do {
-                try await transfers.retry(recordingID, kind)
-            } catch {
-                model.report(error)
+#if os(iOS)
+    /// Keeps the keyboard in the search as its field moves between the bar and the list, which are
+    /// two fields to the system.
+    private struct KeepsSearchFocus: ViewModifier {
+        let isFocused: FocusState<Bool>.Binding
+        let isInList: Bool
+
+        func body(content: Content) -> some View {
+            content.onChange(of: isInList) {
+                guard isFocused.wrappedValue else { return }
+                // A turn later, once the other field is there to take it.
+                Task { isFocused.wrappedValue = true }
             }
         }
     }
+#endif
 
-    private func delete(_ view: RecordingView) {
-        // The player lets go of the audio before its file goes.
-        if player?.holds(.recording, id: view.id) == true { player?.close() }
-        Task { await model.delete(view.id) }
+/// Goes on with the selection of the screen this one replaces, as when the largest iPhones turn,
+/// and ends it once a place covers its rows or the musician chooses the map.
+private struct SelectionBesideMap: ViewModifier {
+    @Binding var selection: TuneSelection
+    let map: RecordingsMapModel?
+    let isMapChosen: Bool
+    let isListCovered: Bool
+
+    @Environment(\.recordingsMap) private var screenMap
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                if let carried = screenMap?.takeCarriedSelection() { selection = carried }
+            }
+            .onChange(of: selection) { map?.selection = selection }
+            .onChange(of: isListCovered) {
+                if isListCovered { end() }
+            }
+            .onChange(of: isMapChosen) {
+                if isMapChosen { end() }
+            }
     }
-}
 
-extension View {
-    /// A section header's place: on the Mac where the inset list puts it; on iOS with no top
-    /// padding, since the space between sections already sets the groups apart.
-    fileprivate func headerInsets() -> some View {
-        #if os(macOS)
-            self
-        #else
-            listRowInsets(EdgeInsets(top: 0, leading: Spacing.rowSideInset, bottom: 4, trailing: Spacing.rowSideInset))
-        #endif
+    private func end() {
+        if selection.isActive { selection.exit() }
     }
 }
 

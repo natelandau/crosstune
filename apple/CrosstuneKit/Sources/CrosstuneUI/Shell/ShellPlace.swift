@@ -8,8 +8,13 @@ import SwiftUI
 /// split view reads the sidebar and detail fields.
 @MainActor @Observable
 final class ShellPlace {
-    /// The Mac split view's sidebar row.
-    var sidebar: SidebarItem = .catalog
+    /// The Mac split view's sidebar row. Going to the recordings while Map is chosen closes what
+    /// another screen opened in the detail column.
+    var sidebar: SidebarItem = .catalog {
+        didSet {
+            if sidebar != oldValue, sidebar == .recordings, recordingsMap.view == .map { closePagesOverMap() }
+        }
+    }
     /// The tune in the Mac split view's detail column, and the recording page over it, under
     /// which the tune stays mounted.
     var detailPath = PagePath()
@@ -42,12 +47,17 @@ final class ShellPlace {
     /// The row each destination's list keeps at its top, which every iPad tab showing that
     /// destination shares.
     var scrollAnchors: [Destination: String] = [:]
+    /// The Recordings screen's choice of list or map, and the map's own state.
+    let recordingsMap = RecordingsMapModel()
     /// The recording page on show, from its first appearance until it has left.
     @ObservationIgnored private var shownPage: RecordingPageModel?
     /// The page on show as the window changed between the compact and regular shells, until
     /// the page built again in the new shell takes it over, the window changes again, or
     /// another page opens.
     @ObservationIgnored private var carriedPage: RecordingPageModel?
+    /// The recordings selected as the shell changed, until the Recordings screen built again in
+    /// the new shell takes them over. The present one ends its selection as it leaves.
+    @ObservationIgnored private var carriedSelection: TuneSelection?
     /// The carried page until views in the new shell show it, so the views it leaves behind
     /// hand it over rather than take it off show.
     @ObservationIgnored private weak var handingOver: RecordingPageModel?
@@ -56,6 +66,8 @@ final class ShellPlace {
     /// its layout from this rather than the size class, so ``widened()`` runs before the compact
     /// shell and its sheet are torn down.
     var isCompact = false
+    /// Whether the window is an iPhone's held sideways, the only window with a compact height.
+    var isSideways = false
     /// Whether `isCompact` has been set from the window, which happens as the shell appears.
     private(set) var knowsSize = false
     /// Whether the Settings sheet is up over a compact window.
@@ -74,6 +86,16 @@ final class ShellPlace {
             // window widens.
             if settingsPath.isEmpty { settingsPage = nil }
         }
+    }
+
+    /// Whether the Recordings screen draws its map beside its list and fills its tab, on an iPhone
+    /// held sideways. The largest iPhones are not compact there.
+    var recordingsFillSidewaysTab: Bool { isSideways && recordingsMap.view == .map }
+
+    /// Whether `destination`'s screen fills its tab, so what it opens is pushed over it rather than
+    /// shown in a detail column.
+    func pushesPages(in destination: Destination) -> Bool {
+        isCompact || (destination == .recordings && recordingsFillSidewaysTab)
     }
 
     /// Shows `destination` in the iPhone and iPad tabs: its tab, with nothing open, and the
@@ -103,11 +125,11 @@ final class ShellPlace {
     }
 
     /// Opens a tune in the iPhone and iPad tabs: in the tab on show where that tab shows tunes,
-    /// else in the catalog's. Over a compact window's recording page, the tune is pushed over the
-    /// page, so Back returns to it, unless the page sits over that same tune, which the page then
+    /// else in the catalog's. Over a recording page that is itself pushed, the tune is pushed over
+    /// the page, so Back returns to it, unless the page sits over that same tune, which the page then
     /// goes back to. Elsewhere it takes the tab's tune and closes the page.
     func openTuneInTabs(_ tuneID: String) {
-        if showsTunes(tab), isCompact, let path = tabPaths[tab], path.recording != nil, path.tune != tuneID {
+        if showsTunes(tab), pushesPages(in: tab), let path = tabPaths[tab], path.recording != nil, path.tune != tuneID {
             tabPaths[tab]?.pageTune = tuneID
             return
         }
@@ -117,9 +139,10 @@ final class ShellPlace {
     }
 
     /// Opens recording `id`'s page from outside any tab's own screens: over the Mac detail
-    /// column's tune, beside the recordings where the tuner fills the window, and on iPhone and
-    /// iPad over the tab on show where that tab shows tunes, else in the Recordings tab. The page
-    /// shows `tab`, or Listen when nil, and reports `source` as where it was asked for.
+    /// column's tune, or its map alone as ``openRecordingPageInTabs(_:source:)`` says, beside the
+    /// recordings where the tuner fills the window, and on iPhone and iPad over the tab on show
+    /// where that tab shows tunes, else in the Recordings tab. The page shows `tab`, or Listen when
+    /// nil, and reports `source` as where it was asked for.
     func openRecordingPage(_ id: String, tab: RecordingPageTab? = nil, source: ActionSource) {
         unreportedOpen = PageOpen(recordingID: id, tab: tab, source: source)
         // A page the musician opens starts afresh, whatever an earlier width change carried.
@@ -127,9 +150,10 @@ final class ShellPlace {
         handingOver = nil
         #if os(macOS)
             if sidebar == .tuner { sidebar = .recordings }
+            if sidebar == .recordings, liesOverMapAlone(source) { closePagesOverMap() }
             detailPath.recording = id
         #else
-            openRecordingPageInTabs(id)
+            openRecordingPageInTabs(id, source: source)
         #endif
     }
 
@@ -171,13 +195,44 @@ final class ShellPlace {
         return carried
     }
 
+    /// The selection of recordings to go on with after the shell changed, once.
+    func takeCarriedSelection() -> TuneSelection? {
+        defer { carriedSelection = nil }
+        return carriedSelection
+    }
+
     /// Opens recording `id`'s page in the iPhone and iPad tabs: over the tab on show where that
     /// tab shows tunes, else in the Recordings tab. Reopening the page on show takes it back from
-    /// a tune pushed over it.
-    func openRecordingPageInTabs(_ id: String) {
+    /// a tune pushed over it. A page opened from the Recordings screen's own rows while Map is
+    /// chosen lies over the map alone, so it closes back to the map rather than to an earlier tune.
+    func openRecordingPageInTabs(_ id: String, source: ActionSource? = nil) {
         if !showsTunes(tab) { tab = .recordings }
+        if tab == .recordings, liesOverMapAlone(source) { closePagesOverMap() }
         tabPaths[tab, default: PagePath()].recording = id
         tabPaths[tab]?.pageTune = nil
+    }
+
+    /// Whether a page asked for from `source` on the Recordings screen lies over the map with no
+    /// tune between them.
+    private func liesOverMapAlone(_ source: ActionSource?) -> Bool {
+        recordingsMap.view == .map && (source == .recordings || source == .recordingsMap)
+    }
+
+    /// How the Recordings screen shows the recordings, for a control that sets it. Choosing Map
+    /// closes the recording and the tune open in the detail column.
+    var recordingsView: RecordingsViewChoice {
+        get { recordingsMap.view }
+        set {
+            if newValue == .map, recordingsMap.view != .map { closePagesOverMap() }
+            recordingsMap.view = newValue
+        }
+    }
+
+    /// Closes what is open over the recordings map, in the Mac's detail column and in the iPhone and
+    /// iPad tab. Call it as the person goes to the map, which an earlier page would cover.
+    private func closePagesOverMap() {
+        detailPath = PagePath()
+        tabPaths[.recordings] = nil
     }
 
     /// Opens the new-tune draft: in the Mac detail column, beside the catalog where the tuner
@@ -279,8 +334,9 @@ final class ShellPlace {
         }
     }
 
-    /// Hands the page on show to the shell built for the new width.
+    /// Hands the page on show, and a selection of recordings, to the shell built for the new width.
     private func carry() {
+        carriedSelection = recordingsMap.selection.isActive ? recordingsMap.selection : nil
         carriedPage = shownPage
         handingOver = shownPage
         shownPage?.handOver()
@@ -293,7 +349,9 @@ final class ShellPlace {
         knowsSize = true
         isCompact = false
         // The split view has no place for a tune over a page, so narrowing never brings one back.
-        for destination in tabPaths.keys { tabPaths[destination]?.pageTune = nil }
+        for destination in tabPaths.keys where !pushesPages(in: destination) {
+            tabPaths[destination]?.pageTune = nil
+        }
         catalogReplacesSettings = false
         if settingsSheetShown {
             settingsSheetShown = false

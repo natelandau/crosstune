@@ -9,8 +9,9 @@
     @MainActor
     @Suite(
         .serialized,
-        .enabled(
-            if: NSApplication.shared.isFullKeyboardAccessEnabled, "Buttons take focus only under Keyboard navigation")
+        .enabled("Buttons take focus only under Keyboard navigation") {
+            await NSApplication.shared.isFullKeyboardAccessEnabled
+        }
     )
     struct MacButtonFocusTests {
         private static var seen: [String: Bool] = [:]

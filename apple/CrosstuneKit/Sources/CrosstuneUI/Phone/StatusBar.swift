@@ -46,7 +46,8 @@ struct StatusBar: View {
 
     /// Every status and its count, as `Known 4, Learning 2, Unknown 9`.
     static func accessibilityText(_ counts: [String: Int]) -> String {
-        Vocabulary.statuses.map { "\(StatusStyle.label($0)) \(counts[$0] ?? 0)" }.joined(separator: ", ")
+        Vocabulary.statuses.map { "\(StatusStyle.label($0)) \(groupedThousands(counts[$0] ?? 0))" }.joined(
+            separator: ", ")
     }
 
     /// Want to learn has a ring rather than a color in rows, so its segment is the unknown gray.

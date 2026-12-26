@@ -1,6 +1,7 @@
 import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneStore
+import CrosstuneVocabulary
 import Foundation
 import GRDB
 import Observation
@@ -262,7 +263,8 @@ public final class ListModel {
         let rows = rows
         guard let move = ListMove(ids: rows.map(\.item.id), from: from, to: to) else { return }
         let landed = place ?? SpokenPlace(position: to + 1, count: rows.count)
-        let said = "Moved \(rows[from].tune.title) to position \(landed.position) of \(landed.count)"
+        let said =
+            "Moved \(rows[from].tune.title) to position \(groupedThousands(landed.position)) of \(groupedThousands(landed.count))"
         let spoken = Announcement(id: (announcement?.id ?? 0) + 1, text: said)
         announcement = spoken
         failure = nil

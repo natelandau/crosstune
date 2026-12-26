@@ -646,7 +646,8 @@ struct PlayerItemLinkTests {
 ])
 func theEmbedPageStaysThePlayer(url: String, mainFrame: Bool, route: EmbedDelegate.Route) throws {
     let origin = Embed.documentOrigin(bundleID: "app.crosstune.Crosstune")
-    #expect(EmbedDelegate.route(try #require(URL(string: url)), mainFrame: mainFrame, origin: origin) == route)
+    let page = try #require(URL(string: url))
+    #expect(EmbedDelegate.route(page, mainFrame: mainFrame, origin: origin) == route)
 }
 
 #if os(macOS)
@@ -1045,7 +1046,7 @@ struct PlayingItemTitleTests {
             (PlayerItem.link(link)!, link.tuneID),
             (PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"), nil),
         ] as [(PlayerItem, String?)])
-    func theTitleOpensTheItemsTune(item: PlayerItem, tuneID: String?) {
+    @MainActor func theTitleOpensTheItemsTune(item: PlayerItem, tuneID: String?) {
         #expect(PlayingItemTitle.tuneID(of: item) == tuneID)
     }
 }

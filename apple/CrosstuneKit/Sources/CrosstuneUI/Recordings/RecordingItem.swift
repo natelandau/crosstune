@@ -218,17 +218,20 @@ extension View {
     /// Select, and none while the row is selecting, when a selected row on the Mac offers the
     /// selection's actions instead. `id` is the recording's, which the selection holds. A tune's
     /// page offers Remove from Tune instead. Delete shows disabled with `deleteDisabledReason`
-    /// while it cannot be used.
+    /// while it cannot be used. A nil `onSelect` leaves out Select, for rows that cannot be
+    /// selected.
     func recordingRowActions(
         id: String, onDelete: @escaping @MainActor () -> Void, deleteDisabledReason: String?, isSelecting: Bool,
-        onSelect: @escaping () -> Void
+        onSelect: (() -> Void)?
     ) -> some View {
         selectableRowActions(id: id, isSelecting: isSelecting, selectionID: id) {
             RowSwipeAction(.delete, disabledReason: deleteDisabledReason, perform: onDelete)
         } menu: {
             RowMenuButton(.delete, disabledReason: deleteDisabledReason, perform: onDelete)
-            Divider()
-            SelectButton(action: onSelect)
+            if let onSelect {
+                Divider()
+                SelectButton(action: onSelect)
+            }
         }
     }
 
