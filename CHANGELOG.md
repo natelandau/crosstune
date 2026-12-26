@@ -1,3 +1,21 @@
+## v1.11.0 (2026-12-26)
+
+### Feat
+
+- **recordings**: browse recordings on a map (#471)
+- **tune**: hide empty tuning buttons on existing tunes (#470)
+- **web**: show an animated loading screen at sign-in (#468)
+- **tunes**: shorten the name of the only banjo played (#467)
+- **recordings**: set tunings on recordings (#466)
+- **recordings**: fill more details from Slippery-Hill (#465)
+- **tune**: enlarge Play and Practice on web and Mac (#464)
+- select several tunes and spot archived ones (#463)
+- **recordings**: add source, key, and lists of names (#461)
+
+### Fix
+
+- **web**: close gaps in long lists after a bulk delete (#462)
+
 ## v1.10.0 (2026-12-15)
 
 ### Feat
