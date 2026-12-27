@@ -10,6 +10,7 @@ from typing import Protocol
 import httpx2
 
 from crosstune.links.detect import detect_provider, normalize_url
+from crosstune.links.fetch import sendable_text
 
 MAX_HITS = 10
 FALLBACK_COUNTRY = "US"
@@ -101,8 +102,12 @@ def region_errors(country: str) -> Generator[None]:
 
 
 def text(value: object) -> str | None:
-    """Return a non-empty string from an untrusted JSON field, trimmed, or None."""
-    return (value.strip() or None) if isinstance(value, str) else None
+    """Return a non-empty string from an untrusted JSON field, trimmed, or None.
+
+    Text that a response cannot send is None too, so one bad name never fails a whole answer.
+    """
+    sendable = sendable_text(value)
+    return (sendable.strip() or None) if sendable else None
 
 
 def build_hit(

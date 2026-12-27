@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
 
 from crosstune.links.detect import detect_provider, normalize_url
-from crosstune.links.fetch import get_json, read_page_text
+from crosstune.links.fetch import get_json, read_page_text, sendable_text
 from crosstune.links.opengraph import parse_open_graph
 from crosstune.links.slippery_hill import page_details, parse_tune_page
 from crosstune.vocabulary import LIMITS
@@ -181,7 +181,9 @@ def _read(link: ResolvedLink, body: object) -> ResolvedLink:
     if link.provider in OEMBED_ENDPOINTS:
         answer = _json_object(body)
         return replace(
-            link, title=_text(answer.get("title")), artwork_url=_text(answer.get("thumbnail_url"))
+            link,
+            title=sendable_text(answer.get("title")),
+            artwork_url=sendable_text(answer.get("thumbnail_url")),
         )
     if link.provider == "apple_music" and link.provider_ref:
         title, artwork = _itunes(_json_object(body))
@@ -208,34 +210,21 @@ def _page_text(body: object) -> str:
     return body
 
 
-def _text(value: object) -> str | None:
-    """Take a non-empty string from a JSON answer that a response can send and a row can store."""
-    # JSON can escape a lone surrogate, which has no UTF-8 form, and a null character,
-    # which a Postgres text column refuses.
-    if not isinstance(value, str) or not value or "\x00" in value:
-        return None
-    try:
-        value.encode()
-    except UnicodeEncodeError:
-        return None
-    return value
-
-
 def _itunes(answer: dict[str, object]) -> tuple[str | None, str | None]:
     results = answer.get("results")
     if not isinstance(results, list) or not results or not isinstance(results[0], dict):
         return None, None
     item = results[0]
-    name = _text(item.get("trackName")) or _text(item.get("collectionName"))
-    artist = _text(item.get("artistName"))
+    name = sendable_text(item.get("trackName")) or sendable_text(item.get("collectionName"))
+    artist = sendable_text(item.get("artistName"))
     title = f"{name} - {artist}" if name and artist else name or artist
-    return title, _text(item.get("artworkUrl100"))
+    return title, sendable_text(item.get("artworkUrl100"))
 
 
 def _first_text(value: object) -> str | None:
     if isinstance(value, list):
         value = value[0] if value else None
-    return _text(value)
+    return sendable_text(value)
 
 
 def _internet_archive(answer: dict[str, object], identifier: str) -> tuple[str | None, str | None]:

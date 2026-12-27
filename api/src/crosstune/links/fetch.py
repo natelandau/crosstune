@@ -18,7 +18,8 @@ async def read_page_text(response: httpx2.Response) -> str:
     """Read at most MAX_PAGE_BYTES of a streamed page as text.
 
     A page is an arbitrary third-party document whose useful data sits near the top, so
-    the rest is never downloaded, and bytes that are not UTF-8 never fail the read. Null characters are removed.
+    the rest is never downloaded, and bytes that are not UTF-8 never fail the read. Null
+    characters are removed.
 
     Args:
         response: An open streamed response whose status the caller has checked.
@@ -36,6 +37,26 @@ async def read_page_text(response: httpx2.Response) -> str:
     text = b"".join(chunks)[:MAX_PAGE_BYTES].decode("utf-8", errors="replace")
     # The HTML parser keeps a null character, which a Postgres text column refuses.
     return text.replace("\x00", "")
+
+
+def sendable_text(value: object) -> str | None:
+    """Take a non-empty string from a JSON answer that a response can send and a row can store.
+
+    Args:
+        value: A field of the answer.
+
+    Returns:
+        str | None: The string, or None for any other value and for text that cannot be used.
+    """
+    # JSON can escape a lone surrogate, which has no UTF-8 form, and a null character,
+    # which a Postgres text column refuses.
+    if not isinstance(value, str) or not value or "\x00" in value:
+        return None
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        return None
+    return value
 
 
 async def get_json(
