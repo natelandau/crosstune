@@ -178,7 +178,7 @@ export function ImportSheet({
         name={page.name === 'done' ? tunesAddedTitle(page.added) : titleOf(page)}
         isDropTarget={session.isDraggingFiles}
       >
-        <ErrorLine error={session.error} place="sheet" />
+        <ErrorLine key={session.refusalId} error={session.error} place="sheet" />
         <CurrentPage session={session} />
       </PageContent>
     </Sheet>

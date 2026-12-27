@@ -72,6 +72,8 @@ export interface ImportSession {
   /** True once there is something to lose, so closing asks first. */
   hasData: boolean
   error: string | null
+  /** Changes each time files are refused, also for the same reason, to announce `error` again. */
+  refusalId: number
   /** Start again at the sources. What the person gave to a source and did not import stays. */
   restart: () => void
   /** Close, after a question when there is something to lose. */
@@ -82,6 +84,13 @@ export interface ImportSession {
 }
 
 const NO_COLUMNS: ColumnChoice[] = []
+
+/** Why files were refused. */
+interface Refusal {
+  reason: string
+  /** Different for each refusal, so its message is announced again. */
+  id: number
+}
 
 const HOLDS_FOUND: ReadonlySet<ImportPage['name']> = new Set(['tab', 'columns', 'review'])
 
@@ -102,7 +111,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const [text, setText] = useState('')
   const [photos, setPhotos] = useState<readonly File[]>([])
   // Why the last files were refused. Apart from the read's error, which a new read clears.
-  const [refusal, setRefusal] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
+  const refusals = useRef(0)
   const [fileRead, setFileRead] = useState<Promise<void> | null>(null)
   const page = currentPage(history)
 
@@ -120,6 +130,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     // Only what was added: a list given to another source is still to import.
     if (page.name === 'review' && page.source === 'paste') setText('')
     if (page.name === 'review' && page.source === 'photo') setPhotos([])
+    clearFileErrors()
     setHistory(historyFrom({ name: 'done', added, merged }))
   })
   const reset = () => {
@@ -263,7 +274,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (review.pending || question.current || files.length === 0) return
     const reason = refusalOf(files)
     if (reason !== null) {
-      setRefusal(reason)
+      refusals.current += 1
+      setRefusal({ reason, id: refusals.current })
       return
     }
     void replaceReview(() => {
@@ -331,7 +343,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     },
     review,
     hasData,
-    error: review.error ?? refusal ?? fileAction.error,
+    error: review.error ?? refusal?.reason ?? fileAction.error,
+    refusalId: refusal?.id ?? 0,
     restart: () => move(() => START),
     cancel: () => void cancel(),
     dismiss: () => {

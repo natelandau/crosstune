@@ -227,6 +227,29 @@ describe('files', () => {
     await expect.element(dialog().getByText(reason)).not.toBeInTheDocument()
   })
 
+  it('announces the same refusal again when it happens again', async () => {
+    await mount()
+    const refuse = () => drop([new File(['%PDF'], 'tunes.pdf')])
+    const alert = () => document.querySelector('[role=alert]')
+    await refuse()
+    await expect.element(dialog().getByRole('alert')).toHaveTextContent(unknownFileKind('pdf'))
+    const first = alert()
+    await refuse()
+    // A screen reader reads an alert as it is added, not one that stays the same.
+    await expect.poll(() => alert() !== null && alert() !== first).toBe(true)
+    await expect.element(dialog().getByRole('alert')).toHaveTextContent(unknownFileKind('pdf'))
+  })
+
+  it('drops the message about a refused file once the tunes are added', async () => {
+    await mount()
+    await review(['Cluck Old Hen'])
+    await drop([new File(['%PDF'], 'tunes.pdf')])
+    await expect.element(dialog().getByRole('alert')).toBeVisible()
+    await button(addTunesLabel(1)).click()
+    await expect.element(dialog().getByRole('heading', { name: tunesAddedTitle(1) })).toBeVisible()
+    await expect.element(dialog().getByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('keeps the message about a refused file when another file has been read', async () => {
     await mount()
     const release = await dropHeldFile()
