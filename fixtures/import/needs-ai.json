@@ -79,5 +79,10 @@
     "input": "Lost Girl: [video](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/), [tab](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/), [audio](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/), [notation](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/)",
     "needsAI": false
   },
+  {
+    "name": "titles-with-their-own-addresses",
+    "input": "Lost Girl https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/, Lost John https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/, Betty Baker https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/",
+    "needsAI": false
+  },
   { "name": "empty", "input": "", "needsAI": false }
 ]

@@ -100,7 +100,6 @@ spelling, and punctuation stay.
 - **Word character**: a letter or number, or a character whose
   General_Category starts with M (a combining mark).
 - **Separator**: one of `|` `,` `;` `:` `/` `-` `–` `—` `·` `•` `&` `+`.
-- **Digit**: `0` to `9` only.
 - Where a rule says that **case does not matter**, it means the letters
   `a` to `z` and `A` to `Z` only. Everywhere else, case matters.
 - Where a phrase in a rule has a space, such as `Key of`, the text can
@@ -116,7 +115,10 @@ spelling, and punctuation stay.
    word character, a separator, or a mark.
 3. Remove the Markdown marks, as "Marks" says. Trim the line.
 4. Strip leading markers with rule 6 of `plain-list.json`, repeatedly,
-   until none match. A line with nothing left gives no tune.
+   until none match. If this removes every character of a Markdown link's
+   text, as in `[1](...). Lost Girl`, put a bare address for that link at
+   the start of the line after all markers are gone. A line with nothing
+   left gives no tune.
 5. Make the line's text: a copy of the line with its bare addresses taken
    out, as "Take an address out" says. If the text is a heading, as
    "Headings" says, the line gives no tune, and its addresses are not
@@ -134,10 +136,12 @@ tune: a heading, a marker with nothing after it, or a divider such as
 ### Links and addresses
 
 A bare address starts with `http://` or `https://`. Case does not matter.
-It starts the line or follows a character that is not a word character.
+It starts the line, follows a character that is not a word character, or
+comes directly after a Markdown link.
 
-- It runs to the next whitespace, `<`, `>`, `"`, or `|`, or to the end of
-  the line.
+- It runs to the next whitespace, `<`, `>`, `"`, or `|`, to the start of a
+  Markdown link, or to the end of the line. An address inside the text of
+  a Markdown link ends with that text at the latest.
 - Then its last character is dropped, repeatedly, while that is one of
   `.` `,` `;` `:` `!` `?` `'` `*` `~` `` ` ``, or a `)` or `]` with no
   partner inside the address. The dropped characters stay in the line.
@@ -172,6 +176,7 @@ every rule. To find these links, put a space in place of each bare address
 in the text, and compare what is left:
 
 - The text has no letter or number, such as `[▶](...)`.
+- The text, after a trim, is only one marker, such as `1.`, `#3`, or `[x]`.
 - The text is only labels. First remove every character that is not a
   letter or number from both ends. The rest must be one label, or several
   labels with whitespace between them, such as `YouTube video`. Case does
@@ -197,16 +202,23 @@ An address is kept exactly as written.
 
 Do this for each bare address, from left to right:
 
-1. Remove the address, and all whitespace and separators directly on both
-   sides of it.
-2. If the characters now on both sides are `(` and `)`, `[` and `]`, or
-   `<` and `>`, remove both. Then remove the whitespace and separators at
-   that place again, and repeat this step.
-3. If there is something on both sides, another address included, put one
-   space there. Put none after `(` or `[`, and none before `.`, `!`, `?`,
-   `)`, or `]`.
+1. Remove the address. On each side, set aside the run of whitespace and
+   separators directly next to it.
+2. If the next thing on the right is another bare address, remove that
+   address too, forget the run on the right, and set aside the run after
+   it. Repeat this step.
+3. If the characters now on both sides are `(` and `)`, `[` and `]`, or
+   `<` and `>`, remove both. Forget both runs, set aside the runs that are
+   now on each side, and go back to step 2.
+4. Put something back only when there is text on both sides. Put nothing
+   when the left side ends with `(`, `[`, or `<`, or the right side starts
+   with `.`, `!`, `?`, `)`, `]`, or `>`. Otherwise put back one run as it
+   was written: the right one if it has a separator, or else the left one
+   if it has a separator. If neither has one, put one space.
 
-`Lost Girl - https://example.com/1` becomes `Lost Girl`.
+So `Lost Girl - https://example.com/1` becomes `Lost Girl`, and
+`Lost Girl - https://example.com/1 - Bruce Molsky` becomes
+`Lost Girl - Bruce Molsky`.
 
 ### Marks
 
@@ -235,23 +247,30 @@ First look at the line's text:
   already gone, because it is a marker.
 - Any other text that ends with `:` is a heading with no level.
 - A text with neither is a heading with no level only when it is one of
-  the forms below, except a key alone.
+  the forms below that need no `#` and no `:`.
 
 Then remove one `:` from the end, if there is one, and trim. The whole
 text that is left can name a status or a key. Case does not matter:
 
-| Form                                                                | Sets                                |
-| ------------------------------------------------------------------- | ----------------------------------- |
-| `Known`, `Learning`, `Unknown`, `Want to learn`, or `want_to_learn` | The status                          |
-| `Key of` and a key                                                  | The key and its mode, if it has one |
-| A key and `tunes`                                                   | The key and its mode, if it has one |
-| `Tunes in` and a key                                                | The key and its mode, if it has one |
-| `Key` and a key                                                     | The key and its mode, if it has one |
-| `Key`, `:`, and a key, with or without whitespace around the `:`    | The key and its mode, if it has one |
-| A key alone, only after `#` or before `:`                           | The key and its mode, if it has one |
+| Form                                                             | Sets                                |
+| ---------------------------------------------------------------- | ----------------------------------- |
+| A status form from the next table                                | The status                          |
+| `Key of` and a key                                               | The key and its mode, if it has one |
+| A key and `tunes`                                                | The key and its mode, if it has one |
+| `Tunes in` and a key                                             | The key and its mode, if it has one |
+| `Key` and a key                                                  | The key and its mode, if it has one |
+| `Key`, `:`, and a key, with or without whitespace around the `:` | The key and its mode, if it has one |
+| A key alone, only after `#` or before `:`                        | The key and its mode, if it has one |
 
-`Unknown` is the app's label for `want_to_learn`. A key alone with no `#`
-and no `:`, such as `G`, is a title. There are no other forms.
+| Status          | Forms                                                                                                                                                                | Only after `#` or before `:` |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `known`         | `Known`, `Known tunes`, `Learned`, `Learned tunes`, `Tunes I know`, `Tunes I've learned`                                                                             | `Know`, `I know`             |
+| `learning`      | `Learning`, `Currently learning`, `Working on`, `Currently working on`, `Tunes I'm learning`, `Tunes I am learning`, `Tunes I'm working on`, `Tunes I am working on` | `In progress`                |
+| `want_to_learn` | `Unknown`, `Want to learn`, `want_to_learn`, `To learn`, `Tunes to learn`, `I want to learn`, `Tunes I want to learn`                                                |                              |
+
+The apostrophe in a form can be `'` or `’`. `Unknown` is the app's label
+for `want_to_learn`. A key alone with no `#` and no `:`, such as `G`, is a
+title. There are no other forms.
 
 Keep a list of the headings in force, in order. It starts empty.
 
@@ -261,27 +280,32 @@ Keep a list of the headings in force, in order. It starts empty.
 - A heading with no level that names a status or a key first finds the
   first heading in the list of the same kind, status or key. It removes
   that heading and every heading after it. Then add it to the end.
-- A heading with no level that names neither, such as `Festival 2019:`,
-  changes nothing.
+- A heading with no level that names neither, such as `Festival 2019:` or
+  `Tunes in D and G:`, removes every heading in the list.
 
 The status in force is the last status in the list. The key in force is
 the last key, with its own mode.
 
 So the kind that comes first is the outer one. In `Learning`, `D tunes`,
 `G tunes`, `Known`, the key changes under Learning, and Known clears the
-key. A `#` heading ends every heading with no level, because a missing key
-is easier to correct than a wrong one.
+key. A `#` heading ends every heading with no level, and an unknown heading
+with a `:` ends every heading. A missing key or status is easier to
+correct than a wrong one.
 
 ### Tunes on a line
 
 1. Cut the line into pieces, one before each Markdown link after the
    first. When a `(` or `[` is directly before that link, cut before the
-   bracket. A line with one Markdown link, or none, is one piece. Remove
-   whitespace and separators from the end of every piece but the last.
-   This does not remove an address.
+   bracket. A line with one Markdown link, or none, is one piece. Then cut
+   each piece again, as "Titles with their own addresses" says. At every
+   cut, remove whitespace and separators from the end of the left piece
+   and from the start of the right piece. This does not remove an address.
 2. Split each piece into parts on the three characters space, slash,
    space (`" / "`), from left to right without overlap. Trim each part and
-   drop the empty ones.
+   drop the empty ones. A part that is only endings is not a tune, so do
+   not split it off: `Lost Girl / A` stays one part, and so does
+   `A / Lost Girl`. To test a part, take its bare addresses out first.
+   Between two parts that stay together, keep `" / "`.
 3. Take the bare addresses out of each part. A part that has a letter or
    number left gives one tune, and what is left is its title. A part with
    none gives no tune. If it had a bare address, it is an address with no
@@ -301,13 +325,40 @@ is easier to correct than a wrong one.
    says.
 6. Join tunes from different pieces. Take the tunes from left to right. A
    tune with a title joins the first tune of an earlier piece that has
-   exactly the same title and that agrees with it. Two tunes agree when
-   their keys, their modes, and their tunings are each equal or missing on
-   one of them. The joined tune keeps its place, fills its missing values
+   exactly the same title and that agrees with it. The same title means
+   the same code points, so a composed `é` and an `e` with a combining
+   mark differ. Two tunes agree when their keys, their modes, and their
+   tunings are each equal or missing on one of them. The joined tune keeps its place, fills its missing values
    from the other, and gets the other's links.
 
 The links of a tune are in the order they are on the line. The same
-address is listed once.
+address is listed once, at its first place.
+
+### Titles with their own addresses
+
+A piece can hold several titles, each with its own address:
+`Lost Girl https://example.com/1, Lost John https://example.com/2`. Look at
+what the piece holds, from left to right:
+
+- A **link** is a bare address or the text of a Markdown link.
+- A **title** is the text of a Markdown link, or the text before, between,
+  or after links. Remove whitespace and separators from both ends of that
+  text. It is not a title when it is only endings, when it is `and` or `or`
+  in any case, or when "Links and addresses" says that a link with this
+  text has no title: no letter or number, only a marker, or only labels.
+  Skip text that is not a title.
+
+If the first of these is a title, each link belongs to the title before
+it. Cut after a link when a title is next, and that title is a Markdown
+link or has a link somewhere after it. The cut is directly after the link,
+and after any `)`, `]`, or `>` directly next to it. If only endings come
+next, and then a separator that has whitespace after it, the cut is after
+those endings. Use the longest text that is only endings.
+
+If the first of these is a bare address, each link belongs to the title
+after it. Cut before a link when a title is directly before it in this
+order, and the link is a Markdown link or has a title somewhere after it.
+The cut is before any `(`, `[`, or `<` directly next to the link.
 
 ### Endings
 
@@ -320,6 +371,10 @@ of these forms:
   or `/`, or a run of these, stands between the two.
 - **Bare**: a key, or a tuning in letters, that ends the title and has
   whitespace before it.
+
+A text is **only endings** when it is one or more keys, tunings in letters,
+or endings in brackets, with whitespace or separators between them.
+Whitespace and separators at its ends make no difference.
 
 Take endings off the title like this:
 

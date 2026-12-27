@@ -101,5 +101,10 @@
     "input": "Lost Girl (Premastered)",
     "title": "Lost Girl (Premastered)"
   },
+  {
+    "name": "combining-mark-alone-is-a-title",
+    "input": "\u0301 (Live)",
+    "title": "\u0301"
+  },
   { "name": "key-kept", "input": "Lost Girl A (Live)", "title": "Lost Girl A" }
 ]

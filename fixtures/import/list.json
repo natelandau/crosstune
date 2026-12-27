@@ -172,31 +172,6 @@
     }
   },
   {
-    "name": "notes-checklist",
-    "input": "☐ Sally Goodin\n☑ Red Haired Boy",
-    "expected": {
-      "tunes": [
-        {
-          "title": "Sally Goodin",
-          "key": null,
-          "modes": [],
-          "tuning": null,
-          "status": null,
-          "links": []
-        },
-        {
-          "title": "Red Haired Boy",
-          "key": null,
-          "modes": [],
-          "tuning": null,
-          "status": null,
-          "links": []
-        }
-      ],
-      "lineCount": 2
-    }
-  },
-  {
     "name": "combined-markers",
     "input": "- [ ] Sally Goodin",
     "expected": {
@@ -511,31 +486,6 @@
       "tunes": [
         {
           "title": "Cluck Old Hen (A, cross-tuned)",
-          "key": null,
-          "modes": [],
-          "tuning": null,
-          "status": null,
-          "links": []
-        }
-      ],
-      "lineCount": 1
-    }
-  },
-  {
-    "name": "medley-separators-do-not-overlap",
-    "input": "A / / B",
-    "expected": {
-      "tunes": [
-        {
-          "title": "A",
-          "key": null,
-          "modes": [],
-          "tuning": null,
-          "status": null,
-          "links": []
-        },
-        {
-          "title": "/ B",
           "key": null,
           "modes": [],
           "tuning": null,
@@ -1894,20 +1844,422 @@
     }
   },
   {
-    "name": "other-heading-changes-nothing",
-    "input": "Learning\nD tunes\nFestival 2019:\nSally Ann",
+    "name": "other-heading-with-colon-clears-status-and-key",
+    "input": "Learning\nD tunes\nFestival 2019:\nSally Ann\n# Known\n## G\nTunes in D and G:\nLost Girl",
     "expected": {
       "tunes": [
         {
           "title": "Sally Ann",
-          "key": "D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 8
+    }
+  },
+  {
+    "name": "every-status-form",
+    "input": "Known\nSally Ann\nKnown:\nSally Ann\nKnown tunes\nSally Ann\nKnown tunes:\nSally Ann\nLearned\nSally Ann\nLearned:\nSally Ann\nLearned tunes\nSally Ann\nLearned tunes:\nSally Ann\nTunes I know\nSally Ann\nTunes I know:\nSally Ann\nTunes I've learned\nSally Ann\nTunes I've learned:\nSally Ann\nLearning\nSally Ann\nLearning:\nSally Ann\nCurrently learning\nSally Ann\nCurrently learning:\nSally Ann\nWorking on\nSally Ann\nWorking on:\nSally Ann\nCurrently working on\nSally Ann\nCurrently working on:\nSally Ann\nTunes I'm learning\nSally Ann\nTunes I'm learning:\nSally Ann\nTunes I am learning\nSally Ann\nTunes I am learning:\nSally Ann\nTunes I’m working on\nSally Ann\nTunes I’m working on:\nSally Ann\nTunes I am working on\nSally Ann\nTunes I am working on:\nSally Ann\nUnknown\nSally Ann\nUnknown:\nSally Ann\nWant to learn\nSally Ann\nWant to learn:\nSally Ann\nwant_to_learn\nSally Ann\nwant_to_learn:\nSally Ann\nTo learn\nSally Ann\nTo learn:\nSally Ann\nTunes to learn\nSally Ann\nTunes to learn:\nSally Ann\nI want to learn\nSally Ann\nI want to learn:\nSally Ann\nTunes I want to learn\nSally Ann\nTunes I want to learn:\nSally Ann",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        }
+      ],
+      "lineCount": 84
+    }
+  },
+  {
+    "name": "status-form-that-needs-a-colon",
+    "input": "Know:\nSally Ann\nI know:\nSally Ann\n# In progress\nSally Ann\nI Know\nIn Progress",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "I Know",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "In Progress",
+          "key": null,
           "modes": [],
           "tuning": null,
           "status": "learning",
           "links": []
         }
       ],
-      "lineCount": 4
+      "lineCount": 8
     }
   },
   {
@@ -3079,7 +3431,7 @@
     "expected": {
       "tunes": [
         {
-          "title": "Lost Girl Bruce Molsky",
+          "title": "Lost Girl - Bruce Molsky",
           "key": null,
           "modes": [],
           "tuning": null,
@@ -3230,6 +3582,2592 @@
         }
       ],
       "lineCount": 1
+    }
+  },
+  {
+    "name": "medley-separators-do-not-overlap",
+    "input": "Lost Girl / / Lost John",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "/ Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "medley-part-that-is-only-an-ending",
+    "input": "Lost Girl / A\nLost Girl / A / AEAE\nLost Girl / (A) / Lost John / D\nA / Lost Girl",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost John",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "A / Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 4
+    }
+  },
+  {
+    "name": "address-keeps-the-separator-between-words",
+    "input": "Lost Girl https://example.com/1, Bruce Molsky\nLost Girl, https://example.com/1 Bruce Molsky\nLost Girl, https://example.com/1, https://example.com/2 Bruce Molsky\nLost Girl (https://example.com/1), Bruce Molsky\nLost Girl https://example.com/1 Bruce Molsky",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl, Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl, Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl, Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl, Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 5
+    }
+  },
+  {
+    "name": "titles-with-their-own-addresses",
+    "input": "Lost Girl https://example.com/1, Lost John https://example.com/2\nLost Girl https://example.com/1 | Lost John https://example.com/2\nLost Girl https://example.com/1 Lost John https://example.com/2\nLost Girl (https://example.com/1); Lost John <https://example.com/2>",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 4
+    }
+  },
+  {
+    "name": "titles-with-their-own-label-links",
+    "input": "Lost Girl ([video](https://example.com/1)), Lost John ([video](https://example.com/2))\nLost Girl: [video](https://example.com/1) | Lost John: [video](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "titles-with-their-own-addresses-and-keys",
+    "input": "Lost Girl G https://example.com/1, Lost John D https://example.com/2\nLost Girl https://example.com/1 (G), Lost John https://example.com/2 (D)\nLost Girl https://example.com/1 - G, Lost John https://example.com/2 - D",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "titles-after-their-own-addresses",
+    "input": "https://example.com/1 Lost Girl, https://example.com/2 Lost John\n(https://example.com/1) Lost Girl G, (https://example.com/2) Lost John D",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "titles-with-addresses-and-markdown-links",
+    "input": "Lost Girl https://example.com/1, [Lost John](https://example.com/2)\n[Lost Girl](https://example.com/1), Lost John https://example.com/2",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "text-between-addresses-that-is-no-title",
+    "input": "Lost Girl https://example.com/1 A, https://example.com/2\nLost Girl https://example.com/1 and https://example.com/2\nLost Girl: video https://example.com/1, tab https://example.com/2",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl and",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl: video, tab",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "same-title-with-two-addresses",
+    "input": "Lost Girl https://example.com/1, Lost Girl https://example.com/2",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "address-next-to-a-markdown-link",
+    "input": "[Lost Girl](https://example.com/1)https://example.com/2\nhttps://example.com/1[Lost Girl](https://example.com/2)\nhttps://example.com/1![Lost Girl](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "same-title-means-same-code-points",
+    "input": "[Café](https://example.com/1) | [Cafe\u0301](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Café",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Cafe\u0301",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "marker-that-holds-a-link",
+    "input": "[1.](https://example.com/1) Lost Girl\n[1](https://example.com/1). Lost Girl\n[1.](https://example.com/1) Lost Girl, [2.](https://example.com/2) Lost John",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "joined-tunes-fill-missing-values",
+    "input": "[Lost Girl](https://example.com/1) A | [Lost Girl](https://example.com/2) AEAE\n[Lost Girl](https://example.com/1) A | [Lost Girl](https://example.com/2) Am",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "different-tuning-or-mode-is-two-tunes",
+    "input": "[Lost Girl](https://example.com/1) AEAE | [Lost Girl](https://example.com/2) GDAE\n[Lost Girl](https://example.com/1) A dorian | [Lost Girl](https://example.com/2) A mix",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "GDAE",
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": ["dorian"],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": ["mixolydian"],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "every-word-that-keeps-a-key-in-the-title",
+    "input": "Reel a D\nReel an D\nReel the D\nReel my D\nReel i D\nReel and D\nReel or D\nReel & D\nReel + D\nReel as D\nReel at D\nReel en D\nReel for D\nReel from D\nReel in D\nReel of D\nReel to D\nReel with D\nReel chord D\nReel class D\nReel exhibit D\nReel grade D\nReel key D\nReel letter D\nReel model D\nReel no D\nReel no. D\nReel number D\nReel part D\nReel plan D\nReel section D\nReel side D\nReel string D\nReel type D\nReel version D\nReel vitamin D\nReel mr D\nReel mr. D\nReel mrs D\nReel mrs. D\nReel ms D\nReel ms. D\nReel cross D\nReel double D\nReel drop D\nReel open D\nReel standard D",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Reel a D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel an D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel the D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel my D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel i D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel and D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel or D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel & D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel + D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel as D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel at D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel en D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel for D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel from D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel in D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel of D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel to D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel with D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel chord D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel class D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel exhibit D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel grade D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel key D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel letter D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel model D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel no D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel no. D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel number D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel part D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel plan D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel section D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel side D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel string D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel type D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel version D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel vitamin D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel mr D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel mr. D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel mrs D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel mrs. D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel ms D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel ms. D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel cross D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel double D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel drop D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel open D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel standard D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 47
+    }
+  },
+  {
+    "name": "every-word-that-keeps-a-tuning-in-the-title",
+    "input": "Reel an AEAE\nReel the AEAE\nReel my AEAE\nReel i AEAE\nReel and AEAE\nReel or AEAE\nReel & AEAE\nReel + AEAE\nReel as AEAE\nReel at AEAE\nReel en AEAE\nReel for AEAE\nReel from AEAE\nReel in AEAE\nReel of AEAE\nReel to AEAE\nReel with AEAE\nReel chord AEAE\nReel class AEAE\nReel exhibit AEAE\nReel grade AEAE\nReel key AEAE\nReel letter AEAE\nReel model AEAE\nReel no AEAE\nReel no. AEAE\nReel number AEAE\nReel part AEAE\nReel plan AEAE\nReel section AEAE\nReel side AEAE\nReel string AEAE\nReel type AEAE\nReel version AEAE\nReel vitamin AEAE\nReel mr AEAE\nReel mr. AEAE\nReel mrs AEAE\nReel mrs. AEAE\nReel ms AEAE\nReel ms. AEAE\nReel cross AEAE\nReel double AEAE\nReel drop AEAE\nReel open AEAE\nReel standard AEAE",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Reel an AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel the AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel my AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel i AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel and AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel or AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel & AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel + AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel as AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel at AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel en AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel for AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel from AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel in AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel of AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel to AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel with AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel chord AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel class AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel exhibit AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel grade AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel key AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel letter AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel model AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel no AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel no. AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel number AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel part AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel plan AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel section AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel side AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel string AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel type AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel version AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel vitamin AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel mr AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel mr. AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel mrs AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel mrs. AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel ms AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel ms. AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel cross AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel double AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel drop AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel open AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel standard AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 46
+    }
+  },
+  {
+    "name": "every-label",
+    "input": "Lost Girl [Apple Music](https://example.com/1)\nLost Girl [Bandcamp](https://example.com/1)\nLost Girl [Internet Archive](https://example.com/1)\nLost Girl [Slippery-Hill](https://example.com/1)\nLost Girl [Slippery Hill](https://example.com/1)\nLost Girl [SoundCloud](https://example.com/1)\nLost Girl [Spotify](https://example.com/1)\nLost Girl [TIDAL](https://example.com/1)\nLost Girl [YouTube](https://example.com/1)\nLost Girl [YouTube Music](https://example.com/1)\nLost Girl [ABC](https://example.com/1)\nLost Girl [audio](https://example.com/1)\nLost Girl [here](https://example.com/1)\nLost Girl [link](https://example.com/1)\nLost Girl [links](https://example.com/1)\nLost Girl [listen](https://example.com/1)\nLost Girl [MP3](https://example.com/1)\nLost Girl [notation](https://example.com/1)\nLost Girl [PDF](https://example.com/1)\nLost Girl [recording](https://example.com/1)\nLost Girl [recordings](https://example.com/1)\nLost Girl [sheet music](https://example.com/1)\nLost Girl [source](https://example.com/1)\nLost Girl [tab](https://example.com/1)\nLost Girl [tabs](https://example.com/1)\nLost Girl [video](https://example.com/1)\nLost Girl [videos](https://example.com/1)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 27
+    }
+  },
+  {
+    "name": "every-key",
+    "input": "Lost Girl A\nLost Girl A#\nLost Girl Ab\nLost Girl B\nLost Girl Bb\nLost Girl C\nLost Girl C#\nLost Girl D\nLost Girl D#\nLost Girl Db\nLost Girl E\nLost Girl Eb\nLost Girl F\nLost Girl F#\nLost Girl G\nLost Girl G#\nLost Girl Gb",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A#",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "Ab",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "B",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "Bb",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "C",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "C#",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D#",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "Db",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "E",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "Eb",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "F",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "F#",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "G#",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "Gb",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 17
+    }
+  },
+  {
+    "name": "every-mode",
+    "input": "Lost Girl D major\nLost Girl D maj\nLost Girl D minor\nLost Girl D min\nLost Girl D mixolydian\nLost Girl D mixo\nLost Girl D mix\nLost Girl D dorian\nLost Girl D dor\nLost Girl D modal",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": ["major"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": ["major"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": ["mixolydian"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": ["mixolydian"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": ["mixolydian"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": ["dorian"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": ["dorian"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": ["modal"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 10
+    }
+  },
+  {
+    "name": "every-tuning",
+    "input": "Lost Girl GDAE\nLost Girl AEAE\nLost Girl GDGD\nLost Girl ADAE\nLost Girl AEAC#\nLost Girl DDAD\nLost Girl gDGBD\nLost Girl gCGBD\nLost Girl gCGCD\nLost Girl gDGCD\nLost Girl aDADE\nLost Girl CGDA\nLost Girl EADGBE\nLost Girl DADGAD\nLost Girl DADGBE\nLost Girl DADF#AD\nLost Girl DGDGBD\nLost Girl GDAD\nLost Girl ADAD\nLost Girl DAd\nLost Girl DAA\nLost Girl DAG\nLost Girl DAC",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "GDAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "GDGD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "ADAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAC#",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DDAD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "gDGBD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "gCGBD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "gCGCD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "gDGCD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "aDADE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "CGDA",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "EADGBE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DADGAD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DADGBE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DADF#AD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DGDGBD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "GDAD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "ADAD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DAd",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DAA",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DAG",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DAC",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 23
+    }
+  },
+  {
+    "name": "every-tuning-name-in-brackets",
+    "input": "Lost Girl (Cross A)\nLost Girl (Cross G)\nLost Girl (High Bass)\nLost Girl (Calico)\nLost Girl (Dead Man)\nLost Girl (Standard C)\nLost Girl (Double C)\nLost Girl (Sawmill)\nLost Girl (Double D)\nLost Girl (Drop D)\nLost Girl (Open D)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "GDGD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "ADAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAC#",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DDAD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "gCGBD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "gCGCD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "gDGCD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "aDADE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DADGBE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DADF#AD",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 11
+    }
+  },
+  {
+    "name": "every-tuning-name-with-letters",
+    "input": "Lost Girl (Cross A AEAE)\nLost Girl (Cross G GDGD)\nLost Girl (High Bass ADAE)\nLost Girl (Calico AEAC#)\nLost Girl (Dead Man DDAD)\nLost Girl (Standard C gCGBD)\nLost Girl (Double C gCGCD)\nLost Girl (Sawmill gDGCD)\nLost Girl (Double D aDADE)\nLost Girl (Drop D DADGBE)\nLost Girl (Open D DADF#AD)\nLost Girl (Standard GDAE)\nLost Girl (Irish GDAE)\nLost Girl (Open G gDGBD)\nLost Girl (Standard CGDA)\nLost Girl (Standard EADGBE)\nLost Girl (Open G DGDGBD)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "GDGD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "ADAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAC#",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DDAD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "gCGBD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "gCGCD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "gDGCD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "aDADE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DADGBE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DADF#AD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "GDAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "GDAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "gDGBD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "CGDA",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "EADGBE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "DGDGBD",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 17
+    }
+  },
+  {
+    "name": "tuning-names-that-stay-in-the-title",
+    "input": "Lost Girl (Irish)\nLost Girl Calico AEAC#\nLost Girl Dead Man DDAD\nLost Girl Sawmill gDGCD\nLost Girl Irish GDAE",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl (Irish)",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl Calico",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAC#",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl Dead Man",
+          "key": null,
+          "modes": [],
+          "tuning": "DDAD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl Sawmill",
+          "key": null,
+          "modes": [],
+          "tuning": "gDGCD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl Irish",
+          "key": null,
+          "modes": [],
+          "tuning": "GDAE",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 5
+    }
+  },
+  {
+    "name": "every-separator",
+    "input": "Lost Girl| A\nLost Girl, A\nLost Girl; A\nLost Girl: A\nLost Girl/ A\nLost Girl- A\nLost Girl– A\nLost Girl— A\nLost Girl· A\nLost Girl• A\nLost Girl& A\nLost Girl+ A\nLost Girl| https://example.com/1\nLost Girl, https://example.com/1\nLost Girl; https://example.com/1\nLost Girl: https://example.com/1\nLost Girl/ https://example.com/1\nLost Girl- https://example.com/1\nLost Girl– https://example.com/1\nLost Girl— https://example.com/1\nLost Girl· https://example.com/1\nLost Girl• https://example.com/1\nLost Girl& https://example.com/1\nLost Girl+ https://example.com/1",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 24
+    }
+  },
+  {
+    "name": "every-character-dropped-from-an-address-end",
+    "input": "Lost Girl https://example.com/1. Bruce Molsky\nLost Girl https://example.com/1, Bruce Molsky\nLost Girl https://example.com/1; Bruce Molsky\nLost Girl https://example.com/1: Bruce Molsky\nLost Girl https://example.com/1! Bruce Molsky\nLost Girl https://example.com/1? Bruce Molsky\nLost Girl https://example.com/1' Bruce Molsky\nLost Girl https://example.com/1* Bruce Molsky\nLost Girl https://example.com/1~ Bruce Molsky\nLost Girl https://example.com/1` Bruce Molsky",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl. Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl, Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl; Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl: Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl! Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl? Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl ' Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl * Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl ~ Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl ` Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 10
     }
   }
 ]
