@@ -674,8 +674,9 @@ are built.
 - Never store a long run of empty cells or empty rows just to count it. Keep
   its length, and add the cells when a cell that is not `""` comes after
   them. Never make short rows as long as the longest one. A reader can leave
-  out the empty cells at the end of a row, because a missing cell is empty.
-  The test for `delimited.json` then leaves them out of `expected` too.
+  out the empty cells at the end of a row, because a missing cell is empty,
+  and the empty rows at the end of a table. The test for `delimited.json`
+  then leaves them out of `expected` too.
 - For cells in text, choose the separator by counting, and build rows only
   for the one that is chosen. Pasted text has these limits only when rules 1
   and 2 of "Choose the separator" are true. Any other pasted text is a list.
@@ -685,6 +686,9 @@ are built.
 
 A line of a list has the limit of one cell too, for the same reason: a line of
 more than 50,000 characters gives `too_large`.
+A list of more than 100,000 lines gives it too, and so does a list that gives
+more than 100,000 tunes, because one line can hold many. Count both while the
+list is read.
 
 No case has a table over a limit in text, because the file would be too
 large. Each app tests these limits with a text that the test builds.
