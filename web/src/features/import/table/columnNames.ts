@@ -9,6 +9,14 @@ export type NameMeaning =
   | { kind: 'target'; target: PlainTarget }
   | { kind: 'tuning'; instruments: readonly Instrument[]; isInstrumentAlone: boolean }
 
+/** A column's name, and what the names beside it need to know of its values. */
+export interface NamedColumn {
+  /** The column's name, folded for comparison, or empty when it has none. */
+  name: string
+  /** True when more than half of the values are words. Only a column named `track` asks. */
+  holdsWords: () => boolean
+}
+
 export interface TableColumn {
   /** The column's name, folded for comparison, or empty when it has none. */
   name: string
@@ -102,6 +110,15 @@ export function isMoreThanHalf<T>(values: readonly T[], test: (value: T) => bool
   return values.filter(test).length * 2 > values.length
 }
 
+/** True for a value with two letters together, which a track number never has. */
+export function isWords({ text }: Cell): boolean {
+  return TWO_LETTERS.test(text)
+}
+
+export function namedColumn({ name, values }: TableColumn): NamedColumn {
+  return { name, holdsWords: () => isMoreThanHalf(values, isWords) }
+}
+
 export function isOnlyLinks({ text, urls }: Cell): boolean {
   return text === '' && urls.length > 0
 }
@@ -140,13 +157,12 @@ export function isKnownName(name: string): boolean {
  * Read what each column's name means beside the other names. `name`, `track`, and `song` can also
  * hold people, numbers, or a type of tune. An instrument alone, such as `Banjo`, is no known name.
  */
-export function readKnownNames(columns: readonly TableColumn[]): (NameMeaning | null)[] {
+export function readKnownNames(columns: readonly NamedColumn[]): (NameMeaning | null)[] {
   const hasTitleNameOtherThan = (...names: string[]) =>
     columns.some(({ name }) => canNameTitle(name) && !names.includes(name))
   const songIsTitle = !hasTitleNameOtherThan('name', 'track', 'song')
   const trackCanBeTitle = !hasTitleNameOtherThan('name', 'track')
-  const trackIsTitle = ({ values }: TableColumn) =>
-    trackCanBeTitle && isMoreThanHalf(values, ({ text }) => TWO_LETTERS.test(text))
+  const trackIsTitle = ({ holdsWords }: NamedColumn) => trackCanBeTitle && holdsWords()
   const nameIsTitle =
     trackCanBeTitle && !columns.some((column) => column.name === 'track' && trackIsTitle(column))
 
@@ -166,7 +182,7 @@ export function readKnownNames(columns: readonly TableColumn[]): (NameMeaning | 
  * links, and an instrument alone means its tuning when the column holds tunings.
  */
 export function readColumnNames(columns: readonly TableColumn[]): (NameMeaning | null)[] {
-  return readKnownNames(columns).map((known, index) => {
+  return readKnownNames(columns.map(namedColumn)).map((known, index) => {
     const { name = '', values = [] } = columns[index] ?? {}
     if ((name === 'source' || name === 'sources') && isMoreThanHalf(values, isOnlyLinks)) {
       return { kind: 'target', target: 'links' }
@@ -179,27 +195,32 @@ export function readColumnNames(columns: readonly TableColumn[]): (NameMeaning |
   })
 }
 
-/** True when a row below the names repeats them, as a long sheet does on every page. */
-function repeatsNames(row: TableRow, names: TableRow): boolean {
-  const width = Math.max(row.cells.length, names.cells.length)
-  for (let column = 0; column < width; column += 1) {
-    const cell = cellAt(row, column)
-    const name = cellAt(names, column)
-    if (cell.urls.length !== name.urls.length) return false
-    if (cell.urls.some((url) => !name.urls.includes(url))) return false
-    if (foldText(cell.text) !== foldText(name.text)) return false
+/**
+ * Make the test for a row that repeats the names of its table, as a long sheet does on every page.
+ * With one name, no row passes: a tune can have the same title as its column.
+ */
+export function repeatsNamesTest(names: readonly Cell[]): (row: TableRow) => boolean {
+  if (names.filter((cell) => !isEmptyCell(cell)).length < 2) return () => false
+  const folded = names.map(({ text }) => foldText(text))
+  return (row) => {
+    const width = Math.max(row.cells.length, names.length)
+    for (let column = 0; column < width; column += 1) {
+      const cell = cellAt(row, column)
+      const urls = names[column]?.urls ?? []
+      if (cell.urls.length !== urls.length) return false
+      if (cell.urls.some((url) => !urls.includes(url))) return false
+      if (foldText(cell.text) !== (folded[column] ?? '')) return false
+    }
+    return true
   }
-  return true
 }
 
 /** The rows that can give a tune: those below the names that do not repeat them. */
 export function rowsBelowNames(rows: readonly TableRow[], headerRow: number | null): TableRow[] {
   if (headerRow === null) return [...rows]
-  const below = rows.filter(({ index }) => index > headerRow)
   const names = rows.find(({ index }) => index === headerRow)
-  // With one name, a tune can have the same title as its column.
-  if (!names || names.cells.filter((cell) => !isEmptyCell(cell)).length < 2) return below
-  return below.filter((row) => !repeatsNames(row, names))
+  const repeatsNames = repeatsNamesTest(names?.cells ?? [])
+  return rows.filter((row) => row.index > headerRow && !repeatsNames(row))
 }
 
 /** The name and the values of each of the first `count` columns. */
