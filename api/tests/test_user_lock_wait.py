@@ -175,6 +175,7 @@ async def test_a_request_behind_a_held_account_lock_answers_429(
             timeout=5,
         )
     assert response.status_code == 429, response.text
+    assert response.json()["limit"] == "wait"
     assert int(response.headers["Retry-After"]) >= 1
 
 

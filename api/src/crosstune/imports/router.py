@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import base64
+import logging
 import uuid
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
 import asyncpg
 from fastapi import APIRouter, Depends, Header, Request
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from crosstune.auth.deps import (
     CurrentUser,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
@@ -21,8 +22,8 @@ from crosstune.db.session import (
     DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
 from crosstune.errors import (
+    AccountDeletedError,
     ImportReadError,
-    NotFoundError,
     ServiceUnavailableError,
     TooManyRequestsError,
     problem_responses,
@@ -61,6 +62,8 @@ if TYPE_CHECKING:
     from crosstune.imports.allowance import Caller
     from crosstune.imports.reader import TuneReader
 
+log = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/v1/import", tags=["import"])
 public_router = APIRouter(
     prefix="/v1/public/import",
@@ -84,14 +87,18 @@ def _configured_reader(request: Request) -> TuneReader:
 
 
 @contextmanager
-def _not_found_if_account_deleted() -> Generator[None]:
-    """Answer 404 when the account was deleted after the request signed in."""
+def _refuse_deleted_account() -> Generator[None]:
+    """Answer a write for an account deleted after sign-in as the account's next request is.
+
+    Raises:
+        AccountDeletedError: The account is gone, so the write names no user.
+    """
     try:
         yield
     except IntegrityError as error:
         cause = error.orig.__cause__ if error.orig is not None else None
         if isinstance(cause, asyncpg.exceptions.ForeignKeyViolationError):
-            raise NotFoundError from None
+            raise AccountDeletedError from None
         raise
 
 
@@ -107,10 +114,10 @@ async def _count_read(
 
     Raises:
         TooManyRequestsError: A limit refused the read. Nothing is counted.
-        NotFoundError: The account was deleted meanwhile.
+        AccountDeletedError: The account was deleted meanwhile.
     """
     kind = ImportReadKind.TEXT if body.image_base64 is None else ImportReadKind.PHOTO
-    with _not_found_if_account_deleted():
+    with _refuse_deleted_account():
         refusal = await reserve(
             session,
             caller=caller,
@@ -122,6 +129,19 @@ async def _count_read(
     if refusal is not None:
         raise TooManyRequestsError(refusal.retry_after_seconds, reason=refusal.reason)
     await session.commit()
+
+
+async def _return_free_read(session: AsyncSession, *, caller: Caller) -> None:
+    """Return a free read, logging a database failure so the read's own error still goes out."""
+    try:
+        await give_back(session, caller=caller)
+        await session.commit()
+    # SQLAlchemy lets the OSError of a refused connection through as it is.
+    except (SQLAlchemyError, OSError) as error:
+        # No exc_info: the chained error is the read's, and may hold the list.
+        log.error(  # noqa: TRY400
+            "could not give back a free AI read", extra={"error_type": type(error).__name__}
+        )
 
 
 async def _read_counted(
@@ -139,14 +159,13 @@ async def _read_counted(
         return await reader.read_text(body.text or "")
     except ReadFailedError as error:
         if got_no_answer(error.reason):
-            await give_back(session, caller=caller)
-            await session.commit()
+            await _return_free_read(session, caller=caller)
         raise ImportReadError(error.reason) from None
     except BaseException:
-        # A shutdown or a fault of the API's own must not cost a person one of the few free
-        # reads. The day's counts keep it, which bounds the cost of a fault that repeats.
-        await give_back(session, caller=caller)
-        await session.commit()
+        # A fault of the API's own, or a cancelled request. The day's counts keep the read, which
+        # bounds the cost of a fault that repeats. A killed process never gets here, so its free
+        # reads stay used.
+        await _return_free_read(session, caller=caller)
         raise
 
 
@@ -190,7 +209,7 @@ async def raise_allowance(
     body: AllowanceUpdate, request: Request, user: CurrentUser, session: DbSession
 ) -> ReadAllowance:
     """Count the reads a device made before sign-in. The higher count stays."""
-    with _not_found_if_account_deleted():
+    with _refuse_deleted_account():
         await raise_to(session, user_id=user.id, used=body.used)
     return await allowance(request, user, session)
 

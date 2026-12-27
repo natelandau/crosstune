@@ -9,10 +9,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 from sqlalchemy import delete, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from crosstune.db.locks import lock_user
-from crosstune.errors import LimitReason, TooManyRequestsError, problem_response
+from crosstune.errors import (
+    ACCOUNT_DELETED_PROBLEM,
+    LimitReason,
+    TooManyRequestsError,
+    problem_response,
+)
 from crosstune.imports.allowance import install_limiters
 from crosstune.imports.reader import ReadFailedError
 from crosstune.models import User
@@ -65,7 +71,9 @@ async def test_read_returns_tunes_and_allowance(
     assert answer["allowance"]["photo_pages_this_month"] == photo_pages
 
 
-async def test_public_read_returns_tunes_and_the_limits(client, tune_reader) -> None:
+@pytest.mark.usefixtures("tune_reader")
+async def test_public_read_returns_tunes_and_the_limits(app: FastAPI, client) -> None:
+    _set_limits(app, import_free_reads=5, import_photo_pages_per_premium_account_per_month=70)
     headers = install_headers()
 
     response = await client.post(PUBLIC_READ_URL, json=PHOTO, headers=headers)
@@ -74,8 +82,9 @@ async def test_public_read_returns_tunes_and_the_limits(client, tune_reader) -> 
     assert response.status_code == 200, response.text
     answer = response.json()
     assert [tune["title"] for tune in answer["tunes"]] == ["Sally Ann"]
-    # The device keeps its own count.
-    assert answer["allowance"]["used"] == 0
+    # The device keeps its own count, so nothing is used and the limits of both plans are given.
+    assert (answer["allowance"]["used"], answer["allowance"]["limit"]) == (0, 5)
+    assert answer["allowance"]["photo_pages_per_month"] == 70
     assert allowance.json() == answer["allowance"]
 
 
@@ -206,16 +215,18 @@ async def test_a_failed_read_says_why(
 async def test_a_read_that_never_finished_is_given_back(
     client, auth_headers, tune_reader, stopped
 ) -> None:
+    headers = auth_headers("user_a")
     reading = asyncio.Event()
+    used_during_read: list[int] = []
 
     async def stop() -> None:
+        used_during_read.append(await _used(client, headers))
         reading.set()
         if stopped:
             await asyncio.Event().wait()
         raise RuntimeError
 
     tune_reader.on_read = stop
-    headers = auth_headers("user_a")
     request = asyncio.create_task(client.post(READ_URL, json=TEXT, headers=headers))
     async with asyncio.timeout(5):
         await reading.wait()
@@ -225,7 +236,24 @@ async def test_a_read_that_never_finished_is_given_back(
     with pytest.raises(asyncio.CancelledError if stopped else RuntimeError):
         await request
 
+    assert used_during_read == [1]
     assert await _used(client, headers) == 0
+
+
+async def test_a_failed_give_back_keeps_the_reason_of_the_read(
+    client, auth_headers, tune_reader, mocker, caplog: pytest.LogCaptureFixture
+) -> None:
+    tune_reader.error = ReadFailedError(ImportReadFailure.TIMED_OUT)
+    mocker.patch.object(
+        AsyncSession, "commit", side_effect=[None, OperationalError("update", {}, Exception())]
+    )
+
+    response = await client.post(READ_URL, json=TEXT, headers=auth_headers("user_a"))
+
+    assert response.status_code == 504
+    assert response.json()["read_failure"] == "timed_out"
+    [record] = [r for r in caplog.records if r.name == "crosstune.imports.router"]
+    assert record.levelno == logging.ERROR
 
 
 async def test_a_device_count_raises_the_accounts(client, auth_headers) -> None:
@@ -255,7 +283,7 @@ async def _until_waiting_on_a_lock(engine: AsyncEngine) -> None:
     [("POST", READ_URL, TEXT), ("PUT", ALLOWANCE_URL, {"used": 1})],
     ids=["read", "allowance"],
 )
-async def test_an_account_deleted_meanwhile_answers_404(
+async def test_an_account_deleted_meanwhile_answers_as_deleted(
     client, auth_headers, engine: AsyncEngine, tune_reader, method, url, body
 ) -> None:
     headers = auth_headers("user_a")
@@ -270,7 +298,8 @@ async def test_an_account_deleted_meanwhile_answers_404(
 
     response = await request
 
-    assert response.status_code == 404, response.text
+    assert response.status_code == 401, response.text
+    assert response.json()["type"] == ACCOUNT_DELETED_PROBLEM
     assert tune_reader.read == []
 
 

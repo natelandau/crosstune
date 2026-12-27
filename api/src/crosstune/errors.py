@@ -297,7 +297,8 @@ class LimitReason(StrEnum):
     LINK_RESOLVE_BATCH = "link_resolve_batch"
 
 
-# The limits whose refusal names its kind, so a client can choose its message.
+# The limits whose refusal names its kind, so a client can choose its message. Every limit that
+# can refuse an import route or a batch link lookup is here.
 _LIMIT_KINDS: dict[LimitReason, LimitKind] = {
     LimitReason.IMPORT_FREE_TOTAL: "free",
     LimitReason.IMPORT_ACCOUNT_DAILY: "day",
@@ -307,6 +308,7 @@ _LIMIT_KINDS: dict[LimitReason, LimitKind] = {
     LimitReason.IMPORT_DAILY: "day",
     LimitReason.IMPORT_PLAYLIST: "wait",
     LimitReason.LINK_RESOLVE_BATCH: "wait",
+    LimitReason.ACCOUNT_BUSY: "wait",
 }
 
 
