@@ -1258,8 +1258,9 @@ the list of shared strings gives `not_a_workbook`.
 
 **Limits.** A small file can hold a very large number of cells, so count
 them while they are read. All tabs together can have 1,000,000 cells and
-20,000,000 characters of cell text. When either count passes its limit, stop
-at once with `too_large`, before the rows are built.
+20,000,000 characters of cell text, and one cell can have 50,000 characters.
+When a count passes its limit, stop at once with `too_large`, before the
+rows are built.
 
 - A row counts as its cells up to its last cell that is not `""`, with the
   empty cells before it. A row with no such cell counts as 0, so a sheet with
@@ -1267,6 +1268,10 @@ at once with `too_large`, before the rows are built.
 - The characters are the UTF-16 code units of each cell's text, as the table
   above gives it. JavaScript has them as `length`, and Swift as
   `utf16.count`. A shared string counts each time that a cell uses it.
+- The limit for one cell is there because a cell full of Markdown marks takes
+  a very large amount of memory to read. No spreadsheet app needs more:
+  Google Sheets allows 50,000 characters in a cell, and Excel allows fewer.
+  This limit is only for workbooks.
 - Count the cells of a part again for each tab that names it. This is not so
   for the bytes, which count once for each part.
 

@@ -40,8 +40,10 @@ _FALSE_SIZE_BYTES: Final = 1_000
 _TABS_OF_ONE_PART: Final = 100
 _ROWS_OF_ONE_PART: Final = 2_500
 _ROWS_WITH_A_FAR_CELL: Final = 8_000
-_LONG_STRING_CHARACTERS: Final = 100_000
-_CELLS_WITH_THE_LONG_STRING: Final = 500
+# Below the limit of 50,000 characters in one cell, so only the total is too large.
+_LONG_STRING_CHARACTERS: Final = 40_000
+_CELLS_WITH_THE_LONG_STRING: Final = 1_000
+_TOO_LONG_STRING_CHARACTERS: Final = 100_000
 _FORMATTED_EMPTY_ROWS: Final = 20_000
 
 
@@ -381,6 +383,11 @@ def _many_cells() -> dict[str, bytes]:
         ),
         "too-many-cells-before-far-cells.xlsx": _zip(
             _workbook_parts([_Tab(name="Tunes", rows=far_cell * _ROWS_WITH_A_FAR_CELL)])
+        ),
+        "too-much-text-in-one-cell.xlsx": _zip(
+            _workbook_parts(
+                [_Tab(name="Tunes", rows=_text_row(1, "a" * _TOO_LONG_STRING_CHARACTERS))]
+            )
         ),
         "too-much-text-in-shared-strings.xlsx": _zip(
             _workbook_parts(

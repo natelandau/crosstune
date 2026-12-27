@@ -242,6 +242,11 @@
     "expected": {"error": "too_large"}
   },
   {
+    "name": "too-much-text-in-one-cell",
+    "file": "too-much-text-in-one-cell.xlsx",
+    "expected": {"error": "too_large"}
+  },
+  {
     "name": "too-large-in-total",
     "file": "too-large-in-total.xlsx",
     "expected": {"error": "too_large"}
