@@ -152,17 +152,19 @@ extension WrittenTuning {
     }
 
     private static func lettersAfterName(_ text: ScalarText) -> String? {
-        let lettersStart: Int?
-        var letters: ScalarText
+        let name: ScalarText
+        let letters: ScalarText
         if let last = text.last, last == ")" || last == "]" {
-            lettersStart = text.lastIndex(of: last == ")" ? "(" : "[")
-            letters = lettersStart.map { text[($0 + 1)...].dropLast().trimmedSpaces() } ?? []
+            guard let opening = text.lastIndex(of: last == ")" ? "(" : "[") else { return nil }
+            name = text[..<opening]
+            letters = text[(opening + 1)...].dropLast().trimmedSpaces()
         } else {
-            lettersStart = text.lastIndex(where: isECMAScriptSpace).map { $0 + 1 }
-            letters = lettersStart.map { text[$0...] } ?? []
+            guard let separator = text.lastIndex(where: \.isEndingSeparator) else { return nil }
+            name = text[..<separator]
+            letters = text[(separator + 1)...]
         }
-        guard let lettersStart, let tuning = Self.letters(letters),
-            names[tuning]?.contains(text[..<lettersStart].normalizedPhrase()) == true
+        guard let tuning = Self.letters(letters),
+            names[tuning]?.contains(name.trimmedEnd(where: \.isEndingSeparator).normalizedPhrase()) == true
         else { return nil }
         return tuning
     }

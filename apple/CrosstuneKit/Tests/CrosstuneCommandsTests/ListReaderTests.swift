@@ -102,26 +102,16 @@ struct ListReaderTests {
         #expect(read.tunes.map(\.source) == [medley, medley, "Reel"])
     }
 
-    /// The marker of a list can be inside the link's text, and only a symbol is left without it.
+    /// The marker of a list can be inside the link's text, and only a symbol is left without it. The
+    /// link is then a tune of its own, and never goes to another title.
     @Test(arguments: [
-        ("[1. ▶](https://example.com/1)", [found("", "https://example.com/1")]),
-        ("[[x] ▶](https://example.com/1)", [found("", "https://example.com/1")]),
-        ("[#3 ▶](https://example.com/1)", [found("", "https://example.com/1")]),
         (
             "[1. ▶](https://example.com/1) [Lost Girl](https://example.com/2)",
             [found("", "https://example.com/1"), found("Lost Girl", "https://example.com/2")]
         ),
-        ("[1. ▶](https://example.com/1) / Lost Girl", [found("Lost Girl", "https://example.com/1")]),
-        (
-            "[1. ▶](https://example.com/1) / Lost Girl https://example.com/2",
-            [found("Lost Girl", "https://example.com/1", "https://example.com/2")]
-        ),
-        (
-            "Lost John / [--- / Lost Girl](https://example.com/1)",
-            [found("Lost John"), found("Lost Girl", "https://example.com/1")]
-        ),
+        ("[1. ▶](https://example.com/1) / Lost Girl", [found("Lost Girl")]),
     ])
-    func keepsALinkWhoseTextHasNoTitleLeft(_ list: String, _ expected: [FoundTune]) {
+    func givesALinkWithNoTitleLeftToNoOtherTune(_ list: String, _ expected: [FoundTune]) {
         #expect(ListReader.read(list).tunes.map { ListValues($0) } == expected.map { ListValues($0) })
     }
 

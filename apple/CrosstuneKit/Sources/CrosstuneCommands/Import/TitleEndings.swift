@@ -114,7 +114,7 @@ struct TitleAndEndings {
         if let tuning = WrittenTuning(inBrackets: inside) { return (nil, tuning) }
 
         // One of each has at most three words for the key and three for the tuning
-        let words = inside.split(maxSplits: 6) { isECMAScriptSpace($0) || [",", ";", "/"].contains($0) }
+        let words = inside.split(maxSplits: 6, whereSeparator: \.isEndingSeparator)
         guard (2...6).contains(words.count) else { return nil }
         for (before, after) in zip(words, words.dropFirst()) {
             let first = inside[..<before.endIndex]

@@ -32,6 +32,9 @@ extension Unicode.Scalar {
 
     var isSpaceOrSeparator: Bool { isECMAScriptSpace(self) || isSeparator }
 
+    /// Whether the character can stand between the values that brackets hold, as in `(A, AEAE)`.
+    var isEndingSeparator: Bool { isECMAScriptSpace(self) || [",", ";", "/"].contains(self) }
+
     var isASCIIDigit: Bool { ("0"..."9").contains(self) }
 
     /// The small letter for `A` to `Z`, and any other scalar unchanged.
