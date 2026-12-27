@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any, get_args
@@ -212,6 +213,19 @@ def _install_ai_reads(app: FastAPI, settings: Settings) -> None:
     app.state.import_install_read_slots = ReadSlots(
         per_caller=settings.concurrent_import_reads_per_caller,
         together=settings.concurrent_import_reads_without_account,
+    )
+
+
+def _install_link_batches(app: FastAPI, settings: Settings) -> None:
+    """Build the limits of batch link lookups, per account and for all batches together."""
+    app.state.link_resolve_batch_limiter = RateLimiter(
+        limit=settings.link_resolve_batch_per_hour, window_seconds=3600.0
+    )
+    app.state.link_resolve_batch_slots = ConcurrencyLimiter(
+        limit=settings.concurrent_link_resolve_batches_per_user
+    )
+    app.state.link_resolve_batch_lookup_slots = asyncio.Semaphore(
+        settings.concurrent_link_resolve_batch_lookups
     )
 
 
@@ -536,9 +550,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.link_resolve_limiter = RateLimiter(
         limit=settings.link_resolves_per_minute, window_seconds=60.0
     )
-    app.state.link_resolve_batch_limiter = RateLimiter(
-        limit=settings.link_resolve_batch_per_hour, window_seconds=3600.0
-    )
     app.state.link_search_limiter = RateLimiter(
         limit=settings.link_searches_per_minute, window_seconds=60.0
     )
@@ -568,6 +579,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.recorded_client_versions = RecordedClientVersions()
     _install_search(app, settings)
+    _install_link_batches(app, settings)
     _install_ai_reads(app, settings)
     _install_playlist_reads(app, settings)
 

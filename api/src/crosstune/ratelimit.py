@@ -7,13 +7,18 @@ from collections import deque
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from crosstune.errors import UserBusyError
+from crosstune.errors import TooManyRequestsError, UserBusyError
 
 if TYPE_CHECKING:
     import uuid
     from collections.abc import Callable, Generator, Hashable
 
     from fastapi import Request
+
+    from crosstune.errors import LimitReason
+
+# How long a request refused for a slot is asked to wait. The work that holds one takes seconds.
+_SLOT_WAIT_SECONDS = 5.0
 
 
 class RateLimiter:
@@ -141,6 +146,23 @@ class ConcurrencyLimiter:
             self._held[key] = held
         else:
             self._held.pop(key, None)
+
+
+@contextmanager
+def concurrency_slot(
+    limiter: ConcurrencyLimiter, key: Hashable, *, reason: LimitReason
+) -> Generator[None]:
+    """Hold one of `key`'s slots for slow work, and free it on every way out.
+
+    Raises:
+        TooManyRequestsError: When `key` already has as many in flight as it may.
+    """
+    if not limiter.try_acquire(key):
+        raise TooManyRequestsError(_SLOT_WAIT_SECONDS, reason=reason)
+    try:
+        yield
+    finally:
+        limiter.release(key)
 
 
 @contextmanager

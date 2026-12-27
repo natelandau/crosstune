@@ -25,6 +25,7 @@ from crosstune.errors import (
 from crosstune.links.resolve import resolve_link
 from crosstune.links.search import service
 from crosstune.links.search.budget import search_cost
+from crosstune.ratelimit import concurrency_slot
 from crosstune.request_log import INSTALL_ID_STATE_KEY
 from crosstune.schemas.rows import Tunings
 from crosstune.vocabulary import (
@@ -162,24 +163,41 @@ async def resolve_batch(
 ) -> ResolveBatchResponse:
     """Look up many pasted links at once, answered in the order sent."""
     state = request.app.state
-    _charge(state.link_resolve_batch_limiter, user, LimitReason.LINK_RESOLVE_BATCH, len(body.urls))
-    # Resolving the caller opened a transaction on a pooled connection. Commit it so the
-    # fan-out, which can wait out many timeouts, holds nothing from the pool.
-    await session.commit()
-    slots = asyncio.Semaphore(RESOLVE_BATCH_CONCURRENCY)
+    with concurrency_slot(
+        state.link_resolve_batch_slots, user.id, reason=LimitReason.LINK_RESOLVE_BATCH_CONCURRENCY
+    ):
+        _charge(
+            state.link_resolve_batch_limiter, user, LimitReason.LINK_RESOLVE_BATCH, len(body.urls)
+        )
+        # Resolving the caller opened a transaction on a pooled connection. Commit it so the
+        # fan-out, which can wait out many timeouts, holds nothing from the pool.
+        await session.commit()
+        return ResolveBatchResponse(links=await _look_up_batch(request, body.urls))
+
+
+async def _look_up_batch(request: Request, urls: list[str]) -> list[ResolveResponse]:
+    state = request.app.state
+    batch_slots = asyncio.Semaphore(RESOLVE_BATCH_CONCURRENCY)
 
     async def look_up(url: str) -> ResolveResponse:
-        async with slots:
+        # The batch's own slot first, so a batch queues at most that many lookups for the
+        # shared slots and never fills the queue ahead of other batches.
+        async with batch_slots, state.link_resolve_batch_lookup_slots:
             link = await resolve_link(
                 url, state.http_client, state.settings.link_resolve_timeout_seconds
             )
         return ResolveResponse(**dataclasses.asdict(link))
 
-    # A link sent twice is fetched once and answered in both places. The task group cancels
-    # the other lookups if one raises.
+    # A link sent twice is fetched once and answered in both places. Keyed by position, since
+    # an error report scrubs values by their key and never a key itself.
+    positions = [urls.index(url) for url in urls]
+    # The task group cancels the other lookups if one raises.
     async with asyncio.TaskGroup() as group:
-        lookups = {url: group.create_task(look_up(url)) for url in dict.fromkeys(body.urls)}
-    return ResolveBatchResponse(links=[lookups[url].result() for url in body.urls])
+        lookups = {
+            position: group.create_task(look_up(urls[position]))
+            for position in dict.fromkeys(positions)
+        }
+    return [lookups[position].result() for position in positions]
 
 
 async def _run_search(

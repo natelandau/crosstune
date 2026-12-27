@@ -360,6 +360,10 @@ class Settings(DatabaseSettings):
     public_import_playlist_tidal_burst: int = 1
     public_import_playlist_tidal_requests_per_second: float = 0.5
     link_resolve_batch_per_hour: int = 500
+    # Lookups use the few threads that name lookups, page parsing, and storage share across the
+    # whole API, so batches together may take only some of them. A batch over that limit waits.
+    concurrent_link_resolve_batches_per_user: PositiveInt = 2
+    concurrent_link_resolve_batch_lookups: PositiveInt = 10
     pull_page_size: int = 500
     max_request_body_bytes: int = 33_554_432
     r2_account_id: str = ""

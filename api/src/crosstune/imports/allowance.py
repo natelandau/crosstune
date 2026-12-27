@@ -19,10 +19,10 @@ from sqlalchemy.dialects.postgresql import insert
 from crosstune.daily_use import next_day_start, report_high_use
 from crosstune.db.base import utc_now
 from crosstune.db.locks import lock_timeout, lock_user
-from crosstune.errors import LimitReason, TooManyRequestsError
+from crosstune.errors import LimitReason
 from crosstune.imports.schemas import ReadAllowance
 from crosstune.models import ImportTotal, ImportUse
-from crosstune.ratelimit import ConcurrencyLimiter, RateLimiter
+from crosstune.ratelimit import ConcurrencyLimiter, RateLimiter, concurrency_slot
 from crosstune.reportable import reportable
 from crosstune.vocabulary import ImportReadFailure, ImportReadKind, ImportUseScope
 
@@ -39,8 +39,6 @@ log = logging.getLogger(__name__)
 # How many past days of counts the sweep keeps. More than a month, which the month limit sums.
 KEPT_DAYS = 40
 _DAY = timedelta(days=1)
-# Reads take from a few seconds to a minute, so a slot is likely free soon.
-_SLOT_WAIT_SECONDS = 5.0
 _ALL_CALLERS = "all"
 _NO_ANSWER = frozenset({ImportReadFailure.TIMED_OUT, ImportReadFailure.UNAVAILABLE})
 
@@ -87,22 +85,14 @@ class ReadSlots:
             TooManyRequestsError: Every slot of the caller, or of all callers, is in use.
         """
         with (
-            _slot(self._per_caller, caller_id, reason=LimitReason.IMPORT_CALLER_CONCURRENCY),
-            _slot(self._together, _ALL_CALLERS, reason=LimitReason.IMPORT_SHARED_CONCURRENCY),
+            concurrency_slot(
+                self._per_caller, caller_id, reason=LimitReason.IMPORT_CALLER_CONCURRENCY
+            ),
+            concurrency_slot(
+                self._together, _ALL_CALLERS, reason=LimitReason.IMPORT_SHARED_CONCURRENCY
+            ),
         ):
             yield
-
-
-@contextmanager
-def _slot(
-    limiter: ConcurrencyLimiter, key: uuid.UUID | str, *, reason: LimitReason
-) -> Generator[None]:
-    if not limiter.try_acquire(key):
-        raise TooManyRequestsError(_SLOT_WAIT_SECONDS, reason=reason)
-    try:
-        yield
-    finally:
-        limiter.release(key)
 
 
 @reportable

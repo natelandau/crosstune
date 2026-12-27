@@ -306,6 +306,7 @@ class LimitReason(StrEnum):
     IMPORT_SHARED_CONCURRENCY = "import_shared_concurrency"
     IMPORT_PLAYLIST = "import_playlist"
     LINK_RESOLVE_BATCH = "link_resolve_batch"
+    LINK_RESOLVE_BATCH_CONCURRENCY = "link_resolve_batch_concurrency"
 
 
 # The limits whose refusal names its kind, so a client can choose its message. Every limit that
@@ -321,6 +322,7 @@ _LIMIT_KINDS: dict[LimitReason, LimitKind] = {
     LimitReason.IMPORT_SHARED_CONCURRENCY: "wait",
     LimitReason.IMPORT_PLAYLIST: "wait",
     LimitReason.LINK_RESOLVE_BATCH: "wait",
+    LimitReason.LINK_RESOLVE_BATCH_CONCURRENCY: "wait",
     LimitReason.ACCOUNT_BUSY: "wait",
 }
 

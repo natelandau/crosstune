@@ -497,6 +497,23 @@ async def test_an_unhandled_token_confirm_error_keeps_the_upload_token_out_of_se
     assert "upload-token-sentinel" not in _sent_event(live_sentry)
 
 
+@pytest.mark.anyio
+async def test_an_error_in_a_batch_lookup_keeps_the_links_out_of_sentry(
+    live_sentry, client, auth_headers, mocker
+) -> None:
+    mocker.patch("crosstune.links.router.resolve_link", side_effect=RuntimeError("boom"))
+    with pytest.raises(ExceptionGroup):
+        await client.post(
+            "/v1/links/resolve-batch",
+            json={"urls": ["https://private.example.com/privatewords"]},
+            headers=auth_headers("user_a"),
+        )
+    sentry_sdk.flush()
+
+    assert _frame(live_sentry, "_look_up_batch")["vars"]
+    _assert_kept_out(live_sentry, "privatewords")
+
+
 def test_sentry_drops_the_value_from_a_driver_encode_error() -> None:
     message = (
         "(sqlalchemy.dialects.postgresql.asyncpg.Error) <class 'asyncpg.exceptions.DataError'>: "
