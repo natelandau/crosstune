@@ -25,6 +25,7 @@ from crosstune.imports.allowance import (
     got_no_answer,
     prune,
     raise_to,
+    read_limits,
     reserve,
 )
 from crosstune.models import ImportTotal, ImportUse
@@ -366,6 +367,52 @@ async def test_allowance_shows_the_limits_of_the_plan(sessionmaker, verify_sessi
         "photo_pages_per_month": 100,
         "month_resets_on": date(2027, 1, 1),
     }
+
+
+async def test_a_month_leaves_out_the_pages_of_the_next(sessionmaker, verify_session) -> None:
+    caller = await _account(verify_session, premium=True)
+    # A read that began before midnight can be answered after another one began past it.
+    for now in (NOW, NEXT_DAY):
+        assert await _reserve(sessionmaker, caller, now=now) is None
+
+    async with sessionmaker() as session:
+        allowance = await allowance_for(
+            session, user_id=caller.user_id, premium=True, settings=Settings(), now=NOW
+        )
+
+    assert allowance.photo_pages_this_month == 1
+
+
+def test_each_kind_reads_its_own_settings() -> None:
+    settings = Settings(
+        import_free_reads=1,
+        import_photo_pages_per_premium_account_per_day=2,
+        import_photo_pages_per_premium_account_per_month=3,
+        import_photo_pages_per_install_per_day=4,
+        import_photo_pages_without_account_per_day=5,
+        import_photo_pages_per_day=6,
+        import_texts_per_account_per_day=7,
+        import_texts_per_install_per_day=8,
+        import_texts_without_account_per_day=9,
+        import_texts_per_day=10,
+    )
+
+    assert read_limits(settings, kind=PHOTO) == ReadLimits(
+        free_total=1,
+        per_account=2,
+        per_account_month=3,
+        per_install=4,
+        without_account=5,
+        everyone=6,
+    )
+    assert read_limits(settings, kind=TEXT) == ReadLimits(
+        free_total=1,
+        per_account=7,
+        per_account_month=None,
+        per_install=8,
+        without_account=9,
+        everyone=10,
+    )
 
 
 async def test_prune_keeps_recent_days_and_every_total(sessionmaker, verify_session) -> None:

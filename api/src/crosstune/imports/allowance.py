@@ -70,8 +70,9 @@ class ReadLimits:
     """How many reads of one kind are allowed. 0 allows none.
 
     `free_total` is a free account's reads of both kinds, ever. `per_account` and
-    `per_account_month` are for Premium accounts, and a null month limit means none. Every
-    limit but those two totals is for one UTC day.
+    `per_account_month` are for Premium accounts: one UTC day, and one UTC month, where null
+    means no limit. `per_install` is for any 24 hours, counted in memory. `without_account`
+    and `everyone` are for one UTC day.
     """
 
     free_total: int
@@ -224,6 +225,7 @@ async def _photo_pages_this_month(
             ImportUse.user_id == user_id,
             ImportUse.kind == ImportReadKind.PHOTO.value,
             ImportUse.day >= _month_start(now).date(),
+            ImportUse.day < _next_month_start(now).date(),
         )
     )
     return int(pages or 0)
