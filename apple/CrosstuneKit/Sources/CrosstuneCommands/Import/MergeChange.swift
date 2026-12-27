@@ -6,6 +6,8 @@ public struct MergeChange: Equatable, Sendable {
     /// Only the values that the merge adds. The title is always empty, since a merge keeps the
     /// title that the tune has.
     public var added: FoundTune
+    /// Where each of the added links is in the links of the merged row, in order.
+    public var addedLinkIndexes: [Int]
     /// Whether the merge brings the tune back from the archive.
     public var unarchives: Bool
 }
@@ -91,19 +93,15 @@ extension FoundTune {
 /// What merging `tune` into a catalog tune changes. `linkURLs` holds the addresses of the links
 /// that the catalog tune has.
 public func mergeAdds(to existing: CatalogTune, linkURLs: [String], from tune: FoundTune) -> MergeChange {
-    var added = addedValues(to: FoundTune(existing, linkURLs: linkURLs), from: tune)
-    added.tunings = added.tunings.filter { !holdsUnreadableTuning(existing.tune.tunings[$0.key]) }
+    var change = mergeAdds(to: FoundTune(existing, linkURLs: linkURLs), from: tune)
+    change.added.tunings = change.added.tunings.filter { !holdsUnreadableTuning(existing.tune.tunings[$0.key]) }
     // Only a row has these, and a catalog tune always has a status
-    added.looseTuning = nil
-    added.performer = nil
-    added.notImported = []
-    added.status = nil
-    return MergeChange(added: added, unarchives: existing.isArchived)
-}
-
-/// What merging `tune` into an earlier tune of the same review changes.
-public func mergeAdds(to earlier: FoundTune, from tune: FoundTune) -> MergeChange {
-    MergeChange(added: addedValues(to: earlier, from: tune), unarchives: false)
+    change.added.looseTuning = nil
+    change.added.performer = nil
+    change.added.notImported = []
+    change.added.status = nil
+    change.unarchives = existing.isArchived
+    return change
 }
 
 /// Whether a stored entry holds a tuning in a shape that this build does not know. It is a value
@@ -120,13 +118,15 @@ private func holdsUnreadableTuning(_ entry: JSONValue?) -> Bool {
     }
 }
 
-private func addedValues(to existing: FoundTune, from tune: FoundTune) -> FoundTune {
+/// What merging `tune` into an earlier tune of the same review changes.
+public func mergeAdds(to existing: FoundTune, from tune: FoundTune) -> MergeChange {
     func value(_ existing: String?, _ found: String?) -> String? { filled(existing) == nil ? filled(found) : nil }
     func values(_ existing: [String], _ found: [String]) -> [String] { existing.isEmpty ? found : [] }
 
     let title = FoldedText(existing.title)
     let (key, modes) = addedKeyAndModes(to: existing, from: tune)
-    return FoundTune(
+    let linkIndexes = addedLinkIndexes(to: existing.links, from: tune.links)
+    let added = FoundTune(
         title: "",
         alternateTitles: values(existing.alternateTitles, tune.alternateTitles.filter { FoldedText($0) != title }),
         key: key, modes: modes,
@@ -139,8 +139,9 @@ private func addedValues(to existing: FoundTune, from tune: FoundTune) -> FoundT
         composerNames: values(existing.composerNames, tune.composerNames),
         learnedFromNames: values(existing.learnedFromNames, tune.learnedFromNames),
         learnedOn: value(existing.learnedOn, tune.learnedOn), notes: value(existing.notes, tune.notes),
-        performer: value(existing.performer, tune.performer), links: addedLinks(to: existing.links, from: tune.links),
+        performer: value(existing.performer, tune.performer), links: linkIndexes.map { tune.links[$0] },
         notImported: tune.notImported)
+    return MergeChange(added: added, addedLinkIndexes: linkIndexes, unarchives: false)
 }
 
 /// A key and its mode belong together, so one is filled alone only when the other is the same.
@@ -154,10 +155,10 @@ private func addedKeyAndModes(to existing: FoundTune, from tune: FoundTune) -> (
     }
 }
 
-private func addedLinks(to existing: [FoundLink], from links: [FoundLink]) -> [FoundLink] {
+private func addedLinkIndexes(to existing: [FoundLink], from links: [FoundLink]) -> [Int] {
     guard !links.isEmpty else { return [] }
     var seen = Set(existing.map { LinkIdentity($0.url) })
-    return links.filter { seen.insert(LinkIdentity($0.url)).inserted }
+    return links.indices.filter { seen.insert(LinkIdentity(links[$0].url)).inserted }
 }
 
 /// What two links share when they are the same.

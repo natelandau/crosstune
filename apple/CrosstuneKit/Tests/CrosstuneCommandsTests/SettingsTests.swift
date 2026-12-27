@@ -569,23 +569,33 @@ struct SearchableProvidersTests {
         try #require(try await store.pendingChanges(limit: 10).last?.data)
     }
 
-    @Test func anOldRowPushesNeitherAnswerWhenAnotherSettingChanges() async throws {
+    @Test(arguments: [nil, true, false] as [Bool?])
+    func aPulledAnswerIsPushedAsItIsWhenAnotherSettingChanges(photosAnswer: Bool?) async throws {
+        let textAnswer = photosAnswer.map { !$0 }
         let root = TemporaryRoot()
         let store = try root.open()
-        let row = try UserSettings(
-            wire: [
-                "id": .string(settingsID(clerkUserID: "user_1")), "created_at": .string(noon.iso),
-                "updated_at": .string(noon.iso), "server_seq": .integer(1), "instruments": .array([]),
-            ])
-        try await store.write { writer in try writer.put(row, at: noon) }
+        let id = settingsID(clerkUserID: "user_1")
+        var wire: JSONObject = [
+            "id": .string(id), "created_at": .string(noon.iso), "updated_at": .string(noon.iso),
+            "server_seq": .integer(1), "instruments": .array([]),
+        ]
+        wire[Self.photos] = photosAnswer.map(JSONValue.bool)
+        wire[Self.text] = textAnswer.map(JSONValue.bool)
+        try await store.write { [wire] writer in
+            try writer.applyPullPage(rows: [(.userSettings, wire)], nextSince: 1)
+        }
 
         try await Commands(store: store).setAudioQuality(clerkUserID: "user_1", quality: "low", at: later(1))
 
         let data = try await queued(store)
         #expect(data["audio_quality"] == .string("low"))
         // Absent, not null: the server refuses null, and keeps its own answer for a missing key
-        #expect(data.keys.contains(Self.photos) == false)
-        #expect(data.keys.contains(Self.text) == false)
+        #expect(data[Self.photos] == photosAnswer.map(JSONValue.bool))
+        #expect(data[Self.text] == textAnswer.map(JSONValue.bool))
+        // A field this build misnames would still be pushed from `extra`, so the row is read too
+        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
+        #expect(row.aiPhotosAllowed == photosAnswer)
+        #expect(row.aiTextAllowed == textAnswer)
     }
 
     @Test(arguments: [(AIReadKind.photos, photos, text), (.text, text, photos)])

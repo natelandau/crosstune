@@ -907,6 +907,8 @@ public struct ScanRecord: SyncedRecord, Hashable {
 public struct UserSettings: SyncedRecord, Hashable {
     public static let table = SyncTable.userSettings
     /// The server refuses null here, and keeps another device's answer when the key is missing.
+    /// The contract declares a default for these fields, but they stay out of ``wireDefaults``,
+    /// which would push an answer this device does not know as false.
     public static let omittedWhenNil: Set<String> = [
         CodingKeys.aiPhotosAllowed.rawValue, CodingKeys.aiTextAllowed.rawValue,
     ]

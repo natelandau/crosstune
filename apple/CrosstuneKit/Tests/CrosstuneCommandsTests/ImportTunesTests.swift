@@ -120,6 +120,24 @@ private func listedUserTuneIDs(_ store: CrosstuneStore, _ listID: String) async 
         #expect(links.map(\.artworkURL) == [nil, "art", nil])
     }
 
+    /// `String` calls the two addresses equal, and a server need not.
+    @Test func aMergeAddsALinkThatDiffersOnlyInUnicodeForm() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let held = try await commands.createTune(
+            TuneInput(title: "Fête"), userTune: UserTuneInput(status: "known"))
+        let stored = LinkInput(url: "https://example.com/f\u{EA}te", provider: "other")
+        let found = LinkInput(url: "https://example.com/fe\u{302}te", provider: "other")
+        try await commands.addLink(tuneID: held.tuneID, link: stored)
+
+        _ = try await commands.importTunes(
+            plan([merge(FoundTune(title: "Fête"), into: held.userTuneID, links: [stored, found])]))
+
+        let links = try await store.read { db in activeByPosition(try RecordingLink.fetchAll(db)) }
+        #expect(links.map { Array($0.url.utf8) } == [stored, found].map { Array($0.url.utf8) })
+    }
+
     @Test func aMergeIntoAGoneTuneWritesNothingAndNamesItsRow() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

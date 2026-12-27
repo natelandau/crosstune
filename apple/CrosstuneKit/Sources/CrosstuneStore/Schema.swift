@@ -681,8 +681,8 @@ enum Schema {
             try repull(db)
         }
         migrator.registerMigration("v34") { db in
-            // Null until this device knows the answer. The server's default writes no row, so
-            // nothing is pulled again.
+            // Null until this device knows the answer. The pull cursor stays: an answer set on
+            // another device is pulled as a changed row, or is already in `extra`.
             let columns = ["ai_photos_allowed", "ai_text_allowed"]
             try db.alter(table: SyncTable.userSettings.rawValue) { t in
                 for column in columns { t.add(column: column, .boolean) }

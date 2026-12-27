@@ -126,12 +126,7 @@ extension StoreWriter {
         try updateTuneEntry(
             tuneID: tune.id, userTuneID: userTuneID, tune: change.tunePatch(for: tune),
             userTune: change.userTunePatch, at: time)
-        // The added links are some of `links`, in the same order
-        var added = change.added.links[...]
-        for link in links where link.url == added.first?.url {
-            added.removeFirst()
-            try addLink(tuneID: tune.id, link: link, at: time)
-        }
+        for index in change.addedLinkIndexes { try addLink(tuneID: tune.id, link: links[index], at: time) }
         if change.unarchives { try setArchived(userTuneID, archived: false, at: time) }
     }
 }
