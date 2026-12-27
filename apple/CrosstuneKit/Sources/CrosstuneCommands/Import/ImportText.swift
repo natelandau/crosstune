@@ -1,0 +1,134 @@
+import CrosstuneVocabulary
+
+// The classes of characters that `fixtures/import/README.md` names. Everything here works on
+// Unicode scalars: `Character` groups several of them, and `==` on `String` calls composed and
+// decomposed letters equal, while the shared rules do neither.
+
+typealias ScalarText = ArraySlice<Unicode.Scalar>
+
+extension Unicode.Scalar {
+    var isLetterOrNumber: Bool {
+        switch properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+            .decimalNumber, .letterNumber, .otherNumber:
+            true
+        default: false
+        }
+    }
+
+    var isWordCharacter: Bool {
+        switch properties.generalCategory {
+        case .nonspacingMark, .spacingMark, .enclosingMark: true
+        default: isLetterOrNumber
+        }
+    }
+
+    var isSeparator: Bool {
+        switch self {
+        case "|", ",", ";", ":", "/", "-", "\u{2013}", "\u{2014}", "\u{B7}", "\u{2022}", "&", "+": true
+        default: false
+        }
+    }
+
+    var isSpaceOrSeparator: Bool { isECMAScriptSpace(self) || isSeparator }
+
+    var isASCIIDigit: Bool { ("0"..."9").contains(self) }
+
+    /// The small letter for `A` to `Z`, and any other scalar unchanged.
+    var asciiLowercased: Unicode.Scalar {
+        ("A"..."Z").contains(self) ? Unicode.Scalar(UInt8(value + 32)) : self
+    }
+}
+
+extension String {
+    init(scalars: some Sequence<Unicode.Scalar>) {
+        var view = String.UnicodeScalarView()
+        view.append(contentsOf: scalars)
+        self = String(view)
+    }
+}
+
+extension Collection where Element == Unicode.Scalar {
+    var hasLetterOrNumber: Bool { contains { $0.isLetterOrNumber } }
+
+    /// The first index at or after `start` that holds no whitespace.
+    func skippingSpaces(from start: Index) -> Index {
+        self[start...].firstIndex { !isECMAScriptSpace($0) } ?? endIndex
+    }
+
+    /// Whether the text at `start` is `word`, given in small letters. ASCII case does not matter.
+    func hasWord(_ word: String, at start: Index) -> Bool {
+        self[start...].lazy.map(\.asciiLowercased).starts(with: word.unicodeScalars)
+    }
+}
+
+extension BidirectionalCollection where Element == Unicode.Scalar {
+    /// The text without the scalars that match at each end.
+    func trimmed(where matches: (Unicode.Scalar) -> Bool) -> SubSequence {
+        guard let first = firstIndex(where: { !matches($0) }), let last = lastIndex(where: { !matches($0) })
+        else { return self[endIndex...] }
+        return self[first...last]
+    }
+
+    func trimmedSpaces() -> SubSequence { trimmed(where: isECMAScriptSpace) }
+
+    func trimmedEnd(where matches: (Unicode.Scalar) -> Bool) -> SubSequence {
+        guard let last = lastIndex(where: { !matches($0) }) else { return self[..<startIndex] }
+        return self[...last]
+    }
+
+    /// The words between whitespace, in ASCII small letters, with one space between them. A phrase
+    /// read this way can be compared with one from a table.
+    func normalizedPhrase() -> String {
+        let words = split(whereSeparator: isECMAScriptSpace).map { word in
+            String(scalars: word.lazy.map(\.asciiLowercased))
+        }
+        return words.joined(separator: " ")
+    }
+}
+
+/// The lines of a text, split on `\r\n`, `\r`, and `\n`.
+func importLines(of text: String) -> [ScalarText] {
+    let scalars = Array(text.unicodeScalars)
+    var lines: [ScalarText] = []
+    var start = 0
+    for (index, scalar) in scalars.enumerated() where scalar == "\r" || scalar == "\n" {
+        if scalar == "\n", index > 0, scalars[index - 1] == "\r" {
+            start = index + 1
+            continue
+        }
+        lines.append(scalars[start..<index])
+        start = index + 1
+    }
+    lines.append(scalars[start...])
+    return lines
+}
+
+/// The partner of each bracket in a text. A closing bracket belongs to the last opening bracket of
+/// its kind that is still open, counted from the left, so a partner stays the same when the text
+/// is cut at its end.
+struct BracketPairs {
+    private var partners: [Int: Int] = [:]
+
+    init(_ text: ScalarText) {
+        var openRound: [Int] = []
+        var openSquare: [Int] = []
+        for index in text.indices {
+            switch text[index] {
+            case "(": openRound.append(index)
+            case "[": openSquare.append(index)
+            case ")": pair(openRound.popLast(), with: index)
+            case "]": pair(openSquare.popLast(), with: index)
+            default: break
+            }
+        }
+    }
+
+    func partner(of index: Int) -> Int? { partners[index] }
+
+    private mutating func pair(_ opening: Int?, with closing: Int) {
+        guard let opening else { return }
+        partners[opening] = closing
+        partners[closing] = opening
+    }
+}
