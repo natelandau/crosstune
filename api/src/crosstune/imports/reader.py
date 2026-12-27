@@ -7,7 +7,6 @@ an error report, or an exception message.
 from __future__ import annotations
 
 import asyncio
-import base64
 import logging
 import time
 from typing import TYPE_CHECKING, Protocol
@@ -68,8 +67,8 @@ class ReadFailedError(Exception):
 class TuneReader(Protocol):
     """What the import routes need to read a list, held on `app.state` so tests can fake it."""
 
-    async def read_photo(self, jpeg: bytes) -> list[FoundTune]:
-        """Read the tunes on one photo of a page.
+    async def read_photo(self, jpeg_base64: str) -> list[FoundTune]:
+        """Read the tunes on one photo of a page, a JPEG in base64.
 
         Raises:
             ReadFailedError: Claude gave no usable answer.
@@ -107,11 +106,12 @@ class ClaudeTuneReader:
         """Release the connections to the Claude API."""
         await self._client.close()
 
-    async def read_photo(self, jpeg: bytes) -> list[FoundTune]:
+    async def read_photo(self, jpeg_base64: str) -> list[FoundTune]:
         """Read the tunes on one photo of a page, each with its position.
 
         Args:
-            jpeg: The page as a JPEG, upright, since positions are read off it as it is.
+            jpeg_base64: The page as a JPEG in base64, upright, since positions are read off it
+                as it is.
 
         Returns:
             list[FoundTune]: The tunes in page order. Empty when the page has none.
@@ -129,7 +129,7 @@ class ClaudeTuneReader:
                     "source": {
                         "type": "base64",
                         "media_type": "image/jpeg",
-                        "data": base64.b64encode(jpeg).decode("ascii"),
+                        "data": jpeg_base64,
                     },
                 },
                 {"type": "text", "text": PHOTO_REQUEST},

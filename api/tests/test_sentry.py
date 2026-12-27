@@ -1,6 +1,5 @@
 """What the API sends to Sentry, and when."""
 
-import base64
 import json
 import logging
 import re
@@ -539,7 +538,7 @@ async def test_an_error_while_reading_a_list_keeps_the_list_out_of_sentry(
     private = "privatewords"
     try:
         if kind == "photo":
-            await reader.read_photo(private.encode())
+            await reader.read_photo(private)
         else:
             await reader.read_text(private)
     except RuntimeError:
@@ -552,7 +551,6 @@ async def test_an_error_while_reading_a_list_keeps_the_list_out_of_sentry(
     sent = json.dumps([frame["vars"] for frame in frames])
     assert "answer_type" in sent
     assert private not in sent
-    assert base64.b64encode(private.encode()).decode() not in sent
 
 
 _UNREAD_TUNE = {

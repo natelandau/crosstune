@@ -217,7 +217,7 @@ class FakeTuneReader:
     """
 
     def __init__(self) -> None:
-        self.read: list[bytes | str] = []
+        self.read: list[str] = []
         self.error: Exception | None = None
         self.on_read: Callable[[], Awaitable[None]] | None = None
         self.tunes = [
@@ -238,15 +238,15 @@ class FakeTuneReader:
             )
         ]
 
-    async def read_photo(self, jpeg: bytes) -> list[FoundTune]:
+    async def read_photo(self, jpeg_base64: str) -> list[FoundTune]:
         """The configured tunes, or raise the configured error."""
-        return await self._read(jpeg)
+        return await self._read(jpeg_base64)
 
     async def read_text(self, text: str) -> list[FoundTune]:
         """The configured tunes, or raise the configured error."""
         return await self._read(text)
 
-    async def _read(self, given: bytes | str) -> list[FoundTune]:
+    async def _read(self, given: str) -> list[FoundTune]:
         self.read.append(given)
         if self.on_read is not None:
             await self.on_read()

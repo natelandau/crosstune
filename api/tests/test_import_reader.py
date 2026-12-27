@@ -16,6 +16,7 @@ from crosstune.config import Settings
 from crosstune.imports.found_values import check_found
 from crosstune.imports.prompt import PhotoTune, TextTune
 from crosstune.imports.reader import ClaudeTuneReader, ReadFailedError, make_tune_reader
+from tests.helpers import jpeg_base64
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.anyio
 
 TITLE_LIMIT = 200
-JPEG = b"\xff\xd8\xff photo bytes"
+JPEG_BASE64 = jpeg_base64()
 TEXT_FIELDS: dict[str, object] = {
     "title": "Sally Ann",
     "key": None,
@@ -221,13 +222,14 @@ async def test_each_kind_is_sent_to_its_own_model() -> None:
 
     reader = _reader(respond)
 
-    [photo_tune] = await reader.read_photo(JPEG)
+    [photo_tune] = await reader.read_photo(JPEG_BASE64)
     [text_tune] = await reader.read_text("Sally Ann in A")
 
     assert photo_tune.position is not None
     assert photo_tune.position.model_dump() == EDGES
     assert text_tune.position is None
     photo, text = sent
+    assert photo["messages"][0]["content"][0]["source"]["data"] == JPEG_BASE64
     settings = Settings()
     assert (photo["model"], photo["output_config"]["effort"]) == (
         settings.import_photo_model,

@@ -36,7 +36,7 @@ from crosstune.error_reports import (
 from crosstune.errors import install_error_handlers
 from crosstune.geo import load_reader
 from crosstune.http import public_only_client
-from crosstune.imports.allowance import install_limiters
+from crosstune.imports.allowance import ReadSlots, install_limiters
 from crosstune.imports.playlists import playlist_budget
 from crosstune.imports.reader import make_tune_reader
 from crosstune.imports.router import public_router as public_imports_router
@@ -199,6 +199,19 @@ def _install_search(app: FastAPI, settings: Settings) -> None:
         app.state.search_tokens,
         app.state.search_backoff,
         app.state.search_budget_public,
+    )
+
+
+def _install_ai_reads(app: FastAPI, settings: Settings) -> None:
+    """Build the limits of AI reads that live in memory: each install's day, and reads at once."""
+    app.state.import_install_limiters = install_limiters(settings)
+    app.state.import_account_read_slots = ReadSlots(
+        per_caller=settings.concurrent_import_reads_per_caller,
+        together=settings.concurrent_import_reads_with_account,
+    )
+    app.state.import_install_read_slots = ReadSlots(
+        per_caller=settings.concurrent_import_reads_per_caller,
+        together=settings.concurrent_import_reads_without_account,
     )
 
 
@@ -550,12 +563,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.account_status_limiter = RateLimiter(
         limit=settings.account_status_checks_per_hour, window_seconds=3600.0
     )
-    app.state.import_install_limiters = install_limiters(settings)
     app.state.locking_request_limiter = ConcurrencyLimiter(
         limit=settings.concurrent_locking_requests_per_user
     )
     app.state.recorded_client_versions = RecordedClientVersions()
     _install_search(app, settings)
+    _install_ai_reads(app, settings)
     _install_playlist_reads(app, settings)
 
     install_error_handlers(app)

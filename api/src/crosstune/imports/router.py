@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import logging
 import uuid
 from contextlib import contextmanager
@@ -162,7 +161,7 @@ async def _read_counted(
     """
     try:
         if body.image_base64 is not None:
-            return await reader.read_photo(base64.b64decode(body.image_base64))
+            return await reader.read_photo(body.image_base64)
         # The body holds exactly one of the two.
         return await reader.read_text(body.text or "")
     except ReadFailedError as error:
@@ -184,18 +183,19 @@ async def read(
     """Read one photo page or one pasted text with AI."""
     reader = _configured_reader(request)
     settings = request.app.state.settings
-    # Around the wait for the lock only. The read can take minutes.
-    with account_slot(request, user.id):
-        access = await access_for(session, user.id, settings)
-        caller = AccountCaller(user_id=user.id, premium=access.premium)
-        await _count_read(
-            request,
-            session,
-            caller=caller,
-            body=body,
-            lock_wait_seconds=settings.request_lock_timeout_seconds,
-        )
-    tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
+    with request.app.state.import_account_read_slots.hold(user.id):
+        # Around the wait for the lock only. The read can take minutes.
+        with account_slot(request, user.id):
+            access = await access_for(session, user.id, settings)
+            caller = AccountCaller(user_id=user.id, premium=access.premium)
+            await _count_read(
+                request,
+                session,
+                caller=caller,
+                body=body,
+                lock_wait_seconds=settings.request_lock_timeout_seconds,
+            )
+        tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
     return ReadResponse(
         tunes=tunes,
         allowance=await allowance_for(
@@ -291,8 +291,9 @@ async def read_public(
     state = request.app.state
     reader = _configured_reader(request)
     caller = InstallCaller(install_id=install_id, limiters=state.import_install_limiters)
-    await _count_read(request, session, caller=caller, body=body)
-    tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
+    with state.import_install_read_slots.hold(install_id):
+        await _count_read(request, session, caller=caller, body=body)
+        tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
     return ReadResponse(
         tunes=tunes, allowance=allowance_without_account(state.settings, now=utc_now())
     )

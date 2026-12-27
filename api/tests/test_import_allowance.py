@@ -13,12 +13,13 @@ import pytest
 from sqlalchemy import func, select
 
 from crosstune.config import Settings
-from crosstune.errors import LimitReason
+from crosstune.errors import LimitReason, TooManyRequestsError
 from crosstune.imports.allowance import (
     KEPT_DAYS,
     AccountCaller,
     InstallCaller,
     ReadLimits,
+    ReadSlots,
     Refusal,
     allowance_for,
     give_back,
@@ -331,6 +332,21 @@ async def test_zero_turns_reading_off(
     assert refusal is not None
     assert refusal.reason is reason
     assert await _counts(sessionmaker) == {"total": 0}
+
+
+def test_a_read_slot_is_free_again_after_every_way_out() -> None:
+    slots = ReadSlots(per_caller=1, together=1)
+    caller, other = uuid.uuid4(), uuid.uuid4()
+    for error in (RuntimeError, asyncio.CancelledError):
+        with pytest.raises(error), slots.hold(caller):
+            raise error
+
+    with slots.hold(caller), pytest.raises(TooManyRequestsError), slots.hold(other):
+        pass
+
+    # The refusal by the shared limit gave back the other caller's own slot.
+    with slots.hold(other):
+        pass
 
 
 async def test_device_count_only_raises(sessionmaker, verify_session) -> None:

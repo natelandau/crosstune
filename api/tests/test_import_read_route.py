@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import logging
 from typing import TYPE_CHECKING
 
 import pytest
-from sqlalchemy import delete, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,11 +18,11 @@ from crosstune.errors import (
     TooManyRequestsError,
     problem_response,
 )
-from crosstune.imports.allowance import install_limiters
+from crosstune.imports.allowance import ReadSlots, install_limiters
 from crosstune.imports.reader import ReadFailedError
-from crosstune.models import User
+from crosstune.models import ImportUse, User
 from crosstune.request_log import REQUEST_LOGGER
-from crosstune.vocabulary import ImportReadFailure
+from crosstune.vocabulary import ImportReadFailure, ImportUseScope
 from tests.helpers import (
     client_headers,
     fetch_user_id,
@@ -60,7 +59,7 @@ async def _used(client, headers: dict[str, str]) -> int:
 @pytest.mark.parametrize(
     ("body", "given", "photo_pages"),
     [
-        pytest.param(PHOTO, base64.b64decode(PHOTO["image_base64"]), 1, id="photo"),
+        pytest.param(PHOTO, PHOTO["image_base64"], 1, id="photo"),
         pytest.param(TEXT, "Sally Ann", 0, id="text"),
     ],
 )
@@ -176,6 +175,43 @@ async def test_each_limit_says_which_one_it_is(
     assert response.json()["limit"] == limit
     assert int(response.headers["Retry-After"]) >= 1
     assert app.state.tune_reader.read == []
+
+
+@pytest.mark.parametrize("same_caller", [True, False], ids=["one-caller", "all-together"])
+@pytest.mark.parametrize("url", [READ_URL, PUBLIC_READ_URL])
+async def test_a_read_past_the_limit_at_once_is_refused_and_not_counted(
+    app: FastAPI, client, auth_headers, verify_session, tune_reader, url, same_caller
+) -> None:
+    slots = ReadSlots(per_caller=1 if same_caller else 5, together=5 if same_caller else 1)
+    if url == READ_URL:
+        app.state.import_account_read_slots = slots
+        first, second = auth_headers("user_a"), auth_headers("user_b")
+    else:
+        app.state.import_install_read_slots = slots
+        first, second = install_headers(), install_headers()
+    refused_caller = first if same_caller else second
+    reading, answered = asyncio.Event(), asyncio.Event()
+
+    async def wait_for_answer() -> None:
+        reading.set()
+        await answered.wait()
+
+    tune_reader.on_read = wait_for_answer
+    running = asyncio.create_task(client.post(url, json=PHOTO, headers=first))
+    async with asyncio.timeout(5):
+        await reading.wait()
+        refused = await client.post(url, json=PHOTO, headers=refused_caller)
+        answered.set()
+        assert (await running).status_code == 200
+
+    assert refused.status_code == 429
+    assert refused.json()["limit"] == "wait"
+    assert int(refused.headers["Retry-After"]) >= 1
+    assert (await client.post(url, json=PHOTO, headers=refused_caller)).status_code == 200
+    counted = await verify_session.scalar(
+        select(ImportUse.count).where(ImportUse.scope == ImportUseScope.EVERYONE.value)
+    )
+    assert counted == 2
 
 
 @pytest.mark.parametrize(

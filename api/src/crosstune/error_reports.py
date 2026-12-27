@@ -185,7 +185,8 @@ _SCRUBBED_KEYS = frozenset(
         "country",
         "home",
         # A photo or a list to import, and what could not be used from it.
-        "jpeg",
+        "jpeg_base64",
+        "image_base64",
         "text",
         "not_imported",
         # The parts of a found tune while its values are checked.
