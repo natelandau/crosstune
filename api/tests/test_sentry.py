@@ -36,6 +36,7 @@ from crosstune.error_reports import (
 from crosstune.errors import install_error_handlers
 from crosstune.imports.allowance import InstallCaller, ReadLimits, reserve
 from crosstune.imports.found_values import check_found
+from crosstune.imports.playlists import PlaylistRef, read_playlist
 from crosstune.imports.prompt import TextTune
 from crosstune.imports.reader import ClaudeTuneReader, ReadFailedError
 from crosstune.jobs.attempt import MAX_ATTEMPTS
@@ -43,6 +44,10 @@ from crosstune.jobs.media import MediaError, Probe, run_media_tool
 from crosstune.jobs.runner import JobRunner
 from crosstune.links.resolve import ResolvedLink
 from crosstune.links.router import SearchResult
+from crosstune.links.search.backoff import Backoff
+from crosstune.links.search.budget import UNLIMITED
+from crosstune.links.search.registry import SearchTokens
+from crosstune.links.search.tokens import AppleMusicToken
 from crosstune.main import (
     API_TRACES_SAMPLE_RATE,
     SYNC_TRACES_SAMPLE_RATE,
@@ -55,9 +60,20 @@ from crosstune.places.maps import PlaceHit
 from crosstune.ratelimit import RateLimiter
 from crosstune.sync.rules import RecordingRules
 from crosstune.trace_header import TraceIDHeader
-from crosstune.vocabulary import ImportReadKind, JobKind, MapsUsageKind
+from crosstune.vocabulary import ImportReadKind, JobKind, MapsUsageKind, Provider
 from tests.fakes import FakeMailer
-from tests.helpers import OEMBED, T1, change, fetch_user_id, og_html, push, recording, uid
+from tests.helpers import (
+    OEMBED,
+    T1,
+    change,
+    ec_pem,
+    fetch_user_id,
+    og_html,
+    push,
+    recording,
+    tidal_items,
+    uid,
+)
 
 DSN = "https://key@o1.ingest.sentry.io/1"
 # Kept out of the test body, whose source lines a report carries as context.
@@ -605,6 +621,51 @@ async def test_an_error_in_an_import_read_keeps_the_list_out_of_sentry(
     frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.router"]
     assert frames
     assert "privatewords" not in json.dumps([frame["vars"] for frame in frames])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("patched", ["build_hit", "PlaylistResponse"])
+@pytest.mark.parametrize("provider", [Provider.APPLE_MUSIC, Provider.TIDAL])
+async def test_an_error_while_reading_a_playlist_keeps_it_out_of_sentry(
+    live_sentry, mocker, provider, patched
+) -> None:
+    mocker.patch(f"crosstune.imports.playlists.{patched}", side_effect=RuntimeError("boom"))
+    song = {"name": "privatewords", "artistName": "privatewords", "url": "privatewords"}
+    answers = {
+        Provider.APPLE_MUSIC: {
+            "data": [{"id": "privatewords", "type": "songs", "attributes": song}],
+            "next": "/privatewords?offset=234565432",
+        },
+        Provider.TIDAL: tidal_items(
+            ("privatewords", "privatewords", "privatewords"), cursor="privatewords_2"
+        ),
+    }
+    client = httpx2.AsyncClient(
+        transport=httpx2.MockTransport(lambda _: httpx2.Response(200, json=answers[provider]))
+    )
+    tokens = SearchTokens(
+        apple_music=AppleMusicToken(team_id="TEAM", key_id="KEY", private_key=ec_pem()),
+        tidal=mocker.AsyncMock(),
+    )
+    position = "123454321" if provider == Provider.APPLE_MUSIC else "privatewords"
+    try:
+        await read_playlist(
+            PlaylistRef(provider, "privatewords"),
+            position,
+            tokens=tokens,
+            client=client,
+            budget=UNLIMITED,
+            backoff=Backoff(),
+            timeout=5.0,
+        )
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.playlists"]
+    assert len(frames) >= 2
+    sent = json.dumps([frame["vars"] for frame in frames])
+    assert not [text for text in ("privatewords", "123454321") if text in sent]
 
 
 def test_sentry_has_no_anthropic_integration(live_sentry) -> None:

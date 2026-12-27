@@ -228,6 +228,13 @@ class ImportReadError(AppError):
         )
 
 
+class PlaylistReadError(AppError):
+    """The music service did not give a usable answer, so the playlist was not read."""
+
+    def __init__(self, detail: str = "Could not read the playlist") -> None:
+        super().__init__(502, "Bad Gateway", detail)
+
+
 class BillingUnavailableError(AppError):
     """Purchases are not configured, or Stripe or RevenueCat did not confirm; trying later may work."""
 

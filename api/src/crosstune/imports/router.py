@@ -6,7 +6,7 @@ import base64
 import logging
 import uuid
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Annotated, NoReturn
+from typing import TYPE_CHECKING, Annotated
 
 import asyncpg
 from fastapi import APIRouter, Depends, Header, Request
@@ -25,7 +25,8 @@ from crosstune.db.session import (
 from crosstune.errors import (
     AccountDeletedError,
     ImportReadError,
-    ServiceUnavailableError,
+    LimitReason,
+    NotFoundError,
     TooManyRequestsError,
     problem_responses,
 )
@@ -40,6 +41,7 @@ from crosstune.imports.allowance import (
     read_limits,
     reserve,
 )
+from crosstune.imports.playlists import parse_playlist, read_playlist
 from crosstune.imports.reader import ReadFailedError
 from crosstune.imports.schemas import (
     AllowanceUpdate,
@@ -61,7 +63,10 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from crosstune.imports.allowance import Caller
+    from crosstune.imports.playlists import PlaylistRef
     from crosstune.imports.reader import TuneReader
+    from crosstune.links.search.budget import OutboundBudget
+    from crosstune.ratelimit import RateLimiter
 
 log = logging.getLogger(__name__)
 
@@ -73,11 +78,6 @@ public_router = APIRouter(
 )
 
 InstallId = Annotated[uuid.UUID, Header(alias=INSTALL_ID_HEADER)]
-
-
-def _unavailable() -> NoReturn:
-    msg = "Importing is not available"
-    raise ServiceUnavailableError(msg)
 
 
 def _configured_reader(request: Request) -> TuneReader:
@@ -220,10 +220,51 @@ async def raise_allowance(
     return await allowance(request, user, session)
 
 
+def _count_playlist_read(
+    body: PlaylistRequest, *, limiter: RateLimiter, caller_id: uuid.UUID
+) -> PlaylistRef:
+    """Find the playlist a request names, and count the read against its caller's limit.
+
+    Raises:
+        NotFoundError: The link names no playlist the API can read. Nothing is counted.
+        TooManyRequestsError: The caller's limit refused the read.
+    """
+    ref = parse_playlist(body.url)
+    if ref is None:
+        msg = "The link is not an Apple Music or TIDAL playlist"
+        raise NotFoundError(msg)
+    wait = limiter.hit(caller_id)
+    if wait is not None:
+        raise TooManyRequestsError(wait, reason=LimitReason.IMPORT_PLAYLIST)
+    return ref
+
+
+async def _read_playlist(
+    body: PlaylistRequest, request: Request, *, ref: PlaylistRef, budget: OutboundBudget
+) -> PlaylistResponse:
+    state = request.app.state
+    return await read_playlist(
+        ref,
+        body.position,
+        tokens=state.search_tokens,
+        client=state.http_client,
+        budget=budget,
+        backoff=state.search_backoff,
+        timeout=state.settings.link_resolve_timeout_seconds,
+    )
+
+
 @router.post("/playlist", responses=problem_responses(404, 429, 502, 503))
-async def playlist(body: PlaylistRequest, user: CurrentUser) -> PlaylistResponse:  # noqa: ARG001
+async def playlist(
+    body: PlaylistRequest, request: Request, user: CurrentUser, session: DbSession
+) -> PlaylistResponse:
     """Part of the tracks of an Apple Music or TIDAL playlist."""
-    _unavailable()
+    state = request.app.state
+    ref = _count_playlist_read(body, limiter=state.import_playlist_limiter, caller_id=user.id)
+    # Resolving the caller opened a transaction on a pooled connection. Commit it so the read,
+    # which can wait for the budget and the service, holds nothing from the pool.
+    await session.commit()
+    return await _read_playlist(body, request, ref=ref, budget=state.import_playlist_budget)
 
 
 # Each public operation is named as the account one with the public prefix, as the public
@@ -265,6 +306,13 @@ async def allowance_public(request: Request, install_id: InstallId) -> ReadAllow
     operation_id="playlist_v1_public_import_playlist_post",
     responses=problem_responses(404, 429, 502, 503),
 )
-async def playlist_public(body: PlaylistRequest, install_id: InstallId) -> PlaylistResponse:  # noqa: ARG001
+async def playlist_public(
+    body: PlaylistRequest, request: Request, install_id: InstallId
+) -> PlaylistResponse:
     """Part of the tracks of a playlist, for the app used with no account."""
-    _unavailable()
+    setattr(request.state, INSTALL_ID_STATE_KEY, str(install_id))
+    state = request.app.state
+    ref = _count_playlist_read(
+        body, limiter=state.import_playlist_install_limiter, caller_id=install_id
+    )
+    return await _read_playlist(body, request, ref=ref, budget=state.import_playlist_budget_public)

@@ -197,6 +197,23 @@ _SCRUBBED_KEYS = frozenset(
         "key_text",
         "mode_notes",
         "names",
+        # A playlist: its tracks as the service gives them, and where a part of it starts.
+        "included",
+        "included_tracks",
+        "playlist_entry",
+        "resource",
+        "track",
+        "tracks",
+        "track_id",
+        "artists",
+        "credited",
+        "performer",
+        "page_position",
+        "start_position",
+        "next_position",
+        # An outbound request's query and its answer, which hold search text or a playlist.
+        "params",
+        "chunks",
         # A pushed row's fields, as push validates and writes them.
         "data",
         "values",

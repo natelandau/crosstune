@@ -6,6 +6,7 @@ import asyncio
 import time
 from typing import TYPE_CHECKING
 
+from crosstune.rest import DEFAULT_WAIT_SECONDS
 from crosstune.vocabulary import Provider
 
 if TYPE_CHECKING:
@@ -16,6 +17,10 @@ if TYPE_CHECKING:
 
 class OverBudgetError(Exception):
     """The service's outbound budget has no request left, so the service is not called."""
+
+    def __init__(self, message: str, *, retry_after_seconds: float) -> None:
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
 
 
 # How long a request may wait for its service's next token before the service answers
@@ -64,19 +69,26 @@ class TokenBucket:
         Returns:
             float | None: Seconds to wait before sending, or None when no token is due in time.
         """
+        wait = self.seconds_until_token()
+        if wait is None or wait > max_wait:
+            return None
+        self._tokens -= 1
+        return wait
+
+    def seconds_until_token(self) -> float | None:
+        """Check when the next token is due, without claiming it.
+
+        Returns:
+            float | None: Seconds until then, or None when the bucket never refills.
+        """
         now = self._clock()
         self._tokens = min(self._burst, self._tokens + (now - self._updated) * self._per_second)
         self._updated = now
         if self._tokens >= 1:
-            self._tokens -= 1
             return 0.0
         if self._per_second <= 0:
             return None
-        wait = (1 - self._tokens) / self._per_second
-        if wait > max_wait:
-            return None
-        self._tokens -= 1
-        return wait
+        return (1 - self._tokens) / self._per_second
 
     def refund(self) -> None:
         """Return a claimed token whose request was never sent, so a later caller can use it."""
@@ -204,7 +216,10 @@ class OutboundBudget:
         wait = bucket.reserve(limit)
         if wait is None:
             msg = f"no outbound budget left for {provider.value} within {limit} s"
-            raise OverBudgetError(msg)
+            due = bucket.seconds_until_token()
+            raise OverBudgetError(
+                msg, retry_after_seconds=DEFAULT_WAIT_SECONDS if due is None else due
+            )
         if wait > 0:
             try:
                 await self._sleep(wait)

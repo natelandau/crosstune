@@ -37,6 +37,7 @@ from crosstune.errors import install_error_handlers
 from crosstune.geo import load_reader
 from crosstune.http import public_only_client
 from crosstune.imports.allowance import install_limiters
+from crosstune.imports.playlists import playlist_budget
 from crosstune.imports.reader import make_tune_reader
 from crosstune.imports.router import public_router as public_imports_router
 from crosstune.imports.router import router as imports_router
@@ -191,6 +192,24 @@ def _install_search(app: FastAPI, settings: Settings) -> None:
         app.state.search_tokens,
         app.state.search_backoff,
         app.state.search_budget_public,
+    )
+
+
+def _install_playlist_reads(app: FastAPI, settings: Settings) -> None:
+    """Build the limits and budgets of playlist reads. They share the search's credentials."""
+    app.state.import_playlist_limiter = RateLimiter(
+        limit=settings.import_playlist_reads_per_minute, window_seconds=60.0
+    )
+    app.state.import_playlist_install_limiter = RateLimiter(
+        limit=settings.import_playlist_reads_per_minute_per_install, window_seconds=60.0
+    )
+    app.state.import_playlist_budget = playlist_budget(
+        burst=settings.import_playlist_tidal_burst,
+        per_second=settings.import_playlist_tidal_requests_per_second,
+    )
+    app.state.import_playlist_budget_public = playlist_budget(
+        burst=settings.public_import_playlist_tidal_burst,
+        per_second=settings.public_import_playlist_tidal_requests_per_second,
     )
 
 
@@ -523,6 +542,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.recorded_client_versions = RecordedClientVersions()
     _install_search(app, settings)
+    _install_playlist_reads(app, settings)
 
     install_error_handlers(app)
     install_limit_logging(app)

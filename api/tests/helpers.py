@@ -142,6 +142,37 @@ def install_headers(install_id: str | None = None) -> dict[str, str]:
     return {"X-Install-ID": install_id or uid(), **client_headers("ios", "1.0.0")}
 
 
+def tidal_items(*tracks: tuple[str, str, str | None], cursor: str | None = None) -> dict:
+    """Build TIDAL's answer for a part of a playlist, each track by one invented artist.
+
+    Args:
+        tracks: Each track's ID, title, and version, in the playlist's order.
+        cursor: Where the next part starts. None for the last part.
+    """
+    links: dict = {"self": "/playlists/invented/relationships/items"}
+    if cursor is not None:
+        links |= {"next": f"{links['self']}?page[cursor]={cursor}", "meta": {"nextCursor": cursor}}
+    included = [
+        {
+            "id": track_id,
+            "type": "tracks",
+            "attributes": {"title": title, **({"version": version} if version else {})},
+            "relationships": {"artists": {"data": [{"id": "9", "type": "artists"}]}},
+        }
+        for track_id, title, version in tracks
+    ]
+    # TIDAL promises no order for what it includes.
+    included.reverse()
+    return {
+        "data": [{"id": track_id, "type": "tracks"} for track_id, _, _ in tracks],
+        "included": [
+            *included,
+            {"id": "9", "type": "artists", "attributes": {"name": "The Invented Band"}},
+        ],
+        "links": links,
+    }
+
+
 def jpeg_base64(size: int = 100) -> str:
     """Encode `size` bytes that start as a JPEG does, as an import read takes a photo."""
     return base64.b64encode(b"\xff\xd8\xff".ljust(size, b"\x00")).decode()

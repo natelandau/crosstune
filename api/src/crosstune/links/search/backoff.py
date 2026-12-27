@@ -39,5 +39,9 @@ class Backoff:
 
     def held(self, provider: Provider) -> bool:
         """Whether the service is still waiting out a limit."""
+        return self.seconds_left(provider) > 0
+
+    def seconds_left(self, provider: Provider) -> float:
+        """Seconds until the service may be called again, 0 when it may be now."""
         hold = self._holds.get(provider)
-        return hold is not None and hold.held
+        return 0.0 if hold is None else hold.seconds_left

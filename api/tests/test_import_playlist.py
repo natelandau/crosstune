@@ -1,0 +1,518 @@
+"""Reading Apple Music and TIDAL playlists for an import, a part at a time."""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING
+
+import httpx2
+import pytest
+from pydantic import SecretStr
+
+from crosstune.imports.playlists import PlaylistRef, parse_playlist, playlist_budget
+from crosstune.links.search.backoff import Backoff
+from crosstune.links.search.registry import SearchTokens
+from crosstune.links.search.tokens import TIDAL_TOKEN_URL
+from crosstune.request_log import INSTALL_ID_STATE_KEY, REQUEST_LOGGER
+from crosstune.vocabulary import LIMITS, Provider
+from tests.helpers import Clock, client_headers, ec_pem, install_headers, tidal_items
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from fastapi import FastAPI
+
+    from crosstune.config import Settings
+
+pytestmark = pytest.mark.anyio
+
+URL = "/v1/import/playlist"
+PUBLIC_URL = "/v1/public/import/playlist"
+APPLE_ID = "pl.u-Invented123"
+APPLE_LINK = f"https://music.apple.com/ie/playlist/kitchen-tunes/{APPLE_ID}"
+APPLE_PATH = f"/v1/catalog/ie/playlists/{APPLE_ID}"
+TIDAL_ID = "748d84d2-37dc-4900-9bc5-68d8ac89d354"
+TIDAL_LINK = f"https://tidal.com/playlist/{TIDAL_ID}"
+TIDAL_PATH = f"/v2/playlists/{TIDAL_ID}"
+LINKS = {"apple_music": APPLE_LINK, "tidal": TIDAL_LINK}
+CURSOR = "cursor_" + "x" * 229
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        pytest.param(
+            "https://music.apple.com/us/playlist/kitchen-tunes/pl.0a1b2c3d",
+            PlaylistRef(Provider.APPLE_MUSIC, "pl.0a1b2c3d", "us"),
+            id="apple-editorial",
+        ),
+        pytest.param(
+            f"http://music.apple.com/IE/playlist/{APPLE_ID}/?l=en#top",
+            PlaylistRef(Provider.APPLE_MUSIC, APPLE_ID, "ie"),
+            id="apple-shared-with-no-slug",
+        ),
+        pytest.param(
+            f"https://music.apple.com/playlist/caf%C3%A9/{APPLE_ID}",
+            PlaylistRef(Provider.APPLE_MUSIC, APPLE_ID, "us"),
+            id="apple-with-no-storefront",
+        ),
+        pytest.param(TIDAL_LINK, PlaylistRef(Provider.TIDAL, TIDAL_ID), id="tidal"),
+        pytest.param(
+            f"https://listen.tidal.com/browse/playlist/{TIDAL_ID}?u",
+            PlaylistRef(Provider.TIDAL, TIDAL_ID),
+            id="tidal-browse",
+        ),
+        pytest.param("https://music.apple.com/us/album/reels/866245573", None, id="apple-album"),
+        pytest.param(
+            "https://music.apple.com/us/album/reels/866245573?i=866245632", None, id="apple-track"
+        ),
+        pytest.param(
+            "https://music.apple.com/us/playlist/x/pl.a%2F..%2Fsongs", None, id="apple-escaped-path"
+        ),
+        pytest.param("https://tidal.com/browse/album/45670320", None, id="tidal-album"),
+        pytest.param("https://tidal.com/browse/track/45670321", None, id="tidal-track"),
+        pytest.param("https://tidal.com/playlist/45670321", None, id="tidal-not-a-uuid"),
+        pytest.param(
+            "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", None, id="spotify"
+        ),
+        pytest.param(
+            f"https://music.apple.com.example.com/us/playlist/x/{APPLE_ID}",
+            None,
+            id="look-alike-host",
+        ),
+        pytest.param(
+            f"https://tidal.com@example.com/playlist/{TIDAL_ID}", None, id="host-after-a-login"
+        ),
+        pytest.param("https://[::1", None, id="not-an-address"),
+    ],
+)
+def test_parse_playlist(url: str, expected: PlaylistRef | None) -> None:
+    assert parse_playlist(url) == expected
+
+
+class FakeServices:
+    """Apple Music and TIDAL, each answering for one playlist.
+
+    `answers` maps a path and the position asked for to the answer.
+    """
+
+    def __init__(self) -> None:
+        self.calls: list[httpx2.Request] = []
+        self.token_answer = httpx2.Response(
+            200, json={"access_token": "tidal-access", "expires_in": 86_400}
+        )
+        self.error: Exception | None = None
+        self.answers: dict[tuple[str, str | None], httpx2.Response] = {
+            (APPLE_PATH, None): _json({"data": [{"attributes": {"name": "Kitchen Tunes"}}]}),
+            (f"{APPLE_PATH}/tracks", None): _json(
+                {
+                    "data": [_song(3, "Cluck Old Hen"), _song(1, "Sally Ann")],
+                    "next": f"/v1/catalog/ie/playlists/{APPLE_ID}/tracks?offset=300&l=en",
+                }
+            ),
+            (f"{APPLE_PATH}/tracks", "300"): _json({"data": [_song(3, "Cluck Old Hen")]}),
+            (TIDAL_PATH, None): _json({"data": {"attributes": {"name": "Kitchen Tunes"}}}),
+            (f"{TIDAL_PATH}/relationships/items", None): _json(
+                tidal_items(("3", "Cluck Old Hen", None), ("1", "Sally Ann", "Live"), cursor=CURSOR)
+            ),
+            (f"{TIDAL_PATH}/relationships/items", CURSOR): _json(
+                tidal_items(("3", "Cluck Old Hen", None))
+            ),
+        }
+
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
+        self.calls.append(request)
+        if str(request.url) == TIDAL_TOKEN_URL:
+            return self.token_answer
+        if self.error is not None:
+            raise self.error
+        position = request.url.params.get("offset") or request.url.params.get("page[cursor]")
+        return self.answers.get((request.url.path, position), httpx2.Response(404))
+
+    def answer_tracks(self, provider: str, answer: httpx2.Response) -> None:
+        """Set the first part's answer."""
+        path = f"{APPLE_PATH}/tracks"
+        if provider == "tidal":
+            path = f"{TIDAL_PATH}/relationships/items"
+        self.answers[path, None] = answer
+
+
+def _json(body: object) -> httpx2.Response:
+    # Escaped, as a service sends text that has no UTF-8 form.
+    return httpx2.Response(200, content=json.dumps(body))
+
+
+def _song(number: int, title: str, **attributes: object) -> dict:
+    return {
+        "id": str(number),
+        "type": "songs",
+        "attributes": {
+            "name": title,
+            "artistName": "The Invented Band",
+            "albumName": "Kitchen Album",
+            "url": f"https://music.apple.com/ie/album/kitchen/90?i={number}",
+            **attributes,
+        },
+    }
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock()
+
+
+@pytest.fixture
+def make_budget(clock: Clock) -> Callable[..., object]:
+    """Build a playlist budget whose waits move the clock and take no time."""
+
+    async def sleep(seconds: float) -> None:
+        clock.now += seconds
+
+    return lambda **sizes: playlist_budget(**sizes, clock=clock, sleep=sleep)
+
+
+@pytest.fixture
+def services(app: FastAPI, settings: Settings, clock: Clock, make_budget) -> FakeServices:
+    """Give the app credentials for both services, fake answers, and a fake clock."""
+    fake = FakeServices()
+    app.state.http_client = httpx2.AsyncClient(transport=httpx2.MockTransport(fake.handle))
+    app.state.search_tokens = SearchTokens.from_settings(
+        settings.model_copy(
+            update={
+                "apple_team_id": "TEAM123456",
+                "apple_music_key_id": "KEY1234567",
+                "apple_music_private_key": SecretStr(ec_pem()),
+                "tidal_client_id": "id",
+                "tidal_client_secret": SecretStr("secret"),
+            }
+        )
+    )
+    app.state.search_backoff = Backoff(clock=clock)
+    app.state.import_playlist_budget = make_budget(burst=1, per_second=1.0)
+    app.state.import_playlist_budget_public = make_budget(burst=1, per_second=0.5)
+    return fake
+
+
+@pytest.fixture
+def post(client, auth_headers):
+    """Ask for one part of a playlist with an account."""
+
+    async def _post(url: str, position: str | None = None) -> httpx2.Response:
+        return await client.post(
+            URL, json={"url": url, "position": position}, headers=auth_headers("user_a")
+        )
+
+    return _post
+
+
+@pytest.mark.parametrize(
+    ("link", "links", "titles"),
+    [
+        pytest.param(
+            APPLE_LINK,
+            [f"https://music.apple.com/ie/album/kitchen/90?i={n}" for n in (3, 1, 3)],
+            ["Cluck Old Hen", "Sally Ann", "Cluck Old Hen"],
+            id="apple-music",
+        ),
+        pytest.param(
+            TIDAL_LINK,
+            [f"https://tidal.com/track/{n}" for n in (3, 1, 3)],
+            ["Cluck Old Hen", "Sally Ann (Live)", "Cluck Old Hen"],
+            id="tidal",
+        ),
+    ],
+)
+async def test_reads_every_page_in_order(services, post, link, links, titles) -> None:
+    parts = [(await post(link)).json()]
+    parts.append((await post(link, parts[0]["next_position"])).json())
+
+    tracks = [track for part in parts for track in part["tracks"]]
+    assert [track["title"] for track in tracks] == titles
+    assert [track["url"] for track in tracks] == links
+    assert {track["performer"] for track in tracks} == {"The Invented Band"}
+    assert [part["name"] for part in parts] == ["Kitchen Tunes", None]
+    assert parts[1]["next_position"] is None
+    # The name is asked for once, with the first part.
+    assert len([c for c in services.calls if c.url.path in (APPLE_PATH, TIDAL_PATH)]) == 1
+
+
+@pytest.mark.parametrize(
+    ("provider", "body"),
+    [
+        pytest.param(
+            "apple_music",
+            {
+                "data": [
+                    {**_song(1, "A Video"), "type": "music-videos"},
+                    {"id": "2", "type": "songs"},
+                    _song(3, " "),
+                    _song(4, "Broken \ud800"),
+                    _song(5, "x" * 300, artistName="y" * 300),
+                ]
+            },
+            id="apple-music",
+        ),
+        pytest.param(
+            "tidal",
+            {
+                "data": [
+                    {"id": "1", "type": "videos"},
+                    {"id": "2", "type": "tracks"},
+                    {"id": "5", "type": "tracks"},
+                ],
+                "included": [
+                    {"id": "1", "type": "videos", "attributes": {"title": "A Video"}},
+                    {
+                        "id": "5",
+                        "type": "tracks",
+                        "attributes": {"title": "x" * 300},
+                        "relationships": {"artists": {"data": [{"id": "9", "type": "artists"}]}},
+                    },
+                    {"id": "9", "type": "artists", "attributes": {"name": "y" * 300}},
+                ],
+            },
+            id="tidal",
+        ),
+    ],
+)
+async def test_keeps_only_tracks_with_a_title_and_cuts_long_text(
+    services, post, provider, body
+) -> None:
+    services.answer_tracks(provider, _json(body))
+
+    [track] = (await post(LINKS[provider])).json()["tracks"]
+
+    assert track["title"] == "x" * LIMITS["tunes"]["title"]
+    assert track["performer"] == "y" * LIMITS["recordings"]["players"]
+
+
+async def test_a_track_with_no_page_keeps_its_title(services, post) -> None:
+    services.answer_tracks("apple_music", _json({"data": [_song(1, "Sally Ann", url=None)]}))
+
+    [track] = (await post(APPLE_LINK)).json()["tracks"]
+
+    assert (track["title"], track["url"]) == ("Sally Ann", None)
+
+
+async def test_reads_a_part_of_300_tracks(services, post) -> None:
+    # Apple's own entries hold artwork, previews, and notes beside what is read here.
+    songs = [_song(n, f"Tune {n}", editorialNotes="n" * 3000) for n in range(1, 301)]
+    services.answer_tracks("apple_music", _json({"data": songs}))
+
+    assert len((await post(APPLE_LINK)).json()["tracks"]) == 300
+
+
+@pytest.mark.parametrize(
+    ("provider", "status"),
+    [("apple_music", 404), ("tidal", 404), ("tidal", 403)],
+)
+async def test_private_playlist_is_404(services, post, caplog, provider, status) -> None:
+    services.answers.clear()
+    for path in (APPLE_PATH, TIDAL_PATH):
+        services.answers[path, None] = httpx2.Response(status)
+
+    response = await post(LINKS[provider])
+
+    assert response.status_code == 404
+    warnings = [r for r in caplog.records if r.name == "crosstune.imports.playlists"]
+    assert [r.status for r in warnings] == ([403] if status == 403 else [])
+
+
+@pytest.mark.parametrize(
+    ("provider", "position", "status", "sent"),
+    [
+        pytest.param("apple_music", CURSOR, 404, False, id="apple-given-a-cursor"),
+        pytest.param("tidal", "a=b-_", 404, True, id="tidal-given-an-unknown-cursor"),
+        pytest.param("apple_music", "../../songs", 422, False, id="path"),
+        pytest.param("tidal", "x&include=owners", 422, False, id="another-parameter"),
+    ],
+)
+async def test_position_cannot_change_the_address(
+    services, post, provider, position, status, sent
+) -> None:
+    services.answers[f"{TIDAL_PATH}/relationships/items", "a=b-_"] = httpx2.Response(400)
+
+    response = await post(LINKS[provider], position)
+
+    assert response.status_code == status
+    reads = [call for call in services.calls if str(call.url) != TIDAL_TOKEN_URL]
+    assert len(reads) == int(sent)
+    for call in reads:
+        assert call.url.path == f"{TIDAL_PATH}/relationships/items"
+        assert dict(call.url.params) == {
+            "countryCode": "US",
+            "include": "items.artists",
+            "page[cursor]": position,
+        }
+
+
+@pytest.mark.parametrize(
+    ("provider", "body"),
+    [
+        pytest.param(
+            "apple_music", {"data": [], "next": "/v1/tracks?offset=0"}, id="apple-same-place"
+        ),
+        pytest.param("apple_music", {"data": [], "next": "/v1/tracks"}, id="apple-no-place"),
+        pytest.param("tidal", tidal_items(cursor="a b"), id="tidal-not-a-position"),
+    ],
+)
+async def test_a_next_position_that_cannot_be_used_is_502(services, post, provider, body) -> None:
+    services.answer_tracks(provider, _json(body))
+
+    assert (await post(LINKS[provider])).status_code == 502
+
+
+async def test_a_cursor_that_does_not_move_is_502(services, post) -> None:
+    services.answers[f"{TIDAL_PATH}/relationships/items", CURSOR] = _json(
+        tidal_items(cursor=CURSOR)
+    )
+
+    assert (await post(TIDAL_LINK, CURSOR)).status_code == 502
+
+
+PRIVATE = (APPLE_ID, TIDAL_ID, "Kitchen", "Sally", "Invented", CURSOR)
+
+
+@pytest.mark.parametrize("provider", ["apple_music", "tidal"])
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        pytest.param(httpx2.Response(401), (502, None, "ERROR"), id="credentials-refused"),
+        pytest.param(httpx2.Response(500), (502, None, "WARNING"), id="server-error"),
+        pytest.param(httpx2.Response(200, text="Sally"), (502, None, "WARNING"), id="not-json"),
+        pytest.param(_json({"data": "Sally"}), (502, None, "WARNING"), id="another-shape"),
+        pytest.param(httpx2.ReadTimeout("slow"), (502, None, "WARNING"), id="timeout"),
+        pytest.param(
+            httpx2.Response(429, headers={"Retry-After": "30"}),
+            (429, "30", "WARNING"),
+            id="limited",
+        ),
+        pytest.param(httpx2.Response(429), (429, "5", "WARNING"), id="limited-with-no-wait"),
+        pytest.param(
+            httpx2.Response(429, headers={"Retry-After": "soon"}),
+            (429, "5", "WARNING"),
+            id="limited-with-an-unreadable-wait",
+        ),
+    ],
+)
+async def test_a_failed_read(app, services, post, caplog, provider, answer, expected) -> None:
+    if isinstance(answer, Exception):
+        services.error = answer
+    else:
+        services.answer_tracks(provider, answer)
+
+    response = await post(LINKS[provider])
+
+    [record] = [r for r in caplog.records if r.name == "crosstune.imports.playlists"]
+    retry_after = response.headers.get("Retry-After")
+    assert (response.status_code, retry_after, record.levelname) == expected
+    assert response.json().get("limit") == ("wait" if retry_after else None)
+    # A playlist read never stops search.
+    assert not app.state.search_backoff.held(Provider(provider))
+    written = " ".join(str(vars(r)) for r in caplog.records if r.name.startswith("crosstune"))
+    assert not [text for text in PRIVATE if text in written + response.text]
+
+
+async def test_apple_refusing_the_credentials_is_not_a_private_playlist(services, post) -> None:
+    services.answers[APPLE_PATH, None] = httpx2.Response(403)
+
+    assert (await post(APPLE_LINK)).status_code == 502
+
+
+async def test_a_refused_tidal_token_is_replaced_on_the_next_read(services, post) -> None:
+    services.answers[TIDAL_PATH, None], good = (
+        httpx2.Response(401),
+        services.answers[TIDAL_PATH, None],
+    )
+    await post(TIDAL_LINK)
+    services.answers[TIDAL_PATH, None] = good
+
+    assert (await post(TIDAL_LINK)).status_code == 200
+    assert [str(call.url) for call in services.calls].count(TIDAL_TOKEN_URL) == 2
+
+
+async def test_a_refusal_of_the_token_request_is_not_a_private_playlist(services, post) -> None:
+    services.token_answer = httpx2.Response(403)
+
+    assert (await post(TIDAL_LINK)).status_code == 502
+
+
+@pytest.mark.parametrize("link", LINKS.values(), ids=LINKS)
+async def test_a_service_with_no_credentials_is_503(app, services, post, link) -> None:
+    app.state.search_tokens = SearchTokens(apple_music=None, tidal=None)
+
+    assert (await post(link)).status_code == 503
+
+
+async def test_a_search_hold_stops_playlist_reads(app, clock, services, post) -> None:
+    app.state.search_backoff.hold(Provider.TIDAL, 30)
+    clock.now += 10
+
+    response = await post(TIDAL_LINK)
+
+    assert (response.status_code, response.headers["Retry-After"]) == (429, "20")
+    assert response.json()["limit"] == "wait"
+    assert services.calls == []
+
+
+async def test_playlist_reads_leave_the_search_budget_alone(app, client, clock, services) -> None:
+    before = clock.now
+    # The first part takes a token, the name, and the tracks: more than the burst.
+    response = await client.post(PUBLIC_URL, json={"url": TIDAL_LINK}, headers=install_headers())
+    assert response.status_code == 200, response.text
+    assert clock.now - before == pytest.approx(4)
+
+    # With no refill, both searches still have all of their own requests.
+    for budget, burst in (
+        (app.state.search_budget, app.state.settings.tidal_search_burst),
+        (app.state.search_budget_public, app.state.settings.public_search_tidal_burst),
+    ):
+        for _ in range(burst):
+            await budget.spend(Provider.TIDAL, max_wait=0)
+    # The account's playlist budget is its own too.
+    await app.state.import_playlist_budget.spend(Provider.TIDAL, max_wait=0)
+
+
+async def test_an_empty_budget_says_when_the_next_request_is_due(
+    app, make_budget, services, post
+) -> None:
+    app.state.import_playlist_budget = make_budget(burst=1, per_second=0.1)
+
+    response = await post(TIDAL_LINK)
+
+    assert (response.status_code, response.headers["Retry-After"]) == (429, "10")
+    assert response.json()["limit"] == "wait"
+
+
+async def test_only_a_playlist_link_counts_against_the_account(
+    app, client, auth_headers, services, post
+) -> None:
+    per_minute = app.state.settings.import_playlist_reads_per_minute
+    assert (await post("https://open.spotify.com/playlist/37i9dQZF1DX")).status_code == 404
+    statuses = [(await post(APPLE_LINK)).status_code for _ in range(per_minute + 1)]
+
+    assert statuses == [200] * per_minute + [429]
+    other = await client.post(URL, json={"url": APPLE_LINK}, headers=auth_headers("user_b"))
+    assert other.status_code == 200
+
+
+async def test_the_public_route_needs_an_apple_client_and_counts_each_install(
+    app, client, services, caplog
+) -> None:
+    install = install_headers()
+    body = {"url": APPLE_LINK}
+    web = {**install, **client_headers("web", "1.0.0")}
+    assert (await client.post(PUBLIC_URL, json=body, headers=web)).status_code == 404
+
+    per_minute = app.state.settings.import_playlist_reads_per_minute_per_install
+    statuses = [
+        (await client.post(PUBLIC_URL, json=body, headers=install)).status_code
+        for _ in range(per_minute + 1)
+    ]
+    assert statuses == [200] * per_minute + [429]
+    assert (await client.post(PUBLIC_URL, json=body, headers=install_headers())).status_code == 200
+
+    caplog.clear()
+    await client.post(PUBLIC_URL, json=body, headers=install)
+    [line] = [r for r in caplog.records if r.name == REQUEST_LOGGER]
+    assert getattr(line, INSTALL_ID_STATE_KEY) == install["X-Install-ID"]

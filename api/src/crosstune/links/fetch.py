@@ -66,6 +66,7 @@ async def get_json(
     params: Mapping[str, str | Sequence[str]] | None = None,
     headers: dict[str, str] | None = None,
     timeout: float,  # noqa: ASYNC109 -- forwarded to httpx2's per-request timeout, not asyncio cancellation
+    max_bytes: int = MAX_JSON_BYTES,
 ) -> Any:
     """Fetch and parse a JSON body from a service the API does not control.
 
@@ -75,12 +76,13 @@ async def get_json(
         params: Query parameters, a sequence for a key that repeats.
         headers: Extra request headers, such as a bearer token.
         timeout: The per-request timeout in seconds.
+        max_bytes: The largest body to accept.
 
     Returns:
         Any: The parsed body.
 
     Raises:
-        ValueError: If the body is over MAX_JSON_BYTES, is not JSON, or nests too deep to parse.
+        ValueError: If the body is over `max_bytes`, is not JSON, or nests too deep to parse.
     """
     # Streamed and capped like a page, but a JSON body cut short cannot parse, so one over
     # the cap is refused outright.
@@ -92,8 +94,8 @@ async def get_json(
         response.raise_for_status()
         async for chunk in response.aiter_bytes():
             read += len(chunk)
-            if read > MAX_JSON_BYTES:
-                msg = f"response over {MAX_JSON_BYTES} bytes"
+            if read > max_bytes:
+                msg = f"response over {max_bytes} bytes"
                 raise ValueError(msg)
             chunks.append(chunk)
     try:
