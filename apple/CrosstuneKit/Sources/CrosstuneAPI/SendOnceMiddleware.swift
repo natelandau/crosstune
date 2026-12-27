@@ -7,7 +7,8 @@ import struct Foundation.URL
 /// again: not the gateway retries, not the retry after a 401, and not URLSession when it loses a
 /// connection. For requests that cost something each time, such as an AI read.
 ///
-/// A request with no body only asks for something, and keeps the retries.
+/// A request with no body only asks for something, and a PUT has the same result each time. Both
+/// keep the retries.
 struct SendOnceMiddleware: ClientMiddleware {
     func intercept(
         _ request: HTTPRequest,
@@ -16,7 +17,8 @@ struct SendOnceMiddleware: ClientMiddleware {
         operationID: String,
         next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
     ) async throws -> (HTTPResponse, HTTPBody?) {
-        let onePass = body.map { HTTPBody($0, length: $0.length, iterationBehavior: .single) }
+        guard let body, request.method != .put else { return try await next(request, body, baseURL) }
+        let onePass = HTTPBody(body, length: body.length, iterationBehavior: .single)
         return try await next(request, onePass, baseURL)
     }
 }

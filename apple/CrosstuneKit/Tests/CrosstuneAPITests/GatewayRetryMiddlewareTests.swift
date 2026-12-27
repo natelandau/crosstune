@@ -153,3 +153,17 @@ func aClientThatSendsOnceNeverRepeatsABody(status: HTTPResponse.Status) async th
 
     #expect(server.seen.count == 1)
 }
+
+/// The count of a device is safe to send twice, and it can be the request that wakes the API.
+@Test(.timeLimit(.minutes(1))) func aClientThatSendsOnceStillRepeatsAPut() async throws {
+    let server = ScriptedServer(.badGateway, .ok)
+    let client = Client.crosstune(
+        origin: baseURL, userID: "user_a", tokens: CountingTokens(), clientVersion: "0.7.0", onUnauthorized: {},
+        onAccountDeleted: {}, sendsOnce: true,
+        transport: ScriptedTransport(server: server),
+        gatewayRetry: GatewayRetryMiddleware(sleep: RecordingSleep().sleep))
+
+    _ = try? await client.raiseAllowanceV1ImportAllowancePut(body: .json(.init(used: 1)))
+
+    #expect(server.seen.count == 2)
+}

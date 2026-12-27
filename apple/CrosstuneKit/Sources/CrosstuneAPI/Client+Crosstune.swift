@@ -11,7 +11,8 @@ extension Client {
     /// `onUpdateRequired` runs when the API refuses this build as too old.
     /// `onServerError` hears the status and API trace ID of every answer of 500 or above.
     /// `onTokenSent` hears every session token the client sends.
-    /// `sendsOnce` sends each request that has a body one time, with a new token and no retry.
+    /// `sendsOnce` sends each request that has a body one time, with no retry, unless it is a PUT.
+    /// Every request then gets a new token.
     /// `transport` replaces URLSession in tests.
     public static func crosstune(
         origin: URL,
@@ -85,7 +86,7 @@ extension Client {
     /// client version and platform, and gateway retries while the API wakes from sleep. It
     /// carries no session token, so nothing it sends can be tied to an account.
     /// `onUpdateRequired` runs when the API refuses this build as too old.
-    /// `sendsOnce` sends each request that has a body one time, with no retry.
+    /// `sendsOnce` sends each request that has a body one time, with no retry, unless it is a PUT.
     /// `transport` replaces URLSession in tests.
     public static func crosstunePublic(
         origin: URL, clientVersion: String, onUpdateRequired: @escaping @Sendable () async -> Void = {},

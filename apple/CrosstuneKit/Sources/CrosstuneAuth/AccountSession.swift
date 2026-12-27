@@ -253,7 +253,7 @@ public final class AccountSession {
     /// Makes the API client for `userID`'s requests: one per open store, and one per account delete.
     /// A request the API refuses even with a fresh token sets ``needsSignIn``.
     /// `transport` replaces the session's own, and `sendsOnce` sends each request that has a body
-    /// one time.
+    /// one time, unless it is a PUT.
     private func makeClient(
         for userID: String, transport: (any ClientTransport)? = nil, sendsOnce: Bool = false
     ) -> CrosstuneAPI.Client {
@@ -276,7 +276,8 @@ public final class AccountSession {
 
     /// An API client that sends only `userID`'s token and saves each new one it sends to `savedTokens`,
     /// reports a created account to `analytics`, and notes each server error for `diagnostics`.
-    /// `sendsOnce` sends each request that has a body one time. `transport` replaces URLSession in tests.
+    /// `sendsOnce` sends each request that has a body one time, unless it is a PUT.
+    /// `transport` replaces URLSession in tests.
     static func makeClient(
         origin: URL,
         userID: String,

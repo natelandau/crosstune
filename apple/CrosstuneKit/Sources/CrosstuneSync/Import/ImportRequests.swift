@@ -74,6 +74,8 @@ struct ImportRequests: Sendable {
         _ route: Route, status: Int, problem: Components.Schemas.Problem?
     ) -> ImportFailure {
         switch (route, status) {
+        // The API no longer accepts this build, which the app shows as offline from now on
+        case (_, 426): .offline
         case (_, 429):
             switch problem?.limit {
             case .free: .freeLimit

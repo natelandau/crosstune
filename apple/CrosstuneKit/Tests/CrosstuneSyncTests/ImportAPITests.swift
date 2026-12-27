@@ -215,6 +215,22 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
         #expect(reads.used == 0)
     }
 
+    @Test func aPageThatEndsInTheNextMonthKeepsTheCountOfThatMonth() async throws {
+        let today = Mutex(try Date("2026-12-31T23:59:00Z", strategy: .iso8601))
+        let reads = deviceReads(now: { today.withLock { $0 } })
+        let server = FakeImportServer(.read(), .read())
+        let service = withoutAccount(server, reads: reads, isPremium: true)
+        let newYear = try Date("2027-01-01T00:00:00Z", strategy: .iso8601)
+        server.whileAnswering {
+            today.withLock { $0 = newYear }
+            await #expect(throws: Never.self) { try await service.readPhoto(photo, page: 2) }
+        }
+
+        _ = try await service.readPhoto(photo, page: 1)
+
+        #expect(try await service.allowance().photoPagesThisMonth == 1)
+    }
+
     // MARK: Sending the count to the account
 
     @Test func signInSendsTheDeviceCountOnce() async throws {
@@ -246,6 +262,79 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
         #expect(server.sent.isEmpty)
     }
 
+    /// The API counts a read as it starts, and takes it back when the AI gives no answer.
+    @Test func anotherReadUnderWayDoesNotCountUntilItEnds() async throws {
+        let reads = deviceReads()
+        reads.accountHas(1, userID: "user_a")
+        let server = FakeImportServer(
+            allowance: .allowance(used: 2), .readFailure(504, "timed_out"), .read(used: 3), .read(used: 3))
+        let service = withAccount(server, reads: reads)
+        server.whileAnswering {
+            await #expect(throws: Never.self) { try await service.readPhoto(photo, page: 2) }
+        }
+
+        await #expect(throws: ImportFailure.timedOut) { try await service.readPhoto(photo, page: 1) }
+        _ = try await service.allowance()
+        #expect(reads.used == 2)
+        _ = try await service.readPhoto(photo, page: 1)
+
+        #expect(server.sent.map(\.request.method) == [.post, .post, .post])
+        #expect(reads.used == 3)
+
+        // After sign-out, the next read on the device is one the account does not have
+        let signedOut = FakeImportServer(allowance: .allowance(limit: 5), .read(limit: 5))
+        _ = try await withoutAccount(signedOut, reads: reads).readPhoto(photo, page: 1)
+        #expect(reads.unsentReads(for: "user_a") == 4)
+    }
+
+    @Test func anAllowanceLoadedDuringAReadDoesNotCountIt() async {
+        let reads = deviceReads()
+        reads.accountHas(1, userID: "user_a")
+        let server = FakeImportServer(allowance: .allowance(used: 2), .readFailure(504, "timed_out"))
+        let service = withAccount(server, reads: reads)
+        server.whileAnswering { await #expect(throws: Never.self) { try await service.allowance() } }
+
+        await #expect(throws: ImportFailure.timedOut) { try await service.readPhoto(photo, page: 1) }
+
+        #expect(reads.used == 1)
+    }
+
+    @Test(arguments: [
+        (Answer.readFailure(502, "refused"), ImportFailure.refused),
+        (.readFailure(502, "unreadable"), .other),
+        (.limit("free"), .freeLimit),
+    ])
+    private func aFailedReadThatTheAccountCountsStaysUsedAfterSignOut(answer: Answer, failure: ImportFailure) async {
+        let reads = deviceReads()
+        let server = FakeImportServer(allowance: .allowance(used: 3), answer)
+
+        await #expect(throws: failure) { try await withAccount(server, reads: reads).readPhoto(photo, page: 1) }
+
+        #expect(reads.used == 3)
+    }
+
+    @Test func aCancelledReadDoesNotWaitForTheDeviceCount() async {
+        let reads = deviceReads()
+        _ = try? await withoutAccount(FakeImportServer(.read()), reads: reads).readPhoto(photo, page: 1)
+        let server = FakeImportServer(.problem(500))
+        let service = withAccount(server, reads: reads)
+        let (sending, started) = AsyncStream<Void>.makeStream()
+        let hasEnded = Mutex(false)
+        server.whileAnswering {
+            started.finish()
+            await #expect(throws: Never.self) { try await eventually { hasEnded.withLock { $0 } } }
+        }
+
+        let read = Task {
+            defer { hasEnded.withLock { $0 = true } }
+            return try await service.readPhoto(photo, page: 1)
+        }
+        for await _ in sending {}
+        read.cancel()
+
+        await #expect(throws: CancellationError.self) { try await read.value }
+    }
+
     // MARK: Failures
 
     @Test(arguments: [
@@ -255,6 +344,7 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
         (.readFailure(502, "unreadable"), .other),
         (.readFailure(502, "a_new_failure"), .other),
         (.problem(503), .other),
+        (.problem(426), .offline),
         (.limit("free"), .freeLimit),
         (.limit("day"), .dailyLimit),
         (.limit("month"), .monthlyLimit),

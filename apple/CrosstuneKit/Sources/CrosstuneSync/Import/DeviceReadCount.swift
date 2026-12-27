@@ -78,7 +78,8 @@ public final class DeviceReadCount: Sendable {
             if read.kind == .photo { running.photoPages -= 1 }
             guard wasAnswered else { return }
             if read.isFree { defaults.set(used + 1, forKey: Key.used) }
-            if read.kind == .photo {
+            // A page can end after one of the next month, whose count must stay
+            if read.kind == .photo, read.month >= defaults.string(forKey: Key.photoPagesMonth) ?? "" {
                 defaults.set(photoPages(in: read.month) + 1, forKey: Key.photoPages)
                 defaults.set(read.month, forKey: Key.photoPagesMonth)
             }
@@ -88,19 +89,23 @@ public final class DeviceReadCount: Sendable {
     /// The count to send to an account, or nil when the account already has it.
     func unsentReads(for userID: String) -> Int? {
         running.withLock { _ in
-            let sent = defaults.string(forKey: Key.sentUserID) == userID ? defaults.integer(forKey: Key.sentUsed) : 0
+            let sent = sentReads(to: userID)
             return used > sent ? used : nil
         }
     }
 
-    /// Records that the API counts `used` free reads for an account, which this device then has
-    /// used too.
+    /// Records that the API counts at least `used` free reads for an account, which this device then
+    /// has used too. The count of an account never goes down either, so a lower one is an old answer.
     func accountHas(_ used: Int, userID: String) {
         running.withLock { _ in
             defaults.set(max(self.used, used), forKey: Key.used)
-            defaults.set(used, forKey: Key.sentUsed)
+            defaults.set(max(sentReads(to: userID), used), forKey: Key.sentUsed)
             defaults.set(userID, forKey: Key.sentUserID)
         }
+    }
+
+    private func sentReads(to userID: String) -> Int {
+        defaults.string(forKey: Key.sentUserID) == userID ? defaults.integer(forKey: Key.sentUsed) : 0
     }
 
     private var currentMonth: String {
