@@ -359,7 +359,7 @@ class _Service:
             self.playlist_backoff.seconds_left(self.provider),
         )
         if held_seconds > 0:
-            raise TooManyRequestsError(held_seconds, reason=LimitReason.IMPORT_PLAYLIST)
+            raise TooManyRequestsError(held_seconds, reason=LimitReason.IMPORT_PLAYLIST_HOLD)
 
     async def get(self, url: str, params: Mapping[str, str]) -> object:
         """Fetch one JSON answer about the playlist, within the budget.
@@ -440,7 +440,7 @@ def _service_errors(provider: Provider, *, backoff: Backoff) -> Generator[None]:
         yield
     except OverBudgetError as error:
         raise TooManyRequestsError(
-            error.retry_after_seconds, reason=LimitReason.IMPORT_PLAYLIST
+            error.retry_after_seconds, reason=LimitReason.IMPORT_PLAYLIST_BUDGET
         ) from None
     except SearchAuthError as error:
         # ERROR because no user retry can fix the API's own credentials.
@@ -457,7 +457,7 @@ def _service_errors(provider: Provider, *, backoff: Backoff) -> Generator[None]:
                 error.response.headers.get("Retry-After"), default=_BUSY_WAIT_SECONDS
             )
             backoff.hold(provider, seconds)
-            raise TooManyRequestsError(seconds, reason=LimitReason.IMPORT_PLAYLIST) from None
+            raise TooManyRequestsError(seconds, reason=LimitReason.IMPORT_PLAYLIST_HOLD) from None
         raise PlaylistReadError from None
     # KeyError and TypeError: an answer to the token request with no token in it.
     except (

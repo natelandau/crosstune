@@ -10,6 +10,7 @@ import httpx2
 import pytest
 from pydantic import SecretStr
 
+from crosstune.errors import LimitReason
 from crosstune.imports.playlists import PlaylistRef, parse_playlist, playlist_budget
 from crosstune.links.search.backoff import Backoff
 from crosstune.links.search.budget import OutboundBudget, OverBudgetError, TokenBucket
@@ -691,6 +692,42 @@ async def test_an_empty_budget_says_when_the_next_request_is_due(
 
     assert (response.status_code, response.headers["Retry-After"]) == (429, "10")
     assert response.json()["limit"] == "wait"
+
+
+async def _use_the_callers_limit(app: FastAPI, post) -> None:
+    app.state.import_playlist_limiter = RateLimiter(limit=1, window_seconds=60.0)
+    await post(TIDAL_LINK)
+
+
+async def _use_the_budget(app: FastAPI, _post) -> None:
+    empty = TokenBucket(burst=0, per_second=0.0)
+    app.state.import_playlist_budget = playlist_budget({Provider.TIDAL: empty})
+
+
+async def _get_a_hold(_app: FastAPI, post) -> None:
+    await post(TIDAL_LINK)
+
+
+@pytest.mark.parametrize(
+    ("use_up", "reason"),
+    [
+        pytest.param(None, LimitReason.IMPORT_PLAYLIST_HOLD, id="service-asks-for-a-wait"),
+        pytest.param(_get_a_hold, LimitReason.IMPORT_PLAYLIST_HOLD, id="held-since-before"),
+        pytest.param(_use_the_budget, LimitReason.IMPORT_PLAYLIST_BUDGET, id="budget"),
+        pytest.param(_use_the_callers_limit, LimitReason.IMPORT_PLAYLIST, id="caller"),
+    ],
+)
+async def test_a_refusal_logs_what_refused_it(app, services, post, caplog, use_up, reason) -> None:
+    services.answer_tracks("tidal", httpx2.Response(429))
+    if use_up is not None:
+        await use_up(app, post)
+    caplog.clear()
+
+    response = await post(TIDAL_LINK)
+
+    assert response.json()["limit"] == "wait"
+    [refusal] = [r for r in caplog.records if hasattr(r, "retry_after_seconds")]
+    assert refusal.reason == reason
 
 
 async def test_all_installs_share_a_limit_and_a_refusal_spends_neither(

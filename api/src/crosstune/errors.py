@@ -306,6 +306,8 @@ class LimitReason(StrEnum):
     IMPORT_SHARED_CONCURRENCY = "import_shared_concurrency"
     IMPORT_PLAYLIST = "import_playlist"
     IMPORT_PLAYLIST_WITHOUT_ACCOUNT = "import_playlist_without_account"
+    IMPORT_PLAYLIST_BUDGET = "import_playlist_budget"
+    IMPORT_PLAYLIST_HOLD = "import_playlist_hold"
     LINK_RESOLVE_BATCH = "link_resolve_batch"
     LINK_RESOLVE_BATCH_CONCURRENCY = "link_resolve_batch_concurrency"
 
@@ -323,6 +325,9 @@ _LIMIT_KINDS: dict[LimitReason, LimitKind] = {
     LimitReason.IMPORT_SHARED_CONCURRENCY: "wait",
     LimitReason.IMPORT_PLAYLIST: "wait",
     LimitReason.IMPORT_PLAYLIST_WITHOUT_ACCOUNT: "wait",
+    LimitReason.IMPORT_PLAYLIST_BUDGET: "wait",
+    # Not UPSTREAM_HOLD, which other routes answer with no kind.
+    LimitReason.IMPORT_PLAYLIST_HOLD: "wait",
     LimitReason.LINK_RESOLVE_BATCH: "wait",
     LimitReason.LINK_RESOLVE_BATCH_CONCURRENCY: "wait",
     LimitReason.ACCOUNT_BUSY: "wait",
