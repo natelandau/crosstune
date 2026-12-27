@@ -262,6 +262,59 @@
     ]
   },
   {
+    "name": "pasted-list-with-a-heading-and-tabs",
+    "from": "paste",
+    "text": "Key of G:\n\tLost Girl\n\tLost John\tslow\n\tSally Ann",
+    "expected": null
+  },
+  {
+    "name": "pasted-cells-with-a-status-first",
+    "from": "paste",
+    "text": "Known\tLost Girl\nLearning\tLost John",
+    "expected": [["Known", "Lost Girl"], ["Learning", "Lost John"]]
+  },
+  {
+    "name": "pasted-list-with-a-column-name-as-its-title",
+    "from": "paste",
+    "text": "Songs\nKey of G:\n\tLost Girl\tslow\n\tLost John\tfast\n\tSally Ann\tslow",
+    "expected": null
+  },
+  {
+    "name": "pasted-cells-with-headings-above-the-names",
+    "from": "paste",
+    "text": "My Tunes:\t\nD tunes\t\nTune\tKey\nLost Girl\tG\nLost John\tD",
+    "expected": [
+      ["My Tunes:", ""],
+      ["D tunes", ""],
+      ["Tune", "Key"],
+      ["Lost Girl", "G"],
+      ["Lost John", "D"]
+    ]
+  },
+  {
+    "name": "pasted-cells-with-a-heading-below-the-names",
+    "from": "paste",
+    "text": "Tune\tHeard\nD tunes\t\nLost Girl\tat home\nLost John\tat a dance",
+    "expected": [
+      ["Tune", "Heard"],
+      ["D tunes", ""],
+      ["Lost Girl", "at home"],
+      ["Lost John", "at a dance"]
+    ]
+  },
+  {
+    "name": "pasted-cells-with-a-title-line-and-no-names",
+    "from": "paste",
+    "text": "My tunes\t\nLost Girl\tG\nLost John\tD",
+    "expected": [["My tunes", ""], ["Lost Girl", "G"], ["Lost John", "D"]]
+  },
+  {
+    "name": "pasted-cells-with-two-lines-in-a-cell",
+    "from": "paste",
+    "text": "\"Lost Girl\nor so:\"\t\nLost John\tD\nSally Ann\tA",
+    "expected": [["Lost Girl\nor so:", ""], ["Lost John", "D"], ["Sally Ann", "A"]]
+  },
+  {
     "name": "pasted-empty-text",
     "from": "paste",
     "text": "",

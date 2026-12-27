@@ -650,8 +650,9 @@ text is joined to it:
    goes to the first column so far that no column of this table has taken
    and whose name has the same target. Use the table of known names, with
    what "Column names" says about `name`, `track`, and `song`. For that,
-   look at the names and values of the same table. The columns so far count
-   as one table. Two names of a tuning column have the same target when they
+   look at the names and values of the same table. A row that repeats the
+   names of its table gives no values here. The columns so far count as one
+   table. Two names of a tuning column have the same target when they
    are for the same instruments, such as `Violin Tuning` and
    `Fiddle Tuning`. `X` alone is not a known name here.
 4. Any other column, and every column with no name, becomes a new column at
@@ -752,7 +753,8 @@ There are no other names. Four things change what a name means:
       other than these three.
     - `track` means `title` only when no other column has a name of `title`
       other than `name` and `track`, and more than half of the column's
-      values have a letter (General_Category L).
+      values have two letters (General_Category L) next to each
+      other. So `A1` and `B2` are the numbers of tracks.
     - `name` means `title` only when no other column has a name of `title`
       other than `name` and `track`, and no column named `track` means
       `title`.
@@ -797,7 +799,8 @@ target yet, from left to right.
    If another column has the target, and it is not `links`, this column
    becomes `dont_import`.
 3. **Title.** If no column has the target `title`, look at the columns that
-   steps 1 and 2 did not recognize. A column counts when more than half of
+   steps 1 and 2 did not recognize. A column named `track` does not count
+   here. Any other column counts when more than half of
    its values have a letter (General_Category L), and not more than half
    are a key. Take the one with the most different folded texts, and the
    first of these when several have the same number. It becomes `title`.
@@ -1067,10 +1070,18 @@ half means that two times the number is greater than the number of rows.
   cell: cut the text by the same rules with no separator.
 - **Paste**: only the tab can be the separator, because a list can hold
   commas. Cells copied from a spreadsheet have tabs between them, also
-  beside empty cells. The text is a table when the tab fits, and at least one
-  row has two cells that hold more than whitespace or one marker (rule 6 of
-  `plain-list.json`). So a numbered list with a tab after each number is a
-  list. Otherwise the text is not a table.
+  beside empty cells. A cell is **filled** when it holds more than whitespace
+  or one marker (rule 6 of `plain-list.json`). The text is a table when all
+  three of these are true, and otherwise it is not a table:
+    1. The tab fits.
+    2. At least one row has two filled cells. So a numbered list with a tab
+       after each number is a list.
+    3. No row is a heading, or "The row with the names" in `columns.json`
+       finds a row with two or more filled cells. A row is a heading when it
+       has one filled cell, and that cell is one line that is a heading by
+       the rules of `list.json`. So a list with `Key of G:` above lines with
+       tabs stays a list. A sheet with `D tunes` above its column names is a
+       table.
 
 ## workbooks.json
 

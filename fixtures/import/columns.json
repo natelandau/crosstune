@@ -708,7 +708,7 @@
   },
   {
     "name": "track-with-letters-beside-tune",
-    "rows": [["Track", "Tune"], ["A1", "Lost Girl"], ["B2", "Lost John"]],
+    "rows": [["Track", "Tune"], ["Intro", "Lost Girl"], ["Outro", "Lost John"]],
     "instruments": [],
     "expected": {
       "headerRow": 0,
@@ -758,7 +758,7 @@
   },
   {
     "name": "track-with-letters-in-half-of-its-values",
-    "rows": [["Track", "Name"], ["A1", "Lost Girl"], ["2", "Lost John"]],
+    "rows": [["Track", "Name"], ["Intro", "Lost Girl"], ["2", "Lost John"]],
     "instruments": [],
     "expected": {
       "headerRow": 0,
@@ -769,6 +769,22 @@
   {
     "name": "track-numbers-with-no-title",
     "rows": [["Track", "Key"], ["1", "G"], ["2", "D"]],
+    "instruments": [],
+    "expected": {"headerRow": 0, "targets": ["dont_import", "key"], "tunes": []}
+  },
+  {
+    "name": "track-numbers-with-a-letter",
+    "rows": [["Track", "Name"], ["A1", "Lost Girl"], ["B2", "Lost John"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "title"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
+    }
+  },
+  {
+    "name": "track-numbers-with-a-letter-and-no-title",
+    "rows": [["Track", "Key"], ["A1", "G"], ["B2", "D"]],
     "instruments": [],
     "expected": {"headerRow": 0, "targets": ["dont_import", "key"], "tunes": []}
   },
@@ -2555,8 +2571,8 @@
     }
   },
   {
-    "name": "markdown-title-joins-the-name-beside-track-numbers",
-    "text": "| Track | Name |\n|--|--|\n| A1 | Lost Girl |\n| 2 | Lost John |\n\n| Title |\n|--|\n| Lost Boy |",
+    "name": "markdown-repeated-names-give-no-values",
+    "text": "| Track | Name |\n|--|--|\n| Intro | Lost Girl |\n| TRACK | Name |\n| 2 | Lost John |\n\n| Title |\n|--|\n| Lost Boy |",
     "instruments": [],
     "expected": {
       "headerRow": 0,
@@ -2581,7 +2597,7 @@
   },
   {
     "name": "markdown-tables-with-track-numbers",
-    "text": "| Song | Key |\n|--|--|\n| Lost Girl | G |\n\n| Track | Name | Key |\n|--|--|--|\n| 1 | Lost John | D |\n| A2 | Sally Ann | A |\n\n| Name | Track | Key |\n|--|--|--|\n| Lost Boy | 2 | A |",
+    "text": "| Song | Key |\n|--|--|\n| Lost Girl | G |\n\n| Track | Name | Key |\n|--|--|--|\n| A1 | Lost John | D |\n| Intro | Sally Ann | A |\n\n| Name | Track | Key |\n|--|--|--|\n| Lost Boy | 2 | A |",
     "instruments": [],
     "expected": {
       "headerRow": 0,
