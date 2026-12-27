@@ -1,10 +1,15 @@
-import { TUNE_LIMITS } from '../../api/vocabulary'
+import { TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { SITE_URL } from '../../auth/links'
+import { INSTRUMENT_LABELS } from '../../constants'
 import { countTunes, countTunesTitleCase } from '../../text/format'
 import { localIsoDate } from '../../text/localDate'
+import { KEY } from '../../ui/keyName'
+import { LINK_FIELD } from '../links/pasteLinkCopy'
 import { DETAIL_LABELS } from '../tune/detailFields'
-import { STATUS_HEADER } from '../tune/tuneFormCopy'
+import { STATUS_HEADER, TITLE_FIELD } from '../tune/tuneFormCopy'
+import { NOTES_SECTION } from '../tune/tuneScreenCopy'
 import { IMPORT_LIMIT } from './review'
+import type { PlainTarget } from './table/targets'
 
 export const IMPORT_TUNES = 'Import Tunes'
 
@@ -27,6 +32,29 @@ export const WHAT_CAN_I_PASTE = 'What can I paste?'
 export const RECORDINGS_NOTE =
   'This imports tune titles. To bring in recordings, upload them on the Recordings screen. You can choose many files at once.'
 export const IMPORT_HELP_URL = `${SITE_URL}/help/import`
+
+export const COLUMN_TARGET_LABELS: Readonly<Record<PlainTarget, string>> = {
+  title: TITLE_FIELD,
+  alternate_titles: DETAIL_LABELS.alternate_titles,
+  status: STATUS_HEADER,
+  key: KEY,
+  modes: DETAIL_LABELS.mode,
+  genre: DETAIL_LABELS.genre,
+  tune_type: DETAIL_LABELS.tune_type,
+  time_signature: DETAIL_LABELS.time_signature,
+  part_structure: DETAIL_LABELS.part_structure,
+  composer_names: DETAIL_LABELS.composer,
+  learned_from_names: DETAIL_LABELS.learned_from,
+  learned_on: DETAIL_LABELS.learned_on,
+  notes: NOTES_SECTION,
+  links: LINK_FIELD,
+  dont_import: "Don't Import",
+  choose_instrument: 'Choose',
+}
+
+export function tuningLabel(instrument: Instrument): string {
+  return `${INSTRUMENT_LABELS[instrument]} Tuning`
+}
 
 export function includeLabel(title: string): string {
   return `Include ${title}`

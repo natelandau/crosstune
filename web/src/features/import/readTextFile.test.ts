@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { readTextFile } from './readTextFile'
+import { readTextFile, textSourceOf } from './readTextFile'
 
 const TEXT = "Soldier's Joy\nFête"
 
@@ -51,4 +51,14 @@ describe('readTextFile', () => {
       expect(await readTextFile(fileOf(new Uint8Array(bytes)))).toBe('')
     }
   })
+})
+
+test.each([
+  ['tunes.csv', 'file'],
+  ['My Tunes.TSV', 'file'],
+  ['tunes.csv.txt', 'paste'],
+  ['tunes.xlsx', null],
+  ['csv', null],
+])('textSourceOf reads %s as %s', (fileName, source) => {
+  expect(textSourceOf(fileName)).toBe(source)
 })

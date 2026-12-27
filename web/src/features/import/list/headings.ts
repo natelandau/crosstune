@@ -10,7 +10,7 @@ export interface Heading {
   key: KeyAndModes | null
 }
 
-const STATUS_HEADINGS: ReadonlyMap<string, TuneStatus> = new Map([
+export const STATUS_HEADINGS: ReadonlyMap<string, TuneStatus> = new Map([
   ['known', 'known'],
   ['known tunes', 'known'],
   ['learned', 'known'],
@@ -35,7 +35,7 @@ const STATUS_HEADINGS: ReadonlyMap<string, TuneStatus> = new Map([
 ])
 
 // Without a `#` or a `:`, these are as likely to be tune titles.
-const MARKED_STATUS_HEADINGS: ReadonlyMap<string, TuneStatus> = new Map([
+export const MARKED_STATUS_HEADINGS: ReadonlyMap<string, TuneStatus> = new Map([
   ['know', 'known'],
   ['i know', 'known'],
   ['in progress', 'learning'],

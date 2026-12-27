@@ -10,7 +10,7 @@ export interface KeyAndModes {
 /** In a title only a capital letter is a key. A heading has no other words, so any case is one. */
 export type KeyCase = 'title' | 'heading'
 
-const MODE_SPELLINGS: Readonly<Record<string, Mode>> = {
+export const MODE_SPELLINGS: Readonly<Record<string, Mode>> = {
   major: 'major',
   maj: 'major',
   minor: 'minor',
