@@ -131,11 +131,16 @@ export function readEndings(title: string): TitleWithEndings {
 function endingAt(text: string, from: number): { end: number; inBrackets: boolean } | null {
   const closing = closingOfBracketAt(text, from)
   if (closing >= 0) {
-    const isEnding = valuesInBrackets(text.slice(from + 1, closing).trim()) !== null
+    const isEnding = isEndingInBrackets(text.slice(from + 1, closing))
     return isEnding ? { end: closing + 1, inBrackets: true } : null
   }
   const end = Math.max(endOfTuningLettersAt(text, from), endOfKeyAt(text, from))
   return end >= 0 ? { end, inBrackets: false } : null
+}
+
+/** True when brackets that hold only this text are an ending, such as `A / AEAE`. */
+export function isEndingInBrackets(content: string): boolean {
+  return valuesInBrackets(content.trim()) !== null
 }
 
 /** True when the text holds one or more endings and nothing else. */

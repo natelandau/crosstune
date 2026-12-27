@@ -1,7 +1,10 @@
 const WHITESPACE = /^\s$/
 const LETTER_OR_NUMBER = /[\p{L}\p{N}]/u
 const WORD_CHARACTER = /[\p{L}\p{N}\p{M}]/u
-const SEPARATORS: ReadonlySet<string> = new Set('|,;:/-–—·•&+')
+
+/** The hyphen is last, so the string can also stand inside a regular expression's `[...]`. */
+export const SEPARATOR_CHARACTERS = '|,;:/–—·•&+-'
+const SEPARATORS: ReadonlySet<string> = new Set(SEPARATOR_CHARACTERS)
 
 const CLOSING_BRACKETS: Readonly<Record<string, string>> = { '(': ')', '[': ']' }
 const OPENING_BRACKETS: Readonly<Record<string, string>> = { ')': '(', ']': '[' }

@@ -1,6 +1,6 @@
 import type { Mode } from '../../../api/vocabulary'
 import { ALL_KEYS } from '../../../constants'
-import { lastWords, lowerAscii } from './characters'
+import { lastWords, lowerAscii, SEPARATOR_CHARACTERS } from './characters'
 
 export interface KeyAndModes {
   key: string
@@ -46,7 +46,7 @@ const KEY_PATTERN =
 
 // With no `u` flag, `i` never matches a letter outside ASCII to one inside it.
 const WHOLE_KEY = new RegExp(`^${KEY_PATTERN}$`, 'i')
-const KEY_BEFORE_BREAK = `${KEY_PATTERN}(?=[\\s|,;:/–—·•&+-]|$)`
+const KEY_BEFORE_BREAK = `${KEY_PATTERN}(?=[\\s${SEPARATOR_CHARACTERS}]|$)`
 
 const isLowercase = (text: string) => text === text.toLowerCase()
 

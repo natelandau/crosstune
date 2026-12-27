@@ -41,4 +41,14 @@ describe('readList', () => {
     const { tunes } = readList('Lost Girl [lin\u212a](https://example.com/1)')
     expect(tunes.map((tune) => tune.title)).toEqual(['Lost Girl lin\u212a'])
   })
+
+  test.each([
+    ['a number', '[1. ▶](https://example.com/1)', ''],
+    ['a checkbox', '[[x] ▶](https://example.com/1)', ''],
+    ['a bullet', '[- ▶](https://example.com/1)', ''],
+    ['a number, after a title', 'Lost Girl [1. ▶](https://example.com/1)', 'Lost Girl 1. ▶'],
+  ])('a link whose text is only an icon after %s is kept', (_, line, title) => {
+    const { tunes } = readList(line)
+    expect(tunes).toMatchObject([{ title, links: [{ url: 'https://example.com/1' }] }])
+  })
 })

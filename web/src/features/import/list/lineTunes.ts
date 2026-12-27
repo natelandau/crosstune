@@ -1,54 +1,13 @@
+import { appendAll } from './appendAll'
 import { hasLetterOrNumber, isWordCharacter } from './characters'
-import { isOnlyEndings, readEndings, type TitleWithEndings } from './endings'
-import { plainCharacters, type LineCharacter, type LineLink } from './lineCharacters'
+import { readEndings, type TitleWithEndings } from './endings'
+import type { LineCharacter, LineLink } from './lineCharacters'
 import { cutIntoPieces } from './linePieces'
-import { trimCharacters, withoutAddresses } from './listLine'
+import { withoutAddresses } from './listLine'
+import { splitMedley } from './medley'
 
 export interface LineTune extends TitleWithEndings {
   urls: string[]
-}
-
-const PART_SEPARATOR = ' / '
-
-/** Add the values in place. A spread into `push` fails on a very long line. */
-function appendAll<T>(target: T[], added: readonly T[]): T[] {
-  for (const value of added) target.push(value)
-  return target
-}
-
-/** Split a medley into its tunes. A part that is only a key or a tuning joins the tune beside it. */
-function splitMedley(piece: readonly LineCharacter[]): LineCharacter[][] {
-  const separator = plainCharacters(PART_SEPARATOR)
-  const isSeparatorAt = (index: number) =>
-    separator.every(({ character }, offset) => piece[index + offset]?.character === character)
-
-  const written: LineCharacter[][] = []
-  let start = 0
-  for (let index = 0; index < piece.length; index += 1) {
-    if (!isSeparatorAt(index)) continue
-    written.push(piece.slice(start, index))
-    start = index + separator.length
-    index = start - 1
-  }
-  written.push(piece.slice(start))
-
-  const parts: LineCharacter[][] = []
-  // Endings with no tune before them wait here for the first tune.
-  let next: LineCharacter[] = []
-  for (const part of written.map(trimCharacters)) {
-    if (part.length === 0) continue
-    const isTune = !isOnlyEndings(withoutAddresses(part))
-    const last = parts.at(-1)
-    const target = isTune || !last ? next : last
-    if (target.length > 0) appendAll(target, separator)
-    appendAll(target, part)
-    if (isTune) {
-      parts.push(next)
-      next = []
-    }
-  }
-  if (next.length > 0) parts.push(next)
-  return parts
 }
 
 /** The links in the text, in order. A Markdown link comes before an address in its own text. */

@@ -1,11 +1,16 @@
-import { isWhitespaceOrSeparator, trimWhitespaceAndSeparators } from './characters'
+import {
+  isWhitespaceOrSeparator,
+  SEPARATOR_CHARACTERS,
+  trimWhitespaceAndSeparators,
+} from './characters'
 import { isOnlyEndings, leadingEndingsLength } from './endings'
 import { textOf, type LineCharacter } from './lineCharacters'
 import { isLabelText } from './links'
 
-/** A title or a link on a line, in order. A Markdown link is both. */
-interface LinePart {
-  kind: 'title' | 'address' | 'markdownLink'
+/** A title or a link in a piece of a line. A Markdown link is both when its text is a title. */
+interface TitleOrLink {
+  kind: 'text' | 'address' | 'markdownLink'
+  isTitle: boolean
   start: number
   end: number
 }
@@ -17,6 +22,8 @@ const JOINER_WORDS: ReadonlySet<string> = new Set(['and', 'or', 'into', 'then'])
 const JOINER_SIGNS: ReadonlySet<string> = new Set(['&', '+', '>', '->', '→'])
 const LONGEST_JOINER = 4
 
+const WHITESPACE_AND_SEPARATORS = new RegExp(`[\\s${SEPARATOR_CHARACTERS}]+`)
+
 const isLinked = (character: LineCharacter | undefined) =>
   character !== undefined && (character.address !== null || character.markdownLink !== null)
 
@@ -24,12 +31,13 @@ const isJoiner = (text: string) => JOINER_WORDS.has(text) || JOINER_SIGNS.has(te
 
 /** True when the text holds only words and signs that join two titles, such as "and". */
 function isOnlyJoiners(text: string): boolean {
-  return text.split(/[\s|,;:/\-–—·•&+]+/).every((word) => word === '' || isJoiner(word))
+  return text.split(WHITESPACE_AND_SEPARATORS).every((word) => word === '' || isJoiner(word))
 }
 
-function isTitleText(text: string): boolean {
-  const trimmed = trimWhitespaceAndSeparators(text)
-  return !isLabelText(trimmed) && !isOnlyEndings(trimmed) && !isOnlyJoiners(trimmed)
+function isTitleText(characters: readonly LineCharacter[]): boolean {
+  const words = characters.map(({ character, address }) => (address ? ' ' : character)).join('')
+  const text = trimWhitespaceAndSeparators(words)
+  return !isLabelText(text) && !isOnlyEndings(text) && !isOnlyJoiners(text)
 }
 
 function cutAt(line: readonly LineCharacter[], cuts: readonly number[]): LineCharacter[][] {
@@ -53,8 +61,8 @@ function cutBeforeMarkdownLinks(line: readonly LineCharacter[]): LineCharacter[]
 }
 
 /** The titles and links of a piece in order, without the text that names no tune. */
-function readParts(piece: readonly LineCharacter[]): LinePart[] {
-  const parts: LinePart[] = []
+function readTitlesAndLinks(piece: readonly LineCharacter[]): TitleOrLink[] {
+  const found: TitleOrLink[] = []
   let afterMarkdownLink = false
   let start = 0
   while (start < piece.length) {
@@ -62,21 +70,22 @@ function readParts(piece: readonly LineCharacter[]): LinePart[] {
     let end = start + 1
     if (first?.markdownLink) {
       while (piece[end]?.markdownLink === first.markdownLink) end += 1
-      parts.push({ kind: 'markdownLink', start, end })
+      const isTitle = isTitleText(piece.slice(start, end))
+      found.push({ kind: 'markdownLink', isTitle, start, end })
       afterMarkdownLink = true
     } else if (first?.address) {
-      parts.push({ kind: 'address', start, end })
+      found.push({ kind: 'address', isTitle: false, start, end })
     } else {
       while (end < piece.length && !isLinked(piece[end])) end += 1
       // Text from a linked title up to a label link is a note about that title.
       const isNote = afterMarkdownLink && piece[end]?.address?.isLabel === true
-      if (!isNote && isTitleText(textOf(piece.slice(start, end)))) {
-        parts.push({ kind: 'title', start, end })
+      if (!isNote && isTitleText(piece.slice(start, end))) {
+        found.push({ kind: 'text', isTitle: true, start, end })
       }
     }
     start = end
   }
-  return parts
+  return found
 }
 
 /** Where to cut after a link: its closing brackets and the endings after it stay with it. */
@@ -103,23 +112,20 @@ function cutBeforeLink(piece: readonly LineCharacter[], linkStart: number): numb
 
 /** Cut a piece where one title with its own address ends and the next one starts. */
 function cutBetweenTitles(piece: readonly LineCharacter[]): LineCharacter[][] {
-  const parts = readParts(piece)
+  const titlesAndLinks = readTitlesAndLinks(piece)
   const cuts: number[] = []
-  if (parts[0]?.kind === 'address') {
-    const lastTitle = parts.findLastIndex(({ kind }) => kind !== 'address')
-    parts.forEach(({ kind, start }, index) => {
-      const followsTitle = index > 0 && parts[index - 1]?.kind !== 'address'
-      const startsTitle = kind === 'markdownLink' || (kind === 'address' && index < lastTitle)
-      if (followsTitle && startsTitle) cuts.push(cutBeforeLink(piece, start))
+  if (titlesAndLinks[0]?.isTitle) {
+    const lastLink = titlesAndLinks.findLastIndex(({ kind }) => kind !== 'text')
+    titlesAndLinks.forEach(({ kind, isTitle }, index) => {
+      const link = titlesAndLinks[index - 1]
+      if (!link || link.kind === 'text' || !isTitle) return
+      if (kind === 'markdownLink' || index < lastLink) cuts.push(cutAfterLink(piece, link.end))
     })
   } else {
-    const lastLink = parts.findLastIndex(({ kind }) => kind !== 'title')
-    parts.forEach(({ kind }, index) => {
-      const link = parts[index - 1]
-      if (!link || link.kind === 'title') return
-      if (kind === 'markdownLink' || (kind === 'title' && index < lastLink)) {
-        cuts.push(cutAfterLink(piece, link.end))
-      }
+    const lastTitle = titlesAndLinks.findLastIndex(({ isTitle }) => isTitle)
+    titlesAndLinks.forEach(({ kind, start }, index) => {
+      if (kind === 'text' || !titlesAndLinks[index - 1]?.isTitle) return
+      if (kind === 'markdownLink' || index < lastTitle) cuts.push(cutBeforeLink(piece, start))
     })
   }
   return cutAt(piece, cuts)
