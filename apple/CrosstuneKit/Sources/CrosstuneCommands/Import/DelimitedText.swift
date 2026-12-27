@@ -1,0 +1,165 @@
+import CrosstuneVocabulary
+
+/// Cuts the text of a `.csv` or `.tsv` file, or cells copied from a spreadsheet, into rows of cells
+/// for ``ImportTable``. The rules are in `fixtures/import/README.md`, which the web client follows
+/// too.
+public enum DelimitedText {
+    /// The rows of a file, which is always a table. With no separator each row has one cell.
+    public static func rows(inFile text: String) -> [[String]] {
+        let cutter = CellCutter(text)
+        var best: (separator: UInt8, count: Int)?
+        for separator in [UInt8(ascii: "\t"), UInt8(ascii: ";"), UInt8(ascii: ",")] {
+            if let count = cutter.wideRowCount(separator), count > best?.count ?? 0 { best = (separator, count) }
+        }
+        return cutter.rows(separator: best?.separator)
+    }
+
+    /// The rows of a pasted text, or nil when it is a list and not cells.
+    public static func rows(inPaste text: String) -> [[String]]? {
+        let cutter = CellCutter(text)
+        let tab = UInt8(ascii: "\t")
+        guard cutter.wideRowCount(tab) != nil else { return nil }
+        let rows = cutter.rows(separator: tab)
+        guard rows.contains(where: { $0.count(where: isFilled) >= 2 }) else { return nil }
+        // A list can have headings, and a sheet can have one above its column names
+        if rows.contains(where: isHeading) {
+            guard let headerRow = ImportTable(rows: rows).foundHeaderRow, rows[headerRow].count(where: isFilled) >= 2
+            else { return nil }
+        }
+        return rows
+    }
+
+    /// Whether the cell holds more than whitespace or the number or bullet of a list.
+    private static func isFilled(_ cell: String) -> Bool {
+        let text = Array(cell.unicodeScalars).trimmedSpaces()
+        return !text.isEmpty && listMarkerEnd(in: text) != text.endIndex
+    }
+
+    private static func isHeading(_ row: [String]) -> Bool {
+        let filled = row.lazy.filter(isFilled).prefix(2)
+        guard filled.count == 1, let cell = filled.first else { return false }
+        let lines = importLines(of: trimmedText(cell))
+        return lines.count == 1 && ListHeading(ListLine(lines[0]).text[...]) != nil
+    }
+}
+
+/// Cuts a text at its line breaks and at one separator. It works on the bytes of UTF-8, since each
+/// sign that counts here is one byte and a file can be large.
+private struct CellCutter {
+    /// Where a cell's value is. A quoted value still has its doubled quotes and line breaks.
+    private struct Cell {
+        let value: Range<Int>
+        let isQuoted: Bool
+        /// The index after the cell, its spaces and quotes included.
+        let end: Int
+    }
+
+    private static let quote = UInt8(ascii: "\"")
+    private static let space = UInt8(ascii: " ")
+    private static let carriageReturn = UInt8(ascii: "\r")
+    private static let lineFeed = UInt8(ascii: "\n")
+
+    private let bytes: [UInt8]
+
+    init(_ text: String) {
+        let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
+        let written = Array(text.utf8)
+        bytes = written.starts(with: byteOrderMark) ? Array(written.dropFirst(byteOrderMark.count)) : written
+    }
+
+    func rows(separator: UInt8?) -> [[String]] {
+        var rows: [[String]] = []
+        forEachRow(separator: separator) { cells in rows.append(cells.map(text)) }
+        return rows
+    }
+
+    /// How many rows have two or more cells with this separator, or nil when it does not fit the
+    /// text because no more than half of them do. A row with only whitespace does not count.
+    func wideRowCount(_ separator: UInt8) -> Int? {
+        var rowCount = 0
+        var wideRowCount = 0
+        forEachRow(separator: separator) { cells in
+            guard cells.contains(where: hasText) else { return }
+            rowCount += 1
+            if cells.count >= 2 { wideRowCount += 1 }
+        }
+        return 2 * wideRowCount > rowCount ? wideRowCount : nil
+    }
+
+    private func forEachRow(separator: UInt8?, _ body: ([Cell]) -> Void) {
+        var cells: [Cell] = []
+        var index = 0
+        while index < bytes.count {
+            let cell = quotedCell(at: index, separator: separator) ?? plainCell(at: index, separator: separator)
+            cells.append(cell)
+            index = cell.end
+            if index < bytes.count, bytes[index] == separator {
+                index += 1
+                // A separator at the end of the text has an empty cell after it
+                if index < bytes.count { continue }
+                cells.append(Cell(value: index..<index, isQuoted: false, end: index))
+            }
+            body(cells)
+            cells.removeAll(keepingCapacity: true)
+            index = afterLineBreak(at: index)
+        }
+    }
+
+    private func plainCell(at start: Int, separator: UInt8?) -> Cell {
+        let end = bytes[start...].firstIndex { $0 == separator || isLineBreak($0) } ?? bytes.endIndex
+        return Cell(value: start..<end, isQuoted: false, end: end)
+    }
+
+    /// The cell with quotes around it, or nil when the first quote that could close it does not.
+    private func quotedCell(at start: Int, separator: UInt8?) -> Cell? {
+        let opening = afterSpaces(at: start)
+        guard opening < bytes.count, bytes[opening] == Self.quote else { return nil }
+        var closing = opening + 1
+        while let quote = bytes[closing...].firstIndex(of: Self.quote) {
+            if quote + 1 < bytes.count, bytes[quote + 1] == Self.quote {
+                closing = quote + 2
+                continue
+            }
+            let end = afterSpaces(at: quote + 1)
+            guard end == bytes.count || bytes[end] == separator || isLineBreak(bytes[end]) else { return nil }
+            return Cell(value: opening + 1..<quote, isQuoted: true, end: end)
+        }
+        return nil
+    }
+
+    private func afterSpaces(at index: Int) -> Int {
+        bytes[index...].firstIndex { $0 != Self.space } ?? bytes.endIndex
+    }
+
+    private func afterLineBreak(at index: Int) -> Int {
+        let isPair = index + 1 < bytes.count && bytes[index] == Self.carriageReturn && bytes[index + 1] == Self.lineFeed
+        return index + (isPair ? 2 : 1)
+    }
+
+    private func isLineBreak(_ byte: UInt8) -> Bool { byte == Self.lineFeed || byte == Self.carriageReturn }
+
+    private func text(_ cell: Cell) -> String {
+        guard cell.isQuoted, bytes[cell.value].contains(where: { $0 == Self.quote || $0 == Self.carriageReturn }) else {
+            return String(decoding: bytes[cell.value], as: UTF8.self)
+        }
+        var value: [UInt8] = []
+        var index = cell.value.lowerBound
+        while index < cell.value.upperBound {
+            let byte = bytes[index]
+            value.append(byte == Self.carriageReturn ? Self.lineFeed : byte)
+            switch byte {
+            case Self.quote: index += 2
+            case Self.carriageReturn: index = afterLineBreak(at: index)
+            default: index += 1
+            }
+        }
+        return String(decoding: value, as: UTF8.self)
+    }
+
+    private func hasText(_ cell: Cell) -> Bool {
+        guard let first = bytes[cell.value].first else { return false }
+        // Nearly every cell starts with a letter or a digit
+        if first > Self.space, first < 0x7F { return true }
+        return !trimmedText(text(cell)).isEmpty
+    }
+}

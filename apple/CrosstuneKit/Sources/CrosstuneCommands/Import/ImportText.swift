@@ -16,6 +16,14 @@ extension Unicode.Scalar {
         }
     }
 
+    /// Whether the General_Category is a letter, which leaves out signs that only look like one.
+    var isLetter: Bool {
+        switch properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter: true
+        default: false
+        }
+    }
+
     var isWordCharacter: Bool {
         switch properties.generalCategory {
         case .nonspacingMark, .spacingMark, .enclosingMark: true
@@ -88,6 +96,12 @@ extension BidirectionalCollection where Element == Unicode.Scalar {
         }
         return words.joined(separator: " ")
     }
+}
+
+/// Whether the text holds only signs that people put in a cell to leave it empty, such as `-`, `?`,
+/// and `...`.
+func isWithoutValue(_ text: some Sequence<Unicode.Scalar>) -> Bool {
+    text.allSatisfy { $0.isSpaceOrSeparator || [".", "?", "*", "_", "~", "="].contains($0) }
 }
 
 /// The lines of a text, split on `\r\n`, `\r`, and `\n`.

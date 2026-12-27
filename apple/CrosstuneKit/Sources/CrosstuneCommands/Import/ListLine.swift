@@ -44,11 +44,12 @@ struct ListLine {
     /// What the line says without its addresses.
     let text: [Unicode.Scalar]
 
-    /// Reads a trimmed line.
-    init(_ line: ScalarText) {
+    /// Reads a trimmed line. A cell of a table keeps its markers, unless it holds a title.
+    init(_ line: ScalarText, removesMarkers: Bool = true) {
         let linked = LinkedLine(line)
         addresses = linked.addresses
-        elements = Self.withoutMarkers(withoutMarks(linked.elements))
+        let unmarked = withoutMarks(linked.elements)
+        elements = removesMarkers ? Self.withoutMarkers(unmarked) : unmarked
         text = withoutAddresses(elements[...]).compactMap(\.character)
     }
 

@@ -12,6 +12,8 @@ struct SuggestedTuning {
 
     static let byInstrument: [String: [SuggestedTuning]] = Vocabulary.tuningSuggestions.mapValues { $0.map(Self.init) }
 
+    static let comparableLetters = Set(byInstrument.values.joined().map(\.comparableLetters))
+
     private init(_ text: String) {
         self.text = text
         if let bracket = text.firstIndex(of: "(") {
@@ -51,6 +53,12 @@ func suggestedTuning(_ text: String, for instrument: String) -> String? {
         let afterName = words.dropFirst(nameWords.count)
         return afterName.isEmpty || tuningLetters(afterName) == suggestion.comparableLetters
     }?.text
+}
+
+/// Whether the whole text is the letters of a tuning that the app suggests for any instrument.
+func isTuningInLetters(_ text: ScalarText) -> Bool {
+    tuningLetters(text.split(whereSeparator: isECMAScriptSpace)).map(SuggestedTuning.comparableLetters.contains)
+        ?? false
 }
 
 /// Whether two texts give the same tuning of the instrument, or the same letters.

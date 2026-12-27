@@ -97,9 +97,7 @@ extension FoundTune {
         guard let written = looseTuning else { return nil }
         looseTuning = nil
         let text = importLines(of: written).map { String(scalars: $0) }.joined(separator: " ")
-        // The characters that a cell of a table can hold and still be empty
-        let isEmpty = text.unicodeScalars.allSatisfy { $0.isSpaceOrSeparator || ".?*_~=".unicodeScalars.contains($0) }
-        guard !isEmpty else { return nil }
+        guard !isWithoutValue(text.unicodeScalars) else { return nil }
 
         let tuning = trimmedText(text)
         guard tuning.unicodeScalars.count <= Vocabulary.Limits.Tune.tuning else {
