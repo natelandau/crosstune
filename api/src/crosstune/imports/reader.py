@@ -192,7 +192,8 @@ class ClaudeTuneReader:
     ) -> list[FoundTune]:
         """Send every request as one read, and join the tunes in the order of the requests."""
         started = time.perf_counter()
-        # Filled as they arrive, so the log counts what a read cost that then failed.
+        # Filled as they arrive, so the log of a failed read has the tokens of the answers that
+        # came. Those of a request that was cancelled are not known, and it can cost money too.
         messages: list[Message] = []
         tunes: list[FoundTune] = []
         http_status: int | None = None

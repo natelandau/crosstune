@@ -208,6 +208,7 @@ _SCRUBBED_KEYS = frozenset(
         "label",
         "labels",
         "piece",
+        "mark",
         "markers",
         "match",
         # A playlist: its tracks as the service gives them, and where a part of it starts.

@@ -574,7 +574,7 @@ async def test_an_error_while_reading_a_list_keeps_the_list_out_of_sentry(
     assert private not in sent
 
 
-@pytest.mark.parametrize("patched", ["_KEY_HEADING", "_may_be_heading", "_next_cut", "_labels"])
+@pytest.mark.parametrize("patched", ["_KEY_HEADING", "_kind_in_own_words", "_next_cut", "_labels"])
 def test_an_error_while_splitting_a_text_keeps_it_out_of_sentry(
     live_sentry, mocker, patched: str
 ) -> None:

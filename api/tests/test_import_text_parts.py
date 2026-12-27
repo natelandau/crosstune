@@ -6,7 +6,10 @@ import pytest
 
 from crosstune.imports.text_parts import (
     LONG_TEXT_LENGTH,
+    LONG_TEXT_LINES,
+    MAX_PARTS,
     PART_LENGTH,
+    PART_LINES,
     split_text,
 )
 
@@ -30,6 +33,7 @@ def _lines(count: int, end: str = "\n") -> str:
         pytest.param(" ".join(_TITLES[:600]), " ", id="space"),
         pytest.param("🎻" * 9000, "🎻", id="no-separator"),
         pytest.param("x" * PART_LENGTH * 3 + "\r\n", "x", id="no-cut-inside-a-line-end"),
+        pytest.param("Jig\n" * 600, "\n", id="very-short-lines"),
         pytest.param(_lines(1) + "Key of D\n" * 900, "\n", id="only-headings"),
     ],
 )
@@ -41,13 +45,32 @@ def test_parts_end_at_the_best_place_and_lose_nothing(text: str, before_cut: str
     assert all(part.endswith(before_cut) for part in parts[:-1])
     assert not any(part.startswith("\n") for part in parts)
     # None is far from the size that was measured, a small last part included.
-    assert all(PART_LENGTH / 5 <= len(part) <= PART_LENGTH * 1.6 for part in parts)
+    sizes = [max(len(p) / PART_LENGTH, len(p.split("\n")) / PART_LINES) for p in parts]
+    assert all(0.2 <= size <= 1.65 for size in sizes)
 
 
-def test_a_text_that_is_not_long_stays_whole() -> None:
-    text = _lines(600)[:LONG_TEXT_LENGTH]
+@pytest.mark.parametrize(
+    ("text", "parts"),
+    [
+        pytest.param(_lines(LONG_TEXT_LINES) + "\n" * 50, 1, id="lines-at-the-limit"),
+        pytest.param(_lines(LONG_TEXT_LINES + 1), 2, id="lines-over-the-limit"),
+        pytest.param("x" * LONG_TEXT_LENGTH, 1, id="length-at-the-limit"),
+        pytest.param("x" * (LONG_TEXT_LENGTH + 1), 2, id="length-over-the-limit"),
+    ],
+)
+def test_only_a_long_text_is_split(text: str, parts: int) -> None:
+    assert len(split_text(text)) == parts
 
-    assert [part.text for part in split_text(text)] == [text]
+
+def test_parts_of_a_very_long_list_grow_evenly_and_not_in_number() -> None:
+    text = _lines(700) * 5
+
+    parts = [part.text for part in split_text(text)]
+
+    assert "".join(parts) == text
+    assert len(parts) == MAX_PARTS
+    lengths = [len(part) for part in parts]
+    assert max(lengths) < min(lengths) * 1.2
 
 
 def test_a_heading_goes_with_the_lines_below_it() -> None:
@@ -75,15 +98,17 @@ def test_a_heading_goes_with_the_lines_below_it() -> None:
         pytest.param(
             "Known\nHoping to learn these\n", ("Known", "Hoping to learn these"), id="own-words"
         ),
+        pytest.param("Key of D\nThe Unknown Waltz\n", ("Key of D",), id="title"),
         pytest.param(
-            "Key of D\nThe Unknown Waltz\n", ("Key of D", "The Unknown Waltz"), id="title"
+            "Want to learn\nSongs in D:\n", ("Want to learn", "Songs in D:"), id="own-key"
         ),
+        pytest.param(
+            "Key of D\nStill learning:\n", ("Key of D", "Still learning:"), id="own-status"
+        ),
+        pytest.param("Songs in D\nSongs in G\n", ("Songs in G",), id="own-words-same-kind"),
+        pytest.param("Songs in D\nA\nG\n", ("Songs in D", "G"), id="key-that-may-be-a-title"),
+        pytest.param("Known\nKey of D: Sally Ann, Old Joe\n", ("Known",), id="label-of-one-line"),
         pytest.param("Known\n" + "x" * 200 + ":\n", (), id="too-long"),
-        pytest.param(
-            "Known\n" + "".join(f"Songs {number}\n" for number in range(50)),
-            ("Known", *(f"Songs {number}" for number in range(44, 50))),
-            id="too-many",
-        ),
     ],
 )
 def test_a_part_knows_the_headings_that_still_apply(above: str, expected: tuple[str, ...]) -> None:
@@ -93,7 +118,29 @@ def test_a_part_knows_the_headings_that_still_apply(above: str, expected: tuple[
     assert {part.headings for part in parts[1:]} == {expected}
 
 
-def test_a_line_cut_inside_keeps_the_heading_at_its_start() -> None:
-    parts = split_text("Known\nKey of D: " + ", ".join(_TITLES[:600]))
+@pytest.mark.parametrize(
+    "heading",
+    ["Songs in D", "Tunes in the key of D", "D major", "Still learning", "Practicing"],
+)
+def test_notes_on_tunes_never_push_out_a_heading(heading: str) -> None:
+    notes = ["(learned from Bob)", "- key D", "(work on B part)", "learning this", "in D minor"]
+    tunes = "".join(f"{title} {notes[i % 5]}\n" for i, title in enumerate(_TITLES[:400]))
 
-    assert {part.headings for part in parts[1:]} == {("Known", "Key of D:")}
+    parts = split_text(f"{heading}\n{tunes}")
+
+    assert {part.headings for part in parts[1:]} == {(heading,)}
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("Key of D: ", "Key of D:"),
+        ("- D: ", "- D:"),
+        ("Key of D - ", "Key of D"),
+        ("1. Still learning: ", "Still learning:"),
+    ],
+)
+def test_a_line_cut_inside_keeps_the_heading_at_its_start(label: str, expected: str) -> None:
+    parts = split_text(f"Known\n{label}" + ", ".join(_TITLES[:600]))
+
+    assert {part.headings for part in parts[1:]} == {("Known", expected)}

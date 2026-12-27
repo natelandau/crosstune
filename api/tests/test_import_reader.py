@@ -536,6 +536,29 @@ async def test_a_long_read_that_stops_stops_every_part(stopped) -> None:
     assert len(server.asked) <= 6
 
 
+async def test_the_first_part_that_failed_gives_the_reason() -> None:
+    others_running = asyncio.Event()
+
+    async def respond(request: httpx2.Request) -> httpx2.Response:
+        if "Tune 0000" not in _pasted(request):
+            await others_running.wait()
+            return _streamed(_answer(FOUND, "refusal"))
+        others_running.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            # A part that is told to stop can fail in a way of its own.
+            msg = "connection lost"
+            raise httpx2.ReadError(msg) from None
+        raise AssertionError
+
+    async with asyncio.timeout(5):
+        with pytest.raises(ReadFailedError) as failed:
+            await _reader(respond).read_text(LONG_TEXT)
+
+    assert failed.value.reason == "refused"
+
+
 PRIVATE = "privatewords"
 
 

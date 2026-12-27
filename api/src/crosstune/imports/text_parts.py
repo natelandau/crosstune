@@ -13,21 +13,22 @@ from dataclasses import dataclass
 from crosstune.imports.found_values import parsed_key
 from crosstune.names import WHITESPACE, WHITESPACE_RUN
 
-# One request reads about 300 tunes in 74 s and fails past about 380. This many characters
-# hold about 240, so a text that stays whole has time to spare.
-LONG_TEXT_LENGTH = 6_000
-# About 100 tunes, which take about 27 s. Shorter parts would cost more requests and give each
-# tune less of the list around it.
+# One request reads about 300 tunes in 74 s and fails past about 380. Lines count as well as
+# characters, since the answer for a short title is as long as for any other tune. A text up to
+# both limits stays whole.
+LONG_TEXT_LENGTH = 4_000
+LONG_TEXT_LINES = 150
+# A part ends near the first of the two. 100 tunes take about 27 s, and smaller parts would cost
+# more requests and give each tune less of the list around it.
 PART_LENGTH = 2_500
-# How far from that length a part may end to end at a better place.
-_CUT_DISTANCE = 1_000
-# A last part shorter than this joins the one before it, since a request for it saves no time.
-_MIN_PART_LENGTH = 500
+PART_LINES = 100
+# Six parts are read at once, so this many take four turns of about 27 s, inside the 120 s for
+# one read. Past it the parts grow instead.
+MAX_PARTS = 24
 
 # The headings are context for a few tunes, so they stay far shorter than a part.
 _MAX_HEADING_LENGTH = 120
 _MAX_HEADINGS = 12
-_MAX_POSSIBLE_HEADINGS = 6
 
 _LINE_END = re.compile(r"\r\n|\r|\n")
 _COMMA = re.compile(",")
@@ -66,13 +67,65 @@ _STATUS_FORMS = frozenset(
 )
 # These can be titles, so they are sure to be headings only with a `#` or a `:`.
 _MARKED_STATUS_FORMS = _STATUS_FORMS | {"know", "i know", "in progress"}
-# A line with one of these may be a heading in words that no list of forms can hold.
-_HEADING_WORD = re.compile(
-    r"\b(?:keys?|tunes|songs|learn\w*|know\w*|unknown|work(?:ing|ed)?|progress|practi[cs]\w*"
-    r"|want|wish|to-?do|major|minor|modal|dorian|mixolydian)\b",
+# In a person's own words, what can give a status or a key.
+_STATUS_WORD = re.compile(
+    r"\b(?:learn\w*|know\w*|unknown|work(?:ing|ed)?|progress|practi[cs]\w*|want|wish|to-?do)\b",
     re.IGNORECASE,
 )
-_PIECE = re.compile(r"(?P<words>[^,.;:]*)(?P<mark>[,.;:]|$)")
+_KEY_WORD = re.compile(
+    r"\b(?:keys?|major|minor|modal|dorian|mixolydian|in [a-g][#b♯♭]?m?)(?!\w)", re.IGNORECASE
+)
+# With the two above and the keys, the only words of a heading that has no `#` and no `:`. Any
+# other word makes the line a tune, such as `Sally Ann - key D` or `The Unknown Waltz`.
+_HEADING_WORDS = frozenset(
+    {
+        "all",
+        "already",
+        "am",
+        "and",
+        "at",
+        "been",
+        "by",
+        "currently",
+        "for",
+        "from",
+        "have",
+        "heart",
+        "hoping",
+        "i",
+        "i'm",
+        "i've",
+        "in",
+        "list",
+        "more",
+        "my",
+        "need",
+        "next",
+        "not",
+        "now",
+        "of",
+        "on",
+        "ones",
+        "should",
+        "some",
+        "songs",
+        "soon",
+        "still",
+        "stuff",
+        "the",
+        "these",
+        "this",
+        "those",
+        "to",
+        "trying",
+        "tunes",
+        "well",
+        "yet",
+    }
+)
+_LABEL = re.compile(
+    rf"(?P<words>.*?)(?P<mark>[{WHITESPACE}][-\u2013\u2014][{WHITESPACE}]|[,.;:]|$)"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,8 +140,9 @@ class TextPart:
 class _Heading:
     """A line that is, or may be, a heading.
 
-    `kind` is `key`, `status`, or None for a heading that names neither. `level` is its number
-    of `#`, or 0. A heading that is not `certain` never ends another, since it may be a title.
+    `kind` is `status`, `key`, `bare key` for a line such as `G` that may also be a title, or
+    None for a heading that gives neither. `level` is its number of `#`, or 0. A heading in a
+    person's own words is not `certain`, so it never ends a certain one.
     """
 
     text: str
@@ -101,6 +155,7 @@ class _Heading:
 class _Line:
     """A line's place in the text. `end` is after its line break.
 
+    `filled_before` is how many lines above it are not blank.
     `cut` is the best place to cut the text before this line: its start, or the start of the
     headings directly above it, which must stay with it.
     """
@@ -108,12 +163,13 @@ class _Line:
     start: int
     end: int
     is_blank: bool
+    filled_before: int
     heading: _Heading | None
     cut: int
 
 
 def split_text(text: str) -> list[TextPart]:
-    """Split a long text near every PART_LENGTH characters, where it breaks the list least.
+    """Split a long text into parts of a good size to read, where it breaks the list least.
 
     The parts joined together are the text again. Read them in any order, since each has the
     headings that apply where it starts.
@@ -122,15 +178,27 @@ def split_text(text: str) -> list[TextPart]:
         text: The text as the person pasted it.
 
     Returns:
-        list[TextPart]: The parts in order. A text that is not long is one part.
+        list[TextPart]: At most MAX_PARTS parts, in order. A text that is not long is one part.
     """
-    if len(text) <= LONG_TEXT_LENGTH:
-        return [TextPart(text)]
     lines = _lines(text)
+    filled = sum(not line.is_blank for line in lines)
+    if len(text) <= LONG_TEXT_LENGTH and filled <= LONG_TEXT_LINES:
+        return [TextPart(text)]
     starts = [0]
-    while len(text) - starts[-1] > PART_LENGTH:
-        starts.append(_next_cut(text, lines, start=starts[-1]))
-    if len(text) - starts[-1] < _MIN_PART_LENGTH:
+    length_left, lines_left = len(text), filled
+    while len(starts) < MAX_PARTS and (length_left > PART_LENGTH or lines_left > PART_LINES):
+        parts_left = MAX_PARTS - len(starts) + 1
+        by_length = starts[-1] + max(PART_LENGTH, length_left // parts_left)
+        # The first line that has that many of the lines left above it.
+        lines_above = filled - lines_left + max(PART_LINES, lines_left // parts_left)
+        index = bisect_left(lines, lines_above, key=lambda line: line.filled_before)
+        by_lines = lines[index].start if index < len(lines) else len(text)
+        cut = _next_cut(text, lines, start=starts[-1], target=min(by_length, by_lines))
+        starts.append(cut)
+        length_left = len(text) - cut
+        lines_left = filled - _line_at(lines, cut).filled_before
+    if length_left < PART_LENGTH // 5 and lines_left < PART_LINES // 5:
+        # Too small to be worth a request.
         starts.pop()
     return [
         TextPart(text[start:end], _headings_above(text, lines, position=start))
@@ -143,25 +211,32 @@ def _lines(text: str) -> list[_Line]:
     if not ends or ends[-1] < len(text):
         ends.append(len(text))
     lines: list[_Line] = []
-    start = 0
+    start = filled = 0
     headings_start: int | None = None
     for end in ends:
         words = text[start:end].strip(WHITESPACE)
         heading = _heading(words)
         cut = start if headings_start is None else headings_start
-        lines.append(_Line(start, end, is_blank=not words, heading=heading, cut=cut))
+        lines.append(
+            _Line(start, end, is_blank=not words, filled_before=filled, heading=heading, cut=cut)
+        )
         if heading is not None:
             headings_start = cut
         elif words:
             headings_start = None
+        filled += bool(words)
         start = end
     return lines
 
 
-def _next_cut(text: str, lines: list[_Line], *, start: int) -> int:
-    """Find where the part from `start` ends: always after it, and before the text's end."""
-    target = start + PART_LENGTH
-    low, high = target - _CUT_DISTANCE, min(target + _CUT_DISTANCE, len(text) - 1)
+def _line_at(lines: list[_Line], position: int) -> _Line:
+    return lines[bisect_right(lines, position, key=lambda line: line.start) - 1]
+
+
+def _next_cut(text: str, lines: list[_Line], *, start: int, target: int) -> int:
+    """Find the best place near `target`: always after `start`, and before the text's end."""
+    size = target - start
+    low, high = target - size * 2 // 5, min(target + size * 2 // 5, len(text) - 1)
     first = bisect_left(lines, low, key=lambda line: line.start)
     last = bisect_right(lines, high, key=lambda line: line.start)
     line_cuts: list[int] = []
@@ -169,7 +244,7 @@ def _next_cut(text: str, lines: list[_Line], *, start: int) -> int:
     for index in range(first, last):
         line = lines[index]
         # A long run of headings is cut inside, or the part would be nearly empty.
-        cut = line.cut if line.cut - start >= _MIN_PART_LENGTH else line.start
+        cut = line.cut if line.cut - start >= size // 5 else line.start
         line_cuts.append(cut)
         if lines[index - 1].is_blank and not line.is_blank:
             blank_line_cuts.append(cut)
@@ -188,35 +263,25 @@ def _headings_above(text: str, lines: list[_Line], *, position: int) -> tuple[st
     in_force: list[_Heading] = []
     for line in lines:
         if line.end > position:
-            in_force = _limited(in_force + _labels(text[line.start : position]))
+            for label in _labels(text[line.start : position]):
+                in_force = [*_still_in_force(in_force, label), label]
             break
         if line.heading is not None:
-            in_force = _limited([*_still_in_force(in_force, line.heading), line.heading])
+            in_force = [*_still_in_force(in_force, line.heading), line.heading]
     fitting = [h.text for h in in_force if len(h.text) <= _MAX_HEADING_LENGTH]
     return tuple(fitting[-_MAX_HEADINGS:])
 
 
-def _limited(headings: list[_Heading]) -> list[_Heading]:
-    """Drop the oldest of the lines that only may be headings, so they never push out a real one."""
-    extra = sum(not heading.certain for heading in headings) - _MAX_POSSIBLE_HEADINGS
-    kept: list[_Heading] = []
-    for heading in headings:
-        if extra > 0 and not heading.certain:
-            extra -= 1
-        else:
-            kept.append(heading)
-    return kept
-
-
 def _still_in_force(headings: list[_Heading], new: _Heading) -> list[_Heading]:
     if not new.certain:
-        return headings
+        # Claude decides what it means for the certain ones, which stay above it.
+        return [heading for heading in headings if heading.certain or heading.kind != new.kind]
     if new.level:
         return [heading for heading in headings if 0 < heading.level < new.level]
     if new.kind is None:
         return []
     for index, heading in enumerate(headings):
-        if heading.certain and heading.kind == new.kind:
+        if heading.kind == new.kind:
             return headings[:index]
     return headings
 
@@ -233,9 +298,14 @@ def _heading(line: str) -> _Heading | None:
         return _Heading(line, level=level) if marked else None
     words = WHITESPACE_RUN.sub(" ", words.removesuffix(":").strip(_EMPHASIS)).replace("\u2019", "'")
     kind = _heading_kind(words, marked=marked)
-    if kind is not None or marked:
+    if kind is not None or level:
         return _Heading(line, kind=kind, level=level)
-    return _Heading(line, certain=False) if _may_be_heading(words) else None
+    kind = _kind_in_own_words(words)
+    if kind is None:
+        return _Heading(line) if marked else None
+    if marked or kind == "bare key" or _has_only_heading_words(words):
+        return _Heading(line, kind=kind, certain=False)
+    return None
 
 
 def _heading_kind(words: str, *, marked: bool) -> str | None:
@@ -249,15 +319,34 @@ def _heading_kind(words: str, *, marked: bool) -> str | None:
     return None
 
 
-def _may_be_heading(words: str) -> bool:
-    return bool(_HEADING_WORD.search(words) or parsed_key(words)[0])
+def _kind_in_own_words(words: str) -> str | None:
+    if _STATUS_WORD.search(words):
+        return "status"
+    if _KEY_WORD.search(words):
+        return "key"
+    return "bare key" if parsed_key(words)[0] else None
+
+
+def _has_only_heading_words(words: str) -> bool:
+    return all(
+        word in _HEADING_WORDS
+        or _STATUS_WORD.fullmatch(word)
+        or _KEY_WORD.fullmatch(word)
+        or parsed_key(word)[0]
+        for word in words.lower().split(" ")
+    )
 
 
 def _labels(line_start: str) -> list[_Heading]:
-    """Find what may be headings inside a line that is cut, as in `Key of D: Sally Ann, ...`."""
-    labels = (
-        piece["words"].strip(_EMPHASIS)
-        for piece in _PIECE.finditer(line_start)
-        if piece["mark"] == ":"
-    )
-    return [_Heading(f"{label}:", certain=False) for label in labels if _may_be_heading(label)]
+    """Find the headings inside a line that is cut, as in `Key of D: Sally Ann, ...`.
+
+    They are for the rest of that line only, never for the lines below it.
+    """
+    labels: list[_Heading] = []
+    for piece in _LABEL.finditer(line_start):
+        words, mark = piece["words"].strip(WHITESPACE), piece["mark"].strip(WHITESPACE)
+        if mark in {":", "-", "\u2013", "\u2014"}:
+            heading = _heading(f"{words}:" if mark == ":" else words)
+            if heading is not None and heading.kind is not None:
+                labels.append(heading)
+    return labels
