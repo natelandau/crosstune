@@ -6922,5 +6922,88 @@
       ],
       "lineCount": 10
     }
+  },
+  {
+    "name": "slash-inside-an-ending-in-brackets",
+    "input": "Lost Girl (A / AEAE)\nLost Girl [A / AEAE]\nLost Girl (AEAE / A)\nLost Girl (A / AEAE) / Lost John (D)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost John",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 4
+    }
+  },
+  {
+    "name": "ending-part-skips-an-address-part",
+    "input": "Lost Girl / https://example.com/1 / A",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "markdown-link-text-that-is-only-an-ending-is-no-title",
+    "input": "Lost Girl https://example.com/1 [A](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
   }
 ]

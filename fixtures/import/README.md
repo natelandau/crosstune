@@ -301,11 +301,14 @@ correct than a wrong one.
    both sides of every cut, as "Clean a cut" says.
 2. Split each piece into parts on the three characters space, slash,
    space (`" / "`), from left to right without overlap. Trim each part and
-   drop the empty ones. A part that is only endings is not a tune. It
-   joins the part before it. Only when there is none before, it joins the
-   part after it. Test a part with its bare addresses taken out, and put
-   `" / "` between parts that join. Step 5 then reads the joined part as
-   one title, and it reads endings only at the end. So `Lost Girl / A` is
+   drop the empty ones. A `" / "` inside an ending in brackets, as
+   "Endings" defines it, does not split, also when text follows the
+   brackets. A part that is only endings is not a tune. It joins the
+   nearest part before it that is not an address with no title (step 3),
+   or else the first such part after it. Test a part with its bare
+   addresses taken out, and put `" / "` between parts that join. Step 5
+   then reads the joined part as one title, and it reads endings only at
+   the end. So `Lost Girl / A` is
    Lost Girl in A, and `A / Lost Girl` is a whole title with no key.
 3. Take the bare addresses out of each part. A part that has a letter or
    number left gives one tune, and what is left is its title. A part with
@@ -345,13 +348,14 @@ what the piece holds, from left to right:
 
 - A **link** is a bare address or the text of a Markdown link.
 - A Markdown link and everything in its text, bare addresses included,
-  count as one title and one link.
+  count as one link, with at most one title.
 - A **title** is the text of a Markdown link, or the text before, between,
   or after links. Remove whitespace and separators from both ends of that
-  text. It is not a title when it is only endings, when it is only joiners
-  with whitespace or separators between them, or when "Links and
+  text. Neither kind is a title when it is only endings, when it is only
+  joiners with whitespace or separators between them, or when "Links and
   addresses" says that a link with this text has no title: no letter or
-  number, only a marker, or only labels. Skip text that is not a title.
+  number, only a marker, or only labels. Skip text that is not a title. A
+  Markdown link with such a text is still a link.
 - Text is also not a title when the piece's Markdown link is somewhere
   before it and the next link after it is a label link. In
   `[Lost Girl](...) - Bruce Molsky [video](...)`, the text is a note about
@@ -369,7 +373,7 @@ these ways:
 - Its last ending is in brackets.
 - A separator comes next, and after it comes whitespace or a link.
 
-If the first of these is a bare address, each link belongs to the title
+If the first of these is not a title, each link belongs to the title
 after it. Cut before a link when a title is directly before it in this
 order, and the link is a Markdown link or has a title somewhere after it.
 The cut is before any `(`, `[`, or `<` directly next to the link.
