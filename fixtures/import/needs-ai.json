@@ -74,5 +74,10 @@
     "input": "- [Sally Ann](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/0)\n- [Lost Girl](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/1)\n- [Betty Baker](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/2)\n- [Lost John](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/4), [Forked Deer](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/5), [Duck River](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/6)",
     "needsAI": false
   },
+  {
+    "name": "label-links-are-not-titles",
+    "input": "Lost Girl: [video](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/), [tab](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/), [audio](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/), [notation](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/)",
+    "needsAI": false
+  },
   { "name": "empty", "input": "", "needsAI": false }
 ]

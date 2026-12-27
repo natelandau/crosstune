@@ -93,8 +93,12 @@ spelling, and punctuation stay.
 - **Character**: one Unicode code point.
 - **Whitespace**: the set in rule 2 of `plain-list.json`. To trim is to
   remove whitespace from both ends.
-- **Word character**: a character whose Unicode General_Category is a
-  letter (L), a mark (M), or a number (N).
+- **Letter or number**: a character of any script whose Unicode
+  General_Category is any kind of letter (starts with L) or any kind of
+  number (starts with N). A regular expression writes this as `\p{L}` and
+  `\p{N}`. Test each code point alone.
+- **Word character**: a letter or number, or a character whose
+  General_Category starts with M (a combining mark).
 - **Separator**: one of `|` `,` `;` `:` `/` `-` `–` `—` `·` `•` `&` `+`.
 - **Digit**: `0` to `9` only.
 - Where a rule says that **case does not matter**, it means the letters
@@ -112,7 +116,7 @@ spelling, and punctuation stay.
    word character, a separator, or a mark.
 3. Remove the Markdown marks, as "Marks" says. Trim the line.
 4. Strip leading markers with rule 6 of `plain-list.json`, repeatedly,
-   until none match.
+   until none match. A line with nothing left gives no tune.
 5. Make the line's text: a copy of the line with its bare addresses taken
    out, as "Take an address out" says. If the text is a heading, as
    "Headings" says, the line gives no tune, and its addresses are not
@@ -122,6 +126,10 @@ spelling, and punctuation stay.
    heading's status always applies. The heading's key and modes apply
    together, and only to a tune that has no key of its own. A tune with
    its own key and no mode keeps no mode.
+
+Every line that is not blank counts in `lineCount`, also when it gives no
+tune: a heading, a marker with nothing after it, or a divider such as
+`---`.
 
 ### Links and addresses
 
@@ -156,9 +164,32 @@ addresses, from left to right, at each `](`:
   as written.
 
 Replace a Markdown link with its text. Each character of the text belongs
-to the link. A `!` directly before the `[` is removed too. If the text has
-no word character outside the bare addresses in it, such as `[▶](...)`,
-replace the whole link with a bare address instead.
+to the link. A `!` directly before the `[` is removed too.
+
+Some links have a text that is not a title. Replace such a link, text and
+all, with a bare address instead. From then on, it is a bare address in
+every rule. To find these links, put a space in place of each bare address
+in the text, and compare what is left:
+
+- The text has no letter or number, such as `[▶](...)`.
+- The text is only labels. First remove every character that is not a
+  letter or number from both ends. The rest must be one label, or several
+  labels with whitespace between them, such as `YouTube video`. Case does
+  not matter.
+
+The labels are:
+
+- `Apple Music`, `Bandcamp`, `Internet Archive`, `Slippery-Hill`,
+  `Slippery Hill`, `SoundCloud`, `Spotify`, `TIDAL`, `YouTube`,
+  `YouTube Music`
+- `ABC`, `audio`, `here`, `link`, `links`, `listen`, `MP3`, `notation`,
+  `PDF`, `recording`, `recordings`, `sheet music`, `source`, `tab`, `tabs`,
+  `video`, `videos`
+
+So `Lost Girl: [video](...), [tab](...)` is one tune with two links. A
+label link beside a link with a title goes to the title before it on the
+line, or to the first title when there is none before. Step 4 of "Tunes on
+a line" has the full rule, medleys included.
 
 An address is kept exactly as written.
 
@@ -204,7 +235,7 @@ First look at the line's text:
   already gone, because it is a marker.
 - Any other text that ends with `:` is a heading with no level.
 - A text with neither is a heading with no level only when it is one of
-  the first three forms below.
+  the forms below, except a key alone.
 
 Then remove one `:` from the end, if there is one, and trim. The whole
 text that is left can name a status or a key. Case does not matter:
@@ -214,10 +245,13 @@ text that is left can name a status or a key. Case does not matter:
 | `Known`, `Learning`, `Unknown`, `Want to learn`, or `want_to_learn` | The status                          |
 | `Key of` and a key                                                  | The key and its mode, if it has one |
 | A key and `tunes`                                                   | The key and its mode, if it has one |
+| `Tunes in` and a key                                                | The key and its mode, if it has one |
+| `Key` and a key                                                     | The key and its mode, if it has one |
+| `Key`, `:`, and a key, with or without whitespace around the `:`    | The key and its mode, if it has one |
 | A key alone, only after `#` or before `:`                           | The key and its mode, if it has one |
 
 `Unknown` is the app's label for `want_to_learn`. A key alone with no `#`
-and no `:`, such as `G`, is a title.
+and no `:`, such as `G`, is a title. There are no other forms.
 
 Keep a list of the headings in force, in order. It starts empty.
 
@@ -248,9 +282,10 @@ is easier to correct than a wrong one.
 2. Split each piece into parts on the three characters space, slash,
    space (`" / "`), from left to right without overlap. Trim each part and
    drop the empty ones.
-3. Take the bare addresses out of each part. A part that had one and has
-   no word character left is an address with no title. Every other part
-   gives one tune.
+3. Take the bare addresses out of each part. A part that has a letter or
+   number left gives one tune, and what is left is its title. A part with
+   none gives no tune. If it had a bare address, it is an address with no
+   title. So `---`, `***`, and `====` give nothing.
 4. Give the links to the tunes of the piece:
    - A tune gets a Markdown link when its part holds a character of that
      link's text. So each tune of a linked medley gets the link.
@@ -290,7 +325,7 @@ Take endings off the title like this:
 
 1. If the title ends with an ending, take it off. Then remove whitespace
    and separators from the end of the title. Do not take an ending off
-   when no word character would be left.
+   when no letter or number would be left.
 2. After a tuning in letters, bare or alone in brackets, also take off a
    name of that tuning that is in front of it. The name has whitespace
    before it, and case does not matter. `Calico`, `Dead Man`, `Sawmill`,

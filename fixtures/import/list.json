@@ -605,23 +605,6 @@
       "lineCount": 1
     }
   },
-  {
-    "name": "dashes-only-kept",
-    "input": "---",
-    "expected": {
-      "tunes": [
-        {
-          "title": "---",
-          "key": null,
-          "modes": [],
-          "tuning": null,
-          "status": null,
-          "links": []
-        }
-      ],
-      "lineCount": 1
-    }
-  },
   { "name": "empty", "input": "", "expected": { "tunes": [], "lineCount": 0 } },
   {
     "name": "hash-number-only",
@@ -1607,6 +1590,89 @@
     }
   },
   {
+    "name": "line-with-no-letter-or-number",
+    "input": "Sally Ann\n---\n***\n====\n- --\n🎻\n?\nLost Girl",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 8
+    }
+  },
+  {
+    "name": "letters-and-numbers-of-any-script",
+    "input": "½\n九\nЯ",
+    "expected": {
+      "tunes": [
+        {
+          "title": "½",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "九",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Я",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "medley-part-with-no-letter-or-number",
+    "input": "Silver Spear / ? / Drowsy Maggie",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Silver Spear",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Drowsy Maggie",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
     "name": "status-headings",
     "input": "Known\nSally Ann\nlearning:\nLost Girl\nUnknown\nLost John\nWANT TO LEARN\nBetty Baker\nwant_to_learn\nShady Grove",
     "expected": {
@@ -1702,6 +1768,96 @@
         }
       ],
       "lineCount": 10
+    }
+  },
+  {
+    "name": "more-key-heading-forms",
+    "input": "D tunes\nTunes in G:\nSally Ann\nTunes in A minor\nLost Girl\nKey: C\nLost John\nkey:bb mix:\nBetty Baker\nKey E\nShady Grove\n## Key: F\nForked Deer",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost John",
+          "key": "C",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Betty Baker",
+          "key": "Bb",
+          "modes": ["mixolydian"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Shady Grove",
+          "key": "E",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Forked Deer",
+          "key": "F",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 13
+    }
+  },
+  {
+    "name": "words-around-a-key-heading-make-a-title",
+    "input": "Key West\nTunes in Good Company\nKey: Highway",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Key West",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Tunes in Good Company",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Key: Highway",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
     }
   },
   {
@@ -2437,6 +2593,215 @@
     }
   },
   {
+    "name": "label-link",
+    "input": "Lost Girl [YouTube](https://example.com/1)\nLost Girl A - [Slippery-Hill](https://example.com/1)\n[sheet music](https://example.com/1) | Lost Girl\nLost Girl ([▶ **LISTEN**](https://example.com/1))",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 4
+    }
+  },
+  {
+    "name": "several-label-links",
+    "input": "Lost Girl: [video](https://example.com/1), [tab](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "labels-together",
+    "input": "Lost Girl [YouTube video](https://example.com/1)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "label-links-with-no-title",
+    "input": "[video](https://example.com/1) | [tab](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "label-link-goes-to-the-title-before-it",
+    "input": "[Lost Girl](https://example.com/1) [video](https://example.com/2) | [Lost John](https://example.com/3)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/3"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "label-link-before-the-first-title",
+    "input": "[video](https://example.com/1) [Lost Girl](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "label-link-after-a-medley",
+    "input": "Last Chance / Sandy River Belle [YouTube](https://example.com/1)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Last Chance",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Sandy River Belle",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "label-word-in-a-longer-text-is-a-title",
+    "input": "[Listen to the Mockingbird](https://example.com/1)\n[Source of the Spey](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Listen to the Mockingbird",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Source of the Spey",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "label-word-with-no-link-is-a-title",
+    "input": "Lost Girl video",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl video",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
     "name": "marks-removed",
     "input": "**Lost Girl**\n__Lost Girl__\n*Lost Girl*\n_Lost Girl_\n~~Lost Girl~~\n`Lost Girl`\n***Lost Girl***\n**1. Lost Girl** A",
     "expected": {
@@ -2561,7 +2926,7 @@
   },
   {
     "name": "marks-with-no-pair-kept",
-    "input": "*Lost Girl\nLost Girl*\n***\n2*3*4",
+    "input": "*Lost Girl\nLost Girl*\n2*3*4",
     "expected": {
       "tunes": [
         {
@@ -2581,14 +2946,6 @@
           "links": []
         },
         {
-          "title": "***",
-          "key": null,
-          "modes": [],
-          "tuning": null,
-          "status": null,
-          "links": []
-        },
-        {
           "title": "2*3*4",
           "key": null,
           "modes": [],
@@ -2597,7 +2954,7 @@
           "links": []
         }
       ],
-      "lineCount": 4
+      "lineCount": 3
     }
   },
   {
