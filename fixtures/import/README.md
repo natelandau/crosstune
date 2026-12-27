@@ -1439,10 +1439,12 @@ can read. Each case is an `input` and `expected`: `null`, or the `provider`,
 `apple_music` or `tidal`. The API, the web client, and the Apple app must
 produce the same values.
 
-A playlist link starts with `http://` or `https://`. `www.` or `m.` in front
+Trim the link first, with the whitespace of `list.json`. A playlist link
+then starts with `http://` or `https://`. `www.` or `m.` in front
 of a host, a `/` at the end of the path, a query, and a fragment do not
 matter. Case does not matter in the scheme and the host. The words in a path
-are in small letters.
+are in small letters. A path holds only what the table says and that final
+`/`.
 
 | `provider`    | Host                            | Path                                                              |
 | ------------- | ------------------------------- | ----------------------------------------------------------------- |

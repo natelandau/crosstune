@@ -198,5 +198,35 @@
     "name": "empty",
     "input": "",
     "expected": null
+  },
+  {
+    "name": "apple-music-whitespace-after-the-link",
+    "input": "https://music.apple.com/us/playlist/pl.f4d106fed2bd41149aaacabb233eb5eb ",
+    "expected": { "provider": "apple_music" }
+  },
+  {
+    "name": "tidal-whitespace-around-the-link",
+    "input": "\t https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456789\n",
+    "expected": { "provider": "tidal" }
+  },
+  {
+    "name": "ftp-scheme",
+    "input": "ftp://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456789",
+    "expected": null
+  },
+  {
+    "name": "no-scheme-after-two-slashes",
+    "input": "//music.apple.com/us/playlist/pl.f4d106fed2bd41149aaacabb233eb5eb",
+    "expected": null
+  },
+  {
+    "name": "tidal-text-after-the-uuid",
+    "input": "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456789zzz",
+    "expected": null
+  },
+  {
+    "name": "tidal-playlist-under-an-album",
+    "input": "https://tidal.com/album/1440935467/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456789",
+    "expected": null
   }
 ]
