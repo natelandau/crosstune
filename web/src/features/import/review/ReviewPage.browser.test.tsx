@@ -243,6 +243,32 @@ it('a row that another merged into shows its own values', async () => {
   await expect.element(button(keyOfTune(second))).toHaveAccessibleDescription('D')
 })
 
+it('a screen reader hears only the answer that holds now', async () => {
+  const db = openTestDb()
+  await catalogTune(db, 'Lost Girl')
+  await catalogTune(db, 'Sally Ann')
+  await review(db, ['Lost Girl', 'Sally Ann'])
+  const said = dialog()
+    .getByRole('status')
+    .filter({ hasText: answerResult('Lost Girl', keepBothNote('Lost Girl', 1)) })
+  await keepBoth('Lost Girl').click()
+  await expect.element(said).toBeInTheDocument()
+  await button(MERGE_ALL).click()
+  await expect.element(merge('Lost Girl')).toHaveAttribute('aria-pressed', 'true')
+  await expect.element(said).not.toBeInTheDocument()
+  await keepBoth('Lost Girl').click()
+  await expect.element(said).toBeInTheDocument()
+})
+
+it('names each title field of the table when a title repeats', async () => {
+  await page.viewport(1280, 900)
+  await review(openTestDb(), ['Sally Ann - A', 'Red Haired Boy', 'Sally Ann - D'])
+  const field = (name: string) => dialog().getByRole('textbox', { name, exact: true })
+  await expect.element(field(repeatedTuneName(TITLE_FIELD, 1))).toHaveValue('Sally Ann')
+  await expect.element(field(TITLE_FIELD)).toHaveValue('Red Haired Boy')
+  await expect.element(field(repeatedTuneName(TITLE_FIELD, 3))).toHaveValue('Sally Ann')
+})
+
 it('a screen reader hears what an answer does, and that none is left', async () => {
   const db = openTestDb()
   await catalogTune(db, 'Lost Girl')

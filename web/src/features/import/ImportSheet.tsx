@@ -228,6 +228,8 @@ function PageContent({
   children: ReactNode
 }) {
   const content = useRef<HTMLDivElement>(null)
+  /** The mark of the button that opened the page left before this one. Undefined until read. */
+  const openerRef = useRef<string | null>(undefined)
   // Before the focus moves, so the button that gets it is scrolled to only when it is out of view.
   useLayoutEffect(() => {
     const element = content.current
@@ -241,7 +243,12 @@ function PageContent({
   }, [page, visits])
   useLayoutEffect(() => {
     const element = content.current
-    const mark = visits.current.left && openerMark(visits.current.left)
+    // Once for each mount: React can run effects twice, and the cleanup between them leaves this
+    // page too.
+    if (openerRef.current === undefined) {
+      openerRef.current = visits.current.left && openerMark(visits.current.left)
+    }
+    const mark = openerRef.current
     const sheet = element?.closest('[role=dialog]')
     const holdsFocus = (node?: Element | null) => node?.contains(document.activeElement) ?? false
     const focusPage = () => {

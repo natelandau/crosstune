@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { describe, expect, it, vi } from 'vitest'
 import { recordingAnalytics } from '../../usage/testing'
@@ -85,10 +86,11 @@ async function toggle(title: string) {
 async function mount({
   catalog = [] as string[],
   density = 'pointer' as 'pointer' | 'touch',
+  strict = false,
 } = {}) {
   const db = openTestDb()
   for (const [index, title] of catalog.entries()) await putTune(db, index, title)
-  return { db, ...render(db, density) }
+  return { db, ...render(db, density, strict) }
 }
 
 async function putTune(db: CrosstuneDb, index: number, title: string) {
@@ -96,7 +98,7 @@ async function putTune(db: CrosstuneDb, index: number, title: string) {
   await db.user_tunes.put(userTuneRow(`u${index}`, `t${index}`))
 }
 
-function render(db: CrosstuneDb, density: 'pointer' | 'touch' = 'pointer') {
+function render(db: CrosstuneDb, density: 'pointer' | 'touch' = 'pointer', strict = false) {
   const analytics = recordingAnalytics()
   const onClosed = vi.fn()
   const Data = dataProviders({ db, analytics })
@@ -105,7 +107,8 @@ function render(db: CrosstuneDb, density: 'pointer' | 'touch' = 'pointer') {
       <ImportSheet open={open} entry="settings" onClosed={onClosed} />
     </Data>
   )
-  const { rerender } = renderWithProviders(sheet(true), { density })
+  const opened = strict ? <StrictMode>{sheet(true)}</StrictMode> : sheet(true)
+  const { rerender } = renderWithProviders(opened, { density })
   /** Opens the sheet again after it closed. */
   const reopen = () => {
     rerender(sheet(false))
@@ -466,10 +469,12 @@ describe('the review', () => {
   })
 
   it.each([
-    ['Done on a tune', editTuneName('Red Haired Boy')],
-    ['Done on Set for All', SET_FOR_ALL],
-  ])('%s goes back to the button that opened it', async (_, opener) => {
-    await mount()
+    ['Done on a tune', editTuneName('Red Haired Boy'), false],
+    ['Done on Set for All', SET_FOR_ALL, false],
+    // The development build runs every effect twice.
+    ['Done in development', SET_FOR_ALL, true],
+  ])('%s goes back to the button that opened it', async (_, opener, strict) => {
+    await mount({ strict })
     await review(['Cluck Old Hen', 'Red Haired Boy'])
     await button(opener).click()
     await expect.element(button(DONE)).toBeVisible()

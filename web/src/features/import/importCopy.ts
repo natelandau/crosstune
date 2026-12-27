@@ -222,8 +222,8 @@ export const YOUR_CATALOG = 'Your catalog'
 export const NO_DETAILS = 'No details'
 /** Names a row of the import by its place in the list, counted from 1. */
 export const tuneOfList = (place: number) => `Tune ${place}`
-/** Tells a row from others with the same title, by its place in the list. */
-export const repeatedTuneName = (title: string, place: number) => `${title}, ${tuneOfList(place)}`
+/** Tells a row, or a field of it, from others with the same name, by its place in the list. */
+export const repeatedTuneName = (name: string, place: number) => `${name}, ${tuneOfList(place)}`
 
 export function keepBothNote(title: string, candidates: number): string {
   return candidates > 1 ? `Adds another ${title}.` : `Adds a second ${title}.`

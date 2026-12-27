@@ -64,7 +64,7 @@ export function SameNameQuestions({
   const reviewRef = useLatest(review)
   /** The row whose answer a screen reader still has to hear about. */
   const [unannounced, setUnannounced] = useState<string | null>(null)
-  const [announcement, setAnnouncement] = useState('')
+  const [announced, setAnnounced] = useState<AnnouncedAnswer | null>(null)
   const answer = useCallback(
     (row: string, next: Answer) => {
       reviewRef.current.answer(row, next)
@@ -123,14 +123,26 @@ export function SameNameQuestions({
     const row = placed.get(unannounced)?.row
     const note = question && row ? noteOf(row, question) : null
     setUnannounced(null)
-    setAnnouncement(note === null ? '' : answerResult(names.get(unannounced) ?? '', note))
+    setAnnounced(
+      question?.answer && note !== null
+        ? {
+            row: unannounced,
+            answer: question.answer,
+            text: answerResult(names.get(unannounced) ?? '', note),
+          }
+        : null,
+    )
+  } else if (announced) {
+    // Only a change to the text is heard, so an answer that no longer holds takes its text away.
+    const current = questions.find(({ row }) => row === announced.row)?.answer
+    if (!current || !isSameAnswer(current, announced.answer)) setAnnounced(null)
   }
   if (questions.length === 0) return null
 
   return (
     <>
       <p role="status" className="sr-only">
-        {announcement}
+        {announced?.text}
       </p>
       <div className="px-4 pt-4">
         {inCatalog > 0 && <p className="t-body font-semibold">{sameNameInCatalog(inCatalog)}</p>}
@@ -171,6 +183,16 @@ export function SameNameQuestions({
     </>
   )
 }
+
+/** The answer that a screen reader heard about last. */
+interface AnnouncedAnswer {
+  row: string
+  answer: Answer
+  text: string
+}
+
+const isSameAnswer = (a: Answer, b: Answer) =>
+  a.kind === 'merge' ? b.kind === 'merge' && a.with === b.with : a.kind === b.kind
 
 /** One tune that a row can merge into, as the question shows it. */
 interface CandidateLine {

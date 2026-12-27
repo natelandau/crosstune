@@ -102,6 +102,7 @@ export function FoundTuneTableHeader() {
 export const FoundTuneTableRow = memo(function FoundTuneTableRow({
   row,
   name,
+  titleLabel,
   keyText,
   status,
   details,
@@ -111,6 +112,8 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
   row: ReviewRow
   /** What its controls call it. */
   name: string
+  /** Names the title field, whose value already says the title. */
+  titleLabel: string
   /** The key and mode, null when there is neither. */
   keyText: string | null
   status: TuneStatus
@@ -132,7 +135,7 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
         <div className="-ms-4 min-w-0 flex-1">
           <TextField
             standalone
-            label={TITLE_FIELD}
+            label={titleLabel}
             value={tune.title}
             maxLength={TUNE_LIMITS.title}
             onChange={(title) => actions.change(key, { title })}

@@ -7,6 +7,7 @@ import { Group } from '../../../ui/form/Group'
 import { isFocusLost } from '../../../ui/paneFocus'
 import { PopoverDialog } from '../../../ui/PopoverDialog'
 import { useLatest } from '../../../ui/useLatest'
+import { TITLE_FIELD } from '../../tune/tuneFormCopy'
 import { TITLE_REQUIRED } from '../../tune/tuneFormValues'
 import type { FoundTune } from '../foundTune'
 import {
@@ -17,6 +18,7 @@ import {
   NO_TUNES_FOUND,
   notImportedNote,
   OVER_LIMIT_NOTE,
+  repeatedTuneName,
   SET_FOR_ALL,
   SET_FOR_ALL_BUTTON,
   SHORTENED_NOTE,
@@ -236,13 +238,17 @@ function LargeReview({ review, actions }: ListProps) {
         <ButtonContext value={NO_BUTTON_PROPS}>
           <Group>
             <FoundTuneTableHeader />
-            {rows.map((row) => {
+            {rows.map((row, index) => {
               const tune = ownTune(row)
+              const name = nameOfRow(row)
               return (
                 <FoundTuneTableRow
                   key={row.key}
                   row={row}
-                  name={nameOfRow(row)}
+                  name={name}
+                  titleLabel={
+                    name === nameOf(row) ? TITLE_FIELD : repeatedTuneName(TITLE_FIELD, index + 1)
+                  }
                   keyText={shortKeyText(tune)}
                   status={tune.status ?? defaultStatus}
                   details={otherDetails(tune, played)}
