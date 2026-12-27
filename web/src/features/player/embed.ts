@@ -1,5 +1,10 @@
 import type { LocalRecordingLink } from '../../db/types'
-import { SLIPPERY_HILL_ORIGIN, validSlipperyHillRef, youtubeId } from '../links/detect'
+import {
+  SLIPPERY_HILL_FILES,
+  SLIPPERY_HILL_ORIGIN,
+  validSlipperyHillRef,
+  youtubeId,
+} from '../links/detect'
 import { WEB_PROTOCOLS } from '../links/display'
 import { VIDEO_HEIGHT_PX } from './playerHeight'
 
@@ -136,7 +141,7 @@ export function embedFor(link: EmbeddableLink, options?: { autoplay?: boolean })
       if (!validSlipperyHillRef(ref)) return null
       return {
         kind: 'audio',
-        src: `${SLIPPERY_HILL_ORIGIN}/system/files/${ref}`,
+        src: `${SLIPPERY_HILL_ORIGIN}${SLIPPERY_HILL_FILES}${ref}`,
         height: 60,
         allow: 'autoplay',
       }

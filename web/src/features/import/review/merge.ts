@@ -6,6 +6,7 @@ import { setTuning, tuningEntry } from '../../../domain/instruments'
 import { sameText } from '../../../text/fold'
 import { sameList } from '../../../text/lists'
 import { detectProvider } from '../../links/detect'
+import { normalizeUrl } from '../../links/normalizeUrl'
 import type { FoundLink, FoundTune } from '../foundTune'
 import { isEmptyValue } from './reviewModel'
 
@@ -92,14 +93,13 @@ function filledFields(current: CurrentValues, tune: FoundTune): FilledFields {
 /** One string for each link, equal for two links to the same recording. */
 function linkIdentity(url: string): string {
   const { provider, provider_ref } = detectProvider(url)
-  return provider_ref === null
-    ? url.replace(/^https?:\/\//i, 'https://')
-    : `${provider} ${provider_ref}`
+  return provider_ref === null ? normalizeUrl(url, provider, null) : `${provider} ${provider_ref}`
 }
 
 /**
  * The links to add to a tune that already has some: each one it does not have, once. Two
- * addresses of the same recording on one service are the same link.
+ * addresses of the same recording on one service are the same link, and so are two that the API
+ * stores as one.
  */
 export function missingLinks<Link extends { url: string }>(
   current: readonly { url: string }[],
