@@ -206,4 +206,59 @@ import Testing
         #expect(model.failure == CommandError.placeNotFoundMessage)
         #expect(sink.captures.isEmpty)
     }
+
+    @Test(arguments: [true, false])
+    func movingRecordingsReportsTheMoveAndTheDelete(deletingSource: Bool) async throws {
+        let store = try root.open()
+        let hall = try await place(store, "Town Hall")
+        let barn = try await place(store, "Barn")
+        try await putRecording(store, "r1", placeID: hall.id)
+        let model = try await loaded(store)
+        try await eventually { model.moveDestinations(from: hall.id).map(\.id) == [barn.id] }
+
+        #expect(await model.moveRecordings(from: hall.id, to: barn.id, deletingSource: deletingSource))
+
+        try await eventually { model.rows?.first { $0.id == barn.id }?.recordings == 1 }
+        #expect(model.rows?.contains { $0.id == hall.id } == !deletingSource)
+        #expect(model.moveDestinations(from: hall.id).isEmpty)
+        let sent = ["saved_location_recordings_moved"] + (deletingSource ? ["saved_location_deleted"] : [])
+        #expect(sink.captures.map(\.name) == sent)
+    }
+
+    @Test func offersNoMoveWithoutRecordingsOrAnotherLocation() async throws {
+        let store = try root.open()
+        let hall = try await place(store, "Town Hall")
+        try await putRecording(store, "r1", placeID: hall.id)
+        let model = try await loaded(store)
+        try await eventually { model.rows?.first?.recordings == 1 }
+        #expect(model.moveDestinations(from: hall.id).isEmpty)
+
+        let barn = try await place(store, "Barn")
+        try await eventually { model.rows?.count == 2 }
+        #expect(model.moveDestinations(from: hall.id).map(\.id) == [barn.id])
+        #expect(model.moveDestinations(from: barn.id).isEmpty)
+    }
+
+    @Test func aMoveToALocationDeletedElsewhereReportsAFailureAndNothingElse() async throws {
+        let store = try root.open()
+        let hall = try await place(store, "Town Hall")
+        let barn = try await place(store, "Barn")
+        try await putRecording(store, "r1", placeID: hall.id)
+        let model = try await loaded(store)
+        try await Commands(store: store).deleteSavedPlace(barn.id)
+
+        #expect(await model.moveRecordings(from: hall.id, to: barn.id, deletingSource: true) == false)
+
+        #expect(model.failure == CommandError.placeNotFoundMessage)
+        #expect(sink.captures.isEmpty)
+    }
+
+    @Test func moveWordsMatchTheWeb() throws {
+        try expectMatchesWeb(
+            "web/src/features/settings/settingsCopy.ts",
+            [
+                ("MOVE_RECORDINGS", SavedLocationsText.moveRecordings), ("MOVE_ONLY", SavedLocationsText.moveOnly),
+                ("MOVE_AND_DELETE_LOCATION", SavedLocationsText.moveAndDelete),
+            ])
+    }
 }

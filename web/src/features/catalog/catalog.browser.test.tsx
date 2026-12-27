@@ -580,7 +580,7 @@ it('archives and deletes a tune from its row', async () => {
 })
 
 it.each([false, true])(
-  "deletes a tune's recordings only when the musician checks the box: %s",
+  "deletes a tune's recordings only when the musician picks that button: %s",
   async (chosen) => {
     const db = openTestDb()
     const { ids } = await seed(db)
@@ -593,13 +593,6 @@ it.each([false, true])(
     await row('Cluck Old Hen').click({ button: 'right' })
     await page.getByRole('menuitem', { name: DELETE }).click()
     const alert = page.getByRole('alertdialog', { name: deleteTuneTitle('Cluck Old Hen') })
-    const box = alert.getByRole('checkbox')
-    await expect.element(box).not.toBeChecked()
-    if (chosen) {
-      // The drawn mark lies over the native input, so the press lands on the label around both.
-      await page.elementLocator(box.element().closest('label')!).click()
-      await expect.element(box).toBeChecked()
-    }
     const action = chosen ? deleteTunesWithRecordingsAction(1, 2) : deleteTunesAction(1)
     await alert.getByRole('button', { name: action, exact: true }).click()
 

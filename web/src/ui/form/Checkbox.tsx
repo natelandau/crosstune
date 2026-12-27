@@ -7,36 +7,17 @@ const TARGET =
 
 /**
  * A checkbox with no text of its own, for a row whose content shows what it includes. `label`
- * is its accessible name, an action plus the thing: "Include Soldier's Joy". With
- * `showLabel`, the label shows beside the mark and pressing it toggles the box too.
+ * is its accessible name, an action plus the thing: "Include Soldier's Joy".
  */
 export function Checkbox({
   label,
-  showLabel = false,
   isSelected,
   onChange,
 }: {
   label: string
-  showLabel?: boolean
   isSelected: boolean
   onChange: (selected: boolean) => void
 }) {
-  if (showLabel) {
-    return (
-      <AriaCheckbox
-        isSelected={isSelected}
-        onChange={onChange}
-        className="group flex cursor-default items-center"
-      >
-        <span
-          className={`${TARGET} group-data-[hovered]:before:scale-100 group-data-[hovered]:before:opacity-100`}
-        >
-          <CheckMark />
-        </span>
-        <span className="t-body">{label}</span>
-      </AriaCheckbox>
-    )
-  }
   return (
     <AriaCheckbox
       aria-label={label}

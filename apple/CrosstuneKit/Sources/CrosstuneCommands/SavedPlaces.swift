@@ -38,6 +38,14 @@ private func liveSavedPlace(_ id: String, db: Database) throws -> SavedPlace {
     return place
 }
 
+extension Recording {
+    /// Whether the recording's point is only a copy of `place`'s, so it says nothing of its own.
+    fileprivate func borrowsPoint(of place: SavedPlace) -> Bool {
+        placeOrigin == PlaceOrigin.picked.rawValue && placeAccuracyM == nil && placeLat == place.lat
+            && placeLon == place.lon
+    }
+}
+
 extension StoreWriter {
     /// Saves a location. Refuses a name that trims to nothing.
     @discardableResult
@@ -70,6 +78,31 @@ extension StoreWriter {
     public func deleteSavedPlace(_ placeID: String, at time: Timestamp = .now) throws {
         _ = try liveSavedPlace(placeID, db: db)
         try deleteCascading(.places, id: placeID, at: time)
+    }
+
+    /// Links every live recording of one saved location to another, and with `deletingSource` deletes
+    /// the emptied location. A recording keeps its own point; one that took the old location's point
+    /// takes the new one's, unnamed so the server names it. Refuses a missing location, or one moved
+    /// to itself.
+    public func moveSavedPlaceRecordings(
+        from sourceID: String, to destinationID: String, deletingSource: Bool, at time: Timestamp = .now
+    ) throws {
+        guard sourceID != destinationID else { throw CommandError.placeNotFound }
+        let source = try liveSavedPlace(sourceID, db: db)
+        let destination = try liveSavedPlace(destinationID, db: db)
+        let linked = try Recording.fetchAll(
+            db, sql: "SELECT * FROM recordings WHERE place_id = ? AND deleted_at IS NULL", arguments: [sourceID])
+        for var recording in linked {
+            if recording.borrowsPoint(of: source) {
+                recording.placeLat = destination.lat
+                recording.placeLon = destination.lon
+                recording.placeName = nil
+            }
+            recording.placeID = destination.id
+            try put(recording, at: time)
+            try requeueFailedUpload(recording.id, at: time)
+        }
+        if deletingSource { try deleteSavedPlace(sourceID, at: time) }
     }
 
     /// Sets a live recording's place from a pick, and records where it came from: the device
@@ -140,6 +173,15 @@ extension Commands {
 
     public func deleteSavedPlace(_ placeID: String, at time: Timestamp = .now) async throws {
         try await store.write { writer in try writer.deleteSavedPlace(placeID, at: time) }
+    }
+
+    public func moveSavedPlaceRecordings(
+        from sourceID: String, to destinationID: String, deletingSource: Bool, at time: Timestamp = .now
+    ) async throws {
+        try await store.write { writer in
+            try writer.moveSavedPlaceRecordings(
+                from: sourceID, to: destinationID, deletingSource: deletingSource, at: time)
+        }
     }
 
     public func setRecordingPlace(_ recordingID: String, pick: PlacePick, at time: Timestamp = .now) async throws {

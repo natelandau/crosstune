@@ -1651,6 +1651,16 @@
         "feature_usage"
       ]
     },
+    "saved_location_recordings_moved": {
+      "description": "The user moved every recording of a saved location to another one. A saved_location_deleted follows when the emptied location was deleted too.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "feature_usage"
+      ]
+    },
     "location_opened_in_maps": {
       "description": "The user opened a recording's location in Maps.",
       "clients": [

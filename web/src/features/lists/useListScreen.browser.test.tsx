@@ -44,7 +44,7 @@ beforeEach(async () => {
 })
 
 function setup(id = listId, answer = true, engine?: SyncEngine) {
-  const confirm = vi.fn().mockResolvedValue({ confirmed: answer, optionSelected: false })
+  const confirm = vi.fn().mockResolvedValue({ confirmed: answer, optionChosen: false })
   const leave = vi.fn()
   const analytics = recordingAnalytics()
   const Data = dataProviders({ db, analytics, engine })

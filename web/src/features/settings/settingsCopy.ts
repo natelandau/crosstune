@@ -1,5 +1,5 @@
-import { formatBytes, formatCount } from '../../text/format'
-import { NAME_LOCATION_TITLE } from '../recordings/recordingsCopy'
+import { countRecordings, formatBytes, formatCount } from '../../text/format'
+import { countRecordingsTitleCase, NAME_LOCATION_TITLE } from '../recordings/recordingsCopy'
 
 export const SIGN_OUT = 'Sign Out'
 export const ACCOUNT_OFFLINE = 'Signing out and deleting your account need a connection.'
@@ -84,9 +84,27 @@ export const DELETE_LOCATION = 'Delete Location'
 export const DELETE_LOCATION_MESSAGE =
   'Its recordings keep their location and show their street address.'
 export const LOCATION_GONE = 'Location not found'
+export const MOVE_RECORDINGS = 'Move Recordings…'
+export const MOVE_ONLY = 'Move Only'
+export const MOVE_AND_DELETE_LOCATION = 'Move and Delete Location'
 
-export const savedLocationRecordings = (count: number) =>
-  count === 1 ? '1 recording' : `${formatCount(count)} recordings`
+export const moveRecordingsHelp = (count: number) =>
+  count === 1
+    ? 'Moves its recording to another saved location.'
+    : `Moves all ${countRecordings(count)} to another saved location.`
+
+/** `Move 5 Recordings` */
+export const moveRecordingsTitle = (count: number) => `Move ${countRecordingsTitleCase(count)}`
+
+export const chooseLocationHelp = (count: number) =>
+  `Choose the location to move ${count === 1 ? 'it' : 'them'} to.`
+
+/** `Move 5 recordings to "Grange Hall"?` */
+export const moveRecordingsQuestion = (count: number, to: string) =>
+  `Move ${countRecordings(count)} to "${to}"?`
+
+export const moveRecordingsMessage = (count: number, from: string, to: string) =>
+  `${count === 1 ? 'It' : 'They'} will show the name "${to}". You can also delete "${from}", which will have no recordings.`
 
 /** `Delete "Town Hall"?` */
 export const deleteLocationTitle = (name: string) => `Delete "${name}"?`

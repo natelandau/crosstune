@@ -51,10 +51,10 @@ beforeEach(async () => {
   }
 })
 
-function setup(context: SelectionContext = CATALOG, answer = true, optionSelected = false) {
+function setup(context: SelectionContext = CATALOG, answer = true, optionChosen = false) {
   const confirm = vi
     .fn<(question: ConfirmQuestion) => Promise<ConfirmAnswer>>()
-    .mockResolvedValue({ confirmed: answer, optionSelected })
+    .mockResolvedValue({ confirmed: answer, optionChosen })
   const toast = vi.fn<(message: string, undo?: () => void) => void>()
   const onExit = vi.fn()
   const analytics = recordingAnalytics()
@@ -128,13 +128,13 @@ describe('useBulkActionsWith', () => {
 
   it.each([false, true])(
     'deletes the recordings only when the option is chosen: %s',
-    async (optionSelected) => {
+    async (optionChosen) => {
       await db.recordings.put(recordingRow('sent', { tune_id: entries[1]!.tune.id }))
-      const { result, onExit } = setup(CATALOG, true, optionSelected)
+      const { result, onExit } = setup(CATALOG, true, optionChosen)
       press(result.current.more, deleteTunesLabel(3))
       await expect.poll(() => onExit.mock.calls.length).toBe(1)
       expect(await db.recordings.get('sent')).toMatchObject(
-        optionSelected ? { deleted_at: expect.any(String) } : { tune_id: null, deleted_at: null },
+        optionChosen ? { deleted_at: expect.any(String) } : { tune_id: null, deleted_at: null },
       )
     },
   )
@@ -189,7 +189,7 @@ describe('useBulkActionsWith', () => {
       removeFromListLabel(2),
       deleteTunesLabel(2),
     ])
-    confirm.mockResolvedValue({ confirmed: false, optionSelected: false })
+    confirm.mockResolvedValue({ confirmed: false, optionChosen: false })
     press(result.current.more, deleteTunesLabel(2))
     await expect.poll(() => confirm.mock.lastCall?.[0]).toMatchObject({ title: 'Delete 2 tunes?' })
     press(result.current.statusItems, STATUS_LABELS.known)

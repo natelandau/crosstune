@@ -1,6 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useRef, useState } from 'react'
-import { deleteSavedPlace, renameSavedPlace, savedPlaceName } from '../../commands/places'
+import {
+  deleteSavedPlace,
+  moveSavedPlaceRecordings,
+  renameSavedPlace,
+  savedPlaceName,
+} from '../../commands/places'
 import { useDb } from '../../db/DbProvider'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalPlace } from '../../db/types'
@@ -40,7 +45,7 @@ async function renameSavedLocation(
 }
 
 export interface SavedLocationActions {
-  /** Why the last rename or delete failed, cleared by the next one. */
+  /** Why the last rename, move, or delete failed, cleared by the next one. */
   failure: string | null
   clearFailure: () => void
   /**
@@ -54,6 +59,11 @@ export interface SavedLocationActions {
    * rather than holding it in `failure`.
    */
   commitRename: (id: string, name: string) => Promise<void>
+  /**
+   * Moves every recording of `from` to `to`, and with `deleteSource` deletes `from` too.
+   * Resolves whether it did.
+   */
+  moveRecordings: (from: string, to: string, options: { deleteSource: boolean }) => Promise<boolean>
   /** Resolves whether the location was deleted. */
   remove: (id: string) => Promise<boolean>
 }
@@ -63,7 +73,7 @@ export interface SavedLocations extends SavedLocationActions {
   rows: SavedLocationRow[] | undefined
 }
 
-/** The saved locations and the two things Settings does with one: rename and delete. */
+/** The saved locations and what Settings does with one: rename, move its recordings, delete. */
 export function useSavedLocations(): SavedLocations {
   const db = useDb()
   const rows = useLiveQuery(() => readSavedLocations(db), [db])
@@ -71,8 +81,8 @@ export function useSavedLocations(): SavedLocations {
 }
 
 /**
- * Renames and deletes a saved location, without reading the list. Neither event carries any
- * part of the location.
+ * Renames a saved location, moves its recordings, and deletes it, without reading the list. No
+ * event carries any part of the location.
  */
 export function useSavedLocationActions(): SavedLocationActions {
   const db = useDb()
@@ -90,35 +100,42 @@ export function useSavedLocationActions(): SavedLocationActions {
     [db, analytics],
   )
 
+  /** Runs one action, keeping why it failed. Resolves whether it worked. */
+  const attempt = useCallback(async (run: () => Promise<void>) => {
+    setFailure(null)
+    try {
+      await run()
+    } catch (error) {
+      setFailure(messageFor(error))
+      return false
+    }
+    return true
+  }, [])
+
   const rename = useCallback(
-    async (id: string, name: string) => {
-      setFailure(null)
-      try {
-        await commitRename(id, name)
-      } catch (error) {
-        setFailure(messageFor(error))
-        return false
-      }
-      return true
-    },
-    [commitRename],
+    (id: string, name: string) => attempt(() => commitRename(id, name)),
+    [attempt, commitRename],
+  )
+
+  const moveRecordings = useCallback(
+    (from: string, to: string, options: { deleteSource: boolean }) =>
+      attempt(async () => {
+        await moveSavedPlaceRecordings(db, from, to, options)
+        analytics.send('saved_location_recordings_moved', {})
+        if (options.deleteSource) analytics.send('saved_location_deleted', {})
+      }),
+    [attempt, db, analytics],
   )
 
   const remove = useCallback(
-    async (id: string) => {
-      setFailure(null)
-      try {
+    (id: string) =>
+      attempt(async () => {
         await deleteSavedPlace(db, id)
-      } catch (error) {
-        setFailure(messageFor(error))
-        return false
-      }
-      analytics.send('saved_location_deleted', {})
-      return true
-    },
-    [db, analytics],
+        analytics.send('saved_location_deleted', {})
+      }),
+    [attempt, db, analytics],
   )
 
   const clearFailure = useCallback(() => setFailure(null), [])
-  return { failure, clearFailure, rename, commitRename, remove }
+  return { failure, clearFailure, rename, commitRename, moveRecordings, remove }
 }

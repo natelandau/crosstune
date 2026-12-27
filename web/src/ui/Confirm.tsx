@@ -13,7 +13,6 @@ import {
 import { Dialog, Heading } from 'react-aria-components'
 import { CANCEL, OK } from './confirmCopy'
 import type { ConfirmAnswer, ConfirmOption } from './confirmQuestion'
-import { Checkbox } from './form/Checkbox'
 import { useStampedDensity } from '../platform/density'
 import { Button } from './Button'
 import { PointerOverlay } from './PointerOverlay'
@@ -60,7 +59,7 @@ interface Owner {
   settle: (answer: ConfirmAnswer) => void
 }
 
-const DECLINED: ConfirmAnswer = { confirmed: false, optionSelected: false }
+const DECLINED: ConfirmAnswer = { confirmed: false, optionChosen: false }
 
 interface ConfirmApi {
   ask: (options: Shown, token: Token) => Promise<ConfirmAnswer>
@@ -77,7 +76,7 @@ const ConfirmContext = createContext<ConfirmApi | null>(null)
 // eslint-disable-next-line react-refresh/only-export-components
 export function useConfirm(): Confirm {
   const ask = useAsk('useConfirm')
-  // A plain yes or no has nowhere to report a checked option, so it never shows one.
+  // A plain yes or no has nowhere to report the option, so it never shows one.
   return useCallback(
     async (options) => (await ask({ ...options, option: undefined })).confirmed,
     [ask],
@@ -85,8 +84,8 @@ export function useConfirm(): Confirm {
 }
 
 /**
- * Returns a function that asks a destructive question with an optional checkbox beside its
- * action, unchecked at first, and reports whether it was checked when the action was chosen.
+ * Returns a function that asks a question with two ways to go ahead, and reports which was
+ * chosen.
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function useConfirmWithOption(): ConfirmWithOption {
@@ -126,40 +125,37 @@ function useAsk(hook: string): (options: Shown) => Promise<ConfirmAnswer> {
   )
 }
 
-/** What the dialog shows now: the option, when checked, renames the action and the message. */
-function shownText(options: Shown, optionSelected: boolean): { message: string; action: string } {
-  const { option } = options
-  return option && optionSelected
-    ? { message: option.selectedMessage, action: option.selectedAction }
-    : { message: options.message, action: options.action }
-}
+type OnAnswer = (confirmed: boolean, optionChosen?: boolean) => void
 
-/** The option's checkbox, unchecked until the musician checks it. */
-function ConfirmOptionCheckbox({
+/**
+ * The two ways to go ahead, stacked at full width so each label can say all it does. A neutral
+ * option is the quieter one, so it takes no fill.
+ */
+function StackedActions({
+  options: { action, tone = 'danger' },
   option,
-  isSelected,
-  onChange,
-}: {
-  option: ConfirmOption
-  isSelected: boolean
-  onChange: (selected: boolean) => void
-}) {
-  return <Checkbox label={option.label} showLabel isSelected={isSelected} onChange={onChange} />
-}
-
-function PointerAlert({
-  options,
-  optionSelected,
-  onOptionChange,
   onAnswer,
 }: {
   options: Shown
-  optionSelected: boolean
-  onOptionChange: (selected: boolean) => void
-  onAnswer: (ok: boolean) => void
+  option: ConfirmOption
+  onAnswer: OnAnswer
 }) {
-  const { title, option, alert = false, tone = 'danger' } = options
-  const { message, action } = shownText(options, optionSelected)
+  const optionTone = option.tone ?? tone
+  return (
+    <>
+      <Button variant={TONE_FILL[tone]} fullWidth label={action} onPress={() => onAnswer(true)} />
+      <Button
+        variant={optionTone === 'neutral' ? 'secondary' : TONE_FILL[optionTone]}
+        fullWidth
+        label={option.action}
+        onPress={() => onAnswer(true, true)}
+      />
+    </>
+  )
+}
+
+function PointerAlert({ options, onAnswer }: { options: Shown; onAnswer: OnAnswer }) {
+  const { title, message, action, tone = 'danger', option, alert = false } = options
   const messageId = useId()
   return (
     <PointerOverlay
@@ -172,19 +168,9 @@ function PointerAlert({
         <Heading slot="title" level={2} className="t-heading pt-1">
           {title}
         </Heading>
-        {/* Checking the option rewrites the message, which a description alone never re-reads. */}
-        <p id={messageId} aria-live={option && 'polite'} className="t-body text-secondary pt-1">
+        <p id={messageId} className="t-body text-secondary pt-1">
           {message}
         </p>
-        {option && (
-          <div className="pt-3">
-            <ConfirmOptionCheckbox
-              option={option}
-              isSelected={optionSelected}
-              onChange={onOptionChange}
-            />
-          </div>
-        )}
         {alert ? (
           <div className="flex pt-5">
             <Button
@@ -193,6 +179,18 @@ function PointerAlert({
               label={action}
               autoFocus
               onPress={() => onAnswer(true)}
+            />
+          </div>
+        ) : option ? (
+          <div className="flex flex-col gap-2 pt-5">
+            <StackedActions options={options} option={option} onAnswer={onAnswer} />
+            {/* Focus starts here, so Return never goes ahead. */}
+            <Button
+              variant="secondary"
+              fullWidth
+              label={CANCEL}
+              autoFocus
+              onPress={() => onAnswer(false)}
             />
           </div>
         ) : (
@@ -232,7 +230,6 @@ function PointerAlert({
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const density = useStampedDensity()
   const [shown, setShown] = useState<{ options: Shown; open: boolean } | null>(null)
-  const [optionSelected, setOptionSelected] = useState(false)
   const owner = useRef<Owner | null>(null)
 
   const ask = useCallback<ConfirmApi['ask']>((options, token) => {
@@ -256,7 +253,6 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       }
       options.signal?.addEventListener('abort', withdrawMine, { once: true })
       owner.current = mine
-      setOptionSelected(false)
       setShown({ options, open: true })
     })
   }, [])
@@ -276,16 +272,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const messageId = useId()
   const api = useMemo(() => ({ ask, withdraw }), [ask, withdraw])
   const options = shown?.options
-  const onAnswer = (ok: boolean) =>
-    owner.current?.settle({
-      confirmed: ok,
-      optionSelected: ok && options?.option !== undefined && optionSelected,
-    })
-  const text = options && {
-    ...shownText(options, optionSelected),
-    tone: options.alert ? undefined : (options.tone ?? 'danger'),
-  }
-
+  const option = options?.option
+  const onAnswer: OnAnswer = (confirmed, optionChosen = false) =>
+    owner.current?.settle({ confirmed, optionChosen })
   return (
     <ConfirmContext value={api}>
       {children}
@@ -298,39 +287,29 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           title={options?.title ?? ''}
           height="fit"
           describedBy={messageId}
-          primary={text && { label: text.action, tone: text.tone, onPress: () => onAnswer(true) }}
+          primary={
+            options && !option
+              ? {
+                  label: options.action,
+                  tone: options.alert ? undefined : (options.tone ?? 'danger'),
+                  onPress: () => onAnswer(true),
+                }
+              : undefined
+          }
           cancel={options?.alert ? null : undefined}
           accessory={
-            options?.option && (
-              <ConfirmOptionCheckbox
-                option={options.option}
-                isSelected={optionSelected}
-                onChange={setOptionSelected}
-              />
-            )
+            option && <StackedActions options={options} option={option} onAnswer={onAnswer} />
           }
         >
-          {text && (
-            <p
-              id={messageId}
-              aria-live={options?.option && 'polite'}
-              className="t-body text-secondary"
-            >
-              {text.message}
+          {options && (
+            <p id={messageId} className="t-body text-secondary">
+              {options.message}
             </p>
           )}
         </Sheet>
       ) : (
         <AnimatePresence>
-          {shown?.open && (
-            <PointerAlert
-              key="alert"
-              options={shown.options}
-              optionSelected={optionSelected}
-              onOptionChange={setOptionSelected}
-              onAnswer={onAnswer}
-            />
-          )}
+          {shown?.open && <PointerAlert key="alert" options={shown.options} onAnswer={onAnswer} />}
         </AnimatePresence>
       )}
     </ConfirmContext>

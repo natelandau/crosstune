@@ -76,12 +76,17 @@ const FILLED: Record<ButtonVariant, boolean> = {
 }
 
 const SIZE: Record<ButtonSize, { type: string; inset: string; box: string; solid: string }> = {
-  compact: { type: 't-secondary', inset: 'px-2.5', box: SIZE_CLASS.compact.minH, solid: 'size-4' },
-  regular: { type: 't-body', inset: 'px-3', box: SIZE_CLASS.regular.minH, solid: 'size-4' },
-  large: { type: 't-body', inset: 'px-5', box: SIZE_CLASS.large.minH, solid: 'size-4' },
+  compact: {
+    type: 't-secondary',
+    inset: 'px-2.5 py-0.5',
+    box: SIZE_CLASS.compact.minH,
+    solid: 'size-4',
+  },
+  regular: { type: 't-body', inset: 'px-3 py-0.75', box: SIZE_CLASS.regular.minH, solid: 'size-4' },
+  large: { type: 't-body', inset: 'px-5 py-0.75', box: SIZE_CLASS.large.minH, solid: 'size-4' },
   hero: {
     type: 't-hero-label',
-    inset: 'px-3',
+    inset: 'px-3 py-0.75',
     box: 'min-h-(--size-hero) w-(--width-hero) max-w-full',
     solid: 'size-(--size-hero-glyph)',
   },

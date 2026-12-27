@@ -74,7 +74,7 @@ function mount(
 ) {
   const confirm = vi.fn(async (): Promise<ConfirmAnswer> => ({
     confirmed: answer,
-    optionSelected: false,
+    optionChosen: false,
   }))
   const leave = vi.fn()
   const analytics = recordingAnalytics()
@@ -246,7 +246,7 @@ describe('useTuneScreen', () => {
     )
     const confirm = vi.fn(async (): Promise<ConfirmAnswer> => ({
       confirmed: true,
-      optionSelected: false,
+      optionChosen: false,
     }))
     const leave = vi.fn()
     const hook = renderHook(({ id }) => useTuneScreen(id, { confirm, leave }), {

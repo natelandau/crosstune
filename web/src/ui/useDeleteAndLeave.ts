@@ -27,7 +27,7 @@ export function useDeleteAndLeave({
   /** Says whether the question was confirmed and whether its option was checked. */
   confirm: (question: ConfirmQuestion) => Promise<ConfirmAnswer>
   /** Receives whether the question's option was checked. */
-  remove: (choice: { optionSelected: boolean }) => Promise<void>
+  remove: (choice: { optionChosen: boolean }) => Promise<void>
   leave: () => void
   /** Runs once the delete is confirmed, for a page that clears its own error line. */
   onStart?: () => void
@@ -86,7 +86,7 @@ export function useDeleteAndLeave({
       onStart?.()
       setDeletingName(name)
       try {
-        await remove({ optionSelected: answer.optionSelected })
+        await remove({ optionChosen: answer.optionChosen })
       } catch (caught) {
         release()
         if (!same()) return

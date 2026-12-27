@@ -6,7 +6,7 @@ import { useDeleteAndLeave } from './useDeleteAndLeave'
 const ASK = { title: 'Delete it?', message: 'It goes.', action: 'Delete' }
 
 function answered(confirmed: boolean): ConfirmAnswer {
-  return { confirmed, optionSelected: false }
+  return { confirmed, optionChosen: false }
 }
 
 /** A promise and the function that settles it, for holding a write in flight. */

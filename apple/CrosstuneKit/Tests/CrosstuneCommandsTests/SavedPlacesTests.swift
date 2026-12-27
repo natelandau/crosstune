@@ -270,4 +270,83 @@ import Testing
         #expect(shownPlaceName(unnamed, places: ["p1": place]) == nil)
         #expect(shownPlaceName(unlinked, places: ["p1": place]) == "Denver, CO")
     }
+
+    private struct MovedPoint: Sendable {
+        let origin: PlaceOrigin
+        let lat: Double
+        let accuracyM: Int?
+        let takesNewPoint: Bool
+    }
+
+    @Test(arguments: [
+        // Copied from the old location, so it follows to the new one.
+        MovedPoint(origin: .picked, lat: 36.3, accuracyM: nil, takesNewPoint: true),
+        // Its own point elsewhere, and a device's fix at the old pin.
+        MovedPoint(origin: .picked, lat: 36.31, accuracyM: nil, takesNewPoint: false),
+        MovedPoint(origin: .device, lat: 36.3, accuracyM: 5, takesNewPoint: false),
+    ])
+    private func movingRecordingsRelinksAndSettlesThePoint(_ moved: MovedPoint) async throws {
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let old = try await commands.createSavedPlace(
+            name: "Old", lat: 36.3, lon: -82.4, address: nil, applePlaceID: nil)
+        let new = try await commands.createSavedPlace(
+            name: "New", lat: 36.4, lon: -82.5, address: nil, applePlaceID: nil)
+        try await store.write { writer in
+            for (id, deletedAt) in [("r1", nil), ("gone", Timestamp.now)] {
+                try writer.put(
+                    Recording(
+                        id: id, deletedAt: deletedAt, tuneID: nil, source: "microphone", addedAt: .now,
+                        placeName: "Own name", placeLat: moved.lat, placeLon: -82.4,
+                        placeAccuracyM: moved.accuracyM, placeID: old.id, placeOrigin: moved.origin.rawValue))
+            }
+        }
+
+        try await commands.moveSavedPlaceRecordings(from: old.id, to: new.id, deletingSource: false)
+
+        let row = try await recording(store, "r1")
+        #expect(row.placeID == new.id)
+        #expect(row.placeLat == (moved.takesNewPoint ? 36.4 : moved.lat))
+        #expect(row.placeLon == (moved.takesNewPoint ? -82.5 : -82.4))
+        #expect(row.placeName == (moved.takesNewPoint ? nil : "Own name"))
+        #expect(try await recording(store, "gone").placeID == old.id)
+        let kept = try #require(try await store.read { db in try SavedPlace.fetchOne(db, key: old.id) })
+        #expect(kept.deletedAt == nil)
+    }
+
+    @Test func movingRecordingsCanDeleteTheEmptiedLocation() async throws {
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let old = try await commands.createSavedPlace(name: "Old", lat: 1, lon: 2, address: nil, applePlaceID: nil)
+        let new = try await commands.createSavedPlace(name: "New", lat: 3, lon: 4, address: nil, applePlaceID: nil)
+        try await seededRecording(store)
+        try await commands.setRecordingPlace("r1", pick: .saved(old))
+
+        try await commands.moveSavedPlaceRecordings(from: old.id, to: new.id, deletingSource: true)
+
+        #expect(try await recording(store, "r1").placeID == new.id)
+        let queued = try await store.pendingChanges(limit: 10)
+        #expect(queued.first { $0.rowID == old.id }?.op == .delete)
+        #expect(queued.first { $0.rowID == "r1" }?.data?["place_id"] == .string(new.id))
+    }
+
+    @Test func refusesToMoveRecordingsToTheSameOrADeletedLocation() async throws {
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let old = try await commands.createSavedPlace(name: "Old", lat: 1, lon: 2, address: nil, applePlaceID: nil)
+        let gone = try await commands.createSavedPlace(name: "Gone", lat: 3, lon: 4, address: nil, applePlaceID: nil)
+        try await commands.deleteSavedPlace(gone.id)
+        try await seededRecording(store)
+        try await commands.setRecordingPlace("r1", pick: .saved(old))
+
+        for destination in [old.id, gone.id, "missing"] {
+            await #expect(throws: CommandError.placeNotFound) {
+                try await commands.moveSavedPlaceRecordings(from: old.id, to: destination, deletingSource: true)
+            }
+        }
+
+        #expect(try await recording(store, "r1").placeID == old.id)
+        let kept = try #require(try await store.read { db in try SavedPlace.fetchOne(db, key: old.id) })
+        #expect(kept.deletedAt == nil)
+    }
 }

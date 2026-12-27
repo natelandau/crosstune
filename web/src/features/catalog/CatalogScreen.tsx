@@ -190,10 +190,10 @@ export function CatalogScreen() {
   }
 
   const confirmDelete = async (entry: CatalogEntry) => {
-    const { confirmed, optionSelected } = await confirm(await deleteTunesQuestion(db, [entry]))
+    const { confirmed, optionChosen } = await confirm(await deleteTunesQuestion(db, [entry]))
     if (!confirmed) return
     // An open tune's page leaves on its own once the tune is gone.
-    run(() => tuneActions.remove(entry.tune.id, { deleteRecordings: optionSelected }))
+    run(() => tuneActions.remove(entry.tune.id, { deleteRecordings: optionChosen }))
   }
 
   // One set of row handlers for the life of the screen, reading the latest render through a

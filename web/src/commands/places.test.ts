@@ -10,6 +10,7 @@ import {
   deleteSavedPlace,
   editRecording,
   linkRecordingPlace,
+  moveSavedPlaceRecordings,
   renameSavedPlace,
   setCurrentPlace,
   setRecordingPlace,
@@ -474,3 +475,76 @@ describe('editRecording', () => {
 function placeOf(place: { name: string; lat: number; lon: number }) {
   return { place_name: place.name, place_lat: place.lat, place_lon: place.lon }
 }
+
+describe('moveSavedPlaceRecordings', () => {
+  const OLD = placeRow('old', 'Elmwood Grange', { lat: 36.5, lon: -80.5 })
+  const NEW = placeRow('new', 'Grange Hall', { lat: 36.6, lon: -80.6 })
+  const borrowed = {
+    place_id: 'old',
+    place_origin: 'picked',
+    place_lat: OLD.lat,
+    place_lon: OLD.lon,
+    place_accuracy_m: null,
+    place_name: 'Elmwood Grange, 112 Mill Road',
+  } as const
+
+  beforeEach(async () => {
+    await db.places.bulkPut([OLD, NEW])
+  })
+
+  it('links every live recording to the other place and keeps the old one', async () => {
+    await db.recordings.bulkPut([
+      recordingRow('r1', { place_id: 'old' }),
+      recordingRow('r2', { place_id: 'old' }),
+      recordingRow('gone', { place_id: 'old', deleted_at: '2026-02-01T00:00:00.000Z' }),
+      recordingRow('other', { place_id: null }),
+    ])
+    await moveSavedPlaceRecordings(db, 'old', 'new', { deleteSource: false })
+    const links = (await db.recordings.toArray()).map((row) => [row.id, row.place_id])
+    expect(Object.fromEntries(links)).toEqual({ r1: 'new', r2: 'new', gone: 'old', other: null })
+    expect(await pendingFor(db, 'recordings', 'r1')).toMatchObject({
+      op: 'upsert',
+      data: { place_id: 'new' },
+    })
+    expect(await pendingFor(db, 'recordings', 'gone')).toBeUndefined()
+    expect((await db.places.get('old'))?.deleted_at).toBeNull()
+  })
+
+  it.each([
+    ['a point copied from the old place', {}, { lat: NEW.lat, lon: NEW.lon, name: null }],
+    [
+      'its own point elsewhere',
+      { place_lat: 36.51 },
+      { lat: 36.51, lon: OLD.lon, name: borrowed.place_name },
+    ],
+    [
+      "a device's fix at the old pin",
+      { place_origin: 'device', place_accuracy_m: 5 },
+      { lat: OLD.lat, lon: OLD.lon, name: borrowed.place_name },
+    ],
+  ])('settles the point of a recording with %s', async (_, fields, expected) => {
+    await db.recordings.put(recordingRow('r1', { ...borrowed, ...fields }))
+    await moveSavedPlaceRecordings(db, 'old', 'new', { deleteSource: false })
+    const row = await db.recordings.get('r1')
+    expect({ lat: row?.place_lat, lon: row?.place_lon, name: row?.place_name }).toEqual(expected)
+  })
+
+  it('deletes the emptied place when asked, leaving its recordings on the other', async () => {
+    await db.recordings.put(recordingRow('r1', { place_id: 'old' }))
+    await moveSavedPlaceRecordings(db, 'old', 'new', { deleteSource: true })
+    expect((await db.recordings.get('r1'))?.place_id).toBe('new')
+    expect(await pendingFor(db, 'places', 'old')).toMatchObject({ op: 'delete' })
+  })
+
+  it.each([
+    ['the same place', 'old'],
+    ['a missing place', 'nope'],
+    ['a deleted place', 'deleted'],
+  ])('refuses %s and writes nothing', async (_, to) => {
+    await db.places.put(placeRow('deleted', 'Gone', { deleted_at: '2026-02-01T00:00:00.000Z' }))
+    await db.recordings.put(recordingRow('r1', { place_id: 'old' }))
+    await expect(moveSavedPlaceRecordings(db, 'old', to, { deleteSource: true })).rejects.toThrow()
+    expect((await db.recordings.get('r1'))?.place_id).toBe('old')
+    expect(await db.outbox.count()).toBe(0)
+  })
+})
