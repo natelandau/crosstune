@@ -6,7 +6,7 @@ import { localIsoDate } from '../../text/localDate'
 import { KEY } from '../../ui/keyName'
 import { LINK_FIELD } from '../links/pasteLinkCopy'
 import { DETAIL_LABELS } from '../tune/detailFields'
-import { STATUS_HEADER, TITLE_FIELD } from '../tune/tuneFormCopy'
+import { STATUS_HEADER, TITLE_FIELD, TUNING_HEADER } from '../tune/tuneFormCopy'
 import { NOTES_SECTION } from '../tune/tuneScreenCopy'
 import { IMPORT_LIMIT } from './review'
 import type { PlainTarget } from './table/targets'
@@ -51,6 +51,14 @@ export const COLUMN_TARGET_LABELS: Readonly<Record<PlainTarget, string>> = {
   dont_import: "Don't Import",
   choose_instrument: 'Choose',
 }
+
+/** Names a value of the list that Crosstune could not use, on its row. */
+export function notImportedValue(label: string, value: string): string {
+  return `${label} ${value}`
+}
+
+/** The label of a tuning that names no instrument. */
+export const TUNING_LABEL = TUNING_HEADER
 
 export function tuningLabel(instrument: Instrument): string {
   return `${INSTRUMENT_LABELS[instrument]} Tuning`

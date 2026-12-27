@@ -10,10 +10,10 @@ import {
 import type { ReviewRow } from './reviewModel'
 import {
   candidateId,
+  currentAnswers,
   keepBothForAll,
   mergeAll,
-  rowsAfterMerges,
-  sameNameQuestions,
+  reviewSameNames,
   type Answer,
 } from './sameName'
 
@@ -54,7 +54,7 @@ const sallyAnns = (...keys: string[]) => keys.map((key) => reviewRow(key, { titl
 const sallyAnnEntry = (id: string): CatalogEntry =>
   catalogEntryFrom(id, { title: 'Sally Ann', archived: false })
 
-describe('sameNameQuestions', () => {
+describe('reviewSameNames', () => {
   // The Swift client reads the same file, so both clients ask the same questions.
   test.each(CASES)('$name', (c) => {
     const rows = c.rows.map((row) => reviewRow(row.id, row, row.included))
@@ -62,7 +62,7 @@ describe('sameNameQuestions', () => {
     const given = answersOf(c)
     const answers = c.mergeAll ? mergeAll(rows, catalog, given) : given
 
-    expect(sameNameQuestions(rows, catalog, answers)).toMatchObject(
+    expect(reviewSameNames(rows, catalog, answers).questions).toMatchObject(
       c.expected.map((question) => {
         const candidates = question.with.map(({ id, from, archived }) => ({
           id: candidateId(from === 'catalog' ? 'catalog' : 'list', id),
@@ -84,16 +84,29 @@ describe('sameNameQuestions', () => {
   test('tells a catalog tune from a row that has the same id', () => {
     const rows = sallyAnns('1', '2')
     const merge = (from: 'catalog' | 'list') =>
-      rowsAfterMerges(
+      reviewSameNames(
         rows,
         [sallyAnnEntry('1')],
         new Map<string, Answer>([
           ['1', { kind: 'keepBoth' }],
           ['2', { kind: 'merge', with: candidateId(from, '1') }],
         ]),
-      ).map((row) => row.key)
-    expect(merge('catalog')).toEqual(['1', '2'])
-    expect(merge('list')).toEqual(['1'])
+      ).rowsToWrite.map((row) => [row.key, row.mergeInto?.userTune.id ?? null])
+    expect(merge('catalog')).toEqual([
+      ['1', null],
+      ['2', '1'],
+    ])
+    expect(merge('list')).toEqual([['1', null]])
+  })
+
+  test('a row whose merge target is gone has no target', () => {
+    const answers = new Map<string, Answer>([
+      ['a', { kind: 'merge', with: candidateId('catalog', 'gone') }],
+    ])
+    expect(reviewSameNames(sallyAnns('a'), [], answers)).toMatchObject({
+      questions: [],
+      rowsToWrite: [{ key: 'a', mergeInto: null }],
+    })
   })
 })
 
@@ -104,7 +117,8 @@ test('Keep Both for All replaces every answer, also with several candidates', ()
     [],
     new Map<string, Answer>([['b', { kind: 'merge', with: candidateId('list', 'a') }]]),
   )
-  expect(sameNameQuestions(rows, [], answers).map(({ row, answer }) => [row, answer])).toEqual([
+  const { questions } = reviewSameNames(rows, [], answers)
+  expect(questions.map(({ row, answer }) => [row, answer])).toEqual([
     ['b', { kind: 'keepBoth' }],
     ['c', { kind: 'keepBoth' }],
   ])
@@ -118,9 +132,21 @@ test('the rows after the merges hold the values of the rows merged into them', (
     reviewRow('d', { title: 'Lost John' }, false),
   ]
   const answers = mergeAll(rows, [], new Map())
-  expect(rowsAfterMerges(rows, [], answers)).toMatchObject([
+  expect(reviewSameNames(rows, [], answers).rowsToWrite).toMatchObject([
     { key: 'a', tune: { title: 'Sally Ann', key: 'A' } },
     { key: 'b' },
   ])
   expect(rows[0]?.tune.key).toBeNull()
+})
+
+test('a question that comes back is open again', () => {
+  const rows = sallyAnns('a')
+  const catalog = [sallyAnnEntry('t')]
+  const answers = keepBothForAll(rows, catalog, new Map())
+  expect(currentAnswers(reviewSameNames(rows, catalog, answers).questions)).toEqual(answers)
+
+  const withoutQuestion = currentAnswers(reviewSameNames(rows, [], answers).questions)
+  expect(reviewSameNames(rows, catalog, withoutQuestion).questions).toMatchObject([
+    { row: 'a', answer: null },
+  ])
 })

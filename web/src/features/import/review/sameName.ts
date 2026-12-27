@@ -3,7 +3,7 @@ import { rowKey, type CatalogEntry } from '../../../db/types'
 import { foldText } from '../../../text/fold'
 import type { FoundTune } from '../foundTune'
 import { mergeFoundTunes } from './merge'
-import { cutTitle, isEmptyValue, type ReviewRow } from './reviewModel'
+import { cutTitle, isEmptyValue, type ReviewRow, type RowToWrite } from './reviewModel'
 
 /** The person's answer to whether a row is the same tune as another. */
 export type Answer = { kind: 'merge'; with: string } | { kind: 'keepBoth' }
@@ -96,10 +96,14 @@ class TargetsByName {
 
 type ChooseAnswer = (row: string, candidates: readonly Candidate[]) => Answer | null
 
-interface ReviewedNames {
+export interface SameNameReview {
   questions: Question[]
-  /** The included rows, without the ones merged into an earlier row, whose tune has their values. */
-  rows: ReviewRow[]
+  /**
+   * The included rows in order, without each row merged into an earlier one, whose tune then
+   * holds its values. A row with an open question is in it as a new tune, so wait for every
+   * answer before a write.
+   */
+  rowsToWrite: RowToWrite[]
 }
 
 /**
@@ -110,7 +114,7 @@ function reviewNames(
   rows: readonly ReviewRow[],
   catalog: readonly CatalogEntry[],
   chooseAnswer: ChooseAnswer,
-): ReviewedNames {
+): SameNameReview {
   const targets = new TargetsByName()
   catalog.forEach((entry, order) => {
     const candidate: Candidate = {
@@ -125,7 +129,7 @@ function reviewNames(
 
   const questions: Question[] = []
   // By key, so a row that another merges into is replaced in its own place.
-  const keptRows = new Map<string, ReviewRow>()
+  const rowsToWrite = new Map<string, RowToWrite>()
   const listCandidate = (row: ReviewRow): Candidate => ({
     id: candidateId('list', row.key),
     from: 'list',
@@ -153,11 +157,11 @@ function reviewNames(
     if (mergeTarget?.candidate.from === 'list') {
       const earlier = mergeTarget.candidate.tune
       const merged = { ...earlier, tune: mergeFoundTunes(earlier.tune, row.tune) }
-      keptRows.set(merged.key, merged)
+      rowsToWrite.set(merged.key, { ...merged, mergeInto: null })
       mergeTarget.candidate = listCandidate(merged)
       mergeTarget.details = detailsOf(merged.tune)
     } else {
-      keptRows.set(row.key, row)
+      rowsToWrite.set(row.key, { ...row, mergeInto: mergeTarget?.candidate.tune ?? null })
     }
     targets.add(
       mergeTarget ?? { order: catalog.length + index, candidate: listCandidate(row), details },
@@ -165,39 +169,30 @@ function reviewNames(
     )
   })
 
-  return { questions, rows: [...keptRows.values()] }
-}
-
-const givenAnswer =
-  (answers: Answers): ChooseAnswer =>
-  (row) =>
-    answers.get(row) ?? null
-
-/**
- * Ask about each included row that has the same name as a catalog tune or an earlier row. A
- * title never identifies a tune, so nothing merges without an answer. Call it again after an
- * edit, an answer, or a change to the catalog. Give it the rows as they were found, before their
- * tunings are settled.
- */
-export function sameNameQuestions(
-  rows: readonly ReviewRow[],
-  catalog: readonly CatalogEntry[],
-  answers: Answers,
-): Question[] {
-  return reviewNames(rows, catalog, givenAnswer(answers)).questions
+  return { questions, rowsToWrite: [...rowsToWrite.values()] }
 }
 
 /**
- * The rows that Add writes: the included ones, in order, without each row merged into an earlier
- * one, whose tune then holds its values. A row that merges into a catalog tune stays, because
- * the write reads that tune as it is then.
+ * Find the questions about rows that share a name with a catalog tune or an earlier row, and the
+ * rows that Add writes with the answers so far. A title never identifies a tune, so nothing
+ * merges without an answer. Call it on every render, and write from its result: `answers` alone
+ * can still name a tune that is gone. Give it the rows as they were found, before their tunings
+ * are settled.
  */
-export function rowsAfterMerges(
+export function reviewSameNames(
   rows: readonly ReviewRow[],
   catalog: readonly CatalogEntry[],
   answers: Answers,
-): ReviewRow[] {
-  return reviewNames(rows, catalog, givenAnswer(answers)).rows
+): SameNameReview {
+  return reviewNames(rows, catalog, (row) => answers.get(row) ?? null)
+}
+
+/**
+ * The answers that the questions use now, to store in place of the ones before. Without this, an
+ * answer to a question that went away would settle a new question that the person never saw.
+ */
+export function currentAnswers(questions: readonly Question[]): Map<string, Answer> {
+  return withAnswers(new Map(), questions)
 }
 
 function withAnswers(answers: Answers, questions: readonly Question[]): Map<string, Answer> {

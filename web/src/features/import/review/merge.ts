@@ -8,7 +8,7 @@ import { sameList } from '../../../text/lists'
 import { detectProvider } from '../../links/detect'
 import { normalizeUrl } from '../../links/normalizeUrl'
 import type { FoundLink, FoundTune } from '../foundTune'
-import { isEmptyValue } from './reviewModel'
+import { isEmptyValue, type RowToWrite } from './reviewModel'
 
 /** What a merge adds to a catalog tune. A field that the merge leaves alone is not in it. */
 export interface MergeChange {
@@ -119,6 +119,9 @@ export function missingLinks<Link extends { url: string }>(
  * Add. It never changes a filled value, a status, or a title. A tuning with no instrument is
  * left out, so settle the tunings first. `existingLinks` holds the tune's links that are not
  * deleted.
+ *
+ * Merges into one tune apply in the order of the rows, each to the result of the one before.
+ * So read the tune again before each one, or use `mergeChanges` to describe them all.
  */
 export function mergeAdds(
   existing: CatalogEntry,
@@ -180,6 +183,34 @@ export function mergeAdds(
     links: missingLinks(existingLinks, tune.links),
     restoresFromArchive: Boolean(userTune.archived_at),
   }
+}
+
+/**
+ * What each merge into the catalog adds, by the key of its row, in the order that Add writes
+ * them. A second merge into one tune is described against the result of the first. `linksOf`
+ * gives the links that a tune has now.
+ */
+export function mergeChanges(
+  rows: readonly RowToWrite[],
+  linksOf: (entry: CatalogEntry) => readonly { url: string }[],
+): Map<string, MergeChange> {
+  const merged = new Map<string, { entry: CatalogEntry; links: readonly { url: string }[] }>()
+  const changes = new Map<string, MergeChange>()
+  for (const { key, tune, mergeInto } of rows) {
+    if (!mergeInto) continue
+    const { id } = mergeInto.userTune
+    const { entry, links } = merged.get(id) ?? { entry: mergeInto, links: linksOf(mergeInto) }
+    const change = mergeAdds(entry, links, tune)
+    changes.set(key, change)
+    merged.set(id, {
+      entry: {
+        tune: { ...entry.tune, ...change.tune },
+        userTune: { ...entry.userTune, ...change.userTune, archived_at: null },
+      },
+      links: [...links, ...change.links],
+    })
+  }
+  return changes
 }
 
 /** Merge a row's tune into the tune of an earlier row, by the rules of `mergeAdds`. */

@@ -135,9 +135,14 @@ const INSTRUMENT_TUNINGS = new Map(
   ]),
 )
 
+/** Leave out what does not count in a tuning's letters: whitespace and "-", anywhere. */
+function joinLetters(text: string): string {
+  return text.replace(/[\s-]+/g, '').replaceAll('♯', '#')
+}
+
 /** True when the text is the letters, also with whitespace or "-" anywhere around them. */
 function spellsLetters(text: string, letters: string): boolean {
-  const joined = text.replace(/[\s-]+/g, '').replaceAll('♯', '#')
+  const joined = joinLetters(text)
   return (
     joined === letters || (readsInAnyCase(letters) && lowerAscii(joined) === lowerAscii(letters))
   )
@@ -161,4 +166,16 @@ export function tuningOfInstrument(text: string, instrument: Instrument): string
           (folded.startsWith(`${name} `) && spellsLetters(plain.slice(name.length + 1), letters)))),
   )
   return tuning?.value ?? null
+}
+
+/**
+ * True when two texts give one tuning of the instrument, such as `Cross A (AEAE)` and `AEAE`. Two
+ * texts that the app does not suggest for it are the same when their letters are.
+ */
+export function isSameTuning(a: string, b: string, instrument: Instrument): boolean {
+  const known = tuningOfInstrument(a, instrument)
+  return (
+    known === tuningOfInstrument(b, instrument) &&
+    (known !== null || spellsLetters(a, joinLetters(b)))
+  )
 }

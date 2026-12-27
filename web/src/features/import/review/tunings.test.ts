@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest'
-import type { Instrument } from '../../../api/vocabulary'
+import { TUNE_LIMITS, type Instrument } from '../../../api/vocabulary'
 import { foundTune, type FoundTune } from '../foundTune'
 import type { ReviewRow } from './reviewModel'
 import { answerTunings, settleTunings } from './tunings'
+
+const TOO_LONG = 'A'.repeat(TUNE_LIMITS.tuning + 1)
 
 const rowsOf = (...tunes: Partial<FoundTune>[]): ReviewRow[] =>
   tunes.map((fields, i) => ({
@@ -37,6 +39,8 @@ interface SettleCase {
   rows: ReturnType<typeof tuningsOf>
   assumed?: Instrument[]
   ask?: Instrument[]
+  /** The keys of the rows whose tunings wait for the answer. */
+  waiting?: string[]
 }
 
 const SETTLE_CASES: SettleCase[] = [
@@ -67,6 +71,7 @@ const SETTLE_CASES: SettleCase[] = [
     rows: [left('AEAE'), placed('five_string_banjo', 'Sawmill (gDGCD)')],
     assumed: ['five_string_banjo'],
     ask: ['violin', 'mandolin'],
+    waiting: ['0'],
   },
   {
     name: 'several played instruments have the tuning',
@@ -74,6 +79,7 @@ const SETTLE_CASES: SettleCase[] = [
     loose: ['AEAE', 'ADAE'],
     rows: [left('AEAE'), placed('violin', 'High Bass (ADAE)')],
     ask: ['violin', 'mandolin'],
+    waiting: ['0'],
   },
   {
     name: 'only an instrument that is not played has the tuning',
@@ -81,6 +87,7 @@ const SETTLE_CASES: SettleCase[] = [
     loose: ['gDGCD'],
     rows: [left('gDGCD')],
     ask: ['five_string_banjo'],
+    waiting: ['0'],
   },
   {
     name: 'a tuning in words is read for each instrument',
@@ -89,54 +96,78 @@ const SETTLE_CASES: SettleCase[] = [
     rows: [placed('tenor_banjo', 'Standard (CGDA)'), placed('tenor_banjo', 'Irish (GDAE)')],
   },
   {
-    name: 'a tuning that no instrument has is not asked about',
+    name: 'a tuning that no instrument has waits too, also alone',
+    played: ['violin'],
+    loose: ['EDAE'],
+    rows: [left('EDAE')],
+    waiting: ['0'],
+  },
+  {
+    name: 'every tuning that is left is asked about',
     played: [],
-    loose: ['EDAE', 'Dad'],
-    rows: [notImported('Tuning EDAE'), notImported('Tuning Dad')],
+    loose: ['EDAE', 'AEAE', 'DAG'],
+    rows: [left('EDAE'), left('AEAE'), placed('mountain_dulcimer', 'DAG')],
+    assumed: ['mountain_dulcimer'],
+    ask: ['violin', 'mandolin'],
+    waiting: ['0', '1'],
+  },
+  {
+    name: 'a text too long to be a tuning is not asked about',
+    played: [],
+    loose: [TOO_LONG],
+    rows: [notImported(`Tuning ${TOO_LONG}`)],
   },
 ]
 
 describe('settleTunings', () => {
-  test.each(SETTLE_CASES)('$name', ({ played, loose, rows, assumed = [], ask = [] }) => {
-    const settled = settleTunings(looseRows(...loose), new Set(played))
-    expect(tuningsOf(settled.rows)).toEqual(rows)
-    expect(settled.assumed).toEqual(assumed)
-    expect(settled.ask).toEqual(ask)
-  })
+  test.each(SETTLE_CASES)(
+    '$name',
+    ({ played, loose, rows, assumed = [], ask = [], waiting = [] }) => {
+      const settled = settleTunings(looseRows(...loose), new Set(played))
+      expect(tuningsOf(settled.rows)).toEqual(rows)
+      expect(settled).toMatchObject({ assumed, ask, waiting })
+    },
+  )
 
-  test('a filled tuning stays and the one without an instrument is not imported', () => {
-    const rows = rowsOf({ tunings: { violin: 'Cross A (AEAE)' }, looseTuning: 'GDGD' })
-    expect(tuningsOf(settleTunings(rows, new Set<Instrument>(['violin'])).rows)).toEqual([
-      {
-        tunings: { violin: 'Cross A (AEAE)' },
-        looseTuning: null,
-        notImported: ['Violin Tuning GDGD'],
-      },
-    ])
+  test.each([
+    { filled: 'Cross A (AEAE)', loose: 'AEAE', notes: [] },
+    { filled: 'ae-ae', loose: 'Cross A', notes: [] },
+    { filled: 'EDAE', loose: 'E D A E', notes: [] },
+    { filled: 'Cross A (AEAE)', loose: 'GDGD', notes: ['Violin Tuning GDGD'] },
+    { filled: 'EDAE', loose: 'AEAE', notes: ['Violin Tuning AEAE'] },
+  ])('$filled stays, and $loose beside it is noted only when it differs', (c) => {
+    const rows = rowsOf({ tunings: { violin: c.filled }, looseTuning: c.loose })
+    const stays = { tunings: { violin: c.filled }, looseTuning: null, notImported: c.notes }
+    expect(tuningsOf(answerTunings(rows, 'violin'))).toEqual([stays])
   })
 
   test('an unchecked row asks nothing and assumes nothing', () => {
     const rows = looseRows('AEAE', 'gDGCD').map((row) => ({ ...row, included: false }))
-    expect(settleTunings(rows, new Set())).toMatchObject({ assumed: [], ask: [] })
+    expect(settleTunings(rows, new Set())).toMatchObject({ assumed: [], ask: [], waiting: [] })
   })
 })
 
 describe('answerTunings', () => {
+  const empty = { tunings: {}, looseTuning: null, notImported: [] }
+
   test.each([
     {
-      name: 'an instrument takes the tunings it has, and the others are not imported',
+      name: 'an instrument takes its own tunings, and the others as they are written',
       answer: 'violin' as const,
-      expected: [placed('violin', 'Cross A (AEAE)'), notImported('Violin Tuning gDGCD')],
+      expected: [
+        placed('violin', 'Cross A (AEAE)'),
+        placed('violin', 'gDGCD'),
+        placed('violin', 'EDAE'),
+        notImported(`Tuning ${TOO_LONG}`),
+      ],
     },
     {
       name: 'no instrument leaves the tunings out, as the person chose',
       answer: 'none' as const,
-      expected: [
-        { tunings: {}, looseTuning: null, notImported: [] },
-        { tunings: {}, looseTuning: null, notImported: [] },
-      ],
+      expected: [empty, empty, empty, notImported(`Tuning ${TOO_LONG}`)],
     },
   ])('$name', ({ answer, expected }) => {
-    expect(tuningsOf(answerTunings(looseRows('AEAE', 'gDGCD'), answer))).toEqual(expected)
+    const rows = looseRows('AEAE', 'gDGCD', ' EDAE ', TOO_LONG)
+    expect(tuningsOf(answerTunings(rows, answer))).toEqual(expected)
   })
 })

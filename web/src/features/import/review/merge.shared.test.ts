@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest'
 import cases from '../../../../../fixtures/import/merge.json'
+import type { CatalogEntry } from '../../../db/types'
 import {
   catalogEntryFrom,
   foundTuneFrom,
   type CatalogCase,
   type RowCase,
 } from '../../../test/importCases'
-import { mergeAdds, mergeFoundTunes } from './merge'
+import { mergeAdds, mergeChanges, mergeFoundTunes } from './merge'
 
 interface MergeCase {
   name: string
@@ -62,5 +63,34 @@ describe('mergeFoundTunes', () => {
     expect(mergeFoundTunes(foundTuneFrom(c.before as RowCase), foundTuneFrom(c.row))).toEqual(
       foundTuneFrom(c.after as RowCase),
     )
+  })
+})
+
+test('a second merge into one tune adds only what the first left empty', () => {
+  const entry = catalogEntryFrom('t', { title: 'Lost Girl', archived: true })
+  const link = 'https://example.com/1'
+  const row = (key: string, tune: Partial<RowCase>, mergeInto: CatalogEntry | null) => ({
+    key,
+    tune: foundTuneFrom({ title: 'Lost Girl', ...tune }),
+    included: true,
+    shortened: false,
+    mergeInto,
+  })
+  const changes = mergeChanges(
+    [
+      row('a', { key: 'A', learned_from_names: ['Tom'], links: [link] }, entry),
+      row('b', { key: 'G', learned_from_names: ['Ann'], genre: 'Irish', links: [link] }, entry),
+      row('c', { key: 'D' }, null),
+    ],
+    () => [],
+  )
+  expect([...changes.keys()]).toEqual(['a', 'b'])
+  expect(changes.get('a')).toMatchObject({ tune: { key: 'A' }, restoresFromArchive: true })
+  expect(changes.get('b')).toEqual({
+    tune: { genre: 'Irish' },
+    userTune: {},
+    tuningInstruments: [],
+    links: [],
+    restoresFromArchive: false,
   })
 })

@@ -1,4 +1,5 @@
 import { TUNE_LIMITS } from '../../../api/vocabulary'
+import type { CatalogEntry } from '../../../db/types'
 import type { FoundTune } from '../foundTune'
 
 /** The most tunes that one import adds. */
@@ -12,6 +13,12 @@ export interface ReviewRow {
   included: boolean
   /** True when the title was cut to the longest title a tune can hold. */
   shortened: boolean
+}
+
+/** A row that Add writes. */
+export interface RowToWrite extends ReviewRow {
+  /** The catalog tune that the person chose to merge it into, or null to add a new tune. */
+  mergeInto: CatalogEntry | null
 }
 
 /** True for a value that a merge can fill: none, a text of whitespace, or an empty list. */

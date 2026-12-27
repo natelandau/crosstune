@@ -111,3 +111,9 @@ export function lastWords(text: string, count: number): LastWord[] {
   }
   return words
 }
+
+/** True for a text over the limit, in code points, as the API counts them. */
+export function isTooLong(text: string, limit: number): boolean {
+  // A text never has more code points than UTF-16 units.
+  return text.length > limit && Array.from(text).length > limit
+}

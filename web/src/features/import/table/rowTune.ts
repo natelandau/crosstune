@@ -2,7 +2,8 @@ import { LINK_LIMITS, TUNE_LIMITS } from '../../../api/vocabulary'
 import { foldText } from '../../../text/fold'
 import { tidyNames } from '../../../text/names'
 import { foundTune, type FoundTune } from '../foundTune'
-import { hasLetterOrNumber } from '../list/characters'
+import { notImportedValue } from '../importCopy'
+import { hasLetterOrNumber, isTooLong } from '../list/characters'
 import { tuningOfInstrument } from '../list/tunings'
 import { isEmptyCell, readCell, type Cell } from './cells'
 import { readDate, type DateOrder } from './dates'
@@ -19,12 +20,6 @@ export interface ImportedColumn {
 
 const LINE_BREAK = /\r\n|\r|\n/g
 const TITLE_BREAK = /;|\n| \/ /
-
-/** True for a text over the limit, in code points, as the API counts them. */
-function isTooLong(text: string, limit: number): boolean {
-  // A text never has more code points than UTF-16 units.
-  return text.length > limit && Array.from(text).length > limit
-}
 
 /** Keep the values that a list can hold, and give the others back in their order. */
 function keepWithinLimits(
@@ -169,7 +164,7 @@ export function readRowTune(
     const cell = cells[position]
     if (!cell || isEmptyCell(cell)) return
     const note = (value: string, label = targetLabel(target)) =>
-      tune.notImported.push(`${label} ${value}`)
+      tune.notImported.push(notImportedValue(label, value))
 
     if (target === 'notes') {
       const notes = (row[index] ?? '').replace(LINE_BREAK, '\n').trim()
