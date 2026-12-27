@@ -250,6 +250,14 @@ class OutboundBudget:
         if total is not None:
             total.count()
 
+    def refund(self, provider: Provider) -> None:
+        """Return what `spend` took for a request that was never sent."""
+        bucket = self._buckets.get(provider)
+        if bucket is not None:
+            bucket.refund()
+        if provider == Provider.TIDAL and self._tidal_total is not None:
+            self._tidal_total.refund()
+
     async def _take_shared(
         self, total: TokenBucket, provider: Provider, *, limit: float, waited: float
     ) -> None:

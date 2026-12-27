@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from crosstune.daily_use import next_day_start, report_high_use
 from crosstune.db.base import utc_now
-from crosstune.db.locks import lock_user
+from crosstune.db.locks import lock_timeout, lock_user
 from crosstune.errors import LimitReason
 from crosstune.imports.schemas import ReadAllowance
 from crosstune.models import ImportTotal, ImportUse
@@ -354,19 +354,19 @@ async def give_back(
     Args:
         session: The transaction that returns the read.
         caller: Who asked, as passed to `reserve`.
-        lock_wait_seconds: Seconds to wait for the account's lock before refusing with
-            UserBusyError, or None to wait as long as another holder keeps it.
+        lock_wait_seconds: Seconds to wait for the total's row, which a deletion of the account
+            holds, before refusing with UserBusyError, or None to wait as long as it is held.
     """
     if isinstance(caller, InstallCaller) or caller.premium:
         return
-    # A deletion of the account holds this lock while it holds the row, whose own wait has no
-    # bound.
-    await lock_user(session, caller.user_id, wait_seconds=lock_wait_seconds)
-    await session.execute(
-        update(ImportTotal)
-        .where(ImportTotal.user_id == caller.user_id, ImportTotal.count > 0)
-        .values(count=ImportTotal.count - 1)
-    )
+    # Without the account's lock, which a sync push can hold for longer than this may wait. The
+    # one statement is safe on its own.
+    async with lock_timeout(session, lock_wait_seconds):
+        await session.execute(
+            update(ImportTotal)
+            .where(ImportTotal.user_id == caller.user_id, ImportTotal.count > 0)
+            .values(count=ImportTotal.count - 1)
+        )
 
 
 async def raise_to(session: AsyncSession, *, user_id: uuid.UUID, used: int) -> None:

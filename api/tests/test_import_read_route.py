@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
-from contextlib import AsyncExitStack
 from typing import TYPE_CHECKING
 
 import pytest
@@ -28,7 +27,6 @@ from crosstune.vocabulary import ImportReadFailure
 from tests.helpers import (
     client_headers,
     fetch_user_id,
-    hold_account_lock,
     install_headers,
     jpeg_base64,
     uid,
@@ -264,28 +262,33 @@ async def test_a_failed_give_back_keeps_the_reason_of_the_read(
     assert record.levelno == logging.ERROR
 
 
-async def test_a_give_back_waits_only_a_moment_for_the_accounts_lock(
-    app, client, auth_headers, engine: AsyncEngine, tune_reader, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize(
+    "deleting", [pytest.param(False, id="sync-push"), pytest.param(True, id="account-deletion")]
+)
+async def test_only_a_held_row_stops_a_give_back(
+    app, client, auth_headers, engine: AsyncEngine, tune_reader, caplog, deleting
 ) -> None:
     _set_limits(app, request_lock_timeout_seconds=0.05)
     headers = auth_headers("user_a")
     user_id = await fetch_user_id(client, headers)
     tune_reader.error = ReadFailedError(ImportReadFailure.TIMED_OUT)
-    async with AsyncExitStack() as held:
+    async with AsyncSession(bind=engine) as other:
 
-        async def hold_lock() -> None:
-            await held.enter_async_context(hold_account_lock(engine, user_id))
+        async def hold() -> None:
+            await lock_user(other, user_id)
+            if deleting:
+                await other.execute(delete(User).where(User.id == user_id))
 
-        tune_reader.on_read = hold_lock
+        tune_reader.on_read = hold
         async with asyncio.timeout(5):
             response = await client.post(READ_URL, json=TEXT, headers=headers)
+        await other.rollback()
 
     assert response.status_code == 504
     assert response.json()["read_failure"] == "timed_out"
-    [record] = [r for r in caplog.records if r.name == "crosstune.imports.router"]
-    assert record.levelno == logging.ERROR
-    # The free read stays used.
-    assert await _used(client, headers) == 1
+    logged = [r.levelno for r in caplog.records if r.name == "crosstune.imports.router"]
+    assert logged == ([logging.ERROR] if deleting else [])
+    assert await _used(client, headers) == (1 if deleting else 0)
 
 
 async def test_a_device_count_raises_the_accounts(client, auth_headers) -> None:

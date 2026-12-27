@@ -362,6 +362,27 @@ async def test_a_limited_service_is_left_alone_until_its_wait_is_over(
     assert len(services.calls) > sent
 
 
+@pytest.mark.parametrize("backoff", ["search_backoff", "import_playlist_backoff"])
+async def test_a_read_that_waits_for_its_budget_honors_a_new_hold(
+    app, services, clock, post, backoff
+) -> None:
+    async def sleep(seconds: float) -> None:
+        clock.now += seconds
+        getattr(app.state, backoff).hold(Provider.TIDAL, 30)
+
+    budget = playlist_budget(burst=1, per_second=1.0, clock=clock, sleep=sleep)
+    await budget.spend(Provider.TIDAL)
+    app.state.import_playlist_budget = budget
+
+    response = await post(TIDAL_LINK)
+
+    assert (response.status_code, response.headers["Retry-After"]) == (429, "30")
+    assert response.json()["limit"] == "wait"
+    assert services.calls == []
+    # The request was not sent, so the next one may go at once.
+    await budget.spend(Provider.TIDAL, max_wait=0)
+
+
 async def test_a_track_with_no_page_keeps_its_title(services, post) -> None:
     services.answer_tracks("apple_music", _json({"data": [_song(1, "Sally Ann", url=None)]}))
 

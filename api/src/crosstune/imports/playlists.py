@@ -179,19 +179,16 @@ async def read_playlist(  # noqa: PLR0913 -- every option after the position is 
     if token is None:
         msg = f"Reading {ref.provider.value} playlists is not available"
         raise ServiceUnavailableError(msg)
-    held_seconds = max(
-        search_backoff.seconds_left(ref.provider), playlist_backoff.seconds_left(ref.provider)
-    )
-    if held_seconds > 0:
-        raise TooManyRequestsError(held_seconds, reason=LimitReason.IMPORT_PLAYLIST)
     service = _Service(
         provider=ref.provider,
         token=token,
         client=client,
         budget=budget,
-        backoff=playlist_backoff,
+        search_backoff=search_backoff,
+        playlist_backoff=playlist_backoff,
         timeout=timeout,
     )
+    service.refuse_if_held()
     if ref.provider == Provider.APPLE_MUSIC:
         return await _read_apple_music(ref, start_position, service=service)
     return await _read_tidal(ref, start_position, service=service)
@@ -346,8 +343,22 @@ class _Service:
     token: AppleMusicToken | TidalToken
     client: httpx2.AsyncClient
     budget: OutboundBudget
-    backoff: Backoff
+    search_backoff: Backoff
+    playlist_backoff: Backoff
     timeout: float
+
+    def refuse_if_held(self) -> None:
+        """Refuse while the service has asked for a wait.
+
+        Raises:
+            TooManyRequestsError: A 429 to a search or a playlist read still holds the service.
+        """
+        held_seconds = max(
+            self.search_backoff.seconds_left(self.provider),
+            self.playlist_backoff.seconds_left(self.provider),
+        )
+        if held_seconds > 0:
+            raise TooManyRequestsError(held_seconds, reason=LimitReason.IMPORT_PLAYLIST)
 
     async def get(self, url: str, params: Mapping[str, str]) -> object:
         """Fetch one JSON answer about the playlist, within the budget.
@@ -357,9 +368,15 @@ class _Service:
             TooManyRequestsError: The budget is empty, or the service asked for a wait.
             PlaylistReadError: The service gave no usable answer.
         """
-        with _service_errors(self.provider, backoff=self.backoff), auth_errors(self.token):
+        with _service_errors(self.provider, backoff=self.playlist_backoff), auth_errors(self.token):
             # Before the token is asked for, since a search waits while another request gets it.
             await self.budget.spend(self.provider)
+            # Another request may have got a 429 during that wait.
+            try:
+                self.refuse_if_held()
+            except TooManyRequestsError:
+                self.budget.refund(self.provider)
+                raise
             # The request's own timeout bounds each phase, which slow bytes can stretch.
             async with asyncio.timeout(self.timeout):
                 headers = await self._headers()
@@ -415,7 +432,8 @@ class _Service:
 def _service_errors(provider: Provider, *, backoff: Backoff) -> Generator[None]:
     """Turn every failure of a request to the service into the API's own error for it.
 
-    A 429 also holds the service in `backoff`. Each is raised with no cause, since the cause names the playlist's address.
+    A 429 also holds the service in `backoff`. Each is raised with no cause, since the cause
+    names the playlist's address.
     """
     try:
         yield
