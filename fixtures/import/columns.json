@@ -2805,6 +2805,17 @@
     }
   },
   {
+    "name": "markdown-divider-with-no-pipes",
+    "text": "Tune\n:--\nLost Girl\n\n| Tune | Key |\n|--|--|\n| Lost John | G |",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "key"],
+      "tunes": [{"title": "Lost John", "key": "G"}],
+      "otherTunes": [{"title": "Tune"}, {"title": "Lost Girl"}]
+    }
+  },
+  {
     "name": "list-that-crosstune-exported",
     "rows": [
       [

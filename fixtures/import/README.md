@@ -643,6 +643,49 @@ for videos and one for recordings. `tunings`, `dont_import`, and
 `choose_instrument` can be on several columns too. Every other target has one
 column at most.
 
+### Limits
+
+A spreadsheet, CSV, TSV, or text file of more than 10,000,000 bytes is
+refused before it is read.
+
+A small file or text can hold a very large number of cells, so count them
+while they are read. This is so for every table: a workbook, a CSV or TSV
+file, pasted cells, and a Markdown table.
+
+| What                                      | Most       |
+| ----------------------------------------- | ---------- |
+| Cells in a table, or in all tabs together | 1,000,000  |
+| Characters in all of these cells          | 20,000,000 |
+| Characters in one cell                    | 50,000     |
+
+When a count passes its limit, stop at once with `too_large`, before all rows
+are built.
+
+- A row counts as its cells up to its last cell that is not `""`, with the
+  empty cells before it. A row with no such cell counts as 0, so a sheet with
+  formatting down to its last row still opens.
+- The characters are the UTF-16 code units of the text of each cell, before
+  "Clean the cells". JavaScript has them as `length`, and Swift as
+  `utf16.count`.
+- The limit for one cell is there because a cell full of Markdown marks takes
+  a very large amount of memory to clean, from a workbook or from text. No
+  spreadsheet app needs more: Google Sheets allows 50,000 characters in a
+  cell, and Excel allows fewer.
+- Never store a long run of empty cells or empty rows just to count it. Keep
+  its length, and add the cells when a cell that is not `""` comes after
+  them. Never make short rows as long as the longest one. A reader can leave
+  out the empty cells at the end of a row, because a missing cell is empty.
+  The test for `delimited.json` then leaves them out of `expected` too.
+- For cells in text, choose the separator by counting, and build rows only
+  for the one that is chosen. Pasted text has these limits only when rules 1
+  and 2 of "Choose the separator" are true. Any other pasted text is a list.
+- For several Markdown tables, count each row as it is after the tables are
+  joined, before the row is built. Many small tables with different names
+  give very long rows.
+
+No case has a table over a limit in text, because the file would be too
+large. Each app tests these limits with a text that the test builds.
+
 ### Read a Markdown table
 
 A package that follows the GitHub Flavored Markdown standard finds the
@@ -675,6 +718,10 @@ read as they mean it.
 **Take the tables.** Give the prepared text to the package. A table inside a
 list or a quote does not count.
 
+- A table needs a `|` in its line of names. The standard also allows a table
+  with one column and no `|`, such as `Tune`, `:--`, and `Lost Girl` on three
+  lines. Its lines are ordinary text here, and the rules of `list.json` give
+  no tune for `:--`.
 - A line that looks like a divider and has another number of cells than the
   line above it is ordinary text. A later divider in the same block of lines
   can still start a table. A client whose package stops looking there gives
@@ -1132,7 +1179,8 @@ The sign between the numbers makes no difference to the order.
 
 `text-files.json` pins how the bytes of a `.csv`, `.tsv`, or `.txt` file
 become text. Each case has the `bytes` of a file in Base64, and the `text`.
-`delimited.json` says how to read the text.
+`delimited.json` says how to read the text, and "Limits" in `columns.json`
+says how large the file can be.
 
 1. A byte-order mark at the start decides when there is one: `EF BB BF` is
    UTF-8, `FF FE` is UTF-16LE, and `FE FF` is UTF-16BE. The mark is not part
@@ -1178,7 +1226,8 @@ to right with one separator:
   end of the text starts no row after it, and a last line needs none.
 
 A blank line is a row with one empty cell, `[""]`. Rows keep their own
-lengths. An empty text has no rows.
+lengths. An empty text has no rows. "Limits" in `columns.json` says how many
+cells and characters a table can have.
 
 ### Choose the separator
 
@@ -1309,24 +1358,11 @@ empty `v`, and a cell whose text is only whitespace. Whitespace around the
 text of a string stays. Any other `v` of the kind `s` that is not a number in
 the list of shared strings gives `not_a_workbook`.
 
-**Limits.** A small file can hold a very large number of cells, so count
-them while they are read. All tabs together can have 1,000,000 cells and
-20,000,000 characters of cell text, and one cell can have 50,000 characters.
-When a count passes its limit, stop at once with `too_large`, before the
-rows are built.
-
-- A row counts as its cells up to its last cell that is not `""`, with the
-  empty cells before it. A row with no such cell counts as 0, so a sheet with
-  formatting down to its last row still opens.
-- The characters are the UTF-16 code units of each cell's text, as the table
-  above gives it. JavaScript has them as `length`, and Swift as
-  `utf16.count`. A shared string counts each time that a cell uses it.
-- The limit for one cell is there because a cell full of Markdown marks takes
-  a very large amount of memory to read. No spreadsheet app needs more:
-  Google Sheets allows 50,000 characters in a cell, and Excel allows fewer.
-  This limit is only for workbooks.
-- Count the cells of a part again for each tab that names it. This is not so
-  for the bytes, which count once for each part.
+**Limits.** "Limits" in `columns.json` says how many cells and characters a
+workbook can have. Count the cells of a part again for each tab that names
+it. This is not so for the bytes, which count once for each part. A shared
+string counts each time that a cell uses it. The characters of a cell are
+those of its text, as the table above gives it.
 
 **Strings.** A shared string is an `si` element. The text of an `si` or `is`
 element is the text of each `t` in it, joined with nothing between: a `t`
