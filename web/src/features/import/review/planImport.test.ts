@@ -18,7 +18,8 @@ it('writes every value of a new tune', () => {
     alternateTitles: ['Sally'],
     key: 'A',
     modes: ['major'],
-    tunings: { violin: 'AEAE' },
+    tunings: { violin: 'AEAE', guitar: 'DADGAD' },
+    capos: { guitar: 2, mandolin: 3 },
     status: 'known',
     genre: 'Old-time',
     tuneType: 'Reel',
@@ -39,7 +40,11 @@ it('writes every value of a new tune', () => {
         alternate_titles: ['Sally'],
         key: 'A',
         modes: ['major'],
-        tunings: { violin: { tuning: 'AEAE' } },
+        tunings: {
+          violin: { tuning: 'AEAE' },
+          guitar: { tuning: 'DADGAD', capo: 2 },
+          mandolin: { capo: 3 },
+        },
         genre: 'Old-time',
         tune_type: 'Reel',
         time_signature: '4/4',
@@ -64,20 +69,31 @@ it('writes every value of a new tune', () => {
   ])
 })
 
-it('turns on only the instruments whose tunings it saves', () => {
+it('turns on only the instruments whose tunings or capos it saves', () => {
   const mergeInto = {
     tune: tuneRow('t0', 'Lost Girl', { tunings: { violin: { tuning: 'AEAE' } } }),
     userTune: userTuneRow('u0', 't0'),
   }
   const { turnOn } = planImport(
     [
-      // The catalog tune has a violin tuning, so the merge saves only the one for mandolin.
-      row('0', foundTune('Lost Girl', { tunings: { violin: 'GDGD', mandolin: 'AEAE' } }), {
-        mergeInto,
-      }),
-      row('1', foundTune('Shady Grove', { tunings: { five_string_banjo: 'gDGCD' } })),
+      // The catalog tune has a violin tuning, so the merge saves nothing for the violin.
+      row(
+        '0',
+        foundTune('Lost Girl', {
+          tunings: { violin: 'GDGD', mandolin: 'AEAE' },
+          capos: { bouzouki: 2 },
+        }),
+        { mergeInto },
+      ),
+      row(
+        '1',
+        foundTune('Shady Grove', {
+          tunings: { five_string_banjo: 'gDGCD' },
+          capos: { guitar: 1 },
+        }),
+      ),
     ],
     'known',
   )
-  expect(turnOn).toEqual(['five_string_banjo', 'mandolin'])
+  expect(turnOn).toEqual(['five_string_banjo', 'guitar', 'mandolin', 'bouzouki'])
 })

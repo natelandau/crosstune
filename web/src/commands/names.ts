@@ -71,10 +71,10 @@ export function nameFields<C extends NameColumn>(
   if (tidy.length > limits.count) {
     throw new Error(`Expected at most ${limits.count} ${column}, got ${tidy.length}`)
   }
-  const long = tidy.find((name) => [...name].length > limits.name)
-  if (long !== undefined) {
+  const longest = Math.max(0, ...tidy.map((name) => [...name].length))
+  if (longest > limits.name) {
     throw new Error(
-      `Expected each of ${column} to be at most ${limits.name} characters, got ${JSON.stringify(long)}`,
+      `Expected each of ${column} to be at most ${limits.name} characters, got ${longest}`,
     )
   }
   // A computed key widens to string, so the object is rebuilt to the column's own shape.

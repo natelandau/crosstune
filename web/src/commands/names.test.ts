@@ -117,7 +117,7 @@ describe('name limits', () => {
     },
   ])('refuses $write and writes nothing', async ({ run }) => {
     await db.recordings.put(recordingRow('rec-1', { players: 'Bruce', player_names: ['Bruce'] }))
-    await expect(run()).rejects.toThrow(/at most (200|50)/)
+    await expect(run()).rejects.toThrow(/at most (200|50) .*, got \d+$/)
     const lists = [
       ...(await db.recordings.toArray()).map((r) => r.player_names),
       ...(await db.tunes.toArray()).map((t) => t.composer_names),

@@ -104,6 +104,7 @@ async function mergeIntoEntry(
  * a failure leaves nothing behind. Each merge fills what is empty when it is written, whatever
  * the tune held during the review.
  *
+ * @throws Error when the plan has no tunes.
  * @throws TuneGoneError when a tune to merge into was deleted.
  */
 export async function importTunes(db: CrosstuneDb, plan: ImportPlan): Promise<ImportResult> {

@@ -7,8 +7,11 @@ import type { PlannedTune } from '../importTunes'
 import { mergeChanges } from './merge'
 import { isEmptyValue, type RowToWrite } from './reviewModel'
 
-const filledInstruments = ({ tunings }: FoundTune) =>
-  INSTRUMENTS.filter((instrument) => !isEmptyValue(tunings[instrument]))
+/** The instruments that a new tune gets a tuning or a capo for. */
+const filledInstruments = ({ tunings, capos }: FoundTune) =>
+  INSTRUMENTS.filter(
+    (instrument) => !isEmptyValue(tunings[instrument]) || capos[instrument] !== undefined,
+  )
 
 const linksToSave = ({ links }: FoundTune): LinkInput[] =>
   links.map(({ url, title }) => ({ url, title, ...detectProvider(url) }))
@@ -24,7 +27,10 @@ function newTune({ key: row, tune }: RowToWrite, defaultStatus: TuneStatus): Pla
       modes: tune.modes,
       tunings: filledInstruments(tune).reduce<TuningsMap>(
         (tunings, instrument) =>
-          setTuning(tunings, instrument, { tuning: tune.tunings[instrument] }),
+          setTuning(tunings, instrument, {
+            tuning: tune.tunings[instrument],
+            capo: tune.capos[instrument],
+          }),
         {},
       ),
       genre: tune.genre,
@@ -45,19 +51,22 @@ function newTune({ key: row, tune }: RowToWrite, defaultStatus: TuneStatus): Pla
 
 /**
  * Turn the final rows of a review into what Add writes, and find the instruments whose tunings
- * it saves. `defaultStatus` is for the tunes whose source gave no status.
+ * or capos it saves. `defaultStatus` is for the tunes whose source gave no status.
  */
 export function planImport(
   rows: readonly RowToWrite[],
   defaultStatus: TuneStatus,
 ): { tunes: PlannedTune[]; turnOn: Instrument[] } {
   const turnOn = new Set<Instrument>()
-  // Only the tunings matter here, so the links the tunes have now are left out.
+  // Only the tunings and capos matter here, so the links the tunes have now are left out.
   const changes = mergeChanges(rows, () => [])
   const tunes = rows.map((row): PlannedTune => {
     const { key, tune, mergeInto } = row
-    const saved = mergeInto ? changes.get(key)?.tuningInstruments : filledInstruments(tune)
-    for (const instrument of saved ?? []) turnOn.add(instrument)
+    const change = changes.get(key)
+    const saved = change
+      ? [...change.tuningInstruments, ...change.capoInstruments]
+      : filledInstruments(tune)
+    for (const instrument of saved) turnOn.add(instrument)
     return mergeInto
       ? {
           row: key,

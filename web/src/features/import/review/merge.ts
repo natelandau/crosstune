@@ -15,8 +15,10 @@ export interface MergeChange {
   /** The tune's filled fields. `tunings` is the whole map to store, capos included. */
   tune: Partial<TuneInput>
   userTune: Partial<UserTuneInput>
-  /** The instruments whose tuning is filled. */
+  /** The instruments whose tuning is filled, some with the capo that belongs to it. */
   tuningInstruments: Instrument[]
+  /** The instruments that get a capo and no tuning. */
+  capoInstruments: Instrument[]
   /** The links that the tune does not have, in order. */
   links: FoundLink[]
   /** True when the tune is archived, so the merge brings it back to the catalog. */
@@ -36,7 +38,7 @@ const FILLED_ALONE = [
 
 type FilledAlone = (typeof FILLED_ALONE)[number]
 type FilledFields = Partial<
-  Pick<FoundTune, FilledAlone | 'alternateTitles' | 'key' | 'modes' | 'tunings'>
+  Pick<FoundTune, FilledAlone | 'alternateTitles' | 'key' | 'modes' | 'tunings' | 'capos'>
 >
 
 /** The values a merge compares with, from a catalog tune or from an earlier row. */
@@ -46,6 +48,7 @@ type CurrentValues = Record<FilledAlone, string | readonly string[] | null | und
   key: string | null | undefined
   modes: readonly string[]
   tunings: Partial<Record<Instrument, string | null>>
+  capos: Partial<Record<Instrument, number | null>>
 }
 
 function copyField<K extends FilledAlone>(to: FilledFields, from: FoundTune, field: K): void {
@@ -68,7 +71,7 @@ function filledKeyAndModes(
   return { ...(fillsKey && { key }), ...(fillsModes && { modes }) }
 }
 
-/** The fields of the tune that fill an empty value. `tunings` holds only the filled ones. */
+/** The fields of the tune that fill an empty value. `tunings` and `capos` hold only filled ones. */
 function filledFields(current: CurrentValues, tune: FoundTune): FilledFields {
   const filled: FilledFields = filledKeyAndModes(current, tune)
   for (const field of FILLED_ALONE) {
@@ -81,12 +84,17 @@ function filledFields(current: CurrentValues, tune: FoundTune): FilledFields {
   }
 
   const tunings: FoundTune['tunings'] = {}
+  const capos: FoundTune['capos'] = {}
   for (const instrument of INSTRUMENTS) {
+    if (!isEmptyValue(current.tunings[instrument])) continue
     const tuning = tune.tunings[instrument]
-    if (tuning !== undefined && !isEmptyValue(tuning) && isEmptyValue(current.tunings[instrument]))
-      tunings[instrument] = tuning
+    if (tuning !== undefined && !isEmptyValue(tuning)) tunings[instrument] = tuning
+    // A capo belongs to its tuning, so it never joins a tuning or a capo that was there before.
+    const capo = tune.capos[instrument]
+    if (capo !== undefined && (current.capos[instrument] ?? null) === null) capos[instrument] = capo
   }
   if (Object.keys(tunings).length > 0) filled.tunings = tunings
+  if (Object.keys(capos).length > 0) filled.capos = capos
   return filled
 }
 
@@ -129,18 +137,17 @@ export function mergeAdds(
   tune: FoundTune,
 ): MergeChange {
   const { tune: stored, userTune } = existing
+  const entries = INSTRUMENTS.map(
+    (instrument) => [instrument, tuningEntry(stored.tunings, instrument)] as const,
+  )
   const filled = filledFields(
     {
       title: stored.title,
       alternateTitles: stored.alternate_titles,
       key: stored.key,
       modes: stored.modes,
-      tunings: Object.fromEntries(
-        INSTRUMENTS.map((instrument) => [
-          instrument,
-          tuningEntry(stored.tunings, instrument).tuning,
-        ]),
-      ),
+      tunings: Object.fromEntries(entries.map(([instrument, { tuning }]) => [instrument, tuning])),
+      capos: Object.fromEntries(entries.map(([instrument, { capo }]) => [instrument, capo])),
       genre: stored.genre,
       tuneType: stored.tune_type,
       timeSignature: stored.time_signature,
@@ -152,8 +159,12 @@ export function mergeAdds(
     },
     tune,
   )
-  const filledTunings = filled.tunings ?? {}
-  const tuningInstruments = INSTRUMENTS.filter((instrument) => instrument in filledTunings)
+  const { tunings = {}, capos = {} } = filled
+  const tuningInstruments = INSTRUMENTS.filter((instrument) => instrument in tunings)
+  const capoInstruments = INSTRUMENTS.filter(
+    (instrument) => instrument in capos && !(instrument in tunings),
+  )
+  const filledInstruments = [...tuningInstruments, ...capoInstruments]
 
   return {
     tune: defined<TuneInput>({
@@ -166,11 +177,14 @@ export function mergeAdds(
       part_structure: filled.partStructure,
       composer_names: filled.composerNames,
       tunings:
-        tuningInstruments.length === 0
+        filledInstruments.length === 0
           ? undefined
-          : tuningInstruments.reduce(
-              (tunings, instrument) =>
-                setTuning(tunings, instrument, { tuning: filledTunings[instrument] }),
+          : filledInstruments.reduce(
+              (map, instrument) =>
+                setTuning(map, instrument, {
+                  tuning: tunings[instrument],
+                  capo: capos[instrument],
+                }),
               stored.tunings,
             ),
     }),
@@ -180,6 +194,7 @@ export function mergeAdds(
       notes: filled.notes,
     }),
     tuningInstruments,
+    capoInstruments,
     links: missingLinks(existingLinks, tune.links),
     restoresFromArchive: Boolean(userTune.archived_at),
   }
@@ -220,6 +235,7 @@ export function mergeFoundTunes(earlier: FoundTune, later: FoundTune): FoundTune
     ...earlier,
     ...filled,
     tunings: { ...earlier.tunings, ...filled.tunings },
+    capos: { ...earlier.capos, ...filled.capos },
     looseTuning: isEmptyValue(earlier.looseTuning) ? later.looseTuning : earlier.looseTuning,
     status: earlier.status ?? later.status,
     performer: isEmptyValue(earlier.performer) ? later.performer : earlier.performer,

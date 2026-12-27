@@ -50,10 +50,12 @@ describe('mergeAdds', () => {
       key: 'A',
       genre: 'Irish',
       tunings: { violin: 'Cross G (GDGD)', guitar: 'DADGAD' },
+      capos: { guitar: 2, mandolin: 3 },
     })
     const change = mergeAdds(before, [], row)
     expect(Object.keys(change.tune).sort()).toEqual(['genre', 'tunings'])
     expect(change.tuningInstruments).toEqual(['guitar'])
+    expect(change.capoInstruments).toEqual(['mandolin'])
     expect(change.userTune).toEqual({})
   })
 })
@@ -90,6 +92,7 @@ test('a second merge into one tune adds only what the first left empty', () => {
     tune: { genre: 'Irish' },
     userTune: {},
     tuningInstruments: [],
+    capoInstruments: [],
     links: [],
     restoresFromArchive: false,
   })

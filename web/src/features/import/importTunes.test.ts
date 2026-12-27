@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Instrument } from '../../api/vocabulary'
-import { activeLinksForTune, addLink, type LinkInput } from '../../commands/links'
+import { activeLinksForTune, addLink, removeLink, type LinkInput } from '../../commands/links'
 import { activeItems, addToList, createList } from '../../commands/lists'
 import { LIST_NAME_REQUIRED, LIST_NOT_FOUND, NOTHING_TO_IMPORT } from '../../commands/messages'
 import { setInstruments, settingsId } from '../../commands/settings'
@@ -100,7 +100,13 @@ describe('importTunes', () => {
           merge(
             'Lost Girl',
             existing.userTuneId,
-            { genre: 'Old-time', learnedFromNames: ['Ann'], status: 'learning' },
+            {
+              genre: 'Old-time',
+              tunings: { guitar: 'DADGAD' },
+              capos: { guitar: 2, mandolin: 3 },
+              learnedFromNames: ['Ann'],
+              status: 'learning',
+            },
             [YOUTUBE, PAGE],
           ),
           newTune('Angeline'),
@@ -129,7 +135,12 @@ describe('importTunes', () => {
     })
     expect(await urlsOf(sallyAnn!.tune.id)).toEqual([YOUTUBE_STORED, PAGE_STORED])
     expect(lostGirl).toMatchObject({
-      tune: { id: existing.tuneId, key: 'A', genre: 'Old-time' },
+      tune: {
+        id: existing.tuneId,
+        key: 'A',
+        genre: 'Old-time',
+        tunings: { guitar: { tuning: 'DADGAD', capo: 2 }, mandolin: { capo: 3 } },
+      },
       userTune: { status: 'known', learned_from_names: ['Ann'] },
     })
     expect(await urlsOf(existing.tuneId)).toEqual([YOUTUBE_STORED, PAGE_STORED])
@@ -201,11 +212,13 @@ describe('importTunes', () => {
 
   it('a merge uses the tune as it is now, not as reviewed', async () => {
     const { tuneId, userTuneId } = await catalogTune('Lost Girl')
+    const reviewedLink = await addLink(db, tuneId, { ...YOUTUBE, url: YOUTUBE_STORED })
     const planned = plan([
       merge('first', userTuneId, { key: 'G', modes: ['minor'], genre: 'Irish' }, [PAGE]),
       merge('second', userTuneId, { genre: 'Old-time', tuneType: 'Reel' }, [PAGE, YOUTUBE]),
     ])
     await updateTune(db, tuneId, { key: 'A' })
+    await removeLink(db, reviewedLink)
 
     await importTunes(db, planned)
     expect(await db.tunes.get(tuneId)).toMatchObject({
