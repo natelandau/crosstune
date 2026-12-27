@@ -3,7 +3,13 @@ import { gfmTableFromMarkdown } from 'mdast-util-gfm-table'
 import { gfmTable } from 'micromark-extension-gfm-table'
 import { ImportReadError } from '../importReadError'
 import { isWhitespace } from '../list/characters'
-import { MOST_CELLS, refuseLongText, type CellCounter } from '../readLimits'
+import {
+  ListCounter,
+  MOST_CELL_CHARACTERS,
+  MOST_CELLS,
+  refuseLongText,
+  type CellCounter,
+} from '../readLimits'
 import { canBeDivider } from './markdownTable'
 
 /** One table, and the lines it covers. */
@@ -14,11 +20,42 @@ export interface LineTable {
   rows: string[][]
 }
 
+/** A text prepared for the parser. */
+interface TableText {
+  /**
+   * An empty line stands between those with a `|` and those without, and each line with a `|`
+   * starts with one.
+   */
+  lines: readonly string[]
+  /** A character that is not in the text. */
+  unused: string
+}
+
 // The parser takes thousands of times the memory of its text, so it gets a part at a time.
 const CHARACTERS_AT_ONCE = 100_000
 
 // Rows with more cells than the names keep them, so these fit the rows of any table.
 const MADE_NAMES = ['|x', '|-']
+
+// No table needs these, and some take the square of the text's length to parse.
+const NOT_FOR_TABLES = {
+  disable: {
+    null: [
+      'attention',
+      'autolink',
+      'blockQuote',
+      'characterEscape',
+      'characterReference',
+      'codeText',
+      'hardBreakEscape',
+      'htmlText',
+      'labelEnd',
+      'labelStartImage',
+      'labelStartLink',
+      'list',
+    ],
+  },
+}
 
 /** Take the `|` that the parser counts as part of a cell off its ends. */
 function cellText(source: string): string {
@@ -26,41 +63,58 @@ function cellText(source: string): string {
   return (text.endsWith('|') ? text.slice(0, -1) : text).trim()
 }
 
-function withoutEmptyEnd(row: string[]): string[] {
-  return row.slice(0, row.findLastIndex((text) => text !== '') + 1)
+/** Cut the empty cells off the end of a row. */
+function withoutEmptyEnd(row: string): string {
+  let end = row.length
+  while (end > 0 && (row[end - 1] === '|' || isWhitespace(row[end - 1]))) end -= 1
+  return row.slice(0, end)
 }
 
-function parse(text: string) {
-  return fromMarkdown(text, {
-    extensions: [gfmTable()],
-    mdastExtensions: [gfmTableFromMarkdown()],
-  }).children
+/**
+ * Write each run of empty cells in a row as one cell with `mark` and its length, because the
+ * parser is slow to build each one.
+ */
+function shortenEmptyCells(row: string, mark: string): string {
+  // A line of one `|` is not a row.
+  if (row === '') return '||'
+  return row.replace(/\|(?:\s*\|){2,}/g, (cells) => `|${mark}${countPipes(cells) - 1}|`)
 }
 
-function parseTables(lines: readonly string[]): LineTable[] {
+/** The cells of a shortened row, up to the last with text. */
+function restoreEmptyCells(cells: readonly string[], mark: string): string[] {
+  const restored: string[] = []
+  for (const text of cells.slice(0, cells.findLastIndex((cell) => cell !== '') + 1)) {
+    if (!text.startsWith(mark)) restored.push(text)
+    else for (let left = Number(text.slice(1)); left > 0; left -= 1) restored.push('')
+  }
+  return restored
+}
+
+function parseTables(lines: readonly string[], mark: string): LineTable[] {
   const text = lines.join('\n')
-  return parse(text).flatMap((node): LineTable[] => {
+  const { children } = fromMarkdown(text, {
+    extensions: [gfmTable(), NOT_FOR_TABLES],
+    mdastExtensions: [gfmTableFromMarkdown()],
+  })
+  return children.flatMap((node): LineTable[] => {
     if (node.type !== 'table' || !node.position) return []
-    const firstLine = node.position.start.line - 1
-    if (!lines[firstLine]?.includes('|')) return []
     const rows = node.children.map((row) =>
-      withoutEmptyEnd(
-        row.children.map(({ position }) => {
-          const cell = cellText(text.slice(position?.start.offset, position?.end.offset))
-          refuseLongText(cell, 'text')
-          return cell
-        }),
+      restoreEmptyCells(
+        row.children.map(({ position }) =>
+          cellText(text.slice(position?.start.offset, position?.end.offset)),
+        ),
+        mark,
       ),
     )
-    return [{ firstLine, lastLine: node.position.end.line - 1, rows }]
+    return [{ firstLine: node.position.start.line - 1, lastLine: node.position.end.line - 1, rows }]
   })
 }
 
 /** The end of the part that starts at a line: at least two lines, because names need a divider. */
-function endOfPart(lines: readonly string[], start: number, end: number): number {
+function endOfPart(lines: readonly string[], start: number): number {
   let characters = 0
   let at = start
-  while (at < end && (at < start + 2 || characters < CHARACTERS_AT_ONCE)) {
+  while (at < lines.length && (at < start + 2 || characters < CHARACTERS_AT_ONCE)) {
     characters += lines[at]?.length ?? 0
     at += 1
   }
@@ -73,12 +127,9 @@ function countPipes(line: string): number {
   return count
 }
 
-/** Cut the empty cells off the end of a row, because the parser is slow to build each one. */
-function withoutEmptyCells(line: string): string {
-  let end = line.length
-  while (end > 0 && (line[end - 1] === '|' || isWhitespace(line[end - 1]))) end -= 1
-  // A line of one `|` is not a row.
-  return end === 0 ? '||' : line.slice(0, end)
+/** The number of cells of a line that starts with `|`. */
+function countCells(line: string): number {
+  return countPipes(line) - (line.length > 1 && line.endsWith('|') ? 1 : 0)
 }
 
 const FILLED_CELL = /[^\s|][^|]*/g
@@ -87,135 +138,160 @@ const FILLED_CELL = /[^\s|][^|]*/g
  * Read the table of a long run of lines that all start with `|`. No such line ends a table, so
  * each line after the divider is a row.
  */
-function readLongRun(
-  lines: readonly string[],
-  start: number,
-  end: number,
-  counter: CellCounter,
-): LineTable | null {
-  // Only the names and the divider of a table can be read here, so this many cells have no use.
-  if (lines.slice(start, end).some((line) => countPipes(line) > MOST_CELLS)) {
-    throw new ImportReadError('text', 'too_large')
-  }
-  let from = start
-  let to = endOfPart(lines, from, end)
-  let table = parseTables(lines.slice(from, to))[0]
-  while (!table && to < end) {
+function readLongRun(run: readonly string[], mark: string, counter: CellCounter): LineTable | null {
+  let from = 0
+  let to = endOfPart(run, from)
+  let table = parseTables(run.slice(from, to), mark)[0]
+  while (!table && to < run.length) {
     // The last line can be the names for a divider that comes next.
     from = to - 1
-    to = endOfPart(lines, from, end)
-    table = parseTables(lines.slice(from, to))[0]
+    to = endOfPart(run, from)
+    table = parseTables(run.slice(from, to), mark)[0]
   }
   if (!table) return null
 
-  const firstLine = from + table.firstLine
-  const later = lines.slice(to, end).map(withoutEmptyCells)
+  const later = run.slice(to)
   // The first table keeps its columns. A later one can lose its empty cells when it is joined.
-  const countCells = counter.isEmpty
+  const countRow = counter.isEmpty
     ? countPipes
-    : (line: string) => line.match(FILLED_CELL)?.length ?? 0
+    : (row: string) => row.match(FILLED_CELL)?.length ?? 0
   let cells = 0
-  for (const line of later) {
-    if (line !== '||') cells += countCells(line)
+  const shortened = later.map((line) => {
+    const row = withoutEmptyEnd(line)
+    if (row !== '') cells += countRow(row)
     counter.refuseMore(cells)
-  }
+    return shortenEmptyCells(row, mark)
+  })
   const { rows } = table
-  for (let next = 0; next < later.length;) {
-    const partEnd = endOfPart(later, next, later.length)
-    const part = parseTables([...MADE_NAMES, ...later.slice(next, partEnd)])[0]
+  for (let next = 0; next < shortened.length;) {
+    const partEnd = endOfPart(shortened, next)
+    const [part] = parseTables([...MADE_NAMES, ...shortened.slice(next, partEnd)], mark)
     for (const row of part?.rows.slice(1) ?? []) rows.push(row)
     next = partEnd
   }
-  return { firstLine, lastLine: end - 1, rows }
+  return { firstLine: from + table.firstLine, lastLine: run.length - 1, rows }
 }
 
 // Code between fences, and the kinds of HTML that go on past an empty line until they are closed.
 const OPENS_LONG_BLOCK =
   /^(?:```|~~~|<(?:!--|\?|![a-z]|!\[CDATA\[|(?:script|pre|style|textarea)(?:\s|>|$)))/i
 
-/**
- * Find where the code or HTML that a run leaves open ends, or the end of the run when it leaves
- * none open. A table inside is not a table.
- */
-function endOfLongBlock(lines: readonly string[], start: number, end: number): number {
-  // Tables take the most time to parse and cannot close the block. An open block takes the
-  // added last line in, and a closed one leaves it as a paragraph.
-  const parseFrom = (from: number, to: number) =>
-    parse(
-      [...lines.slice(from, to).map((line) => (canBeDivider(line) ? 'x' : line)), '', 'x'].join(
-        '\n',
-      ),
-    )
+// A line that cannot open or close such a block.
+const PLAIN_LINE = /^[\p{L}|][^<>`~]*$/u
 
-  const last = parseFrom(start, end).at(-1)
-  if (last?.type !== 'html' && last?.type !== 'code') return end
-  const from = start + (last.position?.start.line ?? 1) - 1
-  let to = end
-  while (to < lines.length) {
-    to = Math.min(lines.length, to + (to - from) + 1)
-    const [block, next] = parseFrom(from, to)
-    if (next) return from + (block?.position?.end.line ?? 0)
-  }
-  return lines.length
-}
-
-/** The end of the run of lines with text that a line is in or before. */
-function endOfRun(lines: readonly string[], from: number): number {
-  const end = lines.indexOf('', from)
-  return end < 0 ? lines.length : end
+/** The first and the last line of each block of code or HTML. A table inside is not a table. */
+function findCodeAndHtml(lines: readonly string[]): { firstLine: number; lastLine: number }[] {
+  if (!lines.some((line) => OPENS_LONG_BLOCK.test(line))) return []
+  // Repeated plain and empty lines say nothing more to the parser.
+  const texts: string[] = []
+  const places: number[] = []
+  lines.forEach((line, place) => {
+    const text = PLAIN_LINE.test(line) ? 'x' : line
+    const before = texts.at(-1)
+    if ((text === 'x' || text === '') && text === before) return
+    if (text === 'x' && before === '' && texts.at(-2) === 'x' && lines[place + 1] === '') return
+    texts.push(text)
+    places.push(place)
+  })
+  const { children } = fromMarkdown(texts.join('\n'), { extensions: [NOT_FOR_TABLES] })
+  return children.flatMap(({ type, position }) => {
+    if ((type !== 'code' && type !== 'html') || !position) return []
+    const firstLine = places[position.start.line - 1] ?? 0
+    return [{ firstLine, lastLine: (places[position.end.line] ?? lines.length) - 1 }]
+  })
 }
 
 /**
- * Find the tables in lines where an empty line stands between those with a `|` and those without,
- * and each line with a `|` starts with one. Tables inside a list or a quote are left out. Each
- * table is read when it is asked for, so a reader that stops early saves the work.
+ * Find the tables that are not inside a list, a quote, code, or HTML. Each table is read when it
+ * is asked for, so a reader that stops early saves the work.
  *
- * @throws ImportReadError when a table is too large.
+ * @throws ImportReadError when a table, or the text beside it, is too large.
  */
 export function* findMarkdownTables(
-  lines: readonly string[],
+  { lines, unused }: TableText,
   counter: CellCounter,
 ): Generator<LineTable> {
+  const canStartTable = (names: number) => {
+    const divider = lines[names + 1] ?? ''
+    const text = lines[names] ?? ''
+    return text.includes('|') && canBeDivider(divider) && countCells(text) === countCells(divider)
+  }
+  let nameCells = 0
+  lines.forEach((line, place) => {
+    if (canStartTable(place)) nameCells += countCells(line)
+  })
+  if (nameCells === 0) return
+  // The parser is slow to build even the empty names, which the counter leaves out.
+  if (nameCells > MOST_CELLS) throw new ImportReadError('text', 'too_large')
+
+  // The rest of the text is a list, whose limit saves the parser from a very long one.
+  new ListCounter().addLines(lines.filter((line) => line !== '' && !line.includes('|')).length)
+  for (const line of lines) {
+    if (line.length <= MOST_CELL_CHARACTERS) continue
+    for (const cell of line.split('|')) refuseLongText(cell.trim(), 'text')
+  }
+
   // Runs that hold no table need no parser, so several short ones with a table share one call.
-  let waiting: number[] = []
+  let waiting: { text: string; place: number }[] = []
   let characters = 0
   function* readWaiting(): Generator<LineTable> {
-    const places = waiting
+    const read = waiting
     waiting = []
     characters = 0
-    if (places.length === 0) return
-    for (const table of parseTables(places.map((place) => lines[place] ?? ''))) {
-      const firstLine = places[table.firstLine] ?? 0
+    if (read.length === 0) return
+    for (const table of parseTables(
+      read.map(({ text }) => text),
+      unused,
+    )) {
+      const firstLine = read[table.firstLine]?.place ?? 0
       yield { ...table, firstLine, lastLine: firstLine + table.lastLine - table.firstLine }
     }
   }
 
-  let start = 0
-  while (start < lines.length) {
-    if (lines[start] === '') {
-      start += 1
+  const blocks = findCodeAndHtml(lines)
+  let nextBlock = 0
+  let place = 0
+  while (place < lines.length) {
+    const block = blocks[nextBlock]
+    if (block && place >= block.firstLine) {
+      place = Math.max(place, block.lastLine + 1)
+      nextBlock += 1
       continue
     }
-    const end = endOfRun(lines, start)
-    const run = lines.slice(start, end)
-    if (!run[0]?.includes('|')) {
-      if (run.some((line) => OPENS_LONG_BLOCK.test(line))) {
-        start = endOfLongBlock(lines, start, end)
-        continue
-      }
-    } else if (run.some(canBeDivider)) {
-      const length = run.reduce((sum, line) => sum + line.length, 0)
-      if (length > CHARACTERS_AT_ONCE) {
-        yield* readWaiting()
-        const table = readLongRun(lines, start, end, counter)
-        if (table) yield table
-      } else {
-        for (let place = start; place <= end; place += 1) waiting.push(place)
-        characters += length
-        if (characters > CHARACTERS_AT_ONCE) yield* readWaiting()
-      }
+    if (!canStartTable(place)) {
+      place += 1
+      continue
     }
-    start = end + 1
+
+    const start = place
+    const emptyLine = lines.indexOf('', start)
+    const end = emptyLine < 0 ? lines.length : emptyLine
+    place = end
+    const run = lines.slice(start, end)
+    const length = run.reduce((sum, line) => sum + line.length, 0)
+    if (length > CHARACTERS_AT_ONCE) {
+      yield* readWaiting()
+      const table = readLongRun(run, unused, counter)
+      if (table) {
+        yield {
+          ...table,
+          firstLine: start + table.firstLine,
+          lastLine: start + table.lastLine,
+        }
+      }
+      continue
+    }
+    run.forEach((line, index) => {
+      // The names and the divider of a table must keep the same number of cells.
+      const isRow = !canBeDivider(line) && !canBeDivider(run[index + 1] ?? '')
+      waiting.push({
+        text: isRow ? shortenEmptyCells(withoutEmptyEnd(line), unused) : line,
+        place: start + index,
+      })
+    })
+    waiting.push({ text: '', place: end })
+    characters += length
+    if (characters > CHARACTERS_AT_ONCE) yield* readWaiting()
   }
   yield* readWaiting()
 }

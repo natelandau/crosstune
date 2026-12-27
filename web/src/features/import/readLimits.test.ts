@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { ImportReadError } from './importReadError'
-import { MOST_CELL_CHARACTERS, MOST_CELLS, MOST_CHARACTERS } from './readLimits'
+import { MOST_CELL_CHARACTERS, MOST_CELLS, MOST_CHARACTERS, MOST_LIST_ITEMS } from './readLimits'
 import { readList } from './readList'
 import { readMarkdownTable } from './table/markdownTable'
 import { parseDelimited } from './table/parseDelimited'
@@ -25,10 +25,23 @@ it.each<[string, Reader, string]>([
   ['text in one cell of a file', file, `${longText}a,b`],
   ['text in one pasted cell', paste, `${longText}a\tb`],
   ['text in one Markdown cell', readMarkdownTable, `${NAMES}|${longText}a|b|`],
+  // The parser takes minutes for this cell, so its length must be checked first.
+  ['marks in one Markdown cell', readMarkdownTable, `${NAMES}|${'*a'.repeat(100_000)}|b|`],
   ['text in a line of a list', readList, `${longText}a`],
+  ['lines in a list', readList, 'a\n'.repeat(MOST_LIST_ITEMS + 1)],
+  ['tunes in a list', readList, `${'a / '.repeat(10_000)}\n`.repeat(MOST_LIST_ITEMS / 10_000 + 1)],
+  [
+    'lines beside Markdown tables',
+    readMarkdownTable,
+    `${'a\n'.repeat(MOST_LIST_ITEMS / 2)}${NAMES}|a|b|\n${'a\n'.repeat(MOST_LIST_ITEMS / 2 + 1)}`,
+  ],
 ])('refuses too much: %s', async (_, read, text) => {
-  // In a function, because some readers throw at once and others later.
-  const error: unknown = await (async () => read(text))().catch((reason: unknown) => reason)
+  // In a function, because some readers throw at once and others later. A result is left out,
+  // because a failure would print all of it.
+  const error: unknown = await (async () => read(text))().then(
+    () => 'read the text',
+    (reason: unknown) => reason,
+  )
   expect(error).toBeInstanceOf(ImportReadError)
   expect(error).toMatchObject({ source: 'text', reason: 'too_large' })
 })
@@ -39,4 +52,44 @@ it.each<[string, Reader, string, unknown]>([
   ['a long cell in a text that is a list', paste, `a\t${longText}a\nb\nc\nd`, null],
 ])('does not count %s', (_, read, text, expected) => {
   expect(read(text)).toEqual(expected)
+})
+
+it('reads as many cells as the limit allows', () => {
+  expect(file(wideRow.repeat(10))).toHaveLength(10)
+})
+
+it.each<[string, Reader, string, unknown]>([
+  ['a file', file, `${longText},b`, [[longText, 'b']]],
+  ['pasted cells', paste, `${longText}\tb`, [[longText, 'b']]],
+  [
+    'a Markdown table',
+    readMarkdownTable,
+    `${NAMES}|${longText}|b|`,
+    {
+      rows: [
+        ['Tune', 'Key'],
+        [longText, 'b'],
+      ],
+      otherTunes: [],
+    },
+  ],
+  ['a list', (text) => readList(text).tunes.length, longText, 1],
+  [
+    'a list of many lines',
+    (text) => readList(text).lineCount,
+    'a\n'.repeat(MOST_LIST_ITEMS),
+    MOST_LIST_ITEMS,
+  ],
+])(
+  'reads a cell or a list of the most that the limit allows: %s',
+  async (_, read, text, expected) => {
+    expect(await read(text)).toEqual(expected)
+  },
+)
+
+it('keeps the place of a value after a long run of empty Markdown cells', async () => {
+  const empty = '|'.repeat(1_000)
+  const read = await readMarkdownTable(`${NAMES}|a|b|\n${empty}c|\n${empty}`)
+  const row = Array.from({ length: 1_000 }, (__, column) => (column === 999 ? 'c' : ''))
+  expect(read?.rows.slice(1)).toEqual([['a', 'b'], row, []])
 })

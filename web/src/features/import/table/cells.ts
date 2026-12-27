@@ -40,6 +40,7 @@ export function withoutExportQuote(written: string): string {
 }
 
 export function readCell(cell: string, kind: CellKind = 'other'): Cell {
+  if (cell === '') return EMPTY_CELL
   const written = withoutExportQuote(cell)
   if (HOLDS_NO_TEXT.test(written)) return EMPTY_CELL
   const lines: string[] = []

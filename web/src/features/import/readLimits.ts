@@ -9,6 +9,9 @@ export const MOST_CHARACTERS = 20_000_000
 // read than the same marks in many texts.
 export const MOST_CELL_CHARACTERS = 50_000
 
+/** The most lines of a list, and the most tunes that it gives. One line can give many. */
+export const MOST_LIST_ITEMS = 100_000
+
 /**
  * Refuse the text of a cell, or a line of a list, that is too long to read.
  *
@@ -16,6 +19,30 @@ export const MOST_CELL_CHARACTERS = 50_000
  */
 export function refuseLongText(text: string, source: ReadSource): void {
   if (text.length > MOST_CELL_CHARACTERS) throw new ImportReadError(source, 'too_large')
+}
+
+/** Counts the lines and the tunes of a list while it is read. */
+export class ListCounter {
+  #lines = 0
+  #tunes = 0
+
+  /** @throws ImportReadError when the list now has too many lines. */
+  addLines(count: number): void {
+    this.#lines += count
+    this.#refuseMore()
+  }
+
+  /** @throws ImportReadError when the list now gives too many tunes. */
+  addTunes(count: number): void {
+    this.#tunes += count
+    this.#refuseMore()
+  }
+
+  #refuseMore(): void {
+    if (Math.max(this.#lines, this.#tunes) > MOST_LIST_ITEMS) {
+      throw new ImportReadError('text', 'too_large')
+    }
+  }
 }
 
 /**

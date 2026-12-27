@@ -21,10 +21,17 @@ const CLOSING_FOR_OPENING: Readonly<Record<string, string>> = { '(': ')', '[': '
 const OPENS_BEFORE_ADDRESS: ReadonlySet<string> = new Set('([<')
 const JOINS_WORD_BEFORE: ReadonlySet<string> = new Set('.!?)]>')
 
+/** Give the lines of a list that are not blank, trimmed, so a reader can stop at a limit. */
+export function* eachListLine(text: string): Generator<string> {
+  for (const [line] of text.matchAll(/[^\r\n]+/g)) {
+    const trimmed = line.trim()
+    if (trimmed !== '') yield trimmed
+  }
+}
+
 /** The lines of a list that are not blank, trimmed. */
 export function listLines(text: string): string[] {
-  // Splitting at each line break would first store every blank line.
-  return (text.match(/[^\r\n]+/g) ?? []).map((line) => line.trim()).filter((line) => line !== '')
+  return [...eachListLine(text)]
 }
 
 export function trimCharacters(characters: readonly LineCharacter[]): LineCharacter[] {
