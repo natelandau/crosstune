@@ -209,7 +209,16 @@ def _page_text(body: object) -> str:
 
 
 def _text(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
+    """Take a non-empty string from a JSON answer that a response can send and a row can store."""
+    # JSON can escape a lone surrogate, which has no UTF-8 form, and a null character,
+    # which a Postgres text column refuses.
+    if not isinstance(value, str) or not value or "\x00" in value:
+        return None
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        return None
+    return value
 
 
 def _itunes(answer: dict[str, object]) -> tuple[str | None, str | None]:

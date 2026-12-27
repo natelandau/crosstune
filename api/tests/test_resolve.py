@@ -90,6 +90,30 @@ async def test_json_resolver_refuses_a_body_over_the_byte_cap(
     assert link.artwork_url is None
 
 
+@pytest.mark.parametrize(
+    "title", [rb"Sally \ud800", rb"Sally \u0000"], ids=["lone surrogate", "null character"]
+)
+async def test_text_that_cannot_be_sent_or_stored_is_dropped(mock_http, title: bytes) -> None:
+    mock_http.add(
+        "https://www.youtube.com/oembed",
+        httpx2.Response(
+            200, content=b'{"title": "%s", "thumbnail_url": "https://i.ytimg.com/x.jpg"}' % title
+        ),
+    )
+    async with mock_http.client() as client:
+        link = await resolve_link("https://youtu.be/dQw4w9WgXcQ", client, timeout=5.0)
+    assert link.title is None
+    assert link.artwork_url == "https://i.ytimg.com/x.jpg"
+
+
+async def test_a_null_character_in_a_page_is_removed(mock_http) -> None:
+    url = "https://fiddler.bandcamp.com/track/nul"
+    mock_http.add(url, httpx2.Response(200, text=og_html("Sally\x00 Ann")))
+    async with mock_http.client() as client:
+        link = await resolve_link(url, client, timeout=5.0)
+    assert link.title == "Sally Ann"
+
+
 async def test_failure_returns_untitled_link(mock_http) -> None:
     def boom(request: httpx2.Request) -> httpx2.Response:
         msg = "slow"

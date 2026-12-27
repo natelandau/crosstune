@@ -175,10 +175,11 @@ async def resolve_batch(
             )
         return ResolveResponse(**dataclasses.asdict(link))
 
-    # A link sent twice is fetched once and answered in both places.
-    unique = list(dict.fromkeys(body.urls))
-    found = dict(zip(unique, await asyncio.gather(*map(look_up, unique)), strict=True))
-    return ResolveBatchResponse(links=[found[url] for url in body.urls])
+    # A link sent twice is fetched once and answered in both places. The task group cancels
+    # the other lookups if one raises.
+    async with asyncio.TaskGroup() as group:
+        lookups = {url: group.create_task(look_up(url)) for url in dict.fromkeys(body.urls)}
+    return ResolveBatchResponse(links=[lookups[url].result() for url in body.urls])
 
 
 async def _run_search(

@@ -59,7 +59,8 @@ async def test_batch_keeps_order_and_failures(app, client, auth_headers, engine)
         (urls[3], "first"),
         (urls[4], "last"),
     ]
-    assert set(connections_out) == {0}
+    # One request for each distinct link that parses, with no connection held during any.
+    assert connections_out == [0, 0, 0]
 
 
 async def test_batch_charges_each_link(app, client, auth_headers, mock_http) -> None:
@@ -72,11 +73,13 @@ async def test_batch_charges_each_link(app, client, auth_headers, mock_http) -> 
 
     assert (await post("a", "b")).status_code == 200
     fetched = len(mock_http.calls)
-    refused = await post("c", "d")
+    # One hit is left, and a link sent twice costs two.
+    refused = await post("c", "c")
     assert refused.status_code == 429
     assert refused.json()["limit"] == "wait"
     assert len(mock_http.calls) == fetched
-    assert (await post()).status_code == 422
+    invalid = await client.post(BATCH_URL, json={"urls": [_page("d"), ""]}, headers=headers)
+    assert invalid.status_code == 422
     # Neither refusal spent the one hit that is left.
     assert (await post("e")).status_code == 200
     assert (await post("f")).status_code == 429

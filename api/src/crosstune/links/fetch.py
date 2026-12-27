@@ -18,7 +18,7 @@ async def read_page_text(response: httpx2.Response) -> str:
     """Read at most MAX_PAGE_BYTES of a streamed page as text.
 
     A page is an arbitrary third-party document whose useful data sits near the top, so
-    the rest is never downloaded, and bytes that are not UTF-8 never fail the read.
+    the rest is never downloaded, and bytes that are not UTF-8 never fail the read. Null characters are removed.
 
     Args:
         response: An open streamed response whose status the caller has checked.
@@ -33,7 +33,9 @@ async def read_page_text(response: httpx2.Response) -> str:
         read += len(chunk)
         if read >= MAX_PAGE_BYTES:
             break
-    return b"".join(chunks)[:MAX_PAGE_BYTES].decode("utf-8", errors="replace")
+    text = b"".join(chunks)[:MAX_PAGE_BYTES].decode("utf-8", errors="replace")
+    # The HTML parser keeps a null character, which a Postgres text column refuses.
+    return text.replace("\x00", "")
 
 
 async def get_json(
