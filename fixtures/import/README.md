@@ -1380,9 +1380,9 @@ more.
 An app can also give `too_large` for a file that only a person who wants to
 harm the reader makes, when its XML or Markdown package needs that: more than
 256 attributes on one element, more than 1,000 namespace declarations in a
-part without the first two of each element, or more than 1,000,000 cells in
-the lines of names of all Markdown tables together. It never refuses less than
-these numbers for such a reason.
+part without the first two of each element, elements more than 100 deep, or
+more than 1,000,000 cells in the lines of names of all Markdown tables
+together. It never refuses less than these numbers for such a reason.
 
 **Strings.** A shared string is an `si` element. The text of an `si` or `is`
 element is the text of each `t` in it, joined with nothing between: a `t`
