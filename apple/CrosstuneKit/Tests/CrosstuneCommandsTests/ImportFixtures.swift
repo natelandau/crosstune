@@ -2,17 +2,22 @@ import CrosstuneCommands
 import CrosstuneStore
 import Foundation
 
-/// The cases of a file in `fixtures/import`, which the web client passes too.
-func importCases<Case: Decodable>(_ file: String) -> [Case] {
+/// The bytes of a file in `fixtures/import`.
+func importFile(_ path: String) throws -> Data {
     let url = URL(filePath: #filePath)
         .deletingLastPathComponent()  // CrosstuneCommandsTests
         .deletingLastPathComponent()  // Tests
         .deletingLastPathComponent()  // CrosstuneKit
         .deletingLastPathComponent()  // apple
         .deletingLastPathComponent()  // repository root
-        .appending(path: "fixtures/import/\(file)")
+        .appending(path: "fixtures/import/\(path)")
+    return try Data(contentsOf: url)
+}
+
+/// The cases of a file in `fixtures/import`, which the web client passes too.
+func importCases<Case: Decodable>(_ file: String) -> [Case] {
     do {
-        let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: url))
+        let cases = try JSONDecoder().decode([Case].self, from: importFile(file))
         precondition(!cases.isEmpty, "\(file) holds no cases")
         return cases
     } catch {

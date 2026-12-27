@@ -1,0 +1,45 @@
+import Foundation
+
+/// The XML of a sheet with these `row` elements.
+func sheetXML(rows: String) -> String { "<worksheet><sheetData>\(rows)</sheetData></worksheet>" }
+
+/// The bytes of a workbook with one tab, `Tunes`, and this part as its sheet. `isDeflated` says that
+/// the bytes of the sheet are already compressed.
+func workbookFile(sheet: Data, isDeflated: Bool = false) -> Data {
+    let types = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    func relationship(_ type: String, _ target: String) -> Data {
+        Data("<Relationships><Relationship Id='a' Type='\(types)/\(type)' Target='\(target)'/></Relationships>".utf8)
+    }
+    let workbook = "<workbook xmlns:r='\(types)'><sheets><sheet name='Tunes' r:id='a'/></sheets></workbook>"
+    return zipFile([
+        ZipPart(name: "_rels/.rels", bytes: relationship("officeDocument", "xl/workbook.xml")),
+        ZipPart(name: "xl/workbook.xml", bytes: Data(workbook.utf8)),
+        ZipPart(name: "xl/_rels/workbook.xml.rels", bytes: relationship("worksheet", "sheet.xml")),
+        ZipPart(name: "xl/sheet.xml", bytes: sheet, isDeflated: isDeflated),
+    ])
+}
+
+private struct ZipPart {
+    let name: String
+    let bytes: Data
+    var isDeflated = false
+}
+
+private func zipFile(_ parts: [ZipPart]) -> Data {
+    func little(_ values: [(value: Int, bytes: Int)]) -> Data {
+        Data(values.flatMap { value, bytes in (0..<bytes).map { UInt8(value >> (8 * $0) & 0xFF) } })
+    }
+    var file = Data()
+    var directory = Data()
+    for part in parts {
+        let sizes = [(0, 4), (part.bytes.count, 4), (part.bytes.count, 4), (part.name.utf8.count, 2), (0, 2)]
+        let common = [(20, 2), (0, 2), (part.isDeflated ? 8 : 0, 2), (0, 4)] + sizes
+        directory += little([(0x0201_4B50, 4), (20, 2)] + common + [(0, 2), (0, 2), (0, 2), (0, 4), (file.count, 4)])
+        directory += Data(part.name.utf8)
+        file += little([(0x0403_4B50, 4)] + common) + Data(part.name.utf8) + part.bytes
+    }
+    let end = little([
+        (0x0605_4B50, 4), (0, 4), (parts.count, 2), (parts.count, 2), (directory.count, 4), (file.count, 4), (0, 2),
+    ])
+    return file + directory + end
+}
