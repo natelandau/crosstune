@@ -70,6 +70,8 @@ async function writeSettings(
       patch.new_tune_genre === undefined ? storedNewTuneGenre(existing) : patch.new_tune_genre,
     new_tune_status: patch.new_tune_status ?? storedNewTuneStatusValue(existing),
     tuner_a4_hz: patch.tuner_a4_hz ?? storedTunerA4Hz(existing),
+    ai_photos_allowed: existing?.ai_photos_allowed ?? false,
+    ai_text_allowed: existing?.ai_text_allowed ?? false,
   })
 }
 

@@ -35,6 +35,8 @@ from crosstune.error_reports import (
 from crosstune.errors import install_error_handlers
 from crosstune.geo import load_reader
 from crosstune.http import public_only_client
+from crosstune.imports.router import public_router as public_imports_router
+from crosstune.imports.router import router as imports_router
 from crosstune.jobs.media import hide_from_media_tools
 from crosstune.jobs.runner import JobRunner
 from crosstune.links.router import public_router as public_links_router
@@ -502,6 +504,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sync_router,
         links_router,
         public_links_router,
+        imports_router,
+        public_imports_router,
         places_router,
         recordings_router,
         scans_router,

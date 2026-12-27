@@ -1960,6 +1960,21 @@ async def test_push_user_settings_without_tuner_a4_hz_keeps_the_stored_value(
     assert [(r["audio_quality"], r["tuner_a4_hz"]) for r in stored] == [("high", 442)]
 
 
+async def test_push_without_ai_permissions_keeps_them(client, auth_headers) -> None:
+    headers = auth_headers("user_a")
+    id_ = USER_A_SETTINGS
+    await push(
+        client,
+        headers,
+        change("user_settings", id_, T0, ai_photos_allowed=True, ai_text_allowed=True),
+    )
+    results = await push(client, headers, change("user_settings", id_, T1, audio_quality="high"))
+    assert results[0]["status"] == "applied"
+    rows = (await pull(client, headers))["rows"]
+    stored = [r["row"] for r in rows if r["table"] == "user_settings"]
+    assert [(r["ai_photos_allowed"], r["ai_text_allowed"]) for r in stored] == [(True, True)]
+
+
 async def test_push_user_tune_pin_round_trips(client, auth_headers) -> None:
     headers = auth_headers("user_a")
     tune_id, us_id, rec_id = uid(), uid(), uid()

@@ -7,6 +7,7 @@ from crosstune.models.client_version import AccountClientVersion
 from crosstune.models.deleted_account import DeletedAccount
 from crosstune.models.entitlement import Entitlement
 from crosstune.models.grant import Grant
+from crosstune.models.import_use import ImportTotal, ImportUse
 from crosstune.models.inactivity import InactivityNotice, ScheduledRun
 from crosstune.models.job import Job, JobLastClaim, UploadSlot
 from crosstune.models.list import List, ListItem
@@ -34,6 +35,8 @@ __all__ = [
     "DeletedAccount",
     "Entitlement",
     "Grant",
+    "ImportTotal",
+    "ImportUse",
     "InactivityNotice",
     "Job",
     "JobLastClaim",

@@ -465,6 +465,9 @@ class UserSettingsData(_Data):
     tuner_a4_hz: int = Field(
         default=TUNER_A4_HZ_DEFAULT, ge=TUNER_A4_HZ_MIN, le=TUNER_A4_HZ_MAX, validate_default=True
     )
+    # Whether the person has agreed to send that kind of content to be read with AI.
+    ai_photos_allowed: bool = False
+    ai_text_allowed: bool = False
 
 
 class _PlayEventFields(_Data):

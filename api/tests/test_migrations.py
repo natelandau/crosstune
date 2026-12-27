@@ -5255,3 +5255,60 @@ async def test_0076_adds_tunings_and_link_key(
         with pytest.raises(expected_exception=IntegrityError, match=constraint):
             async with engine.begin() as conn:
                 await conn.execute(text(statement))
+
+
+async def test_migration_0077_up_and_down(
+    engine: AsyncEngine, database_url: str, truncate_all: None
+) -> None:
+    config = Config("alembic.ini")
+    config.set_main_option(name="sqlalchemy.url", value=database_url)
+    added = text(
+        "select (select count(*) from pg_class where relname in ('import_totals', 'import_use')) "
+        "+ (select count(*) from information_schema.columns where table_name = 'user_settings' "
+        "and column_name in ('ai_photos_allowed', 'ai_text_allowed'))"
+    )
+    try:
+        await anyio.to_thread.run_sync(command.downgrade, config, "0076")
+        async with engine.connect() as conn:
+            dropped = (await conn.execute(added)).scalar_one()
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+    user = "018f0000-0000-7000-8000-000000000077"
+    shared = (
+        "insert into import_use (scope, user_id, kind, day, count) values "
+        "('everyone', null, 'photo', current_date, 1)"
+    )
+    async with engine.begin() as conn:
+        assert (await conn.execute(added)).scalar_one() == 4
+        await conn.execute(
+            text(
+                "insert into users (id, clerk_user_id, created_at, updated_at) "
+                "values (:id, 'user_import', now(), now())"
+            ),
+            {"id": user},
+        )
+        await conn.execute(
+            text("insert into import_totals (user_id, count) values (:id, 1)"), {"id": user}
+        )
+        await conn.execute(
+            text(
+                "insert into import_use (scope, user_id, kind, day, count) values "
+                "('account', :id, 'photo', current_date, 1)"
+            ),
+            {"id": user},
+        )
+        await conn.execute(text(shared))
+    for statement, constraint in (
+        (shared, "ux_import_use_scope_kind_day"),
+        (shared.replace("'everyone'", "'account'"), "ck_import_use_account"),
+    ):
+        with pytest.raises(IntegrityError, match=constraint):
+            async with engine.begin() as conn:
+                await conn.execute(text(statement))
+    async with engine.begin() as conn:
+        await conn.execute(text("delete from users where id = :id"), {"id": user})
+        left = (await conn.execute(text("select scope from import_use"))).scalars().all()
+        totals = (await conn.execute(text("select count(*) from import_totals"))).scalar_one()
+    assert dropped == 0
+    assert left == ["everyone"]
+    assert totals == 0

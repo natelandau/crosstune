@@ -15,6 +15,22 @@
         "title": "AccountStatus",
         "type": "object"
       },
+      "AllowanceUpdate": {
+        "description": "The count of reads a device made before its person signed in.",
+        "properties": {
+          "used": {
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used"
+        ],
+        "title": "AllowanceUpdate",
+        "type": "object"
+      },
       "AudioQuality": {
         "description": "A capture bitrate preset.",
         "enum": [
@@ -607,6 +623,154 @@
         "title": "EventsResponse",
         "type": "object"
       },
+      "FoundTune": {
+        "description": "A tune found in a photo, a text, or a playlist, for the person to check.",
+        "properties": {
+          "genre": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Genre"
+          },
+          "hard_to_read": {
+            "title": "Hard To Read",
+            "type": "boolean"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "learned_from_names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Learned From Names",
+            "type": "array"
+          },
+          "modes": {
+            "items": {
+              "$ref": "#/components/schemas/Mode"
+            },
+            "maxItems": 4,
+            "title": "Modes",
+            "type": "array"
+          },
+          "not_imported": {
+            "description": "Values that were written but could not be used, such as `Key H`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Imported",
+            "type": "array"
+          },
+          "performer": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Performer"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PagePosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TuneStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "tune_type": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tune Type"
+          },
+          "tuning": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tuning"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "title",
+          "key",
+          "modes",
+          "tuning",
+          "status",
+          "genre",
+          "tune_type",
+          "learned_from_names",
+          "performer",
+          "url",
+          "hard_to_read",
+          "position",
+          "not_imported"
+        ],
+        "title": "FoundTune",
+        "type": "object"
+      },
       "FrettedTuning": {
         "additionalProperties": false,
         "description": "A fretted instrument's tuning, with the fret its capo sits at.",
@@ -1070,6 +1234,43 @@
           "notice"
         ],
         "title": "NoticeRequest",
+        "type": "object"
+      },
+      "PagePosition": {
+        "description": "Where a tune is written on a photo, each edge as a share of the page.",
+        "properties": {
+          "bottom": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Bottom",
+            "type": "number"
+          },
+          "left": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Left",
+            "type": "number"
+          },
+          "right": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Right",
+            "type": "number"
+          },
+          "top": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Top",
+            "type": "number"
+          }
+        },
+        "required": [
+          "left",
+          "top",
+          "right",
+          "bottom"
+        ],
+        "title": "PagePosition",
         "type": "object"
       },
       "PaidGrantRow": {
@@ -1716,6 +1917,69 @@
         "title": "PlayFirst",
         "type": "string"
       },
+      "PlaylistRequest": {
+        "description": "A playlist link, and where in it to start.",
+        "properties": {
+          "position": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_=-]{1,1000}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `next_position` of the last answer. Absent for the first part.",
+            "title": "Position"
+          },
+          "url": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "PlaylistRequest",
+        "type": "object"
+      },
+      "PlaylistResponse": {
+        "description": "Part of a playlist. A null `next_position` means this is the last part.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Position"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/FoundTune"
+            },
+            "title": "Tracks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "tracks",
+          "next_position"
+        ],
+        "title": "PlaylistResponse",
+        "type": "object"
+      },
       "PracticeSessionChangeResult": {
         "description": "The outcome of pushing one practice session.",
         "properties": {
@@ -1983,6 +2247,24 @@
             ],
             "title": "Errors"
           },
+          "limit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "free",
+                  "day",
+                  "month",
+                  "wait"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a 429 from an import route or a batch link lookup, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again.",
+            "title": "Limit"
+          },
           "reason": {
             "anyOf": [
               {
@@ -2205,6 +2487,124 @@
           "results"
         ],
         "title": "PushResponse",
+        "type": "object"
+      },
+      "ReadAllowance": {
+        "description": "The AI reads a caller has used and may use. A null limit means Premium.",
+        "properties": {
+          "limit": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "month_resets_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Resets On"
+          },
+          "photo_pages_per_month": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null on the free plan.",
+            "title": "Photo Pages Per Month"
+          },
+          "photo_pages_this_month": {
+            "minimum": 0.0,
+            "title": "Photo Pages This Month",
+            "type": "integer"
+          },
+          "used": {
+            "description": "Photo pages and texts together, ever.",
+            "minimum": 0.0,
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used",
+          "limit",
+          "photo_pages_this_month",
+          "photo_pages_per_month",
+          "month_resets_on"
+        ],
+        "title": "ReadAllowance",
+        "type": "object"
+      },
+      "ReadRequest": {
+        "description": "One photo page or one pasted text to read. Exactly one of the two.",
+        "properties": {
+          "image_base64": {
+            "anyOf": [
+              {
+                "maxLength": 6990508,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A JPEG of at most 5242880 bytes, in base64.",
+            "title": "Image Base64"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most 50000 bytes in UTF-8.",
+            "title": "Text"
+          }
+        },
+        "title": "ReadRequest",
+        "type": "object"
+      },
+      "ReadResponse": {
+        "description": "The tunes one read found, and the allowance after it.",
+        "properties": {
+          "allowance": {
+            "$ref": "#/components/schemas/ReadAllowance"
+          },
+          "tunes": {
+            "items": {
+              "$ref": "#/components/schemas/FoundTune"
+            },
+            "title": "Tunes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tunes",
+          "allowance"
+        ],
+        "title": "ReadResponse",
         "type": "object"
       },
       "RecordingChangeResult": {
@@ -3655,6 +4055,44 @@
         "title": "RegionResponse",
         "type": "object"
       },
+      "ResolveBatchRequest": {
+        "description": "Body of a batch resolve request: the URLs the user pasted.",
+        "properties": {
+          "urls": {
+            "items": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Urls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "urls"
+        ],
+        "title": "ResolveBatchRequest",
+        "type": "object"
+      },
+      "ResolveBatchResponse": {
+        "description": "One resolved link for each URL of the request, in the same order.",
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/ResolveResponse"
+            },
+            "title": "Links",
+            "type": "array"
+          }
+        },
+        "required": [
+          "links"
+        ],
+        "title": "ResolveBatchResponse",
+        "type": "object"
+      },
       "ResolveRequest": {
         "description": "Body of a resolve request: the URL the user just pasted.",
         "properties": {
@@ -4979,6 +5417,16 @@
       "UserSettingsRow": {
         "description": "A stored settings row, as push and pull return it.",
         "properties": {
+          "ai_photos_allowed": {
+            "default": false,
+            "title": "Ai Photos Allowed",
+            "type": "boolean"
+          },
+          "ai_text_allowed": {
+            "default": false,
+            "title": "Ai Text Allowed",
+            "type": "boolean"
+          },
           "audio_quality": {
             "$ref": "#/components/schemas/AudioQuality",
             "default": "highest"
@@ -5394,6 +5842,270 @@
         ]
       }
     },
+    "/v1/import/allowance": {
+      "get": {
+        "description": "How many AI reads the account has used and may use.",
+        "operationId": "allowance_v1_import_allowance_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAllowance"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Allowance",
+        "tags": [
+          "import"
+        ]
+      },
+      "put": {
+        "description": "Count the reads a device made before sign-in. The higher count stays.",
+        "operationId": "raise_allowance_v1_import_allowance_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowanceUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAllowance"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Raise Allowance",
+        "tags": [
+          "import"
+        ]
+      }
+    },
+    "/v1/import/playlist": {
+      "post": {
+        "description": "Part of the tracks of an Apple Music or TIDAL playlist.",
+        "operationId": "playlist_v1_import_playlist_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaylistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before trying again.",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Playlist",
+        "tags": [
+          "import"
+        ]
+      }
+    },
+    "/v1/import/read": {
+      "post": {
+        "description": "Read one photo page or one pasted text with AI.",
+        "operationId": "read_v1_import_read_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before trying again.",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Read",
+        "tags": [
+          "import"
+        ]
+      }
+    },
     "/v1/links/resolve": {
       "post": {
         "description": "Provider, canonical URL, title, and artwork for a pasted link.",
@@ -5450,6 +6162,77 @@
           }
         },
         "summary": "Resolve",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/v1/links/resolve-batch": {
+      "post": {
+        "description": "Look up many pasted links at once, answered in the order sent.",
+        "operationId": "resolve_batch_v1_links_resolve_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolveBatchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before trying again.",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Resolve Batch",
         "tags": [
           "links"
         ]
@@ -6248,6 +7031,324 @@
         "summary": "Snapshot",
         "tags": [
           "places"
+        ]
+      }
+    },
+    "/v1/public/import/allowance": {
+      "get": {
+        "description": "The free limits with nothing used: the device keeps its own count.",
+        "operationId": "allowance_v1_public_import_allowance_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Install-ID",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Install-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Platform",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Platform"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadAllowance"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Allowance Public",
+        "tags": [
+          "import"
+        ]
+      }
+    },
+    "/v1/public/import/playlist": {
+      "post": {
+        "description": "Part of the tracks of a playlist, for the app used with no account.",
+        "operationId": "playlist_v1_public_import_playlist_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Install-ID",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Install-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Platform",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Platform"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaylistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before trying again.",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Playlist Public",
+        "tags": [
+          "import"
+        ]
+      }
+    },
+    "/v1/public/import/read": {
+      "post": {
+        "description": "Read one photo page or one pasted text, for the app used with no account.",
+        "operationId": "read_v1_public_import_read_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Install-ID",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Install-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Platform",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Platform"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before trying again.",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Read Public",
+        "tags": [
+          "import"
         ]
       }
     },

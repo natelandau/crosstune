@@ -7,22 +7,34 @@ import uuid  # noqa: TC003 -- FastAPI resolves this annotation at route registra
 from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Depends, Header, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from crosstune.auth.deps import (
     CurrentUser,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
-from crosstune.client_version import APPLE_PLATFORMS, CLIENT_PLATFORM_HEADER
+from crosstune.client_version import require_apple_platform
 from crosstune.db.session import (
     DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
-from crosstune.errors import LimitReason, NotFoundError, TooManyRequestsError, problem_responses
+from crosstune.errors import (
+    LimitReason,
+    ServiceUnavailableError,
+    TooManyRequestsError,
+    problem_responses,
+)
 from crosstune.links.resolve import resolve_link
 from crosstune.links.search import service
 from crosstune.links.search.budget import search_cost
 from crosstune.request_log import INSTALL_ID_STATE_KEY
 from crosstune.schemas.rows import Tunings
-from crosstune.vocabulary import SEARCHABLE_PROVIDERS, Mode, Provider, SearchStatus
+from crosstune.vocabulary import (
+    LIMITS,
+    MAX_RESOLVE_BATCH_URLS,
+    SEARCHABLE_PROVIDERS,
+    Mode,
+    Provider,
+    SearchStatus,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -39,7 +51,7 @@ INSTALL_ID_HEADER = "X-Install-ID"
 class ResolveRequest(BaseModel):
     """Body of a resolve request: the URL the user just pasted."""
 
-    url: str = Field(min_length=1, max_length=2048)
+    url: str = Field(min_length=1, max_length=LIMITS["recording_links"]["url"])
 
 
 class ResolveResponse(BaseModel):
@@ -53,6 +65,20 @@ class ResolveResponse(BaseModel):
     key: str | None
     mode: Mode | None
     tunings: Tunings
+
+
+class ResolveBatchRequest(BaseModel):
+    """Body of a batch resolve request: the URLs the user pasted."""
+
+    urls: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=LIMITS["recording_links"]["url"])]
+    ] = Field(min_length=1, max_length=MAX_RESOLVE_BATCH_URLS)
+
+
+class ResolveBatchResponse(BaseModel):
+    """One resolved link for each URL of the request, in the same order."""
+
+    links: list[ResolveResponse]
 
 
 class SearchRequest(BaseModel):
@@ -125,6 +151,13 @@ async def resolve(
     return ResolveResponse(**dataclasses.asdict(link))
 
 
+@router.post("/resolve-batch", responses=problem_responses(429, 503))
+async def resolve_batch(body: ResolveBatchRequest, user: CurrentUser) -> ResolveBatchResponse:  # noqa: ARG001
+    """Look up many pasted links at once, answered in the order sent."""
+    msg = "Looking up many links is not available"
+    raise ServiceUnavailableError(msg)
+
+
 async def _run_search(
     body: SearchRequest,
     request: Request,
@@ -185,14 +218,6 @@ async def search(
     )
 
 
-def _require_apple_platform(
-    platform: Annotated[str | None, Header(alias=CLIENT_PLATFORM_HEADER)] = None,
-) -> None:
-    # The route exists for the Apple app alone. Any other caller is told it does not exist.
-    if platform not in APPLE_PLATFORMS:
-        raise NotFoundError
-
-
 def _hit_public_limits(
     request: Request, install_id: uuid.UUID, cost: int = 1
 ) -> tuple[float, LimitReason] | None:
@@ -220,7 +245,7 @@ def _hit_public_limits(
     # Named as the account route's operation with the public prefix, so the generated
     # Swift client calls it `searchV1PublicLinksSearchPost`.
     operation_id="search_v1_public_links_search_post",
-    dependencies=[Depends(_require_apple_platform)],
+    dependencies=[Depends(require_apple_platform)],
     responses=problem_responses(404, 429),
 )
 async def search_public(

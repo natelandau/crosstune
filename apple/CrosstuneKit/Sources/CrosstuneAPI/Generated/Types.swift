@@ -20,6 +20,34 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/account-status`.
     /// - Remark: Generated from `#/paths//v1/account-status/post(account_status_v1_account_status_post)`.
     func accountStatusV1AccountStatusPost(_ input: Operations.AccountStatusV1AccountStatusPost.Input) async throws -> Operations.AccountStatusV1AccountStatusPost.Output
+    /// Allowance
+    ///
+    /// How many AI reads the account has used and may use.
+    ///
+    /// - Remark: HTTP `GET /v1/import/allowance`.
+    /// - Remark: Generated from `#/paths//v1/import/allowance/get(allowance_v1_import_allowance_get)`.
+    func allowanceV1ImportAllowanceGet(_ input: Operations.AllowanceV1ImportAllowanceGet.Input) async throws -> Operations.AllowanceV1ImportAllowanceGet.Output
+    /// Raise Allowance
+    ///
+    /// Count the reads a device made before sign-in. The higher count stays.
+    ///
+    /// - Remark: HTTP `PUT /v1/import/allowance`.
+    /// - Remark: Generated from `#/paths//v1/import/allowance/put(raise_allowance_v1_import_allowance_put)`.
+    func raiseAllowanceV1ImportAllowancePut(_ input: Operations.RaiseAllowanceV1ImportAllowancePut.Input) async throws -> Operations.RaiseAllowanceV1ImportAllowancePut.Output
+    /// Playlist
+    ///
+    /// Part of the tracks of an Apple Music or TIDAL playlist.
+    ///
+    /// - Remark: HTTP `POST /v1/import/playlist`.
+    /// - Remark: Generated from `#/paths//v1/import/playlist/post(playlist_v1_import_playlist_post)`.
+    func playlistV1ImportPlaylistPost(_ input: Operations.PlaylistV1ImportPlaylistPost.Input) async throws -> Operations.PlaylistV1ImportPlaylistPost.Output
+    /// Read
+    ///
+    /// Read one photo page or one pasted text with AI.
+    ///
+    /// - Remark: HTTP `POST /v1/import/read`.
+    /// - Remark: Generated from `#/paths//v1/import/read/post(read_v1_import_read_post)`.
+    func readV1ImportReadPost(_ input: Operations.ReadV1ImportReadPost.Input) async throws -> Operations.ReadV1ImportReadPost.Output
     /// Resolve
     ///
     /// Provider, canonical URL, title, and artwork for a pasted link.
@@ -27,6 +55,13 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/links/resolve`.
     /// - Remark: Generated from `#/paths//v1/links/resolve/post(resolve_v1_links_resolve_post)`.
     func resolveV1LinksResolvePost(_ input: Operations.ResolveV1LinksResolvePost.Input) async throws -> Operations.ResolveV1LinksResolvePost.Output
+    /// Resolve Batch
+    ///
+    /// Look up many pasted links at once, answered in the order sent.
+    ///
+    /// - Remark: HTTP `POST /v1/links/resolve-batch`.
+    /// - Remark: Generated from `#/paths//v1/links/resolve-batch/post(resolve_batch_v1_links_resolve_batch_post)`.
+    func resolveBatchV1LinksResolveBatchPost(_ input: Operations.ResolveBatchV1LinksResolveBatchPost.Input) async throws -> Operations.ResolveBatchV1LinksResolveBatchPost.Output
     /// Search
     ///
     /// Recordings matching the text on each requested service, grouped by service.
@@ -112,6 +147,27 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/places/snapshot`.
     /// - Remark: Generated from `#/paths//v1/places/snapshot/get(snapshot_v1_places_snapshot_get)`.
     func snapshotV1PlacesSnapshotGet(_ input: Operations.SnapshotV1PlacesSnapshotGet.Input) async throws -> Operations.SnapshotV1PlacesSnapshotGet.Output
+    /// Allowance Public
+    ///
+    /// The free limits with nothing used: the device keeps its own count.
+    ///
+    /// - Remark: HTTP `GET /v1/public/import/allowance`.
+    /// - Remark: Generated from `#/paths//v1/public/import/allowance/get(allowance_v1_public_import_allowance_get)`.
+    func allowanceV1PublicImportAllowanceGet(_ input: Operations.AllowanceV1PublicImportAllowanceGet.Input) async throws -> Operations.AllowanceV1PublicImportAllowanceGet.Output
+    /// Playlist Public
+    ///
+    /// Part of the tracks of a playlist, for the app used with no account.
+    ///
+    /// - Remark: HTTP `POST /v1/public/import/playlist`.
+    /// - Remark: Generated from `#/paths//v1/public/import/playlist/post(playlist_v1_public_import_playlist_post)`.
+    func playlistV1PublicImportPlaylistPost(_ input: Operations.PlaylistV1PublicImportPlaylistPost.Input) async throws -> Operations.PlaylistV1PublicImportPlaylistPost.Output
+    /// Read Public
+    ///
+    /// Read one photo page or one pasted text, for the app used with no account.
+    ///
+    /// - Remark: HTTP `POST /v1/public/import/read`.
+    /// - Remark: Generated from `#/paths//v1/public/import/read/post(read_v1_public_import_read_post)`.
+    func readV1PublicImportReadPost(_ input: Operations.ReadV1PublicImportReadPost.Input) async throws -> Operations.ReadV1PublicImportReadPost.Output
     /// Search Public
     ///
     /// Recordings matching the text, for the app used with no account.
@@ -254,6 +310,60 @@ extension APIProtocol {
     public func accountStatusV1AccountStatusPost(headers: Operations.AccountStatusV1AccountStatusPost.Input.Headers = .init()) async throws -> Operations.AccountStatusV1AccountStatusPost.Output {
         try await accountStatusV1AccountStatusPost(Operations.AccountStatusV1AccountStatusPost.Input(headers: headers))
     }
+    /// Allowance
+    ///
+    /// How many AI reads the account has used and may use.
+    ///
+    /// - Remark: HTTP `GET /v1/import/allowance`.
+    /// - Remark: Generated from `#/paths//v1/import/allowance/get(allowance_v1_import_allowance_get)`.
+    public func allowanceV1ImportAllowanceGet(headers: Operations.AllowanceV1ImportAllowanceGet.Input.Headers = .init()) async throws -> Operations.AllowanceV1ImportAllowanceGet.Output {
+        try await allowanceV1ImportAllowanceGet(Operations.AllowanceV1ImportAllowanceGet.Input(headers: headers))
+    }
+    /// Raise Allowance
+    ///
+    /// Count the reads a device made before sign-in. The higher count stays.
+    ///
+    /// - Remark: HTTP `PUT /v1/import/allowance`.
+    /// - Remark: Generated from `#/paths//v1/import/allowance/put(raise_allowance_v1_import_allowance_put)`.
+    public func raiseAllowanceV1ImportAllowancePut(
+        headers: Operations.RaiseAllowanceV1ImportAllowancePut.Input.Headers = .init(),
+        body: Operations.RaiseAllowanceV1ImportAllowancePut.Input.Body
+    ) async throws -> Operations.RaiseAllowanceV1ImportAllowancePut.Output {
+        try await raiseAllowanceV1ImportAllowancePut(Operations.RaiseAllowanceV1ImportAllowancePut.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Playlist
+    ///
+    /// Part of the tracks of an Apple Music or TIDAL playlist.
+    ///
+    /// - Remark: HTTP `POST /v1/import/playlist`.
+    /// - Remark: Generated from `#/paths//v1/import/playlist/post(playlist_v1_import_playlist_post)`.
+    public func playlistV1ImportPlaylistPost(
+        headers: Operations.PlaylistV1ImportPlaylistPost.Input.Headers = .init(),
+        body: Operations.PlaylistV1ImportPlaylistPost.Input.Body
+    ) async throws -> Operations.PlaylistV1ImportPlaylistPost.Output {
+        try await playlistV1ImportPlaylistPost(Operations.PlaylistV1ImportPlaylistPost.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Read
+    ///
+    /// Read one photo page or one pasted text with AI.
+    ///
+    /// - Remark: HTTP `POST /v1/import/read`.
+    /// - Remark: Generated from `#/paths//v1/import/read/post(read_v1_import_read_post)`.
+    public func readV1ImportReadPost(
+        headers: Operations.ReadV1ImportReadPost.Input.Headers = .init(),
+        body: Operations.ReadV1ImportReadPost.Input.Body
+    ) async throws -> Operations.ReadV1ImportReadPost.Output {
+        try await readV1ImportReadPost(Operations.ReadV1ImportReadPost.Input(
+            headers: headers,
+            body: body
+        ))
+    }
     /// Resolve
     ///
     /// Provider, canonical URL, title, and artwork for a pasted link.
@@ -265,6 +375,21 @@ extension APIProtocol {
         body: Operations.ResolveV1LinksResolvePost.Input.Body
     ) async throws -> Operations.ResolveV1LinksResolvePost.Output {
         try await resolveV1LinksResolvePost(Operations.ResolveV1LinksResolvePost.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Resolve Batch
+    ///
+    /// Look up many pasted links at once, answered in the order sent.
+    ///
+    /// - Remark: HTTP `POST /v1/links/resolve-batch`.
+    /// - Remark: Generated from `#/paths//v1/links/resolve-batch/post(resolve_batch_v1_links_resolve_batch_post)`.
+    public func resolveBatchV1LinksResolveBatchPost(
+        headers: Operations.ResolveBatchV1LinksResolveBatchPost.Input.Headers = .init(),
+        body: Operations.ResolveBatchV1LinksResolveBatchPost.Input.Body
+    ) async throws -> Operations.ResolveBatchV1LinksResolveBatchPost.Output {
+        try await resolveBatchV1LinksResolveBatchPost(Operations.ResolveBatchV1LinksResolveBatchPost.Input(
             headers: headers,
             body: body
         ))
@@ -414,6 +539,45 @@ extension APIProtocol {
         try await snapshotV1PlacesSnapshotGet(Operations.SnapshotV1PlacesSnapshotGet.Input(
             query: query,
             headers: headers
+        ))
+    }
+    /// Allowance Public
+    ///
+    /// The free limits with nothing used: the device keeps its own count.
+    ///
+    /// - Remark: HTTP `GET /v1/public/import/allowance`.
+    /// - Remark: Generated from `#/paths//v1/public/import/allowance/get(allowance_v1_public_import_allowance_get)`.
+    public func allowanceV1PublicImportAllowanceGet(headers: Operations.AllowanceV1PublicImportAllowanceGet.Input.Headers) async throws -> Operations.AllowanceV1PublicImportAllowanceGet.Output {
+        try await allowanceV1PublicImportAllowanceGet(Operations.AllowanceV1PublicImportAllowanceGet.Input(headers: headers))
+    }
+    /// Playlist Public
+    ///
+    /// Part of the tracks of a playlist, for the app used with no account.
+    ///
+    /// - Remark: HTTP `POST /v1/public/import/playlist`.
+    /// - Remark: Generated from `#/paths//v1/public/import/playlist/post(playlist_v1_public_import_playlist_post)`.
+    public func playlistV1PublicImportPlaylistPost(
+        headers: Operations.PlaylistV1PublicImportPlaylistPost.Input.Headers,
+        body: Operations.PlaylistV1PublicImportPlaylistPost.Input.Body
+    ) async throws -> Operations.PlaylistV1PublicImportPlaylistPost.Output {
+        try await playlistV1PublicImportPlaylistPost(Operations.PlaylistV1PublicImportPlaylistPost.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Read Public
+    ///
+    /// Read one photo page or one pasted text, for the app used with no account.
+    ///
+    /// - Remark: HTTP `POST /v1/public/import/read`.
+    /// - Remark: Generated from `#/paths//v1/public/import/read/post(read_v1_public_import_read_post)`.
+    public func readV1PublicImportReadPost(
+        headers: Operations.ReadV1PublicImportReadPost.Input.Headers,
+        body: Operations.ReadV1PublicImportReadPost.Input.Body
+    ) async throws -> Operations.ReadV1PublicImportReadPost.Output {
+        try await readV1PublicImportReadPost(Operations.ReadV1PublicImportReadPost.Input(
+            headers: headers,
+            body: body
         ))
     }
     /// Search Public

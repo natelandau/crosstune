@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -24,6 +24,8 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from crosstune.client_version import Version, parse_version
+
+type ModelEffort = Literal["low", "medium", "high", "xhigh", "max"]
 
 _LIBPQ_SCHEMES = {"postgres", "postgresql"}
 PRODUCTION_BUCKET = "crosstune-recordings"
@@ -318,6 +320,33 @@ class Settings(DatabaseSettings):
     sign_in_with_apple_private_key: SecretStr = SecretStr("")
     tidal_client_id: str = ""
     tidal_client_secret: SecretStr = SecretStr("")
+    # Unset, both kinds of AI reading are unavailable.
+    anthropic_api_key: SecretStr = SecretStr("")
+    import_photo_model: str = "claude-sonnet-5-6"
+    import_photo_effort: ModelEffort = "low"
+    import_text_model: str = "claude-haiku-5-5"
+    import_text_effort: ModelEffort = "medium"
+    import_read_timeout_seconds: PositiveFloat = 120.0
+    # What a free account or install gets in total, ever, photos and texts together.
+    import_free_reads: NonNegativeInt = 3
+    # Daily limits reset at midnight UTC, the month's on the 1st. 0 turns that reading off.
+    import_photo_pages_per_premium_account_per_day: NonNegativeInt = 40
+    import_photo_pages_per_premium_account_per_month: NonNegativeInt = 100
+    import_photo_pages_per_install_per_day: NonNegativeInt = 40
+    import_photo_pages_without_account_per_day: NonNegativeInt = 150
+    import_photo_pages_per_day: NonNegativeInt = 500
+    import_texts_per_account_per_day: NonNegativeInt = 20
+    import_texts_per_install_per_day: NonNegativeInt = 20
+    import_texts_without_account_per_day: NonNegativeInt = 500
+    import_texts_per_day: NonNegativeInt = 2000
+    import_playlist_reads_per_minute: int = 30
+    import_playlist_reads_per_minute_per_install: int = 10
+    # Budgets of their own, so reading a playlist never spends what TIDAL search needs.
+    import_playlist_tidal_burst: int = 1
+    import_playlist_tidal_requests_per_second: float = 1.0
+    public_import_playlist_tidal_burst: int = 1
+    public_import_playlist_tidal_requests_per_second: float = 0.5
+    link_resolve_batch_per_hour: int = 500
     pull_page_size: int = 500
     max_request_body_bytes: int = 33_554_432
     r2_account_id: str = ""

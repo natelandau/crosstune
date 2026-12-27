@@ -120,6 +120,8 @@ describe('toggleInstrumentSetting', () => {
       new_tune_genre: null,
       new_tune_status: 'want_to_learn',
       tuner_a4_hz: 440,
+      ai_photos_allowed: false,
+      ai_text_allowed: false,
     })
     await toggleInstrumentSetting(db, 'user_1', 'five_string_banjo', true)
     const row = await db.user_settings.get(settingsId('user_1'))
@@ -139,6 +141,8 @@ describe('toggleInstrumentSetting', () => {
       new_tune_genre: null,
       new_tune_status: 'want_to_learn',
       tuner_a4_hz: 440,
+      ai_photos_allowed: false,
+      ai_text_allowed: false,
     })
     await toggleInstrumentSetting(db, 'user_1', 'five_string_banjo', true)
     const row = await db.user_settings.get(settingsId('user_1'))

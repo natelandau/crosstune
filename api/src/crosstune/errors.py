@@ -25,6 +25,11 @@ ACCOUNT_DELETED_PROBLEM = "urn:crosstune:account-deleted"
 UPDATE_REQUIRED_PROBLEM = "urn:crosstune:update-required"
 
 type WithdrawalRefusal = Literal["no_web_subscription", "window_closed", "already_withdrawn"]
+# A plain alias, so the contract inlines it rather than naming a schema.
+LimitKind = Literal["free", "day", "month", "wait"]
+
+# Routes whose bodies hold a user's photo, text, or links, which a refusal never sends back.
+_PRIVATE_BODY_PATHS = ("/v1/import/", "/v1/public/import/", "/v1/links/resolve-batch")
 
 
 class Problem(BaseModel):
@@ -53,6 +58,14 @@ class Problem(BaseModel):
     reason: WithdrawalRefusal | None = Field(
         default=None,
         description="Why a `urn:crosstune:withdrawal-refused` problem refused the withdrawal.",
+    )
+    limit: LimitKind | None = Field(
+        default=None,
+        description=(
+            "On a 429 from an import route or a batch link lookup, what the caller ran out "
+            "of: `free` reads, which never come back, the `day` or `month` allowance, or "
+            "only time, so `wait` for `Retry-After` and try again."
+        ),
     )
 
 
@@ -248,6 +261,27 @@ class LimitReason(StrEnum):
     BILLING_REFRESH = "billing_refresh"
     UPSTREAM_HOLD = "upstream_hold"
     ACCOUNT_BUSY = "account_busy"
+    IMPORT_FREE_TOTAL = "import_free_total"
+    IMPORT_ACCOUNT_DAILY = "import_account_daily"
+    IMPORT_ACCOUNT_MONTHLY = "import_account_monthly"
+    IMPORT_INSTALL_DAILY = "import_install_daily"
+    IMPORT_WITHOUT_ACCOUNT_DAILY = "import_without_account_daily"
+    IMPORT_DAILY = "import_daily"
+    IMPORT_PLAYLIST = "import_playlist"
+    LINK_RESOLVE_BATCH = "link_resolve_batch"
+
+
+# The limits whose refusal names its kind, so a client can choose its message.
+_LIMIT_KINDS: dict[LimitReason, LimitKind] = {
+    LimitReason.IMPORT_FREE_TOTAL: "free",
+    LimitReason.IMPORT_ACCOUNT_DAILY: "day",
+    LimitReason.IMPORT_ACCOUNT_MONTHLY: "month",
+    LimitReason.IMPORT_INSTALL_DAILY: "day",
+    LimitReason.IMPORT_WITHOUT_ACCOUNT_DAILY: "day",
+    LimitReason.IMPORT_DAILY: "day",
+    LimitReason.IMPORT_PLAYLIST: "wait",
+    LimitReason.LINK_RESOLVE_BATCH: "wait",
+}
 
 
 class TooManyRequestsError(AppError):
@@ -265,6 +299,7 @@ class TooManyRequestsError(AppError):
             "Too Many Requests",
             detail,
             headers={"Retry-After": str(max(1, math.ceil(retry_after_seconds)))},
+            extra={"limit": _LIMIT_KINDS[reason]} if reason in _LIMIT_KINDS else None,
         )
         self.retry_after_seconds = retry_after_seconds
         self.reason = reason
@@ -364,8 +399,11 @@ def install_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(RequestValidationError)
-    async def _validation(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
         # RFC 9457 detail is a string; the per-field failures ride in an extension member.
+        errors = exc.errors()
+        if request.url.path.startswith(_PRIVATE_BODY_PATHS):
+            errors = [{key: error[key] for key in ("type", "loc", "msg")} for error in errors]
         return _problem(
             422,
             "Unprocessable Content",
@@ -373,7 +411,7 @@ def install_error_handlers(app: FastAPI) -> None:
             # A body can hold NaN or Infinity, which the response's JSON cannot.
             extra={
                 "errors": jsonable_encoder(
-                    exc.errors(),
+                    errors,
                     custom_encoder={
                         float: lambda number: number if math.isfinite(number) else str(number)
                     },

@@ -137,6 +137,8 @@ test('reads the chosen instruments from the settings row', async () => {
     new_tune_genre: null,
     new_tune_status: 'want_to_learn',
     tuner_a4_hz: 440,
+    ai_photos_allowed: false,
+    ai_text_allowed: false,
   })
   const { input } = await readExportInput(db, USER, ZONE)
   expect(input.instruments).toEqual(['violin'])

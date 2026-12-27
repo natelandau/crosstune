@@ -28,6 +28,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/import/allowance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Allowance
+         * @description How many AI reads the account has used and may use.
+         */
+        get: operations["allowance_v1_import_allowance_get"];
+        /**
+         * Raise Allowance
+         * @description Count the reads a device made before sign-in. The higher count stays.
+         */
+        put: operations["raise_allowance_v1_import_allowance_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/playlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Playlist
+         * @description Part of the tracks of an Apple Music or TIDAL playlist.
+         */
+        post: operations["playlist_v1_import_playlist_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read
+         * @description Read one photo page or one pasted text with AI.
+         */
+        post: operations["read_v1_import_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/links/resolve": {
         parameters: {
             query?: never;
@@ -42,6 +106,26 @@ export interface paths {
          * @description Provider, canonical URL, title, and artwork for a pasted link.
          */
         post: operations["resolve_v1_links_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/links/resolve-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Batch
+         * @description Look up many pasted links at once, answered in the order sent.
+         */
+        post: operations["resolve_batch_v1_links_resolve_batch_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -241,6 +325,66 @@ export interface paths {
         get: operations["snapshot_v1_places_snapshot_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/import/allowance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Allowance Public
+         * @description The free limits with nothing used: the device keeps its own count.
+         */
+        get: operations["allowance_v1_public_import_allowance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/import/playlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Playlist Public
+         * @description Part of the tracks of a playlist, for the app used with no account.
+         */
+        post: operations["playlist_v1_public_import_playlist_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/import/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Public
+         * @description Read one photo page or one pasted text, for the app used with no account.
+         */
+        post: operations["read_v1_public_import_read_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -567,6 +711,14 @@ export interface components {
             deleted: boolean;
         };
         /**
+         * AllowanceUpdate
+         * @description The count of reads a device made before its person signed in.
+         */
+        AllowanceUpdate: {
+            /** Used */
+            used: number;
+        };
+        /**
          * AudioQuality
          * @description A capture bitrate preset.
          * @enum {string}
@@ -847,6 +999,39 @@ export interface components {
             rows: (components["schemas"]["PlayEventPullRow"] | components["schemas"]["PracticeSessionPullRow"] | components["schemas"]["ScanViewPullRow"] | components["schemas"]["StatusChangePullRow"])[];
         };
         /**
+         * FoundTune
+         * @description A tune found in a photo, a text, or a playlist, for the person to check.
+         */
+        FoundTune: {
+            /** Genre */
+            genre: string | null;
+            /** Hard To Read */
+            hard_to_read: boolean;
+            /** Key */
+            key: string | null;
+            /** Learned From Names */
+            learned_from_names: string[];
+            /** Modes */
+            modes: components["schemas"]["Mode"][];
+            /**
+             * Not Imported
+             * @description Values that were written but could not be used, such as `Key H`.
+             */
+            not_imported: string[];
+            /** Performer */
+            performer: string | null;
+            position: components["schemas"]["PagePosition"] | null;
+            status: components["schemas"]["TuneStatus"] | null;
+            /** Title */
+            title: string;
+            /** Tune Type */
+            tune_type: string | null;
+            /** Tuning */
+            tuning: string | null;
+            /** Url */
+            url: string | null;
+        };
+        /**
          * FrettedTuning
          * @description A fretted instrument's tuning, with the fret its capo sits at.
          */
@@ -1088,6 +1273,20 @@ export interface components {
              * @enum {string}
              */
             notice: "first_recording" | "trial_reminder" | "trial_ended";
+        };
+        /**
+         * PagePosition
+         * @description Where a tune is written on a photo, each edge as a share of the page.
+         */
+        PagePosition: {
+            /** Bottom */
+            bottom: number;
+            /** Left */
+            left: number;
+            /** Right */
+            right: number;
+            /** Top */
+            top: number;
         };
         /**
          * PaidGrantRow
@@ -1397,6 +1596,31 @@ export interface components {
          */
         PlayFirst: "recordings" | "apple_music";
         /**
+         * PlaylistRequest
+         * @description A playlist link, and where in it to start.
+         */
+        PlaylistRequest: {
+            /**
+             * Position
+             * @description The `next_position` of the last answer. Absent for the first part.
+             */
+            position?: string | null;
+            /** Url */
+            url: string;
+        };
+        /**
+         * PlaylistResponse
+         * @description Part of a playlist. A null `next_position` means this is the last part.
+         */
+        PlaylistResponse: {
+            /** Name */
+            name: string;
+            /** Next Position */
+            next_position: string | null;
+            /** Tracks */
+            tracks: components["schemas"]["FoundTune"][];
+        };
+        /**
          * PracticeSessionChangeResult
          * @description The outcome of pushing one practice session.
          */
@@ -1524,6 +1748,11 @@ export interface components {
             errors?: {
                 [key: string]: unknown;
             }[] | null;
+            /**
+             * Limit
+             * @description On a 429 from an import route or a batch link lookup, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again.
+             */
+            limit?: ("free" | "day" | "month" | "wait") | null;
             /** @description Why a `urn:crosstune:withdrawal-refused` problem refused the withdrawal. */
             reason?: components["schemas"]["WithdrawalRefusal"] | null;
             /** Status */
@@ -1570,6 +1799,53 @@ export interface components {
         PushResponse: {
             /** Results */
             results: (components["schemas"]["TuneChangeResult"] | components["schemas"]["UserTuneChangeResult"] | components["schemas"]["ListChangeResult"] | components["schemas"]["ListItemChangeResult"] | components["schemas"]["RecordingLinkChangeResult"] | components["schemas"]["PlaceChangeResult"] | components["schemas"]["RecordingChangeResult"] | components["schemas"]["ScanChangeResult"] | components["schemas"]["RecordingLoopChangeResult"] | components["schemas"]["UserSettingsChangeResult"] | components["schemas"]["PlayEventChangeResult"] | components["schemas"]["PracticeSessionChangeResult"] | components["schemas"]["ScanViewChangeResult"] | components["schemas"]["EntitlementChangeResult"])[];
+        };
+        /**
+         * ReadAllowance
+         * @description The AI reads a caller has used and may use. A null limit means Premium.
+         */
+        ReadAllowance: {
+            /** Limit */
+            limit: number | null;
+            /** Month Resets On */
+            month_resets_on: string | null;
+            /**
+             * Photo Pages Per Month
+             * @description Null on the free plan.
+             */
+            photo_pages_per_month: number | null;
+            /** Photo Pages This Month */
+            photo_pages_this_month: number;
+            /**
+             * Used
+             * @description Photo pages and texts together, ever.
+             */
+            used: number;
+        };
+        /**
+         * ReadRequest
+         * @description One photo page or one pasted text to read. Exactly one of the two.
+         */
+        ReadRequest: {
+            /**
+             * Image Base64
+             * @description A JPEG of at most 5242880 bytes, in base64.
+             */
+            image_base64?: string | null;
+            /**
+             * Text
+             * @description At most 50000 bytes in UTF-8.
+             */
+            text?: string | null;
+        };
+        /**
+         * ReadResponse
+         * @description The tunes one read found, and the allowance after it.
+         */
+        ReadResponse: {
+            allowance: components["schemas"]["ReadAllowance"];
+            /** Tunes */
+            tunes: components["schemas"]["FoundTune"][];
         };
         /**
          * RecordingChangeResult
@@ -2129,6 +2405,22 @@ export interface components {
             consent_required: boolean | null;
             /** Country */
             country: string | null;
+        };
+        /**
+         * ResolveBatchRequest
+         * @description Body of a batch resolve request: the URLs the user pasted.
+         */
+        ResolveBatchRequest: {
+            /** Urls */
+            urls: string[];
+        };
+        /**
+         * ResolveBatchResponse
+         * @description One resolved link for each URL of the request, in the same order.
+         */
+        ResolveBatchResponse: {
+            /** Links */
+            links: components["schemas"]["ResolveResponse"][];
         };
         /**
          * ResolveRequest
@@ -2720,6 +3012,16 @@ export interface components {
          * @description A stored settings row, as push and pull return it.
          */
         UserSettingsRow: {
+            /**
+             * Ai Photos Allowed
+             * @default false
+             */
+            ai_photos_allowed: boolean;
+            /**
+             * Ai Text Allowed
+             * @default false
+             */
+            ai_text_allowed: boolean;
             /** @default highest */
             audio_quality: components["schemas"]["AudioQuality"];
             /**
@@ -2929,6 +3231,219 @@ export interface operations {
             };
         };
     };
+    allowance_v1_import_allowance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadAllowance"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    raise_allowance_v1_import_allowance_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllowanceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadAllowance"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    playlist_v1_import_playlist_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before trying again. */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_v1_import_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before trying again. */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     resolve_v1_links_resolve_post: {
         parameters: {
             query?: never;
@@ -2965,6 +3480,59 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before trying again. */
                     "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resolve_batch_v1_links_resolve_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolveBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before trying again. */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
@@ -3482,6 +4050,204 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before trying again. */
                     "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    allowance_v1_public_import_allowance_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Install-ID": string;
+                "X-Client-Platform"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadAllowance"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    playlist_v1_public_import_playlist_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Install-ID": string;
+                "X-Client-Platform"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before trying again. */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_v1_public_import_read_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Install-ID": string;
+                "X-Client-Platform"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before trying again. */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

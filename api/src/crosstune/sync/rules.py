@@ -1565,33 +1565,39 @@ def settings_id(clerk_user_id: str) -> uuid.UUID:
 
 
 class UserSettingsRules(RowRules):
-    """Holds a settings row to its account's derived id and keeps a stored reference pitch."""
+    """Holds a settings row to its account's derived id and keeps stored values a push omits."""
 
     async def prepare(self, data: dict[str, Any]) -> str | None:
-        """Refuse any id but the account's derived one, and keep a stored omitted `tuner_a4_hz`.
+        """Refuse any id but the account's derived one, and keep the stored values a push omits.
 
         The id is derivable from a public namespace and a Clerk user id, so without the check
         another account could store a row under it first and own it for good.
 
-        A client that predates the tuner sends every other setting and no reference pitch,
-        which would otherwise write the default over the one another device set.
+        A client that predates a setting sends every other one and not that one, which would
+        otherwise write the default over what another device set.
         """
         clerk_user_id = (
             await self.session.execute(select(User.clerk_user_id).where(User.id == self.user_id))
         ).scalar_one()
         if self.change.id != settings_id(clerk_user_id):
             return "id is not this account's settings id"
-        if "tuner_a4_hz" in (self.change.data or {}):
+        pushed = self.change.data or {}
+        omitted = [
+            column
+            for column in ("tuner_a4_hz", "ai_photos_allowed", "ai_text_allowed")
+            if column not in pushed
+        ]
+        if not omitted:
             return None
         stored = (
             await self.session.execute(
-                select(UserSettings.tuner_a4_hz).where(
+                select(*(getattr(UserSettings, column) for column in omitted)).where(
                     UserSettings.id == self.change.id, UserSettings.user_id == self.user_id
                 )
             )
         ).one_or_none()
         if stored is not None:
-            _keep_omitted(data, self.change.data or {}, stored, ("tuner_a4_hz",))
+            _keep_stored(data, stored, omitted)
         return None
 
 
