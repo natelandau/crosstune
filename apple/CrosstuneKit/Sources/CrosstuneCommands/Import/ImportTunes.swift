@@ -140,20 +140,36 @@ extension Commands {
 
 /// Decodes the bytes of an opened text file.
 public enum ImportText {
-    /// UTF-16 by its byte-order mark, otherwise UTF-8; the mark itself is dropped. Bytes that do
-    /// not decode, an odd byte at the end of UTF-16 included, become replacement characters
-    /// rather than failing, as the web client's `TextDecoder` has them.
+    /// Decodes by the byte-order mark, which is dropped. With no mark, the file is UTF-8 when all of
+    /// its bytes are, and otherwise Windows-1252, which Excel on Windows writes. Bytes that do not
+    /// decode become replacement characters rather than failing, as the web client has them.
     public static func decode(_ data: Data) -> String {
-        let bytes = [UInt8](data.prefix(3))
-        if bytes.starts(with: [0xFF, 0xFE]) {
+        if data.starts(with: [0xFF, 0xFE]) {
             return String(decoding: littleEndianUnits(data.dropFirst(2)), as: UTF16.self)
         }
-        if bytes.starts(with: [0xFE, 0xFF]) {
+        if data.starts(with: [0xFE, 0xFF]) {
             return String(decoding: bigEndianUnits(data.dropFirst(2)), as: UTF16.self)
         }
-        let body = bytes == [0xEF, 0xBB, 0xBF] ? data.dropFirst(3) : data[...]
-        return String(decoding: body, as: UTF8.self)
+        if data.starts(with: [0xEF, 0xBB, 0xBF]) { return String(decoding: data.dropFirst(3), as: UTF8.self) }
+        return String(validating: data, as: UTF8.self) ?? windows1252Text(data)
     }
+
+    /// Foundation's own Windows-1252 refuses a file that holds one of the five bytes the encoding
+    /// leaves out.
+    private static func windows1252Text(_ data: Data) -> String {
+        String(
+            scalars: data.lazy.map {
+                (0x80...0x9F).contains($0) ? windows1252Scalars[Int($0) - 0x80] : Unicode.Scalar($0)
+            })
+    }
+
+    /// The characters of the bytes 80 to 9F. Every other byte is the character with its number.
+    private static let windows1252Scalars: [Unicode.Scalar] = [
+        "\u{20AC}", "\u{81}", "\u{201A}", "\u{192}", "\u{201E}", "\u{2026}", "\u{2020}", "\u{2021}",
+        "\u{2C6}", "\u{2030}", "\u{160}", "\u{2039}", "\u{152}", "\u{8D}", "\u{17D}", "\u{8F}",
+        "\u{90}", "\u{2018}", "\u{2019}", "\u{201C}", "\u{201D}", "\u{2022}", "\u{2013}", "\u{2014}",
+        "\u{2DC}", "\u{2122}", "\u{161}", "\u{203A}", "\u{153}", "\u{9D}", "\u{17E}", "\u{178}",
+    ]
 
     private static func littleEndianUnits(_ data: Data) -> [UInt16] {
         units(data) { UInt16($0) | UInt16($1) << 8 }
@@ -166,7 +182,11 @@ public enum ImportText {
     private static func units(_ data: Data, _ unit: (UInt8, UInt8) -> UInt16) -> [UInt16] {
         let bytes = [UInt8](data)
         var units = stride(from: 0, to: bytes.count - 1, by: 2).map { unit(bytes[$0], bytes[$0 + 1]) }
-        if bytes.count % 2 == 1 { units.append(0xFFFD) }
+        if bytes.count % 2 == 1 {
+            // Half of a pair before the odd byte is part of the same mistake
+            if let last = units.last, UTF16.isLeadSurrogate(last) { units.removeLast() }
+            units.append(0xFFFD)
+        }
         return units
     }
 }
