@@ -2139,8 +2139,10 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/PlaylistResponse`.
         public struct PlaylistResponse: Codable, Hashable, Sendable {
+            /// The playlist's name on the first part, and null when the request had a `position`. Keep the name from the first part.
+            ///
             /// - Remark: Generated from `#/components/schemas/PlaylistResponse/name`.
-            public var name: Swift.String
+            public var name: Swift.String?
             /// - Remark: Generated from `#/components/schemas/PlaylistResponse/next_position`.
             public var nextPosition: Swift.String?
             /// - Remark: Generated from `#/components/schemas/PlaylistResponse/tracks`.
@@ -2148,11 +2150,11 @@ extension Components {
             /// Creates a new `PlaylistResponse`.
             ///
             /// - Parameters:
-            ///   - name:
+            ///   - name: The playlist's name on the first part, and null when the request had a `position`. Keep the name from the first part.
             ///   - nextPosition:
             ///   - tracks:
             public init(
-                name: Swift.String,
+                name: Swift.String? = nil,
                 nextPosition: Swift.String? = nil,
                 tracks: [Components.Schemas.FoundTune]
             ) {
@@ -2803,7 +2805,7 @@ extension Components {
             public var limit: Swift.Int?
             /// - Remark: Generated from `#/components/schemas/ReadAllowance/month_resets_on`.
             public var monthResetsOn: Swift.String?
-            /// Null on the free plan.
+            /// Null on the free plan with an account. Without an account the API cannot see the plan, so both limits are given and the device applies the one that fits.
             ///
             /// - Remark: Generated from `#/components/schemas/ReadAllowance/photo_pages_per_month`.
             public var photoPagesPerMonth: Swift.Int?
@@ -2818,7 +2820,7 @@ extension Components {
             /// - Parameters:
             ///   - limit:
             ///   - monthResetsOn:
-            ///   - photoPagesPerMonth: Null on the free plan.
+            ///   - photoPagesPerMonth: Null on the free plan with an account. Without an account the API cannot see the plan, so both limits are given and the device applies the one that fits.
             ///   - photoPagesThisMonth:
             ///   - used: Photo pages and texts together, ever.
             public init(

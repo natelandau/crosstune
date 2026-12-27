@@ -124,7 +124,13 @@ class ReadAllowance(BaseModel):
     used: int = Field(ge=0, description="Photo pages and texts together, ever.")
     limit: int | None = Field(ge=0)
     photo_pages_this_month: int = Field(ge=0)
-    photo_pages_per_month: int | None = Field(ge=0, description="Null on the free plan.")
+    photo_pages_per_month: int | None = Field(
+        ge=0,
+        description=(
+            "Null on the free plan with an account. Without an account the API cannot see "
+            "the plan, so both limits are given and the device applies the one that fits."
+        ),
+    )
     month_resets_on: date | None
 
 
@@ -155,6 +161,11 @@ class PlaylistRequest(BaseModel):
 class PlaylistResponse(BaseModel):
     """Part of a playlist. A null `next_position` means this is the last part."""
 
-    name: str
+    name: str | None = Field(
+        description=(
+            "The playlist's name on the first part, and null when the request had a "
+            "`position`. Keep the name from the first part."
+        )
+    )
     tracks: list[FoundTune]
     next_position: str | None

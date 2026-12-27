@@ -1619,8 +1619,11 @@ export interface components {
          * @description Part of a playlist. A null `next_position` means this is the last part.
          */
         PlaylistResponse: {
-            /** Name */
-            name: string;
+            /**
+             * Name
+             * @description The playlist's name on the first part, and null when the request had a `position`. Keep the name from the first part.
+             */
+            name: string | null;
             /** Next Position */
             next_position: string | null;
             /** Tracks */
@@ -1819,7 +1822,7 @@ export interface components {
             month_resets_on: string | null;
             /**
              * Photo Pages Per Month
-             * @description Null on the free plan.
+             * @description Null on the free plan with an account. Without an account the API cannot see the plan, so both limits are given and the device applies the one that fits.
              */
             photo_pages_per_month: number | null;
             /** Photo Pages This Month */

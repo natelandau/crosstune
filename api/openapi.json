@@ -1963,8 +1963,16 @@
         "description": "Part of a playlist. A null `next_position` means this is the last part.",
         "properties": {
           "name": {
-            "title": "Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The playlist's name on the first part, and null when the request had a `position`. Keep the name from the first part.",
+            "title": "Name"
           },
           "next_position": {
             "anyOf": [
@@ -2550,7 +2558,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null on the free plan.",
+            "description": "Null on the free plan with an account. Without an account the API cannot see the plan, so both limits are given and the device applies the one that fits.",
             "title": "Photo Pages Per Month"
           },
           "photo_pages_this_month": {
