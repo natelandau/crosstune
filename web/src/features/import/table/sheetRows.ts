@@ -12,6 +12,10 @@ const LETTERS_IN_ALPHABET = 26
 const MOST_CELLS = 1_000_000
 const MOST_CHARACTERS = 20_000_000
 
+// The most that Google Sheets allows. One cell full of Markdown marks takes far more memory to
+// read than the same text in many cells.
+const MOST_CELL_CHARACTERS = 50_000
+
 const TRUTH_TEXTS: ReadonlyMap<string, string> = new Map([
   ['1', 'TRUE'],
   ['true', 'TRUE'],
@@ -125,7 +129,9 @@ function readFilledCells(row: Element, sharedStrings: readonly string[]): Map<nu
     column = columnOf(cell.getAttribute('r')) ?? column + 1
     if (column >= MOST_COLUMNS) continue
     const text = readCellText(cell, sharedStrings)
-    if (text.trim() !== '') filled.set(column, text)
+    if (text.trim() === '') continue
+    if (text.length > MOST_CELL_CHARACTERS) throw new WorkbookError('too_large')
+    filled.set(column, text)
   }
   return filled
 }

@@ -68,3 +68,9 @@ test.each([
   const workbook = workbookOf({ rows, sharedStrings: '<si><t>Lost Girl</t></si>' })
   expect(readWorkbook(workbook).tabs[0]?.rows).toEqual([[text, '1']])
 })
+
+test('a cell with as much text as Google Sheets allows opens', () => {
+  const text = 'a'.repeat(50_000)
+  const rows = `<row><c t="str"><v>${text}</v></c></row>`
+  expect(readWorkbook(workbookOf({ rows })).tabs[0]?.rows).toEqual([[text]])
+})
