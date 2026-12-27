@@ -1,7 +1,7 @@
 import { TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { SITE_URL } from '../../auth/links'
 import { INSTRUMENT_LABELS } from '../../constants'
-import { countTunes, countTunesTitleCase, formatCount } from '../../text/format'
+import { countTunes, countTunesTitleCase, formatBytes, formatCount } from '../../text/format'
 import { localIsoDate } from '../../text/localDate'
 import { KEY } from '../../ui/keyName'
 import { LINK_FIELD } from '../links/pasteLinkCopy'
@@ -48,12 +48,20 @@ export const DISCARD_IMPORT_TITLE = 'Discard this import?'
 export const DISCARD_IMPORT_MESSAGE = 'The tunes in this import will not be added to your catalog.'
 
 export const ONE_FILE_ONLY = 'Crosstune can import one file at a time.'
-export const UNKNOWN_FILE_KIND =
-  'Crosstune can import photos, Excel (.xlsx), CSV (.csv), and text (.txt) files.'
+/** Why a file of a kind that no source reads is refused. `extension` is its name's, if any. */
+export function unknownFileKind(extension: string | null): string {
+  const kind = extension === null ? 'this kind of file' : `.${extension} files`
+  return `Crosstune can't import ${kind}. It can import photos, Excel (.xlsx), CSV (.csv), and text (.txt) files.`
+}
 export const FILE_NOT_READABLE =
   "Crosstune can't open this file. Save it as Excel (.xlsx) or CSV (.csv), then try again."
 export const FILE_LOCKED = 'This file has a password. Remove the password, then try again.'
-export const FILE_TOO_LARGE = 'This file is too large to import.'
+export function fileTooLarge(maxBytes: number): string {
+  return `This file is too large to import. The maximum size is ${formatBytes(maxBytes)}.`
+}
+/** For a workbook of an accepted size whose content is too large once it is unpacked. */
+export const WORKBOOK_TOO_LARGE =
+  'This spreadsheet has too much in it to import. Save the sheet with your tunes as a CSV file, then try again.'
 export const NO_TUNES_IN_FILE = 'No tunes found in this file.'
 export const READER_NOT_LOADED =
   "Crosstune can't open this file right now. Check your connection, reload the page, then try again."

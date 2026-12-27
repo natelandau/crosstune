@@ -1,9 +1,12 @@
 import {
   FILE_LOCKED,
   FILE_NOT_READABLE,
-  FILE_TOO_LARGE,
   NO_TUNES_IN_FILE,
+  ONE_FILE_ONLY,
   READER_NOT_LOADED,
+  WORKBOOK_TOO_LARGE,
+  fileTooLarge,
+  unknownFileKind,
 } from './importCopy'
 import type { FoundData } from './importPages'
 import { readList } from './readList'
@@ -16,21 +19,49 @@ import { WorkbookError, type WorkbookErrorReason } from './table/workbook'
 /** What the file picker offers for a file import. */
 export const IMPORT_FILE_TYPES = '.xlsx,.csv,.tsv,.txt'
 
+/** The largest spreadsheet, CSV, or text file that an import reads. */
+export const MAX_FILE_BYTES = 10_000_000
+
+const PHOTO_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+])
+
 const WORKBOOK_ERRORS: Readonly<Record<WorkbookErrorReason, string>> = {
   password_protected: FILE_LOCKED,
   not_a_workbook: FILE_NOT_READABLE,
-  too_large: FILE_TOO_LARGE,
+  too_large: WORKBOOK_TOO_LARGE,
 }
 
 // By name, not type: browsers disagree on the type of a CSV file, and name none for some files.
 const isWorkbookName = (name: string) => /\.xlsx$/i.test(name)
 
+// By name only when there is no type, as some browsers give none for a HEIC photo.
 export function isPhoto({ name, type }: File): boolean {
-  return type.startsWith('image/') || /\.(jpe?g|png|webp|hei[cf])$/i.test(name)
+  return type === '' ? /\.(jpe?g|png|webp|hei[cf])$/i.test(name) : PHOTO_TYPES.has(type)
 }
 
-export function isImportFile({ name }: File): boolean {
+function isImportFile({ name }: File): boolean {
   return isWorkbookName(name) || textSourceOf(name) !== null
+}
+
+function extensionOf(name: string): string | null {
+  return /[^.]\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? null
+}
+
+/**
+ * Why files that were chosen or dropped together cannot be imported, in words for the person, or
+ * null for photos or one file to read. Check it before anything is read or replaced.
+ */
+export function refusalOf(files: readonly File[]): string | null {
+  const unknown = files.find((file) => !isPhoto(file) && !isImportFile(file))
+  if (unknown) return unknownFileKind(extensionOf(unknown.name))
+  if (files.every(isPhoto)) return null
+  if (files.length > 1) return ONE_FILE_ONLY
+  return files.some(({ size }) => size > MAX_FILE_BYTES) ? fileTooLarge(MAX_FILE_BYTES) : null
 }
 
 async function readFile(file: File): Promise<FoundData> {
@@ -47,9 +78,20 @@ async function readFile(file: File): Promise<FoundData> {
   }
 }
 
-const isEmptyFile = (found: FoundData) =>
-  (found.kind === 'table' && found.table.rows.length === 0) ||
-  (found.kind === 'workbook' && found.workbook.tabs.length === 0)
+// Letters and numbers only: a CSV of empty cells, such as `,,`, is read as cells of commas.
+const isBlankTable = (rows: readonly string[][]) =>
+  !rows.some((row) => row.some((cell) => /[\p{L}\p{N}]/u.test(cell)))
+
+function hasNoTunes(found: FoundData): boolean {
+  switch (found.kind) {
+    case 'tunes':
+      return found.tunes.length === 0
+    case 'table':
+      return isBlankTable(found.table.rows)
+    case 'workbook':
+      return found.workbook.tabs.every(({ rows }) => isBlankTable(rows))
+  }
+}
 
 /**
  * Read a spreadsheet, CSV, or text file that the person chose. A failure throws an error whose
@@ -64,8 +106,10 @@ export async function openImportFile(file: File): Promise<FoundData> {
       throw new Error(WORKBOOK_ERRORS[error.reason], { cause: error })
     }
     if (error instanceof ReaderLoadError) throw new Error(READER_NOT_LOADED, { cause: error })
+    // The browser's own failure to read, such as for a file that moved or a folder.
+    if (error instanceof DOMException) throw new Error(FILE_NOT_READABLE, { cause: error })
     throw error
   }
-  if (isEmptyFile(found)) throw new Error(NO_TUNES_IN_FILE)
+  if (hasNoTunes(found)) throw new Error(NO_TUNES_IN_FILE)
   return found
 }

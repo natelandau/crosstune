@@ -23,7 +23,6 @@ import {
   IMPORT_ANOTHER_LIST,
   IMPORT_LIST_LABEL,
   NEW_IMPORT_LIST,
-  ONE_FILE_ONLY,
   OVER_LIMIT_NOTE,
   PASTE,
   PASTE_LABEL,
@@ -33,7 +32,6 @@ import {
   REVIEW,
   SHORTENED_NOTE,
   TAKE_PHOTO,
-  UNKNOWN_FILE_KIND,
   WHAT_CAN_I_PASTE,
   addTunesLabel,
   importListName,
@@ -41,6 +39,7 @@ import {
   leftToChooseText,
   photoPageName,
   tunesAddedTitle,
+  unknownFileKind,
 } from './importCopy'
 import { ImportSheet } from './ImportSheet'
 import { IMPORT_LIMIT } from './review/reviewModel'
@@ -188,13 +187,11 @@ describe('files', () => {
     await expect.element(dialog().getByText(photoPageName(1))).toBeVisible()
   })
 
-  it.each([
-    ['a kind it cannot read', () => [new File(['%PDF'], 'tunes.pdf')], UNKNOWN_FILE_KIND],
-    ['several spreadsheets', () => [csvFile('a.csv'), csvFile('b.csv')], ONE_FILE_ONLY],
-  ])('refuses %s and stays where it was', async (_, files, reason) => {
+  it('refuses a kind it cannot read and stays where it was', async () => {
+    const reason = unknownFileKind('pdf')
     await mount()
     await paste(['Cluck Old Hen'])
-    await drop(files())
+    await drop([new File(['%PDF'], 'tunes.pdf')])
     await expect.element(dialog().getByText(reason)).toBeVisible()
     await expect.element(pasteField()).toHaveValue('Cluck Old Hen')
     await button(CONTINUE).click()

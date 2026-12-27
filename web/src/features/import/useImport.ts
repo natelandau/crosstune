@@ -9,12 +9,7 @@ import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { ImportEntry } from '../../usage/events'
 import { DISCARD } from '../capture/recordCopy'
 import { useSettingsRow } from '../settings/useSettingsRow'
-import {
-  DISCARD_IMPORT_MESSAGE,
-  DISCARD_IMPORT_TITLE,
-  ONE_FILE_ONLY,
-  UNKNOWN_FILE_KIND,
-} from './importCopy'
+import { DISCARD_IMPORT_MESSAGE, DISCARD_IMPORT_TITLE } from './importCopy'
 import {
   currentPage,
   historyFrom,
@@ -30,7 +25,7 @@ import {
   type ImportSource,
   type SourcePageName,
 } from './importPages'
-import { isImportFile, isPhoto, openImportFile } from './openImportFile'
+import { isPhoto, openImportFile, refusalOf } from './openImportFile'
 import { readList } from './readList'
 import { useReview, type ReviewSession } from './review/useReview'
 import { chooseColumns, findHeaderRow, tunesFromTable, type ColumnChoice } from './table/columns'
@@ -235,18 +230,20 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const openFiles = (files: File[]) => {
     if (review.pending || files.length === 0) return
-    const [first] = files
-    if (files.every(isPhoto)) {
-      void replaceReview(() => {
-        move(() => sourcePageOpened(START, 'photos'))
-        setPhotos((current) => [...current, ...files])
-      })
-    } else if (first && files.length === 1 && isImportFile(first)) {
-      void replaceReview(() => readFile(first))
-    } else {
-      const refusal = files.every(isImportFile) ? ONE_FILE_ONLY : UNKNOWN_FILE_KIND
+    const refusal = refusalOf(files)
+    if (refusal !== null) {
       fileAction.run(() => Promise.reject(new Error(refusal)))
+      return
     }
+    void replaceReview(() => {
+      const [first] = files
+      if (first && !isPhoto(first)) {
+        readFile(first)
+        return
+      }
+      move(() => sourcePageOpened(START, 'photos'))
+      setPhotos((current) => [...current, ...files])
+    })
   }
   const isDraggingFiles = useWindowFileDrop(active, openFiles)
 
