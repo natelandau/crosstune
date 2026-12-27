@@ -1431,3 +1431,31 @@ instrument that has a tuning in `tunings`, the one in `tunings` stays. The
 tuning of the instrument with those letters ("Tunings of an instrument"), as
 `Cross A (AEAE)` does for `AEAE`. Any other `tuning` goes to `not_imported`
 with the instrument's label: `Violin Tuning GDGD`.
+
+## playlist-links.json
+
+`playlist-links.json` pins which pasted links are a playlist that Crosstune
+can read. Each case is an `input` and `expected`: `null`, or the `provider`,
+`apple_music` or `tidal`. The API, the web client, and the Apple app must
+produce the same values.
+
+A playlist link starts with `http://` or `https://`. `www.` or `m.` in front
+of a host, a `/` at the end of the path, a query, and a fragment do not
+matter. Case does not matter in the scheme and the host. The words in a path
+are in small letters.
+
+| `provider`    | Host                            | Path                                                              |
+| ------------- | ------------------------------- | ----------------------------------------------------------------- |
+| `apple_music` | `music.apple.com`               | An optional storefront, `/playlist/`, an optional name, and an ID |
+| `tidal`       | `tidal.com`, `listen.tidal.com` | An optional `/browse`, `/playlist/`, and a UUID                   |
+
+- A storefront is `/` and two letters, such as `/us`.
+- A name is one part of a path, with no `/` in it.
+- An Apple Music ID is `pl.` and then letters `a` to `z` and `A` to `Z`,
+  digits, or hyphens.
+- A UUID is hex digits in groups of 8, 4, 4, 4, and 12, with hyphens
+  between them. Case does not matter.
+
+Every other link is no playlist: an album or a song of these services, a
+playlist of any other service, Spotify included, a link with no scheme, and
+other hosts, such as an embed host or `geo.music.apple.com`.
