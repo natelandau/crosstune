@@ -171,9 +171,9 @@ Replace a Markdown link with its text. Each character of the text belongs
 to the link. A `!` directly before the `[` is removed too.
 
 Some links have a text that is not a title. Replace such a link, text and
-all, with a bare address instead. From then on, it is a bare address in
-every rule. To find these links, put a space in place of each bare address
-in the text, and compare what is left:
+all, with a bare address instead. This is a **label link**. From then on,
+it is a bare address in every rule. To find these links, put a space in
+place of each bare address in the text, and compare what is left:
 
 - The text has no letter or number, such as `[▶](...)`.
 - The text, after a trim, is only one marker, such as `1.`, `#3`, or `[x]`.
@@ -298,14 +298,18 @@ correct than a wrong one.
    first. When a `(` or `[` is directly before that link, cut before the
    bracket. A line with one Markdown link, or none, is one piece. Then cut
    each piece again, as "Titles with their own addresses" says. At every
-   cut, remove whitespace and separators from the end of the left piece
-   and from the start of the right piece. This does not remove an address.
+   cut, remove whitespace and separators from the end of the left piece,
+   and whitespace, separators, `.`, `!`, and `?` from the start of the
+   right piece. This does not remove an address, or a `.`, `!`, or `?` in
+   the text of a Markdown link.
 2. Split each piece into parts on the three characters space, slash,
    space (`" / "`), from left to right without overlap. Trim each part and
-   drop the empty ones. A part that is only endings is not a tune, so do
-   not split it off: `Lost Girl / A` stays one part, and so does
-   `A / Lost Girl`. To test a part, take its bare addresses out first.
-   Between two parts that stay together, keep `" / "`.
+   drop the empty ones. A part that is only endings is not a tune. It
+   joins the part before it. Only when there is none before, it joins the
+   part after it. Test a part with its bare addresses taken out, and put
+   `" / "` between parts that join. Step 5 then reads the joined part as
+   one title, and it reads endings only at the end. So `Lost Girl / A` is
+   Lost Girl in A, and `A / Lost Girl` is a whole title with no key.
 3. Take the bare addresses out of each part. A part that has a letter or
    number left gives one tune, and what is left is its title. A part with
    none gives no tune. If it had a bare address, it is an address with no
@@ -328,11 +332,13 @@ correct than a wrong one.
    exactly the same title and that agrees with it. The same title means
    the same code points, so a composed `é` and an `e` with a combining
    mark differ. Two tunes agree when their keys, their modes, and their
-   tunings are each equal or missing on one of them. The joined tune keeps its place, fills its missing values
-   from the other, and gets the other's links.
+   tunings are each equal or missing on one of them. The joined tune keeps
+   its place, fills its missing values from the other, and gets the
+   other's links.
 
 The links of a tune are in the order they are on the line. The same
-address is listed once, at its first place.
+address is listed once, at its first place. The place of a Markdown link
+is its `[`, so it comes before an address in its own text.
 
 ### Titles with their own addresses
 
@@ -341,19 +347,35 @@ A piece can hold several titles, each with its own address:
 what the piece holds, from left to right:
 
 - A **link** is a bare address or the text of a Markdown link.
+- A Markdown link and everything in its text, bare addresses included,
+  count as one title and one link.
 - A **title** is the text of a Markdown link, or the text before, between,
   or after links. Remove whitespace and separators from both ends of that
   text. It is not a title when it is only endings, when it is `and` or `or`
   in any case, or when "Links and addresses" says that a link with this
   text has no title: no letter or number, only a marker, or only labels.
   Skip text that is not a title.
+- Text is also not a title when the piece's Markdown link is somewhere
+  before it and the next link after it is a label link. In
+  `[Lost Girl](...) - Bruce Molsky [video](...)`, the text is a note about
+  Lost Girl. The line is one tune with the title `Lost Girl - Bruce Molsky`
+  and both links.
 
 If the first of these is a title, each link belongs to the title before
 it. Cut after a link when a title is next, and that title is a Markdown
 link or has a link somewhere after it. The cut is directly after the link,
-and after any `)`, `]`, or `>` directly next to it. If only endings come
-next, and then a separator that has whitespace after it, the cut is after
-those endings. Use the longest text that is only endings.
+and after any `)`, `]`, or `>` directly next to it. Endings that come next
+stay with the title before them, so the cut is after them. They are the
+longest text after the link that is only endings and that ends in one of
+these ways:
+
+- Its last ending is in brackets.
+- A separator comes next, and after it comes whitespace or a link.
+
+After each cut that follows a link, with or without endings between, look
+at the start of the right piece. When it is `and` or `or`, in small
+letters, outside a Markdown link, and followed by whitespace, remove the
+word and the whitespace.
 
 If the first of these is a bare address, each link belongs to the title
 after it. Cut before a link when a title is directly before it in this

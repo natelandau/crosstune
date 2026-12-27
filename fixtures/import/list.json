@@ -3611,7 +3611,7 @@
   },
   {
     "name": "medley-part-that-is-only-an-ending",
-    "input": "Lost Girl / A\nLost Girl / A / AEAE\nLost Girl / (A) / Lost John / D\nA / Lost Girl",
+    "input": "Lost Girl / A\nLost Girl / A / AEAE\nLost Girl / (A) / Lost John / D\nA / Lost Girl\nA / D / Lost Girl",
     "expected": {
       "tunes": [
         {
@@ -3653,14 +3653,22 @@
           "tuning": null,
           "status": null,
           "links": []
+        },
+        {
+          "title": "A / D / Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
         }
       ],
-      "lineCount": 4
+      "lineCount": 5
     }
   },
   {
     "name": "address-keeps-the-separator-between-words",
-    "input": "Lost Girl https://example.com/1, Bruce Molsky\nLost Girl, https://example.com/1 Bruce Molsky\nLost Girl, https://example.com/1, https://example.com/2 Bruce Molsky\nLost Girl (https://example.com/1), Bruce Molsky\nLost Girl https://example.com/1 Bruce Molsky",
+    "input": "Lost Girl https://example.com/1, Bruce Molsky\nLost Girl, https://example.com/1 Bruce Molsky\nLost Girl, https://example.com/1, https://example.com/2 Bruce Molsky\nLost Girl (https://example.com/1), Bruce Molsky\nLost Girl: https://example.com/1, Bruce Molsky\nLost Girl https://example.com/1 Bruce Molsky",
     "expected": {
       "tunes": [
         {
@@ -3696,6 +3704,14 @@
           "links": ["https://example.com/1"]
         },
         {
+          "title": "Lost Girl, Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
           "title": "Lost Girl Bruce Molsky",
           "key": null,
           "modes": [],
@@ -3704,7 +3720,7 @@
           "links": ["https://example.com/1"]
         }
       ],
-      "lineCount": 5
+      "lineCount": 6
     }
   },
   {
@@ -3991,6 +4007,299 @@
         }
       ],
       "lineCount": 3
+    }
+  },
+  {
+    "name": "text-between-a-linked-title-and-a-label-link",
+    "input": "[Lost Girl](https://example.com/1) - Bruce Molsky [video](https://example.com/2)\n[Lost Girl](https://example.com/1) (Bruce Molsky) [tab](https://example.com/2)\n[Lost Girl](https://example.com/1) from Bruce Molsky, [notation](https://example.com/2)\n[Lost Girl](https://example.com/1) live [video](https://example.com/2)\n[Lost Girl](https://example.com/1) in A [video](https://example.com/2)\n[Lost Girl](https://example.com/1) live [video](https://example.com/2), [Lost John](https://example.com/3)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl - Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl (Bruce Molsky)",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl from Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl live",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl in A",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl live",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/3"]
+        }
+      ],
+      "lineCount": 6
+    }
+  },
+  {
+    "name": "address-inside-a-markdown-link-text",
+    "input": "[https://example.com/3 Lost Girl](https://example.com/1) Lost John https://example.com/2",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/3"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "endings-after-an-address-stay-with-the-title-before",
+    "input": "Lost Girl https://example.com/1 (G) Lost John https://example.com/2 (D)\nLost Girl [▶](https://example.com/1) G,[Lost John](https://example.com/2) D\nLost Girl https://example.com/1 A - AEAE, Lost John https://example.com/2\nLost Girl https://example.com/1 A-Rag https://example.com/2",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "A-Rag",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 4
+    }
+  },
+  {
+    "name": "words-and-marks-at-a-cut-removed",
+    "input": "Lost Girl https://example.com/1 and Lost John https://example.com/2\nLost Girl https://example.com/1 or Lost John https://example.com/2\nLost Girl https://example.com/1. Lost John https://example.com/2\nLost Girl https://example.com/1!? Lost John https://example.com/2\nLost Girl https://example.com/1 And So On https://example.com/2\nLost Girl https://example.com/1 [and so on](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "And So On",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "and so on",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 6
+    }
+  },
+  {
+    "name": "address-first-line-with-one-more-address",
+    "input": "https://example.com/1 Lost Girl, https://example.com/2 Lost John https://example.com/3",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2", "https://example.com/3"]
+        }
+      ],
+      "lineCount": 1
     }
   },
   {
