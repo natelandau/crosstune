@@ -68,6 +68,9 @@ export interface ImportSession {
   importColumns: () => void
 
   review: ReviewSession
+  /** Open the page that edits one row of the review. */
+  editTune: (row: string) => void
+  openSetForAll: () => void
 
   /** True once there is something to lose, so closing asks first. */
   hasData: boolean
@@ -342,6 +345,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       receive(page.source, page, { kind: 'tunes', tunes: [...tunes, ...otherTunes] })
     },
     review,
+    editTune: (row) => move((current) => pageOpened(current, { name: 'edit', row })),
+    openSetForAll: () => move((current) => pageOpened(current, { name: 'set_for_all' })),
     hasData,
     error: review.error ?? refusal?.reason ?? fileAction.error,
     refusalId: refusal?.id ?? 0,

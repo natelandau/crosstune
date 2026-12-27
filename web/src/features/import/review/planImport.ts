@@ -1,6 +1,7 @@
 import { INSTRUMENTS, type Instrument, type TuneStatus } from '../../../api/vocabulary'
 import type { LinkInput } from '../../../commands/links'
 import { setTuning, type TuningsMap } from '../../../domain/instruments'
+import { blankToNull } from '../../../text/blank'
 import { detectProvider } from '../../links/detect'
 import type { FoundTune } from '../foundTune'
 import type { PlannedTune } from '../importTunes'
@@ -12,6 +13,18 @@ const filledInstruments = ({ tunings, capos }: FoundTune) =>
   INSTRUMENTS.filter(
     (instrument) => !isEmptyValue(tunings[instrument]) || capos[instrument] !== undefined,
   )
+
+/** The tunings and capos of a found tune, in the shape that a tune stores. */
+export function tuningsMapOf(tune: FoundTune): TuningsMap {
+  return filledInstruments(tune).reduce<TuningsMap>(
+    (tunings, instrument) =>
+      setTuning(tunings, instrument, {
+        tuning: blankToNull(tune.tunings[instrument] ?? ''),
+        capo: tune.capos[instrument],
+      }),
+    {},
+  )
+}
 
 const linksToSave = ({ links }: FoundTune): LinkInput[] =>
   links.map(({ url, title }) => ({ url, title, ...detectProvider(url) }))
@@ -25,16 +38,9 @@ function newTune({ key: row, tune }: RowToWrite, defaultStatus: TuneStatus): Pla
       alternate_titles: tune.alternateTitles,
       key: tune.key,
       modes: tune.modes,
-      tunings: filledInstruments(tune).reduce<TuningsMap>(
-        (tunings, instrument) =>
-          setTuning(tunings, instrument, {
-            tuning: tune.tunings[instrument],
-            capo: tune.capos[instrument],
-          }),
-        {},
-      ),
-      genre: tune.genre,
-      tune_type: tune.tuneType,
+      tunings: tuningsMapOf(tune),
+      genre: blankToNull(tune.genre ?? ''),
+      tune_type: blankToNull(tune.tuneType ?? ''),
       time_signature: tune.timeSignature,
       part_structure: tune.partStructure,
       composer_names: tune.composerNames,

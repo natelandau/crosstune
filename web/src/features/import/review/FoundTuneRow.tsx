@@ -1,0 +1,231 @@
+import { ChevronDown, ChevronsUpDown, ChevronUp } from 'lucide-react'
+import { memo, useId, useState, type ReactNode } from 'react'
+import { STATUSES, TUNE_LIMITS, type TuneStatus } from '../../../api/vocabulary'
+import { ALL_KEYS, STATUS_LABELS } from '../../../constants'
+import { NOT_SET } from '../../../ui/fieldCopy'
+import { Checkbox } from '../../../ui/form/Checkbox'
+import { TextField } from '../../../ui/form/TextField'
+import { IconButton } from '../../../ui/IconButton'
+import { KEY, spokenKey } from '../../../ui/keyName'
+import { Menu, type MenuEntry } from '../../../ui/Menu'
+import { PressableRow } from '../../../ui/PressableRow'
+import { StatusGlyph } from '../../../ui/StatusGlyph'
+import { TAP_AREA } from '../../../ui/tapArea'
+import { choices } from '../../tune/menuChoices'
+import { STATUS_HEADER, TITLE_FIELD } from '../../tune/tuneFormCopy'
+import type { FoundTune } from '../foundTune'
+import { editTuneName, includeLabel, keyOfTune, moreDetailsName, statusOfTune } from '../importCopy'
+import { FoundTuneFields } from './EditFoundTunePage'
+import { PhotoCrop } from './PhotoCrop'
+import { useReviewContext } from './ReviewContext'
+import type { ReviewRow } from './reviewModel'
+
+/** What a row does, with handlers that stay the same from render to render. */
+export interface FoundTuneActions {
+  setIncluded: (key: string, included: boolean) => void
+  change: (key: string, changes: Partial<FoundTune>) => void
+  edit: (key: string) => void
+}
+
+/** What to call a row: its title, or the text it was read from when it has none. */
+const nameOf = ({ tune }: ReviewRow) => tune.title.trim() || tune.source.trim()
+
+/** Marks a row's element with its key, to find its checkbox after it went to another group. */
+export const ROW_KEY = 'data-row-key'
+
+/** One tune on a phone, which opens on a page of its own. */
+export const FoundTuneRow = memo(function FoundTuneRow({
+  row,
+  details = '',
+  notes,
+  actions,
+}: {
+  row: ReviewRow
+  details?: string
+  notes: string
+  actions: FoundTuneActions
+}) {
+  const detailsId = useId()
+  const name = nameOf(row)
+  return (
+    <div className="flex items-start ps-1" {...{ [ROW_KEY]: row.key }}>
+      <Checkbox
+        label={includeLabel(name)}
+        isSelected={row.included}
+        onChange={(included) => actions.setIncluded(row.key, included)}
+      />
+      <PressableRow
+        variant="plain"
+        chevron
+        aria-label={editTuneName(name)}
+        aria-describedby={detailsId}
+        className="flex min-h-(--target) min-w-0 flex-1 items-center gap-3 py-2 ps-1 pe-4 text-start"
+        onPress={() => actions.edit(row.key)}
+      >
+        <span className="flex min-w-0 flex-1 flex-col">
+          <PhotoCrop page={row.tune.page} position={row.tune.position} />
+          <span className="t-body wrap-anywhere">{name}</span>
+          <span id={detailsId} className="t-secondary text-secondary flex flex-col wrap-anywhere">
+            {details && <span>{details}</span>}
+            {notes && <span>{notes}</span>}
+          </span>
+        </span>
+      </PressableRow>
+    </div>
+  )
+})
+
+// The header and every row share these, so the columns line up.
+const KEY_COLUMN = 'w-26 shrink-0'
+const STATUS_COLUMN = 'w-32 shrink-0'
+const MORE_COLUMN = 'flex w-11 shrink-0 justify-center'
+
+/** The column names over `FoundTuneTableRow`s, whose controls name themselves. */
+export function FoundTuneTableHeader() {
+  return (
+    <div
+      aria-hidden
+      className="t-secondary text-secondary flex min-h-(--size-regular) items-center gap-1 ps-1 pe-1"
+    >
+      <span className="w-(--target) shrink-0" />
+      <span className="min-w-0 flex-1">{TITLE_FIELD}</span>
+      <span className={`${KEY_COLUMN} px-2`}>{KEY}</span>
+      <span className={`${STATUS_COLUMN} px-2`}>{STATUS_HEADER}</span>
+      <span className={MORE_COLUMN} />
+    </div>
+  )
+}
+
+/** One tune on a large screen, with its values edited in place. */
+export const FoundTuneTableRow = memo(function FoundTuneTableRow({
+  row,
+  keyText,
+  status,
+  details,
+  notes,
+  actions,
+}: {
+  row: ReviewRow
+  /** The key and mode, null when there is no key. */
+  keyText: string | null
+  status: TuneStatus
+  /** What the other columns do not show. */
+  details: string
+  notes: string
+  actions: FoundTuneActions
+}) {
+  const [isOpen, setOpen] = useState(false)
+  const { tune, key } = row
+  const name = nameOf(row)
+  return (
+    <div {...{ [ROW_KEY]: key }}>
+      <div className="flex items-center gap-1 ps-1 pe-1">
+        <Checkbox
+          label={includeLabel(name)}
+          isSelected={row.included}
+          onChange={(included) => actions.setIncluded(key, included)}
+        />
+        <div className="-ms-4 min-w-0 flex-1">
+          <TextField
+            standalone
+            label={TITLE_FIELD}
+            value={tune.title}
+            maxLength={TUNE_LIMITS.title}
+            onChange={(title) => actions.change(key, { title })}
+          />
+        </div>
+        <ValueMenu
+          name={keyOfTune(name)}
+          className={KEY_COLUMN}
+          items={() =>
+            choices(tune.key ?? '', ALL_KEYS, (value) =>
+              actions.change(key, { key: value || null }),
+            ).map((item) => ({ ...item, accessibleName: spokenKey(item.label) }))
+          }
+        >
+          <span className={`truncate ${keyText ? '' : 'text-secondary'}`}>
+            {keyText ?? NOT_SET}
+          </span>
+        </ValueMenu>
+        <ValueMenu
+          name={statusOfTune(name)}
+          className={STATUS_COLUMN}
+          items={() =>
+            choices(
+              status,
+              STATUSES,
+              (value) => {
+                if (value) actions.change(key, { status: value })
+              },
+              { label: (value) => STATUS_LABELS[value], withNone: false },
+            )
+          }
+        >
+          <StatusGlyph status={status} labelled />
+        </ValueMenu>
+        <span className={MORE_COLUMN}>
+          <IconButton
+            icon={isOpen ? ChevronUp : ChevronDown}
+            label={moreDetailsName(name)}
+            aria-expanded={isOpen}
+            onPress={() => setOpen(!isOpen)}
+          />
+        </span>
+      </div>
+      <div className="ps-[calc(var(--target)+0.5rem)] pe-4">
+        <PhotoCrop page={tune.page} position={tune.position} />
+        {(details || notes) && (
+          <p className="t-secondary text-secondary flex flex-col pb-2 wrap-anywhere">
+            {details && <span>{details}</span>}
+            {notes && <span>{notes}</span>}
+          </p>
+        )}
+      </div>
+      {isOpen && (
+        <div className="group-rows ms-(--target) mb-2 flex flex-col">
+          <OpenFields row={row} />
+        </div>
+      )}
+    </div>
+  )
+})
+
+function OpenFields({ row }: { row: ReviewRow }) {
+  return <FoundTuneFields row={row} review={useReviewContext()} />
+}
+
+/** A value of a table that a press changes, from a menu. */
+function ValueMenu({
+  name,
+  className,
+  items,
+  children,
+}: {
+  name: string
+  className: string
+  /** Builds the choices, only while the menu shows. */
+  items: () => MenuEntry[]
+  children: ReactNode
+}) {
+  const valueId = useId()
+  return (
+    <Menu
+      label={name}
+      choiceMode="single"
+      trigger={
+        <PressableRow
+          variant="plain"
+          aria-label={name}
+          aria-describedby={valueId}
+          className={`t-body flex min-h-(--size-regular) items-center gap-1 px-2 text-start ${TAP_AREA} ${className}`}
+        >
+          <span id={valueId} className="flex min-w-0 flex-1 items-center">
+            {children}
+          </span>
+          <ChevronsUpDown className="text-secondary size-4 shrink-0" aria-hidden />
+        </PressableRow>
+      }
+      items={items}
+    />
+  )
+}

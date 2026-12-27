@@ -96,6 +96,8 @@ export interface SheetProps {
    * up to full height, for an editor whose every control must show without a drag or a scroll.
    */
   height?: 'part' | 'full' | 'fit' | 'content'
+  /** Pointer only: takes more of the window's width, for content that is a table. */
+  wide?: boolean
   /** Refuse backdrop tap, drag down, and Escape, so typed work survives; Cancel still closes. */
   locked?: boolean
   /**
@@ -426,6 +428,7 @@ function PointerDialog(props: SheetProps) {
     accessory,
     footnote,
     origin,
+    wide = false,
     children,
   } = props
   const [content, setContent] = useState<HTMLDivElement | null>(null)
@@ -443,7 +446,7 @@ function PointerDialog(props: SheetProps) {
       backDismissable={!locked || asksOnBack}
       keepsPlayerKeys={props.keepsPlayerKeys}
       className="bg-page flex max-h-full max-w-full flex-col overflow-hidden rounded-(--radius) shadow-(--shadow-float)"
-      style={{ width: SHEET.width }}
+      style={{ width: wide ? SHEET.wideWidth : SHEET.width }}
     >
       <Dialog
         aria-labelledby={labelledBy}

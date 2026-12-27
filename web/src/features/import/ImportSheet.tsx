@@ -1,23 +1,19 @@
 import { ChevronLeft } from 'lucide-react'
-import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { ImportEntry } from '../../usage/events'
-import { LIST_LIMITS, TUNE_LIMITS } from '../../api/vocabulary'
 import { Button } from '../../ui/Button'
 import { BACK, CONTINUE, DONE } from '../../ui/confirmCopy'
 import { moveFocusAfterDialog } from '../../ui/dialogFocus'
 import { ErrorLine } from '../../ui/ErrorLine'
-import { Checkbox } from '../../ui/form/Checkbox'
 import { FieldRow } from '../../ui/form/FieldRow'
 import { Group } from '../../ui/form/Group'
-import { Picker } from '../../ui/form/Picker'
-import { StatusSegmentedControl } from '../../ui/form/StatusSegmentedControl'
 import { TextField } from '../../ui/form/TextField'
+import { scrollerOf } from '../../ui/edgeScroll'
 import { isFocusLost } from '../../ui/paneFocus'
 import { PressableRow } from '../../ui/PressableRow'
 import { Sheet, type SheetPrimary } from '../../ui/Sheet'
 import { primaryDisabled } from '../../ui/sheetPrimary'
-import { LIST_NAME_LABEL } from '../lists/listsCopy'
-import { TITLE_FIELD } from '../tune/tuneFormCopy'
+import { EDIT_TUNE_TITLE } from '../tune/tuneFormCopy'
 import { ImportHelp } from './ImportHelp'
 import { ImportSourcePage } from './ImportSourcePage'
 import {
@@ -28,12 +24,7 @@ import {
   GOOGLE_SHEETS,
   IMPORT_ANOTHER_LIST,
   IMPORT_HELP_URL,
-  IMPORT_LIST_LABEL,
-  IMPORT_STATUS_LABEL,
   IMPORT_TUNES,
-  NEW_IMPORT_LIST,
-  NO_IMPORT_LIST,
-  OVER_LIMIT_NOTE,
   PASTE,
   PASTE_LABEL,
   PASTE_PLACEHOLDER,
@@ -41,19 +32,19 @@ import {
   PLAYLIST_LINK,
   RECORDINGS_NOTE,
   REVIEW,
-  SHORTENED_NOTE,
+  SET_FOR_ALL,
   WHAT_CAN_I_PASTE,
-  addTunesLabel,
-  includeLabel,
+  importDoneTitle,
   leftToChooseText,
-  mixedStatusHelp,
   photoPageName,
-  tunesAddedTitle,
+  writeTunesLabel,
 } from './importCopy'
 import type { ImportPage } from './importPages'
 import { IMPORT_FILE_TYPES } from './openImportFile'
-import type { ReviewRow } from './review/reviewModel'
-import { NEW_LIST, type ReviewSession } from './review/useReview'
+import { DonePage } from './review/DonePage'
+import { EditFoundTunePage } from './review/EditFoundTunePage'
+import { ReviewPage } from './review/ReviewPage'
+import { SetForAllPage } from './review/SetForAllPage'
 import { targetLabel } from './table/targets'
 import { useFreshPress } from './useFreshPress'
 import { useImport, type ImportSession } from './useImport'
@@ -82,6 +73,10 @@ function titleOf(page: ImportPage): string {
       return COLUMNS
     case 'review':
       return REVIEW
+    case 'edit':
+      return EDIT_TUNE_TITLE
+    case 'set_for_all':
+      return SET_FOR_ALL
   }
 }
 
@@ -109,10 +104,13 @@ function primaryOf(session: ImportSession): SheetPrimary | undefined {
       }
     case 'review':
       return {
-        label: addTunesLabel(review.addCount),
+        label: writeTunesLabel(review.addCount, review.mergeCount),
         onPress: review.add,
         isDisabled: primaryDisabled(review.canAdd, review.pending),
       }
+    case 'edit':
+    case 'set_for_all':
+      return { label: DONE, onPress: session.back }
     case 'done':
       return { label: IMPORT_ANOTHER_LIST, onPress: session.restart }
     default:
@@ -138,6 +136,9 @@ export function ImportSheet({
   const { pending } = review
   const isFreshPress = useFreshPress(page.name)
   const primary = primaryOf(session)
+  // A page of the review: its changes apply at once, and Done leads back.
+  const isReviewSubpage = page.name === 'edit' || page.name === 'set_for_all'
+  const scrollOffsets = useRef(new WeakMap<ImportPage, number>())
   return (
     <Sheet
       isOpen={open && !session.closing}
@@ -146,18 +147,23 @@ export function ImportSheet({
       }}
       title={titleOf(page)}
       height="full"
+      wide={page.name === 'review'}
       locked={hasData || pending}
       asksOnBack={hasData}
       tertiary={
-        session.canGoBack
+        session.canGoBack && !isReviewSubpage
           ? { label: BACK, icon: ChevronLeft, onPress: session.back, isDisabled: pending }
           : undefined
       }
-      cancel={{
-        label: page.name === 'done' ? DONE : undefined,
-        onPress: session.cancel,
-        isDisabled: pending,
-      }}
+      cancel={
+        isReviewSubpage
+          ? null
+          : {
+              label: page.name === 'done' ? DONE : undefined,
+              onPress: session.cancel,
+              isDisabled: pending,
+            }
+      }
       primary={
         primary && {
           ...primary,
@@ -175,8 +181,10 @@ export function ImportSheet({
     >
       <PageContent
         key={page.name}
-        name={page.name === 'done' ? tunesAddedTitle(page.added) : titleOf(page)}
+        name={page.name === 'done' ? importDoneTitle(page.added, page.merged) : titleOf(page)}
         isDropTarget={session.isDraggingFiles}
+        page={page}
+        scrollOffsets={scrollOffsets}
       >
         <ErrorLine key={session.refusalId} error={session.error} place="sheet" />
         <CurrentPage session={session} />
@@ -187,15 +195,21 @@ export function ImportSheet({
 
 /**
  * One page's content. As it replaces another page, it takes the focus, so a second Enter meant
- * for the page before does nothing, and a screen reader hears `name`.
+ * for the page before does nothing, and a screen reader hears `name`. A page that Back returns
+ * to shows where it was scrolled to.
  */
 function PageContent({
   name,
   isDropTarget,
+  page,
+  scrollOffsets,
   children,
 }: {
   name: string
   isDropTarget: boolean
+  page: ImportPage
+  /** How far each page was scrolled when it was left. */
+  scrollOffsets: RefObject<WeakMap<ImportPage, number>>
   children: ReactNode
 }) {
   const content = useRef<HTMLDivElement>(null)
@@ -214,6 +228,15 @@ function PageContent({
       })
     }
   }, [])
+  useLayoutEffect(() => {
+    const element = content.current
+    if (!element) return
+    const offsets = scrollOffsets.current
+    scrollerOf(element).scrollTop = offsets.get(page) ?? 0
+    return () => {
+      offsets.set(page, scrollerOf(element).scrollTop)
+    }
+  }, [page, scrollOffsets])
   return (
     <div
       ref={content}
@@ -262,9 +285,22 @@ function CurrentPage({ session }: { session: ImportSession }) {
         </Group>
       )
     case 'review':
-      return <ReviewPage review={session.review} isPasted={page.source === 'paste'} />
+      return (
+        <ReviewPage
+          review={session.review}
+          isPasted={page.source === 'paste'}
+          onEdit={session.editTune}
+          onSetForAll={session.openSetForAll}
+        />
+      )
+    case 'edit': {
+      const row = session.review.rows.find(({ key }) => key === page.row)
+      return row && <EditFoundTunePage row={row} review={session.review} />
+    }
+    case 'set_for_all':
+      return <SetForAllPage review={session.review} />
     case 'done':
-      return <h3 className="t-heading px-4 pt-8 text-center">{tunesAddedTitle(page.added)}</h3>
+      return <DonePage added={page.added} merged={page.merged} />
     case 'permission':
     case 'link':
     case 'sheets':
@@ -336,93 +372,6 @@ function FilePage({ session }: { session: ImportSession }) {
           session.openFiles(files)
         }}
       />
-    </div>
-  )
-}
-
-function ReviewPage({ review, isPasted }: { review: ReviewSession; isPasted: boolean }) {
-  const { rows, dropped, status } = review
-  const showsHelp =
-    isPasted && (rows.length === 0 || dropped > 0 || rows.some((row) => row.shortened))
-  return (
-    <>
-      <Group
-        header={IMPORT_STATUS_LABEL}
-        plain
-        footer={status === null ? mixedStatusHelp(rows.length) : undefined}
-      >
-        <StatusSegmentedControl
-          label={IMPORT_STATUS_LABEL}
-          value={status}
-          onChange={review.setStatusForAll}
-        />
-      </Group>
-      <Group>
-        <Picker
-          label={IMPORT_LIST_LABEL}
-          value={review.listKey}
-          emptyLabel={NO_IMPORT_LIST}
-          options={[
-            { id: NEW_LIST, label: NEW_IMPORT_LIST },
-            ...review.lists.map((list) => ({ id: list.id, label: list.name })),
-          ]}
-          onChange={review.setListKey}
-        />
-        {review.listKey === NEW_LIST && (
-          <TextField
-            label={LIST_NAME_LABEL}
-            value={review.listName}
-            maxLength={LIST_LIMITS.name}
-            onChange={review.setListName}
-          />
-        )}
-      </Group>
-      {dropped > 0 && <p className="t-secondary text-secondary px-4 pt-4">{OVER_LIMIT_NOTE}</p>}
-      {showsHelp && <ImportHelp label={WHAT_CAN_I_PASTE} href={IMPORT_HELP_URL} />}
-      {rows.length > 0 && (
-        <Group>
-          {rows.map((row) => (
-            <ReviewTuneRow key={row.key} row={row} review={review} />
-          ))}
-        </Group>
-      )}
-    </>
-  )
-}
-
-function ReviewTuneRow({ row, review }: { row: ReviewRow; review: ReviewSession }) {
-  const { source } = row.tune
-  const title = row.tune.title.trim()
-  const notes = [
-    ...(source !== '' && source !== title ? [source] : []),
-    ...(row.shortened ? [SHORTENED_NOTE] : []),
-  ]
-  return (
-    <div className="flex items-start ps-1">
-      <Checkbox
-        label={includeLabel(title || source)}
-        isSelected={row.included}
-        onChange={(included) => review.setIncluded(row.key, included)}
-      />
-      <div className="min-w-0 flex-1">
-        <TextField
-          standalone
-          label={TITLE_FIELD}
-          value={row.tune.title}
-          maxLength={TUNE_LIMITS.title}
-          onChange={(title) => review.changeTune(row.key, { title })}
-        />
-        {notes.length > 0 && (
-          <p className="t-secondary text-secondary -mt-2 ps-4 pe-4 pb-2 break-words">
-            {notes.map((note, index) => (
-              <Fragment key={note}>
-                {index > 0 && <span aria-hidden> · </span>}
-                <span>{note}</span>
-              </Fragment>
-            ))}
-          </p>
-        )}
-      </div>
     </div>
   )
 }

@@ -32,10 +32,12 @@ import {
   PLAYLIST_LINK,
   READER_NOT_LOADED,
   REVIEW,
+  SET_FOR_ALL,
   SHORTENED_NOTE,
   TAKE_PHOTO,
   WHAT_CAN_I_PASTE,
   addTunesLabel,
+  editTuneName,
   importListName,
   includeLabel,
   leftToChooseText,
@@ -53,7 +55,13 @@ vi.mock('./table/openWorkbook', { spy: true })
 const dialog = () => page.getByRole('dialog')
 const pageNamed = (name: string) => page.getByRole('dialog', { name, exact: true })
 const pasteField = () => dialog().getByRole('textbox', { name: PASTE_LABEL })
-const titleFields = () => dialog().getByRole('textbox', { name: TITLE_FIELD, exact: true })
+const row = (title: string) => button(editTuneName(title))
+/** Changes a row's title on its own page. An empty title leaves the pasted text as its name. */
+async function retitle(from: string, to: string) {
+  await row(from).click()
+  await dialog().getByRole('textbox', { name: TITLE_FIELD, exact: true }).fill(to)
+  await button(DONE).click()
+}
 const include = (title: string) => dialog().getByRole('checkbox', { name: includeLabel(title) })
 const button = (name: string) => dialog().getByRole('button', { name, exact: true })
 // A source's row reads its title, then what it takes.
@@ -297,10 +305,10 @@ describe('files', () => {
   it('a dropped file asks before it replaces an edited review', async () => {
     await mount({ density: 'touch' })
     await review(['Cluck Old Hen'])
-    await titleFields().fill('Edited')
+    await retitle('Cluck Old Hen', 'Edited')
     await drop([csvFile()])
     await discardQuestion().getByRole('button', { name: CANCEL }).click()
-    await expect.element(titleFields()).toHaveValue('Edited')
+    await expect.element(row('Edited')).toBeVisible()
     await expect.element(discardQuestion()).not.toBeInTheDocument()
     await drop([csvFile()])
     await discardQuestion().getByRole('button', { name: DISCARD }).click()
@@ -429,11 +437,11 @@ describe('the review', () => {
     const { db } = await mount()
     await review(['Cluck Old Hen', 'Red Haired Boy'])
     await expect.element(button(addTunesLabel(2))).toBeEnabled()
-    await titleFields().first().fill('   ')
+    await retitle('Cluck Old Hen', '   ')
     await expect.element(button(addTunesLabel(1))).toBeEnabled()
-    await titleFields().nth(1).fill('')
+    await retitle('Red Haired Boy', '')
     await expect.element(button(addTunesLabel(0))).toBeDisabled()
-    await titleFields().nth(1).fill('Red Haired Boy')
+    await retitle('Red Haired Boy', 'Red Haired Boy')
     await button(addTunesLabel(1)).click()
     await expect.poll(() => titles(db)).toEqual(['Red Haired Boy'])
   })
@@ -462,10 +470,11 @@ describe('the review', () => {
     const { db, analytics } = await mount()
     const pasted = ['Red Haired Boy', 'Cluck Old Hen', "Soldier's Joy"]
     await review(pasted)
-    await chooseList(NEW_IMPORT_LIST)
-    await expect
-      .element(dialog().getByRole('textbox', { name: LIST_NAME_LABEL }))
-      .toHaveValue(importListName(new Date()))
+    await chooseList(NEW_IMPORT_LIST, async () => {
+      await expect
+        .element(dialog().getByRole('textbox', { name: LIST_NAME_LABEL }))
+        .toHaveValue(importListName(new Date()))
+    })
     await button(addTunesLabel(3)).click()
     await expect.poll(() => sent(analytics, 'import_completed').length).toBe(1)
     const [list] = await db.lists.toArray()
@@ -517,7 +526,7 @@ describe('the review', () => {
     await review(['a'.repeat(205)])
     await expect.element(dialog().getByText(SHORTENED_NOTE)).toBeVisible()
     await expect.element(dialog().getByRole('link', { name: WHAT_CAN_I_PASTE })).toBeVisible()
-    await titleFields().fill('Short title')
+    await retitle('a'.repeat(200), 'Short title')
     await expect.element(dialog().getByText(SHORTENED_NOTE)).not.toBeInTheDocument()
   })
 
@@ -583,11 +592,11 @@ describe('the review', () => {
   it('keeps the review when Back then Continue leaves the text as it was', async () => {
     const { analytics } = await mount()
     await review(['Cluck Old Hen', 'Red Haired Boy'])
-    await titleFields().first().fill('Cluck Old Hen (A)')
+    await retitle('Cluck Old Hen', 'Cluck Old Hen (A)')
     await toggle('Red Haired Boy')
     await button(BACK).click()
     await button(CONTINUE).click()
-    await expect.element(titleFields().first()).toHaveValue('Cluck Old Hen (A)')
+    await expect.element(row('Cluck Old Hen (A)')).toBeVisible()
     await expect.element(include('Red Haired Boy')).not.toBeChecked()
     await expect.element(button(addTunesLabel(1))).toBeEnabled()
     expect(sent(analytics, 'import_reviewed')).toHaveLength(1)
@@ -596,19 +605,19 @@ describe('the review', () => {
   it('asks before changed text replaces an edited review', async () => {
     await mount()
     await review(['Cluck Old Hen'])
-    await titleFields().fill('Edited')
+    await retitle('Cluck Old Hen', 'Edited')
     await button(BACK).click()
     await pasteField().fill('Sally Goodin')
     await button(CONTINUE).click()
     await answerDiscard(CANCEL)
     await pasteField().fill('Cluck Old Hen')
     await button(CONTINUE).click()
-    await expect.element(titleFields()).toHaveValue('Edited')
+    await expect.element(row('Edited')).toBeVisible()
     await button(BACK).click()
     await pasteField().fill('Sally Goodin')
     await button(CONTINUE).click()
     await answerDiscard(DISCARD)
-    await expect.element(titleFields()).toHaveValue('Sally Goodin')
+    await expect.element(row('Sally Goodin')).toBeVisible()
   })
 
   it('asks before another tab replaces an edited review', async () => {
@@ -617,20 +626,20 @@ describe('the review', () => {
     await drop([excelFile(['tab.xml', 'tab.xml'])])
     await tab(0).click()
     await button(CONTINUE).click()
-    await titleFields().fill('Edited')
+    await retitle('Cluck Old Hen', 'Edited')
     await button(BACK).click()
     await button(BACK).click()
     await tab(1).click()
     await answerDiscard(CANCEL)
     await tab(0).click()
     await button(CONTINUE).click()
-    await expect.element(titleFields()).toHaveValue('Edited')
+    await expect.element(row('Edited')).toBeVisible()
   })
 
   /** Edits a review of a pasted list, then goes back to its text. */
   async function editPastedReview() {
     await review(['Cluck Old Hen'])
-    await titleFields().fill('Edited')
+    await retitle('Cluck Old Hen', 'Edited')
     await button(BACK).click()
   }
 
@@ -660,7 +669,7 @@ describe('the review', () => {
         await drop([excelFile(['tab.xml', 'tab.xml'])])
         await button('Tab 0').click()
         await button(CONTINUE).click()
-        await titleFields().fill('Edited')
+        await retitle('Cluck Old Hen', 'Edited')
         await button(BACK).click()
         await button(BACK).click()
         await button('Tab 1').click()
@@ -717,9 +726,13 @@ async function listedTitles(db: CrosstuneDb, listId: string): Promise<(string | 
   )
 }
 
-async function chooseList(name: string) {
+/** Chooses the list for every tune. `check` runs before the page closes. */
+async function chooseList(name: string, check?: () => Promise<void>) {
+  await button(SET_FOR_ALL).click()
   await dialog()
     .getByRole('button', { name: new RegExp(IMPORT_LIST_LABEL) })
     .click()
   await page.getByRole('option', { name, exact: true }).click()
+  await check?.()
+  await button(DONE).click()
 }

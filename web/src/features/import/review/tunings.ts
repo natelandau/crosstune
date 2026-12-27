@@ -7,6 +7,18 @@ import { isEmptyValue, type ReviewRow } from './reviewModel'
 /** The instrument that the tunings are for, or `none` to import no tuning. */
 export type TuningAnswer = Instrument | 'none'
 
+/** The answers that replace an instrument chosen with no question, by that instrument. */
+export type ChangedInstruments = ReadonlyMap<Instrument, TuningAnswer>
+
+/** The tunings that went to an instrument with no question. */
+export interface AssumedTunings {
+  instrument: Instrument
+  /** Each different tuning, as the app writes it for the instrument. */
+  tunings: string[]
+  /** How many rows have one of them. */
+  rowCount: number
+}
+
 export interface SettledTunings<Row extends ReviewRow> {
   /** The rows, where a tuning that waits for an answer is still in `looseTuning`. */
   rows: Row[]
@@ -15,6 +27,8 @@ export interface SettledTunings<Row extends ReviewRow> {
    * tuning. More than one when the list has tunings of several such instruments.
    */
   assumed: Instrument[]
+  /** What each instrument of `assumed` got, also when `changed` gave it to another. */
+  assumedTunings: AssumedTunings[]
   /** The keys of the checked rows whose tuning waits for the person's answer. */
   waiting: string[]
   /**
@@ -69,16 +83,20 @@ function changeLooseTunings<Row extends ReviewRow>(
   })
 }
 
+const NO_ROWS: Omit<AssumedTunings, 'instrument'> = { tunings: [], rowCount: 0 }
+
 /**
  * Give each tuning that names no instrument to the one it must be for, and find what to ask
  * about the others. Settle the `rowsToWrite` of `reviewSameNames`, so a merged row's
- * tuning counts. An unchecked row is settled too, but never causes a question.
+ * tuning counts. An unchecked row is settled too, but never causes a question. `changed` holds
+ * the person's changes to the instruments chosen with no question.
  */
 export function settleTunings<Row extends ReviewRow>(
   rows: readonly Row[],
   played: ReadonlySet<Instrument>,
+  changed: ChangedInstruments = new Map(),
 ): SettledTunings<Row> {
-  const assumed = new Set<Instrument>()
+  const assumed = new Map<Instrument, AssumedTunings>()
   const ask = new Set<Instrument>()
   const waiting: string[] = []
 
@@ -86,8 +104,17 @@ export function settleTunings<Row extends ReviewRow>(
     const having = INSTRUMENTS.filter((instrument) => tuningOfInstrument(looseTuning, instrument))
     const [only, second] = played.size === 0 ? having : having.filter((one) => played.has(one))
     if (only && !second) {
-      if (played.size === 0 && row.included) assumed.add(only)
-      return placeTuning(row, looseTuning, only)
+      if (played.size > 0) return placeTuning(row, looseTuning, only)
+      if (row.included) {
+        const { tunings, rowCount } = assumed.get(only) ?? NO_ROWS
+        const tuning = tuningOfInstrument(looseTuning, only) ?? looseTuning
+        assumed.set(only, {
+          instrument: only,
+          tunings: tunings.includes(tuning) ? tunings : [...tunings, tuning],
+          rowCount: rowCount + 1,
+        })
+      }
+      return applyAnswer(row, looseTuning, changed.get(only) ?? only)
     }
     if (row.included) {
       waiting.push(row.key)
@@ -96,9 +123,11 @@ export function settleTunings<Row extends ReviewRow>(
     return row
   })
 
+  const assumedTunings = INSTRUMENTS.flatMap((instrument) => assumed.get(instrument) ?? [])
   return {
     rows: settled,
-    assumed: INSTRUMENTS.filter((instrument) => assumed.has(instrument)),
+    assumed: assumedTunings.map(({ instrument }) => instrument),
+    assumedTunings,
     waiting,
     ask: INSTRUMENTS.filter((instrument) => ask.has(instrument)),
   }
@@ -114,7 +143,41 @@ export function answerTunings<Row extends ReviewRow>(
   rows: readonly Row[],
   answer: TuningAnswer,
 ): Row[] {
-  return changeLooseTunings(rows, (row, looseTuning) =>
-    answer === 'none' ? withoutLooseTuning(row, null) : placeTuning(row, looseTuning, answer),
+  return changeLooseTunings(rows, (row, looseTuning) => applyAnswer(row, looseTuning, answer))
+}
+
+function applyAnswer<Row extends ReviewRow>(
+  row: Row,
+  looseTuning: string,
+  answer: TuningAnswer,
+): Row {
+  return answer === 'none' ? withoutLooseTuning(row, null) : placeTuning(row, looseTuning, answer)
+}
+
+/** The tunings that wait for an answer, as each instrument of `ask` would have them. */
+export interface TuningChoices {
+  choices: Pick<AssumedTunings, 'instrument' | 'tunings'>[]
+  /** True when there are several choices and each one has every tuning. */
+  isAnyPossible: boolean
+}
+
+/** Find what to show about the tunings that wait. */
+export function tuningChoices(settled: SettledTunings<ReviewRow>): TuningChoices {
+  const waiting = new Set(settled.waiting)
+  const looseTunings = new Set(
+    settled.rows.flatMap(({ key, tune }) =>
+      waiting.has(key) && tune.looseTuning ? tune.looseTuning.trim() : [],
+    ),
   )
+  let isAnyPossible = settled.ask.length > 1
+  const choices = settled.ask.map((instrument) => {
+    const tunings = new Set<string>()
+    for (const looseTuning of looseTunings) {
+      const tuning = tuningOfInstrument(looseTuning, instrument)
+      if (tuning) tunings.add(tuning)
+      else isAnyPossible = false
+    }
+    return { instrument, tunings: [...tunings] }
+  })
+  return { choices, isAnyPossible }
 }

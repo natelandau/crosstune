@@ -28,6 +28,8 @@ export const SHEET = {
   lockedElastic: 0.15,
   /** The pointer dialog's width, capped at the viewport minus the gutter on each side. */
   width: 480,
+  /** The pointer dialog's width for content that is a table, under the same cap. */
+  wideWidth: 1040,
   gutter: 16,
   /** ms a parent has to close a sheet after a closing release before it goes back up. */
   closeAnswerMs: 150,

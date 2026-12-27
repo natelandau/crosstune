@@ -10,6 +10,7 @@ import { MIXED } from '../selection/selectionCopy'
 import { STATUS_HEADER, TITLE_FIELD, TUNING_HEADER } from '../tune/tuneFormCopy'
 import { NOTES_SECTION } from '../tune/tuneScreenCopy'
 import { IMPORT_LIMIT } from './review/reviewModel'
+import type { MergeChange } from './review/merge'
 import type { PlainTarget } from './table/targets'
 
 export const IMPORT_TUNES = 'Import Tunes'
@@ -124,12 +125,27 @@ export function addTunesLabel(n: number): string {
   return `Add ${countTunesTitleCase(n)}`
 }
 
-/** The title of the last page, which says that the write is done. */
+/** What Add does, which can be only merges. Merges beside new tunes are not in the count. */
+export function writeTunesLabel(added: number, merged: number): string {
+  return added === 0 && merged > 0 ? `Merge ${countTunesTitleCase(merged)}` : addTunesLabel(added)
+}
+
+/** The title of the last page when nothing merged. */
 export function tunesAddedTitle(n: number): string {
   return `${countTunes(n)} added`
 }
 
+/** The title of the last page, which says that the write is done. */
+export function importDoneTitle(added: number, merged: number): string {
+  if (merged === 0) return tunesAddedTitle(added)
+  return added === 0
+    ? `${countTunes(merged)} merged`
+    : `${tunesAddedTitle(added)}, ${formatCount(merged)} merged`
+}
+
 export const IMPORT_ANOTHER_LIST = 'Import Another List'
+export const IMPORT_ANOTHER_NOTE =
+  'Keep tunes somewhere else too? Import another list. Crosstune asks before it merges tunes with the same name.'
 
 /** How many questions of the review still need an answer before Add. */
 export function leftToChooseText(n: number): string {
@@ -139,6 +155,148 @@ export function leftToChooseText(n: number): string {
 /** Under the status for all tunes, when the tunes do not share one. */
 export function mixedStatusHelp(n: number): string {
   return `${MIXED}. Choosing one changes all ${countTunes(n)}.`
+}
+
+export const SET_FOR_ALL = 'Set for All'
+/** On a large screen the button opens a dialog. */
+export const SET_FOR_ALL_BUTTON = `${SET_FOR_ALL}…`
+export const NO_TUNES_FOUND = 'No tunes found.'
+
+export function tunesFoundText(n: number): string {
+  return `${countTunes(n)} found`
+}
+export const CLICK_TO_CHANGE = 'Click any value to change it.'
+export const TAP_TO_CHANGE = 'Tap any value to change it.'
+
+const withCount = (label: string, n: number) => `${label} (${formatCount(n)})`
+export const hardToReadHeader = (n: number) => withCount('Hard to Read', n)
+export const tunesHeader = (n: number) => withCount('Tunes', n)
+export const sameNameHeader = (n: number) => withCount('Same Name', n)
+export const tuningsHeader = (n: number) => withCount('Tunings', n)
+
+/** On a row whose place in the list does not say it. */
+export const HARD_TO_READ_NOTE = 'Hard to read'
+export function notImportedNote(values: readonly string[]): string {
+  return `Not imported: ${values.join(', ')}`
+}
+export function learnedFromText(names: readonly string[]): string {
+  return `from ${names.join(', ')}`
+}
+export const editTuneName = (title: string) => `Edit ${title}`
+export const moreDetailsName = (title: string) => `More details of ${title}`
+export const keyOfTune = (title: string) => `Key of ${title}`
+export const statusOfTune = (title: string) => `Status of ${title}`
+
+const AND = new Intl.ListFormat('en', { type: 'conjunction' })
+
+export const SAME_NAME_QUESTION = 'Are they the same tune, or different tunes that share a name?'
+export const HOW_MERGING_WORKS = 'How merging works'
+export const MERGE_HELP_URL = `${IMPORT_HELP_URL}#tunes-with-the-same-name`
+/** How many rows share a name with a tune of the catalog. */
+export function sameNameInCatalog(n: number): string {
+  return n === 1
+    ? '1 tune in this list has the same name as a tune in your catalog.'
+    : `${countTunes(n)} in this list have the same name as tunes in your catalog.`
+}
+/** How many rows share a name only with an earlier row. */
+export function sameNameInList(n: number): string {
+  return n === 1
+    ? '1 tune in this list has the same name as another tune in it.'
+    : `${countTunes(n)} in this list have the same name as other tunes in it.`
+}
+export const MERGE = 'Merge'
+export const KEEP_BOTH = 'Keep Both'
+export const MERGE_ALL = 'Merge All'
+export const KEEP_BOTH_FOR_ALL = 'Keep Both for All'
+export const MERGE_WITH_WHICH = 'Merge with Which Tune?'
+export const mergeName = (title: string) => `Merge ${title}`
+export const keepBothName = (title: string) => `Keep both of ${title}`
+export const THIS_LIST = 'This list'
+export const YOUR_CATALOG = 'Your catalog'
+/** In place of the details of a tune that has only a title. */
+export const NO_DETAILS = 'No details'
+/** Names a row of the import by its place in the list, counted from 1. */
+export const tuneOfList = (place: number) => `Tune ${place}`
+
+export function keepBothNote(title: string, candidates: number): string {
+  return candidates > 1 ? `Adds another ${title}.` : `Adds a second ${title}.`
+}
+export const MERGES_BOTH_LINKS = 'Adds one tune with both links.'
+export const MERGES_INTO_ONE = 'Adds one tune.'
+
+/** The name of each detail that a merge fills, in the order of the tune form. */
+function mergedDetails(
+  change: MergeChange,
+  labels: { tuning: (instrument: Instrument) => string; capo: (instrument: Instrument) => string },
+): string[] {
+  const { tune, userTune, tuningInstruments, capoInstruments, links } = change
+  return [
+    ...(tune.alternate_titles ? [DETAIL_LABELS.alternate_titles] : []),
+    ...(tune.key ? [KEY] : []),
+    ...(tune.modes ? [DETAIL_LABELS.mode] : []),
+    ...(tuningInstruments.length === 1 ? [TUNING_LABEL] : tuningInstruments.map(labels.tuning)),
+    ...capoInstruments.map(labels.capo),
+    ...(tune.composer_names ? [DETAIL_LABELS.composer] : []),
+    ...(tune.genre ? [DETAIL_LABELS.genre] : []),
+    ...(tune.tune_type ? [DETAIL_LABELS.tune_type] : []),
+    ...(tune.time_signature ? [DETAIL_LABELS.time_signature] : []),
+    ...(tune.part_structure ? [DETAIL_LABELS.part_structure] : []),
+    ...(userTune.learned_from_names ? [DETAIL_LABELS.learned_from] : []),
+    ...(userTune.learned_on ? [DETAIL_LABELS.learned_on] : []),
+    ...(userTune.notes ? [NOTES_SECTION] : []),
+    ...(links.length > 0 ? [links.length === 1 ? LINK_FIELD : 'Links'] : []),
+  ]
+}
+
+/** Say what a merge into a catalog tune writes. */
+export function mergeNote(
+  change: MergeChange,
+  labels: Parameters<typeof mergedDetails>[1],
+): string {
+  const details = mergedDetails(change, labels)
+  const adds = details.length > 0 ? `Adds ${AND.format(details)}.` : null
+  if (change.restoresFromArchive) {
+    return ['Brings this tune back from your archive.', ...(adds ? [adds] : [])].join(' ')
+  }
+  return adds ? `${adds} Changes nothing else.` : 'Changes nothing.'
+}
+
+/** Names instruments inside a sentence, with a capital only at its start. */
+function instrumentsInText(instruments: readonly Instrument[]): string {
+  const names = instruments.map((instrument, index) => {
+    const label = INSTRUMENT_LABELS[instrument]
+    return index === 0 ? label : label.toLowerCase()
+  })
+  return AND.format(names)
+}
+
+export function tuningsFoundText(n: number): string {
+  return n === 1
+    ? '1 tune in this list has a tuning.'
+    : `${countTunes(n)} in this list have a tuning.`
+}
+export const WHICH_INSTRUMENT = 'Which instrument are these tunings for?'
+export const ANOTHER_INSTRUMENT = 'Another Instrument'
+export const NO_TUNINGS = "Don't Import Tunings"
+export const CHANGE = 'Change'
+export const changeInstrumentName = (instrument: Instrument) =>
+  `Change ${INSTRUMENT_LABELS[instrument]}`
+export const TUNING_HAS_NO_INSTRUMENT =
+  "Crosstune can't tell which instrument these tunings are for."
+/** Why the page asks, when every choice has every tuning. */
+export function allUseTunings(instruments: readonly Instrument[]): string {
+  const both = instruments.length === 2 ? 'both' : 'all'
+  return `${instrumentsInText(instruments)} ${both} use these tunings, so Crosstune can't tell which one you mean.`
+}
+/** That Add turns the instruments on in Settings. */
+export function turnsOnText(instruments: readonly Instrument[]): string {
+  return `${instrumentsInText(instruments)} will also be on in Settings, so your tunes show these tunings.`
+}
+/** Why the page did not ask about an instrument. */
+export function onlyInstrumentText(instruments: number): string {
+  return instruments === 1
+    ? 'Only this instrument uses these tunings. It will also be on in Settings, so your tunes show them.'
+    : 'Only these instruments use these tunings. They will also be on in Settings, so your tunes show them.'
 }
 
 export function photoPageName(index: number): string {

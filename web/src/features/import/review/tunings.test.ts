@@ -130,6 +130,16 @@ describe('settleTunings', () => {
   )
 
   test.each([
+    { answer: 'violin' as const, rows: [placed('violin', 'gDGCD')] },
+    { answer: 'none' as const, rows: [{ tunings: {}, looseTuning: null, notImported: [] }] },
+  ])('a changed answer replaces the instrument with no question: $answer', ({ answer, rows }) => {
+    const changed = new Map([['five_string_banjo', answer] as const])
+    const settled = settleTunings(looseRows('gDGCD'), new Set(), changed)
+    expect(tuningsOf(settled.rows)).toEqual(rows)
+    expect(settled.assumed).toEqual(['five_string_banjo'])
+  })
+
+  test.each([
     { filled: 'Cross A (AEAE)', loose: 'AEAE', notes: [] },
     { filled: 'ae-ae', loose: 'Cross A', notes: [] },
     { filled: 'EDAE', loose: 'E D A E', notes: [] },

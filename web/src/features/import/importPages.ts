@@ -35,6 +35,8 @@ export type ImportPage =
   | { name: 'tab'; source: ImportSource; workbook: Workbook; title: string }
   | { name: 'columns'; source: ImportSource; table: FoundTable; headerRow: number | null }
   | { name: 'review'; source: ImportSource }
+  | { name: 'edit'; row: string }
+  | { name: 'set_for_all' }
   | { name: 'done'; added: number; merged: number }
 
 export type SourcePageName = 'photos' | 'paste' | 'link' | 'sheets' | 'file'

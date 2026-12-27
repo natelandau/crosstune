@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { TuneStatus } from '../../../api/vocabulary'
+import type { Instrument, TuneStatus } from '../../../api/vocabulary'
 import { useAuthSession } from '../../../auth/AuthContext'
 import { useDb } from '../../../db/DbProvider'
 import { storedNewTuneStatus, type CatalogEntry } from '../../../db/types'
@@ -7,6 +7,8 @@ import { instrumentsFrom } from '../../../domain/instruments'
 import { useAction } from '../../../ui/useAction'
 import { useAnalytics } from '../../../usage/AnalyticsProvider'
 import { countBucket } from '../../../usage/buckets'
+import { sameText } from '../../../text/fold'
+import { replaceName } from '../../../text/names'
 import { useCatalog } from '../../catalog/useCatalog'
 import { useActiveLists } from '../../lists/useLists'
 import { useSettingsRow } from '../../settings/useSettingsRow'
@@ -29,7 +31,13 @@ import {
   type Answers,
   type Question,
 } from './sameName'
-import { answerTunings, settleTunings, type SettledTunings, type TuningAnswer } from './tunings'
+import {
+  answerTunings,
+  settleTunings,
+  type ChangedInstruments,
+  type SettledTunings,
+  type TuningAnswer,
+} from './tunings'
 
 /** The list choice's picker value: null adds to no list, `NEW_LIST` to a new one, else a list id. */
 export type ImportListKey = string | null
@@ -49,6 +57,8 @@ export interface ReviewSession {
   dropped: number
   changeTune: (key: string, changes: Partial<FoundTune>) => void
   setIncluded: (key: string, included: boolean) => void
+  /** Carry a rename of a person everywhere into the rows, which hold the name too. */
+  renameLearnedFrom: (from: string, to: string) => void
 
   /** The same-name questions, answered ones included. */
   questions: Question[]
@@ -56,10 +66,17 @@ export interface ReviewSession {
   mergeAll: () => void
   keepBothForAll: () => void
 
+  /** The instruments the musician plays. */
+  played: ReadonlySet<Instrument>
   /** What to ask or say about tunings that name no instrument. */
-  tunings: Pick<SettledTunings<RowToWrite>, 'waiting' | 'ask' | 'assumed'>
+  tunings: SettledTunings<RowToWrite>
   tuningAnswer: TuningAnswer | null
   answerTunings: (answer: TuningAnswer) => void
+  /** The answers in place of the instruments that were chosen with no question. */
+  changedInstruments: ChangedInstruments
+  changeInstrument: (assumed: Instrument, answer: TuningAnswer) => void
+  /** The instruments that Add turns on in Settings. */
+  turnsOn: Instrument[]
 
   /** The status that every row has, or null when they differ. */
   status: TuneStatus | null
@@ -78,6 +95,8 @@ export interface ReviewSession {
   leftToChoose: number
   /** How many new tunes Add creates. */
   addCount: number
+  /** How many rows Add merges into tunes of the catalog. */
+  mergeCount: number
   canAdd: boolean
   add: () => Promise<void> | undefined
   error: string | null
@@ -87,7 +106,13 @@ export interface ReviewSession {
 
 const hasTitle = (row: ReviewRow) => row.tune.title.trim() !== ''
 
-const NO_TUNINGS: SettledTunings<RowToWrite> = { rows: [], assumed: [], waiting: [], ask: [] }
+const NO_TUNINGS: SettledTunings<RowToWrite> = {
+  rows: [],
+  assumed: [],
+  assumedTunings: [],
+  waiting: [],
+  ask: [],
+}
 
 /**
  * The review of one import: its rows, the answers about them, the values set for all of them, and
@@ -113,6 +138,7 @@ export function useReview(
   const [dropped, setDropped] = useState(0)
   const [answers, setAnswers] = useState<Answers>(new Map())
   const [tuningAnswer, setTuningAnswer] = useState<TuningAnswer | null>(null)
+  const [changedInstruments, setChangedInstruments] = useState<ChangedInstruments>(new Map())
   const [listKey, setListKey] = useState<ImportListKey>(null)
   const [listName, setListName] = useState('')
   const [isEdited, setIsEdited] = useState(false)
@@ -124,11 +150,12 @@ export function useReview(
     () => (catalog ? reviewSameNames(rows, catalog, answers) : null),
     [rows, catalog, answers],
   )
+  const played = useMemo(() => instrumentsFrom(settings), [settings])
   const settled = useMemo(() => {
     if (!names || settings === undefined) return NO_TUNINGS
     const writable = names.rowsToWrite.filter((row) => hasTitle(row) || row.mergeInto)
-    return settleTunings(writable, instrumentsFrom(settings))
-  }, [names, settings])
+    return settleTunings(writable, played, changedInstruments)
+  }, [names, settings, played, changedInstruments])
 
   // Stores only the answers in use after every change to the rows, the catalog, or the answers.
   // An answer to a question that went away would otherwise settle a later one, unseen.
@@ -136,11 +163,22 @@ export function useReview(
     const used = currentAnswers(names.questions)
     if (used.size !== answers.size) setAnswers(used)
     if (tuningAnswer !== null && settled.waiting.length === 0) setTuningAnswer(null)
+    const stillAssumed = [...changedInstruments].filter(([one]) => settled.assumed.includes(one))
+    if (stillAssumed.length !== changedInstruments.size) {
+      setChangedInstruments(new Map(stillAssumed))
+    }
   }
 
   const rowsToWrite = useMemo(
     () => (tuningAnswer === null ? settled.rows : answerTunings(settled.rows, tuningAnswer)),
     [settled, tuningAnswer],
+  )
+
+  const defaultStatus = storedNewTuneStatus(settings)
+  const turnsOn = useMemo(
+    () =>
+      planImport(rowsToWrite, defaultStatus).turnOn.filter((instrument) => !played.has(instrument)),
+    [rowsToWrite, defaultStatus, played],
   )
 
   const reportDue = useRef(false)
@@ -155,18 +193,14 @@ export function useReview(
     })
   }, [names, rows, analytics])
 
-  const defaultStatus = storedNewTuneStatus(settings)
   const statuses = new Set(rows.map(({ tune }) => tune.status ?? defaultStatus))
   const [firstStatus = defaultStatus] = statuses
 
   const openRows = new Set(names?.questions.flatMap(({ row, answer }) => (answer ? [] : row)))
   const tuningsWait = settled.waiting.length > 0 && tuningAnswer === null
   const leftToChoose = openRows.size + (tuningsWait ? 1 : 0)
-  const canAdd =
-    leftToChoose === 0 &&
-    rowsToWrite.length > 0 &&
-    !pending &&
-    (listKey !== NEW_LIST || listName.trim() !== '')
+  const answered = rowsToWrite.filter((row) => !openRows.has(row.key))
+  const canAdd = leftToChoose === 0 && rowsToWrite.length > 0 && !pending
 
   const fill = (tunes: readonly FoundTune[], name = importListName(new Date())) => {
     const built = buildRows(tunes)
@@ -174,6 +208,7 @@ export function useReview(
     setDropped(built.dropped)
     setAnswers(new Map())
     setTuningAnswer(null)
+    setChangedInstruments(new Map())
     setListKey(null)
     setListName(name)
     setIsEdited(false)
@@ -211,7 +246,8 @@ export function useReview(
 
   const listChoice = (): ImportListChoice => {
     if (listKey === null) return { kind: 'none' }
-    if (listKey === NEW_LIST) return { kind: 'new', name: listName.trim() }
+    if (listKey === NEW_LIST)
+      return { kind: 'new', name: listName.trim() || importListName(new Date()) }
     return { kind: 'existing', listId: listKey }
   }
 
@@ -256,6 +292,18 @@ export function useReview(
     dropped,
     changeTune: edit(changeTune),
     setIncluded: edit((key, included) => changeRow(key, (row) => ({ ...row, included }))),
+    renameLearnedFrom: (from, to) =>
+      setRows((current) =>
+        current.map((row) => {
+          const { learnedFromNames } = row.tune
+          return learnedFromNames.some((name) => sameText(name, from))
+            ? {
+                ...row,
+                tune: { ...row.tune, learnedFromNames: replaceName(learnedFromNames, from, to) },
+              }
+            : row
+        }),
+      ),
     questions: names?.questions ?? [],
     answer: edit((row, answer) => setAnswers((current) => new Map(current).set(row, answer))),
     mergeAll: edit(() => {
@@ -264,9 +312,15 @@ export function useReview(
     keepBothForAll: edit(() => {
       if (catalog) setAnswers(keepBothForAll(rows, catalog, answers))
     }),
+    played,
     tunings: settled,
     tuningAnswer,
     answerTunings: edit(setTuningAnswer),
+    changedInstruments,
+    changeInstrument: edit((assumed, answer) =>
+      setChangedInstruments((current) => new Map(current).set(assumed, answer)),
+    ),
+    turnsOn,
     status: statuses.size > 1 ? null : firstStatus,
     setStatusForAll: edit((status) =>
       setRows((current) => current.map((row) => ({ ...row, tune: { ...row.tune, status } }))),
@@ -279,7 +333,8 @@ export function useReview(
     setListName: edit(setListName),
     rowsToWrite,
     leftToChoose,
-    addCount: rowsToWrite.filter((row) => !row.mergeInto && !openRows.has(row.key)).length,
+    addCount: answered.filter((row) => !row.mergeInto).length,
+    mergeCount: answered.filter((row) => row.mergeInto).length,
     canAdd,
     add: () => (canAdd ? attempt(write) : undefined),
     error,
