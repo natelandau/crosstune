@@ -27,6 +27,9 @@ final class WorkbookIndexReader: WorkbookPartReader {
 
 /// Reads the strings that cells name by their number.
 final class SharedStringsReader: WorkbookPartReader {
+    /// As many as the cells that a workbook can have.
+    private static let countLimit = 1_000_000
+
     private(set) var strings: [String] = []
     private var string = RichText()
 
@@ -37,9 +40,12 @@ final class SharedStringsReader: WorkbookPartReader {
 
     func addText(_ text: String) { string.addText(text) }
 
-    func endElement(_ name: String, parents: [String]) {
+    func endElement(_ name: String, parents: [String]) throws(WorkbookError) {
         string.endElement(name)
-        if name == "si" { strings.append(string.text) }
+        guard name == "si" else { return }
+        guard strings.count < Self.countLimit else { throw .tooLarge }
+        // Very many cells can name one string, and none of them should look through a long blank one
+        strings.append(string.text.unicodeScalars.allSatisfy(isECMAScriptSpace) ? "" : string.text)
     }
 }
 

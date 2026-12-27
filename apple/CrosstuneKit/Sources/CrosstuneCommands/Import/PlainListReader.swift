@@ -42,7 +42,7 @@ public enum PlainListReader {
                 line = Array(trimmedText(string(rest)).unicodeScalars)
             }
 
-            for part in parts(of: line) {
+            for part in partsBetweenSlashes(line[...], scalar: { $0 }) {
                 let title = trimmedText(string(part))
                 if !title.isEmpty { candidates.append(PlainCandidate(title: title, source: source)) }
             }
@@ -104,25 +104,6 @@ public enum PlainListReader {
     /// JavaScript's `\d` matches without the `u` flag.
     private static func digitsEnd(_ line: [Unicode.Scalar], from start: Int) -> Int {
         line[start...].firstIndex { !("0"..."9").contains($0) } ?? line.endIndex
-    }
-
-    /// The line split on `" / "`, scanning left to right so each separator uses its own scalars.
-    private static func parts(of line: [Unicode.Scalar]) -> [ArraySlice<Unicode.Scalar>] {
-        let separator: [Unicode.Scalar] = [" ", "/", " "]
-        var parts: [ArraySlice<Unicode.Scalar>] = []
-        var start = line.startIndex
-        var index = line.startIndex
-        while index + separator.count <= line.endIndex {
-            if line[index..<index + separator.count].elementsEqual(separator) {
-                parts.append(line[start..<index])
-                index += separator.count
-                start = index
-            } else {
-                index += 1
-            }
-        }
-        parts.append(line[start...])
-        return parts
     }
 
     private static func string<S: Sequence<Unicode.Scalar>>(_ scalars: S) -> String {

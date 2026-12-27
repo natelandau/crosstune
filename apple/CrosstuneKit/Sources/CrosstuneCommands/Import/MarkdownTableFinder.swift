@@ -13,9 +13,10 @@ struct FoundMarkdownTable {
 func markdownTables(in lines: [MarkdownLine]) throws(ImportTextError) -> [FoundMarkdownTable] {
     guard lines.contains(where: \.canBeDivider) else { return [] }
     // The package uses a few hundred bytes for each cell, the empty ones at the end of a row included
-    let cellCount = lines.split { $0.row == nil }.filter { $0.dropFirst().contains(where: \.canBeDivider) }
-        .joined().reduce(0) { $0 + ($1.canBeDivider ? 0 : $1.cellCount) }
-    guard cellCount <= 1_000_000 else { throw .tooLarge }
+    let rows = lines.split { $0.row == nil }.filter { $0.dropFirst().contains(where: \.canBeDivider) }.joined()
+    guard rows.reduce(0, { $0 + ($1.canBeDivider ? 0 : $1.cellCount) }) <= 1_000_000,
+        !rows.contains(where: hasTooLongCell)
+    else { throw .tooLarge }
 
     var tables: [FoundMarkdownTable] = []
     for block in document(of: lines[...]).children {
@@ -56,6 +57,12 @@ private func foundTable(_ table: Table, in lines: ArraySlice<MarkdownLine>) -> F
     return FoundMarkdownTable(table, in: lines[start..<end])
 }
 
+private func hasTooLongCell(_ line: MarkdownLine) -> Bool {
+    // A text has at least as many bytes as UTF-16 code units
+    (line.row?.count ?? 0) > TableSize.characterLimitOfCell
+        && line.cells.contains { cellText($0).utf16.count > TableSize.characterLimitOfCell }
+}
+
 private func document(of lines: some Sequence<MarkdownLine>) -> Document {
     document(of: lines.map(\.outline))
 }
@@ -84,9 +91,12 @@ extension FoundMarkdownTable {
                 Array(repeatElement("|x", count: cellCount).joined().utf8),
                 Array(repeatElement("|-", count: cellCount).joined().utf8),
             ]
-            guard let wide = document(of: outlines + wideLines.map(\.outline)).child(at: 0) as? Table else { continue }
-            for (row, (index, line)) in zip(wide.body.rows, zip(indexes, wideLines)) {
-                rows[index + 1] = cellTexts(row.cells, in: line)
+            let wide = document(of: outlines + wideLines.map(\.outline)).child(at: 0) as? Table
+            let wideRows = wide.map { Array($0.body.rows) } ?? []
+            for (place, (index, line)) in zip(indexes, wideLines).enumerated() {
+                rows[index + 1] =
+                    wideRows.indices.contains(place)
+                    ? cellTexts(wideRows[place].cells, in: line) : line.cells.map(cellText)
             }
         }
         self.init(lines: lines.indices, rows: rows)
@@ -96,12 +106,28 @@ extension FoundMarkdownTable {
 /// The texts of the cells as written, since the package has only the outline of the line.
 private func cellTexts(_ cells: some Sequence<Table.Cell>, in line: MarkdownLine) -> [String] {
     guard let row = line.row else { return [] }
-    return cells.map { cell in
+    var cutCells: [ArraySlice<UInt8>]?
+    return cells.enumerated().map { index, cell in
         // A cell with no text has no true place
-        guard cell.childCount > 0, let range = cell.range else { return "" }
-        let start = range.lowerBound.column - 1
-        let end = range.upperBound.column - 1
-        guard start >= 0, start <= end, end <= row.count else { return "" }
-        return trimmedText(String(decoding: row[start..<end], as: UTF8.self)).replacing("\\|", with: "|")
+        guard cell.childCount > 0 else { return "" }
+        if let range = cell.range {
+            let start = range.lowerBound.column - 1
+            let end = range.upperBound.column - 1
+            if start >= 0, start <= end, end <= row.count, !line.outline[start..<end].contains(UInt8(ascii: "|")) {
+                return cellText(row[start..<end])
+            }
+        }
+        // The package can give a wrong place
+        let cells = cutCells ?? line.cells
+        cutCells = cells
+        return cells.indices.contains(index) ? cellText(cells[index]) : ""
     }
+}
+
+/// The text of a cell, in which `\|` is a `|` that does not end it.
+private func cellText(_ bytes: ArraySlice<UInt8>) -> String {
+    let isEscape = { (index: Int) in
+        bytes[index] == UInt8(ascii: "\\") && index + 1 < bytes.endIndex && bytes[index + 1] == UInt8(ascii: "|")
+    }
+    return trimmedText(String(decoding: bytes.indices.lazy.filter { !isEscape($0) }.map { bytes[$0] }, as: UTF8.self))
 }

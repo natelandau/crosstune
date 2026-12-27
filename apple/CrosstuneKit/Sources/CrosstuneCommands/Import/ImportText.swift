@@ -107,9 +107,10 @@ func isWithoutValue(_ text: some Sequence<Unicode.Scalar>) -> Bool {
     text.allSatisfy { $0.isSpaceOrSeparator || [".", "?", "*", "_", "~", "="].contains($0) }
 }
 
-/// The lines of a text, split on `\r\n`, `\r`, and `\n`.
+/// The lines of a text, split on `\r\n`, `\r`, and `\n`. The null character, which the server cannot
+/// store, becomes U+FFFD.
 func importLines(of text: String) -> [ScalarText] {
-    let scalars = Array(text.unicodeScalars)
+    let scalars = text.unicodeScalars.map { $0 == "\0" ? "\u{FFFD}" : $0 }
     var lines: [ScalarText] = []
     var start = 0
     for (index, scalar) in scalars.enumerated() where scalar == "\r" || scalar == "\n" {
@@ -122,6 +123,28 @@ func importLines(of text: String) -> [ScalarText] {
     }
     lines.append(scalars[start...])
     return lines
+}
+
+/// The parts of a text between `" / "`, from left to right, so each separator uses its own
+/// characters. `keeps` says for the place of a `/` that it separates nothing.
+func partsBetweenSlashes<Element>(
+    _ text: ArraySlice<Element>, scalar: (Element) -> Unicode.Scalar?, keeps: (Int) -> Bool = { _ in false }
+) -> [ArraySlice<Element>] {
+    var parts: [ArraySlice<Element>] = []
+    var start = text.startIndex
+    var index = start
+    while index + 2 < text.endIndex {
+        if scalar(text[index]) == " ", scalar(text[index + 1]) == "/", scalar(text[index + 2]) == " ",
+            !keeps(index + 1)
+        {
+            parts.append(text[start..<index])
+            index += 3
+            start = index
+        } else {
+            index += 1
+        }
+    }
+    return parts + [text[start...]]
 }
 
 /// The partner of each bracket in a text. A closing bracket belongs to the last opening bracket of

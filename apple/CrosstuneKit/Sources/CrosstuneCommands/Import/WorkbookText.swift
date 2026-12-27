@@ -1,7 +1,8 @@
 import Foundation
 
 /// The text without the escapes that Excel writes for characters XML cannot hold, such as
-/// `_x000D_`, and with one kind of line break.
+/// `_x000D_`, and with one kind of line break. The null character, which the server cannot store,
+/// becomes U+FFFD.
 func withoutEscapes(_ text: String) -> String {
     // Read as bytes, which costs nothing for the ordinary text that has neither
     let bytes = text.utf8
@@ -12,7 +13,7 @@ func withoutEscapes(_ text: String) -> String {
     var index = 0
     while index < units.count {
         if let unit = escapedUnit(units[index...]) {
-            unescaped.append(unit)
+            unescaped.append(unit == 0 ? 0xFFFD : unit)
             index += 7
         } else {
             unescaped.append(units[index])

@@ -96,28 +96,14 @@ extension ListLine {
     /// The parts of a piece between `" / "`. A part that is only a key or a tuning, as in
     /// `Lost Girl / A`, joins its neighbor.
     private func parts(of piece: LinePiece) -> [LinePiece] {
-        var parts: [LinePiece] = []
-        var start = piece.startIndex
-        var index = piece.startIndex
-        func endPart(at end: Int) {
-            let part = piece[start..<end]
-            guard let first = part.firstIndex(where: { !$0.isSpace }), let last = part.lastIndex(where: { !$0.isSpace })
-            else { return }
-            parts.append(part[first...last])
-        }
         let slashesInEndings = slashesInBracketedEndings(of: piece)
-        while index + 2 < piece.endIndex {
-            if piece[index].character == " ", piece[index + 1].character == "/", piece[index + 2].character == " ",
-                !slashesInEndings.contains(index + 1)
-            {
-                endPart(at: index)
-                index += 3
-                start = index
-            } else {
-                index += 1
+        let parts = partsBetweenSlashes(piece, scalar: \.character, keeps: slashesInEndings.contains)
+            .compactMap { part -> LinePiece? in
+                guard let first = part.firstIndex(where: { !$0.isSpace }),
+                    let last = part.lastIndex(where: { !$0.isSpace })
+                else { return nil }
+                return part[first...last]
             }
-        }
-        endPart(at: piece.endIndex)
         guard parts.count > 1 else { return parts }
 
         var joined: [LinePiece] = []

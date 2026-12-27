@@ -34,9 +34,10 @@ extension WorkbookPartReader {
 }
 
 /// More than any part of a real workbook has. The parser gets much slower, or fills the memory, with
-/// each attribute of one element and each element inside another.
+/// each attribute of one element, each element inside another, and each prefix in force.
 private enum XMLLimits {
-    static let quotesInElement = 10_000
+    static let quotesInTag = 1_000
+    static let prefixes = 1_000
     static let depth = 100
 }
 
@@ -58,8 +59,9 @@ func parse(_ part: Data, with reader: some WorkbookPartReader) throws(WorkbookEr
     guard isWellFormed else { throw .notAWorkbook }
 }
 
-/// The part in UTF-8, without its XML declaration. The declaration can name any encoding, and a
-/// document type written in one that the parser knows would pass the check for it.
+/// The part in UTF-8, under a declaration that says so. A declaration of the part itself can name
+/// any encoding, and a document type written in one that the parser knows would pass the check for
+/// it.
 private func plainXML(_ part: Data) throws(WorkbookError) -> Data {
     var xml = part
     if part.starts(with: [0xFF, 0xFE]) || part.starts(with: [0xFE, 0xFF]) {
@@ -71,24 +73,36 @@ private func plainXML(_ part: Data) throws(WorkbookError) -> Data {
         guard let end = xml.range(of: Data("?>".utf8)) else { throw .notAWorkbook }
         xml = xml[end.upperBound...]
     }
-    // The parser guesses another encoding from the first bytes only when one of them is not `<` or
-    // is followed by a zero byte
-    let start = xml.first { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }
-    guard start == UInt8(ascii: "<"), !hasZeroByteOrHugeElement(xml) else { throw .notAWorkbook }
-    return Data(xml)
+    guard !hasZeroByteOrHugeTag(xml) else { throw .notAWorkbook }
+    return Data("<?xml version=\"1.0\" encoding=\"UTF-8\"?>".utf8) + xml
 }
 
-private func hasZeroByteOrHugeElement(_ xml: Data) -> Bool {
+private func hasZeroByteOrHugeTag(_ xml: Data) -> Bool {
     xml.withUnsafeBytes { bytes in
-        // A `<` is never inside a tag, so this counts at least the quotes of each tag
         var quotes = 0
+        // The quote that is around the value at this place. A `>` in a value does not end the tag.
+        var openQuote: UInt8?
+        var isInTag = false
+        var isAfterLessThan = false
         for byte in bytes {
+            if byte == 0 { return true }
+            if byte == UInt8(ascii: "<") {
+                // Never inside a tag, also not in a value
+                (quotes, openQuote, isInTag, isAfterLessThan) = (0, nil, true, true)
+                continue
+            }
+            if isAfterLessThan {
+                // The text of a comment or of CDATA is no tag
+                isInTag = byte != UInt8(ascii: "!")
+                isAfterLessThan = false
+            }
+            guard isInTag else { continue }
             switch byte {
-            case 0: return true
-            case UInt8(ascii: "<"): quotes = 0
+            case UInt8(ascii: ">") where openQuote == nil: isInTag = false
             case UInt8(ascii: "\""), UInt8(ascii: "'"):
                 quotes += 1
-                if quotes > XMLLimits.quotesInElement { return true }
+                if quotes > XMLLimits.quotesInTag { return true }
+                if openQuote == nil { openQuote = byte } else if openQuote == byte { openQuote = nil }
             default: break
             }
         }
@@ -101,6 +115,7 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
     private let reader: any WorkbookPartReader
     private var openElements: [String] = []
     private var namespaces: [String: [String]] = [:]
+    private var prefixCount = 0
 
     init(_ reader: any WorkbookPartReader) { self.reader = reader }
 
@@ -114,12 +129,29 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
         }
     }
 
+    private func refuse(_ parser: XMLParser) {
+        forward(parser) { () throws(WorkbookError) in throw .notAWorkbook }
+    }
+
     func parser(_ parser: XMLParser, didStartMappingPrefix prefix: String, toURI namespaceURI: String) {
         namespaces[prefix, default: []].append(namespaceURI)
+        prefixCount += 1
+        if prefixCount > XMLLimits.prefixes { refuse(parser) }
     }
 
     func parser(_ parser: XMLParser, didEndMappingPrefix prefix: String) {
         _ = namespaces[prefix]?.popLast()
+        prefixCount -= 1
+    }
+
+    func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
+        refuse(parser)
+    }
+
+    func parser(
+        _ parser: XMLParser, foundExternalEntityDeclarationWithName name: String, publicID: String?, systemID: String?
+    ) {
+        refuse(parser)
     }
 
     func parser(

@@ -29,10 +29,12 @@ struct MarkdownLine {
 
     private init(_ written: ScalarText) {
         self.written = written
-        let scalars = written.map { $0 == "\0" ? "\u{FFFD}" : $0 }
-        let hasCells = scalars.indices.contains { scalars[$0] == "|" && ($0 == 0 || scalars[$0 - 1] != "\\") }
+        let hasCells = written.indices.contains {
+            written[$0] == "|" && ($0 == written.startIndex || written[$0 - 1] != "\\")
+        }
         if hasCells {
-            let row = Array(String(scalars: scalars.first == "|" ? scalars : ["|"] + scalars).utf8)
+            let row = Self.withWideEmptyCells(
+                Array(String(scalars: written.first == "|" ? written : ["|"] + written).utf8))
             self.row = row
             outline = Self.outline(ofRow: row)
         } else {
@@ -52,6 +54,33 @@ struct MarkdownLine {
         guard row != nil else { return 0 }
         let bar = UInt8(ascii: "|")
         return outline.dropLast().count { $0 == bar }
+    }
+
+    /// The bytes of each cell, without the spaces around it. An empty cell can have some left.
+    var cells: [ArraySlice<UInt8>] {
+        guard let row else { return [] }
+        let bars = outline.indices.filter { outline[$0] == UInt8(ascii: "|") }
+        return zip(bars, bars.dropFirst() + [row.count]).compactMap { start, end in
+            // A `|` at the end only closes the last cell
+            start + 1 < row.count ? row[(start + 1)..<end] : nil
+        }
+    }
+
+    /// The row with two spaces or more in each empty cell. The package takes less than that for a
+    /// cell that spans columns, and then looks through all the ones before it.
+    private static func withWideEmptyCells(_ row: [UInt8]) -> [UInt8] {
+        let bar = UInt8(ascii: "|")
+        var wide: [UInt8] = []
+        wide.reserveCapacity(row.count)
+        for byte in row {
+            if byte == bar {
+                let isEmpty = wide.last == bar
+                let hasOneSpace = wide.count >= 2 && wide[wide.count - 2] == bar && [0x20, 0x09].contains(wide.last)
+                if isEmpty || hasOneSpace { wide += [0x20, 0x20] }
+            }
+            wide.append(byte)
+        }
+        return wide
     }
 
     /// The bytes of a line with cells, without its marks.

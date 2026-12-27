@@ -18,20 +18,21 @@ public struct MarkdownTable: Equatable, Sendable {
         guard !tables.isEmpty else { return nil }
 
         var joined = JoinedTable()
-        var otherTunes: [FoundTune] = []
+        // A table ends a list, so a heading gives nothing to the tunes below the next table
+        var others = ListRead(tunes: [], lineCount: 0)
         var nextLine = 0
         for table in tables {
             try joined.add(table.rows)
-            otherTunes += try Self.tunes(of: lines[nextLine..<table.lines.lowerBound])
+            try others.add(Self.text(of: lines[nextLine..<table.lines.lowerBound]))
             nextLine = table.lines.upperBound
         }
         rows = joined.rows
-        self.otherTunes = try otherTunes + Self.tunes(of: lines[nextLine...])
+        try others.add(Self.text(of: lines[nextLine...]))
+        otherTunes = others.tunes
     }
 
-    /// A table ends a list, so a heading gives nothing to the tunes below the next table.
-    private static func tunes(of lines: ArraySlice<MarkdownLine>) throws(ImportTextError) -> [FoundTune] {
-        try ListReader.read(lines.map { String(scalars: $0.written) }.joined(separator: "\n")).tunes
+    private static func text(of lines: ArraySlice<MarkdownLine>) -> String {
+        lines.map { String(scalars: $0.written) }.joined(separator: "\n")
     }
 }
 

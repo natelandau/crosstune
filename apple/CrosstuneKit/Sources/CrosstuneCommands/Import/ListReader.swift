@@ -2,8 +2,11 @@ import CrosstuneVocabulary
 
 /// The tunes read from a list, and how many lines it holds that are not blank, headings included.
 public struct ListRead: Equatable, Sendable {
-    public let tunes: [FoundTune]
-    public let lineCount: Int
+    private static let lineLimit = 100_000
+    private static let tuneLimit = 100_000
+
+    public private(set) var tunes: [FoundTune]
+    public private(set) var lineCount: Int
 
     public init(tunes: [FoundTune], lineCount: Int) {
         self.tunes = tunes
@@ -15,17 +18,31 @@ public struct ListRead: Equatable, Sendable {
 /// The rules, and the order they run in, are in `fixtures/import/README.md`, which the web client
 /// follows too.
 public enum ListReader {
-    /// - Throws: ``ImportTextError/tooLarge`` when a line is too long.
+    /// - Throws: ``ImportTextError/tooLarge`` when there are too many lines or tunes, or a line is too
+    ///   long.
     public static func read(_ text: String) throws(ImportTextError) -> ListRead {
-        guard importLines(of: text).allSatisfy({ $0.utf16Count <= TableSize.characterLimitOfCell }) else {
-            throw .tooLarge
-        }
-        var tunes: [FoundTune] = []
-        var lineCount = 0
+        var read = ListRead(tunes: [], lineCount: 0)
+        try read.add(text)
+        return read
+    }
+
+    /// The trimmed lines of a list that are not blank.
+    static func linesWithText(of text: String) -> [ScalarText] {
+        importLines(of: text).map { $0.trimmedSpaces() }.filter { !$0.isEmpty }
+    }
+}
+
+extension ListRead {
+    /// Reads the next part of a list. The headings of the earlier parts are not in force in it.
+    mutating func add(_ text: String) throws(ImportTextError) {
+        let sources = ListReader.linesWithText(of: text)
+        lineCount += sources.count
+        guard lineCount <= Self.lineLimit,
+            sources.allSatisfy({ $0.utf16Count <= TableSize.characterLimitOfCell })
+        else { throw .tooLarge }
         var headings = HeadingsInForce()
 
-        for source in linesWithText(of: text) {
-            lineCount += 1
+        for source in sources {
             let line = ListLine(source)
             if let heading = ListHeading(line.text[...]) {
                 headings.add(heading)
@@ -41,12 +58,7 @@ public enum ListReader {
                         looseTuning: tune.values.tuning, status: headings.status, links: line.links(of: tune),
                         source: writtenLine))
             }
+            guard tunes.count <= Self.tuneLimit else { throw .tooLarge }
         }
-        return ListRead(tunes: tunes, lineCount: lineCount)
-    }
-
-    /// The trimmed lines of a list that are not blank.
-    static func linesWithText(of text: String) -> [ScalarText] {
-        importLines(of: text).map { $0.trimmedSpaces() }.filter { !$0.isEmpty }
     }
 }

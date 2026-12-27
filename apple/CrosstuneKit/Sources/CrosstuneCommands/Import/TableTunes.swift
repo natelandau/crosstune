@@ -194,27 +194,10 @@ extension FoundTune {
 private func alternateTitles(in lines: [String], of title: String) -> [String] {
     var seen: Set<FoldedText> = [FoldedText(title)]
     return lines.flatMap { line in
-        Array(line.unicodeScalars).split(separator: ";").flatMap(partsBetweenSlashes)
+        Array(line.unicodeScalars).split(separator: ";").flatMap { partsBetweenSlashes($0) { $0 } }
     }
     .map { $0.trimmedSpaces() }
     .filter(\.hasLetterOrNumber)
     .map { String(scalars: $0) }
     .filter { seen.insert(FoldedText($0)).inserted }
-}
-
-/// The parts between `" / "`, from left to right, so each separator uses its own characters.
-private func partsBetweenSlashes(_ text: ScalarText) -> [ScalarText] {
-    var parts: [ScalarText] = []
-    var start = text.startIndex
-    var index = start
-    while index + 2 < text.endIndex {
-        if text[index] == " ", text[index + 1] == "/", text[index + 2] == " " {
-            parts.append(text[start..<index])
-            index += 3
-            start = index
-        } else {
-            index += 1
-        }
-    }
-    return parts + [text[start...]]
 }

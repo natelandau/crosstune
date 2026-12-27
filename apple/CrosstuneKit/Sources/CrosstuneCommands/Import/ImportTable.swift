@@ -54,6 +54,34 @@ public struct ImportTable: Sendable {
     }
 }
 
+/// The cells that count when a column is judged by what it holds: those with a value.
+struct ColumnValues {
+    private let table: ImportTable
+    /// The rows that have a value, for each column.
+    private let rows: [[Int]]
+
+    init(table: ImportTable, rows: [Int]) {
+        self.table = table
+        var rowsByColumn: [[Int]] = Array(repeating: [], count: table.columnCount)
+        for row in rows {
+            for (column, cell) in table.cells[row].enumerated() where !cell.isEmpty { rowsByColumn[column].append(row) }
+        }
+        self.rows = rowsByColumn
+    }
+
+    subscript(column: Int) -> some Collection<TableCell> { rows[column].lazy.map { table.cells[$0][column] } }
+
+    /// Whether the column has values and each of them says which instruments its tunings are for.
+    func nameTheirInstruments(in column: Int) -> Bool {
+        !rows[column].isEmpty && rows[column].allSatisfy { tuningParts(in: table.rows[$0][column]) != nil }
+    }
+
+    /// Whether more than half of the column's values match. A column with no values never does.
+    func moreThanHalf(of column: Int, where matches: (TableCell) -> Bool) -> Bool {
+        2 * self[column].count(where: matches) > rows[column].count
+    }
+}
+
 private func withoutExportMark(_ written: String) -> String {
     hasExportMark(written) ? String(written.unicodeScalars.dropFirst()) : written
 }

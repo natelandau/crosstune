@@ -86,15 +86,26 @@ struct ColumnsTests {
             table.tunes(with: choices, date1904: fixture.date1904 ?? false) == expected.tunes.map(\.foundTune))
     }
 
+    /// `Character` holds the `|` and the mark after it together, so only scalars find the escape.
+    @Test func readsAnEscapedBarBeforeACombiningMark() throws {
+        let table = try MarkdownTable("| Tune |\n|--|\n| Lost\\|\u{301}Girl |")
+        #expect(table?.rows == [["Tune"], ["Lost|\u{301}Girl"]])
+    }
+
     /// Marks inside each other can end the app when they are read by recursion.
     @Test(arguments: HostileMarkdown.allCases)
     fileprivate func readsHostileMarkdown(_ markdown: HostileMarkdown) throws {
-        #expect(try MarkdownTable(markdown.text)?.rows == markdown.rows)
+        guard let rows = markdown.rows else {
+            #expect(throws: ImportTextError.tooLarge) { try MarkdownTable(markdown.text) }
+            return
+        }
+        #expect(try MarkdownTable(markdown.text)?.rows == rows)
     }
 }
 
 private enum HostileMarkdown: CaseIterable {
     case nestedQuotes, nestedLists, nestedMarks, nestedMarksAfterBackticks, nestedMarksInACell
+    case nestedMarksInACellOverTheLimit, rowsOfEmptyCells
 
     var text: String {
         let table = "| Tune |\n|--|\n| Lost Girl |"
@@ -106,14 +117,27 @@ private enum HostileMarkdown: CaseIterable {
         case .nestedMarksAfterBackticks:
             "``` ` " + marks + String(repeating: "b** b* ", count: 3_300) + "\n" + table
         case .nestedMarksInACell: "| Tune |\n|--|\n| Lost Girl | \(marks) |"
+        case .nestedMarksInACellOverTheLimit: "| Tune |\n|--|\n| \(marks + marks + marks) |"
+        case .rowsOfEmptyCells:
+            "| Tune |\n|--|\n"
+                + String(repeating: String(repeating: "|", count: Self.emptyCellCount + 1) + "x\n", count: 2)
         }
     }
 
-    var rows: [[String]] {
+    private static let emptyCellCount = 60_000
+
+    private static let emptyCells = Array(repeating: "", count: emptyCellCount)
+
+    /// Nil for a text that is refused.
+    var rows: [[String]]? {
         switch self {
         case .nestedQuotes, .nestedLists, .nestedMarks, .nestedMarksAfterBackticks: [["Tune"], ["Lost Girl"]]
         case .nestedMarksInACell:
             [["Tune", ""], ["Lost Girl", String(String(repeating: "*a **a ", count: 3_300).dropLast())]]
+        case .nestedMarksInACellOverTheLimit: nil
+        case .rowsOfEmptyCells:
+            [["Tune"] + Self.emptyCells]
+                + Array(repeating: Self.emptyCells + ["x"], count: 2)
         }
     }
 }

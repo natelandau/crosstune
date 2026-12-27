@@ -1,8 +1,8 @@
 import CrosstuneVocabulary
 
 /// Cuts the text of a `.csv` or `.tsv` file, or cells copied from a spreadsheet, into rows of cells
-/// for ``ImportTable``. A row has no empty cells at its end. The rules are in `fixtures/import/README.md`, which the web client follows
-/// too.
+/// for ``ImportTable``. No row has empty cells at its end, and no table has empty rows there. The
+/// rules are in `fixtures/import/README.md`, which the web client follows too.
 public enum DelimitedText {
     /// The rows of a file, which is always a table. With no separator each row has one cell.
     ///
@@ -70,15 +70,18 @@ private struct CellCutter {
     init(_ text: String) {
         let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
         let written = Array(text.utf8)
-        bytes = written.starts(with: byteOrderMark) ? Array(written.dropFirst(byteOrderMark.count)) : written
+        let text = written.starts(with: byteOrderMark) ? written[byteOrderMark.count...] : written[...]
+        // The server cannot store the null character
+        bytes = text.contains(0) ? text.flatMap { $0 == 0 ? [0xEF, 0xBF, 0xBD] : [$0] } : Array(text)
     }
 
-    /// The rows, without the empty cells at their ends.
+    /// The rows, without the empty cells at their ends and the empty rows at the end.
     func rows(separator: UInt8?) throws(ImportTextError) -> [[String]] {
         var rows: [[String]] = []
         var row: [String] = []
-        // Empty cells are only counted until a text comes after them
+        // Empty cells and rows are only counted until a text comes after them
         var emptyCellCount = 0
+        var emptyRowCount = 0
         var size = TableSize()
         for cell in cells(separator: separator) {
             if cell.value.isEmpty {
@@ -93,8 +96,14 @@ private struct CellCutter {
                 emptyCellCount = 0
             }
             guard cell.isLastInRow else { continue }
-            rows.append(row)
-            row = []
+            if row.isEmpty {
+                emptyRowCount += 1
+            } else {
+                rows.append(contentsOf: repeatElement([], count: emptyRowCount))
+                rows.append(row)
+                emptyRowCount = 0
+                row = []
+            }
             emptyCellCount = 0
         }
         return rows

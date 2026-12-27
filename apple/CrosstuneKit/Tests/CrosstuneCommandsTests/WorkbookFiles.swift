@@ -4,17 +4,23 @@ import Foundation
 func sheetXML(rows: String) -> String { "<worksheet><sheetData>\(rows)</sheetData></worksheet>" }
 
 /// The bytes of a workbook with one tab, `Tunes`, and this part as its sheet. `isDeflated` says that
-/// the bytes of the sheet are already compressed.
-func workbookFile(sheet: Data, isDeflated: Bool = false) -> Data {
+/// the bytes of the sheet are already compressed. `sharedStrings` holds the `si` elements.
+func workbookFile(sheet: Data, isDeflated: Bool = false, sharedStrings: String = "") -> Data {
     let types = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    func relationship(_ type: String, _ target: String) -> Data {
-        Data("<Relationships><Relationship Id='a' Type='\(types)/\(type)' Target='\(target)'/></Relationships>".utf8)
+    func relationships(_ targets: KeyValuePairs<String, String>) -> Data {
+        let elements = zip(["a", "b"], targets).map { id, relationship in
+            "<Relationship Id='\(id)' Type='\(types)/\(relationship.key)' Target='\(relationship.value)'/>"
+        }
+        return Data("<Relationships>\(elements.joined())</Relationships>".utf8)
     }
     let workbook = "<workbook xmlns:r='\(types)'><sheets><sheet name='Tunes' r:id='a'/></sheets></workbook>"
     return zipFile([
-        ZipPart(name: "_rels/.rels", bytes: relationship("officeDocument", "xl/workbook.xml")),
+        ZipPart(name: "_rels/.rels", bytes: relationships(["officeDocument": "xl/workbook.xml"])),
         ZipPart(name: "xl/workbook.xml", bytes: Data(workbook.utf8)),
-        ZipPart(name: "xl/_rels/workbook.xml.rels", bytes: relationship("worksheet", "sheet.xml")),
+        ZipPart(
+            name: "xl/_rels/workbook.xml.rels",
+            bytes: relationships(["worksheet": "sheet.xml", "sharedStrings": "strings.xml"])),
+        ZipPart(name: "xl/strings.xml", bytes: Data("<sst>\(sharedStrings)</sst>".utf8)),
         ZipPart(name: "xl/sheet.xml", bytes: sheet, isDeflated: isDeflated),
     ])
 }

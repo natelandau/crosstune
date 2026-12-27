@@ -1,6 +1,7 @@
 /// Why a text was refused. No case holds anything from the text.
 public enum ImportTextError: Error, Equatable, Sendable {
-    /// A table with too many cells or too much text, or a list with a line that is too long.
+    /// A table with too many cells or too much text, or a list with too many lines or tunes, or with a line
+    /// that is too long.
     case tooLarge
 }
 

@@ -6,6 +6,9 @@ private enum ImportTextLimit: CaseIterable {
     case cellsInAFile, cellsInAPaste, cellsInMarkdownTables
     case charactersInACellOfAFile, charactersInACellOfAPaste, charactersInACellOfAMarkdownTable
     case charactersInAPaste, charactersInALineOfAList, charactersInALineBesideAMarkdownTable
+    case linesAroundAMarkdownTable, tunesOfAList
+
+    private static let letters = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWX")
 
     func text(isOver: Bool) -> String {
         let extra = isOver ? 1 : 0
@@ -26,8 +29,15 @@ private enum ImportTextLimit: CaseIterable {
         case .charactersInACellOfAMarkdownTable: "| Tune |\n|--|\n| \(longText) |"
         case .charactersInAPaste:
             String(repeating: longText.prefix(50_000) + "\t", count: 400) + (isOver ? "a" : "")
-        case .charactersInALineOfAList: "Lost Girl\n\(longText)"
+        case .charactersInALineOfAList: "Lost Girl\n  \(longText) \t"
         case .charactersInALineBesideAMarkdownTable: "| Tune |\n|--|\n| Lost Girl |\n\n\(longText)"
+        case .linesAroundAMarkdownTable:
+            "a\n| Tune |\n|--|\n| Lost Girl |\n" + String(repeating: "-\n", count: 99_999 + extra)
+        case .tunesOfAList:
+            // A thousand titles of two letters on each line
+            String(
+                repeating: Self.letters.prefix(20).flatMap { first in Self.letters.map { "\(first)\($0)" } }
+                    .joined(separator: " / ") + "\n", count: 100) + (isOver ? "a" : "")
         }
     }
 
@@ -36,9 +46,10 @@ private enum ImportTextLimit: CaseIterable {
         case .cellsInAFile, .charactersInACellOfAFile: _ = try DelimitedText.rows(inFile: text)
         case .cellsInAPaste, .charactersInACellOfAPaste, .charactersInAPaste:
             _ = try #require(try DelimitedText.rows(inPaste: text))
-        case .cellsInMarkdownTables, .charactersInACellOfAMarkdownTable, .charactersInALineBesideAMarkdownTable:
+        case .cellsInMarkdownTables, .charactersInACellOfAMarkdownTable, .charactersInALineBesideAMarkdownTable,
+            .linesAroundAMarkdownTable:
             _ = try #require(try MarkdownTable(text))
-        case .charactersInALineOfAList: _ = try ListReader.read(text)
+        case .charactersInALineOfAList, .tunesOfAList: _ = try ListReader.read(text)
         }
     }
 }
