@@ -7005,5 +7005,30 @@
       ],
       "lineCount": 1
     }
+  },
+  {
+    "name": "slash-in-brackets-beside-a-link",
+    "input": "Lost Girl (A / AEAE https://example.com/1)\nLost Girl (A / AEAE [video](https://example.com/2))",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 2
+    }
   }
 ]

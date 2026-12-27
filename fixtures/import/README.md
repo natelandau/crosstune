@@ -303,7 +303,8 @@ correct than a wrong one.
    space (`" / "`), from left to right without overlap. Trim each part and
    drop the empty ones. A `" / "` inside an ending in brackets, as
    "Endings" defines it, does not split, also when text follows the
-   brackets. A part that is only endings is not a tune. It joins the
+   brackets. Test the brackets with their bare addresses taken out. A part
+   that is only endings is not a tune. It joins the
    nearest part before it that is not an address with no title (step 3),
    or else the first such part after it. Test a part with its bare
    addresses taken out, and put `" / "` between parts that join. Step 5
