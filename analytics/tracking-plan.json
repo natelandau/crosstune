@@ -639,6 +639,7 @@
     },
     "setting_read_lists_with_ai": {
       "type": "bool",
+      "description": "True when AI may read photos or pasted lists.",
       "set": "always",
       "clients": [
         "apple",
@@ -710,7 +711,8 @@
       "description": "True when new tunes get a genre. The genre itself is never sent."
     },
     "read_lists_with_ai": {
-      "type": "bool"
+      "type": "bool",
+      "description": "True when AI may read photos or pasted lists."
     }
   },
   "questions": {
