@@ -490,6 +490,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.link_resolve_limiter = RateLimiter(
         limit=settings.link_resolves_per_minute, window_seconds=60.0
     )
+    app.state.link_resolve_batch_limiter = RateLimiter(
+        limit=settings.link_resolve_batch_per_hour, window_seconds=3600.0
+    )
     app.state.link_search_limiter = RateLimiter(
         limit=settings.link_searches_per_minute, window_seconds=60.0
     )

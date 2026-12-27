@@ -151,9 +151,17 @@ async def resolve_link(
     except Exception:  # noqa: BLE001  -- any upstream failure degrades to an untitled link
         log.warning(
             "link resolution failed",
-            extra={"host": urlsplit(link.url).hostname, "provider": link.provider},
+            extra={"host": _host(link.url), "provider": link.provider},
         )
     return link
+
+
+def _host(url: str) -> str | None:
+    """Name the URL's host for a log line, or None for an address that cannot be parsed."""
+    try:
+        return urlsplit(url).hostname
+    except ValueError:
+        return None
 
 
 def _read(link: ResolvedLink, body: object) -> ResolvedLink:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import uuid  # noqa: TC003 -- FastAPI resolves this annotation at route registration
 from typing import TYPE_CHECKING, Annotated
@@ -18,7 +19,6 @@ from crosstune.db.session import (
 )
 from crosstune.errors import (
     LimitReason,
-    ServiceUnavailableError,
     TooManyRequestsError,
     problem_responses,
 )
@@ -46,6 +46,8 @@ if TYPE_CHECKING:
 router = APIRouter(prefix="/v1/links", tags=["links"])
 public_router = APIRouter(prefix="/v1/public/links", tags=["links"])
 INSTALL_ID_HEADER = "X-Install-ID"
+# How many of one batch's links are looked up at the same time.
+RESOLVE_BATCH_CONCURRENCY = 5
 
 
 class ResolveRequest(BaseModel):
@@ -152,10 +154,31 @@ async def resolve(
 
 
 @router.post("/resolve-batch", responses=problem_responses(429, 503))
-async def resolve_batch(body: ResolveBatchRequest, user: CurrentUser) -> ResolveBatchResponse:  # noqa: ARG001
+async def resolve_batch(
+    body: ResolveBatchRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> ResolveBatchResponse:
     """Look up many pasted links at once, answered in the order sent."""
-    msg = "Looking up many links is not available"
-    raise ServiceUnavailableError(msg)
+    state = request.app.state
+    _charge(state.link_resolve_batch_limiter, user, LimitReason.LINK_RESOLVE_BATCH, len(body.urls))
+    # Resolving the caller opened a transaction on a pooled connection. Commit it so the
+    # fan-out, which can wait out many timeouts, holds nothing from the pool.
+    await session.commit()
+    slots = asyncio.Semaphore(RESOLVE_BATCH_CONCURRENCY)
+
+    async def look_up(url: str) -> ResolveResponse:
+        async with slots:
+            link = await resolve_link(
+                url, state.http_client, state.settings.link_resolve_timeout_seconds
+            )
+        return ResolveResponse(**dataclasses.asdict(link))
+
+    # A link sent twice is fetched once and answered in both places.
+    unique = list(dict.fromkeys(body.urls))
+    found = dict(zip(unique, await asyncio.gather(*map(look_up, unique)), strict=True))
+    return ResolveBatchResponse(links=[found[url] for url in body.urls])
 
 
 async def _run_search(

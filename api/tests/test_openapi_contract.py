@@ -49,7 +49,6 @@ ERROR_RESPONSES_ONLY: dict[str, str] = {
     "POST /v1/scans/{scan_id}/uploaded": "needs an image put under an open slot",
     "POST /v1/import/playlist": "only answers 503 so far",
     "POST /v1/public/import/playlist": "only answers 503 so far",
-    "POST /v1/links/resolve-batch": "only answers 503 so far",
 }
 
 # The Apple app names itself on every request; the account-free routes answer 404 without it.
