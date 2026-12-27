@@ -3,7 +3,7 @@ import CrosstuneVocabulary
 /// An instrument, and the tunings from a review that it has.
 public struct InstrumentTunings: Equatable, Sendable {
     public let instrument: String
-    /// Each tuning once, as written.
+    /// Each tuning once, as it was first written.
     public var tunings: [String]
     /// How many of the tunes have one of the tunings.
     public var tuneCount: Int
@@ -70,7 +70,9 @@ private struct TuningsByInstrument {
     mutating func add(_ tuning: String, to instruments: [String]) {
         for instrument in instruments {
             var entry = byInstrument[instrument] ?? InstrumentTunings(instrument: instrument, tunings: [], tuneCount: 0)
-            if !entry.tunings.contains(tuning) { entry.tunings.append(tuning) }
+            if !entry.tunings.contains(where: { isSameTuning($0, tuning, for: instrument) }) {
+                entry.tunings.append(tuning)
+            }
             entry.tuneCount += 1
             byInstrument[instrument] = entry
         }

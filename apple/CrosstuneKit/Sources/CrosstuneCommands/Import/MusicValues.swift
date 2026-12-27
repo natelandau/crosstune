@@ -107,13 +107,8 @@ extension WrittenTuning {
     /// The names of each suggested tuning, in small letters, by its letters.
     static let names: [String: Set<String>] = {
         var names: [String: Set<String>] = [:]
-        for suggestion in Vocabulary.tuningSuggestions.values.joined() {
-            guard let bracket = suggestion.firstIndex(of: "(") else {
-                names[suggestion] = names[suggestion] ?? []
-                continue
-            }
-            let letters = String(suggestion[suggestion.index(after: bracket)...].dropLast())
-            names[letters, default: []].insert(suggestion[..<bracket].unicodeScalars.normalizedPhrase())
+        for suggestion in SuggestedTuning.byInstrument.values.joined() {
+            names[suggestion.letters, default: []].formUnion(suggestion.name.map { [$0] } ?? [])
         }
         return names
     }()
@@ -128,25 +123,18 @@ extension WrittenTuning {
         return letters.compactMapValues { $0.count == 1 ? $0.first : nil }
     }()
 
-    /// The suggested letters by how a person can write them. A tuning of three strings keeps its
-    /// case, so `Dad` is a word.
-    private static let lettersByLowercase: [String: String] = {
-        let long = names.keys.filter { !isThreeStrings($0) }
-        // Two tunings that differ only in case must not stop an import, so one of them wins
-        return Dictionary(long.map { ($0.unicodeScalars.normalizedPhrase(), $0) }, uniquingKeysWith: min)
-    }()
-
-    private static func isThreeStrings(_ letters: String) -> Bool {
-        letters.count { $0 != "#" } == 3
-    }
+    /// The suggested letters by the form that they are compared in. Two tunings that differ only in
+    /// case must not stop an import, so one of them wins.
+    private static let lettersByComparableLetters: [String: String] = Dictionary(
+        names.keys.map { (comparableTuningLetters($0.unicodeScalars), $0) }, uniquingKeysWith: min)
 
     /// The suggested tuning whose letters are the whole text.
     static func letters(_ text: ScalarText) -> String? {
         // Longer than every tuning, so a long word costs nothing more
         guard text.count <= 12 else { return nil }
-        let written = String(scalars: text.lazy.map { $0 == "\u{266F}" ? "#" : $0 })
+        let written = withPlainSharps(text)
         if names[written] != nil { return written }
-        return lettersByLowercase[written.unicodeScalars.normalizedPhrase()]
+        return lettersByComparableLetters[trimmedText(comparableTuningLetters(text))]
     }
 
     /// The tuning that the whole text gives as brackets in a title can hold it: the letters, a name

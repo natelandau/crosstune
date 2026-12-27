@@ -163,7 +163,8 @@ private func addedLinks(to existing: [FoundLink], from links: [FoundLink]) -> [F
 /// What two links share when they are the same.
 private enum LinkIdentity: Hashable {
     case item(DetectedItem)
-    /// Held as bytes, since `==` on `String` calls canonically equivalent addresses equal.
+    /// The address as the app stores it. Held as bytes, since `==` on `String` calls canonically
+    /// equivalent addresses equal.
     case address([UInt8])
 
     struct DetectedItem: Hashable {
@@ -177,8 +178,6 @@ private enum LinkIdentity: Hashable {
             self = .item(DetectedItem(provider: detected.provider, providerRef: providerRef))
             return
         }
-        let scalars = url.unicodeScalars
-        let scheme = ["http://", "https://"].first { scalars.hasWord($0, at: scalars.startIndex) }
-        self = .address(scheme.map { Array("https://".utf8) + url.utf8.dropFirst($0.utf8.count) } ?? Array(url.utf8))
+        self = .address(Array(normalizeURL(url, provider: detected.provider, providerRef: nil).utf8))
     }
 }

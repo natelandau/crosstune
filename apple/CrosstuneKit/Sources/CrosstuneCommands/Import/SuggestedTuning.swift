@@ -1,17 +1,55 @@
 import CrosstuneVocabulary
 
+/// A tuning that the app suggests, read into its name and its letters.
+struct SuggestedTuning {
+    /// The whole text, as a tune holds it.
+    let text: String
+    /// The name in small letters, or nil when the tuning has only letters.
+    let name: String?
+    let letters: String
+    /// The letters as ``comparableTuningLetters(_:)`` gives them, kept because every row reads them.
+    let comparableLetters: String
+
+    static let byInstrument: [String: [SuggestedTuning]] = Vocabulary.tuningSuggestions.mapValues { $0.map(Self.init) }
+
+    private init(_ text: String) {
+        self.text = text
+        if let bracket = text.firstIndex(of: "(") {
+            name = text[..<bracket].unicodeScalars.normalizedPhrase()
+            letters = String(text[text.index(after: bracket)...].dropLast())
+        } else {
+            name = nil
+            letters = text
+        }
+        comparableLetters = comparableTuningLetters(letters.unicodeScalars)
+    }
+}
+
+/// The letters of a tuning with `#` for each sharp sign.
+func withPlainSharps(_ letters: some Sequence<Unicode.Scalar>) -> String {
+    String(scalars: letters.map { $0 == "\u{266F}" ? "#" : $0 })
+}
+
+/// The letters of a tuning in the form that two are compared in. The case counts for three strings,
+/// so `Dad` is a word, and not for more.
+func comparableTuningLetters(_ letters: some Sequence<Unicode.Scalar>) -> String {
+    let plain = withPlainSharps(letters)
+    let strings = plain.unicodeScalars.count { $0 != "#" }
+    return strings == 3 ? plain : String(scalars: plain.unicodeScalars.map(\.asciiLowercased))
+}
+
 /// The suggested tuning of the instrument that the text gives by its letters, its name, or both,
 /// such as `Cross A (AEAE)` for `ae-ae` on a violin.
 func suggestedTuning(_ text: String, for instrument: String) -> String? {
     let words = wordsWithoutBrackets(text)
-    return suggestionsByInstrument[instrument]?.first { suggestion in
-        if words.isEmpty { return false }
-        if tuningLetters(words) == suggestion.letters { return true }
-        let nameCount = suggestion.name.count
-        guard nameCount > 0, words.prefix(nameCount).map({ $0.normalizedPhrase() }) == suggestion.name else {
-            return false
-        }
-        return words.count == nameCount || tuningLetters(words.dropFirst(nameCount)) == suggestion.letters
+    let letters = tuningLetters(words)
+    return SuggestedTuning.byInstrument[instrument]?.first { suggestion in
+        if letters == suggestion.comparableLetters { return true }
+        guard let nameWords = suggestion.name?.split(separator: " "),
+            words.prefix(nameWords.count).map({ $0.normalizedPhrase() }) == nameWords.map(String.init)
+        else { return false }
+        let afterName = words.dropFirst(nameWords.count)
+        return afterName.isEmpty || tuningLetters(afterName) == suggestion.comparableLetters
     }?.text
 }
 
@@ -20,36 +58,17 @@ func isSameTuning(_ one: String, _ other: String, for instrument: String) -> Boo
     if let suggested = suggestedTuning(one, for: instrument), suggested == suggestedTuning(other, for: instrument) {
         return true
     }
-    guard let letters = tuningLetters(wordsWithoutBrackets(one)[...]) else { return false }
-    return letters == tuningLetters(wordsWithoutBrackets(other)[...])
-}
-
-private struct Suggestion {
-    let text: String
-    /// The words of the name in small letters, or empty when the tuning has only letters.
-    let name: [String]
-    let letters: [Unicode.Scalar]?
-}
-
-private let suggestionsByInstrument: [String: [Suggestion]] = Vocabulary.tuningSuggestions.mapValues { suggestions in
-    suggestions.map { text in
-        let words = wordsWithoutBrackets(text)
-        return Suggestion(
-            text: text, name: words.dropLast().map { $0.normalizedPhrase() }, letters: tuningLetters(words.suffix(1)))
-    }
+    guard let letters = tuningLetters(wordsWithoutBrackets(one)) else { return false }
+    return letters == tuningLetters(wordsWithoutBrackets(other))
 }
 
 private func wordsWithoutBrackets(_ text: String) -> [ScalarText] {
     Array(text.unicodeScalars).split { isECMAScriptSpace($0) || ["(", ")", "[", "]"].contains($0) }
 }
 
-/// The letters of a tuning in the form that two are compared in, or nil when there are none. Case
-/// counts for three strings only.
-private func tuningLetters(_ words: some Collection<ScalarText>) -> [Unicode.Scalar]? {
-    let written = words.joined()
-    // A hyphen counts for nothing only between letters
-    guard let first = words.first?.first, let last = Array(written).last, first != "-", last != "-" else { return nil }
-    let letters = written.filter { $0 != "-" }.map { $0 == "\u{266F}" ? "#" : $0 }
-    let strings = letters.count { $0 != "#" }
-    return strings == 3 ? letters : letters.map(\.asciiLowercased)
+/// The letters that the words give together, or nil when there are none. Two texts with no letters
+/// are not the same tuning.
+private func tuningLetters(_ words: some Collection<ScalarText>) -> String? {
+    let letters = words.joined().filter { $0 != "-" }
+    return letters.isEmpty ? nil : comparableTuningLetters(letters)
 }

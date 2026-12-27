@@ -58,16 +58,16 @@ private let settleCases: [SettleCase] = [
         ]),
     SettleCase(
         testDescription: "one question covers every tuning that is left",
-        played: ["guitar"], rows: [row("AEAE"), row("DADGAD"), row(nil), row("EDAE"), row("DDAD")],
+        played: ["guitar"], rows: [row("AEAE"), row("DADGAD"), row(nil), row("EDAE"), row("DDAD"), row("ae-ae")],
         settled: [
             .init(loose: "AEAE"), .init(tunings: ["guitar": "DADGAD"]), .init(), .init(loose: "EDAE"),
-            .init(loose: "DDAD"),
+            .init(loose: "DDAD"), .init(loose: "ae-ae"),
         ],
         question: .init(
-            tuneCount: 3,
+            tuneCount: 4,
             instruments: [
-                .init(instrument: "violin", tunings: ["AEAE", "DDAD"], tuneCount: 2),
-                .init(instrument: "mandolin", tunings: ["AEAE"], tuneCount: 1),
+                .init(instrument: "violin", tunings: ["AEAE", "DDAD"], tuneCount: 3),
+                .init(instrument: "mandolin", tunings: ["AEAE"], tuneCount: 2),
             ])),
     SettleCase(
         testDescription: "a tuning that no instrument has asks alone",
@@ -114,15 +114,25 @@ struct LooseTuningsTests {
             LooseTuningAnswer.instrument("violin"),
             [
                 SettleCase.Settled(tunings: ["violin": "Cross A (AEAE)"]), .init(tunings: ["violin": "EDAE"]),
-                .init(tunings: ["violin": "Cross A (AEAE)"], notes: ["Violin Tuning EDAE"]), .init(),
+                .init(tunings: ["violin": "Cross A (AEAE)"], notes: ["Violin Tuning EDAE"]),
+                .init(tunings: ["violin": "-"], notes: ["Violin Tuning ()"]), .init(),
             ]
         ),
-        (.dontImport, [.init(), .init(), .init(tunings: ["violin": "Cross A (AEAE)"]), .init()]),
+        (
+            .dontImport,
+            [
+                .init(), .init(), .init(tunings: ["violin": "Cross A (AEAE)"]), .init(tunings: ["violin": "-"]),
+                .init(),
+            ]
+        ),
     ])
     fileprivate func theAnswerIsUsedForEveryTuningThatIsLeft(
         _ answer: LooseTuningAnswer, _ expected: [SettleCase.Settled]
     ) {
-        let rows = [row("AEAE"), row("EDAE"), row("EDAE", tunings: ["violin": "Cross A (AEAE)"]), row(nil)]
+        let rows = [
+            row("AEAE"), row("EDAE"), row("EDAE", tunings: ["violin": "Cross A (AEAE)"]),
+            row("()", tunings: ["violin": "-"]), row(nil),
+        ]
         #expect(values(answerLooseTunings(answer, rows: rows)) == expected)
     }
 
@@ -131,6 +141,10 @@ struct LooseTuningsTests {
         ("Cross A", "violin", "Cross A (AEAE)"),
         ("[ae-ae]", "violin", "Cross A (AEAE)"),
         ("cross a  (A E A E)", "violin", "Cross A (AEAE)"),
+        ("-AEAE", "violin", "Cross A (AEAE)"),
+        ("G-DGD -", "violin", "Cross G (GDGD)"),
+        ("Cross A - AEAE", "violin", "Cross A (AEAE)"),
+        (":AEAE", "violin", ":AEAE"),
         ("aeac\u{266F}", "violin", "Calico (AEAC#)"),
         ("Standard", "guitar", "Standard (EADGBE)"),
         ("dadgad", "guitar", "DADGAD"),
