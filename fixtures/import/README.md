@@ -598,6 +598,13 @@ table. Each case has:
   the lines outside the tables. A field that a tune does not list is empty:
   `null`, `[]`, or `{}`.
 
+A tune has its tunings in `tunings` and its capos in `capos`, each by
+instrument: `{"guitar": "DADGAD"}` and `{"guitar": 2}`. Only "Tunings that
+name their instruments" gives a capo.
+
+The case `list-that-crosstune-exported` holds rows of
+`fixtures/export/tunes.csv`. A change to that file changes the case too.
+
 Words such as whitespace, word character, and letter or number mean the
 same as for `list.json`. Case matters there, except where a rule says that
 it does not. **Folded** means folded with the shared fold
@@ -613,6 +620,7 @@ it does not. **Folded** means folded with the shared fold
 | `key`                | Key                   | One of the 17 keys                   |
 | `modes`              | Mode                  | A list of modes                      |
 | `tuning:INSTRUMENT`  | Such as Violin Tuning | Text in `tunings`, by instrument     |
+| `tunings`            | Tunings               | Text and capos, by instrument        |
 | `genre`              | Genre                 | Text                                 |
 | `tune_type`          | Type                  | Text                                 |
 | `time_signature`     | Time Signature        | One of the time signatures           |
@@ -631,8 +639,9 @@ the instrument's full name in the app and the word Tuning. The hyphen in
 `5‑String Banjo Tuning` is U+2011, the non-breaking hyphen, as in the app.
 
 `links` can be the target of several columns, for a table with one column
-for videos and one for recordings. `dont_import` and `choose_instrument`
-can be on several columns too. Every other target has one column at most.
+for videos and one for recordings. `tunings`, `dont_import`, and
+`choose_instrument` can be on several columns too. Every other target has one
+column at most.
 
 ### Read a Markdown table
 
@@ -723,7 +732,17 @@ and it goes to the next reader as it was pasted.
 
 ### Clean the cells
 
-Read a cell like this. It gives a text and a list of addresses, each
+First drop the `'` that an export of Crosstune puts before a cell, so that a
+spreadsheet does not read the cell as a formula or a date. A `'` at the start
+of a cell is dropped in every column, but only when one of these is after it:
+
+- `=`, `+`, `-`, `@`, a tab, or a line break.
+- Two or three numbers with the same sign between them, `/` or `-`, and
+  nothing else but whitespace around them: `'2/2` or `'5/1/2019`.
+
+Every other `'` is part of the text, as in the title `'Round the Horn`.
+
+Then read the cell like this. It gives a text and a list of addresses, each
 address once.
 
 1. Split the cell on `\r\n`, `\r`, and `\n`. Do steps 2 and 3 for each
@@ -851,8 +870,9 @@ target yet, from left to right.
    its values have a letter (General_Category L), and not more than half
    are a key. Take the one with the most different folded texts, and the
    first of these when several have the same number. It becomes `title`.
-4. **Instruments.** Give each tuning column with no instrument its target,
-   as "Choose the instrument" says.
+4. **Instruments.** A tuning column with no instrument becomes `tunings` when
+   it has values and all of them are "Tunings that name their instruments".
+   Give each other one its target, as "Choose the instrument" says.
 5. Every other column becomes `dont_import`.
 
 | Target           | A value fits when                                                                     |
@@ -920,13 +940,40 @@ left is the letters, the name, or the name, whitespace, and the letters.
 Case does not matter for a name. So `Standard` in a violin column gives
 `Standard (GDAE)`, and in a guitar column `Standard (EADGBE)`.
 
+### Tunings that name their instruments
+
+A cell of a tuning column can say which instruments its tunings are for, as
+an export of Crosstune does: `Violin: Cross A (AEAE); Guitar: DADGAD, capo 2`.
+Split the text at `;`, trim each part, and drop the empty ones. A part
+**names its instrument** when the text before its first `:` is a word for an
+instrument, compared as "Column names" says. When at least one part does, the
+cell is read by these rules, whatever instrument the column has:
+
+1. The rest of the part, trimmed, can end with a capo: `capo`, optional
+   whitespace, and digits. The capo is alone, or it comes after whitespace or
+   after a `,` with optional whitespace around it. Case does not matter.
+2. What is left is the tuning, read as in "Read the values". A part has a
+   tuning, a capo, or both, and they go to the instrument that it names.
+3. `Banjo` alone is the instrument that "Choose the instrument" takes for a
+   column named `banjo` that has this tuning as its only value. With only a
+   capo, that column has no known tuning.
+4. A part goes to `not_imported` whole when it names no instrument, has
+   nothing after the `:`, or names a banjo that rule 3 does not settle. It
+   also goes there when its tuning is over the limit, or when its capo is not
+   1 to 12 or is for the violin, which has none.
+
+The first value of a row for an instrument is kept, in the order of the
+columns. A later one for the same instrument, from a part or a whole cell,
+goes to `not_imported`. In a `tunings` column, a cell in which no part names
+an instrument goes there too.
+
 ### Changes by the person
 
 A change is `{"column": 1, "target": "notes"}`, where the first column is
 0, or `{"columnNames": false}`, the switch First Row Is Column Names.
 
 - When the person gives a column a target that another column has, the other
-  column becomes `dont_import`. This is not so for `links`,
+  column becomes `dont_import`. This is not so for `links`, `tunings`,
   `choose_instrument`, and `dont_import`, which several columns can have.
 - With the switch off, `headerRow` is `null`, and every row can give a tune,
   also the rows that were above the names.
@@ -978,10 +1025,14 @@ without a note.
 - `modes`: one to four mode words, with `,`, `;`, `/`, or `&` between them
   and optional whitespace around these. They stay in order, with repeats,
   because each can be the mode of one part. Case does not matter. The
-  letter `m` alone is not a mode here, and `other` is not one.
-- A tuning: the tuning that "Tunings of an instrument" gives. Any other
-  text is kept as written, because musicians use more tunings than the app
-  suggests.
+  letter `m` alone is not a mode here, and `other` is not one. Every mode can
+  have the letter of its part and a `:` before it, with optional whitespace
+  around the `:`. The letters are then `A`, `B`, `C`, and `D` in that order,
+  and `Other` is a mode too: `A: Mixolydian; B: Other`.
+- A tuning: a cell with "Tunings that name their instruments" is read as
+  that section says. Else the tuning that "Tunings of an instrument" gives.
+  Any other text is kept as written, because musicians use more tunings than
+  the app suggests.
 - `genre`, `tune_type`, and `part_structure`: the text.
 - `time_signature`: `4/4`, `2/4`, `2/2`, `3/4`, `3/2`, `6/8`, `9/8`, or
   `12/8`, with optional whitespace around the `/`.
@@ -992,8 +1043,8 @@ without a note.
   `fixtures/names` does. A joining word such as `and` does not split.
 - `learned_on`: a date, as "Dates" says.
 - `notes`: the cell as written, with none of the changes of "Clean the
-  cells", except that each line break becomes `\n` and the whole is
-  trimmed. Addresses in it stay in it.
+  cells", except that the `'` of an export is dropped, each line break
+  becomes `\n`, and the whole is trimmed. Addresses in it stay in it.
 
 **Key and mode together.** When the key cell gives a mode and the `modes`
 cell gives modes, the `modes` cell is used. If the two differ, the text of
@@ -1304,7 +1355,7 @@ without an answer. Each case has:
 - `rows`: the rows of the review, in order. `included` is `false` for a row
   that the person unchecked. Left out, it is `true`. Another field that is
   left out is empty. `tuning` is a tuning with no instrument yet, and
-  `tunings` holds one for each instrument.
+  `tunings` holds one for each instrument. Its `capos` are not compared.
 - `answers`: the answers given so far, by the `id` of the row. An answer is
   `{"kind": "merge", "with": "t1"}` or `{"kind": "keepBoth"}`. Left out,
   there are none.
@@ -1394,7 +1445,9 @@ only whitespace, or a list with nothing in it.
    same as the tune's title. The row's own title is not added to them.
 3. Fill the key and the mode as the next table says.
 4. Fill the tuning of each instrument that has none. The tunings of the other
-   instruments stay, and so does a capo.
+   instruments stay, and so does a capo. Fill the capo of an instrument only
+   when it had no tuning and no capo before, because a capo belongs to its
+   tuning.
 5. Fill `status` when it is empty. A catalog tune always has a status, so
    this changes only an earlier row.
 6. Add each link of the row that the tune does not have, at the end, in
@@ -1424,13 +1477,13 @@ links that were added before it too.
 **Into an earlier row.** The rules are the same. Three fields that only a row
 has follow them too: `performer` and `tuning` are filled when they are empty,
 and the row's `not_imported` notes are added at the end. In a row, `tunings`
-holds the text for each instrument. In a catalog tune, it holds the stored
-`tuning` and `capo`. After a merge, when the `tuning` of a row gets an
-instrument that has a tuning in `tunings`, the one in `tunings` stays. The
-`tuning` is dropped, with no note, when that text is its letters or gives a
-tuning of the instrument with those letters ("Tunings of an instrument"), as
-`Cross A (AEAE)` does for `AEAE`. Any other `tuning` goes to `not_imported`
-with the instrument's label: `Violin Tuning GDGD`.
+holds the text for each instrument, and `capos` holds the capos. In a catalog
+tune, `tunings` holds the stored `tuning` and `capo`. After a merge, when the
+`tuning` of a row gets an instrument that has a tuning in `tunings`, the one in
+`tunings` stays. The `tuning` is dropped, with no note, when that text is its
+letters or gives a tuning of the instrument with those letters ("Tunings of an
+instrument"), as `Cross A (AEAE)` does for `AEAE`. Any other `tuning` goes to
+`not_imported` with the instrument's label: `Violin Tuning GDGD`.
 
 ## playlist-links.json
 

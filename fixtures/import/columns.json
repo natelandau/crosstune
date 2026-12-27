@@ -2803,5 +2803,344 @@
       "tunes": [{"title": "Lost Girl", "key": "G"}],
       "otherTunes": [{"title": "a | b | c"}, {"title": "no more"}]
     }
+  },
+  {
+    "name": "list-that-crosstune-exported",
+    "rows": [
+      [
+        "title", "alternate_titles", "status", "archived_on", "key", "modes", "tune_type",
+        "genre", "time_signature", "part_structure", "crooked", "composer", "tunings",
+        "learned_from", "learned_on", "notes", "lyrics", "links", "recordings", "added_on"
+      ],
+      [
+        "Cluck Old Hen", "Cluckin' Hen; Old Hen Cackled", "Known", "", "A",
+        "A: Mixolydian; B: Major", "Breakdown", "Old-time", "'2/2", "AABB", "yes",
+        "Traditional; Ray Alden",
+        "Violin: Cross A (AEAE); Guitar: Standard (EADGBE), capo 2; Mandolin: GDAE, capo 2",
+        "Ray Alden", "2026-03-14", "Play it fast, \"driving\"\nthen ease off.",
+        "My old hen's a good old hen\nShe lays eggs for the railroad men",
+        "https://www.youtube.com/watch?v=abc123\nhttps://example.org/cluck-old-hen",
+        "recordings/Cluck Old Hen/2026-09-14 Jam at Ray's.m4a\nrecordings/Cluck Old Hen/2026-09-20.m4a\nrecordings/Cluck Old Hen/2026-09-20 (2).m4a",
+        "2026-01-10"
+      ],
+      [
+        "Ríl Mhór", "", "Unknown", "2026-07-31", "D", "A: Minor; B: Dorian", "Reel", "Irish",
+        "'4/4", "AABB", "", "", "Guitar: DADGAD", "", "", "", "", "",
+        "recordings/Ríl Mhór/2026-09-26 Slow practice.ogg\nrecordings/Ríl Mhór/2026-09-26.m4a\nrecordings/Ríl Mhór/2026-09-26 (2).m4a",
+        "2026-04-05"
+      ],
+      [
+        "Whiskey Before Breakfast", "", "Learning", "", "D", "A: Major", "Reel", "", "", "", "",
+        "", "Mandolin: Capo 3", "", "2026-05-02", "", "",
+        "https://example.org/whiskey-live\nhttps://example.org/whiskey-lesson", "", "2026-05-01"
+      ]
+    ],
+    "instruments": ["violin"],
+    "expected": {
+      "headerRow": 0,
+      "targets": [
+        "title", "alternate_titles", "status", "dont_import", "key", "modes", "tune_type",
+        "genre", "time_signature", "part_structure", "dont_import", "composer_names", "tunings",
+        "learned_from_names", "learned_on", "notes", "dont_import", "links", "dont_import",
+        "dont_import"
+      ],
+      "tunes": [
+        {
+          "title": "Cluck Old Hen",
+          "alternate_titles": ["Cluckin' Hen", "Old Hen Cackled"],
+          "status": "known",
+          "key": "A",
+          "modes": ["mixolydian", "major"],
+          "tunings": {
+            "violin": "Cross A (AEAE)",
+            "guitar": "Standard (EADGBE)",
+            "mandolin": "Standard (GDAE)"
+          },
+          "capos": {"guitar": 2, "mandolin": 2},
+          "genre": "Old-time",
+          "tune_type": "Breakdown",
+          "time_signature": "2/2",
+          "part_structure": "AABB",
+          "composer_names": ["Traditional", "Ray Alden"],
+          "learned_from_names": ["Ray Alden"],
+          "learned_on": "2026-03-14",
+          "notes": "Play it fast, \"driving\"\nthen ease off.",
+          "links": [
+            "https://www.youtube.com/watch?v=abc123",
+            "https://example.org/cluck-old-hen"
+          ]
+        },
+        {
+          "title": "Ríl Mhór",
+          "status": "want_to_learn",
+          "key": "D",
+          "modes": ["minor", "dorian"],
+          "tunings": {"guitar": "DADGAD"},
+          "genre": "Irish",
+          "tune_type": "Reel",
+          "time_signature": "4/4",
+          "part_structure": "AABB"
+        },
+        {
+          "title": "Whiskey Before Breakfast",
+          "status": "learning",
+          "key": "D",
+          "modes": ["major"],
+          "capos": {"mandolin": 3},
+          "tune_type": "Reel",
+          "learned_on": "2026-05-02",
+          "links": ["https://example.org/whiskey-live", "https://example.org/whiskey-lesson"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "tunings-that-name-their-instruments",
+    "rows": [
+      ["Tune", "Tuning"],
+      ["Lost Girl", "5‑String Banjo: gDGBD; Tenor Banjo: Irish; Mountain Dulcimer: DAd, capo 1"],
+      ["Lost John", "VIOLIN : AEAE;bouzouki:GDAD Capo 12;"],
+      ["Lost Boy", "5-string banjo: Sawmill, CAPO 2; Fiddle: my own"],
+      ["Lost Child", "Guitar: capo 3"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tunings"],
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "tunings": {
+            "five_string_banjo": "Open G (gDGBD)",
+            "tenor_banjo": "Irish (GDAE)",
+            "mountain_dulcimer": "DAd"
+          },
+          "capos": {"mountain_dulcimer": 1}
+        },
+        {
+          "title": "Lost John",
+          "tunings": {"violin": "Cross A (AEAE)", "bouzouki": "GDAD"},
+          "capos": {"bouzouki": 12}
+        },
+        {
+          "title": "Lost Boy",
+          "tunings": {"five_string_banjo": "Sawmill (gDGCD)", "violin": "my own"},
+          "capos": {"five_string_banjo": 2}
+        },
+        {"title": "Lost Child", "capos": {"guitar": 3}}
+      ]
+    }
+  },
+  {
+    "name": "parts-of-a-tuning-that-cannot-be-read",
+    "rows": [
+      ["Tune", "Tunings"],
+      ["Lost Girl", "Violin: AEAE; GDAE; Zither: DADGAD; Guitar:"],
+      [
+        "Lost John",
+        "Violin: AEAE, capo 2; Guitar: DADGAD, capo 13; Mandolin: capo 0; Bouzouki: GDAD"
+      ],
+      [
+        "Lost Boy",
+        "Violin: AEAE; Fiddle: GDGD; Guitar: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tunings"],
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "tunings": {"violin": "Cross A (AEAE)"},
+          "not_imported": ["Tunings GDAE", "Tunings Zither: DADGAD", "Tunings Guitar:"]
+        },
+        {
+          "title": "Lost John",
+          "tunings": {"bouzouki": "GDAD"},
+          "not_imported": [
+            "Tunings Violin: AEAE, capo 2",
+            "Tunings Guitar: DADGAD, capo 13",
+            "Tunings Mandolin: capo 0"
+          ]
+        },
+        {
+          "title": "Lost Boy",
+          "tunings": {"violin": "Cross A (AEAE)"},
+          "not_imported": [
+            "Tunings Fiddle: GDGD",
+            "Tunings Guitar: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "named-tuning-in-the-column-of-another-instrument",
+    "rows": [
+      ["Tune", "Violin Tuning", "Mandolin Tuning"],
+      ["Lost Girl", "Mandolin: AEAE", ""],
+      ["Lost John", "GDGD", ""],
+      ["Lost Boy", "Mandolin: AEAE", "GDGD"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tuning:violin", "tuning:mandolin"],
+      "tunes": [
+        {"title": "Lost Girl", "tunings": {"mandolin": "Cross A (AEAE)"}},
+        {"title": "Lost John", "tunings": {"violin": "Cross G (GDGD)"}},
+        {
+          "title": "Lost Boy",
+          "tunings": {"mandolin": "Cross A (AEAE)"},
+          "not_imported": ["Mandolin Tuning GDGD"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "tunings-that-do-not-all-name-an-instrument",
+    "rows": [["Tune", "Tuning"], ["Lost Girl", "Mandolin: GDAE"], ["Lost John", "AEAE"]],
+    "instruments": ["violin", "mandolin"],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "choose_instrument"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
+    }
+  },
+  {
+    "name": "person-chooses-for-tunings-with-and-without-names",
+    "rows": [["Tune", "Tuning"], ["Lost Girl", "Mandolin: GDAE"], ["Lost John", "AEAE"]],
+    "instruments": ["violin", "mandolin"],
+    "changes": [{"column": 1, "target": "tuning:violin"}],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tuning:violin"],
+      "tunes": [
+        {"title": "Lost Girl", "tunings": {"mandolin": "Standard (GDAE)"}},
+        {"title": "Lost John", "tunings": {"violin": "Cross A (AEAE)"}}
+      ]
+    }
+  },
+  {
+    "name": "person-gives-two-columns-the-named-tunings",
+    "rows": [
+      ["Tune", "Tuning", "Setup"],
+      ["Lost Girl", "Violin: AEAE", "Mandolin: GDAE"],
+      ["Lost John", "Violin: AEAE", "GDAE"]
+    ],
+    "instruments": [],
+    "changes": [{"column": 2, "target": "tunings"}],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tunings", "tunings"],
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "tunings": {"violin": "Cross A (AEAE)", "mandolin": "Standard (GDAE)"}
+        },
+        {
+          "title": "Lost John",
+          "tunings": {"violin": "Cross A (AEAE)"},
+          "not_imported": ["Tunings GDAE"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "banjo-in-a-tuning-with-one-banjo-played",
+    "rows": [
+      ["Tune", "Tuning"],
+      ["Lost Girl", "Banjo: gDGBD"],
+      ["Lost John", "Banjo: capo 2"],
+      ["Lost Boy", "banjo: GDAE"]
+    ],
+    "instruments": ["violin", "tenor_banjo"],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tunings"],
+      "tunes": [
+        {"title": "Lost Girl", "tunings": {"five_string_banjo": "Open G (gDGBD)"}},
+        {"title": "Lost John", "capos": {"tenor_banjo": 2}},
+        {"title": "Lost Boy", "tunings": {"tenor_banjo": "Irish (GDAE)"}}
+      ]
+    }
+  },
+  {
+    "name": "banjo-in-a-tuning-with-both-banjos-played",
+    "rows": [
+      ["Tune", "Tuning"],
+      ["Lost Girl", "Banjo: gDGBD"],
+      ["Lost John", "Banjo: capo 2"],
+      ["Lost Boy", "banjo: GDAE"]
+    ],
+    "instruments": ["five_string_banjo", "tenor_banjo"],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tunings"],
+      "tunes": [
+        {"title": "Lost Girl", "tunings": {"five_string_banjo": "Open G (gDGBD)"}},
+        {"title": "Lost John", "not_imported": ["Tunings Banjo: capo 2"]},
+        {"title": "Lost Boy", "tunings": {"tenor_banjo": "Irish (GDAE)"}}
+      ]
+    }
+  },
+  {
+    "name": "quote-that-an-export-puts-before-a-cell",
+    "rows": [
+      ["Tune", "Meter", "Composer", "Notes"],
+      ["'Round the Horn", "'6/8", "'@Ruth", "'-capo 2"],
+      ["'=Lost Girl", "6/8", "'Ann", "'slow'"],
+      ["'45", "'12/8", "", "'=A1"],
+      ["'+", "'x", "", "'5/1/2019"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "time_signature", "composer_names", "notes"],
+      "tunes": [
+        {
+          "title": "'Round the Horn",
+          "time_signature": "6/8",
+          "composer_names": ["@Ruth"],
+          "notes": "-capo 2"
+        },
+        {
+          "title": "=Lost Girl",
+          "time_signature": "6/8",
+          "composer_names": ["'Ann"],
+          "notes": "'slow'"
+        },
+        {"title": "'45", "time_signature": "12/8", "notes": "=A1"},
+        {"title": "", "notes": "5/1/2019", "not_imported": ["Time Signature 'x"]}
+      ]
+    }
+  },
+  {
+    "name": "modes-with-the-names-of-their-parts",
+    "rows": [
+      ["Tune", "Mode"],
+      ["Lost Girl", "A: Major; B: Minor; C: Modal; D: Other"],
+      ["Lost John", "a:dorian / b : major"],
+      ["Lost Boy", "B: Major"],
+      ["Lost Child", "A: Major; Minor"],
+      ["Sally Ann", "A: Major; C: Minor"],
+      ["Forked Deer", "Other"],
+      ["Sally Goodin", "A: H"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "modes"],
+      "tunes": [
+        {"title": "Lost Girl", "modes": ["major", "minor", "modal", "other"]},
+        {"title": "Lost John", "modes": ["dorian", "major"]},
+        {"title": "Lost Boy", "not_imported": ["Mode B: Major"]},
+        {"title": "Lost Child", "not_imported": ["Mode A: Major; Minor"]},
+        {"title": "Sally Ann", "not_imported": ["Mode A: Major; C: Minor"]},
+        {"title": "Forked Deer", "not_imported": ["Mode Other"]},
+        {"title": "Sally Goodin", "not_imported": ["Mode A: H"]}
+      ]
+    }
   }
 ]

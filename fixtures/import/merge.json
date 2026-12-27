@@ -493,5 +493,66 @@
       "performer": "Ann",
       "tunings": {"violin": "Cross A (AEAE)", "mandolin": "Cross A (AEAE)"}
     }
+  },
+  {
+    "name": "fills-a-capo",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "tunings": {"violin": {"tuning": "Cross A (AEAE)"}}
+    },
+    "row": {
+      "title": "cluck old hen",
+      "tunings": {"guitar": "DADGAD"},
+      "capos": {"guitar": 2, "mandolin": 3}
+    },
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "tunings": {
+        "violin": {"tuning": "Cross A (AEAE)"},
+        "guitar": {"tuning": "DADGAD", "capo": 2},
+        "mandolin": {"capo": 3}
+      }
+    }
+  },
+  {
+    "name": "capo-for-an-instrument-with-a-value",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "tunings": {"guitar": {"tuning": "DADGAD"}, "bouzouki": {"capo": 1}}
+    },
+    "row": {
+      "title": "cluck old hen",
+      "tunings": {"guitar": "Drop D (DADGBE)", "bouzouki": "GDAD"},
+      "capos": {"guitar": 2, "bouzouki": 2}
+    },
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "tunings": {"guitar": {"tuning": "DADGAD"}, "bouzouki": {"tuning": "GDAD", "capo": 1}}
+    }
+  },
+  {
+    "name": "capo-into-an-earlier-row",
+    "into": "list",
+    "before": {"title": "Lost Girl", "tunings": {"guitar": "DADGAD"}, "capos": {"mandolin": 1}},
+    "row": {
+      "title": "Lost Girl",
+      "tunings": {"mandolin": "Cross A (AEAE)"},
+      "capos": {"guitar": 2, "mandolin": 3, "bouzouki": 4}
+    },
+    "after": {
+      "title": "Lost Girl",
+      "tunings": {"guitar": "DADGAD", "mandolin": "Cross A (AEAE)"},
+      "capos": {"mandolin": 1, "bouzouki": 4}
+    }
   }
 ]
