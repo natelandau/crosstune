@@ -332,10 +332,12 @@ class Settings(DatabaseSettings):
     import_text_model: str = "claude-haiku-5-5"
     import_text_effort: ModelEffort = "medium"
     import_read_timeout_seconds: PositiveFloat = 120.0
-    # What a free account or install gets in total, ever, photos and texts together.
+    # What a free account or install gets in total, ever, photos and texts together. A read that
+    # Claude did not answer is returned to it, and still counts toward the daily limits.
     import_free_reads: NonNegativeInt = 3
-    # Daily limits reset at midnight UTC, the month's on the 1st. 0 turns that reading off.
-    import_photo_pages_per_premium_account_per_day: NonNegativeInt = 40
+    # Daily limits reset at midnight UTC, the month's on the 1st. 0 turns that reading off. The
+    # daily limit of an account is for the free plan and Premium, the monthly one for Premium.
+    import_photo_pages_per_account_per_day: NonNegativeInt = 40
     import_photo_pages_per_premium_account_per_month: NonNegativeInt = 100
     import_photo_pages_per_install_per_day: NonNegativeInt = 40
     import_photo_pages_without_account_per_day: NonNegativeInt = 150

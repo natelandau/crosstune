@@ -227,6 +227,25 @@ async def test_premium_daily_limit_resets_at_midnight(
     assert await _reserve(sessionmaker, caller, kind, limits=limits, now=NEXT_DAY) is None
 
 
+async def test_a_free_account_whose_reads_all_fail_stops_at_its_daily_limit(
+    sessionmaker, verify_session
+) -> None:
+    caller = await _account(verify_session)
+    # More than the free total, which never fills, since every read is given back.
+    limits = replace(LIMITS, free_total=1, per_account=2)
+
+    refusals = []
+    for _ in range(4):
+        refusals.append(await _reserve(sessionmaker, caller, limits=limits))
+        if refusals[-1] is None:
+            async with sessionmaker() as session, session.begin():
+                await give_back(session, caller=caller)
+
+    refused = Refusal(reason=LimitReason.IMPORT_ACCOUNT_DAILY, retry_after_seconds=30)
+    assert refusals == [None, None, refused, refused]
+    assert await _counts(sessionmaker) == {"account": 2, "everyone": 2, "total": 0}
+
+
 async def test_install_daily_limit_holds_for_two_pages_at_once(
     sessionmaker, verify_session
 ) -> None:
@@ -386,7 +405,7 @@ async def test_a_month_leaves_out_the_pages_of_the_next(sessionmaker, verify_ses
 def test_each_kind_reads_its_own_settings() -> None:
     settings = Settings(
         import_free_reads=1,
-        import_photo_pages_per_premium_account_per_day=2,
+        import_photo_pages_per_account_per_day=2,
         import_photo_pages_per_premium_account_per_month=3,
         import_photo_pages_per_install_per_day=4,
         import_photo_pages_without_account_per_day=5,

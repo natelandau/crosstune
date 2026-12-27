@@ -151,7 +151,7 @@ async def test_without_a_key_answers_503(client, auth_headers, url) -> None:
     ("setting", "caller", "limit"),
     [
         ("import_free_reads", "free", "free"),
-        ("import_photo_pages_per_premium_account_per_day", "premium", "day"),
+        ("import_photo_pages_per_account_per_day", "premium", "day"),
         ("import_photo_pages_per_premium_account_per_month", "premium", "month"),
         ("import_photo_pages_per_install_per_day", "install", "day"),
         ("import_photo_pages_without_account_per_day", "install", "day"),

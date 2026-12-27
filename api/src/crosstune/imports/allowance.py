@@ -69,9 +69,9 @@ type Caller = AccountCaller | InstallCaller
 class ReadLimits:
     """How many reads of one kind are allowed. 0 allows none.
 
-    `free_total` is a free account's reads of both kinds, ever. `per_account` and
-    `per_account_month` are for Premium accounts: one UTC day, and one UTC month, where null
-    means no limit. `per_install` is for any 24 hours, counted in memory. `without_account`
+    `free_total` is a free account's reads of both kinds, ever. `per_account` is for every
+    account, free or Premium, and one UTC day. `per_account_month` is for Premium accounts and
+    one UTC month, where null means no limit. `per_install` is for any 24 hours, counted in memory. `without_account`
     and `everyone` are for one UTC day.
     """
 
@@ -110,7 +110,7 @@ def read_limits(settings: Settings, *, kind: ImportReadKind) -> ReadLimits:
         case ImportReadKind.PHOTO:
             return ReadLimits(
                 free_total=settings.import_free_reads,
-                per_account=settings.import_photo_pages_per_premium_account_per_day,
+                per_account=settings.import_photo_pages_per_account_per_day,
                 per_account_month=settings.import_photo_pages_per_premium_account_per_month,
                 per_install=settings.import_photo_pages_per_install_per_day,
                 without_account=settings.import_photo_pages_without_account_per_day,
@@ -177,7 +177,7 @@ async def _count_day(
     user_id: uuid.UUID | None = None,
     kind: ImportReadKind,
     now: datetime,
-    limit: int | None,
+    limit: int,
     reason: LimitReason,
 ) -> int:
     """Count one read in a scope's day, holding the row's lock until the caller commits.
@@ -206,7 +206,7 @@ async def _count_day(
             index_elements=[key, ImportUse.kind, ImportUse.day],
             index_where=rows,
             set_={"count": ImportUse.count + 1},
-            where=None if limit is None else ImportUse.count < limit,
+            where=ImportUse.count < limit,
         )
         .returning(ImportUse.count)
     )
@@ -253,8 +253,9 @@ async def _count_for_account(
         user_id=caller.user_id,
         kind=kind,
         now=now,
-        # Counted on the free plan too, so the month is right if the account buys Premium.
-        limit=limits.per_account if caller.premium else None,
+        # On the free plan too. A free read that gets no answer is returned, so without this
+        # limit one account's failing reads could use up everyone's day.
+        limit=limits.per_account,
         reason=LimitReason.IMPORT_ACCOUNT_DAILY,
     )
 
