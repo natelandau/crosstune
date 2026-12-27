@@ -7,7 +7,7 @@ path: /terms
 
 # Terms of use
 
-Last updated: 2026-12-07
+Last updated: 2026-12-27
 
 These terms are an agreement between you and Nathaniel Landau, an individual in New York in the United States, who runs Crosstune. In these terms, "we" and "us" mean Nathaniel Landau, and "Crosstune" means this site, the web app, and the Crosstune apps for iPhone, iPad, and Mac.
 
