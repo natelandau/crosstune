@@ -2722,6 +2722,78 @@
     }
   },
   {
+    "name": "markdown-table-below-a-list-line",
+    "text": "- My tunes\n| Tune | Key |\n|--|--|\n| Lost Girl | G |",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "key"],
+      "tunes": [{"title": "Lost Girl", "key": "G"}],
+      "otherTunes": [{"title": "My tunes"}]
+    }
+  },
+  {
+    "name": "markdown-table-that-is-indented",
+    "text": "    | Tune | Key |\n    |--|--|\n    | Lost Girl | G |\n\t| Lost John | D |",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "key"],
+      "tunes": [{"title": "Lost Girl", "key": "G"}, {"title": "Lost John", "key": "D"}],
+      "otherTunes": []
+    }
+  },
+  {
+    "name": "markdown-table-with-a-number-column-and-no-outer-pipes",
+    "text": "# | Tune | Key\n--|--|--\n1. | Lost Girl | G\n- | Lost John | D",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "title", "key"],
+      "tunes": [{"title": "Lost Girl", "key": "G"}, {"title": "Lost John", "key": "D"}],
+      "otherTunes": []
+    }
+  },
+  {
+    "name": "markdown-table-above-a-heading",
+    "text": "| Tune | Key |\n|--|--|\n| Lost Girl | G |\nKey of D:\nLost Boy\nSally Ann AEAE",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "key"],
+      "tunes": [{"title": "Lost Girl", "key": "G"}],
+      "otherTunes": [
+        {"title": "Lost Boy", "key": "D"},
+        {"title": "Sally Ann", "key": "D", "tuning": "AEAE"}
+      ]
+    }
+  },
+  {
+    "name": "markdown-table-between-fences",
+    "text": "Lost Boy\n```markdown\n| Tune | Key |\n|--|--|\n| Lost Girl | G |\n```\nLost John\n~~~~",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "key"],
+      "tunes": [{"title": "Lost Girl", "key": "G"}],
+      "otherTunes": [{"title": "Lost Boy"}, {"title": "Lost John"}]
+    }
+  },
+  {
+    "name": "markdown-cells-with-pipes",
+    "text": "| Tune | Notes |\n|--|--|\n| Lost Girl | a\\|b |\n|\n| Lost John | c\\\\| d | x |",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "notes", "dont_import"],
+      "tunes": [
+        {"title": "Lost Girl", "notes": "a|b"},
+        {"title": "Lost John", "notes": "c\\| d"}
+      ],
+      "otherTunes": []
+    }
+  },
+  {
     "name": "markdown-line-that-is-no-divider",
     "text": "a | b | c\n--- | ---\nTune | Key\n--- | :---:\nLost Girl | G\nno more",
     "instruments": [],

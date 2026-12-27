@@ -634,16 +634,50 @@ can be on several columns too. Every other target has one column at most.
 
 ### Read a Markdown table
 
-Split the text into lines and trim them, as rule 1 of `list.json` does,
-but keep the blank lines. A table starts at a line that holds a `|`, when
-the next line is its divider. A divider holds a `|`, has the same number of
-cells, and each cell is one or more `-` with an optional `:` at each end.
-The table goes on until a blank line, a line with no `|`, or the end.
+A package that follows the GitHub Flavored Markdown standard finds the
+tables and cuts them into cells: micromark and mdast on the web, and
+`swift-markdown` on Apple. No code of the apps does that. The text is
+prepared first, because people paste text that the standard alone does not
+read as they mean it.
 
-To cut a line into cells, remove one `|` from its start and one from its
-end, if they are there. Then cut at each `|`. A `|` directly after a `\` is
-not a cut and does not count as the one at the end. It becomes a `|` in the
-cell, without the `\`.
+**Prepare the text.** Do these steps in order:
+
+1. Split the text into lines and trim them, as rule 1 of `list.json` does,
+   but keep the blank lines. In the standard, an indented table is code.
+   Replace each U+0000 with U+FFFD, as the standard does.
+2. Leave out each fence line: three or more backticks or three or more `~`,
+   then optional whitespace and one optional word with no backtick and no
+   `~`. The lines between fences stay, also when a fence is not closed. In
+   the standard, a table between fences is code.
+3. Leave out each line that holds only `|`. One package ends the table there,
+   and the other does not.
+4. Replace each `|` directly after a `\`, and that `\`, with one character
+   that is not in the text. It is not a cut. The packages do not agree on
+   `\\|`, and here it is not a cut either.
+5. Put an empty line between a line that holds a `|` and a line next to it
+   that does not. Without it, a list line above a table hides the table, and
+   a heading below a table becomes a tune.
+6. Put a `|` in front of each line that holds a `|` and does not start with
+   one. Without it, names such as `# | Tune | Key` are a heading, and a row
+   such as `1. Lost Girl | G` ends the table.
+
+**Take the tables.** Give the prepared text to the package. A table inside a
+list or a quote does not count.
+
+- A line that looks like a divider and has another number of cells than the
+  line above it is ordinary text. A later divider in the same block of lines
+  can still start a table. A client whose package stops looking there gives
+  the package the lines again, from the first such line.
+- A row keeps all of its cells, also those past the last name. The standard
+  leaves these out. A client whose package does so too gives it the lines of
+  the table again, below names and a divider with enough cells.
+- The text of a cell is what the prepared line has between the `|` before the
+  cell and the next `|`, or the end of the line, trimmed. Marks and links stay
+  as written: "Clean the cells" reads them. So do not take the text that the
+  package makes for display. An empty cell is `""`. In the place of the
+  character of step 4, the text has `|`.
+- A position that a package gives can be wrong. Use one only where it gives
+  this same text.
 
 The first table gives its rows, without its divider. Each later table in the
 text is joined to it:
@@ -671,7 +705,9 @@ So a second table with `Key` before `Tune` puts each value in the right
 column, and no column is lost.
 
 **Lines outside the tables.** Read the lines before, between, and after the
-tables with the rules of `list.json`. Each group of lines between two tables
+tables with the rules of `list.json`. Take them as they are in the pasted
+text, without steps 4 to 6. The lines that steps 2 and 3 leave out are not
+read. Each group of lines between two tables
 is a list of its own, so a heading has no force past a table. Their tunes are
 `otherTunes`, in order, and they come after the tunes of the table in the
 review. They have the fields of `list.json`. The rules of `needs-ai.json` are
@@ -680,7 +716,8 @@ not used for a text with a table.
 A heading above a table gives no key and no status to the tunes in the
 table. A missing key is easier to correct than a wrong one.
 
-A text with no such table is not a Markdown table.
+A text with no such table is not a Markdown table. Nothing is left out of it,
+and it goes to the next reader as it was pasted.
 
 ### Clean the cells
 
