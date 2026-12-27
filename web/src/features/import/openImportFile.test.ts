@@ -9,8 +9,8 @@ import {
   unknownFileKind,
 } from './importCopy'
 import { MAX_FILE_BYTES, openImportFile, refusalOf } from './openImportFile'
+import { ImportReadError } from './importReadError'
 import * as reading from './table/openWorkbook'
-import { WorkbookError } from './table/workbook'
 
 const file = (name: string, { type = '', bytes = 1 } = {}) =>
   new File([new Uint8Array(bytes)], name, { type })
@@ -56,6 +56,11 @@ it('says that a file cannot be opened when the browser cannot read it', async ()
 })
 
 it('suggests a CSV file for a small workbook that holds too much', async () => {
-  vi.spyOn(reading, 'openWorkbook').mockRejectedValue(new WorkbookError('too_large'))
+  vi.spyOn(reading, 'openWorkbook').mockRejectedValue(new ImportReadError('workbook', 'too_large'))
   await expect(openImportFile(file('tunes.xlsx'))).rejects.toThrow(WORKBOOK_TOO_LARGE)
+})
+
+it.each(['tunes.csv', 'tunes.txt'])('says that a text file holds too much: %s', async (name) => {
+  const tooLong = new File(['a'.repeat(50_001)], name)
+  await expect(openImportFile(tooLong)).rejects.toThrow(WORKBOOK_TOO_LARGE)
 })

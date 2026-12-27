@@ -1,6 +1,6 @@
 import { Inflate } from 'fflate'
 import { lowerAscii } from '../list/characters'
-import { WorkbookError } from './workbook'
+import { ImportReadError } from '../importReadError'
 
 /** The most bytes that the parts of one workbook unpack to, all together. */
 const UNPACKED_LIMIT = 50_000_000
@@ -58,7 +58,8 @@ class ZipBytes {
   }
 
   #check(offset: number, length: number): void {
-    if (offset < 0 || offset + length > this.length) throw new WorkbookError('not_a_workbook')
+    if (offset < 0 || offset + length > this.length)
+      throw new ImportReadError('workbook', 'not_a_workbook')
   }
 }
 
@@ -67,7 +68,7 @@ function findEndOfCentralDirectory(zip: ZipBytes): number {
   for (let offset = last; offset >= Math.max(0, last - LONGEST_COMMENT); offset -= 1) {
     if (zip.uint32(offset) === END_OF_CENTRAL_DIRECTORY) return offset
   }
-  throw new WorkbookError('not_a_workbook')
+  throw new ImportReadError('workbook', 'not_a_workbook')
 }
 
 function readCentralDirectory(zip: ZipBytes): Map<string, PackedPart> {
@@ -77,7 +78,8 @@ function readCentralDirectory(zip: ZipBytes): Map<string, PackedPart> {
   const parts = new Map<string, PackedPart>()
   const decoder = new TextDecoder()
   for (let index = 0; index < count; index += 1) {
-    if (zip.uint32(offset) !== CENTRAL_HEADER) throw new WorkbookError('not_a_workbook')
+    if (zip.uint32(offset) !== CENTRAL_HEADER)
+      throw new ImportReadError('workbook', 'not_a_workbook')
     const nameLength = zip.uint16(offset + 28)
     const name = decoder.decode(zip.slice(offset + CENTRAL_HEADER_BYTES, nameLength))
     // Some Windows programs write the folders of a name with a backslash.
@@ -104,7 +106,7 @@ function inflate(packed: Uint8Array, onBytes: (bytes: Uint8Array) => void): void
       stream.push(packed.subarray(start, end), end >= packed.length)
     }
   } catch (error) {
-    if (isInflateError(error)) throw new WorkbookError('not_a_workbook')
+    if (isInflateError(error)) throw new ImportReadError('workbook', 'not_a_workbook')
     throw error
   }
 }
@@ -134,20 +136,21 @@ export class ZipParts {
     this.#parts = readCentralDirectory(this.#zip)
   }
 
-  /** Unpack a part, or give its bytes again. Throws a `WorkbookError` when it cannot be read. */
+  /** Unpack a part, or give its bytes again. Throws an `ImportReadError` when it cannot be read. */
   read(name: string): Uint8Array {
     const key = partKey(name)
     const known = this.#unpacked.get(key)
     if (known) return known
     const part = this.#parts.get(key)
-    if (!part) throw new WorkbookError('not_a_workbook')
+    if (!part) throw new ImportReadError('workbook', 'not_a_workbook')
     const bytes = this.#unpack(part)
     this.#unpacked.set(key, bytes)
     return bytes
   }
 
   #unpack({ method, packedSize, headerStart }: PackedPart): Uint8Array {
-    if (this.#zip.uint32(headerStart) !== LOCAL_HEADER) throw new WorkbookError('not_a_workbook')
+    if (this.#zip.uint32(headerStart) !== LOCAL_HEADER)
+      throw new ImportReadError('workbook', 'not_a_workbook')
     const nameAndExtraLength =
       this.#zip.uint16(headerStart + 26) + this.#zip.uint16(headerStart + 28)
     const start = headerStart + LOCAL_HEADER_BYTES + nameAndExtraLength
@@ -157,7 +160,7 @@ export class ZipParts {
       this.#count(packed)
       return packed
     }
-    if (method !== DEFLATED) throw new WorkbookError('not_a_workbook')
+    if (method !== DEFLATED) throw new ImportReadError('workbook', 'not_a_workbook')
     const chunks: Uint8Array[] = []
     inflate(packed, (chunk) => {
       this.#count(chunk)
@@ -168,6 +171,6 @@ export class ZipParts {
 
   #count(bytes: Uint8Array): void {
     this.#unpackedBytes += bytes.length
-    if (this.#unpackedBytes > UNPACKED_LIMIT) throw new WorkbookError('too_large')
+    if (this.#unpackedBytes > UNPACKED_LIMIT) throw new ImportReadError('workbook', 'too_large')
   }
 }

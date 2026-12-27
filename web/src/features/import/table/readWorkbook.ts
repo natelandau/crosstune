@@ -1,5 +1,7 @@
-import { CellCounter, readSharedStrings, readSheetRows, type SheetRows } from './sheetRows'
-import { WorkbookError, type Workbook } from './workbook'
+import { CellCounter } from '../readLimits'
+import { readSharedStrings, readSheetRows, type SheetRows } from './sheetRows'
+import { ImportReadError } from '../importReadError'
+import type { Workbook } from './workbook'
 import { childNamed, childrenNamed, parseXml } from './workbookXml'
 import { partKey, ZipParts } from './zipParts'
 
@@ -76,7 +78,7 @@ function findTabs(workbook: Element, relationships: readonly Relationship[]) {
   return (sheets ? childrenNamed(sheets, 'sheet') : []).flatMap((sheet) => {
     if (HIDDEN_STATES.has(sheet.getAttribute('state'))) return []
     const relationship = byId.get(relationshipId(sheet))
-    if (!relationship) throw new WorkbookError('not_a_workbook')
+    if (!relationship) throw new ImportReadError('workbook', 'not_a_workbook')
     if (!relationship.type.endsWith('/worksheet')) return []
     return [{ name: sheet.getAttribute('name') ?? '', part: relationship.part }]
   })
@@ -84,12 +86,13 @@ function findTabs(workbook: Element, relationships: readonly Relationship[]) {
 
 /**
  * Read an Excel file into its tabs of cells. Call it through `openWorkbook`, which loads this
- * module only when there is a file to read. Throws a `WorkbookError` for any file that is not a
+ * module only when there is a file to read. Throws an `ImportReadError` for any file that is not a
  * whole workbook, needs a password, or unpacks to too much.
  */
 export function readWorkbook(bytes: Uint8Array): Workbook {
   if (holdsAt(bytes, COMPOUND_FILE_START, 0)) {
-    throw new WorkbookError(
+    throw new ImportReadError(
+      'workbook',
       holds(bytes, ENCRYPTED_PACKAGE) ? 'password_protected' : 'not_a_workbook',
     )
   }
@@ -98,15 +101,15 @@ export function readWorkbook(bytes: Uint8Array): Workbook {
   const workbookPart = readRelationships(parts, PACKAGE_RELATIONSHIPS, '').find(({ type }) =>
     type.endsWith('/officeDocument'),
   )?.part
-  if (workbookPart === undefined) throw new WorkbookError('not_a_workbook')
+  if (workbookPart === undefined) throw new ImportReadError('workbook', 'not_a_workbook')
   const workbook = parseXml(parts.read(workbookPart))
-  if (workbook.localName !== 'workbook') throw new WorkbookError('not_a_workbook')
+  if (workbook.localName !== 'workbook') throw new ImportReadError('workbook', 'not_a_workbook')
 
   const folder = folderOf(workbookPart)
   const rels = `${folder}_rels/${workbookPart.slice(folder.length)}.rels`
   const relationships = readRelationships(parts, rels, folder)
   const tabs = findTabs(workbook, relationships)
-  if (tabs.length === 0) throw new WorkbookError('not_a_workbook')
+  if (tabs.length === 0) throw new ImportReadError('workbook', 'not_a_workbook')
   const stringsPart = relationships.find(({ type }) => type.endsWith('/sharedStrings'))?.part
 
   // Unpacked before any is parsed, so a file that is too large is refused early.
@@ -114,7 +117,7 @@ export function readWorkbook(bytes: Uint8Array): Workbook {
   const sharedStrings =
     stringsPart === undefined ? [] : readSharedStrings(parseXml(parts.read(stringsPart)))
 
-  const counter = new CellCounter()
+  const counter = new CellCounter('workbook')
   const sheets = new Map<string, SheetRows>()
   /** Read a part once. Tabs that name the same part share its rows, and each counts them. */
   const readRowsOf = (part: string): string[][] => {

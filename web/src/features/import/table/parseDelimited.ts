@@ -1,6 +1,8 @@
 import { readHeading } from '../list/headings'
 import { listLines, readListLine } from '../list/listLine'
 import { isMarker } from '../list/markers'
+import { isWhitespace } from '../list/characters'
+import { CellCounter, refuseLongText } from '../readLimits'
 import { findHeaderRow } from './columns'
 
 /** `file` is a CSV or TSV file, which is always a table. `paste` is any other text. */
@@ -14,7 +16,9 @@ const PASTE_SEPARATOR = '\t'
 const BYTE_ORDER_MARK = '\ufeff'
 
 interface QuotedCell {
-  value: string
+  /** The text between the quotes. */
+  start: number
+  close: number
   /** After the closing quote and the spaces that follow it. */
   end: number
 }
@@ -41,59 +45,130 @@ function readQuotedCell(text: string, from: number, separator: string | null): Q
   const end = skipSpaces(text, close + 1)
   const endsCell = end === text.length || text[end] === separator || lineBreakLength(text, end) > 0
   if (!endsCell) return null
-  const value = text
-    .slice(open + 1, close)
-    .replaceAll('""', '"')
-    .replace(/\r\n?/g, '\n')
-  return { value, end }
+  return { start: open + 1, close, end }
 }
 
-/** Cut a text into rows of cells. With no separator, each row has one cell. */
-function cutCells(text: string, separator: string | null): string[][] {
-  const rows: string[][] = []
-  let row: string[] = []
+interface CellReader {
+  /** Take the cell between two places of the text. */
+  cell: (start: number, end: number, isQuoted: boolean) => void
+  rowEnd: () => void
+}
+
+/** Go through the cells of a text. With no separator, each row has one cell. */
+function readCells(text: string, separator: string | null, { cell, rowEnd }: CellReader): void {
   let index = 0
-  while (index < text.length || row.length > 0) {
+  let isInRow = false
+  while (index < text.length || isInRow) {
     const quoted = readQuotedCell(text, index, separator)
     let end = quoted?.end ?? index
-    if (!quoted) {
+    if (quoted) {
+      cell(quoted.start, quoted.close, true)
+    } else {
       while (end < text.length && text[end] !== separator && lineBreakLength(text, end) === 0) {
         end += 1
       }
+      cell(index, end, false)
     }
-    row.push(quoted?.value ?? text.slice(index, end))
 
-    if (end < text.length && text[end] === separator) {
+    isInRow = end < text.length && text[end] === separator
+    if (isInRow) {
       index = end + 1
-      continue
+    } else {
+      rowEnd()
+      index = end + lineBreakLength(text, end)
     }
-    rows.push(row)
-    row = []
-    index = end + lineBreakLength(text, end)
   }
+}
+
+function cellValue(text: string, start: number, end: number, isQuoted: boolean): string {
+  const value = text.slice(start, end)
+  return isQuoted ? value.replaceAll('""', '"').replace(/\r\n?/g, '\n') : value
+}
+
+// One row stands for all blank lines, so a long run of them takes little memory.
+const EMPTY_ROW: string[] = []
+
+/** Cut a text into rows, each up to its last cell that is not empty, and stop at the limits. */
+function cutCells(text: string, separator: string | null): string[][] {
+  const counter = new CellCounter('text')
+  const rows: string[][] = []
+  let row: string[] = []
+  let emptyCells = 0
+  let emptyRows = 0
+  readCells(text, separator, {
+    cell: (start, end, isQuoted) => {
+      if (start === end) {
+        emptyCells += 1
+        return
+      }
+      const value = cellValue(text, start, end, isQuoted)
+      refuseLongText(value, 'text')
+      counter.add(emptyCells + 1, value.length)
+      for (; emptyCells > 0; emptyCells -= 1) row.push('')
+      row.push(value)
+    },
+    rowEnd: () => {
+      emptyCells = 0
+      if (row.length === 0) {
+        emptyRows += 1
+        return
+      }
+      for (; emptyRows > 0; emptyRows -= 1) rows.push(EMPTY_ROW)
+      rows.push(row)
+      row = []
+    },
+  })
   return rows
 }
 
-/** The number of rows with several cells, or 0 when the separator does not fit the text. */
-function countRowsWithCells(rows: readonly string[][]): number {
-  const filled = rows.filter((row) => row.some((cell) => cell.trim() !== ''))
-  const withCells = filled.filter((row) => row.length > 1).length
-  return withCells * 2 > filled.length ? withCells : 0
+interface SeparatorFit {
+  /** The number of rows with several cells, or 0 when the separator does not fit the text. */
+  rowsWithCells: number
+  hasRowOfFilledCells: boolean
+}
+
+/** Count what a separator gives, with no row built. */
+function fitOf(text: string, separator: string): SeparatorFit {
+  let filledRows = 0
+  let rowsWithCells = 0
+  let hasRowOfFilledCells = false
+  let cells = 0
+  let filledCells = 0
+  let hasText = false
+  readCells(text, separator, {
+    cell: (start, end, isQuoted) => {
+      cells += 1
+      if (hasText && hasRowOfFilledCells) return
+      let at = start
+      while (at < end && isWhitespace(text[at])) at += 1
+      if (at === end) return
+      hasText = true
+      if (!hasRowOfFilledCells && isFilled(cellValue(text, at, end, isQuoted))) filledCells += 1
+    },
+    rowEnd: () => {
+      if (hasText) filledRows += 1
+      if (hasText && cells > 1) rowsWithCells += 1
+      if (filledCells > 1) hasRowOfFilledCells = true
+      cells = 0
+      filledCells = 0
+      hasText = false
+    },
+  })
+  return { rowsWithCells: rowsWithCells * 2 > filledRows ? rowsWithCells : 0, hasRowOfFilledCells }
 }
 
 function parseFile(text: string): string[][] {
-  let best: string[][] | null = null
+  let best: string | null = null
   let mostRows = 0
   for (const separator of FILE_SEPARATORS) {
     if (!text.includes(separator)) continue
-    const rows = cutCells(text, separator)
-    const count = countRowsWithCells(rows)
-    if (count > mostRows) {
-      best = rows
-      mostRows = count
+    const { rowsWithCells } = fitOf(text, separator)
+    if (rowsWithCells > mostRows) {
+      best = separator
+      mostRows = rowsWithCells
     }
   }
-  return best ?? cutCells(text, null)
+  return cutCells(text, best)
 }
 
 function isFilled(cell: string): boolean {
@@ -116,8 +191,10 @@ function isHeadingRow(row: readonly string[]): boolean {
 }
 
 function parsePaste(text: string): string[][] | null {
+  const { rowsWithCells, hasRowOfFilledCells } = fitOf(text, PASTE_SEPARATOR)
+  // Any other text is a list, which has no limit on its cells.
+  if (rowsWithCells === 0 || !hasRowOfFilledCells) return null
   const rows = cutCells(text, PASTE_SEPARATOR)
-  if (countRowsWithCells(rows) === 0 || !rows.some(hasSeveralFilledCells)) return null
   if (rows.some(isHeadingRow)) {
     const headerRow = findHeaderRow(rows, false)
     if (headerRow === null || !hasSeveralFilledCells(rows[headerRow] ?? [])) return null
@@ -125,7 +202,12 @@ function parsePaste(text: string): string[][] | null {
   return rows
 }
 
-/** Cut a text into rows of cells, or return null for a pasted text that is not a table. */
+/**
+ * Cut a text into rows of cells, or return null for a pasted text that is not a table. Empty
+ * cells at the end of a row, and blank lines at the end of the text, are left out.
+ *
+ * @throws ImportReadError when the table is too large.
+ */
 export function parseDelimited(text: string, from: 'file'): string[][]
 export function parseDelimited(text: string, from: DelimitedSource): string[][] | null
 export function parseDelimited(text: string, from: DelimitedSource): string[][] | null {

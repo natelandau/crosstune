@@ -9,12 +9,12 @@ import {
   unknownFileKind,
 } from './importCopy'
 import type { FoundData } from './importPages'
+import { ImportReadError, type ReadFailure } from './importReadError'
 import { readList } from './readList'
 import { readTextFile, textSourceOf } from './readTextFile'
 import { ReaderLoadError } from './table/loadReader'
 import { openWorkbook } from './table/openWorkbook'
 import { parseDelimited } from './table/parseDelimited'
-import { WorkbookError, type WorkbookErrorReason } from './table/workbook'
 
 /** What the file picker offers for a file import. */
 export const IMPORT_FILE_TYPES = '.xlsx,.csv,.tsv,.txt'
@@ -30,10 +30,16 @@ const PHOTO_TYPES: ReadonlySet<string> = new Set([
   'image/heif',
 ])
 
-const WORKBOOK_ERRORS: Readonly<Record<WorkbookErrorReason, string>> = {
+const WORKBOOK_ERRORS: Readonly<Record<ReadFailure, string>> = {
   password_protected: FILE_LOCKED,
   not_a_workbook: FILE_NOT_READABLE,
   too_large: WORKBOOK_TOO_LARGE,
+}
+
+/** Why a file or a pasted text cannot be read, in words for the person. */
+export function readErrorMessage({ source, reason }: ImportReadError): string {
+  // A text has no password and no format, so it can only be too large.
+  return source === 'text' ? WORKBOOK_TOO_LARGE : WORKBOOK_ERRORS[reason]
 }
 
 // By name, not type: browsers disagree on the type of a CSV file, and name none for some files.
@@ -102,8 +108,8 @@ export async function openImportFile(file: File): Promise<FoundData> {
   try {
     found = await readFile(file)
   } catch (error) {
-    if (error instanceof WorkbookError) {
-      throw new Error(WORKBOOK_ERRORS[error.reason], { cause: error })
+    if (error instanceof ImportReadError) {
+      throw new Error(readErrorMessage(error), { cause: error })
     }
     if (error instanceof ReaderLoadError) throw new Error(READER_NOT_LOADED, { cause: error })
     // The browser's own failure to read, such as for a file that moved or a folder.

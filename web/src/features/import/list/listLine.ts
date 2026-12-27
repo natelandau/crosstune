@@ -23,10 +23,8 @@ const JOINS_WORD_BEFORE: ReadonlySet<string> = new Set('.!?)]>')
 
 /** The lines of a list that are not blank, trimmed. */
 export function listLines(text: string): string[] {
-  return text
-    .split(/\r\n|\r|\n/)
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
+  // Splitting at each line break would first store every blank line.
+  return (text.match(/[^\r\n]+/g) ?? []).map((line) => line.trim()).filter((line) => line !== '')
 }
 
 export function trimCharacters(characters: readonly LineCharacter[]): LineCharacter[] {

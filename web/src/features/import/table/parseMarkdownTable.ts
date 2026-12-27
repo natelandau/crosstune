@@ -1,29 +1,23 @@
-import { fromMarkdown } from 'mdast-util-from-markdown'
-import { gfmTableFromMarkdown } from 'mdast-util-gfm-table'
-import { gfmTable } from 'micromark-extension-gfm-table'
 import type { FoundTune } from '../foundTune'
 import { appendAll } from '../list/appendAll'
 import { readList } from '../readList'
+import { CellCounter } from '../readLimits'
+import { findMarkdownTables } from './findMarkdownTables'
 import { JoinedTable } from './joinedTable'
 import type { MarkdownTable } from './markdownTable'
 
 /** A text that the parser reads as people mean it, and where each of its lines comes from. */
 interface PreparedText {
-  text: string
+  lines: string[]
   /** The place of each prepared line in the pasted text, or null for an added empty line. */
   sources: (number | null)[]
   /** The character that stands for a `|` that is part of a cell. */
   pipe: string
 }
 
-/** One table, and the prepared lines it covers. */
-interface ParsedTable {
-  firstLine: number
-  lastLine: number
-  rows: string[][]
-}
-
 const FENCE = /^(?:`{3,}|~{3,})\s*[^\s`~]*$/
+// One blank line does what many do, and a long run of them would take much memory.
+const BLANK_LINES = /(?:\r\n|\r(?!\n)|\n)\s*[\r\n]/g
 const FIRST_PRIVATE_CHARACTER = 0xe000
 
 function unusedCharacter(text: string): string {
@@ -55,41 +49,19 @@ function prepareText(pasted: readonly string[]): PreparedText {
     sources.push(index)
     hadPipe = hasPipe
   })
-  return { text: lines.join('\n'), sources, pipe }
+  return { lines, sources, pipe }
 }
 
-/** Take the `|` that the parser counts as part of a cell off its ends. */
-function cellText(source: string): string {
-  const text = (source.startsWith('|') ? source.slice(1) : source).trimEnd()
-  return (text.endsWith('|') ? text.slice(0, -1) : text).trim()
-}
-
-/** Find the tables that are not inside a list or a quote. */
-function findTables({ text, pipe }: PreparedText): ParsedTable[] {
-  const { children } = fromMarkdown(text, {
-    extensions: [gfmTable()],
-    mdastExtensions: [gfmTableFromMarkdown()],
-  })
-  return children.flatMap((node) => {
-    if (node.type !== 'table' || !node.position) return []
-    const rows = node.children.map((row) =>
-      row.children.map(({ position }) =>
-        cellText(text.slice(position?.start.offset, position?.end.offset)).replaceAll(pipe, '|'),
-      ),
-    )
-    const { start, end } = node.position
-    return [{ firstLine: start.line - 1, lastLine: end.line - 1, rows }]
-  })
-}
-
-/** Read the Markdown tables of a text as one table, or return null when it holds none. */
+/**
+ * Read the Markdown tables of a text as one table, or return null when it holds none.
+ *
+ * @throws ImportReadError when the table, or a line outside it, is too large.
+ */
 export function parseMarkdownTable(text: string): MarkdownTable | null {
-  const pasted = text.split(/\r\n|\r|\n/)
+  const pasted = text.replace(BLANK_LINES, '\n\n').split(/\r\n|\r|\n/)
   const prepared = prepareText(pasted)
-  const tables = findTables(prepared)
-  if (tables.length === 0) return null
-
-  const joined = new JoinedTable()
+  const counter = new CellCounter('text')
+  const joined = new JoinedTable(counter)
   const otherTunes: FoundTune[] = []
   const readOutside = (start: number, end: number) => {
     const lines = prepared.sources
@@ -99,11 +71,12 @@ export function parseMarkdownTable(text: string): MarkdownTable | null {
   }
 
   let next = 0
-  for (const { firstLine, lastLine, rows } of tables) {
+  for (const { firstLine, lastLine, rows } of findMarkdownTables(prepared.lines, counter)) {
     readOutside(next, firstLine)
-    joined.add(rows)
+    joined.add(rows.map((row) => row.map((cell) => cell.replaceAll(prepared.pipe, '|'))))
     next = lastLine + 1
   }
+  if (joined.rows.length === 0) return null
   readOutside(next, prepared.sources.length)
   return { rows: joined.rows, otherTunes }
 }

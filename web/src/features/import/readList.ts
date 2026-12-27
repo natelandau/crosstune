@@ -2,6 +2,7 @@ import { foundTune, type FoundTune } from './foundTune'
 import { addHeading, readHeading, type Heading } from './list/headings'
 import { readLineTunes } from './list/lineTunes'
 import { listLines, readListLine } from './list/listLine'
+import { refuseLongText } from './readLimits'
 
 export interface ListRead {
   tunes: FoundTune[]
@@ -12,9 +13,12 @@ export interface ListRead {
 /**
  * Read a pasted or opened list into tunes, with the keys, tunings, statuses, and links that it
  * gives. No title is corrected. `fixtures/import/README.md` holds the rules for every client.
+ *
+ * @throws ImportReadError when a line is too long.
  */
 export function readList(text: string): ListRead {
   const lines = listLines(text)
+  for (const line of lines) refuseLongText(line, 'text')
   const tunes: FoundTune[] = []
   let headings: Heading[] = []
 

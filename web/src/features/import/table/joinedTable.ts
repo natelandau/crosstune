@@ -1,3 +1,4 @@
+import type { CellCounter } from '../readLimits'
 import { cellAt, isEmptyCell, readRows, type Cell, type TableRow } from './cells'
 import {
   isKnownName,
@@ -43,8 +44,19 @@ export class JoinedTable {
   readonly #columnsByName = new Map<string, number[]>()
   /** The rows that repeat the names so far, which count as values once a later name is added. */
   #repeats: TableRow[] = []
+  readonly #counter: CellCounter
+  /** The names that are counted: those up to the last with text. */
+  #countedNames = 0
 
-  /** Add a table whose first row holds its names. */
+  constructor(counter: CellCounter) {
+    this.#counter = counter
+  }
+
+  /**
+   * Add a table whose first row holds its names. No row is made longer than its last text.
+   *
+   * @throws ImportReadError when the joined table is too large.
+   */
   add(table: readonly (readonly string[])[]): void {
     if (this.rows.length === 0) this.rows.push(this.#names)
     const read = readRows(table)
@@ -63,9 +75,17 @@ export class JoinedTable {
     }
 
     for (const row of table.slice(1)) {
-      const texts = Array.from({ length: this.#columns.length }, () => '')
+      let length = 0
+      let characters = 0
       row.forEach((text, column) => {
-        texts[places[column] ?? column] = text
+        if (text === '') return
+        length = Math.max(length, (places[column] ?? column) + 1)
+        characters += text.length
+      })
+      this.#counter.add(length, characters)
+      const texts = Array.from({ length }, () => '')
+      row.forEach((text, column) => {
+        if (text !== '') texts[places[column] ?? column] = text
       })
       this.rows.push(texts)
     }
@@ -111,6 +131,10 @@ export class JoinedTable {
 
   #addColumn(name: string, text: string, nameCell: Cell): number {
     const place = this.#columns.length
+    if (text !== '') {
+      this.#counter.add(place + 1 - this.#countedNames, text.length)
+      this.#countedNames = place + 1
+    }
     this.#columns.push(new JoinedColumn(name))
     this.#names.push(text)
     this.#nameCells.push(nameCell)

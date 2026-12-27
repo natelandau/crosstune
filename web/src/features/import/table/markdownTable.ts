@@ -11,17 +11,17 @@ export interface MarkdownTable {
 const DIVIDER_CHARACTERS = /^[\s|:-]+$/
 
 /** True for a line that can be the divider of a table. A line of only `-` never is. */
-function canBeDivider(line: string): boolean {
+export function canBeDivider(line: string): boolean {
   return DIVIDER_CHARACTERS.test(line) && line.includes('-') && /[|:]/.test(line)
 }
 
 /**
  * Read the Markdown tables of a text as one table, or return null when it holds none. The
  * Markdown parser loads with the first text that can hold a table. Throws a `ReaderLoadError` when
- * it does not load.
+ * it does not load, and an `ImportReadError` for a text that is too large.
  */
 export async function readMarkdownTable(text: string): Promise<MarkdownTable | null> {
-  if (!text.split(/\r\n|\r|\n/).some(canBeDivider)) return null
+  if (!text.match(/[^\r\n]+/g)?.some(canBeDivider)) return null
   const { parseMarkdownTable } = await loadReader(() => import('./parseMarkdownTable'))
   return parseMarkdownTable(text)
 }

@@ -26,7 +26,8 @@ import {
   type ImportSource,
   type SourcePageName,
 } from './importPages'
-import { isPhoto, openImportFile, refusalOf } from './openImportFile'
+import { ImportReadError } from './importReadError'
+import { isPhoto, openImportFile, readErrorMessage, refusalOf } from './openImportFile'
 import { readList } from './readList'
 import { useReview, type ReviewSession } from './review/useReview'
 import { chooseColumns, findHeaderRow, tunesFromTable, type ColumnChoice } from './table/columns'
@@ -75,7 +76,7 @@ export interface ImportSession {
   /** True once there is something to lose, so closing asks first. */
   hasData: boolean
   error: string | null
-  /** Changes each time files are refused, also for the same reason, to announce `error` again. */
+  /** Changes each time files or a text are refused, also for the same reason, to announce `error` again. */
   refusalId: number
   /** Start again at the sources. What the person gave to a source and did not import stays. */
   restart: () => void
@@ -88,7 +89,7 @@ export interface ImportSession {
 
 const NO_COLUMNS: ColumnChoice[] = []
 
-/** Why files were refused. */
+/** Why files or a pasted text were refused. */
 interface Refusal {
   reason: string
   /** Different for each refusal, so its message is announced again. */
@@ -113,7 +114,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const [history, setHistory] = useState(START)
   const [text, setText] = useState('')
   const [photos, setPhotos] = useState<readonly File[]>([])
-  // Why the last files were refused. Apart from the read's error, which a new read clears.
+  // Why the last files or text were refused. Apart from the read's error, which a new read clears.
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   const refusals = useRef(0)
   const [fileRead, setFileRead] = useState<Promise<void> | null>(null)
@@ -248,6 +249,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     step()
   }
 
+  const refuse = (reason: string) => {
+    refusals.current += 1
+    setRefusal({ reason, id: refusals.current })
+  }
+
   const refusalRef = useLatest(refusal)
   const readFile = (file: File) => {
     move(() => sourcePageOpened(START, 'file'))
@@ -277,8 +283,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (review.pending || question.current || files.length === 0) return
     const reason = refusalOf(files)
     if (reason !== null) {
-      refusals.current += 1
-      setRefusal({ reason, id: refusals.current })
+      refuse(reason)
       return
     }
     void replaceReview(() => {
@@ -319,9 +324,16 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     },
     readPaste: () => {
       if (text.trim() === '' || goForward(text)) return
-      void replaceReview(() =>
-        receive('paste', text, { kind: 'tunes', tunes: readList(text).tunes }),
-      )
+      // Read before the question, so a text that is refused never costs the person their edits.
+      let found: FoundData
+      try {
+        found = { kind: 'tunes', tunes: readList(text).tunes }
+      } catch (error) {
+        if (!(error instanceof ImportReadError)) throw error
+        refuse(readErrorMessage(error))
+        return
+      }
+      void replaceReview(() => receive('paste', text, found))
     },
     photos,
     openFiles,

@@ -1,4 +1,4 @@
-import { WorkbookError } from './workbook'
+import { ImportReadError } from '../importReadError'
 
 function decodeXml(bytes: Uint8Array): string {
   const encoding =
@@ -11,7 +11,7 @@ function decodeXml(bytes: Uint8Array): string {
     return new TextDecoder(encoding, { fatal: true }).decode(bytes)
   } catch (error) {
     // The decoder throws this, and only this, for bytes that are not text.
-    if (error instanceof TypeError) throw new WorkbookError('not_a_workbook')
+    if (error instanceof TypeError) throw new ImportReadError('workbook', 'not_a_workbook')
     throw error
   }
 }
@@ -20,10 +20,10 @@ function decodeXml(bytes: Uint8Array): string {
 export function parseXml(bytes: Uint8Array): Element {
   const text = decodeXml(bytes)
   // An entity in a DOCTYPE can unpack to more than the memory holds.
-  if (text.includes('<!DOCTYPE')) throw new WorkbookError('not_a_workbook')
+  if (text.includes('<!DOCTYPE')) throw new ImportReadError('workbook', 'not_a_workbook')
   const document = new DOMParser().parseFromString(text, 'application/xml')
   if (document.getElementsByTagNameNS('*', 'parsererror').length > 0) {
-    throw new WorkbookError('not_a_workbook')
+    throw new ImportReadError('workbook', 'not_a_workbook')
   }
   return document.documentElement
 }

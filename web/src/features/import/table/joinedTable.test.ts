@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest'
+import { CellCounter } from '../readLimits'
 import { JoinedTable } from './joinedTable'
 
 function join(...tables: string[][][]): string[][] {
-  const joined = new JoinedTable()
+  const joined = new JoinedTable(new CellCounter('text'))
   for (const table of tables) joined.add(table)
   return joined.rows
 }
@@ -30,5 +31,5 @@ test('a row that no longer repeats all the names gives values to its columns', (
   // Once Stars is a column too, most values of Track are words, so it can hold the titles.
   const rows = join([names, names, names, ['1', 'G']], [['Stars'], ['5']], [['Name'], ['Lost Boy']])
   expect(rows[0]).toEqual(['Track', 'Key', 'Stars'])
-  expect(rows.at(-1)).toEqual(['Lost Boy', '', ''])
+  expect(rows.at(-1)).toEqual(['Lost Boy'])
 })

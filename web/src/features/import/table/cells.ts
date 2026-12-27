@@ -83,6 +83,7 @@ export function cellAt(row: TableRow, column: number): Cell {
 export function readRows(rows: readonly (readonly string[])[]): TableRow[] {
   const read: TableRow[] = []
   rows.forEach((row, index) => {
+    if (row.length === 0) return
     const cells = row.map((cell) => readCell(cell))
     const lastFilled = cells.findLastIndex((cell) => !isEmptyCell(cell))
     if (lastFilled >= 0) read.push({ index, cells: cells.slice(0, lastFilled + 1) })

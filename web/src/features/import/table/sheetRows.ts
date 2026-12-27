@@ -1,20 +1,12 @@
-import { WorkbookError } from './workbook'
+import { ImportReadError } from '../importReadError'
 import { childNamed, childrenNamed } from './workbookXml'
+import { refuseLongText, type CellCounter } from '../readLimits'
 import { numberText } from './numberText'
 import { lowerAscii } from '../list/characters'
 
 // Column IV, the last one of an old Excel sheet. A sheet has no useful cells past it.
 const MOST_COLUMNS = 256
 const LETTERS_IN_ALPHABET = 26
-
-// A small file can hold far more than the memory does, because its cells can share one long text
-// and a cell far to the right needs empty cells before it.
-const MOST_CELLS = 1_000_000
-const MOST_CHARACTERS = 20_000_000
-
-// The most that Google Sheets allows. One cell full of Markdown marks takes far more memory to
-// read than the same text in many cells.
-const MOST_CELL_CHARACTERS = 50_000
 
 const TRUTH_TEXTS: ReadonlyMap<string, string> = new Map([
   ['1', 'TRUE'],
@@ -70,7 +62,7 @@ function readNumber(written: string): string {
 
 function readSharedString(written: string, sharedStrings: readonly string[]): string {
   const text = STRING_NUMBER.test(written) ? sharedStrings[Number(written)] : undefined
-  if (text === undefined) throw new WorkbookError('not_a_workbook')
+  if (text === undefined) throw new ImportReadError('workbook', 'not_a_workbook')
   return text
 }
 
@@ -106,20 +98,6 @@ export interface SheetRows {
   characterCount: number
 }
 
-/** Counts the cells and the text of every tab, and refuses a workbook with too much of either. */
-export class CellCounter {
-  #cells = 0
-  #characters = 0
-
-  add(cells: number, characters: number): void {
-    this.#cells += cells
-    this.#characters += characters
-    if (this.#cells > MOST_CELLS || this.#characters > MOST_CHARACTERS) {
-      throw new WorkbookError('too_large')
-    }
-  }
-}
-
 /** The text of each cell of a row that has any, by its column. */
 function readFilledCells(row: Element, sharedStrings: readonly string[]): Map<number, string> {
   const filled = new Map<number, string>()
@@ -130,7 +108,7 @@ function readFilledCells(row: Element, sharedStrings: readonly string[]): Map<nu
     if (column >= MOST_COLUMNS) continue
     const text = readCellText(cell, sharedStrings)
     if (text.trim() === '') continue
-    if (text.length > MOST_CELL_CHARACTERS) throw new WorkbookError('too_large')
+    refuseLongText(text, 'workbook')
     filled.set(column, text)
   }
   return filled
