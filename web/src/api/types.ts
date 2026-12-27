@@ -48,6 +48,7 @@ export type PeaksUrl = Schemas['PeaksUrl']
 export type UploadSlotRequest = Schemas['UploadSlotRequest']
 export type ScanUploadSlotRequest = Schemas['ScanUploadSlotRequest']
 export type RegionResponse = Schemas['RegionResponse']
+export type PagePosition = Schemas['PagePosition']
 export type AccountStatus = Schemas['AccountStatus']
 
 export type SnapshotQuery = {
