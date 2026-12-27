@@ -1333,6 +1333,8 @@ has follow them too: `performer` and `tuning` are filled when they are empty,
 and the row's `not_imported` notes are added at the end. In a row, `tunings`
 holds the text for each instrument. In a catalog tune, it holds the stored
 `tuning` and `capo`. After a merge, when the `tuning` of a row gets an
-instrument that has a tuning in `tunings`, the one in `tunings` stays, and
-the `tuning` goes to `not_imported` with the instrument's label:
-`Violin Tuning GDGD`.
+instrument that has a tuning in `tunings`, the one in `tunings` stays. The
+`tuning` is dropped, with no note, when that text is its letters or gives a
+tuning of the instrument with those letters ("Tunings of an instrument"), as
+`Cross A (AEAE)` does for `AEAE`. Any other `tuning` goes to `not_imported`
+with the instrument's label: `Violin Tuning GDGD`.
