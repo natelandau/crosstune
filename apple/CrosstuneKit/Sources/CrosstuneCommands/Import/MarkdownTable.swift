@@ -8,76 +8,97 @@ public struct MarkdownTable: Equatable, Sendable {
     /// The tunes of the lines outside the tables.
     public let otherTunes: [FoundTune]
 
-    /// Reads a pasted text, or gives nil when it has no table that can be read.
-    public init?(_ text: String) {
+    /// Reads a pasted text, or gives nil when it has no table.
+    ///
+    /// - Throws: ``ImportTextError/tooLarge`` when the tables have too many cells or too much text, or
+    ///   when a line outside them is too long.
+    public init?(_ text: String) throws(ImportTextError) {
         let lines = MarkdownLine.lines(of: text)
-        guard let tables = markdownTables(in: lines), !tables.isEmpty else { return nil }
+        let tables = try markdownTables(in: lines)
+        guard !tables.isEmpty else { return nil }
 
         var joined = JoinedTable()
         var otherTunes: [FoundTune] = []
         var nextLine = 0
         for table in tables {
-            guard joined.add(table.rows) else { return nil }
-            otherTunes += Self.tunes(of: lines[nextLine..<table.lines.lowerBound])
+            try joined.add(table.rows)
+            otherTunes += try Self.tunes(of: lines[nextLine..<table.lines.lowerBound])
             nextLine = table.lines.upperBound
         }
         rows = joined.rows
-        self.otherTunes = otherTunes + Self.tunes(of: lines[nextLine...])
+        self.otherTunes = try otherTunes + Self.tunes(of: lines[nextLine...])
     }
 
     /// A table ends a list, so a heading gives nothing to the tunes below the next table.
-    private static func tunes(of lines: ArraySlice<MarkdownLine>) -> [FoundTune] {
-        ListReader.read(lines.map { String(scalars: $0.written) }.joined(separator: "\n")).tunes
+    private static func tunes(of lines: ArraySlice<MarkdownLine>) throws(ImportTextError) -> [FoundTune] {
+        try ListReader.read(lines.map { String(scalars: $0.written) }.joined(separator: "\n")).tunes
     }
 }
 
 /// The tables of one text, joined in order.
 private struct JoinedTable {
-    /// So that a text with very many tables and columns cannot fill the memory. An Excel file has
-    /// the same limit.
-    private static let cellLimit = 1_000_000
+    /// How many cells can be gone through again to find the places of columns. Without a limit, a
+    /// text with very many small tables would take hours.
+    private static let repeatedCellLimit = 10_000_000
 
     /// The first row holds a name for each column, and any row can be shorter.
     private(set) var rows: [[String]] = [[]]
+    private var names: [ColumnName?] = []
     private var columnsByName: [String: ArraySlice<Int>] = [:]
-    /// The cells that were added or gone through again.
+    private var size = TableSize()
+    /// The first row up to its last name, as far as it was added to `size`.
+    private var countedNames = 0
+    /// The cells of the rows below the names, as far as each row has some.
     private var cellCount = 0
+    private var repeatedCellCount = 0
 
-    /// Adds a table, or gives false when there are too many cells.
-    mutating func add(_ added: [[String]]) -> Bool {
+    /// Adds a table, whose first row holds its names.
+    mutating func add(_ added: [[String]]) throws(ImportTextError) {
         let width = added.lazy.map(\.count).max() ?? 0
-        let names = added[0] + Array(repeating: "", count: width - added[0].count)
-        guard let places = places(for: added, names: names) else { return false }
-        for (name, place) in zip(names, places) where place == rows[0].count {
+        let addedNames = added[0] + Array(repeating: "", count: width - added[0].count)
+        for name in addedNames where name.utf16.count > TableSize.characterLimitOfCell { throw .tooLarge }
+
+        let texts = addedNames.map { TableCell($0).text }
+        let places = try places(for: added, names: texts)
+        for (name, (text, place)) in zip(addedNames, zip(texts, places)) where place == rows[0].count {
             rows[0].append(name)
-            let comparable = ColumnName.comparable(TableCell(name).text)
+            names.append(ColumnName(text))
+            let comparable = ColumnName.comparable(text)
             if !comparable.isEmpty { columnsByName[comparable, default: []].append(place) }
+            guard !name.isEmpty else { continue }
+            size.addText(name)
+            size.addCells(rows[0].count - countedNames)
+            countedNames = rows[0].count
         }
-        cellCount += rows[0].count * added.count
-        guard cellCount <= Self.cellLimit else { return false }
+        guard !size.isTooLarge else { throw .tooLarge }
 
         for row in added.dropFirst() {
-            var joinedRow = Array(repeating: "", count: (zip(row, places).lazy.map(\.1).max() ?? -1) + 1)
-            for (cell, place) in zip(row, places) { joinedRow[place] = cell }
+            let texts = zip(row, places).filter { !$0.0.isEmpty }
+            let length = (texts.lazy.map(\.1).max() ?? -1) + 1
+            for (text, _) in texts { size.addText(text) }
+            size.addCells(length)
+            guard !size.isTooLarge else { throw .tooLarge }
+            var joinedRow = Array(repeating: "", count: length)
+            for (text, place) in texts { joinedRow[place] = text }
             rows.append(joinedRow)
+            cellCount += length
         }
-        return true
     }
 
     /// The place of each added column: the first column left with its name, or else with its meaning,
-    /// or else a new one at the end. Gives nil when there are too many cells.
-    private mutating func places(for added: [[String]], names: [String]) -> [Int]? {
+    /// or else a new one at the end. `names` are the cleaned names of the added table.
+    private mutating func places(for added: [[String]], names addedNames: [String]) throws(ImportTextError) -> [Int] {
+        // Taking a column copies them all
+        try countRepeated(names.count)
         var left = columnsByName
-        var places = names.map { name in left.takeFirst(ColumnName.comparable(TableCell(name).text)) }
+        var places = addedNames.map { name in left.takeFirst(ColumnName.comparable(name)) }
 
-        let addedMeanings = meaningsOfNames(in: added, names: names)
+        let addedMeanings = meaningsOfNames(addedNames.map { ColumnName($0) }, in: added)
         if zip(places, addedMeanings).contains(where: { $0 == nil && $1 != nil }) {
-            cellCount += rows.count * rows[0].count
-            guard cellCount <= Self.cellLimit else { return nil }
+            if names.contains(.track) { try countRepeated(rows.count + cellCount) }
             let taken = Set(places.compactMap(\.self))
             var leftByMeaning: [ColumnMeaning: ArraySlice<Int>] = [:]
-            for (place, meaning) in meaningsOfNames(in: rows, names: rows[0]).enumerated() where !taken.contains(place)
-            {
+            for (place, meaning) in meaningsOfNames(names, in: rows).enumerated() where !taken.contains(place) {
                 if let meaning { leftByMeaning[meaning, default: []].append(place) }
             }
             for (index, meaning) in addedMeanings.enumerated() where places[index] == nil {
@@ -92,6 +113,11 @@ private struct JoinedTable {
             return next
         }
     }
+
+    private mutating func countRepeated(_ cells: Int) throws(ImportTextError) {
+        repeatedCellCount += cells
+        guard repeatedCellCount <= Self.repeatedCellLimit else { throw .tooLarge }
+    }
 }
 
 extension Dictionary where Value == ArraySlice<Int> {
@@ -100,9 +126,9 @@ extension Dictionary where Value == ArraySlice<Int> {
 
 /// What the names of a table mean when it is joined to another. Only the numbers of tracks need the
 /// values here: an instrument alone is no name, and `source` is always a person.
-private func meaningsOfNames(in rows: [[String]], names: [String]) -> [ColumnMeaning?] {
+private func meaningsOfNames(_ names: [ColumnName?], in rows: [[String]]) -> [ColumnMeaning?] {
     var values: ColumnValues?
-    return meanings(of: names.map { ColumnName(TableCell($0).text) }) { column, evidence in
+    return meanings(of: names) { column, evidence in
         guard case .words = evidence else { return false }
         if values == nil {
             let table = ImportTable(rows: rows, isMarkdown: true)

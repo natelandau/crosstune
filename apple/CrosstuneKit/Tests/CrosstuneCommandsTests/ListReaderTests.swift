@@ -80,15 +80,15 @@ private func found(_ title: String, _ urls: String...) -> FoundTune {
 
 struct ListReaderTests {
     @Test(arguments: listCases)
-    fileprivate func readsTheSharedList(_ fixture: ListCase) {
-        let read = ListReader.read(fixture.input)
+    fileprivate func readsTheSharedList(_ fixture: ListCase) throws {
+        let read = try ListReader.read(fixture.input)
         #expect(read.tunes.map { ListValues($0) } == fixture.expected.tunes.map { ListValues($0) })
         #expect(read.lineCount == fixture.expected.lineCount)
     }
 
     @Test(arguments: needsAICases)
-    fileprivate func sendsTheSharedListToAIOnlyWhenTheRulesCannotReadIt(_ fixture: NeedsAICase) {
-        #expect(needsAI(fixture.input, read: ListReader.read(fixture.input)) == fixture.needsAI)
+    fileprivate func sendsTheSharedListToAIOnlyWhenTheRulesCannotReadIt(_ fixture: NeedsAICase) throws {
+        #expect(try needsAI(fixture.input, read: ListReader.read(fixture.input)) == fixture.needsAI)
     }
 
     @Test(arguments: trackTitleCases)
@@ -96,8 +96,8 @@ struct ListReaderTests {
         #expect(Array(cleanTrackTitle(fixture.input).unicodeScalars) == Array(fixture.title.unicodeScalars))
     }
 
-    @Test func everyTuneKeepsItsLineAsWritten() {
-        let read = ListReader.read("Known:\r\n  1. **Silver Spear** D / Mason's Apron \r\nReel")
+    @Test func everyTuneKeepsItsLineAsWritten() throws {
+        let read = try ListReader.read("Known:\r\n  1. **Silver Spear** D / Mason's Apron \r\nReel")
         let medley = "1. **Silver Spear** D / Mason's Apron"
         #expect(read.tunes.map(\.source) == [medley, medley, "Reel"])
     }
@@ -111,8 +111,8 @@ struct ListReaderTests {
         ),
         ("[1. ▶](https://example.com/1) / Lost Girl", [found("Lost Girl")]),
     ])
-    func givesALinkWithNoTitleLeftToNoOtherTune(_ list: String, _ expected: [FoundTune]) {
-        #expect(ListReader.read(list).tunes.map { ListValues($0) } == expected.map { ListValues($0) })
+    func givesALinkWithNoTitleLeftToNoOtherTune(_ list: String, _ expected: [FoundTune]) throws {
+        #expect(try ListReader.read(list).tunes.map { ListValues($0) } == expected.map { ListValues($0) })
     }
 
     /// Unicode case rules turn a dotless i into `I` and a long s into `S`, but only `a` to `z` have
@@ -130,7 +130,7 @@ struct ListReaderTests {
         ("Lost Girl http\u{17F}://example.com/1", FoundTune(title: "Lost Girl http\u{17F}://example.com/1")),
     ])
     func matchesOnlyASCIILettersWhenCaseDoesNotMatter(_ list: String, _ expected: FoundTune) throws {
-        let tunes = ListReader.read(list).tunes
+        let tunes = try ListReader.read(list).tunes
         #expect(tunes.count == 1)
         let tune = try #require(tunes.first)
         #expect(ListValues(tune) == ListValues(expected))

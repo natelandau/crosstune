@@ -9,12 +9,13 @@ struct FoundMarkdownTable {
     let rows: [[String]]
 }
 
-/// The tables that stand on their own in the text, not in a list or a quote. Gives nil when the text
-/// has too many cells.
-func markdownTables(in lines: [MarkdownLine]) -> [FoundMarkdownTable]? {
+/// The tables that stand on their own in the text, not in a list or a quote.
+func markdownTables(in lines: [MarkdownLine]) throws(ImportTextError) -> [FoundMarkdownTable] {
     guard lines.contains(where: \.canBeDivider) else { return [] }
-    // The package uses a few hundred bytes for each cell
-    guard lines.reduce(0, { $0 + $1.cellCount }) <= 1_000_000 else { return nil }
+    // The package uses a few hundred bytes for each cell, the empty ones at the end of a row included
+    let cellCount = lines.split { $0.row == nil }.filter { $0.dropFirst().contains(where: \.canBeDivider) }
+        .joined().reduce(0) { $0 + ($1.canBeDivider ? 0 : $1.cellCount) }
+    guard cellCount <= 1_000_000 else { throw .tooLarge }
 
     var tables: [FoundMarkdownTable] = []
     for block in document(of: lines[...]).children {

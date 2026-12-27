@@ -73,12 +73,12 @@ extension Workbook {
         }
 
         let tabCounts = Dictionary(sheets.map { ($0.part, 1) }, uniquingKeysWith: +)
-        var usage = CellUsage()
+        var size = TableSize()
         var rowsByPart: [String: [[String]]] = [:]
         try package.unpack(Set(tabCounts.keys)) { name, part throws(WorkbookError) in
-            let reader = SheetReader(sharedStrings: strings.strings, tabCount: tabCounts[name] ?? 1, usage: usage)
+            let reader = SheetReader(sharedStrings: strings.strings, tabCount: tabCounts[name] ?? 1, size: size)
             try parse(part, with: reader)
-            usage = reader.usage
+            size = reader.size
             rowsByPart[name] = reader.rows
         }
         return Workbook(

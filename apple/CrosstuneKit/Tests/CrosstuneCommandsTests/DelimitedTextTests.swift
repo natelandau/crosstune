@@ -15,14 +15,31 @@ private struct DelimitedCase: Decodable, CustomTestStringConvertible, Sendable {
 /// The cases in `fixtures/import`, so this client and the web client cut a text the same way.
 private let delimitedCases: [DelimitedCase] = importCases("delimited.json")
 
+private func withoutEmptyCellsAtEnd(_ row: [String]) -> [String] {
+    Array(row[..<((row.lastIndex { !$0.isEmpty } ?? -1) + 1)])
+}
+
 struct DelimitedTextTests {
     @Test(arguments: delimitedCases)
-    fileprivate func cutsTheSharedText(_ fixture: DelimitedCase) {
+    fileprivate func cutsTheSharedText(_ fixture: DelimitedCase) throws {
         let rows =
             switch fixture.from {
-            case .file: DelimitedText.rows(inFile: fixture.text)
-            case .paste: DelimitedText.rows(inPaste: fixture.text)
+            case .file: try DelimitedText.rows(inFile: fixture.text)
+            case .paste: try DelimitedText.rows(inPaste: fixture.text)
             }
-        #expect(rows == fixture.expected)
+        #expect(rows == fixture.expected?.map(withoutEmptyCellsAtEnd))
+    }
+
+    /// The file is the one that the export tests expect, so what the app writes can come back.
+    @Test func readsTheTuningsOfAnExport() throws {
+        let rows = try DelimitedText.rows(inFile: ImportText.decode(importFile("../export/tunes.csv")))
+        let table = ImportTable(rows: rows)
+        let tunes = table.tunes(with: table.chooseColumns(played: []))
+        #expect(
+            tunes.map(\.tunings) == [
+                [:], ["violin": "Cross A (AEAE)", "guitar": "Standard (EADGBE)", "mandolin": "Standard (GDAE)"],
+                ["violin": "Standard (GDAE)"], [:], ["guitar": "DADGAD"], [:],
+            ])
+        #expect(tunes.map(\.capos) == [[:], ["guitar": 2, "mandolin": 2], [:], [:], [:], ["mandolin": 3]])
     }
 }

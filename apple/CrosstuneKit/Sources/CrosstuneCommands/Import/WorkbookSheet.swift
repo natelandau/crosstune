@@ -64,29 +64,13 @@ private struct RichText {
     }
 }
 
-/// How many cells and characters were read, counted for all tabs together.
-struct CellUsage {
-    private static let cellLimit = 1_000_000
-    private static let characterLimit = 20_000_000
-
-    private var cells = 0
-    private var characters = 0
-
-    mutating func add(cells: Int = 0, characters: Int = 0) throws(WorkbookError) {
-        self.cells += cells
-        self.characters += characters
-        guard self.cells <= Self.cellLimit, self.characters <= Self.characterLimit else { throw .tooLarge }
-    }
-}
-
 /// Reads the part that holds the cells of a tab.
 final class SheetReader: WorkbookPartReader {
-    private static let characterLimitOfCell = 50_000
     /// Up to `IV`, the last column of an old Excel file.
     private static let columnLimit = 256
 
     private(set) var rows: [[String]] = []
-    private(set) var usage: CellUsage
+    private(set) var size: TableSize
 
     private let sharedStrings: [String]
     /// How many tabs name the part. Its cells count once for each.
@@ -106,11 +90,11 @@ final class SheetReader: WorkbookPartReader {
         var string = RichText()
     }
 
-    /// `usage` is what the parts before this one used.
-    init(sharedStrings: [String], tabCount: Int, usage: CellUsage) {
+    /// `size` is the size of the parts before this one.
+    init(sharedStrings: [String], tabCount: Int, size: TableSize) {
         self.sharedStrings = sharedStrings
         self.tabCount = tabCount
-        self.usage = usage
+        self.size = size
     }
 
     func startElement(_ element: WorkbookElement) {
@@ -149,9 +133,8 @@ final class SheetReader: WorkbookPartReader {
         let text = try text(of: cell)
         guard text.unicodeScalars.contains(where: { !isECMAScriptSpace($0) }) else { return }
 
-        let characters = text.utf16.count
-        guard characters <= Self.characterLimitOfCell else { throw .tooLarge }
-        try usage.add(characters: characters * tabCount)
+        size.addText(text, count: tabCount)
+        guard !size.isTooLarge else { throw .tooLarge }
         row[cell.column] = text
         rowLength = max(rowLength, cell.column + 1)
     }
@@ -159,7 +142,8 @@ final class SheetReader: WorkbookPartReader {
     private func endRow() throws(WorkbookError) {
         isInRow = false
         guard rowLength > 0 else { return }
-        try usage.add(cells: rowLength * tabCount)
+        size.addCells(rowLength * tabCount)
+        guard !size.isTooLarge else { throw .tooLarge }
         rows.append(Array(row[..<rowLength]))
         for column in 0..<rowLength { row[column] = "" }
         rowLength = 0

@@ -1,26 +1,30 @@
 import CrosstuneVocabulary
 
 /// Cuts the text of a `.csv` or `.tsv` file, or cells copied from a spreadsheet, into rows of cells
-/// for ``ImportTable``. The rules are in `fixtures/import/README.md`, which the web client follows
+/// for ``ImportTable``. A row has no empty cells at its end. The rules are in `fixtures/import/README.md`, which the web client follows
 /// too.
 public enum DelimitedText {
     /// The rows of a file, which is always a table. With no separator each row has one cell.
-    public static func rows(inFile text: String) -> [[String]] {
+    ///
+    /// - Throws: ``ImportTextError/tooLarge`` when the table has too many cells or too much text.
+    public static func rows(inFile text: String) throws(ImportTextError) -> [[String]] {
         let cutter = CellCutter(text)
         var best: (separator: UInt8, count: Int)?
         for separator in [UInt8(ascii: "\t"), UInt8(ascii: ";"), UInt8(ascii: ",")] {
             if let count = cutter.wideRowCount(separator), count > best?.count ?? 0 { best = (separator, count) }
         }
-        return cutter.rows(separator: best?.separator)
+        return try cutter.rows(separator: best?.separator)
     }
 
     /// The rows of a pasted text, or nil when it is a list and not cells.
-    public static func rows(inPaste text: String) -> [[String]]? {
+    ///
+    /// - Throws: ``ImportTextError/tooLarge`` when the cells are too many or have too much text.
+    public static func rows(inPaste text: String) throws(ImportTextError) -> [[String]]? {
         let cutter = CellCutter(text)
         let tab = UInt8(ascii: "\t")
-        guard cutter.wideRowCount(tab) != nil else { return nil }
-        let rows = cutter.rows(separator: tab)
-        guard rows.contains(where: { $0.count(where: isFilled) >= 2 }) else { return nil }
+        // A list can be larger than a table, so the cells are not counted before both of these are true
+        guard cutter.wideRowCount(tab) != nil, cutter.hasRow(separator: tab, withTwo: isFilled) else { return nil }
+        let rows = try cutter.rows(separator: tab)
         // A list can have headings, and a sheet can have one above its column names
         if rows.contains(where: isHeading) {
             guard let headerRow = ImportTable(rows: rows).foundHeaderRow, rows[headerRow].count(where: isFilled) >= 2
@@ -44,7 +48,8 @@ public enum DelimitedText {
 }
 
 /// Cuts a text at its line breaks and at one separator. It works on the bytes of UTF-8, since each
-/// sign that counts here is one byte and a file can be large.
+/// sign that counts here is one byte and a file can be large. It gives one cell at a time, because a
+/// text can hold millions of empty ones.
 private struct CellCutter {
     /// Where a cell's value is. A quoted value still has its doubled quotes and line breaks.
     private struct Cell {
@@ -52,6 +57,7 @@ private struct CellCutter {
         let isQuoted: Bool
         /// The index after the cell, its spaces and quotes included.
         let end: Int
+        var isLastInRow = false
     }
 
     private static let quote = UInt8(ascii: "\"")
@@ -67,9 +73,30 @@ private struct CellCutter {
         bytes = written.starts(with: byteOrderMark) ? Array(written.dropFirst(byteOrderMark.count)) : written
     }
 
-    func rows(separator: UInt8?) -> [[String]] {
+    /// The rows, without the empty cells at their ends.
+    func rows(separator: UInt8?) throws(ImportTextError) -> [[String]] {
         var rows: [[String]] = []
-        forEachRow(separator: separator) { cells in rows.append(cells.map(text)) }
+        var row: [String] = []
+        // Empty cells are only counted until a text comes after them
+        var emptyCellCount = 0
+        var size = TableSize()
+        for cell in cells(separator: separator) {
+            if cell.value.isEmpty {
+                emptyCellCount += 1
+            } else {
+                let text = text(cell)
+                size.addText(text)
+                size.addCells(emptyCellCount + 1)
+                guard !size.isTooLarge else { throw .tooLarge }
+                row.append(contentsOf: repeatElement("", count: emptyCellCount))
+                row.append(text)
+                emptyCellCount = 0
+            }
+            guard cell.isLastInRow else { continue }
+            rows.append(row)
+            row = []
+            emptyCellCount = 0
+        }
         return rows
     }
 
@@ -78,30 +105,51 @@ private struct CellCutter {
     func wideRowCount(_ separator: UInt8) -> Int? {
         var rowCount = 0
         var wideRowCount = 0
-        forEachRow(separator: separator) { cells in
-            guard cells.contains(where: hasText) else { return }
-            rowCount += 1
-            if cells.count >= 2 { wideRowCount += 1 }
+        var cellCount = 0
+        var rowHasText = false
+        for cell in cells(separator: separator) {
+            cellCount += 1
+            rowHasText = rowHasText || hasText(cell)
+            guard cell.isLastInRow else { continue }
+            if rowHasText {
+                rowCount += 1
+                if cellCount >= 2 { wideRowCount += 1 }
+            }
+            cellCount = 0
+            rowHasText = false
         }
         return 2 * wideRowCount > rowCount ? wideRowCount : nil
     }
 
-    private func forEachRow(separator: UInt8?, _ body: ([Cell]) -> Void) {
-        var cells: [Cell] = []
+    /// Whether a row has two or more cells that match.
+    func hasRow(separator: UInt8, withTwo matches: (String) -> Bool) -> Bool {
+        var matchCount = 0
+        for cell in cells(separator: separator) {
+            if !cell.value.isEmpty, matches(text(cell)) { matchCount += 1 }
+            if matchCount == 2 { return true }
+            if cell.isLastInRow { matchCount = 0 }
+        }
+        return false
+    }
+
+    /// The cells of every row in order.
+    private func cells(separator: UInt8?) -> some Sequence<Cell> {
         var index = 0
-        while index < bytes.count {
-            let cell = quotedCell(at: index, separator: separator) ?? plainCell(at: index, separator: separator)
-            cells.append(cell)
+        var hasCellAtEnd = false
+        return AnyIterator {
+            guard index < bytes.count || hasCellAtEnd else { return nil }
+            hasCellAtEnd = false
+            var cell = quotedCell(at: index, separator: separator) ?? plainCell(at: index, separator: separator)
             index = cell.end
             if index < bytes.count, bytes[index] == separator {
                 index += 1
                 // A separator at the end of the text has an empty cell after it
-                if index < bytes.count { continue }
-                cells.append(Cell(value: index..<index, isQuoted: false, end: index))
+                hasCellAtEnd = index == bytes.count
+            } else {
+                cell.isLastInRow = true
+                index = min(afterLineBreak(at: index), bytes.count)
             }
-            body(cells)
-            cells.removeAll(keepingCapacity: true)
-            index = afterLineBreak(at: index)
+            return cell
         }
     }
 

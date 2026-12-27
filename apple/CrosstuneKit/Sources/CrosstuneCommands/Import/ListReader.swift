@@ -15,7 +15,11 @@ public struct ListRead: Equatable, Sendable {
 /// The rules, and the order they run in, are in `fixtures/import/README.md`, which the web client
 /// follows too.
 public enum ListReader {
-    public static func read(_ text: String) -> ListRead {
+    /// - Throws: ``ImportTextError/tooLarge`` when a line is too long.
+    public static func read(_ text: String) throws(ImportTextError) -> ListRead {
+        guard importLines(of: text).allSatisfy({ $0.utf16Count <= TableSize.characterLimitOfCell }) else {
+            throw .tooLarge
+        }
         var tunes: [FoundTune] = []
         var lineCount = 0
         var headings = HeadingsInForce()

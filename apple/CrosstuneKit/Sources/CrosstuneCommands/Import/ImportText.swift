@@ -60,6 +60,9 @@ extension String {
 }
 
 extension Collection where Element == Unicode.Scalar {
+    /// The number of UTF-16 code units, which every client counts the limits in.
+    var utf16Count: Int { reduce(0) { $0 + UTF16.width($1) } }
+
     var hasLetterOrNumber: Bool { contains { $0.isLetterOrNumber } }
 
     /// The first index at or after `start` that holds no whitespace.
