@@ -228,5 +228,15 @@
     "name": "tidal-playlist-under-an-album",
     "input": "https://tidal.com/album/1440935467/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456789",
     "expected": null
+  },
+  {
+    "name": "tidal-with-a-port",
+    "input": "https://tidal.com:443/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456789",
+    "expected": null
+  },
+  {
+    "name": "apple-music-with-a-name-before-the-host",
+    "input": "https://user@music.apple.com/us/playlist/pl.f4d106fed2bd41149aaacabb233eb5eb",
+    "expected": null
   }
 ]

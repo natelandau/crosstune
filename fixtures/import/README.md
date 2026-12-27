@@ -1460,4 +1460,6 @@ are in small letters. A path holds only what the table says and that final
 
 Every other link is no playlist: an album or a song of these services, a
 playlist of any other service, Spotify included, a link with no scheme, and
-other hosts, such as an embed host or `geo.music.apple.com`.
+other hosts, such as an embed host or `geo.music.apple.com`. An address
+with a port, or with a name or password in front of the host, is no
+playlist.
