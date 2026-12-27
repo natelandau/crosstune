@@ -1,10 +1,10 @@
-"""Reading Apple Music and TIDAL playlists for an import, a part at a time."""
+"""Reading playlists for an import. The links are checked against fixtures/import, as the clients do."""
 
 from __future__ import annotations
 
 import contextlib
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import httpx2
 import pytest
@@ -18,6 +18,7 @@ from crosstune.links.search.tokens import TIDAL_TOKEN_URL
 from crosstune.request_log import INSTALL_ID_STATE_KEY, REQUEST_LOGGER
 from crosstune.vocabulary import LIMITS, Provider
 from tests.helpers import Clock, client_headers, ec_pem, install_headers, tidal_items
+from tests.shared_cases import FIXTURES_ROOT
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -40,18 +41,25 @@ LINKS = {"apple_music": APPLE_LINK, "tidal": TIDAL_LINK}
 CURSOR = "cursor_" + "x" * 229
 
 
+LINK_CASES: list[dict[str, Any]] = json.loads(
+    (FIXTURES_ROOT / "import" / "playlist-links.json").read_text()
+)
+
+
+@pytest.mark.parametrize("case", LINK_CASES, ids=[case["name"] for case in LINK_CASES])
+def test_finds_the_playlist_links_the_clients_find(case: dict[str, Any]) -> None:
+    ref = parse_playlist(case["input"])
+
+    assert (None if ref is None else {"provider": ref.provider}) == case["expected"]
+
+
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
         pytest.param(
-            "https://music.apple.com/us/playlist/kitchen-tunes/pl.0a1b2c3d",
-            PlaylistRef(Provider.APPLE_MUSIC, "pl.0a1b2c3d", "us"),
-            id="apple-editorial",
-        ),
-        pytest.param(
             f"http://music.apple.com/IE/playlist/{APPLE_ID}/?l=en#top",
             PlaylistRef(Provider.APPLE_MUSIC, APPLE_ID, "ie"),
-            id="apple-shared-with-no-slug",
+            id="apple",
         ),
         pytest.param(
             f"https://music.apple.com/playlist/caf%C3%A9/{APPLE_ID}",
@@ -60,22 +68,14 @@ CURSOR = "cursor_" + "x" * 229
         ),
         pytest.param(TIDAL_LINK, PlaylistRef(Provider.TIDAL, TIDAL_ID), id="tidal"),
         pytest.param(
-            f"https://listen.tidal.com/browse/playlist/{TIDAL_ID}?u",
-            PlaylistRef(Provider.TIDAL, TIDAL_ID),
-            id="tidal-browse",
+            f"\ufeff{TIDAL_LINK}", PlaylistRef(Provider.TIDAL, TIDAL_ID), id="byte-order-mark"
         ),
-        pytest.param("https://music.apple.com/us/album/reels/866245573", None, id="apple-album"),
-        pytest.param(
-            "https://music.apple.com/us/album/reels/866245573?i=866245632", None, id="apple-track"
-        ),
+        pytest.param(f"{TIDAL_LINK}\u0085", None, id="next-line-is-no-whitespace"),
+        pytest.param(f"\x00{TIDAL_LINK}", None, id="control-character-in-front"),
+        pytest.param(TIDAL_LINK.replace("list", "li\nst"), None, id="line-break-in-the-path"),
+        pytest.param(TIDAL_LINK.replace("tidal", "ti\tdal"), None, id="tab-in-the-host"),
         pytest.param(
             "https://music.apple.com/us/playlist/x/pl.a%2F..%2Fsongs", None, id="apple-escaped-path"
-        ),
-        pytest.param("https://tidal.com/browse/album/45670320", None, id="tidal-album"),
-        pytest.param("https://tidal.com/browse/track/45670321", None, id="tidal-track"),
-        pytest.param("https://tidal.com/playlist/45670321", None, id="tidal-not-a-uuid"),
-        pytest.param(
-            "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", None, id="spotify"
         ),
         pytest.param(
             f"https://music.apple.com.example.com/us/playlist/x/{APPLE_ID}",

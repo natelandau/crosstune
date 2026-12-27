@@ -13,7 +13,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 import httpx2
 
@@ -27,7 +27,6 @@ from crosstune.errors import (
 )
 from crosstune.http import BlockedAddressError
 from crosstune.imports.schemas import FoundTune, PlaylistResponse
-from crosstune.links.detect import detect_provider
 from crosstune.links.fetch import get_json
 from crosstune.links.search import tidal
 from crosstune.links.search.budget import OutboundBudget, OverBudgetError, TokenBucket
@@ -41,6 +40,7 @@ from crosstune.links.search.types import (
     items,
     text,
 )
+from crosstune.names import WHITESPACE
 from crosstune.rest import wait_seconds
 from crosstune.vocabulary import LIMITS, PLAYLIST_POSITION_PATTERN, Provider
 
@@ -68,10 +68,21 @@ PLAYLIST_WAIT_SECONDS = 5.0
 # How long to wait when a service says that it is busy but not for how long.
 _BUSY_WAIT_SECONDS = 5.0
 
-_APPLE_PATH = re.compile(
-    r"/(?:(?P<storefront>[A-Za-z]{2})/)?playlist/(?:[^/]+/)?(?P<id>pl\.[A-Za-z0-9-]+)/?"
+# Matched against the link as written. A URL parser drops tabs, line breaks, and leading control
+# characters, so it would accept links that the clients refuse. ASCII, since a few other letters
+# match an ASCII one when case is ignored.
+_APPLE_LINK = re.compile(
+    r"(?i:https?://(?:www\.|m\.)?music\.apple\.com)"
+    r"/(?:(?P<storefront>[A-Za-z]{2})/)?playlist/(?:[^/?#]+/)?(?P<id>pl\.[A-Za-z0-9-]+)/?"
+    r"(?:[?#].*)?",
+    re.ASCII | re.DOTALL,
 )
-_TIDAL_REF = re.compile(r"playlist:(?P<id>[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})")
+_TIDAL_LINK = re.compile(
+    r"(?i:https?://(?:www\.|m\.)?(?:listen\.)?tidal\.com)"
+    r"(?:/browse)?/playlist/(?P<id>[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})/?"
+    r"(?:[?#].*)?",
+    re.ASCII | re.DOTALL,
+)
 _APPLE_POSITION = re.compile(r"[0-9]{1,9}")
 _APPLE_NEXT = re.compile(r"[?&]offset=(?P<offset>[0-9]{1,9})(?:&|$)")
 
@@ -97,14 +108,11 @@ def parse_playlist(url: str) -> PlaylistRef | None:
         PlaylistRef | None: The playlist, or None for a link to anything but an Apple Music or
             TIDAL playlist.
     """
-    provider, ref = detect_provider(url)
-    if provider == Provider.APPLE_MUSIC:
-        # The path is matched as written, so an escaped separator never fits.
-        if (parsed := _APPLE_PATH.fullmatch(urlsplit(url).path)) is None:
-            return None
+    link = url.strip(WHITESPACE)
+    if parsed := _APPLE_LINK.fullmatch(link):
         storefront = parsed["storefront"] or DEFAULT_STOREFRONT
         return PlaylistRef(Provider.APPLE_MUSIC, parsed["id"], storefront.lower())
-    if provider == Provider.TIDAL and (parsed := _TIDAL_REF.fullmatch(ref or "")):
+    if parsed := _TIDAL_LINK.fullmatch(link):
         return PlaylistRef(Provider.TIDAL, parsed["id"])
     return None
 
