@@ -692,7 +692,8 @@ A line of a list has the limit of one cell too, for the same reason: a line of
 more than 50,000 characters gives `too_large`.
 A list of more than 100,000 lines gives it too, and so does a list that gives
 more than 100,000 tunes, because one line can hold many. Count both while the
-list is read.
+list is read. All the lines beside the Markdown tables of one text count
+together, as one list.
 
 No case has a table over a limit in text, because the file would be too
 large. Each app tests these limits with a text that the test builds.
