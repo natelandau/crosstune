@@ -343,14 +343,25 @@ async def reserve(
     return None
 
 
-async def give_back(session: AsyncSession, *, caller: Caller) -> None:
+async def give_back(
+    session: AsyncSession, *, caller: Caller, lock_wait_seconds: float | None = None
+) -> None:
     """Return the free read of a caller that Claude gave no answer, as `got_no_answer` tells.
 
     The day's counts keep the read. Premium has no total to return it to, and an install's
     device keeps its own.
+
+    Args:
+        session: The transaction that returns the read.
+        caller: Who asked, as passed to `reserve`.
+        lock_wait_seconds: Seconds to wait for the account's lock before refusing with
+            UserBusyError, or None to wait as long as another holder keeps it.
     """
     if isinstance(caller, InstallCaller) or caller.premium:
         return
+    # A deletion of the account holds this lock while it holds the row, whose own wait has no
+    # bound.
+    await lock_user(session, caller.user_id, wait_seconds=lock_wait_seconds)
     await session.execute(
         update(ImportTotal)
         .where(ImportTotal.user_id == caller.user_id, ImportTotal.count > 0)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+from contextlib import AsyncExitStack
 from typing import TYPE_CHECKING
 
 import pytest
@@ -24,7 +25,14 @@ from crosstune.imports.reader import ReadFailedError
 from crosstune.models import User
 from crosstune.request_log import REQUEST_LOGGER
 from crosstune.vocabulary import ImportReadFailure
-from tests.helpers import client_headers, fetch_user_id, install_headers, jpeg_base64, uid
+from tests.helpers import (
+    client_headers,
+    fetch_user_id,
+    hold_account_lock,
+    install_headers,
+    jpeg_base64,
+    uid,
+)
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -40,7 +48,7 @@ PHOTO = {"image_base64": jpeg_base64()}
 TEXT = {"text": "Sally Ann"}
 
 
-def _set_limits(app: FastAPI, **limits: int) -> None:
+def _set_limits(app: FastAPI, **limits: float) -> None:
     app.state.settings = app.state.settings.model_copy(update=limits)
     app.state.import_install_limiters = install_limiters(app.state.settings)
 
@@ -254,6 +262,30 @@ async def test_a_failed_give_back_keeps_the_reason_of_the_read(
     assert response.json()["read_failure"] == "timed_out"
     [record] = [r for r in caplog.records if r.name == "crosstune.imports.router"]
     assert record.levelno == logging.ERROR
+
+
+async def test_a_give_back_waits_only_a_moment_for_the_accounts_lock(
+    app, client, auth_headers, engine: AsyncEngine, tune_reader, caplog: pytest.LogCaptureFixture
+) -> None:
+    _set_limits(app, request_lock_timeout_seconds=0.05)
+    headers = auth_headers("user_a")
+    user_id = await fetch_user_id(client, headers)
+    tune_reader.error = ReadFailedError(ImportReadFailure.TIMED_OUT)
+    async with AsyncExitStack() as held:
+
+        async def hold_lock() -> None:
+            await held.enter_async_context(hold_account_lock(engine, user_id))
+
+        tune_reader.on_read = hold_lock
+        async with asyncio.timeout(5):
+            response = await client.post(READ_URL, json=TEXT, headers=headers)
+
+    assert response.status_code == 504
+    assert response.json()["read_failure"] == "timed_out"
+    [record] = [r for r in caplog.records if r.name == "crosstune.imports.router"]
+    assert record.levelno == logging.ERROR
+    # The free read stays used.
+    assert await _used(client, headers) == 1
 
 
 async def test_a_device_count_raises_the_accounts(client, auth_headers) -> None:

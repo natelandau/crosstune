@@ -28,6 +28,7 @@ from crosstune.errors import (
     LimitReason,
     NotFoundError,
     TooManyRequestsError,
+    UserBusyError,
     problem_responses,
 )
 from crosstune.imports.allowance import (
@@ -132,13 +133,14 @@ async def _count_read(
     await session.commit()
 
 
-async def _return_free_read(session: AsyncSession, *, caller: Caller) -> None:
-    """Return a free read, logging a database failure so the read's own error still goes out."""
+async def _return_free_read(request: Request, session: AsyncSession, *, caller: Caller) -> None:
+    """Return a free read, logging a failure to do so, so the read's own error still goes out."""
+    wait_seconds = request.app.state.settings.request_lock_timeout_seconds
     try:
-        await give_back(session, caller=caller)
+        await give_back(session, caller=caller, lock_wait_seconds=wait_seconds)
         await session.commit()
     # SQLAlchemy lets the OSError of a refused connection through as it is.
-    except (SQLAlchemyError, OSError) as error:
+    except (SQLAlchemyError, OSError, UserBusyError) as error:
         # No exc_info: the chained error is the read's, and may hold the list.
         log.error(  # noqa: TRY400
             "could not give back a free AI read", extra={"error_type": type(error).__name__}
@@ -146,7 +148,12 @@ async def _return_free_read(session: AsyncSession, *, caller: Caller) -> None:
 
 
 async def _read_counted(
-    reader: TuneReader, session: AsyncSession, *, caller: Caller, body: ReadRequest
+    request: Request,
+    session: AsyncSession,
+    *,
+    reader: TuneReader,
+    caller: Caller,
+    body: ReadRequest,
 ) -> list[FoundTune]:
     """Read the list, and return the free read when Claude gave no answer.
 
@@ -160,13 +167,13 @@ async def _read_counted(
         return await reader.read_text(body.text or "")
     except ReadFailedError as error:
         if got_no_answer(error.reason):
-            await _return_free_read(session, caller=caller)
+            await _return_free_read(request, session, caller=caller)
         raise ImportReadError(error.reason) from None
     except BaseException:
         # A fault of the API's own, or a cancelled request. The day's counts keep the read, which
         # bounds the cost of a fault that repeats. A killed process never gets here, so its free
         # reads stay used.
-        await _return_free_read(session, caller=caller)
+        await _return_free_read(request, session, caller=caller)
         raise
 
 
@@ -188,7 +195,7 @@ async def read(
             body=body,
             lock_wait_seconds=settings.request_lock_timeout_seconds,
         )
-    tunes = await _read_counted(reader, session, caller=caller, body=body)
+    tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
     return ReadResponse(
         tunes=tunes,
         allowance=await allowance_for(
@@ -284,7 +291,7 @@ async def read_public(
     reader = _configured_reader(request)
     caller = InstallCaller(install_id=install_id, limiters=state.import_install_limiters)
     await _count_read(request, session, caller=caller, body=body)
-    tunes = await _read_counted(reader, session, caller=caller, body=body)
+    tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
     return ReadResponse(
         tunes=tunes, allowance=allowance_without_account(state.settings, now=utc_now())
     )
