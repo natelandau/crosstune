@@ -559,3 +559,49 @@ struct SearchableProvidersTests {
         #expect(try await stored(store).tunerA4Hz == 440)
     }
 }
+
+@Suite(.timeLimit(.minutes(1))) struct AIPermissionTests {
+    private static let photos = "ai_photos_allowed"
+    private static let text = "ai_text_allowed"
+
+    /// The queued settings change, which holds one entry for the row whatever was written.
+    private func queued(_ store: CrosstuneStore) async throws -> JSONObject {
+        try #require(try await store.pendingChanges(limit: 10).last?.data)
+    }
+
+    @Test func anOldRowPushesNeitherAnswerWhenAnotherSettingChanges() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let row = try UserSettings(
+            wire: [
+                "id": .string(settingsID(clerkUserID: "user_1")), "created_at": .string(noon.iso),
+                "updated_at": .string(noon.iso), "server_seq": .integer(1), "instruments": .array([]),
+            ])
+        try await store.write { writer in try writer.put(row, at: noon) }
+
+        try await Commands(store: store).setAudioQuality(clerkUserID: "user_1", quality: "low", at: later(1))
+
+        let data = try await queued(store)
+        #expect(data["audio_quality"] == .string("low"))
+        // Absent, not null: the server refuses null, and keeps its own answer for a missing key
+        #expect(data.keys.contains(Self.photos) == false)
+        #expect(data.keys.contains(Self.text) == false)
+    }
+
+    @Test(arguments: [(AIReadKind.photos, photos, text), (.text, text, photos)])
+    func anAnswerForOneKindSaysNothingAboutTheOther(kind: AIReadKind, key: String, otherKey: String) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+
+        for (allowed, start) in [(true, 0), (false, 2)] as [(Bool, Int64)] {
+            try await commands.setAIAllowed(clerkUserID: "user_1", kind: kind, allowed: allowed, at: later(start))
+            // An edit of another setting keeps the answer
+            try await commands.setInstruments(clerkUserID: "user_1", instruments: ["violin"], at: later(start + 1))
+
+            let data = try await queued(store)
+            #expect(data[key] == .bool(allowed))
+            #expect(data.keys.contains(otherKey) == false)
+        }
+    }
+}

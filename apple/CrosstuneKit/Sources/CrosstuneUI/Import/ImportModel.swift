@@ -270,11 +270,16 @@ public final class ImportModel {
     /// Adds every checked row with a title, and returns how many tunes it added.
     public func add() async throws -> Int {
         guard canAdd, let rows = review?.rows else { return 0 }
-        let titles = rows.filter(Self.adds).map { $0.title.trimmingCharacters(in: .whitespacesAndNewlines) }
         let list = list
         let trimmedGenre = genre.trimmingCharacters(in: .whitespacesAndNewlines)
-        let plan = ImportPlan(
-            titles: titles, status: status, genre: trimmedGenre.isEmpty ? nil : trimmedGenre, list: list)
+        let userTune = UserTuneInput(status: status)
+        let tunes = rows.filter(Self.adds).map { row in
+            PlannedTune.new(
+                row: String(row.id),
+                tune: TuneInput(title: row.title, genre: trimmedGenre.isEmpty ? nil : trimmedGenre),
+                userTune: userTune, links: [])
+        }
+        let plan = ImportPlan(tunes: tunes, list: list, clerkUserID: store.userID)
         isAdding = true
         failure = nil
         defer { isAdding = false }
@@ -286,14 +291,14 @@ public final class ImportModel {
             failure = failureMessage(error)
             throw error
         }
-        let added = result.userTuneIDs.count
+        let added = result.added
         if let listID = result.listID {
             analytics.send(
                 result.listCreated
                     ? .listCreated(listID: listID, count: added) : .tunesAddedToList(listID: listID, count: added))
         }
         analytics.send(
-            .importCompleted(reader: .plain, added: added, skipped: rows.count - titles.count, list: Self.kind(list)))
+            .importCompleted(reader: .plain, added: added, skipped: rows.count - tunes.count, list: Self.kind(list)))
         return added
     }
 

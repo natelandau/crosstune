@@ -9,33 +9,54 @@ public enum ImportListChoice: Equatable, Sendable {
     case existing(listID: String)
 }
 
-/// One batch of titles to add, with the status and genre every tune in it takes.
-public struct ImportPlan: Equatable, Sendable {
-    public let titles: [String]
-    public let status: String
-    public let genre: String?
-    public let list: ImportListChoice
+/// What an import does with one checked row of the review. `row` is the review row's key.
+public enum PlannedTune: Sendable {
+    case new(row: String, tune: TuneInput, userTune: UserTuneInput, links: [LinkInput])
+    /// Fills what the catalog tune has empty from `found`. `links` are the row's links ready to
+    /// store, and are read in place of the ones in `found`.
+    case merge(row: String, userTuneID: String, found: FoundTune, links: [LinkInput])
+}
 
-    public init(titles: [String], status: String, genre: String?, list: ImportListChoice) {
-        self.titles = titles
-        self.status = status
-        self.genre = genre
+/// Everything one import writes.
+public struct ImportPlan: Sendable {
+    /// In the order a list takes them.
+    public let tunes: [PlannedTune]
+    public let list: ImportListChoice
+    /// Instruments to add to the ones the musician plays.
+    public let turnOn: [String]
+    /// The user whose settings row takes `turnOn`.
+    public let clerkUserID: String
+
+    public init(tunes: [PlannedTune], list: ImportListChoice, turnOn: [String] = [], clerkUserID: String) {
+        self.tunes = tunes
         self.list = list
+        self.turnOn = turnOn
+        self.clerkUserID = clerkUserID
     }
 }
 
-/// What an import created: the user tune ids in title order, and the list they went on, if any.
+/// What an import wrote.
 public struct ImportResult: Equatable, Sendable {
+    /// One for each planned tune, in order. Rows merged into the same tune repeat its ID.
     public let userTuneIDs: [String]
+    public let added: Int
+    /// How many rows were merged.
+    public let merged: Int
+    /// The list the tunes went on, if any.
     public let listID: String?
     public let listCreated: Bool
 }
 
 extension StoreWriter {
-    /// Adds one tune per title, and optionally puts them all on a list, in the caller's
-    /// transaction so a refusal anywhere leaves nothing behind. Titles keep their order on the list.
+    /// Adds and merges the planned tunes, puts them on the chosen list in order, and turns on the
+    /// instruments, in the caller's transaction so a refusal anywhere leaves nothing behind.
+    ///
+    /// A tune already on the list keeps its place there.
+    ///
+    /// - Throws: ``CommandError/importTargetsGone(rows:)``, naming every row whose tune was deleted,
+    ///   before anything is written.
     public func importTunes(_ plan: ImportPlan, at time: Timestamp = .now) throws -> ImportResult {
-        guard !plan.titles.isEmpty else { throw CommandError.nothingToImport }
+        guard !plan.tunes.isEmpty else { throw CommandError.nothingToImport }
 
         var listID: String?
         var listCreated = false
@@ -45,12 +66,21 @@ extension StoreWriter {
             }
             listID = list.id
         }
+        try requireMergeTargets(plan.tunes)
 
-        let userTune = UserTuneInput(status: plan.status)
         var userTuneIDs: [String] = []
-        for title in plan.titles {
-            let created = try createTune(TuneInput(title: title, genre: plan.genre), userTune: userTune, at: time)
-            userTuneIDs.append(created.userTuneID)
+        var merged = 0
+        for planned in plan.tunes {
+            switch planned {
+            case .new(_, let tune, let userTune, let links):
+                let created = try createTune(tune, userTune: userTune, at: time)
+                for link in links { try addLink(tuneID: created.tuneID, link: link, at: time) }
+                userTuneIDs.append(created.userTuneID)
+            case .merge(_, let userTuneID, let found, let links):
+                try merge(found, links: links, into: userTuneID, at: time)
+                userTuneIDs.append(userTuneID)
+                merged += 1
+            }
         }
 
         if case .new(let name) = plan.list {
@@ -58,11 +88,56 @@ extension StoreWriter {
             listCreated = true
         }
         if let listID { try addTunesToList(listID: listID, userTuneIDs: userTuneIDs, at: time) }
-        return ImportResult(userTuneIDs: userTuneIDs, listID: listID, listCreated: listCreated)
+        try addInstruments(clerkUserID: plan.clerkUserID, instruments: plan.turnOn, at: time)
+        return ImportResult(
+            userTuneIDs: userTuneIDs, added: userTuneIDs.count - merged, merged: merged, listID: listID,
+            listCreated: listCreated)
+    }
+
+    /// Refuses the import when a row merges into a tune that is deleted or missing.
+    private func requireMergeTargets(_ tunes: [PlannedTune]) throws {
+        let targets = tunes.compactMap { planned -> (row: String, userTuneID: String)? in
+            guard case .merge(let row, let userTuneID, _, _) = planned else { return nil }
+            return (row, userTuneID)
+        }
+        guard !targets.isEmpty else { return }
+        let userTunes = try UserTune.filter(ids: Set(targets.map(\.userTuneID)))
+            .filter(UserTune.CodingKeys.deletedAt == nil).fetchAll(db)
+        let liveTuneIDs = try Tune.filter(ids: Set(userTunes.map(\.tuneID)))
+            .filter(Tune.CodingKeys.deletedAt == nil).select(Tune.CodingKeys.id, as: String.self).fetchSet(db)
+        let live = Set(userTunes.filter { liveTuneIDs.contains($0.tuneID) }.map(\.id))
+        let gone = targets.filter { !live.contains($0.userTuneID) }
+        guard gone.isEmpty else { throw CommandError.importTargetsGone(rows: gone.map(\.row)) }
+    }
+
+    /// Merges one row into a catalog tune as it is stored now, an earlier row's merge included.
+    private func merge(_ found: FoundTune, links: [LinkInput], into userTuneID: String, at time: Timestamp) throws {
+        guard let userTune = try UserTune.fetchOne(db, key: userTuneID),
+            let tune = try Tune.fetchOne(db, key: userTune.tuneID)
+        else { throw CommandError.tuneNotFound }
+        let storedLinks =
+            links.isEmpty
+            ? [] : try RecordingLink.filter(Column("tune_id") == tune.id && Column("deleted_at") == nil).fetchAll(db)
+        var found = found
+        found.links = links.map { FoundLink(url: $0.url, title: $0.title) }
+
+        let change = mergeAdds(
+            to: CatalogTune(tune: tune, userTune: userTune), linkURLs: storedLinks.map(\.url), from: found)
+        try updateTuneEntry(
+            tuneID: tune.id, userTuneID: userTuneID, tune: change.tunePatch(for: tune),
+            userTune: change.userTunePatch, at: time)
+        // The added links are some of `links`, in the same order
+        var added = change.added.links[...]
+        for link in links where link.url == added.first?.url {
+            added.removeFirst()
+            try addLink(tuneID: tune.id, link: link, at: time)
+        }
+        if change.unarchives { try setArchived(userTuneID, archived: false, at: time) }
     }
 }
 
 extension Commands {
+    /// Writes an import in one transaction; see ``StoreWriter/importTunes(_:at:)``.
     public func importTunes(_ plan: ImportPlan) async throws -> ImportResult {
         try await store.write { writer in try writer.importTunes(plan) }
     }

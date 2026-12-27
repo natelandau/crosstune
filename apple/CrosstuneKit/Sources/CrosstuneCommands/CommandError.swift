@@ -22,6 +22,9 @@ public enum CommandError: LocalizedError, Equatable, Sendable {
     case scanLimit
     case scanTooLarge
     case nothingToImport
+    /// The tunes that these rows of an import merge into were deleted since the review. Each row
+    /// is named by its review row's key.
+    case importTargetsGone(rows: [String])
 
     public static let tuneNotFoundMessage = "Tune not found"
     public static let tuneTitleRequiredMessage = "A tune needs a title"
@@ -44,7 +47,7 @@ public enum CommandError: LocalizedError, Equatable, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .tuneNotFound: Self.tuneNotFoundMessage
+        case .tuneNotFound, .importTargetsGone: Self.tuneNotFoundMessage
         case .tuneTitleRequired: Self.tuneTitleRequiredMessage
         case .listNotFound: Self.listNotFoundMessage
         case .listNameRequired: Self.listNameRequiredMessage

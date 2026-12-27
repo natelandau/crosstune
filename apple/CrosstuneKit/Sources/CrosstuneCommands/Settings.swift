@@ -112,14 +112,22 @@ private func storedNewTuneStatusValue(_ row: UserSettings?) -> String {
     return row.newTuneStatus
 }
 
+/// What a person can allow to be sent to be read with AI. Each kind has its own answer.
+public enum AIReadKind: Sendable {
+    case photos
+    case text
+}
+
 extension StoreWriter {
     /// Stores the settings row, keeping each field that is nil at its current value. A
     /// `newTuneGenre` of `.some(nil)` clears the genre.
     private func writeSettings(
         id: String, existing: UserSettings?, instruments: [String]? = nil, audioQuality: String? = nil,
         searchProviders: [String]? = nil, playFirst: String? = nil, newTuneGenre: String?? = nil,
-        newTuneStatus: String? = nil, tunerA4Hz: Int? = nil, at time: Timestamp = .now
+        newTuneStatus: String? = nil, tunerA4Hz: Int? = nil, aiPhotosAllowed: Bool? = nil,
+        aiTextAllowed: Bool? = nil, at time: Timestamp = .now
     ) throws {
+        let live = existing?.deletedAt == nil ? existing : nil
         try put(
             UserSettings(
                 id: id, createdAt: existing?.createdAt ?? time, updatedAt: time, deletedAt: nil,
@@ -130,6 +138,8 @@ extension StoreWriter {
                 newTuneGenre: newTuneGenre ?? storedNewTuneGenre(existing),
                 newTuneStatus: newTuneStatus ?? storedNewTuneStatusValue(existing),
                 tunerA4Hz: tunerA4Hz ?? storedTunerA4Hz(existing),
+                aiPhotosAllowed: aiPhotosAllowed ?? live?.aiPhotosAllowed,
+                aiTextAllowed: aiTextAllowed ?? live?.aiTextAllowed,
                 extra: existing?.extra ?? [:]),
             at: time)
     }
@@ -155,6 +165,17 @@ extension StoreWriter {
             next.removeAll { $0 == instrument }
         }
         try writeSettings(id: id, existing: existing, instruments: next, at: time)
+    }
+
+    /// Adds instruments to the ones the musician plays and removes none. Writes nothing when each
+    /// is already there, so the row never replaces a newer edit from another device for no reason.
+    public func addInstruments(clerkUserID: String, instruments: [String], at time: Timestamp = .now) throws {
+        guard !instruments.isEmpty else { return }
+        let id = settingsID(clerkUserID: clerkUserID)
+        let existing = try UserSettings.fetchOne(db, key: id)
+        let stored = storedInstruments(existing) ?? []
+        guard !Set(instruments).isSubset(of: stored) else { return }
+        try writeSettings(id: id, existing: existing, instruments: stored + instruments, at: time)
     }
 
     public func setAudioQuality(clerkUserID: String, quality: String, at time: Timestamp = .now) throws {
@@ -207,6 +228,19 @@ extension StoreWriter {
             next.removeAll { $0 == provider }
         }
         try writeSettings(id: id, existing: existing, searchProviders: normalizeSearchProviders(next), at: time)
+    }
+
+    /// Stores whether the person allows this kind to be sent to be read with AI. The other kind
+    /// keeps its answer, or stays unanswered.
+    public func setAIAllowed(
+        clerkUserID: String, kind: AIReadKind, allowed: Bool, at time: Timestamp = .now
+    ) throws {
+        let id = settingsID(clerkUserID: clerkUserID)
+        let existing = try UserSettings.fetchOne(db, key: id)
+        switch kind {
+        case .photos: try writeSettings(id: id, existing: existing, aiPhotosAllowed: allowed, at: time)
+        case .text: try writeSettings(id: id, existing: existing, aiTextAllowed: allowed, at: time)
+        }
     }
 }
 
@@ -267,6 +301,15 @@ extension Commands {
     ) async throws {
         try await store.write { writer in
             try writer.toggleSearchProvider(clerkUserID: clerkUserID, provider: provider, on: on, at: time)
+        }
+    }
+
+    /// Stores the answer for one kind; see ``StoreWriter/setAIAllowed(clerkUserID:kind:allowed:at:)``.
+    public func setAIAllowed(
+        clerkUserID: String, kind: AIReadKind, allowed: Bool, at time: Timestamp = .now
+    ) async throws {
+        try await store.write { writer in
+            try writer.setAIAllowed(clerkUserID: clerkUserID, kind: kind, allowed: allowed, at: time)
         }
     }
 }
