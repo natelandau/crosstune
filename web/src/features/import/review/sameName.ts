@@ -94,6 +94,33 @@ class TargetsByName {
   }
 }
 
+interface NamedTarget {
+  target: Target
+  names: ReadonlySet<string>
+}
+
+const catalogTargets = new WeakMap<readonly CatalogEntry[], NamedTarget[]>()
+
+/** Fold the names of a catalog once, as every change to the review compares with all of them. */
+function targetsOfCatalog(catalog: readonly CatalogEntry[]): NamedTarget[] {
+  const known = catalogTargets.get(catalog)
+  if (known) return known
+  const targets = catalog.map((entry, order): NamedTarget => {
+    const candidate: Candidate = {
+      id: candidateId('catalog', entry.userTune.id),
+      from: 'catalog',
+      archived: Boolean(entry.userTune.archived_at),
+      tune: entry,
+    }
+    return {
+      target: { order, candidate, details: null },
+      names: foldedNames([entry.tune.title, ...entry.tune.alternate_titles]),
+    }
+  })
+  catalogTargets.set(catalog, targets)
+  return targets
+}
+
 type ChooseAnswer = (row: string, candidates: readonly Candidate[]) => Answer | null
 
 export interface SameNameReview {
@@ -116,16 +143,7 @@ function reviewNames(
   chooseAnswer: ChooseAnswer,
 ): SameNameReview {
   const targets = new TargetsByName()
-  catalog.forEach((entry, order) => {
-    const candidate: Candidate = {
-      id: candidateId('catalog', entry.userTune.id),
-      from: 'catalog',
-      archived: Boolean(entry.userTune.archived_at),
-      tune: entry,
-    }
-    const names = foldedNames([entry.tune.title, ...entry.tune.alternate_titles])
-    targets.add({ order, candidate, details: null }, names)
-  })
+  for (const { target, names } of targetsOfCatalog(catalog)) targets.add(target, names)
 
   const questions: Question[] = []
   // By key, so a row that another merges into is replaced in its own place.

@@ -43,6 +43,11 @@ export interface ButtonProps extends Omit<
   onFailed?: (error: unknown) => void
   /** False for a button that leaves the screen when its work ends, where leaving confirms it. */
   showDone?: boolean
+  /**
+   * Work that a press did not start, such as the read of a dropped file, shown as a press's work
+   * is. Null when there is none.
+   */
+  work?: Promise<unknown> | null
   /** The press cannot go ahead, such as a form with errors: it shakes and does nothing. */
   isBlocked?: boolean
   /** Fills the glyph, for a transport glyph such as Play that reads as a solid shape. */
@@ -105,6 +110,7 @@ export function Button({
   onPress,
   onFailed,
   showDone = true,
+  work,
   isBlocked,
   solidIcon,
   glyph,
@@ -122,6 +128,7 @@ export function Button({
   const { element, state, press, content } = useWorkingControl(onPress, {
     showDone,
     onFailed,
+    work,
     ref,
   })
   const tone = BUTTON_TONE[variant]

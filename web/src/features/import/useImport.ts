@@ -56,7 +56,8 @@ export interface ImportSession {
   photos: readonly File[]
   /** Take files that were chosen or dropped, and open the page for their kind. */
   openFiles: (files: File[]) => void
-  isReadingFile: boolean
+  /** The read of the chosen file, for the button that shows it. Null once the person leaves. */
+  fileRead: Promise<void> | null
   isDraggingFiles: boolean
 
   chooseTab: (index: number) => void
@@ -70,7 +71,7 @@ export interface ImportSession {
   /** True once there is something to lose, so closing asks first. */
   hasData: boolean
   error: string | null
-  /** Start again at the sources with nothing left over. */
+  /** Start again at the sources. What the person gave to a source and did not import stays. */
   restart: () => void
   /** Close, after a question when there is something to lose. */
   cancel: () => void
@@ -99,16 +100,20 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const [history, setHistory] = useState(START)
   const [text, setText] = useState('')
   const [photos, setPhotos] = useState<readonly File[]>([])
+  const [fileRead, setFileRead] = useState<Promise<void> | null>(null)
   const page = currentPage(history)
 
   const clearDrafts = () => {
     setText('')
     setPhotos([])
+    setFileRead(null)
     fileAction.clear()
   }
   const review = useReview(active, ({ added, merged }) => {
+    // Only what was added: a list given to another source is still to import.
+    if (page.name === 'review' && page.source === 'paste') setText('')
+    if (page.name === 'review' && page.source === 'photo') setPhotos([])
     setHistory(historyFrom({ name: 'done', added, merged }))
-    clearDrafts()
   })
   const reset = () => {
     setHistory(START)
@@ -148,6 +153,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const move = (change: (current: typeof history) => typeof history) => {
     moves.current += 1
+    setFileRead(null)
     fileAction.clear()
     review.clearError()
     setHistory(change)
@@ -198,12 +204,20 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const hasFound = history.visits.some((visit) => HOLDS_FOUND.has(visit.page.name))
   const hasData = text.trim() !== '' || photos.length > 0 || hasFound
 
-  const askDiscard = () =>
-    confirm({
-      title: DISCARD_IMPORT_TITLE,
-      message: DISCARD_IMPORT_MESSAGE,
-      action: DISCARD,
-    })
+  const isAsking = useRef(false)
+  const askDiscard = async () => {
+    if (isAsking.current) return false
+    isAsking.current = true
+    try {
+      return await confirm({
+        title: DISCARD_IMPORT_TITLE,
+        message: DISCARD_IMPORT_MESSAGE,
+        action: DISCARD,
+      })
+    } finally {
+      isAsking.current = false
+    }
+  }
 
   /** Run a step that replaces the review, after a question when the person worked on it. */
   const replaceReview = async (step: () => void) => {
@@ -217,7 +231,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const readFile = (file: File) => {
     move(() => sourcePageOpened(START, 'file'))
     const started = moves.current
-    fileAction.run(async () => {
+    const read = fileAction.attempt(async () => {
       try {
         const found = await openImportFile(file)
         if (moves.current === started) receive('file', file, found)
@@ -226,10 +240,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
         if (moves.current === started) throw error
       }
     })
+    setFileRead(read)
   }
 
   const openFiles = (files: File[]) => {
-    if (review.pending || files.length === 0) return
+    if (review.pending || isAsking.current || files.length === 0) return
     const refusal = refusalOf(files)
     if (refusal !== null) {
       fileAction.run(() => Promise.reject(new Error(refusal)))
@@ -273,16 +288,19 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     },
     readPaste: () => {
       if (text.trim() === '' || goForward(text)) return
-      receive('paste', text, { kind: 'tunes', tunes: readList(text).tunes })
+      void replaceReview(() =>
+        receive('paste', text, { kind: 'tunes', tunes: readList(text).tunes }),
+      )
     },
     photos,
     openFiles,
-    isReadingFile: fileAction.pending,
+    fileRead,
     isDraggingFiles,
     chooseTab: (index) => {
       const tab = page.name === 'tab' ? page.workbook.tabs[index] : undefined
       if (page.name !== 'tab' || !tab || goForward(tab)) return
-      openColumns(page.source, tab, tableOfTab(tab.rows, page.workbook.date1904))
+      const { source, workbook } = page
+      void replaceReview(() => openColumns(source, tab, tableOfTab(tab.rows, workbook.date1904)))
     },
     columns,
     canImportColumns,
@@ -298,10 +316,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     review,
     hasData,
     error: review.error ?? fileAction.error,
-    restart: () => {
-      moves.current += 1
-      reset()
-    },
+    restart: () => move(() => START),
     cancel: () => void cancel(),
     dismiss: () => {
       if (hasData && history.at > 0) back()

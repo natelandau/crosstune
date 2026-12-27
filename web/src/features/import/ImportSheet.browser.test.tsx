@@ -16,9 +16,11 @@ import { TITLE_FIELD } from '../tune/tuneFormCopy'
 import { BACK, CANCEL, CONTINUE, DONE } from '../../ui/confirmCopy'
 import {
   CHOOSE_FILE,
+  CHOOSE_FILE_BUTTON,
   CHOOSE_PHOTOS,
   COLUMNS,
   DISCARD_IMPORT_TITLE,
+  FILE,
   GOOGLE_SHEETS,
   IMPORT_ANOTHER_LIST,
   IMPORT_LIST_LABEL,
@@ -56,8 +58,15 @@ const include = (title: string) => dialog().getByRole('checkbox', { name: includ
 const button = (name: string) => dialog().getByRole('button', { name, exact: true })
 // A source's row reads its title, then what it takes.
 const source = (title: string) => dialog().getByRole('button', { name: new RegExp(`^${title} `) })
-// A sheet on touch, so its role is the same as the import's.
-const discardQuestion = () => page.getByRole('dialog', { name: DISCARD_IMPORT_TITLE })
+// A sheet on touch, an alert on pointer.
+const discardQuestion = () =>
+  page
+    .getByRole('dialog', { name: DISCARD_IMPORT_TITLE })
+    .or(page.getByRole('alertdialog', { name: DISCARD_IMPORT_TITLE }))
+async function answerDiscard(answer: string) {
+  await discardQuestion().getByRole('button', { name: answer }).click()
+  await expect.element(discardQuestion()).not.toBeInTheDocument()
+}
 // The checkbox's input is visually hidden under its box, so a press lands on the row's label.
 async function toggle(title: string) {
   await expect.element(include(title)).toBeInTheDocument()
@@ -82,13 +91,32 @@ function render(db: CrosstuneDb, density: 'pointer' | 'touch' = 'pointer') {
   const analytics = recordingAnalytics()
   const onClosed = vi.fn()
   const Data = dataProviders({ db, analytics })
-  renderWithProviders(
+  const sheet = (open: boolean) => (
     <Data>
-      <ImportSheet open entry="settings" onClosed={onClosed} />
-    </Data>,
-    { density },
+      <ImportSheet open={open} entry="settings" onClosed={onClosed} />
+    </Data>
   )
-  return { analytics, onClosed }
+  const { rerender } = renderWithProviders(sheet(true), { density })
+  /** Opens the sheet again after it closed. */
+  const reopen = () => {
+    rerender(sheet(false))
+    rerender(sheet(true))
+  }
+  return { analytics, onClosed, reopen }
+}
+
+/** Drops a CSV file whose bytes arrive only when the returned function is called. */
+async function dropHeldFile(): Promise<() => void> {
+  const file = csvFile()
+  const bytes = await file.arrayBuffer()
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const read = vi.spyOn(File.prototype, 'arrayBuffer').mockReturnValueOnce(held.then(() => bytes))
+  await drop([file])
+  await expect.poll(() => read.mock.calls.length).toBe(1)
+  return release
 }
 
 /** Opens the paste page and fills it. */
@@ -115,11 +143,12 @@ async function drop(files: File[]) {
 }
 
 const csvFile = (name = 'tunes.csv') => new File(['Tune,Key\nCluck Old Hen,A'], name)
-const excelFile = () =>
+const excelFile = (targets?: string[]) =>
   new File(
     [
       workbookOf({
         rows: '<row><c t="str"><v>Tune</v></c></row><row><c t="str"><v>Cluck Old Hen</v></c></row>',
+        targets,
       }),
     ],
     'tunes.xlsx',
@@ -155,7 +184,7 @@ describe('the sources', () => {
 describe('files', () => {
   it.each([
     ['CSV file', csvFile],
-    ['Excel file', excelFile],
+    ['Excel file', () => excelFile()],
   ])('a dropped spreadsheet opens the columns page: %s', async (_, file) => {
     const { db } = await mount()
     await drop([file()])
@@ -211,21 +240,23 @@ describe('files', () => {
 
   it('ignores a file that was still being read when the person went back', async () => {
     await mount()
-    const file = csvFile()
-    const bytes = await file.arrayBuffer()
-    let release = () => {}
-    const held = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const read = vi.spyOn(File.prototype, 'arrayBuffer').mockReturnValue(held.then(() => bytes))
-    await drop([file])
-    await expect.poll(() => read.mock.calls.length).toBe(1)
+    const release = await dropHeldFile()
     await button(BACK).click()
     await source(PASTE).click()
     release()
     await pasteField().fill('Cluck Old Hen')
     await expect.element(button(CONTINUE)).toBeEnabled()
     await expect.element(pageNamed(PASTE)).toBeVisible()
+  })
+
+  it('shows that a file is being read, until the person goes back', async () => {
+    await mount()
+    await dropHeldFile()
+    await expect.element(button(CHOOSE_FILE_BUTTON)).toHaveAttribute('aria-busy', 'true')
+    await button(BACK).click()
+    await source(CHOOSE_FILE).click()
+    await expect.element(button(CHOOSE_FILE_BUTTON)).toBeEnabled()
+    await expect.element(button(CHOOSE_FILE_BUTTON)).not.toHaveAttribute('aria-busy')
   })
 
   it('a dropped file asks before it replaces an edited review', async () => {
@@ -243,6 +274,31 @@ describe('files', () => {
 })
 
 describe('closing', () => {
+  it('opens again with nothing left over', async () => {
+    const { onClosed, reopen } = await mount()
+    await paste(['Cluck Old Hen'])
+    const release = await dropHeldFile()
+    await button(CANCEL).click()
+    await discardQuestion().getByRole('button', { name: DISCARD }).click()
+    await expect.poll(() => onClosed.mock.calls.length).toBe(1)
+    reopen()
+    await expect.element(source(PASTE)).toBeVisible()
+    release()
+    await source(PASTE).click()
+    await expect.element(pasteField()).toHaveValue('')
+    await expect.element(pageNamed(PASTE)).toBeVisible()
+  })
+
+  it('ignores a drop while the question is open', async () => {
+    await mount()
+    await paste(['Cluck Old Hen'])
+    await button(CANCEL).click()
+    await expect.element(discardQuestion()).toBeVisible()
+    await drop([csvFile()])
+    await answerDiscard(CANCEL)
+    await expect.element(pasteField()).toHaveValue('Cluck Old Hen')
+  })
+
   it('cancel asks once there is something to lose', async () => {
     const { db, onClosed } = await mount({ density: 'touch' })
     await paste(['Cluck Old Hen'])
@@ -270,6 +326,8 @@ describe('the review', () => {
     await review(["Soldier's Joy", 'Cluck Old Hen', 'Red Haired Boy'])
     await button(addTunesLabel(3)).click()
     await expect.element(dialog().getByText(tunesAddedTitle(3))).toBeVisible()
+    // A screen reader reads the group's name as it takes the focus.
+    await expect.element(dialog().getByRole('group', { name: tunesAddedTitle(3) })).toHaveFocus()
     expect(await db.tunes.count()).toBe(3)
     await button(DONE).click()
     await expect.poll(() => onClosed.mock.calls.length).toBe(1)
@@ -412,6 +470,15 @@ describe('the review', () => {
     await expect.element(dialog().getByText(SHORTENED_NOTE)).not.toBeInTheDocument()
   })
 
+  it('offers no help with pasting for a file', async () => {
+    await mount()
+    await drop([new File(['a'.repeat(205)], 'tunes.txt')])
+    await expect.element(dialog().getByText(SHORTENED_NOTE)).toBeVisible()
+    await expect
+      .element(dialog().getByRole('link', { name: WHAT_CAN_I_PASTE }))
+      .not.toBeInTheDocument()
+  })
+
   it('sends the import events', async () => {
     const { analytics } = await mount()
     await review(['Cluck Old Hen', 'Red Haired Boy'])
@@ -475,15 +542,63 @@ describe('the review', () => {
     expect(sent(analytics, 'import_reviewed')).toHaveLength(1)
   })
 
-  it('reads the text again when Back then Continue changed it', async () => {
+  it('asks before changed text replaces an edited review', async () => {
     await mount()
     await review(['Cluck Old Hen'])
     await titleFields().fill('Edited')
     await button(BACK).click()
-    await pasteField().fill('Cluck Old Hen\nSally Goodin')
+    await pasteField().fill('Sally Goodin')
     await button(CONTINUE).click()
-    await expect.element(titleFields().first()).toHaveValue('Cluck Old Hen')
-    await expect.element(titleFields().nth(1)).toHaveValue('Sally Goodin')
+    await answerDiscard(CANCEL)
+    await pasteField().fill('Cluck Old Hen')
+    await button(CONTINUE).click()
+    await expect.element(titleFields()).toHaveValue('Edited')
+    await button(BACK).click()
+    await pasteField().fill('Sally Goodin')
+    await button(CONTINUE).click()
+    await answerDiscard(DISCARD)
+    await expect.element(titleFields()).toHaveValue('Sally Goodin')
+  })
+
+  it('asks before another tab replaces an edited review', async () => {
+    await mount()
+    const tab = (index: number) => button(`Tab ${index}`)
+    await drop([excelFile(['tab.xml', 'tab.xml'])])
+    await tab(0).click()
+    await button(CONTINUE).click()
+    await titleFields().fill('Edited')
+    await button(BACK).click()
+    await button(BACK).click()
+    await tab(1).click()
+    await answerDiscard(CANCEL)
+    await tab(0).click()
+    await button(CONTINUE).click()
+    await expect.element(titleFields()).toHaveValue('Edited')
+  })
+
+  it.each(['pointer', 'touch'] as const)(
+    'moves focus to the page that opens after the question: %s',
+    async (density) => {
+      await mount({ density })
+      await review(['Cluck Old Hen'])
+      await titleFields().fill('Edited')
+      await button(BACK).click()
+      await button(BACK).click()
+      await source(CHOOSE_FILE).click()
+      await answerDiscard(DISCARD)
+      await expect.element(dialog().getByRole('group', { name: FILE })).toHaveFocus()
+    },
+  )
+
+  it('keeps a typed list that was not the one added', async () => {
+    await mount()
+    await paste(['Red Haired Boy'])
+    await drop([csvFile()])
+    await button(CONTINUE).click()
+    await button(addTunesLabel(1)).click()
+    await button(IMPORT_ANOTHER_LIST).click()
+    await source(PASTE).click()
+    await expect.element(pasteField()).toHaveValue('Red Haired Boy')
   })
 
   it('asks about a tune that reached the catalog during the import', async () => {

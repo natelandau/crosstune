@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useLatest } from './useLatest'
 
 export type WorkingState = 'idle' | 'working' | 'done'
@@ -24,6 +24,11 @@ export interface WorkingOptions {
   /** False for a control that leaves the screen when its work ends, where leaving confirms it. */
   showDone?: boolean
   onFailed?: (error: unknown) => void
+  /**
+   * Work that a press did not start, such as the read of a dropped file. It shows as a press's
+   * work does, and other work in its place, or null, ends it.
+   */
+  work?: Promise<unknown> | null
 }
 
 function isThenable(value: unknown): value is PromiseLike<unknown> {
@@ -38,11 +43,12 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
  */
 export function useWorking(
   onPress: ((track: TrackWork) => void | Promise<unknown>) | undefined,
-  { showDone = true, onFailed }: WorkingOptions = {},
+  { showDone = true, onFailed, work: startedWork = null }: WorkingOptions = {},
 ): { state: WorkingState; press: () => void } {
   const [state, setState] = useState<WorkingState>('idle')
   const latestRef = useLatest({ onPress, onFailed, showDone })
-  const busy = useRef(false)
+  // The work that shows now, null when idle.
+  const current = useRef<PromiseLike<unknown> | null>(null)
   const mounted = useRef(false)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
 
@@ -70,28 +76,28 @@ export function useWorking(
 
   const run = useCallback(
     (work: PromiseLike<unknown>) => {
-      if (busy.current || !mounted.current) return
-      busy.current = true
+      if (current.current || !mounted.current) return
+      current.current = work
       later(() => setState('working'), WORKING_DELAY_MS)
       work.then(
         (value) => {
-          if (!mounted.current) return
+          if (!mounted.current || current.current !== work) return
           clearTimers()
           if (!latestRef.current.showDone || value === WORK_SUPERSEDED) {
-            busy.current = false
+            current.current = null
             setState('idle')
             return
           }
           setState('done')
           later(() => {
-            busy.current = false
+            current.current = null
             setState('idle')
           }, DONE_HOLD_MS)
         },
         (error: unknown) => {
-          if (!mounted.current) return
+          if (!mounted.current || current.current !== work) return
           clearTimers()
-          busy.current = false
+          current.current = null
           latestRef.current.onFailed?.(error)
           setState('idle')
         },
@@ -100,8 +106,19 @@ export function useWorking(
     [latestRef, later, clearTimers],
   )
 
+  useEffect(() => {
+    if (!startedWork) return
+    run(startedWork)
+    return () => {
+      if (current.current !== startedWork) return
+      clearTimers()
+      current.current = null
+      setState('idle')
+    }
+  }, [startedWork, run, clearTimers])
+
   const press = useCallback(() => {
-    if (busy.current) return
+    if (current.current) return
     const track: TrackWork = (work) => {
       run(work)
       return work

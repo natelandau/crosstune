@@ -4,6 +4,7 @@ import type { ImportEntry } from '../../usage/events'
 import { LIST_LIMITS, TUNE_LIMITS } from '../../api/vocabulary'
 import { Button } from '../../ui/Button'
 import { BACK, CONTINUE, DONE } from '../../ui/confirmCopy'
+import { restoreFocusAfterDialog } from '../../ui/dialogFocus'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { Checkbox } from '../../ui/form/Checkbox'
 import { FieldRow } from '../../ui/form/FieldRow'
@@ -171,7 +172,11 @@ export function ImportSheet({
       }
       onClosed={onClosed}
     >
-      <PageContent key={page.name} title={titleOf(page)} isDropTarget={session.isDraggingFiles}>
+      <PageContent
+        key={page.name}
+        name={page.name === 'done' ? tunesAddedTitle(page.added) : titleOf(page)}
+        isDropTarget={session.isDraggingFiles}
+      >
         <ErrorLine error={session.error} place="sheet" />
         <CurrentPage session={session} />
       </PageContent>
@@ -181,31 +186,31 @@ export function ImportSheet({
 
 /**
  * One page's content. As it replaces another page, it takes the focus, so a second Enter meant
- * for the page before does nothing, and a screen reader hears its name.
+ * for the page before does nothing, and a screen reader hears `name`.
  */
 function PageContent({
-  title,
+  name,
   isDropTarget,
   children,
 }: {
-  title: string
+  name: string
   isDropTarget: boolean
   children: ReactNode
 }) {
   const content = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = content.current
-    const active = document.activeElement
-    // As the sheet opens, the focus is still on the page behind it, and the sheet moves it.
-    const wasInSheet =
-      active === document.body || element?.closest('[role=dialog]')?.contains(active)
-    if (wasInSheet) element?.focus({ preventScroll: true })
+    const focusPage = () => element?.focus({ preventScroll: true })
+    // As the sheet opens, the focus is still on the page behind it, and the sheet moves it. A
+    // question that led to this page holds the focus until it has left.
+    if (element?.closest('[role=dialog]')?.contains(document.activeElement)) focusPage()
+    else restoreFocusAfterDialog(focusPage)
   }, [])
   return (
     <div
       ref={content}
       role="group"
-      aria-label={title}
+      aria-label={name}
       tabIndex={-1}
       data-pane-focus
       className={`rounded-(--radius) ${isDropTarget ? 'ring-accent ring-2' : ''}`}
@@ -249,7 +254,7 @@ function CurrentPage({ session }: { session: ImportSession }) {
         </Group>
       )
     case 'review':
-      return <ReviewPage review={session.review} />
+      return <ReviewPage review={session.review} isPasted={page.source === 'paste'} />
     case 'done':
       return <h3 className="t-heading px-4 pt-8 text-center">{tunesAddedTitle(page.added)}</h3>
     case 'permission':
@@ -304,7 +309,8 @@ function FilePage({ session }: { session: ImportSession }) {
     <div className="pt-4">
       <Button
         label={CHOOSE_FILE_BUTTON}
-        isDisabled={session.isReadingFile}
+        work={session.fileRead}
+        showDone={false}
         onPress={() => picker.current?.click()}
       />
       {/* The native picker cannot be styled, so it hides behind the button, out of the tab
@@ -326,9 +332,10 @@ function FilePage({ session }: { session: ImportSession }) {
   )
 }
 
-function ReviewPage({ review }: { review: ReviewSession }) {
+function ReviewPage({ review, isPasted }: { review: ReviewSession; isPasted: boolean }) {
   const { rows, dropped, status } = review
-  const showsHelp = rows.length === 0 || dropped > 0 || rows.some((row) => row.shortened)
+  const showsHelp =
+    isPasted && (rows.length === 0 || dropped > 0 || rows.some((row) => row.shortened))
   return (
     <>
       <Group
