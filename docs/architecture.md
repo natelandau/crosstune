@@ -48,9 +48,9 @@
 - Nothing the tuner hears leaves the device.
 - A user action runs a command. A command writes the row and an outbox
   entry in one transaction.
-- Only the sync engine talks to the network. The one exception: files
-  move over presigned R2 URLs in a transfer pass of their own, so a large
-  upload never blocks a sync.
+- Only the sync engine sends or pulls rows. Files move over presigned R2
+  URLs in a transfer pass of their own, so a large upload never blocks a
+  sync.
 - A local row keeps every server field the client does not know, and a
   push sends it back unchanged, so an older client never erases a newer
   field.
@@ -217,9 +217,9 @@
 
 ## Accounts and sign-in
 
-- Without an account, a feature that only the server can do, such as
-  saving audio from a link, offers an account instead. Never a sign-up
-  before a free feature or a purchase (`product.md`, Constraints).
+- Without an account, a feature that needs an account, such as saving
+  audio from a link, offers one instead. Never a sign-up before a free
+  feature or a purchase (`product.md`, Constraints).
 - Without an account, no location, link, or catalog data leaves the
   device, except what a person sends in an import: a photo or a list that
   they agreed to have read by AI, or a playlist link. The API gets only
@@ -276,11 +276,13 @@
   - http and https only.
   - Every redirect hop checked.
   - The connection made to the checked address.
-- An import never downloads a media URL that a client sent. It reads the
-  source page again and downloads only from that source's host.
-- An import checks plan and room before it is queued and before it
-  downloads. The download stops at the room left, so an account with no
-  room cannot make the server fetch a file it will refuse.
+- An audio import from a link never downloads a media URL that a client
+  sent. It reads the source page again and downloads only from that
+  source's host.
+- An audio import from a link checks plan and room before it is queued
+  and before it downloads. The download stops at the room left, so an
+  account with no room cannot make the server fetch a file it will
+  refuse.
 - A failed link resolve gives an untitled link, never an error.
 - The Apple app looks up a pasted link on the device, https only, never
   through the API, with or without an account. A playlist link goes

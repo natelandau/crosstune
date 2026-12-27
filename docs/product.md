@@ -69,8 +69,8 @@ none of them outranks the others.
 
 - Everyone starts on the free plan, with or without an account. No
   trials.
-- Free: the catalog, lists, links, scans, offline, the tuner, import,
-  with a few photo pages read by AI, export, and a few recordings at a
+- Free: the catalog, lists, links, scans, offline, the tuner, import
+  (with a few photo pages read by AI), export, and a few recordings at a
   time, each with playback, practice, and Trim. With an account, sync,
   and recordings and scans share one small storage quota.
 - Premium: unlimited recordings, more photo pages read by AI, and with an
