@@ -1,5 +1,8 @@
 /// A tune that an import found, before the person checks it. Every source of an import gives the
 /// same values, so one review reads them all.
+///
+/// `==` calls a composed and a decomposed title equal, as `String` does. The import rules compare
+/// titles by code point, so compare `unicodeScalars` to find the same title.
 public struct FoundTune: Equatable, Sendable {
     /// The title as written, or an empty string for a link with no title.
     public var title: String

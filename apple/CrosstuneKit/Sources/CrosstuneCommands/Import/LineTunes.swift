@@ -55,7 +55,8 @@ extension ListLine {
 
         guard let firstTitled = titled.first else {
             var seen: Set<[Unicode.Scalar]> = []
-            return piece.compactMap(\.address)
+            // A Markdown link whose text lost its title with the marker is still an address
+            return piece.flatMap { [$0.markdownLink, $0.address].compactMap(\.self) }
                 .filter { seen.insert(Array(addresses[$0].url)).inserted }
                 .map { LineTune(title: [], values: LineTuneValues(), addresses: [$0]) }
         }
@@ -64,9 +65,14 @@ extension ListLine {
         if let address = onlyAddressBesideText(in: piece) {
             for part in titled { addressesByPart[part].insert(address) }
         } else {
+            let linksWithTitle = titled.reduce(into: Set<Int>()) { $0.formUnion(addressesByPart[$1]) }
             var nearestTitled = firstTitled
             for (index, part) in parts.enumerated() {
-                if titles[index].hasLetterOrNumber { nearestTitled = index }
+                if titles[index].hasLetterOrNumber {
+                    nearestTitled = index
+                } else {
+                    addressesByPart[nearestTitled].formUnion(addressesByPart[index].subtracting(linksWithTitle))
+                }
                 addressesByPart[nearestTitled].formUnion(part.compactMap(\.address))
             }
         }

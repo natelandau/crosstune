@@ -1,20 +1,6 @@
-import Foundation
 import Testing
 
 @testable import CrosstuneCommands
-
-/// The cases the web client's list reader passes too, so both clients read a list the same way.
-private let importFixtures = URL(filePath: #filePath)
-    .deletingLastPathComponent()  // CrosstuneCommandsTests
-    .deletingLastPathComponent()  // Tests
-    .deletingLastPathComponent()  // CrosstuneKit
-    .deletingLastPathComponent()  // apple
-    .deletingLastPathComponent()  // repository root
-    .appending(path: "fixtures/import")
-
-private func sharedCases<Case: Decodable>(_ file: String) -> [Case] {
-    (try? JSONDecoder().decode([Case].self, from: Data(contentsOf: importFixtures.appending(path: file)))) ?? []
-}
 
 private struct ListCase: Decodable, CustomTestStringConvertible, Sendable {
     struct Expected: Decodable, Sendable {
@@ -54,9 +40,10 @@ private struct TrackTitleCase: Decodable, CustomTestStringConvertible, Sendable 
     var testDescription: String { name }
 }
 
-private let listCases: [ListCase] = sharedCases("list.json")
-private let needsAICases: [NeedsAICase] = sharedCases("needs-ai.json")
-private let trackTitleCases: [TrackTitleCase] = sharedCases("track-titles.json")
+/// The cases in `fixtures/import`, so this client and the web client read a list the same way.
+private let listCases: [ListCase] = importCases("list.json")
+private let needsAICases: [NeedsAICase] = importCases("needs-ai.json")
+private let trackTitleCases: [TrackTitleCase] = importCases("track-titles.json")
 
 /// The values of a tune that a list can give. Text is held as scalars, since `==` on `String`
 /// calls canonically equivalent spellings equal.
@@ -87,13 +74,11 @@ private struct ListValues: Equatable {
     }
 }
 
-struct ListReaderTests {
-    @Test func findsTheSharedCases() {
-        #expect(listCases.isEmpty == false)
-        #expect(needsAICases.isEmpty == false)
-        #expect(trackTitleCases.isEmpty == false)
-    }
+private func found(_ title: String, _ urls: String...) -> FoundTune {
+    FoundTune(title: title, links: urls.map { FoundLink(url: $0) })
+}
 
+struct ListReaderTests {
     @Test(arguments: listCases)
     fileprivate func readsTheSharedList(_ fixture: ListCase) {
         let read = ListReader.read(fixture.input)
@@ -115,6 +100,29 @@ struct ListReaderTests {
         let read = ListReader.read("Known:\r\n  1. **Silver Spear** D / Mason's Apron \r\nReel")
         let medley = "1. **Silver Spear** D / Mason's Apron"
         #expect(read.tunes.map(\.source) == [medley, medley, "Reel"])
+    }
+
+    /// The marker of a list can be inside the link's text, and only a symbol is left without it.
+    @Test(arguments: [
+        ("[1. ▶](https://example.com/1)", [found("", "https://example.com/1")]),
+        ("[[x] ▶](https://example.com/1)", [found("", "https://example.com/1")]),
+        ("[#3 ▶](https://example.com/1)", [found("", "https://example.com/1")]),
+        (
+            "[1. ▶](https://example.com/1) [Lost Girl](https://example.com/2)",
+            [found("", "https://example.com/1"), found("Lost Girl", "https://example.com/2")]
+        ),
+        ("[1. ▶](https://example.com/1) / Lost Girl", [found("Lost Girl", "https://example.com/1")]),
+        (
+            "[1. ▶](https://example.com/1) / Lost Girl https://example.com/2",
+            [found("Lost Girl", "https://example.com/1", "https://example.com/2")]
+        ),
+        (
+            "Lost John / [--- / Lost Girl](https://example.com/1)",
+            [found("Lost John"), found("Lost Girl", "https://example.com/1")]
+        ),
+    ])
+    func keepsALinkWhoseTextHasNoTitleLeft(_ list: String, _ expected: [FoundTune]) {
+        #expect(ListReader.read(list).tunes.map { ListValues($0) } == expected.map { ListValues($0) })
     }
 
     /// Unicode case rules turn a dotless i into `I` and a long s into `S`, but only `a` to `z` have

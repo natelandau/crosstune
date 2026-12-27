@@ -132,7 +132,8 @@ extension WrittenTuning {
     /// case, so `Dad` is a word.
     private static let lettersByLowercase: [String: String] = {
         let long = names.keys.filter { !isThreeStrings($0) }
-        return Dictionary(uniqueKeysWithValues: long.map { ($0.unicodeScalars.normalizedPhrase(), $0) })
+        // Two tunings that differ only in case must not stop an import, so one of them wins
+        return Dictionary(long.map { ($0.unicodeScalars.normalizedPhrase(), $0) }, uniquingKeysWith: min)
     }()
 
     private static func isThreeStrings(_ letters: String) -> Bool {
