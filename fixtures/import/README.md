@@ -74,3 +74,369 @@ The rules, in order:
 The cases here hold fewer than 500 titles, so they never reach the
 limit. The limit, merging before the limit is counted, and the help rule
 are pinned by each client's unit tests instead.
+
+## list.json
+
+`list.json` pins how a pasted or opened list becomes tunes. Each case is
+an `input` and the `expected` result: the `tunes` in order, and the
+`lineCount` of non-blank lines, headings included. Both clients must
+produce the same values.
+
+A tune has a `title`, a `key`, its `modes`, a `tuning`, a `status`, and
+its `links`. A value that the list does not give is `null`, or `[]` for
+`modes` and `links`. A tune with a link and no title has the title `""`,
+and the person must add one. A title is never corrected. Its capitals,
+spelling, and punctuation stay.
+
+### Words used in the rules
+
+- **Character**: one Unicode code point.
+- **Whitespace**: the set in rule 2 of `plain-list.json`. To trim is to
+  remove whitespace from both ends.
+- **Word character**: a character whose Unicode General_Category is a
+  letter (L), a mark (M), or a number (N).
+- **Separator**: one of `|` `,` `;` `:` `/` `-` `–` `—` `·` `•` `&` `+`.
+- **Digit**: `0` to `9` only.
+- Where a rule says that **case does not matter**, it means the letters
+  `a` to `z` and `A` to `Z` only. Everywhere else, case matters.
+- Where a phrase in a rule has a space, such as `Key of`, the text can
+  have any run of whitespace there.
+
+### Read the lines
+
+1. Split the text on `\r\n`, `\r`, and `\n`. Trim each line and skip a
+   blank one. Count every other line in `lineCount`.
+2. Set the addresses aside, as "Links and addresses" says. After this
+   step, a line is a row of characters and bare addresses. In rules 3 to
+   5, a bare address counts as one character that is not whitespace, a
+   word character, a separator, or a mark.
+3. Remove the Markdown marks, as "Marks" says. Trim the line.
+4. Strip leading markers with rule 6 of `plain-list.json`, repeatedly,
+   until none match.
+5. Make the line's text: a copy of the line with its bare addresses taken
+   out, as "Take an address out" says. If the text is a heading, as
+   "Headings" says, the line gives no tune, and its addresses are not
+   used.
+6. Read any other line for tunes, as "Tunes on a line" says.
+7. Give each tune of the line the values of the headings above it. The
+   heading's status always applies. The heading's key and modes apply
+   together, and only to a tune that has no key of its own. A tune with
+   its own key and no mode keeps no mode.
+
+### Links and addresses
+
+A bare address starts with `http://` or `https://`. Case does not matter.
+It starts the line or follows a character that is not a word character.
+
+- It runs to the next whitespace, `<`, `>`, `"`, or `|`, or to the end of
+  the line.
+- Then its last character is dropped, repeatedly, while that is one of
+  `.` `,` `;` `:` `!` `?` `'` `*` `~` `` ` ``, or a `)` or `]` with no
+  partner inside the address. The dropped characters stay in the line.
+- It needs at least one character after `://`. Without one, it is
+  ordinary text.
+
+A closing bracket has a partner when, counted from left to right, an
+earlier opening bracket of the same kind is still open.
+
+A Markdown link is `[text](address)`. Find these before the bare
+addresses, from left to right, at each `](`:
+
+- The text starts after the `[` that is the partner of this `]`. Brackets
+  in the links already found do not count. The text cannot hold another
+  Markdown link.
+- After `](` and optional whitespace, the address starts with `http://` or
+  `https://`. Case does not matter. It ends before the first whitespace,
+  or before the first `)` with no partner inside the address. It needs at
+  least one character after `://`.
+- After the address there can be whitespace and a link title. A link title
+  is text in `"` or in `'`, and it ends at the next same quote. After
+  optional whitespace, a `)` ends the link.
+- Anything else, such as `[Lost Girl](notes.md)`, is not a link and stays
+  as written.
+
+Replace a Markdown link with its text. Each character of the text belongs
+to the link. A `!` directly before the `[` is removed too. If the text has
+no word character outside the bare addresses in it, such as `[▶](...)`,
+replace the whole link with a bare address instead.
+
+An address is kept exactly as written.
+
+### Take an address out
+
+Do this for each bare address, from left to right:
+
+1. Remove the address, and all whitespace and separators directly on both
+   sides of it.
+2. If the characters now on both sides are `(` and `)`, `[` and `]`, or
+   `<` and `>`, remove both. Then remove the whitespace and separators at
+   that place again, and repeat this step.
+3. If there is something on both sides, another address included, put one
+   space there. Put none after `(` or `[`, and none before `.`, `!`, `?`,
+   `)`, or `]`.
+
+`Lost Girl - https://example.com/1` becomes `Lost Girl`.
+
+### Marks
+
+The marks are `**`, `__`, `~~`, `*`, `_`, and `` ` ``. Take them in this
+order. For each one:
+
+1. Find the first opening mark, from the left, that has a closing mark.
+   Use the nearest closing mark. Remove both marks. The text between them
+   stays.
+2. Repeat until there is no pair. Then take the next mark.
+
+An opening mark has no word character directly before it, and no
+whitespace directly after it. A closing mark has no whitespace directly
+before it, and no word character directly after it. The two marks do not
+overlap, and there is at least one word character or bare address between
+them. A mark with no pair stays, so `a_b_c` and `***` keep their
+characters. A backslash has no special meaning.
+
+### Headings
+
+First look at the line's text:
+
+- A text that starts with `#` is a heading. Its level is the number of `#`
+  at the start. Remove them and trim. If the rest ends with whitespace and
+  a run of `#`, remove that run, and trim. A number such as `#3` is
+  already gone, because it is a marker.
+- Any other text that ends with `:` is a heading with no level.
+- A text with neither is a heading with no level only when it is one of
+  the first three forms below.
+
+Then remove one `:` from the end, if there is one, and trim. The whole
+text that is left can name a status or a key. Case does not matter:
+
+| Form                                                                | Sets                                |
+| ------------------------------------------------------------------- | ----------------------------------- |
+| `Known`, `Learning`, `Unknown`, `Want to learn`, or `want_to_learn` | The status                          |
+| `Key of` and a key                                                  | The key and its mode, if it has one |
+| A key and `tunes`                                                   | The key and its mode, if it has one |
+| A key alone, only after `#` or before `:`                           | The key and its mode, if it has one |
+
+`Unknown` is the app's label for `want_to_learn`. A key alone with no `#`
+and no `:`, such as `G`, is a title.
+
+Keep a list of the headings in force, in order. It starts empty.
+
+- A heading with a level first removes every heading with no level, and
+  every heading with the same level or a greater number. Then, if it names
+  a status or a key, add it to the end. If it names neither, add nothing.
+- A heading with no level that names a status or a key first finds the
+  first heading in the list of the same kind, status or key. It removes
+  that heading and every heading after it. Then add it to the end.
+- A heading with no level that names neither, such as `Festival 2019:`,
+  changes nothing.
+
+The status in force is the last status in the list. The key in force is
+the last key, with its own mode.
+
+So the kind that comes first is the outer one. In `Learning`, `D tunes`,
+`G tunes`, `Known`, the key changes under Learning, and Known clears the
+key. A `#` heading ends every heading with no level, because a missing key
+is easier to correct than a wrong one.
+
+### Tunes on a line
+
+1. Cut the line into pieces, one before each Markdown link after the
+   first. When a `(` or `[` is directly before that link, cut before the
+   bracket. A line with one Markdown link, or none, is one piece. Remove
+   whitespace and separators from the end of every piece but the last.
+   This does not remove an address.
+2. Split each piece into parts on the three characters space, slash,
+   space (`" / "`), from left to right without overlap. Trim each part and
+   drop the empty ones.
+3. Take the bare addresses out of each part. A part that had one and has
+   no word character left is an address with no title. Every other part
+   gives one tune.
+4. Give the links to the tunes of the piece:
+   - A tune gets a Markdown link when its part holds a character of that
+     link's text. So each tune of a linked medley gets the link.
+   - If the piece holds only one address, it is a bare one, and there is
+     no word character before it or none after it, every tune of the
+     piece gets it.
+   - Otherwise a tune gets the bare addresses in its own part. The
+     addresses of a part with no title go to the nearest tune before it
+     in the piece, or to the first tune after it if there is none before.
+   - If the piece has no tune, each different address in it gives a tune
+     with the title `""`.
+5. Read the key and the tuning at the end of each title, as "Endings"
+   says.
+6. Join tunes from different pieces. Take the tunes from left to right. A
+   tune with a title joins the first tune of an earlier piece that has
+   exactly the same title and that agrees with it. Two tunes agree when
+   their keys, their modes, and their tunings are each equal or missing on
+   one of them. The joined tune keeps its place, fills its missing values
+   from the other, and gets the other's links.
+
+The links of a tune are in the order they are on the line. The same
+address is listed once.
+
+### Endings
+
+An ending is a key, a tuning, or both, at the end of a title. It has one
+of these forms:
+
+- **In brackets**: `(...)` or `[...]` that ends the title. The start is
+  the partner of the last bracket. Inside, after a trim, there is only a
+  key, only a tuning, or one of each in either order. Whitespace, `,`, `;`,
+  or `/`, or a run of these, stands between the two.
+- **Bare**: a key, or a tuning in letters, that ends the title and has
+  whitespace before it.
+
+Take endings off the title like this:
+
+1. If the title ends with an ending, take it off. Then remove whitespace
+   and separators from the end of the title. Do not take an ending off
+   when no word character would be left.
+2. After a tuning in letters, bare or alone in brackets, also take off a
+   name of that tuning that is in front of it. The name has whitespace
+   before it, and case does not matter. `Calico`, `Dead Man`, `Sawmill`,
+   and `Irish` stay, because they are also words in titles. Remove
+   whitespace and separators from the end again.
+3. Repeat from step 1 until there is nothing to take. Take at most one key
+   and one tuning. An ending that has a kind already taken is not taken,
+   and stops the repeat.
+4. If what is left still ends with an ending, or is only a key or a tuning
+   in letters, the line is not clear. The title stays whole, and the tune
+   has no key and no tuning of its own.
+
+A bare ending is part of the title, and is not an ending, when only
+whitespace stands between it and one of these words. Case does not matter,
+and the word is everything back to the whitespace before it:
+
+- `a`, but only before a key, because `A AEAE` is a key and a tuning
+- `an`, `the`, `my`, `i`
+- `and`, `or`, `&`, `+`
+- `as`, `at`, `en`, `for`, `from`, `in`, `of`, `to`, `with`
+- `chord`, `class`, `exhibit`, `grade`, `key`, `letter`, `model`, `no`,
+  `no.`, `number`, `part`, `plan`, `section`, `side`, `string`, `type`,
+  `version`, `vitamin`
+- `mr`, `mr.`, `mrs`, `mrs.`, `ms`, `ms.`
+- `cross`, `double`, `drop`, `open`, `standard`
+
+So `Waltz in A`, `Just As I Am`, and `Cluck Old Hen Cross A` stay whole.
+
+### Keys
+
+A key is a letter, then an optional sharp or flat, then an optional mode.
+
+- The letter is `A` to `G`. In a title it must be a capital.
+- The sharp or flat is `#`, `♯`, `b`, or `♭` directly after the letter, or
+  the word `sharp` or `flat` after whitespace or one hyphen.
+- The result must be one of these 17 keys, written this way in `key`: `A`,
+  `A#`, `Ab`, `B`, `Bb`, `C`, `C#`, `D`, `D#`, `Db`, `E`, `Eb`, `F`, `F#`,
+  `G`, `G#`, `Gb`.
+- The mode is a word from the table, after whitespace or one hyphen. `m`,
+  `min`, and `maj` can also be directly after the letter or the sign `#`,
+  `♯`, `b`, or `♭`. The single letter `m` can be only there.
+
+| Mode in `modes` | Written as                  |
+| --------------- | --------------------------- |
+| `major`         | `major`, `maj`              |
+| `minor`         | `minor`, `min`, `m`         |
+| `mixolydian`    | `mixolydian`, `mixo`, `mix` |
+| `dorian`        | `dorian`, `dor`             |
+| `modal`         | `modal`                     |
+
+Case does not matter for `sharp`, `flat`, and a mode after whitespace or a
+hyphen. In a title, `b` and a mode directly after the key must be small
+letters, so `AM` is not A minor. In a heading, case does not matter for
+any part. A key with no mode gives `[]`, not `major`.
+
+### Tunings
+
+These are the tunings that the app suggests. `tuning` holds the letters as
+they are in this table.
+
+| Letters   | Names               | Name alone in brackets |
+| --------- | ------------------- | ---------------------- |
+| `GDAE`    | `Standard`, `Irish` | No                     |
+| `AEAE`    | `Cross A`           | Yes                    |
+| `GDGD`    | `Cross G`           | Yes                    |
+| `ADAE`    | `High Bass`         | Yes                    |
+| `AEAC#`   | `Calico`            | Yes                    |
+| `DDAD`    | `Dead Man`          | Yes                    |
+| `gDGBD`   | `Open G`            | No                     |
+| `gCGBD`   | `Standard C`        | Yes                    |
+| `gCGCD`   | `Double C`          | Yes                    |
+| `gDGCD`   | `Sawmill`           | Yes                    |
+| `aDADE`   | `Double D`          | Yes                    |
+| `CGDA`    | `Standard`          | No                     |
+| `EADGBE`  | `Standard`          | No                     |
+| `DADGAD`  |                     |                        |
+| `DADGBE`  | `Drop D`            | Yes                    |
+| `DADF#AD` | `Open D`            | Yes                    |
+| `DGDGBD`  | `Open G`            | No                     |
+| `GDAD`    |                     |                        |
+| `ADAD`    |                     |                        |
+| `DAd`     |                     |                        |
+| `DAA`     |                     |                        |
+| `DAG`     |                     |                        |
+| `DAC`     |                     |                        |
+
+- Case does not matter for a tuning of four or more strings. A tuning of
+  three strings must be exactly as in the table, so `Dad` is a word. `♯` is
+  the same as `#`.
+- In brackets, a tuning is its letters, a name with Yes in the table, or
+  any of its names and then its letters. The letters can have their own
+  brackets: `Cross A (AEAE)`. Whitespace before those letters is optional
+  only when they have brackets. Case does not matter for a name.
+- A name with No belongs to more than one tuning, or can mean something
+  else, so it needs the letters.
+- A bare tuning is its letters only.
+
+## needs-ai.json
+
+`needs-ai.json` pins when a list goes to AI because these rules cannot
+read it well. Each case is an `input` and `needsAI`. The rules of
+`list.json` run first. `needsAI` is true when any of these is true:
+
+1. More than one line in five is longer than 80 characters. Measure the
+   line's text from rule 5 of `list.json`, with no marks, markers, or
+   addresses.
+2. More than one line in five has three or more titles between commas.
+   Cut the line into pieces with step 1 of "Tunes on a line", and take the
+   addresses out of each piece. The line counts when at least one piece
+   does. Split the piece on `,` and trim. A title here has at least one
+   letter (General_Category L). It is not a whole key or a whole tuning as
+   a title's brackets can hold them, and it is not `the`, `a`, or `an`,
+   where case does not matter.
+3. The list has more than 20 lines and gave exactly one tune.
+
+The lines are those that `lineCount` counts, headings included. More than
+one in five means that five times the number of such lines is greater than
+`lineCount`. The two kinds of line in 1 and 2 are counted apart.
+
+## track-titles.json
+
+`track-titles.json` pins the tune title that a track title from a music
+service gives. Each case is an `input` and the `title`. Whitespace and
+word character mean the same as for `list.json`.
+
+Trim the title. Then remove a note from its end, trim, and repeat until
+the title does not end with a note. A note is one of these:
+
+- `(...)` or `[...]` that ends the title, when the text inside is a note
+  text. The start is the partner of the last bracket.
+- The text after the last hyphen, `–`, or `—` that has whitespace on both
+  sides, when it is a note text. The dash goes too.
+
+Never remove a note when no word character would be left. A note in the
+middle of a title stays.
+
+Trim the text and compare it. Case does not matter for `a` to `z`. A note
+text is one of these:
+
+- It holds the word `remaster` or `remastered`, with no word character
+  directly before or after it.
+- It is `live`.
+- It starts with `live`, whitespace, and then `at`, `from`, `in`, `on`,
+  `recording`, `session`, `version`, or four digits `0` to `9`. No word
+  character comes directly after these.
+- It starts with `feat`, `feat.`, `ft`, `ft.`, or `featuring`, then
+  whitespace and at least one more character.
+
+Everything else stays, such as `(Hop High Ladies)`.

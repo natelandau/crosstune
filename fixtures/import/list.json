@@ -1,0 +1,2878 @@
+[
+  {
+    "name": "one-per-line",
+    "input": "Soldier's Joy\nCluck Old Hen",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Soldier's Joy",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "bullets",
+    "input": "- Soldier's Joy\n* Cluck Old Hen\n• Red Haired Boy\n◦ Sally Goodin\n▪ Drowsy Maggie",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Soldier's Joy",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Red Haired Boy",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Drowsy Maggie",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 5
+    }
+  },
+  {
+    "name": "numbers",
+    "input": "1. Soldier's Joy\n2) Cluck Old Hen\n#3 Red Haired Boy",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Soldier's Joy",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Red Haired Boy",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "checkboxes",
+    "input": "[ ] Soldier's Joy\n[x] Cluck Old Hen\n[X] Red Haired Boy\n☐ Sally Goodin\n☑ Drowsy Maggie\n✓ Silver Spear\n✔ Mason's Apron",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Soldier's Joy",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Red Haired Boy",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Drowsy Maggie",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Silver Spear",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Mason's Apron",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 7
+    }
+  },
+  {
+    "name": "notes-checklist",
+    "input": "☐ Sally Goodin\n☑ Red Haired Boy",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Red Haired Boy",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "combined-markers",
+    "input": "- [ ] Sally Goodin",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "stacked-markers",
+    "input": "1. - [x] Sally Goodin",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "nbsp-after-bullet",
+    "input": "-\u00a0Sally Goodin",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "tab-after-bullet",
+    "input": "-\tSally Goodin",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "marker-without-space-kept",
+    "input": "-Sally Goodin\n1.5 Step",
+    "expected": {
+      "tunes": [
+        {
+          "title": "-Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "1.5 Step",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "heading",
+    "input": "Reels:\nDrowsy Maggie",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Drowsy Maggie",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "heading-with-marker",
+    "input": "- Reels:\nDrowsy Maggie",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Drowsy Maggie",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "medley",
+    "input": "Silver Spear / Mason's Apron",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Silver Spear",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Mason's Apron",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "medley-empty-part",
+    "input": "Silver Spear /  / Mason's Apron",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Silver Spear",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Mason's Apron",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "dash-kept",
+    "input": "Cluck Old Hen - Bruce Molsky",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen - Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "slash-without-spaces-kept",
+    "input": "AC/DC Reel",
+    "expected": {
+      "tunes": [
+        {
+          "title": "AC/DC Reel",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "number-in-title-kept",
+    "input": "1952 Waltz",
+    "expected": {
+      "tunes": [
+        {
+          "title": "1952 Waltz",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "marker-only",
+    "input": "-\n1.\n[ ]",
+    "expected": { "tunes": [], "lineCount": 3 }
+  },
+  {
+    "name": "blank-lines",
+    "input": "\n  \nSoldier's Joy\n\t\n\u00a0\n\nCluck Old Hen\n\n",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Soldier's Joy",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "crlf",
+    "input": "A\r\nB\rC",
+    "expected": {
+      "tunes": [
+        {
+          "title": "A",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "B",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "C",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "bom",
+    "input": "\ufeffSoldier's Joy",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Soldier's Joy",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "parenthetical-kept",
+    "input": "Cluck Old Hen (A, cross-tuned)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen (A, cross-tuned)",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "medley-separators-do-not-overlap",
+    "input": "A / / B",
+    "expected": {
+      "tunes": [
+        {
+          "title": "A",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "/ B",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "ideographic-space-after-bullet",
+    "input": "-\u3000Sally Goodin",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "next-line-is-not-whitespace",
+    "input": "-\u0085Sally Goodin\n\u0085Red Haired Boy",
+    "expected": {
+      "tunes": [
+        {
+          "title": "-\u0085Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "\u0085Red Haired Boy",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "non-ascii-digits-kept",
+    "input": "٣. Sally Goodin",
+    "expected": {
+      "tunes": [
+        {
+          "title": "٣. Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "dashes-only-kept",
+    "input": "---",
+    "expected": {
+      "tunes": [
+        {
+          "title": "---",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  { "name": "empty", "input": "", "expected": { "tunes": [], "lineCount": 0 } },
+  {
+    "name": "hash-number-only",
+    "input": "#3",
+    "expected": { "tunes": [], "lineCount": 1 }
+  },
+  {
+    "name": "unknown-checkbox-kept",
+    "input": "[y] x",
+    "expected": {
+      "tunes": [
+        {
+          "title": "[y] x",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "checkbox-only",
+    "input": "[x]",
+    "expected": { "tunes": [], "lineCount": 1 }
+  },
+  {
+    "name": "carriage-return-then-crlf",
+    "input": "A\r\r\nB",
+    "expected": {
+      "tunes": [
+        {
+          "title": "A",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "B",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "combining-mark-after-bullet",
+    "input": "- \u0301Sally Goodin",
+    "expected": {
+      "tunes": [
+        {
+          "title": "\u0301Sally Goodin",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "key-at-end",
+    "input": "Cluck Old Hen A",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "key-in-brackets",
+    "input": "Cluck Old Hen (A)\nCluck Old Hen [A]\nCluck Old Hen(A)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "key-after-separator",
+    "input": "Cluck Old Hen - A\nCluck Old Hen – A\nCluck Old Hen, A\nCluck Old Hen: A",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 4
+    }
+  },
+  {
+    "name": "key-and-mode-after-dash",
+    "input": "Kitchen Girl - A mixolydian",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Kitchen Girl",
+          "key": "A",
+          "modes": ["mixolydian"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "minor-as-letter-m",
+    "input": "Shady Grove Em",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Shady Grove",
+          "key": "E",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "mode-spellings",
+    "input": "Kitchen Girl A mixo\nKitchen Girl A Mix\nShady Grove D dor\nShady Grove D Dorian\nShady Grove (D modal)\nShady Grove Dmin\nShady Grove D-minor\nSally Ann A maj\nSally Ann A Major",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Kitchen Girl",
+          "key": "A",
+          "modes": ["mixolydian"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Kitchen Girl",
+          "key": "A",
+          "modes": ["mixolydian"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Shady Grove",
+          "key": "D",
+          "modes": ["dorian"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Shady Grove",
+          "key": "D",
+          "modes": ["dorian"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Shady Grove",
+          "key": "D",
+          "modes": ["modal"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Shady Grove",
+          "key": "D",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Shady Grove",
+          "key": "D",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": "A",
+          "modes": ["major"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Sally Ann",
+          "key": "A",
+          "modes": ["major"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 9
+    }
+  },
+  {
+    "name": "sharps-and-flats",
+    "input": "Tater Patch Bb\nTater Patch B♭\nTater Patch B flat\nTater Patch B-flat minor\nTater Patch F♯m\nTater Patch C# minor",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Tater Patch",
+          "key": "Bb",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Tater Patch",
+          "key": "Bb",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Tater Patch",
+          "key": "Bb",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Tater Patch",
+          "key": "Bb",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Tater Patch",
+          "key": "F#",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Tater Patch",
+          "key": "C#",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 6
+    }
+  },
+  {
+    "name": "title-ends-in-bracket-after-key-is-removed",
+    "input": "Miss McLeod (Hop High Ladies) G",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Miss McLeod (Hop High Ladies)",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "capitals-kept",
+    "input": "CLUCK old Hen!! A",
+    "expected": {
+      "tunes": [
+        {
+          "title": "CLUCK old Hen!!",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "key-after-word-that-ends-titles",
+    "input": "Polly Put the Kettle On A",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Polly Put the Kettle On",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "key-for-each-medley-part",
+    "input": "Silver Spear D / Mason's Apron A",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Silver Spear",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Mason's Apron",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "key-only-for-the-part-that-has-it",
+    "input": "Silver Spear / Mason's Apron A",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Silver Spear",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Mason's Apron",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "letter-after-common-word-kept",
+    "input": "Waltz in A\nReel in the Key of C\nWaltz in A minor\nJust As I Am\nPart B\nVitamin D",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Waltz in A",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Reel in the Key of C",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Waltz in A minor",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Just As I Am",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Part B",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Vitamin D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 6
+    }
+  },
+  {
+    "name": "letter-alone-is-a-title",
+    "input": "A",
+    "expected": {
+      "tunes": [
+        {
+          "title": "A",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "letter-that-is-no-key-kept",
+    "input": "Old Joe Clark H",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Old Joe Clark H",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "key-the-app-does-not-offer-kept",
+    "input": "Cluck Old Hen Cb",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen Cb",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "small-letter-kept",
+    "input": "cluck old hen a\ncluck old hen (a)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "cluck old hen a",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "cluck old hen (a)",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "capital-m-is-not-minor",
+    "input": "Early in the Morning AM",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Early in the Morning AM",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "letter-with-no-space-before-kept",
+    "input": "Get 'Em\nCluck Old Hen-A",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Get 'Em",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen-A",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "two-keys-kept",
+    "input": "Cluck Old Hen G D\nCluck Old Hen (A) (D)\nCluck Old Hen A/D",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen G D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen (A) (D)",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen A/D",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "only-a-key-and-a-tuning-kept",
+    "input": "A AEAE",
+    "expected": {
+      "tunes": [
+        {
+          "title": "A AEAE",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "mode-without-a-key-kept",
+    "input": "Cluck Old Hen modal",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen modal",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "tuning-after-key",
+    "input": "Cluck Old Hen A AEAE",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "tuning-in-brackets",
+    "input": "Cluck Old Hen (AEAE)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "key-and-tuning-orders",
+    "input": "Cluck Old Hen AEAE A\nCluck Old Hen (A) (AEAE)\nCluck Old Hen (A, AEAE)\nCluck Old Hen [AEAE/A]\nCluck Old Hen - A - AEAE",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 5
+    }
+  },
+  {
+    "name": "tuning-by-name-in-brackets",
+    "input": "Elk River Blues (Calico)\nCluck Old Hen A (Cross A)\nCluck Old Hen (A, cross a)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Elk River Blues",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAC#",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "tuning-by-name-and-letters",
+    "input": "Cluck Old Hen Cross A (AEAE)\nCluck Old Hen A Cross A AEAE\nCluck Old Hen (Cross A (AEAE))",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "tuning-name-that-is-also-a-title-kept",
+    "input": "Old Dead Man (DDAD)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Old Dead Man",
+          "key": null,
+          "modes": [],
+          "tuning": "DDAD",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "tuning-name-outside-brackets-kept",
+    "input": "Cluck Old Hen Cross A\nWild Irish\nBlack Calico",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen Cross A",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Wild Irish",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Black Calico",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "tuning-name-with-two-meanings-kept",
+    "input": "Cluck Old Hen (Open G)\nCluck Old Hen (Standard)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen (Open G)",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen (Standard)",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "tuning-letters-in-any-case",
+    "input": "Cluck Old Hen gdgbd\nCluck Old Hen aeac♯",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen",
+          "key": null,
+          "modes": [],
+          "tuning": "gDGBD",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Cluck Old Hen",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAC#",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "three-string-tuning-needs-exact-case",
+    "input": "Angeline DAd\nMy Old Dad",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Angeline",
+          "key": null,
+          "modes": [],
+          "tuning": "DAd",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "My Old Dad",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "unknown-tuning-kept",
+    "input": "Cluck Old Hen (EEEE)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Cluck Old Hen (EEEE)",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "tuning-after-title-that-names-a-key",
+    "input": "Waltz in A (AEAE)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Waltz in A",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "status-headings",
+    "input": "Known\nSally Ann\nlearning:\nLost Girl\nUnknown\nLost John\nWANT TO LEARN\nBetty Baker\nwant_to_learn\nShady Grove",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Betty Baker",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Shady Grove",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        }
+      ],
+      "lineCount": 10
+    }
+  },
+  {
+    "name": "key-headings",
+    "input": "D tunes:\nSally Ann\nG tunes\nLost Girl\nKey of C\nLost John\nkey of em:\nBetty Baker\nB flat tunes\nShady Grove",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost John",
+          "key": "C",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Betty Baker",
+          "key": "E",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Shady Grove",
+          "key": "Bb",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 10
+    }
+  },
+  {
+    "name": "key-alone-is-a-heading-only-with-colon",
+    "input": "G:\nSally Ann\nD\nLost Girl",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "D",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 4
+    }
+  },
+  {
+    "name": "other-heading-changes-nothing",
+    "input": "Learning\nD tunes\nFestival 2019:\nSally Ann",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        }
+      ],
+      "lineCount": 4
+    }
+  },
+  {
+    "name": "heading-needs-the-whole-line",
+    "input": "Known Tunes of Clare\nKey of the Highway\nLearning to Fly",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Known Tunes of Clare",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Key of the Highway",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Learning to Fly",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "heading-with-marker-and-marks",
+    "input": "- **Key of G**\n- Sally Ann",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "key-inside-status",
+    "input": "Learning\nD tunes\nSally Ann\nG tunes\nLost Girl\nKnown\nLost John",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        }
+      ],
+      "lineCount": 7
+    }
+  },
+  {
+    "name": "status-inside-key",
+    "input": "D tunes\nLearning\nSally Ann\nKnown\nLost Girl\nG tunes\nLost John",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        },
+        {
+          "title": "Lost John",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 7
+    }
+  },
+  {
+    "name": "line-key-wins-over-heading-key",
+    "input": "Key of A minor\nSally Ann D\nLost Girl",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "heading-with-an-address",
+    "input": "Want to learn: https://example.com/list\nSally Ann",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "markdown-key-heading",
+    "input": "## Key of G\nSally Ann",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "markdown-key-under-status",
+    "input": "# Want to learn\n## G\nSally Ann\n## D\nLost Girl",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        }
+      ],
+      "lineCount": 5
+    }
+  },
+  {
+    "name": "markdown-other-heading-resets-key",
+    "input": "# Want to learn\n## G\nSally Ann\n## Festival\nLost Girl",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "want_to_learn",
+          "links": []
+        }
+      ],
+      "lineCount": 5
+    }
+  },
+  {
+    "name": "markdown-deeper-heading-ends-alone",
+    "input": "# G\nSally Ann\n## D\nLost Girl\n### Festival\nLost John\n## Reels\nBetty Baker",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost John",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Betty Baker",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 8
+    }
+  },
+  {
+    "name": "markdown-heading-forms",
+    "input": "#G tunes\nSally Ann\n## **E minor:** ##\nLost Girl",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "E",
+          "modes": ["minor"],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 4
+    }
+  },
+  {
+    "name": "markdown-heading-is-never-a-tune",
+    "input": "# Reels\n#\n## [Betty Baker](https://example.com/1)",
+    "expected": { "tunes": [], "lineCount": 3 }
+  },
+  {
+    "name": "markdown-heading-ends-plain-headings",
+    "input": "Learning\nD tunes\nSally Ann\n## Festival\nLost Girl",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 5
+    }
+  },
+  {
+    "name": "plain-key-replaces-markdown-key",
+    "input": "# Learning\n## G\nD tunes\nSally Ann\nKnown\nLost Girl",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": "known",
+          "links": []
+        }
+      ],
+      "lineCount": 6
+    }
+  },
+  {
+    "name": "markdown-link",
+    "input": "- [Betty Baker](https://example.com/1)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Betty Baker",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "markdown-link-with-key",
+    "input": "[Betty Baker](https://example.com/1) (D)\n[Betty Baker D](https://example.com/1)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Betty Baker",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Betty Baker",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "markdown-link-with-title-and-brackets",
+    "input": "[Lost Girl [live]]( https://example.com/lost_(girl)_a \"Lost Girl\" )",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl [live]",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/lost_(girl)_a"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "markdown-link-text-joins-the-title",
+    "input": "Lost Girl - [Bruce Molsky](https://example.com/1)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl - Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "markdown-link-with-no-words",
+    "input": "Lost Girl [▶](https://example.com/1)\n[https://example.com/2](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "markdown-image",
+    "input": "![Lost Girl](https://example.com/1)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "markdown-link-inside-a-link",
+    "input": "[[Lost Girl](https://example.com/1)](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "[Lost Girl]",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "link-that-is-no-web-address-kept",
+    "input": "[Lost Girl](notes.md)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "[Lost Girl](notes.md)",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "same-text-is-one-tune",
+    "input": "[Lost Girl](https://example.com/1) | [Lost Girl](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "different-text-is-two-tunes",
+    "input": "[Lost Girl](https://example.com/1) | [Lost John](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "same-text-shares-the-key",
+    "input": "[Lost Girl](https://example.com/1) | [Lost Girl](https://example.com/2) (A)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "same-text-with-two-keys-is-two-tunes",
+    "input": "[Sally Ann](https://example.com/1) A | [Sally Ann](https://example.com/2) D",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Sally Ann",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "links-in-brackets-or-with-no-separator",
+    "input": "[Lost Girl](https://example.com/1) ([Lost John](https://example.com/2))",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "(Lost John)",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "linked-medley",
+    "input": "[Last Chance / Sandy River Belle](https://example.com/1)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Last Chance",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Sandy River Belle",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "medley-of-links",
+    "input": "[Last Chance](https://example.com/1) / [Sandy River Belle](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Last Chance",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Sandy River Belle",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "medley-with-one-linked-tune",
+    "input": "Last Chance / [Sandy River Belle](https://example.com/1)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Last Chance",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Sandy River Belle",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "marks-removed",
+    "input": "**Lost Girl**\n__Lost Girl__\n*Lost Girl*\n_Lost Girl_\n~~Lost Girl~~\n`Lost Girl`\n***Lost Girl***\n**1. Lost Girl** A",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 8
+    }
+  },
+  {
+    "name": "checkbox-sets-no-status",
+    "input": "- [x] Sally Ann\n- [ ] Lost Girl",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Sally Ann",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "underscores-inside-a-word-kept",
+    "input": "a_b_c\n_a_b_",
+    "expected": {
+      "tunes": [
+        {
+          "title": "a_b_c",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "a_b",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "marks-with-no-pair-kept",
+    "input": "*Lost Girl\nLost Girl*\n***\n2*3*4",
+    "expected": {
+      "tunes": [
+        {
+          "title": "*Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl*",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "***",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "2*3*4",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 4
+    }
+  },
+  {
+    "name": "marks-around-an-address",
+    "input": "**[Lost Girl](https://example.com/a_b_)**\nLost John **https://example.com/2**",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/a_b_"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "address-alone",
+    "input": "https://example.com/1\n<https://example.com/2>",
+    "expected": {
+      "tunes": [
+        {
+          "title": "",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 2
+    }
+  },
+  {
+    "name": "address-under-headings",
+    "input": "Learning\nD tunes\nhttps://example.com/1",
+    "expected": {
+      "tunes": [
+        {
+          "title": "",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": "learning",
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "title-and-address",
+    "input": "Lost Girl https://example.com/1\nhttps://example.com/1 Lost Girl\nLost Girl: https://example.com/1\nLost Girl (https://example.com/1).\nLost Girl A - https://example.com/1",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl.",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 5
+    }
+  },
+  {
+    "name": "address-in-the-middle",
+    "input": "Lost Girl - https://example.com/1 - Bruce Molsky",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl Bruce Molsky",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "several-addresses-with-a-title",
+    "input": "Lost Girl https://example.com/2, https://example.com/1, https://example.com/2",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2", "https://example.com/1"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "several-addresses-with-no-title",
+    "input": "https://example.com/1 https://example.com/2",
+    "expected": {
+      "tunes": [
+        {
+          "title": "",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "address-ends",
+    "input": "HTTPS://Example.com/a_(b), Lost Girl\nxhttps://example.com\nhttps://",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["HTTPS://Example.com/a_(b)"]
+        },
+        {
+          "title": "xhttps://example.com",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "https://",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "one-address-after-a-medley",
+    "input": "Last Chance / Sandy River Belle https://example.com/1",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Last Chance",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Sandy River Belle",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "address-for-each-medley-part",
+    "input": "Last Chance https://example.com/1 / Sandy River Belle https://example.com/2",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Last Chance",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Sandy River Belle",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
+    "name": "address-as-its-own-part",
+    "input": "Last Chance https://example.com/1 / https://example.com/2",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Last Chance",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1", "https://example.com/2"]
+        }
+      ],
+      "lineCount": 1
+    }
+  }
+]

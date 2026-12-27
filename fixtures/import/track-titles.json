@@ -1,0 +1,105 @@
+[
+  {
+    "name": "remastered-in-brackets",
+    "input": "Lost Girl (Remastered 2015)",
+    "title": "Lost Girl"
+  },
+  {
+    "name": "remastered-after-dash",
+    "input": "Lost Girl - Remastered 2015",
+    "title": "Lost Girl"
+  },
+  {
+    "name": "year-before-remaster",
+    "input": "Lost Girl - 2015 Digital Remaster",
+    "title": "Lost Girl"
+  },
+  {
+    "name": "live-in-brackets",
+    "input": "Lost Girl (Live)",
+    "title": "Lost Girl"
+  },
+  {
+    "name": "live-after-dash",
+    "input": "Lost Girl - Live",
+    "title": "Lost Girl"
+  },
+  {
+    "name": "live-at-a-place",
+    "input": "Lost Girl (Live at the Old Mill)",
+    "title": "Lost Girl"
+  },
+  {
+    "name": "live-and-a-year",
+    "input": "Lost Girl [Live 1998]",
+    "title": "Lost Girl"
+  },
+  {
+    "name": "featuring-in-brackets",
+    "input": "Lost Girl (feat. Sam Reed)",
+    "title": "Lost Girl"
+  },
+  {
+    "name": "featuring-in-square-brackets",
+    "input": "Lost Girl [feat. Sam Reed]",
+    "title": "Lost Girl"
+  },
+  {
+    "name": "featuring-spellings",
+    "input": "Lost Girl (Ft Sam Reed (Banjo))",
+    "title": "Lost Girl"
+  },
+  {
+    "name": "several-notes",
+    "input": "Lost Girl (feat. Sam Reed) [Live] - Remastered 2015",
+    "title": "Lost Girl"
+  },
+  { "name": "spaces-trimmed", "input": "  Lost Girl  ", "title": "Lost Girl" },
+  {
+    "name": "alternate-title-kept",
+    "input": "Miss McLeod (Hop High Ladies)",
+    "title": "Miss McLeod (Hop High Ladies)"
+  },
+  {
+    "name": "live-in-a-name-kept",
+    "input": "Live Oak Reel",
+    "title": "Live Oak Reel"
+  },
+  {
+    "name": "live-in-a-bracketed-name-kept",
+    "input": "Old Reel (Live Oak)",
+    "title": "Old Reel (Live Oak)"
+  },
+  {
+    "name": "live-in-a-name-after-dash-kept",
+    "input": "Old Reel - Live Oak",
+    "title": "Old Reel - Live Oak"
+  },
+  {
+    "name": "note-in-the-middle-kept",
+    "input": "Lost Girl (Live) Reel",
+    "title": "Lost Girl (Live) Reel"
+  },
+  {
+    "name": "dash-with-no-spaces-kept",
+    "input": "Lost Girl-Live",
+    "title": "Lost Girl-Live"
+  },
+  { "name": "only-a-note-kept", "input": "(Live)", "title": "(Live)" },
+  {
+    "name": "other-note-kept",
+    "input": "Lost Girl (2015)",
+    "title": "Lost Girl (2015)"
+  },
+  {
+    "name": "featuring-with-no-name-kept",
+    "input": "Lost Girl (feat.)",
+    "title": "Lost Girl (feat.)"
+  },
+  {
+    "name": "part-of-a-word-kept",
+    "input": "Lost Girl (Premastered)",
+    "title": "Lost Girl (Premastered)"
+  },
+  { "name": "key-kept", "input": "Lost Girl A (Live)", "title": "Lost Girl A" }
+]
