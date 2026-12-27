@@ -102,6 +102,10 @@ const TWO_LETTERS = /\p{L}\p{L}/u
 
 /** The cell's text as a column name to compare, or empty when it holds no letter or number. */
 export function columnName({ text }: Cell): string {
+  return foldName(text)
+}
+
+function foldName(text: string): string {
   return foldText(text).replace(NOT_LETTERS_OR_NUMBERS, ' ').trim()
 }
 
@@ -121,6 +125,11 @@ export function namedColumn({ name, values }: TableColumn): NamedColumn {
 
 export function isOnlyLinks({ text, urls }: Cell): boolean {
   return text === '' && urls.length > 0
+}
+
+/** The instruments that a text can name, with one for each but `Banjo`, or none. */
+export function instrumentsOfText(text: string): readonly Instrument[] {
+  return INSTRUMENTS_OF_WORD.get(foldName(text)) ?? []
 }
 
 /** What a name says with no look at the values or the names beside it. */

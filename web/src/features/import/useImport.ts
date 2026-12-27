@@ -292,7 +292,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     importColumns: () => {
       if (page.name !== 'columns' || !canImportColumns || goForward(page)) return
       const { rows, date1904, otherTunes } = page.table
-      const tunes = tunesFromTable(rows, columns, page.headerRow, date1904)
+      const tunes = tunesFromTable(rows, columns, page.headerRow, {
+        played: instrumentsFrom(settings),
+        date1904,
+      })
       receive(page.source, page, { kind: 'tunes', tunes: [...tunes, ...otherTunes] })
     },
     review,

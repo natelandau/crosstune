@@ -26,6 +26,7 @@ export interface TuneCase {
 
 export interface RowCase extends TuneCase {
   tunings?: Partial<Record<Instrument, string>>
+  capos?: Partial<Record<Instrument, number>>
 }
 
 export interface CatalogCase extends TuneCase {
@@ -39,6 +40,7 @@ export function foundTuneFrom(row: RowCase): FoundTune {
     key: row.key ?? null,
     modes: (row.modes ?? []) as Mode[],
     tunings: row.tunings ?? {},
+    capos: row.capos ?? {},
     looseTuning: row.tuning ?? null,
     status: (row.status ?? null) as TuneStatus | null,
     genre: row.genre ?? null,

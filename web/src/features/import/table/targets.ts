@@ -10,6 +10,8 @@ export type PlainTarget =
   | 'status'
   | 'key'
   | 'modes'
+  /** Tunings that each name their instrument, as an export of Crosstune writes them. */
+  | 'tunings'
   | 'genre'
   | 'tune_type'
   | 'time_signature'
@@ -31,6 +33,7 @@ const TUNING_INSTRUMENTS: ReadonlyMap<ColumnTarget, Instrument> = new Map(
 
 const SHARED_TARGETS: ReadonlySet<ColumnTarget> = new Set([
   'links',
+  'tunings',
   'dont_import',
   'choose_instrument',
 ])

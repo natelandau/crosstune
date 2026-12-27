@@ -82,6 +82,7 @@ export const COLUMN_TARGET_LABELS: Readonly<Record<PlainTarget, string>> = {
   status: STATUS_HEADER,
   key: KEY,
   modes: DETAIL_LABELS.mode,
+  tunings: 'Tunings',
   genre: DETAIL_LABELS.genre,
   tune_type: DETAIL_LABELS.tune_type,
   time_signature: DETAIL_LABELS.time_signature,

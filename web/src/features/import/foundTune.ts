@@ -14,6 +14,8 @@ export interface FoundTune {
   key: string | null
   modes: Mode[]
   tunings: Partial<Record<Instrument, string>>
+  /** Only a source that names its instruments, such as an export of Crosstune, gives these. */
+  capos: Partial<Record<Instrument, number>>
   /** A tuning that the source wrote without saying which instrument it is for. */
   looseTuning: string | null
   status: TuneStatus | null
@@ -44,6 +46,7 @@ export function foundTune(title: string, fields: Partial<FoundTune> = {}): Found
     key: null,
     modes: [],
     tunings: {},
+    capos: {},
     looseTuning: null,
     status: null,
     genre: null,

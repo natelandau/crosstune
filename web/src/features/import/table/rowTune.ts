@@ -1,12 +1,13 @@
-import { LINK_LIMITS, TUNE_LIMITS } from '../../../api/vocabulary'
+import { LINK_LIMITS, TUNE_LIMITS, type Instrument } from '../../../api/vocabulary'
 import { foldText } from '../../../text/fold'
 import { tidyNames } from '../../../text/names'
 import { foundTune, type FoundTune } from '../foundTune'
 import { notImportedValue } from '../importCopy'
 import { hasLetterOrNumber, isTooLong } from '../list/characters'
 import { tuningOfInstrument } from '../list/tunings'
-import { isEmptyCell, readCell, type Cell } from './cells'
+import { isEmptyCell, readCell, withoutExportQuote, type Cell } from './cells'
 import { readDate, type DateOrder } from './dates'
+import { namesInstruments, readNamedTunings, type NamedTuning } from './namedTunings'
 import { instrumentOfTarget, targetLabel, type ColumnTarget } from './targets'
 import { readKey, readModes, readStatus, readTimeSignature } from './values'
 
@@ -58,7 +59,7 @@ function readAlternateTitles(cell: Cell, title: string): string[] {
 export function readRowTune(
   row: readonly string[],
   columns: readonly ImportedColumn[],
-  date1904: boolean,
+  { played, date1904 }: { played: ReadonlySet<Instrument>; date1904: boolean },
 ): FoundTune | null {
   const cells = columns.map(({ index, target }) =>
     readCell(row[index] ?? '', target === 'title' ? 'title' : 'other'),
@@ -91,16 +92,34 @@ export function readRowTune(
     return unusable
   }
 
+  /** Keep the first tuning or capo of the row for an instrument, and say whether it was. */
+  const keepTuning = ({ instrument, tuning, capo }: NamedTuning): boolean => {
+    if (instrument in tune.tunings || instrument in tune.capos) return false
+    if (tuning !== null) tune.tunings[instrument] = tuningOfInstrument(tuning, instrument) ?? tuning
+    if (capo !== null) tune.capos[instrument] = capo
+    return true
+  }
+
+  /** Read a tuning column, where `instrument` is the one it is for, if any. */
+  const readTunings = (text: string, instrument: Instrument | null): string[] => {
+    if (namesInstruments(text)) {
+      return readNamedTunings(text, played).flatMap(({ written, named }) =>
+        named && keepTuning(named) ? [] : written,
+      )
+    }
+    const isKept =
+      instrument !== null &&
+      !isTooLong(text, TUNE_LIMITS.tuning) &&
+      keepTuning({ instrument, tuning: text, capo: null })
+    return isKept ? [] : [text]
+  }
+
   /** Put the cell's text in the tune, and give back what the tune cannot hold. */
   const readText = (column: ImportedColumn, cell: Cell): string[] => {
     const { target, dateOrder } = column
     const { text } = cell
     const instrument = instrumentOfTarget(target)
-    if (instrument) {
-      if (isTooLong(text, TUNE_LIMITS.tuning)) return [text]
-      tune.tunings[instrument] = tuningOfInstrument(text, instrument) ?? text
-      return []
-    }
+    if (instrument || target === 'tunings') return readTunings(text, instrument)
 
     switch (target) {
       case 'status':
@@ -167,7 +186,9 @@ export function readRowTune(
       tune.notImported.push(notImportedValue(label, value))
 
     if (target === 'notes') {
-      const notes = (row[index] ?? '').replace(LINE_BREAK, '\n').trim()
+      const notes = withoutExportQuote(row[index] ?? '')
+        .replace(LINE_BREAK, '\n')
+        .trim()
       if (isTooLong(notes, TUNE_LIMITS.notes)) note(notes.replaceAll('\n', ' '))
       else tune.notes = notes
       return

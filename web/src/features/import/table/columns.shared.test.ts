@@ -39,7 +39,8 @@ async function readCase(c: ColumnsCase) {
   if (!rows) throw new Error(`${c.name}: expected rows or a text with a Markdown table`)
 
   let headerRow = findHeaderRow(rows, isMarkdown)
-  let choices = chooseColumns(rows, new Set(c.instruments as Instrument[]), headerRow)
+  const played = new Set(c.instruments as Instrument[])
+  let choices = chooseColumns(rows, played, headerRow)
   for (const change of c.changes ?? []) {
     if ('columnNames' in change) headerRow = changeHeaderRow(rows, isMarkdown, change.columnNames)
     else choices = changeColumnTarget(choices, change.column, change.target as ColumnTarget)
@@ -47,7 +48,10 @@ async function readCase(c: ColumnsCase) {
   return {
     headerRow,
     targets: choices.map(({ target }) => target),
-    tunes: tunesFromTable(rows, choices, headerRow, c.date1904 ?? false).map(withoutSource),
+    tunes: tunesFromTable(rows, choices, headerRow, {
+      played,
+      date1904: c.date1904 ?? false,
+    }).map(withoutSource),
     ...(markdown && { otherTunes: markdown.otherTunes.map(withoutSource) }),
   }
 }

@@ -1,7 +1,6 @@
 import { INSTRUMENTS, type Instrument } from '../../../api/vocabulary'
 import { foldText } from '../../../text/fold'
 import type { FoundTune } from '../foundTune'
-import { tuningOfInstrument } from '../list/tunings'
 import { cellAt, columnCount, isEmptyCell, readRows, type Cell, type TableRow } from './cells'
 import {
   canNameTitle,
@@ -16,6 +15,8 @@ import {
   type TableColumn,
 } from './columnNames'
 import { findDateOrder } from './dates'
+import { chooseInstrument, findFittingInstruments } from './instrumentChoice'
+import { namesInstruments } from './namedTunings'
 import { readRowTune, type ImportedColumn } from './rowTune'
 import { isImported, isSharedTarget, tuningTarget, type ColumnTarget } from './targets'
 import { isTuningInLetters, readKey, readModes, readStatus, readTimeSignature } from './values'
@@ -128,29 +129,6 @@ function findTitleColumn(columns: readonly TableColumn[], isOpen: (column: numbe
   return best
 }
 
-/** The instruments, of those possible, that have every known tuning among the values. */
-function findFittingInstruments(
-  values: readonly Cell[],
-  possible: readonly Instrument[],
-): Instrument[] {
-  let fitting = [...possible]
-  for (const text of new Set(values.map((value) => value.text))) {
-    const having = possible.filter((instrument) => tuningOfInstrument(text, instrument) !== null)
-    if (having.length > 0) fitting = fitting.filter((instrument) => having.includes(instrument))
-  }
-  return fitting
-}
-
-function chooseInstrument(
-  fitting: readonly Instrument[],
-  played: ReadonlySet<Instrument>,
-): Instrument | null {
-  const playedAndFitting = fitting.filter((instrument) => played.has(instrument))
-  const candidates = playedAndFitting.length > 0 ? playedAndFitting : fitting
-  const [only] = candidates
-  return candidates.length === 1 && only ? only : null
-}
-
 /** Choose what each column holds, from its name first and then from its values. */
 export function chooseColumns(
   rows: Rows,
@@ -194,7 +172,12 @@ export function chooseColumns(
   columns.forEach(({ values }, index) => {
     const possible = possibleInstruments.get(index)
     if (!possible || values.length === 0) return
-    const fitting = findFittingInstruments(values, possible)
+    const texts = values.map(({ text }) => text)
+    if (texts.every(namesInstruments)) {
+      targets[index] = 'tunings'
+      return
+    }
+    const fitting = findFittingInstruments(texts, possible)
     fittingInstruments.set(index, fitting)
     const instrument = chooseInstrument(fitting, played)
     const target = instrument && tuningTarget(instrument)
@@ -223,12 +206,15 @@ export function changeColumnTarget(
   })
 }
 
-/** Read each row into a tune, with what each column was chosen to hold. No title, no tunes. */
+/**
+ * Read each row into a tune, with what each column was chosen to hold. No title, no tunes. The
+ * instruments `played` settle which banjo a tuning such as `Banjo: capo 2` is for.
+ */
 export function tunesFromTable(
   rows: Rows,
   choices: readonly ColumnChoice[],
   headerRow: number | null,
-  date1904: boolean,
+  { played, date1904 }: { played: ReadonlySet<Instrument>; date1904: boolean },
 ): FoundTune[] {
   if (!choices.some(({ target }) => target === 'title')) return []
   const tuneRows = rowsBelowNames(readRows(rows), headerRow)
@@ -243,7 +229,9 @@ export function tunesFromTable(
         ]
       : [],
   )
-  return tuneRows.flatMap(({ index }) => readRowTune(rows[index] ?? [], columns, date1904) ?? [])
+  return tuneRows.flatMap(
+    ({ index }) => readRowTune(rows[index] ?? [], columns, { played, date1904 }) ?? [],
+  )
 }
 
 function dateOrderOf(rows: readonly TableRow[], column: number) {

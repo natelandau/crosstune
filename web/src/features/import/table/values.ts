@@ -14,6 +14,8 @@ const STATUSES_BY_NAME = new Map([...STATUS_HEADINGS, ...MARKED_STATUS_HEADINGS]
 const MODES_BY_SPELLING = new Map(Object.entries(MODE_SPELLINGS))
 
 const MODE_SEPARATOR = /[,;/&]/
+const PART_LETTERS = 'abcd'
+const PART_AND_MODE = /^([a-d])\s*:\s*(.*)$/
 const TIME_SIGNATURE = /^(\d+)\s*\/\s*(\d+)$/
 
 export function readStatus(text: string): TuneStatus | null {
@@ -24,17 +26,26 @@ export function readKey(text: string): KeyAndModes | null {
   return wholeKey(text, 'heading')
 }
 
-/** Read one mode word for each part of the tune, or return null when any other text is there. */
+function readMode(word: string): Mode | undefined {
+  // One letter is a mode only directly after a key, as in "Am".
+  return word.length > 1 ? MODES_BY_SPELLING.get(word) : undefined
+}
+
+/**
+ * Read one mode word for each part of the tune, or return null when any other text is there.
+ * Every word can have the letter of its part before it, as in `A: Mixolydian; B: Other`.
+ */
 export function readModes(text: string): Mode[] | null {
-  const modes: Mode[] = []
-  for (const written of text.split(MODE_SEPARATOR)) {
-    const word = lowerAscii(written.trim())
-    // One letter is a mode only directly after a key, as in "Am".
-    const mode = word.length > 1 ? MODES_BY_SPELLING.get(word) : undefined
-    if (!mode) return null
-    modes.push(mode)
-  }
-  return modes.length <= TUNE_LIMITS.modes ? modes : null
+  const words = text.split(MODE_SEPARATOR).map((word) => lowerAscii(word.trim()))
+  if (words.length > TUNE_LIMITS.modes) return null
+  const namesParts = PART_AND_MODE.test(words[0] ?? '')
+  const modes = words.flatMap((word, index) => {
+    if (!namesParts) return readMode(word) ?? []
+    const [, letter, name = ''] = PART_AND_MODE.exec(word) ?? []
+    if (letter !== PART_LETTERS[index]) return []
+    return name === 'other' ? 'other' : (readMode(name) ?? [])
+  })
+  return modes.length === words.length ? modes : null
 }
 
 export function readTimeSignature(text: string): TimeSignature | null {

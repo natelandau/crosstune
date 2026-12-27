@@ -19,6 +19,9 @@ type CellKind = 'title' | 'other'
 
 const EMPTY_CELL: Cell = { lines: [], text: '', urls: [] }
 
+// A quote before anything else is part of the text, as in the title 'Round the Horn.
+const EXPORT_QUOTE = /^'(?=[=+\-@\t\r\n]|\s*\d+([/-])\d+(?:\1\d+)?\s*$)/
+
 const HOLDS_NO_TEXT = /^[\s|,;:/–—·•&+.?*_~=-]*$/
 const MAY_HOLD_MARKS_OR_ADDRESSES = /[*_~`]|:\/\//
 
@@ -28,7 +31,16 @@ function readLine(line: string, kind: CellKind): { text: string; characters: Lin
   return { characters, text: withoutAddresses(characters) }
 }
 
-export function readCell(written: string, kind: CellKind = 'other'): Cell {
+/**
+ * Drop the `'` that an export of Crosstune puts before a cell that a spreadsheet would read as a
+ * formula or a date.
+ */
+export function withoutExportQuote(written: string): string {
+  return written.replace(EXPORT_QUOTE, '')
+}
+
+export function readCell(cell: string, kind: CellKind = 'other'): Cell {
+  const written = withoutExportQuote(cell)
   if (HOLDS_NO_TEXT.test(written)) return EMPTY_CELL
   const lines: string[] = []
   const urls = new Set<string>()

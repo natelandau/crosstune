@@ -4,7 +4,10 @@ import { chooseColumns, findHeaderRow, tunesFromTable } from './columns'
 
 function readTunes(rows: string[][]): FoundTune[] {
   const headerRow = findHeaderRow(rows, false)
-  return tunesFromTable(rows, chooseColumns(rows, new Set(), headerRow), headerRow, false)
+  return tunesFromTable(rows, chooseColumns(rows, new Set(), headerRow), headerRow, {
+    played: new Set(),
+    date1904: false,
+  })
 }
 
 describe('tunesFromTable', () => {
