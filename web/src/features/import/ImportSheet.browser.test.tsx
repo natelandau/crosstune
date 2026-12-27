@@ -444,17 +444,31 @@ describe('the review', () => {
     await expect.element(button(addTunesLabel(1))).toBeDisabled()
   })
 
-  it('does not count a blank title', async () => {
+  it('Add waits until a checked row has a title or is unchecked', async () => {
     const { db } = await mount()
     await review(['Cluck Old Hen', 'Red Haired Boy'])
     await expect.element(button(addTunesLabel(2))).toBeEnabled()
     await retitle('Cluck Old Hen', '   ')
-    await expect.element(button(addTunesLabel(1))).toBeEnabled()
-    await retitle('Red Haired Boy', '')
-    await expect.element(button(addTunesLabel(0))).toBeDisabled()
-    await retitle('Red Haired Boy', 'Red Haired Boy')
+    await expect.element(dialog().getByText(leftToChooseText(1))).toBeVisible()
+    await expect.element(button(addTunesLabel(1))).toBeDisabled()
+    await retitle('Cluck Old Hen', 'Cluck Old Hen')
+    await expect.element(button(addTunesLabel(2))).toBeEnabled()
+    await retitle('Cluck Old Hen', '')
+    await toggle('Cluck Old Hen')
     await button(addTunesLabel(1)).click()
     await expect.poll(() => titles(db)).toEqual(['Red Haired Boy'])
+  })
+
+  it.each([
+    ['Done on a tune', editTuneName('Red Haired Boy')],
+    ['Done on Set for All', SET_FOR_ALL],
+  ])('%s goes back to the button that opened it', async (_, opener) => {
+    await mount()
+    await review(['Cluck Old Hen', 'Red Haired Boy'])
+    await button(opener).click()
+    await expect.element(button(DONE)).toBeVisible()
+    await button(DONE).click()
+    await expect.element(button(opener)).toHaveFocus()
   })
 
   it('takes the status from the list, then from the setting, and the genre from the list only', async () => {

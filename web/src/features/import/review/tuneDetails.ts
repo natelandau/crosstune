@@ -4,7 +4,7 @@ import type { CatalogEntry } from '../../../db/types'
 import { tuningDisplay, tuningInstruments, type TuningsMap } from '../../../domain/instruments'
 import { countRecordings } from '../../../text/format'
 import { ARCHIVED } from '../../tune/archiveLabels'
-import { keyRowText } from '../../tune/keyMode'
+import { keyModeLabel, keyRowText } from '../../tune/keyMode'
 import type { FoundTune } from '../foundTune'
 import { learnedFromText } from '../importCopy'
 import { tuningsMapOf } from './planImport'
@@ -22,6 +22,10 @@ function tuningTexts(tunings: TuningsMap, played: ReadonlySet<Instrument>): (str
 
 const keyText = (key: string | null | undefined, modes: readonly string[]) =>
   keyRowText(key, modes[0])?.text
+
+/** The key and mode for a narrow column, or the mode in full when there is no key. */
+export const shortKeyText = ({ key, modes }: FoundTune) =>
+  key ? `${key}${keyModeLabel(key, modes[0]).suffix}` : (keyText(key, modes) ?? null)
 
 /** One line about a found tune, for a row that shows its key and status itself. */
 export function otherDetails(tune: FoundTune, played: ReadonlySet<Instrument>): string {

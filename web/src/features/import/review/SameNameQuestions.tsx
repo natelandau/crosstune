@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useMemo, type ReactNode } from 'react'
+import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react'
 import { capoLabel, tuningLabel } from '../../../domain/instruments'
 import { sameText } from '../../../text/fold'
 import { Button } from '../../../ui/Button'
@@ -7,6 +7,7 @@ import { Group } from '../../../ui/form/Group'
 import { Menu } from '../../../ui/Menu'
 import { useLatest } from '../../../ui/useLatest'
 import {
+  answerResult,
   HOW_MERGING_WORKS,
   KEEP_BOTH,
   KEEP_BOTH_FOR_ALL,
@@ -30,7 +31,7 @@ import {
   YOUR_CATALOG,
 } from '../importCopy'
 import { ImportHelp } from '../ImportHelp'
-import { mergeChanges } from './merge'
+import { hasBothLinks, mergeChanges } from './merge'
 import type { ReviewRow } from './reviewModel'
 import type { Answer, Candidate, Question } from './sameName'
 import { catalogDetails, foundDetails } from './tuneDetails'
@@ -40,13 +41,16 @@ import type { ReviewSession } from './useReview'
 /** The questions about rows that share a name with a catalog tune or an earlier row. */
 export function SameNameQuestions({
   review,
+  names,
   renderTitle,
 }: {
   review: ReviewSession
+  /** What the controls of each row call it, by its key. */
+  names: ReadonlyMap<string, string>
   /** Draws the row that a question is about, over its details. */
   renderTitle: (row: ReviewRow) => ReactNode
 }) {
-  const { questions, rows, rowsToWrite, played } = review
+  const { questions, rows, rowsToWrite, played, tunings, tuningAnswer } = review
   const targets = useMergeTargets(questions)
   const changes = useMemo(
     () => targets && mergeChanges(rowsToWrite, ({ tune }) => targets.links.get(tune.id) ?? []),
@@ -58,11 +62,16 @@ export function SameNameQuestions({
   )
   const placeName = (key: string) => tuneOfList(placed.get(key)?.place ?? 0)
   const reviewRef = useLatest(review)
+  /** The row whose answer a screen reader still has to hear about. */
+  const [unannounced, setUnannounced] = useState<string | null>(null)
+  const [announcement, setAnnouncement] = useState('')
   const answer = useCallback(
-    (row: string, next: Answer) => reviewRef.current.answer(row, next),
+    (row: string, next: Answer) => {
+      reviewRef.current.answer(row, next)
+      setUnannounced(row)
+    },
     [reviewRef],
   )
-  if (questions.length === 0) return null
 
   const inCatalog = questions.filter(({ candidates }) =>
     candidates.some(({ from }) => from === 'catalog'),
@@ -93,20 +102,36 @@ export function SameNameQuestions({
     if (given.kind === 'keepBoth') return keepBothNote(row.tune.title.trim(), candidates.length)
     const chosen = candidates.find(({ id }) => id === given.with)
     if (chosen?.from === 'list') {
-      const bothHaveLinks = chosen.tune.tune.links.length > 0 && row.tune.links.length > 0
-      return bothHaveLinks ? MERGES_BOTH_LINKS : MERGES_INTO_ONE
+      return hasBothLinks(chosen.tune.tune, row.tune) ? MERGES_BOTH_LINKS : MERGES_INTO_ONE
     }
     const change = changes?.get(row.key)
     return change
-      ? mergeNote(change, {
-          tuning: (instrument) => tuningLabel(instrument, played),
-          capo: (instrument) => capoLabel(instrument, played),
-        })
+      ? mergeNote(
+          change,
+          {
+            tuning: (instrument) => tuningLabel(instrument, played),
+            capo: (instrument) => capoLabel(instrument, played),
+          },
+          tuningAnswer === null && tunings.waiting.includes(row.key),
+        )
       : null
   }
 
+  // Once for each answer, not again when a later edit changes what the merge adds.
+  if (unannounced !== null && targets) {
+    const question = questions.find(({ row }) => row === unannounced)
+    const row = placed.get(unannounced)?.row
+    const note = question && row ? noteOf(row, question) : null
+    setUnannounced(null)
+    setAnnouncement(note === null ? '' : answerResult(names.get(unannounced) ?? '', note))
+  }
+  if (questions.length === 0) return null
+
   return (
     <>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <div className="px-4 pt-4">
         {inCatalog > 0 && <p className="t-body font-semibold">{sameNameInCatalog(inCatalog)}</p>}
         {inList > 0 && <p className="t-body font-semibold">{sameNameInList(inList)}</p>}
@@ -130,6 +155,7 @@ export function SameNameQuestions({
               <QuestionAnswers
                 row={row.key}
                 title={row.tune.title.trim()}
+                name={names.get(row.key) ?? row.tune.title.trim()}
                 label={isInList ? placeName(row.key) : THIS_LIST}
                 details={foundDetails(row.tune, played, null) || NO_DETAILS}
                 candidates={question.candidates.map((candidate) => candidateOf(row, candidate))}
@@ -158,6 +184,8 @@ interface CandidateLine {
 interface QuestionAnswersProps {
   row: string
   title: string
+  /** What the buttons call the row. */
+  name: string
   label: string
   details: string
   candidates: CandidateLine[]
@@ -185,6 +213,7 @@ function isSameQuestion(before: QuestionAnswersProps, after: QuestionAnswersProp
 const QuestionAnswers = memo(function QuestionAnswers({
   row,
   title,
+  name,
   label,
   details,
   candidates,
@@ -199,7 +228,7 @@ const QuestionAnswers = memo(function QuestionAnswers({
   const isMerged = mergesWith !== null
   const mergeButton = {
     label: MERGE,
-    name: mergeName(title),
+    name: mergeName(name),
     variant: isMerged ? 'primary' : 'secondary',
     'aria-pressed': isMerged,
     'aria-describedby': isMerged && note ? noteId : undefined,
@@ -236,7 +265,7 @@ const QuestionAnswers = memo(function QuestionAnswers({
         )}
         <Button
           label={KEEP_BOTH}
-          name={keepBothName(title)}
+          name={keepBothName(name)}
           variant={keepsBoth ? 'primary' : 'secondary'}
           aria-pressed={keepsBoth}
           aria-describedby={keepsBoth && note ? noteId : undefined}

@@ -1,5 +1,5 @@
 import { ChevronLeft } from 'lucide-react'
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { ImportEntry } from '../../usage/events'
 import { Button } from '../../ui/Button'
 import { BACK, CONTINUE, DONE } from '../../ui/confirmCopy'
@@ -25,6 +25,7 @@ import {
   IMPORT_ANOTHER_LIST,
   IMPORT_HELP_URL,
   IMPORT_TUNES,
+  NOTHING_LEFT_TO_CHOOSE,
   PASTE,
   PASTE_LABEL,
   PASTE_PLACEHOLDER,
@@ -40,6 +41,7 @@ import {
   writeTunesLabel,
 } from './importCopy'
 import type { ImportPage } from './importPages'
+import { OPENER, openerMark } from './openerMark'
 import { IMPORT_FILE_TYPES } from './openImportFile'
 import { DonePage } from './review/DonePage'
 import { EditFoundTunePage } from './review/EditFoundTunePage'
@@ -138,7 +140,7 @@ export function ImportSheet({
   const primary = primaryOf(session)
   // A page of the review: its changes apply at once, and Done leads back.
   const isReviewSubpage = page.name === 'edit' || page.name === 'set_for_all'
-  const scrollOffsets = useRef(new WeakMap<ImportPage, number>())
+  const visits = useRef<PageVisits>({ scrollOffsets: new WeakMap(), left: null })
   return (
     <Sheet
       isOpen={open && !session.closing}
@@ -170,13 +172,7 @@ export function ImportSheet({
           onPress: (track) => (isFreshPress() ? primary.onPress(track) : undefined),
         }
       }
-      accessory={
-        page.name === 'review' && (
-          <p role="status" className="t-secondary text-secondary empty:hidden">
-            {review.leftToChoose > 0 && leftToChooseText(review.leftToChoose)}
-          </p>
-        )
-      }
+      accessory={page.name === 'review' && <LeftToChoose count={review.leftToChoose} />}
       onClosed={onClosed}
     >
       <PageContent
@@ -184,7 +180,7 @@ export function ImportSheet({
         name={page.name === 'done' ? importDoneTitle(page.added, page.merged) : titleOf(page)}
         isDropTarget={session.isDraggingFiles}
         page={page}
-        scrollOffsets={scrollOffsets}
+        visits={visits}
       >
         <ErrorLine key={session.refusalId} error={session.error} place="sheet" />
         <CurrentPage session={session} />
@@ -193,31 +189,68 @@ export function ImportSheet({
   )
 }
 
+/** Says how many answers Add waits for, and for a screen reader also that none is left. */
+function LeftToChoose({ count }: { count: number }) {
+  const [wasAsked, setWasAsked] = useState(count > 0)
+  if (count > 0 && !wasAsked) setWasAsked(true)
+  return (
+    // It stays on the page with no text, as a screen reader hears only a change to it.
+    <p role="status" className={count > 0 ? 't-secondary text-secondary' : 'sr-only'}>
+      {count > 0 ? leftToChooseText(count) : wasAsked && NOTHING_LEFT_TO_CHOOSE}
+    </p>
+  )
+}
+
+/** Where the person was on the pages that they left. */
+interface PageVisits {
+  /** How far each page was scrolled when it was left. */
+  scrollOffsets: WeakMap<ImportPage, number>
+  /** The page that was left last. */
+  left: ImportPage | null
+}
+
 /**
  * One page's content. As it replaces another page, it takes the focus, so a second Enter meant
  * for the page before does nothing, and a screen reader hears `name`. A page that Back returns
- * to shows where it was scrolled to.
+ * to shows where it was scrolled to, and the button that opened the page just left has the focus.
  */
 function PageContent({
   name,
   isDropTarget,
   page,
-  scrollOffsets,
+  visits,
   children,
 }: {
   name: string
   isDropTarget: boolean
   page: ImportPage
-  /** How far each page was scrolled when it was left. */
-  scrollOffsets: RefObject<WeakMap<ImportPage, number>>
+  visits: RefObject<PageVisits>
   children: ReactNode
 }) {
   const content = useRef<HTMLDivElement>(null)
+  // Before the focus moves, so the button that gets it is scrolled to only when it is out of view.
   useLayoutEffect(() => {
     const element = content.current
+    if (!element) return
+    const visited = visits.current
+    scrollerOf(element).scrollTop = visited.scrollOffsets.get(page) ?? 0
+    return () => {
+      visited.scrollOffsets.set(page, scrollerOf(element).scrollTop)
+      visited.left = page
+    }
+  }, [page, visits])
+  useLayoutEffect(() => {
+    const element = content.current
+    const mark = visits.current.left && openerMark(visits.current.left)
     const sheet = element?.closest('[role=dialog]')
     const holdsFocus = (node?: Element | null) => node?.contains(document.activeElement) ?? false
-    const focusPage = () => element?.focus({ preventScroll: true })
+    const focusPage = () => {
+      const opener = mark && element?.querySelector<HTMLElement>(`[${OPENER}="${mark}"]`)
+      if (opener) {
+        opener.focus({ preventScroll: true })
+        opener.scrollIntoView({ block: 'nearest' })
+      } else element?.focus({ preventScroll: true })
+    }
     // As the sheet opens, the focus is still on the page behind it, and the sheet moves it.
     if (holdsFocus(sheet)) focusPage()
     else {
@@ -227,16 +260,7 @@ function PageContent({
         if (isFocusLost() || (holdsFocus(sheet) && !holdsFocus(element))) focusPage()
       })
     }
-  }, [])
-  useLayoutEffect(() => {
-    const element = content.current
-    if (!element) return
-    const offsets = scrollOffsets.current
-    scrollerOf(element).scrollTop = offsets.get(page) ?? 0
-    return () => {
-      offsets.set(page, scrollerOf(element).scrollTop)
-    }
-  }, [page, scrollOffsets])
+  }, [visits])
   return (
     <div
       ref={content}

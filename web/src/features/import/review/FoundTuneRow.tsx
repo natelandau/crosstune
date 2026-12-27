@@ -15,10 +15,12 @@ import { choices } from '../../tune/menuChoices'
 import { STATUS_HEADER, TITLE_FIELD } from '../../tune/tuneFormCopy'
 import type { FoundTune } from '../foundTune'
 import { editTuneName, includeLabel, keyOfTune, moreDetailsName, statusOfTune } from '../importCopy'
+import { OPENER, openerMark } from '../openerMark'
 import { FoundTuneFields } from './EditFoundTunePage'
 import { PhotoCrop } from './PhotoCrop'
 import { useReviewContext } from './ReviewContext'
 import type { ReviewRow } from './reviewModel'
+import { nameOf } from './rowNames'
 
 /** What a row does, with handlers that stay the same from render to render. */
 export interface FoundTuneActions {
@@ -27,26 +29,25 @@ export interface FoundTuneActions {
   edit: (key: string) => void
 }
 
-/** What to call a row: its title, or the text it was read from when it has none. */
-const nameOf = ({ tune }: ReviewRow) => tune.title.trim() || tune.source.trim()
-
 /** Marks a row's element with its key, to find its checkbox after it went to another group. */
 export const ROW_KEY = 'data-row-key'
 
 /** One tune on a phone, which opens on a page of its own. */
 export const FoundTuneRow = memo(function FoundTuneRow({
   row,
+  name,
   details = '',
   notes,
   actions,
 }: {
   row: ReviewRow
+  /** What its controls call it. */
+  name: string
   details?: string
   notes: string
   actions: FoundTuneActions
 }) {
   const detailsId = useId()
-  const name = nameOf(row)
   return (
     <div className="flex items-start ps-1" {...{ [ROW_KEY]: row.key }}>
       <Checkbox
@@ -59,12 +60,13 @@ export const FoundTuneRow = memo(function FoundTuneRow({
         chevron
         aria-label={editTuneName(name)}
         aria-describedby={detailsId}
+        {...{ [OPENER]: openerMark({ name: 'edit', row: row.key }) }}
         className="flex min-h-(--target) min-w-0 flex-1 items-center gap-3 py-2 ps-1 pe-4 text-start"
         onPress={() => actions.edit(row.key)}
       >
         <span className="flex min-w-0 flex-1 flex-col">
           <PhotoCrop page={row.tune.page} position={row.tune.position} />
-          <span className="t-body wrap-anywhere">{name}</span>
+          <span className="t-body wrap-anywhere">{nameOf(row)}</span>
           <span id={detailsId} className="t-secondary text-secondary flex flex-col wrap-anywhere">
             {details && <span>{details}</span>}
             {notes && <span>{notes}</span>}
@@ -99,6 +101,7 @@ export function FoundTuneTableHeader() {
 /** One tune on a large screen, with its values edited in place. */
 export const FoundTuneTableRow = memo(function FoundTuneTableRow({
   row,
+  name,
   keyText,
   status,
   details,
@@ -106,7 +109,9 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
   actions,
 }: {
   row: ReviewRow
-  /** The key and mode, null when there is no key. */
+  /** What its controls call it. */
+  name: string
+  /** The key and mode, null when there is neither. */
   keyText: string | null
   status: TuneStatus
   /** What the other columns do not show. */
@@ -116,7 +121,6 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
 }) {
   const [isOpen, setOpen] = useState(false)
   const { tune, key } = row
-  const name = nameOf(row)
   return (
     <div {...{ [ROW_KEY]: key }}>
       <div className="flex items-center gap-1 ps-1 pe-1">

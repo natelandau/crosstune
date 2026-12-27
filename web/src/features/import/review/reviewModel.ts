@@ -15,6 +15,9 @@ export interface ReviewRow {
   shortened: boolean
 }
 
+/** True for a checked row with no title, which Add cannot write. */
+export const needsTitle = ({ included, tune }: ReviewRow) => included && tune.title.trim() === ''
+
 /** A row that Add writes. */
 export interface RowToWrite extends ReviewRow {
   /** The catalog tune that the person chose to merge it into, or null to add a new tune. */

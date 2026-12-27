@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ButtonContext } from 'react-aria-components'
 import { useStampedDensity } from '../../../platform/density'
 import { useFrame } from '../../../platform/frame'
@@ -7,8 +7,8 @@ import { Group } from '../../../ui/form/Group'
 import { isFocusLost } from '../../../ui/paneFocus'
 import { PopoverDialog } from '../../../ui/PopoverDialog'
 import { useLatest } from '../../../ui/useLatest'
-import { keyModeLabel } from '../../tune/keyMode'
 import { TITLE_REQUIRED } from '../../tune/tuneFormValues'
+import type { FoundTune } from '../foundTune'
 import {
   CLICK_TO_CHANGE,
   HARD_TO_READ_NOTE,
@@ -26,6 +26,7 @@ import {
   WHAT_CAN_I_PASTE,
 } from '../importCopy'
 import { ImportHelp } from '../ImportHelp'
+import { OPENER, openerMark } from '../openerMark'
 import {
   FoundTuneRow,
   FoundTuneTableHeader,
@@ -34,11 +35,13 @@ import {
   type FoundTuneActions,
 } from './FoundTuneRow'
 import { ReviewContext } from './ReviewContext'
-import type { ReviewRow } from './reviewModel'
+import { needsTitle, type ReviewRow } from './reviewModel'
+import { accessibleNames, nameOf } from './rowNames'
 import { SameNameQuestions } from './SameNameQuestions'
 import { SetForAllPage } from './SetForAllPage'
-import { foundDetails, otherDetails } from './tuneDetails'
+import { foundDetails, otherDetails, shortKeyText } from './tuneDetails'
 import { TuningQuestion } from './TuningQuestion'
+import { answeredTuning } from './tunings'
 import type { ReviewSession } from './useReview'
 
 // The sheet's dialog gives its buttons a new context each time it draws, which would draw every
@@ -109,16 +112,29 @@ interface ListProps {
   onSetForAll: () => void
 }
 
-/** Find the tune of a row with its tuning on the instrument it went to, and what merged into it. */
-function useSettledTunes({ rowsToWrite }: ReviewSession) {
-  const byKey = useMemo(() => new Map(rowsToWrite.map((row) => [row.key, row.tune])), [rowsToWrite])
-  return useCallback((row: ReviewRow) => byKey.get(row.key) ?? row.tune, [byKey])
+/** Find what each row shows: the names of its controls, its own values, and its notes. */
+function useRowTexts(review: ReviewSession) {
+  const { rows, rowsToWrite, played, changedInstruments, tuningAnswer } = review
+  const names = useMemo(() => accessibleNames(rows), [rows])
+  // A merge can leave out a tuning that the row alone would keep.
+  const notImported = useMemo(
+    () => new Map(rowsToWrite.map(({ key, tune }) => [key, tune.notImported])),
+    [rowsToWrite],
+  )
+  const answers = { played, changedInstruments, tuningAnswer }
+  return {
+    names,
+    nameOfRow: (row: ReviewRow) => names.get(row.key) ?? nameOf(row),
+    ownTune: (row: ReviewRow) => answeredTuning(row.tune, answers).tune,
+    notes: (row: ReviewRow, tune: FoundTune, saysHardToRead: boolean) =>
+      notesOf(row, notImported.get(row.key) ?? tune.notImported, saysHardToRead),
+  }
 }
 
 /** What is wrong with a row, or was left out of it. */
 function notesOf(row: ReviewRow, notImported: readonly string[], saysHardToRead: boolean): string {
   return [
-    ...(row.included && row.tune.title.trim() === '' ? [TITLE_REQUIRED] : []),
+    ...(needsTitle(row) ? [TITLE_REQUIRED] : []),
     ...(saysHardToRead && row.tune.hardToRead ? [HARD_TO_READ_NOTE] : []),
     ...(row.shortened ? [SHORTENED_NOTE] : []),
     ...(notImported.length > 0 ? [notImportedNote(notImported)] : []),
@@ -127,32 +143,42 @@ function notesOf(row: ReviewRow, notImported: readonly string[], saysHardToRead:
 
 function PhoneReview({ review, actions, onSetForAll }: ListProps) {
   const { rows, questions, played, defaultStatus } = review
-  const settledTune = useSettledTunes(review)
+  const { names, nameOfRow, ownTune, notes } = useRowTexts(review)
   const asking = new Set(questions.map(({ row }) => row))
   const others = rows.filter(({ key }) => !asking.has(key))
   const hardToRead = others.filter(({ tune }) => tune.hardToRead)
   const tunes = others.filter(({ tune }) => !tune.hardToRead)
 
   const drawRow = (row: ReviewRow) => {
-    const tune = settledTune(row)
+    const tune = ownTune(row)
     return (
       <FoundTuneRow
         key={row.key}
         row={row}
+        name={nameOfRow(row)}
         details={foundDetails(tune, played, tune.status ?? defaultStatus)}
-        notes={notesOf(row, tune.notImported, false)}
+        notes={notes(row, tune, false)}
         actions={actions}
       />
     )
   }
+  const setForAll = (
+    <Button
+      label={SET_FOR_ALL}
+      onPress={onSetForAll}
+      {...{ [OPENER]: openerMark({ name: 'set_for_all' }) }}
+    />
+  )
   return (
     <>
       <SameNameQuestions
         review={review}
+        names={names}
         renderTitle={(row) => (
           <FoundTuneRow
             row={row}
-            notes={notesOf(row, settledTune(row).notImported, true)}
+            name={nameOfRow(row)}
+            notes={notes(row, ownTune(row), true)}
             actions={actions}
           />
         )}
@@ -161,19 +187,20 @@ function PhoneReview({ review, actions, onSetForAll }: ListProps) {
       {hardToRead.length > 0 && (
         <Group header={hardToReadHeader(hardToRead.length)}>{hardToRead.map(drawRow)}</Group>
       )}
-      <Group
-        header={tunesHeader(tunes.length)}
-        action={<Button label={SET_FOR_ALL} onPress={onSetForAll} />}
-      >
-        {tunes.map(drawRow)}
-      </Group>
+      {tunes.length > 0 ? (
+        <Group header={tunesHeader(tunes.length)} action={setForAll}>
+          {tunes.map(drawRow)}
+        </Group>
+      ) : (
+        <div className="flex justify-end pe-1 pt-6">{setForAll}</div>
+      )}
     </>
   )
 }
 
 function LargeReview({ review, actions }: ListProps) {
   const { rows, questions, tunings, turnsOn, played, defaultStatus } = review
-  const settledTune = useSettledTunes(review)
+  const { names, nameOfRow, ownTune, notes } = useRowTexts(review)
   const isTouch = useStampedDensity() === 'touch'
   const isWide = useFrame() === 'wide'
   const hasQuestions =
@@ -188,6 +215,7 @@ function LargeReview({ review, actions }: ListProps) {
         <div className={isWide ? 'w-88 shrink-0' : ''}>
           <SameNameQuestions
             review={review}
+            names={names}
             renderTitle={({ tune }) => (
               <p className="t-body px-4 pt-3 pb-1 font-semibold wrap-anywhere">
                 {tune.title.trim()}
@@ -209,15 +237,16 @@ function LargeReview({ review, actions }: ListProps) {
           <Group>
             <FoundTuneTableHeader />
             {rows.map((row) => {
-              const tune = settledTune(row)
+              const tune = ownTune(row)
               return (
                 <FoundTuneTableRow
                   key={row.key}
                   row={row}
-                  keyText={tune.key && `${tune.key}${keyModeLabel(tune.key, tune.modes[0]).suffix}`}
+                  name={nameOfRow(row)}
+                  keyText={shortKeyText(tune)}
                   status={tune.status ?? defaultStatus}
                   details={otherDetails(tune, played)}
-                  notes={notesOf(row, tune.notImported, true)}
+                  notes={notes(row, tune, true)}
                   actions={actions}
                 />
               )

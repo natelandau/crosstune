@@ -2,26 +2,36 @@ import { page, userEvent } from 'vitest/browser'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { TITLE_FIELD } from '../../tune/tuneFormCopy'
 import { createTune, setArchived } from '../../../commands/tunes'
+import type { Instrument } from '../../../api/vocabulary'
 import { INSTRUMENT_LABELS } from '../../../constants'
 import type { CrosstuneDb } from '../../../db/schema'
 import { openTestDb } from '../../../test/db'
 import { dataProviders } from '../../../test/providers'
 import { renderWithProviders } from '../../../test/render'
 import { CONTINUE, DONE } from '../../../ui/confirmCopy'
+import { NOT_SET } from '../../../ui/fieldCopy'
 import {
   KEEP_BOTH,
   MERGE_ALL,
   MERGE_WITH_WHICH,
+  NOTHING_LEFT_TO_CHOOSE,
   NO_TUNINGS,
   PASTE,
   PASTE_LABEL,
   REVIEW,
+  TUNING_LABEL,
+  answerResult,
+  changeInstrumentName,
   editTuneName,
   importDoneTitle,
   includeLabel,
   keepBothName,
+  keepBothNote,
+  keyOfTune,
   leftToChooseText,
   mergeName,
+  moreDetailsName,
+  repeatedTuneName,
   writeTunesLabel,
 } from '../importCopy'
 import { ImportSheet } from '../ImportSheet'
@@ -177,4 +187,70 @@ it('an unchecked row asks nothing', async () => {
   await expect.element(include('Lost Girl')).toHaveFocus()
   await toggle('Lost Girl')
   await expect.element(left(1)).toBeVisible()
+})
+
+describe('an open row of the table', () => {
+  beforeEach(() => page.viewport(1280, 900))
+  const tuningField = (instrument: Instrument) =>
+    dialog().getByRole('combobox', { name: new RegExp(INSTRUMENT_LABELS[instrument]) })
+
+  it('shows the tuning on the instrument that the person changed it to', async () => {
+    const db = openTestDb()
+    await review(db, ['Lost Girl gDGCD'])
+    await button(moreDetailsName('Lost Girl')).click()
+    await expect.element(tuningField('five_string_banjo')).toBeVisible()
+    await button(changeInstrumentName('five_string_banjo')).click()
+    await page.getByRole('menuitemradio', { name: INSTRUMENT_LABELS.violin, exact: true }).click()
+    await expect.element(tuningField('five_string_banjo')).not.toBeInTheDocument()
+    await tuningField('violin').fill('AEAE')
+    await userEvent.keyboard('{Tab}')
+    await button(writeTunesLabel(1, 0)).click()
+    await expect
+      .poll(async () => (await storedTunes(db)).map(({ tunings }) => tunings))
+      .toEqual([{ violin: { tuning: 'AEAE' } }])
+  })
+
+  it('keeps the tuning while the row is unchecked', async () => {
+    await review(openTestDb(), ['Lost Girl gDGCD'])
+    await button(moreDetailsName('Lost Girl')).click()
+    const banjo = tuningField('five_string_banjo')
+    await expect.element(banjo).toBeVisible()
+    const shown = (banjo.element() as HTMLInputElement).value
+    await toggle('Lost Girl')
+    await expect.element(include('Lost Girl')).not.toBeChecked()
+    await expect.element(banjo).toHaveValue(shown)
+  })
+
+  it('keeps the field that the person types in', async () => {
+    await review(openTestDb(), ['Lost Girl'])
+    await button(moreDetailsName('Lost Girl')).click()
+    const tuning = dialog().getByRole('textbox', { name: TUNING_LABEL, exact: true })
+    await tuning.click()
+    await userEvent.keyboard('gDGCD')
+    await expect.element(tuning).toHaveFocus()
+    await expect.element(tuning).toHaveValue('gDGCD')
+  })
+})
+
+it('a row that another merged into shows its own values', async () => {
+  await page.viewport(1280, 900)
+  await review(openTestDb(), ['Sally Ann', 'Sally Ann - D'])
+  const first = repeatedTuneName('Sally Ann', 1)
+  const second = repeatedTuneName('Sally Ann', 2)
+  await merge(second).click()
+  await expect.element(button(writeTunesLabel(1, 0))).toBeEnabled()
+  await expect.element(button(keyOfTune(first))).toHaveAccessibleDescription(NOT_SET)
+  await expect.element(button(keyOfTune(second))).toHaveAccessibleDescription('D')
+})
+
+it('a screen reader hears what an answer does, and that none is left', async () => {
+  const db = openTestDb()
+  await catalogTune(db, 'Lost Girl')
+  await review(db, ['Lost Girl'])
+  await keepBoth('Lost Girl').click()
+  const said = answerResult('Lost Girl', keepBothNote('Lost Girl', 1))
+  await expect.element(dialog().getByRole('status').filter({ hasText: said })).toBeInTheDocument()
+  await expect
+    .element(dialog().getByRole('status').filter({ hasText: NOTHING_LEFT_TO_CHOOSE }))
+    .toBeInTheDocument()
 })

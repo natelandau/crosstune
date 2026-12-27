@@ -1,4 +1,5 @@
 import { INSTRUMENTS, TUNE_LIMITS, type Instrument } from '../../../api/vocabulary'
+import type { FoundTune } from '../foundTune'
 import { notImportedValue, TUNING_LABEL, tuningLabel } from '../importCopy'
 import { isTooLong } from '../list/characters'
 import { isSameTuning, tuningOfInstrument } from '../list/tunings'
@@ -180,4 +181,72 @@ export function tuningChoices(settled: SettledTunings<ReviewRow>): TuningChoices
     return { instrument, tunings: [...tunings] }
   })
   return { choices, isAnyPossible }
+}
+
+/** What decides where a tuning that names no instrument goes. */
+export interface TuningAnswers {
+  played: ReadonlySet<Instrument>
+  changedInstruments: ChangedInstruments
+  tuningAnswer: TuningAnswer | null
+}
+
+/** A tune with its loose tuning where the answers put it. */
+export interface AnsweredTuning {
+  tune: FoundTune
+  /** Where the tuning went by an answer or an assumption, null when neither placed it. */
+  given: TuningAnswer | null
+  /** True while the tuning needs an answer, and is still in `looseTuning`. */
+  isWaiting: boolean
+}
+
+/**
+ * Settle the tuning of one row alone, to show or edit the row's own values. The settled rows of
+ * a review also hold what merged into each row. An unchecked row is settled as if it were checked.
+ */
+export function answeredTuning(
+  tune: FoundTune,
+  { played, changedInstruments, tuningAnswer }: TuningAnswers,
+): AnsweredTuning {
+  const row: ReviewRow = { key: '', tune, included: true, shortened: false }
+  const { rows, assumed, waiting } = settleTunings([row], played, changedInstruments)
+  const [only] = assumed
+  if (waiting.length === 0) {
+    const given = only ? (changedInstruments.get(only) ?? only) : null
+    return { tune: rows[0]?.tune ?? tune, given, isWaiting: false }
+  }
+  if (tuningAnswer === null) return { tune, given: null, isWaiting: true }
+  const [answered] = answerTunings(rows, tuningAnswer)
+  return { tune: answered?.tune ?? tune, given: tuningAnswer, isWaiting: false }
+}
+
+/**
+ * The changes that give a tune another tuning or capo on one instrument, where null clears it.
+ * They hold all that `tune` says about tunings, so a tuning that an answer placed stays where it
+ * went, and one that was left out keeps its note.
+ */
+export function tuningChanges(
+  { tunings, capos, looseTuning, notImported }: FoundTune,
+  instrument: Instrument,
+  { tuning, capo }: { tuning?: string | null; capo?: number | null },
+): Pick<FoundTune, 'tunings' | 'capos' | 'looseTuning' | 'notImported'> {
+  return {
+    tunings: tuning === undefined ? tunings : withValue(tunings, instrument, tuning),
+    capos: capo === undefined ? capos : withValue(capos, instrument, capo),
+    looseTuning,
+    notImported,
+  }
+}
+
+/** The values with one instrument's set, or left out when it has none. */
+function withValue<Value>(
+  values: Partial<Record<Instrument, Value>>,
+  instrument: Instrument,
+  value: Value | null,
+): Partial<Record<Instrument, Value>> {
+  const next: Partial<Record<Instrument, Value>> = {}
+  for (const one of INSTRUMENTS) {
+    const held = one === instrument ? value : values[one]
+    if (held !== null && held !== undefined) next[one] = held
+  }
+  return next
 }

@@ -21,7 +21,7 @@ import {
   type ImportResult,
 } from '../importTunes'
 import { planImport } from './planImport'
-import { buildRows, cutTitle, type ReviewRow, type RowToWrite } from './reviewModel'
+import { buildRows, cutTitle, needsTitle, type ReviewRow, type RowToWrite } from './reviewModel'
 import {
   currentAnswers,
   keepBothForAll,
@@ -91,7 +91,10 @@ export interface ReviewSession {
 
   /** The rows that Add writes, with every answer so far. */
   rowsToWrite: RowToWrite[]
-  /** The questions without an answer. The question about tunings counts as one. */
+  /**
+   * The questions without an answer and the checked rows without a title. The question about
+   * tunings counts as one.
+   */
   leftToChoose: number
   /** How many new tunes Add creates. */
   addCount: number
@@ -103,8 +106,6 @@ export interface ReviewSession {
   clearError: () => void
   pending: boolean
 }
-
-const hasTitle = (row: ReviewRow) => row.tune.title.trim() !== ''
 
 const NO_TUNINGS: SettledTunings<RowToWrite> = {
   rows: [],
@@ -153,8 +154,7 @@ export function useReview(
   const played = useMemo(() => instrumentsFrom(settings), [settings])
   const settled = useMemo(() => {
     if (!names || settings === undefined) return NO_TUNINGS
-    const writable = names.rowsToWrite.filter((row) => hasTitle(row) || row.mergeInto)
-    return settleTunings(writable, played, changedInstruments)
+    return settleTunings(names.rowsToWrite, played, changedInstruments)
   }, [names, settings, played, changedInstruments])
 
   // Stores only the answers in use after every change to the rows, the catalog, or the answers.
@@ -196,7 +196,11 @@ export function useReview(
   const statuses = new Set(rows.map(({ tune }) => tune.status ?? defaultStatus))
   const [firstStatus = defaultStatus] = statuses
 
-  const openRows = new Set(names?.questions.flatMap(({ row, answer }) => (answer ? [] : row)))
+  // A row with no title has no name to add it by, so it waits as an open question does.
+  const openRows = new Set([
+    ...(names?.questions.flatMap(({ row, answer }) => (answer ? [] : row)) ?? []),
+    ...rows.flatMap((row) => (needsTitle(row) ? row.key : [])),
+  ])
   const tuningsWait = settled.waiting.length > 0 && tuningAnswer === null
   const leftToChoose = openRows.size + (tuningsWait ? 1 : 0)
   const answered = rowsToWrite.filter((row) => !openRows.has(row.key))
@@ -274,7 +278,7 @@ export function useReview(
     analytics.send('import_completed', {
       reader: 'plain',
       count_bucket: countBucket(result.added),
-      skipped_bucket: countBucket(rows.filter((row) => !row.included || !hasTitle(row)).length),
+      skipped_bucket: countBucket(rows.filter((row) => !row.included).length),
       list: list.kind,
     })
     fill([])

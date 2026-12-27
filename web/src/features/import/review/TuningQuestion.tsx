@@ -112,7 +112,7 @@ function InstrumentsChosen({ review }: { review: ReviewSession }) {
   )
   const footer = () => {
     if (assumedTunings.every((assumed) => answerOf(assumed) === assumed.instrument)) {
-      return onlyInstrumentText(assumedTunings.length)
+      return onlyInstrumentText(tunings.assumed, turnedOn)
     }
     return turnedOn.length > 0 ? turnsOnText(turnedOn) : undefined
   }

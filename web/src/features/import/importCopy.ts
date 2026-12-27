@@ -152,6 +152,11 @@ export function leftToChooseText(n: number): string {
   return `${formatCount(n)} left to choose`
 }
 
+/** For a screen reader, once the last question has its answer. */
+export const NOTHING_LEFT_TO_CHOOSE = 'Nothing left to choose'
+/** For a screen reader, what an answer about a tune does. */
+export const answerResult = (title: string, note: string) => `${title}: ${note}`
+
 /** Under the status for all tunes, when the tunes do not share one. */
 export function mixedStatusHelp(n: number): string {
   return `${MIXED}. Choosing one changes all ${countTunes(n)}.`
@@ -217,6 +222,8 @@ export const YOUR_CATALOG = 'Your catalog'
 export const NO_DETAILS = 'No details'
 /** Names a row of the import by its place in the list, counted from 1. */
 export const tuneOfList = (place: number) => `Tune ${place}`
+/** Tells a row from others with the same title, by its place in the list. */
+export const repeatedTuneName = (title: string, place: number) => `${title}, ${tuneOfList(place)}`
 
 export function keepBothNote(title: string, candidates: number): string {
   return candidates > 1 ? `Adds another ${title}.` : `Adds a second ${title}.`
@@ -248,16 +255,21 @@ function mergedDetails(
   ]
 }
 
-/** Say what a merge into a catalog tune writes. */
+/**
+ * Say what a merge into a catalog tune writes. While the row's tuning waits for an answer, the
+ * merge can still add it, so the note never says that nothing else changes.
+ */
 export function mergeNote(
   change: MergeChange,
   labels: Parameters<typeof mergedDetails>[1],
-): string {
+  isTuningWaiting: boolean,
+): string | null {
   const details = mergedDetails(change, labels)
   const adds = details.length > 0 ? `Adds ${AND.format(details)}.` : null
   if (change.restoresFromArchive) {
     return ['Brings this tune back from your archive.', ...(adds ? [adds] : [])].join(' ')
   }
+  if (isTuningWaiting) return adds
   return adds ? `${adds} Changes nothing else.` : 'Changes nothing.'
 }
 
@@ -292,11 +304,21 @@ export function allUseTunings(instruments: readonly Instrument[]): string {
 export function turnsOnText(instruments: readonly Instrument[]): string {
   return `${instrumentsInText(instruments)} will also be on in Settings, so your tunes show these tunings.`
 }
-/** Why the page did not ask about an instrument. */
-export function onlyInstrumentText(instruments: number): string {
-  return instruments === 1
-    ? 'Only this instrument uses these tunings. It will also be on in Settings, so your tunes show them.'
-    : 'Only these instruments use these tunings. They will also be on in Settings, so your tunes show them.'
+/**
+ * Why the page did not ask about the instruments. `turnedOn` holds the ones that Add turns on in
+ * Settings, which can be none when a merge leaves the tunings out.
+ */
+export function onlyInstrumentText(
+  instruments: readonly Instrument[],
+  turnedOn: readonly Instrument[],
+): string {
+  const isOne = instruments.length === 1
+  const reason = isOne
+    ? 'Only this instrument uses these tunings.'
+    : 'Only these instruments use these tunings.'
+  if (turnedOn.length === 0) return reason
+  if (turnedOn.length < instruments.length) return `${reason} ${turnsOnText(turnedOn)}`
+  return `${reason} ${isOne ? 'It' : 'They'} will also be on in Settings, so your tunes show them.`
 }
 
 export function photoPageName(index: number): string {

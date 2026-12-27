@@ -2,7 +2,13 @@ import { describe, expect, test } from 'vitest'
 import { TUNE_LIMITS, type Instrument } from '../../../api/vocabulary'
 import { foundTune, type FoundTune } from '../foundTune'
 import type { ReviewRow } from './reviewModel'
-import { answerTunings, settleTunings } from './tunings'
+import {
+  answeredTuning,
+  answerTunings,
+  settleTunings,
+  tuningChanges,
+  type TuningAnswer,
+} from './tunings'
 
 const TOO_LONG = 'A'.repeat(TUNE_LIMITS.tuning + 1)
 
@@ -179,5 +185,64 @@ describe('answerTunings', () => {
   ])('$name', ({ answer, expected }) => {
     const rows = looseRows('AEAE', 'gDGCD', ' EDAE ', TOO_LONG)
     expect(tuningsOf(answerTunings(rows, answer))).toEqual(expected)
+  })
+})
+
+describe('answeredTuning', () => {
+  const found = (fields: Partial<FoundTune>) => foundTune('Lost Girl', fields)
+  const NO_ANSWERS = {
+    played: new Set<Instrument>(),
+    changedInstruments: new Map<Instrument, TuningAnswer>(),
+    tuningAnswer: null,
+  }
+
+  test.each([
+    {
+      name: 'an instrument with no question',
+      loose: 'gDGCD',
+      answers: {},
+      expected: { ...placed('five_string_banjo', 'Sawmill (gDGCD)'), given: 'five_string_banjo' },
+    },
+    {
+      name: 'an instrument changed by the person',
+      loose: 'gDGCD',
+      answers: { changedInstruments: new Map([['five_string_banjo', 'violin'] as const]) },
+      expected: { ...placed('violin', 'gDGCD'), given: 'violin' },
+    },
+    {
+      name: 'the answer to the question',
+      loose: 'AEAE',
+      answers: { tuningAnswer: 'mandolin' as const },
+      expected: { ...placed('mandolin', 'Cross A (AEAE)'), given: 'mandolin' },
+    },
+    {
+      name: 'a question with no answer',
+      loose: 'AEAE',
+      answers: {},
+      expected: { ...left('AEAE'), given: null, isWaiting: true },
+    },
+  ])('puts the tuning where Add saves it: $name', ({ loose, answers, expected }) => {
+    const { tune, given, isWaiting } = answeredTuning(found({ looseTuning: loose }), {
+      ...NO_ANSWERS,
+      ...answers,
+    })
+    const { tunings, looseTuning, notImported } = tune
+    expect({ tunings, looseTuning, notImported, given, isWaiting }).toEqual({
+      isWaiting: false,
+      ...expected,
+    })
+  })
+
+  test('an edit of a capo keeps the note about a tuning that was left out', () => {
+    const tune = found({ tunings: { violin: 'EDAE' }, looseTuning: 'AEAE' })
+    const answers = { ...NO_ANSWERS, tuningAnswer: 'violin' as const }
+    const answered = answeredTuning(tune, answers).tune
+    const edited = { ...tune, ...tuningChanges(answered, 'violin', { capo: 2 }) }
+    expect(answeredTuning(edited, answers).tune).toMatchObject({
+      tunings: { violin: 'EDAE' },
+      capos: { violin: 2 },
+      looseTuning: null,
+      notImported: ['Violin Tuning AEAE'],
+    })
   })
 })

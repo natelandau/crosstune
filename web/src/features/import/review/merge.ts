@@ -228,6 +228,15 @@ export function mergeChanges(
   return changes
 }
 
+/** True when each row gave one link and the tune they merge into gets the two. */
+export function hasBothLinks(earlier: FoundTune, later: FoundTune): boolean {
+  return (
+    earlier.links.length === 1 &&
+    later.links.length === 1 &&
+    missingLinks(earlier.links, later.links).length === 1
+  )
+}
+
 /** Merge a row's tune into the tune of an earlier row, by the rules of `mergeAdds`. */
 export function mergeFoundTunes(earlier: FoundTune, later: FoundTune): FoundTune {
   const filled = filledFields(earlier, later)

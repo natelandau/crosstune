@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { INSTRUMENTS, TUNE_LIMITS, type Instrument, type Mode } from '../../../api/vocabulary'
+import { TUNE_LIMITS, type Instrument, type Mode } from '../../../api/vocabulary'
 import { ALL_KEYS, GENRES } from '../../../constants'
 import { tuningInstruments } from '../../../domain/instruments'
 import { NOT_SET } from '../../../ui/fieldCopy'
@@ -26,6 +26,7 @@ import { TUNING_LABEL } from '../importCopy'
 import { PhotoCrop } from './PhotoCrop'
 import { tuningsMapOf } from './planImport'
 import type { ReviewRow } from './reviewModel'
+import { answeredTuning, tuningChanges, type AnsweredTuning } from './tunings'
 import type { ReviewSession } from './useReview'
 
 /** A row's fields as a page of its own. Each change applies at once. */
@@ -65,30 +66,61 @@ export function EditFoundTunePage({ row, review }: { row: ReviewRow; review: Rev
   )
 }
 
+/** The tuning fields that a tune shows. */
+interface TuningFields {
+  instruments: readonly Instrument[]
+  /** True for the field of a tuning that names no instrument. */
+  showsLooseTuning: boolean
+}
+
+function tuningFieldsOf(
+  { tune, given, isWaiting }: AnsweredTuning,
+  played: ReadonlySet<Instrument>,
+): TuningFields {
+  const instruments = tuningInstruments(isWaiting ? new Set() : played, {
+    tunings: tuningsMapOf(tune),
+  })
+  // A person who imports no tunings gets no field whose text Add would leave out.
+  const showsLooseTuning = isWaiting || (instruments.length === 0 && given !== 'none')
+  return { instruments, showsLooseTuning }
+}
+
+/**
+ * Choose the tuning fields of a row. They follow each answer about its tuning. A change made in
+ * the fields never adds or removes one, so a field stays while the person types in it.
+ */
+function useTuningFields(answered: AnsweredTuning, played: ReadonlySet<Instrument>) {
+  const answers = [answered.given, ...played].join()
+  const [shown, setShown] = useState(() => ({
+    fields: tuningFieldsOf(answered, played),
+    answers,
+    isOwnChange: false,
+  }))
+  if (shown.isOwnChange || shown.answers !== answers) {
+    const fields = shown.isOwnChange ? shown.fields : tuningFieldsOf(answered, played)
+    setShown({ fields, answers, isOwnChange: false })
+  }
+  return {
+    ...shown.fields,
+    /** Call it beside a change made in the fields, which can also change the answers. */
+    keepFields: () => setShown((current) => ({ ...current, isOwnChange: true })),
+  }
+}
+
 /**
  * The rows for Mode, Genre, Type, Tuning, and Learned From of a found tune, inside a group's
- * card. Mount it when the row opens: the tuning fields it shows stay as they were then, so a
- * tuning that is typed does not change them.
+ * card. They show and change the row's own values, not what merged into it.
  */
 export function FoundTuneFields({ row, review }: { row: ReviewRow; review: ReviewSession }) {
-  const { played, tunings } = review
+  const { played } = review
+  const { tune } = row
   const catalog = useCatalog()
   const change = (changes: Partial<FoundTune>) => review.changeTune(row.key, changes)
 
-  // A tuning that names no instrument shows on the instrument that it went to.
-  const settled = tunings.rows.find(({ key }) => key === row.key)?.tune
-  const isWaiting = tunings.waiting.includes(row.key)
-  const tune = row.tune.looseTuning && settled && !isWaiting ? settled : row.tune
-  const storedTunings = tuningsMapOf(tune)
-
-  const [instruments] = useState(() =>
-    isWaiting
-      ? tuningInstruments(new Set(), { tunings: storedTunings })
-      : tuningInstruments(played, { tunings: storedTunings }),
-  )
-  const [showsLooseTuning] = useState(
-    isWaiting || instruments.length === 0 || Boolean(tune.looseTuning),
-  )
+  const answered = answeredTuning(tune, review)
+  const { instruments, showsLooseTuning, keepFields } = useTuningFields(answered, played)
+  // While its own field shows a loose tuning, or no tuning is imported, it stays as it was found.
+  const tuned = showsLooseTuning || answered.given === 'none' ? tune : answered.tune
   // A part's empty row is a step of the form, which a tune does not store.
   const [modes, setModes] = useState<(Mode | '')[]>(tune.modes)
 
@@ -98,17 +130,13 @@ export function FoundTuneFields({ row, review }: { row: ReviewRow; review: Revie
   }
   const changeTuning = (instrument: Instrument, values: Partial<TuningValues>) => {
     const { tuning, capo } = tuningPatchOf(values)
-    change({
-      ...(tuning !== undefined && {
-        tunings: withValue(tune.tunings, instrument, values.tuning || null),
+    keepFields()
+    change(
+      tuningChanges(tuned, instrument, {
+        tuning: tuning === undefined ? undefined : values.tuning || null,
+        capo,
       }),
-      ...(capo !== undefined && { capos: withValue(tune.capos, instrument, capo) }),
-      // The settled tunings hold it now, on the instrument that it went to.
-      ...(tune !== row.tune && {
-        looseTuning: null,
-        ...(tuning === undefined && { tunings: tune.tunings }),
-      }),
-    })
+    )
   }
 
   return (
@@ -135,9 +163,12 @@ export function FoundTuneFields({ row, review }: { row: ReviewRow; review: Revie
       {showsLooseTuning && (
         <TextField
           label={TUNING_LABEL}
-          value={row.tune.looseTuning ?? ''}
+          value={tune.looseTuning ?? ''}
           maxLength={TUNE_LIMITS.tuning}
-          onChange={(looseTuning) => change({ looseTuning: looseTuning || null })}
+          onChange={(looseTuning) => {
+            keepFields()
+            change({ looseTuning: looseTuning || null })
+          }}
         />
       )}
       {instruments.map((instrument) => (
@@ -146,8 +177,8 @@ export function FoundTuneFields({ row, review }: { row: ReviewRow; review: Revie
           instrument={instrument}
           played={played}
           entry={tuningValuesFrom({
-            tuning: tune.tunings[instrument] ?? null,
-            capo: tune.capos[instrument] ?? null,
+            tuning: tuned.tunings[instrument] ?? null,
+            capo: tuned.capos[instrument] ?? null,
           })}
           onChange={(values) => changeTuning(instrument, values)}
         />
@@ -162,18 +193,4 @@ export function FoundTuneFields({ row, review }: { row: ReviewRow; review: Revie
       />
     </>
   )
-}
-
-/** The values with one instrument's set, or left out when it has none. */
-function withValue<Value>(
-  values: Partial<Record<Instrument, Value>>,
-  instrument: Instrument,
-  value: Value | null,
-): Partial<Record<Instrument, Value>> {
-  const next: Partial<Record<Instrument, Value>> = {}
-  for (const one of INSTRUMENTS) {
-    const held = one === instrument ? value : values[one]
-    if (held !== null && held !== undefined) next[one] = held
-  }
-  return next
 }
