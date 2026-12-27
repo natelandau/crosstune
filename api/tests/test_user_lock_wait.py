@@ -6,11 +6,11 @@ import asyncio
 from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from crosstune.db.engine import make_engine, make_sessionmaker
-from crosstune.db.locks import billing_lock, lock_clerk_user
+from crosstune.db.locks import billing_lock, lock_clerk_user, lock_user
 from crosstune.models import Tune
 from crosstune.models.user import User
 from tests.fakes import FakeRevenueCat, FakeTuneReader
@@ -22,6 +22,7 @@ from tests.helpers import (
     push,
     recording,
     uid,
+    until_waiting_or_done,
     wait_for_finished,
     web_subscription,
 )
@@ -331,6 +332,35 @@ async def test_an_upload_slot_for_a_row_the_caller_does_not_own_answers_404_at_o
             ),
             timeout=PROMPT,
         )
+    assert response.status_code == 404, response.text
+
+
+@pytest.mark.parametrize("call", UPLOAD_SLOT_CALLS, ids=lambda call: call.path)
+async def test_an_upload_slot_of_an_account_deleted_meanwhile_answers_404(
+    app: FastAPI,
+    client: httpx2.AsyncClient,
+    auth_headers,
+    engine: AsyncEngine,
+    object_store: FakeObjectStore,
+    verify_session: AsyncSession,
+    call: Call,
+) -> None:
+    headers = auth_headers("user_a")
+    user_id = await _user_id(client, headers, verify_session)
+    target = await _target_id(call, app, client, auth_headers, object_store, verify_session)
+    async with AsyncSession(bind=engine) as deletion:
+        await lock_user(deletion, user_id)
+        await deletion.execute(delete(User).where(User.id == user_id))
+        request = asyncio.create_task(
+            client.request(
+                call.method, call.path.format(id=target), json=call.body, headers=headers
+            )
+        )
+        await until_waiting_or_done(engine, request)
+        await deletion.commit()
+
+    response = await request
+
     assert response.status_code == 404, response.text
 
 

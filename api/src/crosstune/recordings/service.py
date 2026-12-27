@@ -56,12 +56,14 @@ async def owned_recording(
 async def reread_live(session: AsyncSession, recording: Recording) -> None:
     """Re-read a recording under the user's lock, and 404 if a delete committed meanwhile.
 
+    An account's deletion removes the row, and a recording's own delete only marks it.
+
     Args:
         session: The transaction that holds the lock.
         recording: The row read before the lock.
     """
-    await session.refresh(recording)
-    if recording.deleted_at is not None:
+    row = await session.get(Recording, recording.id, populate_existing=True)
+    if row is None or row.deleted_at is not None:
         raise NotFoundError
 
 
