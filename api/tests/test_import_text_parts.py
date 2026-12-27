@@ -108,6 +108,11 @@ def test_a_heading_goes_with_the_lines_below_it() -> None:
         pytest.param("Songs in D\nSongs in G\n", ("Songs in G",), id="own-words-same-kind"),
         pytest.param("Songs in D\nA\nG\n", ("Songs in D", "G"), id="key-that-may-be-a-title"),
         pytest.param("Known\nKey of D: Sally Ann, Old Joe\n", ("Known",), id="label-of-one-line"),
+        pytest.param(
+            "Learning (12)\nKey of D (30)\n", ("Learning (12)", "Key of D (30)"), id="count"
+        ),
+        pytest.param("Sally Ann\n\nD\n", ("D",), id="bare-key-below-a-blank-line"),
+        pytest.param("Known\nSally Ann\nD\n", ("Known",), id="bare-key-of-the-tune-above"),
         pytest.param("Known\n" + "x" * 200 + ":\n", (), id="too-long"),
     ],
 )
@@ -116,6 +121,24 @@ def test_a_part_knows_the_headings_that_still_apply(above: str, expected: tuple[
 
     assert parts[0].headings == ()
     assert {part.headings for part in parts[1:]} == {expected}
+
+
+def test_a_tune_stays_with_the_key_below_it() -> None:
+    text = "".join(f"{title}\n{'DGA'[i % 3]}\n" for i, title in enumerate(_TITLES))
+
+    parts = split_text(text)
+
+    assert "".join(part.text for part in parts) == text
+    assert len(parts) > 2
+    assert all(part.text.startswith("Angeline") for part in parts)
+    assert {part.headings for part in parts} == {()}
+
+
+def test_a_note_between_dashes_in_a_cut_line_is_no_heading() -> None:
+    notes = ["D - AEAE", "known - Bob"]
+    line = ", ".join(f"{title} - {notes[i % 2]}" for i, title in enumerate(_TITLES[:400]))
+
+    assert {part.headings for part in split_text(line)} == {()}
 
 
 @pytest.mark.parametrize(
@@ -135,7 +158,8 @@ def test_notes_on_tunes_never_push_out_a_heading(heading: str) -> None:
     ("label", "expected"),
     [
         ("Key of D: ", "Key of D:"),
-        ("- D: ", "- D:"),
+        ("- D: ", "D:"),
+        ("- D - ", "D"),
         ("Key of D - ", "Key of D"),
         ("1. Still learning: ", "Still learning:"),
     ],

@@ -123,6 +123,8 @@ _HEADING_WORDS = frozenset(
         "yet",
     }
 )
+# How many tunes are below a heading, as in `Learning (12)`.
+_COUNT = re.compile(r" ?\([0-9]{1,4}\)$")
 _LABEL = re.compile(
     rf"(?P<words>.*?)(?P<mark>[{WHITESPACE}][-\u2013\u2014][{WHITESPACE}]|[,.;:]|$)"
 )
@@ -156,8 +158,8 @@ class _Line:
     """A line's place in the text. `end` is after its line break.
 
     `filled_before` is how many lines above it are not blank.
-    `cut` is the best place to cut the text before this line: its start, or the start of the
-    headings directly above it, which must stay with it.
+    `cut` is the best place to cut the text before this line: its start, or the start of what
+    must stay with it, the headings directly above it or the tune that this line is the key of.
     """
 
     start: int
@@ -217,6 +219,16 @@ def _lines(text: str) -> list[_Line]:
         words = text[start:end].strip(WHITESPACE)
         heading = _heading(words)
         cut = start if headings_start is None else headings_start
+        above = lines[-1] if lines else None
+        if (
+            heading is not None
+            and heading.kind == "bare key"
+            and above is not None
+            and not above.is_blank
+            and above.heading is None
+        ):
+            # The key of the tune directly above it, so the two stay together.
+            heading, cut = None, above.cut
         lines.append(
             _Line(start, end, is_blank=not words, filled_before=filled, heading=heading, cut=cut)
         )
@@ -257,8 +269,9 @@ def _next_cut(text: str, lines: list[_Line], *, start: int, target: int) -> int:
 def _headings_above(text: str, lines: list[_Line], *, position: int) -> tuple[str, ...]:
     """Collect the headings that still apply at `position`, in order.
 
-    A heading ends the ones that it replaces, by the rules for headings in
-    `fixtures/import/README.md`.
+    A heading in one of the forms in `fixtures/import/README.md` ends others by the rules there.
+    One in a person's own words ends only an earlier one like it, and Claude decides what it
+    means for the rest.
     """
     in_force: list[_Heading] = []
     for line in lines:
@@ -297,6 +310,7 @@ def _heading(line: str) -> _Heading | None:
     if len(line) > _MAX_HEADING_LENGTH:
         return _Heading(line, level=level) if marked else None
     words = WHITESPACE_RUN.sub(" ", words.removesuffix(":").strip(_EMPHASIS)).replace("\u2019", "'")
+    words = _COUNT.sub("", words)
     kind = _heading_kind(words, marked=marked)
     if kind is not None or level:
         return _Heading(line, kind=kind, level=level)
@@ -340,12 +354,17 @@ def _has_only_heading_words(words: str) -> bool:
 def _labels(line_start: str) -> list[_Heading]:
     """Find the headings inside a line that is cut, as in `Key of D: Sally Ann, ...`.
 
-    They are for the rest of that line only, never for the lines below it.
+    They are for the rest of that line only, never for the lines below it. A dash ends one only
+    at the start of the line, since further on it sets off a note on a tune.
     """
+    line_start = line_start.lstrip(WHITESPACE)
+    markers = _MARKERS.match(line_start)
+    if markers:
+        line_start = line_start[markers.end() :]
     labels: list[_Heading] = []
     for piece in _LABEL.finditer(line_start):
         words, mark = piece["words"].strip(WHITESPACE), piece["mark"].strip(WHITESPACE)
-        if mark in {":", "-", "\u2013", "\u2014"}:
+        if mark == ":" or (mark in {"-", "\u2013", "\u2014"} and piece.start() == 0):
             heading = _heading(f"{words}:" if mark == ":" else words)
             if heading is not None and heading.kind is not None:
                 labels.append(heading)
