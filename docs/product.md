@@ -51,9 +51,9 @@ none of them outranks the others.
   built yet. An installable web app for every browser, Android
   included.
 - Each catalog is private to its owner.
-- An account is for syncing. Premium is for unlimited recordings. Neither
-  needs the other. The Apple app works without an account, on that device
-  only. The web client needs an account.
+- An account is for syncing. Premium is for unlimited recordings and more
+  photo pages. Neither needs the other. The Apple app works without an
+  account, on that device only. The web client needs an account.
 - The full catalog lives on the device. Reads and writes work offline and
   sync when a connection returns. Search of other services needs a
   connection.
@@ -70,12 +70,12 @@ none of them outranks the others.
 - Everyone starts on the free plan, with or without an account. No
   trials.
 - Free: the catalog, lists, links, scans, offline, the tuner, import,
-  export, and a few recordings at a time, each with playback, practice,
-  and Trim. With an account, sync, and recordings and scans share one
-  small storage quota.
-- Premium: unlimited recordings, and with an account a larger storage
-  quota. One subscription for every device, the same price on the web and
-  in the App Store.
+  with a few photo pages read by AI, export, and a few recordings at a
+  time, each with playback, practice, and Trim. With an account, sync,
+  and recordings and scans share one small storage quota.
+- Premium: unlimited recordings, more photo pages read by AI, and with an
+  account a larger storage quota. One subscription for every device, the
+  same price on the web and in the App Store.
 - Without an account, every recording on the device counts toward the
   free limit, since none is on a server.
 - An account with more recordings than the free plan holds keeps them
@@ -105,6 +105,9 @@ Each has a place in the data model and no code:
   web client use the same endpoints.
 - Private now, shared later. The schema separates a tune from a user's
   relationship to it, so a shared catalog is a merge step, not a rewrite.
+- A title never identifies a tune. Different tunes can share a title.
+  Nothing merges, skips, or links tunes because their titles match without
+  a user's consent. Only the musician says that two are the same tune.
 - Musical details live on the tune. The user's record holds only their
   relationship to it: status, learned from, when, notes.
 - No sign-up before a free feature or a purchase in the Apple app. App

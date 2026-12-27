@@ -74,7 +74,7 @@
 
 ### API requests
 
-- Every `/v1` route except a webhook and the public search requires a
+- Every `/v1` route except a webhook and the public routes requires a
   Clerk bearer token. No user ID in a URL or a body. The server sets
   ownership from the token and scopes every query to the caller.
 - One more exception: the recording upload confirm that takes the upload
@@ -84,7 +84,7 @@
   that slot and nothing more: no read, no other slot, no other recording.
   Every token or recording refusal is the same 404.
 - A request body is read only after its token verifies, and never past a
-  size limit. The public search has no token and keeps the size limit.
+  size limit. Public routes have no token and keep the size limit.
 - No CORS. Browsers reach the API on the same origin: through the Vite
   proxy locally, through the Worker when hosted.
 - Errors are problem-details documents (RFC 9457). An unhandled exception
@@ -221,11 +221,15 @@
   saving audio from a link, offers an account instead. Never a sign-up
   before a free feature or a purchase (`product.md`, Constraints).
 - Without an account, no location, link, or catalog data leaves the
-  device. The API gets only two requests, both without a token: the
-  region lookup, on a launch with no stored analytics choice, and the
-  public search (Links and playback). The search sends only its text,
-  providers, country, the random install ID, and the app's version and
-  platform.
+  device, except what a person sends in an import: a photo or a list that
+  they agreed to have read by AI, or a playlist link. The API gets only
+  these requests, all without a token: the region lookup, on a launch
+  with no stored analytics choice, the public search (Links and
+  playback), the public AI read, the public playlist read, and the import
+  limits. The search sends only its text, providers, country, the random
+  install ID, and the app's version and platform. The two import reads
+  send only their content, the same ID, and the same version and
+  platform. The API stores none of the content.
 - Without an account, the Apple app refuses a file the server would
   refuse, so every file can move to an account later.
 - Sign-in never loses device data.
@@ -279,8 +283,9 @@
   room cannot make the server fetch a file it will refuse.
 - A failed link resolve gives an untitled link, never an error.
 - The Apple app looks up a pasted link on the device, https only, never
-  through the API, with or without an account. The web resolves through
-  the API. Both follow `fixtures/link-detection` and
+  through the API, with or without an account. A playlist link goes
+  through the API, because the services need the app's credentials. The
+  web resolves through the API. Both follow `fixtures/link-detection` and
   `fixtures/link-metadata`.
 - Every copy of URL cleanup stores an `http` link as `https`.
 - In-app search only for a service whose API allows a multi-user app on
