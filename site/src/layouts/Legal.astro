@@ -39,7 +39,8 @@ const { title, description, path } = Astro.props.frontmatter
   }
 
   .legal p,
-  .legal ul {
+  .legal ul,
+  .legal ol {
     margin: 0 0 16px;
   }
 
@@ -47,7 +48,23 @@ const { title, description, path } = Astro.props.frontmatter
     padding-left: 1.25rem;
   }
 
+  .legal ol {
+    padding-left: 1.75rem;
+  }
+
   .legal li + li {
     margin-top: 6px;
+  }
+
+  .legal li > ul {
+    margin: 6px 0 0;
+  }
+
+  /* Long lines wrap, so a phone shows the end of a link without scrolling the block. */
+  .legal pre {
+    margin: 0 0 16px;
+    padding: 12px 16px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 </style>

@@ -1,8 +1,9 @@
+import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { FAQ } from '../src/components/faq'
 import { FEATURES } from '../src/components/features'
 import { BILLING, PLAN_CHART, PLAN_FREE, PLAN_PREMIUM } from '../src/components/pricing'
-import { readDist } from './dist'
+import { dist, htmlFiles, readDist } from './dist'
 
 const text = readDist('/llms.txt')
 
@@ -31,11 +32,12 @@ describe('/llms.txt', () => {
     expect(text).toContain('](https://crosstune.app/)')
   })
 
-  it('lists the tuner feature and its help page', () => {
-    const tuner = FEATURES.find((feature) => feature.id === 'tuner')
-    expect(tuner).toBeDefined()
-    expect(text).toContain(`### ${tuner?.heading}`)
-    expect(text).toContain('https://crosstune.app/help/tuner')
+  it('links every help page', () => {
+    const paths = htmlFiles(join(dist, 'help')).map((file) =>
+      relative(dist, file).replace(/\/index\.html$/, ''),
+    )
+    expect(paths.length).toBeGreaterThan(0)
+    for (const path of paths) expect(text).toContain(`](https://crosstune.app/${path})`)
   })
 
   it('never says notation', () => {
