@@ -1,6 +1,7 @@
 import { ImportReadError } from '../importReadError'
 import { childNamed, childrenNamed } from './workbookXml'
 import { refuseLongText, type CellCounter } from '../readLimits'
+import { replaceNullCharacters } from '../replaceNullCharacters'
 import { numberText } from './numberText'
 import { lowerAscii } from '../list/characters'
 
@@ -21,9 +22,12 @@ const STRING_NUMBER = /^\d+$/
 const ESCAPED_CHARACTER = /_x([0-9a-f]{4})_/gi
 
 function readText(element: Element): string {
-  return (element.textContent ?? '')
-    .replace(ESCAPED_CHARACTER, (_, code: string) => String.fromCharCode(parseInt(code, 16)))
-    .replace(/\r\n?/g, '\n')
+  // XML cannot hold U+0000, so an escape is the only way that a workbook gives one.
+  return replaceNullCharacters(
+    (element.textContent ?? '')
+      .replace(ESCAPED_CHARACTER, (_, code: string) => String.fromCharCode(parseInt(code, 16)))
+      .replace(/\r\n?/g, '\n'),
+  )
 }
 
 /** The text of a shared or an inline string, without its formats and its reading aids. */

@@ -29,6 +29,7 @@ import {
 import { ImportReadError } from './importReadError'
 import { isPhoto, openImportFile, readErrorMessage, refusalOf } from './openImportFile'
 import { readList } from './readList'
+import { replaceNullCharacters } from './replaceNullCharacters'
 import { useReview, type ReviewSession } from './review/useReview'
 import { chooseColumns, findHeaderRow, tunesFromTable, type ColumnChoice } from './table/columns'
 
@@ -319,7 +320,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     text,
     // New text is the person's answer to a refused file.
     setText: (next) => {
-      setText(next)
+      setText(replaceNullCharacters(next))
       clearFileErrors()
     },
     readPaste: () => {

@@ -31,6 +31,7 @@ test.each([
   ['b', ' 1 ', 'TRUE'],
   ['d', ' 2019-05-01 ', '2019-05-01'],
   ['str', ' Lost Girl ', ' Lost Girl '],
+  ['str', 'Lost_x0000_Girl', 'Lost\uFFFDGirl'],
 ])('a cell of the kind %s with the value "%s" holds "%s"', (kind, value, text) => {
   const rows = `<row><c t="${kind}"><v>${value}</v></c><c><v>1</v></c></row>`
   const workbook = workbookOf({ rows, sharedStrings: '<si><t>Lost Girl</t></si>' })

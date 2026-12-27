@@ -190,6 +190,12 @@ describe('the sources', () => {
   })
 })
 
+it('replaces a null character in a pasted text', async () => {
+  await mount()
+  await paste(['Lost\0Girl'])
+  await expect.element(pasteField()).toHaveValue('Lost\uFFFDGirl')
+})
+
 it('says that a pasted text holds too much, and reads it once it is shorter', async () => {
   await mount()
   await paste(['a'.repeat(50_001)])
