@@ -1,7 +1,7 @@
-import { readSharedStrings, readSheetRows } from './sheetRows'
+import { CellCounter, readSharedStrings, readSheetRows, type SheetRows } from './sheetRows'
 import { WorkbookError, type Workbook } from './workbook'
 import { childNamed, childrenNamed, parseXml } from './workbookXml'
-import { ZipParts } from './zipParts'
+import { partKey, ZipParts } from './zipParts'
 
 const COMPOUND_FILE_START = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]
 const ENCRYPTED_PACKAGE = Array.from('EncryptedPackage', (letter) => [
@@ -68,11 +68,14 @@ function relationshipId(sheet: Element): string | null {
 
 /** Find the visible tabs that hold cells, and the part of each. */
 function findTabs(workbook: Element, relationships: readonly Relationship[]) {
+  // The first of two with the same ID counts.
+  const byId = new Map<string | null, Relationship>(
+    [...relationships].reverse().map((relationship) => [relationship.id, relationship]),
+  )
   const sheets = childNamed(workbook, 'sheets')
   return (sheets ? childrenNamed(sheets, 'sheet') : []).flatMap((sheet) => {
     if (HIDDEN_STATES.has(sheet.getAttribute('state'))) return []
-    const id = relationshipId(sheet)
-    const relationship = relationships.find((other) => other.id === id)
+    const relationship = byId.get(relationshipId(sheet))
     if (!relationship) throw new WorkbookError('not_a_workbook')
     if (!relationship.type.endsWith('/worksheet')) return []
     return [{ name: sheet.getAttribute('name') ?? '', part: relationship.part }]
@@ -111,12 +114,24 @@ export function readWorkbook(bytes: Uint8Array): Workbook {
   const sharedStrings =
     stringsPart === undefined ? [] : readSharedStrings(parseXml(parts.read(stringsPart)))
 
+  const counter = new CellCounter()
+  const sheets = new Map<string, SheetRows>()
+  /** Read a part once. Tabs that name the same part share its rows, and each counts them. */
+  const readRowsOf = (part: string): string[][] => {
+    const key = partKey(part)
+    const known = sheets.get(key)
+    if (known) {
+      counter.add(known.cellCount, known.characterCount)
+      return known.rows
+    }
+    const sheet = readSheetRows(parseXml(parts.read(part)), sharedStrings, counter)
+    sheets.set(key, sheet)
+    return sheet.rows
+  }
+
   const date1904 = childNamed(workbook, 'workbookPr')?.getAttribute('date1904') ?? ''
   return {
-    tabs: tabs.map(({ name, part }) => ({
-      name,
-      rows: readSheetRows(parseXml(parts.read(part)), sharedStrings),
-    })),
+    tabs: tabs.map(({ name, part }) => ({ name, rows: readRowsOf(part) })),
     date1904: date1904 === '1' || date1904 === 'true',
   }
 }

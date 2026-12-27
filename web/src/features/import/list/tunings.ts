@@ -135,9 +135,8 @@ const INSTRUMENT_TUNINGS = new Map(
   ]),
 )
 
-/** True when the text is the letters, also with whitespace or "-" between them. */
+/** True when the text is the letters, also with whitespace or "-" anywhere around them. */
 function spellsLetters(text: string, letters: string): boolean {
-  if (text.startsWith('-') || text.endsWith('-')) return false
   const joined = text.replace(/[\s-]+/g, '').replaceAll('♯', '#')
   return (
     joined === letters || (readsInAnyCase(letters) && lowerAscii(joined) === lowerAscii(letters))

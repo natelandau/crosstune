@@ -25,8 +25,10 @@ interface PackedPart {
   headerStart: number
 }
 
-// The names of a zip file ignore case only for A to Z.
-const partKey = (name: string) => lowerAscii(name)
+/** The name of a part, for comparison. Two names that differ only in case are one part. */
+export function partKey(name: string): string {
+  return lowerAscii(name)
+}
 
 /** The numbers of a zip file. Reading past its end means that the file is damaged. */
 class ZipBytes {
@@ -78,7 +80,8 @@ function readCentralDirectory(zip: ZipBytes): Map<string, PackedPart> {
     if (zip.uint32(offset) !== CENTRAL_HEADER) throw new WorkbookError('not_a_workbook')
     const nameLength = zip.uint16(offset + 28)
     const name = decoder.decode(zip.slice(offset + CENTRAL_HEADER_BYTES, nameLength))
-    parts.set(partKey(name), {
+    // Some Windows programs write the folders of a name with a backslash.
+    parts.set(partKey(name.replaceAll('\\', '/')), {
       method: zip.uint16(offset + 10),
       packedSize: zip.uint32(offset + 20),
       headerStart: zip.uint32(offset + 42),

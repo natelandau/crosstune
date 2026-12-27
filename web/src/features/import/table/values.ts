@@ -13,9 +13,8 @@ import { wholeTuningLetters } from '../list/tunings'
 const STATUSES_BY_NAME = new Map([...STATUS_HEADINGS, ...MARKED_STATUS_HEADINGS])
 const MODES_BY_SPELLING = new Map(Object.entries(MODE_SPELLINGS))
 
-const MODE_SEPARATOR = /\s*[,;/&]\s*/
+const MODE_SEPARATOR = /[,;/&]/
 const TIME_SIGNATURE = /^(\d+)\s*\/\s*(\d+)$/
-const STARTS_OR_ENDS_WITH_HYPHEN = /^-|-$/
 
 export function readStatus(text: string): TuneStatus | null {
   return STATUSES_BY_NAME.get(foldPhrase(text).replaceAll('’', "'")) ?? null
@@ -29,7 +28,7 @@ export function readKey(text: string): KeyAndModes | null {
 export function readModes(text: string): Mode[] | null {
   const modes: Mode[] = []
   for (const written of text.split(MODE_SEPARATOR)) {
-    const word = lowerAscii(written)
+    const word = lowerAscii(written.trim())
     // One letter is a mode only directly after a key, as in "Am".
     const mode = word.length > 1 ? MODES_BY_SPELLING.get(word) : undefined
     if (!mode) return null
@@ -43,8 +42,7 @@ export function readTimeSignature(text: string): TimeSignature | null {
   return TIME_SIGNATURES.find((signature) => signature === `${beats}/${unit}`) ?? null
 }
 
-/** True for the letters of any suggested tuning, also with whitespace or "-" between them. */
+/** True for the letters of any suggested tuning, also with whitespace or "-" anywhere around them. */
 export function isTuningInLetters(text: string): boolean {
-  if (STARTS_OR_ENDS_WITH_HYPHEN.test(text)) return false
   return wholeTuningLetters(text.replace(/[\s-]+/g, '')) !== null
 }
