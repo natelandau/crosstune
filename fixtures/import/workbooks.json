@@ -50,7 +50,12 @@
     "name": "learned-on-date",
     "file": "learned-on-date.xlsx",
     "expected": {
-      "tabs": [{"name": "Tunes", "rows": [["Tune", "Learned On"], ["Lost Girl", "43586"]]}],
+      "tabs": [
+        {
+          "name": "Tunes",
+          "rows": [["Tune", "Learned On"], ["Lost Girl", "43586"], ["Lost John", "2019"]]
+        }
+      ],
       "date1904": false
     }
   },
@@ -58,7 +63,12 @@
     "name": "learned-on-date-1904",
     "file": "learned-on-date-1904.xlsx",
     "expected": {
-      "tabs": [{"name": "Tunes", "rows": [["Tune", "Learned On"], ["Lost Girl", "43586"]]}],
+      "tabs": [
+        {
+          "name": "Tunes",
+          "rows": [["Tune", "Learned On"], ["Lost Girl", "43586"], ["Lost John", "2019"]]
+        }
+      ],
       "date1904": true
     }
   },

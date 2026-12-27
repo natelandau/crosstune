@@ -10,7 +10,7 @@
     ],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "key", "tuning:violin", "learned_from_names", "dont_import"],
       "tunes": [
         {
@@ -39,7 +39,7 @@
     ],
     "instruments": ["mandolin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "tuning:violin"],
       "tunes": [
         {"title": "Cluck Old Hen", "tunings": {"violin": "Cross A (AEAE)"}},
@@ -52,7 +52,7 @@
     "rows": [["Tune", "Tuning"], ["Cluck Old Hen", "AEAE"], ["Lost Girl", "GDAE"]],
     "instruments": ["mandolin", "guitar"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "tuning:mandolin"],
       "tunes": [
         {"title": "Cluck Old Hen", "tunings": {"mandolin": "Cross A (AEAE)"}},
@@ -65,7 +65,7 @@
     "rows": [["Tune", "Tuning"], ["Cluck Old Hen", "gDGCD"], ["Angeline the Baker", "gCGCD"]],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "tuning:five_string_banjo"],
       "tunes": [
         {"title": "Cluck Old Hen", "tunings": {"five_string_banjo": "Sawmill (gDGCD)"}},
@@ -78,7 +78,7 @@
     "rows": [["Tune", "Tuning"], ["Cluck Old Hen", "AEAE"]],
     "instruments": ["violin", "mandolin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "choose_instrument"],
       "tunes": [{"title": "Cluck Old Hen"}]
     }
@@ -88,7 +88,7 @@
     "rows": [["Tune", "Tuning"], ["Cluck Old Hen", "AEAE"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "choose_instrument"],
       "tunes": [{"title": "Cluck Old Hen"}]
     }
@@ -98,7 +98,7 @@
     "rows": [["Tune", "Tuning"], ["Cluck Old Hen", "AEAE"], ["Shady Grove", "gDGCD"]],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "choose_instrument"],
       "tunes": [{"title": "Cluck Old Hen"}, {"title": "Shady Grove"}]
     }
@@ -108,7 +108,7 @@
     "rows": [["Tune", "Tuning"], ["Cluck Old Hen", "EEAE"], ["Lost Girl", "low"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "choose_instrument"],
       "tunes": [{"title": "Cluck Old Hen"}, {"title": "Lost Girl"}]
     }
@@ -123,7 +123,7 @@
     ],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "tuning:violin"],
       "tunes": [
         {"title": "Cluck Old Hen", "tunings": {"violin": "EEAE"}},
@@ -137,7 +137,7 @@
     "rows": [["Tune", "Tuning", "Banjo Tuning"], ["Lost Girl", "-", ""]],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "dont_import", "dont_import"],
       "tunes": [{"title": "Lost Girl"}]
     }
@@ -152,7 +152,7 @@
     ],
     "instruments": ["violin", "five_string_banjo"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "key", "tuning:violin", "tuning:five_string_banjo"],
       "tunes": [
         {
@@ -178,7 +178,7 @@
     "rows": [["Tune", "Banjo Tuning"], ["Lost Girl", "GDAE"]],
     "instruments": ["violin", "tenor_banjo"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "tuning:tenor_banjo"],
       "tunes": [{"title": "Lost Girl", "tunings": {"tenor_banjo": "Irish (GDAE)"}}]
     }
@@ -192,7 +192,7 @@
     ],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "tuning:violin", "choose_instrument", "tuning:mountain_dulcimer"],
       "tunes": [
         {
@@ -216,7 +216,7 @@
     ],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "dont_import", "dont_import"],
       "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}, {"title": "Lost Boy"}]
     }
@@ -226,7 +226,7 @@
     "rows": [["Lost Girl", "Banjo"], ["Lost John", "Violin"]],
     "instruments": [],
     "expected": {
-      "headerRow": false,
+      "headerRow": null,
       "targets": ["title", "dont_import"],
       "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
     }
@@ -240,7 +240,7 @@
     ],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": false,
+      "headerRow": null,
       "targets": ["title", "key", "tuning:violin", "dont_import"],
       "tunes": [
         {"title": "Cluck Old Hen", "key": "A", "tunings": {"violin": "Cross A (AEAE)"}},
@@ -277,7 +277,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": false,
+      "headerRow": null,
       "targets": [
         "status",
         "key",
@@ -330,7 +330,7 @@
     "rows": [["Lost Girl", "A"], ["Lost John", "slow one"]],
     "instruments": [],
     "expected": {
-      "headerRow": false,
+      "headerRow": null,
       "targets": ["title", "dont_import"],
       "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
     }
@@ -344,7 +344,7 @@
     ],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title",
         "dont_import",
@@ -383,7 +383,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "key", "dont_import", "status", "dont_import"],
       "tunes": [
         {"title": "Lost Girl", "key": "G", "status": "known"},
@@ -396,7 +396,7 @@
     "rows": [["Tune", "#"], ["Lost Girl", "G"], ["Lost John", "A"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "key"],
       "tunes": [{"title": "Lost Girl", "key": "G"}, {"title": "Lost John", "key": "A"}]
     }
@@ -412,7 +412,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["dont_import", "title", "links"],
       "tunes": [
         {"title": "Lost Girl", "links": ["https://example.com/1"]},
@@ -427,7 +427,7 @@
     "rows": [["Lost Girl", "Rachel"], ["Lost John", "Tom"]],
     "instruments": [],
     "expected": {
-      "headerRow": false,
+      "headerRow": null,
       "targets": ["title", "dont_import"],
       "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
     }
@@ -437,7 +437,7 @@
     "rows": [["12", "Rachel"], ["13", "Rachel"], ["14", "Tom"]],
     "instruments": [],
     "expected": {
-      "headerRow": false,
+      "headerRow": null,
       "targets": ["dont_import", "title"],
       "tunes": [{"title": "Rachel"}, {"title": "Rachel"}, {"title": "Tom"}]
     }
@@ -451,7 +451,7 @@
     ],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["key", "tuning:violin", "dont_import", "dont_import"],
       "tunes": []
     }
@@ -462,7 +462,7 @@
     "instruments": [],
     "changes": [{"column": 1, "target": "title"}],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["key", "title"],
       "tunes": [{"title": "5", "key": "A"}, {"title": "3", "key": "G"}]
     }
@@ -475,7 +475,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "dont_import", "key", "dont_import", "tuning:violin", "dont_import"],
       "tunes": [{"title": "Lost Girl", "key": "G", "tunings": {"violin": "Cross A (AEAE)"}}]
     }
@@ -487,10 +487,10 @@
     "changes": [
       {"column": 1, "target": "learned_from_names"},
       {"column": 2, "target": "tuning:mandolin"},
-      {"headerRow": false}
+      {"columnNames": false}
     ],
     "expected": {
-      "headerRow": false,
+      "headerRow": null,
       "targets": ["title", "learned_from_names", "tuning:mandolin"],
       "tunes": [
         {"title": "Tune", "learned_from_names": ["Title"], "tunings": {"mandolin": "Tuning"}},
@@ -508,28 +508,234 @@
     "instruments": [],
     "changes": [{"column": 1, "target": "title"}, {"column": 2, "target": "dont_import"}],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["dont_import", "title", "dont_import"],
       "tunes": [{"title": "Rachel"}]
+    }
+  },
+  {
+    "name": "lines-above-the-column-names",
+    "rows": [
+      ["My Tunes 2024"],
+      ["", ""],
+      ["AEAE", "A", "13/5/2019"],
+      ["Tune", "Key", "Learned On"],
+      ["Lost Girl", "G", "5/1/2019"],
+      ["Lost John", "D", ""]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 3,
+      "targets": ["title", "key", "learned_on"],
+      "tunes": [
+        {"title": "Lost Girl", "key": "G", "not_imported": ["Learned On 5/1/2019"]},
+        {"title": "Lost John", "key": "D"}
+      ]
+    }
+  },
+  {
+    "name": "person-turns-the-column-names-off",
+    "rows": [["My Tunes"], ["Tune", "Key"], ["Lost Girl", "G"]],
+    "instruments": [],
+    "changes": [{"columnNames": false}],
+    "expected": {
+      "headerRow": null,
+      "targets": ["title", "key"],
+      "tunes": [
+        {"title": "My Tunes"},
+        {"title": "Tune", "not_imported": ["Key Key"]},
+        {"title": "Lost Girl", "key": "G"}
+      ]
+    }
+  },
+  {
+    "name": "person-turns-the-column-names-off-and-on",
+    "rows": [["My Tunes"], ["Tune", "Key"], ["Lost Girl", "G"]],
+    "instruments": [],
+    "changes": [{"columnNames": false}, {"columnNames": true}],
+    "expected": {
+      "headerRow": 1,
+      "targets": ["title", "key"],
+      "tunes": [{"title": "Lost Girl", "key": "G"}]
+    }
+  },
+  {
+    "name": "person-says-that-the-first-row-holds-names",
+    "rows": [[""], ["Melody", "Pitch"], ["Lost Girl", "G"], ["Lost John", "D"]],
+    "instruments": [],
+    "changes": [{"columnNames": true}],
+    "expected": {
+      "headerRow": 1,
+      "targets": ["title", "key"],
+      "tunes": [{"title": "Lost Girl", "key": "G"}, {"title": "Lost John", "key": "D"}]
+    }
+  },
+  {
+    "name": "tunes-with-the-words-of-column-names",
+    "rows": [
+      ["Lost Girl", "G", "Rachel"],
+      ["Notes", "A", "Tom"],
+      ["Song", "D", "Tom"],
+      ["Lost John", "Key", "Source"],
+      ["Name", "Banjo", "Ann"],
+      ["Lost Boy", "D", "Ann"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": null,
+      "targets": ["title", "key", "dont_import"],
+      "tunes": [
+        {"title": "Lost Girl", "key": "G"},
+        {"title": "Notes", "key": "A"},
+        {"title": "Song", "key": "D"},
+        {"title": "Lost John", "not_imported": ["Key Key"]},
+        {"title": "Name", "not_imported": ["Key Banjo"]},
+        {"title": "Lost Boy", "key": "D"}
+      ]
+    }
+  },
+  {
+    "name": "names-in-the-tenth-row",
+    "rows": [
+      ["a"],
+      [""],
+      ["a"],
+      ["a"],
+      ["a"],
+      ["a"],
+      ["a"],
+      ["a"],
+      ["a"],
+      ["a"],
+      ["Tune", "Key"],
+      ["Lost Girl", "G"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 10,
+      "targets": ["title", "key"],
+      "tunes": [{"title": "Lost Girl", "key": "G"}]
+    }
+  },
+  {
+    "name": "names-after-the-tenth-row",
+    "rows": [
+      ["Lost Cow"],
+      ["Lost Cow"],
+      ["Lost Cow"],
+      ["Lost Cow"],
+      ["Lost Cow"],
+      ["Lost Cow"],
+      ["Lost Cow"],
+      ["Lost Cow"],
+      ["Lost Cow"],
+      ["Lost Cow"],
+      ["Tune", "Key"],
+      ["Lost Girl", "G"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": null,
+      "targets": ["title", "dont_import"],
+      "tunes": [
+        {"title": "Lost Cow"},
+        {"title": "Lost Cow"},
+        {"title": "Lost Cow"},
+        {"title": "Lost Cow"},
+        {"title": "Lost Cow"},
+        {"title": "Lost Cow"},
+        {"title": "Lost Cow"},
+        {"title": "Lost Cow"},
+        {"title": "Lost Cow"},
+        {"title": "Lost Cow"},
+        {"title": "Tune"},
+        {"title": "Lost Girl"}
+      ]
+    }
+  },
+  {
+    "name": "one-column-with-a-line-above-the-name",
+    "rows": [["", "My Tunes"], ["", "Song"], ["", "Lost Girl"], ["-", "Lost John"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 1,
+      "targets": ["dont_import", "title"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
+    }
+  },
+  {
+    "name": "one-column-with-no-name",
+    "rows": [["Lost Girl"], ["Notes"], ["Lost John"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": null,
+      "targets": ["title"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Notes"}, {"title": "Lost John"}]
+    }
+  },
+  {
+    "name": "song-as-a-type-is-no-column-name",
+    "rows": [["Angel Band", "Song"], ["Lost Girl", "Reel"], ["Little Birdie", "song"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": null,
+      "targets": ["title", "dont_import"],
+      "tunes": [{"title": "Angel Band"}, {"title": "Lost Girl"}, {"title": "Little Birdie"}]
+    }
+  },
+  {
+    "name": "column-name-twice-in-its-column",
+    "rows": [["Key", "Which"], ["G", "Lost Girl"], ["Key", "Lost John"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["key", "title"],
+      "tunes": [
+        {"title": "Lost Girl", "key": "G"},
+        {"title": "Lost John", "not_imported": ["Key Key"]}
+      ]
+    }
+  },
+  {
+    "name": "song-as-the-only-column-name",
+    "rows": [["Artist", "Song"], ["Rachel", "Lost Girl"], ["Rachel", "Lost John"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "title"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
+    }
+  },
+  {
+    "name": "first-names-row-wins",
+    "rows": [["Stars", "Key"], ["Tune", "Key"], ["Lost Girl", "G"], ["Song", "Notes"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 1,
+      "targets": ["title", "key"],
+      "tunes": [
+        {"title": "Lost Girl", "key": "G"},
+        {"title": "Song", "not_imported": ["Key Notes"]}
+      ]
     }
   },
   {
     "name": "first-row-only",
     "rows": [["Tune", "Key"]],
     "instruments": [],
-    "expected": {"headerRow": true, "targets": ["title", "key"], "tunes": []}
+    "expected": {"headerRow": 0, "targets": ["title", "key"], "tunes": []}
   },
   {
     "name": "empty-table",
     "rows": [],
     "instruments": [],
-    "expected": {"headerRow": false, "targets": [], "tunes": []}
+    "expected": {"headerRow": null, "targets": [], "tunes": []}
   },
   {
     "name": "only-empty-cells",
     "rows": [["", " "], ["-", "?"]],
     "instruments": [],
-    "expected": {"headerRow": false, "targets": [], "tunes": []}
+    "expected": {"headerRow": null, "targets": [], "tunes": []}
   },
   {
     "name": "empty-rows-columns-and-short-rows",
@@ -542,7 +748,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 1,
       "targets": ["title", "dont_import", "key", "notes"],
       "tunes": [{"title": "Lost Girl"}, {"title": "Lost John", "key": "G"}]
     }
@@ -558,7 +764,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "key", "dont_import"],
       "tunes": [
         {"title": "", "key": "G"},
@@ -577,7 +783,7 @@
     ],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title",
         "status",
@@ -643,7 +849,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "status"],
       "tunes": [
         {"title": "Lost Girl", "status": "known"},
@@ -699,7 +905,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "key"],
       "tunes": [
         {"title": "Lost Girl", "key": "A"},
@@ -740,7 +946,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "key", "modes"],
       "tunes": [
         {"title": "Lost Girl", "key": "A", "modes": ["major"]},
@@ -771,7 +977,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "time_signature"],
       "tunes": [
         {"title": "Lost Girl", "time_signature": "4/4"},
@@ -808,7 +1014,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title",
         "tuning:violin",
@@ -899,7 +1105,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title",
         "tuning:violin",
@@ -970,7 +1176,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "tuning:guitar", "tuning:bouzouki", "tuning:mountain_dulcimer"],
       "tunes": [
         {
@@ -1000,7 +1206,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "tuning:violin", "tuning:mountain_dulcimer"],
       "tunes": [
         {
@@ -1039,7 +1245,7 @@
     "rows": [["Tune", "Tuning"], ["Lost Girl", "Sawmill"], ["Lost John", "double c"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "tuning:five_string_banjo"],
       "tunes": [
         {"title": "Lost Girl", "tunings": {"five_string_banjo": "Sawmill (gDGCD)"}},
@@ -1052,7 +1258,7 @@
     "rows": [["Lost Girl", "Irish"], ["Lost John", "Irish"]],
     "instruments": [],
     "expected": {
-      "headerRow": false,
+      "headerRow": null,
       "targets": ["title", "dont_import"],
       "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
     }
@@ -1075,7 +1281,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title",
         "alternate_titles",
@@ -1123,7 +1329,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title"],
       "tunes": [
         {"title": "Lost Girl"},
@@ -1157,7 +1363,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "links", "learned_from_names", "key"],
       "tunes": [
         {
@@ -1195,7 +1401,7 @@
     "rows": [["Name", "Track", "Song", "Tune", "Key"], ["Rachel", "12", "x", "Lost Girl", "G"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["dont_import", "dont_import", "dont_import", "title", "key"],
       "tunes": [{"title": "Lost Girl", "key": "G"}]
     }
@@ -1205,7 +1411,7 @@
     "rows": [["Key", "Song", "Name"], ["G", "Lost Girl", "Rachel"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["key", "title", "dont_import"],
       "tunes": [{"title": "Lost Girl", "key": "G"}]
     }
@@ -1219,11 +1425,136 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "status", "key", "learned_from_names", "notes"],
       "tunes": [
         {"title": "Lost Girl", "notes": "!", "not_imported": ["Status ✓"]},
         {"title": "★"}
+      ]
+    }
+  },
+  {
+    "name": "several-link-columns-by-name",
+    "rows": [
+      ["Tune", "Link", "Key", "URL", "Links"],
+      ["Lost Girl", "https://example.com/2", "G", "https://example.com/1", ""],
+      ["Lost John", "", "", "", "https://example.com/3"],
+      ["", "https://example.com/4", "", "", ""],
+      ["Lost Boy", "ask Ann", "", "https://example.com/5 slow", "soon"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "links", "key", "links", "links"],
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "links": ["https://example.com/2", "https://example.com/1"]
+        },
+        {"title": "Lost John", "links": ["https://example.com/3"]},
+        {"title": "", "links": ["https://example.com/4"]},
+        {
+          "title": "Lost Boy",
+          "links": ["https://example.com/5"],
+          "not_imported": ["Link ask Ann", "Link slow", "Link soon"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "link-column-by-its-values-beside-a-named-one",
+    "rows": [
+      ["Tune", "YouTube", "Link", "Spotify", "Tidal"],
+      [
+        "Lost Girl",
+        "https://example.com/1",
+        "https://example.com/2",
+        "https://example.com/3",
+        "yes"
+      ],
+      ["Lost John", "https://example.com/4", "", "not there", "no"],
+      ["Lost Boy", "", "", "https://example.com/5", "yes"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "links", "links", "links", "dont_import"],
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "links": ["https://example.com/1", "https://example.com/2", "https://example.com/3"]
+        },
+        {
+          "title": "Lost John",
+          "links": ["https://example.com/4"],
+          "not_imported": ["Link not there"]
+        },
+        {"title": "Lost Boy", "links": ["https://example.com/5"]}
+      ]
+    }
+  },
+  {
+    "name": "link-columns-with-no-names",
+    "rows": [
+      ["Lost Girl", "https://example.com/1", "https://example.com/2"],
+      ["Lost John", "https://example.com/3", ""]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": null,
+      "targets": ["title", "links", "links"],
+      "tunes": [
+        {"title": "Lost Girl", "links": ["https://example.com/1", "https://example.com/2"]},
+        {"title": "Lost John", "links": ["https://example.com/3"]}
+      ]
+    }
+  },
+  {
+    "name": "same-address-in-two-link-columns",
+    "rows": [
+      ["Tune", "Link", "Video"],
+      ["Lost Girl", "https://example.com/1", "https://example.com/1"],
+      [
+        "[Lost John](https://example.com/2)",
+        "https://example.com/3 https://example.com/2",
+        "https://example.com/4 https://example.com/3"
+      ]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "links", "links"],
+      "tunes": [
+        {"title": "Lost Girl", "links": ["https://example.com/1"]},
+        {
+          "title": "Lost John",
+          "links": ["https://example.com/2", "https://example.com/3", "https://example.com/4"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "person-adds-a-link-column",
+    "rows": [
+      ["Tune", "Link", "Heard"],
+      ["Lost Girl", "https://example.com/1", "at home"],
+      ["Lost John", "", "at home"],
+      ["Lost Boy", "", "https://example.com/2"]
+    ],
+    "instruments": [],
+    "changes": [{"column": 2, "target": "links"}],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "links", "links"],
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "links": ["https://example.com/1"],
+          "not_imported": ["Link at home"]
+        },
+        {"title": "Lost John", "not_imported": ["Link at home"]},
+        {"title": "Lost Boy", "links": ["https://example.com/2"]}
       ]
     }
   },
@@ -1237,7 +1568,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "links"],
       "tunes": [
         {"title": "Lost Girl", "links": ["https://example.com/1"]},
@@ -1251,7 +1582,7 @@
     "rows": [["Tune", "Sources"], ["Lost Girl", "https://example.com/1"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "links"],
       "tunes": [{"title": "Lost Girl", "links": ["https://example.com/1"]}]
     }
@@ -1261,7 +1592,7 @@
     "rows": [["Piece", "Violin Tuning"], ["Lost Girl", "AEAE"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "tuning:violin"],
       "tunes": [{"title": "Lost Girl", "tunings": {"violin": "Cross A (AEAE)"}}]
     }
@@ -1271,7 +1602,7 @@
     "rows": [["Tune", "Sources"], ["Lost Girl", "https://example.com/1"], ["Lost John", "Tom"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "learned_from_names"],
       "tunes": [
         {"title": "Lost Girl", "not_imported": ["Learned From https://example.com/1"]},
@@ -1328,6 +1659,8 @@
       ["Lost Girl", "31 April 2019"],
       ["Lost Girl", "13/13/2019"],
       ["Lost Girl", "5/13-2019"],
+      ["Lost Girl", "2019.0"],
+      ["Lost Girl", "13/5/19"],
       ["Lost Girl", "5/13/19"],
       ["Lost Girl", "73051"],
       ["Lost Girl", "9999"],
@@ -1341,7 +1674,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "learned_on"],
       "tunes": [
         {"title": "Lost Girl", "learned_on": "2019-05-01"},
@@ -1389,6 +1722,8 @@
         {"title": "Lost Girl", "not_imported": ["Learned On 31 April 2019"]},
         {"title": "Lost Girl", "not_imported": ["Learned On 13/13/2019"]},
         {"title": "Lost Girl", "not_imported": ["Learned On 5/13-2019"]},
+        {"title": "Lost Girl", "not_imported": ["Learned On 2019.0"]},
+        {"title": "Lost Girl", "not_imported": ["Learned On 13/5/19"]},
         {"title": "Lost Girl", "not_imported": ["Learned On 5/13/19"]},
         {"title": "Lost Girl", "not_imported": ["Learned On 73051"]},
         {"title": "Lost Girl", "not_imported": ["Learned On 9999"]},
@@ -1399,6 +1734,90 @@
         {"title": "Lost Girl", "not_imported": ["Learned On 2100-01-01"]},
         {"title": "Lost Girl", "not_imported": ["Learned On 1 Maj 2019"]},
         {"title": "Lost Girl", "not_imported": ["Learned On 2019-05-01 12:00"]}
+      ]
+    }
+  },
+  {
+    "name": "dates-with-the-day-first",
+    "rows": [
+      ["Tune", "Learned On"],
+      ["Lost Girl", "5/1/2019"],
+      ["Lost John", "13.5.2019"],
+      ["Lost Boy", "12-11-2019"],
+      ["Lost Child", "5/5/2019"],
+      ["Lost Goose", "2019"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "learned_on"],
+      "tunes": [
+        {"title": "Lost Girl", "learned_on": "2019-01-05"},
+        {"title": "Lost John", "learned_on": "2019-05-13"},
+        {"title": "Lost Boy", "learned_on": "2019-11-12"},
+        {"title": "Lost Child", "learned_on": "2019-05-05"},
+        {"title": "Lost Goose", "not_imported": ["Learned On 2019"]}
+      ]
+    }
+  },
+  {
+    "name": "dates-with-the-month-first",
+    "rows": [["Tune", "Learned On"], ["Lost Girl", "5/1/2019"], ["Lost John", "5/13/2019"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "learned_on"],
+      "tunes": [
+        {"title": "Lost Girl", "learned_on": "2019-05-01"},
+        {"title": "Lost John", "learned_on": "2019-05-13"}
+      ]
+    }
+  },
+  {
+    "name": "dates-with-no-order",
+    "rows": [
+      ["Tune", "Learned On"],
+      ["Lost Girl", "5/1/2019"],
+      ["Lost John", "1/12/2019"],
+      ["Lost Boy", "5/5/2019"],
+      ["Lost Child", "13/5/19"],
+      ["Lost Goose", "31/4/2019"],
+      ["Lost Indian", "13/13/2019"],
+      ["Lost Race", "13/5/1899"],
+      ["Lost Hornpipe", "2019-05-13"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "learned_on"],
+      "tunes": [
+        {"title": "Lost Girl", "not_imported": ["Learned On 5/1/2019"]},
+        {"title": "Lost John", "not_imported": ["Learned On 1/12/2019"]},
+        {"title": "Lost Boy", "learned_on": "2019-05-05"},
+        {"title": "Lost Child", "not_imported": ["Learned On 13/5/19"]},
+        {"title": "Lost Goose", "not_imported": ["Learned On 31/4/2019"]},
+        {"title": "Lost Indian", "not_imported": ["Learned On 13/13/2019"]},
+        {"title": "Lost Race", "not_imported": ["Learned On 13/5/1899"]},
+        {"title": "Lost Hornpipe", "learned_on": "2019-05-13"}
+      ]
+    }
+  },
+  {
+    "name": "dates-with-both-orders",
+    "rows": [
+      ["Tune", "Learned On"],
+      ["Lost Girl", "5/1/2019"],
+      ["Lost John", "13/5/2019"],
+      ["Lost Boy", "5/13/2019"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "learned_on"],
+      "tunes": [
+        {"title": "Lost Girl", "not_imported": ["Learned On 5/1/2019"]},
+        {"title": "Lost John", "learned_on": "2019-05-13"},
+        {"title": "Lost Boy", "learned_on": "2019-05-13"}
       ]
     }
   },
@@ -1414,7 +1833,7 @@
     "instruments": [],
     "date1904": true,
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "learned_on", "part_structure"],
       "tunes": [
         {"title": "Lost Girl", "learned_on": "2019-05-01", "part_structure": "42124"},
@@ -1453,7 +1872,7 @@
     ],
     "instruments": ["violin"],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title", "alternate_titles", "genre", "tune_type", "part_structure", "tuning:violin",
         "composer_names", "learned_from_names", "links"
@@ -1512,7 +1931,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "alternate_titles", "composer_names", "learned_from_names"],
       "tunes": [
         {
@@ -1567,7 +1986,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title", "alternate_titles", "status", "key", "modes", "genre", "tune_type",
         "time_signature", "part_structure", "composer_names", "learned_from_names", "learned_on",
@@ -1587,7 +2006,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title", "alternate_titles", "status", "key", "modes", "genre", "tune_type",
         "time_signature", "part_structure", "composer_names", "learned_from_names", "learned_on",
@@ -1606,7 +2025,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title", "alternate_titles", "status", "key", "tune_type", "time_signature",
         "part_structure", "composer_names", "learned_from_names", "learned_on", "notes", "links",
@@ -1625,7 +2044,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title", "alternate_titles", "part_structure", "composer_names", "learned_from_names",
         "learned_on", "notes", "links", "tuning:five_string_banjo"
@@ -1638,7 +2057,7 @@
     "rows": [["Tune name", "Alternate titles", "Sources", "Remarks", "Tenor Banjo Tuning"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title",
         "alternate_titles",
@@ -1654,7 +2073,7 @@
     "rows": [["Tune title", "Alternate name", "From", "Guitar Tuning"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "alternate_titles", "learned_from_names", "tuning:guitar"],
       "tunes": []
     }
@@ -1664,7 +2083,7 @@
     "rows": [["Name", "Alternate names", "Mandolin Tuning"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "alternate_titles", "tuning:mandolin"],
       "tunes": []
     }
@@ -1674,7 +2093,7 @@
     "rows": [["Name of tune", "Alternative title", "Bouzouki Tuning"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "alternate_titles", "tuning:bouzouki"],
       "tunes": []
     }
@@ -1684,7 +2103,7 @@
     "rows": [["Name of the tune", "Alternative titles", "Mountain Dulcimer Tuning"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "alternate_titles", "tuning:mountain_dulcimer"],
       "tunes": []
     }
@@ -1694,7 +2113,7 @@
     "rows": [["Song", "Other name", "Lap Dulcimer Tuning"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "alternate_titles", "tuning:mountain_dulcimer"],
       "tunes": []
     }
@@ -1704,7 +2123,7 @@
     "rows": [["Songs", "Other names", "Dulcimer Tuning"]],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "alternate_titles", "tuning:mountain_dulcimer"],
       "tunes": []
     }
@@ -1713,31 +2132,31 @@
     "name": "every-column-name-12",
     "rows": [["Song name", "Other title"]],
     "instruments": [],
-    "expected": {"headerRow": true, "targets": ["title", "alternate_titles"], "tunes": []}
+    "expected": {"headerRow": 0, "targets": ["title", "alternate_titles"], "tunes": []}
   },
   {
     "name": "every-column-name-13",
     "rows": [["Song title", "Other titles"]],
     "instruments": [],
-    "expected": {"headerRow": true, "targets": ["title", "alternate_titles"], "tunes": []}
+    "expected": {"headerRow": 0, "targets": ["title", "alternate_titles"], "tunes": []}
   },
   {
     "name": "every-column-name-14",
     "rows": [["Track"]],
     "instruments": [],
-    "expected": {"headerRow": true, "targets": ["title"], "tunes": []}
+    "expected": {"headerRow": 0, "targets": ["title"], "tunes": []}
   },
   {
     "name": "every-column-name-15",
     "rows": [["Track name"]],
     "instruments": [],
-    "expected": {"headerRow": true, "targets": ["title"], "tunes": []}
+    "expected": {"headerRow": 0, "targets": ["title"], "tunes": []}
   },
   {
     "name": "every-column-name-16",
     "rows": [["Track title"]],
     "instruments": [],
-    "expected": {"headerRow": true, "targets": ["title"], "tunes": []}
+    "expected": {"headerRow": 0, "targets": ["title"], "tunes": []}
   },
   {
     "name": "every-form-of-a-tuning-name",
@@ -1756,7 +2175,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": [
         "title",
         "tuning:violin",
@@ -1783,7 +2202,7 @@
     ],
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["alternate_titles", "learned_from_names", "key", "title", "dont_import"],
       "tunes": [
         {
@@ -1800,7 +2219,7 @@
     "text": "# My tunes\n\n| Tune | Key | From | Notes |\n| :--- | :-: | ---: | - |\n| [Lost Girl](https://example.com/1) | **G** | _Rachel_ | **slow** \\| steady |\n| 1. Lost John | D minor |\r\n  Cluck Old Hen | A | | a\\b |\nLost Goose | | | fast\\|\n\nMore soon.\n- Lost Boy",
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "key", "learned_from_names", "notes"],
       "tunes": [
         {
@@ -1813,7 +2232,8 @@
         {"title": "Lost John", "key": "D", "modes": ["minor"]},
         {"title": "Cluck Old Hen", "key": "A", "notes": "a\\b"},
         {"title": "Lost Goose", "notes": "fast|"}
-      ]
+      ],
+      "otherTunes": [{"title": "More soon."}, {"title": "Lost Boy"}]
     }
   },
   {
@@ -1821,9 +2241,10 @@
     "text": "|  | |\n|-|-|\n|Lost Girl|G|",
     "instruments": [],
     "expected": {
-      "headerRow": false,
+      "headerRow": null,
       "targets": ["title", "key"],
-      "tunes": [{"title": "Lost Girl", "key": "G"}]
+      "tunes": [{"title": "Lost Girl", "key": "G"}],
+      "otherTunes": []
     }
   },
   {
@@ -1831,9 +2252,10 @@
     "text": "Piece | Tonart\n--- | ---\nLost Girl | G\nLost John | D",
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "dont_import"],
-      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}],
+      "otherTunes": []
     }
   },
   {
@@ -1841,9 +2263,94 @@
     "text": "## Old\n| Tune | Key |\n| --- | --- |\n| Lost Girl | G |\n## More\n| **tune** | key: |\n| --- | --- |\n| Lost John | D |\n\n| Key | Tune |\n| --- | --- |\n| A | Lost Boy |\n\n| Tune | Key | From |\n| --- | --- | --- |\n| Lost Child | A | Tom |",
     "instruments": [],
     "expected": {
-      "headerRow": true,
-      "targets": ["title", "key"],
-      "tunes": [{"title": "Lost Girl", "key": "G"}, {"title": "Lost John", "key": "D"}]
+      "headerRow": 0,
+      "targets": ["title", "key", "learned_from_names"],
+      "tunes": [
+        {"title": "Lost Girl", "key": "G"},
+        {"title": "Lost John", "key": "D"},
+        {"title": "Lost Boy", "key": "A"},
+        {"title": "Lost Child", "key": "A", "learned_from_names": ["Tom"]}
+      ],
+      "otherTunes": []
+    }
+  },
+  {
+    "name": "markdown-tables-joined-by-name",
+    "text": "| Song | | Key | Stars |\n|--|--|--|--|\n| Lost Girl | x | G | 5 |\n\n| Source | Key | | Tune | Name |\n|--|--|--|--|--|\n| Ann | D | y | Lost John | Jo |\n\n| Title | KEY |\n|--|--|\n| Lost Boy | A |",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": [
+        "title",
+        "dont_import",
+        "key",
+        "dont_import",
+        "learned_from_names",
+        "dont_import",
+        "dont_import"
+      ],
+      "tunes": [
+        {"title": "Lost Girl", "key": "G"},
+        {"title": "Lost John", "key": "D", "learned_from_names": ["Ann"]},
+        {"title": "Lost Boy", "key": "A"}
+      ],
+      "otherTunes": []
+    }
+  },
+  {
+    "name": "markdown-tables-joined-by-target",
+    "text": "| Name | Tune | Link |\n|--|--|--|\n| Rachel | Lost Girl | https://example.com/1 |\n\n| Title | URL | Links | Key |\n|--|--|--|--|\n| Lost John | https://example.com/2 | https://example.com/3 | D |",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "title", "links", "links", "key"],
+      "tunes": [
+        {"title": "Lost Girl", "links": ["https://example.com/1"]},
+        {
+          "title": "Lost John",
+          "key": "D",
+          "links": ["https://example.com/2", "https://example.com/3"]
+        }
+      ],
+      "otherTunes": []
+    }
+  },
+  {
+    "name": "markdown-tables-with-long-rows",
+    "text": "| Tune | Key |\n|--|--|\n| Lost Girl | G | one |\n\n| Tune | Notes |\n|--|--|\n| Lost John | slow | two |",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "key", "dont_import", "notes", "dont_import"],
+      "tunes": [{"title": "Lost Girl", "key": "G"}, {"title": "Lost John", "notes": "slow"}],
+      "otherTunes": []
+    }
+  },
+  {
+    "name": "markdown-table-between-lists",
+    "text": "# Key of G\nLearning:\nCluck Old Hen\n| Tune | Key | Status |\n|--|--|--|\n| Lost Girl | | |\n| Lost John | D | Known |\n\nSally Ann (AEAE)\n[Forked Deer](https://example.com/1)\n\n## Want to learn\n| Tune |\n|--|\n\nSandy River Belle",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "key", "status"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John", "key": "D", "status": "known"}],
+      "otherTunes": [
+        {"title": "Cluck Old Hen", "key": "G", "status": "learning"},
+        {"title": "Sally Ann", "tuning": "AEAE"},
+        {"title": "Forked Deer", "links": ["https://example.com/1"]},
+        {"title": "Sandy River Belle"}
+      ]
+    }
+  },
+  {
+    "name": "markdown-table-is-not-searched-for-names",
+    "text": "| My tunes | More |\n|--|--|\n| Tune | Key |\n| Lost Girl | G |",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "dont_import"],
+      "tunes": [{"title": "Tune"}, {"title": "Lost Girl"}],
+      "otherTunes": []
     }
   },
   {
@@ -1851,9 +2358,10 @@
     "text": "a | b | c\n--- | ---\nTune | Key\n--- | :---:\nLost Girl | G\nno more",
     "instruments": [],
     "expected": {
-      "headerRow": true,
+      "headerRow": 0,
       "targets": ["title", "key"],
-      "tunes": [{"title": "Lost Girl", "key": "G"}]
+      "tunes": [{"title": "Lost Girl", "key": "G"}],
+      "otherTunes": [{"title": "a | b | c"}, {"title": "no more"}]
     }
   }
 ]

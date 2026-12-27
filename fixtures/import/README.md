@@ -581,10 +581,13 @@ table. Each case has:
   is `false`.
 - `changes`: what the person changes on the Columns page, in order. Left
   out, there are none.
-- `expected`: the result after the changes. `headerRow` tells whether the
-  first row holds column names. `targets` has one target for each column.
-  `tunes` holds the tunes in order. A field that a tune does not list is
-  empty: `null`, `[]`, or `{}`.
+- `expected`: the result after the changes. `headerRow` is the place in
+  `rows` of the row that holds the column names, or `null`. The first row is
+  0, and empty rows count. `targets` has one target for each column. `tunes`
+  holds the tunes of the table in order. With `text`, `rows` are the rows
+  that "Read a Markdown table" gives, and `otherTunes` holds the tunes of
+  the lines outside the tables. A field that a tune does not list is empty:
+  `null`, `[]`, or `{}`.
 
 Words such as whitespace, word character, and letter or number mean the
 same as for `list.json`. Case matters there, except where a rule says that
@@ -617,8 +620,9 @@ it does not. **Folded** means folded with the shared fold
 `mandolin`, `bouzouki`, or `mountain_dulcimer`. The label of a tuning is
 the instrument's full name in the app and the word Tuning.
 
-Only `dont_import` and `choose_instrument` can be the target of more than
-one column.
+`links` can be the target of several columns, for a table with one column
+for videos and one for recordings. `dont_import` and `choose_instrument`
+can be on several columns too. Every other target has one column at most.
 
 ### Read a Markdown table
 
@@ -633,12 +637,36 @@ end, if they are there. Then cut at each `|`. A `|` directly after a `\` is
 not a cut and does not count as the one at the end. It becomes a `|` in the
 cell, without the `\`.
 
-- The rows are those of the first table, without its divider.
-- A later table adds its rows when it has the same number of cells in its
-  first row and the same names in them, as "Column names" compares names.
-  Its first row and its divider are left out. A later table with other
-  names is not read.
-- Lines outside the tables are not read.
+The first table gives its rows, without its divider. Each later table in the
+text is joined to it:
+
+1. A table is as wide as its longest row. A column past the end of the first
+   row has no name. Compare names as "Column names" says.
+2. From left to right, each column of the later table goes to the first
+   column so far that has the same name and that no other column of this
+   table has taken.
+3. From left to right, each column that is left and that has a known name
+   goes to the first column so far that no column of this table has taken
+   and whose name has the same target. Use the table of known names, where
+   `name`, `track`, and `song` count only when no other column of the same
+   table has another name of `title`. The columns so far count as one table.
+4. Any other column, and every column with no name, becomes a new column at
+   the end, with its name in the first row. A cell that a row does not have
+   is empty.
+5. Add the later table's rows, without its first row and its divider.
+
+So a second table with `Key` before `Tune` puts each value in the right
+column, and no column is lost.
+
+**Lines outside the tables.** Read the lines before, between, and after the
+tables with the rules of `list.json`. Each group of lines between two tables
+is a list of its own, so a heading has no force past a table. Their tunes are
+`otherTunes`, in order, and they come after the tunes of the table in the
+review. They have the fields of `list.json`. The rules of `needs-ai.json` are
+not used for a text with a table.
+
+A heading above a table gives no key and no status to the tunes in the
+table. A missing key is easier to correct than a wrong one.
 
 A text with no such table is not a Markdown table.
 
@@ -666,7 +694,7 @@ A cell is **empty** when it has no text and no address. So `-` and
 Then remove every row in which all cells are empty. Every column stays,
 also an empty one. There are as many columns as the longest row that is
 left has cells, up to its last cell that is not empty. With no row left,
-`headerRow` is `false`, and `targets` and `tunes` are empty.
+`headerRow` is `null`, and `targets` and `tunes` are empty.
 
 ### Column names
 
@@ -718,26 +746,41 @@ There are no other names. Four things change what a name means:
   values are only links.
 - A cell with no letter or number is no name.
 
-**First row.** The first row holds column names when at least one of its
-cells is a known name. A word for an instrument alone does not count. The
-first row of a Markdown table always holds names, unless it is empty and
-was removed.
+**The row with the names.** The first row of a Markdown table always holds
+the names, unless it is empty and was removed. For any other table, use the
+first of these that finds a row:
+
+1. Of the first 10 rows that are not empty, the first that has a known name
+   for `title` in one cell and any known name in another cell.
+2. If all cells that are not empty are in one column: of the first 10 rows
+   that are not empty, the first whose cell is a known name for `title`.
+3. The first row that is not empty, when at least one of its cells is a
+   known name. `song` does not count here when its column has another cell
+   with the same name, because Song is also a type of tune.
+
+In all three, `name`, `track`, and `song` count as names for `title`, and a
+word for an instrument alone does not count. If no row is found, no row holds
+names. So a line such as `My Tunes 2024` above the names is left out, and a
+tune with the title `Notes` further down stays a tune.
 
 ### Choose the targets
 
-The **values** of a column are its cells that are not empty. The first row
-is left out when it holds column names. More than half means that two times
-the number is greater than the number of values, so a column with no values
-never has more than half. Do these steps in order. Each step takes the
-columns that have no target yet, from left to right.
+The **values** of a column are its cells that are not empty and that are
+below the row with the names. With no such row, they are all of its cells
+that are not empty. More than half means that two times the number is
+greater than the number of values, so a column with no values never has more
+than half. Do these steps in order. Each step takes the columns that have no
+target yet, from left to right.
 
-1. **Names.** When the first row holds names, give each column with a known
-   name its target. Mark a column named `tuning`, `tunings`, or for a
+1. **Names.** When a row holds the names, give each column with a known name
+   its target. Mark a column named `tuning`, `tunings`, or for a
    `banjo` as a tuning column with no instrument. If a column to the left
-   has the same target, this column becomes `dont_import`.
+   has the same target, and it is not `links`, this column becomes
+   `dont_import`.
 2. **Values.** Give each column whose name is missing or not known the
    first target in the next table that fits more than half of its values.
-   If another column has the target, this column becomes `dont_import`.
+   If another column has the target, and it is not `links`, this column
+   becomes `dont_import`.
 3. **Title.** If no column has the target `title`, look at the columns that
    steps 1 and 2 did not recognize. A column counts when more than half of
    its values have a letter (General_Category L), and not more than half
@@ -758,6 +801,11 @@ columns that have no target yet, from left to right.
 
 The key is last and needs a column with no name, because a column such as
 `Section` can hold `A` and `B` too. No other target comes from values.
+
+The name of a service, such as `YouTube` or `Spotify`, is not a known name.
+Such a column becomes `links` through its values, so there is no list of
+services to keep. When its values are not links, such as `yes`, it does not
+become `links`.
 
 With no `title` column, the table gives no tunes until the person chooses
 one.
@@ -809,18 +857,23 @@ Case does not matter for a name. So `Standard` in a violin column gives
 ### Changes by the person
 
 A change is `{"column": 1, "target": "notes"}`, where the first column is
-0, or `{"headerRow": false}`.
+0, or `{"columnNames": false}`, the switch First Row Is Column Names.
 
 - When the person gives a column a target that another column has, the other
-  column becomes `dont_import`.
-- `headerRow` changes only whether the first row gives a tune. Every target
-  stays.
+  column becomes `dont_import`. This is not so for `links`,
+  `choose_instrument`, and `dont_import`, which several columns can have.
+- With the switch off, `headerRow` is `null`, and every row can give a tune,
+  also the rows that were above the names.
+- With the switch on, `headerRow` is the row that "The row with the names"
+  finds. If it finds none, `headerRow` is the first row that is not empty.
+- The switch changes no target.
 
 ### Read the tunes
 
-Each row gives one tune, in order. The first row gives none when it holds
-column names. A row also gives none when every cell with a target other than
-`dont_import` and `choose_instrument` is empty. Nothing else is left out:
+Each row gives one tune, in order. The row with the names and the rows above
+it give none, and no note. A row also gives none when every cell with a
+target other than `dont_import` and `choose_instrument` is empty. Nothing
+else is left out:
 
 - A row with values and no title gives a tune with the title `""`, and the
   person must add one.
@@ -871,10 +924,11 @@ cell gives modes, the `modes` cell is used. If the two differ, the text of
 the key cell also goes to `not_imported`. The key itself is used.
 
 **Links.** The links of a tune are the addresses of its title cell, then
-those of its `links` cell. The same address is listed once. Text beside an
-address in a `links` cell goes to `not_imported`. An address in any other
-cell, except `notes`, goes to `not_imported` too, after the cell's own note
-if it has one: `Learned From https://example.com/1`.
+those of its `links` cells, in the order of the columns. The same address is
+listed once, also when it is in two cells. Any text in a `links` cell goes
+to `not_imported`, with or without an address beside it. An address in any
+other cell, except `notes`, goes to `not_imported` too, after the cell's own
+note if it has one: `Learned From https://example.com/1`.
 
 **Limits.** Count in code points. A value over its limit goes to
 `not_imported` whole. It is never cut.
@@ -899,9 +953,7 @@ have one or two digits, and a year has four.
 
 - `YYYY-MM-DD`, `YYYY/MM/DD`, or `YYYY.MM.DD`.
 - Two numbers and a year with the same sign between them, `/`, `-`, or `.`:
-  `5/13/2019`. It is a date only when the order is certain. That is when
-  one of the two numbers is over 12, or when both are the same. `3/4/2019`
-  is not certain.
+  `5/13/2019`. "The order of day and month" says how to read it.
 - A day, a month name, and a year: `13 May 2019` or `13-May-2019`, with
   whitespace or one `-` in both places.
 - A month name, a day, an optional `,`, and a year, with whitespace between
@@ -916,13 +968,83 @@ optional `.` after the three letters. `Sept` is also September. Case does
 not matter.
 
 The date must exist, and its year must be 1900 to 2099. Anything else goes
-to `not_imported`: a year alone, a month and a year, or a number that is
-not a date. A number has five digits so that the year `2019` is not read as
-a day in 1905. Excel counts a day in 1900 that did not exist. Every number
-of five digits is after that day, so counting from 1899-12-30 is right.
+to `not_imported`: a month and a year, a year of two digits, or a number that
+is not a date. A year alone, such as `2019`, is never a date, whether the
+cell holds text or a number. As a number of days, it would be a day in 1905.
+That is why a number must have five digits.
+
+Excel counts a day in 1900 that did not exist. Every number of five digits is
+after that day, so counting from 1899-12-30 is right.
 
 A number is a date only in a `learned_on` column. Everywhere else it is
 text.
+
+**The order of day and month.** Look at every value of the column that has
+the form of two numbers and a year. A value is a date in one order only when
+it is a real date with the day first and not with the month first, or the
+other way around. `13/5/2019` is one with the day first, and `5/13/2019` is
+one with the month first.
+
+1. Read a value that is a date in one order only in that order.
+2. Read a value with two equal numbers, such as `5/5/2019`, as it is.
+3. Any other value, such as `5/1/2019`, needs the column. If the column has
+   dates in one order only and they all have the same order, read it in that
+   order. If they have both orders, or if there are none, it goes to
+   `not_imported`.
+
+The sign between the numbers makes no difference to the order.
+
+## delimited.json
+
+`delimited.json` pins how text is cut into rows and cells. Each case has a
+`text` and a `from`. `file` is the text of a `.csv` or `.tsv` file, whatever
+its name ends with. `paste` is a pasted text or the text of a `.txt` file.
+`expected` is the `rows`, or `null` when a pasted text is not a table.
+
+For a pasted text, look for a Markdown table first, as `columns.json` says.
+If there is none, use the rules here. If they give `null`, the text is a
+list. A file is always a table.
+
+### Cut the text
+
+Remove one U+FEFF from the start of the text. Then read the cells from left
+to right with one separator:
+
+- A cell is **quoted** when it starts with `"`, after optional spaces
+  (U+0020), and has a closing quote. To find the closing quote, go through
+  the text after the first `"`. Two quotes together are one quote in the
+  cell. The first quote that is not one of two is the closing quote, but
+  only when the separator, a line break, or the end of the text comes after
+  it, with optional spaces before that.
+- The value of a quoted cell is the text between the two quotes, with `"`
+  for each `""` and `\n` for each `\r\n` or `\r`. It can hold separators and
+  line breaks. The spaces outside the quotes are left out.
+- Any other cell is ordinary text up to the next separator, line break, or
+  the end. Every character in it stays, quotes and spaces included. So a
+  quote with no closing quote changes only its own cell, and
+  `"Big" Sandy River` keeps its quotes.
+- A line break is `\r\n`, `\r`, or `\n`. It ends the row. A line break at the
+  end of the text starts no row after it, and a last line needs none.
+
+A blank line is a row with one empty cell, `[""]`. Rows keep their own
+lengths. An empty text has no rows.
+
+### Choose the separator
+
+A separator **fits** when more than half of the rows that it gives have two
+or more cells. Leave out the rows whose cells hold only whitespace. More than
+half means that two times the number is greater than the number of rows.
+
+- **File**: try the tab, `;`, and `,`. Of those that fit, take the one that
+  gives the most rows with two or more cells. When several give the same
+  number, take the first in this order. When none fits, each row has one
+  cell: cut the text by the same rules with no separator.
+- **Paste**: only the tab can be the separator, because a list can hold
+  commas. Cells copied from a spreadsheet have tabs between them. Here, a
+  row counts as one with two or more cells only when two of its cells hold
+  more than whitespace or one marker (rule 6 of `plain-list.json`). So a
+  numbered list with a tab after each number is a list. When the tab does
+  not fit, the text is not a table.
 
 ## workbooks.json
 

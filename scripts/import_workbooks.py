@@ -285,6 +285,8 @@ def _cells() -> dict[str, bytes]:
         _text_row(1, "Tune", "Learned On")
         + '<row r="2"><c r="A2" t="inlineStr"><is><t>Lost Girl</t></is></c>'
         '<c r="B2" s="1"><v>43586</v></c></row>'
+        '<row r="3"><c r="A3" t="inlineStr"><is><t>Lost John</t></is></c>'
+        '<c r="B3"><v>2019</v></c></row>'
     )
     empty_first_row = (
         '<row r="1"/><row r="2"><c r="A2" s="1"/><c r="B2" t="inlineStr"><is><t> </t></is></c></row>'
