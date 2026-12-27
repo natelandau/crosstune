@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
-import re
 import time
 from typing import TYPE_CHECKING, Protocol
 
@@ -17,120 +16,53 @@ import anthropic
 import httpx2
 from pydantic import ValidationError
 
+from crosstune.error_reports import separate_issue
+from crosstune.imports.found_values import check_found
 from crosstune.imports.prompt import (
     PHOTO_REQUEST,
     PHOTO_SYSTEM,
     TEXT_SYSTEM,
     PhotoAnswer,
-    PhotoTune,
     TextAnswer,
-    TextTune,
     text_request,
 )
-from crosstune.imports.schemas import FoundTune, PagePosition
-from crosstune.names import tidy_names
-from crosstune.vocabulary import (
-    ACCIDENTAL_KEYS,
-    LIMITS,
-    MAX_MODES,
-    MAX_NAMES,
-    TUNING_LENGTH,
-    ImportReadFailure,
-    Mode,
-    TuneStatus,
-)
+from crosstune.vocabulary import ImportReadFailure
 
 if TYPE_CHECKING:
     from anthropic.types import ImageBlockParam, Message, TextBlockParam
 
     from crosstune.config import ModelEffort, Settings
+    from crosstune.imports.schemas import FoundTune
 
 log = logging.getLogger(__name__)
 
 # Thinking counts toward it too. The longest page tested stays far below it.
 _MAX_TOKENS = 32_000
-_NOTE_VALUE_LENGTH = 100
-# The key, the account, or the request is wrong. Waiting does not help: someone must fix it.
+# Waiting does not help. The key, the account, or the request must be fixed, except that a photo
+# Claude cannot open gives a 400 too, and one that is too large a 413.
 _SETUP_ERROR_STATUSES = frozenset({400, 401, 402, 403, 404, 413})
-
-_MODE_WORDS = {
-    "major": Mode.MAJOR,
-    "maj": Mode.MAJOR,
-    "minor": Mode.MINOR,
-    "min": Mode.MINOR,
-    "m": Mode.MINOR,
-    "mixolydian": Mode.MIXOLYDIAN,
-    "mixo": Mode.MIXOLYDIAN,
-    "mix": Mode.MIXOLYDIAN,
-    "dorian": Mode.DORIAN,
-    "dor": Mode.DORIAN,
-    "modal": Mode.MODAL,
-}
-# A key as a heading in a list can hold it: `Bb`, `B flat`, `Em`, or `A dorian`.
-_KEY = re.compile(
-    r"(?P<letter>[A-G])(?:(?P<sign>[#♯b♭])|(?:\s+|-)(?P<sign_word>sharp|flat))?"
-    r"(?:(?P<short_mode>maj|min|m)"
-    r"|(?:\s+|-)(?P<mode>major|maj|minor|min|mixolydian|mixo|mix|dorian|dor|modal))?",
-    re.IGNORECASE,
-)
-_SIGNS = {"#": "#", "♯": "#", "sharp": "#", "b": "b", "♭": "b", "flat": "b"}
-
-# The tunings the clients suggest, with the names of each. The clients match a tuning to an
-# instrument by these letters.
-_TUNING_NAMES = {
-    "GDAE": ("Standard", "Irish"),
-    "AEAE": ("Cross A",),
-    "GDGD": ("Cross G",),
-    "ADAE": ("High Bass",),
-    "AEAC#": ("Calico",),
-    "DDAD": ("Dead Man",),
-    "gDGBD": ("Open G",),
-    "gCGBD": ("Standard C",),
-    "gCGCD": ("Double C",),
-    "gDGCD": ("Sawmill",),
-    "aDADE": ("Double D",),
-    "CGDA": ("Standard",),
-    "EADGBE": ("Standard",),
-    "DADGAD": (),
-    "DADGBE": ("Drop D",),
-    "DADF#AD": ("Open D",),
-    "DGDGBD": ("Open G",),
-    "GDAD": (),
-    "ADAD": (),
-}
-# Each names more than one tuning, or can mean something else, so it needs the letters too.
-_UNCLEAR_TUNING_NAMES = frozenset({"Standard", "Irish", "Open G"})
-# Their case tells them from words, such as `Dad`.
-_THREE_STRING_TUNINGS = frozenset({"DAd", "DAA", "DAG", "DAC"})
-_TUNING_MARKS = re.compile(r"[\s()\[\]-]+")
-
-
-def _compact_tuning(text: str) -> str:
-    return _TUNING_MARKS.sub("", text).replace("♯", "#")
-
-
-_TUNING_LETTERS = {
-    _compact_tuning(form).lower(): letters
-    for letters, names in _TUNING_NAMES.items()
-    for form in (
-        letters,
-        *(f"{name} {letters}" for name in names),
-        *(name for name in names if name not in _UNCLEAR_TUNING_NAMES),
-    )
-}
 
 
 class ReadFailedError(Exception):
     """Claude gave no tunes that can be used. `reason` says why.
 
     `TIMED_OUT` and `UNAVAILABLE` mean that Claude gave no answer at all. `http_status` is the
-    status of an error from the Claude API, and None for any other failure.
+    status of an error from the Claude API, and None for any other failure. `error_type` is the
+    class name of the exception behind the failure, if there was one. Never the exception
+    itself, which can hold the list.
     """
 
-    def __init__(self, reason: ImportReadFailure, *, http_status: int | None = None) -> None:
+    def __init__(
+        self,
+        reason: ImportReadFailure,
+        *,
+        http_status: int | None = None,
+        error_type: str | None = None,
+    ) -> None:
         super().__init__(f"Claude gave no usable answer: {reason}")
         self.reason = reason
         self.http_status = http_status
+        self.error_type = error_type
 
 
 class TuneReader(Protocol):
@@ -238,6 +170,7 @@ class ClaudeTuneReader:
         message: Message | None = None
         tunes: list[FoundTune] = []
         http_status: int | None = None
+        error_type: str | None = None
         try:
             message = await self._ask(
                 model=model,
@@ -249,22 +182,30 @@ class ClaudeTuneReader:
             tunes = _found_tunes(message, answer_type=answer_type)
         except ReadFailedError as error:
             http_status = error.http_status
+            error_type = error.error_type
+            raise
+        except BaseException as error:
+            error_type = type(error).__name__
             raise
         finally:
-            # An ERROR record is what Sentry reports. No exc_info: the frames hold the list.
-            log.log(
-                logging.ERROR if http_status in _SETUP_ERROR_STATUSES else logging.INFO,
-                "import read by Claude",
-                extra={
-                    "model": model,
-                    "duration_ms": round((time.perf_counter() - started) * 1000),
-                    "input_tokens": message.usage.input_tokens if message else None,
-                    "output_tokens": message.usage.output_tokens if message else None,
-                    "stop_reason": message.stop_reason if message else None,
-                    "http_status": http_status,
-                    "tunes": len(tunes),
-                },
-            )
+            facts = {
+                "model": model,
+                "duration_ms": round((time.perf_counter() - started) * 1000),
+                "input_tokens": message.usage.input_tokens if message else None,
+                "output_tokens": message.usage.output_tokens if message else None,
+                "stop_reason": message.stop_reason if message else None,
+                "http_status": http_status,
+                "error_type": error_type,
+                "tunes": len(tunes),
+            }
+            if http_status in _SETUP_ERROR_STATUSES:
+                # Sentry reports an ERROR record. An issue for each status, so a photo that
+                # Claude cannot open never hides a refused key. No exc_info: the frames hold
+                # the list.
+                with separate_issue("import-read", str(http_status)):
+                    log.error("import read by Claude", extra=facts)
+            else:
+                log.info("import read by Claude", extra=facts)
         return tunes
 
     async def _ask(
@@ -296,16 +237,22 @@ class ClaudeTuneReader:
             ):
                 return await stream.get_final_message()
         # `from None` throughout: the SDK's errors hold the request and quote the answer.
-        except (TimeoutError, anthropic.APITimeoutError):
-            raise ReadFailedError(ImportReadFailure.TIMED_OUT) from None
+        except (TimeoutError, anthropic.APITimeoutError) as error:
+            raise ReadFailedError(
+                ImportReadFailure.TIMED_OUT, error_type=type(error).__name__
+            ) from None
         except anthropic.APIStatusError as error:
             raise ReadFailedError(
-                ImportReadFailure.UNAVAILABLE, http_status=error.status_code
+                ImportReadFailure.UNAVAILABLE,
+                http_status=error.status_code,
+                error_type=type(error).__name__,
             ) from None
         # The SDK lets a broken stream through as a ValueError, and one that ends before the
         # message starts as an AssertionError.
-        except (anthropic.APIError, httpx2.TransportError, ValueError, AssertionError):
-            raise ReadFailedError(ImportReadFailure.UNAVAILABLE) from None
+        except (anthropic.APIError, httpx2.RequestError, ValueError, AssertionError) as error:
+            raise ReadFailedError(
+                ImportReadFailure.UNAVAILABLE, error_type=type(error).__name__
+            ) from None
 
 
 def make_tune_reader(settings: Settings) -> ClaudeTuneReader | None:
@@ -337,137 +284,9 @@ def _found_tunes(
     text = "".join(block.text for block in message.content if block.type == "text")
     try:
         answer = answer_type.model_validate_json(text)
-    except ValidationError:
+    except ValidationError as error:
         # Its message quotes the answer.
-        raise ReadFailedError(ImportReadFailure.UNREADABLE) from None
+        raise ReadFailedError(
+            ImportReadFailure.UNREADABLE, error_type=type(error).__name__
+        ) from None
     return [found for raw in answer.tunes if (found := check_found(raw)) is not None]
-
-
-def check_found(raw: TextTune) -> FoundTune | None:
-    """Turn a tune as Claude read it into one that keeps to every limit and list of values.
-
-    A value that cannot be used is left out and named in `not_imported`, so the person sees
-    what the page said. The title is only trimmed, and cut at its limit.
-
-    Args:
-        raw: The tune from Claude's answer.
-
-    Returns:
-        FoundTune | None: The checked tune, or None when it has no title.
-    """
-    title = raw.title.strip()[: LIMITS["tunes"]["title"]].rstrip()
-    if not title:
-        return None
-    not_imported: list[str] = []
-    key, modes = _checked_key_and_modes(raw, not_imported=not_imported)
-    tuning = _short_text(raw.tuning, "Tuning", limit=TUNING_LENGTH, not_imported=not_imported)
-    return FoundTune(
-        title=title,
-        key=key,
-        modes=modes,
-        tuning=_tuning_letters(tuning) if tuning else None,
-        status=_checked_status(raw.status, not_imported=not_imported),
-        genre=_short_text(
-            raw.genre, "Genre", limit=LIMITS["tunes"]["genre"], not_imported=not_imported
-        ),
-        tune_type=_short_text(
-            raw.tune_type, "Type", limit=LIMITS["tunes"]["tune_type"], not_imported=not_imported
-        ),
-        learned_from_names=_checked_names(raw.learned_from, not_imported=not_imported),
-        performer=None,
-        url=None,
-        hard_to_read=raw.hard_to_read,
-        position=_position(raw),
-        not_imported=not_imported,
-    )
-
-
-def _note(label: str, text: str) -> str:
-    value = " ".join(text.split())
-    if len(value) > _NOTE_VALUE_LENGTH:
-        value = value[: _NOTE_VALUE_LENGTH - 1] + "…"
-    return f"{label} {value}"
-
-
-def _short_text(text: str | None, label: str, *, limit: int, not_imported: list[str]) -> str | None:
-    text = (text or "").strip()
-    if len(text) > limit:
-        not_imported.append(_note(label, text))
-        return None
-    return text or None
-
-
-def _checked_key_and_modes(
-    raw: TextTune, *, not_imported: list[str]
-) -> tuple[str | None, list[Mode]]:
-    """Read the key and the modes. Modes given on their own win over one written in the key."""
-    modes: list[Mode] = []
-    mode_notes: list[str] = []
-    for text in raw.modes:
-        word = text.strip().lower()
-        if word in Mode and len(modes) < MAX_MODES:
-            modes.append(Mode(word))
-        elif word:
-            mode_notes.append(_note("Mode", text))
-
-    key = None
-    key_text = (raw.key or "").strip()
-    if key_text:
-        key, key_mode = _parsed_key(key_text)
-        if key_mode and not modes:
-            modes = [key_mode]
-        if key is None or (key_mode and modes != [key_mode]):
-            not_imported.append(_note("Key", key_text))
-    not_imported.extend(mode_notes)
-    return key, modes
-
-
-def _parsed_key(text: str) -> tuple[str | None, Mode | None]:
-    match = _KEY.fullmatch(text)
-    if match is None:
-        return None, None
-    sign = match["sign"] or match["sign_word"]
-    key = match["letter"].upper() + (_SIGNS[sign.lower()] if sign else "")
-    if sign and key not in ACCIDENTAL_KEYS:
-        return None, None
-    mode = match["short_mode"] or match["mode"]
-    return key, _MODE_WORDS[mode.lower()] if mode else None
-
-
-def _tuning_letters(text: str) -> str:
-    """Return a tuning the clients suggest as its letters, and any other text as written."""
-    compact = _compact_tuning(text)
-    if compact in _THREE_STRING_TUNINGS:
-        return compact
-    return _TUNING_LETTERS.get(compact.lower(), text)
-
-
-def _checked_status(text: str | None, *, not_imported: list[str]) -> TuneStatus | None:
-    text = (text or "").strip()
-    if text.lower() in TuneStatus:
-        return TuneStatus(text.lower())
-    if text:
-        not_imported.append(_note("Status", text))
-    return None
-
-
-def _checked_names(text: str | None, *, not_imported: list[str]) -> list[str]:
-    names: list[str] = []
-    for name in tidy_names([text or ""]):
-        if len(name) <= LIMITS["user_tunes"]["learned_from_names"] and len(names) < MAX_NAMES:
-            names.append(name)
-        else:
-            not_imported.append(_note("Learned From", name))
-    return names
-
-
-def _position(raw: TextTune) -> PagePosition | None:
-    """Return where the tune is on the page, or None when the edges make no box inside it."""
-    if not isinstance(raw, PhotoTune):
-        return None
-    left, top, right, bottom = raw.left, raw.top, raw.right, raw.bottom
-    if left is None or top is None or right is None or bottom is None:
-        return None
-    if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
-        return None
-    return PagePosition(left=left, top=top, right=right, bottom=bottom)

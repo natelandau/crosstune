@@ -31,7 +31,7 @@ from crosstune.error_reports import (
     redacted_repr,
 )
 from crosstune.errors import install_error_handlers
-from crosstune.imports.reader import ClaudeTuneReader
+from crosstune.imports.reader import ClaudeTuneReader, ReadFailedError
 from crosstune.jobs.attempt import MAX_ATTEMPTS
 from crosstune.jobs.media import MediaError, Probe, run_media_tool
 from crosstune.jobs.runner import JobRunner
@@ -530,6 +530,27 @@ async def test_an_error_while_reading_a_list_keeps_the_list_out_of_sentry(
     assert "answer_type" in sent
     assert private not in sent
     assert base64.b64encode(private.encode()).decode() not in sent
+
+
+@pytest.mark.anyio
+async def test_each_setup_error_of_the_claude_api_is_an_issue_of_its_own(live_sentry) -> None:
+    statuses = iter((400, 401, 401))
+    reader = ClaudeTuneReader(
+        Settings(anthropic_api_key="test-key"),
+        http_client=httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda _: httpx2.Response(next(statuses), json={}))
+        ),
+    )
+    for _ in range(3):
+        with pytest.raises(ReadFailedError):
+            await reader.read_text("Sally Ann")
+    sentry_sdk.flush()
+    await reader.aclose()
+
+    reports = [e for e in _events(live_sentry) if e.get("logger") == "crosstune.imports.reader"]
+    bad_photo, bad_key, bad_key_again = [report.get("fingerprint") for report in reports]
+    assert bad_photo != bad_key
+    assert bad_key == bad_key_again
 
 
 def test_sentry_scrubs_apple_maps_place_fields_from_frames() -> None:

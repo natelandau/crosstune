@@ -10,15 +10,12 @@ from typing import TYPE_CHECKING
 
 import httpx2
 import pytest
+from opentelemetry import trace
 
 from crosstune.config import Settings
+from crosstune.imports.found_values import check_found
 from crosstune.imports.prompt import PhotoTune, TextTune
-from crosstune.imports.reader import (
-    ClaudeTuneReader,
-    ReadFailedError,
-    check_found,
-    make_tune_reader,
-)
+from crosstune.imports.reader import ClaudeTuneReader, ReadFailedError, make_tune_reader
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -38,6 +35,7 @@ TEXT_FIELDS: dict[str, object] = {
     "learned_from": None,
     "hard_to_read": False,
 }
+ABSENT = object()
 EDGES = {"left": 0.1, "top": 0.2, "right": 0.9, "bottom": 0.3}
 
 
@@ -109,6 +107,10 @@ async def _drops() -> AsyncIterator[bytes]:
     raise httpx2.ReadError(msg)
 
 
+async def _not_compressed() -> AsyncIterator[bytes]:
+    yield b"plain words"
+
+
 def _refuse_connection(_: httpx2.Request) -> httpx2.Response:
     msg = "no route"
     raise httpx2.ConnectError(msg)
@@ -141,6 +143,13 @@ FOUND = _tunes(TEXT_FIELDS)
         pytest.param(lambda _: _error(400, "invalid_request_error"), "unavailable", id="400"),
         pytest.param(_refuse_connection, "unavailable", id="no-connection"),
         pytest.param(lambda _: _streamed(_drops()), "unavailable", id="connection-lost"),
+        pytest.param(
+            lambda _: httpx2.Response(
+                502, headers={"content-encoding": "gzip"}, content=_not_compressed()
+            ),
+            "unavailable",
+            id="error-not-decoded",
+        ),
         pytest.param(lambda _: _streamed(_sse(_start())), "unavailable", id="answer-cut-off"),
         pytest.param(lambda _: _streamed(b""), "unavailable", id="empty-stream"),
         pytest.param(
@@ -229,6 +238,9 @@ async def test_each_kind_is_sent_to_its_own_model() -> None:
         settings.import_text_effort,
     )
     assert "Sally Ann in A" in text["messages"][0]["content"][0]["text"]
+    # Reading allows for a missing edge, but Claude is asked for all four.
+    schema = photo["output_config"]["format"]["schema"]
+    assert schema["$defs"]["PhotoTune"]["required"] == [*TEXT_FIELDS, *EDGES]
     assert not {"tools", "thinking"} & (photo.keys() | text.keys())
 
 
@@ -253,6 +265,17 @@ async def test_each_kind_is_sent_to_its_own_model() -> None:
         ),
         pytest.param({"key": "H"}, {"key": None}, ["Key H"], id="no-such-key"),
         pytest.param({"key": "Cb"}, {"key": None}, ["Key Cb"], id="key-not-offered"),
+        pytest.param({"key": "A \u017fharp"}, {"key": None}, ["Key A \u017fharp"], id="key-long-s"),
+        pytest.param(
+            {"key": "A m\u0131nor"}, {"key": None}, ["Key A m\u0131nor"], id="key-dotless-i"
+        ),
+        pytest.param(
+            {"key": "A m\u0130nor"}, {"key": None}, ["Key A m\u0130nor"], id="key-dotted-i"
+        ),
+        pytest.param({"key": "\ufeffB\u00a0♭"}, {"key": None}, ["Key B ♭"], id="key-sign-apart"),
+        pytest.param(
+            {"key": "\ufeffB♭\u00a0Dor"}, {"key": "Bb", "modes": ["dorian"]}, [], id="key-spaces"
+        ),
         pytest.param({"key": "A/D"}, {"key": None}, ["Key A/D"], id="two-keys"),
         pytest.param({"modes": ["Minor"]}, {"modes": ["minor"]}, [], id="mode-case"),
         pytest.param(
@@ -267,6 +290,12 @@ async def test_each_kind_is_sent_to_its_own_model() -> None:
         pytest.param({"tuning": "ae-ae"}, {"tuning": "AEAE"}, [], id="tuning-letters"),
         pytest.param({"tuning": "Cross A (AEAE)"}, {"tuning": "AEAE"}, [], id="tuning-both"),
         pytest.param({"tuning": "sawmill"}, {"tuning": "gDGCD"}, [], id="tuning-name"),
+        pytest.param({"tuning": "[Cross\u00a0 A] ae ae"}, {"tuning": "AEAE"}, [], id="tuning-gaps"),
+        pytest.param({"tuning": "Standard GDAE"}, {"tuning": "GDAE"}, [], id="tuning-unclear-both"),
+        pytest.param({"tuning": "Doubled"}, {"tuning": "Doubled"}, [], id="tuning-not-the-name"),
+        pytest.param(
+            {"tuning": "Cross AAEAE"}, {"tuning": "Cross AAEAE"}, [], id="tuning-letters-joined"
+        ),
         pytest.param({"tuning": "Standard"}, {"tuning": "Standard"}, [], id="tuning-unclear"),
         pytest.param({"tuning": "dad"}, {"tuning": "dad"}, [], id="tuning-three-strings-case"),
         pytest.param({"tuning": " GDGB "}, {"tuning": "GDGB"}, [], id="tuning-not-known"),
@@ -328,11 +357,14 @@ def test_bad_values_become_notes(written, expected, notes) -> None:
         pytest.param({"left": -0.1}, False, id="left-of-the-page"),
         pytest.param({"left": 0.9}, False, id="no-width"),
         pytest.param({"top": 0.5}, False, id="upside-down"),
-        pytest.param({"top": None}, False, id="missing-edge"),
+        pytest.param({"top": None}, False, id="empty-edge"),
+        pytest.param({"top": ABSENT}, False, id="missing-edge"),
     ],
 )
 def test_a_position_that_is_no_box_on_the_page_is_dropped(edges, kept) -> None:
-    found = check_found(PhotoTune.model_validate(TEXT_FIELDS | EDGES | edges))
+    written = {name: value for name, value in (EDGES | edges).items() if value is not ABSENT}
+
+    found = check_found(PhotoTune.model_validate(TEXT_FIELDS | written))
 
     assert found is not None
     assert (found.position is not None) is kept
@@ -348,6 +380,11 @@ def test_a_position_that_is_no_box_on_the_page_is_dropped(edges, kept) -> None:
         ),
         pytest.param("3. whiskey / soda", "3. whiskey / soda", id="marks"),
         pytest.param("é" * TITLE_LIMIT + "x", "é" * TITLE_LIMIT, id="too-long"),
+        pytest.param(
+            "a" * (TITLE_LIMIT - 1) + " b", "a" * (TITLE_LIMIT - 1) + " ", id="space-at-cut"
+        ),
+        pytest.param("\ufeffSally Ann\u3000", "Sally Ann", id="shared-whitespace"),
+        pytest.param("Sally Ann\u0085", "Sally Ann\u0085", id="not-shared-whitespace"),
         pytest.param(" \n ", None, id="blank"),
     ],
 )
@@ -361,44 +398,55 @@ PRIVATE = "privatewords"
 
 
 @pytest.mark.parametrize(
-    ("respond", "level", "http_status"),
+    ("respond", "level", "http_status", "error_type"),
     [
         pytest.param(
             lambda _: _streamed(_answer(_tunes(TEXT_FIELDS | {"title": PRIVATE, "key": PRIVATE}))),
             logging.INFO,
             None,
+            None,
             id="answer",
         ),
         pytest.param(
-            lambda _: _streamed(_answer(PRIVATE)), logging.INFO, None, id="answer-not-json"
+            lambda _: _streamed(_answer(PRIVATE)),
+            logging.INFO,
+            None,
+            "ValidationError",
+            id="answer-not-json",
         ),
         pytest.param(
             lambda _: _streamed(_answer(_tunes({"title": PRIVATE}))),
             logging.INFO,
             None,
+            "ValidationError",
             id="answer-incomplete",
         ),
         pytest.param(
             lambda _: _streamed(f"event: message_start\ndata: {PRIVATE}\n\n".encode()),
             logging.INFO,
             None,
+            "JSONDecodeError",
             id="broken-stream",
         ),
         pytest.param(
             lambda _: httpx2.Response(401, json={"error": {"message": PRIVATE}}),
             logging.ERROR,
             401,
+            "AuthenticationError",
             id="our-setup",
         ),
         pytest.param(
             lambda _: httpx2.Response(529, json={"error": {"message": PRIVATE}}),
             logging.INFO,
             529,
+            "OverloadedError",
             id="overloaded",
         ),
     ],
 )
-async def test_no_content_in_logs_or_errors(caplog, respond, level, http_status) -> None:
+async def test_no_content_in_logs_or_errors(
+    caplog, respond, level, http_status, error_type
+) -> None:
     reader = _reader(respond)
     raised = ""
 
@@ -415,6 +463,7 @@ async def test_no_content_in_logs_or_errors(caplog, respond, level, http_status)
     assert vars(logged).keys() - plain.keys() - {"message", "asctime"} == {
         "model",
         "duration_ms",
+        "error_type",
         "http_status",
         "input_tokens",
         "output_tokens",
@@ -422,6 +471,56 @@ async def test_no_content_in_logs_or_errors(caplog, respond, level, http_status)
         "tunes",
     }
     assert (logged.levelno, vars(logged)["http_status"]) == (level, http_status)
+    assert vars(logged)["error_type"] == error_type
+
+
+async def test_a_fault_of_our_own_is_named_in_the_log(caplog, mocker) -> None:
+    mocker.patch("crosstune.imports.reader._found_tunes", side_effect=KeyError(PRIVATE))
+    reader = _reader(lambda _: _streamed(_answer(FOUND)))
+
+    with caplog.at_level(logging.INFO), pytest.raises(KeyError):
+        await reader.read_text(PRIVATE)
+
+    [logged] = [r for r in caplog.records if r.name == "crosstune.imports.reader"]
+    assert vars(logged)["error_type"] == "KeyError"
+    assert PRIVATE not in str(vars(logged))
+
+
+class _RecordedSpan(trace.NonRecordingSpan):
+    """A span that keeps what is put on it, since the API package alone records nothing."""
+
+    def __init__(self, kept: list[object]) -> None:
+        super().__init__(trace.INVALID_SPAN_CONTEXT)
+        self._kept = kept
+
+    def is_recording(self) -> bool:
+        return True
+
+    def set_attribute(self, key: str, value: object) -> None:
+        self._kept.append((key, value))
+
+    def set_attributes(self, attributes: object) -> None:
+        self._kept.append(attributes)
+
+    def add_event(self, *args: object, **kwargs: object) -> None:
+        self._kept.append((args, kwargs))
+
+
+async def test_no_content_in_spans_when_the_environment_asks_for_it(monkeypatch, mocker) -> None:
+    monkeypatch.setenv("ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE", "content")
+    kept: list[object] = []
+
+    def start_span(*args: object, **kwargs: object) -> _RecordedSpan:
+        kept.append((args, kwargs))
+        return _RecordedSpan(kept)
+
+    tracer = mocker.Mock(spec=trace.Tracer, start_span=start_span)
+    mocker.patch("opentelemetry.trace.get_tracer", return_value=tracer)
+    reader = _reader(lambda _: _streamed(_answer(_tunes(TEXT_FIELDS | {"title": PRIVATE}))))
+
+    await reader.read_text(PRIVATE)
+
+    assert PRIVATE not in str(kept)
 
 
 async def test_without_a_key_there_is_no_reader() -> None:

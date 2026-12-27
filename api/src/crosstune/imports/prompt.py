@@ -61,13 +61,24 @@ def _drop_description(schema: JsonDict) -> None:
     schema.pop("description", None)
 
 
+def _ask_for_every_field(schema: JsonDict) -> None:
+    """Make Claude give a field that its answer is still read without."""
+    _drop_description(schema)
+    properties = schema["properties"]
+    if isinstance(properties, dict):
+        schema["required"] = list(properties)
+        for field in properties.values():
+            if isinstance(field, dict):
+                field.pop("default", None)
+
+
 _ANSWER_CONFIG = ConfigDict(json_schema_extra=_drop_description)
 
 # Claude is given the allowed words, but they are read as plain text: a model can change a
 # word's case, and one bad value must not lose the whole page.
 _ModeText = Annotated[str, WithJsonSchema({"type": "string", "enum": [*Mode]})]
 _StatusText = Annotated[str, WithJsonSchema({"type": "string", "enum": [*TuneStatus]})]
-# Asked for on every tune. A missing edge loses the position, not the page.
+# Read as None when it is missing, which loses the position, not the page.
 _Edge = Annotated[float | None, WithJsonSchema({"type": "number"})]
 
 
@@ -90,10 +101,12 @@ class TextTune(BaseModel):
 class PhotoTune(TextTune):
     """One tune as Claude read it from a photo, with where it is on the page."""
 
-    left: _Edge
-    top: _Edge
-    right: _Edge
-    bottom: _Edge
+    model_config = ConfigDict(json_schema_extra=_ask_for_every_field)
+
+    left: _Edge = None
+    top: _Edge = None
+    right: _Edge = None
+    bottom: _Edge = None
 
 
 class TextAnswer(BaseModel):
