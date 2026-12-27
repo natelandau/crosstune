@@ -324,8 +324,8 @@ correct than a wrong one.
    - Otherwise a tune gets the bare addresses in its own part. The
      addresses of a part with no title go to the nearest tune before it
      in the piece, or to the first tune after it if there is none before.
-   - If the piece has no tune, each different address in it gives a tune
-     with the title `""`.
+   - If the piece has no tune, each different address in it, a Markdown
+     link's too, gives a tune with the title `""`.
 5. Read the key and the tuning at the end of each title, as "Endings"
    says.
 6. Join tunes from different pieces. Take the tunes from left to right. A
@@ -513,9 +513,11 @@ they are in this table.
   three strings must be exactly as in the table, so `Dad` is a word. `♯` is
   the same as `#`.
 - In brackets, a tuning is its letters, a name with Yes in the table, or
-  any of its names and then its letters. The letters can have their own
-  brackets: `Cross A (AEAE)`. Whitespace before those letters is optional
-  only when they have brackets. Case does not matter for a name.
+  any of its names and then its letters. Whitespace, `,`, `;`, or `/`, or
+  a run of these, stands between the name and the letters, as in
+  `Cross A / AEAE`. The letters can have their own brackets, and then
+  nothing is needed between: `Cross A (AEAE)`. Case does not matter for a
+  name.
 - A name with No belongs to more than one tuning, or can mean something
   else, so it needs the letters.
 - A bare tuning is its letters only.

@@ -7030,5 +7030,71 @@
       ],
       "lineCount": 2
     }
+  },
+  {
+    "name": "tuning-name-and-letters-with-a-separator",
+    "input": "Lost Girl (Cross A / AEAE)\nLost Girl (Cross A, AEAE)\nLost Girl (A, Cross A / AEAE)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        },
+        {
+          "title": "Lost Girl",
+          "key": "A",
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 3
+    }
+  },
+  {
+    "name": "link-text-that-is-a-marker-and-a-sign",
+    "input": "[1. ▶](https://example.com/1)\n[[x] ▶](https://example.com/2)\n[#3 ▶](https://example.com/3)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/3"]
+        }
+      ],
+      "lineCount": 3
+    }
   }
 ]
