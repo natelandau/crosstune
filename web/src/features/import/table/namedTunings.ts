@@ -1,6 +1,7 @@
 import { TUNE_LIMITS, type Instrument } from '../../../api/vocabulary'
 import { CAPO_FRETS, CAPO_INSTRUMENTS } from '../../../constants'
 import { isTooLong } from '../list/characters'
+import type { Cell } from './cells'
 import { instrumentsOfText } from './columnNames'
 import { chooseInstrument, findFittingInstruments } from './instrumentChoice'
 
@@ -29,16 +30,19 @@ function cutPart(part: string): { instruments: readonly Instrument[]; rest: stri
     : { instruments: instrumentsOfText(part.slice(0, colon)), rest: part.slice(colon + 1).trim() }
 }
 
-function partsOf(text: string): string[] {
-  return text
-    .split(';')
+/** The parts of a cell. Its lines are not joined first, because each can name an instrument. */
+function partsOf({ lines }: Cell): string[] {
+  return lines
+    .flatMap((line) => line.split(';'))
     .map((part) => part.trim())
     .filter((part) => part !== '')
 }
 
-/** True when at least one part of the text says which instrument its tuning is for. */
-export function namesInstruments(text: string): boolean {
-  return text.includes(':') && partsOf(text).some((part) => cutPart(part).instruments.length > 0)
+/** True when at least one part of the cell says which instrument its tuning is for. */
+export function namesInstruments(cell: Cell): boolean {
+  return (
+    cell.text.includes(':') && partsOf(cell).some((part) => cutPart(part).instruments.length > 0)
+  )
 }
 
 /** Take a capo off the end of a tuning. The rest is empty when there is nothing but the capo. */
@@ -62,7 +66,7 @@ function readPart(part: string, played: ReadonlySet<Instrument>): NamedTuning | 
   return { instrument, tuning: tuning === '' ? null : tuning, capo }
 }
 
-/** Read the parts of a text for which `namesInstruments` is true. */
-export function readNamedTunings(text: string, played: ReadonlySet<Instrument>): TuningPart[] {
-  return partsOf(text).map((written) => ({ written, named: readPart(written, played) }))
+/** Read the parts of a cell for which `namesInstruments` is true. */
+export function readNamedTunings(cell: Cell, played: ReadonlySet<Instrument>): TuningPart[] {
+  return partsOf(cell).map((written) => ({ written, named: readPart(written, played) }))
 }

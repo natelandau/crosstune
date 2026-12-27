@@ -101,9 +101,10 @@ export function readRowTune(
   }
 
   /** Read a tuning column, where `instrument` is the one it is for, if any. */
-  const readTunings = (text: string, instrument: Instrument | null): string[] => {
-    if (namesInstruments(text)) {
-      return readNamedTunings(text, played).flatMap(({ written, named }) =>
+  const readTunings = (cell: Cell, instrument: Instrument | null): string[] => {
+    const { text } = cell
+    if (namesInstruments(cell)) {
+      return readNamedTunings(cell, played).flatMap(({ written, named }) =>
         named && keepTuning(named) ? [] : written,
       )
     }
@@ -119,7 +120,7 @@ export function readRowTune(
     const { target, dateOrder } = column
     const { text } = cell
     const instrument = instrumentOfTarget(target)
-    if (instrument || target === 'tunings') return readTunings(text, instrument)
+    if (instrument || target === 'tunings') return readTunings(cell, instrument)
 
     switch (target) {
       case 'status':

@@ -172,11 +172,11 @@ export function chooseColumns(
   columns.forEach(({ values }, index) => {
     const possible = possibleInstruments.get(index)
     if (!possible || values.length === 0) return
-    const texts = values.map(({ text }) => text)
-    if (texts.every(namesInstruments)) {
+    if (values.every(namesInstruments)) {
       targets[index] = 'tunings'
       return
     }
+    const texts = values.map(({ text }) => text)
     const fitting = findFittingInstruments(texts, possible)
     fittingInstruments.set(index, fitting)
     const instrument = chooseInstrument(fitting, played)
