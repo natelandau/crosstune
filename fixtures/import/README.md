@@ -770,8 +770,9 @@ There are no other names. Four things change what a name means:
 - A cell with no letter or number is no name.
 
 **The row with the names.** The first row of a Markdown table always holds
-the names, unless it is empty and was removed. For any other table, use the
-first of these that finds a row:
+the names, unless it is empty and was removed. For a Markdown table with an
+empty first row, and for any other table, use the first of these that finds
+a row:
 
 1. Of the first 10 rows that are not empty, the first that has a known name
    for `title` in one cell and any known name in another cell.
@@ -869,7 +870,8 @@ such as `Cross A (AEAE)`.
 | `mountain_dulcimer` | `DAd`, `DAA`, `DAG`, `DAC`                                                                                     |
 
 A tuning **in letters** is the letters of a tuning. Whitespace and `-`
-between the letters do not count, so `AE-AE` is `AEAE`. `♯` is the same as
+before, between, and after the letters do not count, so `AE-AE` and `-AEAE`
+are `AEAE`. No other separator is left out. `♯` is the same as
 `#`. Case does not matter for four or more strings. Three strings must have
 the same case as in the table.
 
@@ -981,6 +983,9 @@ others are used. Then the values after the 50th go there, each with its own
 note. All the notes of a cell stay in the order of its values. The cases do
 not reach the limit of `notes`.
 
+An address over the limit in a title cell goes to `not_imported` with the
+label Link, at the place of the title column: `Link https://example.com/1`.
+
 ### Dates
 
 A date has one of these forms. Digits are `0` to `9`. A day and a month
@@ -989,8 +994,9 @@ have one or two digits, and a year has four.
 - `YYYY-MM-DD`, `YYYY/MM/DD`, or `YYYY.MM.DD`.
 - Two numbers and a year with the same sign between them, `/`, `-`, or `.`:
   `5/13/2019`. "The order of day and month" says how to read it.
-- A day, a month name, and a year: `13 May 2019` or `13-May-2019`, with
-  whitespace or one `-` in both places.
+- A day, a month name, and a year, with whitespace in both places or one `-`
+  in both places: `13 May 2019` or `13-May-2019`. `13 May-2019` is not a
+  date.
 - A month name, whitespace, a day, and a year: `May 13, 2019`. Between the
   day and the year is whitespace, or one `,` with optional whitespace on
   each side. So `May 13 2019` and `May 13,2019` are dates too.
@@ -1029,6 +1035,23 @@ one with the month first.
    `not_imported`.
 
 The sign between the numbers makes no difference to the order.
+
+## text-files.json
+
+`text-files.json` pins how the bytes of a `.csv`, `.tsv`, or `.txt` file
+become text. Each case has the `bytes` of a file in Base64, and the `text`.
+`delimited.json` says how to read the text.
+
+1. A byte-order mark at the start decides when there is one: `EF BB BF` is
+   UTF-8, `FF FE` is UTF-16LE, and `FE FF` is UTF-16BE. The mark is not part
+   of the text. Bytes that are not valid become U+FFFD, as the UTF-8 and
+   UTF-16 decoders of the WHATWG Encoding Standard say.
+2. With no mark, the file is UTF-8 when all of its bytes are valid UTF-8.
+3. Otherwise the whole file is Windows-1252, which Excel on Windows writes.
+   Use the windows-1252 table of the WHATWG Encoding Standard. In it, the
+   five bytes that Windows-1252 does not define, `81`, `8D`, `8F`, `90`, and
+   `9D`, become the characters with the same numbers, U+0081 to U+009D. So
+   every byte gives one character, and none is an error.
 
 ## delimited.json
 
