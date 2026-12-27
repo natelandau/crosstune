@@ -49,7 +49,7 @@ extension ListLine {
             let lastLink = items.lastIndex(where: \.isLink) ?? 0
             for (index, item) in items.enumerated().dropLast() where item.isLink {
                 let next = items[index + 1]
-                guard next.isTitle, next.isLink || index + 1 < lastLink else { continue }
+                guard next.isTitle, next.isMarkdownLink || index + 1 < lastLink else { continue }
                 var cut = item.range.upperBound
                 while cut < piece.endIndex, elements[cut].isPlain([")", "]", ">"]) { cut += 1 }
                 let text = elements[cut...].prefix { $0.markdownLink == nil && !$0.isAddress }
@@ -60,7 +60,7 @@ extension ListLine {
         } else {
             let lastTitle = items.lastIndex(where: \.isTitle) ?? 0
             for (index, item) in items.enumerated().dropFirst() where item.isLink {
-                guard items[index - 1].isTitle, item.isTitle || index < lastTitle else { continue }
+                guard items[index - 1].isTitle, item.isMarkdownLink || index < lastTitle else { continue }
                 var cut = item.range.lowerBound
                 while cut > piece.startIndex, elements[cut - 1].isPlain(["(", "[", "<"]) { cut -= 1 }
                 cuts.append(cut)
@@ -69,11 +69,12 @@ extension ListLine {
         return cuts
     }
 
-    /// A title, a link, or a Markdown link with a title, which is both.
+    /// A title, a link, or a Markdown link whose text is a title, which is both.
     private struct PieceItem {
         let range: Range<Int>
         let isTitle: Bool
         let isLink: Bool
+        var isMarkdownLink = false
     }
 
     private func titlesAndLinks(in piece: LinePiece) -> [PieceItem] {
@@ -83,7 +84,10 @@ extension ListLine {
         while index < piece.endIndex {
             if let link = piece[index].markdownLink {
                 let end = piece[index...].firstIndex { $0.markdownLink != link } ?? piece.endIndex
-                items.append(PieceItem(range: index..<end, isTitle: true, isLink: true))
+                let text = piece[index..<end].map { $0.character ?? " " }
+                items.append(
+                    PieceItem(
+                        range: index..<end, isTitle: isTitleBesideLinks(text[...]), isLink: true, isMarkdownLink: true))
                 isAfterMarkdownLink = true
                 index = end
             } else if piece[index].isAddress {
@@ -94,7 +98,7 @@ extension ListLine {
                 let nextAddress = end < piece.endIndex ? piece[end].address : nil
                 let isNoteOnLink = isAfterMarkdownLink && nextAddress.map { addresses[$0].isLabelLink } == true
                 let characters = piece[index..<end].compactMap(\.character)
-                if !isNoteOnLink, isTitleBetweenLinks(characters[...]) {
+                if !isNoteOnLink, isTitleBesideLinks(characters[...]) {
                     items.append(PieceItem(range: index..<end, isTitle: true, isLink: false))
                 }
                 index = end
@@ -104,7 +108,8 @@ extension ListLine {
     }
 }
 
-private func isTitleBetweenLinks(_ text: ScalarText) -> Bool {
+/// Whether the text of a Markdown link, or the text beside a link, is a title.
+private func isTitleBesideLinks(_ text: ScalarText) -> Bool {
     let text = text.trimmed(where: \.isSpaceOrSeparator)
     if isLinkTextWithNoTitle(text) || LeadingEndings(text, isBeforeLink: false).isWholeText { return false }
     let words = text.split(whereSeparator: \.isSpaceOrSeparator)

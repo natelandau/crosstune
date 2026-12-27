@@ -101,8 +101,11 @@ extension ListLine {
             else { return }
             parts.append(part[first...last])
         }
+        let slashesInEndings = slashesInBracketedEndings(of: piece)
         while index + 2 < piece.endIndex {
-            if piece[index].character == " ", piece[index + 1].character == "/", piece[index + 2].character == " " {
+            if piece[index].character == " ", piece[index + 1].character == "/", piece[index + 2].character == " ",
+                !slashesInEndings.contains(index + 1)
+            {
                 endPart(at: index)
                 index += 3
                 start = index
@@ -113,24 +116,60 @@ extension ListLine {
         endPart(at: piece.endIndex)
         guard parts.count > 1 else { return parts }
 
-        let areOnlyEndings = parts.map { part in
-            LeadingEndings(withoutAddresses(part).compactMap(\.character)[...], isBeforeLink: false).isWholeText
-        }
         var joined: [LinePiece] = []
         let separator = [" ", "/", " "].map { LineElement(content: .character($0), markdownLink: nil) }
-        var isFirstOnlyEndings = false
-        for (part, isOnlyEndings) in zip(parts, areOnlyEndings) {
-            if joined.isEmpty {
+        // The last part that is more than an address, which takes the endings after it
+        var target: Int?
+        var isTargetOnlyEndings = false
+        for part in parts {
+            let text = withoutAddresses(part).compactMap(\.character)
+            if !text.hasLetterOrNumber, part.contains(where: \.isAddress) {
                 joined.append(part)
-                isFirstOnlyEndings = isOnlyEndings
-            } else if isOnlyEndings || isFirstOnlyEndings {
-                joined[joined.count - 1] += separator + part
-                isFirstOnlyEndings = isFirstOnlyEndings && isOnlyEndings
+                continue
+            }
+            let isOnlyEndings = LeadingEndings(text[...], isBeforeLink: false).isWholeText
+            if let target, isOnlyEndings || isTargetOnlyEndings {
+                joined[target] += separator + part
+                isTargetOnlyEndings = isTargetOnlyEndings && isOnlyEndings
             } else {
+                target = joined.count
+                isTargetOnlyEndings = isOnlyEndings
                 joined.append(part)
             }
         }
         return joined
+    }
+
+    /// The slashes between a key and a tuning in brackets, as in `Lost Girl (A / AEAE)`.
+    private func slashesInBracketedEndings(of piece: LinePiece) -> Set<Int> {
+        guard piece.contains(where: { $0.character == "/" }) else { return [] }
+        var slashes: Set<Int> = []
+        // For each kind of bracket, how deep the closed pairs since each open bracket are
+        var openRound: [(index: Int, depth: Int)] = []
+        var openSquare: [(index: Int, depth: Int)] = []
+
+        func close(_ open: inout [(index: Int, depth: Int)], at closing: Int) {
+            guard let opening = open.popLast() else { return }
+            if let outer = open.indices.last { open[outer].depth = max(open[outer].depth, opening.depth + 1) }
+            // An ending has one pair inside at most, so a deeper one is not read again and again
+            guard opening.depth <= 1 else { return }
+            let inside = piece[(opening.index + 1)..<closing]
+            let places = inside.indices.filter { inside[$0].character == "/" }
+            guard !places.isEmpty else { return }
+            let text = withoutAddresses(inside).compactMap(\.character)
+            if TitleAndEndings.keyAndTuning(inBrackets: text[...]) != nil { slashes.formUnion(places) }
+        }
+
+        for index in piece.indices {
+            switch piece[index].character {
+            case "(": openRound.append((index, 0))
+            case "[": openSquare.append((index, 0))
+            case ")": close(&openRound, at: index)
+            case "]": close(&openSquare, at: index)
+            default: break
+            }
+        }
+        return slashes
     }
 }
 

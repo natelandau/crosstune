@@ -100,15 +100,18 @@ struct TitleAndEndings {
         return title
     }
 
-    /// The key, the tuning, or one of each that brackets hold.
+    /// The ending in the brackets at these two places.
     static func endingInBrackets(_ text: ScalarText, opening: Int, closing: Int) -> TitleEnding? {
-        let inside = text[(opening + 1)..<closing].trimmedSpaces()
-        if let key = WrittenKey(inside, letterCase: .exact) {
-            return TitleEnding(start: opening, key: key, tuning: nil)
+        keyAndTuning(inBrackets: text[(opening + 1)..<closing]).map {
+            TitleEnding(start: opening, key: $0.key, tuning: $0.tuning)
         }
-        if let tuning = WrittenTuning(inBrackets: inside) {
-            return TitleEnding(start: opening, key: nil, tuning: tuning)
-        }
+    }
+
+    /// The key, the tuning, or one of each that brackets hold, or nil when they hold anything else.
+    static func keyAndTuning(inBrackets text: ScalarText) -> (key: WrittenKey?, tuning: WrittenTuning?)? {
+        let inside = text.trimmedSpaces()
+        if let key = WrittenKey(inside, letterCase: .exact) { return (key, nil) }
+        if let tuning = WrittenTuning(inBrackets: inside) { return (nil, tuning) }
 
         // One of each has at most three words for the key and three for the tuning
         let words = inside.split(maxSplits: 6) { isECMAScriptSpace($0) || [",", ";", "/"].contains($0) }
@@ -117,10 +120,10 @@ struct TitleAndEndings {
             let first = inside[..<before.endIndex]
             let second = inside[after.startIndex...]
             if let key = WrittenKey(first, letterCase: .exact), let tuning = WrittenTuning(inBrackets: second) {
-                return TitleEnding(start: opening, key: key, tuning: tuning)
+                return (key, tuning)
             }
             if let tuning = WrittenTuning(inBrackets: first), let key = WrittenKey(second, letterCase: .exact) {
-                return TitleEnding(start: opening, key: key, tuning: tuning)
+                return (key, tuning)
             }
         }
         return nil
