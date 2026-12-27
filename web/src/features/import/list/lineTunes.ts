@@ -38,18 +38,20 @@ function readPiece(piece: readonly LineCharacter[]): LineTune[] {
   const shared = sharedAddress(piece, links)
 
   const tunes: { title: string; links: Set<LineLink> }[] = []
-  let linksBeforeFirstTune: LineLink[] = []
+  let addressesBeforeFirstTune: LineLink[] = []
   for (const part of splitMedley(piece)) {
     const title = withoutAddresses(part)
     const ownLinks = linksIn(part)
     if (hasLetterOrNumber(title)) {
-      tunes.push({ title, links: new Set([...linksBeforeFirstTune, ...ownLinks]) })
-      linksBeforeFirstTune = []
+      tunes.push({ title, links: new Set([...addressesBeforeFirstTune, ...ownLinks]) })
+      addressesBeforeFirstTune = []
       continue
     }
+    // A Markdown link belongs only to a part with its text, so only bare addresses move.
+    const addresses = part.flatMap(({ address }) => address ?? [])
     const tuneBefore = tunes.at(-1)
-    if (tuneBefore) for (const link of ownLinks) tuneBefore.links.add(link)
-    else appendAll(linksBeforeFirstTune, ownLinks)
+    if (tuneBefore) for (const address of addresses) tuneBefore.links.add(address)
+    else appendAll(addressesBeforeFirstTune, addresses)
   }
 
   if (tunes.length === 0) {

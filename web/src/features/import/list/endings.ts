@@ -11,7 +11,13 @@ import {
   trimEndWhitespaceAndSeparators,
 } from './characters'
 import { endOfKeyAt, keyAtEnd, wholeKey, type KeyAndModes } from './keys'
-import { endOfTuningLettersAt, removeTuningName, wholeTuning, wholeTuningLetters } from './tunings'
+import {
+  GAP_IN_BRACKETS,
+  endOfTuningLettersAt,
+  removeTuningName,
+  wholeTuning,
+  wholeTuningLetters,
+} from './tunings'
 
 export interface TitleWithEndings {
   title: string
@@ -46,6 +52,7 @@ const WORD_THAT_KEEPS_A_KEY = 'a'
 
 // A key and a tuning together hold fewer gaps than this, however they are written.
 const MAX_GAPS_IN_BRACKETS = 8
+const GAPS = new RegExp(`${GAP_IN_BRACKETS}+`, 'g')
 
 function valuesInBrackets(content: string): EndingValues | null {
   const key = wholeKey(content)
@@ -54,7 +61,7 @@ function valuesInBrackets(content: string): EndingValues | null {
   if (tuning !== null) return { key: null, tuning }
 
   let gaps = 0
-  for (const gap of content.matchAll(/[\s,;/]+/g)) {
+  for (const gap of content.matchAll(GAPS)) {
     gaps += 1
     if (gaps > MAX_GAPS_IN_BRACKETS) return null
     const left = content.slice(0, gap.index)

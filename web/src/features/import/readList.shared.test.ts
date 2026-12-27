@@ -43,11 +43,9 @@ describe('readList', () => {
   })
 
   test.each([
-    ['a number', '[1. ▶](https://example.com/1)', ''],
-    ['a checkbox', '[[x] ▶](https://example.com/1)', ''],
-    ['a bullet', '[- ▶](https://example.com/1)', ''],
-    ['a number, after a title', 'Lost Girl [1. ▶](https://example.com/1)', 'Lost Girl 1. ▶'],
-  ])('a link whose text is only an icon after %s is kept', (_, line, title) => {
+    ['a label', '[1. video](https://example.com/1)', 'video'],
+    ['a sign, after a title', 'Lost Girl [1. ▶](https://example.com/1)', 'Lost Girl 1. ▶'],
+  ])('a link whose text is a number and %s is kept', (_, line, title) => {
     const { tunes } = readList(line)
     expect(tunes).toMatchObject([{ title, links: [{ url: 'https://example.com/1' }] }])
   })

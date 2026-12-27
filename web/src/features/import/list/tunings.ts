@@ -82,6 +82,10 @@ export function wholeTuningLetters(text: string): string | null {
   return knownTuning(text)?.letters ?? null
 }
 
+/** What can stand between a key, a tuning's name, and a tuning's letters in brackets. */
+export const GAP_IN_BRACKETS = String.raw`[\s,;/]`
+const IS_GAP = new RegExp(`^${GAP_IN_BRACKETS}$`)
+
 /** Read a text that is a tuning as brackets can hold it: letters, a name, or a name and letters. */
 export function wholeTuning(text: string): string | null {
   const letters = wholeTuningLetters(text)
@@ -89,11 +93,17 @@ export function wholeTuning(text: string): string | null {
   const named = UNAMBIGUOUS_NAMES.get(foldPhrase(text))
   if (named) return named.letters
 
+  // The letters can have brackets of their own, and then no gap is needed before them.
   const last = text.at(-1)
   const opening = last === ')' ? text.lastIndexOf('(') : last === ']' ? text.lastIndexOf('[') : -1
-  const start = opening >= 0 ? opening : (lastWords(text, 1)[0]?.start ?? 0)
+  let start = opening >= 0 ? opening : text.length
+  while (opening < 0 && start > 0 && !IS_GAP.test(text.charAt(start - 1))) start -= 1
   const tuning = knownTuning(opening >= 0 ? text.slice(opening + 1, -1).trim() : text.slice(start))
-  return tuning?.names.has(foldPhrase(text.slice(0, start))) ? tuning.letters : null
+  if (!tuning) return null
+
+  let nameEnd = start
+  while (nameEnd > 0 && IS_GAP.test(text.charAt(nameEnd - 1))) nameEnd -= 1
+  return tuning.names.has(foldPhrase(text.slice(0, nameEnd))) ? tuning.letters : null
 }
 
 /** The end of the tuning letters that start at `from`, or -1. */
