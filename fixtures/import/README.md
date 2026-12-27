@@ -1373,7 +1373,9 @@ the list of shared strings gives `not_a_workbook`.
 workbook can have. Count the cells of a part again for each tab that names
 it. This is not so for the bytes, which count once for each part. A shared
 string counts each time that a cell uses it. The characters of a cell are
-those of its text, as the table above gives it.
+those of its text, as the table above gives it. A workbook with more than
+1,000,000 shared strings gives `too_large` too, because its cells cannot use
+more.
 
 **Strings.** A shared string is an `si` element. The text of an `si` or `is`
 element is the text of each `t` in it, joined with nothing between: a `t`
