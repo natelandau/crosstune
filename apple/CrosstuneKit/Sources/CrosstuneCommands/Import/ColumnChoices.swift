@@ -33,7 +33,10 @@ extension ImportTable {
         let names = headers.map { ColumnName($0) }
 
         var draft = ColumnDraft(count: columnCount)
-        for (column, meaning) in meanings(of: names, values: values).enumerated() {
+        let nameMeanings = meanings(of: names) { column, evidence in
+            values.moreThanHalf(of: column, where: evidence.fits)
+        }
+        for (column, meaning) in nameMeanings.enumerated() {
             if let meaning { draft.give(meaning, to: column) }
         }
         for column in names.indices where draft.isOpen(column) {

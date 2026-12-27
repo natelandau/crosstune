@@ -34,6 +34,7 @@ let package = Package(
         .package(url: "https://github.com/PostHog/posthog-ios", from: "4.2.5"),
         .package(url: "https://github.com/RevenueCat/purchases-ios-spm", from: "5.91.0"),
         .package(url: "https://github.com/getsentry/sentry-cocoa", from: "9.30.2"),
+        .package(url: "https://github.com/swiftlang/swift-markdown", from: "0.9.0"),
         .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.21"),
         // Constraint only, reached through swift-openapi-urlsession. Built with Swift 6.4, 1.7.0
         // strongly links swift_initBorrow, which the Swift runtime in iOS 26 and macOS 26 does
@@ -93,6 +94,7 @@ let package = Package(
             dependencies: [
                 "CrosstuneStore", "CrosstuneVocabulary",
                 .product(name: "GRDB", package: "GRDB.swift"),
+                .product(name: "Markdown", package: "swift-markdown"),
                 .product(name: "ZIPFoundation", package: "ZIPFoundation"),
             ]
         ),

@@ -43,3 +43,26 @@ private func zipFile(_ parts: [ZipPart]) -> Data {
     ])
     return file + directory + end
 }
+
+/// A cell of a sheet, stored as Excel stores it.
+enum SheetCell: ExpressibleByStringLiteral {
+    case text(String)
+    /// A number, or a date as the number of days.
+    case number(Int)
+
+    init(stringLiteral value: String) { self = .text(value) }
+
+    fileprivate var xml: String {
+        switch self {
+        case .text(let text):
+            "<c t='inlineStr'><is><t>\(text.replacing("&", with: "&amp;"))</t></is></c>"
+        case .number(let number): "<c><v>\(number)</v></c>"
+        }
+    }
+}
+
+/// The bytes of a workbook with one tab that holds these cells.
+func workbookFile(cells: [[SheetCell]]) -> Data {
+    let rows = cells.map { "<row>\($0.map(\.xml).joined())</row>" }.joined()
+    return workbookFile(sheet: Data(sheetXML(rows: rows).utf8))
+}

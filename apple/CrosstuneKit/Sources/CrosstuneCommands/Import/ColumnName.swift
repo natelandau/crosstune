@@ -97,42 +97,51 @@ enum ColumnName: Equatable {
 }
 
 /// What a column holds, as far as its name or its values say.
-enum ColumnMeaning: Equatable {
+enum ColumnMeaning: Hashable {
     case target(ColumnTarget)
     /// A tuning column that can be for any of these instruments.
     case tuning(instruments: [String])
 }
 
-/// What each column's name means beside the others, or nil for a name that is not known here.
-func meanings(of names: [ColumnName?], values: ColumnValues) -> [ColumnMeaning?] {
-    let hasCertainTitle = names.contains(.target(.title))
-    let hasSong = names.contains(.song)
-    func trackIsTitle(_ column: Int) -> Bool {
-        !hasCertainTitle && !hasSong && values.moreThanHalf(of: column) { hasTwoLettersTogether($0.text) }
-    }
-    let hasTrackTitle = names.indices.contains { names[$0] == .track && trackIsTitle($0) }
+/// A kind of value that settles what a column's name means.
+enum NameEvidence {
+    /// A text with two letters next to each other, so not the number of a track.
+    case words
+    case onlyLinks
+    /// A tuning of one of the instruments.
+    case tuning(instruments: [String])
 
-    return names.enumerated().map { column, name in
-        switch name {
-        case nil: return nil
-        case .target(let target): return .target(target)
-        case .song: return hasCertainTitle ? nil : .target(.title)
-        case .track: return trackIsTitle(column) ? .target(.title) : nil
-        case .name: return hasCertainTitle || hasSong || hasTrackTitle ? nil : .target(.title)
-        case .source:
-            return .target(values.moreThanHalf(of: column, where: \.isOnlyLinks) ? .links : .learnedFromNames)
-        case .tuning(let instruments): return .tuning(instruments: instruments)
-        case .instrument(let instruments):
-            let holdsTunings = values.moreThanHalf(of: column) { cell in
-                instruments.contains { suggestedTuning(cell.text, for: $0) != nil }
-            }
-            return holdsTunings ? .tuning(instruments: instruments) : nil
+    func fits(_ cell: TableCell) -> Bool {
+        switch self {
+        case .words:
+            zip(cell.text.unicodeScalars, cell.text.unicodeScalars.dropFirst()).contains { $0.isLetter && $1.isLetter }
+        case .onlyLinks: cell.isOnlyLinks
+        case .tuning(let instruments): instruments.contains { suggestedTuning(cell.text, for: $0) != nil }
         }
     }
 }
 
-private func hasTwoLettersTogether(_ text: String) -> Bool {
-    zip(text.unicodeScalars, text.unicodeScalars.dropFirst()).contains { $0.isLetter && $1.isLetter }
+/// What each column's name means beside the others, or nil for a name that is not known here.
+/// `hasMostly` says whether more than half of a column's values are of a kind.
+func meanings(of names: [ColumnName?], hasMostly: (Int, NameEvidence) -> Bool) -> [ColumnMeaning?] {
+    let hasCertainTitle = names.contains(.target(.title))
+    let hasSong = names.contains(.song)
+    func trackIsTitle(_ column: Int) -> Bool { !hasCertainTitle && !hasSong && hasMostly(column, .words) }
+    let hasTrackTitle = names.indices.contains { names[$0] == .track && trackIsTitle($0) }
+
+    return names.enumerated().map { column, name in
+        switch name {
+        case nil: nil
+        case .target(let target): .target(target)
+        case .song: hasCertainTitle ? nil : .target(.title)
+        case .track: trackIsTitle(column) ? .target(.title) : nil
+        case .name: hasCertainTitle || hasSong || hasTrackTitle ? nil : .target(.title)
+        case .source: .target(hasMostly(column, .onlyLinks) ? .links : .learnedFromNames)
+        case .tuning(let instruments): .tuning(instruments: instruments)
+        case .instrument(let instruments):
+            hasMostly(column, .tuning(instruments: instruments)) ? .tuning(instruments: instruments) : nil
+        }
+    }
 }
 
 /// The cells that count when a column is judged by what it holds: those with a value.
