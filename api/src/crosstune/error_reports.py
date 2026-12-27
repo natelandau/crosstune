@@ -188,6 +188,15 @@ _SCRUBBED_KEYS = frozenset(
         "jpeg",
         "text",
         "not_imported",
+        # The parts of a found tune while its values are checked.
+        "words",
+        "word",
+        "lowered",
+        "compact",
+        "after_name",
+        "key_text",
+        "mode_notes",
+        "names",
         # A pushed row's fields, as push validates and writes them.
         "data",
         "values",

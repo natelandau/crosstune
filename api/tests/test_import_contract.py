@@ -3,33 +3,29 @@
 from __future__ import annotations
 
 import base64
-import uuid
 
 import pytest
+
+from tests.helpers import install_headers, jpeg_base64
 
 pytestmark = pytest.mark.anyio
 
 READ_URL = "/v1/import/read"
 PUBLIC_READ_URL = "/v1/public/import/read"
 FIVE_MIB = 5 * 1024 * 1024
-JPEG_START = b"\xff\xd8\xff"
-
-
-def _jpeg(size: int) -> str:
-    return base64.b64encode(JPEG_START.ljust(size, b"\x00")).decode()
 
 
 @pytest.mark.parametrize(
     ("body", "status"),
     [
         pytest.param({}, 422, id="neither"),
-        pytest.param({"image_base64": _jpeg(100), "text": "Sally Ann"}, 422, id="both"),
+        pytest.param({"image_base64": jpeg_base64(100), "text": "Sally Ann"}, 422, id="both"),
         pytest.param({"text": ""}, 422, id="empty-text"),
         pytest.param({"text": "a" * 50_000}, 503, id="largest-text"),
         pytest.param({"text": "a" * 50_001}, 422, id="text-too-long"),
         pytest.param({"text": "é" * 25_001}, 422, id="text-too-many-bytes"),
-        pytest.param({"image_base64": _jpeg(FIVE_MIB)}, 503, id="largest-image"),
-        pytest.param({"image_base64": _jpeg(FIVE_MIB + 1)}, 422, id="image-too-large"),
+        pytest.param({"image_base64": jpeg_base64(FIVE_MIB)}, 503, id="largest-image"),
+        pytest.param({"image_base64": jpeg_base64(FIVE_MIB + 1)}, 422, id="image-too-large"),
         pytest.param({"image_base64": "not base64!"}, 422, id="not-base64"),
         pytest.param(
             {"image_base64": base64.b64encode(b"\x89PNG\r\n").decode()}, 422, id="not-a-jpeg"
@@ -60,9 +56,7 @@ PRIVATE = "private-words"
 async def test_refused_body_is_not_echoed(client, auth_headers, url, body) -> None:
     headers = {
         **auth_headers("user_a"),
-        "X-Install-ID": str(uuid.uuid4()),
-        "X-Client-Platform": "ios",
-        "X-Client-Version": "1.0.0",
+        **install_headers(),
     }
 
     response = await client.post(url, json=body, headers=headers)

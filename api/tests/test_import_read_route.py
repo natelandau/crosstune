@@ -1,0 +1,293 @@
+"""The import routes that read a list with AI and tell a caller what is left."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import logging
+from typing import TYPE_CHECKING
+
+import pytest
+from sqlalchemy import delete, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from crosstune.db.locks import lock_user
+from crosstune.errors import LimitReason, TooManyRequestsError, problem_response
+from crosstune.imports.allowance import install_limiters
+from crosstune.imports.reader import ReadFailedError
+from crosstune.models import User
+from crosstune.request_log import REQUEST_LOGGER
+from crosstune.vocabulary import ImportReadFailure
+from tests.helpers import client_headers, fetch_user_id, install_headers, jpeg_base64, uid
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+    from sqlalchemy.ext.asyncio import AsyncEngine
+
+pytestmark = pytest.mark.anyio
+
+READ_URL = "/v1/import/read"
+ALLOWANCE_URL = "/v1/import/allowance"
+PUBLIC_READ_URL = "/v1/public/import/read"
+PUBLIC_ALLOWANCE_URL = "/v1/public/import/allowance"
+PHOTO = {"image_base64": jpeg_base64()}
+TEXT = {"text": "Sally Ann"}
+
+
+def _set_limits(app: FastAPI, **limits: int) -> None:
+    app.state.settings = app.state.settings.model_copy(update=limits)
+    app.state.import_install_limiters = install_limiters(app.state.settings)
+
+
+async def _used(client, headers: dict[str, str]) -> int:
+    response = await client.get(ALLOWANCE_URL, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()["used"]
+
+
+@pytest.mark.parametrize(
+    ("body", "given", "photo_pages"),
+    [
+        pytest.param(PHOTO, base64.b64decode(PHOTO["image_base64"]), 1, id="photo"),
+        pytest.param(TEXT, "Sally Ann", 0, id="text"),
+    ],
+)
+async def test_read_returns_tunes_and_allowance(
+    client, premium_headers, tune_reader, body, given, photo_pages
+) -> None:
+    response = await client.post(READ_URL, json=body, headers=await premium_headers("user_a"))
+
+    assert response.status_code == 200, response.text
+    assert tune_reader.read == [given]
+    answer = response.json()
+    assert [tune["title"] for tune in answer["tunes"]] == ["Sally Ann"]
+    assert answer["allowance"]["limit"] is None
+    assert answer["allowance"]["photo_pages_this_month"] == photo_pages
+
+
+async def test_public_read_returns_tunes_and_the_limits(client, tune_reader) -> None:
+    headers = install_headers()
+
+    response = await client.post(PUBLIC_READ_URL, json=PHOTO, headers=headers)
+    allowance = await client.get(PUBLIC_ALLOWANCE_URL, headers=headers)
+
+    assert response.status_code == 200, response.text
+    answer = response.json()
+    assert [tune["title"] for tune in answer["tunes"]] == ["Sally Ann"]
+    # The device keeps its own count.
+    assert answer["allowance"]["used"] == 0
+    assert allowance.json() == answer["allowance"]
+
+
+@pytest.mark.parametrize("url", [READ_URL, PUBLIC_READ_URL])
+async def test_no_connection_is_held_during_the_read(
+    client, auth_headers, engine: AsyncEngine, tune_reader, url
+) -> None:
+    held: list[int] = []
+
+    async def count_connections() -> None:
+        held.append(engine.pool.checkedout())
+
+    tune_reader.on_read = count_connections
+
+    response = await client.post(
+        url, json=PHOTO, headers={**auth_headers("user_a"), **install_headers()}
+    )
+
+    assert response.status_code == 200, response.text
+    assert held == [0]
+
+
+@pytest.mark.parametrize(
+    ("method", "url"), [("POST", PUBLIC_READ_URL), ("GET", PUBLIC_ALLOWANCE_URL)]
+)
+@pytest.mark.parametrize(
+    ("headers", "status"),
+    [
+        pytest.param({"X-Install-ID": uid()}, 404, id="no-platform"),
+        pytest.param({"X-Install-ID": uid(), **client_headers("web", "1.0.0")}, 404, id="web"),
+        pytest.param(client_headers("ios", "1.0.0"), 422, id="no-install-id"),
+        pytest.param(install_headers("not-a-uuid"), 422, id="bad-install-id"),
+    ],
+)
+async def test_public_read_needs_an_apple_client_and_install_id(
+    client, tune_reader, method, url, headers, status
+) -> None:
+    body = TEXT if method == "POST" else None
+
+    response = await client.request(method, url, json=body, headers=headers)
+
+    assert response.status_code == status
+    assert tune_reader.read == []
+
+
+@pytest.mark.parametrize("url", [READ_URL, PUBLIC_READ_URL])
+async def test_without_a_key_answers_503(client, auth_headers, url) -> None:
+    headers = auth_headers("user_a")
+
+    response = await client.post(url, json=TEXT, headers={**headers, **install_headers()})
+
+    assert response.status_code == 503
+    assert response.json()["read_failure"] == "not_configured"
+    assert await _used(client, headers) == 0
+
+
+@pytest.mark.parametrize(
+    ("setting", "caller", "limit"),
+    [
+        ("import_free_reads", "free", "free"),
+        ("import_photo_pages_per_premium_account_per_day", "premium", "day"),
+        ("import_photo_pages_per_premium_account_per_month", "premium", "month"),
+        ("import_photo_pages_per_install_per_day", "install", "day"),
+        ("import_photo_pages_without_account_per_day", "install", "day"),
+        ("import_photo_pages_per_day", "free", "day"),
+        ("import_photo_pages_per_day", "install", "day"),
+    ],
+)
+@pytest.mark.usefixtures("tune_reader")
+async def test_each_limit_says_which_one_it_is(
+    app: FastAPI, client, auth_headers, premium_headers, setting, caller, limit
+) -> None:
+    _set_limits(app, **{setting: 0})
+    if caller == "install":
+        url, headers = PUBLIC_READ_URL, install_headers()
+    else:
+        url = READ_URL
+        headers = await premium_headers("user_a") if caller == "premium" else auth_headers("user_a")
+
+    response = await client.post(url, json=PHOTO, headers=headers)
+
+    assert response.status_code == 429
+    assert response.json()["limit"] == limit
+    assert int(response.headers["Retry-After"]) >= 1
+    assert app.state.tune_reader.read == []
+
+
+@pytest.mark.parametrize(
+    ("reason", "limit"),
+    [
+        (LimitReason.IMPORT_PLAYLIST, b'"limit":"wait"'),
+        (LimitReason.LINK_RESOLVE_BATCH, b'"limit":"wait"'),
+        (LimitReason.LINK_RESOLVE, None),
+    ],
+)
+def test_a_limit_that_only_needs_time_says_wait(reason: LimitReason, limit: bytes | None) -> None:
+    body = bytes(problem_response(TooManyRequestsError(5, reason=reason)).body)
+
+    assert limit in body if limit else b'"limit"' not in body
+
+
+@pytest.mark.parametrize(
+    ("failure", "status", "used"),
+    [
+        (ImportReadFailure.REFUSED, 502, 1),
+        (ImportReadFailure.UNREADABLE, 502, 1),
+        (ImportReadFailure.UNAVAILABLE, 502, 0),
+        (ImportReadFailure.TIMED_OUT, 504, 0),
+    ],
+)
+async def test_a_failed_read_says_why(
+    client, auth_headers, tune_reader, failure: ImportReadFailure, status, used
+) -> None:
+    tune_reader.error = ReadFailedError(failure)
+    headers = auth_headers("user_a")
+
+    response = await client.post(READ_URL, json=TEXT, headers=headers)
+    public = await client.post(PUBLIC_READ_URL, json=TEXT, headers=install_headers())
+
+    for answer in (response, public):
+        assert answer.status_code == status
+        assert answer.json()["read_failure"] == failure
+    # Only a read that Claude answered uses a free one.
+    assert await _used(client, headers) == used
+
+
+@pytest.mark.parametrize("stopped", [True, False], ids=["cancelled", "fault"])
+async def test_a_read_that_never_finished_is_given_back(
+    client, auth_headers, tune_reader, stopped
+) -> None:
+    reading = asyncio.Event()
+
+    async def stop() -> None:
+        reading.set()
+        if stopped:
+            await asyncio.Event().wait()
+        raise RuntimeError
+
+    tune_reader.on_read = stop
+    headers = auth_headers("user_a")
+    request = asyncio.create_task(client.post(READ_URL, json=TEXT, headers=headers))
+    async with asyncio.timeout(5):
+        await reading.wait()
+    if stopped:
+        request.cancel()
+
+    with pytest.raises(asyncio.CancelledError if stopped else RuntimeError):
+        await request
+
+    assert await _used(client, headers) == 0
+
+
+async def test_a_device_count_raises_the_accounts(client, auth_headers) -> None:
+    headers = auth_headers("user_a")
+
+    response = await client.put(ALLOWANCE_URL, json={"used": 2}, headers=headers)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["used"] == 2
+    assert await _used(client, headers) == 2
+
+
+async def _until_waiting_on_a_lock(engine: AsyncEngine) -> None:
+    query = text(
+        "select count(*) from pg_stat_activity"
+        " where datname = current_database() and wait_event_type = 'Lock'"
+    )
+    while True:
+        async with engine.connect() as conn:
+            if await conn.scalar(query):
+                return
+        await asyncio.sleep(0.01)
+
+
+@pytest.mark.parametrize(
+    ("method", "url", "body"),
+    [("POST", READ_URL, TEXT), ("PUT", ALLOWANCE_URL, {"used": 1})],
+    ids=["read", "allowance"],
+)
+async def test_an_account_deleted_meanwhile_answers_404(
+    client, auth_headers, engine: AsyncEngine, tune_reader, method, url, body
+) -> None:
+    headers = auth_headers("user_a")
+    user_id = await fetch_user_id(client, headers)
+    async with AsyncSession(bind=engine) as deletion:
+        await lock_user(deletion, user_id)
+        await deletion.execute(delete(User).where(User.id == user_id))
+        request = asyncio.create_task(client.request(method, url, json=body, headers=headers))
+        async with asyncio.timeout(5):
+            await _until_waiting_on_a_lock(engine)
+        await deletion.commit()
+
+    response = await request
+
+    assert response.status_code == 404, response.text
+    assert tune_reader.read == []
+
+
+@pytest.mark.parametrize(
+    ("method", "url"), [("POST", PUBLIC_READ_URL), ("GET", PUBLIC_ALLOWANCE_URL)]
+)
+async def test_a_public_request_logs_its_install_and_no_text(
+    client, caplog: pytest.LogCaptureFixture, method, url
+) -> None:
+    caplog.set_level(logging.INFO)
+    install_id = uid()
+
+    # With no key, the read is refused, and its line still names the install.
+    await client.request(
+        method, url, json={"text": "privatewords"}, headers=install_headers(install_id)
+    )
+
+    [record] = [record for record in caplog.records if record.name == REQUEST_LOGGER]
+    assert record.install_id == install_id
+    assert not any("privatewords" in f"{r.getMessage()} {vars(r)}" for r in caplog.records)

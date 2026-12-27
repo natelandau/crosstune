@@ -13,7 +13,7 @@ from crosstune.db.engine import make_engine, make_sessionmaker
 from crosstune.db.locks import billing_lock, lock_clerk_user
 from crosstune.models import Tune
 from crosstune.models.user import User
-from tests.fakes import FakeRevenueCat
+from tests.fakes import FakeRevenueCat, FakeTuneReader
 from tests.helpers import (
     T0,
     T1,
@@ -62,6 +62,7 @@ SCAN_SLOT = Call(
 SCAN_UPLOADED = Call("POST", "/v1/scans/{id}/uploaded")
 WITHDRAW = Call("POST", "/v1/me/billing/withdraw")
 DELETE_ME = Call("DELETE", "/v1/me")
+IMPORT_READ = Call("POST", "/v1/import/read", {"text": "Sally Ann"})
 # Both take the account's billing lock before its user lock.
 BILLING_LOCK_CALLS = [WITHDRAW, DELETE_ME]
 
@@ -76,6 +77,7 @@ LOCKING_CALLS = [
     SCAN_SLOT,
     SCAN_UPLOADED,
     Call("POST", "/v1/me/billing/refresh"),
+    IMPORT_READ,
     *BILLING_LOCK_CALLS,
 ]
 
@@ -94,9 +96,11 @@ async def _target_id(
 
     The two upload confirmations also read the bucket before they lock, so their row
     carries a real upload. A withdrawal refuses an account with nothing to withdraw before
-    it locks, so the account gets a subscription.
+    it locks, so the account gets a subscription. An import read needs a reader.
     """
     headers = auth_headers("user_a")
+    if call == IMPORT_READ:
+        app.state.tune_reader = FakeTuneReader()
     if call == WITHDRAW:
         await _subscribe(app, client, auth_headers, ["user_a"])
     if call in (RECORDING_SLOT, RECORDING_UPLOADED, RETRY):

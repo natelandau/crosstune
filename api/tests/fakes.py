@@ -8,11 +8,12 @@ from typing import TYPE_CHECKING
 from crosstune.billing.stripe import FirstPayment
 from crosstune.db.base import utc_now
 from crosstune.email.resend import MailerRateLimitedError, MailerUnavailableError
+from crosstune.imports.schemas import FoundTune
 from crosstune.storage.store import ListedObject, ObjectInfo
 from crosstune.users.clerk import ClerkUser
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
     from datetime import timedelta
     from pathlib import Path
 
@@ -207,6 +208,51 @@ class FakeStripe:
         """Record the intent and key, or raise the configured error instead of refunding."""
         self._check("refund")
         self.refunds.append((payment_intent, idempotency_key))
+
+
+class FakeTuneReader:
+    """A fake TuneReader that finds one tune in every photo and text.
+
+    `read` holds what it was given. `on_read` runs during each read, before `error` is raised.
+    """
+
+    def __init__(self) -> None:
+        self.read: list[bytes | str] = []
+        self.error: Exception | None = None
+        self.on_read: Callable[[], Awaitable[None]] | None = None
+        self.tunes = [
+            FoundTune(
+                title="Sally Ann",
+                key="A",
+                modes=[],
+                tuning="AEAE",
+                status=None,
+                genre=None,
+                tune_type=None,
+                learned_from_names=[],
+                performer=None,
+                url=None,
+                hard_to_read=False,
+                position=None,
+                not_imported=[],
+            )
+        ]
+
+    async def read_photo(self, jpeg: bytes) -> list[FoundTune]:
+        """The configured tunes, or raise the configured error."""
+        return await self._read(jpeg)
+
+    async def read_text(self, text: str) -> list[FoundTune]:
+        """The configured tunes, or raise the configured error."""
+        return await self._read(text)
+
+    async def _read(self, given: bytes | str) -> list[FoundTune]:
+        self.read.append(given)
+        if self.on_read is not None:
+            await self.on_read()
+        if self.error is not None:
+            raise self.error
+        return self.tunes
 
 
 class FakeAnalyticsPersons:

@@ -126,10 +126,10 @@ def check_found(raw: TextTune) -> FoundTune | None:
 
 
 def _note(label: str, text: str) -> str:
-    value = _WHITESPACE_RUN.sub(" ", text.strip(WHITESPACE))
-    if len(value) > _NOTE_VALUE_LENGTH:
-        value = value[: _NOTE_VALUE_LENGTH - 1] + "…"
-    return f"{label} {value}"
+    text = _WHITESPACE_RUN.sub(" ", text.strip(WHITESPACE))
+    if len(text) > _NOTE_VALUE_LENGTH:
+        text = text[: _NOTE_VALUE_LENGTH - 1] + "…"
+    return f"{label} {text}"
 
 
 def _short_text(text: str | None, label: str, *, limit: int, not_imported: list[str]) -> str | None:

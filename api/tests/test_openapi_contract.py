@@ -47,11 +47,6 @@ ERROR_RESPONSES_ONLY: dict[str, str] = {
     "POST /v1/recordings/{recording_id}/uploaded-with-token": "needs a slot's confirm token",
     "GET /v1/scans/{scan_id}/download": "needs a confirmed scan",
     "POST /v1/scans/{scan_id}/uploaded": "needs an image put under an open slot",
-    "POST /v1/import/read": "only answers 503 so far",
-    "POST /v1/public/import/read": "only answers 503 so far",
-    "GET /v1/import/allowance": "only answers 503 so far",
-    "PUT /v1/import/allowance": "only answers 503 so far",
-    "GET /v1/public/import/allowance": "only answers 503 so far",
     "POST /v1/import/playlist": "only answers 503 so far",
     "POST /v1/public/import/playlist": "only answers 503 so far",
     "POST /v1/links/resolve-batch": "only answers 503 so far",
@@ -113,7 +108,7 @@ def test_every_listed_route_is_in_the_contract() -> None:
 
 
 @SCHEMA.parametrize()
-@pytest.mark.usefixtures("maps", "reverse_geocoding")
+@pytest.mark.usefixtures("maps", "reverse_geocoding", "tune_reader")
 async def test_every_response_matches_the_contract(
     case: schemathesis.Case,
     client: httpx2.AsyncClient,

@@ -137,6 +137,16 @@ def client_headers(platform: str, version: str) -> dict[str, str]:
     return {"X-Client-Platform": platform, "X-Client-Version": version}
 
 
+def install_headers(install_id: str | None = None) -> dict[str, str]:
+    """Build the headers of the Apple app used with no account."""
+    return {"X-Install-ID": install_id or uid(), **client_headers("ios", "1.0.0")}
+
+
+def jpeg_base64(size: int = 100) -> str:
+    """Encode `size` bytes that start as a JPEG does, as an import read takes a photo."""
+    return base64.b64encode(b"\xff\xd8\xff".ljust(size, b"\x00")).decode()
+
+
 def uuid7_at(at: datetime, random_bits: bytes | None = None) -> uuid.UUID:
     """Build a UUIDv7 whose time is `at`, as clients stamp a split ID at the moment of the split.
 

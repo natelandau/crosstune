@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, get_args
 import sentry_sdk
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
+from sentry_sdk.integrations.anthropic import AnthropicIntegration
 from sentry_sdk.integrations.logging import (
     LoggingIntegration,
     ignore_logger,
@@ -35,6 +36,8 @@ from crosstune.error_reports import (
 from crosstune.errors import install_error_handlers
 from crosstune.geo import load_reader
 from crosstune.http import public_only_client
+from crosstune.imports.allowance import install_limiters
+from crosstune.imports.reader import make_tune_reader
 from crosstune.imports.router import public_router as public_imports_router
 from crosstune.imports.router import router as imports_router
 from crosstune.jobs.media import hide_from_media_tools
@@ -338,6 +341,24 @@ def _add_middleware(app: FastAPI) -> None:
 
 
 @asynccontextmanager
+async def _tune_reader(app: FastAPI, settings: Settings) -> AsyncGenerator[None]:
+    """Set app.state.tune_reader for the block when a key is configured and nothing built it yet."""
+    if app.state.tune_reader is not None:
+        yield
+        return
+    reader = make_tune_reader(settings)
+    app.state.tune_reader = reader
+    if reader is None:
+        log.info("AI reading of tune lists is off: no Anthropic key configured")
+        yield
+        return
+    try:
+        yield
+    finally:
+        await reader.aclose()
+
+
+@asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings: Settings = app.state.settings
     # Tests inject these before startup; only build (and later tear down) what is absent,
@@ -380,7 +401,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     if built_engine:
         app.state.pool_closer.start()
     try:
-        yield
+        async with _tune_reader(app, settings):
+            yield
     finally:
         # An exception raised into this generator (a startup failure elsewhere,
         # a test tearing down early), or out of one teardown step, must still
@@ -425,6 +447,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # An ERROR record is an event and INFO ones are its breadcrumbs. `level=None` sends
             # no log lines to Sentry's own log store.
             integrations=[LoggingIntegration(level=None, event_level=logging.ERROR)],
+            # It turns itself on when `anthropic` is installed, and reports the SDK's errors
+            # itself, which hold the photo or the list.
+            disabled_integrations=[AnthropicIntegration],
             # A record logged without its exception leaves it out on purpose, and the logging
             # frame's locals would hold it.
             attach_stacktrace=False,
@@ -459,6 +484,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.analytics_persons = None
     app.state.object_store = None
     app.state.geo = None
+    app.state.tune_reader = None
     app.state.job_runner = None
     app.state.pool_closer = None
     app.state.link_resolve_limiter = RateLimiter(
@@ -488,6 +514,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.account_status_limiter = RateLimiter(
         limit=settings.account_status_checks_per_hour, window_seconds=3600.0
     )
+    app.state.import_install_limiters = install_limiters(settings)
     app.state.locking_request_limiter = ConcurrencyLimiter(
         limit=settings.concurrent_locking_requests_per_user
     )

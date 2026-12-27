@@ -15,6 +15,8 @@ import sentry_sdk
 from fastapi import FastAPI
 from pydantic import BaseModel, ValidationError
 from sentry_sdk.envelope import Envelope
+from sentry_sdk.integrations.anthropic import AnthropicIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.transport import Transport
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +35,8 @@ from crosstune.error_reports import (
 )
 from crosstune.errors import install_error_handlers
 from crosstune.imports.allowance import InstallCaller, ReadLimits, reserve
+from crosstune.imports.found_values import check_found
+from crosstune.imports.prompt import TextTune
 from crosstune.imports.reader import ClaudeTuneReader, ReadFailedError
 from crosstune.jobs.attempt import MAX_ATTEMPTS
 from crosstune.jobs.media import MediaError, Probe, run_media_tool
@@ -533,6 +537,80 @@ async def test_an_error_while_reading_a_list_keeps_the_list_out_of_sentry(
     assert "answer_type" in sent
     assert private not in sent
     assert base64.b64encode(private.encode()).decode() not in sent
+
+
+_UNREAD_TUNE = {
+    "key": None,
+    "modes": [],
+    "tuning": None,
+    "status": None,
+    "genre": None,
+    "tune_type": None,
+    "learned_from": None,
+    "hard_to_read": False,
+}
+
+
+@pytest.mark.parametrize(
+    ("tune", "patched", "results"),
+    [
+        pytest.param(
+            {"key": "privatewords", "modes": ["privatewords"]},
+            "_parsed_key",
+            [RuntimeError("boom")],
+            id="key-and-modes",
+        ),
+        pytest.param(
+            {"tuning": "Cross A privatewords"},
+            "_compact_letters",
+            ["privatewords", RuntimeError("boom")],
+            id="tuning",
+        ),
+        pytest.param(
+            {"learned_from": f"privatewords, {'x' * 1000}"},
+            "_note",
+            [RuntimeError("boom")],
+            id="learned-from",
+        ),
+    ],
+)
+def test_an_error_while_checking_a_found_tune_keeps_it_out_of_sentry(
+    live_sentry, mocker, tune: dict, patched: str, results: list
+) -> None:
+    mocker.patch(f"crosstune.imports.found_values.{patched}", side_effect=results)
+    raw = TextTune.model_validate({**_UNREAD_TUNE, "title": "privatewords", **tune})
+    try:
+        check_found(raw)
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.found_values"]
+    assert len(frames) == 2
+    assert "privatewords" not in json.dumps([frame["vars"] for frame in frames]).lower()
+
+
+@pytest.mark.anyio
+async def test_an_error_in_an_import_read_keeps_the_list_out_of_sentry(
+    live_sentry, client, auth_headers, tune_reader
+) -> None:
+    tune_reader.error = RuntimeError("boom")
+    with pytest.raises(RuntimeError):
+        await client.post(
+            "/v1/import/read", json={"text": "privatewords"}, headers=auth_headers("user_a")
+        )
+    sentry_sdk.flush()
+
+    # Only the API's own frames: the fake reader's locals are not in production.
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.router"]
+    assert frames
+    assert "privatewords" not in json.dumps([frame["vars"] for frame in frames])
+
+
+def test_sentry_has_no_anthropic_integration(live_sentry) -> None:
+    client = sentry_sdk.get_client()
+    assert client.get_integration(LoggingIntegration) is not None
+    assert client.get_integration(AnthropicIntegration) is None
 
 
 @pytest.mark.anyio

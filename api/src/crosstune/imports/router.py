@@ -2,18 +2,46 @@
 
 from __future__ import annotations
 
+import base64
 import uuid
-from typing import Annotated, NoReturn
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Annotated, NoReturn
 
-from fastapi import APIRouter, Depends, Header
+import asyncpg
+from fastapi import APIRouter, Depends, Header, Request
+from sqlalchemy.exc import IntegrityError
 
 from crosstune.auth.deps import (
     CurrentUser,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
+from crosstune.billing.access import access_for
 from crosstune.client_version import require_apple_platform
-from crosstune.errors import ImportReadError, ServiceUnavailableError, problem_responses
-from crosstune.imports.schemas import (  # noqa: TC001 -- FastAPI resolves these at route registration
+from crosstune.db.base import utc_now
+from crosstune.db.session import (
+    DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
+)
+from crosstune.errors import (
+    ImportReadError,
+    NotFoundError,
+    ServiceUnavailableError,
+    TooManyRequestsError,
+    problem_responses,
+)
+from crosstune.imports.allowance import (
+    AccountCaller,
+    InstallCaller,
+    allowance_for,
+    allowance_without_account,
+    give_back,
+    got_no_answer,
+    raise_to,
+    read_limits,
+    reserve,
+)
+from crosstune.imports.reader import ReadFailedError
+from crosstune.imports.schemas import (
     AllowanceUpdate,
+    FoundTune,
     PlaylistRequest,
     PlaylistResponse,
     ReadAllowance,
@@ -21,7 +49,17 @@ from crosstune.imports.schemas import (  # noqa: TC001 -- FastAPI resolves these
     ReadResponse,
 )
 from crosstune.links.router import INSTALL_ID_HEADER
-from crosstune.vocabulary import ImportReadFailure
+from crosstune.ratelimit import account_slot
+from crosstune.request_log import INSTALL_ID_STATE_KEY
+from crosstune.vocabulary import ImportReadFailure, ImportReadKind
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from crosstune.imports.allowance import Caller
+    from crosstune.imports.reader import TuneReader
 
 router = APIRouter(prefix="/v1/import", tags=["import"])
 public_router = APIRouter(
@@ -38,26 +76,123 @@ def _unavailable() -> NoReturn:
     raise ServiceUnavailableError(msg)
 
 
-def _reading_not_configured() -> NoReturn:
-    raise ImportReadError(ImportReadFailure.NOT_CONFIGURED)
+def _configured_reader(request: Request) -> TuneReader:
+    reader = request.app.state.tune_reader
+    if reader is None:
+        raise ImportReadError(ImportReadFailure.NOT_CONFIGURED)
+    return reader
+
+
+@contextmanager
+def _not_found_if_account_deleted() -> Generator[None]:
+    """Answer 404 when the account was deleted after the request signed in."""
+    try:
+        yield
+    except IntegrityError as error:
+        cause = error.orig.__cause__ if error.orig is not None else None
+        if isinstance(cause, asyncpg.exceptions.ForeignKeyViolationError):
+            raise NotFoundError from None
+        raise
+
+
+async def _count_read(
+    request: Request,
+    session: AsyncSession,
+    *,
+    caller: Caller,
+    body: ReadRequest,
+    lock_wait_seconds: float | None = None,
+) -> None:
+    """Count a read before it is made, and commit, so the read holds no lock or connection.
+
+    Raises:
+        TooManyRequestsError: A limit refused the read. Nothing is counted.
+        NotFoundError: The account was deleted meanwhile.
+    """
+    kind = ImportReadKind.TEXT if body.image_base64 is None else ImportReadKind.PHOTO
+    with _not_found_if_account_deleted():
+        refusal = await reserve(
+            session,
+            caller=caller,
+            kind=kind,
+            limits=read_limits(request.app.state.settings, kind=kind),
+            now=utc_now(),
+            lock_wait_seconds=lock_wait_seconds,
+        )
+    if refusal is not None:
+        raise TooManyRequestsError(refusal.retry_after_seconds, reason=refusal.reason)
+    await session.commit()
+
+
+async def _read_counted(
+    reader: TuneReader, session: AsyncSession, *, caller: Caller, body: ReadRequest
+) -> list[FoundTune]:
+    """Read the list, and return the free read when Claude gave no answer.
+
+    Raises:
+        ImportReadError: Claude gave no tunes that can be used.
+    """
+    try:
+        if body.image_base64 is not None:
+            return await reader.read_photo(base64.b64decode(body.image_base64))
+        # The body holds exactly one of the two.
+        return await reader.read_text(body.text or "")
+    except ReadFailedError as error:
+        if got_no_answer(error.reason):
+            await give_back(session, caller=caller)
+            await session.commit()
+        raise ImportReadError(error.reason) from None
+    except BaseException:
+        # A shutdown or a fault of the API's own must not cost a person one of the few free
+        # reads. The day's counts keep it, which bounds the cost of a fault that repeats.
+        await give_back(session, caller=caller)
+        await session.commit()
+        raise
 
 
 @router.post("/read", responses=problem_responses(429, 502, 503, 504))
-async def read(body: ReadRequest, user: CurrentUser) -> ReadResponse:  # noqa: ARG001
+async def read(
+    body: ReadRequest, request: Request, user: CurrentUser, session: DbSession
+) -> ReadResponse:
     """Read one photo page or one pasted text with AI."""
-    _reading_not_configured()
+    reader = _configured_reader(request)
+    settings = request.app.state.settings
+    # Around the wait for the lock only. The read can take minutes.
+    with account_slot(request, user.id):
+        access = await access_for(session, user.id, settings)
+        caller = AccountCaller(user_id=user.id, premium=access.premium)
+        await _count_read(
+            request,
+            session,
+            caller=caller,
+            body=body,
+            lock_wait_seconds=settings.request_lock_timeout_seconds,
+        )
+    tunes = await _read_counted(reader, session, caller=caller, body=body)
+    return ReadResponse(
+        tunes=tunes,
+        allowance=await allowance_for(
+            session, user_id=caller.user_id, premium=caller.premium, settings=settings
+        ),
+    )
 
 
 @router.get("/allowance", responses=problem_responses(503))
-async def allowance(user: CurrentUser) -> ReadAllowance:  # noqa: ARG001
+async def allowance(request: Request, user: CurrentUser, session: DbSession) -> ReadAllowance:
     """How many AI reads the account has used and may use."""
-    _unavailable()
+    settings = request.app.state.settings
+    access = await access_for(session, user.id, settings)
+    return await allowance_for(session, user_id=user.id, premium=access.premium, settings=settings)
 
 
 @router.put("/allowance", responses=problem_responses(503))
-async def raise_allowance(body: AllowanceUpdate, user: CurrentUser) -> ReadAllowance:  # noqa: ARG001
+async def raise_allowance(
+    body: AllowanceUpdate, request: Request, user: CurrentUser, session: DbSession
+) -> ReadAllowance:
     """Count the reads a device made before sign-in. The higher count stays."""
-    _unavailable()
+    with _not_found_if_account_deleted():
+        await raise_to(session, user_id=user.id, used=body.used)
+    return await allowance(request, user, session)
 
 
 @router.post("/playlist", responses=problem_responses(404, 429, 502, 503))
@@ -73,9 +208,20 @@ async def playlist(body: PlaylistRequest, user: CurrentUser) -> PlaylistResponse
     operation_id="read_v1_public_import_read_post",
     responses=problem_responses(404, 429, 502, 503, 504),
 )
-async def read_public(body: ReadRequest, install_id: InstallId) -> ReadResponse:  # noqa: ARG001
+async def read_public(
+    body: ReadRequest, request: Request, install_id: InstallId, session: DbSession
+) -> ReadResponse:
     """Read one photo page or one pasted text, for the app used with no account."""
-    _reading_not_configured()
+    # First, so the line for a refused request also names the install.
+    setattr(request.state, INSTALL_ID_STATE_KEY, str(install_id))
+    state = request.app.state
+    reader = _configured_reader(request)
+    caller = InstallCaller(install_id=install_id, limiters=state.import_install_limiters)
+    await _count_read(request, session, caller=caller, body=body)
+    tunes = await _read_counted(reader, session, caller=caller, body=body)
+    return ReadResponse(
+        tunes=tunes, allowance=allowance_without_account(state.settings, now=utc_now())
+    )
 
 
 @public_router.get(
@@ -83,9 +229,10 @@ async def read_public(body: ReadRequest, install_id: InstallId) -> ReadResponse:
     operation_id="allowance_v1_public_import_allowance_get",
     responses=problem_responses(404, 503),
 )
-async def allowance_public(install_id: InstallId) -> ReadAllowance:  # noqa: ARG001
+async def allowance_public(request: Request, install_id: InstallId) -> ReadAllowance:
     """The free limits with nothing used: the device keeps its own count."""
-    _unavailable()
+    setattr(request.state, INSTALL_ID_STATE_KEY, str(install_id))
+    return allowance_without_account(request.app.state.settings, now=utc_now())
 
 
 @public_router.post(
