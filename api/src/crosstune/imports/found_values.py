@@ -9,7 +9,7 @@ import re
 
 from crosstune.imports.prompt import PhotoTune, TextTune
 from crosstune.imports.schemas import FoundTune, PagePosition
-from crosstune.names import WHITESPACE, tidy_names
+from crosstune.names import WHITESPACE, WHITESPACE_RUN, tidy_names
 from crosstune.vocabulary import (
     ACCIDENTAL_KEYS,
     LIMITS,
@@ -21,7 +21,6 @@ from crosstune.vocabulary import (
 )
 
 _NOTE_VALUE_LENGTH = 100
-_WHITESPACE_RUN = re.compile(f"[{WHITESPACE}]+")
 
 _MODE_WORDS = {
     "major": Mode.MAJOR,
@@ -126,7 +125,7 @@ def check_found(raw: TextTune) -> FoundTune | None:
 
 
 def _note(label: str, text: str) -> str:
-    text = _WHITESPACE_RUN.sub(" ", text.strip(WHITESPACE))
+    text = WHITESPACE_RUN.sub(" ", text.strip(WHITESPACE))
     if len(text) > _NOTE_VALUE_LENGTH:
         text = text[: _NOTE_VALUE_LENGTH - 1] + "…"
     return f"{label} {text}"
@@ -183,7 +182,7 @@ def _tuning_letters(text: str) -> str:
     The letters can have spaces and hyphens between them. A name cannot, so `Doubled` is not
     `Double D`.
     """
-    words = _WHITESPACE_RUN.sub(" ", _BRACKETS.sub(" ", text)).strip(" ")
+    words = WHITESPACE_RUN.sub(" ", _BRACKETS.sub(" ", text)).strip(" ")
     compact = _compact_letters(words)
     if compact in _THREE_STRING_TUNINGS:
         return compact

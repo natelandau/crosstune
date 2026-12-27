@@ -14,7 +14,7 @@ WHITESPACE = (
     "\t\n\u000b\u000c\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008"
     "\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 )
-_WHITESPACE_RUN = re.compile(f"[{WHITESPACE}]+")
+WHITESPACE_RUN = re.compile(f"[{WHITESPACE}]+")
 _NAME_BREAK = re.compile(r"[,;\r\n]")
 # A joining word splits only with whitespace on both sides, so "Anderson" and "AC/DC" stay whole.
 # The lookahead leaves the trailing whitespace for the next match, so "Ada & & Ben" splits twice.
@@ -53,7 +53,7 @@ def tidy_names(names: Iterable[str]) -> list[str]:
     tidied: list[str] = []
     for entry in names:
         for part in _NAME_BREAK.split(entry):
-            name = _WHITESPACE_RUN.sub(" ", part.strip(WHITESPACE))
+            name = WHITESPACE_RUN.sub(" ", part.strip(WHITESPACE))
             key = fold_text(name)
             if key and key not in seen:
                 seen.add(key)
