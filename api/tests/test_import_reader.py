@@ -103,13 +103,6 @@ def _reader(
     )
 
 
-async def _never_ends() -> AsyncIterator[bytes]:
-    # Every wait is short, so only a limit on the whole read ends it.
-    while True:
-        yield _sse({"type": "ping"})
-        await asyncio.sleep(0.01)
-
-
 async def _drops() -> AsyncIterator[bytes]:
     yield _sse(_start())
     msg = "connection lost"
@@ -143,7 +136,6 @@ FOUND = _tunes(TEXT_FIELDS)
         pytest.param(
             lambda _: _streamed(_answer('{"tunes": [')), "unreadable", id="answer-not-json"
         ),
-        pytest.param(lambda _: _streamed(_never_ends()), "timed_out", id="timeout"),
         pytest.param(lambda _: _error(429, "rate_limit_error"), "unavailable", id="429"),
         pytest.param(lambda _: _error(529, "overloaded_error"), "unavailable", id="529"),
         pytest.param(lambda _: _error(400, "invalid_request_error"), "unavailable", id="400"),
@@ -172,13 +164,40 @@ async def test_only_end_turn_is_used(respond, reason) -> None:
         requests.append(request)
         return respond(request)
 
-    reader = _reader(count, timeout_seconds=0.2 if reason == "timed_out" else 30.0)
+    reader = _reader(count)
 
     with pytest.raises(ReadFailedError) as failed:
         await reader.read_text("Sally Ann")
 
     assert failed.value.reason == reason
     assert len(requests) == 1
+
+
+async def test_a_read_ends_at_the_limit_from_the_settings(monkeypatch) -> None:
+    limit_seconds = 50
+    loop = asyncio.get_running_loop()
+    now = loop.time()
+    pings = 0
+
+    async def never_ends() -> AsyncIterator[bytes]:
+        nonlocal now, pings
+        while True:
+            # One second passes with each ping, so no wait is long and the test never sleeps.
+            now += 1
+            pings += 1
+            yield _sse({"type": "ping"})
+            await asyncio.sleep(0)
+
+    reader = _reader(lambda _: _streamed(never_ends()), timeout_seconds=limit_seconds)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(loop, "time", lambda: now)
+        with pytest.raises(ReadFailedError) as failed:
+            await reader.read_text("Sally Ann")
+
+    assert failed.value.reason == "timed_out"
+    # The loop can run one more step before it cancels the read.
+    assert limit_seconds <= pings <= limit_seconds + 1
 
 
 async def test_each_kind_is_sent_to_its_own_model() -> None:
@@ -342,26 +361,44 @@ PRIVATE = "privatewords"
 
 
 @pytest.mark.parametrize(
-    "respond",
+    ("respond", "level", "http_status"),
     [
         pytest.param(
             lambda _: _streamed(_answer(_tunes(TEXT_FIELDS | {"title": PRIVATE, "key": PRIVATE}))),
+            logging.INFO,
+            None,
             id="answer",
         ),
-        pytest.param(lambda _: _streamed(_answer(PRIVATE)), id="answer-not-json"),
         pytest.param(
-            lambda _: _streamed(_answer(_tunes({"title": PRIVATE}))), id="answer-incomplete"
+            lambda _: _streamed(_answer(PRIVATE)), logging.INFO, None, id="answer-not-json"
+        ),
+        pytest.param(
+            lambda _: _streamed(_answer(_tunes({"title": PRIVATE}))),
+            logging.INFO,
+            None,
+            id="answer-incomplete",
         ),
         pytest.param(
             lambda _: _streamed(f"event: message_start\ndata: {PRIVATE}\n\n".encode()),
+            logging.INFO,
+            None,
             id="broken-stream",
         ),
         pytest.param(
-            lambda _: httpx2.Response(400, json={"error": {"message": PRIVATE}}), id="error"
+            lambda _: httpx2.Response(401, json={"error": {"message": PRIVATE}}),
+            logging.ERROR,
+            401,
+            id="our-setup",
+        ),
+        pytest.param(
+            lambda _: httpx2.Response(529, json={"error": {"message": PRIVATE}}),
+            logging.INFO,
+            529,
+            id="overloaded",
         ),
     ],
 )
-async def test_no_content_in_logs_or_errors(caplog, respond) -> None:
+async def test_no_content_in_logs_or_errors(caplog, respond, level, http_status) -> None:
     reader = _reader(respond)
     raised = ""
 
@@ -378,11 +415,13 @@ async def test_no_content_in_logs_or_errors(caplog, respond) -> None:
     assert vars(logged).keys() - plain.keys() - {"message", "asctime"} == {
         "model",
         "duration_ms",
+        "http_status",
         "input_tokens",
         "output_tokens",
         "stop_reason",
         "tunes",
     }
+    assert (logged.levelno, vars(logged)["http_status"]) == (level, http_status)
 
 
 async def test_without_a_key_there_is_no_reader() -> None:

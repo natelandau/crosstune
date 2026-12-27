@@ -50,6 +50,8 @@ log = logging.getLogger(__name__)
 # Thinking counts toward it too. The longest page tested stays far below it.
 _MAX_TOKENS = 32_000
 _NOTE_VALUE_LENGTH = 100
+# The key, the account, or the request is wrong. Waiting does not help: someone must fix it.
+_SETUP_ERROR_STATUSES = frozenset({400, 401, 402, 403, 404, 413})
 
 _MODE_WORDS = {
     "major": Mode.MAJOR,
@@ -121,12 +123,14 @@ _TUNING_LETTERS = {
 class ReadFailedError(Exception):
     """Claude gave no tunes that can be used. `reason` says why.
 
-    `TIMED_OUT` and `UNAVAILABLE` mean that Claude gave no answer at all.
+    `TIMED_OUT` and `UNAVAILABLE` mean that Claude gave no answer at all. `http_status` is the
+    status of an error from the Claude API, and None for any other failure.
     """
 
-    def __init__(self, reason: ImportReadFailure) -> None:
+    def __init__(self, reason: ImportReadFailure, *, http_status: int | None = None) -> None:
         super().__init__(f"Claude gave no usable answer: {reason}")
         self.reason = reason
+        self.http_status = http_status
 
 
 class TuneReader(Protocol):
@@ -233,6 +237,7 @@ class ClaudeTuneReader:
         started = time.perf_counter()
         message: Message | None = None
         tunes: list[FoundTune] = []
+        http_status: int | None = None
         try:
             message = await self._ask(
                 model=model,
@@ -242,8 +247,13 @@ class ClaudeTuneReader:
                 answer_type=answer_type,
             )
             tunes = _found_tunes(message, answer_type=answer_type)
+        except ReadFailedError as error:
+            http_status = error.http_status
+            raise
         finally:
-            log.info(
+            # An ERROR record is what Sentry reports. No exc_info: the frames hold the list.
+            log.log(
+                logging.ERROR if http_status in _SETUP_ERROR_STATUSES else logging.INFO,
                 "import read by Claude",
                 extra={
                     "model": model,
@@ -251,6 +261,7 @@ class ClaudeTuneReader:
                     "input_tokens": message.usage.input_tokens if message else None,
                     "output_tokens": message.usage.output_tokens if message else None,
                     "stop_reason": message.stop_reason if message else None,
+                    "http_status": http_status,
                     "tunes": len(tunes),
                 },
             )
@@ -287,6 +298,10 @@ class ClaudeTuneReader:
         # `from None` throughout: the SDK's errors hold the request and quote the answer.
         except (TimeoutError, anthropic.APITimeoutError):
             raise ReadFailedError(ImportReadFailure.TIMED_OUT) from None
+        except anthropic.APIStatusError as error:
+            raise ReadFailedError(
+                ImportReadFailure.UNAVAILABLE, http_status=error.status_code
+            ) from None
         # The SDK lets a broken stream through as a ValueError, and one that ends before the
         # message starts as an AssertionError.
         except (anthropic.APIError, httpx2.TransportError, ValueError, AssertionError):
