@@ -1,5 +1,10 @@
 import { CellCounter } from '../readLimits'
-import { readSharedStrings, readSheetRows, type SheetRows } from './sheetRows'
+import {
+  readSharedStrings,
+  readSheetRows,
+  refuseManySharedStrings,
+  type SheetRows,
+} from './sheetRows'
 import { ImportReadError } from '../importReadError'
 import type { Workbook } from './workbook'
 import { childNamed, childrenNamed, parseXml } from './workbookXml'
@@ -115,7 +120,9 @@ export function readWorkbook(bytes: Uint8Array): Workbook {
   // Unpacked before any is parsed, so a file that is too large is refused early.
   for (const { part } of tabs) parts.read(part)
   const sharedStrings =
-    stringsPart === undefined ? [] : readSharedStrings(parseXml(parts.read(stringsPart)))
+    stringsPart === undefined
+      ? []
+      : readSharedStrings(parseXml(parts.read(stringsPart), refuseManySharedStrings))
 
   const counter = new CellCounter('workbook')
   const sheets = new Map<string, SheetRows>()

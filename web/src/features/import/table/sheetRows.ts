@@ -1,6 +1,6 @@
 import { ImportReadError } from '../importReadError'
 import { childNamed, childrenNamed } from './workbookXml'
-import { refuseLongText, type CellCounter } from '../readLimits'
+import { MOST_CELLS, refuseLongText, type CellCounter } from '../readLimits'
 import { replaceNullCharacters } from '../replaceNullCharacters'
 import { numberText } from './numberText'
 import { lowerAscii } from '../list/characters'
@@ -38,6 +38,22 @@ function readString(element: Element): string {
     if (child.localName === 'r') text += childrenNamed(child, 't').map(readText).join('')
   }
   return text
+}
+
+const SHARED_STRING_TAG = /<(?:[^\s<>/:]+:)?si[\s/>]/g
+
+/**
+ * Refuse a list of shared strings that is too long, before it is parsed.
+ *
+ * @throws ImportReadError when there are more than the cells can use.
+ */
+export function refuseManySharedStrings(xml: string): void {
+  let count = 0
+  SHARED_STRING_TAG.lastIndex = 0
+  while (SHARED_STRING_TAG.test(xml)) {
+    count += 1
+    if (count > MOST_CELLS) throw new ImportReadError('workbook', 'too_large')
+  }
 }
 
 export function readSharedStrings(root: Element): string[] {
