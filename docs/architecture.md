@@ -271,7 +271,8 @@
 
 ## Links and playback
 
-- Every outbound fetch the API makes passes the address policy:
+- Every outbound fetch the API makes to an address from a person or a
+  page passes the address policy:
   - Public addresses only.
   - http and https only.
   - Every redirect hop checked.
@@ -296,11 +297,13 @@
   in the app. A service that gains or loses an API changes one adapter
   and no client.
 - All users share one credential per service. A 429 holds that service
-  until its `Retry-After`. A refused credential holds it too.
-- Every request to a search service spends that service's process-wide
-  budget first, retries, second lookups, and token requests included. A
-  search that the budget cannot cover reports the service unavailable
-  and does not call it.
+  until its `Retry-After`. A 429 to a playlist import holds playlist
+  imports only, never search. A refused credential holds the service
+  too.
+- Every request to a music service spends a process-wide budget for that
+  service first, retries and second lookups included. Imports have their
+  own budget, so an import never uses up search. A search that the budget
+  cannot cover reports the service unavailable and does not call it.
 - The public search, for the Apple app with no account, takes no token.
   It is limited per install ID and across all installs together. It
   spends its own budget per service, a fraction of the accounts', so

@@ -102,8 +102,8 @@ class ReadLimits:
 
     `free_total` is a free account's reads of both kinds, ever. `per_account` is for every
     account, free or Premium, and one UTC day. `per_account_month` is for Premium accounts and
-    one UTC month, where null means no limit. `per_install` is for any 24 hours, counted in memory. `without_account`
-    and `everyone` are for one UTC day.
+    one UTC month, where null means no limit. `per_install` is for any 24 hours, counted in
+    memory. `without_account` and `everyone` are for one UTC day.
     """
 
     free_total: int
