@@ -56,6 +56,8 @@ async function writeSettings(
 ): Promise<void> {
   const at = now()
   await putRow(db, 'user_settings', {
+    // Also carries the AI answers. One the row lacks stays out of the push, since a default would
+    // replace an answer given on another device.
     ...existing,
     id,
     created_at: existing?.created_at ?? at,
@@ -70,8 +72,6 @@ async function writeSettings(
       patch.new_tune_genre === undefined ? storedNewTuneGenre(existing) : patch.new_tune_genre,
     new_tune_status: patch.new_tune_status ?? storedNewTuneStatusValue(existing),
     tuner_a4_hz: patch.tuner_a4_hz ?? storedTunerA4Hz(existing),
-    ai_photos_allowed: existing?.ai_photos_allowed ?? false,
-    ai_text_allowed: existing?.ai_text_allowed ?? false,
   })
 }
 

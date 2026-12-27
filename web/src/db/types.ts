@@ -112,7 +112,11 @@ export type LocalUserTune = Local<UserTuneRow>
 export type LocalRecordingLink = Local<RecordingLinkRow>
 export type LocalList = Local<ListRow>
 export type LocalListItem = Local<ListItemRow>
-export type LocalUserSettings = Local<UserSettingsRow>
+type AIPermission = 'ai_photos_allowed' | 'ai_text_allowed'
+// A row stored before the server sent the AI answers, or made on this device, holds none. A
+// missing answer means not allowed.
+export type LocalUserSettings = Local<Omit<UserSettingsRow, AIPermission>> &
+  Partial<Local<Pick<UserSettingsRow, AIPermission>>>
 // Pull always carries both recorded fields, so the local row holds them, null when unknown.
 export type LocalRecording = Local<Omit<RecordingRow, 'recorded_at' | 'recorded_precision'>> &
   Local<Required<Pick<RecordingRow, 'recorded_at' | 'recorded_precision'>>>

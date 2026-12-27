@@ -216,6 +216,18 @@ describe('writeSettings', () => {
       future_field: 'kept',
     })
   })
+
+  it.each([
+    { answers: {} },
+    { answers: { ai_photos_allowed: true } },
+    { answers: { ai_photos_allowed: false, ai_text_allowed: true } },
+  ])('pushes only the AI answers the row holds: $answers', async ({ answers }) => {
+    await putStoredRow(answers)
+    await setInstruments(db, 'user_1', ['violin'])
+    const data = (await pendingFor(db, 'user_settings', settingsId('user_1')))?.data ?? {}
+    const pushed = Object.entries(data).filter(([field]) => field.startsWith('ai_'))
+    expect(Object.fromEntries(pushed)).toEqual(answers)
+  })
 })
 
 describe('the five-string banjo', () => {
