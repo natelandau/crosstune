@@ -1,5 +1,6 @@
 """What the API sends to Sentry, and when."""
 
+import asyncio
 import json
 import logging
 import re
@@ -38,6 +39,7 @@ from crosstune.imports.found_values import check_found
 from crosstune.imports.playlists import PlaylistRef, read_playlist
 from crosstune.imports.prompt import TextTune
 from crosstune.imports.reader import ClaudeTuneReader, ReadFailedError
+from crosstune.imports.text_parts import split_text
 from crosstune.jobs.attempt import MAX_ATTEMPTS
 from crosstune.jobs.media import MediaError, Probe, run_media_tool
 from crosstune.jobs.runner import JobRunner
@@ -551,7 +553,9 @@ async def test_an_error_while_reading_a_list_keeps_the_list_out_of_sentry(
     reader = ClaudeTuneReader(
         Settings(anthropic_api_key="test-key"), http_client=httpx2.AsyncClient()
     )
-    mocker.patch.object(reader, "_ask")
+    message = mocker.Mock(stop_reason="end_turn")
+    message.usage = mocker.Mock(input_tokens=1, output_tokens=1)
+    mocker.patch.object(reader, "_ask", return_value=message)
     private = "privatewords"
     try:
         if kind == "photo":
@@ -568,6 +572,43 @@ async def test_an_error_while_reading_a_list_keeps_the_list_out_of_sentry(
     sent = json.dumps([frame["vars"] for frame in frames])
     assert "answer_type" in sent
     assert private not in sent
+
+
+@pytest.mark.parametrize("patched", ["_KEY_HEADING", "_may_be_heading", "_next_cut", "_labels"])
+def test_an_error_while_splitting_a_text_keeps_it_out_of_sentry(
+    live_sentry, mocker, patched: str
+) -> None:
+    broken = mocker.Mock(side_effect=RuntimeError("boom"))
+    broken.fullmatch.side_effect = RuntimeError("boom")
+    mocker.patch(f"crosstune.imports.text_parts.{patched}", broken)
+    try:
+        # A long line, so it is cut inside.
+        split_text("privatewords tunes\n" + "privatewords, " * 1000)
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.text_parts"]
+    assert frames
+    assert "privatewords" not in json.dumps([frame["vars"] for frame in frames])
+
+
+def test_a_finished_task_keeps_its_result_out_of_sentry(live_sentry) -> None:
+    async def fail() -> None:
+        async def find() -> str:
+            return "privatewords"
+
+        found = asyncio.create_task(find())
+        await found
+        raise RuntimeError
+
+    try:
+        asyncio.run(fail())
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+
+    assert "privatewords" not in json.dumps(_frame(live_sentry, "fail")["vars"])
 
 
 _UNREAD_TUNE = {
@@ -587,7 +628,7 @@ _UNREAD_TUNE = {
     [
         pytest.param(
             {"key": "privatewords", "modes": ["privatewords"]},
-            "_parsed_key",
+            "parsed_key",
             [RuntimeError("boom")],
             id="key-and-modes",
         ),

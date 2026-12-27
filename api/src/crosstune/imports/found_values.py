@@ -163,7 +163,7 @@ def _checked_key_and_modes(
     key = None
     key_text = (raw.key or "").strip(WHITESPACE)
     if key_text:
-        key, key_mode = _parsed_key(key_text)
+        key, key_mode = parsed_key(key_text)
         if key_mode and not modes:
             modes = [key_mode]
         if key is None or (key_mode and modes != [key_mode]):
@@ -172,7 +172,13 @@ def _checked_key_and_modes(
     return key, modes
 
 
-def _parsed_key(text: str) -> tuple[str | None, Mode | None]:
+def parsed_key(text: str) -> tuple[str | None, Mode | None]:
+    """Read a whole text as a key and its mode, such as `Bb`, `B flat`, or `A dorian`.
+
+    Returns:
+        tuple[str | None, Mode | None]: The key as the clients spell it, and the mode written
+            with it. No key when the text is anything else.
+    """
     match = _KEY.fullmatch(text)
     if match is None:
         return None, None

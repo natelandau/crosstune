@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import traceback
 from typing import TYPE_CHECKING
 
@@ -19,7 +20,7 @@ from crosstune.imports.reader import ClaudeTuneReader, ReadFailedError, make_tun
 from tests.helpers import jpeg_base64
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
+    from collections.abc import AsyncIterator, Awaitable, Callable
 
 pytestmark = pytest.mark.anyio
 
@@ -94,7 +95,9 @@ def _streamed(body: bytes | AsyncIterator[bytes]) -> httpx2.Response:
 
 
 def _reader(
-    respond: Callable[[httpx2.Request], httpx2.Response], *, timeout_seconds: float = 30.0
+    respond: Callable[[httpx2.Request], httpx2.Response | Awaitable[httpx2.Response]],
+    *,
+    timeout_seconds: float = 30.0,
 ) -> ClaudeTuneReader:
     return ClaudeTuneReader(
         Settings(anthropic_api_key="test-key", import_read_timeout_seconds=timeout_seconds),
@@ -426,6 +429,113 @@ def test_titles_are_never_changed(written, title) -> None:
     assert (found.title if found else None) == title
 
 
+def _pasted(request: httpx2.Request) -> str:
+    return json.loads(request.content)["messages"][0]["content"][0]["text"]
+
+
+LONG_TEXT = "Key of D\n" + "".join(f"Tune {number:04}\n" for number in range(2500))
+
+
+class _PartsServer:
+    """Answers each part with the tunes of its own lines, all held until `release` is set."""
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+        self.running = 0
+        self.peak = 0
+        self.release = asyncio.Event()
+
+    async def respond(self, request: httpx2.Request) -> httpx2.Response:
+        pasted = _pasted(request)
+        self.asked.append(pasted)
+        self.running += 1
+        self.peak = max(self.peak, self.running)
+        try:
+            await self.release.wait()
+        finally:
+            self.running -= 1
+        titles = re.findall(r"Tune \d{4}", pasted.split("<pasted_list>")[1])
+        return _streamed(_answer(_tunes(*(TEXT_FIELDS | {"title": title} for title in titles))))
+
+
+async def test_a_long_text_is_read_in_parts_with_a_limit_at_once_and_one_log(caplog) -> None:
+    server = _PartsServer()
+    reader = _reader(server.respond)
+
+    with caplog.at_level(logging.INFO, logger="crosstune.imports.reader"):
+        read = asyncio.create_task(reader.read_text(LONG_TEXT))
+        async with asyncio.timeout(5):
+            while server.running < 6:  # noqa: ASYNC110 -- the fake server has no other signal
+                await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        server.release.set()
+        tunes = await read
+
+    assert server.peak == 6
+    assert [tune.title for tune in tunes] == [f"Tune {number:04}" for number in range(2500)]
+    [logged] = [r for r in caplog.records if r.name == "crosstune.imports.reader"]
+    parts = len(server.asked)
+    assert parts > 6
+    assert (vars(logged)["part_count"], vars(logged)["tunes"]) == (parts, 2500)
+    assert (vars(logged)["input_tokens"], vars(logged)["output_tokens"]) == (11 * parts, 7 * parts)
+    # Every part but the first starts below the heading.
+    assert ["Key of D" in asked.split("<pasted_list>")[0] for asked in server.asked[1:]] == [
+        True
+    ] * (parts - 1)
+
+
+async def test_parts_that_answer_out_of_order_keep_the_order_of_the_text() -> None:
+    server = _PartsServer()
+    server.release.set()
+    first_may_answer = asyncio.Event()
+
+    async def respond(request: httpx2.Request) -> httpx2.Response:
+        if "Tune 0000" in _pasted(request):
+            await first_may_answer.wait()
+        elif "Tune 2499" in _pasted(request):
+            first_may_answer.set()
+        return await server.respond(request)
+
+    async with asyncio.timeout(5):
+        tunes = await _reader(respond).read_text(LONG_TEXT)
+
+    assert [tune.title for tune in tunes] == [f"Tune {number:04}" for number in range(2500)]
+
+
+@pytest.mark.parametrize("stopped", ["failed", "cancelled", "timed_out"])
+async def test_a_long_read_that_stops_stops_every_part(stopped) -> None:
+    server = _PartsServer()
+    all_running = asyncio.Event()
+
+    async def respond(request: httpx2.Request) -> httpx2.Response:
+        if server.running == 5:
+            all_running.set()
+            if stopped == "failed":
+                return _error(529, "overloaded_error")
+        return await server.respond(request)
+
+    timeout_seconds = 0.2 if stopped == "timed_out" else 30.0
+    read = asyncio.create_task(
+        _reader(respond, timeout_seconds=timeout_seconds).read_text(LONG_TEXT)
+    )
+    async with asyncio.timeout(5):
+        await all_running.wait()
+        if stopped == "cancelled":
+            read.cancel()
+        with pytest.raises((ReadFailedError, asyncio.CancelledError)) as raised:
+            await read
+
+    # A plain failure, never a group, so the read is given back by the usual rule.
+    if stopped == "cancelled":
+        assert raised.type is asyncio.CancelledError
+    else:
+        assert isinstance(raised.value, ReadFailedError)
+        assert raised.value.reason == ("unavailable" if stopped == "failed" else "timed_out")
+    assert server.running == 0
+    # The parts that waited for their turn were never sent.
+    assert len(server.asked) <= 6
+
+
 PRIVATE = "privatewords"
 
 
@@ -501,6 +611,7 @@ async def test_no_content_in_logs_or_errors(
         "output_tokens",
         "stop_reason",
         "tunes",
+        "part_count",
     }
     assert (logged.levelno, vars(logged)["http_status"]) == (level, http_status)
     assert vars(logged)["error_type"] == error_type

@@ -7,6 +7,7 @@ user's content, search text, coordinates, or a secret is dropped, scrubbed, or r
 from __future__ import annotations
 
 import re
+from asyncio import Future
 from collections import deque
 from collections.abc import Mapping, MappingView
 from contextlib import contextmanager
@@ -198,6 +199,17 @@ _SCRUBBED_KEYS = frozenset(
         "key_text",
         "mode_notes",
         "names",
+        # A long text while it is split, and the lines above a part.
+        "line",
+        "line_start",
+        "headings",
+        "above",
+        "fitting",
+        "label",
+        "labels",
+        "piece",
+        "markers",
+        "match",
         # A playlist: its tracks as the service gives them, and where a part of it starts.
         "included",
         "included_tracks",
@@ -239,8 +251,8 @@ _SCRUBBED_KEYS = frozenset(
 )
 # Request and response bodies, synced rows, and settings are all pydantic models, and their
 # fields hold user content or secrets; a selected row holds whatever its columns do. A repr
-# would print those fields where no key scrubber can reach them.
-_REDACTED_TYPES = (BaseModel, Row)
+# would print those fields where no key scrubber can reach them. A finished task prints its result.
+_REDACTED_TYPES = (BaseModel, Row, Future)
 # A repr turns the keys inside a container into text that no key scrubber can reach. Sentry asks
 # for the repr of a mapping, list, tuple, or set only past its depth limit, and of the others
 # at any depth.

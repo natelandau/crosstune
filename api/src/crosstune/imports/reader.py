@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 import anthropic
@@ -20,14 +21,18 @@ from crosstune.imports.found_values import check_found
 from crosstune.imports.prompt import (
     PHOTO_REQUEST,
     PHOTO_SYSTEM,
+    TEXT_PART_SYSTEM,
     TEXT_SYSTEM,
     PhotoAnswer,
     TextAnswer,
     text_request,
 )
+from crosstune.imports.text_parts import split_text
 from crosstune.vocabulary import ImportReadFailure
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from anthropic.types import ImageBlockParam, Message, TextBlockParam
 
     from crosstune.config import ModelEffort, Settings
@@ -37,9 +42,20 @@ log = logging.getLogger(__name__)
 
 # Thinking counts toward it too. The longest page tested stays far below it.
 _MAX_TOKENS = 32_000
+# How many parts of one text are read at once, so one long text does not use up the rate limit
+# of the Claude API for everyone.
+_PARTS_AT_ONCE = 6
 # Waiting does not help. The key, the account, or the request must be fixed, except that a photo
 # Claude cannot open gives a 400 too, and one that is too large a 413.
 _SETUP_ERROR_STATUSES = frozenset({400, 401, 402, 403, 404, 413})
+
+
+@dataclass(frozen=True, slots=True)
+class _Request:
+    """One request to Claude: its instructions, and the photo or text to read."""
+
+    system: str
+    content: list[ImageBlockParam | TextBlockParam]
 
 
 class ReadFailedError(Exception):
@@ -122,23 +138,27 @@ class ClaudeTuneReader:
         return await self._read(
             model=self._settings.import_photo_model,
             effort=self._settings.import_photo_effort,
-            system=PHOTO_SYSTEM,
-            content=[
-                {
-                    "type": "image",
-                    "source": {
-                        "type": "base64",
-                        "media_type": "image/jpeg",
-                        "data": jpeg_base64,
-                    },
-                },
-                {"type": "text", "text": PHOTO_REQUEST},
+            requests=[
+                _Request(
+                    system=PHOTO_SYSTEM,
+                    content=[
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": "image/jpeg",
+                                "data": jpeg_base64,
+                            },
+                        },
+                        {"type": "text", "text": PHOTO_REQUEST},
+                    ],
+                )
             ],
             answer_type=PhotoAnswer,
         )
 
     async def read_text(self, text: str) -> list[FoundTune]:
-        """Read the tunes in one pasted text.
+        """Read the tunes in one pasted text, a long one in parts at the same time.
 
         Args:
             text: The text as the person pasted it.
@@ -152,8 +172,13 @@ class ClaudeTuneReader:
         return await self._read(
             model=self._settings.import_text_model,
             effort=self._settings.import_text_effort,
-            system=TEXT_SYSTEM,
-            content=[{"type": "text", "text": text_request(text)}],
+            requests=[
+                _Request(
+                    system=TEXT_PART_SYSTEM if part.headings else TEXT_SYSTEM,
+                    content=[{"type": "text", "text": text_request(part.text, part.headings)}],
+                )
+                for part in split_text(text)
+            ],
             answer_type=TextAnswer,
         )
 
@@ -162,24 +187,24 @@ class ClaudeTuneReader:
         *,
         model: str,
         effort: ModelEffort,
-        system: str,
-        content: list[ImageBlockParam | TextBlockParam],
+        requests: list[_Request],
         answer_type: type[PhotoAnswer | TextAnswer],
     ) -> list[FoundTune]:
+        """Send every request as one read, and join the tunes in the order of the requests."""
         started = time.perf_counter()
-        message: Message | None = None
+        # Filled as they arrive, so the log counts what a read cost that then failed.
+        messages: list[Message] = []
         tunes: list[FoundTune] = []
         http_status: int | None = None
         error_type: str | None = None
         try:
-            message = await self._ask(
+            tunes = await self._read_all(
                 model=model,
                 effort=effort,
-                system=system,
-                content=content,
+                requests=requests,
                 answer_type=answer_type,
+                messages=messages,
             )
-            tunes = _found_tunes(message, answer_type=answer_type)
         except ReadFailedError as error:
             http_status = error.http_status
             error_type = error.error_type
@@ -191,12 +216,13 @@ class ClaudeTuneReader:
             facts = {
                 "model": model,
                 "duration_ms": round((time.perf_counter() - started) * 1000),
-                "input_tokens": message.usage.input_tokens if message else None,
-                "output_tokens": message.usage.output_tokens if message else None,
-                "stop_reason": message.stop_reason if message else None,
+                "input_tokens": _total(message.usage.input_tokens for message in messages),
+                "output_tokens": _total(message.usage.output_tokens for message in messages),
+                "stop_reason": _stop_reason(messages),
                 "http_status": http_status,
                 "error_type": error_type,
                 "tunes": len(tunes),
+                "part_count": len(requests),
             }
             if http_status in _SETUP_ERROR_STATUSES:
                 # Sentry reports an ERROR record. An issue for each status, so a photo that
@@ -208,36 +234,67 @@ class ClaudeTuneReader:
                 log.info("import read by Claude", extra=facts)
         return tunes
 
+    async def _read_all(
+        self,
+        *,
+        model: str,
+        effort: ModelEffort,
+        requests: list[_Request],
+        answer_type: type[PhotoAnswer | TextAnswer],
+        messages: list[Message],
+    ) -> list[FoundTune]:
+        turns = asyncio.Semaphore(_PARTS_AT_ONCE)
+
+        async def read_one(request: _Request) -> list[FoundTune]:
+            async with turns:
+                message = await self._ask(
+                    model=model, effort=effort, request=request, answer_type=answer_type
+                )
+            messages.append(message)
+            return _found_tunes(message, answer_type=answer_type)
+
+        failure: BaseException
+        try:
+            # The SDK's own timeout limits each wait for data, never the whole answer.
+            async with asyncio.timeout(self._settings.import_read_timeout_seconds):
+                if len(requests) == 1:
+                    return await read_one(requests[0])
+                async with asyncio.TaskGroup() as group:
+                    reads = [group.create_task(read_one(request)) for request in requests]
+            return [tune for read in reads for tune in read.result()]
+        except TimeoutError as error:
+            failure = ReadFailedError(ImportReadFailure.TIMED_OUT, error_type=type(error).__name__)
+        except BaseExceptionGroup as failures:
+            # In the order that they failed. The group cancelled every other request.
+            failure = failures.exceptions[0]
+        # Outside the handlers, so it holds no reference to the group or the timeout.
+        raise failure
+
     async def _ask(
         self,
         *,
         model: str,
         effort: ModelEffort,
-        system: str,
-        content: list[ImageBlockParam | TextBlockParam],
+        request: _Request,
         answer_type: type[PhotoAnswer | TextAnswer],
     ) -> Message:
         try:
-            # The SDK's own timeout limits each wait for data, never the whole answer.
-            async with (
-                asyncio.timeout(self._settings.import_read_timeout_seconds),
-                self._client.messages.stream(
-                    model=model,
-                    max_tokens=_MAX_TOKENS,
-                    system=system,
-                    output_config={
-                        "effort": effort,
-                        "format": {
-                            "type": "json_schema",
-                            "schema": anthropic.transform_schema(answer_type),
-                        },
+            async with self._client.messages.stream(
+                model=model,
+                max_tokens=_MAX_TOKENS,
+                system=request.system,
+                output_config={
+                    "effort": effort,
+                    "format": {
+                        "type": "json_schema",
+                        "schema": anthropic.transform_schema(answer_type),
                     },
-                    messages=[{"role": "user", "content": content}],
-                ) as stream,
-            ):
+                },
+                messages=[{"role": "user", "content": request.content}],
+            ) as stream:
                 return await stream.get_final_message()
         # `from None` throughout: the SDK's errors hold the request and quote the answer.
-        except (TimeoutError, anthropic.APITimeoutError) as error:
+        except anthropic.APITimeoutError as error:
             raise ReadFailedError(
                 ImportReadFailure.TIMED_OUT, error_type=type(error).__name__
             ) from None
@@ -269,6 +326,20 @@ def make_tune_reader(settings: Settings) -> ClaudeTuneReader | None:
     if not settings.anthropic_api_key.get_secret_value():
         return None
     return ClaudeTuneReader(settings)
+
+
+def _total(counts: Iterable[int]) -> int | None:
+    """Add up the tokens of every answer, or None when there was no answer."""
+    added = list(counts)
+    return sum(added) if added else None
+
+
+def _stop_reason(messages: list[Message]) -> str | None:
+    """Return why the answers stopped: the first unusual reason, or else the usual one."""
+    reasons = [message.stop_reason for message in messages]
+    return next(
+        (reason for reason in reasons if reason != "end_turn"), "end_turn" if reasons else None
+    )
 
 
 def _found_tunes(
