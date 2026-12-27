@@ -1371,10 +1371,11 @@ row that gives A and no mode.
 **The same link.** Two links are the same when the link detection
 (`fixtures/link-detection`) gives both the same `provider` and the same
 `provider_ref`. A link with no `provider_ref` is the same only as a link with
-the same address, where `http://` at the start counts as `https://`. Case
-does not matter in this start, and it matters in the rest of the address. An
-added link is in `after` as the row has it. Compare it with the links that were
-added before it too.
+the same `url` there, which is the address that the app stores. Case does not
+matter in `http://` and `https://` at the start, and it matters in the rest
+of the address. An added link is in `after` as the row has it, because the
+app makes it the stored address when it saves the link. Compare it with the
+links that were added before it too.
 
 **Into an earlier row.** The rules are the same. Three fields that only a row
 has follow them too: `performer` and `tuning` are filled when they are empty,
