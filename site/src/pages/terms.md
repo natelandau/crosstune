@@ -94,7 +94,7 @@ Crosstune links to and plays from other services, such as YouTube, Spotify, Appl
 
 ## Crosstune Premium
 
-Crosstune is free to use. A Free account holds 5 recordings at a time and 100 MB of synced storage for recordings and scans together. Without an account, the free plan holds 5 recordings on the device. Crosstune Premium is a paid subscription with unlimited recordings, within 3 GB of synced storage for recordings and scans together. The [pricing section](/#pricing) shows the features and the prices for each plan.
+Crosstune is free to use. A Free account holds up to 5 recordings and 100 MB of synced storage for recordings and scans together. Without an account, the free plan holds 5 recordings on the device. Crosstune Premium is a paid subscription with unlimited recordings, within 3 GB of synced storage for recordings and scans together. The [pricing section](/#pricing) shows the features and the prices for each plan.
 
 ### Where you buy
 

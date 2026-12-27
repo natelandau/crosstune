@@ -24,12 +24,19 @@ describe.each(pages)('%s', (path) => {
 describe('/privacy', () => {
   const text = readPage('/privacy').body.textContent ?? ''
 
-  it.each(['Clerk', 'Neon', 'Railway', 'Cloudflare', 'Fastmail', 'Resend', 'Sentry', 'PostHog'])(
-    'names %s',
-    (name) => {
-      expect(text).toContain(name)
-    },
-  )
+  it.each([
+    'Anthropic',
+    'Clerk',
+    'Neon',
+    'Railway',
+    'Cloudflare',
+    'Fastmail',
+    'Resend',
+    'Sentry',
+    'PostHog',
+  ])('names %s', (name) => {
+    expect(text).toContain(name)
+  })
 
   it.each([
     // The web app's sign-in session, never the site itself, which counts visits without cookies.
