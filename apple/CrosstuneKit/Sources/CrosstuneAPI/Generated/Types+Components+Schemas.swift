@@ -2531,7 +2531,7 @@ extension Components {
             public typealias ErrorsPayload = [Components.Schemas.Problem.ErrorsPayloadPayload]
             /// - Remark: Generated from `#/components/schemas/Problem/errors`.
             public var errors: Components.Schemas.Problem.ErrorsPayload?
-            /// On a 429 from an import route or a batch link lookup, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again.
+            /// On a 429, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again. Import routes and batch link lookups name their limits, and any route answers `wait` when other requests for the account are still running. Absent for every other limit.
             ///
             /// - Remark: Generated from `#/components/schemas/Problem/limit`.
             @frozen public enum LimitPayload: String, Codable, Hashable, Sendable, CaseIterable {
@@ -2540,7 +2540,7 @@ extension Components {
                 case month = "month"
                 case wait = "wait"
             }
-            /// On a 429 from an import route or a batch link lookup, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again.
+            /// On a 429, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again. Import routes and batch link lookups name their limits, and any route answers `wait` when other requests for the account are still running. Absent for every other limit.
             ///
             /// - Remark: Generated from `#/components/schemas/Problem/limit`.
             public var limit: Components.Schemas.Problem.LimitPayload?
@@ -2561,7 +2561,7 @@ extension Components {
             /// - Parameters:
             ///   - detail:
             ///   - errors:
-            ///   - limit: On a 429 from an import route or a batch link lookup, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again.
+            ///   - limit: On a 429, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again. Import routes and batch link lookups name their limits, and any route answers `wait` when other requests for the account are still running. Absent for every other limit.
             ///   - readFailure:
             ///   - reason:
             ///   - status:

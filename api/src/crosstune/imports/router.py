@@ -18,6 +18,7 @@ from crosstune.auth.deps import (
 from crosstune.billing.access import access_for
 from crosstune.client_version import require_apple_platform
 from crosstune.db.base import utc_now
+from crosstune.db.locks import lock_user
 from crosstune.db.session import (
     DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
@@ -196,7 +197,7 @@ async def read(
     )
 
 
-@router.get("/allowance", responses=problem_responses(503))
+@router.get("/allowance", responses=problem_responses())
 async def allowance(request: Request, user: CurrentUser, session: DbSession) -> ReadAllowance:
     """How many AI reads the account has used and may use."""
     settings = request.app.state.settings
@@ -204,13 +205,18 @@ async def allowance(request: Request, user: CurrentUser, session: DbSession) -> 
     return await allowance_for(session, user_id=user.id, premium=access.premium, settings=settings)
 
 
-@router.put("/allowance", responses=problem_responses(503))
+@router.put("/allowance", responses=problem_responses(429))
 async def raise_allowance(
     body: AllowanceUpdate, request: Request, user: CurrentUser, session: DbSession
 ) -> ReadAllowance:
     """Count the reads a device made before sign-in. The higher count stays."""
-    with _refuse_deleted_account():
-        await raise_to(session, user_id=user.id, used=body.used)
+    wait_seconds = request.app.state.settings.request_lock_timeout_seconds
+    with account_slot(request, user.id):
+        # The write waits on the user's row while the account is deleted, with no bound of its
+        # own. A deletion holds this lock for that time, so the bounded wait is here.
+        await lock_user(session, user.id, wait_seconds=wait_seconds)
+        with _refuse_deleted_account():
+            await raise_to(session, user_id=user.id, used=body.used)
     return await allowance(request, user, session)
 
 
@@ -246,7 +252,7 @@ async def read_public(
 @public_router.get(
     "/allowance",
     operation_id="allowance_v1_public_import_allowance_get",
-    responses=problem_responses(404, 503),
+    responses=problem_responses(404),
 )
 async def allowance_public(request: Request, install_id: InstallId) -> ReadAllowance:
     """The free limits with nothing used: the device keeps its own count."""

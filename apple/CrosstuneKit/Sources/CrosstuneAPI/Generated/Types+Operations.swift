@@ -437,57 +437,6 @@ public enum Operations {
                     }
                 }
             }
-            public struct ServiceUnavailable: Sendable, Hashable {
-                /// - Remark: Generated from `#/paths/v1/import/allowance/GET/responses/503/content`.
-                @frozen public enum Body: Sendable, Hashable {
-                    /// - Remark: Generated from `#/paths/v1/import/allowance/GET/responses/503/content/application\/problem+json`.
-                    case applicationProblemJson(Components.Schemas.Problem)
-                    /// The associated value of the enum case if `self` is `.applicationProblemJson`.
-                    ///
-                    /// - Throws: An error if `self` is not `.applicationProblemJson`.
-                    /// - SeeAlso: `.applicationProblemJson`.
-                    public var applicationProblemJson: Components.Schemas.Problem {
-                        get throws {
-                            switch self {
-                            case let .applicationProblemJson(body):
-                                return body
-                            }
-                        }
-                    }
-                }
-                /// Received HTTP response body
-                public var body: Operations.AllowanceV1ImportAllowanceGet.Output.ServiceUnavailable.Body
-                /// Creates a new `ServiceUnavailable`.
-                ///
-                /// - Parameters:
-                ///   - body: Received HTTP response body
-                public init(body: Operations.AllowanceV1ImportAllowanceGet.Output.ServiceUnavailable.Body) {
-                    self.body = body
-                }
-            }
-            /// Service Unavailable
-            ///
-            /// - Remark: Generated from `#/paths//v1/import/allowance/get(allowance_v1_import_allowance_get)/responses/503`.
-            ///
-            /// HTTP response code: `503 serviceUnavailable`.
-            case serviceUnavailable(Operations.AllowanceV1ImportAllowanceGet.Output.ServiceUnavailable)
-            /// The associated value of the enum case if `self` is `.serviceUnavailable`.
-            ///
-            /// - Throws: An error if `self` is not `.serviceUnavailable`.
-            /// - SeeAlso: `.serviceUnavailable`.
-            public var serviceUnavailable: Operations.AllowanceV1ImportAllowanceGet.Output.ServiceUnavailable {
-                get throws {
-                    switch self {
-                    case let .serviceUnavailable(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "serviceUnavailable",
-                            response: self
-                        )
-                    }
-                }
-            }
             /// Undocumented response.
             ///
             /// A response with a code that is not documented in the OpenAPI document.
@@ -668,10 +617,26 @@ public enum Operations {
                     }
                 }
             }
-            public struct ServiceUnavailable: Sendable, Hashable {
-                /// - Remark: Generated from `#/paths/v1/import/allowance/PUT/responses/503/content`.
+            public struct TooManyRequests: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/import/allowance/PUT/responses/429/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// Whole seconds to wait before trying again.
+                    ///
+                    /// - Remark: Generated from `#/paths/v1/import/allowance/PUT/responses/429/headers/Retry-After`.
+                    public var retryAfter: Swift.String?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - retryAfter: Whole seconds to wait before trying again.
+                    public init(retryAfter: Swift.String? = nil) {
+                        self.retryAfter = retryAfter
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.RaiseAllowanceV1ImportAllowancePut.Output.TooManyRequests.Headers
+                /// - Remark: Generated from `#/paths/v1/import/allowance/PUT/responses/429/content`.
                 @frozen public enum Body: Sendable, Hashable {
-                    /// - Remark: Generated from `#/paths/v1/import/allowance/PUT/responses/503/content/application\/problem+json`.
+                    /// - Remark: Generated from `#/paths/v1/import/allowance/PUT/responses/429/content/application\/problem+json`.
                     case applicationProblemJson(Components.Schemas.Problem)
                     /// The associated value of the enum case if `self` is `.applicationProblemJson`.
                     ///
@@ -687,33 +652,38 @@ public enum Operations {
                     }
                 }
                 /// Received HTTP response body
-                public var body: Operations.RaiseAllowanceV1ImportAllowancePut.Output.ServiceUnavailable.Body
-                /// Creates a new `ServiceUnavailable`.
+                public var body: Operations.RaiseAllowanceV1ImportAllowancePut.Output.TooManyRequests.Body
+                /// Creates a new `TooManyRequests`.
                 ///
                 /// - Parameters:
+                ///   - headers: Received HTTP response headers
                 ///   - body: Received HTTP response body
-                public init(body: Operations.RaiseAllowanceV1ImportAllowancePut.Output.ServiceUnavailable.Body) {
+                public init(
+                    headers: Operations.RaiseAllowanceV1ImportAllowancePut.Output.TooManyRequests.Headers = .init(),
+                    body: Operations.RaiseAllowanceV1ImportAllowancePut.Output.TooManyRequests.Body
+                ) {
+                    self.headers = headers
                     self.body = body
                 }
             }
-            /// Service Unavailable
+            /// Too Many Requests
             ///
-            /// - Remark: Generated from `#/paths//v1/import/allowance/put(raise_allowance_v1_import_allowance_put)/responses/503`.
+            /// - Remark: Generated from `#/paths//v1/import/allowance/put(raise_allowance_v1_import_allowance_put)/responses/429`.
             ///
-            /// HTTP response code: `503 serviceUnavailable`.
-            case serviceUnavailable(Operations.RaiseAllowanceV1ImportAllowancePut.Output.ServiceUnavailable)
-            /// The associated value of the enum case if `self` is `.serviceUnavailable`.
+            /// HTTP response code: `429 tooManyRequests`.
+            case tooManyRequests(Operations.RaiseAllowanceV1ImportAllowancePut.Output.TooManyRequests)
+            /// The associated value of the enum case if `self` is `.tooManyRequests`.
             ///
-            /// - Throws: An error if `self` is not `.serviceUnavailable`.
-            /// - SeeAlso: `.serviceUnavailable`.
-            public var serviceUnavailable: Operations.RaiseAllowanceV1ImportAllowancePut.Output.ServiceUnavailable {
+            /// - Throws: An error if `self` is not `.tooManyRequests`.
+            /// - SeeAlso: `.tooManyRequests`.
+            public var tooManyRequests: Operations.RaiseAllowanceV1ImportAllowancePut.Output.TooManyRequests {
                 get throws {
                     switch self {
-                    case let .serviceUnavailable(response):
+                    case let .tooManyRequests(response):
                         return response
                     default:
                         try throwUnexpectedResponseStatus(
-                            expectedStatus: "serviceUnavailable",
+                            expectedStatus: "tooManyRequests",
                             response: self
                         )
                     }
@@ -2028,57 +1998,6 @@ public enum Operations {
                     default:
                         try throwUnexpectedResponseStatus(
                             expectedStatus: "tooManyRequests",
-                            response: self
-                        )
-                    }
-                }
-            }
-            public struct ServiceUnavailable: Sendable, Hashable {
-                /// - Remark: Generated from `#/paths/v1/links/resolve-batch/POST/responses/503/content`.
-                @frozen public enum Body: Sendable, Hashable {
-                    /// - Remark: Generated from `#/paths/v1/links/resolve-batch/POST/responses/503/content/application\/problem+json`.
-                    case applicationProblemJson(Components.Schemas.Problem)
-                    /// The associated value of the enum case if `self` is `.applicationProblemJson`.
-                    ///
-                    /// - Throws: An error if `self` is not `.applicationProblemJson`.
-                    /// - SeeAlso: `.applicationProblemJson`.
-                    public var applicationProblemJson: Components.Schemas.Problem {
-                        get throws {
-                            switch self {
-                            case let .applicationProblemJson(body):
-                                return body
-                            }
-                        }
-                    }
-                }
-                /// Received HTTP response body
-                public var body: Operations.ResolveBatchV1LinksResolveBatchPost.Output.ServiceUnavailable.Body
-                /// Creates a new `ServiceUnavailable`.
-                ///
-                /// - Parameters:
-                ///   - body: Received HTTP response body
-                public init(body: Operations.ResolveBatchV1LinksResolveBatchPost.Output.ServiceUnavailable.Body) {
-                    self.body = body
-                }
-            }
-            /// Service Unavailable
-            ///
-            /// - Remark: Generated from `#/paths//v1/links/resolve-batch/post(resolve_batch_v1_links_resolve_batch_post)/responses/503`.
-            ///
-            /// HTTP response code: `503 serviceUnavailable`.
-            case serviceUnavailable(Operations.ResolveBatchV1LinksResolveBatchPost.Output.ServiceUnavailable)
-            /// The associated value of the enum case if `self` is `.serviceUnavailable`.
-            ///
-            /// - Throws: An error if `self` is not `.serviceUnavailable`.
-            /// - SeeAlso: `.serviceUnavailable`.
-            public var serviceUnavailable: Operations.ResolveBatchV1LinksResolveBatchPost.Output.ServiceUnavailable {
-                get throws {
-                    switch self {
-                    case let .serviceUnavailable(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "serviceUnavailable",
                             response: self
                         )
                     }
@@ -5384,57 +5303,6 @@ public enum Operations {
                     default:
                         try throwUnexpectedResponseStatus(
                             expectedStatus: "unprocessableContent",
-                            response: self
-                        )
-                    }
-                }
-            }
-            public struct ServiceUnavailable: Sendable, Hashable {
-                /// - Remark: Generated from `#/paths/v1/public/import/allowance/GET/responses/503/content`.
-                @frozen public enum Body: Sendable, Hashable {
-                    /// - Remark: Generated from `#/paths/v1/public/import/allowance/GET/responses/503/content/application\/problem+json`.
-                    case applicationProblemJson(Components.Schemas.Problem)
-                    /// The associated value of the enum case if `self` is `.applicationProblemJson`.
-                    ///
-                    /// - Throws: An error if `self` is not `.applicationProblemJson`.
-                    /// - SeeAlso: `.applicationProblemJson`.
-                    public var applicationProblemJson: Components.Schemas.Problem {
-                        get throws {
-                            switch self {
-                            case let .applicationProblemJson(body):
-                                return body
-                            }
-                        }
-                    }
-                }
-                /// Received HTTP response body
-                public var body: Operations.AllowanceV1PublicImportAllowanceGet.Output.ServiceUnavailable.Body
-                /// Creates a new `ServiceUnavailable`.
-                ///
-                /// - Parameters:
-                ///   - body: Received HTTP response body
-                public init(body: Operations.AllowanceV1PublicImportAllowanceGet.Output.ServiceUnavailable.Body) {
-                    self.body = body
-                }
-            }
-            /// Service Unavailable
-            ///
-            /// - Remark: Generated from `#/paths//v1/public/import/allowance/get(allowance_v1_public_import_allowance_get)/responses/503`.
-            ///
-            /// HTTP response code: `503 serviceUnavailable`.
-            case serviceUnavailable(Operations.AllowanceV1PublicImportAllowanceGet.Output.ServiceUnavailable)
-            /// The associated value of the enum case if `self` is `.serviceUnavailable`.
-            ///
-            /// - Throws: An error if `self` is not `.serviceUnavailable`.
-            /// - SeeAlso: `.serviceUnavailable`.
-            public var serviceUnavailable: Operations.AllowanceV1PublicImportAllowanceGet.Output.ServiceUnavailable {
-                get throws {
-                    switch self {
-                    case let .serviceUnavailable(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "serviceUnavailable",
                             response: self
                         )
                     }

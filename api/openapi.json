@@ -2283,7 +2283,7 @@
                 "type": "null"
               }
             ],
-            "description": "On a 429 from an import route or a batch link lookup, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again.",
+            "description": "On a 429, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again. Import routes and batch link lookups name their limits, and any route answers `wait` when other requests for the account are still running. Absent for every other limit.",
             "title": "Limit"
           },
           "read_failure": {
@@ -5898,16 +5898,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Service Unavailable"
           }
         },
         "summary": "Allowance",
@@ -5949,7 +5939,7 @@
             },
             "description": "Validation Error"
           },
-          "503": {
+          "429": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5957,7 +5947,16 @@
                 }
               }
             },
-            "description": "Service Unavailable"
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before trying again.",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "summary": "Raise Allowance",
@@ -6262,16 +6261,6 @@
                 }
               }
             }
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Service Unavailable"
           }
         },
         "summary": "Resolve Batch",
@@ -7138,16 +7127,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Service Unavailable"
           }
         },
         "summary": "Allowance Public",

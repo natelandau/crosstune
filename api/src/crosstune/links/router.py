@@ -153,7 +153,7 @@ async def resolve(
     return ResolveResponse(**dataclasses.asdict(link))
 
 
-@router.post("/resolve-batch", responses=problem_responses(429, 503))
+@router.post("/resolve-batch", responses=problem_responses(429))
 async def resolve_batch(
     body: ResolveBatchRequest,
     request: Request,

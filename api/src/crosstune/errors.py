@@ -63,9 +63,11 @@ class Problem(BaseModel):
     limit: LimitKind | None = Field(
         default=None,
         description=(
-            "On a 429 from an import route or a batch link lookup, what the caller ran out "
-            "of: `free` reads, which never come back, the `day` or `month` allowance, or "
-            "only time, so `wait` for `Retry-After` and try again."
+            "On a 429, what the caller ran out of: `free` reads, which never come back, the "
+            "`day` or `month` allowance, or only time, so `wait` for `Retry-After` and try "
+            "again. Import routes and batch link lookups name their limits, and any route "
+            "answers `wait` when other requests for the account are still running. Absent "
+            "for every other limit."
         ),
     )
     read_failure: ImportReadFailure | None = Field(

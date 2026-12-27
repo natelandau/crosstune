@@ -64,6 +64,7 @@ SCAN_UPLOADED = Call("POST", "/v1/scans/{id}/uploaded")
 WITHDRAW = Call("POST", "/v1/me/billing/withdraw")
 DELETE_ME = Call("DELETE", "/v1/me")
 IMPORT_READ = Call("POST", "/v1/import/read", {"text": "Sally Ann"})
+IMPORT_ALLOWANCE = Call("PUT", "/v1/import/allowance", {"used": 1})
 # Both take the account's billing lock before its user lock.
 BILLING_LOCK_CALLS = [WITHDRAW, DELETE_ME]
 
@@ -79,6 +80,7 @@ LOCKING_CALLS = [
     SCAN_UPLOADED,
     Call("POST", "/v1/me/billing/refresh"),
     IMPORT_READ,
+    IMPORT_ALLOWANCE,
     *BILLING_LOCK_CALLS,
 ]
 
