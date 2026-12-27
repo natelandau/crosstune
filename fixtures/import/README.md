@@ -683,6 +683,9 @@ are built.
   joined, before the row is built. Many small tables with different names
   give very long rows.
 
+A line of a list has the limit of one cell too, for the same reason: a line of
+more than 50,000 characters gives `too_large`.
+
 No case has a table over a limit in text, because the file would be too
 large. Each app tests these limits with a text that the test builds.
 
