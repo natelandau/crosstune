@@ -890,7 +890,10 @@ it give none, and no note. A row also gives none in these two cases:
 
 - It repeats the names: it is below the row with the names, and each of its
   cells has the same folded text and the same addresses as the cell above it
-  in that row. A long sheet can repeat its names on every page.
+  in that row. A long sheet can repeat its names on every page. This holds
+  only when the row with the names has two or more cells that are not empty.
+  So in a sheet with the one column `Song`, a tune with the title `Song`
+  stays a tune.
 - Every cell with a target other than `dont_import` and `choose_instrument`
   is empty. Read the title cell with rule 4 first, as "Clean the cells"
   says, so a title cell that holds only `1.` or `#3` is empty.

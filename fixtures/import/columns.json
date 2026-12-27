@@ -806,6 +806,16 @@
     }
   },
   {
+    "name": "tune-named-like-its-only-column",
+    "rows": [["Song", ""], ["Lost Girl", ""], ["Song", ""], ["Lost John", ""]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Song"}, {"title": "Lost John"}]
+    }
+  },
+  {
     "name": "repeated-column-names-give-no-values",
     "rows": [["Tune", "Seen"], ["Lost Girl", "https://example.com/1"], ["Tune", "Seen"]],
     "instruments": [],
