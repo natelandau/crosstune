@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import sys
+import uuid
 from collections import deque
 from datetime import UTC, datetime, timedelta
 
@@ -31,6 +32,7 @@ from crosstune.error_reports import (
     redacted_repr,
 )
 from crosstune.errors import install_error_handlers
+from crosstune.imports.allowance import InstallCaller, ReadLimits, reserve
 from crosstune.imports.reader import ClaudeTuneReader, ReadFailedError
 from crosstune.jobs.attempt import MAX_ATTEMPTS
 from crosstune.jobs.media import MediaError, Probe, run_media_tool
@@ -46,9 +48,10 @@ from crosstune.main import (
 from crosstune.models import Job
 from crosstune.places.budget import DailyLimits, charge
 from crosstune.places.maps import PlaceHit
+from crosstune.ratelimit import RateLimiter
 from crosstune.sync.rules import RecordingRules
 from crosstune.trace_header import TraceIDHeader
-from crosstune.vocabulary import JobKind, MapsUsageKind
+from crosstune.vocabulary import ImportReadKind, JobKind, MapsUsageKind
 from tests.fakes import FakeMailer
 from tests.helpers import OEMBED, T1, change, fetch_user_id, og_html, push, recording, uid
 
@@ -758,6 +761,44 @@ async def test_each_maps_use_report_is_an_issue_of_its_own(
     assert len(reports) == 8
     assert len({tuple(report["fingerprint"]) for report in reports}) == 8
     assert "fingerprint" not in after
+
+
+@pytest.mark.anyio
+async def test_high_import_use_is_reported_for_installs_and_for_everyone(
+    live_sentry, engine, verify_session
+) -> None:
+    limits = ReadLimits(
+        free_total=1,
+        per_account=1,
+        per_account_month=None,
+        per_install=10,
+        without_account=5,
+        everyone=10,
+    )
+    install = InstallCaller(
+        install_id=uuid.uuid4(),
+        limiters={ImportReadKind.TEXT: RateLimiter(limit=10, window_seconds=60)},
+    )
+    # The sixth is refused by the limit of all installs, so it is not reported for everyone.
+    async with make_sessionmaker(engine)() as session, session.begin():
+        for _ in range(6):
+            await reserve(
+                session,
+                caller=install,
+                kind=ImportReadKind.TEXT,
+                limits=limits,
+                now=datetime(2026, 11, 14, 12, tzinfo=UTC),
+            )
+    sentry_sdk.flush()
+
+    reports = _events(live_sentry)
+    assert [(report["extra"]["callers"], report["extra"]["count"]) for report in reports] == [
+        ("without_account", 3),
+        ("without_account", 4),
+        ("everyone", 5),
+    ]
+    assert len({tuple(report["fingerprint"]) for report in reports}) == 3
+    assert str(install.install_id) not in str(reports)
 
 
 @pytest.mark.anyio
