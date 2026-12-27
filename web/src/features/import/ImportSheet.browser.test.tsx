@@ -227,6 +227,18 @@ describe('files', () => {
     await expect.element(dialog().getByText(reason)).not.toBeInTheDocument()
   })
 
+  it('keeps the message about a refused file when another file has been read', async () => {
+    await mount()
+    const release = await dropHeldFile()
+    await drop([new File(['%PDF'], 'tunes.pdf')])
+    await expect.element(dialog().getByText(unknownFileKind('pdf'))).toBeVisible()
+    release()
+    await expect.element(pageNamed(COLUMNS)).toBeVisible()
+    await expect.element(dialog().getByText(unknownFileKind('pdf'))).toBeVisible()
+    await button(CONTINUE).click()
+    await expect.element(dialog().getByText(unknownFileKind('pdf'))).not.toBeInTheDocument()
+  })
+
   it('a file reader that does not load leaves the import open', async () => {
     vi.mocked(openWorkbook).mockRejectedValueOnce(new ReaderLoadError(new TypeError()))
     await mount()
@@ -274,6 +286,22 @@ describe('files', () => {
 })
 
 describe('closing', () => {
+  it('opens a file that was read during the question once the person stays', async () => {
+    await mount()
+    await paste(['Cluck Old Hen'])
+    const release = await dropHeldFile()
+    await button(CANCEL).click()
+    await expect.element(discardQuestion()).toBeVisible()
+    release()
+    // Long enough for the read to end and the page to change, if it did not wait.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    // The question hides the sheet behind it from the accessibility tree.
+    const columnsPage = () => document.querySelector(`[role=group][aria-label=${COLUMNS}]`)
+    expect(columnsPage()).toBeNull()
+    await answerDiscard(CANCEL)
+    await expect.element(pageNamed(COLUMNS)).toBeVisible()
+  })
+
   it('opens again with nothing left over', async () => {
     const { onClosed, reopen } = await mount()
     await paste(['Cluck Old Hen'])
@@ -576,17 +604,62 @@ describe('the review', () => {
     await expect.element(titleFields()).toHaveValue('Edited')
   })
 
-  it.each(['pointer', 'touch'] as const)(
-    'moves focus to the page that opens after the question: %s',
-    async (density) => {
-      await mount({ density })
-      await review(['Cluck Old Hen'])
-      await titleFields().fill('Edited')
-      await button(BACK).click()
-      await button(BACK).click()
-      await source(CHOOSE_FILE).click()
+  /** Edits a review of a pasted list, then goes back to its text. */
+  async function editPastedReview() {
+    await review(['Cluck Old Hen'])
+    await titleFields().fill('Edited')
+    await button(BACK).click()
+  }
+
+  const replacements: [string, string, () => Promise<void>][] = [
+    [
+      'another source',
+      FILE,
+      async () => {
+        await editPastedReview()
+        await button(BACK).click()
+        await source(CHOOSE_FILE).click()
+      },
+    ],
+    [
+      'changed text',
+      REVIEW,
+      async () => {
+        await editPastedReview()
+        await pasteField().fill('Sally Goodin')
+        await button(CONTINUE).click()
+      },
+    ],
+    [
+      'another tab',
+      COLUMNS,
+      async () => {
+        await drop([excelFile(['tab.xml', 'tab.xml'])])
+        await button('Tab 0').click()
+        await button(CONTINUE).click()
+        await titleFields().fill('Edited')
+        await button(BACK).click()
+        await button(BACK).click()
+        await button('Tab 1').click()
+      },
+    ],
+  ]
+  it.each(
+    replacements.flatMap(([title, name, replace]) =>
+      (['pointer', 'touch'] as const).map(
+        (density) => [`${title}, ${density}`, name, replace, density] as const,
+      ),
+    ),
+  )(
+    'moves focus to the page after the question, so Enter adds nothing: %s',
+    async (_, name, replace, density) => {
+      const { db } = await mount({ density })
+      await replace()
       await answerDiscard(DISCARD)
-      await expect.element(dialog().getByRole('group', { name: FILE })).toHaveFocus()
+      await expect.element(dialog().getByRole('group', { name })).toHaveFocus()
+      await userEvent.keyboard('{Enter}')
+      await expect.element(pageNamed(name)).toBeVisible()
+      expect(await db.tunes.count()).toBe(0)
     },
   )
 

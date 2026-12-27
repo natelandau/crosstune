@@ -26,7 +26,8 @@ export interface WorkingOptions {
   onFailed?: (error: unknown) => void
   /**
    * Work that a press did not start, such as the read of a dropped file. It shows as a press's
-   * work does, and other work in its place, or null, ends it.
+   * work does, and other work in its place, or null, ends it. Work given while a press's own work
+   * still shows is not shown.
    */
   work?: Promise<unknown> | null
 }

@@ -45,7 +45,7 @@ export interface ButtonProps extends Omit<
   showDone?: boolean
   /**
    * Work that a press did not start, such as the read of a dropped file, shown as a press's work
-   * is. Null when there is none.
+   * is. Null when there is none. Work given while a press's own work still shows is not shown.
    */
   work?: Promise<unknown> | null
   /** The press cannot go ahead, such as a form with errors: it shakes and does nothing. */

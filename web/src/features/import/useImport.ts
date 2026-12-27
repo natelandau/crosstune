@@ -3,6 +3,7 @@ import { useConfirm } from '../../ui/Confirm'
 import { useAction } from '../../ui/useAction'
 import { useEndOnClose } from '../../ui/useEndOnClose'
 import { useWindowFileDrop } from '../../ui/useFileDrop'
+import { useLatest } from '../../ui/useLatest'
 import { instrumentsFrom } from '../../domain/instruments'
 import { holdMissingFileReload } from '../../platform/missingFileReload'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
@@ -100,14 +101,20 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const [history, setHistory] = useState(START)
   const [text, setText] = useState('')
   const [photos, setPhotos] = useState<readonly File[]>([])
+  // Why the last files were refused. Apart from the read's error, which a new read clears.
+  const [refusal, setRefusal] = useState<string | null>(null)
   const [fileRead, setFileRead] = useState<Promise<void> | null>(null)
   const page = currentPage(history)
 
+  const clearFileErrors = () => {
+    setRefusal(null)
+    fileAction.clear()
+  }
   const clearDrafts = () => {
     setText('')
     setPhotos([])
     setFileRead(null)
-    fileAction.clear()
+    clearFileErrors()
   }
   const review = useReview(active, ({ added, merged }) => {
     // Only what was added: a list given to another source is still to import.
@@ -154,7 +161,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const move = (change: (current: typeof history) => typeof history) => {
     moves.current += 1
     setFileRead(null)
-    fileAction.clear()
+    clearFileErrors()
     review.clearError()
     setHistory(change)
   }
@@ -204,19 +211,18 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const hasFound = history.visits.some((visit) => HOLDS_FOUND.has(visit.page.name))
   const hasData = text.trim() !== '' || photos.length > 0 || hasFound
 
-  const isAsking = useRef(false)
+  // The answer to the question on screen, null when there is none.
+  const question = useRef<Promise<boolean> | null>(null)
   const askDiscard = async () => {
-    if (isAsking.current) return false
-    isAsking.current = true
-    try {
-      return await confirm({
-        title: DISCARD_IMPORT_TITLE,
-        message: DISCARD_IMPORT_MESSAGE,
-        action: DISCARD,
-      })
-    } finally {
-      isAsking.current = false
-    }
+    if (question.current) return false
+    question.current = confirm({
+      title: DISCARD_IMPORT_TITLE,
+      message: DISCARD_IMPORT_MESSAGE,
+      action: DISCARD,
+    }).finally(() => {
+      question.current = null
+    })
+    return question.current
   }
 
   /** Run a step that replaces the review, after a question when the person worked on it. */
@@ -228,26 +234,36 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     step()
   }
 
+  const refusalRef = useLatest(refusal)
   const readFile = (file: File) => {
     move(() => sourcePageOpened(START, 'file'))
     const started = moves.current
+    /** Whether the person left the read, after the answer when a question is on screen. */
+    const isAbandoned = async () => ((await question.current) ?? false) || moves.current !== started
     const read = fileAction.attempt(async () => {
+      let found: FoundData
       try {
-        const found = await openImportFile(file)
-        if (moves.current === started) receive('file', file, found)
+        found = await openImportFile(file)
       } catch (error) {
         // A person who has gone to another page no longer waits for this file.
-        if (moves.current === started) throw error
+        if (await isAbandoned()) return
+        setRefusal(null)
+        throw error
       }
+      if (await isAbandoned()) return
+      const refusedMeanwhile = refusalRef.current
+      receive('file', file, found)
+      // Files refused during the read had no other page to say so.
+      setRefusal(refusedMeanwhile)
     })
     setFileRead(read)
   }
 
   const openFiles = (files: File[]) => {
-    if (review.pending || isAsking.current || files.length === 0) return
-    const refusal = refusalOf(files)
-    if (refusal !== null) {
-      fileAction.run(() => Promise.reject(new Error(refusal)))
+    if (review.pending || question.current || files.length === 0) return
+    const reason = refusalOf(files)
+    if (reason !== null) {
+      setRefusal(reason)
       return
     }
     void replaceReview(() => {
@@ -284,7 +300,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     // New text is the person's answer to a refused file.
     setText: (next) => {
       setText(next)
-      fileAction.clear()
+      clearFileErrors()
     },
     readPaste: () => {
       if (text.trim() === '' || goForward(text)) return
@@ -315,7 +331,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     },
     review,
     hasData,
-    error: review.error ?? fileAction.error,
+    error: review.error ?? refusal ?? fileAction.error,
     restart: () => move(() => START),
     cancel: () => void cancel(),
     dismiss: () => {

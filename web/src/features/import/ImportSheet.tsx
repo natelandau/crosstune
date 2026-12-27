@@ -4,7 +4,7 @@ import type { ImportEntry } from '../../usage/events'
 import { LIST_LIMITS, TUNE_LIMITS } from '../../api/vocabulary'
 import { Button } from '../../ui/Button'
 import { BACK, CONTINUE, DONE } from '../../ui/confirmCopy'
-import { restoreFocusAfterDialog } from '../../ui/dialogFocus'
+import { moveFocusAfterDialog } from '../../ui/dialogFocus'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { Checkbox } from '../../ui/form/Checkbox'
 import { FieldRow } from '../../ui/form/FieldRow'
@@ -12,6 +12,7 @@ import { Group } from '../../ui/form/Group'
 import { Picker } from '../../ui/form/Picker'
 import { StatusSegmentedControl } from '../../ui/form/StatusSegmentedControl'
 import { TextField } from '../../ui/form/TextField'
+import { isFocusLost } from '../../ui/paneFocus'
 import { PressableRow } from '../../ui/PressableRow'
 import { Sheet, type SheetPrimary } from '../../ui/Sheet'
 import { primaryDisabled } from '../../ui/sheetPrimary'
@@ -200,11 +201,18 @@ function PageContent({
   const content = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = content.current
+    const sheet = element?.closest('[role=dialog]')
+    const holdsFocus = (node?: Element | null) => node?.contains(document.activeElement) ?? false
     const focusPage = () => element?.focus({ preventScroll: true })
-    // As the sheet opens, the focus is still on the page behind it, and the sheet moves it. A
-    // question that led to this page holds the focus until it has left.
-    if (element?.closest('[role=dialog]')?.contains(document.activeElement)) focusPage()
-    else restoreFocusAfterDialog(focusPage)
+    // As the sheet opens, the focus is still on the page behind it, and the sheet moves it.
+    if (holdsFocus(sheet)) focusPage()
+    else {
+      // A question that led to this page gives the focus back to the button that asked, which can
+      // now be this page's Add.
+      moveFocusAfterDialog(() => {
+        if (isFocusLost() || (holdsFocus(sheet) && !holdsFocus(element))) focusPage()
+      })
+    }
   }, [])
   return (
     <div
