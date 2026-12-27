@@ -247,6 +247,16 @@ class ImportReadKind(StrEnum):
     TEXT = "text"
 
 
+class ImportReadFailure(StrEnum):
+    """Why an AI read gave no tunes."""
+
+    REFUSED = "refused"
+    TIMED_OUT = "timed_out"
+    UNREADABLE = "unreadable"
+    UNAVAILABLE = "unavailable"
+    NOT_CONFIGURED = "not_configured"
+
+
 class ImportUseScope(StrEnum):
     """Whose AI reads one day's count holds."""
 

@@ -1048,6 +1048,12 @@ export interface components {
          */
         GrantSource: "trial" | "apple" | "stripe" | "comp";
         /**
+         * ImportReadFailure
+         * @description Why an AI read gave no tunes.
+         * @enum {string}
+         */
+        ImportReadFailure: "refused" | "timed_out" | "unreadable" | "unavailable" | "not_configured";
+        /**
          * Instrument
          * @description An instrument with a tuning. The order is the order the client lists them in.
          * @enum {string}
@@ -1753,6 +1759,8 @@ export interface components {
              * @description On a 429 from an import route or a batch link lookup, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again.
              */
             limit?: ("free" | "day" | "month" | "wait") | null;
+            /** @description On a failed read from an import read route, why it failed. */
+            read_failure?: components["schemas"]["ImportReadFailure"] | null;
             /** @description Why a `urn:crosstune:withdrawal-refused` problem refused the withdrawal. */
             reason?: components["schemas"]["WithdrawalRefusal"] | null;
             /** Status */
@@ -3442,6 +3450,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     resolve_v1_links_resolve_post: {
@@ -4256,6 +4273,15 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

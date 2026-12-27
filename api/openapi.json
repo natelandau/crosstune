@@ -815,6 +815,18 @@
         "title": "GrantSource",
         "type": "string"
       },
+      "ImportReadFailure": {
+        "description": "Why an AI read gave no tunes.",
+        "enum": [
+          "refused",
+          "timed_out",
+          "unreadable",
+          "unavailable",
+          "not_configured"
+        ],
+        "title": "ImportReadFailure",
+        "type": "string"
+      },
       "Instrument": {
         "description": "An instrument with a tuning. The order is the order the client lists them in.",
         "enum": [
@@ -2264,6 +2276,17 @@
             ],
             "description": "On a 429 from an import route or a batch link lookup, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again.",
             "title": "Limit"
+          },
+          "read_failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportReadFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a failed read from an import read route, why it failed."
           },
           "reason": {
             "anyOf": [
@@ -6098,6 +6121,16 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
           }
         },
         "summary": "Read",
@@ -7344,6 +7377,16 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
           }
         },
         "summary": "Read Public",

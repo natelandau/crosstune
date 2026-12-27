@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException
 
 from crosstune.error_reports import trace_id_headers
+from crosstune.vocabulary import ImportReadFailure
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -66,6 +67,9 @@ class Problem(BaseModel):
             "of: `free` reads, which never come back, the `day` or `month` allowance, or "
             "only time, so `wait` for `Retry-After` and try again."
         ),
+    )
+    read_failure: ImportReadFailure | None = Field(
+        default=None, description="On a failed read from an import read route, why it failed."
     )
 
 
@@ -198,6 +202,28 @@ class ServiceUnavailableError(AppError):
 
     def __init__(self, detail: str) -> None:
         super().__init__(503, "Service Unavailable", detail)
+
+
+_READ_FAILURE_STATUSES: dict[ImportReadFailure, HTTPStatus] = {
+    ImportReadFailure.REFUSED: HTTPStatus.BAD_GATEWAY,
+    ImportReadFailure.TIMED_OUT: HTTPStatus.GATEWAY_TIMEOUT,
+    ImportReadFailure.UNREADABLE: HTTPStatus.BAD_GATEWAY,
+    ImportReadFailure.UNAVAILABLE: HTTPStatus.BAD_GATEWAY,
+    ImportReadFailure.NOT_CONFIGURED: HTTPStatus.SERVICE_UNAVAILABLE,
+}
+
+
+class ImportReadError(AppError):
+    """An AI read gave no tunes; `read_failure` says why, for the client to branch on."""
+
+    def __init__(self, failure: ImportReadFailure) -> None:
+        status = _READ_FAILURE_STATUSES[failure]
+        super().__init__(
+            status,
+            status.phrase,
+            f"The list could not be read: {failure}",
+            extra={"read_failure": failure},
+        )
 
 
 class BillingUnavailableError(AppError):

@@ -40,6 +40,8 @@ async def test_read_request_needs_exactly_one_input(client, auth_headers, body, 
     response = await client.post(READ_URL, json=body, headers=auth_headers("user_a"))
 
     assert response.status_code == status
+    if status == 503:
+        assert response.json()["read_failure"] == "not_configured"
 
 
 PRIVATE = "private-words"

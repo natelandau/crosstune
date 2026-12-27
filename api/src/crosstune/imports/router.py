@@ -11,7 +11,7 @@ from crosstune.auth.deps import (
     CurrentUser,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
 from crosstune.client_version import require_apple_platform
-from crosstune.errors import ServiceUnavailableError, problem_responses
+from crosstune.errors import ImportReadError, ServiceUnavailableError, problem_responses
 from crosstune.imports.schemas import (  # noqa: TC001 -- FastAPI resolves these at route registration
     AllowanceUpdate,
     PlaylistRequest,
@@ -21,6 +21,7 @@ from crosstune.imports.schemas import (  # noqa: TC001 -- FastAPI resolves these
     ReadResponse,
 )
 from crosstune.links.router import INSTALL_ID_HEADER
+from crosstune.vocabulary import ImportReadFailure
 
 router = APIRouter(prefix="/v1/import", tags=["import"])
 public_router = APIRouter(
@@ -37,10 +38,14 @@ def _unavailable() -> NoReturn:
     raise ServiceUnavailableError(msg)
 
 
-@router.post("/read", responses=problem_responses(429, 502, 503))
+def _reading_not_configured() -> NoReturn:
+    raise ImportReadError(ImportReadFailure.NOT_CONFIGURED)
+
+
+@router.post("/read", responses=problem_responses(429, 502, 503, 504))
 async def read(body: ReadRequest, user: CurrentUser) -> ReadResponse:  # noqa: ARG001
     """Read one photo page or one pasted text with AI."""
-    _unavailable()
+    _reading_not_configured()
 
 
 @router.get("/allowance", responses=problem_responses(503))
@@ -66,11 +71,11 @@ async def playlist(body: PlaylistRequest, user: CurrentUser) -> PlaylistResponse
 @public_router.post(
     "/read",
     operation_id="read_v1_public_import_read_post",
-    responses=problem_responses(404, 429, 502, 503),
+    responses=problem_responses(404, 429, 502, 503, 504),
 )
 async def read_public(body: ReadRequest, install_id: InstallId) -> ReadResponse:  # noqa: ARG001
     """Read one photo page or one pasted text, for the app used with no account."""
-    _unavailable()
+    _reading_not_configured()
 
 
 @public_router.get(

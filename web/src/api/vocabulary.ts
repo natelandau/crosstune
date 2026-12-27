@@ -7,6 +7,15 @@ export type AudioQuality = (typeof AUDIO_QUALITIES)[number]
 export const GRANT_SOURCES = ['trial', 'apple', 'stripe', 'comp'] as const
 export type GrantSource = (typeof GRANT_SOURCES)[number]
 
+export const IMPORT_READ_FAILURES = [
+  'refused',
+  'timed_out',
+  'unreadable',
+  'unavailable',
+  'not_configured',
+] as const
+export type ImportReadFailure = (typeof IMPORT_READ_FAILURES)[number]
+
 export const INSTRUMENTS = [
   'violin',
   'five_string_banjo',

@@ -654,6 +654,10 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/GrantSource`.
         public typealias GrantSource = Swift.String
+        /// Why an AI read gave no tunes.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ImportReadFailure`.
+        public typealias ImportReadFailure = Swift.String
         /// An instrument with a tuning. The order is the order the client lists them in.
         ///
         /// - Remark: Generated from `#/components/schemas/Instrument`.
@@ -2538,6 +2542,8 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Problem/limit`.
             public var limit: Components.Schemas.Problem.LimitPayload?
+            /// - Remark: Generated from `#/components/schemas/Problem/read_failure`.
+            public var readFailure: Components.Schemas.ImportReadFailure?
             /// - Remark: Generated from `#/components/schemas/Problem/reason`.
             public var reason: Components.Schemas.WithdrawalRefusal?
             /// - Remark: Generated from `#/components/schemas/Problem/status`.
@@ -2554,6 +2560,7 @@ extension Components {
             ///   - detail:
             ///   - errors:
             ///   - limit: On a 429 from an import route or a batch link lookup, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again.
+            ///   - readFailure:
             ///   - reason:
             ///   - status:
             ///   - title:
@@ -2562,6 +2569,7 @@ extension Components {
                 detail: Swift.String,
                 errors: Components.Schemas.Problem.ErrorsPayload? = nil,
                 limit: Components.Schemas.Problem.LimitPayload? = nil,
+                readFailure: Components.Schemas.ImportReadFailure? = nil,
                 reason: Components.Schemas.WithdrawalRefusal? = nil,
                 status: Swift.Int,
                 title: Swift.String,
@@ -2570,6 +2578,7 @@ extension Components {
                 self.detail = detail
                 self.errors = errors
                 self.limit = limit
+                self.readFailure = readFailure
                 self.reason = reason
                 self.status = status
                 self.title = title
@@ -2579,6 +2588,7 @@ extension Components {
                 case detail
                 case errors
                 case limit
+                case readFailure = "read_failure"
                 case reason
                 case status
                 case title

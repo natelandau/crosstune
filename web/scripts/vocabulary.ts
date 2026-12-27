@@ -49,6 +49,7 @@ const ARRAY_NAMES: Record<string, string> = {
   GrantSource: 'GRANT_SOURCES',
   WithdrawalRefusal: 'WITHDRAWAL_REFUSALS',
   IsolateEffect: 'ISOLATE_EFFECTS',
+  ImportReadFailure: 'IMPORT_READ_FAILURES',
 }
 
 // Exported limits object -> the row schemas whose string limits it gathers. A tune and
