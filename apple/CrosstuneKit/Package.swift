@@ -123,6 +123,7 @@ let package = Package(
                 "CrosstuneAnalytics",
                 "CrosstuneDiagnostics",
                 "CrosstuneAPI",
+                "CrosstuneCommands",
                 "CrosstuneStore",
                 "CrosstuneVocabulary",
                 .product(name: "GRDB", package: "GRDB.swift"),

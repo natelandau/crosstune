@@ -1,15 +1,16 @@
 import CrosstuneAPI
 import CrosstuneRecording
-import CrosstuneSync
 @_spi(Testing) import CrosstuneTestSupport
 import Foundation
 import GRDB
 import HTTPTypes
 import OpenAPIRuntime
+import Synchronization
 import Testing
 
 @testable import CrosstuneAuth
 @testable import CrosstuneStore
+@testable import CrosstuneSync
 
 private let accountUserID = fakeUserID
 
@@ -27,6 +28,26 @@ private final class AppLog {
     var restores: Int { purchaseCalls.count { $0 == "restore" } }
 }
 
+/// Answers the import limits, and every other request as unavailable. Keeps the routes that were
+/// asked with a body.
+private final class ImportLimitsTransport: ClientTransport {
+    private let state = Mutex<[String]>([])
+    var changes: [String] { state.withLock { $0 } }
+
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        let path = request.path ?? ""
+        if body != nil { state.withLock { $0.append("\(request.method.rawValue) \(path)") } }
+        guard path.hasSuffix("/import/allowance") else { return (HTTPResponse(status: .serviceUnavailable), nil) }
+        let allowance = """
+            {"used": 2, "limit": 3, "photo_pages_this_month": 0, "photo_pages_per_month": 100,
+            "month_resets_on": "2027-01-01"}
+            """
+        return (HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), HTTPBody(allowance))
+    }
+}
+
 /// A person who used the app without an account signs in.
 @MainActor
 @Suite(.timeLimit(.minutes(1))) struct DeviceSignInTests {
@@ -36,6 +57,8 @@ private final class AppLog {
     private let server = AccountServer()
     private let log = AppLog()
     private let uploads = HookedUploads()
+    private let transport = ImportLimitsTransport()
+    private var deviceReads: DeviceReadCount { DeviceReadCount(defaults: suite.defaults) }
 
     /// - Parameter recover: Work to run on each store as it opens, as the app recovers captures.
     func launch(recover: @escaping @MainActor (CrosstuneStore) async -> Void = { _ in }) -> AccountSession {
@@ -43,8 +66,8 @@ private final class AppLog {
         let session = AccountSession.forTesting(
             services: SessionServices(
                 account: clerk, tokens: FixedToken(), savedTokens: InMemorySessionTokens(),
-                ownerCheck: FixedDeviceOwnerCheck(answer: true), transport: UnavailableTransport(),
-                watchesNetwork: false, removeExports: {}, syncAPI: { _ in server }),
+                ownerCheck: FixedDeviceOwnerCheck(answer: true), transport: transport,
+                watchesNetwork: false, removeExports: {}, syncAPI: { _ in server }, deviceReads: deviceReads),
             remembered: RememberedUser(defaults: suite.defaults), root: root.url, uploads: uploads,
             storeOpened: { store in
                 await recover(store)
@@ -314,6 +337,42 @@ private final class AppLog {
 
         try await eventually { !deviceFolderExists() }
         #expect(log.purchaseCalls == ["identify \(accountUserID)", "restore"])
+    }
+
+    /// The account keeps the higher count, so a sign-in that is cancelled must not send one.
+    @Test func theReadsOfThisDeviceGoToTheAccountOnceAfterTheChoice() async throws {
+        deviceReads.accountHas(2, userID: "user_before")
+        try await makeDeviceCatalog()
+        try await makeAccountCatalog()
+        let session = try await signIn()
+        try await eventually {
+            if case .choosing = session.deviceSignIn { return true }
+            return false
+        }
+        #expect(session.importService == nil)
+        #expect(transport.changes.isEmpty)
+
+        session.addDeviceTunes()
+
+        try await eventually { deviceReads.unsentReads(for: accountUserID) == nil }
+        session.phaseChanged()
+        try await (session.importService as? AccountImportAPI)?.sendDeviceReads()
+        #expect(transport.changes == ["PUT /v1/import/allowance"])
+    }
+
+    @Test func premiumBoughtWithoutAnAccountRemovesTheFreeReadLimit() async throws {
+        try await makeDeviceCatalog()
+        let session = launch()
+        session.phaseChanged()
+        try await eventually { session.store?.isDevice == true }
+        let service = try #require(session.importService)
+        #expect(try await service.allowance().limit == 3)
+
+        try await session.store?.write { writer in
+            try DevicePremium.save(DevicePremium(active: true, expiresAt: nil, checkedAt: noon.date), writer.db)
+        }
+
+        #expect(try await service.allowance().limit == nil)
     }
 
     @Test func pullLandingDuringCancelSignInCopiesNothing() async throws {
