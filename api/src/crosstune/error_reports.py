@@ -184,6 +184,10 @@ _SCRUBBED_KEYS = frozenset(
         # The account's country, which place search leans toward.
         "country",
         "home",
+        # A photo or a list to import, and what could not be used from it.
+        "jpeg",
+        "text",
+        "not_imported",
         # A pushed row's fields, as push validates and writes them.
         "data",
         "values",

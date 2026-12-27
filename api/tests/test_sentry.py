@@ -1,5 +1,6 @@
 """What the API sends to Sentry, and when."""
 
+import base64
 import json
 import logging
 import re
@@ -30,6 +31,7 @@ from crosstune.error_reports import (
     redacted_repr,
 )
 from crosstune.errors import install_error_handlers
+from crosstune.imports.reader import ClaudeTuneReader
 from crosstune.jobs.attempt import MAX_ATTEMPTS
 from crosstune.jobs.media import MediaError, Probe, run_media_tool
 from crosstune.jobs.runner import JobRunner
@@ -499,6 +501,35 @@ def test_sentry_drops_the_input_from_a_validation_error_message(live_sentry) -> 
     [exception] = _events(live_sentry)[0]["exception"]["values"]
     assert "input_value=<value redacted>, input_type=str]" in exception["value"]
     assert _UNKNOWN_PROVIDER_HIT["provider"] not in _sent_event(live_sentry)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["photo", "text"])
+async def test_an_error_while_reading_a_list_keeps_the_list_out_of_sentry(
+    live_sentry, mocker, kind
+) -> None:
+    mocker.patch("crosstune.imports.reader._found_tunes", side_effect=RuntimeError("boom"))
+    reader = ClaudeTuneReader(
+        Settings(anthropic_api_key="test-key"), http_client=httpx2.AsyncClient()
+    )
+    mocker.patch.object(reader, "_ask")
+    private = "privatewords"
+    try:
+        if kind == "photo":
+            await reader.read_photo(private.encode())
+        else:
+            await reader.read_text(private)
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+    await reader.aclose()
+
+    # Only the reader's own frames: this test's locals hold the words on purpose.
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.reader"]
+    sent = json.dumps([frame["vars"] for frame in frames])
+    assert "answer_type" in sent
+    assert private not in sent
+    assert base64.b64encode(private.encode()).decode() not in sent
 
 
 def test_sentry_scrubs_apple_maps_place_fields_from_frames() -> None:

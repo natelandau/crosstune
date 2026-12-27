@@ -11,7 +11,13 @@ from urllib.parse import urljoin, urlsplit
 
 from crosstune.links.detect import SLIPPERY_HILL_ORIGIN, slippery_hill_ref
 from crosstune.places.names import whole_characters
-from crosstune.vocabulary import TUNING_LENGTH, VIOLIN_TUNINGS, Instrument, Mode
+from crosstune.vocabulary import (
+    ACCIDENTAL_KEYS,
+    TUNING_LENGTH,
+    VIOLIN_TUNINGS,
+    Instrument,
+    Mode,
+)
 
 if TYPE_CHECKING:
     from crosstune.models import Recording, RecordingLink
@@ -42,8 +48,6 @@ FIELDS = (
 )
 # No recording is older than this, so an earlier year is a typo.
 EARLIEST_YEAR = 1800
-# Every sharp and flat the clients' key pickers offer. A picker cannot show any other.
-_ACCIDENTAL_KEYS = frozenset({"A#", "Ab", "Bb", "C#", "D#", "Db", "Eb", "F#", "G#", "Gb"})
 # `other` is not a mode a page names.
 _NAMED_MODES = {mode.value: mode for mode in Mode if mode is not Mode.OTHER}
 # Only a lowercase "m" is minor, since "M" often means major.
@@ -189,7 +193,7 @@ def parse_key(text: str | None) -> PageKey | None:
         return None
     letter, accidental, minor, mode_text = match.groups()
     key = letter.upper() + accidental.translate(_PLAIN_ACCIDENTALS)
-    if accidental and key not in _ACCIDENTAL_KEYS:
+    if accidental and key not in ACCIDENTAL_KEYS:
         return None
     if minor:
         return PageKey(key, Mode.MINOR)

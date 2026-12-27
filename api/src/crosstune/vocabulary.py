@@ -82,6 +82,12 @@ class Mode(StrEnum):
     OTHER = "other"
 
 
+ACCIDENTAL_KEYS: Final[frozenset[str]] = frozenset(
+    {"A#", "Ab", "Bb", "C#", "D#", "Db", "Eb", "F#", "G#", "Gb"}
+)
+"""Every sharp and flat the clients' key pickers offer. A picker cannot show any other."""
+
+
 class TimeSignature(StrEnum):
     """A tune's time signature."""
 
