@@ -297,11 +297,8 @@ correct than a wrong one.
 1. Cut the line into pieces, one before each Markdown link after the
    first. When a `(` or `[` is directly before that link, cut before the
    bracket. A line with one Markdown link, or none, is one piece. Then cut
-   each piece again, as "Titles with their own addresses" says. At every
-   cut, remove whitespace and separators from the end of the left piece,
-   and whitespace, separators, `.`, `!`, and `?` from the start of the
-   right piece. This does not remove an address, or a `.`, `!`, or `?` in
-   the text of a Markdown link.
+   each piece again, as "Titles with their own addresses" says. Then clean
+   both sides of every cut, as "Clean a cut" says.
 2. Split each piece into parts on the three characters space, slash,
    space (`" / "`), from left to right without overlap. Trim each part and
    drop the empty ones. A part that is only endings is not a tune. It
@@ -351,8 +348,8 @@ what the piece holds, from left to right:
   count as one title and one link.
 - A **title** is the text of a Markdown link, or the text before, between,
   or after links. Remove whitespace and separators from both ends of that
-  text. It is not a title when it is only endings, when it is `and` or `or`
-  in any case, or when "Links and addresses" says that a link with this
+  text. It is not a title when it is only endings, when it is only joiners
+  with whitespace or separators between them, or when "Links and addresses" says that a link with this
   text has no title: no letter or number, only a marker, or only labels.
   Skip text that is not a title.
 - Text is also not a title when the piece's Markdown link is somewhere
@@ -372,15 +369,32 @@ these ways:
 - Its last ending is in brackets.
 - A separator comes next, and after it comes whitespace or a link.
 
-After each cut that follows a link, with or without endings between, look
-at the start of the right piece. When it is `and` or `or`, in small
-letters, outside a Markdown link, and followed by whitespace, remove the
-word and the whitespace.
-
 If the first of these is a bare address, each link belongs to the title
 after it. Cut before a link when a title is directly before it in this
 order, and the link is a Markdown link or has a title somewhere after it.
 The cut is before any `(`, `[`, or `<` directly next to the link.
+
+### Clean a cut
+
+Text between two titles that only joins them belongs to neither. A
+**joiner** is one of `and`, `or`, `into`, `then`, `&`, `+`, `>`, `->`, and
+`→`. A word must be in small letters, so `And So On` is a title.
+
+At every cut, do this until nothing changes:
+
+- Remove whitespace, separators, and joiners from the end of the left
+  piece.
+- Remove whitespace, separators, joiners, `.`, `!`, and `?` from the start
+  of the right piece.
+
+A joiner counts only when each side of it is whitespace, a separator, a
+link, or the end of the piece. A `>` does not count when it closes a `<`
+directly before the address. Never remove an address or a character of a
+Markdown link's text.
+
+So `[Lost Girl](...) and [Lost John](...)` gives Lost Girl and Lost John.
+In `[Lost Girl](...) live and [Lost John](...)`, the first title is
+`Lost Girl live`.
 
 ### Endings
 

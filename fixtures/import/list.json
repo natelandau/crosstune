@@ -4303,6 +4303,433 @@
     }
   },
   {
+    "name": "every-joiner-between-linked-titles",
+    "input": "[Lost Girl](https://example.com/1) and [Lost John](https://example.com/2)\n[Lost Girl](https://example.com/1) or [Lost John](https://example.com/2)\n[Lost Girl](https://example.com/1) into [Lost John](https://example.com/2)\n[Lost Girl](https://example.com/1) then [Lost John](https://example.com/2)\n[Lost Girl](https://example.com/1) & [Lost John](https://example.com/2)\n[Lost Girl](https://example.com/1) + [Lost John](https://example.com/2)\n[Lost Girl](https://example.com/1) > [Lost John](https://example.com/2)\n[Lost Girl](https://example.com/1) -> [Lost John](https://example.com/2)\n[Lost Girl](https://example.com/1) → [Lost John](https://example.com/2)\n[Lost Girl](https://example.com/1), and then: [Lost John](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 10
+    }
+  },
+  {
+    "name": "every-joiner-between-titles-with-their-own-addresses",
+    "input": "Lost Girl https://example.com/1 and Lost John https://example.com/2\nLost Girl https://example.com/1 or Lost John https://example.com/2\nLost Girl https://example.com/1 into Lost John https://example.com/2\nLost Girl https://example.com/1 then Lost John https://example.com/2\nLost Girl https://example.com/1 & Lost John https://example.com/2\nLost Girl https://example.com/1 + Lost John https://example.com/2\nLost Girl https://example.com/1 > Lost John https://example.com/2\nLost Girl https://example.com/1 -> Lost John https://example.com/2\nLost Girl https://example.com/1 → Lost John https://example.com/2\nhttps://example.com/1 Lost Girl and https://example.com/2 Lost John\nLost Girl <https://example.com/1> > Lost John <https://example.com/2>",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 11
+    }
+  },
+  {
+    "name": "joiner-beside-other-words",
+    "input": "[Lost Girl](https://example.com/1) G into [Lost John](https://example.com/2) D\n[Lost Girl](https://example.com/1) live and [Lost John](https://example.com/2)\n[Lost Girl and](https://example.com/1) [then Lost John](https://example.com/2)\n[Lost Girl](https://example.com/1) band [Lost John](https://example.com/2)",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "key": "G",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": "D",
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl live",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl and",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "then Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        },
+        {
+          "title": "Lost Girl band",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/1"]
+        },
+        {
+          "title": "Lost John",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": ["https://example.com/2"]
+        }
+      ],
+      "lineCount": 4
+    }
+  },
+  {
     "name": "same-title-with-two-addresses",
     "input": "Lost Girl https://example.com/1, Lost Girl https://example.com/2",
     "expected": {
