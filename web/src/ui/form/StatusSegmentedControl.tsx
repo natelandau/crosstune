@@ -29,13 +29,16 @@ export function StatusSegmentedControl({
   onChange,
 }: {
   label: string
-  /** The stored status; one this client cannot read shows as want to learn. */
-  value: string
+  /**
+   * The stored status; one this client cannot read shows as want to learn. Null chooses none, for
+   * several tunes whose statuses differ.
+   */
+  value: string | null
   /** Focuses the chosen status as the control mounts, as the first field of an editor. */
   autoFocus?: boolean
   onChange: (status: TuneStatus) => void
 }) {
-  const chosen = isTuneStatus(value) ? value : 'want_to_learn'
+  const chosen = value === null || isTuneStatus(value) ? value : 'want_to_learn'
   // The ring traces in only for a choice made here, never for the value the control opens with.
   const [picked, setPicked] = useState<TuneStatus | null>(null)
   return (
@@ -43,7 +46,7 @@ export function StatusSegmentedControl({
       aria-label={label}
       selectionMode="single"
       disallowEmptySelection
-      selectedKeys={[chosen]}
+      selectedKeys={chosen === null ? [] : [chosen]}
       onSelectionChange={(keys) => {
         const [key] = keys
         if (typeof key === 'string' && isTuneStatus(key)) {

@@ -1,4 +1,5 @@
-import { useState, type DragEvent } from 'react'
+import { useEffect, useState, type DragEvent } from 'react'
+import { useLatest } from './useLatest'
 
 export interface FileDrop {
   /** True while files are dragged over the target, to outline it. */
@@ -11,7 +12,8 @@ export interface FileDrop {
   }
 }
 
-const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files')
+const carriesFiles = ({ dataTransfer }: { dataTransfer: DataTransfer | null }) =>
+  dataTransfer?.types.includes('Files') ?? false
 
 /**
  * Makes an element take files dropped on it, handing them to `onFiles`. Without `onFiles` it
@@ -49,4 +51,43 @@ export function useFileDrop(onFiles?: (files: File[]) => void): FileDrop {
       },
     },
   }
+}
+
+/**
+ * Take files dropped anywhere in the window while `isActive`, also over a sheet or a dialog, so a
+ * drop that misses its target never opens the file in place of the app. Return whether files are
+ * dragged over the window now.
+ */
+export function useWindowFileDrop(isActive: boolean, onFiles: (files: File[]) => void): boolean {
+  const [over, setOver] = useState(false)
+  const onFilesRef = useLatest(onFiles)
+  useEffect(() => {
+    if (!isActive) return
+    const listening = new AbortController()
+    const listen = <Type extends 'dragover' | 'dragleave' | 'drop'>(
+      type: Type,
+      listener: (event: WindowEventMap[Type]) => void,
+    ) => window.addEventListener(type, listener, { signal: listening.signal })
+    listen('dragover', (event) => {
+      if (!event.dataTransfer || !carriesFiles(event)) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+      setOver(true)
+    })
+    listen('dragleave', (event) => {
+      // Moving between elements names the next one. Leaving the window names none.
+      if (event.relatedTarget === null) setOver(false)
+    })
+    listen('drop', (event) => {
+      if (!event.dataTransfer || !carriesFiles(event)) return
+      event.preventDefault()
+      setOver(false)
+      onFilesRef.current([...event.dataTransfer.files])
+    })
+    return () => {
+      listening.abort()
+      setOver(false)
+    }
+  }, [isActive, onFilesRef])
+  return over
 }

@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 
-/** A feature's icon in a tinted tile, shared by the comparison and the included list. */
+/** An icon in a tinted tile, leading a row that describes one feature or one choice. */
 export function FeatureIcon({ icon: Icon, size }: { icon: LucideIcon; size: 'small' | 'large' }) {
   return (
     <span

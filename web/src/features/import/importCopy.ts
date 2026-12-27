@@ -1,30 +1,73 @@
 import { TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { SITE_URL } from '../../auth/links'
 import { INSTRUMENT_LABELS } from '../../constants'
-import { countTunes, countTunesTitleCase } from '../../text/format'
+import { countTunes, countTunesTitleCase, formatCount } from '../../text/format'
 import { localIsoDate } from '../../text/localDate'
 import { KEY } from '../../ui/keyName'
 import { LINK_FIELD } from '../links/pasteLinkCopy'
 import { DETAIL_LABELS } from '../tune/detailFields'
+import { MIXED } from '../selection/selectionCopy'
 import { STATUS_HEADER, TITLE_FIELD, TUNING_HEADER } from '../tune/tuneFormCopy'
 import { NOTES_SECTION } from '../tune/tuneScreenCopy'
-import { IMPORT_LIMIT } from './review'
+import { IMPORT_LIMIT } from './review/reviewModel'
 import type { PlainTarget } from './table/targets'
 
 export const IMPORT_TUNES = 'Import Tunes'
 
+/** What each page of the import is called, in its title and on the row that opens it. */
+export const PHOTOS = 'Photos'
+export const GOOGLE_SHEETS = 'Google Sheets'
+export const PASTE = 'Paste'
+export const PLAYLIST_LINK = 'Playlist Link'
+export const FILE = 'File'
+export const CHOOSE_A_TAB = 'Choose a Tab'
+export const COLUMNS = 'Columns'
+export const REVIEW = 'Review'
+
+export const SOURCE_INTRO =
+  'Start with any list you keep. You can import as many as you like, and check everything before it is added.'
+export const TAKE_PHOTO = 'Take Photo'
+export const TAKE_PHOTO_DETAIL = 'A handwritten or printed list'
+export const CHOOSE_PHOTOS = 'Choose Photos'
+export const CHOOSE_PHOTOS_DETAIL = 'Pictures or screenshots of lists or notes'
+export const PHOTOS_DETAIL = 'Pictures of a handwritten or printed list, or screenshots of notes'
+export const GOOGLE_SHEETS_DETAIL = 'Sign in to Google and choose a sheet'
+export const PASTE_DETAIL = 'A list, spreadsheet cells, or links'
+export const PASTE_DETAIL_LARGE = 'A list, spreadsheet cells, or links to tracks'
+export const PLAYLIST_LINK_DETAIL = 'Apple Music or TIDAL\nSpotify is coming soon'
+export const PLAYLIST_LINK_DETAIL_LARGE = 'Apple Music or TIDAL. Spotify is coming soon.'
+export const CHOOSE_FILE = 'Choose File'
+export const CHOOSE_FILE_BUTTON = 'Choose File…'
+export const FILE_DETAIL = 'Excel, CSV, or text'
+export const DROP_NOTE = 'You can also drop photos or a file anywhere in this window.'
+export const HELP_WITH_IMPORTING = 'Help with importing'
+export const IMPORT_OFFLINE =
+  "You're offline. Photos, Google Sheets, and playlist links need a connection. Paste and files still work, but may need more fixes."
+
+export const DISCARD_IMPORT_TITLE = 'Discard this import?'
+export const DISCARD_IMPORT_MESSAGE = 'The tunes in this import will not be added to your catalog.'
+
+export const ONE_FILE_ONLY = 'Crosstune can import one file at a time.'
+export const UNKNOWN_FILE_KIND =
+  'Crosstune can import photos, Excel (.xlsx), CSV (.csv), and text (.txt) files.'
+export const FILE_NOT_READABLE =
+  "Crosstune can't open this file. Save it as Excel (.xlsx) or CSV (.csv), then try again."
+export const FILE_LOCKED = 'This file has a password. Remove the password, then try again.'
+export const FILE_TOO_LARGE = 'This file is too large to import.'
+export const NO_TUNES_IN_FILE = 'No tunes found in this file.'
+export const READER_NOT_LOADED =
+  "Crosstune can't open this file right now. Check your connection, reload the page, then try again."
+export const MERGE_TUNE_GONE =
+  'A tune you chose to merge with is no longer in your catalog. Check your choices, then add again.'
+
 export const PASTE_LABEL = 'Your tunes'
 export const PASTE_PLACEHOLDER = 'Paste your tunes, one per line'
-export const OPEN_FILE = 'Open a File…'
-export const TEXT_FILES_ONLY = 'Crosstune can open .txt files only.'
 
 export const IMPORT_STATUS_LABEL = STATUS_HEADER
-export const IMPORT_GENRE_LABEL = DETAIL_LABELS.genre
 export const IMPORT_LIST_LABEL = 'Add These to a List'
 export const NO_IMPORT_LIST = "Don't Add"
 export const NEW_IMPORT_LIST = 'New List'
 
-export const ALREADY_IN_CATALOG = 'Already in your catalog'
 export const SHORTENED_NOTE = `Shortened to ${TUNE_LIMITS.title} characters`
 export const OVER_LIMIT_NOTE = `Only the first ${IMPORT_LIMIT} tunes are shown. Import the rest separately.`
 
@@ -72,8 +115,25 @@ export function addTunesLabel(n: number): string {
   return `Add ${countTunesTitleCase(n)}`
 }
 
-export function addedTunesToast(n: number): string {
-  return `Added ${countTunes(n)}`
+/** The title of the last page, which says that the write is done. */
+export function tunesAddedTitle(n: number): string {
+  return `${countTunes(n)} added`
+}
+
+export const IMPORT_ANOTHER_LIST = 'Import Another List'
+
+/** How many questions of the review still need an answer before Add. */
+export function leftToChooseText(n: number): string {
+  return `${formatCount(n)} left to choose`
+}
+
+/** Under the status for all tunes, when the tunes do not share one. */
+export function mixedStatusHelp(n: number): string {
+  return `${MIXED}. Choosing one changes all ${countTunes(n)}.`
+}
+
+export function photoPageName(index: number): string {
+  return `Page ${index + 1}`
 }
 
 /** The default name of a list made by an import: "Imported" and the local date. */

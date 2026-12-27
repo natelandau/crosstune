@@ -1,4 +1,5 @@
 import type { FoundTune } from '../foundTune'
+import { loadReader } from './loadReader'
 
 export interface MarkdownTable {
   /** The rows of every table in the text, joined by their column names. */
@@ -16,10 +17,11 @@ function canBeDivider(line: string): boolean {
 
 /**
  * Read the Markdown tables of a text as one table, or return null when it holds none. The
- * Markdown parser loads with the first text that can hold a table.
+ * Markdown parser loads with the first text that can hold a table. Throws a `ReaderLoadError` when
+ * it does not load.
  */
 export async function readMarkdownTable(text: string): Promise<MarkdownTable | null> {
   if (!text.split(/\r\n|\r|\n/).some(canBeDivider)) return null
-  const { parseMarkdownTable } = await import('./parseMarkdownTable')
+  const { parseMarkdownTable } = await loadReader(() => import('./parseMarkdownTable'))
   return parseMarkdownTable(text)
 }

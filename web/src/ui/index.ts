@@ -60,6 +60,7 @@ export const NOT_LIBRARY_CONTROLS: Readonly<Record<string, string>> = {
   ConfirmProvider: 'provider; the confirmation shows in the Menu section',
   ControlDescription: 'internal helper that describes a control',
   LeaveReport: 'internal helper that reports an overlay has left',
+  FeatureIcon: 'drawn icon tile that leads a row, not a control',
   EmptyState: 'screen filler, not a control',
   EmptyStateSlot: 'exit wrapper for an empty state, not a control',
   PlaceholderRows: 'drawn rows of an empty state, shown in the Motion section',

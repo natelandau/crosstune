@@ -1,47 +1,126 @@
-import { ChevronLeft, FolderOpen } from 'lucide-react'
-import { Fragment, useLayoutEffect, useRef } from 'react'
+import { ChevronLeft } from 'lucide-react'
+import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { ImportEntry } from '../../usage/events'
 import { LIST_LIMITS, TUNE_LIMITS } from '../../api/vocabulary'
-import { GENRES } from '../../constants'
-import { useStampedDensity } from '../../platform/density'
 import { Button } from '../../ui/Button'
-import { BACK, CONTINUE } from '../../ui/confirmCopy'
+import { BACK, CONTINUE, DONE } from '../../ui/confirmCopy'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { Checkbox } from '../../ui/form/Checkbox'
+import { FieldRow } from '../../ui/form/FieldRow'
 import { Group } from '../../ui/form/Group'
 import { Picker } from '../../ui/form/Picker'
 import { StatusSegmentedControl } from '../../ui/form/StatusSegmentedControl'
-import { SuggestField } from '../../ui/form/SuggestField'
 import { TextField } from '../../ui/form/TextField'
-import { Sheet } from '../../ui/Sheet'
+import { PressableRow } from '../../ui/PressableRow'
+import { Sheet, type SheetPrimary } from '../../ui/Sheet'
 import { primaryDisabled } from '../../ui/sheetPrimary'
-import { useFileDrop } from '../../ui/useFileDrop'
 import { LIST_NAME_LABEL } from '../lists/listsCopy'
 import { TITLE_FIELD } from '../tune/tuneFormCopy'
 import { ImportHelp } from './ImportHelp'
+import { ImportSourcePage } from './ImportSourcePage'
 import {
-  ALREADY_IN_CATALOG,
-  IMPORT_GENRE_LABEL,
+  CHOOSE_A_TAB,
+  CHOOSE_FILE_BUTTON,
+  COLUMNS,
+  FILE,
+  GOOGLE_SHEETS,
+  IMPORT_ANOTHER_LIST,
+  IMPORT_HELP_URL,
   IMPORT_LIST_LABEL,
   IMPORT_STATUS_LABEL,
   IMPORT_TUNES,
   NEW_IMPORT_LIST,
   NO_IMPORT_LIST,
-  OPEN_FILE,
   OVER_LIMIT_NOTE,
+  PASTE,
   PASTE_LABEL,
   PASTE_PLACEHOLDER,
+  PHOTOS,
+  PLAYLIST_LINK,
   RECORDINGS_NOTE,
+  REVIEW,
   SHORTENED_NOTE,
+  WHAT_CAN_I_PASTE,
   addTunesLabel,
   includeLabel,
+  leftToChooseText,
+  mixedStatusHelp,
+  photoPageName,
+  tunesAddedTitle,
 } from './importCopy'
-import type { ImportRow } from './review'
-import { NEW_LIST, useImport, type ImportSession } from './useImport'
+import type { ImportPage } from './importPages'
+import { IMPORT_FILE_TYPES } from './openImportFile'
+import type { ReviewRow } from './review/reviewModel'
+import { NEW_LIST, type ReviewSession } from './review/useReview'
+import { targetLabel } from './table/targets'
+import { useFreshPress } from './useFreshPress'
+import { useImport, type ImportSession } from './useImport'
+
+function titleOf(page: ImportPage): string {
+  switch (page.name) {
+    case 'source':
+    case 'reading':
+    case 'done':
+      return IMPORT_TUNES
+    case 'permission':
+      return page.kind === 'photos' ? PHOTOS : PASTE
+    case 'photos':
+      return PHOTOS
+    case 'paste':
+      return PASTE
+    case 'link':
+      return PLAYLIST_LINK
+    case 'sheets':
+      return GOOGLE_SHEETS
+    case 'file':
+      return FILE
+    case 'tab':
+      return CHOOSE_A_TAB
+    case 'columns':
+      return COLUMNS
+    case 'review':
+      return REVIEW
+  }
+}
+
+/** The page's main action, or none for a page whose content leads on. */
+function primaryOf(session: ImportSession): SheetPrimary | undefined {
+  const { page, review } = session
+  switch (page.name) {
+    case 'paste':
+      return {
+        label: CONTINUE,
+        onPress: session.readPaste,
+        isDisabled: session.text.trim() === '',
+      }
+    case 'file':
+      return {
+        label: CONTINUE,
+        onPress: () => void session.goForward(),
+        isDisabled: !session.canGoForward,
+      }
+    case 'columns':
+      return {
+        label: CONTINUE,
+        onPress: session.importColumns,
+        isDisabled: !session.canImportColumns,
+      }
+    case 'review':
+      return {
+        label: addTunesLabel(review.addCount),
+        onPress: review.add,
+        isDisabled: primaryDisabled(review.canAdd, review.pending),
+      }
+    case 'done':
+      return { label: IMPORT_ANOTHER_LIST, onPress: session.restart }
+    default:
+      return undefined
+  }
+}
 
 /**
- * Imports a list of tunes: paste or open a text file, review one row per tune, then add the
- * checked rows in one write. Closes where it was opened, with a toast naming the count.
+ * Imports a list of tunes: choose where it comes from, give it, review one row per tune, then add
+ * the checked rows in one write.
  */
 export function ImportSheet({
   open,
@@ -53,51 +132,154 @@ export function ImportSheet({
   onClosed: () => void
 }) {
   const session = useImport(open, entry)
-  const { step, typed, pending } = session
+  const { page, review, hasData } = session
+  const { pending } = review
+  const isFreshPress = useFreshPress(page.name)
+  const primary = primaryOf(session)
   return (
     <Sheet
       isOpen={open && !session.closing}
       onOpenChange={(next) => {
-        if (next) return
-        // Locked once text is typed, so only a device back press reaches here then: it steps
-        // back from the review, and keeps the typed text on the paste step.
-        if (step === 'review') session.back()
-        else if (!typed) session.close()
+        if (!next) session.dismiss()
       }}
-      title={IMPORT_TUNES}
+      title={titleOf(page)}
       height="full"
-      locked={typed || pending}
-      asksOnBack={typed}
+      locked={hasData || pending}
+      asksOnBack={hasData}
       tertiary={
-        step === 'review'
+        session.canGoBack
           ? { label: BACK, icon: ChevronLeft, onPress: session.back, isDisabled: pending }
           : undefined
       }
-      cancel={{ onPress: session.close, isDisabled: pending }}
+      cancel={{
+        label: page.name === 'done' ? DONE : undefined,
+        onPress: session.cancel,
+        isDisabled: pending,
+      }}
       primary={
-        step === 'review'
-          ? {
-              label: addTunesLabel(session.count),
-              onPress: session.add,
-              isDisabled: primaryDisabled(session.canAdd, pending),
-            }
-          : { label: CONTINUE, onPress: session.review, isDisabled: !session.canContinue }
+        primary && {
+          ...primary,
+          onPress: (track) => (isFreshPress() ? primary.onPress(track) : undefined),
+        }
+      }
+      accessory={
+        page.name === 'review' && (
+          <p role="status" className="t-secondary text-secondary empty:hidden">
+            {review.leftToChoose > 0 && leftToChooseText(review.leftToChoose)}
+          </p>
+        )
       }
       onClosed={onClosed}
     >
-      {step === 'paste' ? <PasteStep session={session} /> : <ReviewStep session={session} />}
+      <PageContent key={page.name} title={titleOf(page)} isDropTarget={session.isDraggingFiles}>
+        <ErrorLine error={session.error} place="sheet" />
+        <CurrentPage session={session} />
+      </PageContent>
     </Sheet>
   )
 }
 
-function PasteStep({ session }: { session: ImportSession }) {
-  const pointer = useStampedDensity() === 'pointer'
-  const drop = useFileDrop(pointer ? session.openFiles : undefined)
+/**
+ * One page's content. As it replaces another page, it takes the focus, so a second Enter meant
+ * for the page before does nothing, and a screen reader hears its name.
+ */
+function PageContent({
+  title,
+  isDropTarget,
+  children,
+}: {
+  title: string
+  isDropTarget: boolean
+  children: ReactNode
+}) {
+  const content = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = content.current
+    const active = document.activeElement
+    // As the sheet opens, the focus is still on the page behind it, and the sheet moves it.
+    const wasInSheet =
+      active === document.body || element?.closest('[role=dialog]')?.contains(active)
+    if (wasInSheet) element?.focus({ preventScroll: true })
+  }, [])
   return (
     <div
-      {...drop.handlers}
-      className={`rounded-(--radius) ${drop.over ? 'ring-accent ring-2' : ''}`}
+      ref={content}
+      role="group"
+      aria-label={title}
+      tabIndex={-1}
+      data-pane-focus
+      className={`rounded-(--radius) ${isDropTarget ? 'ring-accent ring-2' : ''}`}
     >
+      {children}
+    </div>
+  )
+}
+
+function CurrentPage({ session }: { session: ImportSession }) {
+  const { page } = session
+  switch (page.name) {
+    case 'source':
+      return <ImportSourcePage onChoose={session.openSource} />
+    case 'photos':
+      return <PhotosPage photos={session.photos} />
+    case 'paste':
+      return <PastePage session={session} />
+    case 'file':
+      return <FilePage session={session} />
+    case 'tab':
+      return (
+        <Group>
+          {page.workbook.tabs.map((tab, index) => (
+            <PressableRow key={index} chevron onPress={() => session.chooseTab(index)}>
+              <span className="min-w-0 flex-1 wrap-break-word">{tab.name}</span>
+            </PressableRow>
+          ))}
+        </Group>
+      )
+    case 'columns':
+      return (
+        <Group>
+          {session.columns.map(({ target }, column) => (
+            <FieldRow
+              key={column}
+              label={columnTitle(page.table.rows, page.headerRow, column)}
+              value={targetLabel(target)}
+            />
+          ))}
+        </Group>
+      )
+    case 'review':
+      return <ReviewPage review={session.review} />
+    case 'done':
+      return <h3 className="t-heading px-4 pt-8 text-center">{tunesAddedTitle(page.added)}</h3>
+    case 'permission':
+    case 'link':
+    case 'sheets':
+    case 'reading':
+      return null
+  }
+}
+
+/** The column's name, or its first value in a table without names. */
+function columnTitle(rows: readonly string[][], headerRow: number | null, column: number): string {
+  const name = headerRow === null ? '' : (rows[headerRow]?.[column] ?? '')
+  return name || (rows.find((row) => row[column])?.[column] ?? '')
+}
+
+function PhotosPage({ photos }: { photos: readonly File[] }) {
+  if (photos.length === 0) return null
+  return (
+    <Group>
+      {photos.map((photo, index) => (
+        <FieldRow key={index} label={photoPageName(index)} value={photo.name} />
+      ))}
+    </Group>
+  )
+}
+
+function PastePage({ session }: { session: ImportSession }) {
+  return (
+    <>
       <Group>
         <TextField
           standalone
@@ -110,90 +292,82 @@ function PasteStep({ session }: { session: ImportSession }) {
           autoFocus
         />
       </Group>
-      <div className="pt-2">
-        <OpenFileControl onFiles={session.openFiles} />
-      </div>
-      <ErrorLine error={session.error} place="field" />
-      <ImportHelp />
+      <ImportHelp label={WHAT_CAN_I_PASTE} href={IMPORT_HELP_URL} />
       <p className="t-secondary text-secondary px-4 pt-2">{RECORDINGS_NOTE}</p>
-    </div>
+    </>
   )
 }
 
-function OpenFileControl({ onFiles }: { onFiles: (files: File[]) => void }) {
+function FilePage({ session }: { session: ImportSession }) {
   const picker = useRef<HTMLInputElement>(null)
   return (
-    <>
-      <Button icon={FolderOpen} label={OPEN_FILE} onPress={() => picker.current?.click()} />
+    <div className="pt-4">
+      <Button
+        label={CHOOSE_FILE_BUTTON}
+        isDisabled={session.isReadingFile}
+        onPress={() => picker.current?.click()}
+      />
       {/* The native picker cannot be styled, so it hides behind the button, out of the tab
           order and the tree, which the button already names. */}
       <input
         ref={picker}
         type="file"
-        accept=".txt"
+        accept={IMPORT_FILE_TYPES}
         hidden
         aria-hidden
         tabIndex={-1}
         onChange={(event) => {
           const files = [...(event.target.files ?? [])]
           event.target.value = ''
-          if (files.length > 0) onFiles(files)
+          session.openFiles(files)
         }}
       />
-    </>
+    </div>
   )
 }
 
-function ReviewStep({ session }: { session: ImportSession }) {
-  // Focus leaves the primary, which is now Add, so a second Enter meant for Continue lands on
-  // nothing, and a screen reader hears that the sheet's content changed.
-  const heading = useRef<HTMLHeadingElement>(null)
-  useLayoutEffect(() => heading.current?.focus({ preventScroll: true }), [])
+function ReviewPage({ review }: { review: ReviewSession }) {
+  const { rows, dropped, status } = review
+  const showsHelp = rows.length === 0 || dropped > 0 || rows.some((row) => row.shortened)
   return (
     <>
-      <ErrorLine error={session.error} place="sheet" />
-      <Group header={IMPORT_STATUS_LABEL} headerRef={heading} plain>
+      <Group
+        header={IMPORT_STATUS_LABEL}
+        plain
+        footer={status === null ? mixedStatusHelp(rows.length) : undefined}
+      >
         <StatusSegmentedControl
           label={IMPORT_STATUS_LABEL}
-          value={session.status}
-          onChange={session.setStatus}
+          value={status}
+          onChange={review.setStatusForAll}
         />
       </Group>
       <Group>
-        <SuggestField
-          label={IMPORT_GENRE_LABEL}
-          value={session.genre}
-          suggestions={GENRES}
-          maxLength={TUNE_LIMITS.genre}
-          onChange={session.setGenre}
-        />
         <Picker
           label={IMPORT_LIST_LABEL}
-          value={session.listKey}
+          value={review.listKey}
           emptyLabel={NO_IMPORT_LIST}
           options={[
             { id: NEW_LIST, label: NEW_IMPORT_LIST },
-            ...session.lists.map((list) => ({ id: list.id, label: list.name })),
+            ...review.lists.map((list) => ({ id: list.id, label: list.name })),
           ]}
-          onChange={session.setListKey}
+          onChange={review.setListKey}
         />
-        {session.listKey === NEW_LIST && (
+        {review.listKey === NEW_LIST && (
           <TextField
             label={LIST_NAME_LABEL}
-            value={session.listName}
+            value={review.listName}
             maxLength={LIST_LIMITS.name}
-            onChange={session.setListName}
+            onChange={review.setListName}
           />
         )}
       </Group>
-      {session.dropped > 0 && (
-        <p className="t-secondary text-secondary px-4 pt-4">{OVER_LIMIT_NOTE}</p>
-      )}
-      {session.showsHelp && <ImportHelp />}
-      {session.rows.length > 0 && (
+      {dropped > 0 && <p className="t-secondary text-secondary px-4 pt-4">{OVER_LIMIT_NOTE}</p>}
+      {showsHelp && <ImportHelp label={WHAT_CAN_I_PASTE} href={IMPORT_HELP_URL} />}
+      {rows.length > 0 && (
         <Group>
-          {session.rows.map((row) => (
-            <ReviewRow key={row.key} row={row} session={session} />
+          {rows.map((row) => (
+            <ReviewTuneRow key={row.key} row={row} review={review} />
           ))}
         </Group>
       )}
@@ -201,27 +375,27 @@ function ReviewStep({ session }: { session: ImportSession }) {
   )
 }
 
-function ReviewRow({ row, session }: { row: ImportRow; session: ImportSession }) {
-  const title = row.title.trim()
+function ReviewTuneRow({ row, review }: { row: ReviewRow; review: ReviewSession }) {
+  const { source } = row.tune
+  const title = row.tune.title.trim()
   const notes = [
-    ...(row.source !== title ? [row.source] : []),
-    ...(row.duplicate && title !== '' ? [ALREADY_IN_CATALOG] : []),
-    ...(row.warnings.includes('shortened') ? [SHORTENED_NOTE] : []),
+    ...(source !== '' && source !== title ? [source] : []),
+    ...(row.shortened ? [SHORTENED_NOTE] : []),
   ]
   return (
     <div className="flex items-start ps-1">
       <Checkbox
-        label={includeLabel(title || row.source)}
+        label={includeLabel(title || source)}
         isSelected={row.included}
-        onChange={(included) => session.setIncluded(row.key, included)}
+        onChange={(included) => review.setIncluded(row.key, included)}
       />
       <div className="min-w-0 flex-1">
         <TextField
           standalone
           label={TITLE_FIELD}
-          value={row.title}
+          value={row.tune.title}
           maxLength={TUNE_LIMITS.title}
-          onChange={(value) => session.setTitle(row.key, value)}
+          onChange={(title) => review.changeTune(row.key, { title })}
         />
         {notes.length > 0 && (
           <p className="t-secondary text-secondary -mt-2 ps-4 pe-4 pb-2 break-words">

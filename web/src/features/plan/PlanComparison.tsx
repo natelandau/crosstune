@@ -2,7 +2,7 @@ import { Check } from 'lucide-react'
 import { freeRecordingLimit } from '../../billing/plan'
 import { useEntitlementOrNull } from '../../billing/usePlan'
 import { comparison, type Cell } from './comparison'
-import { FeatureIcon } from './FeatureIcon'
+import { FeatureIcon } from '../../ui/FeatureIcon'
 import { COMPARE_FREE, COMPARE_PREMIUM } from './planCopy'
 
 /** What assistive tech reads for a check. */

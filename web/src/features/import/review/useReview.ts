@@ -1,0 +1,289 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { TuneStatus } from '../../../api/vocabulary'
+import { useAuthSession } from '../../../auth/AuthContext'
+import { useDb } from '../../../db/DbProvider'
+import { storedNewTuneStatus, type CatalogEntry } from '../../../db/types'
+import { instrumentsFrom } from '../../../domain/instruments'
+import { useAction } from '../../../ui/useAction'
+import { useAnalytics } from '../../../usage/AnalyticsProvider'
+import { countBucket } from '../../../usage/buckets'
+import { useCatalog } from '../../catalog/useCatalog'
+import { useActiveLists } from '../../lists/useLists'
+import { useSettingsRow } from '../../settings/useSettingsRow'
+import type { FoundTune } from '../foundTune'
+import { importListName, MERGE_TUNE_GONE } from '../importCopy'
+import {
+  importTunes,
+  TuneGoneError,
+  type ImportListChoice,
+  type ImportResult,
+} from '../importTunes'
+import { planImport } from './planImport'
+import { buildRows, cutTitle, type ReviewRow, type RowToWrite } from './reviewModel'
+import {
+  currentAnswers,
+  keepBothForAll,
+  mergeAll,
+  reviewSameNames,
+  type Answer,
+  type Answers,
+  type Question,
+} from './sameName'
+import { answerTunings, settleTunings, type SettledTunings, type TuningAnswer } from './tunings'
+
+/** The list choice's picker value: null adds to no list, `NEW_LIST` to a new one, else a list id. */
+export type ImportListKey = string | null
+
+// No list id can be it: ids are UUIDs, which never hold a NUL.
+export const NEW_LIST = '\u0000new'
+
+export interface ReviewSession {
+  /** Start over with the tunes that a source found. */
+  start: (tunes: readonly FoundTune[], listName?: string) => void
+  reset: () => void
+  /** True once the person changed or answered something, so a new start would lose it. */
+  isEdited: boolean
+
+  rows: ReviewRow[]
+  /** How many tunes past the import limit were left out. */
+  dropped: number
+  changeTune: (key: string, changes: Partial<FoundTune>) => void
+  setIncluded: (key: string, included: boolean) => void
+
+  /** The same-name questions, answered ones included. */
+  questions: Question[]
+  answer: (row: string, answer: Answer) => void
+  mergeAll: () => void
+  keepBothForAll: () => void
+
+  /** What to ask or say about tunings that name no instrument. */
+  tunings: Pick<SettledTunings<RowToWrite>, 'waiting' | 'ask' | 'assumed'>
+  tuningAnswer: TuningAnswer | null
+  answerTunings: (answer: TuningAnswer) => void
+
+  /** The status that every row has, or null when they differ. */
+  status: TuneStatus | null
+  setStatusForAll: (status: TuneStatus) => void
+  /** The status of a tune whose source gave none, from the New Tunes setting. */
+  defaultStatus: TuneStatus
+  listKey: ImportListKey
+  setListKey: (key: ImportListKey) => void
+  lists: { id: string; name: string }[]
+  listName: string
+  setListName: (name: string) => void
+
+  /** The rows that Add writes, with every answer so far. */
+  rowsToWrite: RowToWrite[]
+  /** The questions without an answer. The question about tunings counts as one. */
+  leftToChoose: number
+  /** How many new tunes Add creates. */
+  addCount: number
+  canAdd: boolean
+  add: () => Promise<void> | undefined
+  error: string | null
+  clearError: () => void
+  pending: boolean
+}
+
+const hasTitle = (row: ReviewRow) => row.tune.title.trim() !== ''
+
+const NO_TUNINGS: SettledTunings<RowToWrite> = { rows: [], assumed: [], waiting: [], ask: [] }
+
+/**
+ * The review of one import: its rows, the answers about them, the values set for all of them, and
+ * the write. Nothing merges, and Add does nothing, until every question has an answer.
+ *
+ * @param isActive - False while the import is closed, which pauses the reads.
+ * @param onAdded - Called when the write is done and the review is empty again.
+ */
+export function useReview(
+  isActive: boolean,
+  onAdded: (result: ImportResult) => void,
+): ReviewSession {
+  const db = useDb()
+  const { userId } = useAuthSession()
+  const analytics = useAnalytics()
+  const { error, pending, attempt, clear } = useAction()
+  const latestCatalog = useCatalog(isActive)
+  const settings = useSettingsRow(isActive)
+  const activeLists = useActiveLists()
+
+  const [catalog, setCatalog] = useState<CatalogEntry[] | undefined>(undefined)
+  const [rows, setRows] = useState<ReviewRow[]>([])
+  const [dropped, setDropped] = useState(0)
+  const [answers, setAnswers] = useState<Answers>(new Map())
+  const [tuningAnswer, setTuningAnswer] = useState<TuningAnswer | null>(null)
+  const [listKey, setListKey] = useState<ImportListKey>(null)
+  const [listName, setListName] = useState('')
+  const [isEdited, setIsEdited] = useState(false)
+
+  // Not while Add writes: the tunes it adds would ask about their own rows.
+  if (!pending && latestCatalog !== catalog) setCatalog(latestCatalog)
+
+  const names = useMemo(
+    () => (catalog ? reviewSameNames(rows, catalog, answers) : null),
+    [rows, catalog, answers],
+  )
+  const settled = useMemo(() => {
+    if (!names || settings === undefined) return NO_TUNINGS
+    const writable = names.rowsToWrite.filter((row) => hasTitle(row) || row.mergeInto)
+    return settleTunings(writable, instrumentsFrom(settings))
+  }, [names, settings])
+
+  // Stores only the answers in use after every change to the rows, the catalog, or the answers.
+  // An answer to a question that went away would otherwise settle a later one, unseen.
+  if (names) {
+    const used = currentAnswers(names.questions)
+    if (used.size !== answers.size) setAnswers(used)
+    if (tuningAnswer !== null && settled.waiting.length === 0) setTuningAnswer(null)
+  }
+
+  const rowsToWrite = useMemo(
+    () => (tuningAnswer === null ? settled.rows : answerTunings(settled.rows, tuningAnswer)),
+    [settled, tuningAnswer],
+  )
+
+  const reportDue = useRef(false)
+  useEffect(() => {
+    if (!reportDue.current || !names) return
+    reportDue.current = false
+    analytics.send('import_reviewed', {
+      reader: 'plain',
+      count_bucket: countBucket(rows.length),
+      duplicate_bucket: countBucket(names.questions.length),
+      has_warnings: rows.some((row) => row.shortened),
+    })
+  }, [names, rows, analytics])
+
+  const defaultStatus = storedNewTuneStatus(settings)
+  const statuses = new Set(rows.map(({ tune }) => tune.status ?? defaultStatus))
+  const [firstStatus = defaultStatus] = statuses
+
+  const openRows = new Set(names?.questions.flatMap(({ row, answer }) => (answer ? [] : row)))
+  const tuningsWait = settled.waiting.length > 0 && tuningAnswer === null
+  const leftToChoose = openRows.size + (tuningsWait ? 1 : 0)
+  const canAdd =
+    leftToChoose === 0 &&
+    rowsToWrite.length > 0 &&
+    !pending &&
+    (listKey !== NEW_LIST || listName.trim() !== '')
+
+  const fill = (tunes: readonly FoundTune[], name = importListName(new Date())) => {
+    const built = buildRows(tunes)
+    setRows(built.rows)
+    setDropped(built.dropped)
+    setAnswers(new Map())
+    setTuningAnswer(null)
+    setListKey(null)
+    setListName(name)
+    setIsEdited(false)
+    clear()
+  }
+
+  /** Make a handler that also records that the person changed the review. */
+  const edit =
+    <Args extends unknown[]>(change: (...args: Args) => void) =>
+    (...args: Args) => {
+      setIsEdited(true)
+      change(...args)
+    }
+
+  const changeRow = (key: string, change: (row: ReviewRow) => ReviewRow) =>
+    setRows((current) => current.map((row) => (row.key === key ? change(row) : row)))
+
+  const forget = (keys: readonly string[]) =>
+    setAnswers((current) => new Map([...current].filter(([row]) => !keys.includes(row))))
+
+  const changeTune = (key: string, changes: Partial<FoundTune>) => {
+    if (changes.title === undefined) {
+      changeRow(key, (row) => ({ ...row, tune: { ...row.tune, ...changes } }))
+      return
+    }
+    const title = cutTitle(changes.title)
+    // An edit replaces the cut title, so the row no longer says that it was cut.
+    changeRow(key, (row) => ({
+      ...row,
+      tune: { ...row.tune, ...changes, title },
+      shortened: false,
+    }))
+    forget([key])
+  }
+
+  const listChoice = (): ImportListChoice => {
+    if (listKey === null) return { kind: 'none' }
+    if (listKey === NEW_LIST) return { kind: 'new', name: listName.trim() }
+    return { kind: 'existing', listId: listKey }
+  }
+
+  const write = async () => {
+    const list = listChoice()
+    let result: ImportResult
+    try {
+      result = await importTunes(db, {
+        ...planImport(rowsToWrite, defaultStatus),
+        list,
+        settingsUserId: userId,
+      })
+    } catch (failure) {
+      if (!(failure instanceof TuneGoneError)) throw failure
+      forget(failure.rows)
+      throw new Error(MERGE_TUNE_GONE, { cause: failure })
+    }
+    const listed = countBucket(result.userTuneIds.length)
+    if (result.listId && result.listCreated) {
+      analytics.send('list_created', { list_id: result.listId, count_bucket: listed })
+    } else if (result.listId) {
+      analytics.send('tunes_added_to_list', { list_id: result.listId, count_bucket: listed })
+    }
+    analytics.send('import_completed', {
+      reader: 'plain',
+      count_bucket: countBucket(result.added),
+      skipped_bucket: countBucket(rows.filter((row) => !row.included || !hasTitle(row)).length),
+      list: list.kind,
+    })
+    fill([])
+    onAdded(result)
+  }
+
+  return {
+    start: (tunes, name) => {
+      reportDue.current = true
+      fill(tunes, name)
+    },
+    reset: () => fill([]),
+    isEdited,
+    rows,
+    dropped,
+    changeTune: edit(changeTune),
+    setIncluded: edit((key, included) => changeRow(key, (row) => ({ ...row, included }))),
+    questions: names?.questions ?? [],
+    answer: edit((row, answer) => setAnswers((current) => new Map(current).set(row, answer))),
+    mergeAll: edit(() => {
+      if (catalog) setAnswers(mergeAll(rows, catalog, answers))
+    }),
+    keepBothForAll: edit(() => {
+      if (catalog) setAnswers(keepBothForAll(rows, catalog, answers))
+    }),
+    tunings: settled,
+    tuningAnswer,
+    answerTunings: edit(setTuningAnswer),
+    status: statuses.size > 1 ? null : firstStatus,
+    setStatusForAll: edit((status) =>
+      setRows((current) => current.map((row) => ({ ...row, tune: { ...row.tune, status } }))),
+    ),
+    defaultStatus,
+    listKey,
+    setListKey: edit(setListKey),
+    lists: (activeLists ?? []).map((list) => ({ id: list.id, name: list.name })),
+    listName,
+    setListName: edit(setListName),
+    rowsToWrite,
+    leftToChoose,
+    addCount: rowsToWrite.filter((row) => !row.mergeInto && !openRows.has(row.key)).length,
+    canAdd,
+    add: () => (canAdd ? attempt(write) : undefined),
+    error,
+    clearError: clear,
+    pending,
+  }
+}

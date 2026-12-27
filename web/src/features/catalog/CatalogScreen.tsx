@@ -407,9 +407,13 @@ export function CatalogScreen() {
               hint={empty.hint}
               placeholder="tune"
               action={
-                <div className="flex items-center gap-2">
-                  <Button variant="primary" label={ADD_TUNE} onPress={addNewTune} />
-                  <Button variant="text" label={IMPORT_TUNES} onPress={() => setImporting(true)} />
+                <div className="flex flex-col items-center gap-2">
+                  <Button
+                    variant="primary"
+                    label={IMPORT_TUNES}
+                    onPress={() => setImporting(true)}
+                  />
+                  <Button variant="text" label={ADD_TUNE} onPress={addNewTune} />
                 </div>
               }
             />

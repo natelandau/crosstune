@@ -1,140 +1,132 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useAuthSession } from '../../auth/AuthContext'
-import { useAnalytics } from '../../usage/AnalyticsProvider'
-import { countBucket } from '../../usage/buckets'
-import type { ImportEntry } from '../../usage/events'
-import type { TuneStatus } from '../../api/vocabulary'
-import { useDb } from '../../db/DbProvider'
-import { storedNewTuneGenre, storedNewTuneStatus } from '../../db/types'
-import { useToast } from '../../ui/Toast'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useConfirm } from '../../ui/Confirm'
 import { useAction } from '../../ui/useAction'
 import { useEndOnClose } from '../../ui/useEndOnClose'
-import { useCatalog } from '../catalog/useCatalog'
-import { useActiveLists } from '../lists/useLists'
+import { useWindowFileDrop } from '../../ui/useFileDrop'
+import { instrumentsFrom } from '../../domain/instruments'
+import { holdMissingFileReload } from '../../platform/missingFileReload'
+import { useAnalytics } from '../../usage/AnalyticsProvider'
+import type { ImportEntry } from '../../usage/events'
+import { DISCARD } from '../capture/recordCopy'
 import { useSettingsRow } from '../settings/useSettingsRow'
-import { addedTunesToast, importListName, TEXT_FILES_ONLY } from './importCopy'
-import { importTunes, type ImportListChoice } from './importTunes'
-import { readPlainList } from './plainList'
-import { readTextFile } from './readTextFile'
 import {
-  buildReview,
-  foldedCatalogTitles,
-  isDuplicate,
-  markDuplicates,
-  suggestsHelp,
-  type ImportRow,
-} from './review'
-
-export type ImportStep = 'paste' | 'review'
-
-/** The list choice's picker value: null adds to no list, `NEW_LIST` to a new one, else a list id. */
-export type ImportListKey = string | null
-
-// No list id can be it: ids are UUIDs, which never hold a NUL.
-export const NEW_LIST = '\u0000new'
+  DISCARD_IMPORT_MESSAGE,
+  DISCARD_IMPORT_TITLE,
+  ONE_FILE_ONLY,
+  UNKNOWN_FILE_KIND,
+} from './importCopy'
+import {
+  currentPage,
+  historyFrom,
+  pageBack,
+  pageForward,
+  pageOpened,
+  sourcePageOpened,
+  START,
+  type Basis,
+  type FoundData,
+  type FoundTable,
+  type ImportPage,
+  type ImportSource,
+  type SourcePageName,
+} from './importPages'
+import { isImportFile, isPhoto, openImportFile } from './openImportFile'
+import { readList } from './readList'
+import { useReview, type ReviewSession } from './review/useReview'
+import { chooseColumns, findHeaderRow, tunesFromTable, type ColumnChoice } from './table/columns'
 
 export interface ImportSession {
-  step: ImportStep
+  page: ImportPage
+  canGoBack: boolean
+  back: () => void
+  /** Open the page of a source, with what the person did there before. */
+  openSource: (name: SourcePageName) => void
+
+  /**
+   * Take what a source found and go on: tunes to the review, a table to its columns, a workbook
+   * to its tabs. `basis` is what the data was read from, for `goForward`.
+   */
+  receive: (source: ImportSource, basis: Basis, found: FoundData) => void
+  /**
+   * Go to the page that Back left, with its edits, and return true. With a `basis`, only when
+   * that page was made from it. Ask before reading the same data again.
+   */
+  goForward: (basis?: Basis) => boolean
+  canGoForward: boolean
+
   text: string
   setText: (text: string) => void
-  /**
-   * Reads a picked or dropped text file into the field, replacing what is there. Any other file
-   * is refused with an error.
-   */
+  /** Read the pasted text and go on. */
+  readPaste: () => void
+  photos: readonly File[]
+  /** Take files that were chosen or dropped, and open the page for their kind. */
   openFiles: (files: File[]) => void
-  /** True once there is text to lose, so the sheet refuses a dismissal that would lose it. */
-  typed: boolean
-  canContinue: boolean
-  review: () => void
-  back: () => void
-  rows: ImportRow[]
-  dropped: number
-  showsHelp: boolean
-  setTitle: (key: string, title: string) => void
-  setIncluded: (key: string, included: boolean) => void
-  status: TuneStatus
-  setStatus: (status: TuneStatus) => void
-  genre: string
-  setGenre: (genre: string) => void
-  listKey: ImportListKey
-  setListKey: (key: ImportListKey) => void
-  lists: { id: string; name: string }[]
-  listName: string
-  setListName: (name: string) => void
-  /** The rows Add would create: checked, with a title. */
-  count: number
-  canAdd: boolean
-  add: () => Promise<void> | undefined
+  isReadingFile: boolean
+  isDraggingFiles: boolean
+
+  chooseTab: (index: number) => void
+  /** What each column of the shown table holds. Empty on any other page. */
+  columns: ColumnChoice[]
+  canImportColumns: boolean
+  importColumns: () => void
+
+  review: ReviewSession
+
+  /** True once there is something to lose, so closing asks first. */
+  hasData: boolean
   error: string | null
-  pending: boolean
+  /** Start again at the sources with nothing left over. */
+  restart: () => void
+  /** Close, after a question when there is something to lose. */
+  cancel: () => void
+  /** Answer a tap outside, Escape, or a device back press. */
+  dismiss: () => void
   closing: boolean
-  close: () => void
 }
 
-// By name, not type: a browser types many files, a .log among them, as text/plain.
-const isTextFile = (file: File) => /\.txt$/i.test(file.name)
+const NO_COLUMNS: ColumnChoice[] = []
 
-const adds = (row: ImportRow) => row.included && row.title.trim() !== ''
+const HOLDS_FOUND: ReadonlySet<ImportPage['name']> = new Set(['tab', 'columns', 'review'])
 
 /**
- * One import, from the pasted or opened text through the review to the write. Opening starts
- * a fresh import; Add writes every checked row with a title in one transaction and closes.
+ * One import, from the choice of a source to the write: which page shows, what the person gave
+ * so far, and the review. Opening starts a fresh import.
  */
 export function useImport(open: boolean, entry: ImportEntry): ImportSession {
-  const db = useDb()
-  const { userId } = useAuthSession()
   const analytics = useAnalytics()
-  const toast = useToast()
-  const { error, pending, attempt, clear } = useAction()
+  const confirm = useConfirm()
   const fileAction = useAction()
   const [closing, setClosing] = useState(false)
   const active = open && !closing
-  const catalog = useCatalog(active)
   const settings = useSettingsRow(active)
-  const activeLists = useActiveLists()
 
   const [openedFor, setOpenedFor] = useState(false)
-  const [step, setStep] = useState<ImportStep>('paste')
+  const [history, setHistory] = useState(START)
   const [text, setText] = useState('')
-  const [rows, setRows] = useState<ImportRow[]>([])
-  // The text the rows were read from, so Continue on the same text keeps the musician's edits.
-  const [reviewedText, setReviewedText] = useState<string | null>(null)
-  // The catalog the duplicate notes were checked against. A tune added since, as by a sync or
-  // while the musician looked back at the paste, marks its row on the review.
-  const [checkedAgainst, setCheckedAgainst] = useState<typeof catalog>(undefined)
-  const [dropped, setDropped] = useState(0)
-  const [showsHelp, setShowsHelp] = useState(false)
-  // Null follows the new-tune settings until the musician picks for this batch.
-  const [statusChoice, setStatusChoice] = useState<TuneStatus | null>(null)
-  const [genreChoice, setGenreChoice] = useState<string | null>(null)
-  const [listKey, setListKey] = useState<ImportListKey>(null)
-  const [listName, setListName] = useState('')
+  const [photos, setPhotos] = useState<readonly File[]>([])
+  const page = currentPage(history)
+
+  const clearDrafts = () => {
+    setText('')
+    setPhotos([])
+    fileAction.clear()
+  }
+  const review = useReview(active, ({ added, merged }) => {
+    setHistory(historyFrom({ name: 'done', added, merged }))
+    clearDrafts()
+  })
+  const reset = () => {
+    setHistory(START)
+    clearDrafts()
+    review.reset()
+  }
 
   if (open !== openedFor) {
     setOpenedFor(open)
     if (open) {
       setClosing(false)
-      setStep('paste')
-      setText('')
-      setRows([])
-      setReviewedText(null)
-      setDropped(0)
-      setShowsHelp(false)
-      setStatusChoice(null)
-      setGenreChoice(null)
-      setListKey(null)
-      setListName(importListName(new Date()))
-      clear()
-      fileAction.clear()
+      reset()
     }
-  }
-
-  const catalogTitles = useMemo(() => catalog && foldedCatalogTitles(catalog), [catalog])
-
-  // Not while Add writes or the sheet closes: the tunes just added would mark every row.
-  if (step === 'review' && !pending && !closing && catalog && catalog !== checkedAgainst) {
-    setCheckedAgainst(catalog)
-    setRows((current) => markDuplicates(current, catalog))
   }
 
   // Reported once per opening.
@@ -147,170 +139,178 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     }
   }, [open, entry, analytics])
 
-  // The closing sheet keeps its last content, so the pasted text and rows can go now.
+  // A reload would lose the import. The page says itself that a reader did not load.
+  useEffect(() => (active ? holdMissingFileReload() : undefined), [active])
+
+  // Counts the moves, so a file that is read after the person went elsewhere is ignored.
+  const moves = useRef(0)
+
+  // The closing sheet keeps its last content, so what the person gave can go now.
   useEndOnClose(closing, () => {
-    setText('')
-    setRows([])
-    setReviewedText(null)
+    moves.current += 1
+    reset()
   })
 
-  // Add takes only a press that starts once the review shows. The primary keeps its place as
-  // Continue becomes Add, so the second click of a double click would land on Add.
-  const addArmed = useRef(false)
-  useLayoutEffect(() => {
-    if (step !== 'review') return
-    addArmed.current = false
-    const arm = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? !event.repeat : event.detail <= 1)
-        addArmed.current = true
-    }
-    document.addEventListener('click', arm, true)
-    document.addEventListener('keydown', arm, true)
-    return () => {
-      document.removeEventListener('click', arm, true)
-      document.removeEventListener('keydown', arm, true)
-    }
-  }, [step])
-
-  const status = statusChoice ?? storedNewTuneStatus(settings)
-  const genre = genreChoice ?? storedNewTuneGenre(settings)?.trim() ?? ''
-  const count = rows.filter(adds).length
-  const typed = text.trim() !== ''
-
-  const review = () => {
-    if (!catalog || settings === undefined || !typed) return
-    clear()
+  const move = (change: (current: typeof history) => typeof history) => {
+    moves.current += 1
     fileAction.clear()
-    if (text === reviewedText) {
-      setStep('review')
+    review.clearError()
+    setHistory(change)
+  }
+
+  const columns = useMemo(
+    () =>
+      page.name === 'columns' && settings !== undefined
+        ? chooseColumns(page.table.rows, instrumentsFrom(settings), page.headerRow)
+        : NO_COLUMNS,
+    [page, settings],
+  )
+  const canImportColumns =
+    columns.some(({ target }) => target === 'title') &&
+    !columns.some(({ target }) => target === 'choose_instrument')
+
+  const openColumns = (source: ImportSource, basis: Basis, table: FoundTable) => {
+    const headerRow = findHeaderRow(table.rows, table.fromMarkdown)
+    move((current) => pageOpened(current, { name: 'columns', source, table, headerRow }, basis))
+  }
+
+  const receive = (source: ImportSource, basis: Basis, found: FoundData) => {
+    if (found.kind === 'tunes') {
+      review.start(found.tunes, found.listName)
+      move((current) => pageOpened(current, { name: 'review', source }, basis))
       return
     }
-    const built = buildReview(readPlainList(text), catalog)
-    setRows(built.rows)
-    setCheckedAgainst(catalog)
-    setReviewedText(text)
-    setDropped(built.dropped)
-    // A paste that gave no rows was not read as meant, so the help is worth showing too.
-    setShowsHelp(built.rows.length === 0 || suggestsHelp(built))
-    setStep('review')
-    analytics.send('import_reviewed', {
-      reader: 'plain',
-      count_bucket: countBucket(built.rows.length),
-      duplicate_bucket: countBucket(built.rows.filter((row) => row.duplicate).length),
-      has_warnings: built.rows.some((row) => row.warnings.length > 0),
+    if (found.kind === 'table') {
+      openColumns(source, basis, found.table)
+      return
+    }
+    const { workbook, title } = found
+    const [only, second] = workbook.tabs
+    if (only && !second) openColumns(source, basis, tableOfTab(only.rows, workbook.date1904))
+    else move((current) => pageOpened(current, { name: 'tab', source, workbook, title }, basis))
+  }
+
+  const goForward = (basis?: Basis) => {
+    const next = pageForward(history, basis)
+    if (next) move(() => next)
+    return next !== null
+  }
+
+  const back = () => {
+    if (!review.pending) move(pageBack)
+  }
+
+  const hasFound = history.visits.some((visit) => HOLDS_FOUND.has(visit.page.name))
+  const hasData = text.trim() !== '' || photos.length > 0 || hasFound
+
+  const askDiscard = () =>
+    confirm({
+      title: DISCARD_IMPORT_TITLE,
+      message: DISCARD_IMPORT_MESSAGE,
+      action: DISCARD,
     })
+
+  /** Run a step that replaces the review, after a question when the person worked on it. */
+  const replaceReview = async (step: () => void) => {
+    if (review.isEdited) {
+      if (!(await askDiscard())) return
+      review.reset()
+    }
+    step()
   }
 
-  const listChoice = (): ImportListChoice => {
-    if (listKey === null) return { kind: 'none' }
-    if (listKey === NEW_LIST) return { kind: 'new', name: listName.trim() }
-    return { kind: 'existing', listId: listKey }
-  }
-
-  const canAdd =
-    count > 0 && !pending && !closing && (listKey !== NEW_LIST || listName.trim() !== '')
-
-  const add = () => {
-    if (!canAdd || !addArmed.current) return
-    const chosen = rows.filter(adds)
-    const list = listChoice()
-    const skipped = rows.length - chosen.length
-    return attempt(
-      async () => {
-        const result = await importTunes(db, {
-          tunes: chosen.map(({ key, title }) => ({
-            row: key,
-            kind: 'new',
-            tune: { title, genre: genre.trim() || null, composer_names: [] },
-            userTune: { status, learned_from_names: [] },
-            links: [],
-          })),
-          list,
-          turnOn: [],
-          settingsUserId: userId,
-        })
-        const added = countBucket(result.userTuneIds.length)
-        if (result.listId && result.listCreated) {
-          analytics.send('list_created', { list_id: result.listId, count_bucket: added })
-        } else if (result.listId) {
-          analytics.send('tunes_added_to_list', { list_id: result.listId, count_bucket: added })
-        }
-        analytics.send('import_completed', {
-          reader: 'plain',
-          count_bucket: added,
-          skipped_bucket: countBucket(skipped),
-          list: list.kind,
-        })
-      },
-      () => {
-        toast.show(addedTunesToast(chosen.length))
-        setClosing(true)
-      },
-    )
+  const readFile = (file: File) => {
+    move(() => sourcePageOpened(START, 'file'))
+    const started = moves.current
+    fileAction.run(async () => {
+      try {
+        const found = await openImportFile(file)
+        if (moves.current === started) receive('file', file, found)
+      } catch (error) {
+        // A person who has gone to another page no longer waits for this file.
+        if (moves.current === started) throw error
+      }
+    })
   }
 
   const openFiles = (files: File[]) => {
-    const file = files.find(isTextFile)
-    fileAction.run(async () => {
-      if (!file) throw new Error(TEXT_FILES_ONLY)
-      setText(await readTextFile(file))
-    })
+    if (review.pending || files.length === 0) return
+    const [first] = files
+    if (files.every(isPhoto)) {
+      void replaceReview(() => {
+        move(() => sourcePageOpened(START, 'photos'))
+        setPhotos((current) => [...current, ...files])
+      })
+    } else if (first && files.length === 1 && isImportFile(first)) {
+      void replaceReview(() => readFile(first))
+    } else {
+      const refusal = files.every(isImportFile) ? ONE_FILE_ONLY : UNKNOWN_FILE_KIND
+      fileAction.run(() => Promise.reject(new Error(refusal)))
+    }
+  }
+  const isDraggingFiles = useWindowFileDrop(active, openFiles)
+
+  const cancel = async () => {
+    if (review.pending) return
+    if (!hasData || (await askDiscard())) setClosing(true)
   }
 
   return {
-    step,
+    page,
+    canGoBack: history.at > 0,
+    back,
+    openSource: (name) => {
+      const isAhead = history.visits[history.at + 1]?.page.name === name
+      const step = () => move((current) => sourcePageOpened(current, name))
+      if (isAhead) step()
+      else void replaceReview(step)
+    },
+    receive,
+    goForward,
+    canGoForward: pageForward(history) !== null,
     text,
-    // New text is the musician's answer to a refused or unreadable file.
+    // New text is the person's answer to a refused file.
     setText: (next) => {
       setText(next)
       fileAction.clear()
     },
+    readPaste: () => {
+      if (text.trim() === '' || goForward(text)) return
+      receive('paste', text, { kind: 'tunes', tunes: readList(text).tunes })
+    },
+    photos,
     openFiles,
-    typed,
-    // A file still being read would replace the text behind the review.
-    canContinue: typed && catalog !== undefined && settings !== undefined && !fileAction.pending,
+    isReadingFile: fileAction.pending,
+    isDraggingFiles,
+    chooseTab: (index) => {
+      const tab = page.name === 'tab' ? page.workbook.tabs[index] : undefined
+      if (page.name !== 'tab' || !tab || goForward(tab)) return
+      openColumns(page.source, tab, tableOfTab(tab.rows, page.workbook.date1904))
+    },
+    columns,
+    canImportColumns,
+    importColumns: () => {
+      if (page.name !== 'columns' || !canImportColumns || goForward(page)) return
+      const { rows, date1904, otherTunes } = page.table
+      const tunes = tunesFromTable(rows, columns, page.headerRow, date1904)
+      receive(page.source, page, { kind: 'tunes', tunes: [...tunes, ...otherTunes] })
+    },
     review,
-    back: () => {
-      if (pending) return
-      setStep('paste')
-      clear()
+    hasData,
+    error: review.error ?? fileAction.error,
+    restart: () => {
+      moves.current += 1
+      reset()
     },
-    rows,
-    dropped,
-    showsHelp,
-    setTitle: (key, title) =>
-      setRows((current) =>
-        current.map((row) =>
-          row.key === key
-            ? {
-                ...row,
-                title,
-                duplicate: catalogTitles ? isDuplicate(title, catalogTitles) : row.duplicate,
-                // An edit replaces the cut title, so it no longer says what was read.
-                warnings: [],
-              }
-            : row,
-        ),
-      ),
-    setIncluded: (key, included) =>
-      setRows((current) => current.map((row) => (row.key === key ? { ...row, included } : row))),
-    status,
-    setStatus: setStatusChoice,
-    genre,
-    setGenre: setGenreChoice,
-    listKey,
-    setListKey,
-    lists: (activeLists ?? []).map((list) => ({ id: list.id, name: list.name })),
-    listName,
-    setListName,
-    count,
-    canAdd,
-    add,
-    error: error ?? fileAction.error,
-    pending,
+    cancel: () => void cancel(),
+    dismiss: () => {
+      if (hasData && history.at > 0) back()
+      else void cancel()
+    },
     closing,
-    close: () => {
-      if (!pending) setClosing(true)
-    },
   }
+}
+
+function tableOfTab(rows: string[][], date1904: boolean): FoundTable {
+  return { rows, fromMarkdown: false, date1904, otherTunes: [] }
 }
