@@ -46,7 +46,7 @@ from crosstune.jobs.runner import JobRunner
 from crosstune.links.router import public_router as public_links_router
 from crosstune.links.router import router as links_router
 from crosstune.links.search.backoff import Backoff
-from crosstune.links.search.budget import OutboundBudget
+from crosstune.links.search.budget import OutboundBudget, TokenBucket
 from crosstune.links.search.registry import SearchTokens
 from crosstune.links.search.registry import adapters as search_adapters
 from crosstune.logging import configure_logging
@@ -174,7 +174,12 @@ def _install_search(app: FastAPI, settings: Settings) -> None:
     """Build the music search state every request shares: credentials, holds, and budget."""
     app.state.search_tokens = SearchTokens.from_settings(settings)
     app.state.search_backoff = Backoff()
-    app.state.search_budget = OutboundBudget.from_settings(settings)
+    app.state.tidal_total = TokenBucket(
+        burst=settings.tidal_total_burst, per_second=settings.tidal_total_requests_per_second
+    )
+    app.state.search_budget = OutboundBudget.from_settings(
+        settings, tidal_total=app.state.tidal_total
+    )
     app.state.search_adapters = search_adapters(
         settings, app.state.search_tokens, app.state.search_backoff, app.state.search_budget
     )
@@ -186,7 +191,9 @@ def _install_search(app: FastAPI, settings: Settings) -> None:
     app.state.public_search_limiter = RateLimiter(
         limit=settings.public_searches_per_minute, window_seconds=60.0
     )
-    app.state.search_budget_public = OutboundBudget.from_public_settings(settings)
+    app.state.search_budget_public = OutboundBudget.from_public_settings(
+        settings, tidal_total=app.state.tidal_total
+    )
     app.state.search_adapters_public = search_adapters(
         settings,
         app.state.search_tokens,
@@ -196,7 +203,12 @@ def _install_search(app: FastAPI, settings: Settings) -> None:
 
 
 def _install_playlist_reads(app: FastAPI, settings: Settings) -> None:
-    """Build the limits and budgets of playlist reads. They share the search's credentials."""
+    """Build the limits, holds, and budgets of playlist reads, after the search's.
+
+    They share the search's credentials and its count of all TIDAL requests.
+    """
+    # Apart from the search's holds, so a limited import never stops search.
+    app.state.import_playlist_backoff = Backoff()
     app.state.import_playlist_limiter = RateLimiter(
         limit=settings.import_playlist_reads_per_minute, window_seconds=60.0
     )
@@ -206,10 +218,12 @@ def _install_playlist_reads(app: FastAPI, settings: Settings) -> None:
     app.state.import_playlist_budget = playlist_budget(
         burst=settings.import_playlist_tidal_burst,
         per_second=settings.import_playlist_tidal_requests_per_second,
+        tidal_total=app.state.tidal_total,
     )
     app.state.import_playlist_budget_public = playlist_budget(
         burst=settings.public_import_playlist_tidal_burst,
         per_second=settings.public_import_playlist_tidal_requests_per_second,
+        tidal_total=app.state.tidal_total,
     )
 
 

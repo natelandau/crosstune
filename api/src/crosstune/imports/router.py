@@ -256,7 +256,8 @@ async def _read_playlist(
         tokens=state.search_tokens,
         client=state.http_client,
         budget=budget,
-        backoff=state.search_backoff,
+        search_backoff=state.search_backoff,
+        playlist_backoff=state.import_playlist_backoff,
         timeout=state.settings.link_resolve_timeout_seconds,
     )
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 from typing import TYPE_CHECKING
 
@@ -11,6 +12,7 @@ from pydantic import SecretStr
 
 from crosstune.imports.playlists import PlaylistRef, parse_playlist, playlist_budget
 from crosstune.links.search.backoff import Backoff
+from crosstune.links.search.budget import OutboundBudget, OverBudgetError, TokenBucket
 from crosstune.links.search.registry import SearchTokens
 from crosstune.links.search.tokens import TIDAL_TOKEN_URL
 from crosstune.request_log import INSTALL_ID_STATE_KEY, REQUEST_LOGGER
@@ -102,6 +104,7 @@ class FakeServices:
             200, json={"access_token": "tidal-access", "expires_in": 86_400}
         )
         self.error: Exception | None = None
+        self.on_request: Callable[[], None] | None = None
         self.answers: dict[tuple[str, str | None], httpx2.Response] = {
             (APPLE_PATH, None): _json({"data": [{"attributes": {"name": "Kitchen Tunes"}}]}),
             (f"{APPLE_PATH}/tracks", None): _json(
@@ -122,6 +125,8 @@ class FakeServices:
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         self.calls.append(request)
+        if self.on_request is not None:
+            self.on_request()
         if str(request.url) == TIDAL_TOKEN_URL:
             return self.token_answer
         if self.error is not None:
@@ -162,13 +167,18 @@ def clock() -> Clock:
 
 
 @pytest.fixture
-def make_budget(clock: Clock) -> Callable[..., object]:
-    """Build a playlist budget whose waits move the clock and take no time."""
+def make_budget(settings: Settings, clock: Clock) -> Callable[..., object]:
+    """Build a playlist budget, with search idle, whose waits move the clock and take no time."""
+    total = TokenBucket(
+        burst=settings.tidal_total_burst,
+        per_second=settings.tidal_total_requests_per_second,
+        clock=clock,
+    )
 
     async def sleep(seconds: float) -> None:
         clock.now += seconds
 
-    return lambda **sizes: playlist_budget(**sizes, clock=clock, sleep=sleep)
+    return lambda **sizes: playlist_budget(**sizes, tidal_total=total, clock=clock, sleep=sleep)
 
 
 @pytest.fixture
@@ -188,6 +198,7 @@ def services(app: FastAPI, settings: Settings, clock: Clock, make_budget) -> Fak
         )
     )
     app.state.search_backoff = Backoff(clock=clock)
+    app.state.import_playlist_backoff = Backoff(clock=clock)
     app.state.import_playlist_budget = make_budget(burst=1, per_second=1.0)
     app.state.import_playlist_budget_public = make_budget(burst=1, per_second=0.5)
     return fake
@@ -286,6 +297,71 @@ async def test_keeps_only_tracks_with_a_title_and_cuts_long_text(
     assert track["performer"] == "y" * LIMITS["recordings"]["players"]
 
 
+async def test_a_part_with_only_videos_leads_to_the_next(services, post) -> None:
+    body = tidal_items(("1", "A Video", None), cursor=CURSOR)
+    body["data"][0]["type"] = "videos"
+    services.answer_tracks("tidal", _json(body))
+
+    part = (await post(TIDAL_LINK)).json()
+
+    assert (part["tracks"], part["next_position"]) == ([], CURSOR)
+
+
+@pytest.mark.parametrize("provider", LINKS)
+@pytest.mark.parametrize(
+    ("answer", "name"),
+    [
+        pytest.param(httpx2.Response(404), None, id="missing"),
+        pytest.param(httpx2.Response(401), None, id="credentials-refused"),
+        pytest.param(httpx2.Response(429), None, id="limited"),
+        pytest.param(httpx2.Response(200, text="Kitchen"), None, id="not-json"),
+        pytest.param("K" * 300, "K" * LIMITS["lists"]["name"], id="long"),
+    ],
+)
+async def test_the_name_never_costs_the_tracks(services, post, provider, answer, name) -> None:
+    if isinstance(answer, str):
+        data: object = {"attributes": {"name": answer}}
+        answer = _json({"data": [data] if provider == "apple_music" else data})
+    services.answers[{"apple_music": APPLE_PATH, "tidal": TIDAL_PATH}[provider], None] = answer
+
+    response = await post(LINKS[provider])
+
+    assert response.status_code == 200
+    assert response.json()["name"] == name
+    assert len(response.json()["tracks"]) == 2
+
+
+async def test_no_connection_is_held_while_a_playlist_is_read(services, post, engine) -> None:
+    held: list[int] = []
+    services.on_request = lambda: held.append(engine.pool.checkedout())
+
+    assert (await post(TIDAL_LINK)).status_code == 200
+
+    assert held == [0, 0, 0]
+
+
+@pytest.mark.parametrize("provider", LINKS)
+async def test_a_limited_service_is_left_alone_until_its_wait_is_over(
+    services, clock, client, post, provider
+) -> None:
+    services.answer_tracks(provider, httpx2.Response(429, headers={"Retry-After": "30"}))
+    await post(LINKS[provider])
+    sent = len(services.calls)
+    clock.now += 10
+
+    # Every caller shares the hold, since the service limits the app.
+    refused = await client.post(
+        PUBLIC_URL, json={"url": LINKS[provider]}, headers=install_headers()
+    )
+    assert (refused.status_code, refused.headers["Retry-After"]) == (429, "20")
+    assert refused.json()["limit"] == "wait"
+    assert len(services.calls) == sent
+
+    clock.now += 20
+    await post(LINKS[provider])
+    assert len(services.calls) > sent
+
+
 async def test_a_track_with_no_page_keeps_its_title(services, post) -> None:
     services.answer_tracks("apple_music", _json({"data": [_song(1, "Sally Ann", url=None)]}))
 
@@ -307,9 +383,7 @@ async def test_reads_a_part_of_300_tracks(services, post) -> None:
     [("apple_music", 404), ("tidal", 404), ("tidal", 403)],
 )
 async def test_private_playlist_is_404(services, post, caplog, provider, status) -> None:
-    services.answers.clear()
-    for path in (APPLE_PATH, TIDAL_PATH):
-        services.answers[path, None] = httpx2.Response(status)
+    services.answer_tracks(provider, httpx2.Response(status))
 
     response = await post(LINKS[provider])
 
@@ -350,10 +424,24 @@ async def test_position_cannot_change_the_address(
     ("provider", "body"),
     [
         pytest.param(
-            "apple_music", {"data": [], "next": "/v1/tracks?offset=0"}, id="apple-same-place"
+            "apple_music",
+            {"data": [_song(1, "Sally Ann")], "next": "/v1/tracks?offset=0"},
+            id="apple-same-place",
         ),
-        pytest.param("apple_music", {"data": [], "next": "/v1/tracks"}, id="apple-no-place"),
-        pytest.param("tidal", tidal_items(cursor="a b"), id="tidal-not-a-position"),
+        pytest.param(
+            "apple_music",
+            {"data": [_song(1, "Sally Ann")], "next": "/v1/tracks"},
+            id="apple-no-place",
+        ),
+        pytest.param(
+            "apple_music", {"data": [], "next": "/v1/tracks?offset=300"}, id="apple-empty-part"
+        ),
+        pytest.param(
+            "tidal",
+            tidal_items(("1", "Sally Ann", None), cursor="a b"),
+            id="tidal-not-a-position",
+        ),
+        pytest.param("tidal", tidal_items(cursor=CURSOR), id="tidal-empty-part"),
     ],
 )
 async def test_a_next_position_that_cannot_be_used_is_502(services, post, provider, body) -> None:
@@ -364,7 +452,7 @@ async def test_a_next_position_that_cannot_be_used_is_502(services, post, provid
 
 async def test_a_cursor_that_does_not_move_is_502(services, post) -> None:
     services.answers[f"{TIDAL_PATH}/relationships/items", CURSOR] = _json(
-        tidal_items(cursor=CURSOR)
+        tidal_items(("1", "Sally Ann", None), cursor=CURSOR)
     )
 
     assert (await post(TIDAL_LINK, CURSOR)).status_code == 502
@@ -414,25 +502,33 @@ async def test_a_failed_read(app, services, post, caplog, provider, answer, expe
 
 
 async def test_apple_refusing_the_credentials_is_not_a_private_playlist(services, post) -> None:
-    services.answers[APPLE_PATH, None] = httpx2.Response(403)
+    services.answer_tracks("apple_music", httpx2.Response(403))
 
     assert (await post(APPLE_LINK)).status_code == 502
 
 
 async def test_a_refused_tidal_token_is_replaced_on_the_next_read(services, post) -> None:
-    services.answers[TIDAL_PATH, None], good = (
-        httpx2.Response(401),
-        services.answers[TIDAL_PATH, None],
-    )
+    services.answer_tracks("tidal", httpx2.Response(401))
     await post(TIDAL_LINK)
-    services.answers[TIDAL_PATH, None] = good
+    services.answer_tracks("tidal", _json(tidal_items()))
 
     assert (await post(TIDAL_LINK)).status_code == 200
     assert [str(call.url) for call in services.calls].count(TIDAL_TOKEN_URL) == 2
 
 
-async def test_a_refusal_of_the_token_request_is_not_a_private_playlist(services, post) -> None:
-    services.token_answer = httpx2.Response(403)
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param(httpx2.Response(403), id="refused"),
+        pytest.param(httpx2.Response(200, json={}), id="no-token"),
+        pytest.param(
+            httpx2.Response(200, json={"access_token": "a", "expires_in": 10**400}),
+            id="huge-lifetime",
+        ),
+    ],
+)
+async def test_a_failed_token_request_is_not_a_private_playlist(services, post, answer) -> None:
+    services.token_answer = answer
 
     assert (await post(TIDAL_LINK)).status_code == 502
 
@@ -457,10 +553,10 @@ async def test_a_search_hold_stops_playlist_reads(app, clock, services, post) ->
 
 async def test_playlist_reads_leave_the_search_budget_alone(app, client, clock, services) -> None:
     before = clock.now
-    # The first part takes a token, the name, and the tracks: more than the burst.
+    # With search idle, the playlist's own rate decides: the tracks, then the name 2 s later.
     response = await client.post(PUBLIC_URL, json={"url": TIDAL_LINK}, headers=install_headers())
     assert response.status_code == 200, response.text
-    assert clock.now - before == pytest.approx(4)
+    assert clock.now - before == pytest.approx(2)
 
     # With no refill, both searches still have all of their own requests.
     for budget, burst in (
@@ -473,10 +569,74 @@ async def test_playlist_reads_leave_the_search_budget_alone(app, client, clock, 
     await app.state.import_playlist_budget.spend(Provider.TIDAL, max_wait=0)
 
 
+async def test_the_apps_budgets_share_one_count_of_tidal_requests(app, settings) -> None:
+    for budget, burst in (
+        (app.state.search_budget, settings.tidal_search_burst),
+        (app.state.search_budget_public, settings.public_search_tidal_burst),
+    ):
+        for _ in range(burst):
+            await budget.spend(Provider.TIDAL, max_wait=0)
+
+    for budget in (app.state.import_playlist_budget, app.state.import_playlist_budget_public):
+        with pytest.raises(OverBudgetError):
+            await budget.spend(Provider.TIDAL, max_wait=0)
+
+
+async def test_a_playlist_waits_for_search_and_never_the_reverse(
+    app, settings, clock, services, post
+) -> None:
+    total = TokenBucket(
+        burst=settings.tidal_total_burst,
+        per_second=settings.tidal_total_requests_per_second,
+        clock=clock,
+    )
+    searches = [
+        OutboundBudget.from_settings(settings, tidal_total=total, clock=clock),
+        OutboundBudget.from_public_settings(settings, tidal_total=total, clock=clock),
+    ]
+    searched: list[float] = []
+
+    async def search_all() -> None:
+        for budget in searches:
+            with contextlib.suppress(OverBudgetError):
+                while True:
+                    await budget.spend(Provider.TIDAL, max_wait=0)
+                    searched.append(clock.now)
+
+    async def sleep(seconds: float) -> None:
+        # Search takes every request it may, up to the moment the playlist wakes.
+        end = clock.now + seconds
+        while clock.now < end:
+            clock.now = min(clock.now + 0.05, end)
+            await search_all()
+
+    started = clock.now
+    await search_all()
+    app.state.import_playlist_budget = playlist_budget(
+        burst=1, per_second=1.0, tidal_total=total, clock=clock, sleep=sleep
+    )
+
+    response = await post(TIDAL_LINK)
+
+    assert response.status_code == 429, response.text
+    assert response.json()["limit"] == "wait"
+    assert int(response.headers["Retry-After"]) > 0
+    assert services.calls == []
+    # Search sent its bursts and its whole rate, as with no playlist at all.
+    burst = settings.tidal_search_burst + settings.public_search_tidal_burst
+    rate = settings.tidal_search_requests_per_second + (
+        settings.public_search_tidal_requests_per_second
+    )
+    assert len(searched) >= burst + int(rate * (clock.now - started)) - 2
+
+
 async def test_an_empty_budget_says_when_the_next_request_is_due(
     app, make_budget, services, post
 ) -> None:
     app.state.import_playlist_budget = make_budget(burst=1, per_second=0.1)
+    # The tracks take the only request, and the part goes out without its name.
+    first = await post(TIDAL_LINK)
+    assert (first.status_code, first.json()["name"]) == (200, None)
 
     response = await post(TIDAL_LINK)
 

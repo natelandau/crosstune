@@ -18,6 +18,7 @@ from urllib.parse import quote, urlsplit
 import httpx2
 
 from crosstune.errors import (
+    AppError,
     LimitReason,
     NotFoundError,
     PlaylistReadError,
@@ -60,9 +61,9 @@ _APPLE_PAGE_SIZE = 300
 # One Apple track is about 1 KB, so 300 are over the usual cap. Six times that leaves room for
 # long names and previews.
 MAX_PLAYLIST_BYTES = 2_000_000
-# A first part asks TIDAL for the name and the tracks, and sometimes for a token before them. The
-# smallest budget has one request at once and the next 2 seconds later, so a search's shorter
-# wait would refuse every first part.
+# A first part asks TIDAL for the tracks, then the name. The smallest budget has one request at
+# once and the next 2 seconds later, so a search's shorter wait would never leave time for the
+# name. The rest covers a few callers at once.
 PLAYLIST_WAIT_SECONDS = 5.0
 # How long to wait when a service says that it is busy but not for how long.
 _BUSY_WAIT_SECONDS = 5.0
@@ -112,6 +113,7 @@ def playlist_budget(
     *,
     burst: int,
     per_second: float,
+    tidal_total: TokenBucket | None = None,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> OutboundBudget:
@@ -122,6 +124,7 @@ def playlist_budget(
     Args:
         burst: How many TIDAL requests may go out at once.
         per_second: How many TIDAL requests may go out each second after that.
+        tidal_total: The count of every TIDAL request the app makes, which each read waits for.
         clock: A monotonic clock, injected by tests.
         sleep: Waits for a request that is due soon, injected by tests.
 
@@ -129,17 +132,24 @@ def playlist_budget(
         OutboundBudget: The budget.
     """
     bucket = TokenBucket(burst=burst, per_second=per_second, clock=clock)
-    return OutboundBudget({Provider.TIDAL: bucket}, max_wait=PLAYLIST_WAIT_SECONDS, sleep=sleep)
+    return OutboundBudget(
+        {Provider.TIDAL: bucket},
+        max_wait=PLAYLIST_WAIT_SECONDS,
+        sleep=sleep,
+        tidal_total=tidal_total,
+        waits_for_total=True,
+    )
 
 
-async def read_playlist(
+async def read_playlist(  # noqa: PLR0913 -- every option after the position is keyword-only
     ref: PlaylistRef,
     start_position: str | None,
     *,
     tokens: SearchTokens,
     client: httpx2.AsyncClient,
     budget: OutboundBudget,
-    backoff: Backoff,
+    search_backoff: Backoff,
+    playlist_backoff: Backoff,
     timeout: float,  # noqa: ASYNC109 -- bounds each request, not the waits for the budget
 ) -> PlaylistResponse:
     """Read one part of a playlist, in the playlist's order.
@@ -147,11 +157,13 @@ async def read_playlist(
     Args:
         ref: The playlist.
         start_position: The `next_position` of the part before, or None for the first part,
-            which also gives the playlist's name.
+            which also gives the playlist's name when the service gives it.
         tokens: The services' credentials.
         client: The outbound HTTP client.
         budget: The budget for playlist reads.
-        backoff: The holds that search set. A playlist read honors them and never sets one.
+        search_backoff: The holds that search set. A playlist read honors them and never sets
+            one, so an import cannot stop search.
+        playlist_backoff: The holds that playlist reads set and honor.
         timeout: Seconds each request may take.
 
     Returns:
@@ -160,18 +172,25 @@ async def read_playlist(
     Raises:
         NotFoundError: The playlist is missing or private, or the position is not one of its own.
         TooManyRequestsError: The budget is empty, or the service asked for a wait.
-        PlaylistReadError: The service gave no usable answer.
+        PlaylistReadError: The service gave no usable answer about the tracks.
         ServiceUnavailableError: The API has no credentials for the service.
     """
     token = tokens.apple_music if ref.provider == Provider.APPLE_MUSIC else tokens.tidal
     if token is None:
         msg = f"Reading {ref.provider.value} playlists is not available"
         raise ServiceUnavailableError(msg)
-    held_seconds = backoff.seconds_left(ref.provider)
+    held_seconds = max(
+        search_backoff.seconds_left(ref.provider), playlist_backoff.seconds_left(ref.provider)
+    )
     if held_seconds > 0:
         raise TooManyRequestsError(held_seconds, reason=LimitReason.IMPORT_PLAYLIST)
     service = _Service(
-        provider=ref.provider, token=token, client=client, budget=budget, timeout=timeout
+        provider=ref.provider,
+        token=token,
+        client=client,
+        budget=budget,
+        backoff=playlist_backoff,
+        timeout=timeout,
     )
     if ref.provider == Provider.APPLE_MUSIC:
         return await _read_apple_music(ref, start_position, service=service)
@@ -184,12 +203,6 @@ async def _read_apple_music(
     if start_position is not None and not _APPLE_POSITION.fullmatch(start_position):
         raise NotFoundError(_NOT_FOUND)
     url = APPLE_PLAYLIST_URL.format(storefront=ref.storefront, id=ref.playlist_id)
-    name = None
-    if start_position is None:
-        body = await service.get(url, {})
-        name = text(
-            field(field(next(iter(items(field(body, "data"))), None), "attributes"), "name")
-        )
     page_position = {} if start_position is None else {"offset": start_position}
     body = await service.get(f"{url}/tracks", {"limit": str(_APPLE_PAGE_SIZE), **page_position})
     tracks = [
@@ -204,10 +217,15 @@ async def _read_apple_music(
         if field(playlist_entry, "type") == "songs"
         for data in [field(playlist_entry, "attributes")]
     ]
+    next_position = _next_offset(body, start_position)
+    name = None
+    if start_position is None:
+        body = await service.get_details(url, {})
+        name = _playlist_name(next(iter(items(field(body, "data"))), None))
     return PlaylistResponse(
         name=name,
         tracks=[track for track in tracks if track is not None],
-        next_position=_next_offset(body, start_position),
+        next_position=next_position,
     )
 
 
@@ -217,7 +235,12 @@ def _next_offset(body: object, start_position: str | None) -> str | None:
         return None
     parsed = _APPLE_NEXT.search(next_position) if isinstance(next_position, str) else None
     # A place that does not move on would send the client round the same part for ever.
-    if parsed is None or int(parsed["offset"]) <= int(start_position or 0):
+    # An empty part could do so as well, with a place that always moves.
+    if (
+        parsed is None
+        or int(parsed["offset"]) <= int(start_position or 0)
+        or not field(body, "data")
+    ):
         raise _unreadable(Provider.APPLE_MUSIC)
     return parsed["offset"]
 
@@ -227,10 +250,6 @@ async def _read_tidal(
 ) -> PlaylistResponse:
     url = TIDAL_PLAYLIST_URL.format(id=ref.playlist_id)
     country = {"countryCode": FALLBACK_COUNTRY}
-    name = None
-    if start_position is None:
-        body = await service.get(url, country)
-        name = text(field(field(field(body, "data"), "attributes"), "name"))
     page_position = {} if start_position is None else {"page[cursor]": start_position}
     body = await service.get(
         f"{url}/relationships/items", {**country, "include": "items.artists", **page_position}
@@ -253,25 +272,37 @@ async def _read_tidal(
         if field(playlist_entry, "type") == "tracks"
         and (track_id := text(field(playlist_entry, "id")))
     ]
+    next_position = _next_cursor(body, start_position)
+    name = None
+    if start_position is None:
+        body = await service.get_details(url, country)
+        name = _playlist_name(field(body, "data"))
     return PlaylistResponse(
         name=name,
         tracks=[track for track in tracks if track is not None],
-        next_position=_next_cursor(field(body, "links"), start_position),
+        next_position=next_position,
     )
 
 
-def _next_cursor(links: object, start_position: str | None) -> str | None:
-    if field(links, "next") is None:
+def _next_cursor(body: object, start_position: str | None) -> str | None:
+    if field(field(body, "links"), "next") is None:
         return None
-    next_position = text(field(field(links, "meta"), "nextCursor"))
-    # The client sends the position back, and the request takes only this form.
+    next_position = text(field(field(field(body, "links"), "meta"), "nextCursor"))
+    # The client sends the position back, and the request takes only this form. A cursor's order
+    # is not known, so an empty part is what shows a playlist that never ends.
     if (
         next_position is None
         or next_position == start_position
         or not re.fullmatch(PLAYLIST_POSITION_PATTERN, next_position)
+        or not field(body, "data")
     ):
         raise _unreadable(Provider.TIDAL)
     return next_position
+
+
+def _playlist_name(data: object) -> str | None:
+    name = text(field(field(data, "attributes"), "name"))
+    return name[: LIMITS["lists"]["name"]] if name else None
 
 
 def _entries(body: object, *, provider: Provider) -> list[object]:
@@ -315,6 +346,7 @@ class _Service:
     token: AppleMusicToken | TidalToken
     client: httpx2.AsyncClient
     budget: OutboundBudget
+    backoff: Backoff
     timeout: float
 
     async def get(self, url: str, params: Mapping[str, str]) -> object:
@@ -325,11 +357,12 @@ class _Service:
             TooManyRequestsError: The budget is empty, or the service asked for a wait.
             PlaylistReadError: The service gave no usable answer.
         """
-        with _service_errors(self.provider), auth_errors(self.token):
-            headers = await self._headers()
+        with _service_errors(self.provider, backoff=self.backoff), auth_errors(self.token):
+            # Before the token is asked for, since a search waits while another request gets it.
             await self.budget.spend(self.provider)
             # The request's own timeout bounds each phase, which slow bytes can stretch.
             async with asyncio.timeout(self.timeout):
+                headers = await self._headers()
                 try:
                     return await get_json(
                         self.client,
@@ -343,10 +376,24 @@ class _Service:
                     self._raise_if_not_found(error.response.status_code)
                     raise
 
+    async def get_details(self, url: str, params: Mapping[str, str]) -> object:
+        """Fetch what the service says of the playlist itself, or None when it does not say.
+
+        The tracks are read by then, and are worth more than the name.
+        """
+        try:
+            return await self.get(url, params)
+        except AppError as error:
+            log.info(
+                "playlist read without its name",
+                extra={"provider": self.provider.value, "status": error.status},
+            )
+            return None
+
     async def _headers(self) -> dict[str, str]:
         if isinstance(self.token, AppleMusicToken):
             return {"Authorization": f"Bearer {self.token.get()}"}
-        access_token = await self.token.get(self.client, self.timeout, self.budget)
+        access_token = await self.token.get(self.client, self.timeout, self.budget.counting_only())
         return {"Authorization": f"Bearer {access_token}", "Accept": tidal.JSON_API}
 
     def _raise_if_not_found(self, status: int) -> None:
@@ -365,10 +412,10 @@ class _Service:
 
 
 @contextmanager
-def _service_errors(provider: Provider) -> Generator[None]:
+def _service_errors(provider: Provider, *, backoff: Backoff) -> Generator[None]:
     """Turn every failure of a request to the service into the API's own error for it.
 
-    Each is raised with no cause, since the cause names the playlist's address.
+    A 429 also holds the service in `backoff`. Each is raised with no cause, since the cause names the playlist's address.
     """
     try:
         yield
@@ -387,10 +434,11 @@ def _service_errors(provider: Provider) -> Generator[None]:
         status = error.response.status_code
         log.warning("playlist read failed", extra={"provider": provider.value, "status": status})
         if status == httpx2.codes.TOO_MANY_REQUESTS:
-            raise TooManyRequestsError(
-                wait_seconds(error.response.headers.get("Retry-After"), default=_BUSY_WAIT_SECONDS),
-                reason=LimitReason.IMPORT_PLAYLIST,
-            ) from None
+            seconds = wait_seconds(
+                error.response.headers.get("Retry-After"), default=_BUSY_WAIT_SECONDS
+            )
+            backoff.hold(provider, seconds)
+            raise TooManyRequestsError(seconds, reason=LimitReason.IMPORT_PLAYLIST) from None
         raise PlaylistReadError from None
     # KeyError and TypeError: an answer to the token request with no token in it.
     except (

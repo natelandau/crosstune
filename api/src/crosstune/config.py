@@ -264,6 +264,11 @@ class Settings(DatabaseSettings):
     # Internet Archive publish no limit; theirs let one account spend its whole minute at once.
     tidal_search_burst: int = 4
     tidal_search_requests_per_second: float = 1.5
+    # One count of every TIDAL request the app makes, search and playlists together. Search is
+    # counted on it and never refused by it. A playlist read goes out only when it has a token
+    # left, so no playlist read takes the app past 4 + 2.0 * 1.5 = 7 requests in 1.5 s.
+    tidal_total_burst: int = 4
+    tidal_total_requests_per_second: float = 2.0
     apple_music_search_burst: int = 20
     apple_music_search_requests_per_second: float = 5.0
     internet_archive_search_burst: int = 20

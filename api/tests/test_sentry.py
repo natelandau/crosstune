@@ -655,7 +655,8 @@ async def test_an_error_while_reading_a_playlist_keeps_it_out_of_sentry(
             tokens=tokens,
             client=client,
             budget=UNLIMITED,
-            backoff=Backoff(),
+            search_backoff=Backoff(),
+            playlist_backoff=Backoff(),
             timeout=5.0,
         )
     except RuntimeError:
