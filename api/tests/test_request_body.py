@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from crosstune.body import WEBHOOK_MAX_BODY_BYTES
+from crosstune.body import IMPORT_READ_MAX_BODY_BYTES, WEBHOOK_MAX_BODY_BYTES
+from tests.helpers import install_headers
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -68,6 +69,20 @@ async def test_a_body_at_the_limit_is_accepted(client, app, auth_headers) -> Non
         headers={"Content-Type": "application/json", **auth_headers("user_a")},
     )
     assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize("path", ["/v1/import/read", "/v1/public/import/read"])
+async def test_an_import_read_refuses_a_body_over_its_own_limit(client, auth_headers, path) -> None:
+    response = await client.post(
+        path,
+        content=_chunks(IMPORT_READ_MAX_BODY_BYTES + 1, size=65_536),
+        headers={
+            "Content-Type": "application/json",
+            **auth_headers("user_a"),
+            **install_headers(),
+        },
+    )
+    assert response.status_code == 413
 
 
 async def test_the_webhook_refuses_a_body_over_its_own_limit(client) -> None:
