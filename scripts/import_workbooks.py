@@ -36,6 +36,13 @@ _DIRECTORY_ENTRY_BYTES: Final = 128
 _HALF_TOO_LARGE_BYTES: Final = 26_000_000
 _TOO_LARGE_BYTES: Final = 50_000_001
 _FALSE_SIZE_BYTES: Final = 1_000
+# Each product is at least twice a limit of 1,000,000 cells or 20,000,000 characters.
+_TABS_OF_ONE_PART: Final = 100
+_ROWS_OF_ONE_PART: Final = 2_500
+_ROWS_WITH_A_FAR_CELL: Final = 8_000
+_LONG_STRING_CHARACTERS: Final = 100_000
+_CELLS_WITH_THE_LONG_STRING: Final = 500
+_FORMATTED_EMPTY_ROWS: Final = 20_000
 
 
 class _Stream(io.RawIOBase):
@@ -269,6 +276,14 @@ def _tabs_and_strings() -> dict[str, bytes]:
             _workbook_parts([_Tab(name="Chart", kind="chartsheet", part=b"not read")])
         ),
         "other-part-names.xlsx": _zip(other_names),
+        "backslash-part-names.xlsx": _zip(
+            {
+                name.replace("/", "\\"): data
+                for name, data in _workbook_parts(
+                    [_Tab(name="Tunes", rows=_text_row(1, "Lost Girl", "G"))]
+                ).items()
+            }
+        ),
         "shared-strings.xlsx": _zip(
             _workbook_parts([_Tab(name="Tunes", rows=shared_rows)], shared_strings=shared),
             compression=zipfile.ZIP_STORED,
@@ -305,7 +320,12 @@ def _cells() -> dict[str, bytes]:
         '<row r="2"><c r="B2" t="e"><v>#N/A</v></c></row>'
         '<row r="3"><c r="AB3"><v>1</v></c><c r="IV3"><v>2</v></c><c r="IW3"><v>3</v></c></row>'
     )
+    words = ["true", "FALSE", "True", "0", "2", "yes", ""]
+    true_or_false = "".join(f'<c t="b"><v>{word}</v></c>' for word in words)
     return {
+        "words-for-true-and-false.xlsx": _zip(
+            _workbook_parts([_Tab(name="Cells", rows=f"<row>{true_or_false}<c><v>7</v></c></row>")])
+        ),
         "learned-on-date.xlsx": _zip(_workbook_parts([_Tab(name="Tunes", rows=dates)])),
         "learned-on-date-1904.xlsx": _zip(
             _workbook_parts([_Tab(name="Tunes", rows=dates)], date1904=True)
@@ -322,6 +342,54 @@ def _cells() -> dict[str, bytes]:
             )
         ),
         "kinds-of-cells.xlsx": _zip(_workbook_parts([_Tab(name="Cells", rows=kinds)])),
+    }
+
+
+def _many_cells() -> dict[str, bytes]:
+    """Make small files that name a very large number of cells."""
+    ten_cells = f"<row>{'<c><v>1</v></c>' * 10}</row>"
+    far_cell = '<row><c r="IV1"><v>1</v></c></row>'
+    formatted_row = '<row><c r="A1" s="1"/><c r="IV1" s="1"/></row>'
+    long_string = "a" * _LONG_STRING_CHARACTERS
+    return {
+        "too-many-cells-in-tabs-of-one-part.xlsx": _zip(
+            _workbook_parts(
+                [
+                    _Tab(
+                        name=f"Tab {number}",
+                        rows=ten_cells * _ROWS_OF_ONE_PART,
+                        target="worksheets/sheet.xml",
+                    )
+                    for number in range(1, _TABS_OF_ONE_PART + 1)
+                ]
+            )
+        ),
+        "too-many-cells-before-far-cells.xlsx": _zip(
+            _workbook_parts([_Tab(name="Tunes", rows=far_cell * _ROWS_WITH_A_FAR_CELL)])
+        ),
+        "too-much-text-in-shared-strings.xlsx": _zip(
+            _workbook_parts(
+                [
+                    _Tab(
+                        name="Tunes",
+                        rows='<row><c t="s"><v>0</v></c></row>' * _CELLS_WITH_THE_LONG_STRING,
+                    )
+                ],
+                shared_strings=f"<si><t>{long_string}</t></si>",
+            )
+        ),
+        "formatted-empty-rows.xlsx": _zip(
+            _workbook_parts(
+                [
+                    _Tab(
+                        name="Tunes",
+                        rows=_text_row(1, "Tune", "Key")
+                        + formatted_row * _FORMATTED_EMPTY_ROWS
+                        + _text_row(2, "Lost Girl", "G"),
+                    )
+                ]
+            )
+        ),
     }
 
 
@@ -370,7 +438,7 @@ def workbook_files() -> dict[str, bytes]:
     Returns:
         dict[str, bytes]: The bytes of each file by name.
     """
-    return _tabs_and_strings() | _cells() | _refused()
+    return _tabs_and_strings() | _cells() | _many_cells() | _refused()
 
 
 def main(argv: list[str]) -> int:

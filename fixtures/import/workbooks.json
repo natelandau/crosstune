@@ -135,6 +135,27 @@
     }
   },
   {
+    "name": "backslash-part-names",
+    "file": "backslash-part-names.xlsx",
+    "expected": {"tabs": [{"name": "Tunes", "rows": [["Lost Girl", "G"]]}], "date1904": false}
+  },
+  {
+    "name": "words-for-true-and-false",
+    "file": "words-for-true-and-false.xlsx",
+    "expected": {
+      "tabs": [{"name": "Cells", "rows": [["TRUE", "FALSE", "TRUE", "FALSE", "", "", "", "7"]]}],
+      "date1904": false
+    }
+  },
+  {
+    "name": "formatted-empty-rows",
+    "file": "formatted-empty-rows.xlsx",
+    "expected": {
+      "tabs": [{"name": "Tunes", "rows": [["Tune", "Key"], ["Lost Girl", "G"]]}],
+      "date1904": false
+    }
+  },
+  {
     "name": "password-protected",
     "file": "password-protected.xlsx",
     "expected": {"error": "password_protected"}
@@ -188,6 +209,21 @@
     "name": "other-compression",
     "file": "other-compression.xlsx",
     "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "too-many-cells-in-tabs-of-one-part",
+    "file": "too-many-cells-in-tabs-of-one-part.xlsx",
+    "expected": {"error": "too_large"}
+  },
+  {
+    "name": "too-many-cells-before-far-cells",
+    "file": "too-many-cells-before-far-cells.xlsx",
+    "expected": {"error": "too_large"}
+  },
+  {
+    "name": "too-much-text-in-shared-strings",
+    "file": "too-much-text-in-shared-strings.xlsx",
+    "expected": {"error": "too_large"}
   },
   {
     "name": "too-large-in-total",

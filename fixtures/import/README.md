@@ -1120,11 +1120,13 @@ Each case names a `file` in `workbooks/`. `expected` holds the `tabs` in
 order, each with its `name` and `rows`, and `date1904`. For a file that is
 refused, `expected` holds only the `error`:
 
-| Error                | Meaning                                  |
-| -------------------- | ---------------------------------------- |
-| `password_protected` | The workbook needs a password            |
-| `not_a_workbook`     | Not an `.xlsx` file, or a damaged one    |
-| `too_large`          | It unpacks to more than 50,000,000 bytes |
+| Error                | Meaning                                                     |
+| -------------------- | ----------------------------------------------------------- |
+| `password_protected` | The workbook needs a password                               |
+| `not_a_workbook`     | Not an `.xlsx` file, or a damaged one                       |
+| `too_large`          | It unpacks to too many bytes, or has too many cells or text |
+
+A file that breaks more than one rule can give the error of any of them.
 
 `scripts/import_workbooks.py` makes every file in `workbooks/`. To change
 one, change the script and run `uv run scripts/import_workbooks.py` from
@@ -1154,11 +1156,12 @@ not well formed, or a part that holds a `<!DOCTYPE`. An entity in a
 ### Find the parts
 
 Compare XML elements by their local name, with any prefix. Compare part
-names without regard to case. A `.rels` part lists relationships, each with
-an `Id`, a `Type`, and a `Target`. A target that starts with `/` counts
-from the root of the zip file. Any other target counts from the folder of
-the part that the relationships belong to, and it can hold `..`. Compare
-only the end of a `Type`, because there are two forms of its start.
+names without regard to case. Read each `\` in the name of a part in the zip
+file as `/`. A `.rels` part lists relationships, each with an `Id`, a
+`Type`, and a `Target`. A target that starts with `/` counts from the root
+of the zip file. Any other target counts from the folder of the part that
+the relationships belong to, and it can hold `..`. Compare only the end of a
+`Type`, because there are two forms of its start.
 
 1. In `_rels/.rels`, the first relationship whose `Type` ends with
    `/officeDocument` names the workbook part.
@@ -1203,9 +1206,26 @@ it. A formula in `f` is never read, only the result that is saved in `v`.
 | `d`          | `v` up to the letter `T`, or all of it when there is none |
 | `e`          | `""`, because an error such as `#REF!` is no value        |
 
+In a cell of the kind `b`, `v` can also be the word `true` for `1`, or
+`false` for `0`. Case does not matter. Any other `v` there gives `""`.
+
 A cell with no `v` and no `is` is `""`. So is a cell whose text is only
 whitespace. Whitespace around other text stays. A shared string number that
 is not in the list gives `not_a_workbook`.
+
+**Limits.** A small file can hold a very large number of cells, so count
+them while they are read. All tabs together can have 1,000,000 cells and
+20,000,000 characters of cell text. When either count passes its limit, stop
+at once with `too_large`, before the rows are built.
+
+- A row counts as its cells up to its last cell that is not `""`, with the
+  empty cells before it. A row with no such cell counts as 0, so a sheet with
+  formatting down to its last row still opens.
+- The characters are the UTF-16 code units of each cell's text, as the table
+  above gives it. JavaScript has them as `length`, and Swift as
+  `utf16.count`. A shared string counts each time that a cell uses it.
+- Count the cells of a part again for each tab that names it. This is not so
+  for the bytes, which count once for each part.
 
 **Strings.** A shared string is an `si` element. The text of an `si` or `is`
 element is the text of each `t` in it, joined with nothing between: a `t`
