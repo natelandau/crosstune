@@ -1431,6 +1431,23 @@
     }
   },
   {
+    "name": "tuning-name-kept-when-no-letter-or-number-would-be-left",
+    "input": "! Cross A AEAE",
+    "expected": {
+      "tunes": [
+        {
+          "title": "! Cross A",
+          "key": null,
+          "modes": [],
+          "tuning": "AEAE",
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
+  },
+  {
     "name": "tuning-name-with-two-meanings-kept",
     "input": "Cluck Old Hen (Open G)\nCluck Old Hen (Standard)",
     "expected": {

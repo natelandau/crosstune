@@ -50,6 +50,11 @@
     "needsAI": false
   },
   {
+    "name": "key-with-a-tuning-is-a-title",
+    "input": "Lost Girl, Forked Deer, G AEAE",
+    "needsAI": true
+  },
+  {
     "name": "kinds-of-line-counted-apart",
     "input": "Lost Girl xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nLost Girl, Forked Deer, Cherokee Shuffle\nSally Ann\nLost John\nBetty Baker\nShady Grove\nForked Deer\nElzic's Farewell\nBooth Shot Lincoln\nDuck River",
     "needsAI": false

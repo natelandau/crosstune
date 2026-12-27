@@ -420,8 +420,9 @@ Take endings off the title like this:
 2. After a tuning in letters, bare or alone in brackets, also take off a
    name of that tuning that is in front of it. The name has whitespace
    before it, and case does not matter. `Calico`, `Dead Man`, `Sawmill`,
-   and `Irish` stay, because they are also words in titles. Remove
-   whitespace and separators from the end again.
+   and `Irish` stay, because they are also words in titles. A name also
+   stays when no letter or number would be left. Remove whitespace and
+   separators from the end again.
 3. Repeat from step 1 until there is nothing to take. Take at most one key
    and one tuning. An ending that has a kind already taken is not taken,
    and stops the repeat.
@@ -529,7 +530,8 @@ read it well. Each case is an `input` and `needsAI`. The rules of
    does. Split the piece on `,` and trim. A title here has at least one
    letter (General_Category L). It is not a whole key or a whole tuning as
    a title's brackets can hold them, and it is not `the`, `a`, or `an`,
-   where case does not matter.
+   where case does not matter. A key with a tuning, such as `G AEAE`, is a
+   title here.
 3. The list has more than 20 lines and gave exactly one tune.
 
 The lines are those that `lineCount` counts, headings included. More than
