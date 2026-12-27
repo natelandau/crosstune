@@ -280,11 +280,9 @@ public enum ExportArchive {
     ) async throws -> (
         ExportPlan, [String: URL], [String: URL], Set<ExportFile>
     ) {
-        let settingsRow = settingsID(clerkUserID: store.userID)
         let (input, files, scanFiles) = try await store.read { db in
-            let settings = try UserSettings.fetchOne(db, key: settingsRow).flatMap { $0.deletedAt == nil ? $0 : nil }
             let input = ExportInput(
-                timeZone: timeZone, instruments: settings?.instruments ?? [], tunes: try Tune.fetchAll(db),
+                timeZone: timeZone, tunes: try Tune.fetchAll(db),
                 userTunes: try UserTune.fetchAll(db), lists: try TuneList.fetchAll(db),
                 listItems: try ListItem.fetchAll(db), links: try RecordingLink.fetchAll(db),
                 recordings: try Recording.fetchAll(db), localAudio: [],

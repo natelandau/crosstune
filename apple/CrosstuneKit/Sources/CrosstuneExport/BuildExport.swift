@@ -23,7 +23,6 @@ public struct LocalAudio: Sendable, Hashable {
 
 public struct ExportInput: Sendable {
     public var timeZone: TimeZone
-    public var instruments: [String]
     public var tunes: [Tune]
     public var userTunes: [UserTune]
     public var lists: [TuneList]
@@ -38,12 +37,11 @@ public struct ExportInput: Sendable {
     public var places: [SavedPlace]
 
     public init(
-        timeZone: TimeZone, instruments: [String], tunes: [Tune], userTunes: [UserTune], lists: [TuneList],
+        timeZone: TimeZone, tunes: [Tune], userTunes: [UserTune], lists: [TuneList],
         listItems: [ListItem], links: [RecordingLink], recordings: [Recording], localAudio: [LocalAudio],
         scans: [ScanRecord] = [], localScans: Set<String> = [], places: [SavedPlace] = []
     ) {
         self.timeZone = timeZone
-        self.instruments = instruments
         self.tunes = tunes
         self.userTunes = userTunes
         self.lists = lists
@@ -257,13 +255,11 @@ private func planScans(_ input: ExportInput, tunes: [ExportedTune]) -> [(scanID:
     return scans
 }
 
-/// A tune's or a recording's tunings in one cell, only for the instruments the account plays, or
-/// every instrument for an account that names none.
-private func tuningsText(_ tunings: JSONObject, instruments: [String]) -> String {
-    let chosen = Set(instruments.filter(Vocabulary.instruments.contains))
-    return Vocabulary.instruments
-        .filter { chosen.isEmpty || chosen.contains($0) }
-        .compactMap { tuningDisplay(tunings, instrument: $0, namedFor: chosen) }
+/// Every tuning and capo of a tune or a recording in one cell. Each banjo has its full name,
+/// whatever the musician plays, so the import can tell them apart.
+private func tuningsText(_ tunings: JSONObject) -> String {
+    Vocabulary.instruments
+        .compactMap { tuningDisplay(tunings, instrument: $0, namedFor: Set(Vocabulary.instruments)) }
         .joined(separator: "; ")
 }
 
@@ -350,7 +346,7 @@ private func recordingRows(
             recording.sourceURL ?? "",
             recording.key ?? "",
             recording.mode.map { label(Vocabulary.modeLabels, $0) } ?? "",
-            tuningsText(recording.tunings, instruments: input.instruments),
+            tuningsText(recording.tunings),
             shownPlaceName(recording, places: places) ?? "",
             recording.placeLat.map(decimalText) ?? "",
             recording.placeLon.map(decimalText) ?? "",
@@ -393,7 +389,7 @@ public func buildExport(_ input: ExportInput) -> ExportPlan {
             tune.partStructure ?? "",
             tune.isCrooked ? "yes" : "",
             nameCell(tune.composerNames),
-            tuningsText(tune.tunings, instruments: input.instruments),
+            tuningsText(tune.tunings),
             nameCell(userTune.learnedFromNames),
             userTune.learnedOn ?? "",
             userTune.notes ?? "",
