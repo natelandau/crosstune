@@ -6,7 +6,8 @@ import CrosstuneVocabulary
 /// Cleaning the cells is the slow part, so make one table and keep it while the person changes
 /// ``ColumnChoices``.
 public struct ImportTable: Sendable {
-    /// The cells as written, empty rows included.
+    /// The cells as written, empty rows included, without the `'` that an export of this app puts
+    /// before some of them.
     public let rows: [[String]]
     /// The number of columns up to the last one with a value.
     public let columnCount: Int
@@ -19,8 +20,8 @@ public struct ImportTable: Sendable {
     /// `isMarkdown` says that the first row holds the column names, as the standard for a Markdown
     /// table has it.
     public init(rows: [[String]], isMarkdown: Bool = false) {
-        self.rows = rows
-        cells = rows.map { row in
+        self.rows = rows.map { row in row.contains(where: hasExportMark) ? row.map(withoutExportMark) : row }
+        cells = self.rows.map { row in
             let cells = row.map { TableCell($0) }
             return Array(cells[..<((cells.lastIndex { !$0.isEmpty } ?? -1) + 1)])
         }
@@ -50,6 +51,24 @@ public struct ImportTable: Sendable {
                 }
             return !repeatsHeader
         }
+    }
+}
+
+private func withoutExportMark(_ written: String) -> String {
+    hasExportMark(written) ? String(written.unicodeScalars.dropFirst()) : written
+}
+
+/// Whether the cell starts with the `'` that keeps a spreadsheet from reading it as a formula or a
+/// date.
+private func hasExportMark(_ written: String) -> Bool {
+    guard written.utf8.first == UInt8(ascii: "'") else { return false }
+    let text = Array(written.unicodeScalars.dropFirst())
+    guard let first = text.first else { return false }
+    if ["=", "+", "-", "@", "\t", "\r", "\n"].contains(first) { return true }
+    return (["/", "-"] as [Unicode.Scalar]).contains { separator in
+        let numbers = text.trimmedSpaces().split(separator: separator, omittingEmptySubsequences: false)
+        return (2...3).contains(numbers.count)
+            && numbers.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isASCIIDigit) }
     }
 }
 

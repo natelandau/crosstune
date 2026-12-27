@@ -120,6 +120,31 @@ private func listedUserTuneIDs(_ store: CrosstuneStore, _ listID: String) async 
         #expect(links.map(\.artworkURL) == [nil, "art", nil])
     }
 
+    @Test func storesACapoWithAndWithoutATuning() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let held = try await commands.createTune(
+            TuneInput(title: "Lost Girl"), userTune: UserTuneInput(status: "known"))
+        let found = FoundTune(title: "Lost Girl", tunings: ["guitar": "DADGAD"], capos: ["guitar": 2, "mandolin": 3])
+
+        let result = try await commands.importTunes(
+            plan([
+                .new(
+                    row: "row-0", tune: TuneInput(title: "Lost Boy", tunings: found.storedTunings(in: [:])),
+                    userTune: UserTuneInput(status: "known"), links: []),
+                merge(found, into: held.userTuneID),
+            ]))
+
+        for id in result.userTuneIDs {
+            #expect(
+                try await catalogTune(store, id).tune.tunings == [
+                    "guitar": .object(["tuning": .string("DADGAD"), "capo": .integer(2)]),
+                    "mandolin": .object(["capo": .integer(3)]),
+                ])
+        }
+    }
+
     /// `String` calls the two addresses equal, and a server need not.
     @Test func aMergeAddsALinkThatDiffersOnlyInUnicodeForm() async throws {
         let root = TemporaryRoot()

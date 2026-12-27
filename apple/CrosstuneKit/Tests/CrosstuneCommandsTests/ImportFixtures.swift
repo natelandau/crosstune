@@ -36,6 +36,7 @@ struct ImportCaseTune: Decodable, Sendable {
     let modes: [String]?
     /// A text for each instrument in a row, and the stored entries in a catalog tune.
     let tunings: JSONObject?
+    let capos: [String: Int64]?
     let tuning: String?
     let status: String?
     let genre: String?
@@ -51,7 +52,7 @@ struct ImportCaseTune: Decodable, Sendable {
     let notImported: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, included, archived, key, modes, tunings, tuning, status, genre, notes, performer, links
+        case id, title, included, archived, key, modes, tunings, capos, tuning, status, genre, notes, performer, links
         case alternateTitles = "alternate_titles"
         case tuneType = "tune_type"
         case timeSignature = "time_signature"
@@ -66,7 +67,8 @@ struct ImportCaseTune: Decodable, Sendable {
         FoundTune(
             title: title, alternateTitles: alternateTitles ?? [], key: key, modes: modes ?? [],
             tunings: (tunings ?? [:]).compactMapValues { if case .string(let text) = $0 { text } else { nil } },
-            looseTuning: tuning, status: status, genre: genre, tuneType: tuneType, timeSignature: timeSignature,
+            capos: capos ?? [:], looseTuning: tuning, status: status, genre: genre, tuneType: tuneType,
+            timeSignature: timeSignature,
             partStructure: partStructure, composerNames: composerNames ?? [],
             learnedFromNames: learnedFromNames ?? [], learnedOn: learnedOn, notes: notes, performer: performer,
             links: (links ?? []).map { FoundLink(url: $0) }, notImported: notImported ?? [])

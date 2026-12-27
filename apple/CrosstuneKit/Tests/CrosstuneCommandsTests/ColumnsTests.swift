@@ -33,6 +33,7 @@ extension ColumnTarget {
     /// Each target with one name by the name the shared cases give it.
     private static let bySharedName: [String: ColumnTarget] = [
         "title": .title, "alternate_titles": .alternateTitles, "status": .status, "key": .key, "modes": .modes,
+        "tunings": .tunings,
         "genre": .genre, "tune_type": .tuneType, "time_signature": .timeSignature,
         "part_structure": .partStructure, "composer_names": .composerNames,
         "learned_from_names": .learnedFromNames, "learned_on": .learnedOn, "notes": .notes, "links": .links,

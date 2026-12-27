@@ -13,7 +13,8 @@ extension ImportTable {
         let dates = dateColumn.map { column in rows.lazy.map { cell($0, column).text } }
         let reader = RowReader(
             table: self, targets: choices.targets, titleColumn: titleColumn,
-            dates: DateReader(dayOrder: dates.flatMap { DayOrder(onlyOneIn: $0) }, date1904: date1904))
+            dates: DateReader(dayOrder: dates.flatMap { DayOrder(onlyOneIn: $0) }, date1904: date1904),
+            played: choices.played)
         return rows.compactMap(reader.tune)
     }
 }
@@ -25,11 +26,13 @@ private struct RowReader {
     private let titleColumn: Int
     private let modesColumn: Int?
     private let dates: DateReader
+    private let played: Set<String>
 
-    init(table: ImportTable, targets: [ColumnTarget], titleColumn: Int, dates: DateReader) {
+    init(table: ImportTable, targets: [ColumnTarget], titleColumn: Int, dates: DateReader, played: Set<String>) {
         self.table = table
         self.titleColumn = titleColumn
         self.dates = dates
+        self.played = played
         columns = targets.enumerated().filter(\.element.isImported).map { ($0.offset, $0.element) }
         modesColumn = targets.firstIndex(of: .modes)
     }
@@ -104,8 +107,16 @@ private struct RowReader {
         case .modes:
             if let modes = writtenModes(scalars) { tune.modes = modes } else { tune.note(target, text) }
         case .tuning(let instrument):
-            if let tuning = suggestedTuning(text, for: instrument) ?? short(text, Limits.tuning) {
+            if let parts = tuningParts(in: written) {
+                setTunings(parts, target: target, of: &tune)
+            } else if !tune.hasTuningOrCapo(for: instrument), let tuning = usableTuning(text, for: instrument) {
                 tune.tunings[instrument] = tuning
+            } else {
+                tune.note(target, text)
+            }
+        case .tunings:
+            if let parts = tuningParts(in: written) {
+                setTunings(parts, target: target, of: &tune)
             } else {
                 tune.note(target, text)
             }
@@ -131,6 +142,17 @@ private struct RowReader {
         }
     }
 
+    private func setTunings(_ parts: [TuningPart], target: ColumnTarget, of tune: inout FoundTune) {
+        for part in parts {
+            if let value = part.value(played: played), !tune.hasTuningOrCapo(for: value.instrument) {
+                tune.tunings[value.instrument] = value.tuning
+                tune.capos[value.instrument] = value.capo
+            } else {
+                tune.note(target, String(scalars: part.written))
+            }
+        }
+    }
+
     /// A cell for the modes is more exact than a mode beside the key, so it wins.
     private func setKey(_ written: WrittenKey?, text: String, row: Int, of tune: inout FoundTune) {
         guard let written else { return tune.note(.key, text) }
@@ -148,6 +170,10 @@ extension FoundTune {
     /// Keeps a value that has no place in the tune, so the person sees it.
     fileprivate mutating func note(_ target: ColumnTarget, _ value: String) {
         notImported.append("\(target.label) \(value)")
+    }
+
+    fileprivate func hasTuningOrCapo(for instrument: String) -> Bool {
+        tunings[instrument] != nil || capos[instrument] != nil
     }
 
     /// The values that a list of the tune can hold. The others become notes.

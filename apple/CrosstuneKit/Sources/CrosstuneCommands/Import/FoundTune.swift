@@ -11,6 +11,8 @@ public struct FoundTune: Equatable, Sendable {
     public var modes: [String]
     /// The tuning of each instrument the source names.
     public var tunings: [String: String]
+    /// The capo of each instrument that the source gives one for, also with no tuning beside it.
+    public var capos: [String: Int64]
     /// A tuning with no instrument yet. A list gives the letters only, such as `AEAE`.
     public var looseTuning: String?
     public var status: String?
@@ -39,6 +41,7 @@ public struct FoundTune: Equatable, Sendable {
         key: String? = nil,
         modes: [String] = [],
         tunings: [String: String] = [:],
+        capos: [String: Int64] = [:],
         looseTuning: String? = nil,
         status: String? = nil,
         genre: String? = nil,
@@ -62,6 +65,7 @@ public struct FoundTune: Equatable, Sendable {
         self.key = key
         self.modes = modes
         self.tunings = tunings
+        self.capos = capos
         self.looseTuning = looseTuning
         self.status = status
         self.genre = genre

@@ -9,6 +9,9 @@ public struct ColumnChoices: Equatable, Sendable {
     /// can give a tune.
     public private(set) var headerRow: Int?
 
+    /// The musician's instruments, which settle a banjo in a cell.
+    let played: Set<String>
+
     /// Gives a column another target. A column that had it becomes Don't Import, except for a target
     /// that several columns can have.
     public mutating func setTarget(_ target: ColumnTarget, forColumn column: Int) {
@@ -49,7 +52,8 @@ extension ImportTable {
             let open = names.indices.filter { draft.isOpen($0) && names[$0] != .track }
             if let title = titleColumn(among: open, values: values) { draft.give(.target(.title), to: title) }
         }
-        return ColumnChoices(targets: draft.settled(played: played, values: values), headerRow: foundHeaderRow)
+        return ColumnChoices(
+            targets: draft.settled(played: played, values: values), headerRow: foundHeaderRow, played: played)
     }
 
     /// What more than half of the column's values are.
@@ -122,27 +126,19 @@ private struct ColumnDraft {
     func settled(played: Set<String>, values: ColumnValues) -> [ColumnTarget] {
         var draft = self
         for (column, possible) in possibleInstruments.sorted(by: { $0.key < $1.key }) {
+            if values.nameTheirInstruments(in: column) {
+                draft.targets[column] = .tunings
+                continue
+            }
             let tunings = Set(values[column].map(\.text))
             if tunings.isEmpty {
                 draft.targets[column] = .dontImport
-            } else if let instrument = Self.instrument(among: possible, played: played, tunings: tunings) {
+            } else if let instrument = fittingInstrument(among: possible, played: played, tunings: tunings) {
                 draft.give(.tuning(instrument: instrument), to: column, whenTaken: .chooseInstrument)
             } else {
                 draft.targets[column] = .chooseInstrument
             }
         }
         return draft.targets.map { $0 ?? .dontImport }
-    }
-
-    /// The one instrument that has every known tuning, of those the musician plays, or else of all.
-    private static func instrument(among possible: [String], played: Set<String>, tunings: Set<String>) -> String? {
-        var fitting = possible
-        for tuning in tunings where !fitting.isEmpty {
-            let having = possible.filter { suggestedTuning(tuning, for: $0) != nil }
-            if !having.isEmpty { fitting.removeAll { !having.contains($0) } }
-        }
-        let playedFitting = fitting.filter(played.contains)
-        if playedFitting.count == 1 { return playedFitting[0] }
-        return playedFitting.isEmpty && fitting.count == 1 ? fitting[0] : nil
     }
 }

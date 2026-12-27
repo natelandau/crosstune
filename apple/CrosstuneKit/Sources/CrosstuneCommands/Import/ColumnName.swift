@@ -30,6 +30,9 @@ enum ColumnName: Equatable {
             .map { String(String.UnicodeScalarView($0)) }.joined(separator: " ")
     }
 
+    /// The instruments that a word such as `fiddle` can mean, or nil when it is no instrument.
+    static func instruments(named word: String) -> [String]? { instrumentsByWord[comparable(word)] }
+
     var canBeTitle: Bool {
         switch self {
         case .target(.title), .name, .track, .song: true
@@ -146,20 +149,28 @@ func meanings(of names: [ColumnName?], hasMostly: (Int, NameEvidence) -> Bool) -
 
 /// The cells that count when a column is judged by what it holds: those with a value.
 struct ColumnValues {
-    private let cells: [[TableCell]]
+    private let table: ImportTable
+    /// The rows that have a value, for each column.
+    private let rows: [[Int]]
 
     init(table: ImportTable, rows: [Int]) {
-        var cells: [[TableCell]] = Array(repeating: [], count: table.columnCount)
+        self.table = table
+        var rowsByColumn: [[Int]] = Array(repeating: [], count: table.columnCount)
         for row in rows {
-            for (column, cell) in table.cells[row].enumerated() where !cell.isEmpty { cells[column].append(cell) }
+            for (column, cell) in table.cells[row].enumerated() where !cell.isEmpty { rowsByColumn[column].append(row) }
         }
-        self.cells = cells
+        self.rows = rowsByColumn
     }
 
-    subscript(column: Int) -> [TableCell] { cells[column] }
+    subscript(column: Int) -> some Collection<TableCell> { rows[column].lazy.map { table.cells[$0][column] } }
+
+    /// Whether the column has values and each of them says which instruments its tunings are for.
+    func nameTheirInstruments(in column: Int) -> Bool {
+        !rows[column].isEmpty && rows[column].allSatisfy { tuningParts(in: table.rows[$0][column]) != nil }
+    }
 
     /// Whether more than half of the column's values match. A column with no values never does.
     func moreThanHalf(of column: Int, where matches: (TableCell) -> Bool) -> Bool {
-        2 * cells[column].count(where: matches) > cells[column].count
+        2 * self[column].count(where: matches) > rows[column].count
     }
 }

@@ -94,19 +94,23 @@ struct MergeChangeTests {
         }
     }
 
-    /// A newer server can store a tuning in a shape, or beside a field, that this build does not know.
+    /// A newer server can store a tuning or a capo in a shape, or beside a field, that this build does not know.
     @Test func whatThisBuildCannotReadInATuningStays() {
         let tunings: JSONObject = [
             "violin": .object(["tuning": .object(["strings": .string("AEAE")])]),
             "guitar": .object(["strings": .integer(6)]),
+            "mandolin": .object(["tuning": .object(["strings": .string("GDAE")])]),
+            "bouzouki": .object(["capo": .string("2nd fret")]),
         ]
         let tune = Tune(title: "Lost Girl", tunings: tunings)
         let existing = CatalogTune(tune: tune, userTune: UserTune(tuneID: tune.id, status: "known"))
-        let row = FoundTune(title: "Lost Girl", tunings: ["violin": "Cross G (GDGD)", "guitar": "DADGAD"])
+        let row = FoundTune(
+            title: "Lost Girl", tunings: ["violin": "Cross G (GDGD)", "guitar": "DADGAD"],
+            capos: ["guitar": 2, "mandolin": 2, "bouzouki": 2])
 
         let change = mergeAdds(to: existing, linkURLs: [], from: row)
         var expected = tunings
-        expected["guitar"] = .object(["strings": .integer(6), "tuning": .string("DADGAD")])
+        expected["guitar"] = .object(["strings": .integer(6), "tuning": .string("DADGAD"), "capo": .integer(2)])
         #expect(change.tunePatch(for: tune).tunings.resolved(from: tunings) == expected)
     }
 }

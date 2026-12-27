@@ -1,5 +1,3 @@
-import CrosstuneVocabulary
-
 /// The line without its pairs of Markdown marks. A mark with no pair stays, as in `a_b_c`.
 func withoutMarks(_ elements: [LineElement]) -> [LineElement] {
     let marks: [(character: Unicode.Scalar, length: Int)] = [

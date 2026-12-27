@@ -8,6 +8,8 @@ public enum ColumnTarget: Hashable, Sendable {
     case key
     case modes
     case tuning(instrument: String)
+    /// Tunings and capos that name their instruments.
+    case tunings
     case genre
     case tuneType
     case timeSignature
@@ -30,6 +32,7 @@ public enum ColumnTarget: Hashable, Sendable {
         case .key: "Key"
         case .modes: "Mode"
         case .tuning(let instrument): "\(Vocabulary.instrumentLabels[instrument] ?? instrument) Tuning"
+        case .tunings: "Tunings"
         case .genre: "Genre"
         case .tuneType: "Type"
         case .timeSignature: "Time Signature"
@@ -48,5 +51,5 @@ public enum ColumnTarget: Hashable, Sendable {
     var isImported: Bool { self != .dontImport && self != .chooseInstrument }
 
     /// Whether several columns can have it.
-    var canRepeat: Bool { self == .links || !isImported }
+    var canRepeat: Bool { self == .links || self == .tunings || !isImported }
 }

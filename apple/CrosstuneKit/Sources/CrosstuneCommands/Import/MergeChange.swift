@@ -15,17 +15,11 @@ public struct MergeChange: Equatable, Sendable {
 extension MergeChange {
     /// The edit that makes this change to the catalog tune it was worked out for.
     public func tunePatch(for tune: Tune) -> TunePatch {
-        var tunings = tune.tunings
-        for (instrument, tuning) in added.tunings {
-            // Set in the entry as it is, so a capo and any field this build does not know stay
-            var entry: JSONObject = if case .object(let stored) = tunings[instrument] { stored } else { [:] }
-            entry["tuning"] = .string(tuning)
-            tunings[instrument] = .object(entry)
-        }
+        let tunings = added.storedTunings(in: tune.tunings)
         return TunePatch(
             alternateTitles: patch(added.alternateTitles), genre: patch(added.genre), key: patch(added.key),
             tuneType: patch(added.tuneType), modes: patch(added.modes), composerNames: patch(added.composerNames),
-            tunings: added.tunings.isEmpty ? .keep : .value(tunings), partStructure: patch(added.partStructure),
+            tunings: tunings == tune.tunings ? .keep : .value(tunings), partStructure: patch(added.partStructure),
             timeSignature: patch(added.timeSignature))
     }
 
@@ -47,6 +41,20 @@ func filled(_ text: String?) -> String? {
 }
 
 extension FoundTune {
+    /// The tunings and capos of this tune as a catalog tune stores them, set in the entries it has.
+    public func storedTunings(in stored: JSONObject) -> JSONObject {
+        var result = stored
+        // Set in the entry as it is, so any field this build does not know stays
+        func set(_ field: String, _ value: JSONValue, for instrument: String) {
+            var entry: JSONObject = if case .object(let stored) = result[instrument] { stored } else { [:] }
+            entry[field] = value
+            result[instrument] = .object(entry)
+        }
+        for (instrument, tuning) in tunings { set("tuning", .string(tuning), for: instrument) }
+        for (instrument, capo) in capos { set("capo", .integer(capo), for: instrument) }
+        return result
+    }
+
     /// Makes the change of a merge into this tune.
     public mutating func apply(_ change: MergeChange) {
         let added = change.added
@@ -60,6 +68,7 @@ extension FoundTune {
         fill(&key, added.key)
         fill(&modes, added.modes)
         tunings.merge(added.tunings) { _, tuning in tuning }
+        capos.merge(added.capos) { _, capo in capo }
         fill(&looseTuning, added.looseTuning)
         fill(&status, added.status)
         fill(&genre, added.genre)
@@ -83,6 +92,9 @@ extension FoundTune {
             tunings: tune.tunings.keys.reduce(into: [:]) { tunings, instrument in
                 tunings[instrument] = tuningEntry(tune.tunings, instrument: instrument).tuning
             },
+            capos: tune.tunings.keys.reduce(into: [:]) { capos, instrument in
+                capos[instrument] = tuningEntry(tune.tunings, instrument: instrument).capo
+            },
             status: userTune.status, genre: tune.genre, tuneType: tune.tuneType, timeSignature: tune.timeSignature,
             partStructure: tune.partStructure, composerNames: tune.composerNames,
             learnedFromNames: userTune.learnedFromNames, learnedOn: userTune.learnedOn, notes: userTune.notes,
@@ -94,7 +106,11 @@ extension FoundTune {
 /// that the catalog tune has.
 public func mergeAdds(to existing: CatalogTune, linkURLs: [String], from tune: FoundTune) -> MergeChange {
     var change = mergeAdds(to: FoundTune(existing, linkURLs: linkURLs), from: tune)
-    change.added.tunings = change.added.tunings.filter { !holdsUnreadableTuning(existing.tune.tunings[$0.key]) }
+    let stored = existing.tune.tunings
+    change.added.tunings = change.added.tunings.filter { !holdsUnreadable("tuning", in: stored[$0.key]) }
+    change.added.capos = change.added.capos.filter {
+        !holdsUnreadable("tuning", in: stored[$0.key]) && !holdsUnreadable("capo", in: stored[$0.key])
+    }
     // Only a row has these, and a catalog tune always has a status
     change.added.looseTuning = nil
     change.added.performer = nil
@@ -104,14 +120,14 @@ public func mergeAdds(to existing: CatalogTune, linkURLs: [String], from tune: F
     return change
 }
 
-/// Whether a stored entry holds a tuning in a shape that this build does not know. It is a value
+/// Whether a stored entry holds a tuning or a capo in a shape that this build does not know. It is a value
 /// that the musician has, so a merge keeps it.
-private func holdsUnreadableTuning(_ entry: JSONValue?) -> Bool {
+private func holdsUnreadable(_ field: String, in entry: JSONValue?) -> Bool {
     switch entry {
     case nil, .null: false
     case .object(let fields):
-        switch fields["tuning"] {
-        case nil, .null, .string: false
+        switch (field, fields[field]) {
+        case (_, nil), (_, .null), ("tuning", .string), ("capo", .integer): false
         default: true
         }
     default: true
@@ -131,6 +147,8 @@ public func mergeAdds(to existing: FoundTune, from tune: FoundTune) -> MergeChan
         alternateTitles: values(existing.alternateTitles, tune.alternateTitles.filter { FoldedText($0) != title }),
         key: key, modes: modes,
         tunings: tune.tunings.filter { value(existing.tunings[$0.key], $0.value) != nil },
+        // A capo belongs to its tuning
+        capos: tune.capos.filter { filled(existing.tunings[$0.key]) == nil && existing.capos[$0.key] == nil },
         looseTuning: value(existing.looseTuning, tune.looseTuning),
         status: value(existing.status, tune.status), genre: value(existing.genre, tune.genre),
         tuneType: value(existing.tuneType, tune.tuneType),

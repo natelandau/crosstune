@@ -1,5 +1,3 @@
-import CrosstuneVocabulary
-
 /// Where a bullet, number, or checkbox at the start of a line ends, or nil when there is none. The
 /// caller checks what follows: a marker counts only before whitespace or the end of the line.
 func listMarkerEnd(in text: ScalarText) -> Int? {
