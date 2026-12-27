@@ -38,6 +38,8 @@ For dates in a **Learned On** column, a form such as `2024-05-13` or `May 13, 20
 
 ## If an Excel file is too large
 
+Any file you import can be up to 10 MB. This limit does not apply to photos.
+
 An Excel file can have up to 1,000,000 cells in all its tabs together, and up to 50,000 characters in one cell. A song list is far below these limits.
 
 If your file is too large, copy the tab with your tunes to a new workbook and import that. You can also save the tab as a CSV file.
