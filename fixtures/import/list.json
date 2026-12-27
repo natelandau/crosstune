@@ -7096,5 +7096,22 @@
       ],
       "lineCount": 3
     }
+  },
+  {
+    "name": "null-character",
+    "input": "Lost\u0000Girl",
+    "expected": {
+      "tunes": [
+        {
+          "title": "Lost\ufffdGirl",
+          "key": null,
+          "modes": [],
+          "tuning": null,
+          "status": null,
+          "links": []
+        }
+      ],
+      "lineCount": 1
+    }
   }
 ]

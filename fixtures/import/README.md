@@ -107,6 +107,10 @@ spelling, and punctuation stay.
 
 ### Read the lines
 
+First replace each U+0000 with U+FFFD, because the server cannot store
+U+0000. This is so for every text, for every CSV, TSV, and text file, and for
+the text of every workbook cell and tab name, before any other rule.
+
 1. Split the text on `\r\n`, `\r`, and `\n`. Trim each line and skip a
    blank one. Count every other line in `lineCount`.
 2. Set the addresses aside, as "Links and addresses" says. After this
@@ -705,7 +709,6 @@ read as they mean it.
 
 1. Split the text into lines and trim them, as rule 1 of `list.json` does,
    but keep the blank lines. In the standard, an indented table is code.
-   Replace each U+0000 with U+FFFD, as the standard does.
 2. Leave out each fence line: three or more backticks or three or more `~`,
    then optional whitespace and one optional word with no backtick and no
    `~`. The lines between fences stay, also when a fence is not closed. In
@@ -1213,7 +1216,8 @@ list. A file is always a table.
 
 ### Cut the text
 
-Remove one U+FEFF from the start of the text. Then read the cells from left
+Remove one U+FEFF from the start of the text, and replace each U+0000 as
+"Read the lines" in `list.json` says. Then read the cells from left
 to right with one separator:
 
 - A cell is **quoted** when it starts with `"`, after optional spaces

@@ -319,5 +319,11 @@
     "from": "paste",
     "text": "",
     "expected": null
+  },
+  {
+    "name": "null-character",
+    "from": "file",
+    "text": "Tune,Key\nLost\u0000Girl,G",
+    "expected": [["Tune", "Key"], ["Lost\ufffdGirl", "G"]]
   }
 ]
