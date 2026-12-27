@@ -25,7 +25,7 @@ async function zippedAfter(change: () => Promise<unknown>): Promise<Uint8Array |
       local_state: 'uploaded',
     }),
   )
-  const { blobs } = await readExportInput(db, 'user_1', 'UTC')
+  const { blobs } = await readExportInput(db, 'UTC')
   await change()
   const zip = await buildZip([{ path: 'r1.m4a', data: blobs.get('r1')! }], { modified: new Date() })
   return unzipSync(new Uint8Array(await zip.arrayBuffer()))['r1.m4a']

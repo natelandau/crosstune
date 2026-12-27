@@ -1,7 +1,6 @@
 import { unzipSync } from 'fflate'
 import { expect, test, vi } from 'vitest'
 import type { CrosstuneDb } from '../../../db/schema'
-import { settingsId } from '../../../commands/settings'
 import { openTestDb } from '../../../test/db'
 import {
   scanFile,
@@ -14,7 +13,6 @@ import {
 import { fakeStaging } from '../../../test/fakeStaging'
 import { createExport, downloadBlob, exportCounts, readExportInput } from './runExport'
 
-const USER = 'user_1'
 const ZONE = 'America/New_York'
 const NOW = new Date('2026-10-02T15:00:00Z')
 
@@ -23,7 +21,7 @@ const audio = (bytes: number[], type = 'audio/mp4') => new Blob([new Uint8Array(
 /** Serves every missing file as the same two bytes, so a test can tell fetched from local. */
 const fetchMissing = vi.fn(async (_kind: 'recording' | 'scan', _id: string) => audio([5, 5]))
 
-const options = (extra: Partial<Parameters<typeof createExport>[2]> = {}) => ({
+const options = (extra: Partial<Parameters<typeof createExport>[1]> = {}) => ({
   now: NOW,
   timeZone: ZONE,
   fetchMissing,
@@ -73,7 +71,7 @@ test('counts leave out a scan on a tune the export leaves out', async () => {
   )
   await db.scans.put(scanRow('p-gone', 't-gone'))
   expect(await exportCounts(db)).toEqual({ onDevice: 0, total: 0, missing: 0 })
-  const { blob } = await createExport(db, USER, options())
+  const { blob } = await createExport(db, options())
   const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
   expect(Object.keys(files)).toEqual(['tunes.csv', 'lists.csv', 'recordings.csv'])
 })
@@ -85,7 +83,7 @@ test('an audio file with no recording row is neither counted nor exported', asyn
     recordingFile('r-orphan', { blob: audio([5]), local_state: 'downloaded' }),
   )
   expect(await exportCounts(db)).toEqual({ onDevice: 1, total: 2, missing: 1 })
-  const { blob } = await createExport(db, USER, options())
+  const { blob } = await createExport(db, options())
   const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
   expect(Object.keys(files)).toEqual([
     'tunes.csv',
@@ -99,7 +97,7 @@ test('an audio file with no recording row is neither counted nor exported', asyn
 test('a capturing file is not exportable and a ready recording without a blob is fetched', async () => {
   const db = openTestDb()
   await seed(db)
-  const { input, blobs } = await readExportInput(db, USER, ZONE)
+  const { input, blobs } = await readExportInput(db, ZONE)
   expect(input.audio.map((a) => a.recordingId).sort()).toEqual([
     'r-deleted',
     'r-downloading',
@@ -116,39 +114,17 @@ test('reads the content type from the blob, falling back to the stored mime', as
     recordingFile('a', { blob: audio([1], ''), mime: 'audio/webm' }),
     recordingFile('b', { blob: audio([1], 'audio/mp4'), mime: 'audio/webm' }),
   ])
-  const { input } = await readExportInput(db, USER, ZONE)
+  const { input } = await readExportInput(db, ZONE)
   expect(input.audio).toEqual([
     { recordingId: 'a', contentType: 'audio/webm' },
     { recordingId: 'b', contentType: 'audio/mp4' },
   ])
 })
 
-test('reads the chosen instruments from the settings row', async () => {
-  const db = openTestDb()
-  await db.user_settings.put({
-    id: settingsId(USER),
-    created_at: '2026-01-01T00:00:00.000Z',
-    updated_at: '2026-01-01T00:00:00.000Z',
-    deleted_at: null,
-    server_seq: 0,
-    instruments: ['violin'],
-    audio_quality: 'standard',
-    play_first: 'recordings',
-    new_tune_genre: null,
-    new_tune_status: 'want_to_learn',
-    tuner_a4_hz: 440,
-    ai_photos_allowed: false,
-    ai_text_allowed: false,
-  })
-  const { input } = await readExportInput(db, USER, ZONE)
-  expect(input.instruments).toEqual(['violin'])
-  expect(input.timeZone).toBe(ZONE)
-})
-
 test('builds a zip of the CSVs and the audio, named for the local date', async () => {
   const db = openTestDb()
   await seed(db)
-  const { fileName, blob } = await createExport(db, USER, options())
+  const { fileName, blob } = await createExport(db, options())
   expect(fileName).toBe('crosstune-export-2026-10-02.zip')
   const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
   expect(Object.keys(files)).toEqual([
@@ -177,7 +153,7 @@ test('fetches a recording and a scan the device does not hold into the zip witho
     kind === 'recording' ? audio([1, 1]) : audio([2, 2], 'image/jpeg'),
   )
 
-  const { blob } = await createExport(db, USER, options({ fetchMissing: fetchAway }))
+  const { blob } = await createExport(db, options({ fetchMissing: fetchAway }))
 
   expect(fetchAway.mock.calls.map(([kind, id]) => [kind, id])).toEqual([
     ['recording', 'r-away'],
@@ -196,7 +172,7 @@ test('without a fetch, zips only the files on this device and still lists every 
   await db.scans.put(scanRow('p-away', 't1'))
   const network = vi.spyOn(globalThis, 'fetch')
 
-  const { blob } = await createExport(db, USER, options({ fetchMissing: null }))
+  const { blob } = await createExport(db, options({ fetchMissing: null }))
 
   expect(network).not.toHaveBeenCalled()
   const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
@@ -206,7 +182,7 @@ test('without a fetch, zips only the files on this device and still lists every 
     'recordings.csv',
     'recordings/Cluck Old Hen/2026-09-20.m4a',
   ])
-  const { blob: fetched } = await createExport(db, USER, options())
+  const { blob: fetched } = await createExport(db, options())
   const fetchedRows = new TextDecoder()
     .decode(unzipSync(new Uint8Array(await fetched.arrayBuffer()))['recordings.csv'])
     .trim()
@@ -219,7 +195,7 @@ test('fails with the fetch error, and builds no zip, when a missing file cannot 
   const db = openTestDb()
   await seed(db)
   await expect(
-    createExport(db, USER, options({ fetchMissing: () => Promise.reject(new Error('offline')) })),
+    createExport(db, options({ fetchMissing: () => Promise.reject(new Error('offline')) })),
   ).rejects.toThrow('offline')
 })
 
@@ -236,7 +212,7 @@ test('zips each scan whose image is on the device, and counts it in progress', a
     scanFile('p2', audio([8], 'image/jpeg')),
   ])
   const onProgress = vi.fn()
-  const { blob } = await createExport(db, USER, options({ onProgress }))
+  const { blob } = await createExport(db, options({ onProgress }))
   const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
   expect(files['scans/Cluck Old Hen/1.jpg']).toEqual(new Uint8Array([7]))
   expect(files['scans/Cluck Old Hen/2.jpg']).toEqual(new Uint8Array([8]))
@@ -247,17 +223,13 @@ test('zips each scan whose image is on the device, and counts it in progress', a
 
 test('names the zip for the date in the time zone, not UTC', async () => {
   const db = openTestDb()
-  const { fileName } = await createExport(
-    db,
-    USER,
-    options({ now: new Date('2026-10-03T02:00:00Z') }),
-  )
+  const { fileName } = await createExport(db, options({ now: new Date('2026-10-03T02:00:00Z') }))
   expect(fileName).toBe('crosstune-export-2026-10-02.zip')
 })
 
 test('an empty store still yields every CSV', async () => {
   const db = openTestDb()
-  const { blob } = await createExport(db, USER, options())
+  const { blob } = await createExport(db, options())
   const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
   expect(Object.keys(files)).toEqual(['tunes.csv', 'lists.csv', 'recordings.csv'])
 })
@@ -268,7 +240,7 @@ test('reports audio progress from zero, excluding the CSVs', async () => {
   await db.recordings.put(recordingRow('r2', { tune_id: 't1', position: 1 }))
   await db.recording_files.put(recordingFile('r2', { blob: audio([4]), local_state: 'downloaded' }))
   const onProgress = vi.fn()
-  await createExport(db, USER, options({ onProgress }))
+  await createExport(db, options({ onProgress }))
   expect(onProgress.mock.calls).toEqual([
     [0, 3],
     [1, 3],
@@ -286,11 +258,7 @@ test('a Cancel mid-fetch hands the fetch the signal and rejects without waiting 
     (_kind: 'recording' | 'scan', _id: string, _signal?: AbortSignal) =>
       new Promise<Blob>(() => {}),
   )
-  const running = createExport(
-    db,
-    USER,
-    options({ fetchMissing: stalled, signal: controller.signal }),
-  )
+  const running = createExport(db, options({ fetchMissing: stalled, signal: controller.signal }))
   await expect.poll(() => stalled.mock.calls.length).toBe(1)
   expect(stalled.mock.calls[0]![2]).toBe(controller.signal)
   controller.abort(new Error('cancelled'))
@@ -302,9 +270,7 @@ test('rejects with the abort reason', async () => {
   await seed(db)
   const controller = new AbortController()
   controller.abort(new Error('stop'))
-  await expect(createExport(db, USER, options({ signal: controller.signal }))).rejects.toThrow(
-    'stop',
-  )
+  await expect(createExport(db, options({ signal: controller.signal }))).rejects.toThrow('stop')
 })
 
 test('downloadBlob clicks a detached download link and revokes the URL afterward', () => {
@@ -348,7 +314,7 @@ test('hands each fetched file the staging reader, planning the bytes it fetches'
   const db = openTestDb()
   await seedAway(db)
   const { staging, openStaging } = fakeStaging()
-  await createExport(db, USER, options({ openStaging }))
+  await createExport(db, options({ openStaging }))
   expect(openStaging).toHaveBeenCalledExactlyOnceWith(35)
   expect(fetchMissing.mock.calls.map((call) => [call[1], (call as unknown[])[3]])).toEqual([
     ['r-away1', staging.stage],
@@ -363,7 +329,7 @@ test('opens no staging when every file is on the device', async () => {
   await seed(db)
   await db.recordings.delete('r-downloading')
   const { openStaging } = fakeStaging()
-  await createExport(db, USER, options({ openStaging }))
+  await createExport(db, options({ openStaging }))
   expect(openStaging).not.toHaveBeenCalled()
 })
 
@@ -398,15 +364,13 @@ test.each([
   const db = openTestDb()
   await seedAway(db)
   const { staging, openStaging } = fakeStaging()
-  await expect(createExport(db, USER, options({ openStaging, ...extra() }))).rejects.toThrow(
-    'offline',
-  )
+  await expect(createExport(db, options({ openStaging, ...extra() }))).rejects.toThrow('offline')
   expect(staging.discard).toHaveBeenCalledOnce()
 })
 
 test('reads fetched files into memory when staging is unavailable', async () => {
   const db = openTestDb()
   await seedAway(db)
-  await createExport(db, USER, options({ openStaging: async () => null }))
+  await createExport(db, options({ openStaging: async () => null }))
   expect(fetchMissing.mock.calls.every((call) => (call as unknown[])[3] === undefined)).toBe(true)
 })

@@ -111,7 +111,7 @@ export function AccountDeletedScreen({
             <Button
               label={exportItemsLabel(items.length, formatCount(items.length))}
               variant="secondary"
-              onPress={() => attempt(() => exportLocalFiles(db, userId))}
+              onPress={() => attempt(() => exportLocalFiles(db))}
             />
           )}
           <DeleteKeptDataButton

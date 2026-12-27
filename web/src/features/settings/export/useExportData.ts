@@ -2,7 +2,6 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { useAnalytics } from '../../../usage/AnalyticsProvider'
 import { failureReason } from '../../../usage/failure'
-import { useAuthSession } from '../../../auth/AuthContext'
 import { useDb } from '../../../db/DbProvider'
 import { useOnline, useSyncEngine } from '../../../sync/SyncProvider'
 import { useAction } from '../../../ui/useAction'
@@ -39,7 +38,6 @@ export interface ExportData {
  */
 export function useExportData(open: boolean): ExportData {
   const db = useDb()
-  const { userId } = useAuthSession()
   const analytics = useAnalytics()
   const engine = useSyncEngine()
   const online = useOnline()
@@ -72,7 +70,7 @@ export function useExportData(open: boolean): ExportData {
     return attempt(
       async () => {
         try {
-          const { fileName, blob } = await createExport(db, userId, {
+          const { fileName, blob } = await createExport(db, {
             now: new Date(),
             timeZone: localTimeZone(),
             fetchMissing: engine.fetchFile,

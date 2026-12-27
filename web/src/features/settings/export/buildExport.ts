@@ -1,8 +1,7 @@
-import { INSTRUMENTS, type Mode } from '../../../api/vocabulary'
+import { INSTRUMENTS, type Instrument, type Mode } from '../../../api/vocabulary'
 import { STATUS_LABELS } from '../../../constants'
 import { liveTune } from '../../../db/tunes'
 import {
-  isInstrument,
   isRecordingPrecision,
   type LocalList,
   type LocalListItem,
@@ -26,7 +25,6 @@ export interface ExportAudio {
 
 export interface ExportInput {
   timeZone: string
-  instruments: readonly string[]
   tunes: readonly LocalTune[]
   userTunes: readonly LocalUserTune[]
   lists: readonly LocalList[]
@@ -312,12 +310,14 @@ function planScans(
   return scans
 }
 
-/** The tunings of a tune or a recording for the account's instruments, or all when it has none. */
-function tuningsText(tunings: unknown, instruments: readonly string[]): string {
-  const chosen = new Set(instruments.filter(isInstrument))
-  return INSTRUMENTS.filter((instrument) => chosen.size === 0 || chosen.has(instrument))
-    .flatMap((instrument) => tuningDisplay(instrument, tunings, { namedFor: chosen }) ?? [])
-    .join('; ')
+// An export is a copy of everything saved, so the instruments in Settings change nothing in it.
+const EVERY_INSTRUMENT: ReadonlySet<Instrument> = new Set(INSTRUMENTS)
+
+/** Every saved tuning and capo of a tune or a recording, each with its instrument's full name. */
+function tuningsText(tunings: unknown): string {
+  return INSTRUMENTS.flatMap(
+    (instrument) => tuningDisplay(instrument, tunings, { namedFor: EVERY_INSTRUMENT }) ?? [],
+  ).join('; ')
 }
 
 function listRows(input: ExportInput, tunes: readonly ExportedTune[]): string[][] {
@@ -395,7 +395,7 @@ function recordingRows(
     recording.source_url ?? '',
     recording.key ?? '',
     recording.mode ? labelOf(MODE_LABELS, recording.mode) : '',
-    tuningsText(recording.tunings, input.instruments),
+    tuningsText(recording.tunings),
     shownPlaceName(recording, placesById) ?? '',
     recording.place_lat == null ? '' : decimalText(recording.place_lat),
     recording.place_lon == null ? '' : decimalText(recording.place_lon),
@@ -441,7 +441,7 @@ export function buildExport(input: ExportInput): ExportPlan {
     tune.part_structure ?? '',
     tune.is_crooked ? 'yes' : '',
     nameCell(tune.composer_names),
-    tuningsText(tune.tunings, input.instruments),
+    tuningsText(tune.tunings),
     nameCell(userTune.learned_from_names),
     userTune.learned_on ?? '',
     userTune.notes ?? '',

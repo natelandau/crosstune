@@ -7,8 +7,8 @@ import { createExport, downloadBlob } from '../settings/export/runExport'
  * an account the server no longer holds and offline. Each recording whose audio is not here is
  * still listed in recordings.csv.
  */
-export async function exportLocalFiles(db: CrosstuneDb, userId: string): Promise<void> {
-  const { fileName, blob } = await createExport(db, userId, {
+export async function exportLocalFiles(db: CrosstuneDb): Promise<void> {
+  const { fileName, blob } = await createExport(db, {
     now: new Date(),
     timeZone: localTimeZone(),
     fetchMissing: null,
