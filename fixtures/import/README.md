@@ -349,9 +349,9 @@ what the piece holds, from left to right:
 - A **title** is the text of a Markdown link, or the text before, between,
   or after links. Remove whitespace and separators from both ends of that
   text. It is not a title when it is only endings, when it is only joiners
-  with whitespace or separators between them, or when "Links and addresses" says that a link with this
-  text has no title: no letter or number, only a marker, or only labels.
-  Skip text that is not a title.
+  with whitespace or separators between them, or when "Links and
+  addresses" says that a link with this text has no title: no letter or
+  number, only a marker, or only labels. Skip text that is not a title.
 - Text is also not a title when the piece's Markdown link is somewhere
   before it and the next link after it is a label link. In
   `[Lost Girl](...) - Bruce Molsky [video](...)`, the text is a note about
