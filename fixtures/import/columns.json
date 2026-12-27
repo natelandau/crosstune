@@ -2999,6 +2999,33 @@
     }
   },
   {
+    "name": "tunings-on-lines-that-name-their-instruments",
+    "rows": [
+      ["Tune", "Tuning", "Violin Tuning"],
+      ["Lost Girl", "Violin: AEAE\nGuitar: DADGAD, capo 2", ""],
+      ["Lost John", "", "GDGD\r\nMandolin: GDAE; Guitar: DADGAD"],
+      ["Lost Boy", "", "Cross A\n(AEAE)"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tunings", "tuning:violin"],
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "tunings": {"violin": "Cross A (AEAE)", "guitar": "DADGAD"},
+          "capos": {"guitar": 2}
+        },
+        {
+          "title": "Lost John",
+          "tunings": {"mandolin": "Standard (GDAE)", "guitar": "DADGAD"},
+          "not_imported": ["Violin Tuning GDGD"]
+        },
+        {"title": "Lost Boy", "tunings": {"violin": "Cross A (AEAE)"}}
+      ]
+    }
+  },
+  {
     "name": "tunings-that-do-not-all-name-an-instrument",
     "rows": [["Tune", "Tuning"], ["Lost Girl", "Mandolin: GDAE"], ["Lost John", "AEAE"]],
     "instruments": ["violin", "mandolin"],

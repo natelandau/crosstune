@@ -944,10 +944,12 @@ Case does not matter for a name. So `Standard` in a violin column gives
 
 A cell of a tuning column can say which instruments its tunings are for, as
 an export of Crosstune does: `Violin: Cross A (AEAE); Guitar: DADGAD, capo 2`.
-Split the text at `;`, trim each part, and drop the empty ones. A part
-**names its instrument** when the text before its first `:` is a word for an
-instrument, compared as "Column names" says. When at least one part does, the
-cell is read by these rules, whatever instrument the column has:
+Split the text at `;` and at each line break, before "Clean the cells" joins
+its lines. Trim each part, and drop the empty ones. A part **names its
+instrument** when the text before its first `:` is a word for an instrument,
+compared as "Column names" says. When no part does, join the lines and read
+the cell as any other tuning. When at least one part does, read it by these
+rules, whatever instrument the column has:
 
 1. The rest of the part, trimmed, can end with a capo: `capo`, optional
    whitespace, and digits. The capo is alone, or it comes after whitespace or
