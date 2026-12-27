@@ -9,6 +9,7 @@ import re
 
 from crosstune.imports.prompt import PhotoTune, TextTune
 from crosstune.imports.schemas import FoundTune, PagePosition
+from crosstune.links.fetch import remove_unsendable
 from crosstune.names import WHITESPACE, WHITESPACE_RUN, tidy_names
 from crosstune.vocabulary import (
     ACCIDENTAL_KEYS,
@@ -97,6 +98,7 @@ def check_found(raw: TextTune) -> FoundTune | None:
     Returns:
         FoundTune | None: The checked tune, or None when it has no title.
     """
+    raw = _without_unsendable(raw)
     title = raw.title.strip(WHITESPACE)[: LIMITS["tunes"]["title"]]
     if not title:
         return None
@@ -122,6 +124,12 @@ def check_found(raw: TextTune) -> FoundTune | None:
         position=_position(raw),
         not_imported=not_imported,
     )
+
+
+def _without_unsendable(raw: TextTune) -> TextTune:
+    texts = {name: remove_unsendable(value) for name, value in raw if isinstance(value, str)}
+    modes = [remove_unsendable(mode) for mode in raw.modes]
+    return raw.model_copy(update={**texts, "modes": modes})
 
 
 def _note(label: str, text: str) -> str:

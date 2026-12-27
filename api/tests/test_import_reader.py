@@ -350,6 +350,36 @@ def test_bad_values_become_notes(written, expected, notes) -> None:
     assert found.not_imported == notes
 
 
+def test_characters_that_cannot_be_stored_are_removed_from_every_text() -> None:
+    # The null hides the key and the mode from the checks unless it goes first.
+    texts = {
+        "title": "\x00 Sally\x00 Ann",
+        "key": "A\x00m",
+        "modes": ["min\x00or"],
+        "tuning": "AE\x00AE",
+        "status": "learn\x00ing",
+        "genre": "Old\x00-time",
+        "tune_type": "Re\ud800el",
+        "learned_from": "A\x00da, \x00",
+    }
+
+    found = check_found(TextTune.model_construct(**(TEXT_FIELDS | texts)))
+
+    assert found is not None
+    assert found.model_dump(exclude_defaults=True, exclude_none=True) == {
+        "title": "Sally Ann",
+        "key": "A",
+        "modes": ["minor"],
+        "tuning": "AEAE",
+        "status": "learning",
+        "genre": "Old-time",
+        "tune_type": "Reel",
+        "learned_from_names": ["Ada"],
+        "hard_to_read": False,
+        "not_imported": [],
+    }
+
+
 @pytest.mark.parametrize(
     ("edges", "kept"),
     [
