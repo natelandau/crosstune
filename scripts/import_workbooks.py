@@ -322,7 +322,22 @@ def _cells() -> dict[str, bytes]:
     )
     words = ["true", "FALSE", "True", "0", "2", "yes", ""]
     true_or_false = "".join(f'<c t="b"><v>{word}</v></c>' for word in words)
+    no_string_number = (
+        '<row><c t="s"><v>0</v></c><c t="s"><v/></c><c t="s"/><c t="s"><v> </v></c>'
+        '<c t="s"><v>1</v></c></row>'
+    )
+    spaces = (
+        '<row><c><v> 5 </v></c><c t="n"><v>\n7.0</v></c><c t="s"><v>1 </v></c>'
+        '<c t="b"><v> 1</v></c><c t="b"><v> false </v></c><c t="str"><v> Lost John </v></c></row>'
+    )
+    strings = "<si><t>Lost Girl</t></si><si><t>G</t></si>"
     return {
+        "shared-string-cells-with-no-number.xlsx": _zip(
+            _workbook_parts([_Tab(name="Tunes", rows=no_string_number)], shared_strings=strings)
+        ),
+        "spaces-around-values.xlsx": _zip(
+            _workbook_parts([_Tab(name="Cells", rows=spaces)], shared_strings=strings)
+        ),
         "words-for-true-and-false.xlsx": _zip(
             _workbook_parts([_Tab(name="Cells", rows=f"<row>{true_or_false}<c><v>7</v></c></row>")])
         ),

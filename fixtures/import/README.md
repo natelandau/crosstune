@@ -1209,9 +1209,13 @@ it. A formula in `f` is never read, only the result that is saved in `v`.
 In a cell of the kind `b`, `v` can also be the word `true` for `1`, or
 `false` for `0`. Case does not matter. Any other `v` there gives `""`.
 
-A cell with no `v` and no `is` is `""`. So is a cell whose text is only
-whitespace. Whitespace around other text stays. A shared string number that
-is not in the list gives `not_a_workbook`.
+In a cell with no `t`, or of the kind `n`, `s`, or `b`, whitespace around the
+text of `v` does not count. In `str` it stays.
+
+A cell with no `v` and no `is` is `""`. So is a cell of the kind `s` with an
+empty `v`, and a cell whose text is only whitespace. Whitespace around the
+text of a string stays. Any other `v` of the kind `s` that is not a number in
+the list of shared strings gives `not_a_workbook`.
 
 **Limits.** A small file can hold a very large number of cells, so count
 them while they are read. All tabs together can have 1,000,000 cells and

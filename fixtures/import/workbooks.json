@@ -140,6 +140,22 @@
     "expected": {"tabs": [{"name": "Tunes", "rows": [["Lost Girl", "G"]]}], "date1904": false}
   },
   {
+    "name": "shared-string-cells-with-no-number",
+    "file": "shared-string-cells-with-no-number.xlsx",
+    "expected": {
+      "tabs": [{"name": "Tunes", "rows": [["Lost Girl", "", "", "", "G"]]}],
+      "date1904": false
+    }
+  },
+  {
+    "name": "spaces-around-values",
+    "file": "spaces-around-values.xlsx",
+    "expected": {
+      "tabs": [{"name": "Cells", "rows": [["5", "7", "G", "TRUE", "FALSE", " Lost John "]]}],
+      "date1904": false
+    }
+  },
+  {
     "name": "words-for-true-and-false",
     "file": "words-for-true-and-false.xlsx",
     "expected": {
