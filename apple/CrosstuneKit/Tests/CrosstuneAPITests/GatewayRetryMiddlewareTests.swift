@@ -122,3 +122,34 @@ struct ScriptedTransport: ClientTransport {
     #expect(tokens.refreshes == [false, true])
     #expect(server.seen.count == 2)
 }
+
+/// A second send of an AI read can use up a second read.
+@Test(.timeLimit(.minutes(1)), arguments: [HTTPResponse.Status.badGateway, .gatewayTimeout, .unauthorized])
+func aClientThatSendsOnceNeverRepeatsABody(status: HTTPResponse.Status) async throws {
+    let server = ScriptedServer(status, .ok, .ok)
+    let tokens = CountingTokens()
+    let client = Client.crosstune(
+        origin: baseURL, userID: "user_a", tokens: tokens, clientVersion: "0.7.0", onUnauthorized: {},
+        onAccountDeleted: {}, sendsOnce: true,
+        transport: ScriptedTransport(server: server),
+        gatewayRetry: GatewayRetryMiddleware(sleep: RecordingSleep().sleep))
+
+    _ = try? await client.readV1ImportReadPost(body: .json(.init(text: "Cluck Old Hen")))
+
+    #expect(server.seen.count == 1)
+    // An expired cached token would end the request, so it asks for a new one at once.
+    #expect(tokens.refreshes == [true])
+}
+
+@Test(.timeLimit(.minutes(1))) func aPublicClientThatSendsOnceNeverRepeatsABody() async throws {
+    let server = ScriptedServer(.badGateway, .ok)
+    let client = Client.crosstunePublic(
+        origin: baseURL, clientVersion: "0.7.0", sendsOnce: true, transport: ScriptedTransport(server: server),
+        gatewayRetry: GatewayRetryMiddleware(sleep: RecordingSleep().sleep))
+
+    _ = try? await client.readV1PublicImportReadPost(
+        headers: .init(xInstallID: "6F1D3C52-9B0A-4E55-8E8B-1A2B3C4D5E6F"),
+        body: .json(.init(text: "Cluck Old Hen")))
+
+    #expect(server.seen.count == 1)
+}
