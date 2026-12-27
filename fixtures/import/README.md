@@ -618,7 +618,8 @@ it does not. **Folded** means folded with the shared fold
 
 `INSTRUMENT` is `violin`, `five_string_banjo`, `tenor_banjo`, `guitar`,
 `mandolin`, `bouzouki`, or `mountain_dulcimer`. The label of a tuning is
-the instrument's full name in the app and the word Tuning.
+the instrument's full name in the app and the word Tuning. The hyphen in
+`5‑String Banjo Tuning` is U+2011, the non-breaking hyphen, as in the app.
 
 `links` can be the target of several columns, for a table with one column
 for videos and one for recordings. `dont_import` and `choose_instrument`
@@ -647,9 +648,12 @@ text is joined to it:
    table has taken.
 3. From left to right, each column that is left and that has a known name
    goes to the first column so far that no column of this table has taken
-   and whose name has the same target. Use the table of known names, where
-   `name`, `track`, and `song` count only when no other column of the same
-   table has another name of `title`. The columns so far count as one table.
+   and whose name has the same target. Use the table of known names, with
+   what "Column names" says about `name`, `track`, and `song`. For that,
+   look at the names and values of the same table. The columns so far count
+   as one table. Two names of a tuning column have the same target when they
+   are for the same instruments, such as `Violin Tuning` and
+   `Fiddle Tuning`. `X` alone is not a known name here.
 4. Any other column, and every column with no name, becomes a new column at
    the end, with its name in the first row. A cell that a row does not have
    is empty.
@@ -738,10 +742,20 @@ instrument: `tuning`, `tunings`, `X tuning`, `X tunings`, `tuning X`,
 There are no other names. Four things change what a name means:
 
 - `X` alone is a tuning column only when more than half of the column's
-  values are tunings in letters. Otherwise the name is not known.
-- `name`, `track`, and `song` mean `title` only when no other column has
-  one of the other names of `title`. Otherwise the name is not known. A
-  sheet can hold the names of people or the numbers of tracks.
+  values are tunings of an instrument that `X` means. A value is one when
+  "Tunings of an instrument" gives a tuning for it, so `Sawmill` counts in a
+  column named `Banjo`. Otherwise the name is not known.
+- `name`, `track`, and `song` do not always mean `title`, because a sheet
+  can hold the names of people or the numbers of tracks. When one of them
+  does not mean `title`, the name is not known.
+    - `song` means `title` only when no other column has a name of `title`
+      other than these three.
+    - `track` means `title` only when no other column has a name of `title`
+      other than `name` and `track`, and more than half of the column's
+      values have a letter (General_Category L).
+    - `name` means `title` only when no other column has a name of `title`
+      other than `name` and `track`, and no column named `track` means
+      `title`.
 - `source` and `sources` mean `links` when more than half of the column's
   values are only links.
 - A cell with no letter or number is no name.
@@ -767,7 +781,8 @@ tune with the title `Notes` further down stays a tune.
 
 The **values** of a column are its cells that are not empty and that are
 below the row with the names. With no such row, they are all of its cells
-that are not empty. More than half means that two times the number is
+that are not empty. A row that repeats the names, as "Read the tunes" says,
+gives no values. More than half means that two times the number is
 greater than the number of values, so a column with no values never has more
 than half. Do these steps in order. Each step takes the columns that have no
 target yet, from left to right.
@@ -790,14 +805,14 @@ target yet, from left to right.
    as "Choose the instrument" says.
 5. Every other column becomes `dont_import`.
 
-| Target           | A value fits when                                         |
-| ---------------- | --------------------------------------------------------- |
-| `links`          | It is only links: it has an address and no text           |
-| A tuning column  | It is a tuning in letters, for any instrument             |
-| `status`         | "Read the values" gives a status                          |
-| `modes`          | "Read the values" gives modes                             |
-| `time_signature` | "Read the values" gives a time signature                  |
-| `key`            | "Read the values" gives a key, and the column has no name |
+| Target           | A value fits when                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `links`          | It is only links: it has an address and no text                                       |
+| A tuning column  | It is a tuning in letters, for any instrument, and the column's name is not `X` alone |
+| `status`         | "Read the values" gives a status                                                      |
+| `modes`          | "Read the values" gives modes                                                         |
+| `time_signature` | "Read the values" gives a time signature                                              |
+| `key`            | "Read the values" gives a key, and the column has no name                             |
 
 The key is last and needs a column with no name, because a column such as
 `Section` can hold `A` and `B` too. No other target comes from values.
@@ -871,9 +886,16 @@ A change is `{"column": 1, "target": "notes"}`, where the first column is
 ### Read the tunes
 
 Each row gives one tune, in order. The row with the names and the rows above
-it give none, and no note. A row also gives none when every cell with a
-target other than `dont_import` and `choose_instrument` is empty. Nothing
-else is left out:
+it give none, and no note. A row also gives none in these two cases:
+
+- It repeats the names: it is below the row with the names, and each of its
+  cells has the same folded text and the same addresses as the cell above it
+  in that row. A long sheet can repeat its names on every page.
+- Every cell with a target other than `dont_import` and `choose_instrument`
+  is empty. Read the title cell with rule 4 first, as "Clean the cells"
+  says, so a title cell that holds only `1.` or `#3` is empty.
+
+Nothing else is left out:
 
 - A row with values and no title gives a tune with the title `""`, and the
   person must add one.
@@ -956,8 +978,9 @@ have one or two digits, and a year has four.
   `5/13/2019`. "The order of day and month" says how to read it.
 - A day, a month name, and a year: `13 May 2019` or `13-May-2019`, with
   whitespace or one `-` in both places.
-- A month name, a day, an optional `,`, and a year, with whitespace between
-  them: `May 13, 2019`.
+- A month name, whitespace, a day, and a year: `May 13, 2019`. Between the
+  day and the year is whitespace, or one `,` with optional whitespace on
+  each side. So `May 13 2019` and `May 13,2019` are dates too.
 - A number of days, as spreadsheets store a date: five digits, then an
   optional `.` and more digits. Drop the part after the `.`, which is the
   time. With `date1904` false, the date is that many days after
@@ -1040,11 +1063,11 @@ half means that two times the number is greater than the number of rows.
   number, take the first in this order. When none fits, each row has one
   cell: cut the text by the same rules with no separator.
 - **Paste**: only the tab can be the separator, because a list can hold
-  commas. Cells copied from a spreadsheet have tabs between them. Here, a
-  row counts as one with two or more cells only when two of its cells hold
-  more than whitespace or one marker (rule 6 of `plain-list.json`). So a
-  numbered list with a tab after each number is a list. When the tab does
-  not fit, the text is not a table.
+  commas. Cells copied from a spreadsheet have tabs between them, also
+  beside empty cells. The text is a table when the tab fits, and at least one
+  row has two cells that hold more than whitespace or one marker (rule 6 of
+  `plain-list.json`). So a numbered list with a tab after each number is a
+  list. Otherwise the text is not a table.
 
 ## workbooks.json
 
@@ -1280,12 +1303,16 @@ row that gives A and no mode.
 **The same link.** Two links are the same when the link detection
 (`fixtures/link-detection`) gives both the same `provider` and the same
 `provider_ref`. A link with no `provider_ref` is the same only as a link with
-the same address, where `http://` at the start counts as `https://`. An added
-link is in `after` as the row has it. Compare it with the links that were
+the same address, where `http://` at the start counts as `https://`. Case
+does not matter in this start, and it matters in the rest of the address. An
+added link is in `after` as the row has it. Compare it with the links that were
 added before it too.
 
 **Into an earlier row.** The rules are the same. Three fields that only a row
 has follow them too: `performer` and `tuning` are filled when they are empty,
 and the row's `not_imported` notes are added at the end. In a row, `tunings`
 holds the text for each instrument. In a catalog tune, it holds the stored
-`tuning` and `capo`.
+`tuning` and `capo`. After a merge, when the `tuning` of a row gets an
+instrument that has a tuning in `tunings`, the one in `tunings` stays, and
+the `tuning` goes to `not_imported` with the instrument's label:
+`Violin Tuning GDGD`.

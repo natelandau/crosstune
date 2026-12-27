@@ -237,6 +237,31 @@
     "expected": [["Lost Girl", "G"], ["Lost John"], [""], ["Lost Boy", "A"]]
   },
   {
+    "name": "pasted-cells-with-few-notes",
+    "from": "paste",
+    "text": "Tune\tNotes\nLost Girl\tlearn the B part\nLost John\t\nSally Ann\t\nForked Deer\t\nCluck Old Hen\tslow",
+    "expected": [
+      ["Tune", "Notes"],
+      ["Lost Girl", "learn the B part"],
+      ["Lost John", ""],
+      ["Sally Ann", ""],
+      ["Forked Deer", ""],
+      ["Cluck Old Hen", "slow"]
+    ]
+  },
+  {
+    "name": "pasted-cells-with-few-keys",
+    "from": "paste",
+    "text": "Tune\tKey\nLost Girl\tG\nLost John\t\nSally Ann\t\nForked Deer\t",
+    "expected": [
+      ["Tune", "Key"],
+      ["Lost Girl", "G"],
+      ["Lost John", ""],
+      ["Sally Ann", ""],
+      ["Forked Deer", ""]
+    ]
+  },
+  {
     "name": "pasted-empty-text",
     "from": "paste",
     "text": "",

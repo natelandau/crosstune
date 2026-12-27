@@ -199,6 +199,36 @@
     }
   },
   {
+    "name": "case-in-links",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "links": ["https://example.com/a", "https://example.com/b"]
+    },
+    "row": {
+      "title": "cluck old hen",
+      "links": [
+        "HTTP://example.com/a",
+        "HTTPS://example.com/b",
+        "https://example.com/A",
+        "https://Example.com/a"
+      ]
+    },
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "links": [
+        "https://example.com/a",
+        "https://example.com/b",
+        "https://example.com/A",
+        "https://Example.com/a"
+      ]
+    }
+  },
+  {
     "name": "links-of-one-service-with-no-item-id",
     "into": "catalog",
     "before": {

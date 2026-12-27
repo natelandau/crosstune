@@ -697,6 +697,214 @@
     }
   },
   {
+    "name": "track-numbers-beside-song",
+    "rows": [["Track", "Song", "Key"], ["1", "Lost Girl", "G"], ["2", "Lost John", "D"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "title", "key"],
+      "tunes": [{"title": "Lost Girl", "key": "G"}, {"title": "Lost John", "key": "D"}]
+    }
+  },
+  {
+    "name": "track-with-letters-beside-tune",
+    "rows": [["Track", "Tune"], ["A1", "Lost Girl"], ["B2", "Lost John"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "title"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
+    }
+  },
+  {
+    "name": "name-beside-song",
+    "rows": [["Name", "Song"], ["Rachel", "Lost Girl"], ["Tom", "Lost John"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "title"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
+    }
+  },
+  {
+    "name": "song-and-name-beside-tune",
+    "rows": [["Name", "Song", "Tune"], ["Rachel", "x", "Lost Girl"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "dont_import", "title"],
+      "tunes": [{"title": "Lost Girl"}]
+    }
+  },
+  {
+    "name": "name-beside-track-numbers",
+    "rows": [["Track", "Name", "Key"], ["1", "Lost Girl", "G"], ["2", "Lost John", "D"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "title", "key"],
+      "tunes": [{"title": "Lost Girl", "key": "G"}, {"title": "Lost John", "key": "D"}]
+    }
+  },
+  {
+    "name": "name-beside-track-titles",
+    "rows": [["Name", "Track"], ["Rachel", "Lost Girl"], ["Tom", "Lost John"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "title"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
+    }
+  },
+  {
+    "name": "track-with-letters-in-half-of-its-values",
+    "rows": [["Track", "Name"], ["A1", "Lost Girl"], ["2", "Lost John"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "title"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
+    }
+  },
+  {
+    "name": "track-numbers-with-no-title",
+    "rows": [["Track", "Key"], ["1", "G"], ["2", "D"]],
+    "instruments": [],
+    "expected": {"headerRow": 0, "targets": ["dont_import", "key"], "tunes": []}
+  },
+  {
+    "name": "two-name-columns",
+    "rows": [["Name", "Name"], ["Lost Girl", "Rachel"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "dont_import"],
+      "tunes": [{"title": "Lost Girl"}]
+    }
+  },
+  {
+    "name": "repeated-column-names",
+    "rows": [
+      ["My list"],
+      ["Tune", "KEY", "Where", ""],
+      ["Lost Girl", "G", "jam", "x"],
+      ["tune", "Key ", "**where**", ""],
+      ["Tune", "Key", "Where", "x"],
+      ["Tune", "Key", "Where", "", "late"],
+      ["Lost John", "D", "home"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 1,
+      "targets": ["title", "key", "dont_import", "dont_import", "dont_import"],
+      "tunes": [
+        {"title": "Lost Girl", "key": "G"},
+        {"title": "Tune", "not_imported": ["Key Key"]},
+        {"title": "Tune", "not_imported": ["Key Key"]},
+        {"title": "Lost John", "key": "D"}
+      ]
+    }
+  },
+  {
+    "name": "repeated-column-names-give-no-values",
+    "rows": [["Tune", "Seen"], ["Lost Girl", "https://example.com/1"], ["Tune", "Seen"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "links"],
+      "tunes": [{"title": "Lost Girl", "links": ["https://example.com/1"]}]
+    }
+  },
+  {
+    "name": "repeated-column-name-with-an-address",
+    "rows": [
+      ["Tune", "Link"],
+      ["Lost Girl", "https://example.com/1"],
+      ["Tune", "Link https://example.com/2"]
+    ],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "links"],
+      "tunes": [
+        {"title": "Lost Girl", "links": ["https://example.com/1"]},
+        {"title": "Tune", "links": ["https://example.com/2"], "not_imported": ["Link Link"]}
+      ]
+    }
+  },
+  {
+    "name": "person-turns-the-switch-off-with-repeated-names",
+    "rows": [["Tune"], ["Lost Girl"], ["Tune"]],
+    "instruments": [],
+    "changes": [{"columnNames": false}],
+    "expected": {
+      "headerRow": null,
+      "targets": ["title"],
+      "tunes": [{"title": "Tune"}, {"title": "Lost Girl"}, {"title": "Tune"}]
+    }
+  },
+  {
+    "name": "title-that-is-only-a-marker",
+    "rows": [["Tune", "Key"], ["1.", ""], ["#3", ""], ["2.", "G"], ["3. Lost Girl", "D"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "key"],
+      "tunes": [{"title": "", "key": "G"}, {"title": "Lost Girl", "key": "D"}]
+    }
+  },
+  {
+    "name": "instrument-word-with-tunings-of-another",
+    "rows": [["Tune", "Mandolin"], ["Lost Girl", "ADAE"], ["Lost John", "ADAE"]],
+    "instruments": ["violin"],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "dont_import"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}]
+    }
+  },
+  {
+    "name": "instrument-names-with-tuning-names",
+    "rows": [
+      ["Tune", "Banjo", "Fiddle"],
+      ["Lost Girl", "Sawmill", "Cross A"],
+      ["Lost John", "Double C", "Standard"],
+      ["Lost Boy", "resonator", "loud"]
+    ],
+    "instruments": ["violin", "five_string_banjo"],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tuning:five_string_banjo", "tuning:violin"],
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "tunings": {"five_string_banjo": "Sawmill (gDGCD)", "violin": "Cross A (AEAE)"}
+        },
+        {
+          "title": "Lost John",
+          "tunings": {"five_string_banjo": "Double C (gCGCD)", "violin": "Standard (GDAE)"}
+        },
+        {"title": "Lost Boy", "tunings": {"five_string_banjo": "resonator", "violin": "loud"}}
+      ]
+    }
+  },
+  {
+    "name": "label-with-a-non-breaking-hyphen",
+    "rows": [["Tune", "5-String Banjo Tuning"], ["Lost Girl", "gDGCD https://example.com/1"]],
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tuning:five_string_banjo"],
+      "tunes": [
+        {
+          "title": "Lost Girl",
+          "tunings": {"five_string_banjo": "Sawmill (gDGCD)"},
+          "not_imported": ["5‑String Banjo Tuning https://example.com/1"]
+        }
+      ]
+    }
+  },
+  {
     "name": "song-as-the-only-column-name",
     "rows": [["Artist", "Song"], ["Rachel", "Lost Girl"], ["Rachel", "Lost John"]],
     "instruments": [],
@@ -1625,6 +1833,8 @@
       ["Lost Girl", "01-May-2019"],
       ["Lost Girl", "May 1, 2019"],
       ["Lost Girl", "may 1 2019"],
+      ["Lost Girl", "Jan 5,2020"],
+      ["Lost Girl", "Jan 5 , 2020"],
       ["Lost Girl", "Feb. 29, 2020"],
       ["Lost Girl", "43586"],
       ["Lost Girl", "43586.75"],
@@ -1652,6 +1862,7 @@
       ["Lost Girl", "Nov 2, 2020"],
       ["Lost Girl", "Dec 2, 2020"],
       ["Lost Girl", "2 Sept 2020"],
+      ["Lost Girl", "Jan 52020"],
       ["Lost Girl", "3/4/2019"],
       ["Lost Girl", "2019"],
       ["Lost Girl", "May 2019"],
@@ -1688,6 +1899,8 @@
         {"title": "Lost Girl", "learned_on": "2019-05-01"},
         {"title": "Lost Girl", "learned_on": "2019-05-01"},
         {"title": "Lost Girl", "learned_on": "2019-05-01"},
+        {"title": "Lost Girl", "learned_on": "2020-01-05"},
+        {"title": "Lost Girl", "learned_on": "2020-01-05"},
         {"title": "Lost Girl", "learned_on": "2020-02-29"},
         {"title": "Lost Girl", "learned_on": "2019-05-01"},
         {"title": "Lost Girl", "learned_on": "2019-05-01"},
@@ -1715,6 +1928,7 @@
         {"title": "Lost Girl", "learned_on": "2020-11-02"},
         {"title": "Lost Girl", "learned_on": "2020-12-02"},
         {"title": "Lost Girl", "learned_on": "2020-09-02"},
+        {"title": "Lost Girl", "not_imported": ["Learned On Jan 52020"]},
         {"title": "Lost Girl", "not_imported": ["Learned On 3/4/2019"]},
         {"title": "Lost Girl", "not_imported": ["Learned On 2019"]},
         {"title": "Lost Girl", "not_imported": ["Learned On May 2019"]},
@@ -2142,9 +2356,9 @@
   },
   {
     "name": "every-column-name-14",
-    "rows": [["Track"]],
+    "rows": [["Track"], ["Lost Girl"]],
     "instruments": [],
-    "expected": {"headerRow": 0, "targets": ["title"], "tunes": []}
+    "expected": {"headerRow": 0, "targets": ["title"], "tunes": [{"title": "Lost Girl"}]}
   },
   {
     "name": "every-column-name-15",
@@ -2311,6 +2525,62 @@
           "key": "D",
           "links": ["https://example.com/2", "https://example.com/3"]
         }
+      ],
+      "otherTunes": []
+    }
+  },
+  {
+    "name": "markdown-tables-joined-by-instrument",
+    "text": "| Tune | Violin Tuning |\n|--|--|\n| Lost Girl | AEAE |\n\n| Tune | Fiddle Tuning |\n|--|--|\n| Lost John | GDAE |\n\n| Tune | Tuning |\n|--|--|\n| Lost Boy | AEAE |",
+    "instruments": ["violin"],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tuning:violin", "choose_instrument"],
+      "tunes": [
+        {"title": "Lost Girl", "tunings": {"violin": "Cross A (AEAE)"}},
+        {"title": "Lost John", "tunings": {"violin": "Standard (GDAE)"}},
+        {"title": "Lost Boy"}
+      ],
+      "otherTunes": []
+    }
+  },
+  {
+    "name": "markdown-title-joins-the-name-beside-track-numbers",
+    "text": "| Track | Name |\n|--|--|\n| A1 | Lost Girl |\n| 2 | Lost John |\n\n| Title |\n|--|\n| Lost Boy |",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["dont_import", "title"],
+      "tunes": [{"title": "Lost Girl"}, {"title": "Lost John"}, {"title": "Lost Boy"}],
+      "otherTunes": []
+    }
+  },
+  {
+    "name": "markdown-instrument-word-is-its-own-column",
+    "text": "| Tune | Violin Tuning |\n|--|--|\n| Lost Girl | AEAE |\n\n| Tune | Fiddle |\n|--|--|\n| Lost John | GDAE |",
+    "instruments": ["violin"],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "tuning:violin", "dont_import"],
+      "tunes": [
+        {"title": "Lost Girl", "tunings": {"violin": "Cross A (AEAE)"}},
+        {"title": "Lost John"}
+      ],
+      "otherTunes": []
+    }
+  },
+  {
+    "name": "markdown-tables-with-track-numbers",
+    "text": "| Song | Key |\n|--|--|\n| Lost Girl | G |\n\n| Track | Name | Key |\n|--|--|--|\n| 1 | Lost John | D |\n| A2 | Sally Ann | A |\n\n| Name | Track | Key |\n|--|--|--|\n| Lost Boy | 2 | A |",
+    "instruments": [],
+    "expected": {
+      "headerRow": 0,
+      "targets": ["title", "key", "dont_import"],
+      "tunes": [
+        {"title": "Lost Girl", "key": "G"},
+        {"title": "Lost John", "key": "D"},
+        {"title": "Sally Ann", "key": "A"},
+        {"title": "Lost Boy", "key": "A"}
       ],
       "otherTunes": []
     }
