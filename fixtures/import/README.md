@@ -566,3 +566,604 @@ text is one of these:
   whitespace and at least one more character.
 
 Everything else stays, such as `(Hop High Ladies)`.
+
+## columns.json
+
+`columns.json` pins how a table becomes tunes. A table is spreadsheet
+cells, a CSV or TSV file, an Excel tab, a Google Sheets tab, or a Markdown
+table. Each case has:
+
+- `rows`: the table, as rows of cell text. A row can be shorter than the
+  others. The missing cells are empty.
+- `text`: a pasted Markdown table, in place of `rows`.
+- `instruments`: the instruments that the musician plays.
+- `date1904`: `true` when the workbook counts days from 1904. Left out, it
+  is `false`.
+- `changes`: what the person changes on the Columns page, in order. Left
+  out, there are none.
+- `expected`: the result after the changes. `headerRow` tells whether the
+  first row holds column names. `targets` has one target for each column.
+  `tunes` holds the tunes in order. A field that a tune does not list is
+  empty: `null`, `[]`, or `{}`.
+
+Words such as whitespace, word character, and letter or number mean the
+same as for `list.json`. Case matters there, except where a rule says that
+it does not. **Folded** means folded with the shared fold
+(`fixtures/text/fold.json`).
+
+### Targets
+
+| Target               | Label                 | A tune's value                       |
+| -------------------- | --------------------- | ------------------------------------ |
+| `title`              | Title                 | Text                                 |
+| `alternate_titles`   | Also Known As         | A list of titles                     |
+| `status`             | Status                | `known`, `learning`, `want_to_learn` |
+| `key`                | Key                   | One of the 17 keys                   |
+| `modes`              | Mode                  | A list of modes                      |
+| `tuning:INSTRUMENT`  | Such as Violin Tuning | Text in `tunings`, by instrument     |
+| `genre`              | Genre                 | Text                                 |
+| `tune_type`          | Type                  | Text                                 |
+| `time_signature`     | Time Signature        | One of the time signatures           |
+| `part_structure`     | Parts                 | Text                                 |
+| `composer_names`     | Composer              | A list of names                      |
+| `learned_from_names` | Learned From          | A list of names                      |
+| `learned_on`         | Learned On            | A date, `YYYY-MM-DD`                 |
+| `notes`              | Notes                 | Text                                 |
+| `links`              | Link                  | A list of addresses                  |
+| `dont_import`        | Don't Import          | None                                 |
+| `choose_instrument`  | Choose                | None. The person must choose.        |
+
+`INSTRUMENT` is `violin`, `five_string_banjo`, `tenor_banjo`, `guitar`,
+`mandolin`, `bouzouki`, or `mountain_dulcimer`. The label of a tuning is
+the instrument's full name in the app and the word Tuning.
+
+Only `dont_import` and `choose_instrument` can be the target of more than
+one column.
+
+### Read a Markdown table
+
+Split the text into lines and trim them, as rule 1 of `list.json` does,
+but keep the blank lines. A table starts at a line that holds a `|`, when
+the next line is its divider. A divider holds a `|`, has the same number of
+cells, and each cell is one or more `-` with an optional `:` at each end.
+The table goes on until a blank line, a line with no `|`, or the end.
+
+To cut a line into cells, remove one `|` from its start and one from its
+end, if they are there. Then cut at each `|`. A `|` directly after a `\` is
+not a cut and does not count as the one at the end. It becomes a `|` in the
+cell, without the `\`.
+
+- The rows are those of the first table, without its divider.
+- A later table adds its rows when it has the same number of cells in its
+  first row and the same names in them, as "Column names" compares names.
+  Its first row and its divider are left out. A later table with other
+  names is not read.
+- Lines outside the tables are not read.
+
+A text with no such table is not a Markdown table.
+
+### Clean the cells
+
+Read a cell like this. It gives a text and a list of addresses, each
+address once.
+
+1. Split the cell on `\r\n`, `\r`, and `\n`. Do steps 2 and 3 for each
+   line alone.
+2. Apply rules 2 and 3 of "Read the lines": set the addresses aside and
+   remove the Markdown marks. When "Read the tunes" reads a cell of the
+   `title` column, and only then, apply rule 4 too, so `1. Lost Girl`
+   becomes `Lost Girl`.
+3. Take the addresses out, as "Take an address out" says, and trim. A line
+   has no text when nothing is left but whitespace, separators, `.`, `?`,
+   `*`, `_`, `~`, and `=`.
+4. Join the texts of the lines with one space. When "Read the tunes" reads
+   `alternate_titles`, `composer_names`, or `learned_from_names`, join them
+   with a line break.
+
+A cell is **empty** when it has no text and no address. So `-` and
+`?` are empty, but `✓` and `n/a` are texts.
+
+Then remove every row in which all cells are empty. Every column stays,
+also an empty one. There are as many columns as the longest row that is
+left has cells, up to its last cell that is not empty. With no row left,
+`headerRow` is `false`, and `targets` and `tunes` are empty.
+
+### Column names
+
+To compare a name, fold the cell's text, replace each run of characters
+that are not a letter or number with one space, and trim. So
+`Learned-from:` is `learned from`, and `5-String Banjo` is
+`5 string banjo`. These are the known names:
+
+| Target               | Names                                                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `title`              | `title`, `titles`, `tune`, `tunes`, `tune name`, `tune title`, `name`, `name of tune`, `name of the tune`, `song`, `songs`, `song name`, `song title`, `track`, `track name`, `track title`                        |
+| `alternate_titles`   | `also known as`, `aka`, `a k a`, `alternate title`, `alternate titles`, `alternate name`, `alternate names`, `alternative title`, `alternative titles`, `other name`, `other names`, `other title`, `other titles` |
+| `status`             | `status`, `learning status`, `progress`                                                                                                                                                                            |
+| `key`                | `key`, `keys`, `tune key`                                                                                                                                                                                          |
+| `modes`              | `mode`, `modes`                                                                                                                                                                                                    |
+| `genre`              | `genre`, `style`                                                                                                                                                                                                   |
+| `tune_type`          | `type`, `tune type`, `rhythm`                                                                                                                                                                                      |
+| `time_signature`     | `time signature`, `time sig`, `meter`                                                                                                                                                                              |
+| `part_structure`     | `parts`, `part structure`, `structure`, `form`                                                                                                                                                                     |
+| `composer_names`     | `composer`, `composers`, `composed by`, `written by`                                                                                                                                                               |
+| `learned_from_names` | `learned from`, `got it from`, `got from`, `source`, `sources`, `from`                                                                                                                                             |
+| `learned_on`         | `learned on`, `date learned`, `learned date`, `when learned`                                                                                                                                                       |
+| `notes`              | `note`, `notes`, `comment`, `comments`, `remarks`                                                                                                                                                                  |
+| `links`              | `link`, `links`, `url`, `urls`                                                                                                                                                                                     |
+
+A tuning column has one of these names, where `X` is a word for an
+instrument: `tuning`, `tunings`, `X tuning`, `X tunings`, `tuning X`,
+`tunings X`, `tuning for X`, `tunings for X`, or `X` alone.
+
+| Word for an instrument                          | Instrument                           |
+| ----------------------------------------------- | ------------------------------------ |
+| `violin`, `fiddle`                              | `violin`                             |
+| `5 string banjo`, `five string banjo`           | `five_string_banjo`                  |
+| `tenor banjo`                                   | `tenor_banjo`                        |
+| `banjo`                                         | `five_string_banjo` or `tenor_banjo` |
+| `guitar`                                        | `guitar`                             |
+| `mandolin`                                      | `mandolin`                           |
+| `bouzouki`                                      | `bouzouki`                           |
+| `mountain dulcimer`, `lap dulcimer`, `dulcimer` | `mountain_dulcimer`                  |
+
+There are no other names. Four things change what a name means:
+
+- `X` alone is a tuning column only when more than half of the column's
+  values are tunings in letters. Otherwise the name is not known.
+- `name`, `track`, and `song` mean `title` only when no other column has
+  one of the other names of `title`. Otherwise the name is not known. A
+  sheet can hold the names of people or the numbers of tracks.
+- `source` and `sources` mean `links` when more than half of the column's
+  values are only links.
+- A cell with no letter or number is no name.
+
+**First row.** The first row holds column names when at least one of its
+cells is a known name. A word for an instrument alone does not count. The
+first row of a Markdown table always holds names, unless it is empty and
+was removed.
+
+### Choose the targets
+
+The **values** of a column are its cells that are not empty. The first row
+is left out when it holds column names. More than half means that two times
+the number is greater than the number of values, so a column with no values
+never has more than half. Do these steps in order. Each step takes the
+columns that have no target yet, from left to right.
+
+1. **Names.** When the first row holds names, give each column with a known
+   name its target. Mark a column named `tuning`, `tunings`, or for a
+   `banjo` as a tuning column with no instrument. If a column to the left
+   has the same target, this column becomes `dont_import`.
+2. **Values.** Give each column whose name is missing or not known the
+   first target in the next table that fits more than half of its values.
+   If another column has the target, this column becomes `dont_import`.
+3. **Title.** If no column has the target `title`, look at the columns that
+   steps 1 and 2 did not recognize. A column counts when more than half of
+   its values have a letter (General_Category L), and not more than half
+   are a key. Take the one with the most different folded texts, and the
+   first of these when several have the same number. It becomes `title`.
+4. **Instruments.** Give each tuning column with no instrument its target,
+   as "Choose the instrument" says.
+5. Every other column becomes `dont_import`.
+
+| Target           | A value fits when                                         |
+| ---------------- | --------------------------------------------------------- |
+| `links`          | It is only links: it has an address and no text           |
+| A tuning column  | It is a tuning in letters, for any instrument             |
+| `status`         | "Read the values" gives a status                          |
+| `modes`          | "Read the values" gives modes                             |
+| `time_signature` | "Read the values" gives a time signature                  |
+| `key`            | "Read the values" gives a key, and the column has no name |
+
+The key is last and needs a column with no name, because a column such as
+`Section` can hold `A` and `B` too. No other target comes from values.
+
+With no `title` column, the table gives no tunes until the person chooses
+one.
+
+### Choose the instrument
+
+The possible instruments are all seven, or the two banjos for a column
+named `banjo`. An instrument **fits** when it has every known tuning in the
+column. A value is a known tuning when "Tunings of an instrument" gives a
+tuning for at least one possible instrument. Values that are not known
+tunings do not count here. If the column has no known tuning, every
+possible instrument fits.
+
+1. If the column has no values, the target is `dont_import`.
+2. If exactly one of the musician's instruments fits, take it.
+3. If none of them fits, and exactly one possible instrument fits, take that
+   one.
+4. Otherwise the target is `choose_instrument`.
+
+If another column already has the tuning of the instrument taken, the
+target is `choose_instrument` too.
+
+### Tunings of an instrument
+
+These are the tunings that the app suggests. A tune holds the whole text,
+such as `Cross A (AEAE)`.
+
+| Instrument          | Tunings                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `violin`            | `Standard (GDAE)`, `Cross A (AEAE)`, `Cross G (GDGD)`, `High Bass (ADAE)`, `Calico (AEAC#)`, `Dead Man (DDAD)` |
+| `five_string_banjo` | `Open G (gDGBD)`, `Standard C (gCGBD)`, `Double C (gCGCD)`, `Sawmill (gDGCD)`, `Double D (aDADE)`              |
+| `tenor_banjo`       | `Irish (GDAE)`, `Standard (CGDA)`                                                                              |
+| `guitar`            | `Standard (EADGBE)`, `DADGAD`, `Drop D (DADGBE)`, `Open D (DADF#AD)`, `Open G (DGDGBD)`                        |
+| `mandolin`          | `Standard (GDAE)`, `Cross A (AEAE)`, `Cross G (GDGD)`                                                          |
+| `bouzouki`          | `GDAD`, `GDAE`, `ADAD`, `ADAE`                                                                                 |
+| `mountain_dulcimer` | `DAd`, `DAA`, `DAG`, `DAC`                                                                                     |
+
+A tuning **in letters** is the letters of a tuning. Whitespace and `-`
+between the letters do not count, so `AE-AE` is `AEAE`. `♯` is the same as
+`#`. Case does not matter for four or more strings. Three strings must have
+the same case as in the table.
+
+To read a text for one instrument, replace each `(`, `)`, `[`, and `]` with
+a space, and trim. The text gives a tuning of that instrument when what is
+left is the letters, the name, or the name, whitespace, and the letters.
+Case does not matter for a name. So `Standard` in a violin column gives
+`Standard (GDAE)`, and in a guitar column `Standard (EADGBE)`.
+
+### Changes by the person
+
+A change is `{"column": 1, "target": "notes"}`, where the first column is
+0, or `{"headerRow": false}`.
+
+- When the person gives a column a target that another column has, the other
+  column becomes `dont_import`.
+- `headerRow` changes only whether the first row gives a tune. Every target
+  stays.
+
+### Read the tunes
+
+Each row gives one tune, in order. The first row gives none when it holds
+column names. A row also gives none when every cell with a target other than
+`dont_import` and `choose_instrument` is empty. Nothing else is left out:
+
+- A row with values and no title gives a tune with the title `""`, and the
+  person must add one.
+- A table has no headings. A row that holds only `D tunes` is a tune with
+  that title.
+- A title is the whole text of its cell. It is not split at ` / `, and a key
+  at its end stays. It is not cut here, whatever its length.
+
+A value that cannot be used goes to the tune's `not_imported`, as the
+target's label, one space, and the value: `Key H`. The value is the text of
+the cell, with one space in place of each line break. The notes are in the
+order of the columns. Nothing goes there from a column that is
+`dont_import` or `choose_instrument`.
+
+### Read the values
+
+Each value is read as its target says. When nothing fits, the whole text
+goes to `not_imported`. Never use one part of a value and drop another
+without a note.
+
+- `status`: a status form from the table in "Headings", those of the last
+  column too. Case does not matter.
+- `key`: a key as a heading can hold it, so case does not matter. `Em`
+  gives the key `E` and the mode `minor`. Two keys, such as `A/D`, are not
+  a key.
+- `modes`: one to four mode words, with `,`, `;`, `/`, or `&` between them
+  and optional whitespace around these. They stay in order, with repeats,
+  because each can be the mode of one part. Case does not matter. The
+  letter `m` alone is not a mode here, and `other` is not one.
+- A tuning: the tuning that "Tunings of an instrument" gives. Any other
+  text is kept as written, because musicians use more tunings than the app
+  suggests.
+- `genre`, `tune_type`, and `part_structure`: the text.
+- `time_signature`: `4/4`, `2/4`, `2/2`, `3/4`, `3/2`, `6/8`, `9/8`, or
+  `12/8`, with optional whitespace around the `/`.
+- `alternate_titles`: split at `;`, at line breaks, and at ` / `. Trim each
+  part and drop one with no letter or number. A comma does not split. Drop
+  a title that folds the same as the tune's title or as an earlier one.
+- `composer_names` and `learned_from_names`: tidy the text as `tidy` in
+  `fixtures/names` does. A joining word such as `and` does not split.
+- `learned_on`: a date, as "Dates" says.
+- `notes`: the cell as written, with none of the changes of "Clean the
+  cells", except that each line break becomes `\n` and the whole is
+  trimmed. Addresses in it stay in it.
+
+**Key and mode together.** When the key cell gives a mode and the `modes`
+cell gives modes, the `modes` cell is used. If the two differ, the text of
+the key cell also goes to `not_imported`. The key itself is used.
+
+**Links.** The links of a tune are the addresses of its title cell, then
+those of its `links` cell. The same address is listed once. Text beside an
+address in a `links` cell goes to `not_imported`. An address in any other
+cell, except `notes`, goes to `not_imported` too, after the cell's own note
+if it has one: `Learned From https://example.com/1`.
+
+**Limits.** Count in code points. A value over its limit goes to
+`not_imported` whole. It is never cut.
+
+| Target                                           | Longest value      | Most values |
+| ------------------------------------------------ | ------------------ | ----------- |
+| A tuning, `genre`, `tune_type`, `part_structure` | 100                |             |
+| `alternate_titles`                               | 200 for each one   | 50          |
+| `composer_names`, `learned_from_names`           | 200 for each one   | 50          |
+| `notes`                                          | 20,000             |             |
+| `links`                                          | 2,048 for each one |             |
+
+In a list, a value over the limit goes to `not_imported` alone, and the
+others are used. Then the values after the 50th go there, each with its own
+note. All the notes of a cell stay in the order of its values. The cases do
+not reach the limit of `notes`.
+
+### Dates
+
+A date has one of these forms. Digits are `0` to `9`. A day and a month
+have one or two digits, and a year has four.
+
+- `YYYY-MM-DD`, `YYYY/MM/DD`, or `YYYY.MM.DD`.
+- Two numbers and a year with the same sign between them, `/`, `-`, or `.`:
+  `5/13/2019`. It is a date only when the order is certain. That is when
+  one of the two numbers is over 12, or when both are the same. `3/4/2019`
+  is not certain.
+- A day, a month name, and a year: `13 May 2019` or `13-May-2019`, with
+  whitespace or one `-` in both places.
+- A month name, a day, an optional `,`, and a year, with whitespace between
+  them: `May 13, 2019`.
+- A number of days, as spreadsheets store a date: five digits, then an
+  optional `.` and more digits. Drop the part after the `.`, which is the
+  time. With `date1904` false, the date is that many days after
+  1899-12-30. With `date1904` true, it is that many days after 1904-01-01.
+
+A month name is the English name or its first three letters, with an
+optional `.` after the three letters. `Sept` is also September. Case does
+not matter.
+
+The date must exist, and its year must be 1900 to 2099. Anything else goes
+to `not_imported`: a year alone, a month and a year, or a number that is
+not a date. A number has five digits so that the year `2019` is not read as
+a day in 1905. Excel counts a day in 1900 that did not exist. Every number
+of five digits is after that day, so counting from 1899-12-30 is right.
+
+A number is a date only in a `learned_on` column. Everywhere else it is
+text.
+
+## workbooks.json
+
+`workbooks.json` pins how the bytes of an Excel file become tabs of cells.
+Each case names a `file` in `workbooks/`. `expected` holds the `tabs` in
+order, each with its `name` and `rows`, and `date1904`. For a file that is
+refused, `expected` holds only the `error`:
+
+| Error                | Meaning                                  |
+| -------------------- | ---------------------------------------- |
+| `password_protected` | The workbook needs a password            |
+| `not_a_workbook`     | Not an `.xlsx` file, or a damaged one    |
+| `too_large`          | It unpacks to more than 50,000,000 bytes |
+
+`scripts/import_workbooks.py` makes every file in `workbooks/`. To change
+one, change the script and run `uv run scripts/import_workbooks.py` from
+the root. The files hold invented lists.
+
+### Open the file
+
+1. A file that starts with the bytes `D0 CF 11 E0 A1 B1 1A E1` is a compound
+   file. If the name `EncryptedPackage` in UTF-16LE is anywhere in its
+   bytes, the error is `password_protected`. Otherwise it is
+   `not_a_workbook`. An old `.xls` file is one of these, also when it has a
+   password.
+2. Any other file must be a zip file with a complete central directory. Take
+   the names, sizes, and places of the parts from the central directory. A
+   part is stored or deflated.
+3. Find the parts to read, as "Find the parts" says, and unpack only these.
+   Count the bytes that come out of all of them together, each part once.
+   When the count passes 50,000,000, stop at once with `too_large`. Never
+   use the size that a part declares in place of this count: it can be
+   false.
+
+Anything that these rules cannot read gives `not_a_workbook`: a missing
+part that the workbook names, another way to compress a part, XML that is
+not well formed, or a part that holds a `<!DOCTYPE`. An entity in a
+`<!DOCTYPE` can fill the memory, so refuse the part before it is parsed.
+
+### Find the parts
+
+Compare XML elements by their local name, with any prefix. Compare part
+names without regard to case. A `.rels` part lists relationships, each with
+an `Id`, a `Type`, and a `Target`. A target that starts with `/` counts
+from the root of the zip file. Any other target counts from the folder of
+the part that the relationships belong to, and it can hold `..`. Compare
+only the end of a `Type`, because there are two forms of its start.
+
+1. In `_rels/.rels`, the first relationship whose `Type` ends with
+   `/officeDocument` names the workbook part.
+2. The workbook part must have the root element `workbook`. Its
+   relationships are in the folder `_rels` beside it, in the part with its
+   name and `.rels`, such as `xl/_rels/workbook.xml.rels`.
+3. `date1904` is `true` when the element `workbookPr` has the attribute
+   `date1904` with the value `1` or `true`.
+4. Each `sheet` in `sheets` is a tab. Its `id` attribute in the
+   relationships namespace gives the relationship of its part. Leave out a
+   tab whose `state` is `hidden` or `veryHidden`, and one whose relationship
+   `Type` does not end with `/worksheet`, such as a chart. Their parts are
+   not unpacked.
+5. The relationship whose `Type` ends with `/sharedStrings` names the shared
+   strings. A workbook can have none.
+
+A workbook with no tab left gives `not_a_workbook`. A tab with no values
+stays, with no rows.
+
+### Read the cells
+
+Each `row` in `sheetData` gives one row, in the order of the part. Hidden
+rows and columns are read. A `c` element is a cell. The letters in its `r`
+attribute give its column. A cell with no `r` is in the column after the
+cell before it, or in the first column. A cell that is not in the file is
+`""`, so a gap in a row keeps the later cells in their columns. A cell past
+column `IV`, the 256th, is left out.
+
+A row ends at its last cell that is not `""`. A row with no such cell is
+left out, so an empty first row is not a row.
+
+The attribute `t` gives the kind of the cell. `v` and `is` are elements in
+it. A formula in `f` is never read, only the result that is saved in `v`.
+
+| `t`          | The text of the cell                                      |
+| ------------ | --------------------------------------------------------- |
+| None, or `n` | The number in `v`, as "Numbers" says                      |
+| `s`          | The shared string whose number is in `v`. The first is 0  |
+| `inlineStr`  | The string in `is`                                        |
+| `str`        | `v` as text                                               |
+| `b`          | `TRUE` when `v` is `1`, `FALSE` when it is `0`            |
+| `d`          | `v` up to the letter `T`, or all of it when there is none |
+| `e`          | `""`, because an error such as `#REF!` is no value        |
+
+A cell with no `v` and no `is` is `""`. So is a cell whose text is only
+whitespace. Whitespace around other text stays. A shared string number that
+is not in the list gives `not_a_workbook`.
+
+**Strings.** A shared string is an `si` element. The text of an `si` or `is`
+element is the text of each `t` in it, joined with nothing between: a `t`
+directly in it, or a `t` in an `r` directly in it. So rich text gives its
+plain text. The text in `rPh`, a reading aid for Japanese, is left out.
+
+In a `t`, and in a `v` of the kind `str`, `_xHHHH_` with four hexadecimal
+digits is the character with that number. Then each `\r\n` and `\r` becomes
+`\n`.
+
+**Numbers.** A person sees the number, not how the file stores it. Read `v`
+as a 64-bit floating point number and round it to 15 significant digits,
+half away from zero. Round the exact value of that floating point number,
+not the digits in the file. Write all of its digits, with a `.` only when
+there is a part after it, no zeros at the end of that part, and never an
+exponent. So `5.0` gives `5`, `0.30000000000000004` gives `0.3`, and
+`1E-3` gives `0.001`. Zero is `0`, with no sign. The cell's number format is
+not used, so a date gives its number of days. A `v` that is not a number
+stays as written.
+
+## same-name.json
+
+`same-name.json` pins which rows of a review ask whether they are the same
+tune as another. A title never identifies a tune, so nothing is decided
+without an answer. Each case has:
+
+- `catalog`: the tunes that the musician has, archived ones too.
+- `rows`: the rows of the review, in order. `included` is `false` for a row
+  that the person unchecked. Left out, it is `true`. Another field that is
+  left out is empty. `tuning` is a tuning with no instrument yet, and
+  `tunings` holds one for each instrument.
+- `answers`: the answers given so far, by the `id` of the row. An answer is
+  `{"kind": "merge", "with": "t1"}` or `{"kind": "keepBoth"}`. Left out,
+  there are none.
+- `mergeAll`: `true` when the person then chooses Merge All.
+- `expected`: the questions, in the order of the rows. A question has its
+  `row`, its candidates in `with`, and its `answer`, or `null`. A candidate
+  has an `id`, `from` (`catalog` or `list`), and `archived`, which is
+  `false` for a row.
+
+### Same name
+
+The names of a tune or row are its title and its alternate titles, each cut
+to its first 200 code points and folded. A name that folds to nothing is no
+name. Two have the **same name** when any name of one is equal to any name
+of the other.
+
+### Told apart
+
+Only these details tell two rows apart, and only when both rows have a value
+and the values differ:
+
+| Detail                         | Two values differ when            |
+| ------------------------------ | --------------------------------- |
+| `key`                          | The text is not equal             |
+| `modes`                        | The lists are not equal, in order |
+| `tuning`                       | The folded texts are not equal    |
+| `tunings`, for each instrument | The folded texts are not equal    |
+| `tune_type`                    | The folded texts are not equal    |
+
+One detail is enough. A `tuning` is never compared with a value in
+`tunings`, and the tunings of two instruments are never compared. Status,
+genre, Learned From, performer, links, and every other field never tell two
+rows apart.
+
+These details never tell a row apart from a catalog tune. A row with the
+same name as a catalog tune always asks.
+
+### Find the questions
+
+Take the included rows in order. Keep a list of the **tunes to add**. It
+starts empty. For each row:
+
+1. Its candidates are every catalog tune with the same name, in catalog
+   order, then every tune to add that has the same name and that is not told
+   apart from it, in order.
+2. If there are no candidates, the row asks nothing. Add it to the tunes to
+   add.
+3. Otherwise the row has a question. Its answer is the one in `answers`. A
+   `merge` with something that is not a candidate is no answer.
+4. If the answer is `merge` with a tune to add, that tune takes the values of
+   the row, as `merge.json` says. If the answer is `merge`, the tune or the
+   catalog tune also takes the row's names, for the rows after this one. If
+   there is no answer, or it is `keepBoth`, add the row to the tunes to add.
+
+An unchecked row asks nothing, is never a candidate, and its answer is not
+used. So of three rows with one title, the second asks about the first, and
+the third asks about both. When the second is merged into the first, the
+third asks only about the first.
+
+A `keepBoth` answer stays while the row has a question. When the person
+edits the title of a row, the client removes the row's answer first, so the
+new title is asked about.
+
+### Merge All
+
+Merge All takes the rows in the same order. At step 3, a row with exactly
+one candidate gets the answer `merge` with it, in place of any answer that
+it had. A row with more than one candidate keeps the answer that it had, or
+none. Each answer is used before the next row is read.
+
+## merge.json
+
+`merge.json` pins what a merge changes. Each case has the tune `before`, the
+`row` that is merged into it, and the tune `after`. A field that is left out
+is empty. `into` is `catalog` for a tune that the musician has, or `list`
+for an earlier row of the same review.
+
+A merge fills only what is empty and adds missing links. It never changes a
+filled value or a title. A value is empty when it is `null`, a text with
+only whitespace, or a list with nothing in it.
+
+1. Fill each of these fields when it is empty before and the row has a
+   value: `genre`, `tune_type`, `time_signature`, `part_structure`,
+   `composer_names`, `learned_from_names`, `learned_on`, and `notes`. A list
+   is filled whole or not at all. It never gains a part of the row's list.
+2. Fill `alternate_titles` in the same way, without a title that folds the
+   same as the tune's title. The row's own title is not added to them.
+3. Fill the key and the mode as the next table says.
+4. Fill the tuning of each instrument that has none. The tunings of the other
+   instruments stay, and so does a capo.
+5. Fill `status` when it is empty. A catalog tune always has a status, so
+   this changes only an earlier row.
+6. Add each link of the row that the tune does not have, at the end, in
+   order.
+7. Set `archived` to `false`.
+
+| The tune has     | What the merge fills                                         |
+| ---------------- | ------------------------------------------------------------ |
+| No key, no mode  | The row's key and modes together                             |
+| A key, no mode   | The row's modes, only when the row has the same key          |
+| A mode, no key   | The row's key, only when the row has the same modes in order |
+| A key and a mode | Nothing                                                      |
+
+So a tune in A does not get a mode from a row in G minor, or from a row that
+gives a mode and no key. A tune that is only minor does not get a key from a
+row that gives A and no mode.
+
+**The same link.** Two links are the same when the link detection
+(`fixtures/link-detection`) gives both the same `provider` and the same
+`provider_ref`. A link with no `provider_ref` is the same only as a link with
+the same address, where `http://` at the start counts as `https://`. An added
+link is in `after` as the row has it. Compare it with the links that were
+added before it too.
+
+**Into an earlier row.** The rules are the same. Three fields that only a row
+has follow them too: `performer` and `tuning` are filled when they are empty,
+and the row's `not_imported` notes are added at the end. In a row, `tunings`
+holds the text for each instrument. In a catalog tune, it holds the stored
+`tuning` and `capo`.

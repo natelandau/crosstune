@@ -1,0 +1,495 @@
+[
+  {
+    "name": "no-same-name",
+    "catalog": [{"id": "t1", "title": "Lost Girl", "archived": false}],
+    "rows": [{"id": "r1", "title": "Sally Ann"}, {"id": "r2", "title": "Lost John"}],
+    "expected": []
+  },
+  {
+    "name": "catalog-title",
+    "catalog": [
+      {"id": "t1", "title": "Sally Ann", "archived": false},
+      {"id": "t2", "title": "Lost Girl", "archived": false}
+    ],
+    "rows": [{"id": "r1", "title": "Sally Ánn "}, {"id": "r2", "title": "Lost John"}],
+    "expected": [
+      {
+        "row": "r1",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": null
+      }
+    ]
+  },
+  {
+    "name": "catalog-alternate-title",
+    "catalog": [
+      {
+        "id": "t1",
+        "title": "Hop High Ladies",
+        "alternate_titles": ["Miss McLeod's", "Hop Light Ladies"],
+        "archived": false
+      }
+    ],
+    "rows": [
+      {"id": "r1", "title": "miss mcleod's"},
+      {"id": "r2", "title": "Lost Girl", "alternate_titles": ["Hop High Ladies"]},
+      {"id": "r3", "title": "Lost John", "alternate_titles": ["None", "Hop Light Ladies"]}
+    ],
+    "expected": [
+      {
+        "row": "r1",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": null
+      },
+      {
+        "row": "r2",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": null
+      },
+      {
+        "row": "r3",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": null
+      }
+    ]
+  },
+  {
+    "name": "archived-tune",
+    "catalog": [{"id": "t1", "title": "Sally Ann", "archived": true}],
+    "rows": [{"id": "r1", "title": "Sally Ann"}],
+    "expected": [
+      {"row": "r1", "with": [{"id": "t1", "from": "catalog", "archived": true}], "answer": null}
+    ]
+  },
+  {
+    "name": "catalog-tune-asks-whatever-the-details",
+    "catalog": [
+      {
+        "id": "t1",
+        "title": "Sally Ann",
+        "archived": false,
+        "key": "D",
+        "modes": ["minor"],
+        "tune_type": "Waltz"
+      }
+    ],
+    "rows": [
+      {"id": "r1", "title": "Sally Ann", "key": "A", "modes": ["major"], "tune_type": "Reel"}
+    ],
+    "expected": [
+      {
+        "row": "r1",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": null
+      }
+    ]
+  },
+  {
+    "name": "several-catalog-tunes",
+    "catalog": [
+      {"id": "t1", "title": "Sally Ann", "archived": false},
+      {"id": "t2", "title": "Lost Girl", "archived": false},
+      {"id": "t3", "title": "Sally", "alternate_titles": ["Sally Ann"], "archived": true}
+    ],
+    "rows": [{"id": "r1", "title": "Sally Ann"}],
+    "expected": [
+      {
+        "row": "r1",
+        "with": [
+          {"id": "t1", "from": "catalog", "archived": false},
+          {"id": "t3", "from": "catalog", "archived": true}
+        ],
+        "answer": null
+      }
+    ]
+  },
+  {
+    "name": "two-rows-with-no-details",
+    "catalog": [],
+    "rows": [{"id": "r1", "title": "Sally Ann"}, {"id": "r2", "title": "sally ann"}],
+    "expected": [
+      {"row": "r2", "with": [{"id": "r1", "from": "list", "archived": false}], "answer": null}
+    ]
+  },
+  {
+    "name": "different-keys-are-two-tunes",
+    "catalog": [],
+    "rows": [
+      {"id": "r1", "title": "Sally Ann", "key": "A"},
+      {"id": "r2", "title": "Sally Ann", "key": "D"}
+    ],
+    "expected": []
+  },
+  {
+    "name": "one-key-missing-asks",
+    "catalog": [],
+    "rows": [{"id": "r1", "title": "Sally Ann", "key": "A"}, {"id": "r2", "title": "Sally Ann"}],
+    "expected": [
+      {"row": "r2", "with": [{"id": "r1", "from": "list", "archived": false}], "answer": null}
+    ]
+  },
+  {
+    "name": "details-that-tell-rows-apart",
+    "catalog": [],
+    "rows": [
+      {"id": "r1", "title": "One", "modes": ["major"]},
+      {"id": "r2", "title": "One", "modes": ["minor"]},
+      {"id": "r3", "title": "Two", "tuning": "AEAE"},
+      {"id": "r4", "title": "Two", "tuning": "GDGD"},
+      {"id": "r5", "title": "Three", "tunings": {"violin": "Cross A (AEAE)"}},
+      {"id": "r6", "title": "Three", "tunings": {"violin": "Cross G (GDGD)"}},
+      {"id": "r7", "title": "Four", "tune_type": "Reel"},
+      {"id": "r8", "title": "Four", "tune_type": "Waltz"},
+      {"id": "r9", "title": "Five", "modes": ["major", "minor"]},
+      {"id": "r10", "title": "Five", "modes": ["minor", "major"]},
+      {"id": "r11", "title": "Six", "key": "A#"},
+      {"id": "r12", "title": "Six", "key": "Bb"},
+      {"id": "r13", "title": "Seven", "key": "A", "tune_type": "Reel"},
+      {"id": "r14", "title": "Seven", "key": "A", "tune_type": "Jig"}
+    ],
+    "expected": []
+  },
+  {
+    "name": "equal-or-missing-details-ask",
+    "catalog": [],
+    "rows": [
+      {"id": "r1", "title": "One", "modes": ["major"]},
+      {"id": "r2", "title": "One", "key": "A"},
+      {"id": "r3", "title": "Two", "tuning": "AEAE", "tune_type": "Reel"},
+      {"id": "r4", "title": "Two", "tuning": "aeae", "tune_type": "reel "},
+      {"id": "r5", "title": "Three", "tunings": {"violin": "Cross A (AEAE)"}},
+      {"id": "r6", "title": "Three", "tunings": {"five_string_banjo": "Sawmill (gDGCD)"}},
+      {"id": "r7", "title": "Four", "tuning": "GDGD"},
+      {"id": "r8", "title": "Four", "tunings": {"violin": "Cross A (AEAE)"}},
+      {"id": "r9", "title": "Five", "tunings": {"violin": "cross a (aeae)"}},
+      {"id": "r10", "title": "Five", "tunings": {"violin": "Cross A (AEAE)"}}
+    ],
+    "expected": [
+      {"row": "r2", "with": [{"id": "r1", "from": "list", "archived": false}], "answer": null},
+      {"row": "r4", "with": [{"id": "r3", "from": "list", "archived": false}], "answer": null},
+      {"row": "r6", "with": [{"id": "r5", "from": "list", "archived": false}], "answer": null},
+      {"row": "r8", "with": [{"id": "r7", "from": "list", "archived": false}], "answer": null},
+      {"row": "r10", "with": [{"id": "r9", "from": "list", "archived": false}], "answer": null}
+    ]
+  },
+  {
+    "name": "details-that-never-tell-rows-apart",
+    "catalog": [],
+    "rows": [
+      {
+        "id": "r1",
+        "title": "Sally Ann",
+        "status": "known",
+        "genre": "Irish",
+        "learned_from_names": ["Tom"],
+        "performer": "Tom",
+        "links": ["https://example.com/1"],
+        "time_signature": "4/4",
+        "part_structure": "AB",
+        "composer_names": ["Tom"],
+        "learned_on": "2019-05-01",
+        "notes": "a"
+      },
+      {
+        "id": "r2",
+        "title": "Sally Ann",
+        "status": "learning",
+        "genre": "Cajun",
+        "learned_from_names": ["Ann"],
+        "performer": "Ann",
+        "links": ["https://example.com/2"],
+        "time_signature": "2/2",
+        "part_structure": "AABB",
+        "composer_names": ["Ann"],
+        "learned_on": "2019-05-02",
+        "notes": "b"
+      }
+    ],
+    "expected": [
+      {"row": "r2", "with": [{"id": "r1", "from": "list", "archived": false}], "answer": null}
+    ]
+  },
+  {
+    "name": "unchecked-row-asks-nothing",
+    "catalog": [{"id": "t1", "title": "Lost Girl", "archived": false}],
+    "rows": [
+      {"id": "r1", "title": "Lost Girl", "included": false},
+      {"id": "r2", "title": "Sally Ann", "included": false},
+      {"id": "r3", "title": "Sally Ann"}
+    ],
+    "answers": {"r1": {"kind": "merge", "with": "t1"}},
+    "expected": []
+  },
+  {
+    "name": "three-rows-with-one-title",
+    "catalog": [],
+    "rows": [
+      {"id": "r1", "title": "Sally Ann"},
+      {"id": "r2", "title": "Sally Ann"},
+      {"id": "r3", "title": "Sally Ann"}
+    ],
+    "expected": [
+      {"row": "r2", "with": [{"id": "r1", "from": "list", "archived": false}], "answer": null},
+      {
+        "row": "r3",
+        "with": [
+          {"id": "r1", "from": "list", "archived": false},
+          {"id": "r2", "from": "list", "archived": false}
+        ],
+        "answer": null
+      }
+    ]
+  },
+  {
+    "name": "three-rows-after-one-merge",
+    "catalog": [],
+    "rows": [
+      {"id": "r1", "title": "Sally Ann"},
+      {"id": "r2", "title": "Sally Ann"},
+      {"id": "r3", "title": "Sally Ann"}
+    ],
+    "answers": {"r2": {"kind": "merge", "with": "r1"}},
+    "expected": [
+      {
+        "row": "r2",
+        "with": [{"id": "r1", "from": "list", "archived": false}],
+        "answer": {"kind": "merge", "with": "r1"}
+      },
+      {"row": "r3", "with": [{"id": "r1", "from": "list", "archived": false}], "answer": null}
+    ]
+  },
+  {
+    "name": "three-rows-after-keep-both",
+    "catalog": [],
+    "rows": [
+      {"id": "r1", "title": "Sally Ann"},
+      {"id": "r2", "title": "Sally Ann"},
+      {"id": "r3", "title": "Sally Ann"}
+    ],
+    "answers": {"r2": {"kind": "keepBoth"}, "r3": {"kind": "merge", "with": "r2"}},
+    "expected": [
+      {
+        "row": "r2",
+        "with": [{"id": "r1", "from": "list", "archived": false}],
+        "answer": {"kind": "keepBoth"}
+      },
+      {
+        "row": "r3",
+        "with": [
+          {"id": "r1", "from": "list", "archived": false},
+          {"id": "r2", "from": "list", "archived": false}
+        ],
+        "answer": {"kind": "merge", "with": "r2"}
+      }
+    ]
+  },
+  {
+    "name": "merged-row-brings-its-details",
+    "catalog": [],
+    "rows": [
+      {"id": "r1", "title": "Sally Ann"},
+      {"id": "r2", "title": "Sally Ann", "key": "A"},
+      {"id": "r3", "title": "Sally Ann", "key": "D"}
+    ],
+    "answers": {"r2": {"kind": "merge", "with": "r1"}},
+    "expected": [
+      {
+        "row": "r2",
+        "with": [{"id": "r1", "from": "list", "archived": false}],
+        "answer": {"kind": "merge", "with": "r1"}
+      }
+    ]
+  },
+  {
+    "name": "merged-row-brings-its-names",
+    "catalog": [{"id": "t1", "title": "Hop Light Ladies", "archived": false}],
+    "rows": [
+      {"id": "r1", "title": "Hop High Ladies", "alternate_titles": ["Hop Light Ladies"]},
+      {"id": "r2", "title": "Hop High Ladies"},
+      {"id": "r3", "title": "Sally Ann"},
+      {"id": "r4", "title": "Sally Ann", "alternate_titles": ["Sally"]},
+      {"id": "r5", "title": "Sally"}
+    ],
+    "answers": {"r1": {"kind": "merge", "with": "t1"}, "r4": {"kind": "merge", "with": "r3"}},
+    "expected": [
+      {
+        "row": "r1",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": {"kind": "merge", "with": "t1"}
+      },
+      {
+        "row": "r2",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": null
+      },
+      {
+        "row": "r4",
+        "with": [{"id": "r3", "from": "list", "archived": false}],
+        "answer": {"kind": "merge", "with": "r3"}
+      },
+      {"row": "r5", "with": [{"id": "r3", "from": "list", "archived": false}], "answer": null}
+    ]
+  },
+  {
+    "name": "catalog-tune-and-another-row",
+    "catalog": [{"id": "t1", "title": "Sally Ann", "archived": false}],
+    "rows": [{"id": "r1", "title": "Sally Ann"}, {"id": "r2", "title": "Sally Ann"}],
+    "expected": [
+      {
+        "row": "r1",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": null
+      },
+      {
+        "row": "r2",
+        "with": [
+          {"id": "t1", "from": "catalog", "archived": false},
+          {"id": "r1", "from": "list", "archived": false}
+        ],
+        "answer": null
+      }
+    ]
+  },
+  {
+    "name": "catalog-tune-and-a-merged-row",
+    "catalog": [{"id": "t1", "title": "Sally Ann", "archived": false}],
+    "rows": [{"id": "r1", "title": "Sally Ann"}, {"id": "r2", "title": "Sally Ann"}],
+    "answers": {"r1": {"kind": "merge", "with": "t1"}},
+    "expected": [
+      {
+        "row": "r1",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": {"kind": "merge", "with": "t1"}
+      },
+      {
+        "row": "r2",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": null
+      }
+    ]
+  },
+  {
+    "name": "answer-for-something-that-is-gone",
+    "catalog": [{"id": "t1", "title": "Sally Ann", "archived": false}],
+    "rows": [
+      {"id": "r1", "title": "Sally Ann"},
+      {"id": "r2", "title": "Lost Girl", "included": false},
+      {"id": "r3", "title": "Lost Girl"},
+      {"id": "r4", "title": "Lost Girl"}
+    ],
+    "answers": {
+      "r1": {"kind": "merge", "with": "t9"},
+      "r3": {"kind": "merge", "with": "r2"},
+      "r4": {"kind": "merge", "with": "r2"}
+    },
+    "expected": [
+      {
+        "row": "r1",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": null
+      },
+      {"row": "r4", "with": [{"id": "r3", "from": "list", "archived": false}], "answer": null}
+    ]
+  },
+  {
+    "name": "merge-all",
+    "catalog": [
+      {"id": "t1", "title": "Sally Ann", "archived": false},
+      {"id": "t2", "title": "Lost Girl", "archived": false},
+      {"id": "t3", "title": "Lost Girl", "archived": false}
+    ],
+    "rows": [
+      {"id": "r1", "title": "Sally Ann"},
+      {"id": "r2", "title": "Sally Ann"},
+      {"id": "r3", "title": "Lost Girl"},
+      {"id": "r4", "title": "Lost John"},
+      {"id": "r5", "title": "Lost John"},
+      {"id": "r6", "title": "Lost John"}
+    ],
+    "answers": {"r1": {"kind": "keepBoth"}},
+    "mergeAll": true,
+    "expected": [
+      {
+        "row": "r1",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": {"kind": "merge", "with": "t1"}
+      },
+      {
+        "row": "r2",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": {"kind": "merge", "with": "t1"}
+      },
+      {
+        "row": "r3",
+        "with": [
+          {"id": "t2", "from": "catalog", "archived": false},
+          {"id": "t3", "from": "catalog", "archived": false}
+        ],
+        "answer": null
+      },
+      {
+        "row": "r5",
+        "with": [{"id": "r4", "from": "list", "archived": false}],
+        "answer": {"kind": "merge", "with": "r4"}
+      },
+      {
+        "row": "r6",
+        "with": [{"id": "r4", "from": "list", "archived": false}],
+        "answer": {"kind": "merge", "with": "r4"}
+      }
+    ]
+  },
+  {
+    "name": "merge-all-keeps-an-answer-with-several-tunes",
+    "catalog": [
+      {"id": "t1", "title": "Sally Ann", "archived": false},
+      {"id": "t2", "title": "Sally Ann", "archived": false}
+    ],
+    "rows": [{"id": "r1", "title": "Sally Ann"}],
+    "answers": {"r1": {"kind": "merge", "with": "t2"}},
+    "mergeAll": true,
+    "expected": [
+      {
+        "row": "r1",
+        "with": [
+          {"id": "t1", "from": "catalog", "archived": false},
+          {"id": "t2", "from": "catalog", "archived": false}
+        ],
+        "answer": {"kind": "merge", "with": "t2"}
+      }
+    ]
+  },
+  {
+    "name": "title-that-folds-to-nothing",
+    "catalog": [{"id": "t1", "title": "́", "archived": false}],
+    "rows": [{"id": "r1", "title": "́"}, {"id": "r2", "title": ""}, {"id": "r3", "title": ""}],
+    "expected": []
+  },
+  {
+    "name": "long-titles-cut-before-they-are-compared",
+    "catalog": [
+      {
+        "id": "t1",
+        "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "archived": false
+      }
+    ],
+    "rows": [
+      {
+        "id": "r1",
+        "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"
+      },
+      {
+        "id": "r2",
+        "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "expected": [
+      {
+        "row": "r1",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": null
+      }
+    ]
+  }
+]

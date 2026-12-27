@@ -1,0 +1,192 @@
+[
+  {
+    "name": "two-tabs",
+    "file": "two-tabs.xlsx",
+    "expected": {
+      "tabs": [
+        {"name": "Tunes", "rows": [["Tune", "Key"], ["Cluck Old Hen", "A"]]},
+        {"name": "Want to Learn", "rows": [["Forked Deer"]]},
+        {"name": "Blank", "rows": []}
+      ],
+      "date1904": false
+    }
+  },
+  {
+    "name": "hidden-and-chart-tabs",
+    "file": "hidden-and-chart-tabs.xlsx",
+    "expected": {"tabs": [{"name": "Tunes", "rows": [["Lost Girl"]]}], "date1904": false}
+  },
+  {
+    "name": "other-part-names",
+    "file": "other-part-names.xlsx",
+    "expected": {"tabs": [{"name": "Tunes", "rows": [["Lost Girl", "G"]]}], "date1904": false}
+  },
+  {
+    "name": "shared-strings",
+    "file": "shared-strings.xlsx",
+    "expected": {
+      "tabs": [
+        {
+          "name": "Tunes",
+          "rows": [
+            ["Tune", "Notes"],
+            ["Lost Girl", "From Rachel\nSlow & steady!"],
+            ["東京", " Learn soon "]
+          ]
+        }
+      ],
+      "date1904": false
+    }
+  },
+  {
+    "name": "inline-strings",
+    "file": "inline-strings.xlsx",
+    "expected": {
+      "tabs": [{"name": "Tunes", "rows": [["Tune", "Key"], ["Lost Girl", "G"]]}],
+      "date1904": false
+    }
+  },
+  {
+    "name": "learned-on-date",
+    "file": "learned-on-date.xlsx",
+    "expected": {
+      "tabs": [{"name": "Tunes", "rows": [["Tune", "Learned On"], ["Lost Girl", "43586"]]}],
+      "date1904": false
+    }
+  },
+  {
+    "name": "learned-on-date-1904",
+    "file": "learned-on-date-1904.xlsx",
+    "expected": {
+      "tabs": [{"name": "Tunes", "rows": [["Tune", "Learned On"], ["Lost Girl", "43586"]]}],
+      "date1904": true
+    }
+  },
+  {
+    "name": "empty-first-row",
+    "file": "empty-first-row.xlsx",
+    "expected": {
+      "tabs": [{"name": "Tunes", "rows": [["Tune", "Key"], ["", "G"]]}],
+      "date1904": false
+    }
+  },
+  {
+    "name": "numbers",
+    "file": "numbers.xlsx",
+    "expected": {
+      "tabs": [
+        {
+          "name": "Numbers",
+          "rows": [
+            ["5"],
+            ["5"],
+            ["0.3"],
+            ["0.001"],
+            ["1500"],
+            ["0"],
+            ["-2.5"],
+            ["123456789012346000"],
+            ["0.123456789012345"],
+            ["five"]
+          ]
+        }
+      ],
+      "date1904": false
+    }
+  },
+  {
+    "name": "kinds-of-cells",
+    "file": "kinds-of-cells.xlsx",
+    "expected": {
+      "tabs": [
+        {
+          "name": "Cells",
+          "rows": [
+            ["TRUE", "", "FALSE", "", "Lost Girl", "2", "", "2019-05-01", "7"],
+            [
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "1", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "2"
+            ]
+          ]
+        }
+      ],
+      "date1904": false
+    }
+  },
+  {
+    "name": "password-protected",
+    "file": "password-protected.xlsx",
+    "expected": {"error": "password_protected"}
+  },
+  {
+    "name": "old-excel-file",
+    "file": "old-excel-file.xls",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "not-a-workbook",
+    "file": "not-a-workbook.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "other-document",
+    "file": "other-document.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "only-a-chart",
+    "file": "only-a-chart.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "cut-off",
+    "file": "cut-off.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "missing-part",
+    "file": "missing-part.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "broken-xml",
+    "file": "broken-xml.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "doctype",
+    "file": "doctype.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "missing-shared-string",
+    "file": "missing-shared-string.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "other-compression",
+    "file": "other-compression.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "too-large-in-total",
+    "file": "too-large-in-total.xlsx",
+    "expected": {"error": "too_large"}
+  },
+  {
+    "name": "too-large-with-a-false-size",
+    "file": "too-large-with-a-false-size.xlsx",
+    "expected": {"error": "too_large"}
+  }
+]

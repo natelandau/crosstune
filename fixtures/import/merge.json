@@ -1,0 +1,438 @@
+[
+  {
+    "name": "fills-every-empty-value",
+    "into": "catalog",
+    "before": {"title": "Cluck Old Hen", "status": "known", "archived": false},
+    "row": {
+      "title": "cluck old hen",
+      "status": "learning",
+      "alternate_titles": ["Old Hen Cackled"],
+      "key": "A",
+      "modes": ["mixolydian"],
+      "genre": "Old-time",
+      "tune_type": "Breakdown",
+      "time_signature": "2/2",
+      "part_structure": "AABB",
+      "composer_names": ["Ann"],
+      "learned_from_names": ["Rachel", "Tom"],
+      "learned_on": "2019-05-01",
+      "notes": "Slow"
+    },
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "alternate_titles": ["Old Hen Cackled"],
+      "key": "A",
+      "modes": ["mixolydian"],
+      "genre": "Old-time",
+      "tune_type": "Breakdown",
+      "time_signature": "2/2",
+      "part_structure": "AABB",
+      "composer_names": ["Ann"],
+      "learned_from_names": ["Rachel", "Tom"],
+      "learned_on": "2019-05-01",
+      "notes": "Slow"
+    }
+  },
+  {
+    "name": "changes-no-filled-value",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "alternate_titles": ["Old Hen Cackled"],
+      "key": "A",
+      "modes": ["mixolydian"],
+      "genre": "Old-time",
+      "tune_type": "Breakdown",
+      "time_signature": "2/2",
+      "part_structure": "AABB",
+      "composer_names": ["Ann"],
+      "learned_from_names": ["Rachel", "Tom"],
+      "learned_on": "2019-05-01",
+      "notes": "Slow"
+    },
+    "row": {
+      "title": "cluck old hen",
+      "status": "learning",
+      "alternate_titles": ["Cluckin Hen"],
+      "key": "G",
+      "modes": ["major"],
+      "genre": "Bluegrass",
+      "tune_type": "Reel",
+      "time_signature": "4/4",
+      "part_structure": "AB",
+      "composer_names": ["Jo"],
+      "learned_from_names": ["Kit"],
+      "learned_on": "2020-01-02",
+      "notes": "Fast"
+    },
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "alternate_titles": ["Old Hen Cackled"],
+      "key": "A",
+      "modes": ["mixolydian"],
+      "genre": "Old-time",
+      "tune_type": "Breakdown",
+      "time_signature": "2/2",
+      "part_structure": "AABB",
+      "composer_names": ["Ann"],
+      "learned_from_names": ["Rachel", "Tom"],
+      "learned_on": "2019-05-01",
+      "notes": "Slow"
+    }
+  },
+  {
+    "name": "fills-only-the-empty-values",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "genre": "Old-time",
+      "notes": " ",
+      "learned_from_names": []
+    },
+    "row": {
+      "title": "cluck old hen",
+      "genre": "Irish",
+      "notes": "Slow",
+      "learned_from_names": ["Tom"],
+      "tune_type": null
+    },
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "genre": "Old-time",
+      "notes": "Slow",
+      "learned_from_names": ["Tom"]
+    }
+  },
+  {
+    "name": "row-with-nothing-to-add",
+    "into": "catalog",
+    "before": {"title": "Cluck Old Hen", "status": "known", "archived": false, "key": "A"},
+    "row": {"title": "cluck old hen"},
+    "after": {"title": "Cluck Old Hen", "status": "known", "archived": false, "key": "A"}
+  },
+  {
+    "name": "keeps-the-status",
+    "into": "catalog",
+    "before": {"title": "Cluck Old Hen", "status": "want_to_learn", "archived": false},
+    "row": {"title": "cluck old hen", "status": "known"},
+    "after": {"title": "Cluck Old Hen", "status": "want_to_learn", "archived": false}
+  },
+  {
+    "name": "alternate-titles-without-the-title",
+    "into": "catalog",
+    "before": {"title": "Cluck Old Hen", "status": "known", "archived": false},
+    "row": {"title": "cluck old hen", "alternate_titles": ["CLUCK OLD HEN", "Cluckin Hen"]},
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "alternate_titles": ["Cluckin Hen"]
+    }
+  },
+  {
+    "name": "adds-a-link",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "links": ["https://example.com/1"]
+    },
+    "row": {
+      "title": "cluck old hen",
+      "links": ["https://example.com/2", "https://example.com/3"]
+    },
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "links": ["https://example.com/1", "https://example.com/2", "https://example.com/3"]
+    }
+  },
+  {
+    "name": "skips-links-that-it-has",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "links": [
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "https://example.com/1",
+        "https://tidal.com/track/45670321"
+      ]
+    },
+    "row": {
+      "title": "cluck old hen",
+      "links": [
+        "https://youtu.be/dQw4w9WgXcQ?t=42",
+        "http://example.com/1",
+        "https://listen.tidal.com/album/45670320/track/45670321",
+        "https://example.com/2",
+        "http://example.com/2",
+        "https://example.com/2?a=1",
+        "https://tidal.com/album/45670321"
+      ]
+    },
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "links": [
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "https://example.com/1",
+        "https://tidal.com/track/45670321",
+        "https://example.com/2",
+        "https://example.com/2?a=1",
+        "https://tidal.com/album/45670321"
+      ]
+    }
+  },
+  {
+    "name": "links-of-one-service-with-no-item-id",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "links": ["https://soundcloud.com/someone/one"]
+    },
+    "row": {"title": "cluck old hen", "links": ["https://soundcloud.com/someone/two"]},
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "links": ["https://soundcloud.com/someone/one", "https://soundcloud.com/someone/two"]
+    }
+  },
+  {
+    "name": "fills-one-tuning-and-keeps-another",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "tunings": {"violin": {"tuning": "Cross A (AEAE)"}}
+    },
+    "row": {
+      "title": "cluck old hen",
+      "tunings": {"violin": "Calico (AEAC#)", "five_string_banjo": "Sawmill (gDGCD)"}
+    },
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "tunings": {
+        "violin": {"tuning": "Cross A (AEAE)"},
+        "five_string_banjo": {"tuning": "Sawmill (gDGCD)"}
+      }
+    }
+  },
+  {
+    "name": "fills-a-tuning-beside-a-capo",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "tunings": {"guitar": {"capo": 2}}
+    },
+    "row": {"title": "cluck old hen", "tunings": {"guitar": "Drop D (DADGBE)"}},
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "tunings": {"guitar": {"tuning": "Drop D (DADGBE)", "capo": 2}}
+    }
+  },
+  {
+    "name": "brings-back-an-archived-tune",
+    "into": "catalog",
+    "before": {"title": "Cluck Old Hen", "status": "known", "archived": true, "key": "A"},
+    "row": {"title": "cluck old hen"},
+    "after": {"title": "Cluck Old Hen", "status": "known", "archived": false, "key": "A"}
+  },
+  {
+    "name": "key-and-mode-together",
+    "into": "catalog",
+    "before": {"title": "Cluck Old Hen", "status": "known", "archived": false},
+    "row": {"title": "cluck old hen", "key": "G", "modes": ["minor"]},
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "key": "G",
+      "modes": ["minor"]
+    }
+  },
+  {
+    "name": "mode-with-the-same-key",
+    "into": "catalog",
+    "before": {"title": "Cluck Old Hen", "status": "known", "archived": false, "key": "A"},
+    "row": {"title": "cluck old hen", "key": "A", "modes": ["minor"]},
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "key": "A",
+      "modes": ["minor"]
+    }
+  },
+  {
+    "name": "mode-with-a-different-key",
+    "into": "catalog",
+    "before": {"title": "Cluck Old Hen", "status": "known", "archived": false, "key": "A"},
+    "row": {"title": "cluck old hen", "key": "G", "modes": ["minor"]},
+    "after": {"title": "Cluck Old Hen", "status": "known", "archived": false, "key": "A"}
+  },
+  {
+    "name": "mode-with-no-key-in-the-row",
+    "into": "catalog",
+    "before": {"title": "Cluck Old Hen", "status": "known", "archived": false, "key": "A"},
+    "row": {"title": "cluck old hen", "modes": ["minor"]},
+    "after": {"title": "Cluck Old Hen", "status": "known", "archived": false, "key": "A"}
+  },
+  {
+    "name": "mode-into-a-tune-with-neither",
+    "into": "catalog",
+    "before": {"title": "Cluck Old Hen", "status": "known", "archived": false},
+    "row": {"title": "cluck old hen", "modes": ["minor"]},
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "modes": ["minor"]
+    }
+  },
+  {
+    "name": "key-into-a-tune-with-only-a-mode",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "modes": ["minor"]
+    },
+    "row": {"title": "cluck old hen", "key": "A"},
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "modes": ["minor"]
+    }
+  },
+  {
+    "name": "key-with-a-different-mode",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "modes": ["minor"]
+    },
+    "row": {"title": "cluck old hen", "key": "A", "modes": ["major"]},
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "modes": ["minor"]
+    }
+  },
+  {
+    "name": "key-with-the-same-mode",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "modes": ["minor"]
+    },
+    "row": {"title": "cluck old hen", "key": "A", "modes": ["minor"]},
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "key": "A",
+      "modes": ["minor"]
+    }
+  },
+  {
+    "name": "key-with-the-same-modes-in-another-order",
+    "into": "catalog",
+    "before": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "modes": ["minor", "major"]
+    },
+    "row": {"title": "cluck old hen", "key": "A", "modes": ["major", "minor"]},
+    "after": {
+      "title": "Cluck Old Hen",
+      "status": "known",
+      "archived": false,
+      "modes": ["minor", "major"]
+    }
+  },
+  {
+    "name": "into-an-earlier-row",
+    "into": "list",
+    "before": {
+      "title": "Lost Girl",
+      "key": "G",
+      "links": ["https://example.com/1"],
+      "not_imported": ["Mode odd"]
+    },
+    "row": {
+      "title": "Lost Girl",
+      "status": "learning",
+      "tuning": "GDGD",
+      "performer": "Tom",
+      "links": ["https://example.com/1", "https://example.com/2"],
+      "not_imported": ["Status maybe"]
+    },
+    "after": {
+      "title": "Lost Girl",
+      "key": "G",
+      "status": "learning",
+      "tuning": "GDGD",
+      "performer": "Tom",
+      "links": ["https://example.com/1", "https://example.com/2"],
+      "not_imported": ["Mode odd", "Status maybe"]
+    }
+  },
+  {
+    "name": "into-an-earlier-row-with-values",
+    "into": "list",
+    "before": {
+      "title": "Lost Girl",
+      "status": "known",
+      "tuning": "AEAE",
+      "performer": "Ann",
+      "tunings": {"violin": "Cross A (AEAE)"}
+    },
+    "row": {
+      "title": "Lost Girl",
+      "status": "learning",
+      "tuning": "GDGD",
+      "performer": "Tom",
+      "tunings": {"violin": "Cross G (GDGD)", "mandolin": "Cross A (AEAE)"}
+    },
+    "after": {
+      "title": "Lost Girl",
+      "status": "known",
+      "tuning": "AEAE",
+      "performer": "Ann",
+      "tunings": {"violin": "Cross A (AEAE)", "mandolin": "Cross A (AEAE)"}
+    }
+  }
+]
