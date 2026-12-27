@@ -98,8 +98,9 @@
   a sweep, runs inside `account_scope`, its error logging included.
   Otherwise its Sentry reports name no account.
 - The Apple app sends every API request and recording file through
-  `URLSession.crosstune`, never `URLSession.shared`. A response in the
-  shared URL cache stays on disk after sign-out.
+  `URLSession.crosstune`, or a session with the same configuration and a
+  longer timeout, never `URLSession.shared`. A response in the shared URL
+  cache stays on disk after sign-out.
 - An Apple link lookup goes through `URLSession.linkLookup`, which keeps
   no cache, cookies, or credentials, so one site's lookup carries
   nothing to another.
