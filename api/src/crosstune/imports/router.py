@@ -66,7 +66,6 @@ if TYPE_CHECKING:
     from crosstune.imports.playlists import PlaylistRef
     from crosstune.imports.reader import TuneReader
     from crosstune.links.search.budget import OutboundBudget
-    from crosstune.ratelimit import RateLimiter
 
 log = logging.getLogger(__name__)
 
@@ -227,23 +226,35 @@ async def raise_allowance(
     return await allowance(request, user, session)
 
 
-def _count_playlist_read(
-    body: PlaylistRequest, *, limiter: RateLimiter, caller_id: uuid.UUID
-) -> PlaylistRef:
-    """Find the playlist a request names, and count the read against its caller's limit.
+def _find_playlist(body: PlaylistRequest) -> PlaylistRef:
+    """Find the playlist a request names. Call it before the read is counted.
 
     Raises:
-        NotFoundError: The link names no playlist the API can read. Nothing is counted.
-        TooManyRequestsError: The caller's limit refused the read.
+        NotFoundError: The link names no playlist the API can read.
     """
     ref = parse_playlist(body.url)
     if ref is None:
         msg = "The link is not an Apple Music or TIDAL playlist"
         raise NotFoundError(msg)
-    wait = limiter.hit(caller_id)
+    return ref
+
+
+def _count_public_playlist_read(request: Request, *, install_id: uuid.UUID) -> None:
+    """Count a read against the install's limit and the limit all installs share.
+
+    Raises:
+        TooManyRequestsError: One of them refused the read. Neither counts it.
+    """
+    state = request.app.state
+    install_limiter = state.import_playlist_install_limiter
+    # Each limit is checked before either counts, so a refusal by one spends neither.
+    wait = install_limiter.wait(install_id)
     if wait is not None:
         raise TooManyRequestsError(wait, reason=LimitReason.IMPORT_PLAYLIST)
-    return ref
+    wait = state.import_playlist_public_limiter.hit("public")
+    if wait is not None:
+        raise TooManyRequestsError(wait, reason=LimitReason.IMPORT_PLAYLIST_WITHOUT_ACCOUNT)
+    install_limiter.hit(install_id)
 
 
 async def _read_playlist(
@@ -268,7 +279,10 @@ async def playlist(
 ) -> PlaylistResponse:
     """Part of the tracks of an Apple Music or TIDAL playlist."""
     state = request.app.state
-    ref = _count_playlist_read(body, limiter=state.import_playlist_limiter, caller_id=user.id)
+    ref = _find_playlist(body)
+    wait = state.import_playlist_limiter.hit(user.id)
+    if wait is not None:
+        raise TooManyRequestsError(wait, reason=LimitReason.IMPORT_PLAYLIST)
     # Resolving the caller opened a transaction on a pooled connection. Commit it so the read,
     # which can wait for the budget and the service, holds nothing from the pool.
     await session.commit()
@@ -321,7 +335,6 @@ async def playlist_public(
     """Part of the tracks of a playlist, for the app used with no account."""
     setattr(request.state, INSTALL_ID_STATE_KEY, str(install_id))
     state = request.app.state
-    ref = _count_playlist_read(
-        body, limiter=state.import_playlist_install_limiter, caller_id=install_id
-    )
+    ref = _find_playlist(body)
+    _count_public_playlist_read(request, install_id=install_id)
     return await _read_playlist(body, request, ref=ref, budget=state.import_playlist_budget_public)

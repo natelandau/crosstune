@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -29,7 +28,7 @@ from crosstune.http import BlockedAddressError
 from crosstune.imports.schemas import FoundTune, PlaylistResponse
 from crosstune.links.fetch import get_json
 from crosstune.links.search import tidal
-from crosstune.links.search.budget import OutboundBudget, OverBudgetError, TokenBucket
+from crosstune.links.search.budget import OutboundBudget, OverBudgetError
 from crosstune.links.search.tokens import AppleMusicToken
 from crosstune.links.search.types import (
     FALLBACK_COUNTRY,
@@ -48,6 +47,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Generator, Mapping
 
     from crosstune.links.search.backoff import Backoff
+    from crosstune.links.search.budget import TokenBucket
     from crosstune.links.search.registry import SearchTokens
     from crosstune.links.search.tokens import TidalToken
 
@@ -118,30 +118,23 @@ def parse_playlist(url: str) -> PlaylistRef | None:
 
 
 def playlist_budget(
+    buckets: dict[Provider, TokenBucket],
     *,
-    burst: int,
-    per_second: float,
     tidal_total: TokenBucket | None = None,
-    clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> OutboundBudget:
     """Build a budget for playlist reads, so they never spend what search needs.
 
-    Only TIDAL has a bucket: its limit is low, and a long playlist takes many requests.
-
     Args:
-        burst: How many TIDAL requests may go out at once.
-        per_second: How many TIDAL requests may go out each second after that.
+        buckets: The requests that playlist reads may send to each service.
         tidal_total: The count of every TIDAL request the app makes, which each read waits for.
-        clock: A monotonic clock, injected by tests.
         sleep: Waits for a request that is due soon, injected by tests.
 
     Returns:
         OutboundBudget: The budget.
     """
-    bucket = TokenBucket(burst=burst, per_second=per_second, clock=clock)
     return OutboundBudget(
-        {Provider.TIDAL: bucket},
+        buckets,
         max_wait=PLAYLIST_WAIT_SECONDS,
         sleep=sleep,
         tidal_total=tidal_total,

@@ -15,6 +15,7 @@ from crosstune.links.search.backoff import Backoff
 from crosstune.links.search.budget import OutboundBudget, OverBudgetError, TokenBucket
 from crosstune.links.search.registry import SearchTokens
 from crosstune.links.search.tokens import TIDAL_TOKEN_URL
+from crosstune.ratelimit import RateLimiter
 from crosstune.request_log import INSTALL_ID_STATE_KEY, REQUEST_LOGGER
 from crosstune.vocabulary import LIMITS, Provider
 from tests.helpers import Clock, client_headers, ec_pem, install_headers, tidal_items
@@ -178,7 +179,9 @@ def make_budget(settings: Settings, clock: Clock) -> Callable[..., object]:
     async def sleep(seconds: float) -> None:
         clock.now += seconds
 
-    return lambda **sizes: playlist_budget(**sizes, tidal_total=total, clock=clock, sleep=sleep)
+    return lambda **sizes: playlist_budget(
+        {Provider.TIDAL: TokenBucket(**sizes, clock=clock)}, tidal_total=total, sleep=sleep
+    )
 
 
 @pytest.fixture
@@ -370,7 +373,8 @@ async def test_a_read_that_waits_for_its_budget_honors_a_new_hold(
         clock.now += seconds
         getattr(app.state, backoff).hold(Provider.TIDAL, 30)
 
-    budget = playlist_budget(burst=1, per_second=1.0, clock=clock, sleep=sleep)
+    bucket = TokenBucket(burst=1, per_second=1.0, clock=clock)
+    budget = playlist_budget({Provider.TIDAL: bucket}, sleep=sleep)
     await budget.spend(Provider.TIDAL)
     app.state.import_playlist_budget = budget
 
@@ -590,6 +594,28 @@ async def test_playlist_reads_leave_the_search_budget_alone(app, client, clock, 
     await app.state.import_playlist_budget.spend(Provider.TIDAL, max_wait=0)
 
 
+async def test_apple_music_playlists_spend_budgets_of_their_own(app, settings) -> None:
+    for budget, burst in (
+        (app.state.import_playlist_budget, settings.import_playlist_apple_music_burst),
+        (
+            app.state.import_playlist_budget_public,
+            settings.public_import_playlist_apple_music_burst,
+        ),
+    ):
+        for _ in range(burst):
+            await budget.spend(Provider.APPLE_MUSIC, max_wait=0)
+        with pytest.raises(OverBudgetError):
+            await budget.spend(Provider.APPLE_MUSIC, max_wait=0)
+
+    # Both searches still have all of their own requests.
+    for budget, burst in (
+        (app.state.search_budget, settings.apple_music_search_burst),
+        (app.state.search_budget_public, settings.public_search_apple_music_burst),
+    ):
+        for _ in range(burst):
+            await budget.spend(Provider.APPLE_MUSIC, max_wait=0)
+
+
 async def test_the_apps_budgets_share_one_count_of_tidal_requests(app, settings) -> None:
     for budget, burst in (
         (app.state.search_budget, settings.tidal_search_burst),
@@ -634,7 +660,9 @@ async def test_a_playlist_waits_for_search_and_never_the_reverse(
     started = clock.now
     await search_all()
     app.state.import_playlist_budget = playlist_budget(
-        burst=1, per_second=1.0, tidal_total=total, clock=clock, sleep=sleep
+        {Provider.TIDAL: TokenBucket(burst=1, per_second=1.0, clock=clock)},
+        tidal_total=total,
+        sleep=sleep,
     )
 
     response = await post(TIDAL_LINK)
@@ -663,6 +691,30 @@ async def test_an_empty_budget_says_when_the_next_request_is_due(
 
     assert (response.status_code, response.headers["Retry-After"]) == (429, "10")
     assert response.json()["limit"] == "wait"
+
+
+async def test_all_installs_share_a_limit_and_a_refusal_spends_neither(
+    app, client, services
+) -> None:
+    def limiter(limit: int) -> RateLimiter:
+        return RateLimiter(limit=limit, window_seconds=60.0)
+
+    app.state.import_playlist_install_limiter = limiter(1)
+    app.state.import_playlist_public_limiter = limiter(2)
+    first, second, third = (install_headers() for _ in range(3))
+
+    async def post_as(install: dict[str, str]) -> httpx2.Response:
+        return await client.post(PUBLIC_URL, json={"url": APPLE_LINK}, headers=install)
+
+    # The first install's own refusal leaves the shared limit with room for the second.
+    statuses = [(await post_as(install)).status_code for install in (first, first, second)]
+    assert statuses == [200, 429, 200]
+    refused = await post_as(third)
+    assert (refused.status_code, refused.json()["limit"]) == (429, "wait")
+
+    # The shared refusal left the third install its own limit.
+    app.state.import_playlist_public_limiter = limiter(1)
+    assert (await post_as(third)).status_code == 200
 
 
 async def test_only_a_playlist_link_counts_against_the_account(

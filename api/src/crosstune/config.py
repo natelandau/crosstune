@@ -354,7 +354,14 @@ class Settings(DatabaseSettings):
     concurrent_import_reads_without_account: PositiveInt = 6
     import_playlist_reads_per_minute: int = 30
     import_playlist_reads_per_minute_per_install: int = 10
-    # Budgets of their own, so reading a playlist never spends what TIDAL search needs.
+    # All installs together, since a caller with no account can invent an install ID.
+    import_playlist_reads_per_minute_without_account: int = 60
+    # Budgets of their own, so reading a playlist never spends what search needs. Apple gives
+    # 300 tracks in one request, so its rate never slows one person.
+    import_playlist_apple_music_burst: int = 5
+    import_playlist_apple_music_requests_per_second: float = 5.0
+    public_import_playlist_apple_music_burst: int = 2
+    public_import_playlist_apple_music_requests_per_second: float = 1.0
     import_playlist_tidal_burst: int = 1
     import_playlist_tidal_requests_per_second: float = 1.0
     public_import_playlist_tidal_burst: int = 1

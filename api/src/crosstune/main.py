@@ -76,7 +76,7 @@ from crosstune.users.clerk import ClerkBackendUsers
 from crosstune.users.router import router as users_router
 from crosstune.users.status_router import router as account_status_router
 from crosstune.version_gate import VersionGate
-from crosstune.vocabulary import TOMBSTONE_URL, VIOLIN_TUNINGS
+from crosstune.vocabulary import TOMBSTONE_URL, VIOLIN_TUNINGS, Provider
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -242,14 +242,34 @@ def _install_playlist_reads(app: FastAPI, settings: Settings) -> None:
     app.state.import_playlist_install_limiter = RateLimiter(
         limit=settings.import_playlist_reads_per_minute_per_install, window_seconds=60.0
     )
+    # Every install shares it, since a caller can invent a new install ID for each request.
+    app.state.import_playlist_public_limiter = RateLimiter(
+        limit=settings.import_playlist_reads_per_minute_without_account, window_seconds=60.0
+    )
     app.state.import_playlist_budget = playlist_budget(
-        burst=settings.import_playlist_tidal_burst,
-        per_second=settings.import_playlist_tidal_requests_per_second,
+        {
+            Provider.APPLE_MUSIC: TokenBucket(
+                burst=settings.import_playlist_apple_music_burst,
+                per_second=settings.import_playlist_apple_music_requests_per_second,
+            ),
+            Provider.TIDAL: TokenBucket(
+                burst=settings.import_playlist_tidal_burst,
+                per_second=settings.import_playlist_tidal_requests_per_second,
+            ),
+        },
         tidal_total=app.state.tidal_total,
     )
     app.state.import_playlist_budget_public = playlist_budget(
-        burst=settings.public_import_playlist_tidal_burst,
-        per_second=settings.public_import_playlist_tidal_requests_per_second,
+        {
+            Provider.APPLE_MUSIC: TokenBucket(
+                burst=settings.public_import_playlist_apple_music_burst,
+                per_second=settings.public_import_playlist_apple_music_requests_per_second,
+            ),
+            Provider.TIDAL: TokenBucket(
+                burst=settings.public_import_playlist_tidal_burst,
+                per_second=settings.public_import_playlist_tidal_requests_per_second,
+            ),
+        },
         tidal_total=app.state.tidal_total,
     )
 

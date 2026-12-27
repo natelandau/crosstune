@@ -305,6 +305,7 @@ class LimitReason(StrEnum):
     IMPORT_CALLER_CONCURRENCY = "import_caller_concurrency"
     IMPORT_SHARED_CONCURRENCY = "import_shared_concurrency"
     IMPORT_PLAYLIST = "import_playlist"
+    IMPORT_PLAYLIST_WITHOUT_ACCOUNT = "import_playlist_without_account"
     LINK_RESOLVE_BATCH = "link_resolve_batch"
     LINK_RESOLVE_BATCH_CONCURRENCY = "link_resolve_batch_concurrency"
 
@@ -321,6 +322,7 @@ _LIMIT_KINDS: dict[LimitReason, LimitKind] = {
     LimitReason.IMPORT_CALLER_CONCURRENCY: "wait",
     LimitReason.IMPORT_SHARED_CONCURRENCY: "wait",
     LimitReason.IMPORT_PLAYLIST: "wait",
+    LimitReason.IMPORT_PLAYLIST_WITHOUT_ACCOUNT: "wait",
     LimitReason.LINK_RESOLVE_BATCH: "wait",
     LimitReason.LINK_RESOLVE_BATCH_CONCURRENCY: "wait",
     LimitReason.ACCOUNT_BUSY: "wait",
