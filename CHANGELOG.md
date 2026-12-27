@@ -1,3 +1,9 @@
+## v1.12.0 (2026-12-26)
+
+### Feat
+
+- **recordings**: move recordings between saved locations (#476)
+
 ## v1.11.0 (2026-12-26)
 
 ### Feat
