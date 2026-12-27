@@ -107,6 +107,21 @@ export async function toggleInstrumentSetting(
   })
 }
 
+/** Add instruments to the stored ones. Writes nothing when the row holds them all already. */
+export async function turnOnInstruments(
+  db: CrosstuneDb,
+  clerkUserId: string,
+  instruments: readonly Instrument[],
+): Promise<void> {
+  const id = settingsId(clerkUserId)
+  await writeTx(db, async () => {
+    const existing = await db.user_settings.get(id)
+    const stored = storedInstruments(existing) ?? []
+    if (instruments.every((instrument) => stored.includes(instrument))) return
+    await writeSettings(db, id, existing, { instruments: [...stored, ...instruments] })
+  })
+}
+
 export async function setAudioQuality(
   db: CrosstuneDb,
   clerkUserId: string,

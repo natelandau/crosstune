@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useAuthSession } from '../../auth/AuthContext'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { countBucket } from '../../usage/buckets'
 import type { ImportEntry } from '../../usage/events'
 import type { TuneStatus } from '../../api/vocabulary'
-import { importTunes, type ImportListChoice } from '../../commands/importTunes'
 import { useDb } from '../../db/DbProvider'
 import { storedNewTuneGenre, storedNewTuneStatus } from '../../db/types'
 import { useToast } from '../../ui/Toast'
@@ -13,6 +13,7 @@ import { useCatalog } from '../catalog/useCatalog'
 import { useActiveLists } from '../lists/useLists'
 import { useSettingsRow } from '../settings/useSettingsRow'
 import { addedTunesToast, importListName, TEXT_FILES_ONLY } from './importCopy'
+import { importTunes, type ImportListChoice } from './importTunes'
 import { readPlainList } from './plainList'
 import { readTextFile } from './readTextFile'
 import {
@@ -81,6 +82,7 @@ const adds = (row: ImportRow) => row.included && row.title.trim() !== ''
  */
 export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const db = useDb()
+  const { userId } = useAuthSession()
   const analytics = useAnalytics()
   const toast = useToast()
   const { error, pending, attempt, clear } = useAction()
@@ -210,16 +212,22 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const add = () => {
     if (!canAdd || !addArmed.current) return
-    const titles = rows.filter(adds).map((row) => row.title.trim())
+    const chosen = rows.filter(adds)
     const list = listChoice()
-    const skipped = rows.length - titles.length
+    const skipped = rows.length - chosen.length
     return attempt(
       async () => {
         const result = await importTunes(db, {
-          titles,
-          status,
-          genre: genre.trim() || null,
+          tunes: chosen.map(({ key, title }) => ({
+            row: key,
+            kind: 'new',
+            tune: { title, genre: genre.trim() || null, composer_names: [] },
+            userTune: { status, learned_from_names: [] },
+            links: [],
+          })),
           list,
+          turnOn: [],
+          settingsUserId: userId,
         })
         const added = countBucket(result.userTuneIds.length)
         if (result.listId && result.listCreated) {
@@ -235,7 +243,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
         })
       },
       () => {
-        toast.show(addedTunesToast(titles.length))
+        toast.show(addedTunesToast(chosen.length))
         setClosing(true)
       },
     )
