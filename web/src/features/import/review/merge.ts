@@ -1,0 +1,198 @@
+import { INSTRUMENTS, type Instrument } from '../../../api/vocabulary'
+import type { TuneInput, UserTuneInput } from '../../../commands/tunes'
+import { defined } from '../../../commands/write'
+import type { CatalogEntry } from '../../../db/types'
+import { setTuning, tuningEntry } from '../../../domain/instruments'
+import { sameText } from '../../../text/fold'
+import { sameList } from '../../../text/lists'
+import { detectProvider } from '../../links/detect'
+import type { FoundLink, FoundTune } from '../foundTune'
+import { isEmptyValue } from './reviewModel'
+
+/** What a merge adds to a catalog tune. A field that the merge leaves alone is not in it. */
+export interface MergeChange {
+  /** The tune's filled fields. `tunings` is the whole map to store, capos included. */
+  tune: Partial<TuneInput>
+  userTune: Partial<UserTuneInput>
+  /** The instruments whose tuning is filled. */
+  tuningInstruments: Instrument[]
+  /** The links that the tune does not have, in order. */
+  links: FoundLink[]
+  /** True when the tune is archived, so the merge brings it back to the catalog. */
+  restoresFromArchive: boolean
+}
+
+const FILLED_ALONE = [
+  'genre',
+  'tuneType',
+  'timeSignature',
+  'partStructure',
+  'composerNames',
+  'learnedFromNames',
+  'learnedOn',
+  'notes',
+] as const satisfies readonly (keyof FoundTune)[]
+
+type FilledAlone = (typeof FILLED_ALONE)[number]
+type FilledFields = Partial<
+  Pick<FoundTune, FilledAlone | 'alternateTitles' | 'key' | 'modes' | 'tunings'>
+>
+
+/** The values a merge compares with, from a catalog tune or from an earlier row. */
+type CurrentValues = Record<FilledAlone, string | readonly string[] | null | undefined> & {
+  title: string
+  alternateTitles: readonly string[]
+  key: string | null | undefined
+  modes: readonly string[]
+  tunings: Partial<Record<Instrument, string | null>>
+}
+
+function copyField<K extends FilledAlone>(to: FilledFields, from: FoundTune, field: K): void {
+  to[field] = from[field]
+}
+
+/** The key and mode of a row belong together, so one is filled only when the other agrees. */
+function filledKeyAndModes(
+  current: CurrentValues,
+  { key, modes }: FoundTune,
+): Pick<FilledFields, 'key' | 'modes'> {
+  const fillsKey =
+    isEmptyValue(current.key) &&
+    !isEmptyValue(key) &&
+    (isEmptyValue(current.modes) || sameList<string>(current.modes, modes))
+  const fillsModes =
+    isEmptyValue(current.modes) &&
+    !isEmptyValue(modes) &&
+    (isEmptyValue(current.key) || current.key === key)
+  return { ...(fillsKey && { key }), ...(fillsModes && { modes }) }
+}
+
+/** The fields of the tune that fill an empty value. `tunings` holds only the filled ones. */
+function filledFields(current: CurrentValues, tune: FoundTune): FilledFields {
+  const filled: FilledFields = filledKeyAndModes(current, tune)
+  for (const field of FILLED_ALONE) {
+    if (isEmptyValue(current[field]) && !isEmptyValue(tune[field])) copyField(filled, tune, field)
+  }
+
+  const alternateTitles = tune.alternateTitles.filter((title) => !sameText(title, current.title))
+  if (isEmptyValue(current.alternateTitles) && !isEmptyValue(alternateTitles)) {
+    filled.alternateTitles = alternateTitles
+  }
+
+  const tunings: FoundTune['tunings'] = {}
+  for (const instrument of INSTRUMENTS) {
+    const tuning = tune.tunings[instrument]
+    if (tuning !== undefined && !isEmptyValue(tuning) && isEmptyValue(current.tunings[instrument]))
+      tunings[instrument] = tuning
+  }
+  if (Object.keys(tunings).length > 0) filled.tunings = tunings
+  return filled
+}
+
+/** One string for each link, equal for two links to the same recording. */
+function linkIdentity(url: string): string {
+  const { provider, provider_ref } = detectProvider(url)
+  return provider_ref === null
+    ? url.replace(/^https?:\/\//i, 'https://')
+    : `${provider} ${provider_ref}`
+}
+
+/**
+ * The links to add to a tune that already has some: each one it does not have, once. Two
+ * addresses of the same recording on one service are the same link.
+ */
+export function missingLinks<Link extends { url: string }>(
+  current: readonly { url: string }[],
+  links: readonly Link[],
+): Link[] {
+  const identities = new Set(current.map(({ url }) => linkIdentity(url)))
+  return links.filter(({ url }) => {
+    const identity = linkIdentity(url)
+    if (identities.has(identity)) return false
+    identities.add(identity)
+    return true
+  })
+}
+
+/**
+ * Work out what a merge into a catalog tune adds, to describe it before Add and to write it at
+ * Add. It never changes a filled value, a status, or a title. A tuning with no instrument is
+ * left out, so settle the tunings first. `existingLinks` holds the tune's links that are not
+ * deleted.
+ */
+export function mergeAdds(
+  existing: CatalogEntry,
+  existingLinks: readonly { url: string }[],
+  tune: FoundTune,
+): MergeChange {
+  const { tune: stored, userTune } = existing
+  const filled = filledFields(
+    {
+      title: stored.title,
+      alternateTitles: stored.alternate_titles,
+      key: stored.key,
+      modes: stored.modes,
+      tunings: Object.fromEntries(
+        INSTRUMENTS.map((instrument) => [
+          instrument,
+          tuningEntry(stored.tunings, instrument).tuning,
+        ]),
+      ),
+      genre: stored.genre,
+      tuneType: stored.tune_type,
+      timeSignature: stored.time_signature,
+      partStructure: stored.part_structure,
+      composerNames: stored.composer_names,
+      learnedFromNames: userTune.learned_from_names,
+      learnedOn: userTune.learned_on,
+      notes: userTune.notes,
+    },
+    tune,
+  )
+  const filledTunings = filled.tunings ?? {}
+  const tuningInstruments = INSTRUMENTS.filter((instrument) => instrument in filledTunings)
+
+  return {
+    tune: defined<TuneInput>({
+      alternate_titles: filled.alternateTitles,
+      key: filled.key,
+      modes: filled.modes,
+      genre: filled.genre,
+      tune_type: filled.tuneType,
+      time_signature: filled.timeSignature,
+      part_structure: filled.partStructure,
+      composer_names: filled.composerNames,
+      tunings:
+        tuningInstruments.length === 0
+          ? undefined
+          : tuningInstruments.reduce(
+              (tunings, instrument) =>
+                setTuning(tunings, instrument, { tuning: filledTunings[instrument] }),
+              stored.tunings,
+            ),
+    }),
+    userTune: defined<UserTuneInput>({
+      learned_from_names: filled.learnedFromNames,
+      learned_on: filled.learnedOn,
+      notes: filled.notes,
+    }),
+    tuningInstruments,
+    links: missingLinks(existingLinks, tune.links),
+    restoresFromArchive: Boolean(userTune.archived_at),
+  }
+}
+
+/** Merge a row's tune into the tune of an earlier row, by the rules of `mergeAdds`. */
+export function mergeFoundTunes(earlier: FoundTune, later: FoundTune): FoundTune {
+  const filled = filledFields(earlier, later)
+  return {
+    ...earlier,
+    ...filled,
+    tunings: { ...earlier.tunings, ...filled.tunings },
+    looseTuning: isEmptyValue(earlier.looseTuning) ? later.looseTuning : earlier.looseTuning,
+    status: earlier.status ?? later.status,
+    performer: isEmptyValue(earlier.performer) ? later.performer : earlier.performer,
+    links: [...earlier.links, ...missingLinks(earlier.links, later.links)],
+    notImported: [...earlier.notImported, ...later.notImported],
+  }
+}

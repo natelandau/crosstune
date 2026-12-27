@@ -1,3 +1,4 @@
+import { INSTRUMENTS, type Instrument } from '../../../api/vocabulary'
 import { TUNINGS } from '../../../constants'
 import { foldPhrase, isWhitespaceOrSeparator, lastWords, lowerAscii } from './characters'
 
@@ -9,8 +10,18 @@ interface KnownTuning {
 
 const NAME_AND_LETTERS = /^(.+) \((.+)\)$/
 
+/** The strings of a tuning that the app suggests, and its folded name when it has one. */
+function partsOfSuggestion(suggestion: string): { name: string | null; letters: string } {
+  const [, name, letters = suggestion] = NAME_AND_LETTERS.exec(suggestion) ?? []
+  return { name: name === undefined ? null : foldPhrase(name), letters }
+}
+
 // A tuning of three strings is only read in its exact case, because "Dad" is a word.
 const MIN_STRINGS_IN_ANY_CASE = 4
+
+function readsInAnyCase(letters: string): boolean {
+  return letters.replace('#', '').length >= MIN_STRINGS_IN_ANY_CASE
+}
 
 // "Irish" names a genre more often than it names a tuning.
 const NAMES_WITH_ANOTHER_MEANING: ReadonlySet<string> = new Set(['irish'])
@@ -26,9 +37,9 @@ const NAMES_KEPT_IN_TITLES: ReadonlySet<string> = new Set([
 function readKnownTunings(): Map<string, KnownTuning> {
   const tunings = new Map<string, KnownTuning>()
   for (const suggestion of Object.values(TUNINGS).flat()) {
-    const [, name, letters = suggestion] = NAME_AND_LETTERS.exec(suggestion) ?? []
+    const { name, letters } = partsOfSuggestion(suggestion)
     const tuning = tunings.get(letters) ?? { letters, names: new Set<string>() }
-    if (name !== undefined) tuning.names.add(foldPhrase(name))
+    if (name !== null) tuning.names.add(name)
     tunings.set(letters, tuning)
   }
   return tunings
@@ -38,7 +49,7 @@ const KNOWN_TUNINGS = readKnownTunings()
 
 const TUNINGS_IN_ANY_CASE = new Map(
   [...KNOWN_TUNINGS.values()]
-    .filter(({ letters }) => letters.replace('#', '').length >= MIN_STRINGS_IN_ANY_CASE)
+    .filter(({ letters }) => readsInAnyCase(letters))
     .map((tuning) => [lowerAscii(tuning.letters), tuning]),
 )
 
@@ -108,4 +119,47 @@ export function removeTuningName(title: string, letters: string): string {
       return title.slice(0, start)
   }
   return title
+}
+
+interface InstrumentTuning {
+  /** The text a tune holds for this tuning, such as `Cross A (AEAE)`. */
+  value: string
+  name: string | null
+  letters: string
+}
+
+const INSTRUMENT_TUNINGS = new Map(
+  INSTRUMENTS.map((instrument) => [
+    instrument,
+    TUNINGS[instrument].map((value): InstrumentTuning => ({ value, ...partsOfSuggestion(value) })),
+  ]),
+)
+
+/** True when the text is the letters, also with whitespace or "-" between them. */
+function spellsLetters(text: string, letters: string): boolean {
+  if (text.startsWith('-') || text.endsWith('-')) return false
+  const joined = text.replace(/[\s-]+/g, '').replaceAll('♯', '#')
+  return (
+    joined === letters || (readsInAnyCase(letters) && lowerAscii(joined) === lowerAscii(letters))
+  )
+}
+
+/**
+ * Read a text as a tuning of one instrument, by its letters, its name, or both, and give the
+ * text a tune holds for it. "Standard" is a different tuning on a violin and on a guitar.
+ */
+export function tuningOfInstrument(text: string, instrument: Instrument): string | null {
+  const plain = text
+    .replace(/[()[\]]/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
+  const folded = lowerAscii(plain)
+  const tuning = INSTRUMENT_TUNINGS.get(instrument)?.find(
+    ({ name, letters }) =>
+      spellsLetters(plain, letters) ||
+      (name !== null &&
+        (folded === name ||
+          (folded.startsWith(`${name} `) && spellsLetters(plain.slice(name.length + 1), letters)))),
+  )
+  return tuning?.value ?? null
 }

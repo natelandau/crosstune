@@ -2,8 +2,9 @@ import { TUNE_LIMITS } from '../../api/vocabulary'
 import { foldText } from '../../text/fold'
 import type { PlainListRead } from './plainList'
 import type { CatalogEntry } from '../../db/types'
+import { IMPORT_LIMIT } from './review/reviewModel'
 
-export const IMPORT_LIMIT = 500
+export { IMPORT_LIMIT }
 
 // Many lines that yield one row are likely a list in a shape the reader could not split.
 const LONG_SINGLE_ROW_LINES = 20
