@@ -656,6 +656,7 @@
           },
           "learned_from_names": {
             "items": {
+              "maxLength": 200,
               "type": "string"
             },
             "maxItems": 50,

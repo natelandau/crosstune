@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from datetime import date
+from typing import Annotated
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -58,7 +59,9 @@ class FoundTune(BaseModel):
     status: TuneStatus | None
     genre: str | None = Field(max_length=_TUNE["genre"])
     tune_type: str | None = Field(max_length=_TUNE["tune_type"])
-    learned_from_names: list[str] = Field(max_length=MAX_NAMES)
+    learned_from_names: list[
+        Annotated[str, Field(max_length=LIMITS["user_tunes"]["learned_from_names"])]
+    ] = Field(max_length=MAX_NAMES)
     performer: str | None = Field(max_length=LIMITS["recordings"]["players"])
     url: str | None = Field(max_length=LIMITS["recording_links"]["url"])
     hard_to_read: bool
