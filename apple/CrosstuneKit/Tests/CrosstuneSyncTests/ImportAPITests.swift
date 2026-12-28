@@ -449,6 +449,23 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
         #expect(sent.request.headerFields[HTTPField.Name("X-Install-ID")!] == "6F1D3C52-9B0A-4E55-8E8B-1A2B3C4D5E6F")
     }
 
+    /// A tuning is read as a cell of a table is, so a sign that stands for no value gives none. The
+    /// title stays as the AI gave it.
+    @Test(arguments: [("?", nil), ("-", nil), (" ", nil), (" **AEAE** ", "AEAE"), ("GDGD", "GDGD")])
+    func aTuningOfOnlySignsIsNoTuning(written: String, tuning: String?) async throws {
+        let tune = """
+            {"title": "**Untitled** ?", "key": null, "modes": [], "tuning": "\(written)", "status": null,
+            "genre": null, "tune_type": null, "learned_from_names": [], "performer": null, "url": null,
+            "hard_to_read": false, "position": null, "not_imported": []}
+            """
+
+        let result = try await withoutAccount(FakeImportServer(.read(tunes: tune))).readPhoto(photo, page: 1)
+
+        let found = try #require(result.tunes.first)
+        #expect(found.looseTuning == tuning)
+        #expect(found.title == "**Untitled** ?")
+    }
+
     @Test func aTrackHasACleanTitleAndItsLinkKeepsTheTitleOfTheService() async throws {
         let track = """
             {"title": "Cluck Old Hen (Live)", "key": null, "modes": [], "tuning": null, "status": null, "genre": null,

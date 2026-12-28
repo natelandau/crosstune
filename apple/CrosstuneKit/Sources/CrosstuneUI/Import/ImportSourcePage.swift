@@ -10,7 +10,7 @@ struct ImportSourcePage: View {
         var body: some View {
             MacFormScroll {
                 if let note = model.sourcesNote {
-                    ImportSourcesNote(text: note)
+                    ImportNote(text: note, model: model)
                 }
                 MacFormSection {
                     ForEach(ImportSourceChoice.large) { choice in
@@ -36,7 +36,7 @@ struct ImportSourcePage: View {
                 }
                 if let note = model.sourcesNote {
                     Section {
-                        ImportSourcesNote(text: note)
+                        ImportNote(text: note, model: model)
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
                     }
@@ -72,18 +72,14 @@ private struct ImportSourceChoice: Identifiable {
     let symbol: String
     let label: String
     let detail: String
+    /// What the page of the photos opens with.
+    var picker: PhotoPicker?
 
     var id: String { label }
 
     /// In their groups, in a compact window.
-    static let compact: [[Self]] = [
-        [
-            Self(
-                source: .photos, symbol: "camera", label: ImportCopy.takePhoto, detail: ImportCopy.takePhotoDetail),
-            Self(
-                source: .photos, symbol: "photo", label: ImportCopy.choosePhotos,
-                detail: ImportCopy.choosePhotosDetail),
-        ],
+    @MainActor static let compact: [[Self]] = [
+        (PhotoPicker.hasCamera ? [takePhoto] : []) + [choosePhotos],
         [googleSheets],
         [
             Self(source: .paste, symbol: pasteSymbol, label: ImportCopy.paste, detail: ImportCopy.pasteDetail),
@@ -105,6 +101,12 @@ private struct ImportSourceChoice: Identifiable {
         Self(source: .file, symbol: fileSymbol, label: ImportCopy.file, detail: ImportCopy.fileDetail),
     ]
 
+    private static let takePhoto = Self(
+        source: .photos, symbol: "camera", label: ImportCopy.takePhoto, detail: ImportCopy.takePhotoDetail,
+        picker: .camera)
+    private static let choosePhotos = Self(
+        source: .photos, symbol: "photo", label: ImportCopy.choosePhotos, detail: ImportCopy.choosePhotosDetail,
+        picker: .library)
     private static let googleSheets = Self(
         source: .googleSheets, symbol: "tablecells", label: ImportCopy.googleSheets,
         detail: ImportCopy.googleSheetsDetail)
@@ -136,7 +138,7 @@ private struct ImportSourceRow: View {
         .dimmedWhenDisabled(!model.canChoose(choice.source))
     }
 
-    private func choose() { model.choose(choice.source) }
+    private func choose() { model.choose(choice.source, with: choice.picker) }
 }
 
 /// A source's glyph on a tinted tile, which grows with the text beside it.
@@ -153,25 +155,5 @@ private struct ImportSourceIcon: View {
             .frame(width: size, height: size)
             .background(Palette.tint(scheme), in: .rect(cornerRadius: 10))
             .accessibilityHidden(true)
-    }
-}
-
-/// Why some sources cannot be chosen.
-private struct ImportSourcesNote: View {
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: "exclamationmark.circle")
-                .foregroundStyle(Palette.accent)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(PageStyle.secondary)
-                .foregroundStyle(Palette.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(PageStyle.startCardPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .tintedCard(cornerRadius: PageStyle.surfaceRadius)
     }
 }

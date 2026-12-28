@@ -178,6 +178,13 @@ struct TableCell: Equatable, Sendable {
     }
 }
 
+/// What a value from another reader says once it is read as a cell of a table is, or nil when it is
+/// empty or only signs such as `-` and `?`.
+public func cellValue(_ written: String) -> String? {
+    let text = TableCell(written).text
+    return text.isEmpty ? nil : text
+}
+
 /// The cleaned lines of a cell that hold a text, and its addresses.
 func cellLines(_ written: String, removesMarkers: Bool = false) -> (lines: [String], addresses: [String]) {
     if written.isEmpty { return ([], []) }

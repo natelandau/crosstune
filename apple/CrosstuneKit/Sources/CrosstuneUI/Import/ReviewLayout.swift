@@ -14,6 +14,14 @@ enum ReviewLayout {
 
     static func placesQuestionsBeside(width: CGFloat) -> Bool { width >= besideMinWidth }
 
+    /// The width of a photo's page beside the tunes.
+    static let photoWidth: CGFloat = 340
+    /// The narrowest width that leaves the table room beside a page.
+    private static let photoMinWidth: CGFloat = 900
+
+    /// Whether a page of the photos stands beside the review. The questions then share what is left.
+    static func placesPhotoBeside(width: CGFloat) -> Bool { width >= photoMinWidth }
+
     /// The space between two columns of the table.
     static let columnGap: CGFloat = 8
 

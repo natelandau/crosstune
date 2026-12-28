@@ -1,0 +1,292 @@
+import CrosstuneCommands
+import CrosstuneSync
+import Foundation
+import os
+
+/// What reads a pasted list that the device likely read badly.
+enum TextReader {
+    /// The rules of the device, with no question.
+    case device
+    case askFirst, ai
+}
+
+/// How photos and untidy texts are read with AI. Nothing is sent before the person allows that kind,
+/// and the stored answer is read again before each send.
+extension ImportModel {
+    /// The most bytes of a text that the API takes.
+    private static let longestText = 50_000
+    /// How long a pasted text waits for the number of reads left, which can have to wake the API.
+    private static let allowanceWait: Duration = .seconds(5)
+    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
+
+    /// Asks how many reads are left. Call it when the sheet opens, since it also wakes the API.
+    func loadAllowance() async {
+        // A read that was stopped can still count until it is over.
+        await photos.finishSends()
+        let read = Set(photos.pages.filter(\.isRead).map(\.id))
+        await reads.load(from: importService())
+        countedPages = read
+    }
+
+    // MARK: Permission
+
+    /// Stores a yes, and goes on with what the page asked for. `isStrayPress` as in
+    /// ``add(isStrayPress:)``.
+    func allowAI(isStrayPress: Bool = false) async {
+        guard case .permission(let permission) = page, let purpose = permissionPurpose, !isStrayPress,
+            isMainButtonReady, !isReading, !confirmsDiscard
+        else { return }
+        let kind = permission == .photos ? AIReadKind.photos : .text
+        let store = store
+        let result = await read(for: startReading()) {
+            try await Commands(store: store).setAIAllowed(clerkUserID: store.userID, kind: kind, allowed: true)
+        }
+        switch result {
+        case nil: return
+        case .failure(let error): report(error)
+        case .success:
+            switch purpose {
+            case .choosePhotos(let picker, let dropped): showPhotos(with: picker, adding: dropped)
+            case .readPhotos: readPhotos()
+            case .readText(let untidy): readWithAI(untidy)
+            }
+        }
+    }
+
+    /// Goes on without AI. Nothing is sent or stored.
+    func declineAI() {
+        guard case .permission = page, let purpose = permissionPurpose, !isReading, !confirmsDiscard else { return }
+        switch purpose {
+        case .readText(let untidy): Task { await openReview(ofText: untidy, read: untidy.list) }
+        case .readPhotos where !photos.tunes.isEmpty: Task { await openPhotoReview() }
+        case .readPhotos, .choosePhotos: changePage { $0 = ImportPageHistory() }
+        }
+    }
+
+    private func ask(_ permission: ImportPage.Permission, for purpose: AIPermission.Purpose) {
+        changePage { $0.open(.permission(permission)) }
+        permissionPurpose = purpose
+    }
+
+    // MARK: Choosing photos
+
+    /// How many more photos the person can give.
+    var roomForPhotos: Int {
+        let room = PhotoPages.mostPages - photos.pages.count
+        guard reads.limitOnPhotos == nil else { return 0 }
+        return max(0, min(room, reads.photosLeft.map { $0 - photosToCount } ?? room))
+    }
+
+    /// Whether Premium would let the person read the photos that a limit stops now.
+    var canGetMoreReads: Bool { !isOfflineNow() && importService() != nil && reads.limitOnPhotos == .freeLimit }
+
+    /// The photos that will use a read, or did since the reads left were asked for.
+    var photosToCount: Int { photos.pages.count { !countedPages.contains($0.id) } }
+
+    /// Whether the page of a read shows the photos.
+    var showsPhotoReading: Bool { page == .reading && readingKind == .photos }
+
+    /// Opens the page of the photos, after the question about AI unless the person has allowed it.
+    /// `asFirstPage` as in ``startOver(at:)``.
+    func openPhotos(with picker: PhotoPicker? = nil, adding dropped: [ChosenPhoto] = [], asFirstPage: Bool = false) {
+        let page = startReading()
+        let store = store
+        Task {
+            let result = await read(for: page) { await AIPermission.isGiven(for: .photos, in: store) }
+            guard let result else { return }
+            // Photos that were read show without a new yes, since nothing more is sent for them.
+            let isGiven = (try? result.get()) == true || (picker == nil && dropped.isEmpty && !photos.tunes.isEmpty)
+            if isGiven, !asFirstPage, history.next == .photos {
+                changePage { $0.goForward() }
+                requestPicker(picker)
+                return
+            }
+            replaceImport { model in
+                if asFirstPage { model.changePage { $0 = ImportPageHistory() } }
+                if isGiven {
+                    model.showPhotos(with: picker, adding: dropped)
+                } else {
+                    model.ask(.photos, for: .choosePhotos(picker, dropped: dropped))
+                }
+            }
+        }
+    }
+
+    private func showPhotos(with picker: PhotoPicker?, adding dropped: [ChosenPhoto]) {
+        changePage { $0.open(.photos) }
+        requestPicker(picker)
+        addPhotos(dropped)
+    }
+
+    /// Shows the camera or the photo library on the page of the photos, while there is room for more.
+    func requestPicker(_ picker: PhotoPicker?) {
+        guard page == .photos, !isReading, roomForPhotos > 0 else { return }
+        requestedPicker = picker
+    }
+
+    /// Takes dropped photos: with the others where they show, else on the page of the photos.
+    func takeDroppedPhotos(_ urls: [URL]) {
+        guard page == .photos || showsPhotoReading else {
+            guard canChoose(.photos) else {
+                failure = sourcesNote
+                return
+            }
+            openPhotos(adding: urls.map { .file($0) }, asFirstPage: true)
+            return
+        }
+        addPhotos(urls.map { .file($0) })
+    }
+
+    /// Adds photos that the person chose, as many as there is room for. On the page that shows the
+    /// read they join it.
+    func addPhotos(_ chosen: [ChosenPhoto]) {
+        let taken = Array(chosen.prefix(roomForPhotos))
+        guard !taken.isEmpty, !isAdding, !isClosed else { return }
+        failure = nil
+        photos.add(taken) { [weak self] unreadable in
+            guard let self, !unreadable.isEmpty, !isClosed else { return }
+            failure = ScanCopy.unreadable(unreadable)
+        }
+        if showsPhotoReading, !photos.isReading { photos.read(photoRun) }
+    }
+
+    // MARK: Reading photos
+
+    /// Reads the photos that wait, or opens the review of the ones that were read.
+    func continueFromPhotos() async {
+        let basis = ImportBasis.photos(readPhotos: photos)
+        guard !photos.isAllRead else {
+            if history.isNext(from: basis) { return await goForward() }
+            // The page of the read says which photos have no tunes.
+            guard !photos.tunes.isEmpty else { return replaceImport { $0.openReading(of: .photos) } }
+            return await openPhotoReview()
+        }
+        if isOfflineNow() || importService() == nil || reads.limitOnPhotos != nil {
+            guard photos.tunes.isEmpty else {
+                return history.isNext(from: basis) ? await goForward() : await openPhotoReview()
+            }
+            // The page shows a limit already.
+            if photosNote == nil { failure = sourcesNote }
+            return
+        }
+        let store = store
+        let result = await read(for: startReading()) { await AIPermission.isGiven(for: .photos, in: store) }
+        guard let result else { return }
+        let isGiven = (try? result.get()) == true
+        replaceImport { model in
+            if isGiven { model.readPhotos() } else { model.ask(.photos, for: .readPhotos) }
+        }
+    }
+
+    /// Sends a page that failed once more.
+    func retryPage(_ id: PhotoPage.ID) {
+        guard showsPhotoReading else { return }
+        photos.retry(id, photoRun)
+    }
+
+    private func readPhotos() {
+        openReading(of: .photos)
+        photos.read(photoRun)
+    }
+
+    private var photoRun: PhotoPages.Run {
+        let (store, page) = (store, pageChanges)
+        return PhotoPages.Run(
+            service: importService,
+            isAllowed: { await AIPermission.isGiven(for: .photos, in: store) },
+            didEnd: { [weak self] in Task { await self?.photosWereRead(on: page) } })
+    }
+
+    /// Goes on once no more pages are sent. A page with no tunes, or one that was not read, keeps the
+    /// person where it says so.
+    private func photosWereRead(on page: Int) async {
+        if case .failure(let failure) = photos.stop { reads.meet(failure, reading: .photos) }
+        Task { await loadAllowance() }
+        await waitForDiscardAnswer()
+        // A page that was added can have started a new run.
+        guard page == pageChanges, !photos.isReading else { return }
+        if photos.stop == .notAllowed {
+            ask(.photos, for: .readPhotos)
+        } else if photos.pages.allSatisfy({ $0.tunes?.isEmpty == false }) {
+            await openPhotoReview()
+        }
+    }
+
+    /// Opens the review of the tunes that were found, also when some photos were not read.
+    func openPhotoReview() async {
+        guard let opening = await readOpening(for: startReading()) else { return }
+        replaceImport { model in
+            let list = ListRead(tunes: model.photos.tunes, lineCount: 0)
+            model.openReview(
+                model.makeReview(of: list, opening: opening), from: .photos(readPhotos: model.photos))
+        }
+    }
+
+    /// Why photos that wait were not read, for the page of the read.
+    var photoReadingNote: String? {
+        switch photos.stop {
+        case nil, .notAllowed: nil
+        case .noService: ImportCopy.photosAndLinksUnavailable
+        case .failure(.offline): ImportCopy.offline
+        case .failure(let failure): ImportCopy.limitOnPhotos(failure, allowance: reads.allowance)
+        }
+    }
+
+    // MARK: Reading a text
+
+    /// Says what reads a list that the device likely read badly. Nil when the person left the page.
+    ///
+    /// Free reads are few, so each text asks. With Premium the first yes holds.
+    func bestReader(of text: String) async -> TextReader? {
+        guard !isOfflineNow(), let service = importService(), text.utf8.count <= Self.longestText else {
+            return .device
+        }
+        let (reads, store, wait) = (reads, store, Self.allowanceWait)
+        let result = await read(for: startReading()) {
+            (await reads.allowance(within: wait, from: service), await AIPermission.isGiven(for: .text, in: store))
+        }
+        guard let result else { return nil }
+        guard case .success(let (allowance?, isGiven)) = result, reads.limitOnText == nil else { return .device }
+        return allowance.limit == nil && isGiven ? .ai : .askFirst
+    }
+
+    func askToRead(_ untidy: AIPermission.UntidyText) { ask(.text, for: .readText(untidy)) }
+
+    /// Sends the text, and opens the review of what AI found. Without an answer that has tunes, the
+    /// review shows what the device found.
+    func readWithAI(_ untidy: AIPermission.UntidyText) {
+        openReading(of: .text)
+        let page = startReading()
+        let (service, store) = (importService(), store)
+        Task {
+            let result = await read(for: page) { () -> [FoundTune] in
+                guard let service, await AIPermission.isGiven(for: .text, in: store) else { return [] }
+                return try await service.readText(untidy.text).tunes
+            }
+            guard let result else { return }
+            Task { await loadAllowance() }
+            var list = untidy.list
+            switch result {
+            case .success(let tunes):
+                if !tunes.isEmpty { list = ListRead(tunes: tunes, lineCount: untidy.list.lineCount) }
+            case .failure(let error):
+                if let failure = error as? ImportFailure { reads.meet(failure, reading: .text) }
+                let kind = error as NSError
+                Self.logger.warning(
+                    "A text could not be read with AI: \(kind.domain, privacy: .public) \(kind.code)")
+            }
+            await openReview(ofText: untidy, read: list)
+        }
+    }
+
+    private func openReview(ofText untidy: AIPermission.UntidyText, read list: ListRead) async {
+        guard let opening = await readOpening(for: startReading()) else { return }
+        open(list, opening: opening, from: .text(untidy.text))
+    }
+}
+
+extension ImportBasis {
+    @MainActor static func photos(readPhotos photos: PhotoPages) -> ImportBasis {
+        .photos(photos.pages.filter(\.isRead).map(\.id))
+    }
+}

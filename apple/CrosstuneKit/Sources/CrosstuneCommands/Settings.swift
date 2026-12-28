@@ -76,6 +76,15 @@ private func storedPlayFirstValue(_ row: UserSettings?) -> String {
     return row.playFirst
 }
 
+/// Whether a live settings row allows this kind to be sent to be read with AI. No answer is no.
+public func storedAIAllowed(_ row: UserSettings?, kind: AIReadKind) -> Bool {
+    guard let row, row.deletedAt == nil else { return false }
+    return switch kind {
+    case .photos: row.aiPhotosAllowed == true
+    case .text: row.aiTextAllowed == true
+    }
+}
+
 /// The genre a new tune starts with, or nil when it starts with none.
 public func storedNewTuneGenre(_ row: UserSettings?) -> String? {
     guard let row, row.deletedAt == nil else { return nil }
@@ -241,6 +250,14 @@ extension StoreWriter {
         case .photos: try writeSettings(id: id, existing: existing, aiPhotosAllowed: allowed, at: time)
         case .text: try writeSettings(id: id, existing: existing, aiTextAllowed: allowed, at: time)
         }
+    }
+
+    /// Stores one answer for photos and for texts.
+    public func setAIAllowed(clerkUserID: String, allowed: Bool, at time: Timestamp = .now) throws {
+        let id = settingsID(clerkUserID: clerkUserID)
+        try writeSettings(
+            id: id, existing: UserSettings.fetchOne(db, key: id), aiPhotosAllowed: allowed, aiTextAllowed: allowed,
+            at: time)
     }
 }
 

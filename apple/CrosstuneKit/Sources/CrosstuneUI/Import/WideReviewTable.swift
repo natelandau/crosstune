@@ -6,6 +6,8 @@
     /// Every tune in a regular iPad window, with its title, key, and status to change in place.
     struct ReviewTunesSection: View {
         let review: ReviewSession
+        /// How many photos the tunes are on.
+        let pageCount: Int
 
         @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -18,7 +20,8 @@
                         .equatable()
                 }
             } header: {
-                ReviewTableHeader(tuneCount: review.rows.count, note: ImportCopy.tapToChange)
+                ReviewTableHeader(
+                    tuneCount: review.rows.count, pageCount: pageCount, note: ImportCopy.tapToChange)
             }
         }
     }
@@ -66,12 +69,13 @@
     /// How many tunes there are and what to do with them, with Set for All.
     private struct ReviewTableHeader: View {
         let tuneCount: Int
+        var pageCount = 0
         let note: String
 
         var body: some View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if tuneCount > 0 { Text(ImportCopy.tunesFound(tuneCount)) }
+                    if tuneCount > 0 { Text(ImportCopy.tunesFound(tuneCount, onPages: pageCount)) }
                     Text(note)
                         .font(PageStyle.secondary)
                         .foregroundStyle(.textSecondary)
@@ -162,7 +166,8 @@
                     FoundTuneNotes(
                         details: shown.details(besides: cells?.targets),
                         notes: FoundTuneText.notes(
-                            shown.row, notImported: shown.notImported, saysHardToRead: true))
+                            shown.row, notImported: shown.notImported, saysHardToRead: true),
+                        line: shown.lineToCheck)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 NavigationLink(value: ImportPage.editTune(row: shown.id)) {

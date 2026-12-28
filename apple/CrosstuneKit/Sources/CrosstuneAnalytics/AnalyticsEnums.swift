@@ -316,6 +316,7 @@ public enum PremiumReason: String, CaseIterable, Sendable {
     case recordings
     case scans
     case plan
+    case aiReads = "ai_reads"
 }
 
 /// The action the plan held back, or the press that opened the Plan sheet.

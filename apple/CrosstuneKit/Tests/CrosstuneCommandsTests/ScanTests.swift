@@ -94,6 +94,38 @@ private func scanFolderFiles(_ store: CrosstuneStore) throws -> Set<String> {
         #expect(try size(of: prepared.jpeg) == (1200, 2400))
     }
 
+    /// A photo for AI is as large as the model reads it, and no larger: it has a longest edge and a
+    /// most number of squares of 28 pixels, where a part of a square counts as a whole one.
+    @Test(arguments: [
+        (4032, 3024), (3024, 4032), (8064, 6048), (1290, 2796), (6000, 400), (400, 6000), (2576, 2576),
+        (1932, 1932), (640, 480), (9000, 1),
+    ])
+    func aPhotoForAIIsWithinBothLimits(width: Int, height: Int) {
+        let size = ImageSizeLimit.aiRead.size(width: width, height: height)
+
+        func squares(_ width: Int, _ height: Int) -> Int { ((width + 27) / 28) * ((height + 27) / 28) }
+        #expect(max(size.width, size.height) <= 2576)
+        #expect(min(size.width, size.height) >= 1)
+        #expect(squares(size.width, size.height) <= 4784)
+        let isAtALimit = max(size.width, size.height) == 2576 || squares(size.width, size.height) > 4600
+        #expect(size == (width, height) || isAtALimit)
+        // The shape stays, but for less than a pixel.
+        let scale = Double(max(size.width, size.height)) / Double(max(width, height))
+        #expect(scale <= 1)
+        #expect(abs(Double(size.width) - max(Double(width) * scale, 1)) < 1)
+        #expect(abs(Double(size.height) - max(Double(height) * scale, 1)) < 1)
+    }
+
+    @Test func aPhotoForAIIsPreparedWithinItsOwnLimit() throws {
+        let prepared = try PreparedScan.make(from: ScanFixtures.large, within: .aiRead)
+
+        // Within the limit, so asking again makes it no smaller.
+        let preparedSize = (prepared.width, prepared.height)
+        #expect(ImageSizeLimit.aiRead.size(width: prepared.width, height: prepared.height) == preparedSize)
+        #expect(prepared.width > 2300)
+        #expect(try size(of: prepared.jpeg) == preparedSize)
+    }
+
     @Test func leavesASmallImageAtItsOwnSize() throws {
         let prepared = try PreparedScan.make(from: ScanFixtures.transparent)
 

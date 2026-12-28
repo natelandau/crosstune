@@ -1,4 +1,5 @@
 import CrosstuneCommands
+import CrosstuneSync
 import CrosstuneVocabulary
 import Foundation
 
@@ -36,6 +37,91 @@ public enum ImportCopy {
         "Reading photos isn't available right now. Try again later, or paste your list."
     public static let photosAndLinksUnavailable =
         "Photos and playlist links are not available right now. Try again later, or paste your list."
+
+    static let getPremium = "Get Premium"
+
+    /// Why no photo can be read now. Nil for a reason that is about one photo alone.
+    static func limitOnPhotos(_ failure: ImportFailure, allowance: ReadAllowance?) -> String? {
+        switch failure {
+        case .freeLimit:
+            allowance?.limit.map {
+                "You have used your \(freeReads($0)). You can still paste a list, or get Premium to read more photos."
+            } ?? photosUnavailable
+        case .dailyLimit:
+            "You've reached today's limit for reading photos. Try again tomorrow, or paste your list."
+        case .monthlyLimit:
+            allowance?.monthResetsOn.map {
+                "You've reached this month's limit for reading photos. You can read more from \(dayInUTC($0)), or paste your list."
+            } ?? photosUnavailable
+        case .notConfigured: photosUnavailable
+        case .offline, .refused, .timedOut, .privatePlaylist, .other: nil
+        }
+    }
+
+    /// The API starts a month at midnight UTC, which is another day in most places.
+    private static func dayInUTC(_ date: Date) -> String {
+        date.formatted(
+            Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: .gmt).month(.wide).day())
+    }
+
+    private static func freeReads(_ n: Int) -> String {
+        n == 1 ? "1 free AI read" : "\(groupedThousands(n)) free AI reads"
+    }
+
+    // The question before photos are sent to AI, and the one before a text is.
+    static let photosQuestion = "Read your list with AI?"
+    static let photosPermission = [photosPermissionReason, photosPermissionPrivacy]
+    private static let photosPermissionReason =
+        "AI can read handwriting, so you don't have to type your tunes. To do this, Crosstune sends your photos to Anthropic, an AI company."
+    private static let photosPermissionPrivacy =
+        "Only the photos you choose are sent. Crosstune doesn't keep them. Anthropic normally deletes them within 30 days, and doesn't use them to train AI."
+    static let textQuestion = "Read this list with AI?"
+    static let textPermission = [textPermissionReason, textPermissionPrivacy]
+    private static let textPermissionReason =
+        "Crosstune can't read this list on its own. AI can find the tunes in it. To do this, Crosstune sends the text you pasted to Anthropic, an AI company."
+    private static let textPermissionPrivacy =
+        "Crosstune doesn't keep it. Anthropic normally deletes it within 30 days, and doesn't use it to train AI."
+    static let under18 = "If you are under 18, ask a parent or guardian first."
+    static let allowAndContinue = "Allow and Continue"
+    static let notNow = "Not Now"
+
+    static func freePlanReads(_ limit: Int) -> String {
+        "The free plan includes \(limit == 1 ? "1 AI read" : "\(groupedThousands(limit)) AI reads"). Each photo or pasted list uses one."
+    }
+
+    static let photosIntro = "Handwritten lists, printed lists, and screenshots of notes."
+    static let dropPhotos = "Drop photos here"
+    static let choosePhotosButton = "Choose Photos…"
+    static let addPage = "Add Page"
+    static let includeEveryPage = "Include every page of your list."
+    static let addEveryPage = "Add every page of your list."
+    static let helpWithPhotos = "Help with photos"
+    static let photosHelpURL = URL(string: "\(helpURL.absoluteString)/photos")!
+    static let photosSteps = [
+        "Take a clear photo of each page, or a screenshot of your notes.", "Add all the pages here.",
+        "Crosstune finds the tunes with AI. It asks you the first time.",
+        "Check the tunes, fix any mistakes, and add them.",
+    ]
+    static let photosTip = "Good light and a flat page help Crosstune read handwriting."
+
+    /// How many free reads are left, and how many of them the photos use.
+    static func freeReadsLeft(_ left: Int, uses: Int) -> String {
+        let count = "You have \(freeReads(left)) left."
+        return uses == 0 ? count : "\(count) This uses \(groupedThousands(uses))."
+    }
+
+    static func page(_ number: Int) -> String { "Page \(number)" }
+    static func page(_ number: Int, of total: Int) -> String { "Page \(number) of \(total)" }
+    static func readingPage(_ number: Int, of total: Int) -> String { "Reading page \(number) of \(total)" }
+    static let pageFailed = "Crosstune couldn't read this page. Try again, or take a clearer photo."
+    static let noTunesOnPage = "No tunes found on this page."
+    static let tryAgain = RecordingExportText.tryAgain
+    // For a screen reader.
+    static func tryAgain(page number: Int) -> String { "\(tryAgain), \(page(number))" }
+    static let readingYourList = "Reading your list"
+    static let lineAsWritten = "The line as written"
+    static let previousPage = "Previous Page"
+    static let nextPage = "Next Page"
 
     public static let discardTitle = "Discard this import?"
     public static let discardMessage = "The tunes in this import will not be added to your catalog."
@@ -281,7 +367,11 @@ public enum ImportCopy {
 
     private static func withCount(_ label: String, _ n: Int) -> String { "\(label) (\(groupedThousands(n)))" }
 
-    static func tunesFound(_ n: Int) -> String { "\(CatalogSearch.tunes(n)) found" }
+    /// `pages` counts the photos that the tunes are on.
+    static func tunesFound(_ n: Int, onPages pages: Int = 0) -> String {
+        let found = "\(CatalogSearch.tunes(n)) found"
+        return pages > 1 ? "\(found) on \(groupedThousands(pages)) pages" : found
+    }
     static func leftToChoose(_ n: Int) -> String { "\(groupedThousands(n)) left to choose" }
 
     /// Under the status for all tunes, when they do not share one.

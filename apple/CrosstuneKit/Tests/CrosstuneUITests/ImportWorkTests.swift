@@ -51,7 +51,10 @@ extension ImportSourcesTests {
         model.readFile = { _ in Data("Red Haired Boy".utf8) }
         switch replacement {
         case .droppedFile: model.openFiles([root.url.appending(path: "tunes.txt")])
-        case .droppedPhotos: model.openFiles([root.url.appending(path: "tunes.jpg")])
+        case .droppedPhotos:
+            model.openFiles([root.url.appending(path: "tunes.jpg")])
+            // The stored answer about AI is read first.
+            try await eventually { !model.isReading }
         case .anotherSource:
             model.back()
             model.back()

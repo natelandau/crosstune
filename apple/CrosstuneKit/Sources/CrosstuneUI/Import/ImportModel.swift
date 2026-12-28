@@ -1,6 +1,7 @@
 import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneStore
+import CrosstuneSync
 import Foundation
 import Observation
 import os
@@ -10,10 +11,10 @@ import os
 @MainActor
 @Observable
 public final class ImportModel {
-    private var history = ImportPageHistory()
+    private(set) var history = ImportPageHistory()
     /// The pasted text.
     public var text = ""
-    /// Whether the rules likely read the last list badly, so a reader that knows more should try.
+    /// Whether the rules likely read the last list badly.
     private(set) var listNeedsAI = false
     /// The link to a playlist that the person gave, for the page that reads it.
     private(set) var playlist = ""
@@ -36,13 +37,30 @@ public final class ImportModel {
     public private(set) var isReading = false
     public private(set) var isAdding = false
     /// Why the last try failed, until the next one.
-    public private(set) var failure: String? {
+    public internal(set) var failure: String? {
         didSet { if failure != nil { failureCount += 1 } }
     }
     /// How many tries have failed, to speak each failure once, also the same one again.
     private(set) var failureCount = 0
     /// True once the sheet should close.
     public private(set) var isClosed = false
+    /// Whether the person closed the sheet to see the plans, which show once it is gone.
+    private(set) var opensPlanAfterClose = false
+
+    /// The photos of a list, and what AI found on them.
+    let photos = PhotoPages()
+    /// How many AI reads are left.
+    let reads = AIReads()
+    /// The camera or the photo library, while it shows or should show.
+    var requestedPicker: PhotoPicker?
+    /// What the page that asks about AI goes on with.
+    var permissionPurpose: AIPermission.Purpose?
+    /// What ``ImportPage/reading`` shows the progress of.
+    private(set) var readingKind = ReadingKind.links
+    /// The photos that ``reads`` counts already.
+    var countedPages: Set<PhotoPage.ID> = []
+
+    enum ReadingKind { case links, photos, text }
 
     /// Whether the discard question shows.
     public var confirmsDiscard = false {
@@ -64,11 +82,12 @@ public final class ImportModel {
     /// Changes each time the wait of ``isMainButtonReady`` starts again.
     public private(set) var mainButtonWait = 0
 
-    private let store: CrosstuneStore
+    let store: CrosstuneStore
     private let analytics: AnalyticsClient
     private let entry: ImportEntry
-    private let isOfflineNow: @MainActor () -> Bool
-    private let hasImportService: @MainActor () -> Bool
+    let isOfflineNow: @MainActor () -> Bool
+    /// Nil when nothing can be read through the API, such as while the account loads.
+    let importService: @MainActor () -> (any ImportService)?
     /// Reads a file's bytes, off the main actor. A test can hold a read open.
     var readFile: @Sendable (URL) async throws -> Data = { try ImportFile.read($0) }
     /// Reads a text into tunes, off the main actor. A test can hold a read open.
@@ -85,7 +104,7 @@ public final class ImportModel {
     /// Reads the table again after a change of its columns.
     private var columnsRead: Task<Void, Never>?
     /// Counts the page changes, so the late answer of a read that the person left is dropped.
-    private var pageChanges = 0
+    private(set) var pageChanges = 0
     private var cancelRead: (() -> Void)?
     /// What the person asked for when the discard question showed.
     private var stepAfterDiscard: (() -> Void)?
@@ -95,13 +114,14 @@ public final class ImportModel {
 
     public init(
         store: CrosstuneStore, analytics: AnalyticsClient, entry: ImportEntry,
-        isOffline: @escaping @MainActor () -> Bool, hasImportService: @escaping @MainActor () -> Bool
+        isOffline: @escaping @MainActor () -> Bool,
+        importService: @escaping @MainActor () -> (any ImportService)?
     ) {
         self.store = store
         self.analytics = analytics
         self.entry = entry
         isOfflineNow = isOffline
-        self.hasImportService = hasImportService
+        self.importService = importService
     }
 
     /// Reports the opening, once.
@@ -119,13 +139,20 @@ public final class ImportModel {
     /// Why some sources cannot be chosen now, or nil when all can.
     public var sourcesNote: String? {
         if isOfflineNow() { return ImportCopy.offline }
-        if canChoose(.photos) { return nil }
-        return canChoose(.playlistLink) ? ImportCopy.photosUnavailable : ImportCopy.photosAndLinksUnavailable
+        if importService() == nil { return ImportCopy.photosAndLinksUnavailable }
+        return photosNote
+    }
+
+    /// The limit that stops photos from being read now, or nil when none does.
+    var photosNote: String? {
+        reads.limitOnPhotos.flatMap { ImportCopy.limitOnPhotos($0, allowance: reads.allowance) }
     }
 
     public func canChoose(_ source: ImportSource) -> Bool {
+        if source == .photos, !photos.pages.isEmpty { return true }
         if source.needsConnection, isOfflineNow() { return false }
-        return !source.needsImportService || hasImportService()
+        guard source.needsImportService else { return true }
+        return importService() != nil && (source != .photos || reads.limitOnPhotos == nil)
     }
 
     /// Opens a page over the review.
@@ -143,10 +170,13 @@ public final class ImportModel {
         back()
     }
 
-    /// Opens a source's page, with what the person did there before when it is the page ahead.
-    public func choose(_ source: ImportSource) {
+    /// Opens a source's page, with what the person did there before when it is the page ahead. Photos
+    /// open with `picker`, once the person has allowed AI to read them.
+    public func choose(_ source: ImportSource, with picker: PhotoPicker? = nil) {
         guard canChoose(source), !isAdding else { return }
-        if history.next == source.page {
+        if source == .photos {
+            openPhotos(with: picker)
+        } else if history.next == source.page {
             changePage { $0.goForward() }
         } else {
             replaceImport { $0.changePage { $0.open(source.page) } }
@@ -168,7 +198,7 @@ public final class ImportModel {
 
     /// Opens the page that Back left, with the person's edits, and checks its names against the
     /// catalog again.
-    private func goForward() async {
+    func goForward() async {
         guard history.next != nil else { return }
         guard let opening = await readOpening(for: startReading()) else { return }
         review?.refresh(opening)
@@ -191,8 +221,10 @@ public final class ImportModel {
         }
     }
 
-    private func changePage(_ change: (inout ImportPageHistory) -> Void) {
+    func changePage(_ change: (inout ImportPageHistory) -> Void) {
         stopReading()
+        requestedPicker = nil
+        permissionPurpose = nil
         change(&history)
         if !history.contains(.review) { review = nil }
         if !history.contains(.columns) { columns = nil }
@@ -210,14 +242,25 @@ public final class ImportModel {
     }
 
     /// Opens a source's page as the first choice of the import, whatever page shows.
-    private func startOver(at page: ImportPage) {
+    func startOver(at page: ImportPage) {
         changePage {
             $0 = ImportPageHistory()
             $0.open(page)
         }
     }
 
+    /// Opens the page that shows how far a read has come, in place of any page ahead.
+    func openReading(of kind: ReadingKind) {
+        readingKind = kind
+        changePage { $0.open(.reading) }
+    }
+
     private func stopReading() {
+        // A read that was sent can still count.
+        if photos.isReading || (page == .reading && readingKind == .text && isReading) {
+            Task { await loadAllowance() }
+        }
+        photos.stopReading()
         pageChanges += 1
         cancelRead?()
         cancelRead = nil
@@ -230,20 +273,37 @@ public final class ImportModel {
 
     /// Whether closing would lose something that the person gave.
     public var hasSomethingToLose: Bool {
-        hasText || !playlist.isEmpty || review != nil || columns != nil || (workbook != nil && !hasImportedTab)
+        hasText || !playlist.isEmpty || !photos.pages.isEmpty || review != nil || columns != nil
+            || (workbook != nil && !hasImportedTab)
     }
 
     /// Closes the sheet, after a question when there is something to lose.
     public func requestClose() {
         guard !isAdding else { return }
+        askDiscard(when: hasSomethingToLose) { $0.close() }
+    }
+
+    /// Closes the sheet as ``requestClose()`` does, to show the plans once it is gone.
+    func requestPremium() {
+        guard !isAdding else { return }
         askDiscard(when: hasSomethingToLose) { model in
-            model.stopReading()
-            model.isClosed = true
+            model.opensPlanAfterClose = true
+            model.close()
         }
     }
 
-    /// Stops a read once the sheet is gone, however it closed.
-    public func sheetDidClose() { stopReading() }
+    private func close() {
+        stopReading()
+        photos.clear()
+        isClosed = true
+    }
+
+    /// Stops a read and lets the photos go once the sheet is gone, however it closed.
+    public func sheetDidClose() {
+        stopReading()
+        // The camera can cover the sheet, which is then not gone.
+        if requestedPicker == nil { photos.clear() }
+    }
 
     /// Answers the discard question with Discard. `isStrayPress` as in ``add(isStrayPress:)``.
     public func discard(isStrayPress: Bool = false) {
@@ -269,7 +329,7 @@ public final class ImportModel {
 
     /// Runs a step that replaces the opened table and the review, after a question when the person
     /// changed one of them. Every such step goes through here.
-    private func replaceImport(_ step: @escaping @MainActor (ImportModel) -> Void) {
+    func replaceImport(_ step: @escaping @MainActor (ImportModel) -> Void) {
         askDiscard(when: hasEdits, then: step)
     }
 
@@ -290,7 +350,7 @@ public final class ImportModel {
     // MARK: Reading
 
     /// Blocks a second read at once, and names the page that the read is for.
-    private func startReading() -> Int {
+    func startReading() -> Int {
         isReading = true
         failure = nil
         return pageChanges
@@ -299,27 +359,40 @@ public final class ImportModel {
     /// Runs `work` off the main actor, for the page that ``startReading()`` named. Gives nil when the
     /// person left that page before it ended. A result that comes while the discard question shows
     /// waits for the answer, so the page never changes behind the question.
-    private func read<Value: Sendable>(
+    func read<Value: Sendable>(
         for page: Int, _ work: @escaping @Sendable () async throws -> Value
     ) async -> Result<Value, any Error>? {
         guard page == pageChanges else { return nil }
         let task = Task.detached(operation: work)
         cancelRead = { task.cancel() }
         let result = await task.result
-        while confirmsDiscard {
-            await withCheckedContinuation { questionWaiters.append($0) }
-        }
+        await waitForDiscardAnswer()
         guard page == pageChanges else { return nil }
         isReading = false
         cancelRead = nil
         return result
     }
 
+    /// Returns once no discard question shows.
+    func waitForDiscardAnswer() async {
+        while confirmsDiscard {
+            await withCheckedContinuation { questionWaiters.append($0) }
+        }
+    }
+
     private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// Whether the page has a Continue button. A file and a tab open their next page themselves, so
-    /// the page of the file has one only to go forward again after Back.
-    public var showsContinue: Bool { page == .paste || page == .columns || (page == .file && history.next != nil) }
+    /// the page of the file has one only to go forward again after Back. Photos open the review
+    /// themselves too, unless a page has no tunes to show.
+    public var showsContinue: Bool {
+        switch page {
+        case .paste, .columns, .photos: true
+        case .file: history.next != nil
+        case .reading: isReadyToContinue
+        default: false
+        }
+    }
 
     /// Whether the page holds all that Continue needs.
     public var isReadyToContinue: Bool {
@@ -327,6 +400,8 @@ public final class ImportModel {
         case .paste: hasText
         case .columns: columns != nil && columnsLeftToChoose == 0 && pendingChoices == nil
         case .file: history.next != nil
+        case .photos: !photos.pages.isEmpty && !photos.isPreparing
+        case .reading: showsPhotoReading && !photos.isReading && !photos.tunes.isEmpty
         default: false
         }
     }
@@ -339,6 +414,8 @@ public final class ImportModel {
         switch page {
         case .paste: await continueFromPaste()
         case .columns: await continueFromColumns()
+        case .photos: await continueFromPhotos()
+        case .reading: await openPhotoReview()
         default: await goForward()
         }
     }
@@ -369,17 +446,28 @@ public final class ImportModel {
         case .failure(ImportTextError.tooLarge): failure = ImportCopy.pasteTooLarge
         case .failure(let error): report(error)
         case .success(let (found, opening)):
-            replaceImport { model in
+            var untidy: AIPermission.UntidyText?
+            var reader = TextReader.device
+            if case .list(let list, needsAI: true) = found {
+                guard let best = await bestReader(of: text) else { return }
+                untidy = AIPermission.UntidyText(text: text, list: list)
+                reader = best
+            }
+            replaceImport { [untidy, reader] model in
                 // This text took the place of the link.
                 model.playlist = ""
-                model.open(found, opening: opening, from: basis)
+                guard let untidy, reader != .device else {
+                    return model.open(found, opening: opening, from: basis)
+                }
+                model.listNeedsAI = true
+                if reader == .askFirst { model.askToRead(untidy) } else { model.readWithAI(untidy) }
             }
         }
     }
 
     /// Reads what a review needs from the store, or gives nil when the person left the page or the
     /// read failed.
-    private func readOpening(for page: Int) async -> ReviewSession.Opening? {
+    func readOpening(for page: Int) async -> ReviewSession.Opening? {
         let store = store
         switch await read(for: page, { try await ReviewSession.Opening.read(from: store) }) {
         case nil: return nil
@@ -396,21 +484,23 @@ public final class ImportModel {
         switch found {
         case .list(let read, let needsAI):
             listNeedsAI = needsAI
-            let linkCount = isOfflineNow() ? 0 : linksToLookUp(read.tunes).count
-            if linkCount > 0 {
-                changePage { $0.open(.reading) }
-                let page = startReading()
-                linkProgress = LinkLookupProgress(done: 0, total: linkCount)
-                Task { await lookUpLinks(of: read, for: page, from: basis) }
-            } else {
-                openReview(makeReview(of: read, opening: opening), from: basis)
-            }
+            open(read, opening: opening, from: basis)
         case .table(let table): openColumns(table, opening: opening, from: basis)
         case .workbook(let workbook):
             self.workbook = workbook
             hasImportedTab = false
             changePage { $0.open(.tab, from: basis) }
         }
+    }
+
+    /// Opens the review of a list, after its links are looked up.
+    func open(_ list: ListRead, opening: ReviewSession.Opening, from basis: ImportBasis?) {
+        let linkCount = isOfflineNow() ? 0 : linksToLookUp(list.tunes).count
+        guard linkCount > 0 else { return openReview(makeReview(of: list, opening: opening), from: basis) }
+        openReading(of: .links)
+        let page = startReading()
+        linkProgress = LinkLookupProgress(done: 0, total: linkCount)
+        Task { await lookUpLinks(of: list, for: page, from: basis) }
     }
 
     /// Names the tunes that hold only links, then opens the review. A link that could not be looked up
@@ -439,7 +529,7 @@ public final class ImportModel {
         linkProgress = progress
     }
 
-    private func makeReview(
+    func makeReview(
         of read: ListRead, unreadCount: Int = 0, opening: ReviewSession.Opening
     ) -> ReviewSession {
         let review = ReviewSession(
@@ -450,7 +540,7 @@ public final class ImportModel {
         return review
     }
 
-    private func openReview(_ review: ReviewSession, from basis: ImportBasis?) {
+    func openReview(_ review: ReviewSession, from basis: ImportBasis?) {
         self.review = review
         changePage { $0.open(.review, from: basis) }
     }
@@ -622,13 +712,10 @@ public final class ImportModel {
         guard canOpenFiles, !urls.isEmpty else { return }
         switch OpenedFiles(urls) {
         case .refused(let reason): failure = reason
-        case .photos:
-            guard canChoose(.photos) else {
-                failure = sourcesNote
-                return
-            }
-            replaceImport { $0.startOver(at: .photos) }
+        case .photos: takeDroppedPhotos(urls)
         case .file(let url):
+            // It would stop the pages that are read.
+            guard !photos.isReading else { return }
             replaceImport { model in
                 model.startOver(at: .file)
                 let page = model.startReading()
@@ -693,6 +780,7 @@ public final class ImportModel {
             // A list or a link that the person gave and did not import stays.
             if history.contains(.paste) { text = "" }
             if history.contains(.link) { playlist = "" }
+            if history.contains(.photos) { photos.clear() }
             if history.contains(.tab) { hasImportedTab = true }
             changePage { $0 = ImportPageHistory(from: .done(added: result.added, merged: result.merged)) }
         } catch CommandError.importTargetsGone(let rows) {

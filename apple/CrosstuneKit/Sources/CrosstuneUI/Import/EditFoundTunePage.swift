@@ -17,6 +17,7 @@ import SwiftUI
                 if let row = review.rows.first(where: { $0.key == row }) {
                     let shown = review.shownTune(row)
                     Section {
+                        if let line = PhotoLine(row.tune) { WrittenLine(line: line, showsWholePage: true) }
                         FoundTitleField(shown: shown, review: review)
                             .returnFocuses($genreFocused)
                         FoundTuneNotes(

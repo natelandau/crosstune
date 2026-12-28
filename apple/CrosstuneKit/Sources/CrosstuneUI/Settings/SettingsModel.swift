@@ -20,6 +20,8 @@ struct StoredSettings: Equatable, Sendable {
     var newTuneStatus: String
     var tunerA4Hz: Int
     var keepsOffline: Bool
+    /// Whether the account allows photos or texts to be sent to be read with AI.
+    var readsListsWithAI: Bool
     var invalidChanges: Int
     var storage: StorageUsage?
     /// The audio this device holds, captured or downloaded.
@@ -37,6 +39,7 @@ struct StoredSettings: Equatable, Sendable {
             tunerA4Hz: storedTunerA4Hz(row),
             // Anything but a stored true reads as off, as the web reads it.
             keepsOffline: (try? MetaKey.keepOffline.value(in: db, as: Bool.self)) == true,
+            readsListsWithAI: storedAIAllowed(row, kind: .photos) || storedAIAllowed(row, kind: .text),
             invalidChanges: (try? MetaKey.invalidChanges.value(in: db, as: Int.self)) ?? 0,
             storage: try? MetaKey.storage.value(in: db, as: StorageUsage.self),
             localAudioBytes: try RecordingFile.localAudioBytes(db))
@@ -142,6 +145,8 @@ public final class SettingsModel {
     public private(set) var tunerA4HzFailure: String?
     /// Why the last download choice failed, cleared by the next one.
     public private(set) var keepOfflineFailure: String?
+    /// Why the last change of reading with AI failed, cleared by the next one.
+    private(set) var readListsWithAIFailure: String?
     /// Why the last removal of downloaded audio failed, cleared by the next one.
     public private(set) var removeDownloadsFailure: String?
     /// Whether a removal of downloaded audio is still running.
@@ -165,6 +170,7 @@ public final class SettingsModel {
     @ObservationIgnored private var landedGenreSet = false
     @ObservationIgnored private var genreWritesInFlight = 0
     private var pendingKeepOffline = PendingWrite<Bool>()
+    private var pendingReadsListsWithAI = PendingWrite<Bool>()
     @ObservationIgnored private(set) var lastWrite: Task<Void, Never>?
     @ObservationIgnored private var following: Task<Void, Never>?
 
@@ -455,6 +461,29 @@ public final class SettingsModel {
         }
     }
 
+    // MARK: Reading with AI
+
+    /// Whether anything can be sent to be read with AI: photos, texts, or both.
+    var readsListsWithAI: Bool {
+        pendingReadsListsWithAI.value ?? stored.value?.readsListsWithAI ?? false
+    }
+
+    /// Answers for photos and texts at once.
+    func setReadsListsWithAI(_ on: Bool) {
+        readListsWithAIFailure = nil
+        let token = pendingReadsListsWithAI.begin(on)
+        let store = store
+        enqueue {
+            try await store.write { writer in try writer.setAIAllowed(clerkUserID: store.userID, allowed: on) }
+        } settled: { model, error in
+            if let error {
+                if model.pendingReadsListsWithAI.fail(token) { model.readListsWithAIFailure = failureMessage(error) }
+                return
+            }
+            model.pendingReadsListsWithAI.land(token, stored: model.stored.value?.readsListsWithAI)
+        }
+    }
+
     /// How much audio this device holds, captured or downloaded.
     public var localAudioBytes: Int64 {
         stored.value?.localAudioBytes ?? 0
@@ -584,5 +613,6 @@ public final class SettingsModel {
         pendingNewTuneStatus.storeChanged()
         pendingTunerA4Hz.storeChanged()
         pendingKeepOffline.storeChanged()
+        pendingReadsListsWithAI.storeChanged()
     }
 }

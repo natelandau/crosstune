@@ -9,7 +9,7 @@ struct ReviewPage: View {
     let model: ImportModel
 
     var body: some View {
-        content
+        PhotoBesideReview(model: model) { content }
             .onChange(of: model.leftToChoose) { _, left in
                 guard left == 0 else { return }
                 var text = AttributedString(ImportCopy.nothingLeftToChoose)
@@ -130,7 +130,7 @@ struct ReviewNotes: View {
                 ReviewNotes(review: review)
                 if !review.rows.isEmpty {
                     if windowIsRegular {
-                        ReviewTunesSection(review: review)
+                        ReviewTunesSection(review: review, pageCount: model.reviewedPageCount)
                     } else {
                         groups
                     }

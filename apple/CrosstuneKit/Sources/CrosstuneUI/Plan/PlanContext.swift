@@ -26,7 +26,7 @@ struct PlanContext: Equatable {
         reason: PremiumReason, hadPremium: Bool, playing: PlayingRecordings, subject: PremiumSubject?
     ) -> PlanContext {
         switch reason {
-        case .plan, .scans:
+        case .plan, .scans, .aiReads:
             PlanContext(title: PlanText.premiumPlanTitle, body: PlanText.premiumPitch, action: nil)
         case .recordings:
             PlanContext(

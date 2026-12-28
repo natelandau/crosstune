@@ -3,8 +3,8 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// An image ready to store as a scan: an upright JPEG, at most 2400 px on its long
-/// edge, transparency on white, with none of the original's metadata.
+/// An image ready to store as a scan, or to be read with AI: an upright JPEG within an
+/// ``ImageSizeLimit``, transparency on white, with none of the original's metadata.
 ///
 /// Preparing decodes and encodes a full image, so call it off the main thread.
 public struct PreparedScan: Sendable, Equatable {
@@ -13,7 +13,6 @@ public struct PreparedScan: Sendable, Equatable {
         case undecodable
     }
 
-    public static let maxEdge = 2400
     public static let jpegQuality = 0.75
 
     public let jpeg: Data
@@ -21,29 +20,27 @@ public struct PreparedScan: Sendable, Equatable {
     public let height: Int
 
     /// Prepares a picked photo or file, turning it upright by its orientation tag.
-    public static func make(from data: Data) throws -> PreparedScan {
+    public static func make(from data: Data, within limit: ImageSizeLimit = .scan) throws -> PreparedScan {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0
         else { throw Error.undecodable }
         let options: [CFString: Any] = [
             // Always from the full image, never an embedded thumbnail, which may be tiny.
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxEdge,
+            kCGImageSourceThumbnailMaxPixelSize: limit.longestEdge,
             kCGImageSourceShouldCacheImmediately: true,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             throw Error.undecodable
         }
-        return try encode(image, width: image.width, height: image.height)
+        return try make(from: image, within: limit)
     }
 
     /// Prepares a document camera page, which arrives upright.
-    public static func make(from image: CGImage) throws -> PreparedScan {
+    public static func make(from image: CGImage, within limit: ImageSizeLimit = .scan) throws -> PreparedScan {
         guard image.width > 0, image.height > 0 else { throw Error.undecodable }
-        let scale = min(1, Double(maxEdge) / Double(max(image.width, image.height)))
-        let width = max(1, Int((Double(image.width) * scale).rounded()))
-        let height = max(1, Int((Double(image.height) * scale).rounded()))
-        return try encode(image, width: width, height: height)
+        let size = limit.size(width: image.width, height: image.height)
+        return try encode(image, width: size.width, height: size.height)
     }
 
     /// Draws `image` at the given size onto white and encodes it. Drawing into a fresh bitmap

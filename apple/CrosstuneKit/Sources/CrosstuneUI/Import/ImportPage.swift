@@ -75,6 +75,8 @@ public enum ImportPage: Hashable, Sendable {
 /// again, with the person's edits.
 enum ImportBasis: Equatable, Sendable {
     case text(String)
+    /// The photos that were read.
+    case photos([PhotoPage.ID])
     /// The tab of the opened file, by its place.
     case tab(Int)
     /// The columns of the opened table.

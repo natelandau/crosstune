@@ -17,6 +17,8 @@ struct ShownTune: Equatable, Identifiable, Sendable {
     var name: String { accessibleName.row }
     /// The row's own values, with its tuning at the instrument that it goes to.
     var tune: FoundTune { tuningChoices.settle(row.tune).tune }
+    /// The line of a photo to compare the tune with, when it was hard to read.
+    var lineToCheck: PhotoLine? { row.tune.hardToRead ? PhotoLine(row.tune) : nil }
 
     /// The line about the tune in a row that shows some of its values itself: the ones of `targets`,
     /// or the title, the key, and the status when that is nil.
@@ -41,8 +43,11 @@ extension ReviewSession {
 struct FoundTuneNotes: View {
     let details: String
     let notes: String
+    /// The line of a photo that shows over the notes.
+    var line: PhotoLine?
 
     var body: some View {
+        if let line { WrittenLine(line: line) }
         ForEach([details, notes].filter { !$0.isEmpty }, id: \.self) { line in
             Text(line)
                 .contentMask()
@@ -84,7 +89,8 @@ struct FoundTuneRow: View, Equatable {
                                 shown.tune, status: shown.status, played: shown.tuningChoices.played)
                             : "",
                         notes: FoundTuneText.notes(
-                            shown.row, notImported: shown.notImported, saysHardToRead: !showsDetails))
+                            shown.row, notImported: shown.notImported, saysHardToRead: !showsDetails),
+                        line: shown.lineToCheck)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -146,6 +152,9 @@ struct FoundTitleField: View {
     let shown: ShownTune
     let review: ReviewSession
 
+    @Environment(PhotoPanelPlace.self) private var photoPlace: PhotoPanelPlace?
+    @FocusState private var isFocused: Bool
+
     var body: some View {
         let title = Binding {
             shown.row.tune.title
@@ -157,6 +166,10 @@ struct FoundTitleField: View {
             .textEntry(.name)
             .characterLimit(Vocabulary.Limits.Tune.title, text: title)
             .accessibilityLabel(shown.accessibleName.titleField)
+            .focused($isFocused)
+            .onChange(of: isFocused) {
+                if isFocused { photoPlace?.show(shown.row.tune) }
+            }
             #if os(macOS)
                 .labelsHidden()
                 .textFieldStyle(.macField)

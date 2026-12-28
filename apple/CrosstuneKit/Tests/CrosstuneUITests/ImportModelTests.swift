@@ -41,7 +41,7 @@ struct ImportModelTests {
     ) -> ImportModel {
         let model = ImportModel(
             store: store, analytics: analytics, entry: entry, isOffline: { isOffline },
-            hasImportService: { hasImportService })
+            importService: { hasImportService ? FakeImportService() : nil })
         model.reportOpening()
         return model
     }
@@ -79,12 +79,15 @@ struct ImportModelTests {
     @Test("offline sources cannot be chosen", arguments: openSources)
     func offlineSourcesCannotBeChosen(
         isOffline: Bool, hasService: Bool, open: Set<ImportSource>, note: String?
-    ) {
+    ) async throws {
         for source in ImportSource.allCases {
             let model = opened(isOffline: isOffline, hasImportService: hasService)
             #expect(model.canChoose(source) == open.contains(source))
             model.choose(source)
-            #expect(model.page == (open.contains(source) ? source.page : .source))
+            // Photos open only once the stored answer about AI is read.
+            try await eventually { model.isReading == false }
+            let page = source == .photos ? ImportPage.permission(.photos) : source.page
+            #expect(model.page == (open.contains(source) ? page : .source))
         }
         #expect(opened(isOffline: isOffline, hasImportService: hasService).sourcesNote == note)
     }
@@ -849,7 +852,7 @@ struct ImportModelTests {
         // The file is not there.
         #expect(model.failure == ImportCopy.fileNotReadable)
         model.openFiles([root.url.appending(path: "page.jpg")])
-        #expect(model.page == .photos)
+        try await eventually { model.page == .permission(.photos) }
 
         let offline = opened(isOffline: true)
         offline.openFiles([root.url.appending(path: "page.jpg")])

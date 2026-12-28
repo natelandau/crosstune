@@ -37,7 +37,8 @@ struct ImportSourcesTests {
     func opened(isWide: Bool, analytics: AnalyticsClient = .noop) async throws -> ImportModel {
         try await seed()
         let model = ImportModel(
-            store: store, analytics: analytics, entry: .settings, isOffline: { false }, hasImportService: { true })
+            store: store, analytics: analytics, entry: .settings, isOffline: { false },
+            importService: { FakeImportService(isAllowanceKnown: false) })
         await model.setShowsColumnsOnReview(isWide)
         return model
     }
@@ -118,7 +119,7 @@ struct ImportSourcesTests {
     ) async throws -> (model: ImportModel, answer: AsyncStream<Void>.Continuation) {
         try await seed()
         let model = ImportModel(
-            store: store, analytics: .noop, entry: .settings, isOffline: { isOffline }, hasImportService: { true })
+            store: store, analytics: .noop, entry: .settings, isOffline: { isOffline }, importService: { nil })
         let (answers, answer) = AsyncStream.makeStream(of: Void.self)
         model.lookUpLink = { url in
             for await _ in answers { break }

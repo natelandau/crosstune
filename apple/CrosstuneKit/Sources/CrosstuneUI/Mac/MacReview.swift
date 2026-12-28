@@ -57,7 +57,8 @@
                     }
                 } else if !review.rows.isEmpty {
                     MacFormSection(
-                        ImportCopy.tunesFound(review.rows.count), subtitle: ImportCopy.clickToChange, card: false
+                        ImportCopy.tunesFound(review.rows.count, onPages: model.reviewedPageCount),
+                        subtitle: ImportCopy.clickToChange, card: false
                     ) {
                         tuneRows(nil)
                     }
@@ -265,8 +266,11 @@
                     HStack(alignment: .top, spacing: ReviewLayout.columnGap) {
                         HiddenCheckbox()
                         VStack(alignment: .leading, spacing: 4) {
-                            FoundTuneNotes(details: details, notes: notes)
+                            FoundTuneNotes(details: details, notes: notes, line: isOpen ? nil : shown.lineToCheck)
                             if isOpen {
+                                if let line = PhotoLine(shown.row.tune) {
+                                    WrittenLine(line: line, showsWholePage: true)
+                                }
                                 MacFormSection {
                                     FoundTuneOwnFields(shown: shown, review: review, targets: cells?.targets)
                                     FoundTuneFields(shown: shown, review: review, genreFocus: $genreFocused)

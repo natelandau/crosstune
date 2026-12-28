@@ -57,7 +57,7 @@ public struct ImportSheet: View {
         let model = ImportModel(
             store: store, analytics: analytics, entry: entry,
             isOffline: { [session] in session?.isOffline ?? true },
-            hasImportService: { [session] in session?.importService != nil })
+            importService: { [session] in session?.importService })
         self.model = model
         model.reportOpening()
     }
@@ -106,6 +106,10 @@ private struct ImportContent: View {
             ) {
                 if model.page == .source {
                     ImportHelp(label: ImportCopy.helpWithImporting, destination: ImportCopy.helpURL)
+                } else if case .permission = model.page {
+                    Button(ImportCopy.notNow, action: model.declineAI)
+                        .buttonStyle(.text)
+                        .disabled(model.isReading)
                 } else if model.page == .review, let review = model.review {
                     if !review.rows.isEmpty {
                         Button(ImportCopy.setForAllMenu) { isSettingForAll = true }
@@ -144,6 +148,13 @@ private struct ImportContent: View {
                     let isStrayPress = returnKey.isStrayPress
                     // The sheet shows the failure.
                     Task { try? await model.add(isStrayPress: isStrayPress) }
+                }
+            case .permission:
+                .init(
+                    ImportCopy.allowAndContinue, isEnabled: model.isMainButtonReady && !model.isReading
+                ) {
+                    let isStrayPress = returnKey.isStrayPress
+                    Task { await model.allowAI(isStrayPress: isStrayPress) }
                 }
             case .done:
                 .init(ImportCopy.importAnotherList, isEnabled: model.isMainButtonReady) {
@@ -229,7 +240,7 @@ private struct ImportContent: View {
 }
 
 /// Puts the reason that the last try failed over a page.
-struct ImportFailure: ViewModifier {
+struct ShowsImportFailure: ViewModifier {
     let model: ImportModel
 
     func body(content: Content) -> some View {
@@ -257,7 +268,7 @@ struct ImportFailure: ViewModifier {
     private var pageColor: Color {
         #if os(iOS)
             switch model.page {
-            case .source, .paste, .file, .tab, .columns, .reading, .review, .editTune, .setForAll:
+            case .source, .photos, .paste, .file, .tab, .columns, .reading, .review, .editTune, .setForAll:
                 Palette.groupedBackground
             default: Palette.pageBackground
             }
@@ -274,7 +285,7 @@ private struct ImportPageContent: View {
     let pickFile: () -> Void
 
     var body: some View {
-        page.modifier(ImportFailure(model: model))
+        page.modifier(ShowsImportFailure(model: model))
     }
 
     @ViewBuilder private var page: some View {
@@ -293,7 +304,10 @@ private struct ImportPageContent: View {
                 model.importAnotherList(isStrayPress: returnKey.isStrayPress)
             }
         case .reading: ReadingPage(model: model)
-        case .permission, .photos, .link, .sheets:
+        case .permission(let permission):
+            PermissionPage(permission: permission, model: model, returnKey: returnKey)
+        case .photos: PhotosPage(model: model)
+        case .link, .sheets:
             // Keeps the page filled, so its title and a drop still have a place.
             Color.clear
         }
@@ -352,6 +366,7 @@ private struct ImportLifecycle: ViewModifier {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.premium) private var premium
     #if os(macOS)
         @State private var isDropTargeted = false
         private let hasRoomForColumns = true
@@ -367,7 +382,9 @@ private struct ImportLifecycle: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onDisappear(perform: model.sheetDidClose)
+            .onDisappear(perform: sheetDidClose)
+            // The account can still load as the sheet opens.
+            .task(id: model.importService() != nil) { await model.loadAllowance() }
             .task(id: hasRoomForColumns) { await model.setShowsColumnsOnReview(hasRoomForColumns) }
             .task(id: model.mainButtonWait) {
                 let wait = model.mainButtonWait
@@ -430,6 +447,13 @@ private struct ImportLifecycle: ViewModifier {
                 case .failure(let error): model.report(error)
                 }
             }
+            .modifier(PhotoPickers(model: model))
+    }
+
+    private func sheetDidClose() {
+        model.sheetDidClose()
+        // The plans can only show once this sheet is gone.
+        if model.opensPlanAfterClose { premium?.present(.aiReads, for: .viewPlan) }
     }
 
     /// How long the main button waits: the second press of a double click or double tap aimed at

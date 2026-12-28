@@ -8,6 +8,9 @@ struct SourceGuide {
     let helpLabel: String
     let helpURL: URL
 
+    static let photos = SourceGuide(
+        steps: ImportCopy.photosSteps, tip: ImportCopy.photosTip, helpLabel: ImportCopy.helpWithPhotos,
+        helpURL: ImportCopy.photosHelpURL)
     static let paste = SourceGuide(
         steps: ImportCopy.pasteSteps, tip: ImportCopy.pasteTip, helpLabel: ImportCopy.helpWithPasting,
         helpURL: ImportCopy.pasteHelpURL)

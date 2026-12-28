@@ -34,7 +34,8 @@ extension FoundTune {
         if let written = found.status, status == nil { notes.append("Status \(written)") }
 
         self.init(
-            title: found.title, key: found.key, modes: modes, looseTuning: found.tuning, status: status,
+            title: found.title, key: found.key, modes: modes, looseTuning: found.tuning.flatMap(cellValue),
+            status: status,
             genre: found.genre, tuneType: found.tuneType, learnedFromNames: found.learnedFromNames,
             performer: found.performer, links: found.url.map { [FoundLink(url: $0)] } ?? [],
             hardToRead: found.hardToRead, page: page,

@@ -7,6 +7,16 @@ struct ReadingPage: View {
     let model: ImportModel
 
     var body: some View {
+        switch model.readingKind {
+        case .links: links
+        case .photos: PhotoReadingPage(model: model)
+        case .text:
+            SourceReadProgress(label: ImportCopy.readingYourList)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var links: some View {
         ImportForm {
             if let progress = model.linkProgress {
                 ReviewSection {

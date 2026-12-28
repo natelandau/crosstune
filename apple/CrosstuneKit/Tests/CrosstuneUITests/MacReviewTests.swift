@@ -369,7 +369,7 @@
             _ = try await Commands(store: store).createTune(
                 TuneInput(title: "Sally Ann"), userTune: UserTuneInput(status: "known"), at: noon)
             let model = ImportModel(
-                store: store, analytics: .noop, entry: .settings, isOffline: { false }, hasImportService: { true })
+                store: store, analytics: .noop, entry: .settings, isOffline: { false }, importService: { nil })
             await model.setShowsColumnsOnReview(true)
             model.choose(.paste)
             let rows = titles.map { "\($0)\tA\tKnown\tOld-Time\tReel\tA note" }
@@ -380,7 +380,7 @@
             let window = hiddenWindow(
                 size: CGSize(width: width, height: height), styleMask: [.titled], appearance: .aqua, reportsKey: true)
             let host = NSHostingView(
-                rootView: MacReview(review: review, model: model).modifier(ImportFailure(model: model))
+                rootView: MacReview(review: review, model: model).modifier(ShowsImportFailure(model: model))
                     .environment(\.store, store))
             // The window keeps its size, whatever the page would like.
             host.sizingOptions = []

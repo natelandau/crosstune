@@ -231,7 +231,7 @@ public struct SettingsScreen: View {
                     if sections.contains(.storage) { storageSection(model) }
                 }
                 if sections.contains(.importExport) {
-                    ImportExportSections()
+                    ImportExportSections(model: model?.isLoaded == true ? model : nil)
                 }
                 if sections.contains(.plan) {
                     PlanSection(
@@ -483,7 +483,7 @@ public struct SettingsScreen: View {
                 if sections.contains(.storage) { macStorage(model) }
             }
             if sections.contains(.importExport) {
-                ImportExportSections()
+                ImportExportSections(model: model)
             }
             if sections.contains(.plan) {
                 PlanSection(

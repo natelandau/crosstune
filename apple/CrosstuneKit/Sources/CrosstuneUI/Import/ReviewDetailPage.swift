@@ -12,7 +12,7 @@
 
         var body: some View {
             content
-                .modifier(ImportFailure(model: model))
+                .modifier(ShowsImportFailure(model: model))
                 .navigationTitle(page.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -28,6 +28,7 @@
         @ViewBuilder private var content: some View {
             if case .editTune(let row) = page {
                 EditFoundTunePage(review: review, row: row)
+                    .environment(model.photos)
             } else {
                 SetForAllPage(review: review)
             }
