@@ -1,3 +1,4 @@
+import type { CrosstuneDb } from '../../../db/schema'
 import type { AIReadKind } from '../../../db/types'
 import { spacelessTextKey } from '../textKey'
 
@@ -11,11 +12,16 @@ export interface StoredPermission {
   isTurnedOff: boolean
 }
 
-export interface PermissionStore {
+/** All that a yes may do to the store. */
+export interface YesStore {
   read: (kind: AIReadKind) => Promise<StoredPermission>
-  allow: (kind: AIReadKind) => Promise<void>
-  /** Store again what a yes replaced. */
-  restore: (kind: AIReadKind, before: StoredPermission) => Promise<void>
+  storeYes: (kind: AIReadKind) => Promise<void>
+}
+
+/** All that a no may do to the store. It has no way to store a yes. */
+export interface NoStore {
+  /** `wasTurnedOff` is whether the yes that the no takes back cleared that AI was turned off. */
+  storeNo: (kind: AIReadKind, wasTurnedOff: boolean) => Promise<void>
 }
 
 /** A yes that nothing was read with yet, so a no to the same question takes it back. */
@@ -28,67 +34,94 @@ interface OpenYes {
   isStored: boolean
 }
 
+export interface GivenAnswer {
+  /** Whether no other answer came since. */
+  isLast: () => boolean
+  /** Ends once the store follows the answer. The writes run in the order of the answers. */
+  saved: Promise<void>
+}
+
+/** The person's answers. Give each at the press, before any wait, as the order of them decides. */
 export interface AIAnswers {
-  /**
-   * Note an answer. Call it at the press, before any wait, as the order of the calls decides. What
-   * it returns tells whether no other answer came since.
-   */
-  give: (question: AIQuestion, isAllowed: boolean) => () => boolean
-  /** Bring what is stored for a kind in line with the last answer, after the writes before. */
-  store: (kind: AIReadKind, store: PermissionStore) => Promise<void>
+  allow: (question: AIQuestion, store: YesStore) => GivenAnswer
+  refuse: (question: AIQuestion, store: NoStore) => GivenAnswer
   /** Call it when a yes is used, so a later no to its question does not take it back. */
   keepYes: (kind: AIReadKind) => void
   /** True for a list whose last answer is no, also when the person allows others. */
   isKeptFromAI: (text: string) => boolean
-  /** True after a yes was taken back, also when the store still holds it. */
+  /** True for a yes that was taken back while the store can still hold it. */
   isTakenBack: (kind: AIReadKind) => boolean
-  /** Forget the answers, for a new import. */
-  forget: () => void
+  /** Forget the answers of the last import, but take back a yes whose no was not saved. */
+  startImport: (store: NoStore) => Promise<void>
 }
 
-/** Hold the person's answers to the questions about AI in one import. */
+/** Hold the person's answers to the questions about AI in an import. */
 export function createAIAnswers(): AIAnswers {
   let answerCount = 0
   const keptLists = new Set<string>()
   const openYeses = new Map<AIReadKind, OpenYes>()
   let lastWrite: Promise<unknown> = Promise.resolve()
 
+  const writeNext = (write: () => Promise<void>): Promise<void> => {
+    const written = lastWrite.then(write)
+    // The caller gets the error. The next write must run all the same.
+    lastWrite = written.catch(() => undefined)
+    return written
+  }
+  const countAnswer = () => {
+    answerCount += 1
+    const count = answerCount
+    return () => count === answerCount
+  }
+  const takeBack = (kind: AIReadKind, { storeNo }: NoStore): Promise<void> => {
+    const openYes = openYeses.get(kind)
+    if (!openYes) return Promise.resolve()
+    return writeNext(async () => {
+      if (!openYes.isTakenBack) return
+      const { before, isStored } = openYes
+      if (isStored && before && !before.isAllowed) await storeNo(kind, before.isTurnedOff)
+      openYes.isStored = false
+      // A yes can have come during the write.
+      if (openYes.isTakenBack) openYeses.delete(kind)
+    })
+  }
+
   return {
-    give: (question, isAllowed) => {
+    allow: (question, { read, storeYes }) => {
       const { kind } = question
-      const key = question.kind === 'text' ? spacelessTextKey(question.text) : ''
-      const openYes = openYeses.get(kind)
-      if (kind === 'text' && isAllowed) keptLists.delete(key)
-      else if (kind === 'text') keptLists.add(key)
-      if (!isAllowed) {
-        if (openYes?.question === key) openYes.isTakenBack = true
-      } else if (openYes) {
-        openYes.question = key
-        openYes.isTakenBack = false
-      } else {
-        openYeses.set(kind, { question: key, isTakenBack: false, before: null, isStored: false })
+      const key = keyOf(question)
+      if (kind === 'text') keptLists.delete(key)
+      const openYes = openYeses.get(kind) ?? {
+        question: key,
+        isTakenBack: false,
+        before: null,
+        isStored: false,
       }
-      answerCount += 1
-      const count = answerCount
-      return () => count === answerCount
-    },
-    store: (kind, store) => {
-      const openYes = openYeses.get(kind)
-      if (!openYes) return Promise.resolve()
-      const write = lastWrite.then(async () => {
-        openYes.before ??= await store.read(kind)
-        const { before } = openYes
-        if (!openYes.isTakenBack) {
-          await store.allow(kind)
-          openYes.isStored = true
-        } else if (openYes.isStored && !before.isAllowed) {
-          await store.restore(kind, before)
+      openYes.question = key
+      openYes.isTakenBack = false
+      openYeses.set(kind, openYes)
+      const isLast = countAnswer()
+      const saved = writeNext(async () => {
+        const now = await read(kind)
+        // Another device can have changed the store since. Only the yes that is still there from
+        // this import is not an answer from before it.
+        if (!openYes.isStored || !now.isAllowed) {
+          openYes.before = now
           openYes.isStored = false
         }
+        if (openYes.isTakenBack) return
+        await storeYes(kind)
+        openYes.isStored = true
       })
-      // The caller gets the error. The next write must run all the same.
-      lastWrite = write.catch(() => undefined)
-      return write
+      return { isLast, saved }
+    },
+    refuse: (question, store) => {
+      const { kind } = question
+      const key = keyOf(question)
+      if (kind === 'text') keptLists.add(key)
+      const openYes = openYeses.get(kind)
+      if (openYes?.question === key) openYes.isTakenBack = true
+      return { isLast: countAnswer(), saved: takeBack(kind, store) }
     },
     keepYes: (kind) => void openYeses.delete(kind),
     isKeptFromAI: (text) => keptLists.has(spacelessTextKey(text)),
@@ -96,9 +129,28 @@ export function createAIAnswers(): AIAnswers {
       const openYes = openYeses.get(kind)
       return openYes?.isTakenBack === true && openYes.before?.isAllowed === false
     },
-    forget: () => {
+    startImport: async (store) => {
       keptLists.clear()
-      openYeses.clear()
+      for (const [kind, { isTakenBack }] of openYeses) if (!isTakenBack) openYeses.delete(kind)
+      await Promise.all([...openYeses.keys()].map((kind) => takeBack(kind, store)))
     },
   }
+}
+
+function keyOf(question: AIQuestion): string {
+  return question.kind === 'text' ? spacelessTextKey(question.text) : ''
+}
+
+const answersByDatabase = new WeakMap<CrosstuneDb, AIAnswers>()
+
+/**
+ * Give the answers of the account that a database belongs to. They outlive the sheet of an import,
+ * so the next one can take back a yes whose no was not saved.
+ */
+export function aiAnswersFor(db: CrosstuneDb): AIAnswers {
+  const known = answersByDatabase.get(db)
+  if (known) return known
+  const answers = createAIAnswers()
+  answersByDatabase.set(db, answers)
+  return answers
 }

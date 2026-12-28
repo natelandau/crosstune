@@ -88,7 +88,7 @@ import {
 } from './readWithoutAI'
 import { replaceNullCharacters } from './replaceNullCharacters'
 import { useReview, type ReviewOrigin, type ReviewSession } from './review/useReview'
-import { createAIAnswers, type AIQuestion, type PermissionStore } from './sources/aiAnswers'
+import { aiAnswersFor, type AIQuestion, type NoStore, type YesStore } from './sources/aiAnswers'
 import { photosBlockText } from './sources/photosBlockText'
 import { gaveTunes, isRead, photoSteps, type PhotoSteps } from './sources/photoSteps'
 import { isSpotifyLink, playlistServiceOf } from './sources/playlistLink'
@@ -299,16 +299,15 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const engine = useSyncEngine()
   const online = useOnline()
   const fileAction = useAction()
+  const { attempt: attemptFileAction } = fileAction
   const [closing, setClosing] = useState(false)
   const active = open && !closing
   const settings = useSettingsRow(active)
   const db = useDb()
   const { userId } = useAuthSession()
-  const [aiAnswers] = useState(createAIAnswers)
+  const aiAnswers = aiAnswersFor(db)
   /** The stored answer, never the one on screen: it can change while an import is open. */
-  const isAllowed = async (kind: AIReadKind) => {
-    // The write that takes a yes back can still run, or fail.
-    if (aiAnswers.isTakenBack(kind)) return false
+  const isStoredYes = async (kind: AIReadKind) => {
     try {
       return isAIAllowed(await db.user_settings.get(settingsId(userId)), kind)
     } catch (error) {
@@ -316,6 +315,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       if (error instanceof Dexie.DexieError) return false
       throw error
     }
+  }
+  const isAllowed = async (kind: AIReadKind) => {
+    // The write that takes a yes back can still run, or fail, and can begin during the read.
+    if (aiAnswers.isTakenBack(kind)) return false
+    return (await isStoredYes(kind)) && !aiAnswers.isTakenBack(kind)
   }
   /** Whether the person turned AI off on this device. Only for what the review says. */
   const isAITurnedOff = async () => {
@@ -326,15 +330,17 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       throw error
     }
   }
-  const permissionStore: PermissionStore = {
+  const yesStore: YesStore = {
     read: async (kind) => ({
-      isAllowed: await isAllowed(kind),
+      isAllowed: await isStoredYes(kind),
       isTurnedOff: await isAITurnedOff(),
     }),
-    allow: (kind) => setAIAllowed(db, userId, kind, true),
-    restore: (kind, { isAllowed, isTurnedOff }) =>
-      setAIAllowed(db, userId, kind, isAllowed, { wasTurnedOff: isTurnedOff }),
+    storeYes: (kind) => setAIAllowed(db, userId, kind, true),
   }
+  const noStore: NoStore = {
+    storeNo: (kind, wasTurnedOff) => setAIAllowed(db, userId, kind, false, { wasTurnedOff }),
+  }
+  const noStoreRef = useLatest(noStore)
   const isLarge = useFrame() !== 'phone'
 
   const [openedFor, setOpenedFor] = useState(false)
@@ -467,10 +473,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     else if (!reported.current) {
       reported.current = true
       lastSource.current = null
-      aiAnswers.forget()
+      void attemptFileAction(() => aiAnswers.startImport(noStoreRef.current))
       analytics.send('import_started', { entry })
     }
-  }, [open, entry, analytics, aiAnswers])
+  }, [open, entry, analytics, aiAnswers, attemptFileAction, noStoreRef])
 
   // A reload would lose the import. The page says itself that a reader did not load.
   useEffect(() => (active ? holdMissingFileReload() : undefined), [active])
@@ -487,6 +493,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }
   useEffect(
     () => () => {
+      moves.current += 1
       requestStop.current?.abort()
       stopPageReads()
       stopTextRead()
@@ -1218,11 +1225,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const allowAI = () => {
     if (page.name !== 'permission') return undefined
     const { kind } = page
-    const isLastAnswer = aiAnswers.give(questionOf(page), true)
+    const { isLast, saved } = aiAnswers.allow(questionOf(page), yesStore)
     const isAbandoned = abandonedTest()
     return fileAction.attempt(async () => {
-      await aiAnswers.store(kind, permissionStore)
-      if ((await isAbandoned()) || !isLastAnswer()) return
+      await saved
+      if ((await isAbandoned()) || !isLast()) return
       aiAnswers.keepYes(kind)
       analytics.send('ai_reading_answered', { kind, allowed: true })
       if (page.kind === 'text') void readTextWithAI(page.list)
@@ -1234,13 +1241,13 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const refuseAI = () => {
     if (page.name !== 'permission') return
     const { kind } = page
-    const isLastAnswer = aiAnswers.give(questionOf(page), false)
+    const { isLast, saved } = aiAnswers.refuse(questionOf(page), noStore)
     if (page.kind === 'text') textRead.refuse(page.list.text)
     else pageReads.refuse()
-    void fileAction.attempt(() => aiAnswers.store(kind, permissionStore))
+    void fileAction.attempt(() => saved)
     // After the press, as Allow can be pressed in the same moment.
     queueMicrotask(() => {
-      if (!isLastAnswer()) return
+      if (!isLast()) return
       analytics.send('ai_reading_answered', { kind, allowed: false })
       if (page.kind === 'text') goOnByRules(page.list, 'not_now', { isTurnedOff: false })
       else if (steps.hasReadTunes) {

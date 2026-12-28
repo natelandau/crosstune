@@ -165,6 +165,21 @@ function holdFirstWrite(db: CrosstuneDb) {
   return { spy, isHeld, release }
 }
 
+/** Presses both, and lets the yes be stored but not the no that takes it back. */
+async function allowThenNotNowUnsaved(db: CrosstuneDb) {
+  const { spy, isHeld, release } = holdFirstWrite(db)
+  spy.mockRejectedValueOnce(new Error(FULL_DISK))
+  await button(ALLOW_AND_CONTINUE).click()
+  await isHeld()
+  await button(NOT_NOW).click()
+  release()
+  await expect.element(dialog().getByText(FULL_DISK)).toBeVisible()
+}
+const FULL_DISK = 'The disk is full.'
+
+const mayRead = async (db: CrosstuneDb, kind: AIReadKind) =>
+  isAIAllowed(await db.user_settings.get(settingsId(testSession.userId)), kind)
+
 /** Gives photos to the picker of the photos page. */
 async function choose(...files: File[]) {
   const picker = () => document.querySelector<HTMLInputElement>('input[type="file"][multiple]')
@@ -527,6 +542,18 @@ describe('photos', () => {
     expect(isAIAllowed(row, 'photos')).toBe(true)
     const answers = analytics.sends().filter(({ name }) => name === 'ai_reading_answered')
     expect(answers).toMatchObject([{ props: { allowed: false } }, { props: { allowed: true } }])
+  })
+
+  it('a Not Now that was not saved is saved when an import opens again', async () => {
+    const { db, unmount } = mountImport({ engine: heldReads().engine })
+    await source(CHOOSE_PHOTOS).click()
+    await allowThenNotNowUnsaved(db)
+    expect(await mayRead(db, 'photos')).toBe(true)
+    unmount()
+    mountImport({ db, engine: heldReads().engine })
+    await source(CHOOSE_PHOTOS).click()
+    await expect.element(question(READ_PHOTOS_QUESTION)).toBeVisible()
+    await expect.poll(() => mayRead(db, 'photos')).toBe(false)
   })
 
   it('dropped photos ask first and are kept', async () => {
@@ -1224,15 +1251,6 @@ describe('a list in text that needs AI', () => {
   })
 
   const pressNotNow = () => button(NOT_NOW).click()
-  /** Presses both, and lets the yes be stored but not the no that takes it back. */
-  const allowThenNotNowUnsaved = async (db: CrosstuneDb) => {
-    const { spy, isHeld, release } = holdFirstWrite(db)
-    spy.mockRejectedValueOnce(new Error('The disk is full.'))
-    await button(ALLOW_AND_CONTINUE).click()
-    await isHeld()
-    await button(NOT_NOW).click()
-    release()
-  }
   const OTHER_SPACES = ' Cluck Old  Hen, Sally Ann, Lost Girl'
   const FEWER_SPACES = 'Cluck Old Hen,Sally Ann,Lost Girl'
   it.each<
@@ -1278,6 +1296,21 @@ describe('a list in text that needs AI', () => {
       await expect.poll(sentTexts).toEqual([allowed, declined, declined])
     },
   )
+
+  it('sends nothing when the import is removed while Allow is saved', async () => {
+    const reads = heldReads()
+    const { db, unmount } = mountImport({ engine: reads.engine })
+    const { isHeld, release } = holdFirstWrite(db)
+    await paste(UNTIDY)
+    await button(ALLOW_AND_CONTINUE).click()
+    await isHeld()
+    unmount()
+    release()
+    await expect.poll(() => mayRead(db, 'text')).toBe(true)
+    // What a read would ask of the database first is answered before this.
+    for (let time = 0; time < 5; time += 1) await db.user_settings.count()
+    expect(reads.sent).toEqual([])
+  })
 
   it('Not Now ends an earlier read of the list that waits for a busy server', async () => {
     const reads = heldReads()

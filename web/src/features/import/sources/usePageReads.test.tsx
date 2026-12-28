@@ -5,14 +5,22 @@ import { openTestDb } from '../../../test/db'
 import { dataProviders, fakeEngine } from '../../../test/providers'
 import { usePageReads } from './usePageReads'
 
-it('ends a read that waits for a busy server at a no, and sends the photo anew after it', async () => {
+it.each([
+  ['that waits for a busy server', true],
+  ['whose server turns out to be busy after a later yes', false],
+])('ends a read at a no %s, and sends the photo anew', async (_, isWaiting) => {
   vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
     this.dispatchEvent(new ProgressEvent('load'))
   })
-  const outcomes: AIReadOutcome[] = [{ kind: 'wait', waitSeconds: 60 }]
-  const readTunes = vi.fn<SyncEngine['readTunes']>(
-    async () => outcomes.shift() ?? { kind: 'ok', tunes: [] },
-  )
+  let sayBusy = () => {}
+  const busy = new Promise<AIReadOutcome>((resolve) => {
+    sayBusy = () => resolve({ kind: 'wait', waitSeconds: 60 })
+  })
+  if (isWaiting) sayBusy()
+  const readTunes = vi
+    .fn<SyncEngine['readTunes']>(async () => ({ kind: 'ok', tunes: [] }))
+    .mockReturnValueOnce(busy)
+  const onNotAllowed = vi.fn()
   const { result } = renderHook(() => usePageReads(), {
     wrapper: dataProviders({ db: openTestDb(), engine: fakeEngine({ readTunes }) }),
   })
@@ -24,7 +32,7 @@ it('ends a read that waits for a busy server at a no, and sends the photo anew a
       onPageEnd: () => {},
       onIdle: () => {},
       onSettled: () => {},
-      onNotAllowed: () => {},
+      onNotAllowed,
     })
   act(start)
   await waitFor(() => expect(readTunes).toHaveBeenCalledTimes(1))
@@ -32,10 +40,12 @@ it('ends a read that waits for a busy server at a no, and sends the photo anew a
     result.current.leave()
     result.current.refuse()
   })
-  await waitFor(() => expect(result.current.underWay.size).toBe(0))
+  if (isWaiting) await waitFor(() => expect(result.current.underWay.size).toBe(0))
   act(start)
+  sayBusy()
   await waitFor(() => expect(result.current.results.get(1)).toEqual({ kind: 'ok', tunes: [] }))
   expect(readTunes).toHaveBeenCalledTimes(2)
+  expect(onNotAllowed).not.toHaveBeenCalled()
 })
 
 it('sends no photo whose bytes the browser cannot read, and says so', async () => {

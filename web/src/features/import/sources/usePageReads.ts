@@ -37,6 +37,13 @@ export interface ReadCallbacks {
   onNotAllowed: (results: PageResults) => void
 }
 
+/** The read of one page. */
+interface PageRead {
+  answer: Promise<AIReadResult>
+  /** Aborts at a no to photos. */
+  refusal: AbortSignal
+}
+
 /** The reads that the person waits for. */
 interface Run {
   leave: () => void
@@ -106,7 +113,7 @@ export function usePageReads(): PageReads {
   const [isReading, setIsReading] = useState(false)
   /** What `results` shows, for the reads that end before it is drawn. */
   const answers = useRef(new Map<number, AIReadResult>())
-  const reads = useRef(new Map<number, Promise<AIReadResult>>())
+  const reads = useRef(new Map<number, PageRead>())
   /** The pages of `reads`, for the screen. */
   const [underWay, setUnderWay] = useState<ReadonlySet<number>>(new Set())
   const stopper = useRef<AbortController | null>(null)
@@ -143,10 +150,8 @@ export function usePageReads(): PageReads {
     stopper.current ??= new AbortController()
     const { signal } = stopper.current
 
-    const sendPage = async ({ image }: PhotoPage): Promise<AIReadResult> => {
+    const sendPage = async ({ image }: PhotoPage, refusal: AbortSignal): Promise<AIReadResult> => {
       if (!image) return { kind: 'failed' }
-      refuser.current ??= new AbortController()
-      const { signal: refusal } = refuser.current
       let image_base64: string
       try {
         image_base64 = await base64Of(image.blob)
@@ -158,9 +163,9 @@ export function usePageReads(): PageReads {
       return readWithAI({ image_base64 }, { send, isAllowed, signal, refusal })
     }
     /** Read a page to its end, whether the person still waits for it or not. */
-    const readPage = async (page: PhotoPage): Promise<AIReadResult> => {
+    const readPage = async (page: PhotoPage, refusal: AbortSignal): Promise<AIReadResult> => {
       const onResult = onSend()
-      const result = await sendPage(page)
+      const result = await sendPage(page, refusal)
       if (signal.aborted) return result
       reads.current.delete(page.id)
       setUnderWay(new Set(reads.current.keys()))
@@ -173,16 +178,28 @@ export function usePageReads(): PageReads {
       return result
     }
 
+    const startRead = (page: PhotoPage): PageRead => {
+      refuser.current ??= new AbortController()
+      const { signal: refusal } = refuser.current
+      const read = { answer: readPage(page, refusal), refusal }
+      reads.current.set(page.id, read)
+      setUnderWay(new Set(reads.current.keys()))
+      return read
+    }
+
     let isLeft = false
     /** Why the pages that wait cannot be read either. */
     let blocked: AIReadResult | null = null
     const send = async (page: PhotoPage): Promise<AIReadResult> => {
       if (blocked) return blocked
       if (isLeft) return { kind: 'failed' }
-      const read = reads.current.get(page.id) ?? readPage(page)
-      reads.current.set(page.id, read)
-      setUnderWay(new Set(reads.current.keys()))
-      const result = await read
+      const read = reads.current.get(page.id) ?? startRead(page)
+      // The person said yes again since the no that ends this read.
+      const isRefusedBefore = read.refusal.aborted
+      let result = await read.answer
+      if (isRefusedBefore && result.kind === 'not_allowed' && !isLeft) {
+        result = await startRead(page).answer
+      }
       if (STOPS_WAITING_PAGES.has(result.kind)) blocked = result
       return result
     }
