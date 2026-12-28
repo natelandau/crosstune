@@ -48,14 +48,22 @@
             else { return }
             let insets = scrollView.adjustedContentInset
             let end = scrollView.contentSize.height + insets.bottom - scrollView.bounds.height
-            let offset = max(min(scrollView.contentOffset.y + row.top - before, end), -insets.top)
+            var change = row.top - before
+            if row.row == rowInUse {
+                // A row that grew must not end under the keyboard, nor start above the page.
+                let hidden = row.bottom - (scrollView.bounds.height - insets.bottom)
+                change = max(change, min(hidden, row.top - insets.top))
+            }
+            let offset = max(min(scrollView.contentOffset.y + change, end), -insets.top)
             // Also when the page is there already: typing makes the system scroll to the text, from
             // where the text was before the change, and only this call ends that scroll.
             scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: offset), animated: false)
         }
 
-        private func rowsInView() -> [(row: String, top: CGFloat)] {
-            markers.allObjects.compactMap { marker in marker.topInView.map { (marker.row, $0) } }
+        private func rowsInView() -> [(row: String, top: CGFloat, bottom: CGFloat)] {
+            markers.allObjects.compactMap { marker in
+                marker.edgesInView.map { (marker.row, $0.top, $0.bottom) }
+            }
         }
     }
 
@@ -79,12 +87,14 @@
             /// The form's own scroll view, not the one of a row that scrolls sideways.
             fileprivate var scrollView: UICollectionView? { container() }
 
-            /// How far this view is from the top of the form on the screen, or nil out of view.
-            fileprivate var topInView: CGFloat? {
+            /// How far the top of this view and the end of its row are from the top of the form on the
+            /// screen, or nil out of view.
+            fileprivate var edgesInView: (top: CGFloat, bottom: CGFloat)? {
                 guard let scrollView, let cell: UICollectionViewCell = container(),
                     scrollView.visibleCells.contains(cell)
                 else { return nil }
-                return convert(bounds, to: scrollView).minY - scrollView.contentOffset.y
+                let offset = scrollView.contentOffset.y
+                return (convert(bounds, to: scrollView).minY - offset, cell.frame.maxY - offset)
             }
 
             fileprivate var isRowInUse: Bool {
