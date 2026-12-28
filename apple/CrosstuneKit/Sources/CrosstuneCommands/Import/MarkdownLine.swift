@@ -101,8 +101,9 @@ struct MarkdownLine {
         if bytes.starts(with: "~~~".utf8) || bytes.starts(with: "<![CDATA[".utf8) { return bytes }
         // With another backtick in it, this is a line of text
         if bytes.starts(with: "```".utf8) { return withoutMarks(bytes, keeping: "`") }
-        let outline = withoutMarks(bytes)
-        return bytes.isEmpty || text.first == "<" ? outline : [UInt8(ascii: "x")] + outline
+        if bytes.isEmpty || text.first == "<" { return withoutMarks(bytes) }
+        // The package uses very much memory for a `<` or `&`. Only a `>` can end a block of HTML.
+        return [UInt8(ascii: "x")] + (bytes.contains(UInt8(ascii: ">")) ? withoutMarks(bytes) : [])
     }
 
     private static func withoutMarks(_ bytes: [UInt8], keeping kept: Unicode.Scalar? = nil) -> [UInt8] {

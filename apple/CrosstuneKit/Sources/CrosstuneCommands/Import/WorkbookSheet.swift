@@ -34,7 +34,7 @@ final class SharedStringsReader: WorkbookPartReader {
     private var string = RichText()
 
     func startElement(_ element: WorkbookElement) {
-        if element.name == "si" { string = RichText() }
+        if Self.isString(element.name, parents: element.parents) { string = RichText() }
         string.startElement(element.name, parents: element.parents, in: "si")
     }
 
@@ -42,11 +42,14 @@ final class SharedStringsReader: WorkbookPartReader {
 
     func endElement(_ name: String, parents: [String]) throws(WorkbookError) {
         string.endElement(name)
-        guard name == "si" else { return }
+        guard Self.isString(name, parents: parents) else { return }
         guard strings.count < Self.countLimit else { throw .tooLarge }
         // Very many cells can name one string, and none of them should look through a long blank one
         strings.append(string.text.unicodeScalars.allSatisfy(isECMAScriptSpace) ? "" : string.text)
     }
+
+    /// Only an `si` directly in the root. One inside another would give the same long text again.
+    private static func isString(_ name: String, parents: [String]) -> Bool { name == "si" && parents.count == 1 }
 }
 
 /// The text of an `si` or `is` element: its own `t` elements and those of its runs, and not the
@@ -84,6 +87,8 @@ final class SheetReader: WorkbookPartReader {
 
     private var row = Array(repeating: "", count: columnLimit)
     private var rowLength = 0
+    /// More than ``rowLength`` when several cells have the same place.
+    private var filledCellCount = 0
     private var isInRow = false
     private var nextColumn = 0
     private var cell: Cell?
@@ -143,16 +148,20 @@ final class SheetReader: WorkbookPartReader {
         guard !size.isTooLarge else { throw .tooLarge }
         row[cell.column] = text
         rowLength = max(rowLength, cell.column + 1)
+        filledCellCount += 1
+        // One row can hold all the cells of the part
+        guard !size.isTooLarge(withCells: filledCellCount * tabCount) else { throw .tooLarge }
     }
 
     private func endRow() throws(WorkbookError) {
         isInRow = false
         guard rowLength > 0 else { return }
-        size.addCells(rowLength * tabCount)
+        size.addCells(max(rowLength, filledCellCount) * tabCount)
         guard !size.isTooLarge else { throw .tooLarge }
         rows.append(Array(row[..<rowLength]))
         for column in 0..<rowLength { row[column] = "" }
         rowLength = 0
+        filledCellCount = 0
     }
 
     private func text(of cell: Cell) throws(WorkbookError) -> String {

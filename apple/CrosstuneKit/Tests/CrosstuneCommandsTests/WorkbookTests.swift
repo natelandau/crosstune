@@ -53,7 +53,43 @@ struct WorkbookTests {
     @Test(arguments: HostileSheet.allCases)
     fileprivate func refusesAHostileSheet(_ sheet: HostileSheet) {
         let data = workbookFile(sheet: sheet.part, isDeflated: sheet == .cutOffCompressedPart)
+        #expect(throws: sheet.error) { try Workbook.read(data) }
+    }
+
+    @Test(arguments: SheetAtXMLLimit.allCases)
+    fileprivate func opensASheetAtALimitOfTheXML(_ sheet: SheetAtXMLLimit) throws {
+        #expect(try Workbook.read(workbookFile(sheet: Data(sheet.xml.utf8))).tabs.map(\.rows) == [[["1"]]])
+    }
+
+    /// Each part name repeats the folder, so a small file could make a reader build gigabytes of them.
+    @Test func refusesVeryManyRelationshipsUnderAVeryLongFolder() {
+        let data = workbookFile(
+            sheet: Data(sheetXML(rows: "").utf8), folder: String(repeating: "a/", count: 29_000) + "a",
+            moreRelationships: String(repeating: "<Relationship Id='c' Type='t' Target='p'/>", count: 2_000))
+        #expect(throws: WorkbookError.tooLarge) { try Workbook.read(data) }
+    }
+
+    /// Strings inside each other would each give the same long text again.
+    @Test func readsAStringOnlyDirectlyInTheList() {
+        let nested = String(repeating: "<si>", count: 98) + "<t>\(String(repeating: " ", count: 1_000_000))a</t>"
+        let data = workbookFile(
+            sheet: Data(sheetXML(rows: "<row><c t='s'><v>1</v></c></row>").utf8),
+            sharedStrings: nested + String(repeating: "</si>", count: 98))
         #expect(throws: WorkbookError.notAWorkbook) { try Workbook.read(data) }
+    }
+
+    @Test func countsEachCellWithAValueInOnePlace() {
+        let cells = String(repeating: "<c r='A1'><v>1</v></c>", count: 1_001)
+        let data = workbookFile(sheet: Data(sheetXML(rows: "<row>\(cells)</row>").utf8), tabCount: 1_000)
+        #expect(throws: WorkbookError.tooLarge) { try Workbook.read(data) }
+    }
+
+    @Test func opensASheetWithVeryManyFormattedCellsThatAreEmpty() throws {
+        let row = "<row>\(String(repeating: "<c s='1'/>", count: 200))</row>"
+        let tunes = ["Lost Girl", "Red Bird"]
+        let rows = tunes.map { "<row><c t='str'><v>\($0)</v></c></row>" } + repeatElement(row, count: 5_001)
+        let workbook = try Workbook.read(workbookFile(sheet: Data(sheetXML(rows: rows.joined()).utf8)))
+        #expect(workbook.tabs.map(\.rows) == [tunes.map { [$0] }])
     }
 
     /// No sheet can use more strings than this.
@@ -89,6 +125,13 @@ private enum HostileSheet: CaseIterable {
     case cutOffCompressedPart, documentTypeInUTF16, documentTypeInADeclaredEncoding, documentTypeAfterTwoDeclarations
     case deepElements, manyAttributes, manyNamespaces
 
+    var error: WorkbookError {
+        switch self {
+        case .deepElements, .manyAttributes, .manyNamespaces: .tooLarge
+        default: .notAWorkbook
+        }
+    }
+
     var part: Data {
         let documentType = "<!DOCTYPE worksheet [<!ENTITY tune 'Lost Girl'>]>\(sheetXML(rows: "<row/>"))"
         switch self {
@@ -112,6 +155,33 @@ private enum HostileSheet: CaseIterable {
         case .manyAttributes:
             let attributes = (0..<20_000).map { "a\($0)='1'" }.joined(separator: " ")
             return Data(sheetXML(rows: "<row \(attributes)/>").utf8)
+        }
+    }
+}
+
+/// Sheets with one cell, `1`, that have as much as a reader must allow.
+private enum SheetAtXMLLimit: CaseIterable {
+    case attributes, namespaces, depth, quotesInAValue
+
+    var xml: String {
+        let row = "<row><c><v>1</v></c></row>"
+        let sheet = sheetXML(rows: row)
+        func numbered(_ name: String, _ count: Int) -> String {
+            (0..<count).map { " \(name)\($0)='u'" }.joined()
+        }
+        return switch self {
+        case .attributes:
+            sheet.replacing("<row>", with: "<row\(numbered("xmlns:n", 2))\(numbered("a", 256))>")
+        case .namespaces:
+            // The first two of each element do not count
+            sheet.replacing("<worksheet>", with: "<worksheet\(numbered("xmlns:n", 1_002))>")
+                .replacing("<sheetData>", with: "<sheetData\(numbered("xmlns:m", 2))>")
+        case .depth:
+            sheet.replacing(
+                "<sheetData>",
+                with: String(repeating: "<a>", count: 99) + String(repeating: "</a>", count: 99) + "<sheetData>")
+        case .quotesInAValue:
+            sheet.replacing("<row>", with: "<row a=\"\(String(repeating: "'", count: 10_000))\">")
         }
     }
 }

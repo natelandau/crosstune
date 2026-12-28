@@ -6,7 +6,7 @@ private enum ImportTextLimit: CaseIterable {
     case cellsInAFile, cellsInAPaste, cellsInMarkdownTables
     case charactersInACellOfAFile, charactersInACellOfAPaste, charactersInACellOfAMarkdownTable
     case charactersInAPaste, charactersInALineOfAList, charactersInALineBesideAMarkdownTable
-    case linesAroundAMarkdownTable, tunesOfAList
+    case linesAroundMarkdownTables, tunesOfAList
 
     private static let letters = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWX")
 
@@ -31,8 +31,10 @@ private enum ImportTextLimit: CaseIterable {
             String(repeating: longText.prefix(50_000) + "\t", count: 400) + (isOver ? "a" : "")
         case .charactersInALineOfAList: "Lost Girl\n  \(longText) \t"
         case .charactersInALineBesideAMarkdownTable: "| Tune |\n|--|\n| Lost Girl |\n\n\(longText)"
-        case .linesAroundAMarkdownTable:
-            "a\n| Tune |\n|--|\n| Lost Girl |\n" + String(repeating: "-\n", count: 99_999 + extra)
+        case .linesAroundMarkdownTables:
+            // Three groups that are together one list, with no group over the limit alone
+            [33_333, 33_333, 33_334 + extra].map { String(repeating: "-\n", count: $0) }
+                .joined(separator: "| Tune |\n|--|\n| Lost Girl |\n")
         case .tunesOfAList:
             // A thousand titles of two letters on each line
             String(
@@ -47,7 +49,7 @@ private enum ImportTextLimit: CaseIterable {
         case .cellsInAPaste, .charactersInACellOfAPaste, .charactersInAPaste:
             _ = try #require(try DelimitedText.rows(inPaste: text))
         case .cellsInMarkdownTables, .charactersInACellOfAMarkdownTable, .charactersInALineBesideAMarkdownTable,
-            .linesAroundAMarkdownTable:
+            .linesAroundMarkdownTables:
             _ = try #require(try MarkdownTable(text))
         case .charactersInALineOfAList, .tunesOfAList: _ = try ListReader.read(text)
         }

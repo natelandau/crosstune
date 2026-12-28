@@ -25,6 +25,9 @@ struct TableSize {
         if characters > Self.characterLimitOfCell || self.characters > Self.characterLimit { isTooLarge = true }
     }
 
+    /// Whether these cells of a row that is not added yet are too many.
+    func isTooLarge(withCells count: Int) -> Bool { cells + count > Self.cellLimit }
+
     /// Adds cells of a row. The empty ones after its last text do not count.
     mutating func addCells(_ count: Int) {
         cells += count

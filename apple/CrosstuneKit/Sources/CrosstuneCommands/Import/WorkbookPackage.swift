@@ -60,9 +60,9 @@ struct WorkbookPackage {
 
     /// The relationships of a part, or of the whole package for an empty name.
     mutating func relationships(of name: String) throws(WorkbookError) -> [WorkbookRelationship] {
-        var folder = name.split(separator: "/", omittingEmptySubsequences: false)
+        var folder = name.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         let file = folder.popLast() ?? ""
-        let reader = RelationshipsReader(folder: folder.map(String.init))
+        let reader = RelationshipsReader(folder: folder)
         try unpack((folder + ["_rels", "\(file).rels"]).joined(separator: "/"), with: reader)
         return reader.relationships
     }
@@ -72,11 +72,28 @@ struct WorkbookPackage {
 struct WorkbookRelationship {
     let id: String
     fileprivate let type: String
-    /// The comparable name of the other part.
-    let target: String
+    fileprivate let target: String
+    /// The folder that the target counts from.
+    fileprivate let folder: [String]
 
     /// Compares only the end, because there are two forms of what comes before it.
     func isType(_ name: String) -> Bool { type.hasSuffix("/\(name)") }
+
+    /// Builds the comparable name of the other part. A file can hold very many relationships, so call
+    /// this only for one that is needed.
+    func partName() throws(WorkbookError) -> String {
+        var path = target.hasPrefix("/") ? [] : folder
+        for step in target.split(separator: "/") where step != "." {
+            if step == ".." { _ = path.popLast() } else { path.append(String(step)) }
+        }
+        let name = path.joined(separator: "/")
+        guard name.utf8.count <= Self.partNameLimit else { throw .tooLarge }
+        return WorkbookPackage.comparableName(name)
+    }
+
+    /// More than any app writes. The folder is a part of each name in it, and very many sheets can be
+    /// in one folder.
+    private static let partNameLimit = 255
 }
 
 private final class RelationshipsReader: WorkbookPartReader {
@@ -89,14 +106,6 @@ private final class RelationshipsReader: WorkbookPartReader {
         guard element.name == "Relationship", let id = element.attributes["Id"], let type = element.attributes["Type"],
             let target = element.attributes["Target"]
         else { return }
-        relationships.append(WorkbookRelationship(id: id, type: type, target: partName(target)))
-    }
-
-    private func partName(_ target: String) -> String {
-        var path = target.hasPrefix("/") ? [] : folder
-        for step in target.split(separator: "/") where step != "." {
-            if step == ".." { _ = path.popLast() } else { path.append(String(step)) }
-        }
-        return WorkbookPackage.comparableName(path.joined(separator: "/"))
+        relationships.append(WorkbookRelationship(id: id, type: type, target: target, folder: folder))
     }
 }

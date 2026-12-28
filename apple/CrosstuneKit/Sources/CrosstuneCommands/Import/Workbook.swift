@@ -49,9 +49,10 @@ extension Workbook {
         }
         var package = try WorkbookPackage(data)
         let packageRelationships = try package.relationships(of: "")
-        guard let workbookName = packageRelationships.first(where: { $0.isType("officeDocument") })?.target else {
+        guard let workbookRelationship = packageRelationships.first(where: { $0.isType("officeDocument") }) else {
             throw .notAWorkbook
         }
+        let workbookName = try workbookRelationship.partName()
         let index = WorkbookIndexReader()
         try package.unpack(workbookName, with: index)
         let relationships = try package.relationships(of: workbookName)
@@ -61,15 +62,21 @@ extension Workbook {
             relationshipsByID[relationship.id] = relationship
         }
         var sheets: [(name: String, part: String)] = []
+        // Very many sheets can name one relationship with a long target
+        var partNamesByID: [String: String] = [:]
         for sheet in index.sheets where !sheet.isHidden {
             guard let relationship = relationshipsByID[sheet.relationshipID] else { throw .notAWorkbook }
-            if relationship.isType("worksheet") { sheets.append((sheet.name, relationship.target)) }
+            guard relationship.isType("worksheet") else { continue }
+            let part: String
+            if let known = partNamesByID[relationship.id] { part = known } else { part = try relationship.partName() }
+            partNamesByID[relationship.id] = part
+            sheets.append((sheet.name, part))
         }
         guard !sheets.isEmpty else { throw .notAWorkbook }
 
         let strings = SharedStringsReader()
-        if let part = relationships.first(where: { $0.isType("sharedStrings") })?.target {
-            try package.unpack(part, with: strings)
+        if let relationship = relationships.first(where: { $0.isType("sharedStrings") }) {
+            try package.unpack(relationship.partName(), with: strings)
         }
 
         let tabCounts = Dictionary(sheets.map { ($0.part, 1) }, uniquingKeysWith: +)

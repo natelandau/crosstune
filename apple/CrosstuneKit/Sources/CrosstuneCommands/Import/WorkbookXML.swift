@@ -7,15 +7,15 @@ struct WorkbookElement {
     let attributes: [String: String]
     /// The elements that hold this one, the outer ones first.
     let parents: [String]
-    /// The namespaces of each prefix, the one in force last.
-    fileprivate let namespaces: [String: [String]]
+    /// The namespace declarations of each open element and of this one, by their attribute name.
+    fileprivate let namespaces: [[String: String]]
 
     /// The attribute with this local name and a prefix for a namespace with this end.
     func attribute(_ localName: String, inNamespaceEnding end: String) -> String? {
         attributes.first { name, _ in
             let parts = name.split(separator: ":")
             return parts.count == 2 && parts[1] == localName
-                && namespaces[String(parts[0])]?.last?.hasSuffix(end) == true
+                && namespaces.lazy.compactMap({ $0["xmlns:\(parts[0])"] }).last?.hasSuffix(end) == true
         }?.value
     }
 }
@@ -34,10 +34,12 @@ extension WorkbookPartReader {
 }
 
 /// More than any part of a real workbook has. The parser gets much slower, or fills the memory, with
-/// each attribute of one element, each element inside another, and each prefix in force.
+/// each attribute of one element, each element inside another, and each namespace declaration.
 private enum XMLLimits {
-    static let quotesInTag = 1_000
-    static let prefixes = 1_000
+    /// Without the namespace declarations.
+    static let attributesOfElement = 256
+    /// In the whole part, without the first two of each element.
+    static let namespaces = 1_000
     static let depth = 100
 }
 
@@ -46,12 +48,14 @@ func parse(_ part: Data, with reader: some WorkbookPartReader) throws(WorkbookEr
     let xml = try plainXML(part)
     // An entity that a document type declares can fill the memory
     guard xml.range(of: Data("<!DOCTYPE".utf8)) == nil else { throw .notAWorkbook }
+    var attributes = AttributeCount()
+    guard xml.withUnsafeBytes({ attributes.staysInLimits($0) }) else { throw .tooLarge }
 
     let delegate = WorkbookPartDelegate(reader)
     let parser = XMLParser(data: xml)
     parser.delegate = delegate
-    parser.shouldProcessNamespaces = true
-    parser.shouldReportNamespacePrefixes = true
+    // The parser would copy the namespace, which can be very long, for each element
+    parser.shouldProcessNamespaces = false
     parser.shouldResolveExternalEntities = false
     parser.externalEntityResolvingPolicy = .never
     let isWellFormed = parser.parse()
@@ -73,49 +77,90 @@ private func plainXML(_ part: Data) throws(WorkbookError) -> Data {
         guard let end = xml.range(of: Data("?>".utf8)) else { throw .notAWorkbook }
         xml = xml[end.upperBound...]
     }
-    guard !hasZeroByteOrHugeTag(xml) else { throw .notAWorkbook }
+    guard !xml.contains(0) else { throw .notAWorkbook }
     return Data("<?xml version=\"1.0\" encoding=\"UTF-8\"?>".utf8) + xml
 }
 
-private func hasZeroByteOrHugeTag(_ xml: Data) -> Bool {
-    xml.withUnsafeBytes { bytes in
-        var quotes = 0
-        // The quote that is around the value at this place. A `>` in a value does not end the tag.
-        var openQuote: UInt8?
-        var isInTag = false
-        var isAfterLessThan = false
-        for byte in bytes {
-            if byte == 0 { return true }
-            if byte == UInt8(ascii: "<") {
-                // Never inside a tag, also not in a value
-                (quotes, openQuote, isInTag, isAfterLessThan) = (0, nil, true, true)
-                continue
-            }
-            if isAfterLessThan {
-                // The text of a comment or of CDATA is no tag
-                isInTag = byte != UInt8(ascii: "!")
-                isAfterLessThan = false
-            }
-            guard isInTag else { continue }
-            switch byte {
-            case UInt8(ascii: ">") where openQuote == nil: isInTag = false
-            case UInt8(ascii: "\""), UInt8(ascii: "'"):
-                quotes += 1
-                if quotes > XMLLimits.quotesInTag { return true }
-                if openQuote == nil { openQuote = byte } else if openQuote == byte { openQuote = nil }
-            default: break
+/// Counts the attributes of each tag before the parser reads them, since it gets slower with each one.
+private struct AttributeCount {
+    /// The marks around text that is no tag, which can hold a `<` and any number of quotes.
+    private static let textMarks = [("!--", "-->"), ("![CDATA[", "]]>"), ("?", "?>")].map { start, end in
+        (start: Array(start.utf8), end: Array(end.utf8))
+    }
+
+    private var namespacesInPart = 0
+
+    mutating func staysInLimits(_ xml: UnsafeRawBufferPointer) -> Bool {
+        var index = 0
+        while let start = xml[index...].firstIndex(of: UInt8(ascii: "<")) {
+            let content = xml[(start + 1)...]
+            let isTag = content.first != UInt8(ascii: "!") && content.first != UInt8(ascii: "?")
+            if !isTag, let marks = Self.textMarks.first(where: { content.starts(with: $0.start) }) {
+                // Without an end the parser refuses the part
+                guard let end = Self.index(after: marks.end, in: content.dropFirst(marks.start.count)) else {
+                    return true
+                }
+                index = end
+            } else {
+                guard let end = countTag(xml, at: start + 1) else { return false }
+                index = end
             }
         }
-        return false
+        return true
+    }
+
+    /// Gives the index after the tag, or nil when a count is past its limit.
+    private mutating func countTag(_ xml: UnsafeRawBufferPointer, at start: Int) -> Int? {
+        var attributes = 0
+        var namespaces = 0
+        // Where the last word started, which is the name of an attribute when a quote comes
+        var word = start
+        var isAfterSpace = false
+        var index = start
+        while index < xml.count {
+            let byte = xml[index]
+            switch byte {
+            case UInt8(ascii: ">"): return index + 1
+            case UInt8(ascii: "<"): return index
+            case UInt8(ascii: "\""), UInt8(ascii: "'"):
+                if xml[word..<index].starts(with: "xmlns".utf8) {
+                    namespaces += 1
+                    if namespaces > 2 { namespacesInPart += 1 }
+                } else {
+                    attributes += 1
+                }
+                guard attributes <= XMLLimits.attributesOfElement, namespacesInPart <= XMLLimits.namespaces else {
+                    return nil
+                }
+                index = xml[(index + 1)...].firstIndex(of: byte) ?? xml.count - 1
+                word = index + 1
+            case 0x20, 0x09, 0x0A, 0x0D: isAfterSpace = true
+            default:
+                if isAfterSpace, byte != UInt8(ascii: "=") { word = index }
+                isAfterSpace = false
+            }
+            index += 1
+        }
+        return index
+    }
+
+    private static func index(after end: [UInt8], in xml: Slice<UnsafeRawBufferPointer>) -> Int? {
+        var rest = xml
+        while let start = rest.firstIndex(of: end[0]) {
+            rest = rest[start...]
+            if rest.starts(with: end) { return start + end.count }
+            rest = rest.dropFirst()
+        }
+        return nil
     }
 }
 
 private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
     private(set) var error: WorkbookError?
     private let reader: any WorkbookPartReader
+    /// The local names.
     private var openElements: [String] = []
-    private var namespaces: [String: [String]] = [:]
-    private var prefixCount = 0
+    private var namespaces: [[String: String]] = []
 
     init(_ reader: any WorkbookPartReader) { self.reader = reader }
 
@@ -133,17 +178,6 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
         forward(parser) { () throws(WorkbookError) in throw .notAWorkbook }
     }
 
-    func parser(_ parser: XMLParser, didStartMappingPrefix prefix: String, toURI namespaceURI: String) {
-        namespaces[prefix, default: []].append(namespaceURI)
-        prefixCount += 1
-        if prefixCount > XMLLimits.prefixes { refuse(parser) }
-    }
-
-    func parser(_ parser: XMLParser, didEndMappingPrefix prefix: String) {
-        _ = namespaces[prefix]?.popLast()
-        prefixCount -= 1
-    }
-
     func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
         refuse(parser)
     }
@@ -158,14 +192,15 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
         _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName: String?,
         attributes: [String: String]
     ) {
+        let name = elementName.split(separator: ":").last.map(String.init) ?? elementName
+        namespaces.append(attributes.filter { $0.key.hasPrefix("xmlns:") })
         forward(parser) { () throws(WorkbookError) in
-            guard openElements.count < XMLLimits.depth else { throw .notAWorkbook }
+            guard openElements.count < XMLLimits.depth else { throw .tooLarge }
             try reader.startElement(
                 WorkbookElement(
-                    name: elementName, attributes: attributes, parents: openElements,
-                    namespaces: namespaces))
+                    name: name, attributes: attributes, parents: openElements, namespaces: namespaces))
         }
-        openElements.append(elementName)
+        openElements.append(name)
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
@@ -173,9 +208,10 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
-        openElements.removeLast()
+        let name = openElements.removeLast()
+        namespaces.removeLast()
         forward(parser) { () throws(WorkbookError) in
-            try reader.endElement(elementName, parents: openElements)
+            try reader.endElement(name, parents: openElements)
         }
     }
 }

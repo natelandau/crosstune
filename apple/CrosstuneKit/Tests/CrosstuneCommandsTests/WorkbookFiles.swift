@@ -3,25 +3,30 @@ import Foundation
 /// The XML of a sheet with these `row` elements.
 func sheetXML(rows: String) -> String { "<worksheet><sheetData>\(rows)</sheetData></worksheet>" }
 
-/// The bytes of a workbook with one tab, `Tunes`, and this part as its sheet. `isDeflated` says that
-/// the bytes of the sheet are already compressed. `sharedStrings` holds the `si` elements.
-func workbookFile(sheet: Data, isDeflated: Bool = false, sharedStrings: String = "") -> Data {
+/// The bytes of a workbook with this part as the sheet of its one tab, `Tunes`, or of each of several
+/// tabs. `isDeflated` says that the bytes of the sheet are already compressed. `sharedStrings` holds
+/// the `si` elements, and `moreRelationships` is added to the relationships of the workbook part.
+func workbookFile(
+    sheet: Data, isDeflated: Bool = false, sharedStrings: String = "", tabCount: Int = 1, folder: String = "xl",
+    moreRelationships: String = ""
+) -> Data {
     let types = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    func relationships(_ targets: KeyValuePairs<String, String>) -> Data {
+    func relationships(_ targets: KeyValuePairs<String, String>, more: String = "") -> Data {
         let elements = zip(["a", "b"], targets).map { id, relationship in
             "<Relationship Id='\(id)' Type='\(types)/\(relationship.key)' Target='\(relationship.value)'/>"
         }
-        return Data("<Relationships>\(elements.joined())</Relationships>".utf8)
+        return Data("<Relationships>\(elements.joined())\(more)</Relationships>".utf8)
     }
-    let workbook = "<workbook xmlns:r='\(types)'><sheets><sheet name='Tunes' r:id='a'/></sheets></workbook>"
+    let tabs = String(repeating: "<sheet name='Tunes' r:id='a'/>", count: tabCount)
+    let workbook = "<workbook xmlns:r='\(types)'><sheets>\(tabs)</sheets></workbook>"
     return zipFile([
-        ZipPart(name: "_rels/.rels", bytes: relationships(["officeDocument": "xl/workbook.xml"])),
-        ZipPart(name: "xl/workbook.xml", bytes: Data(workbook.utf8)),
+        ZipPart(name: "_rels/.rels", bytes: relationships(["officeDocument": "\(folder)/workbook.xml"])),
+        ZipPart(name: "\(folder)/workbook.xml", bytes: Data(workbook.utf8)),
         ZipPart(
-            name: "xl/_rels/workbook.xml.rels",
-            bytes: relationships(["worksheet": "sheet.xml", "sharedStrings": "strings.xml"])),
-        ZipPart(name: "xl/strings.xml", bytes: Data("<sst>\(sharedStrings)</sst>".utf8)),
-        ZipPart(name: "xl/sheet.xml", bytes: sheet, isDeflated: isDeflated),
+            name: "\(folder)/_rels/workbook.xml.rels",
+            bytes: relationships(["worksheet": "sheet.xml", "sharedStrings": "strings.xml"], more: moreRelationships)),
+        ZipPart(name: "\(folder)/strings.xml", bytes: Data("<sst>\(sharedStrings)</sst>".utf8)),
+        ZipPart(name: "\(folder)/sheet.xml", bytes: sheet, isDeflated: isDeflated),
     ])
 }
 
