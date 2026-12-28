@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { TITLE_FIELD } from '../../tune/tuneFormCopy'
 import { createTune, setArchived } from '../../../commands/tunes'
 import type { Instrument } from '../../../api/vocabulary'
-import { INSTRUMENT_LABELS } from '../../../constants'
+import { setInstruments } from '../../../commands/settings'
+import { BANJO_NAME, INSTRUMENT_LABELS } from '../../../constants'
 import type { CrosstuneDb } from '../../../db/schema'
 import { openTestDb } from '../../../test/db'
 import { dataProviders } from '../../../test/providers'
@@ -11,6 +12,7 @@ import { renderWithProviders } from '../../../test/render'
 import { CONTINUE, DONE } from '../../../ui/confirmCopy'
 import { NOT_SET } from '../../../ui/fieldCopy'
 import {
+  ANOTHER_INSTRUMENT,
   KEEP_BOTH,
   MERGE_ALL,
   MERGE_WITH_WHICH,
@@ -106,18 +108,31 @@ describe.each(FRAMES)('on a %s screen', (_, width, height) => {
     ])
   })
 
-  it('one tuning answer fills every row', async () => {
+  const answer = (name: string) => dialog().getByRole('button', { name: new RegExp(`^${name}`) })
+  const pickAnother = async (name: string) => {
+    await answer(ANOTHER_INSTRUMENT).click()
+    await page.getByRole('menuitemradio', { name, exact: true }).click()
+    await expect.element(answer(`${ANOTHER_INSTRUMENT} ?${name}$`)).toBeVisible()
+  }
+  it.each<[string, Instrument[], Instrument, () => Promise<void>]>([
+    ['with a tuning of its own', [], 'violin', () => answer(INSTRUMENT_LABELS.violin).click()],
+    [
+      'by the name its player uses',
+      ['five_string_banjo'],
+      'five_string_banjo',
+      () => pickAnother(BANJO_NAME),
+    ],
+  ])('an instrument %s fills every row', async (_, played, instrument, choose) => {
     const db = openTestDb()
+    await setInstruments(db, 'user_1', played)
     await review(db, ['Lost Girl AEAE', 'Sally Ann GDGD'])
     await expect.element(left(1)).toBeVisible()
     await expect.element(button(NO_TUNINGS)).toBeVisible()
-    await dialog()
-      .getByRole('button', { name: new RegExp(`^${INSTRUMENT_LABELS.violin}`) })
-      .click()
+    await choose()
     await button(writeTunesLabel(2, 0)).click()
     await expect
       .poll(async () => (await storedTunes(db)).map(({ tunings }) => Object.keys(tunings)))
-      .toEqual([['violin'], ['violin']])
+      .toEqual([[instrument], [instrument]])
   })
 })
 
@@ -199,7 +214,7 @@ describe('an open row of the table', () => {
     await review(db, ['Lost Girl gDGCD'])
     await button(moreDetailsName('Lost Girl')).click()
     await expect.element(tuningField('five_string_banjo')).toBeVisible()
-    await button(changeInstrumentName('five_string_banjo')).click()
+    await button(changeInstrumentName('five_string_banjo', new Set())).click()
     await page.getByRole('menuitemradio', { name: INSTRUMENT_LABELS.violin, exact: true }).click()
     await expect.element(tuningField('five_string_banjo')).not.toBeInTheDocument()
     await tuningField('violin').fill('AEAE')

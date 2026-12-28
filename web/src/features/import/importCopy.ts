@@ -1,6 +1,7 @@
 import { TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { SITE_URL } from '../../auth/links'
 import { INSTRUMENT_LABELS, PROVIDER_LABELS } from '../../constants'
+import { instrumentName } from '../../domain/instruments'
 import { countTunes, countTunesTitleCase, formatBytes, formatCount } from '../../text/format'
 import { localIsoDate } from '../../text/localDate'
 import { KEY } from '../../ui/keyName'
@@ -351,7 +352,8 @@ export function notImportedValue(label: string, value: string): string {
 /** The label of a tuning that names no instrument. */
 export const TUNING_LABEL = TUNING_HEADER
 
-export function tuningLabel(instrument: Instrument): string {
+/** With the instrument's full name, as in the menu of a column, whatever the person plays. */
+export function fullTuningLabel(instrument: Instrument): string {
   return `${INSTRUMENT_LABELS[instrument]} Tuning`
 }
 
@@ -523,10 +525,13 @@ export function mergeNote(
 }
 
 /** Names instruments inside a sentence, with a capital only at its start. */
-function instrumentsInText(instruments: readonly Instrument[]): string {
+function instrumentsInText(
+  instruments: readonly Instrument[],
+  played: ReadonlySet<Instrument>,
+): string {
   const names = instruments.map((instrument, index) => {
-    const label = INSTRUMENT_LABELS[instrument]
-    return index === 0 ? label : label.toLowerCase()
+    const name = instrumentName(instrument, played)
+    return index === 0 ? name : name.toLowerCase()
   })
   return AND.format(names)
 }
@@ -540,18 +545,24 @@ export const WHICH_INSTRUMENT = 'Which instrument are these tunings for?'
 export const ANOTHER_INSTRUMENT = 'Another Instrument'
 export const NO_TUNINGS = "Don't Import Tunings"
 export const CHANGE = 'Change'
-export const changeInstrumentName = (instrument: Instrument) =>
-  `Change ${INSTRUMENT_LABELS[instrument]}`
+export const changeInstrumentName = (instrument: Instrument, played: ReadonlySet<Instrument>) =>
+  `Change ${instrumentName(instrument, played)}`
 export const TUNING_HAS_NO_INSTRUMENT =
   "Crosstune can't tell which instrument these tunings are for."
 /** Why the page asks, when every choice has every tuning. */
-export function allUseTunings(instruments: readonly Instrument[]): string {
+export function allUseTunings(
+  instruments: readonly Instrument[],
+  played: ReadonlySet<Instrument>,
+): string {
   const both = instruments.length === 2 ? 'both' : 'all'
-  return `${instrumentsInText(instruments)} ${both} use these tunings, so Crosstune can't tell which one you mean.`
+  return `${instrumentsInText(instruments, played)} ${both} use these tunings, so Crosstune can't tell which one you mean.`
 }
-/** That Add turns the instruments on in Settings. */
+
+const NONE_PLAYED: ReadonlySet<Instrument> = new Set()
+
+/** That Add turns the instruments on in Settings. The person plays none of them yet. */
 export function turnsOnText(instruments: readonly Instrument[]): string {
-  return `${instrumentsInText(instruments)} will also be on in Settings, so your tunes show these tunings.`
+  return `${instrumentsInText(instruments, NONE_PLAYED)} will also be on in Settings, so your tunes show these tunings.`
 }
 /**
  * Why the page did not ask about the instruments. `turnedOn` holds the ones that Add turns on in

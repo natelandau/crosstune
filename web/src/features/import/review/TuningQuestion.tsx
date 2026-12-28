@@ -1,7 +1,7 @@
 import { ChevronsUpDown } from 'lucide-react'
 import { useMemo } from 'react'
-import { INSTRUMENTS, type Instrument } from '../../../api/vocabulary'
-import { INSTRUMENT_LABELS } from '../../../constants'
+import { INSTRUMENTS } from '../../../api/vocabulary'
+import { instrumentName } from '../../../domain/instruments'
 import { Button } from '../../../ui/Button'
 import { FIELD_ROW } from '../../../ui/form/FieldRow'
 import { Group } from '../../../ui/form/Group'
@@ -48,7 +48,7 @@ export function TuningQuestion({ review }: { review: ReviewSession }) {
 }
 
 function WaitingTunings({ review }: { review: ReviewSession }) {
-  const { tunings, tuningAnswer, answerTunings, turnsOn } = review
+  const { tunings, tuningAnswer, answerTunings, turnsOn, played } = review
   const { choices, isAnyPossible } = useMemo(() => tuningChoices(tunings), [tunings])
   const { ask, waiting } = tunings
   const others = INSTRUMENTS.filter((instrument) => !ask.includes(instrument))
@@ -58,7 +58,7 @@ function WaitingTunings({ review }: { review: ReviewSession }) {
   const footer = () => {
     if (turnedOn.length > 0) return turnsOnText(turnedOn)
     if (tuningAnswer !== null) return undefined
-    return isAnyPossible ? allUseTunings(ask) : TUNING_HAS_NO_INSTRUMENT
+    return isAnyPossible ? allUseTunings(ask, played) : TUNING_HAS_NO_INSTRUMENT
   }
   return (
     <>
@@ -73,7 +73,7 @@ function WaitingTunings({ review }: { review: ReviewSession }) {
             selected={tuningAnswer === instrument}
             onPress={() => answerTunings(instrument)}
           >
-            <InstrumentTunings name={INSTRUMENT_LABELS[instrument]} tunings={found} />
+            <InstrumentTunings name={instrumentName(instrument, played)} tunings={found} />
           </PressableRow>
         ))}
         <Menu
@@ -82,13 +82,15 @@ function WaitingTunings({ review }: { review: ReviewSession }) {
           trigger={
             <PressableRow>
               <span className="min-w-0 flex-1 wrap-break-word">{ANOTHER_INSTRUMENT}</span>
-              {other && <span className="min-w-0 wrap-break-word">{INSTRUMENT_LABELS[other]}</span>}
+              {other && (
+                <span className="min-w-0 wrap-break-word">{instrumentName(other, played)}</span>
+              )}
               <ChevronsUpDown className="text-secondary size-4 shrink-0" aria-hidden />
             </PressableRow>
           }
           items={others.map((id) => ({
             id,
-            label: INSTRUMENT_LABELS[id],
+            label: instrumentName(id, played),
             checked: id === tuningAnswer,
             onAction: () => answerTunings(id),
           }))}
@@ -102,8 +104,10 @@ function WaitingTunings({ review }: { review: ReviewSession }) {
 }
 
 function InstrumentsChosen({ review }: { review: ReviewSession }) {
-  const { tunings, changedInstruments, changeInstrument, turnsOn } = review
+  const { tunings, changedInstruments, changeInstrument, turnsOn, played } = review
   const { assumedTunings } = tunings
+  const answerLabel = (answer: TuningAnswer) =>
+    answer === 'none' ? NO_TUNINGS : instrumentName(answer, played)
   const answerOf = ({ instrument }: AssumedTunings): TuningAnswer =>
     changedInstruments.get(instrument) ?? instrument
   const rowCount = assumedTunings.reduce((sum, one) => sum + one.rowCount, 0)
@@ -127,7 +131,7 @@ function InstrumentsChosen({ review }: { review: ReviewSession }) {
             <Menu
               label={WHICH_INSTRUMENT}
               choiceMode="single"
-              trigger={<Button label={CHANGE} name={changeInstrumentName(instrument)} />}
+              trigger={<Button label={CHANGE} name={changeInstrumentName(instrument, played)} />}
               items={[...INSTRUMENTS, 'none' as const].map((id) => ({
                 id,
                 label: answerLabel(id),
@@ -141,9 +145,6 @@ function InstrumentsChosen({ review }: { review: ReviewSession }) {
     </Group>
   )
 }
-
-const answerLabel = (answer: Instrument | 'none') =>
-  answer === 'none' ? NO_TUNINGS : INSTRUMENT_LABELS[answer]
 
 function InstrumentTunings({ name, tunings }: { name: string; tunings: readonly string[] }) {
   return (

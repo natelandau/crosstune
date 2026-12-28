@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { Instrument } from '../../api/vocabulary'
 import {
   allUseTunings,
   columnButtonName,
@@ -30,7 +31,7 @@ export interface ShownColumn {
 /** Read what a page shows of a table's columns. `rows` are the rows that can give a tune. */
 export function useShownColumns(
   table: FoundTable,
-  { columns, headerRow, namedTuningColumns }: ColumnChoices,
+  { columns, headerRow, namedTuningColumns, played }: ColumnChoices,
 ): { columns: ShownColumn[]; rows: readonly TableRow[] } {
   const count = columns.length
   const summary = useMemo(
@@ -54,18 +55,22 @@ export function useShownColumns(
         choice,
         reason:
           target === 'choose_instrument'
-            ? reasonToChoose(columnTexts(summary.rows, index), choice)
+            ? reasonToChoose(columnTexts(summary.rows, index), choice, played)
             : null,
         offersNamedTunings:
           hasNamedTunings || namedTuningColumns.has(index) || target === 'tunings',
       }
     })
-  }, [summary, columns, namedTuningColumns])
+  }, [summary, columns, namedTuningColumns, played])
   return { columns: shown, rows: summary.rows }
 }
 
-function reasonToChoose(tunings: readonly string[], { fittingInstruments }: ColumnChoice): string {
+function reasonToChoose(
+  tunings: readonly string[],
+  { fittingInstruments }: ColumnChoice,
+  played: ReadonlySet<Instrument>,
+): string {
   return haveSameTunings(tunings, fittingInstruments)
-    ? allUseTunings(fittingInstruments)
+    ? allUseTunings(fittingInstruments, played)
     : TUNING_HAS_NO_INSTRUMENT
 }

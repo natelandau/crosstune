@@ -68,15 +68,16 @@ describe('renameName', () => {
     },
   )
 
-  it.each(['', '  ', 'Bruce Molsky, Rayna Gellert'])(
-    'refuses to rename to %j and writes nothing',
-    async (to) => {
-      await db.recordings.put(recordingRow('rec-1', { players: 'Bruce', player_names: ['Bruce'] }))
-      await expect(renameName(db, 'Bruce', to)).rejects.toThrow(JSON.stringify(to))
-      expect((await db.recordings.get('rec-1'))?.player_names).toEqual(['Bruce'])
-      expect(await pendingFor(db, 'recordings', 'rec-1')).toBeUndefined()
-    },
-  )
+  it.each([
+    ['', 0],
+    ['  ', 0],
+    ['Bruce Molsky, Rayna Gellert', 2],
+  ])('refuses to rename to %j and writes nothing', async (to, count) => {
+    await db.recordings.put(recordingRow('rec-1', { players: 'Bruce', player_names: ['Bruce'] }))
+    await expect(renameName(db, 'Bruce', to)).rejects.toThrow(new RegExp(`got ${count}$`))
+    expect((await db.recordings.get('rec-1'))?.player_names).toEqual(['Bruce'])
+    expect(await pendingFor(db, 'recordings', 'rec-1')).toBeUndefined()
+  })
 })
 
 describe('name limits', () => {

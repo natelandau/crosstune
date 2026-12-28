@@ -94,9 +94,9 @@ export async function renameName(
   from: string,
   to: string,
 ): Promise<{ recordings: number; tunes: number }> {
-  if (tidyNames([to]).length !== 1) {
-    throw new Error(`Expected one name to rename to, got ${JSON.stringify(to)}`)
-  }
+  const { length: count } = tidyNames([to])
+  // Without the names: a reported error must hold nothing that the person typed.
+  if (count !== 1) throw new Error(`Expected one name to rename to, got ${count}`)
   return writeTx(db, async () => {
     const at = now()
     const recordings = await renameInRows(db.recordings, 'player_names', from, to, (row) =>

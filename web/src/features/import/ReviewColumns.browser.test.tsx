@@ -19,7 +19,7 @@ import {
   leftToChooseText,
   moreDetailsName,
   REVIEW,
-  tuningLabel,
+  fullTuningLabel,
 } from './importCopy'
 import { targetLabel, tuningTarget, type ColumnTarget } from './table/targets'
 
@@ -46,7 +46,7 @@ it('Add waits for the columns over the tunes', async () => {
   await expect.element(pageNamed(REVIEW)).toBeVisible()
   await expect.element(dialog().getByText(leftToChooseText(1))).toBeVisible()
   await expect.element(button(addTunesLabel(2))).toBeDisabled()
-  await change('Tuning', 'choose_instrument', tuningLabel('violin'))
+  await change('Tuning', 'choose_instrument', fullTuningLabel('violin'))
   await change('Tune', 'title', COLUMN_TARGET_LABELS.dont_import)
   await expect.element(dialog().getByText(leftToChooseText(1))).toBeVisible()
   // The values stay in view, to see which column holds the titles.
@@ -149,7 +149,7 @@ it('changes the columns page that a smaller window shows during the question', a
   const { db } = mountImport()
   await dropCsv('Tune,Tuning', 'Lost Girl,AEAE')
   await titleField().fill('Edited')
-  await change('Tuning', 'choose_instrument', tuningLabel('violin'))
+  await change('Tuning', 'choose_instrument', fullTuningLabel('violin'))
   await page.viewport(390, 844)
   await expect.element(page.getByRole('dialog', { name: COLUMNS }).first()).toBeInTheDocument()
   await importSheet.discardReview()

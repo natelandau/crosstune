@@ -18,7 +18,7 @@ import {
   IMPORT_ANOTHER_LIST,
   leftToChooseText,
   repeatedColumnName,
-  tuningLabel,
+  fullTuningLabel,
   unnamedColumn,
 } from './importCopy'
 import type { ColumnTarget } from './table/targets'
@@ -49,7 +49,7 @@ it("Continue waits for the tuning column's instrument", async () => {
   await expect.element(column('Tuning', 'choose_instrument')).toBeVisible()
   await expect.element(dialog().getByText(leftToChooseText(1))).toBeVisible()
   await expect.element(button(CONTINUE)).toBeDisabled()
-  await change('Tuning', 'choose_instrument', tuningLabel('violin'))
+  await change('Tuning', 'choose_instrument', fullTuningLabel('violin'))
   await expect.element(dialog().getByText(leftToChooseText(1))).not.toBeInTheDocument()
   await button(CONTINUE).click()
   await button(addTunesLabel(2)).click()
@@ -246,7 +246,7 @@ it('reports the review and the import after a changed column replaced an edited 
   mountImport({ analytics })
   await dropCsv('Tune,Tuning', 'Lost Girl,AEAE')
   await dialog().getByRole('textbox', { name: TITLE_FIELD, exact: true }).fill('Edited')
-  await change('Tuning', 'choose_instrument', tuningLabel('violin'))
+  await change('Tuning', 'choose_instrument', fullTuningLabel('violin'))
   await importSheet.discardReview()
   await button(addTunesLabel(1)).click()
   await expect.element(button(IMPORT_ANOTHER_LIST)).toBeVisible()

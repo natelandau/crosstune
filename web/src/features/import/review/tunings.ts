@@ -1,6 +1,6 @@
 import { INSTRUMENTS, TUNE_LIMITS, type Instrument } from '../../../api/vocabulary'
 import type { FoundTune } from '../foundTune'
-import { notImportedValue, TUNING_LABEL, tuningLabel } from '../importCopy'
+import { fullTuningLabel, notImportedValue, TUNING_LABEL } from '../importCopy'
 import { isTooLong } from '../list/characters'
 import { isSameTuning, tuningOfInstrument } from '../list/tunings'
 import { isEmptyValue, type ReviewRow } from './reviewModel'
@@ -60,7 +60,7 @@ function placeTuning<Row extends ReviewRow>(
     const isSame = isSameTuning(filled, looseTuning, instrument)
     return withoutLooseTuning(
       row,
-      isSame ? null : notImportedValue(tuningLabel(instrument), looseTuning),
+      isSame ? null : notImportedValue(fullTuningLabel(instrument), looseTuning),
     )
   }
   const tuning = tuningOfInstrument(looseTuning, instrument) ?? looseTuning

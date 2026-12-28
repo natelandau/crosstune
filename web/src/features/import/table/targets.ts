@@ -1,5 +1,5 @@
 import { INSTRUMENTS, type Instrument } from '../../../api/vocabulary'
-import { COLUMN_TARGET_LABELS, tuningLabel } from '../importCopy'
+import { COLUMN_TARGET_LABELS, fullTuningLabel } from '../importCopy'
 
 export type TuningTarget = `tuning:${Instrument}`
 
@@ -60,5 +60,5 @@ export function isImported(target: ColumnTarget): boolean {
 /** The name of a target, in a column's menu and in front of a value that was not imported. */
 export function targetLabel(target: ColumnTarget): string {
   const instrument = instrumentOfTarget(target)
-  return instrument ? tuningLabel(instrument) : COLUMN_TARGET_LABELS[target as PlainTarget]
+  return instrument ? fullTuningLabel(instrument) : COLUMN_TARGET_LABELS[target as PlainTarget]
 }
