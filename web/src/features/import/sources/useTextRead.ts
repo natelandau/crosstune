@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { useSyncEngine } from '../../../sync/SyncProvider'
+import { textKey } from '../textKey'
 import { readWithAI, type AIReadResult } from './readWithAI'
 
 interface TextReadCallbacks {
@@ -21,7 +22,7 @@ export interface TextRead {
 /** Read lists in text with AI. A read goes on when the person leaves its page, as it can count. */
 export function useTextRead(): TextRead {
   const engine = useSyncEngine()
-  /** The answer for each text, also while its read is under way. */
+  /** The answer for each text, by its key, also while its read is under way. */
   const answers = useRef(new Map<string, Promise<AIReadResult>>())
   const stopper = useRef<AbortController | null>(null)
 
@@ -32,17 +33,18 @@ export function useTextRead(): TextRead {
   }, [])
 
   return {
-    hasRead: (text) => answers.current.has(text),
+    hasRead: (text) => answers.current.has(textKey(text)),
     read: async (text, { isAllowed, onIdle }) => {
-      const known = answers.current.get(text)
+      const key = textKey(text)
+      const known = answers.current.get(key)
       if (known) return known
       stopper.current ??= new AbortController()
       const { signal } = stopper.current
       const answer = readWithAI({ text }, { send: engine.readTunes, isAllowed, signal })
-      answers.current.set(text, answer)
+      answers.current.set(key, answer)
       const result = await answer
       // Only a read that AI answered is worth keeping. After any other, the text can be sent again.
-      if (result.kind !== 'ok' && answers.current.get(text) === answer) answers.current.delete(text)
+      if (result.kind !== 'ok' && answers.current.get(key) === answer) answers.current.delete(key)
       if (!signal.aborted) onIdle()
       return result
     },

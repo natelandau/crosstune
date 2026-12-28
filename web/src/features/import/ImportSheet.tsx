@@ -155,14 +155,12 @@ function primaryOf(session: ImportSession): SheetPrimary | undefined {
     case 'file':
       return {
         label: CONTINUE,
-        onPress: () => void session.goForward(),
+        onPress: session.goForward,
         isDisabled: !session.canGoForward,
       }
     case 'sheets':
       // Only for the sheet that Back left, as Google's button leads on to a new one.
-      return session.canGoForward
-        ? { label: CONTINUE, onPress: () => void session.goForward() }
-        : undefined
+      return session.canGoForward ? { label: CONTINUE, onPress: session.goForward } : undefined
     case 'columns':
       return {
         label: CONTINUE,

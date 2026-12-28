@@ -808,6 +808,87 @@ describe('a list in text that needs AI', () => {
     await expect.element(note).not.toBeInTheDocument()
   })
 
+  const dropText = (text: string) => drop(new File([text], 'tunes.txt'))
+  const pasteAgain = async (text: string) => {
+    await button(BACK).click()
+    await pasteField().fill(text)
+    await button(CONTINUE).click()
+  }
+  const LISTS = [
+    ['a pasted list', paste, pasteAgain],
+    ['a text file', dropText, dropText],
+  ] as const
+
+  it.each(LISTS)('the same text goes to AI again after no answer: %s', async (_, give, again) => {
+    const reads = heldReads()
+    mountImport({ engine: reads.engine })
+    await give(UNTIDY)
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(0, { kind: 'failed' })
+    await importSheet.retitle(UNTIDY, 'Lost Girl')
+    const edited = button(editTuneName('Lost Girl'))
+    const note = dialog().getByText(NOT_READ_BY_AI)
+
+    // The edits stay until AI gives tunes.
+    await again(UNTIDY)
+    await importSheet.discardReview()
+    await expect.element(question(READ_TEXT_QUESTION)).toBeVisible()
+    expect(reads.sent).toHaveLength(1)
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(1, { kind: 'offline' })
+    await expect.element(edited).toBeVisible()
+    await expect.element(note).toBeVisible()
+
+    await again(UNTIDY)
+    await importSheet.discardReview()
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(2, found('Sally Ann'))
+    await expect.element(button(editTuneName('Sally Ann'))).toBeVisible()
+    await expect.element(edited).not.toBeInTheDocument()
+    await expect.element(note).not.toBeInTheDocument()
+
+    // The answer is kept, also for the text with other line ends.
+    await importSheet.retitle('Sally Ann', 'Sally Ann (A)')
+    await again(`${UNTIDY} \n\n`)
+    await importSheet.retitle('Sally Ann (A)', 'Sally Ann (G)')
+    await expect.element(button(editTuneName('Sally Ann (G)'))).toBeVisible()
+    expect(reads.sent).toHaveLength(3)
+  })
+
+  it.each(LISTS)('Not Now ends the tries for the same text: %s', async (_, give, again) => {
+    const reads = heldReads()
+    mountImport({ engine: reads.engine })
+    await give(UNTIDY)
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(0, { kind: 'failed' })
+    await expect.element(dialog().getByText(NOT_READ_BY_AI)).toBeVisible()
+    await again(UNTIDY)
+    await button(NOT_NOW).click()
+    await importSheet.retitle(UNTIDY, 'Lost Girl')
+    await expect.element(dialog().getByText(NOT_READ_BY_AI)).not.toBeInTheDocument()
+    await again(UNTIDY)
+    // Can be edited only when no question is open.
+    await importSheet.retitle('Lost Girl', 'Lost Girl (A)')
+    await expect.element(button(editTuneName('Lost Girl (A)'))).toBeVisible()
+    expect(reads.sent).toHaveLength(1)
+  })
+
+  it('another text file asks before it replaces the edits, and a no returns to them', async () => {
+    mountImport({ engine: heldReads().engine })
+    await dropText(UNTIDY)
+    await button(NOT_NOW).click()
+    await importSheet.retitle(UNTIDY, 'Lost Girl')
+    await dropText('Forked Deer')
+    await page
+      .getByRole('alertdialog', { name: DISCARD_IMPORT_TITLE })
+      .getByRole('button', { name: CANCEL })
+      .click()
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+    await dropText('Forked Deer')
+    await importSheet.discardReview()
+    await expect.element(button(editTuneName('Forked Deer'))).toBeVisible()
+  })
+
   it.each<[string, ReadAllowance | null]>([
     ['no free read is left', { ...FREE, used: 3 }],
     ['the allowance is not known', null],

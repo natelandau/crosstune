@@ -46,6 +46,8 @@ export interface ReviewPageData {
   tableRows: readonly TableRow[]
   /** True for a list that AI should have read and did not, which the page says. */
   isReadWithoutAI?: boolean
+  /** The list, when Continue on the same text sends it to AI again. */
+  unansweredList?: TextForAI
 }
 
 /** Tunes that a source found with no table. */
@@ -60,15 +62,20 @@ export interface FoundTunes {
   textForAI?: string
   /** True once such a list goes on with the tunes of the rules, unless the person chose that. */
   isReadWithoutAI?: boolean
+  /** Such a list that AI gave no answer for, and that can be sent again. */
+  unansweredList?: TextForAI
 }
 
 /** A list for AI to read, with where it came from and what the rules read. */
 export interface TextForAI {
   source: ImportSource
-  basis: Basis
+  /** The text's key. */
+  basis: string
   text: string
   /** For a person who does not allow AI, or a read that gives nothing. */
   found: FoundTunes
+  /** True when the review of `found` is ahead, and stays there until AI gives tunes. */
+  isTriedAgain?: boolean
 }
 
 /** What a source page found. A workbook leads to its tabs, a table to its columns. */
@@ -161,6 +168,35 @@ export function reviewReplaced(history: PageHistory, page: ReviewPageData): Page
 export function reviewAhead({ visits, at }: PageHistory): ReviewPageData | null {
   const ahead = visits[at + 1]?.page
   return ahead?.name === 'review' ? ahead : null
+}
+
+/**
+ * Return to the file page when the review of a list from a text file is ahead of it, so the same
+ * text chosen again can lead back to that review. Null with no such review.
+ */
+export function textFileReturned(current: PageHistory): PageHistory | null {
+  const { visits } = passingPageLeft(current)
+  const at = visits.findIndex(({ page }) => page.name === 'file')
+  const history = { visits: visits.slice(0, at + 2), at }
+  // Only a list has its text as the basis. Any other file is its own basis.
+  return at >= 0 && reviewAhead(history) && typeof visits[at + 1]?.basis === 'string'
+    ? history
+    : null
+}
+
+/** Go to the review ahead, with what a new try to read its list with AI gave. */
+export function unansweredReviewOpened(
+  current: PageHistory,
+  { isReadWithoutAI, unansweredList }: FoundTunes,
+): PageHistory {
+  const history = passingPageLeft(current)
+  const review = reviewAhead(history)
+  return review
+    ? pageChanged(
+        { ...history, at: history.at + 1 },
+        { ...review, isReadWithoutAI, unansweredList },
+      )
+    : current
 }
 
 /** Pages that only lead on, so Back from the next page passes them. */

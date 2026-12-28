@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { isReadWithoutAI, type AITextOutcome } from './readWithoutAI'
+import { canTryAIAgain, isReadWithoutAI, type AITextOutcome } from './readWithoutAI'
 
 const TUNE = {
   title: 'Lost Girl',
@@ -17,22 +17,24 @@ const TUNE = {
   not_imported: [],
 }
 
-it.each<[string, AITextOutcome, boolean]>([
-  ['AI failed or took too long', { kind: 'failed' }, true],
-  ['AI found no tunes', { kind: 'ok', tunes: [] }, true],
-  ['AI is not available', { kind: 'unavailable' }, true],
-  ['the connection was lost', { kind: 'offline' }, true],
-  ['the free reads ended', { kind: 'limit', limit: 'free' }, true],
-  ['a Premium limit was reached', { kind: 'limit', limit: 'day' }, true],
-  ['there was no connection', 'offline', true],
-  ['the reads left were not known', 'reads_unknown', true],
-  ['no free read was left', 'no_reads_left', true],
-  ['the text was too long', 'too_long', true],
-  ['AI read it', { kind: 'ok', tunes: [TUNE] }, false],
-  ['the person chose Not Now', 'not_now', false],
-  ['the list needed no AI', 'not_needed', false],
-])('a list was read without AI when %s', (_, outcome, expected) => {
-  expect(isReadWithoutAI(outcome, { isTurnedOff: false })).toBe(expected)
+it.each<[string, AITextOutcome, { isNoted: boolean; canTryAgain: boolean }]>([
+  ['AI failed or took too long', { kind: 'failed' }, { isNoted: true, canTryAgain: true }],
+  ['AI found no tunes', { kind: 'ok', tunes: [] }, { isNoted: true, canTryAgain: false }],
+  ['AI is not available', { kind: 'unavailable' }, { isNoted: true, canTryAgain: true }],
+  ['the connection was lost', { kind: 'offline' }, { isNoted: true, canTryAgain: true }],
+  ['the free reads ended', { kind: 'limit', limit: 'free' }, { isNoted: true, canTryAgain: false }],
+  ['the day limit came', { kind: 'limit', limit: 'day' }, { isNoted: true, canTryAgain: true }],
+  ['the month limit came', { kind: 'limit', limit: 'month' }, { isNoted: true, canTryAgain: true }],
+  ['there was no connection', 'offline', { isNoted: true, canTryAgain: true }],
+  ['the reads left were not known', 'reads_unknown', { isNoted: true, canTryAgain: true }],
+  ['no free read was left', 'no_reads_left', { isNoted: true, canTryAgain: false }],
+  ['the text was too long', 'too_long', { isNoted: true, canTryAgain: false }],
+  ['AI read it', { kind: 'ok', tunes: [TUNE] }, { isNoted: false, canTryAgain: false }],
+  ['the person chose Not Now', 'not_now', { isNoted: false, canTryAgain: false }],
+  ['the list needed no AI', 'not_needed', { isNoted: false, canTryAgain: false }],
+])('a list for AI when %s', (_, outcome, { isNoted, canTryAgain }) => {
+  expect(isReadWithoutAI(outcome, { isTurnedOff: false })).toBe(isNoted)
   // A person who turned AI off knows that it reads nothing.
   expect(isReadWithoutAI(outcome, { isTurnedOff: true })).toBe(false)
+  expect(canTryAIAgain(outcome)).toBe(canTryAgain)
 })

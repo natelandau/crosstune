@@ -53,6 +53,8 @@ import {
   reviewReplaced,
   sourcePageOpened,
   START,
+  textFileReturned,
+  unansweredReviewOpened,
   type Basis,
   type ColumnChoices,
   type ColumnsPageData,
@@ -68,7 +70,12 @@ import {
 import { ImportReadError } from './importReadError'
 import { isPhoto, openImportFile, readErrorMessage, refusalOf } from './openImportFile'
 import { readPastedText } from './readPastedText'
-import { isReadWithoutAI, type AITextOutcome, type NotSentReason } from './readWithoutAI'
+import {
+  canTryAIAgain,
+  isReadWithoutAI,
+  type AITextOutcome,
+  type NotSentReason,
+} from './readWithoutAI'
 import { replaceNullCharacters } from './replaceNullCharacters'
 import { useReview, type ReviewSession } from './review/useReview'
 import { photosBlockText } from './sources/photosBlockText'
@@ -89,6 +96,7 @@ import { useTextRead } from './sources/useTextRead'
 import { changeColumnTarget, changeHeaderRow } from './table/columns'
 import { ReaderLoadError } from './table/loadReader'
 import type { ColumnTarget } from './table/targets'
+import { textKey } from './textKey'
 
 /** The photo pages of an import, and the AI reads of them. */
 export interface PhotoSession extends Pick<PhotoSteps, 'uses' | 'room' | 'canRemove' | 'canRetry'> {
@@ -150,14 +158,14 @@ export interface ImportSession {
 
   /**
    * Take what a source found and go on: tunes to the review, a table to its columns, a workbook
-   * to its tabs. `basis` is what the data was read from, for `goForward`.
+   * to its tabs. `basis` is what the data was read from. The same basis leads to the page ahead.
    */
   receive: (source: ImportSource, basis: Basis, found: FoundData) => void
   /**
-   * Go to the page that Back left, with its edits, and return true. With a `basis`, only when
-   * that page was made from it. Ask before reading the same data again.
+   * Go to the page that Back left, with its edits. A list that AI gave no answer for goes to AI
+   * again first.
    */
-  goForward: (basis?: Basis) => boolean
+  goForward: () => Promise<void> | undefined
   canGoForward: boolean
 
   text: string
@@ -477,15 +485,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const receive = (source: ImportSource, basis: Basis, found: FoundData) => {
     if (found.kind === 'tunes') {
-      const { tunes, listName, unreadCount, isReadWithoutAI } = found
+      const { tunes, listName, unreadCount, isReadWithoutAI, unansweredList } = found
       review.start(tunes, { listName, unreadCount })
-      move((current) =>
-        pageOpened(
-          current,
-          { name: 'review', source, columns: null, tableRows: [], isReadWithoutAI },
-          basis,
-        ),
-      )
+      const opened = { name: 'review', source, columns: null, tableRows: [] } as const
+      move((current) => pageOpened(current, { ...opened, isReadWithoutAI, unansweredList }, basis))
       return
     }
     if (found.kind === 'table') {
@@ -498,6 +501,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     else move((current) => pageOpened(current, { name: 'tab', source, workbook, title }, basis))
   }
 
+  /** Go to the page ahead, when it was made from `basis`. Ask before reading the same data again. */
   const goForward = (basis?: Basis) => {
     const next = pageForward(history, basis)
     if (next) move(() => next)
@@ -554,6 +558,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }
 
   const refusalRef = useLatest(refusal)
+  const textRef = useLatest(text)
   /**
    * Make the test for a read that starts now: whether the person left it, after the answer when a
    * question is on screen.
@@ -597,10 +602,21 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     } else receive(source, basis, found)
   }
 
+  /** Open a page that leads on to the read of a list. */
+  const openBeforeRead = ({ isTriedAgain }: TextForAI, opened: ImportPage) =>
+    move((current) => (isTriedAgain ? passingPageOpened : pageOpened)(current, opened))
+
+  /** Go on with a list that AI gave no tunes for. */
+  const goOnByRules = (list: TextForAI, outcome: AITextOutcome, isTurnedOff: boolean) => {
+    const found = foundByRules(list, outcome, isTurnedOff)
+    if (list.isTriedAgain) move((current) => unansweredReviewOpened(current, found))
+    else goOn(list.source, list.basis, found)
+  }
+
   /** Read a list in text with AI, which the person allowed. */
   const readTextWithAI = async (list: TextForAI) => {
-    const { source, basis, text, found } = list
-    move((current) => pageOpened(current, { name: 'reading', what: 'text' }))
+    const { source, basis, text } = list
+    openBeforeRead(list, { name: 'reading', what: 'text' })
     const isAbandoned = abandonedTest()
     const result = await textRead.read(text, {
       isAllowed: () => isAllowed('text'),
@@ -609,17 +625,21 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const isTurnedOff = await isAITurnedOff()
     if (await isAbandoned()) return
     if (result.kind === 'not_allowed') {
-      move((current) => pageOpened(current, { name: 'permission', kind: 'text', list }))
+      openBeforeRead(list, { name: 'permission', kind: 'text', list })
       return
     }
     const tunes = result.kind === 'ok' ? result.tunes.map((tune) => foundOnPage(tune, null)) : []
-    if (tunes.length > 0) goOn(source, basis, { kind: 'tunes', tunes })
-    else goOn(source, basis, foundByRules(found, result, isTurnedOff))
+    if (tunes.length === 0) {
+      goOnByRules(list, result, isTurnedOff)
+      return
+    }
+    // Edits can still be there, as the new try began with them in place.
+    if (list.isTriedAgain) review.reset()
+    goOn(source, basis, { kind: 'tunes', tunes })
   }
 
   /** How a list in text is read further: by AI, after a question or not, or why it is not. */
-  const readerOf = async (found: FoundData): Promise<TextReader> => {
-    const text = textForAIOf(found)
+  const readerOf = async (text: string | undefined): Promise<TextReader> => {
     if (text === undefined) return 'not_needed'
     // Before the limits, as this read can have been the last free one.
     if (textRead.hasRead(text)) return 'ai'
@@ -645,11 +665,38 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       goOn(source, basis, found)
       return
     }
-    const list = { source, basis, text, found }
+    readList({ source, basis: textKey(text), text, found }, reader, isTurnedOff)
+  }
+
+  const readList = (list: TextForAI, reader: TextReader, isTurnedOff: boolean) => {
     if (reader === 'ai') void readTextWithAI(list)
     else if (reader === 'question') {
-      move((current) => pageOpened(current, { name: 'permission', kind: 'text', list }))
-    } else goOn(source, basis, foundByRules(found, reader, isTurnedOff))
+      openBeforeRead(list, { name: 'permission', kind: 'text', list })
+    } else goOnByRules(list, reader, isTurnedOff)
+  }
+
+  /**
+   * Send the list of the review ahead to AI again. The review stays ahead, with its edits, until
+   * AI gives tunes. `onKept` runs when the person keeps the edits.
+   */
+  const readListAgain = async (unanswered: TextForAI, onKept?: () => void) => {
+    const list = { ...unanswered, isTriedAgain: true }
+    const isAbandoned = abandonedTest()
+    const reader = await readerOf(list.text)
+    const isTurnedOff = await isAITurnedOff()
+    if (await isAbandoned()) return
+    if (list.source === 'paste' && textKey(textRef.current) !== list.basis) return
+    const isSent = reader === 'ai' || reader === 'question'
+    if (isSent && review.isEdited && !(await askDiscard())) onKept?.()
+    else keepRefusal(() => readList(list, reader, isTurnedOff))
+  }
+
+  /** Go on to the page ahead made from `basis`, or return null when there is none. */
+  const goOnAhead = (basis?: Basis) => {
+    const unanswered = pageForward(history, basis) && reviewAhead(history)?.unansweredList
+    if (!unanswered) return goForward(basis) ? undefined : null
+    setRefusal(null)
+    return fileAction.attempt(() => readListAgain(unanswered))
   }
 
   const { pages: photos } = photoPages
@@ -778,8 +825,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     else if (!review.isEdited || (await askDiscard())) startPhotoReads([photo])
   }
 
+  /** Read a file. With the review of a text file at hand, ask about its edits once it is needed. */
   const readFile = (file: File) => {
-    move(() => sourcePageOpened(START, 'file'))
+    const returned = textFileReturned(history)
+    const returnToStart = () => move(() => passingPageLeft(history))
+    move(() => returned ?? sourcePageOpened(START, 'file'))
     const isAbandoned = abandonedTest()
     const stop = new AbortController()
     requestStop.current = stop
@@ -793,21 +843,42 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
         setRefusal(null)
         throw error
       }
-      const reader = await readerOf(found)
+      const text = textForAIOf(found)
+      const same = returned && text !== undefined && pageForward(returned, textKey(text))
+      if (returned && same) {
+        if (await isAbandoned()) return
+        const unanswered = reviewAhead(returned)?.unansweredList
+        if (unanswered) await readListAgain(unanswered, returnToStart)
+        else keepRefusal(() => move(() => same))
+        return
+      }
+      const reader = await readerOf(text)
       const isTurnedOff = await isAITurnedOff()
       if (await isAbandoned()) return
+      if (returned && review.isEdited && !(await askDiscard())) {
+        returnToStart()
+        return
+      }
       // Files refused during the read had no other page to say so.
-      keepRefusal(() => goOnWith({ reader, isTurnedOff }, 'file', file, found))
+      keepRefusal(() => {
+        if (returned) {
+          review.reset()
+          move(() => sourcePageOpened(START, 'file'))
+        }
+        goOnWith({ reader, isTurnedOff }, 'file', file, found)
+      })
     })
     setFileRead(read)
   }
 
-  const textRef = useLatest(text)
   const readPaste = () => {
-    if (text.trim() === '' || goForward(text)) return undefined
+    if (text.trim() === '') return undefined
+    const key = textKey(text)
+    const ahead = goOnAhead(key)
+    if (ahead !== null) return ahead
     if (playlistServiceOf(text)) {
       void replaceColumns(() => {
-        move((current) => pageOpened(current, { name: 'link' }, text))
+        move((current) => pageOpened(current, { name: 'link' }, key))
         setPlaylistLink(text.trim())
       })
       return undefined
@@ -822,12 +893,12 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       } catch (error) {
         failure = error
       }
-      const reader = found ? await readerOf(found) : 'not_needed'
+      const reader = found ? await readerOf(textForAIOf(found)) : 'not_needed'
       const isTurnedOff = await isAITurnedOff()
-      if ((await isAbandoned()) || textRef.current !== text) return
+      if ((await isAbandoned()) || textKey(textRef.current) !== key) return
       // Read before the question, so a text that is refused never costs the person their edits.
       if (!found) throw pasteError(failure)
-      void replaceColumns(() => goOnWith({ reader, isTurnedOff }, 'paste', text, found))
+      void replaceColumns(() => goOnWith({ reader, isTurnedOff }, 'paste', key, found))
     })
   }
 
@@ -940,7 +1011,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     }
     const [first] = files
     if (first && !isPhoto(first)) {
-      void replaceColumns(() => readFile(first))
+      if (textFileReturned(history)) readFile(first)
+      else void replaceColumns(() => readFile(first))
       return
     }
     const noPhotos = online ? photosBlockText(allowance) : IMPORT_OFFLINE
@@ -997,7 +1069,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       else void replaceColumns(step)
     },
     receive,
-    goForward,
+    goForward: () => goOnAhead() ?? undefined,
     canGoForward: pageForward(history) !== null,
     text,
     // New text is the person's answer to a refused file.
@@ -1058,10 +1130,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     allowAI,
     refuseAI: () => {
       if (page.name !== 'permission') return
-      if (page.kind === 'text') {
-        const { source, basis, found } = page.list
-        goOn(source, basis, foundByRules(found, 'not_now', false))
-      } else if (steps.hasReadTunes) {
+      if (page.kind === 'text') goOnByRules(page.list, 'not_now', false)
+      else if (steps.hasReadTunes) {
         // The pages that were read need no yes, so the person goes on with them.
         move((current) => sourcePageOpened(current, 'photos'))
         reviewReadPhotos()
@@ -1118,9 +1188,13 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 /** Who reads a list in text: AI, with a question first or without, or the rules, for a reason. */
 type TextReader = 'ai' | 'question' | NotSentReason
 
-/** Go on with the tunes of the rules, and keep whether AI should have read them. */
-function foundByRules(found: FoundTunes, outcome: AITextOutcome, isTurnedOff: boolean): FoundTunes {
-  return { ...found, isReadWithoutAI: isReadWithoutAI(outcome, { isTurnedOff }) }
+/** Take the tunes of the rules, with whether AI should have read them, and whether it still can. */
+function foundByRules(list: TextForAI, outcome: AITextOutcome, isTurnedOff: boolean): FoundTunes {
+  return {
+    ...list.found,
+    isReadWithoutAI: isReadWithoutAI(outcome, { isTurnedOff }),
+    unansweredList: canTryAIAgain(outcome) ? list : undefined,
+  }
 }
 
 function textForAIOf(found: FoundData): string | undefined {

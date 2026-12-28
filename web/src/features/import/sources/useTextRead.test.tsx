@@ -28,6 +28,22 @@ it('sends each text of an import once, whichever was read last', async () => {
   expect(reader.current.hasRead('A')).toBe(false)
 })
 
+it.each([
+  ['other line ends', 'A\r\n\r\n B', true],
+  ['the line ends of an old Mac', 'A\r\r B', true],
+  ['white space at line ends', 'A \t\n  \n B ', true],
+  ['empty lines around it', '\n \nA\n\n B\n\n', true],
+  ['one empty line less', 'A\n B', false],
+  ['white space at the start of a line', 'A\n\nB', false],
+])('knows a text again by its words and lines: %s', async (_, changed, isSame) => {
+  const { read, reader, sent } = readerWith()
+  await read('A\n\n B')
+  expect(reader.current.hasRead(changed)).toBe(isSame)
+  await read(changed)
+  // A text goes out as the person gave it.
+  expect(sent()).toEqual(isSame ? ['A\n\n B'] : ['A\n\n B', changed])
+})
+
 it.each<AIReadOutcome>([{ kind: 'failed' }, { kind: 'offline' }])(
   'sends a text again after a read that is $kind',
   async (outcome) => {
