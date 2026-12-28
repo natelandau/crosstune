@@ -116,7 +116,8 @@ public final class ReviewSession {
     /// value of a new call never is.
     private(set) var followID = UUID()
     /// The rows that lost their merge because its tune was deleted, by key, with the ID of that tune.
-    /// ``add()`` says so once before it writes them as something else.
+    /// ``add()`` says so once before it writes them as new tunes, unless the person gives the row a
+    /// new answer or title first. An unchecked row stays here until it is checked again.
     @ObservationIgnored private var lostMerges: [String: String] = [:]
     private let openedRows: [ReviewRow]
     private let lineCount: Int
@@ -143,6 +144,8 @@ public final class ReviewSession {
     private func update() {
         let wasReady = isReadyToAdd
         show(ReviewOutcome(rows: rows, answers: answers, opening: opening))
+        // A new answer settles what became of the row.
+        lostMerges = lostMerges.filter { answers.sameNames[$0.key] == nil }
         let names = ReviewRowName.names(of: rows)
         if names != self.names { self.names = names }
         if !wasReady, isReadyToAdd { onReadyToAdd() }
@@ -260,7 +263,6 @@ public final class ReviewSession {
     public func setIncluded(_ included: Bool, row key: String) {
         guard let index = rows.firstIndex(where: { $0.key == key }), rows[index].included != included else { return }
         rows[index].included = included
-        lostMerges[key] = nil
         update()
     }
 
@@ -415,7 +417,7 @@ public final class ReviewSession {
     /// - Throws: ``CommandError/importTargetsGone(rows:)`` once for each deletion of a tune that a row
     ///   merged into, and ``ReviewChanged`` when a row asks something new.
     func add() async throws -> ImportResult {
-        guard lostMerges.isEmpty else { throw lostMergesError() }
+        if let error = lostMergesError() { throw error }
         let list = list
         let plan = ImportPlan(
             tunes: outcome.rowsToWrite.map(planned), list: list, turnOn: outcome.storedInstruments,
@@ -433,7 +435,7 @@ public final class ReviewSession {
         case .written(let written): result = written
         case .targetsGone(let opening):
             endFailedWrite(with: opening)
-            throw lostMergesError()
+            throw lostMergesError() ?? ReviewChanged()
         case .changed(let opening):
             endFailedWrite(with: opening)
             throw ReviewChanged()
@@ -470,10 +472,11 @@ public final class ReviewSession {
         refresh(opening ?? self.opening)
     }
 
-    /// Names the rows that lost their merge, and counts them as said.
-    private func lostMergesError() -> CommandError {
-        defer { lostMerges = [:] }
-        return .importTargetsGone(rows: rows.map(\.key).filter { lostMerges[$0] != nil })
+    /// Names the checked rows that lost their merge, and counts them as said. Nil when there are none.
+    private func lostMergesError() -> (any Error)? {
+        let lost = rows.filter { $0.included && lostMerges[$0.key] != nil }.map(\.key)
+        for key in lost { lostMerges[key] = nil }
+        return lost.isEmpty ? nil : CommandError.importTargetsGone(rows: lost)
     }
 
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")

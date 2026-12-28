@@ -496,11 +496,11 @@ struct ImportModelTests {
     }
 
     /// How the review learns that the tune of a chosen merge was deleted.
-    enum TargetDeletion: CaseIterable { case onlyMatch, oneOfTwoMatches, behindThePastePage, foundByTheWrite }
+    enum TargetDeletion: CaseIterable { case onlyMatch, uncheckedThenChecked, behindThePastePage, foundByTheWrite }
 
     @Test(arguments: TargetDeletion.allCases)
     func theFirstPressAfterAMergeTargetIsDeletedOnlySaysSo(deletion: TargetDeletion) async throws {
-        try await seed(titles: Array(repeating: "Soldier's Joy", count: deletion == .oneOfTwoMatches ? 2 : 1))
+        try await seed(titles: ["Soldier's Joy"])
         let model = await reviewing("Soldier's Joy")
         let review = try #require(model.review)
         let target = try #require(try await storedTunes().first)
@@ -516,9 +516,9 @@ struct ImportModelTests {
             #expect(model.canAdd)
         case .behindThePastePage:
             await model.continueFromPaste()
-        case .oneOfTwoMatches:
-            #expect(model.hasTunesToAdd == false)
-            review.answer(.keepBoth, row: "row-0")
+        case .uncheckedThenChecked:
+            review.setIncluded(false, row: "row-0")
+            review.setIncluded(true, row: "row-0")
         }
         model.readyMainButton(after: model.mainButtonWait)
         #expect(model.failure == nil)
@@ -563,23 +563,24 @@ struct ImportModelTests {
     }
 
     /// What the person can do with a row before Add says that its merge is gone.
-    enum LostMerge: CaseIterable { case unchecked, uncheckedAndChecked, retitled }
+    enum LostMerge: CaseIterable { case unchecked, retitled, answered, answeredForAll }
 
     @Test(arguments: LostMerge.allCases)
     func aRowThatThePersonDealtWithIsNotSaid(lost: LostMerge) async throws {
-        try await seed(titles: ["Soldier's Joy"])
+        try await seed(titles: ["Soldier's Joy", "Soldier's Joy"])
         let model = await reviewing("Soldier's Joy\nCluck Old Hen")
         let review = try #require(model.review)
         let target = try #require(try await storedTunes().first)
         review.answer(.merge(with: target.userTune.id), row: "row-0")
         try await delete(target.tune)
         review.refresh(try await opening())
+        // The other match is a question, which Add waits for.
+        #expect(model.hasTunesToAdd == false)
         switch lost {
         case .unchecked: review.setIncluded(false, row: "row-0")
-        case .uncheckedAndChecked:
-            review.setIncluded(false, row: "row-0")
-            review.setIncluded(true, row: "row-0")
         case .retitled: review.setTitle("Sally Goodin", row: "row-0")
+        case .answered: review.answer(.keepBoth, row: "row-0")
+        case .answeredForAll: review.keepBothForAll()
         }
         model.readyMainButton(after: model.mainButtonWait)
         try await model.add()
