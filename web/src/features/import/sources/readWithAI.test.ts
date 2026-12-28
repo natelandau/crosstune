@@ -4,6 +4,7 @@ import { cropArea } from './cropArea'
 import { foundOnPage, readWithAI } from './readWithAI'
 
 const READ: AIReadOutcome = { kind: 'ok', tunes: [] }
+const NO_REFUSAL = new AbortController().signal
 const wait = (waitSeconds: number | null): AIReadOutcome => ({ kind: 'wait', waitSeconds })
 
 beforeEach(() => vi.useFakeTimers())
@@ -15,7 +16,8 @@ async function read(...answers: AIReadOutcome[]) {
     async () => (answers.length > 1 ? answers.shift() : answers[0]) ?? READ,
   )
   const { signal } = new AbortController()
-  const outcome = readWithAI({ text: 'x' }, { send, isAllowed: async () => true, signal })
+  const isAllowed = async () => true
+  const outcome = readWithAI({ text: 'x' }, { send, isAllowed, signal, refusal: NO_REFUSAL })
   await vi.runAllTimersAsync()
   return { outcome: await outcome, sends: send.mock.calls.length }
 }
@@ -42,7 +44,7 @@ describe('readWithAI', () => {
     const send = vi.fn<SyncEngine['readTunes']>(async () => wait(3))
     const outcome = readWithAI(
       { text: 'x' },
-      { send, isAllowed: async () => true, signal: stop.signal },
+      { send, isAllowed: async () => true, signal: stop.signal, refusal: NO_REFUSAL },
     )
     await vi.advanceTimersByTimeAsync(1000)
     stop.abort()
@@ -58,7 +60,7 @@ describe('readWithAI', () => {
     const send = vi.fn<SyncEngine['readTunes']>(async () => wait(3))
     const { signal } = new AbortController()
     const isAllowed = async () => answers.shift() ?? false
-    const outcome = readWithAI({ text: 'x' }, { send, isAllowed, signal })
+    const outcome = readWithAI({ text: 'x' }, { send, isAllowed, signal, refusal: NO_REFUSAL })
     await vi.runAllTimersAsync()
     await expect(outcome).resolves.toEqual({ kind: 'not_allowed' })
     expect(send).toHaveBeenCalledTimes(sends)

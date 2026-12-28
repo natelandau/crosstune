@@ -62,6 +62,11 @@ export interface PageReads {
   retry: (page: PhotoPage) => void
   /** Send no more pages. The reads under way go on, as they can count, and keep their answers. */
   leave: () => void
+  /**
+   * End the reads that wait for a busy server, for a no to photos. A request under way goes on, and
+   * its answer is kept.
+   */
+  refuse: () => void
   /** Stop every read and forget the answers, for photos that are given up or were added. */
   stop: () => void
   /** Show no results. Can be called while drawing, with `stop` before or after it. */
@@ -105,6 +110,8 @@ export function usePageReads(): PageReads {
   /** The pages of `reads`, for the screen. */
   const [underWay, setUnderWay] = useState<ReadonlySet<number>>(new Set())
   const stopper = useRef<AbortController | null>(null)
+  /** What ends the reads at a no. */
+  const refuser = useRef<AbortController | null>(null)
   const run = useRef<Run | null>(null)
 
   const leave = useCallback(() => {
@@ -138,6 +145,8 @@ export function usePageReads(): PageReads {
 
     const sendPage = async ({ image }: PhotoPage): Promise<AIReadResult> => {
       if (!image) return { kind: 'failed' }
+      refuser.current ??= new AbortController()
+      const { signal: refusal } = refuser.current
       let image_base64: string
       try {
         image_base64 = await base64Of(image.blob)
@@ -145,7 +154,8 @@ export function usePageReads(): PageReads {
         if (!(error instanceof DOMException)) throw error
         return { kind: 'failed', cause: 'unreadable_file' }
       }
-      return readWithAI({ image_base64 }, { send: engine.readTunes, isAllowed, signal })
+      const send = engine.readTunes
+      return readWithAI({ image_base64 }, { send, isAllowed, signal, refusal })
     }
     /** Read a page to its end, whether the person still waits for it or not. */
     const readPage = async (page: PhotoPage): Promise<AIReadResult> => {
@@ -231,6 +241,11 @@ export function usePageReads(): PageReads {
     hasRun: () => run.current !== null,
     retry: (page) => run.current?.retry(page),
     leave,
+    refuse: () => {
+      refuser.current?.abort()
+      // A read after a later yes is a new one.
+      refuser.current = null
+    },
     stop,
     clear: () => setResults(NO_RESULTS),
   }

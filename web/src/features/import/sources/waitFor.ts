@@ -1,16 +1,16 @@
-/** Resolves after `ms`, or at once when the signal aborts. */
-export function waitFor(ms: number, signal: AbortSignal): Promise<void> {
+/** Resolves after `ms`, or at once when any of the signals aborts. */
+export function waitFor(ms: number, ...signals: AbortSignal[]): Promise<void> {
   return new Promise((resolve) => {
-    if (signal.aborted) {
+    if (signals.some(({ aborted }) => aborted)) {
       resolve()
       return
     }
     const end = () => {
       clearTimeout(timer)
-      signal.removeEventListener('abort', end)
+      for (const signal of signals) signal.removeEventListener('abort', end)
       resolve()
     }
     const timer = setTimeout(end, ms)
-    signal.addEventListener('abort', end)
+    for (const signal of signals) signal.addEventListener('abort', end)
   })
 }

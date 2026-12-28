@@ -29,6 +29,8 @@ export function isAnswered(result: AIReadResult | undefined): boolean {
  *
  * @param isAllowed - Asked before every send, as the person can turn AI off at any time, also on
  *   another device.
+ * @param refusal - Aborts when the person says no to this read. A request under way goes on, as it
+ *   can count, but none is sent after it.
  */
 export async function readWithAI(
   request: ReadRequest,
@@ -36,18 +38,24 @@ export async function readWithAI(
     send,
     isAllowed,
     signal,
-  }: { send: SyncEngine['readTunes']; isAllowed: () => Promise<boolean>; signal: AbortSignal },
+    refusal,
+  }: {
+    send: SyncEngine['readTunes']
+    isAllowed: () => Promise<boolean>
+    signal: AbortSignal
+    refusal: AbortSignal
+  },
 ): Promise<AIReadResult> {
   let waits = 0
   while (!signal.aborted) {
-    if (!(await isAllowed())) return { kind: 'not_allowed' }
+    if (!(await isAllowed()) || refusal.aborted) return { kind: 'not_allowed' }
     if (signal.aborted) break
     const outcome = await send(request, signal)
     if (outcome.kind !== 'wait') return outcome
     const seconds = outcome.waitSeconds ?? DEFAULT_WAIT_SECONDS
     if (waits === MOST_WAITS || seconds > LONGEST_WAIT_SECONDS) break
     waits += 1
-    await waitFor(seconds * 1000, signal)
+    await waitFor(seconds * 1000, signal, refusal)
   }
   return { kind: 'failed' }
 }

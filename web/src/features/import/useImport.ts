@@ -88,6 +88,7 @@ import {
 } from './readWithoutAI'
 import { replaceNullCharacters } from './replaceNullCharacters'
 import { useReview, type ReviewOrigin, type ReviewSession } from './review/useReview'
+import { createAIAnswers, type AIQuestion, type PermissionStore } from './sources/aiAnswers'
 import { photosBlockText } from './sources/photosBlockText'
 import { gaveTunes, isRead, photoSteps, type PhotoSteps } from './sources/photoSteps'
 import { isSpotifyLink, playlistServiceOf } from './sources/playlistLink'
@@ -303,11 +304,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const settings = useSettingsRow(active)
   const db = useDb()
   const { userId } = useAuthSession()
-  /** The kinds whose yes was taken back in this import, as the write of the no can fail. */
-  const refusedKinds = useRef(new Set<AIReadKind>())
+  const [aiAnswers] = useState(createAIAnswers)
   /** The stored answer, never the one on screen: it can change while an import is open. */
   const isAllowed = async (kind: AIReadKind) => {
-    if (refusedKinds.current.has(kind)) return false
+    // The write that takes a yes back can still run, or fail.
+    if (aiAnswers.isTakenBack(kind)) return false
     try {
       return isAIAllowed(await db.user_settings.get(settingsId(userId)), kind)
     } catch (error) {
@@ -324,6 +325,15 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       if (error instanceof Dexie.DexieError) return false
       throw error
     }
+  }
+  const permissionStore: PermissionStore = {
+    read: async (kind) => ({
+      isAllowed: await isAllowed(kind),
+      isTurnedOff: await isAITurnedOff(),
+    }),
+    allow: (kind) => setAIAllowed(db, userId, kind, true),
+    restore: (kind, { isAllowed, isTurnedOff }) =>
+      setAIAllowed(db, userId, kind, isAllowed, { wasTurnedOff: isTurnedOff }),
   }
   const isLarge = useFrame() !== 'phone'
 
@@ -386,8 +396,6 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   /** The pages whose tunes the last review of the photos was made with. */
   const [reviewedPages, setReviewedPages] = useState<ReadonlySet<number>>(new Set())
   const textRead = useTextRead()
-  /** How often the person pressed Not Now. */
-  const aiRefusals = useRef(0)
   /** The answers of AI to a list whose failure was reported. */
   const reportedAnswers = useRef(new WeakSet<AIReadResult>())
   const { stop: stopTextRead } = textRead
@@ -459,10 +467,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     else if (!reported.current) {
       reported.current = true
       lastSource.current = null
-      refusedKinds.current.clear()
+      aiAnswers.forget()
       analytics.send('import_started', { entry })
     }
-  }, [open, entry, analytics])
+  }, [open, entry, analytics, aiAnswers])
 
   // A reload would lose the import. The page says itself that a reader did not load.
   useEffect(() => (active ? holdMissingFileReload() : undefined), [active])
@@ -747,7 +755,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (freeReads === 0) return known.limit === 0 ? 'reading_off' : 'no_reads_left'
     // Each free read is one of a few, so the person decides about every list. A yes to another list
     // does not take back their no to this one.
-    if (freeReads !== null || textRead.isKeptFromAI(text)) return 'question'
+    if (freeReads !== null || aiAnswers.isKeptFromAI(text)) return 'question'
     return (await isAllowed('text')) ? 'ai' : 'question'
   }
 
@@ -1210,29 +1218,36 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const allowAI = () => {
     if (page.name !== 'permission') return undefined
     const { kind } = page
+    const isLastAnswer = aiAnswers.give(questionOf(page), true)
     const isAbandoned = abandonedTest()
-    const refusalsBefore = aiRefusals.current
     return fileAction.attempt(async () => {
-      const wasAllowed = await isAllowed(kind)
-      const wasTurnedOff = await isAITurnedOff()
-      await setAIAllowed(db, userId, kind, true)
-      if (await isAbandoned()) {
-        // Not Now can be pressed while the yes is stored, and the later press wins.
-        const isRefused = aiRefusals.current !== refusalsBefore
-        if (isRefused && !wasAllowed) {
-          refusedKinds.current.add(kind)
-          await setAIAllowed(db, userId, kind, false, { wasTurnedOff })
-        }
-        return
-      }
-      refusedKinds.current.delete(kind)
+      await aiAnswers.store(kind, permissionStore)
+      if ((await isAbandoned()) || !isLastAnswer()) return
+      aiAnswers.keepYes(kind)
       analytics.send('ai_reading_answered', { kind, allowed: true })
-      if (page.kind === 'text') {
-        textRead.answerQuestion(page.list.text, true)
-        void readTextWithAI(page.list)
-      }
+      if (page.kind === 'text') void readTextWithAI(page.list)
       // Photos can have been left out before the question.
       else keepRefusal(() => move((current) => sourcePageOpened(current, 'photos')))
+    })
+  }
+
+  const refuseAI = () => {
+    if (page.name !== 'permission') return
+    const { kind } = page
+    const isLastAnswer = aiAnswers.give(questionOf(page), false)
+    if (page.kind === 'text') textRead.refuse(page.list.text)
+    else pageReads.refuse()
+    void fileAction.attempt(() => aiAnswers.store(kind, permissionStore))
+    // After the press, as Allow can be pressed in the same moment.
+    queueMicrotask(() => {
+      if (!isLastAnswer()) return
+      analytics.send('ai_reading_answered', { kind, allowed: false })
+      if (page.kind === 'text') goOnByRules(page.list, 'not_now', { isTurnedOff: false })
+      else if (steps.hasReadTunes) {
+        // The pages that were read need no yes, so the person goes on with them.
+        move((current) => sourcePageOpened(current, 'photos'))
+        reviewReadPhotos()
+      } else back()
     })
   }
 
@@ -1311,19 +1326,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       review: reviewReadPhotos,
     },
     allowAI,
-    refuseAI: () => {
-      if (page.name !== 'permission') return
-      aiRefusals.current += 1
-      analytics.send('ai_reading_answered', { kind: page.kind, allowed: false })
-      if (page.kind === 'text') {
-        textRead.answerQuestion(page.list.text, false)
-        goOnByRules(page.list, 'not_now', { isTurnedOff: false })
-      } else if (steps.hasReadTunes) {
-        // The pages that were read need no yes, so the person goes on with them.
-        move((current) => sourcePageOpened(current, 'photos'))
-        reviewReadPhotos()
-      } else back()
-    },
+    refuseAI,
     getPremium: () => void cancel(true),
     wantsPremium,
     openFiles,
@@ -1392,6 +1395,10 @@ function foundByRules(list: TextForAI, outcome: AITextOutcome, isTurnedOff: bool
 
 function originOfColumns({ source, table }: ColumnsPageData): ReviewOrigin {
   return { source, reader: 'table', readKey: table.readKey ?? table }
+}
+
+function questionOf(page: Extract<ImportPage, { name: 'permission' }>): AIQuestion {
+  return page.kind === 'text' ? { kind: 'text', text: page.list.text } : { kind: 'photos' }
 }
 
 function textForAIOf(found: FoundData): string | undefined {

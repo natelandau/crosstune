@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { useSyncEngine } from '../../../sync/SyncProvider'
-import { textKey } from '../textKey'
+import { spacelessTextKey, textKey } from '../textKey'
 import { isAnswered, readWithAI, type AIReadResult } from './readWithAI'
 
 interface TextReadCallbacks {
@@ -17,20 +17,13 @@ export interface TextRead {
   hasRead: (text: string) => boolean
   /** Read a text, or give the answer of its read again: each read can cost the person one. */
   read: (text: string, callbacks: TextReadCallbacks) => Promise<AIReadResult>
-  /** Keep the person's answer to the question about one text: whether AI may read it. */
-  answerQuestion: (text: string, isAllowed: boolean) => void
-  /** True for a text that the person kept from AI, also when they allow others. */
-  isKeptFromAI: (text: string) => boolean
-  /** Stop the reads and forget the answers of AI and the person, for an import that ends. */
+  /**
+   * End the reads of a text that wait for a busy server, for a no to it. White space in it does not
+   * count. A request under way goes on, and its answer is kept.
+   */
+  refuse: (text: string) => void
+  /** Stop the reads and forget the answers, for an import that ends. */
   stop: () => void
-}
-
-/**
- * What tells one list from another for the person's no. White space does not count, so a list with
- * other spaces or line ends, or with none, is not sent as if it were a new one.
- */
-function keptKey(text: string): string {
-  return text.replace(/\s+/g, '')
 }
 
 /** Read lists in text with AI. A read goes on when the person leaves its page, as it can count. */
@@ -38,32 +31,39 @@ export function useTextRead(): TextRead {
   const engine = useSyncEngine()
   /** The answer for each text, by its key, also while its read is under way. */
   const answers = useRef(new Map<string, Promise<AIReadResult>>())
-  /** The keys of the texts that the person kept from AI. */
-  const keptKeys = useRef(new Set<string>())
+  /** What ends the reads of each text at a no, by its key without white space. */
+  const refusals = useRef(new Map<string, AbortController>())
   const stopper = useRef<AbortController | null>(null)
 
   const stop = useCallback(() => {
     stopper.current?.abort()
     stopper.current = null
     answers.current.clear()
-    keptKeys.current.clear()
+    refusals.current.clear()
   }, [])
 
   return {
     hasRead: (text) => answers.current.has(textKey(text)),
-    answerQuestion: (text, isAllowed) => {
-      if (isAllowed) keptKeys.current.delete(keptKey(text))
-      else keptKeys.current.add(keptKey(text))
+    refuse: (text) => {
+      const key = spacelessTextKey(text)
+      refusals.current.get(key)?.abort()
+      // A read after a later yes is a new one.
+      refusals.current.delete(key)
     },
-    isKeptFromAI: (text) => keptKeys.current.has(keptKey(text)),
     read: async (text, { isAllowed, onSend, onIdle }) => {
       const key = textKey(text)
       const known = answers.current.get(key)
       if (known) return known
       stopper.current ??= new AbortController()
       const { signal } = stopper.current
+      const refusalKey = spacelessTextKey(text)
+      const refuser = refusals.current.get(refusalKey) ?? new AbortController()
+      refusals.current.set(refusalKey, refuser)
       const onResult = onSend()
-      const answer = readWithAI({ text }, { send: engine.readTunes, isAllowed, signal })
+      const answer = readWithAI(
+        { text },
+        { send: engine.readTunes, isAllowed, signal, refusal: refuser.signal },
+      )
       answers.current.set(key, answer)
       const result = await answer
       // Only a read that AI answered is worth keeping. After any other, the text can be sent again.

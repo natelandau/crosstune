@@ -1,3 +1,4 @@
+import Dexie from 'dexie'
 import { page, userEvent } from 'vitest/browser'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AIFoundTune, ReadAllowance, ReadRequest } from '../../../api/types'
@@ -142,12 +143,26 @@ const question = (name: string) => dialog().getByRole('heading', { name })
 const pageImage = (index: number) => dialog().getByRole('img', { name: photoPageName(index) })
 const removeButton = (index: number) => button(removePageName(index))
 
-/** Presses both in one step, so Not Now comes before the yes is stored. */
-async function allowThenNotNow() {
-  const [allow, notNow] = [button(ALLOW_AND_CONTINUE), button(NOT_NOW)]
-  await expect.element(allow).toBeEnabled()
-  const buttons = [allow, notNow].map((one) => one.element())
+/** Presses the buttons of one question in one step, so nothing is stored or shown between. */
+async function pressTogether(...labels: string[]) {
+  await expect.element(button(ALLOW_AND_CONTINUE)).toBeEnabled()
+  const buttons = labels.map((label) => button(label).element())
   for (const element of buttons) element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+}
+const allowThenNotNow = () => pressTogether(ALLOW_AND_CONTINUE, NOT_NOW)
+
+/** Holds the first write of the settings until it is released. */
+function holdFirstWrite(db: CrosstuneDb) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const put = db.user_settings.put.bind(db.user_settings)
+  const spy = vi
+    .spyOn(db.user_settings, 'put')
+    .mockImplementationOnce((row) =>
+      Dexie.Promise.resolve(Dexie.waitFor(held).then(() => put(row))),
+    )
+  const isHeld = () => expect.poll(() => spy.mock.calls.length).toBe(1)
+  return { spy, isHeld, release }
 }
 
 /** Gives photos to the picker of the photos page. */
@@ -383,6 +398,33 @@ describe('what an import reports', () => {
     expect(sent('import_source_chosen')).toEqual([])
   })
 
+  it.each<[AIReadKind, () => Promise<void>, (reads: Reads) => Promise<void>, EventName[]]>([
+    [
+      'text',
+      () => paste(UNTIDY),
+      async (reads) => {
+        await reads.answer(0, found('Forked Deer'))
+        await expect.element(button(editTuneName('Forked Deer'))).toBeVisible()
+        await expect.element(button(addTunesLabel(1))).toBeEnabled()
+      },
+      ['import_reviewed'],
+    ],
+    [
+      'photos',
+      () => source(CHOOSE_PHOTOS).click(),
+      () => expect.element(button(CHOOSE_PHOTOS)).toBeVisible(),
+      [],
+    ],
+  ])('Allow alone when it comes right after Not Now: %s', async (kind, ask, goOn, reviews) => {
+    const reads = heldReads()
+    const { sent } = mountReporting(reads.engine)
+    await ask()
+    await pressTogether(NOT_NOW, ALLOW_AND_CONTINUE)
+    await goOn(reads)
+    expect(sent('ai_reading_answered')).toEqual([{ kind, allowed: true }])
+    expect(sent('import_reviewed')).toHaveLength(reviews.length)
+  })
+
   it('a source once until another one is chosen, also from a drop and a pasted link', async () => {
     const { sent } = mountReporting({})
     const chosen = () => sent('import_source_chosen')
@@ -466,6 +508,25 @@ describe('photos', () => {
     expect(reads.sent).toEqual([])
     const answers = analytics.sends().filter(({ name }) => name === 'ai_reading_answered')
     expect(answers).toMatchObject([{ props: { kind: 'photos', allowed: false } }])
+  })
+
+  it('the last Allow counts while the first one is still stored', async () => {
+    const analytics = recordingAnalytics()
+    const { db } = mountImport({ engine: heldReads().engine, analytics })
+    const { isHeld, release } = holdFirstWrite(db)
+    await source(CHOOSE_PHOTOS).click()
+    await button(ALLOW_AND_CONTINUE).click()
+    await isHeld()
+    await button(NOT_NOW).click()
+    await source(CHOOSE_PHOTOS).click()
+    await expect.element(question(READ_PHOTOS_QUESTION)).toBeVisible()
+    await button(ALLOW_AND_CONTINUE).click()
+    release()
+    await expect.element(button(CHOOSE_PHOTOS)).toBeVisible()
+    const row = await db.user_settings.get(settingsId(testSession.userId))
+    expect(isAIAllowed(row, 'photos')).toBe(true)
+    const answers = analytics.sends().filter(({ name }) => name === 'ai_reading_answered')
+    expect(answers).toMatchObject([{ props: { allowed: false } }, { props: { allowed: true } }])
   })
 
   it('dropped photos ask first and are kept', async () => {
@@ -1165,11 +1226,12 @@ describe('a list in text that needs AI', () => {
   const pressNotNow = () => button(NOT_NOW).click()
   /** Presses both, and lets the yes be stored but not the no that takes it back. */
   const allowThenNotNowUnsaved = async (db: CrosstuneDb) => {
-    const put = db.user_settings.put.bind(db.user_settings)
-    vi.spyOn(db.user_settings, 'put')
-      .mockImplementationOnce(put)
-      .mockRejectedValueOnce(new Error('The disk is full.'))
-    await allowThenNotNow()
+    const { spy, isHeld, release } = holdFirstWrite(db)
+    spy.mockRejectedValueOnce(new Error('The disk is full.'))
+    await button(ALLOW_AND_CONTINUE).click()
+    await isHeld()
+    await button(NOT_NOW).click()
+    release()
   }
   const OTHER_SPACES = ' Cluck Old  Hen, Sally Ann, Lost Girl'
   const FEWER_SPACES = 'Cluck Old Hen,Sally Ann,Lost Girl'
@@ -1216,6 +1278,22 @@ describe('a list in text that needs AI', () => {
       await expect.poll(sentTexts).toEqual([allowed, declined, declined])
     },
   )
+
+  it('Not Now ends an earlier read of the list that waits for a busy server', async () => {
+    const reads = heldReads()
+    mountImport({ engine: reads.engine })
+    await paste(UNTIDY)
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(0, { kind: 'wait', waitSeconds: 60 })
+    await pasteAgain(OTHER_SPACES)
+    await button(NOT_NOW).click()
+    await expect.element(pageNamed(REVIEW)).toBeVisible()
+    await pasteAgain(UNTIDY)
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(1, found('Forked Deer'))
+    await expect.element(button(editTuneName('Forked Deer'))).toBeVisible()
+    expect(reads.sent).toHaveLength(2)
+  })
 
   it('a read that fails behind the question about edits is not sent again without asking', async () => {
     const reads = heldReads()

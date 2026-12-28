@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest'
 import type { AIReadOutcome, SyncEngine } from '../../../sync/types'
 import { openTestDb } from '../../../test/db'
 import { dataProviders, fakeEngine } from '../../../test/providers'
+import type { AIReadResult } from './readWithAI'
 import { useTextRead } from './useTextRead'
 
 const READ: AIReadOutcome = { kind: 'ok', tunes: [] }
@@ -23,6 +24,27 @@ function readerWith(...outcomes: AIReadOutcome[]) {
   const sent = () => readTunes.mock.calls.map(([request]) => request.text)
   return { read, reader: result, sent, onResult }
 }
+
+it.each<[string, string, AIReadOutcome[], AIReadResult, string[]]>([
+  [
+    'ends one that waits for a busy server',
+    ' A  B',
+    [{ kind: 'wait', waitSeconds: 60 }],
+    { kind: 'not_allowed' },
+    ['A B', 'A B'],
+  ],
+  ['keeps the answer of one that was sent', 'AB', [READ], READ, ['A B']],
+  ['leaves another text alone', 'C', [READ], READ, ['A B']],
+])('a no to a text %s', async (_, refused, outcomes, expected, texts) => {
+  const { read, reader, sent } = readerWith(...outcomes)
+  const first = read('A B')
+  await vi.waitFor(() => expect(sent()).toHaveLength(1))
+  reader.current.refuse(refused)
+  await expect(first).resolves.toEqual(expected)
+  // A read after it is a new one, unless the answer is there.
+  await expect(read('A B')).resolves.toEqual(READ)
+  expect(sent()).toEqual(texts)
+})
 
 it('keeps an answer that gave nothing, and tells it once', async () => {
   const { read, reader, sent, onResult } = readerWith({ kind: 'unusable' })
