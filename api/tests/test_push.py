@@ -2042,6 +2042,33 @@ async def test_an_older_push_still_takes_back_ai_permissions(
     assert answers == ([expected] if older else [])
 
 
+@pytest.mark.parametrize(
+    ("saw", "expected"),
+    [("the refusal", True), ("only the yes", False), ("not sent", False)],
+)
+async def test_a_yes_to_ai_counts_only_from_a_client_that_saw_the_refusal(
+    client, auth_headers, saw: str, *, expected: bool
+) -> None:
+    headers = auth_headers("user_a")
+    id_ = USER_A_SETTINGS
+    yes = await push(client, headers, change("user_settings", id_, T0, ai_text_allowed=True))
+    no = change("user_settings", id_, T1, ai_text_allowed=False)
+    refusal = await push(client, headers, no)
+    seqs = {
+        "only the yes": yes[0]["row"]["server_seq"],
+        "the refusal": refusal[0]["row"]["server_seq"],
+    }
+    later = change("user_settings", id_, T2, audio_quality="high", ai_text_allowed=True)
+    if saw in seqs:
+        later["base_server_seq"] = seqs[saw]
+
+    results = await push(client, headers, later)
+
+    assert results[0]["status"] == "applied"
+    row = results[0]["row"]
+    assert (row["audio_quality"], row["ai_text_allowed"]) == ("high", expected)
+
+
 async def test_an_older_yes_never_restores_ai_permissions(client, auth_headers) -> None:
     headers = auth_headers("user_a")
     id_ = USER_A_SETTINGS

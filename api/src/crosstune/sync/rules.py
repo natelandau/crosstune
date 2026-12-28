@@ -1578,6 +1578,10 @@ class UserSettingsRules(RowRules):
 
         A client that predates a setting sends every other one and not that one, which would
         otherwise write the default over what another device set.
+
+        A yes to AI counts only from a client that held the stored row. A client that predates
+        the question sends back the yes it once received with every other setting it changes,
+        and a yes given offline can be older than a refusal on another device.
         """
         clerk_user_id = (
             await self.session.execute(select(User.clerk_user_id).where(User.id == self.user_id))
@@ -1585,18 +1589,18 @@ class UserSettingsRules(RowRules):
         if self.change.id != settings_id(clerk_user_id):
             return "id is not this account's settings id"
         pushed = self.change.data or {}
-        omitted = [column for column in ("tuner_a4_hz", *_AI_PERMISSIONS) if column not in pushed]
-        if not omitted:
-            return None
-        stored = (
-            await self.session.execute(
-                select(*(getattr(UserSettings, column) for column in omitted)).where(
-                    UserSettings.id == self.change.id, UserSettings.user_id == self.user_id
-                )
+        stored = await self.session.scalar(
+            select(UserSettings).where(
+                UserSettings.id == self.change.id, UserSettings.user_id == self.user_id
             )
-        ).one_or_none()
-        if stored is not None:
-            _keep_stored(data, stored, omitted)
+        )
+        if stored is None:
+            return None
+        saw_stored = (self.change.base_server_seq or 0) >= stored.server_seq
+        kept = [column for column in ("tuner_a4_hz", *_AI_PERMISSIONS) if column not in pushed]
+        if not saw_stored:
+            kept += [column for column in _AI_PERMISSIONS if data[column]]
+        _keep_stored(data, stored, kept)
         return None
 
     async def stale(self, row: UserSettings, data: dict[str, Any]) -> None:
