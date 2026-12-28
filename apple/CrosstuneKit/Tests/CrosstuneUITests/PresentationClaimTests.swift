@@ -125,14 +125,23 @@ struct PresentationClaimTests {
             try files(calling: "ExportDataSheet") == ["ShellPresentedSheet.swift", "RecordingExportSheet.swift"])
         #expect(try files(calling: "SettingsSheet") == ["SettingsSheetPresentation.swift"])
         #expect(try files(calling: "DeleteAccountSheet") == ["ShellPresentedSheet.swift"])
+        // The offer after a purchase covers the window from the shell's own body.
+        #expect(
+            try files(calling: "SignInSheet") == [
+                "ShellPresentedSheet.swift", "AfterPurchaseOffer.swift", "AccountOffer.swift", "AccountOfferRow.swift",
+            ])
+        let presenter = ".modifier(ShellPresentedSheets(place: place, host: .window))"
+        // With no opener, a button that opens one of these sheets does nothing and gives no error.
+        let opener = ".environment(\\.openShellSheet, ShellSheetOpener(place: place))"
         let account = try #require(sources.first { $0.name == "AccountSections.swift" }).text
         #expect(account.contains(".sheet(") == false)
+        #expect(account.contains(presenter) && account.contains(opener))
 
         let shell = try #require(sources.first { $0.name == "AppShell.swift" }).text
         let body = try #require(shell.firstRange(of: "var body: some View "))
         let shellBody = SourceScan.call(in: shell, opening: body.upperBound)
         #expect(shellBody.contains(".modifier(SettingsSheetPresentation(place: place))"))
-        #expect(shellBody.contains(".modifier(ShellPresentedSheets(place: place, host: .window))"))
+        #expect(shellBody.contains(presenter) && shellBody.contains(opener))
         let settings = try #require(sources.first { $0.name == "SettingsSheet.swift" }).text
         #expect(settings.contains(".modifier(ShellPresentedSheets(place: place, host: .settingsSheet))"))
     }

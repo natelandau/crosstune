@@ -1236,7 +1236,8 @@ struct ShellPlaceTests {
         ImportStart.settingsSheet.open(in: place)
 
         if widensBefore { place.widened() }
-        place.openList("list-1")
+        // The tab alone, since a tab's path that is written closes Settings too.
+        place.tab = .tuner
         if widensAfter { place.widened() }
         #expect(place.presentedSheet(from: .settingsSheet).wrappedValue != nil)
         #expect(place.settingsSheetShown)
@@ -1244,8 +1245,7 @@ struct ShellPlaceTests {
         place.presentedSheet(from: .settingsSheet).wrappedValue = nil
         place.presentedSheetClosed()
         #expect(place.settingsSheetShown == false)
-        #expect(place.tab == .lists)
-        #expect(place.tabList == "list-1")
+        #expect(place.tab == .tuner)
     }
 
     /// Settings that closes takes the sheet over it down, which must not come back with it.
