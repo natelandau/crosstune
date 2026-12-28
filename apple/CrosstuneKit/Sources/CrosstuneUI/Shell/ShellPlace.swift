@@ -334,10 +334,11 @@ final class ShellPlace {
     }
 
     /// Opens a sheet of the shell over what the window shows: the Settings sheet while that is
-    /// up, else the window itself.
+    /// up, else the window itself. Does nothing while one is open, whose typed work would go.
     ///
-    /// - Parameter onClosed: Runs once the sheet has closed.
+    /// - Parameter onClosed: Runs once the sheet has closed, and never for a sheet that did not open.
     func openSheet(_ sheet: ShellPresentedSheet, onClosed: @escaping () -> Void = {}) {
+        guard presented == nil else { return }
         presented = (sheet, settingsSheetShown ? .settingsSheet : .window)
         onPresentedSheetClosed = onClosed
     }

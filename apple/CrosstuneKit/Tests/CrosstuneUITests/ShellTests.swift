@@ -1283,6 +1283,19 @@ struct ShellPlaceTests {
         #expect(closedCount == 1)
     }
 
+    @Test func anOpenSheetIsNotReplacedByAnother() {
+        let place = ShellPlace()
+        place.restore(tab: .catalog, compact: true)
+        var closed: [String] = []
+        place.openSheet(.signIn(.signUp)) { closed.append("sign-up") }
+        place.openSheet(.exportData) { closed.append("export") }
+        #expect(place.presentedSheet(from: .window).wrappedValue == .signIn(.signUp))
+
+        place.presentedSheet(from: .window).wrappedValue = nil
+        place.presentedSheetClosed()
+        #expect(closed == ["sign-up"])
+    }
+
     @Test func theMacSidebarShowsTheTunerRow() {
         let place = ShellPlace()
         place.showSidebarRoot(.tuner)
