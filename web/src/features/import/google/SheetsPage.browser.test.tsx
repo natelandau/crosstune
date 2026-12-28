@@ -15,6 +15,7 @@ import {
   CHOOSE_A_TAB,
   COLUMNS,
   CONTINUE_WITH_GOOGLE,
+  DISCARD_IMPORT_TITLE,
   GOOGLE_SHEETS,
   IMPORT_TUNES,
   REVIEW,
@@ -70,7 +71,7 @@ async function openPicker(google: Google) {
 beforeEach(async () => {
   await page.viewport(390, 844)
   for (const name of ['CLIENT_ID', 'PICKER_KEY', 'PROJECT_NUMBER']) {
-    vi.stubEnv(`VITE_GOOGLE_${name}`, 'set')
+    vi.stubEnv(`VITE_GOOGLE_${name}`, `test ${name}`)
   }
 })
 afterEach(() => {
@@ -111,11 +112,59 @@ it('asks for one sheet only, with no other permission of the account', async () 
   const google = installGoogle()
   mountImport()
   await openPage()
-  await signIn(google)
+  await openPicker(google)
   expect(google.config()).toMatchObject({
+    client_id: 'test CLIENT_ID',
     scope: 'https://www.googleapis.com/auth/drive.file',
     include_granted_scopes: false,
   })
+  // Without the project's number, Google gives no access to the sheet that is picked.
+  expect(google.pickerSetup).toEqual({
+    appId: 'test PROJECT_NUMBER',
+    key: 'test PICKER_KEY',
+    token: 'fake-access-token',
+  })
+})
+
+it.each([CONTINUE_WITH_GOOGLE, BACK, CANCEL])(
+  'a press of %s as the import leaves for Google changes nothing',
+  async (name) => {
+    const google = installGoogle()
+    answerSheets([TUNES])
+    const { onClosed } = mountImport()
+    await openPage()
+    await expect.element(button(CONTINUE_WITH_GOOGLE)).toBeEnabled()
+    const signInButton = button(CONTINUE_WITH_GOOGLE).element() as HTMLElement
+    const pressed = button(name).element() as HTMLElement
+    // With no wait between them, as the import is on screen only a moment longer.
+    signInButton.click()
+    pressed.click()
+    await expect.element(dialog()).not.toBeInTheDocument()
+    google.allow()
+    await expect.poll(google.isPickerOpen).toBe(true)
+    google.pick()
+    await expect.element(pageNamed(COLUMNS)).toBeVisible()
+    expect(google.requestAccessToken).toHaveBeenCalledTimes(1)
+    expect(onClosed).not.toHaveBeenCalled()
+  },
+)
+
+it('a question on screen is answered before the list of sheets opens', async () => {
+  const google = installGoogle()
+  const { onClosed } = mountImport()
+  await importSheet.openPaste()
+  await importSheet.pasteField().fill('Lost Girl')
+  await button(BACK).click()
+  await openPage()
+  await signIn(google)
+  window.dispatchEvent(new Event('focus'))
+  await button(CANCEL).click()
+  const question = page.getByRole('alertdialog', { name: DISCARD_IMPORT_TITLE })
+  await expect.element(question).toBeVisible()
+  google.allow()
+  await importSheet.discardReview()
+  await expect.poll(() => onClosed).toHaveBeenCalledOnce()
+  expect(google.isPickerOpen()).toBe(false)
 })
 
 it.each<[string, (google: Google) => Promise<void> | void]>([

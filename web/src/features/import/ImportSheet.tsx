@@ -445,6 +445,7 @@ function contentOf(page: ImportPage, session: ImportSession): ReactNode {
         <ReviewPage
           review={session.review}
           source={page.source}
+          playlistService={page.playlistService}
           photos={page.source === 'photo' ? session.photos.pages : NO_PHOTOS}
           columnsPage={page.columns}
           tableRows={page.tableRows}

@@ -1,6 +1,6 @@
 import { TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { SITE_URL } from '../../auth/links'
-import { INSTRUMENT_LABELS } from '../../constants'
+import { INSTRUMENT_LABELS, PROVIDER_LABELS } from '../../constants'
 import { countTunes, countTunesTitleCase, formatBytes, formatCount } from '../../text/format'
 import { localIsoDate } from '../../text/localDate'
 import { KEY } from '../../ui/keyName'
@@ -11,6 +11,7 @@ import { STATUS_HEADER, TITLE_FIELD, TUNING_HEADER } from '../tune/tuneFormCopy'
 import { NOTES_SECTION } from '../tune/tuneScreenCopy'
 import { IMPORT_LIMIT } from './review/reviewModel'
 import type { MergeChange } from './review/merge'
+import type { PlaylistService } from './sources/playlistLink'
 import type { PlainTarget } from './table/targets'
 
 export const IMPORT_TUNES = 'Import Tunes'
@@ -403,6 +404,10 @@ export const NO_TUNES_FOUND = 'No tunes found.'
 export function tunesFoundText(n: number, pages = 0): string {
   const found = `${countTunes(n)} found`
   return pages > 1 ? `${found} on ${formatCount(pages)} pages` : found
+}
+/** How many tracks a playlist gave, and from which service. */
+export function tracksFromText(n: number, service: PlaylistService): string {
+  return `${n === 1 ? '1 track' : `${formatCount(n)} tracks`} from ${PROVIDER_LABELS[service]}.`
 }
 export const CLICK_TO_CHANGE = 'Click any value to change it.'
 export const TAP_TO_CHANGE = 'Tap any value to change it.'

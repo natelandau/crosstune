@@ -485,9 +485,16 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const receive = (source: ImportSource, basis: Basis, found: FoundData) => {
     if (found.kind === 'tunes') {
-      const { tunes, listName, unreadCount, isReadWithoutAI, unansweredList } = found
+      const { tunes, playlistService, listName, unreadCount } = found
+      const { isReadWithoutAI, unansweredList } = found
       review.start(tunes, { listName, unreadCount })
-      const opened = { name: 'review', source, columns: null, tableRows: [] } as const
+      const opened = {
+        name: 'review',
+        source,
+        columns: null,
+        tableRows: [],
+        playlistService,
+      } as const
       move((current) => pageOpened(current, { ...opened, isReadWithoutAI, unansweredList }, basis))
       return
     }
@@ -509,7 +516,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }
 
   const back = () => {
-    if (review.pending) return
+    if (review.pending || googleSheets.isAwayNow()) return
     const isPhotoReview = page.name === 'review' && page.source === 'photo'
     const hasPageToRead = !photoPages.pages.every(isRead(pageReads.results))
     move((current) => {
@@ -912,6 +919,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     receive('playlist', isWhole ? link : read, {
       kind: 'tunes',
       tunes,
+      playlistService: playlistServiceOf(link) ?? undefined,
       listName: name ?? undefined,
       unreadCount: isWhole && position !== null ? 1 : 0,
     })
@@ -969,6 +977,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const sheetsLoadProblem = googleSheets.hasFailedToLoad ? 'not_loaded' : null
   const sheetsProblem = online ? sheetsLoadProblem : 'offline'
   const chooseSheet = () => {
+    if (googleSheets.isAwayNow()) return
     clearFileErrors()
     // A person who returned with Google's window still open chooses again, and only that counts.
     requestStop.current?.abort()
@@ -976,7 +985,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     requestStop.current = stop
     const isAbandoned = abandonedTest()
     void fileAction.attempt(async () => {
-      const result = await googleSheets.choose(stop.signal)
+      const result = await googleSheets.choose(stop.signal, isAbandoned)
       if ((await isAbandoned()) || stop.signal.aborted) return
       if (result.kind === 'read') {
         const { workbook, title } = result
@@ -1001,7 +1010,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }
 
   const openFiles = (files: File[]) => {
-    if (review.pending || question.current || files.length === 0) return
+    if (review.pending || googleSheets.isAwayNow()) return
+    if (question.current || files.length === 0) return
     // Another page would stop the reads, and the pages sent now would be paid for twice.
     if (placeRead !== null) return
     const reason = refusalOf(files)
@@ -1037,7 +1047,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const isDraggingFiles = useWindowFileDrop(active && !googleSheets.isAway, openFiles)
 
   const cancel = async (toPremium = false) => {
-    if (review.pending) return
+    if (review.pending || googleSheets.isAwayNow()) return
     if (hasData && !(await askDiscard())) return
     setWantsPremium(toPremium)
     setClosing(true)
@@ -1069,7 +1079,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       else void replaceColumns(step)
     },
     receive,
-    goForward: () => goOnAhead() ?? undefined,
+    goForward: () => (googleSheets.isAwayNow() ? undefined : (goOnAhead() ?? undefined)),
     canGoForward: pageForward(history) !== null,
     text,
     // New text is the person's answer to a refused file.

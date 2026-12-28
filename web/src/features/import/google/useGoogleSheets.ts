@@ -13,13 +13,19 @@ export interface GoogleSheets {
   load: () => void
   /**
    * Let the person choose one of their sheets, and read it. Call it in a click. Abort `signal`
-   * once they leave the import or choose again.
+   * once they leave the import or choose again. `isAbandoned` says whether they left, after the
+   * answer when a question of the import is on screen.
    */
-  choose: (signal: AbortSignal) => Promise<SheetRead>
+  choose: (signal: AbortSignal, isAbandoned: () => Promise<boolean>) => Promise<SheetRead>
   /** The read of the chosen sheet, for the button that shows it. */
   read: Promise<void> | null
   /** True while Google's windows are open. The import must be hidden then, as it would cover them. */
   isAway: boolean
+  /**
+   * The same, as it is at the call. An import that is leaving the page can still be pressed and
+   * shows an older `isAway`, so check this before a press changes anything.
+   */
+  isAwayNow: () => boolean
   /** Call once the hidden import has left the page. */
   onHidden: () => void
 }
@@ -57,6 +63,8 @@ export function useGoogleSheets(isShown: boolean): GoogleSheets {
   const isAwayRef = useRef(false)
   const isHiddenRef = useRef(false)
   const hiddenRef = useRef<() => void>(() => {})
+  /** Counts the choices that were started, to know the last one. */
+  const choices = useRef(0)
 
   const load = () => {
     loadGoogleApis().then(setGoogle, () => setHasFailed(true))
@@ -79,9 +87,14 @@ export function useGoogleSheets(isShown: boolean): GoogleSheets {
     flushSync(() => setIsAway(false))
   }
 
-  const choose = async (signal: AbortSignal): Promise<SheetRead> => {
+  const choose = async (
+    signal: AbortSignal,
+    isAbandoned: () => Promise<boolean>,
+  ): Promise<SheetRead> => {
     const settings = googleSettings()
     if (!google || !settings || isAwayRef.current) return { kind: 'cancelled' }
+    choices.current += 1
+    const choice = choices.current
     try {
       // The window opens now, before the import has left, as browsers block one that opens later.
       const asked = askForAccess(google, settings, signal)
@@ -89,9 +102,12 @@ export function useGoogleSheets(isShown: boolean): GoogleSheets {
       void hide()
       const access = await asked.finally(stopWatching)
       if (access.kind !== 'given') return access
+      // A person who returned early can have a question on screen, which the Picker would cover.
+      if (await isAbandoned()) return { kind: 'cancelled' }
       // The Picker opens on this page, where the import would cover it and hold the focus.
       await hide()
       await focusReturned()
+      if (signal.aborted) return { kind: 'cancelled' }
       const focused = document.activeElement
       const pick = await pickSheet(google, settings, access.token, signal)
       if (focused instanceof HTMLElement) focused.focus({ preventScroll: true })
@@ -101,9 +117,12 @@ export function useGoogleSheets(isShown: boolean): GoogleSheets {
       setRead(reading.then(() => {}))
       return await reading
     } finally {
-      setRead(null)
-      // A choice that was given up can have a new one under way, with its own windows open.
-      if (!signal.aborted) comeBack()
+      // A choice that was given up can have a new one under way, with its own windows open. The
+      // last one always brings the import back, however it ended.
+      if (choices.current === choice) {
+        setRead(null)
+        comeBack()
+      }
     }
   }
 
@@ -117,6 +136,7 @@ export function useGoogleSheets(isShown: boolean): GoogleSheets {
     choose,
     read,
     isAway,
+    isAwayNow: () => isAwayRef.current,
     onHidden: () => {
       isHiddenRef.current = true
       hiddenRef.current()

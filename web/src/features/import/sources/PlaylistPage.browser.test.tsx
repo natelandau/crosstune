@@ -19,6 +19,7 @@ import {
   REVIEW,
   SERVICE_TOO_SLOW,
   SPOTIFY_COMING_SOON,
+  tracksFromText,
 } from '../importCopy'
 import { IMPORT_LIMIT } from '../review/reviewModel'
 
@@ -56,6 +57,7 @@ it('reads a playlist with Return, through to the catalog', async () => {
   await openPage()
   await field().fill(` ${LINK} `)
   await userEvent.keyboard('{Enter}')
+  await expect.element(dialog().getByText(tracksFromText(2, 'tidal'))).toBeVisible()
   await button(addTunesLabel(2)).click()
   await expect.poll(() => storedTitles(db)).toEqual(['Lost Girl', 'Sally Ann'])
   // The link is done with, so the next import starts without it.

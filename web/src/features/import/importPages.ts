@@ -1,5 +1,6 @@
 import type { FoundTune } from './foundTune'
 import type { Instrument } from '../../api/vocabulary'
+import type { PlaylistService } from './sources/playlistLink'
 import type { TableRow } from './table/cells'
 import type { ColumnChoice } from './table/columns'
 import type { Workbook } from './table/workbook'
@@ -44,6 +45,8 @@ export interface ReviewPageData {
   columns: ColumnsPageData | null
   /** The table's row of each tune, in the order of the tunes. */
   tableRows: readonly TableRow[]
+  /** The service of the playlist that the tunes are the tracks of. */
+  playlistService?: PlaylistService
   /** True for a list that AI should have read and did not, which the page says. */
   isReadWithoutAI?: boolean
   /** The list, when Continue on the same text sends it to AI again. */
@@ -54,6 +57,8 @@ export interface ReviewPageData {
 export interface FoundTunes {
   kind: 'tunes'
   tunes: FoundTune[]
+  /** The service of the playlist that the tunes are the tracks of. */
+  playlistService?: PlaylistService
   /** The name for a new list, such as the playlist's. */
   listName?: string
   /** At least how many more tunes the source holds past the import limit, which were not read. */

@@ -30,6 +30,7 @@ import {
   SHORTENED_NOTE,
   TAP_TO_CHANGE,
   trackOfList,
+  tracksFromText,
   tuneOfList,
   tunesFoundText,
   tunesHeader,
@@ -38,6 +39,7 @@ import {
 import { ImportHelp } from '../ImportHelp'
 import type { ColumnChoices, ColumnsPageData, FoundTable, ImportSource } from '../importPages'
 import { OPENER, openerMark } from '../openerMark'
+import type { PlaylistService } from '../sources/playlistLink'
 import type { PhotoPage } from '../sources/usePhotoPages'
 import type { TableRow } from '../table/cells'
 import type { ColumnTarget } from '../table/targets'
@@ -72,6 +74,7 @@ const NO_BUTTON_PROPS = {}
 export function ReviewPage({
   review,
   source,
+  playlistService,
   photos,
   columnsPage,
   tableRows,
@@ -82,6 +85,8 @@ export function ReviewPage({
 }: SheetActions & {
   review: ReviewSession
   source: ImportSource
+  /** The service of the playlist that the tunes are the tracks of. */
+  playlistService?: PlaylistService
   /** The photos that the tunes were read from. None for another source. */
   photos: readonly PhotoPage[]
   /** The columns that the tunes were read with, or null for tunes that no table gave. */
@@ -97,7 +102,6 @@ export function ReviewPage({
   const isPhone = frame === 'phone'
   const isWide = frame === 'wide'
   const isTouch = useStampedDensity() === 'touch'
-  const isPlaylist = source === 'playlist'
   const showsHelp =
     source === 'paste' && (rows.length === 0 || dropped > 0 || rows.some((row) => row.shortened))
 
@@ -154,7 +158,7 @@ export function ReviewPage({
           <PhoneReview
             review={review}
             actions={actions}
-            isPlaylist={isPlaylist}
+            playlistService={playlistService}
             onSetForAll={onSetForAll}
           />
         )}
@@ -167,7 +171,7 @@ export function ReviewPage({
               <LargeReview
                 review={review}
                 actions={actions}
-                isPlaylist={isPlaylist}
+                playlistService={playlistService}
                 note={isTouch ? TAP_TO_CHANGE : CLICK_TO_CHANGE}
                 header={<FoundTuneTableHeader />}
                 isBesidePhotos={photos.length > 0}
@@ -189,8 +193,8 @@ export function ReviewPage({
 interface ListProps {
   review: ReviewSession
   actions: FoundTuneActions
-  /** True for the tracks of a playlist, which are called tracks where they share a name. */
-  isPlaylist?: boolean
+  /** Set for a playlist, whose tunes are called tracks where they share a name. */
+  playlistService?: PlaylistService
 }
 
 /** How the person changes what the columns of a table are imported as. */
@@ -233,9 +237,10 @@ function notesOf(row: ReviewRow, notImported: readonly string[], saysHardToRead:
 function PhoneReview({
   review,
   actions,
-  isPlaylist = false,
+  playlistService,
   onSetForAll,
 }: ListProps & { onSetForAll: () => void }) {
+  const isPlaylist = playlistService !== undefined
   const { rows, questions, played, defaultStatus } = review
   const { names, nameOfRow, ownTune, notes } = useRowTexts(review, isPlaylist)
   const asking = new Set(questions.map(({ row }) => row))
@@ -265,6 +270,9 @@ function PhoneReview({
   )
   return (
     <>
+      {playlistService && (
+        <p className="t-body px-4 pt-4">{tracksFromText(rows.length, playlistService)}</p>
+      )}
       <SameNameQuestions
         review={review}
         names={names}
@@ -358,7 +366,7 @@ interface SheetLayout {
 function LargeReview({
   review,
   actions,
-  isPlaylist = false,
+  playlistService,
   note,
   header,
   sheet,
@@ -374,6 +382,7 @@ function LargeReview({
   /** Shows between the note and the tunes. */
   children?: ReactNode
 }) {
+  const isPlaylist = playlistService !== undefined
   const { rows, questions, tunings, turnsOn, played, defaultStatus } = review
   const { names, nameOfPlace, nameOfRow, ownTune, notes } = useRowTexts(review, isPlaylist)
   const isWide = useFrame() === 'wide'
@@ -414,7 +423,11 @@ function LargeReview({
         <div className="flex items-center gap-3 px-4 pt-4">
           <div className="min-w-0 flex-1">
             {rows.length > 0 && (
-              <p className="t-body font-semibold">{tunesFoundText(rows.length, pagesWithTunes)}</p>
+              <p className="t-body font-semibold">
+                {playlistService
+                  ? tracksFromText(rows.length, playlistService)
+                  : tunesFoundText(rows.length, pagesWithTunes)}
+              </p>
             )}
             <p className="t-body text-secondary">{note}</p>
           </div>
