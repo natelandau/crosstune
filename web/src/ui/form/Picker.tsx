@@ -40,11 +40,15 @@ const EMPTY = '\u0000empty'
 const INVALID = 'ring-danger rounded-(--radius) ring-2 ring-inset'
 
 /**
- * At the largest text size a value wraps, since even a short one may not fit beside its label.
- * With a pointer the value holds a copy of its option's text, which has its own one-line rule.
+ * At the largest text size the label and the value wrap, since even a short value may not fit
+ * beside its label. The label narrows first, down to its longest word, so a word of the value
+ * splits only when it is too long for the rest of the row.
  */
-const WRAPS_WHEN_LARGE =
-  'in-data-[text-size=large]:py-1.5 in-data-[text-size=large]:wrap-break-word in-data-[text-size=large]:whitespace-normal in-data-[text-size=large]:**:whitespace-normal'
+const LABEL_WHEN_LARGE = 'in-data-[text-size=large]:py-1.5 in-data-[text-size=large]:shrink-9999'
+/** The box beside the label starts at the width of its value, which is what the label gives way to. */
+const BESIDE_LABEL_WHEN_LARGE = 'in-data-[text-size=large]:basis-auto'
+/** With a pointer the value holds a copy of its option's text, which has its own one-line rule. */
+const VALUE_WHEN_LARGE = `${BESIDE_LABEL_WHEN_LARGE} in-data-[text-size=large]:py-1.5 in-data-[text-size=large]:wrap-break-word in-data-[text-size=large]:whitespace-normal in-data-[text-size=large]:**:whitespace-normal`
 
 /**
  * A closed choice as a field row: the label leads and the current value trails, eliding
@@ -106,7 +110,7 @@ export function Picker({
   const shown = chosen?.label ?? emptyLabel ?? ''
   const mask = (option?: PickerOption) => (option?.isMasked ? 'ph-no-capture' : '')
   // A chosen value reads as a value; the empty choice reads like Not set in a text field.
-  const valueClass = `${FIELD_VALUE_SHAPE} ${WRAPS_WHEN_LARGE} ${selected === EMPTY ? 'text-secondary' : 'text-primary'} ${mask(chosen)}`
+  const valueClass = `${FIELD_VALUE_SHAPE} ${VALUE_WHEN_LARGE} ${selected === EMPTY ? 'text-secondary' : 'text-primary'} ${mask(chosen)}`
 
   if (touch) {
     return (
@@ -121,7 +125,7 @@ export function Picker({
             data-invalid={isInvalid || undefined}
             className={`${FIELD_ROW_PRESSABLE} disabled:opacity-40 ${invalid}`}
           >
-            <span className={FIELD_LABEL}>{label}</span>
+            <span className={`${FIELD_LABEL} ${LABEL_WHEN_LARGE}`}>{label}</span>
             <span className={valueClass}>{shown}</span>
             <ChevronsUpDown className="text-secondary size-4 shrink-0" aria-hidden />
           </AriaButton>
@@ -160,12 +164,12 @@ export function Picker({
       // The whole root: React Aria adds a hidden native select holding every option's label.
       className={`${FIELD_ROW_BARE} ${ROW_HOVER} relative data-[disabled]:opacity-40 data-[disabled]:hover:bg-transparent ${invalid} ${all.some((option) => option.isMasked) ? 'ph-no-capture' : ''}`}
     >
-      <Label className={`${FIELD_LABEL} ps-4`}>{label}</Label>
+      <Label className={`${FIELD_LABEL} ${LABEL_WHEN_LARGE} ps-4`}>{label}</Label>
       {/* The button's hit area covers the whole row, so a press on the label opens it too. */}
       <AriaButton
         aria-describedby={isInvalid ? describedBy : undefined}
         data-invalid={isInvalid || undefined}
-        className="flex min-h-(--size-row) min-w-0 flex-1 items-center justify-end gap-1 pe-4 after:absolute after:inset-0 after:content-['']"
+        className={`flex min-h-(--size-row) min-w-0 flex-1 items-center justify-end gap-1 pe-4 after:absolute after:inset-0 after:content-[''] ${BESIDE_LABEL_WHEN_LARGE}`}
       >
         <SelectValue className={valueClass} />
         <ChevronsUpDown className="text-secondary size-4 shrink-0" aria-hidden />
