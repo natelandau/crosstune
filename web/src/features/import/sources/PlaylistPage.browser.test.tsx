@@ -15,6 +15,7 @@ import {
   PLAYLIST_LINK,
   PLAYLIST_NOT_OPEN,
   PLAYLIST_PARTLY_READ,
+  PLAYLISTS_UNAVAILABLE,
   READING_PLAYLIST,
   REVIEW,
   PLAYLIST_FAILED,
@@ -98,20 +99,22 @@ it.each<[string, string, PlaylistOutcome, string]>([
   await expect.element(dialog().getByRole('alert')).not.toBeInTheDocument()
 })
 
-it('says so when neither photos nor playlists can be read', async () => {
+it.each([
+  ['only playlists are', 20, PLAYLISTS_UNAVAILABLE],
+  ['photos and playlists are', 0, PHOTOS_AND_PLAYLISTS_UNAVAILABLE],
+])('names what is off when %s', async (_, limit, reason) => {
   const { engine } = answering({ kind: 'unavailable' })
   const readAllowance = async () => ({
     used: 0,
-    limit: 0,
+    limit,
     photo_pages_this_month: 0,
     photo_pages_per_month: null,
     month_resets_on: null,
   })
   mountImport({ engine: { ...engine, readAllowance } })
   await read()
-  await expect
-    .element(dialog().getByRole('alert'))
-    .toHaveTextContent(PHOTOS_AND_PLAYLISTS_UNAVAILABLE)
+  // The whole text, as one of the two can end with the other's words.
+  await expect.element(dialog().getByText(reason, { exact: true })).toBeVisible()
 })
 
 it('says that a playlist holds more than one import can', async () => {

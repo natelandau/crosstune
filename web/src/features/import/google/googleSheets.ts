@@ -149,7 +149,10 @@ async function requestJson<Body>(url: string, init: RequestInit): Promise<Body> 
     if (!response.ok) throw new SheetsRequestError(response.status)
     return (await response.json()) as Body
   } catch (error) {
-    const isTooSlow = error instanceof DOMException && error.name === 'TimeoutError'
+    // WebKit reports a time limit as an AbortError. `readSheet` tells it from a person who left.
+    const isTooSlow =
+      error instanceof DOMException &&
+      (error.name === 'TimeoutError' || error.name === 'AbortError')
     // The browser's own failure to send a request, and an answer that was cut off.
     if (isTooSlow || error instanceof TypeError || error instanceof SyntaxError) {
       throw new SheetsRequestError(null)

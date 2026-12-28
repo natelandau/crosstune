@@ -205,8 +205,10 @@ export const NOT_A_PLAYLIST_LINK = 'Paste a link to an Apple Music or TIDAL play
 export const PLAYLIST_NOT_OPEN =
   "Crosstune can't open this playlist. Make sure it is shared or public, then try again."
 export const SERVICE_TOO_SLOW = 'The music service took too long. Try again.'
-/** For a service that failed or stays busy. A case of its own, so its words can change alone. */
-export const PLAYLIST_FAILED = 'The music service took too long. Try again.'
+/** For a service that failed or stays busy. */
+export const PLAYLIST_FAILED = "Crosstune couldn't read this playlist. Try again."
+export const PLAYLISTS_UNAVAILABLE =
+  'Playlist links are not available right now. Try again later, or paste your list.'
 export const PHOTOS_AND_PLAYLISTS_UNAVAILABLE =
   'Photos and playlist links are not available right now. Try again later, or paste your list.'
 export const READING_PLAYLIST = 'Reading your playlist…'
@@ -251,6 +253,7 @@ export const SHEET_ACCESS_REFUSED =
   "Google didn't give access to the sheet. Try again and allow access."
 export const SHEET_TOO_LARGE =
   'This sheet has too much in it to import. Split it into smaller sheets, then try again.'
+export const NO_TUNES_IN_SHEET = 'No tunes found in this sheet.'
 export const FILE_STEPS = [
   'Choose the file with your tunes.',
   'If it has columns, check that each one goes to the right place.',

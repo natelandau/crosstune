@@ -28,11 +28,13 @@ import {
   GOOGLE_SHEETS,
   IMPORT_OFFLINE,
   NO_TUNES_IN_FILE,
+  NO_TUNES_IN_SHEET,
   NOT_A_PLAYLIST_LINK,
   PASTE_NOT_LOADED,
   PHOTOS_AND_PLAYLISTS_UNAVAILABLE,
   photosLeftOutText,
   PLAYLIST_FAILED,
+  PLAYLISTS_UNAVAILABLE,
   PLAYLIST_NOT_OPEN,
   SERVICE_TOO_SLOW,
   SHEET_ACCESS_REFUSED,
@@ -261,7 +263,7 @@ const SHEET_FAILURE_TEXTS: Readonly<Record<SheetFailure, string>> = {
   refused: SHEET_ACCESS_REFUSED,
   blocked: allowPopups('Google'),
   too_large: SHEET_TOO_LARGE,
-  no_tunes: NO_TUNES_IN_FILE,
+  no_tunes: NO_TUNES_IN_SHEET,
   unavailable: unavailableNow(GOOGLE_SHEETS),
 }
 
@@ -973,9 +975,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (stop === 'offline') return IMPORT_OFFLINE
     if (stop === 'not_found') return PLAYLIST_NOT_OPEN
     if (stop === 'too_slow') return SERVICE_TOO_SLOW
-    return stop === 'unavailable' && photosBlockRef.current === 'unavailable'
+    if (stop === 'failed') return PLAYLIST_FAILED
+    return photosBlockRef.current === 'unavailable'
       ? PHOTOS_AND_PLAYLISTS_UNAVAILABLE
-      : PLAYLIST_FAILED
+      : PLAYLISTS_UNAVAILABLE
   }
 
   /** Read a playlist, from the start or on from where a read stopped. */

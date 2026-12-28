@@ -106,8 +106,11 @@ describe('readSheet', () => {
     })
   })
 
-  it('gives up on a request that takes too long', async () => {
-    const tooLong = AbortSignal.abort(new DOMException('Too long', 'TimeoutError'))
+  it.each([
+    ['Chromium', 'TimeoutError'],
+    ['WebKit', 'AbortError'],
+  ])('gives up on a request that takes too long, as %s reports it', async (_, name) => {
+    const tooLong = AbortSignal.abort(new DOMException('Too long', name))
     vi.spyOn(AbortSignal, 'timeout').mockReturnValue(tooLong)
     vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
       init.signal?.throwIfAborted()
