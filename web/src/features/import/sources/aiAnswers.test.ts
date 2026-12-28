@@ -66,6 +66,11 @@ function openImport(before: StoredPermission) {
     stored: () => stored,
     allow: (question: AIQuestion) => noted(answers.allow(question, store)),
     refuse: (question: AIQuestion) => noted(answers.refuse(question, store)),
+    /** The switch in Settings. Its own write is never held. */
+    setSwitch: (next: StoredPermission) =>
+      answers.replaceAll(async () => {
+        stored = next
+      }),
     hold: writes.hold,
     release: writes.release,
     holdReads: reads.hold,
@@ -205,18 +210,43 @@ it.each<[string, StoredPermission, ((current: Import) => unknown)[], StoredPermi
     NEVER_ASKED,
   ],
   [
-    'the switch in Settings, before the yes is saved',
+    'the same, with a second yes that waits for the first no',
     NEVER_ASKED,
     [
-      ({ holdReads }) => holdReads(),
       yes(LIST),
-      turnOffElsewhere,
-      ({ answers }) => answers.dropYeses(),
-      ({ releaseReads }) => releaseReads(),
+      ({ hold }) => hold(),
+      no(LIST),
+      yes(LIST),
+      ({ answers, store }) => answers.startImport(store),
+      no(LIST),
+      ({ release }) => release(),
+    ],
+    NEVER_ASKED,
+  ],
+  [
+    'the switch in Settings turned off while a yes is saved',
+    NEVER_ASKED,
+    [
+      ({ hold }) => hold(),
+      yes(LIST),
+      ({ setSwitch }) => void setSwitch(TURNED_OFF),
+      ({ release }) => release(),
     ],
     TURNED_OFF,
   ],
-])('a no beats an older yes: %s', async (_, before, steps, expected) => {
+  [
+    'the switch in Settings turned on while a no is saved',
+    NEVER_ASKED,
+    [
+      yes(LIST),
+      ({ hold }) => hold(),
+      no(LIST),
+      ({ setSwitch }) => void setSwitch(ALLOWED),
+      ({ release }) => release(),
+    ],
+    ALLOWED,
+  ],
+])('the last answer is stored: %s', async (_, before, steps, expected) => {
   const current = openImport(before)
   for (const step of steps) {
     await step(current)

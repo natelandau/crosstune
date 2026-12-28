@@ -72,10 +72,7 @@ function AIReadingGroup() {
   const { attempt, error } = useAction()
   const change = (allowed: boolean) =>
     void attempt(
-      async () => {
-        await setAllAIAllowed(db, userId, allowed)
-        aiAnswersFor(db).dropYeses()
-      },
+      () => aiAnswersFor(db).replaceAll(() => setAllAIAllowed(db, userId, allowed)),
       () => analytics.send('setting_changed', { setting: 'read_lists_with_ai', value: allowed }),
     )
   return (
