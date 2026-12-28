@@ -56,8 +56,8 @@ struct WorkbookTests {
         #expect(throws: sheet.error) { try Workbook.read(data) }
     }
 
-    @Test(arguments: SheetAtXMLLimit.allCases)
-    fileprivate func opensASheetAtALimitOfTheXML(_ sheet: SheetAtXMLLimit) throws {
+    @Test(arguments: UnusualSheet.allCases)
+    fileprivate func opensAnUnusualSheet(_ sheet: UnusualSheet) throws {
         #expect(try Workbook.read(workbookFile(sheet: Data(sheet.xml.utf8))).tabs.map(\.rows) == [[["1"]]])
     }
 
@@ -171,9 +171,9 @@ private enum HostileSheet: CaseIterable {
     }
 }
 
-/// Sheets with one cell, `1`, that have as much as a reader must allow.
-private enum SheetAtXMLLimit: CaseIterable {
-    case attributes, namespaces, depth, quotesInAValue
+/// Sheets with one cell, `1`, that few apps write but a reader must allow. The first ones are at a limit.
+private enum UnusualSheet: CaseIterable {
+    case attributes, namespaces, depth, quotesInAValue, accentInAPrefix
 
     var xml: String {
         let row = "<row><c><v>1</v></c></row>"
@@ -194,6 +194,8 @@ private enum SheetAtXMLLimit: CaseIterable {
                 with: String(repeating: "<a>", count: 99) + String(repeating: "</a>", count: 99) + "<sheetData>")
         case .quotesInAValue:
             sheet.replacing("<row>", with: "<row a=\"\(String(repeating: "'", count: 10_000))\">")
+        case .accentInAPrefix:
+            "<é:worksheet xmlns:é='u'><é:sheetData><é:row><é:c><é:v>1</é:v></é:c></é:row></é:sheetData></é:worksheet>"
         }
     }
 }

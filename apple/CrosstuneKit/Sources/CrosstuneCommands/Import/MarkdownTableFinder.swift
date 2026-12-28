@@ -37,24 +37,24 @@ func markdownTables(in lines: [MarkdownLine]) throws(ImportTextError) -> [FoundM
 /// How many cells the rows of the table in a block have fewer than its line of names. The package adds
 /// them, and ends a table where it has added 524,288.
 private func missingCellCount(in block: ArraySlice<MarkdownLine>) -> Int {
-    let divider = block.indices.dropFirst().first { index in
+    guard let divider = firstDivider(in: block) else { return 0 }
+    let nameCount = block[divider].cellCount
+    return block[(divider + 1)...].reduce(0) { $0 + max(0, nameCount - $1.cellCount) }
+}
+
+/// The place of the divider of the first table in a block of lines.
+private func firstDivider(in block: ArraySlice<MarkdownLine>) -> Int? {
+    block.indices.dropFirst().first { index in
+        // The package is slow, so it reads only a line that already looks right, and only two lines
         block[index].canBeDivider && block[index].cellCount == block[index - 1].cellCount
             && document(of: block[(index - 1)...index]).child(at: 0) is Table
     }
-    guard let divider else { return 0 }
-    let nameCount = block[divider].cellCount
-    return block[(divider + 1)...].reduce(0) { $0 + max(0, nameCount - $1.cellCount) }
 }
 
 /// The first table in a block of lines where the package stopped at a line that only looks like a
 /// divider.
 private func laterTable(in block: ArraySlice<MarkdownLine>) -> FoundMarkdownTable? {
-    for index in block.indices.dropFirst() where block[index].canBeDivider {
-        // Two lines are enough to see it, and the whole block each time would be slow
-        guard document(of: block[(index - 1)...index]).child(at: 0) is Table else { continue }
-        return tableAtStart(of: block[(index - 1)...])
-    }
-    return nil
+    firstDivider(in: block).flatMap { tableAtStart(of: block[($0 - 1)...]) }
 }
 
 private func tableAtStart(of lines: ArraySlice<MarkdownLine>) -> FoundMarkdownTable? {

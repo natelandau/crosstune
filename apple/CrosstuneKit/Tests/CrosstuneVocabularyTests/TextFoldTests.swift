@@ -39,9 +39,9 @@ struct TextFoldTests {
     }
 
     /// Decomposing puts marks in order, and slowly when many are not.
-    @Test(.timeLimit(.minutes(1))) func foldsLongRunsOfMarksQuickly() {
-        let text = "a" + String(repeating: "\u{301}\u{323}", count: 25_000)
-        #expect((0..<100).allSatisfy { _ in foldText(text) == "a" })
+    @Test(.timeLimit(.minutes(1)), arguments: [("\u{301}\u{323}", 1_000_000), ("\u{F73}", 2_500_000)])
+    func foldsALongRunOfMarksQuickly(_ marks: String, _ count: Int) {
+        #expect(foldText("a" + String(repeating: marks, count: count)) == "a")
     }
 
     /// Two marks that stay are put in order, unless a mark between them keeps them apart.

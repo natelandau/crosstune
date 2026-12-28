@@ -25,7 +25,10 @@ struct WorkbookPackage {
     ) throws(WorkbookError) {
         guard names.allSatisfy({ $0.text.utf8.count <= ZipDirectory.nameLimit }) else { throw .tooLarge }
         let found = directory.found(names)
-        guard let archive = try? Archive(data: directory.file(with: found), accessMode: .read) else {
+        let archive: Archive
+        do {
+            archive = try Archive(data: directory.file(with: found), accessMode: .read)
+        } catch {
             throw .notAWorkbook
         }
         var unpackedCount = 0

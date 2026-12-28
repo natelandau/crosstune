@@ -17,8 +17,9 @@ struct ZipDirectory {
 
     init(_ data: Data) throws(WorkbookError) {
         file = [UInt8](data)
-        guard var (start, count) = place() else { throw .notAWorkbook }
-        for index in 0..<max(0, count) {
+        guard let place = place() else { throw .notAWorkbook }
+        var start = place.start
+        for index in 0..<max(0, place.count) {
             // A damaged file can have fewer entries than it says
             guard let record = record(at: start) else { break }
             guard index < Self.entryLimit else { throw .tooLarge }

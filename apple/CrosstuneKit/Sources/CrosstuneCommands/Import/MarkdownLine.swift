@@ -37,16 +37,31 @@ struct MarkdownLine {
                 Array(String(scalars: written.first == "|" ? written : ["|"] + written).utf8))
             self.row = row
             outline = Self.outline(ofRow: row)
+            canBeDivider = Self.isDivider(outline)
         } else {
             row = nil
             outline = Self.outline(ofText: written)
+            canBeDivider = false
         }
     }
 
-    /// Whether the line can be the `---` and `:-:` between the names and the rows of a table.
-    var canBeDivider: Bool {
-        row != nil && outline.contains(UInt8(ascii: "-"))
-            && outline.allSatisfy { ["|", "-", ":", " ", "\t"].contains(Unicode.Scalar($0)) }
+    /// Whether the line is the `---` and `:-:` between the names and the rows of a table, when the line
+    /// above it has as many cells.
+    let canBeDivider: Bool
+
+    private static func isDivider(_ outline: [UInt8]) -> Bool {
+        let (bar, dash, colon) = (UInt8(ascii: "|"), UInt8(ascii: "-"), UInt8(ascii: ":"))
+        // The spaces of the package, with the vertical tab and the form feed
+        let isSpace = { (byte: UInt8) in byte == 0x20 || byte == 0x09 || byte == 0x0B || byte == 0x0C }
+        guard outline.allSatisfy({ $0 == bar || $0 == dash || $0 == colon || isSpace($0) }) else { return false }
+        let cells = outline.last == bar ? outline.dropFirst().dropLast() : outline.dropFirst()
+        return cells.split(separator: bar, omittingEmptySubsequences: false).allSatisfy { cell in
+            var dashes = cell.drop(while: isSpace)
+            while let last = dashes.last, isSpace(last) { dashes.removeLast() }
+            if dashes.first == colon { dashes.removeFirst() }
+            if dashes.last == colon { dashes.removeLast() }
+            return !dashes.isEmpty && dashes.allSatisfy { $0 == dash }
+        }
     }
 
     /// How many cells the line has. A `|` at its end only closes the last one.

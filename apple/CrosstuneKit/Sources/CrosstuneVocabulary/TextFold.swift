@@ -56,7 +56,9 @@ private func withFewerMarks(_ text: String) -> String {
         if order == 0 {
             // This also keeps a nonspacing mark that others cannot move past
             if !marks.isEmpty { appendMarks() }
-            scalars.append(scalar)
+            // Foundation splits these three into marks that it then sorts. U+034F stops others in the
+            // same way, and has no parts.
+            scalars.append(["\u{F73}", "\u{F75}", "\u{F81}"].contains(scalar) ? "\u{34F}" : scalar)
         } else if scalar.properties.generalCategory != .nonspacingMark {
             marks.append((order, scalar))
         }

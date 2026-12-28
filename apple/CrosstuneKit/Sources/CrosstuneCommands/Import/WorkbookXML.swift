@@ -227,8 +227,11 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
     }
 
     private static func localName(_ name: String) -> String {
-        guard name.utf8.allSatisfy({ $0 < 0x80 }) else { return "" }
-        return String(decoding: name.utf8.reversed().prefix { $0 != UInt8(ascii: ":") }.reversed(), as: UTF8.self)
+        let bytes = name.utf8
+        guard let end = bytes.lastIndex(where: { $0 == UInt8(ascii: ":") || $0 >= 0x80 }) else { return name }
+        // Only the prefix can have other characters than ASCII
+        guard bytes[end] == UInt8(ascii: ":") else { return "" }
+        return String(decoding: bytes[bytes.index(after: end)...], as: UTF8.self)
     }
 
     private static func prefixes(declaredIn attributes: [String: String]) -> [TextKey: Bool] {
