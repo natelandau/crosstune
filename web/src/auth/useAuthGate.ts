@@ -134,7 +134,9 @@ export function useAuthGate(clock: GateClock = REAL_CLOCK): AuthGateResult {
     if (!isOtherUser) return
     clearSessionState()
     clearRememberedLocations()
-    history.replaceState(null, '', SIGN_IN_PATH)
+    // The router finds how far a Back went by this index. The rest belongs to the last account.
+    const entry = history.state as { idx?: number } | null
+    history.replaceState(entry?.idx === undefined ? null : { idx: entry.idx }, '', SIGN_IN_PATH)
     // Must follow the clearing, which a render cannot do, and before the next paint.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLastUser(admittedUser)

@@ -92,6 +92,8 @@ vi.mock('@clerk/react', () => ({
 
 interface FirstDraw {
   address: string
+  /** Where the entry is in the browser's history, which the router needs to hold Back. */
+  index: unknown
   search: string
   place: string | undefined
   catalog: string | undefined
@@ -109,6 +111,7 @@ vi.mock('./AppData', () => ({
     if (!app.firstDraws.has(userId))
       app.firstDraws.set(userId, {
         address: router.state.location.pathname,
+        index: (history.state as { idx?: unknown } | null)?.idx,
         search: readSearchQuery('catalog'),
         place,
         catalog: rememberedLocation('catalog'),
@@ -469,8 +472,21 @@ describe('AuthGate', () => {
 
   describe('what the app first shows once Clerk loads', () => {
     const TUNE = '/catalog/tune-of-the-remembered-one'
-    const KEPT = { address: TUNE, search: 'soldier', place: 'name:the barn', catalog: TUNE }
-    const CLEARED = { address: '/', search: '', place: undefined, catalog: undefined }
+    const INDEX = 3
+    const KEPT: FirstDraw = {
+      address: TUNE,
+      index: INDEX,
+      search: 'soldier',
+      place: 'name:the barn',
+      catalog: TUNE,
+    }
+    const CLEARED: FirstDraw = {
+      address: '/',
+      index: INDEX,
+      search: '',
+      place: undefined,
+      catalog: undefined,
+    }
     // A new element each time, as the same one is not drawn again.
     const gate = () => (
       <AuthGate>
@@ -480,7 +496,7 @@ describe('AuthGate', () => {
 
     beforeEach(() => {
       app.firstDraws.clear()
-      history.replaceState(null, '', TUNE)
+      history.replaceState({ idx: INDEX }, '', TUNE)
       writeSearchQuery('catalog', 'soldier')
       setOpenPlace({ key: 'name:the barn', recordingIds: ['r1'] })
       rememberLocation('catalog', TUNE)
