@@ -6,18 +6,20 @@ import CrosstuneVocabulary
 func writtenModes(_ text: ScalarText) -> [String]? {
     let words = text.split(omittingEmptySubsequences: false) { [",", ";", "/", "&"].contains($0) }
     guard words.count <= Vocabulary.Limits.Tune.modes else { return nil }
-    let lettered = zip(["a", "b", "c", "d"], words).compactMap(modeOfPart)
+    let lettered = zip(["a", "b", "c", "d"] as [TextKey], words).compactMap(modeOfPart)
     if lettered.count == words.count { return lettered }
     let modes = words.compactMap { WrittenKey.modeWords[$0.normalizedPhrase()] }
     return modes.count == words.count ? modes : nil
 }
 
 /// The mode after the letter of a part and a `:`.
-private func modeOfPart(_ letter: String, _ text: ScalarText) -> String? {
+private func modeOfPart(_ letter: TextKey, _ text: ScalarText) -> String? {
     guard let colon = text.firstIndex(of: ":"), text[..<colon].normalizedPhrase() == letter else { return nil }
     let word = text[(colon + 1)...].normalizedPhrase()
-    return word == "other" ? word : WrittenKey.modeWords[word]
+    return word == "other" ? word.text : WrittenKey.modeWords[word]
 }
+
+private let timeSignatures = Set(Vocabulary.timeSignatures.map { TextKey($0) })
 
 /// The time signature that the whole text gives, or nil when the app has none like it.
 func writtenTimeSignature(_ text: ScalarText) -> String? {
@@ -25,5 +27,5 @@ func writtenTimeSignature(_ text: ScalarText) -> String? {
         String(scalars: $0.trimmedSpaces())
     }
     let written = numbers.joined(separator: "/")
-    return numbers.count == 2 && Vocabulary.timeSignatures.contains(written) ? written : nil
+    return numbers.count == 2 && timeSignatures.contains(TextKey(written)) ? written : nil
 }

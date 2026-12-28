@@ -15,7 +15,7 @@ enum KeyCase {
 
 extension WrittenKey {
     /// The words for each mode. `m` is not here: it counts only directly after the key.
-    static let modeWords: [String: String] = [
+    static let modeWords: [TextKey: String] = [
         "major": "major", "maj": "major",
         "minor": "minor", "min": "minor",
         "mixolydian": "mixolydian", "mixo": "mixolydian", "mix": "mixolydian",
@@ -55,8 +55,8 @@ extension WrittenKey {
                 }
             }
             guard let wordStart = wordStart(in: text, after: end) else { return }
-            for (word, mode) in modeWords where text.hasWord(word, at: wordStart) {
-                matches.append((WrittenKey(key: key, modes: [mode]), wordStart + word.count))
+            for (word, mode) in modeWords where text.hasWord(word.text, at: wordStart) {
+                matches.append((WrittenKey(key: key, modes: [mode]), wordStart + word.text.count))
             }
         }
 
@@ -105,18 +105,18 @@ struct WrittenTuning: Equatable {
 
 extension WrittenTuning {
     /// The names of each suggested tuning, in small letters, by its letters.
-    static let names: [String: Set<String>] = {
-        var names: [String: Set<String>] = [:]
+    static let names: [String: Set<TextKey>] = {
+        var names: [String: Set<TextKey>] = [:]
         for suggestion in SuggestedTuning.byInstrument.values.joined() {
-            names[suggestion.letters, default: []].formUnion(suggestion.name.map { [$0] } ?? [])
+            names[suggestion.letters, default: []].formUnion(suggestion.name.map { [TextKey($0)] } ?? [])
         }
         return names
     }()
 
     /// The names that give their letters with nothing else: those of one tuning only. `irish` has
     /// one, but it is more often the kind of tune.
-    private static let lettersByName: [String: String] = {
-        var letters: [String: [String]] = [:]
+    private static let lettersByName: [TextKey: String] = {
+        var letters: [TextKey: [String]] = [:]
         for (tuning, tuningNames) in names {
             for name in tuningNames where name != "irish" { letters[name, default: []].append(tuning) }
         }
@@ -125,7 +125,7 @@ extension WrittenTuning {
 
     /// The suggested letters by the form that they are compared in. Two tunings that differ only in
     /// case must not stop an import, so one of them wins.
-    private static let lettersByComparableLetters: [String: String] = Dictionary(
+    private static let lettersByComparableLetters: [TextKey: String] = Dictionary(
         names.keys.map { (comparableTuningLetters($0.unicodeScalars), $0) }, uniquingKeysWith: min)
 
     /// The suggested tuning whose letters are the whole text.
@@ -134,7 +134,7 @@ extension WrittenTuning {
         guard text.count <= 12 else { return nil }
         let written = withPlainSharps(text)
         if names[written] != nil { return written }
-        return lettersByComparableLetters[trimmedText(comparableTuningLetters(text))]
+        return lettersByComparableLetters[TextKey(trimmedText(comparableTuningLetters(text).text))]
     }
 
     /// The tuning that the whole text gives as brackets in a title can hold it: the letters, a name
@@ -183,15 +183,15 @@ enum WrittenStatus {
             "tunes i want to learn",
         ],
     ]
-    private static let statuses: [String: String] = byPhrase(phrases)
+    private static let statuses: [TextKey: String] = byPhrase(phrases)
     /// Phrases that can also be a title, so they need something beside them that shows a status.
-    private static let ambiguousStatuses: [String: String] = byPhrase([
+    private static let ambiguousStatuses: [TextKey: String] = byPhrase([
         "known": ["know", "i know"], "learning": ["in progress"],
     ])
 
-    private static func byPhrase(_ phrases: [String: [String]]) -> [String: String] {
+    private static func byPhrase(_ phrases: [String: [String]]) -> [TextKey: String] {
         Dictionary(
-            uniqueKeysWithValues: phrases.flatMap { status, phrases in phrases.map { ($0, status) } })
+            uniqueKeysWithValues: phrases.flatMap { status, phrases in phrases.map { (TextKey($0), status) } })
     }
 
     /// The status that the whole text names. `isMarked` says that something beside the text, such

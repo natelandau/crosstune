@@ -51,6 +51,12 @@ extension Unicode.Scalar {
     }
 }
 
+// A `String` that a file holds is never compared with `==`, or used as a key, when it can be long:
+// both go through all the combining marks at its end each time. Its `TextKey` compares by code unit.
+extension TextKey: ExpressibleByStringLiteral {
+    public init(stringLiteral value: String) { self.init(value) }
+}
+
 extension String {
     init(scalars: some Sequence<Unicode.Scalar>) {
         var view = String.UnicodeScalarView()
@@ -93,11 +99,11 @@ extension BidirectionalCollection where Element == Unicode.Scalar {
 
     /// The words between whitespace, in ASCII small letters, with one space between them. A phrase
     /// read this way can be compared with one from a table.
-    func normalizedPhrase() -> String {
+    func normalizedPhrase() -> TextKey {
         let words = split(whereSeparator: isECMAScriptSpace).map { word in
             String(scalars: word.lazy.map(\.asciiLowercased))
         }
-        return words.joined(separator: " ")
+        return TextKey(words.joined(separator: " "))
     }
 }
 

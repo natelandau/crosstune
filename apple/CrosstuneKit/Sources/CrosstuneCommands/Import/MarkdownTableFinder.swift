@@ -12,9 +12,11 @@ struct FoundMarkdownTable {
 /// The tables that stand on their own in the text, not in a list or a quote.
 func markdownTables(in lines: [MarkdownLine]) throws(ImportTextError) -> [FoundMarkdownTable] {
     guard lines.contains(where: \.canBeDivider) else { return [] }
+    let blocks = lines.split { $0.row == nil }.filter { $0.dropFirst().contains(where: \.canBeDivider) }
+    let rows = blocks.joined()
     // The package uses a few hundred bytes for each cell, the empty ones at the end of a row included
-    let rows = lines.split { $0.row == nil }.filter { $0.dropFirst().contains(where: \.canBeDivider) }.joined()
     guard rows.reduce(0, { $0 + ($1.canBeDivider ? 0 : $1.cellCount) }) <= 1_000_000,
+        blocks.reduce(0, { $0 + missingCellCount(in: $1) }) <= 500_000,
         !rows.contains(where: hasTooLongCell)
     else { throw .tooLarge }
 
@@ -30,6 +32,18 @@ func markdownTables(in lines: [MarkdownLine]) throws(ImportTextError) -> [FoundM
         }
     }
     return tables
+}
+
+/// How many cells the rows of the table in a block have fewer than its line of names. The package adds
+/// them, and ends a table where it has added 524,288.
+private func missingCellCount(in block: ArraySlice<MarkdownLine>) -> Int {
+    let divider = block.indices.dropFirst().first { index in
+        block[index].canBeDivider && block[index].cellCount == block[index - 1].cellCount
+            && document(of: block[(index - 1)...index]).child(at: 0) is Table
+    }
+    guard let divider else { return 0 }
+    let nameCount = block[divider].cellCount
+    return block[(divider + 1)...].reduce(0) { $0 + max(0, nameCount - $1.cellCount) }
 }
 
 /// The first table in a block of lines where the package stopped at a line that only looks like a

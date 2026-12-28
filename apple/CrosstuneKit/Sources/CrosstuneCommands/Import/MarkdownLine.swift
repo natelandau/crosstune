@@ -101,15 +101,56 @@ struct MarkdownLine {
         if bytes.starts(with: "~~~".utf8) || bytes.starts(with: "<![CDATA[".utf8) { return bytes }
         // With another backtick in it, this is a line of text
         if bytes.starts(with: "```".utf8) { return withoutMarks(bytes, keeping: "`") }
-        if bytes.isEmpty || text.first == "<" { return withoutMarks(bytes) }
-        // The package uses very much memory for a `<` or `&`. Only a `>` can end a block of HTML.
-        return [UInt8(ascii: "x")] + (bytes.contains(UInt8(ascii: ">")) ? withoutMarks(bytes) : [])
+        let outline = withoutMarks(bytes)
+        return bytes.isEmpty || text.first == "<" ? outline : [UInt8(ascii: "x")] + outline
     }
 
     private static func withoutMarks(_ bytes: [UInt8], keeping kept: Unicode.Scalar? = nil) -> [UInt8] {
         let marks = (["*", "_", "~", "[", "`", "^", "\"", "\\"] as Set<Unicode.Scalar>).subtracting(
             kept.map { [$0] } ?? [])
-        return bytes.map { marks.contains(Unicode.Scalar($0)) ? UInt8(ascii: "x") : $0 }
+        return withoutCostlySigns(bytes, outline: bytes.map { marks.contains(Unicode.Scalar($0)) ? x : $0 })
+    }
+
+    /// The outline without the signs that the package uses very much memory for when a line is full of
+    /// them. What stays places something: a `<` or `!` that starts a block of HTML, and one of each end
+    /// of such a block.
+    private static func withoutCostlySigns(_ bytes: [UInt8], outline: [UInt8]) -> [UInt8] {
+        let isRow = bytes.first == UInt8(ascii: "|")
+        var outline = outline
+        var canEndHTML = true
+        // The two brackets of the first `]]>`
+        var bracketsOfEnd: ClosedRange<Int>?
+        for index in bytes.indices {
+            switch Unicode.Scalar(bytes[index]) {
+            // In a tag, a `%` is wrong wherever one of these is, and a `"` wherever a `<` is
+            case "!" where index > 1 || bytes[0] != UInt8(ascii: "<"), "&": outline[index] = UInt8(ascii: "%")
+            case "]":
+                if bracketsOfEnd == nil, bytes[index...].starts(with: "]]>".utf8) {
+                    bracketsOfEnd = index...(index + 1)
+                }
+                if bracketsOfEnd?.contains(index) != true { outline[index] = UInt8(ascii: "%") }
+            case "<" where index > 0:
+                if canEndHTML, isEndOfHTML(bytes[index...]) {
+                    canEndHTML = false
+                } else {
+                    // A line full of `"` is slow too, and one is enough for a run
+                    let isInRun = index > 1 && bytes[index - 1] == bytes[index]
+                    outline[index] = isInRun ? x : UInt8(ascii: "\"")
+                }
+            // A row never starts a tag
+            case ".", "'": if isRow { outline[index] = x }
+            default: break
+            }
+        }
+        return outline
+    }
+
+    private static let x = UInt8(ascii: "x")
+
+    /// Whether the text starts with a tag that ends a block of HTML which goes on past an empty line.
+    private static func isEndOfHTML(_ text: ArraySlice<UInt8>) -> Bool {
+        let start = text.prefix(11).map { Unicode.Scalar($0) }
+        return ["</script>", "</pre>", "</style>", "</textarea>"].contains { start.hasWord($0, at: 0) }
     }
 
     /// Whether the line is the start or end of a block of code, or holds only one `|`.

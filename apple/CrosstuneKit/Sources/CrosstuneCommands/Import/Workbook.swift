@@ -1,3 +1,4 @@
+import CrosstuneVocabulary
 import Foundation
 
 /// The cells of an Excel file. The rules for reading one are in `fixtures/import/README.md`, which
@@ -52,24 +53,21 @@ extension Workbook {
         guard let workbookRelationship = packageRelationships.first(where: { $0.isType("officeDocument") }) else {
             throw .notAWorkbook
         }
-        let workbookName = try workbookRelationship.partName()
+        let workbookName = workbookRelationship.partName()
         let index = WorkbookIndexReader()
         try package.unpack(workbookName, with: index)
         let relationships = try package.relationships(of: workbookName)
 
-        var relationshipsByID: [String: WorkbookRelationship] = [:]
-        for relationship in relationships where relationshipsByID[relationship.id] == nil {
-            relationshipsByID[relationship.id] = relationship
-        }
-        var sheets: [(name: String, part: String)] = []
+        let relationshipsByID = Dictionary(relationships.map { (TextKey($0.id), $0) }) { first, _ in first }
+        var sheets: [(name: String, part: TextKey)] = []
         // Very many sheets can name one relationship with a long target
-        var partNamesByID: [String: String] = [:]
+        var partNamesByID: [TextKey: TextKey] = [:]
         for sheet in index.sheets where !sheet.isHidden {
-            guard let relationship = relationshipsByID[sheet.relationshipID] else { throw .notAWorkbook }
+            let id = TextKey(sheet.relationshipID)
+            guard let relationship = relationshipsByID[id] else { throw .notAWorkbook }
             guard relationship.isType("worksheet") else { continue }
-            let part: String
-            if let known = partNamesByID[relationship.id] { part = known } else { part = try relationship.partName() }
-            partNamesByID[relationship.id] = part
+            let part = partNamesByID[id] ?? relationship.partName()
+            partNamesByID[id] = part
             sheets.append((sheet.name, part))
         }
         guard !sheets.isEmpty else { throw .notAWorkbook }
@@ -81,7 +79,7 @@ extension Workbook {
 
         let tabCounts = Dictionary(sheets.map { ($0.part, 1) }, uniquingKeysWith: +)
         var size = TableSize()
-        var rowsByPart: [String: [[String]]] = [:]
+        var rowsByPart: [TextKey: [[String]]] = [:]
         try package.unpack(Set(tabCounts.keys)) { name, part throws(WorkbookError) in
             let reader = SheetReader(sharedStrings: strings.strings, tabCount: tabCounts[name] ?? 1, size: size)
             try parse(part, with: reader)

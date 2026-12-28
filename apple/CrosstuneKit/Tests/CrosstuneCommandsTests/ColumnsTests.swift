@@ -103,6 +103,23 @@ struct ColumnsTests {
     }
 }
 
+struct LongRunOfMarksTests {
+    /// Two kinds of combining marks in turn, as long as a cell or line can be.
+    private let marks = "a" + String(repeating: "\u{301}\u{323}", count: 24_900)
+
+    /// Folding or comparing such a text again and again takes minutes.
+    @Test(.timeLimit(.minutes(1)), arguments: ["Banjo", "Other"])
+    func readsAColumn(_ name: String) {
+        let table = ImportTable(rows: [["Title", name]] + Array(repeating: ["Lost Girl", marks], count: 10))
+        #expect(table.tunes(with: table.chooseColumns(played: [])).count == 10)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func readsAList() throws {
+        let lines = Array(repeating: marks, count: 20) + Array(repeating: "Lost Girl (\(marks))", count: 20)
+        #expect(try ListReader.read(lines.joined(separator: "\n")).tunes.count == 40)
+    }
+}
+
 private enum HostileMarkdown: CaseIterable {
     case nestedQuotes, nestedLists, nestedMarks, nestedMarksAfterBackticks, nestedMarksInACell
     case nestedMarksInACellOverTheLimit, rowsOfEmptyCells

@@ -3,7 +3,7 @@ import Testing
 
 /// A text at a limit of the shared rules, and the same text just over it.
 private enum ImportTextLimit: CaseIterable {
-    case cellsInAFile, cellsInAPaste, cellsInMarkdownTables
+    case cellsInAFile, cellsInAPaste, cellsInMarkdownTables, missingCellsInMarkdownTables
     case charactersInACellOfAFile, charactersInACellOfAPaste, charactersInACellOfAMarkdownTable
     case charactersInAPaste, charactersInALineOfAList, charactersInALineBesideAMarkdownTable
     case linesAroundMarkdownTables, tunesOfAList
@@ -24,6 +24,8 @@ private enum ImportTextLimit: CaseIterable {
         case .cellsInMarkdownTables:
             // With no name in common, the row of table number `n` has `n` cells
             (1...1_412 + extra).map { "| Name \($0) |\n|--|\n| a |\n" }.joined(separator: "\n")
+        case .missingCellsInMarkdownTables:
+            sparseTable(names: 501, rows: 500) + "\n" + sparseTable(names: 501, rows: 500 + extra)
         case .charactersInACellOfAFile: "\(longText),a"
         case .charactersInACellOfAPaste: "\(longText)\ta"
         case .charactersInACellOfAMarkdownTable: "| Tune |\n|--|\n| \(longText) |"
@@ -48,7 +50,8 @@ private enum ImportTextLimit: CaseIterable {
         case .cellsInAFile, .charactersInACellOfAFile: _ = try DelimitedText.rows(inFile: text)
         case .cellsInAPaste, .charactersInACellOfAPaste, .charactersInAPaste:
             _ = try #require(try DelimitedText.rows(inPaste: text))
-        case .cellsInMarkdownTables, .charactersInACellOfAMarkdownTable, .charactersInALineBesideAMarkdownTable,
+        case .cellsInMarkdownTables, .missingCellsInMarkdownTables, .charactersInACellOfAMarkdownTable,
+            .charactersInALineBesideAMarkdownTable,
             .linesAroundMarkdownTables:
             _ = try #require(try MarkdownTable(text))
         case .charactersInALineOfAList, .tunesOfAList: _ = try ListReader.read(text)
@@ -56,11 +59,26 @@ private enum ImportTextLimit: CaseIterable {
     }
 }
 
+/// A Markdown table whose rows have only one cell.
+private func sparseTable(names: Int, rows: Int) -> String {
+    func line(_ cell: String) -> String { String(repeating: "|\(cell)", count: names) + "|\n" }
+    return line("a") + line("-") + String(repeating: "|x\n", count: rows)
+}
+
 struct ImportTextLimitTests {
     @Test(arguments: ImportTextLimit.allCases)
     fileprivate func refusesATextOnlyOverItsLimit(_ limit: ImportTextLimit) throws {
         try limit.read(limit.text(isOver: false))
         #expect(throws: ImportTextError.tooLarge) { try limit.read(limit.text(isOver: true)) }
+    }
+
+    /// The Markdown package ends a table where it has added too many missing cells, and the rows after
+    /// that would be read as a list.
+    @Test func keepsOrRefusesEveryRowOfASparseMarkdownTable() throws {
+        let table = try #require(try MarkdownTable(sparseTable(names: 501, rows: 1_000)))
+        #expect(table.rows.count == 1_001)
+        #expect(table.otherTunes.isEmpty)
+        #expect(throws: ImportTextError.tooLarge) { try MarkdownTable(sparseTable(names: 30, rows: 20_000)) }
     }
 
     /// A pasted list can be larger than a table.

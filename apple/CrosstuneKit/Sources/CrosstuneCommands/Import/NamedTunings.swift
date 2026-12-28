@@ -31,7 +31,7 @@ struct TuningPart {
         let tuning = String(scalars: tuningText)
         guard
             let instrument = fittingInstrument(
-                among: instruments, played: played, tunings: tuning.isEmpty ? [] : [tuning])
+                among: instruments, played: played, tunings: tuning.isEmpty ? [] : [TextKey(tuning)])
         else { return nil }
 
         var value = Value(instrument: instrument)
@@ -84,11 +84,11 @@ func usableTuning(_ text: String, for instrument: String) -> String? {
 }
 
 /// The one instrument that has every known tuning, of those the musician plays, or else of all.
-func fittingInstrument(among possible: [String], played: Set<String>, tunings: Set<String>) -> String? {
+func fittingInstrument(among possible: [String], played: Set<String>, tunings: Set<TextKey>) -> String? {
     if possible.count == 1 { return possible[0] }
     var fitting = possible
     for tuning in tunings where !fitting.isEmpty {
-        let having = possible.filter { suggestedTuning(tuning, for: $0) != nil }
+        let having = possible.filter { suggestedTuning(tuning.text, for: $0) != nil }
         if !having.isEmpty { fitting.removeAll { !having.contains($0) } }
     }
     let playedFitting = fitting.filter(played.contains)

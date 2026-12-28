@@ -1,22 +1,41 @@
+import CrosstuneVocabulary
 import Foundation
 
 /// An XML element of a workbook, by its local name.
 struct WorkbookElement {
+    /// Empty for a name with other characters than ASCII, which no reader looks for.
     let name: String
     /// By the name as written, with its prefix.
     let attributes: [String: String]
     /// The elements that hold this one, the outer ones first.
     let parents: [String]
-    /// The namespace declarations of each open element and of this one, by their attribute name.
-    fileprivate let namespaces: [[String: String]]
+    fileprivate let prefixes: PrefixesInForce
 
-    /// The attribute with this local name and a prefix for a namespace with this end.
-    func attribute(_ localName: String, inNamespaceEnding end: String) -> String? {
-        attributes.first { name, _ in
-            let parts = name.split(separator: ":")
-            return parts.count == 2 && parts[1] == localName
-                && namespaces.lazy.compactMap({ $0["xmlns:\(parts[0])"] }).last?.hasSuffix(end) == true
-        }?.value
+    /// The ID of the relationship that the element names, by its `id` in the relationships namespace.
+    var relationshipID: String? {
+        // Two of them can be there only in a damaged file, and the order of a dictionary is random
+        attributes.filter { name, _ in
+            let end = ":id".utf8
+            guard name.utf8.count > end.count, name.utf8.suffix(end.count).elementsEqual(end) else { return false }
+            return prefixes.areForRelationships(
+                TextKey(String(decoding: name.utf8.dropLast(end.count), as: UTF8.self)))
+        }.min { precedes($0.key, $1.key) }?.value
+    }
+}
+
+/// Which prefixes stand for the relationships namespace. It has a stack for each prefix, so finding
+/// one costs the same at any depth.
+private struct PrefixesInForce {
+    private var stacks: [TextKey: [Bool]] = [:]
+
+    func areForRelationships(_ prefix: TextKey) -> Bool { stacks[prefix]?.last == true }
+
+    mutating func add(_ prefixes: [TextKey: Bool]) {
+        for (prefix, isForRelationships) in prefixes { stacks[prefix, default: []].append(isForRelationships) }
+    }
+
+    mutating func remove(_ prefixes: [TextKey: Bool]) {
+        for prefix in prefixes.keys { _ = stacks[prefix]?.popLast() }
     }
 }
 
@@ -160,7 +179,9 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
     private let reader: any WorkbookPartReader
     /// The local names.
     private var openElements: [String] = []
-    private var namespaces: [[String: String]] = []
+    private var prefixes = PrefixesInForce()
+    /// The prefixes that each open element declares, and whether each is for relationships.
+    private var declaredPrefixes: [[TextKey: Bool]] = []
 
     init(_ reader: any WorkbookPartReader) { self.reader = reader }
 
@@ -192,15 +213,33 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
         _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName: String?,
         attributes: [String: String]
     ) {
-        let name = elementName.split(separator: ":").last.map(String.init) ?? elementName
-        namespaces.append(attributes.filter { $0.key.hasPrefix("xmlns:") })
+        let name = Self.localName(elementName)
+        let declared = Self.prefixes(declaredIn: attributes)
+        prefixes.add(declared)
+        declaredPrefixes.append(declared)
         forward(parser) { () throws(WorkbookError) in
             guard openElements.count < XMLLimits.depth else { throw .tooLarge }
             try reader.startElement(
                 WorkbookElement(
-                    name: name, attributes: attributes, parents: openElements, namespaces: namespaces))
+                    name: name, attributes: attributes, parents: openElements, prefixes: prefixes))
         }
         openElements.append(name)
+    }
+
+    private static func localName(_ name: String) -> String {
+        guard name.utf8.allSatisfy({ $0 < 0x80 }) else { return "" }
+        return String(decoding: name.utf8.reversed().prefix { $0 != UInt8(ascii: ":") }.reversed(), as: UTF8.self)
+    }
+
+    private static func prefixes(declaredIn attributes: [String: String]) -> [TextKey: Bool] {
+        let start = "xmlns:".utf8
+        let end = "/relationships".utf8
+        var declared: [TextKey: Bool] = [:]
+        for (name, namespace) in attributes where name.utf8.starts(with: start) {
+            declared[TextKey(String(decoding: name.utf8.dropFirst(start.count), as: UTF8.self))] =
+                namespace.utf8.suffix(end.count).elementsEqual(end)
+        }
+        return declared
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
@@ -209,7 +248,7 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
 
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
         let name = openElements.removeLast()
-        namespaces.removeLast()
+        prefixes.remove(declaredPrefixes.removeLast())
         forward(parser) { () throws(WorkbookError) in
             try reader.endElement(name, parents: openElements)
         }

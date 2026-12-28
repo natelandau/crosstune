@@ -38,6 +38,20 @@ struct TextFoldTests {
         #expect(sameText("F\u{EA}te", "Fe\u{302}te"))
     }
 
+    /// Decomposing puts marks in order, and slowly when many are not.
+    @Test(.timeLimit(.minutes(1))) func foldsLongRunsOfMarksQuickly() {
+        let text = "a" + String(repeating: "\u{301}\u{323}", count: 25_000)
+        #expect((0..<100).allSatisfy { _ in foldText(text) == "a" })
+    }
+
+    /// Two marks that stay are put in order, unless a mark between them keeps them apart.
+    @Test(arguments: [
+        ("a\u{1D16D}\u{301}\u{1D165}", "a\u{1D165}\u{1D16D}"), ("a\u{1D16D}\u{34F}\u{1D165}", "a\u{1D16D}\u{1D165}"),
+    ])
+    func ordersTheMarksThatStay(_ text: String, _ key: String) {
+        #expect(Array(foldText(text).utf16) == Array(key.utf16))
+    }
+
     @Test func keepsDifferentLettersApart() {
         #expect(sameText("Stra\u{DF}e", "Strasse") == false)
         #expect(sameText("\u{131}", "i") == false)

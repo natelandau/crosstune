@@ -16,7 +16,7 @@ final class WorkbookIndexReader: WorkbookPartReader {
         if element.name == "workbookPr" {
             date1904 = ["1", "true"].contains(element.attributes["date1904"])
         } else if element.name == "sheet", element.parents.last == "sheets" {
-            guard let id = element.attribute("id", inNamespaceEnding: "/relationships") else { throw .notAWorkbook }
+            guard let id = element.relationshipID else { throw .notAWorkbook }
             sheets.append(
                 Sheet(
                     name: element.attributes["name"] ?? "",
@@ -182,7 +182,7 @@ final class SheetReader: WorkbookPartReader {
             case "0", "false": return "FALSE"
             default: return ""
             }
-        case "d": return String(cell.value.prefix { $0 != "T" })
+        case "d": return String(scalars: cell.value.unicodeScalars.prefix { $0 != "T" })
         case "e": return ""
         default: throw .notAWorkbook
         }

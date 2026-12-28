@@ -14,14 +14,14 @@ struct TitleAndEndings {
     let tuning: WrittenTuning?
 
     /// Words that make the key or tuning after them a part of the title, as in `Waltz in A`.
-    private static let wordsBeforeTitleEnd: Set<String> = [
+    private static let wordsBeforeTitleEnd: Set<TextKey> = [
         "an", "the", "my", "i", "and", "or", "&", "+", "as", "at", "en", "for", "from", "in", "of", "to", "with",
         "chord", "class", "exhibit", "grade", "key", "letter", "model", "no", "no.", "number", "part", "plan",
         "section", "side", "string", "type", "version", "vitamin", "mr", "mr.", "mrs", "mrs.", "ms", "ms.",
         "cross", "double", "drop", "open", "standard",
     ]
     /// Tuning names that are also words in titles, so they stay in front of the letters.
-    private static let namesKeptInTitles: Set<String> = ["calico", "dead man", "sawmill", "irish"]
+    private static let namesKeptInTitles: Set<TextKey> = ["calico", "dead man", "sawmill", "irish"]
 
     init(_ written: ScalarText) {
         let brackets = BracketPairs(written)
@@ -74,7 +74,7 @@ struct TitleAndEndings {
         return nil
     }
 
-    private static func lastWord(of text: ScalarText) -> String {
+    private static func lastWord(of text: ScalarText) -> TextKey {
         let text = text.trimmedEnd(where: isECMAScriptSpace)
         let start = text.lastIndex(where: isECMAScriptSpace).map { $0 + 1 } ?? text.startIndex
         // Compared only with short words, so the start of a long one is enough
@@ -85,7 +85,7 @@ struct TitleAndEndings {
         for name in WrittenTuning.names[letters] ?? [] where !namesKeptInTitles.contains(name) {
             var start = title.endIndex
             var isWholeWord = true
-            for _ in name.split(separator: " ") {
+            for _ in name.text.split(separator: " ") {
                 let before = title[..<start].trimmedEnd(where: isECMAScriptSpace)
                 guard let space = before.lastIndex(where: isECMAScriptSpace) else {
                     isWholeWord = false

@@ -130,7 +130,7 @@ private struct ColumnDraft {
                 draft.targets[column] = .tunings
                 continue
             }
-            let tunings = Set(values[column].map(\.text))
+            let tunings = Set(values[column].map { TextKey($0.text) })
             if tunings.isEmpty {
                 draft.targets[column] = .dontImport
             } else if let instrument = fittingInstrument(among: possible, played: played, tunings: tunings) {

@@ -150,7 +150,7 @@ private struct DateScanner {
     /// The number of a month from its name, its first three letters, or `Sept`.
     mutating func month() -> Int? {
         let letters = rest.prefix { ("a"..."z").contains($0.asciiLowercased) }
-        let word = letters.normalizedPhrase()
+        let word = letters.normalizedPhrase().text
         guard word.count >= 3,
             let index = Self.months.firstIndex(where: {
                 $0 == word || $0.prefix(3) == word || (word == "sept" && $0 == "september")

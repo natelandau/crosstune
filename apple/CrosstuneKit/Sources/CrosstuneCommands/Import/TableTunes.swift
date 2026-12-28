@@ -88,7 +88,7 @@ private struct RowReader {
         if notes.unicodeScalars.count <= Vocabulary.Limits.Tune.notes {
             tune.notes = notes
         } else {
-            tune.note(.notes, notes.replacing("\n", with: " "))
+            tune.note(.notes, String(scalars: notes.unicodeScalars.map { $0 == "\n" ? " " : $0 }))
         }
     }
 

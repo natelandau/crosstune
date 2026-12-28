@@ -69,6 +69,18 @@ struct WorkbookTests {
         #expect(throws: WorkbookError.tooLarge) { try Workbook.read(data) }
     }
 
+    @Test(arguments: PackageLimit.allCases)
+    fileprivate func refusesAPackageOnlyOverItsLimit(_ limit: PackageLimit) throws {
+        #expect(try Workbook.read(limit.file(isOver: false)).tabs.map(\.rows) == [[["1"]]])
+        #expect(throws: WorkbookError.tooLarge) { try Workbook.read(limit.file(isOver: true)) }
+    }
+
+    /// A reader that goes through a long name or many prefixes again for each element takes minutes.
+    @Test(.timeLimit(.minutes(1)), arguments: SlowWorkbook.allCases)
+    fileprivate func opensAWorkbookWithManyElements(_ workbook: SlowWorkbook) throws {
+        #expect(try Workbook.read(workbook.file).tabs.isEmpty == false)
+    }
+
     /// Strings inside each other would each give the same long text again.
     @Test func readsAStringOnlyDirectlyInTheList() {
         let nested = String(repeating: "<si>", count: 98) + "<t>\(String(repeating: " ", count: 1_000_000))a</t>"
@@ -182,6 +194,71 @@ private enum SheetAtXMLLimit: CaseIterable {
                 with: String(repeating: "<a>", count: 99) + String(repeating: "</a>", count: 99) + "<sheetData>")
         case .quotesInAValue:
             sheet.replacing("<row>", with: "<row a=\"\(String(repeating: "'", count: 10_000))\">")
+        }
+    }
+}
+
+/// Workbooks with one cell, `1`, at a limit of the package and just over it.
+private enum PackageLimit: CaseIterable {
+    case entries, bytesInAPartName
+
+    func file(isOver: Bool) -> Data {
+        let extra = isOver ? 1 : 0
+        let sheet = Data(sheetXML(rows: "<row><c><v>1</v></c></row>").utf8)
+        switch self {
+        case .entries:
+            // The workbook has five entries of its own
+            return workbookFile(sheet: sheet, moreEntries: (0..<9_995 + extra).map { "\($0)" })
+        case .bytesInAPartName:
+            // Only the names of parts to read count
+            let unused = String(repeating: "a", count: 300)
+            return workbookFile(
+                sheet: sheet, sheetName: String(repeating: "\u{E9}", count: 126) + String(repeating: "a", count: extra),
+                moreRelationships: "<Relationship Id='c' Type='t' Target='\(unused)'/>", moreEntries: ["xl/\(unused)"])
+        }
+    }
+}
+
+/// Small files that hold something long and very many elements that a reader compares with it.
+private enum SlowWorkbook: CaseIterable {
+    case manyPrefixes, typeThatEndsInMarks, elementNameThatEndsInMarks, namespaceThatEndsInMarks
+    case textInManyPieces
+
+    var file: Data {
+        let sheet = Data(sheetXML(rows: "").utf8)
+        func marks(_ count: Int) -> String { String(repeating: "\u{301}", count: count) }
+        func workbook(_ namespaces: String, _ tabs: String) -> String {
+            "<workbook xmlns:r='\(relationshipsNamespace)' \(namespaces)><sheets>\(tabs)</sheets></workbook>"
+        }
+        func repeated(_ text: String, _ count: Int) -> String { String(repeating: text, count: count) }
+        switch self {
+        case .manyPrefixes:
+            let prefixes = (0..<250).map { "xmlns:p\($0)='u'" }.joined(separator: " ")
+            let ids = (0..<250).map { "p\($0):id='a'" }.joined(separator: " ")
+            let nested = repeated("<a xmlns:q='u'>", 96) + "<sheets>" + repeated("<sheet r:id='a' \(ids)/>", 2_000)
+            return workbookFile(
+                sheet: sheet,
+                workbook: "<workbook xmlns:r='\(relationshipsNamespace)' \(prefixes)>\(nested)</sheets>"
+                    + repeated("</a>", 96) + "</workbook>")
+        case .typeThatEndsInMarks:
+            return workbookFile(
+                sheet: sheet,
+                moreRelationships: "<Relationship Id='c' Type='t/worksheet\(marks(2_000_000))' Target='p'/>",
+                workbook: workbook("", "<sheet r:id='a'/>" + repeated("<sheet r:id='c'/>", 1_000)))
+        case .elementNameThatEndsInMarks:
+            let name = "sheetData\(marks(20_000))"
+            return workbookFile(
+                sheet: Data("<worksheet><\(name)>\(repeated("<row/>", 100_000))</\(name)></worksheet>".utf8))
+        case .namespaceThatEndsInMarks:
+            return workbookFile(
+                sheet: sheet,
+                workbook: workbook(
+                    "xmlns:z='u/relationships\(marks(2_000_000))'", repeated("<sheet z:id='a' r:id='a'/>", 1_000)))
+        case .textInManyPieces:
+            // The parser gives the text on each side of a comment on its own
+            let text = repeated("<!---->\u{301}", 49_000)
+            return workbookFile(
+                sheet: Data(sheetXML(rows: repeated("<row><c t='str'><v>\(text)</v></c></row>", 20)).utf8))
         }
     }
 }

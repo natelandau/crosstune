@@ -72,7 +72,7 @@ func isLinkTextWithNoTitle(_ text: ScalarText) -> Bool {
     return true
 }
 
-private let linkLabels: Set<String> = [
+private let linkLabels: Set<TextKey> = [
     "apple music", "bandcamp", "internet archive", "slippery-hill", "slippery hill", "soundcloud", "spotify", "tidal",
     "youtube", "youtube music",
     "abc", "audio", "here", "link", "links", "listen", "mp3", "notation", "pdf", "recording", "recordings",
