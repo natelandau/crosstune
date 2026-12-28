@@ -1480,9 +1480,14 @@ used. So of three rows with one title, the second asks about the first, and
 the third asks about both. When the second is merged into the first, the
 third asks only about the first.
 
-A `keepBoth` answer stays while the row has a question. When the person
-edits the title of a row, the client removes the row's answer first, so the
-new title is asked about.
+A `keepBoth` answer stays while the row has a question. The client removes
+an answer in two cases, so that the person is asked again:
+
+- The person edits the title of the row. Any answer is removed.
+- A catalog tune becomes a candidate after the person answered, for example
+  because a sync brought it. A `keepBoth` answer is removed, because it says
+  nothing about a tune that the person did not see. A `merge` answer stays,
+  because it names its tune.
 
 ### Merge All
 
