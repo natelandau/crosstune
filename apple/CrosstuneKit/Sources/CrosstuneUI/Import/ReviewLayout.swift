@@ -22,6 +22,7 @@ enum ReviewLayout {
     /// `width` then ends inside a column, which shows that there are more.
     ///
     /// - Parameter scale: How much larger than usual the text is.
+    @MainActor
     static func columnWidths(_ targets: [ColumnTarget], in width: CGFloat, scale: CGFloat = 1) -> [CGFloat] {
         let narrowest = targets.map { leastWidth($0) * scale }
         let extra = width - total(narrowest)
@@ -44,7 +45,7 @@ enum ReviewLayout {
         widths.reduce(0, +) + columnGap * CGFloat(max(widths.count - 1, 0))
     }
 
-    private static func leastWidth(_ target: ColumnTarget) -> CGFloat {
+    @MainActor private static func leastWidth(_ target: ColumnTarget) -> CGFloat {
         let usual: CGFloat =
             switch target {
             case .title: 168
@@ -65,29 +66,43 @@ enum ReviewLayout {
     /// Places the questions of a review beside its tunes where there is room, else over them. Both
     /// keep their place in the view tree, so a field in use keeps its focus and its text.
     ///
-    /// It takes two views: the questions, then the tunes.
+    /// It takes three views: the questions, the tunes, and an empty one that it makes as high as the
+    /// space that the questions need over the tunes.
     struct QuestionsAndTunesLayout: Layout {
         let hasQuestions: Bool
+        /// Where the tunes stand, or nil for right under the questions.
+        let tunesTop: CGFloat?
         /// The space under questions that are over the tunes.
         let spacing: CGFloat
 
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             let width = proposal.replacingUnspecifiedDimensions().width
             let (questions, tunes) = sizes(subviews, in: width)
-            let height =
-                isBeside(in: width) ? max(questions.height, tunes.height) : tunesTop(under: questions) + tunes.height
-            return CGSize(width: width, height: height)
+            let tunesBottom = (tunesTop ?? needed(for: questions, in: width)) + tunes.height
+            return CGSize(
+                width: width, height: isBeside(in: width) ? max(questions.height, tunesBottom) : tunesBottom)
         }
 
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
             let (questions, tunes) = sizes(subviews, in: bounds.width)
+            let needed = needed(for: questions, in: bounds.width)
+            let tunesTop = tunesTop ?? needed
             let isBeside = isBeside(in: bounds.width)
+            // Free space that holds the tunes in place is over the questions, not under them.
             subviews[0].place(
-                at: CGPoint(x: isBeside ? bounds.maxX - ReviewLayout.questionsWidth : bounds.minX, y: bounds.minY),
+                at: CGPoint(
+                    x: isBeside ? bounds.maxX - ReviewLayout.questionsWidth : bounds.minX,
+                    y: bounds.minY + max(tunesTop - needed, 0)),
                 proposal: ProposedViewSize(width: questionsWidth(in: bounds.width), height: questions.height))
             subviews[1].place(
-                at: CGPoint(x: bounds.minX, y: bounds.minY + (isBeside ? 0 : tunesTop(under: questions))),
+                at: CGPoint(x: bounds.minX, y: bounds.minY + tunesTop),
                 proposal: ProposedViewSize(width: tunesWidth(in: bounds.width), height: tunes.height))
+            subviews[2].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: needed))
+        }
+
+        /// The space that the questions need over the tunes.
+        private func needed(for questions: CGSize, in width: CGFloat) -> CGFloat {
+            hasQuestions && !isBeside(in: width) ? questions.height + spacing : 0
         }
 
         private func isBeside(in width: CGFloat) -> Bool {
@@ -100,10 +115,6 @@ enum ReviewLayout {
 
         private func tunesWidth(in width: CGFloat) -> CGFloat {
             isBeside(in: width) ? width - ReviewLayout.questionsWidth - ReviewLayout.gap : width
-        }
-
-        private func tunesTop(under questions: CGSize) -> CGFloat {
-            hasQuestions ? questions.height + spacing : 0
         }
 
         private func sizes(_ subviews: Subviews, in width: CGFloat) -> (questions: CGSize, tunes: CGSize) {

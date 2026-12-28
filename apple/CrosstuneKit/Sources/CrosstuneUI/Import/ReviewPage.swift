@@ -68,6 +68,7 @@ struct ReviewNotes: View {
         @Environment(\.dynamicTypeSize) private var typeSize
         @AccessibilityFocusState private var focusedCheck: String?
         @State private var placement = TableColumnsPlacement()
+        @State private var place = TunesPlace()
         @State private var width: CGFloat = 0
 
         var body: some View {
@@ -77,6 +78,15 @@ struct ReviewNotes: View {
                 GroupedForm {
                     if !placesQuestionsBeside { questions }
                     tunes
+                }
+                .environment(place)
+                .safeAreaPadding(.top, place.freeSpace)
+                .onScrollPhaseChange { _, phase in
+                    if phase == .idle { place.removeFreeSpace() }
+                }
+                .onChange(of: place.changeCount) { place.putBack() }
+                .onChange(of: review.id, initial: true) {
+                    review.onWillChange = { [place] change in place.reviewWillChange(change) }
                 }
                 if placesQuestionsBeside {
                     GroupedForm { questions }

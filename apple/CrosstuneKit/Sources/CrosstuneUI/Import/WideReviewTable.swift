@@ -143,6 +143,7 @@
         let placement: TableColumnsPlacement?
 
         @Environment(\.dynamicTypeSize) private var typeSize
+        @Environment(TunesPlace.self) private var tunesPlace: TunesPlace?
         @ScaledMetric private var keyWidth = FoundTuneColumns.key
         @ScaledMetric private var statusWidth = FoundTuneColumns.status
 
@@ -172,6 +173,9 @@
                 .navigationLinkIndicatorVisibility(.hidden)
                 .accessibilityLabel(ImportCopy.editTune(shown.name))
                 .contentMask()
+            }
+            .background {
+                if let tunesPlace { TuneRowMarker(row: shown.id, place: tunesPlace).accessibilityHidden(true) }
             }
         }
 

@@ -68,6 +68,14 @@ final class TableColumnsPlacement {
         scrolled = min(max(offset, 0), layout.end)
     }
 
+    /// Takes a scroll that has no start and no end, such as one from the wheel of an older mouse. A
+    /// row that scrolls goes first.
+    fileprivate func scroll(by distance: CGFloat, in layout: TableColumnsLayout) {
+        guard scrollingRow == nil else { return }
+        scrolled = min(max(offset(in: layout) + distance, 0), layout.end)
+        columnInView = nil
+    }
+
     fileprivate func endScrolling(_ row: UUID) {
         if scrollingRow == row { scrollingRow = nil }
     }
@@ -83,7 +91,7 @@ private struct TableColumnsLayout {
     private let width: CGFloat
     private let scale: CGFloat
 
-    init(_ targets: [ColumnTarget], width: CGFloat, scale: CGFloat) {
+    @MainActor init(_ targets: [ColumnTarget], width: CGFloat, scale: CGFloat) {
         self.targets = targets
         self.width = width
         self.scale = scale
@@ -164,6 +172,22 @@ struct TableColumnsRow<Cell: View>: View {
     }
 }
 
+/// Where a sideways scroll view is, and how far it can go.
+private struct SidewaysOffset: Equatable {
+    let offset: CGFloat
+    let end: CGFloat
+
+    init(_ geometry: ScrollGeometry) {
+        offset = geometry.contentOffset.x
+        end = max(geometry.contentSize.width - geometry.containerSize.width, 0)
+    }
+
+    /// Whether only a change of the widths moved the scroll view here.
+    func isClamped(from before: SidewaysOffset) -> Bool {
+        abs(offset - min(before.offset, end)) < 0.5
+    }
+}
+
 /// A sideways scroll view whose content is drawn at the offset that its table shares.
 private struct SharedSidewaysScroll<Content: View>: View {
     private let placement: TableColumnsPlacement
@@ -177,6 +201,8 @@ private struct SharedSidewaysScroll<Content: View>: View {
     @State private var current: CGFloat = 0
     /// How far the shared offset was from ``current`` when the person started to scroll here.
     @State private var lead: CGFloat = 0
+    /// The offsets that this view asked its scroll view for and that have not come yet, oldest first.
+    @State private var requested: [CGFloat] = []
 
     /// A control draws its focus ring around itself, which the scroll view would cut.
     private static var focusRingRoom: CGFloat { 4 }
@@ -217,14 +243,30 @@ private struct SharedSidewaysScroll<Content: View>: View {
                 if before == .idle { startScrolling() }
             }
         }
-        .onScrollGeometryChange(for: CGFloat.self, of: \.contentOffset.x) { _, offset in
-            current = offset
-            placement.scroll(id, to: offset + lead, in: layout)
+        .onScrollGeometryChange(for: SidewaysOffset.self, of: SidewaysOffset.init) { before, now in
+            current = now.offset
+            if placement.isScrolling(id) {
+                placement.scroll(id, to: now.offset + lead, in: layout)
+            } else if !takeRequested(now), !now.isClamped(from: before) {
+                placement.scroll(by: now.offset - before.offset, in: layout)
+            }
         }
         .onChange(of: followed(shared), initial: true) { _, offset in
-            if let offset, abs(offset - current) >= 0.5 { position.scrollTo(x: offset) }
+            guard let offset, abs(offset - current) >= 0.5 else { return }
+            requested.append(offset)
+            position.scrollTo(x: offset)
         }
         .onDisappear { placement.endScrolling(id) }
+    }
+
+    /// Whether the scroll view came to an offset that this view asked for. It can come there late,
+    /// after this view asked for another.
+    private func takeRequested(_ now: SidewaysOffset) -> Bool {
+        guard let index = requested.firstIndex(where: { abs(min($0, now.end) - now.offset) < 0.5 }) else {
+            return false
+        }
+        requested.removeSubrange(...index)
+        return true
     }
 
     /// The offset that this scroll view itself goes to. The one with the bar follows at once, so the
@@ -235,6 +277,8 @@ private struct SharedSidewaysScroll<Content: View>: View {
 
     private func startScrolling() {
         guard !placement.isScrolling(id) else { return }
+        // The person's scrolling ends the ones that this view asked for.
+        requested = []
         lead = placement.offset(in: layout) - current
         placement.startScrolling(id, in: layout)
     }

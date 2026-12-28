@@ -10,10 +10,13 @@
         let model: ImportModel
 
         @State private var placement = TableColumnsPlacement()
+        @State private var place = TunesPlace()
 
         var body: some View {
             MacFormScroll {
-                QuestionsAndTunesLayout(hasQuestions: review.hasQuestions, spacing: MacForm.sectionGap) {
+                QuestionsAndTunesLayout(
+                    hasQuestions: review.hasQuestions, tunesTop: place.tunesTop, spacing: MacForm.sectionGap
+                ) {
                     questions
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityElement(children: .contain)
@@ -21,8 +24,21 @@
                         .accessibilitySortPriority(1)
                     tunes
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    TunesScrollViewReader(place: place)
+                        .onGeometryChange(for: CGSize.self, of: \.size) { needed in
+                            place.questionsChanged(needed: needed)
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
                 .accessibilityElement(children: .contain)
+            }
+            .scrollPosition($place.scroll)
+            .onScrollPhaseChange { _, phase in
+                if phase == .idle { place.removeFreeSpace() }
+            }
+            .onChange(of: review.id, initial: true) {
+                review.onWillChange = { [place] change in place.reviewWillChange(change) }
             }
         }
 
