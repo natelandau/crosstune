@@ -1,9 +1,11 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// Says that the import is done. The Mac has the page's buttons in the sheet's footer.
+/// Says that the import is done, and what it did. The Mac has the page's buttons in the sheet's
+/// footer.
 struct DonePage: View {
     let added: Int
+    let merged: Int
     let close: () -> Void
     let importAnotherList: () -> Void
 
@@ -14,7 +16,7 @@ struct DonePage: View {
                     .font(.system(size: glyphSize))
                     .foregroundStyle(Palette.accent)
                     .accessibilityHidden(true)
-                Text(ImportCopy.tunesAdded(added))
+                Text(result)
                     .font(PageStyle.sectionHeading)
                     .accessibilityAddTraits(.isHeader)
                 Text(ImportCopy.importAnotherNote)
@@ -35,9 +37,11 @@ struct DonePage: View {
                 .buttonStyle(.text)
         }
         .onAppear {
-            AccessibilityNotification.Announcement(ImportCopy.tunesAdded(added)).post()
+            AccessibilityNotification.Announcement(result).post()
         }
     }
+
+    private var result: String { ImportCopy.done(added: added, merged: merged) }
 
     @ScaledMetric private var glyphSize: CGFloat = 48
 }

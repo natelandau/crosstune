@@ -46,7 +46,19 @@ public enum ImportPage: Hashable, Sendable {
     /// Shows the progress of a long read.
     case reading
     case review
-    case done(added: Int)
+    /// Edits one row of the review, given by its key.
+    case editTune(row: String)
+    /// Sets a value on every tune of the review.
+    case setForAll
+    case done(added: Int, merged: Int)
+
+    /// Whether the page opens over the review, which stays as it was under it.
+    var isReviewDetail: Bool {
+        switch self {
+        case .editTune, .setForAll: true
+        default: false
+        }
+    }
 
     /// A page that only leads on, so Back from the next page passes it.
     fileprivate var isPassing: Bool {

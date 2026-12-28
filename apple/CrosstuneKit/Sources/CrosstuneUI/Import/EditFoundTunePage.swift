@@ -1,0 +1,163 @@
+import CrosstuneCommands
+import CrosstuneDesign
+import CrosstuneStore
+import CrosstuneVocabulary
+import SwiftUI
+
+#if os(iOS)
+    /// One tune of the import, on a page of its own. Each change applies at once.
+    struct EditFoundTunePage: View {
+        let review: ReviewSession
+        let row: String
+
+        @FocusState private var genreFocused: Bool
+
+        var body: some View {
+            GroupedForm {
+                if let row = review.rows.first(where: { $0.key == row }) {
+                    let shown = review.shownTune(row)
+                    Section {
+                        FoundTitleField(shown: shown, review: review)
+                            .returnFocuses($genreFocused)
+                        FoundTuneNotes(
+                            details: "",
+                            notes: FoundTuneText.notes(row, notImported: shown.notImported, saysHardToRead: true))
+                    }
+                    Section(TuneFieldLabels.status) {
+                        StatusPicker(
+                            status: Binding {
+                                shown.status
+                            } set: { status in
+                                review.change(row: row.key) { $0.status = status }
+                            })
+                    }
+                    Section(TuneFieldLabels.key) {
+                        KeyChooser(
+                            key: Binding {
+                                row.tune.key ?? ""
+                            } set: { key in
+                                review.change(row: row.key) { $0.key = key.isEmpty ? nil : key }
+                            }
+                        )
+                        .chipRowInsets()
+                        .listRowBackground(Color.clear)
+                    }
+                    Section(TuneFieldLabels.details) {
+                        FoundTuneFields(shown: shown, review: review, genreFocus: $genreFocused)
+                    }
+                }
+            }
+        }
+    }
+#endif
+
+/// The rows for Mode, Genre, Type, Tuning, and Learned From of a found tune. They show and change
+/// the row's own values, not what merges into it.
+struct FoundTuneFields: View {
+    let shown: ShownTune
+    let review: ReviewSession
+    let genreFocus: FocusState<Bool>.Binding
+
+    @Environment(\.store) private var store
+    @FocusState private var typeFocused: Bool
+    @State private var learnedFromEditor = NameListEditorModel.editing(.learnedFrom)
+    /// The mode rows, whose empty one for a new part is a step that no tune stores.
+    @State private var modeValues: TuneFormValues
+    @State private var tuningFields: TuningFields
+
+    init(shown: ShownTune, review: ReviewSession, genreFocus: FocusState<Bool>.Binding) {
+        self.shown = shown
+        self.review = review
+        self.genreFocus = genreFocus
+        var values = TuneFormValues()
+        values.modes = shown.row.tune.modes
+        _modeValues = State(initialValue: values)
+        _tuningFields = State(initialValue: TuningFields(shown))
+    }
+
+    var body: some View {
+        let tune = shown.row.tune
+        ModeRows(values: $modeValues)
+            .onChange(of: modeValues.modes) { _, modes in
+                review.change(row: shown.id) { $0.modes = modes.filter { !$0.isEmpty } }
+            }
+        SuggestionField(
+            TuneFieldLabels.genre, value: text(\.genre), suggestions: Vocabulary.genres,
+            maxLength: Vocabulary.Limits.Tune.genre, focus: genreFocus
+        )
+        .returnFocuses($typeFocused)
+        SuggestionField(
+            TuneFieldLabels.tuneType, value: text(\.tuneType),
+            suggestions: TuneSuggestions.types(genre: tune.genre ?? "", catalogTypes: review.tuneTypes),
+            maxLength: Vocabulary.Limits.Tune.tuneType, focus: $typeFocused
+        )
+        .submitLabel(.done)
+        if tuningFields.showsLooseTuning {
+            SuggestionField(
+                TuneFieldLabels.tuning, value: text(\.looseTuning), suggestions: [],
+                maxLength: Vocabulary.Limits.Tune.tuning)
+        }
+        TuningRows(instruments: tuningFields.instruments, played: review.played, values: tunings)
+        NameListFormRow(
+            label: TuneFieldLabels.learnedFrom,
+            names: Binding {
+                tune.learnedFromNames
+            } set: { names in
+                review.change(row: shown.id) { $0.learnedFromNames = names }
+            },
+            editor: learnedFromEditor, field: .learnedFrom, onChangedEverywhere: review.renameLearnedFrom
+        )
+        .task { await learnedFromEditor.loadIndex(from: store) }
+        // The fields follow the answers about tunings, never the text in them, so a field stays
+        // while the person empties it. It is on this row because there can be no tuning row.
+        .onChange(of: shown.tuningChoices) { tuningFields = TuningFields(shown) }
+    }
+
+    private func text(_ field: WritableKeyPath<FoundTune, String?>) -> Binding<String> {
+        Binding {
+            shown.row.tune[keyPath: field] ?? ""
+        } set: { typed in
+            review.change(row: shown.id) { $0[keyPath: field] = typed.isEmpty ? nil : typed }
+        }
+    }
+
+    /// The tunings as the tune form's rows hold them. A write goes out for the one instrument that
+    /// it changes.
+    private var tunings: Binding<TuneFormValues> {
+        let settled = shown.tuningChoices.settle(shown.row.tune)
+        let tune = tuningFields.showsLooseTuning || settled.given == .dontImport ? shown.row.tune : settled.tune
+        var values = TuneFormValues()
+        for instrument in tuningFields.instruments {
+            values.tunings[instrument] = TuningValues(
+                tuning: tune.tunings[instrument] ?? "", capo: tune.capos[instrument])
+        }
+        return Binding {
+            values
+        } set: { changed in
+            for instrument in tuningFields.instruments
+            where changed.tuning(instrument) != values.tuning(instrument) {
+                review.setTuning(
+                    changed.tuning(instrument), instrument: instrument, row: shown.id,
+                    keepsLooseTuning: tuningFields.showsLooseTuning)
+            }
+        }
+    }
+}
+
+/// The tuning fields that one tune shows.
+private struct TuningFields: Equatable {
+    var instruments: [String]
+    /// Whether a field shows the tuning that names no instrument.
+    var showsLooseTuning: Bool
+
+    init(_ shown: ShownTune) {
+        let settled = shown.tuningChoices.settle(shown.row.tune)
+        let shownAlways = settled.isWaiting ? [] : shown.tuningChoices.played
+        instruments = Vocabulary.instruments.filter { instrument in
+            shownAlways.contains(instrument) || settled.tune.tunings[instrument] != nil
+                || settled.tune.capos[instrument] != nil
+        }
+        // A person who imports no tunings gets no field whose text Add would leave out.
+        showsLooseTuning = settled.isWaiting || (instruments.isEmpty && settled.given != .dontImport)
+    }
+}

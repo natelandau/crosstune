@@ -66,22 +66,27 @@ struct ImportModelTests {
 
     // MARK: Sources
 
-    /// The sources that are open with and without a connection and the import service.
-    nonisolated static let openSources: [(isOffline: Bool, hasService: Bool, open: Set<ImportSource>)] = [
-        (false, true, Set(ImportSource.allCases)),
-        (true, true, [.paste, .file]),
-        (false, false, [.googleSheets, .paste, .file]),
-    ]
+    /// The sources that are open with and without a connection and the import service, and what the
+    /// page says about the others.
+    nonisolated static let openSources: [(isOffline: Bool, hasService: Bool, open: Set<ImportSource>, note: String?)] =
+        [
+            (false, true, Set(ImportSource.allCases), nil),
+            (true, true, [.paste, .file], ImportCopy.offline),
+            (true, false, [.paste, .file], ImportCopy.offline),
+            (false, false, [.googleSheets, .paste, .file], ImportCopy.photosAndLinksUnavailable),
+        ]
 
     @Test("offline sources cannot be chosen", arguments: openSources)
-    func offlineSourcesCannotBeChosen(isOffline: Bool, hasService: Bool, open: Set<ImportSource>) {
+    func offlineSourcesCannotBeChosen(
+        isOffline: Bool, hasService: Bool, open: Set<ImportSource>, note: String?
+    ) {
         for source in ImportSource.allCases {
             let model = opened(isOffline: isOffline, hasImportService: hasService)
             #expect(model.canChoose(source) == open.contains(source))
             model.choose(source)
             #expect(model.page == (open.contains(source) ? source.page : .source))
         }
-        #expect((opened(isOffline: isOffline, hasImportService: hasService).sourcesNote == nil) == (open.count == 5))
+        #expect(opened(isOffline: isOffline, hasImportService: hasService).sourcesNote == note)
     }
 
     // MARK: Closing
@@ -138,19 +143,21 @@ struct ImportModelTests {
         #expect(model.review?.rows.map(\.tune.title) == ["Sally Goodin"])
     }
 
-    /// One change to a review, beside its rows.
-    enum ReviewChoice: CaseIterable { case status, list, listName }
+    /// One change to a review, beside a title.
+    enum ReviewChoice: CaseIterable { case status, list, listName, sameName, tunings }
 
     @Test(arguments: ReviewChoice.allCases)
-    func aChoiceForTheWholeReviewIsNotLostInSilence(choice: ReviewChoice) async throws {
-        try await seed()
-        let model = await reviewing("Cluck Old Hen")
+    func aChoiceInTheReviewIsNotLostInSilence(choice: ReviewChoice) async throws {
+        try await seed(titles: ["Cluck Old Hen"], instruments: ["violin", "mandolin"])
+        let model = await reviewing("Cluck Old Hen (AEAE)")
         let review = try #require(model.review)
         #expect(review.isEdited == false)
         switch choice {
-        case .status: review.defaultStatus = "known"
+        case .status: review.setStatusForAll("known")
         case .list: review.listKey = .new
         case .listName: review.listName = "Fall jam"
+        case .sameName: review.answer(.keepBoth, row: "row-0")
+        case .tunings: review.answerTunings(.dontImport)
         }
         model.back()
         model.text = "Sally Goodin"
@@ -193,7 +200,7 @@ struct ImportModelTests {
         first.listName = "Fall jam"
         model.readyMainButton(after: model.mainButtonWait)
         try await model.add()
-        #expect(model.page == .done(added: 1))
+        #expect(model.page == .done(added: 1, merged: 0))
 
         model.readyMainButton(after: model.mainButtonWait)
         model.importAnotherList()
@@ -301,6 +308,47 @@ struct ImportModelTests {
         #expect(try await storedTunes().count == 1)
     }
 
+    /// Every way that the last thing Add waits for is settled, by a press that was not for Add.
+    enum LastChoice: CaseIterable { case answer, tuning, title, unchecked, backFromEditTune }
+
+    @Test(arguments: LastChoice.allCases)
+    func thePressThatSettlesTheLastChoiceDoesNotAdd(last: LastChoice) async throws {
+        try await seed(titles: ["Soldier's Joy"], instruments: ["violin", "mandolin"])
+        let text =
+            switch last {
+            case .answer: "Soldier's Joy"
+            case .tuning: "Cluck Old Hen (AEAE)"
+            case .title, .unchecked, .backFromEditTune: "Cluck Old Hen\nRed Haired Boy"
+            }
+        let model = await reviewing(text)
+        let review = try #require(model.review)
+        if review.rows.count > 1 { review.setTitle("", row: "row-1") }
+        model.readyMainButton(after: model.mainButtonWait)
+        #expect(model.hasTunesToAdd == false)
+        switch last {
+        case .answer: review.answer(.keepBoth, row: "row-0")
+        case .tuning: review.answerTunings(.instrument("violin"))
+        case .title: review.setTitle("Sally Goodin", row: "row-1")
+        case .unchecked: review.setIncluded(false, row: "row-1")
+        case .backFromEditTune:
+            model.openReviewDetail(.editTune(row: "row-1"))
+            review.setTitle("Sally Goodin", row: "row-1")
+            model.readyMainButton(after: model.mainButtonWait)
+            #expect(model.hasTunesToAdd == false)
+            model.closeReviewDetail()
+        }
+
+        #expect(model.hasTunesToAdd)
+        #expect(model.canAdd == false)
+        try await model.add()
+        #expect(try await storedTunes().count == 1)
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add(isStrayPress: true)
+        #expect(try await storedTunes().count == 1)
+        try await model.add()
+        #expect(try await storedTunes().count > 1)
+    }
+
     @Test func aWaitOfThePageBeforeDoesNotReleaseAdd() async throws {
         try await seed()
         let model = opened()
@@ -316,23 +364,44 @@ struct ImportModelTests {
         try await seed()
         let model = await reviewing("Cluck Old Hen")
         model.requestClose()
-        model.discard(isRepeat: true)
+        model.discard(isStrayPress: true)
         #expect(model.isClosed == false)
         model.confirmsDiscard = false
 
         model.readyMainButton(after: model.mainButtonWait)
-        try await model.add(isRepeat: true)
+        try await model.add(isStrayPress: true)
         #expect(model.page == .review)
         #expect(try await storedTunes().isEmpty)
         try await model.add()
 
         model.importAnotherList()
-        #expect(model.page == .done(added: 1))
+        #expect(model.page == .done(added: 1, merged: 0))
         model.readyMainButton(after: model.mainButtonWait)
-        model.importAnotherList(isRepeat: true)
-        #expect(model.page == .done(added: 1))
+        model.importAnotherList(isStrayPress: true)
+        #expect(model.page == .done(added: 1, merged: 0))
         model.importAnotherList()
         #expect(model.page == .source)
+    }
+
+    // MARK: Held Return
+
+    /// What ends a hold whose key still reads as down.
+    enum EndOfHold: CaseIterable { case keyUp, touch, inactiveApp }
+
+    @Test(arguments: EndOfHold.allCases)
+    func aHeldReturnStopsBlockingPresses(end: EndOfHold) async throws {
+        let key = ReturnKeySource()
+        key.isDown = true
+        let returnKey = HeldReturnKey(isReturnDown: { key.isDown })
+        let following = Task { await returnKey.follow(for: .zero) }
+        try await eventually { returnKey.isHeld }
+
+        switch end {
+        case .keyUp: key.isDown = false
+        case .touch, .inactiveApp: returnKey.endHold()
+        }
+        await following.value
+        #expect(returnKey.isHeld == false)
     }
 
     // MARK: Paste to Add
@@ -356,7 +425,7 @@ struct ImportModelTests {
         let links = try await store.read { db in try RecordingLink.fetchAll(db) }
         #expect(links.map(\.tuneID) == [stored.last?.tune.id])
         #expect(links.map(\.provider) == ["youtube"])
-        #expect(model.page == .done(added: 2))
+        #expect(model.page == .done(added: 2, merged: 0))
     }
 
     @Test func aLinkThatCannotBeStoredIsLeftOutAndShown() async throws {
@@ -395,67 +464,68 @@ struct ImportModelTests {
         #expect(tuningEntry(tunings[1], instrument: "guitar").capo == 2)
     }
 
-    @Test func aRowWithTheNameOfACatalogTuneIsNotedAndAddedAsANewTune() async throws {
-        try await seed(titles: ["Soldier's Joy"])
-        let model = await reviewing("soldier's joy\nCluck Old Hen\nCluck Old Hen")
-        let review = try #require(model.review)
-        #expect(review.rows.map(review.isInCatalog) == [true, false, false])
-        #expect(review.rows.map(\.included) == [true, true, true])
-        review.setIncluded(false, row: "row-0")
-        #expect(review.isInCatalog(review.rows[0]))
-        review.setIncluded(true, row: "row-0")
-
-        review.setTitle("Sally Goodin", row: "row-0")
-        review.setTitle("Soldier's Joy", row: "row-1")
-        #expect(review.rows.map(review.isInCatalog) == [false, true, false])
-
-        model.readyMainButton(after: model.mainButtonWait)
-        try await model.add()
-        #expect(
-            try await storedTunes().map(\.tune.title)
-                == ["Cluck Old Hen", "Sally Goodin", "Soldier's Joy", "Soldier's Joy"])
-    }
-
-    @Test func addWaitsForAllThatItNeeds() async throws {
+    @Test func aNewListWithNoNameTakesTheSuggestedOne() async throws {
         try await seed()
-        let model = await reviewing("Cluck Old Hen\nRed Haired Boy")
-        model.readyMainButton(after: model.mainButtonWait)
+        let model = await reviewing("Cluck Old Hen")
         let review = try #require(model.review)
-        #expect(model.canAdd)
-
-        review.setTitle("  ", row: "row-1")
-        #expect(review.count == 1)
-        #expect(model.canAdd == false)
-        review.setIncluded(false, row: "row-1")
-        #expect(model.canAdd)
-
+        let suggested = review.listName
         review.listKey = .new
         review.listName = "  "
-        #expect(model.canAdd == false)
-        review.listKey = .none
-        review.setIncluded(false, row: "row-0")
-        #expect(model.canAdd == false)
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(try await store.read { db in try TuneList.fetchAll(db) }.map(\.name) == [suggested])
+    }
+
+    @Test func anImportWithNoCheckedTuneAddsNothing() async throws {
+        try await seed()
+        let model = await reviewing("Cluck Old Hen")
+        model.review?.setIncluded(false, row: "row-0")
+        model.readyMainButton(after: model.mainButtonWait)
         #expect(model.hasTunesToAdd == false)
+        #expect(model.canAdd == false)
+    }
+
+    @Test func aDeletedMergeTargetIsSaid() async throws {
+        try await seed(titles: ["Soldier's Joy"])
+        let model = await reviewing("Soldier's Joy")
+        let target = try #require(try await storedTunes().first)
+        model.review?.answer(.merge(with: target.userTune.id), row: "row-0")
+        try await store.write { writer in
+            try writer.deleteTune(target.tune.id, deleteRecordings: false, at: noon)
+        }
+        model.readyMainButton(after: model.mainButtonWait)
+        await #expect(throws: CommandError.importTargetsGone(rows: ["row-0"])) { try await model.add() }
+        #expect(model.page == .review)
+        #expect(model.failure == ImportCopy.mergeTuneGone)
+        // Add would now make a new tune, so the second press of a double click must not reach it.
+        #expect(model.canAdd == false)
     }
 
     @Test func backThenContinueKeepsTheReviewOfTheSameText() async throws {
-        try await seed()
+        try await seed(instruments: ["violin", "mandolin"])
         let sink = RecordingAnalyticsSink()
-        let model = await reviewing("Cluck Old Hen\nRed Haired Boy", analytics: sink.client)
+        let model = await reviewing("Cluck Old Hen\nRed Haired Boy\nRed Haired Boy (AEAE)", analytics: sink.client)
         model.review?.setTitle("Soldier's Joy", row: "row-0")
-        model.review?.setIncluded(false, row: "row-1")
+        model.review?.answer(.keepBoth, row: "row-2")
+        model.review?.answerTunings(.dontImport)
+        // A page of the review that was open is still ahead of it.
+        model.openReviewDetail(.setForAll)
+        model.closeReviewDetail()
+        #expect(model.page == .review)
 
         model.back()
         #expect(model.page == .paste)
-        try await seed(titles: ["Soldier's Joy"])
+        try await seed(titles: ["Soldier's Joy"], instruments: ["violin", "mandolin"])
         await model.continueFromPaste()
 
         let review = try #require(model.review)
         #expect(model.page == .review)
-        #expect(review.rows.map(\.tune.title) == ["Soldier's Joy", "Red Haired Boy"])
-        #expect(review.rows.map(\.included) == [true, false])
-        // The catalog is read again, so a tune added since is noted.
-        #expect(review.rows.map(review.isInCatalog) == [true, false])
+        #expect(review.rows.map(\.tune.title) == ["Soldier's Joy", "Red Haired Boy", "Red Haired Boy"])
+        // The catalog is read again, so a tune added since is asked about.
+        #expect(review.questions.map(\.row) == ["row-0", "row-2"])
+        #expect(review.questions.map(\.answer) == [nil, .keepBoth])
+        #expect(review.answers.looseTunings == .dontImport)
+        #expect(review.leftToChoose == 1)
         #expect(sink.captures.count(where: { $0.name == "import_reviewed" }) == 1)
     }
 
@@ -484,6 +554,7 @@ struct ImportModelTests {
         await model.continueFromPaste()
         let review = try #require(model.review)
         review.setIncluded(false, row: "row-2")
+        review.answer(.keepBoth, row: "row-0")
         review.listKey = .new
         review.listName = "Fall jam"
         model.readyMainButton(after: model.mainButtonWait)
@@ -630,36 +701,6 @@ struct ImportModelTests {
         #expect(model.failure == ImportCopy.textFileTooLarge)
     }
 
-    // MARK: Row text
-
-    @Test func aRowShowsWhatAddStoresAndWhatItLeavesOut() {
-        let tune = FoundTune(
-            title: "Cluck Old Hen", key: "A", modes: ["modal", "dorian"], tunings: ["violin": "AEAE"],
-            capos: ["guitar": 2], looseTuning: "GDGD", status: "known", genre: "Old-time",
-            learnedFromNames: ["Rachel"], links: [FoundLink(url: "https://example.com/a")],
-            source: "Cluck Old Hen A modal", notImported: ["Key H"])
-        let text = ReviewRowText(row: ReviewRow(key: "row-0", tune: tune), isInCatalog: true, played: ["violin"])
-        #expect(text.notes == "Cluck Old Hen A modal · \(ImportCopy.alreadyInCatalog)")
-        for value in ["A modal", "Dorian", "AEAE", "2", "Known", "Old-time", "Rachel", "https://example.com/a"] {
-            #expect(text.values?.contains(value) == true, "\(value) is not shown")
-        }
-        #expect(text.notImported == ImportCopy.notImported(["Key H", "Tuning GDGD"]))
-
-        // The key's name holds neither a mode of its own nor `other`.
-        for (key, mode) in [(nil, "dorian"), ("A", "other")] as [(String?, String)] {
-            let row = ReviewRow(key: "row-0", tune: FoundTune(title: "A", key: key, modes: [mode], source: "A"))
-            let text = ReviewRowText(row: row, isInCatalog: false, played: [])
-            #expect(text.values?.contains(Vocabulary.modeLabels[mode] ?? "") == true)
-            #expect(text.notes == nil)
-        }
-
-        // A blank title has no name to compare, and Add waits for one.
-        let blank = ReviewRow(key: "row-0", tune: FoundTune(title: " ", source: "Soldier's Joy"))
-        #expect(
-            ReviewRowText(row: blank, isInCatalog: true, played: []).notes
-                == "Soldier's Joy · \(TuneFormModel.titleRequired)")
-    }
-
     @Test func theListNameHoldsTheDate() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
@@ -683,6 +724,12 @@ extension OpenedFiles {
         case .refused(let reason): .refused(reason)
         }
     }
+}
+
+/// Stands in for the keyboard.
+@MainActor
+private final class ReturnKeySource {
+    var isDown = false
 }
 
 /// Holds a read until the test opens it.

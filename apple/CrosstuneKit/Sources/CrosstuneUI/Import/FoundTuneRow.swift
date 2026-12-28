@@ -1,0 +1,198 @@
+import CrosstuneCommands
+import CrosstuneDesign
+import CrosstuneVocabulary
+import SwiftUI
+
+/// All that a row of the review shows, by value. A change to one tune then redraws its row alone,
+/// however long the list is.
+struct ShownTune: Equatable, Identifiable, Sendable {
+    let row: ReviewRow
+    /// What the row's controls call it.
+    let name: String
+    let notImported: [String]
+    let tuningChoices: TuningChoices
+    let status: String
+
+    var id: String { row.key }
+    /// The row's own values, with its tuning at the instrument that it goes to.
+    var tune: FoundTune { tuningChoices.settle(row.tune).tune }
+}
+
+extension ReviewSession {
+    func shownTune(_ row: ReviewRow) -> ShownTune {
+        ShownTune(
+            row: row, name: names[row.key] ?? row.shownName, notImported: notImported(row),
+            tuningChoices: tuningChoices, status: status(of: row))
+    }
+}
+
+/// What a tune holds that its row has no control for, and what is wrong with it.
+struct FoundTuneNotes: View {
+    let details: String
+    let notes: String
+
+    var body: some View {
+        // The part of a photo that the tune was read from belongs here, above the text about it.
+        ForEach([details, notes].filter { !$0.isEmpty }, id: \.self) { line in
+            Text(line)
+                .contentMask()
+                .font(PageStyle.secondary)
+                .foregroundStyle(.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// One tune in a narrow window: its check, and a link to the page that edits it.
+struct FoundTuneRow: View, Equatable {
+    let shown: ShownTune
+    /// False where the details show under the row already. Such a row also says that it is hard to
+    /// read, as no group heading does.
+    var showsDetails = true
+    let review: ReviewSession
+
+    nonisolated static func == (before: Self, after: Self) -> Bool {
+        before.shown == after.shown && before.showsDetails == after.showsDetails
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            IncludedCheck(shown: shown, review: review)
+            NavigationLink(value: ImportPage.editTune(row: shown.id)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shown.row.shownName)
+                        .contentMask()
+                        .font(PageStyle.body)
+                        .foregroundStyle(.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    FoundTuneNotes(
+                        details: showsDetails
+                            ? FoundTuneText.details(
+                                shown.tune, status: shown.status, played: shown.tuningChoices.played)
+                            : "",
+                        notes: FoundTuneText.notes(
+                            shown.row, notImported: shown.notImported, saysHardToRead: !showsDetails))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityLabel(ImportCopy.editTune(shown.name))
+            .accessibilityValue(spokenValue)
+            .contentMask()
+        }
+    }
+
+    private var spokenValue: String {
+        [
+            showsDetails
+                ? FoundTuneText.details(shown.tune, status: shown.status, played: shown.tuningChoices.played) : "",
+            FoundTuneText.notes(shown.row, notImported: shown.notImported, saysHardToRead: true),
+        ].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// Whether a tune is added: the Mac's checkbox, or a selection mark in a full touch target.
+struct IncludedCheck: View {
+    let shown: ShownTune
+    let review: ReviewSession
+
+    var body: some View {
+        let isOn = Binding {
+            shown.row.included
+        } set: {
+            review.setIncluded($0, row: shown.id)
+        }
+        let label = ImportCopy.include(shown.name)
+        #if os(macOS)
+            Toggle(label, isOn: isOn)
+                .contentMask()
+                .labelsHidden()
+                .toggleStyle(.macCheckbox)
+        #else
+            Button {
+                isOn.wrappedValue.toggle()
+            } label: {
+                ZStack {
+                    // Gives the mark the body text's baseline, so it lines up with the title.
+                    Text(verbatim: " ").hidden()
+                    SelectionMark(.multiple(isOn: shown.row.included))
+                }
+                .frame(minWidth: minimumTapTarget, minHeight: minimumTapTarget)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.labelOnly)
+            .accessibilityRepresentation {
+                Toggle(label, isOn: isOn).contentMask()
+            }
+            .contentMask()
+        #endif
+    }
+}
+
+/// The title of a tune, to edit where it shows.
+struct FoundTitleField: View {
+    let shown: ShownTune
+    let review: ReviewSession
+
+    var body: some View {
+        let title = Binding {
+            shown.row.tune.title
+        } set: {
+            review.setTitle($0, row: shown.id)
+        }
+        TextField(TuneFieldLabels.title, text: title, prompt: Text(TuneFieldLabels.title))
+            .contentMask()
+            .textEntry(.name)
+            .characterLimit(Vocabulary.Limits.Tune.title, text: title)
+            #if os(macOS)
+                .labelsHidden()
+                .textFieldStyle(.macField)
+            #endif
+    }
+}
+
+/// The choices of a tune's key, as the items of a menu.
+struct KeyChoices: View {
+    let shown: ShownTune
+    let review: ReviewSession
+
+    var body: some View {
+        let key = shown.row.tune.key ?? ""
+        choice("", label: TuneFieldLabels.notSet, current: key)
+        ForEach(SuggestionPicker.choices(Vocabulary.allKeys, value: key), id: \.self) { option in
+            choice(option, label: option, current: key)
+                .accessibilityLabel(KeyModeText.spokenKey(option))
+        }
+    }
+
+    private func choice(_ key: String, label: String, current: String) -> some View {
+        Toggle(
+            label,
+            isOn: Binding {
+                key == current
+            } set: { _ in
+                review.change(row: shown.id) { $0.key = key.isEmpty ? nil : key }
+            }
+        )
+        .contentMask()
+    }
+}
+
+/// The choices of a tune's status, as the items of a menu.
+struct StatusChoices: View {
+    let shown: ShownTune
+    let review: ReviewSession
+
+    var body: some View {
+        ForEach(StatusField.segments, id: \.value) { segment in
+            Toggle(
+                segment.label,
+                isOn: Binding {
+                    StatusField.chosen(shown.status) == segment.value
+                } set: { _ in
+                    review.change(row: shown.id) { $0.status = segment.value }
+                }
+            )
+            .contentMask()
+        }
+    }
+}

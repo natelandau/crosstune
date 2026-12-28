@@ -53,7 +53,7 @@ struct BulkEditSheet: View {
                     FailureText(failure)
                 }
                 MacFormSection(TuneFieldLabels.status, caption: mixedCaption(.status), card: false) {
-                    BulkStatusPicker(form: $form)
+                    BulkStatusPicker(status: BulkStatusField.selection($form))
                 }
                 MacFormSection(TuneFieldLabels.key, caption: mixedCaption(.key), card: false) {
                     KeyChooser(key: keyBinding, isMixed: form.isMixed(.key))
@@ -89,7 +89,7 @@ struct BulkEditSheet: View {
                         Text(BulkEditForm.footnote)
                     }
                     Section {
-                        BulkStatusPicker(form: $form)
+                        BulkStatusPicker(status: BulkStatusField.selection($form))
                     } header: {
                         Text(TuneFieldLabels.status)
                     } footer: {

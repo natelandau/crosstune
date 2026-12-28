@@ -291,10 +291,14 @@ struct ContentMaskTests {
         ("Catalog/AddTypedTitle.swift", "Text(match.note)"),
         // The system picker shows a typed value as its own choice and as the row's selection.
         ("TuneForm/SuggestionPicker.swift", "Picker(selection: selection)"),
-        // An import row's lines, which hold what was read, and the list picker, which shows the
-        // chosen list's name.
-        ("Import/ReviewPage.swift", "Text(line)"),
-        ("Import/ReviewPage.swift", "Picker(ImportCopy.listLabel"),
+        // An import row's lines, which hold what was read, a question's lines and its note, which name
+        // tunes, and the list menu, which shows the chosen list's name.
+        ("Import/FoundTuneRow.swift", "Text(line)"),
+        ("Import/SameNameQuestions.swift", "Text(line.text)"),
+        ("Import/SameNameQuestions.swift", "Text(candidate.text)"),
+        ("Import/SameNameQuestions.swift", "Text(note)"),
+        ("Import/TuningQuestion.swift", "Text(tunings.joined"),
+        ("Import/SetForAllPage.swift", "MenuRow(ImportCopy.listLabel"),
         // A page title and the recording page heading's second line, handed in by the page.
         ("Components/RenamableTitle.swift", "Text(title)"),
         ("RecordingPage/RecordingPageHeader.swift", "Text(subtitle)"),

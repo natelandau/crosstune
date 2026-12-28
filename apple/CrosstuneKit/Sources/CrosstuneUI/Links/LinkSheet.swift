@@ -9,7 +9,7 @@ import SwiftUI
 public struct LinkSheet: View {
     public static let pasteTitle = "Paste Link"
     public static let add = "Add Link"
-    public static let linkHeader = "Link"
+    nonisolated public static let linkHeader = "Link"
     public static let linkPlaceholder = "Paste a YouTube, Spotify, or other link"
 
     private let tuneID: String

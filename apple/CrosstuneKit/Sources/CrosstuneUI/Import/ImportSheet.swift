@@ -26,8 +26,9 @@ public struct ImportSheet: View {
         self.entry = entry
     }
 
-    /// No taller than the Settings window it can open over; the form scrolls.
-    static let macSize = MacSheetSize(minHeight: 440, idealHeight: 480)
+    /// Wide enough for the review's table on every page, since a sheet keeps one size, and no taller
+    /// than the Settings window it can open over; the form scrolls.
+    static let macSize = MacSheetSize(minWidth: 720, idealWidth: 720, minHeight: 440, idealHeight: 480)
 
     public var body: some View {
         #if os(macOS)
@@ -63,14 +64,15 @@ public struct ImportSheet: View {
 
     #if os(iOS)
         private var phoneBody: some View {
-            NavigationStack {
-                Group {
-                    if let model {
-                        ImportContent(model: model)
-                    } else {
+            Group {
+                if let model {
+                    ImportContent(model: model)
+                } else {
+                    NavigationStack {
                         // Loading is silence, but Cancel stays a way out should no store ever arrive.
                         Color.clear
                             .navigationTitle(ImportCopy.title)
+                            .navigationBarTitleDisplayMode(.inline)
                             .toolbar {
                                 ToolbarItem(placement: .cancellationAction) {
                                     Button(TuneFormSheet.cancel) { dismiss() }
@@ -78,7 +80,6 @@ public struct ImportSheet: View {
                             }
                     }
                 }
-                .navigationBarTitleDisplayMode(.inline)
             }
             .task(makeModel)
             .shellSheet()
@@ -93,6 +94,8 @@ private struct ImportContent: View {
     @State private var returnKey = HeldReturnKey()
 
     #if os(macOS)
+        @State private var isSettingForAll = false
+
         var body: some View {
             MacSheet(
                 title: model.page.title, subtitle: model.page == .source ? ImportCopy.sourceIntro : nil,
@@ -100,6 +103,15 @@ private struct ImportContent: View {
             ) {
                 if model.page == .source {
                     ImportHelp(label: ImportCopy.helpWithImporting, destination: ImportCopy.helpURL)
+                } else if model.page == .review, let review = model.review, !review.rows.isEmpty {
+                    Button(ImportCopy.setForAllMenu) { isSettingForAll = true }
+                        .buttonStyle(.tinted)
+                        .popover(isPresented: $isSettingForAll) { SetForAllPage(review: review) }
+                    if review.leftToChoose > 0 {
+                        Text(ImportCopy.leftToChoose(review.leftToChoose))
+                            .font(MacStyle.secondary)
+                            .foregroundStyle(Palette.textSecondary)
+                    }
                 }
             } content: {
                 ImportPageContent(model: model, returnKey: returnKey, pickFile: pickFile)
@@ -124,21 +136,50 @@ private struct ImportContent: View {
                 }
             case .review:
                 .init(model.addLabel, isEnabled: model.canAdd) {
-                    let isRepeat = returnKey.isRepeating
+                    let isStrayPress = returnKey.isStrayPress
                     // The sheet shows the failure.
-                    Task { try? await model.add(isRepeat: isRepeat) }
+                    Task { try? await model.add(isStrayPress: isStrayPress) }
                 }
             case .done:
                 .init(ImportCopy.importAnotherList, isEnabled: model.isMainButtonReady) {
-                    model.importAnotherList(isRepeat: returnKey.isRepeating)
+                    model.importAnotherList(isStrayPress: returnKey.isStrayPress)
                 }
             default: nil
             }
         }
     #else
         var body: some View {
+            NavigationStack(path: detailPath) {
+                root
+                    .navigationBarTitleDisplayMode(.inline)
+                    .navigationDestination(for: ImportPage.self) { page in
+                        if let review = model.review {
+                            ReviewDetailPage(page: page, review: review, close: model.closeReviewDetail)
+                                .modifier(
+                                    DiscardQuestion(
+                                        model: model, returnKey: returnKey, isOnShow: model.page.isReviewDetail))
+                        }
+                    }
+            }
+            .modifier(ImportLifecycle(model: model, returnKey: returnKey, isPickingFile: $isPickingFile))
+        }
+
+        /// The review's detail page while one is open. The model holds which page shows, and the
+        /// review stays in place under it.
+        private var detailPath: Binding<[ImportPage]> {
+            Binding {
+                model.page.isReviewDetail ? [model.page] : []
+            } set: { path in
+                if let page = path.last { model.openReviewDetail(page) } else { model.closeReviewDetail() }
+            }
+        }
+
+        /// The page that a detail page covers, or the one that shows.
+        private var rootPage: ImportPage { model.page.isReviewDetail ? .review : model.page }
+
+        private var root: some View {
             ImportPageContent(model: model, returnKey: returnKey, pickFile: pickFile)
-                .navigationTitle(model.page.title)
+                .navigationTitle(rootPage.title)
                 .toolbar {
                     if !isDone {
                         ToolbarItem(placement: .cancellationAction) {
@@ -150,19 +191,21 @@ private struct ImportContent: View {
                                     Button(TuneFormSheet.cancel, action: model.requestClose)
                                 }
                             }
-                            .modifier(DiscardQuestion(model: model, returnKey: returnKey))
+                            .modifier(
+                                DiscardQuestion(
+                                    model: model, returnKey: returnKey, isOnShow: !model.page.isReviewDetail))
                         }
                     }
-                    if model.page == .paste || model.page == .review {
+                    if rootPage == .paste || rootPage == .review {
                         ConfirmToolbarItem {
-                            if model.page == .paste {
+                            if rootPage == .paste {
                                 AsyncButton(closesOnSuccess: true, action: model.continueFromPaste) {
                                     Text(ImportCopy.continueAction)
                                 }
                                 .disabled(!model.hasTextToReview)
                             } else {
                                 AsyncButton(closesOnSuccess: true) {
-                                    try await model.add(isRepeat: returnKey.isRepeating)
+                                    try await model.add(isStrayPress: returnKey.isStrayPress)
                                 } label: {
                                     Text(model.addLabel)
                                 }
@@ -171,7 +214,6 @@ private struct ImportContent: View {
                         }
                     }
                 }
-                .modifier(ImportLifecycle(model: model, returnKey: returnKey, isPickingFile: $isPickingFile))
         }
 
         private var isDone: Bool {
@@ -207,13 +249,16 @@ private struct ImportPageContent: View {
                         .background(pageColor)
                 }
             }
+            .onChange(of: model.failure) { _, failure in
+                if let failure { AccessibilityNotification.Announcement(failure).post() }
+            }
     }
 
     /// The color that the page itself draws behind its content.
     private var pageColor: Color {
         #if os(iOS)
             switch model.page {
-            case .source, .paste, .review: Palette.groupedBackground
+            case .source, .paste, .review, .editTune, .setForAll: Palette.groupedBackground
             default: Palette.pageBackground
             }
         #else
@@ -225,13 +270,13 @@ private struct ImportPageContent: View {
         switch model.page {
         case .source: ImportSourcePage(model: model)
         case .paste: PastePage(model: model, pickFile: pickFile)
-        case .review:
+        case .review, .editTune, .setForAll:
             if let review = model.review {
                 ReviewPage(review: review)
             }
-        case .done(let added):
-            DonePage(added: added, close: model.requestClose) {
-                model.importAnotherList(isRepeat: returnKey.isRepeating)
+        case .done(let added, let merged):
+            DonePage(added: added, merged: merged, close: model.requestClose) {
+                model.importAnotherList(isStrayPress: returnKey.isStrayPress)
             }
         case .permission, .photos, .link, .sheets, .file, .tab, .columns, .reading:
             // Keeps the page filled, so its title and a drop still have a place.
@@ -242,16 +287,24 @@ private struct ImportPageContent: View {
 
 /// Asks before the import is lost.
 private struct DiscardQuestion: ViewModifier {
-    @Bindable var model: ImportModel
+    let model: ImportModel
     let returnKey: HeldReturnKey
+    /// Whether the page that carries the question is the one on top, so only that one asks.
+    var isOnShow = true
 
     func body(content: Content) -> some View {
         content
             .confirmationDialog(
-                ImportCopy.discardTitle, isPresented: $model.confirmsDiscard, titleVisibility: .visible
+                ImportCopy.discardTitle,
+                isPresented: Binding {
+                    isOnShow && model.confirmsDiscard
+                } set: { isAsking in
+                    if isOnShow { model.confirmsDiscard = isAsking }
+                },
+                titleVisibility: .visible
             ) {
                 Button(RecordSheetModel.discard, role: .destructive) {
-                    model.discard(isRepeat: returnKey.isRepeating)
+                    model.discard(isStrayPress: returnKey.isStrayPress)
                 }
             } message: {
                 Text(ImportCopy.discardMessage)
@@ -267,6 +320,7 @@ private struct ImportLifecycle: ViewModifier {
     @Binding var isPickingFile: Bool
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     #if os(macOS)
         @State private var isDropTargeted = false
     #endif
@@ -300,6 +354,10 @@ private struct ImportLifecycle: ViewModifier {
             #endif
             #if os(iOS)
                 .task(id: model.mainButtonWait) { await returnKey.follow(for: Self.mainButtonDelay) }
+                .endsHeldReturnOnTouch(returnKey)
+                .onChange(of: scenePhase) { _, phase in
+                    if phase != .active { returnKey.endHold() }
+                }
                 // A swipe that is refused asks what Cancel asks.
                 .background { RefusedDismissalWatch(onRefusal: model.requestClose) }
             #endif

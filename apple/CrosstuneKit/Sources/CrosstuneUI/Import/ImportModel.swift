@@ -89,12 +89,26 @@ public final class ImportModel {
     /// Why some sources cannot be chosen now, or nil when all can.
     public var sourcesNote: String? {
         if isOfflineNow() { return ImportCopy.offline }
-        return hasImportService() ? nil : ImportCopy.photosUnavailable
+        if canChoose(.photos) { return nil }
+        return canChoose(.playlistLink) ? ImportCopy.photosUnavailable : ImportCopy.photosAndLinksUnavailable
     }
 
     public func canChoose(_ source: ImportSource) -> Bool {
         if source.needsConnection, isOfflineNow() { return false }
         return !source.needsImportService || hasImportService()
+    }
+
+    /// Opens a page over the review.
+    public func openReviewDetail(_ detail: ImportPage) {
+        guard page == .review, detail.isReviewDetail, !isAdding else { return }
+        changePage { $0.open(detail) }
+    }
+
+    /// Goes back to the review from a page over it. The system's own Back can call it once more after
+    /// the page has closed, which does nothing.
+    public func closeReviewDetail() {
+        guard page.isReviewDetail else { return }
+        back()
     }
 
     /// Opens a source's page, with what the person did there before when it is the page ahead.
@@ -112,10 +126,10 @@ public final class ImportModel {
         changePage { $0.goBack() }
     }
 
-    /// Starts a new import at the first page. Nothing of the last one stays. `isRepeat` as in
-    /// ``add(isRepeat:)``.
-    public func importAnotherList(isRepeat: Bool = false) {
-        guard !isRepeat, isMainButtonReady, !isAdding else { return }
+    /// Starts a new import at the first page. Nothing of the last one stays. `isStrayPress` as in
+    /// ``add(isStrayPress:)``.
+    public func importAnotherList(isStrayPress: Bool = false) {
+        guard !isStrayPress, isMainButtonReady, !isAdding else { return }
         clearText()
         changePage { $0 = ImportPageHistory() }
     }
@@ -162,9 +176,9 @@ public final class ImportModel {
         }
     }
 
-    /// Answers the discard question with Discard. `isRepeat` as in ``add(isRepeat:)``.
-    public func discard(isRepeat: Bool = false) {
-        guard !isRepeat else { return }
+    /// Answers the discard question with Discard. `isStrayPress` as in ``add(isStrayPress:)``.
+    public func discard(isStrayPress: Bool = false) {
+        guard !isStrayPress else { return }
         let step = stepAfterDiscard
         stepAfterDiscard = nil
         confirmsDiscard = false
@@ -269,6 +283,8 @@ public final class ImportModel {
 
     private func openReview(of list: ListRead, opening: ReviewSession.Opening, from basis: ImportBasis) {
         let review = ReviewSession(list, opening: opening, store: store, analytics: analytics)
+        // The press that settled the last choice must not reach Add too.
+        review.onReadyToAdd = { [weak self] in self?.holdMainButton() }
         self.review = review
         changePage { $0.open(.review, from: basis) }
         review.reportReviewed()
@@ -335,21 +351,30 @@ public final class ImportModel {
 
     public var canAdd: Bool { hasTunesToAdd && isMainButtonReady && !isAdding && !confirmsDiscard }
 
-    public var addLabel: String { ImportCopy.addTunes(review?.count ?? 0) }
+    public var addLabel: String {
+        ImportCopy.writeTunes(added: review?.addCount ?? 0, merged: review?.mergeCount ?? 0)
+    }
 
-    /// Adds the checked tunes, then shows how many. It does nothing until ``canAdd`` is true.
+    /// Adds and merges the checked tunes, then says how many. It does nothing until ``canAdd`` is
+    /// true.
     ///
-    /// `isRepeat` says that the press comes from a key held down since before the page or the question
-    /// showed, so it was meant for what was there then.
-    public func add(isRepeat: Bool = false) async throws {
-        guard !isRepeat, canAdd, let review else { return }
+    /// `isStrayPress` says that the press was not meant for this button, such as a key held down since
+    /// before the page or the question showed.
+    public func add(isStrayPress: Bool = false) async throws {
+        guard !isStrayPress, canAdd, let review else { return }
         isAdding = true
         failure = nil
         defer { isAdding = false }
         do {
             let result = try await review.add()
             clearText()
-            changePage { $0 = ImportPageHistory(from: .done(added: result.added)) }
+            changePage { $0 = ImportPageHistory(from: .done(added: result.added, merged: result.merged)) }
+        } catch CommandError.importTargetsGone(let rows) {
+            Self.logger.warning("The import failed: the tunes that \(rows.count) rows merge into are gone")
+            failure = ImportCopy.mergeTuneGone
+            // Add can now do something else, such as add a tune in place of the merge.
+            holdMainButton()
+            throw CommandError.importTargetsGone(rows: rows)
         } catch {
             report(error)
             throw error

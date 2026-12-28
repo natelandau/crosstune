@@ -34,6 +34,8 @@ public enum ImportCopy {
         "You're offline. Photos, Google Sheets, and playlist links need a connection. Paste and files still work, but may need more fixes."
     public static let photosUnavailable =
         "Reading photos isn't available right now. Try again later, or paste your list."
+    public static let photosAndLinksUnavailable =
+        "Photos and playlist links are not available right now. Try again later, or paste your list."
 
     public static let discardTitle = "Discard this import?"
     public static let discardMessage = "The tunes in this import will not be added to your catalog."
@@ -56,10 +58,43 @@ public enum ImportCopy {
     @MainActor public static var listNameLabel: String { ListNameSheet.nameLabel }
 
     public static let noTunesFound = "No tunes found."
-    public static let alreadyInCatalog = "Already in your catalog"
+    public static let hardToRead = "Hard to read"
     public static let shortenedNote = "Shortened to \(Vocabulary.Limits.Tune.title) characters"
     public static let overLimitNote =
         "Only the first \(importTuneLimit) tunes are shown. Import the rest separately."
+
+    public static let editTune = TuneFormSheet.title
+    public static let setForAll = "Set for All"
+    /// The button that opens a popover, on the Mac.
+    public static let setForAllMenu = "\(setForAll)…"
+    public static let clickToChange = "Click any value to change it."
+    public static let tapToChange = "Tap any value to change it."
+
+    public static let sameNameQuestion = "Are they the same tune, or different tunes that share a name?"
+    public static let howMergingWorks = "How merging works"
+    public static let mergeHelpURL = URL(string: "\(helpURL.absoluteString)#tunes-with-the-same-name")!
+    public static let merge = "Merge"
+    public static let keepBoth = "Keep Both"
+    public static let mergeAll = "Merge All"
+    public static let keepBothForAll = "Keep Both for All"
+    public static let mergeWithWhich = "Merge with Which Tune?"
+    public static let thisList = "This list"
+    public static let yourCatalog = "Your catalog"
+    public static let noDetails = "No details"
+    public static let mergesBothLinks = "Adds one tune with both links."
+    public static let mergesIntoOne = "Adds one tune."
+    public static let mergeTuneGone =
+        "A tune you chose to merge with is no longer in your catalog. Check your choices, then add again."
+    private static let restoresFromArchive = "Brings this tune back from your archive."
+
+    public static let whichInstrument = "Which instrument are these tunings for?"
+    public static let anotherInstrument = "Another Instrument"
+    public static let dontImportTunings = "Don't Import Tunings"
+    public static let change = "Change"
+    public static let tuningHasNoInstrument = "Crosstune can't tell which instrument these tunings are for."
+
+    /// For a screen reader, once the last question has its answer.
+    public static let nothingLeftToChoose = "Nothing left to choose"
 
     public static let importAnotherList = "Import Another List"
     public static let importAnotherNote =
@@ -85,26 +120,154 @@ public enum ImportCopy {
         "Include \(title)"
     }
 
-    public static func addTunes(_ n: Int) -> String {
-        "Add \(CatalogSearch.tunesTitleCase(n))"
+    // The names of a row's other controls, for a screen reader.
+    static func editTune(_ title: String) -> String { "Edit \(title)" }
+    static func merge(_ title: String) -> String { "Merge \(title)" }
+    static func keepBoth(_ title: String) -> String { "Keep both of \(title)" }
+    static func key(of title: String) -> String { "Key of \(title)" }
+    static func status(of title: String) -> String { "Status of \(title)" }
+    static func moreDetails(of title: String) -> String { "More details of \(title)" }
+
+    /// What the main button does. Merges beside new tunes are not in the count.
+    static func writeTunes(added: Int, merged: Int) -> String {
+        added == 0 && merged > 0
+            ? "Merge \(CatalogSearch.tunesTitleCase(merged))" : "Add \(CatalogSearch.tunesTitleCase(added))"
     }
 
-    public static func tunesAdded(_ n: Int) -> String {
-        "\(CatalogSearch.tunes(n)) added"
+    /// The title of the last page, which says what the import did.
+    static func done(added: Int, merged: Int) -> String {
+        if merged == 0 { return "\(CatalogSearch.tunes(added)) added" }
+        return added == 0
+            ? "\(CatalogSearch.tunes(merged)) merged"
+            : "\(CatalogSearch.tunes(added)) added, \(groupedThousands(merged)) merged"
     }
 
     public static func notImported(_ values: [String]) -> String {
         "Not imported: \(values.joined(separator: ", "))"
     }
 
+    /// Names instruments inside a sentence, with a capital only at its start.
+    private static func instrumentsInText(_ instruments: [String]) -> String {
+        list(
+            instruments.enumerated().map { index, instrument in
+                let label = Vocabulary.instrumentLabels[instrument] ?? instrument
+                return index == 0 ? label : label.lowercased()
+            })
+    }
+
+    private static func list(_ parts: [String]) -> String {
+        parts.formatted(.list(type: .and).locale(Locale(identifier: "en")))
+    }
+
     /// Says that Add turns the instruments on in Settings.
     public static func turnsOn(_ instruments: [String]) -> String {
-        let names = instruments.enumerated().map { index, instrument in
-            let label = Vocabulary.instrumentLabels[instrument] ?? instrument
-            return index == 0 ? label : label.lowercased()
-        }
-        let list = names.formatted(.list(type: .and).locale(Locale(identifier: "en")))
-        return "\(list) will also be on in Settings, so your tunes show these tunings."
+        "\(instrumentsInText(instruments)) will also be on in Settings, so your tunes show these tunings."
+    }
+
+    /// Why the page asks, when every instrument has every tuning.
+    static func allUseTunings(_ instruments: [String]) -> String {
+        let both = instruments.count == 2 ? "both" : "all"
+        return
+            "\(instrumentsInText(instruments)) \(both) use these tunings, so Crosstune can't tell which one you mean."
+    }
+
+    /// Why the page did not ask about the instruments. `turnedOn` holds the ones that Add turns on in
+    /// Settings, which can be none when a merge leaves the tunings out.
+    static func onlyInstruments(_ instruments: [String], turnedOn: [String]) -> String {
+        let isOne = instruments.count == 1
+        let reason =
+            isOne ? "Only this instrument uses these tunings." : "Only these instruments use these tunings."
+        if turnedOn.isEmpty { return reason }
+        if turnedOn.count < instruments.count { return "\(reason) \(turnsOn(turnedOn))" }
+        return "\(reason) \(isOne ? "It" : "They") will also be on in Settings, so your tunes show them."
+    }
+
+    static func tuningsFound(_ n: Int) -> String {
+        n == 1 ? "1 tune in this list has a tuning." : "\(CatalogSearch.tunes(n)) in this list have a tuning."
+    }
+
+    static func changeInstrument(_ instrument: String) -> String {
+        "\(change) \(Vocabulary.instrumentLabels[instrument] ?? instrument)"
+    }
+
+    /// How many rows share a name with a tune of the catalog.
+    static func sameNameInCatalog(_ n: Int) -> String {
+        n == 1
+            ? "1 tune in this list has the same name as a tune in your catalog."
+            : "\(CatalogSearch.tunes(n)) in this list have the same name as tunes in your catalog."
+    }
+
+    /// How many rows share a name only with an earlier row.
+    static func sameNameInList(_ n: Int) -> String {
+        n == 1
+            ? "1 tune in this list has the same name as another tune in it."
+            : "\(CatalogSearch.tunes(n)) in this list have the same name as other tunes in it."
+    }
+
+    static func sameNameHeader(_ n: Int) -> String { withCount("Same Name", n) }
+    static func hardToReadHeader(_ n: Int) -> String { withCount("Hard to Read", n) }
+    static func tunesHeader(_ n: Int) -> String { withCount("Tunes", n) }
+    static func tuningsHeader(_ n: Int) -> String { withCount("Tunings", n) }
+
+    private static func withCount(_ label: String, _ n: Int) -> String { "\(label) (\(groupedThousands(n)))" }
+
+    static func tunesFound(_ n: Int) -> String { "\(CatalogSearch.tunes(n)) found" }
+    static func leftToChoose(_ n: Int) -> String { "\(groupedThousands(n)) left to choose" }
+
+    /// Under the status for all tunes, when they do not share one.
+    static func mixedStatus(_ n: Int) -> String {
+        "\(BulkEditForm.mixed). Choosing one changes all \(CatalogSearch.tunes(n))."
+    }
+
+    /// Names a row by its place in the list, counted from 1.
+    static func tuneOfList(_ place: Int) -> String { "Tune \(groupedThousands(place))" }
+
+    /// Tells a row, or a field of it, from others with the same name.
+    static func repeatedName(_ name: String, place: Int) -> String { "\(name), \(tuneOfList(place))" }
+
+    static func learnedFrom(_ names: [String]) -> String { "from \(names.joined(separator: ", "))" }
+
+    static func keepsBoth(_ title: String, candidates: Int) -> String {
+        candidates > 1 ? "Adds another \(title)." : "Adds a second \(title)."
+    }
+
+    /// What a merge into a catalog tune writes. While the row's tuning waits for an answer, the merge
+    /// can still add it, so the note never says that nothing else changes.
+    static func merges(_ change: MergeChange, isTuningWaiting: Bool, played: Set<String>) -> String? {
+        let details = mergedDetails(change.added, played: played)
+        let adds = details.isEmpty ? nil : "Adds \(list(details))."
+        if change.unarchives { return [restoresFromArchive, adds].compactMap(\.self).joined(separator: " ") }
+        if isTuningWaiting { return adds }
+        return adds.map { "\($0) Changes nothing else." } ?? "Changes nothing."
+    }
+
+    /// The name of each value that a merge adds, in the order of the tune form.
+    private static func mergedDetails(_ added: FoundTune, played: Set<String>) -> [String] {
+        func label(_ label: String, _ isAdded: Bool) -> [String] { isAdded ? [label] : [] }
+        let tunings = Vocabulary.instruments.filter { added.tunings[$0] != nil }
+        let tuningLabels =
+            tunings.count == 1
+            ? [TuneFieldLabels.tuning] : tunings.map { TuneFieldLabels.tuning($0, played: played) }
+        let capoLabels = Vocabulary.instruments
+            .filter { added.capos[$0] != nil && added.tunings[$0] == nil }
+            .map { TuneFieldLabels.capo($0, played: played) }
+        let groups: [[String]] = [
+            label(TuneFieldLabels.alternateTitles, !added.alternateTitles.isEmpty),
+            label(TuneFieldLabels.key, added.key != nil),
+            label(TuneFieldLabels.partMode(0), !added.modes.isEmpty),
+            tuningLabels,
+            capoLabels,
+            label(TuneFieldLabels.composer, !added.composerNames.isEmpty),
+            label(TuneFieldLabels.genre, added.genre != nil),
+            label(TuneFieldLabels.tuneType, added.tuneType != nil),
+            label(TuneFieldLabels.timeSignature, added.timeSignature != nil),
+            label(TuneFieldLabels.partStructure, added.partStructure != nil),
+            label(TuneFieldLabels.learnedFrom, !added.learnedFromNames.isEmpty),
+            label(TuneFieldLabels.learnedOn, added.learnedOn != nil),
+            label(TuneFieldLabels.notes, added.notes != nil),
+            label(added.links.count == 1 ? LinkSheet.linkHeader : "Links", !added.links.isEmpty),
+        ]
+        return groups.flatMap(\.self)
     }
 
     /// The default name of a list made by an import: "Imported" and the local date.
@@ -126,6 +289,8 @@ extension ImportPage {
         case .tab: ImportCopy.chooseATab
         case .columns: ImportCopy.columns
         case .review: ImportCopy.review
+        case .editTune: ImportCopy.editTune
+        case .setForAll: ImportCopy.setForAll
         }
     }
 }

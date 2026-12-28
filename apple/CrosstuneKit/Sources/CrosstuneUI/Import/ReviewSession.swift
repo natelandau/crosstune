@@ -6,8 +6,8 @@ import Foundation
 import GRDB
 import Observation
 
-/// The review of one import: the tunes that a source gave, the person's changes to them, and
-/// where Add puts them.
+/// The review of one import: the tunes that a source gave, the person's changes and answers about
+/// them, and where Add puts them.
 @MainActor
 @Observable
 public final class ReviewSession {
@@ -31,11 +31,19 @@ public final class ReviewSession {
         let played: Set<String>
         let lists: [ListOption]
         let catalog: CatalogNames
+        /// The addresses of each catalog tune's links, by tune ID.
+        let linkURLs: [String: [String]]
+        /// How many recordings each catalog tune has, by tune ID.
+        let recordingCounts: [String: Int]
+        /// The types that the catalog uses, most used first.
+        let tuneTypes: [String]
 
         nonisolated static func read(_ db: Database, userID: String) throws -> Self {
             let settings = try UserSettings.fetchOne(db, key: settingsID(clerkUserID: userID))
             let tunes = try Tune.filter(Tune.CodingKeys.deletedAt == nil).fetchAll(db)
             let userTunes = try UserTune.filter(UserTune.CodingKeys.deletedAt == nil).fetchAll(db)
+            let links = try RecordingLink.filter(RecordingLink.CodingKeys.deletedAt == nil).fetchAll(db)
+            let recordings = try Recording.filter(Recording.CodingKeys.deletedAt == nil).fetchAll(db)
             let userTuneByTune = Dictionary(userTunes.map { ($0.tuneID, $0) }) { first, _ in first }
             return Self(
                 newTuneStatus: NewTuneDefaults(settings).status,
@@ -44,66 +52,84 @@ public final class ReviewSession {
                 catalog: CatalogNames(
                     tunes.compactMap { tune in
                         userTuneByTune[tune.id].map { CatalogTune(tune: tune, userTune: $0) }
-                    }))
+                    }),
+                linkURLs: Dictionary(grouping: links, by: \.tuneID).mapValues { $0.map(\.url) },
+                recordingCounts: Dictionary(recordings.compactMap(\.tuneID).map { ($0, 1) }, uniquingKeysWith: +),
+                tuneTypes: TuneSuggestions.catalogTypes(tunes))
         }
     }
 
     /// Many lines that give one tune are likely a list in a shape the reader could not split.
     private static let longSingleRowLines = 20
 
+    /// The rows with the person's edits. A tuning with no instrument stays as the source gave it,
+    /// so another answer about it can still move it.
     public private(set) var rows: [ReviewRow]
+    private(set) var answers = ReviewAnswers()
+    /// What Add would write now. Every change to a row, an answer, or the catalog works it out again.
+    private(set) var outcome: ReviewOutcome
+    /// What the controls of each row call it, by the row's key.
+    private(set) var names: [String: String]
     /// How many tunes were past the most that one import adds.
     public let dropped: Int
-    /// The status of every tune whose source gives none.
-    public var defaultStatus: String
     public var listKey = ListKey.none
     public var listName: String
-    public private(set) var lists: [ListOption]
-    /// The instruments that are on in Settings.
-    public private(set) var played: Set<String>
-    /// The keys of the rows with the name of a tune in the catalog.
-    private var keysInCatalog: Set<String> = []
+    /// The name that a new list gets when the person gives none.
+    let suggestedListName: String
+    /// Runs when the last thing that Add waited for is settled.
+    @ObservationIgnored var onReadyToAdd: () -> Void = {}
 
+    /// What the review read from the store last.
+    private var opening: Opening
+    /// The status of every tune whose source gives none.
+    let defaultStatus: String
     private let openedRows: [ReviewRow]
-    private let openedStatus: String
-    private let openedListName: String
     private let lineCount: Int
-    private var catalog: CatalogNames
     private let store: CrosstuneStore
     private let analytics: AnalyticsClient
 
     init(_ read: ListRead, opening: Opening, store: CrosstuneStore, analytics: AnalyticsClient) {
         let built = buildRows(read.tunes.map(Self.withoutRefusedLinks))
-        let settled = settleTunings(rows: built.rows, played: opening.played).rows
-        rows = settled
-        openedRows = settled
+        rows = built.rows
+        openedRows = built.rows
         dropped = built.dropped
         lineCount = read.lineCount
         defaultStatus = opening.newTuneStatus
-        openedStatus = opening.newTuneStatus
-        let openedListName = ImportCopy.listName(on: .now)
-        listName = openedListName
-        self.openedListName = openedListName
-        lists = opening.lists
-        played = opening.played
-        catalog = opening.catalog
+        suggestedListName = ImportCopy.listName(on: .now)
+        listName = suggestedListName
+        self.opening = opening
         self.store = store
         self.analytics = analytics
-        findSameNames()
+        outcome = Self.outcome(rows: built.rows, answers: ReviewAnswers(), opening: opening)
+        names = ReviewRowNames.names(of: built.rows)
+    }
+
+    private static func outcome(rows: [ReviewRow], answers: ReviewAnswers, opening: Opening) -> ReviewOutcome {
+        ReviewOutcome(
+            rows: rows, catalog: opening.catalog, linkURLs: opening.linkURLs, played: opening.played,
+            answers: answers)
+    }
+
+    /// Works out the review again after a change. Call it after every one.
+    private func update() {
+        let wasReady = isReadyToAdd
+        outcome = Self.outcome(rows: rows, answers: answers, opening: opening)
+        if answers != outcome.answers { answers = outcome.answers }
+        let names = ReviewRowNames.names(of: rows)
+        if names != self.names { self.names = names }
+        if !wasReady, isReadyToAdd { onReadyToAdd() }
     }
 
     /// Takes the lists and the catalog as they are now, and keeps the person's changes.
     func refresh(_ opening: Opening) {
-        lists = opening.lists
+        self.opening = opening
         if case .existing(let id) = listKey, !lists.contains(where: { $0.id == id }) { listKey = .none }
-        played = opening.played
-        catalog = opening.catalog
-        findSameNames()
+        update()
     }
 
-    /// Whether the person changed anything in the review, so a new read would lose their work.
+    /// Whether the person changed or answered anything, so a new read would lose their work.
     var isEdited: Bool {
-        rows != openedRows || defaultStatus != openedStatus || listKey != .none || listName != openedListName
+        rows != openedRows || answers != ReviewAnswers() || listKey != .none || listName != suggestedListName
     }
 
     /// Whether the review shows the help: nothing was read, or the source likely held more than
@@ -113,89 +139,225 @@ public final class ReviewSession {
             || (rows.count == 1 && lineCount > Self.longSingleRowLines)
     }
 
-    /// Where the checked rows go, as Add writes it.
-    public var list: ImportListChoice {
-        switch listKey {
-        case .none: .none
-        case .new: .new(name: listName.trimmingCharacters(in: .whitespacesAndNewlines))
-        case .existing(let id): .existing(listID: id)
+    // MARK: What Add waits for
+
+    /// How many questions have no answer and how many checked rows no title.
+    public var leftToChoose: Int { outcome.leftToChoose }
+    /// How many new tunes Add makes.
+    public var addCount: Int { outcome.addCount }
+    /// How many rows Add merges into tunes of the catalog.
+    public var mergeCount: Int { outcome.mergeCount }
+
+    /// Whether Add has something to write, and nothing is left to choose.
+    public var isReadyToAdd: Bool { leftToChoose == 0 && !outcome.rowsToWrite.isEmpty }
+
+    // MARK: Rows
+
+    /// The instruments that are on in Settings.
+    public var played: Set<String> { opening.played }
+    /// The types that the catalog uses, most used first.
+    var tuneTypes: [String] { opening.tuneTypes }
+
+    /// Changes one row. An edited title takes the answer about it away, so the person is asked
+    /// about the new name.
+    func change(row key: String, _ change: (inout FoundTune) -> Void) {
+        guard let index = rows.firstIndex(where: { $0.key == key }) else { return }
+        let row = rows[index]
+        var tune = row.tune
+        change(&tune)
+        // By code point, as the import rules compare titles.
+        let keepsTitle = tune.title.unicodeScalars.elementsEqual(row.tune.title.unicodeScalars)
+        if keepsTitle {
+            guard tune != row.tune else { return }
+            rows[index].tune = tune
+        } else {
+            tune.title = tune.title.cappedCodePoints(Vocabulary.Limits.Tune.title)
+            // The new title replaces the cut one, so the row no longer says that it was cut.
+            rows[index] = ReviewRow(key: key, tune: tune, included: row.included)
+            answers.sameNames[key] = nil
         }
+        update()
     }
 
-    private var rowsToAdd: [ReviewRow] { rows.filter(\.included) }
-
-    /// How many tunes Add would make: the checked rows with a title.
-    public var count: Int { rowsToAdd.count(where: \.hasTitle) }
-
-    /// Whether Add has something to write and all it needs: a title for every checked row, so none
-    /// is left out in silence, and a name for a new list.
-    public var isReadyToAdd: Bool {
-        guard count > 0, rowsToAdd.allSatisfy(\.hasTitle) else { return false }
-        if case .new(let name) = list { return !name.isEmpty }
-        return true
+    public func setTitle(_ title: String, row key: String) {
+        change(row: key) { $0.title = title }
     }
 
-    /// The instruments that the checked rows have a tuning or a capo for, which Add turns on.
-    private var instrumentsToTurnOn: [String] {
-        let tunes = rowsToAdd.map(\.tune)
-        return Vocabulary.instruments.filter { instrument in
-            tunes.contains { $0.tunings[instrument]?.isEmpty == false || $0.capos[instrument] != nil }
+    public func setIncluded(_ included: Bool, row key: String) {
+        guard let index = rows.firstIndex(where: { $0.key == key }), rows[index].included != included else { return }
+        rows[index].included = included
+        update()
+    }
+
+    /// Carries a person's new name into every row, since the rows hold the name too.
+    func renameLearnedFrom(_ rename: NameRename) {
+        for index in rows.indices {
+            rows[index].tune.learnedFromNames = rename.applied(to: rows[index].tune.learnedFromNames)
+        }
+        update()
+    }
+
+    /// The values that Add leaves out of a row. A merge can leave out a tuning that the row alone
+    /// would keep.
+    func notImported(_ row: ReviewRow) -> [String] {
+        outcome.rowsToWrite.first { $0.key == row.key }?.tune.notImported
+            ?? tuningChoices.settle(row.tune).tune.notImported
+    }
+
+    // MARK: Same names
+
+    /// The questions about rows with the name of another tune, answered ones included.
+    var questions: [SameNameQuestion] { outcome.questions }
+
+    func answer(_ answer: SameNameAnswer, row key: String) {
+        answers.sameNames[key] = answer
+        update()
+    }
+
+    /// Merges every row that has one match. A row with several stays open.
+    func mergeAll() {
+        answers.sameNames = mergeAllAnswers(rows: rows, catalog: opening.catalog, answers: answers.sameNames)
+        update()
+    }
+
+    func keepBothForAll() {
+        // For every row, since a merge that ends can bring a question back.
+        answers.sameNames = Dictionary(uniqueKeysWithValues: rows.map { ($0.key, .keepBoth) })
+        update()
+    }
+
+    /// What the merge of a row into a catalog tune writes, or nil when the row does not merge.
+    func mergeChange(row key: String) -> MergeChange? { outcome.mergeChanges[key] }
+
+    /// Whether the row merges into a row that gave another link.
+    func mergesBothLinks(row key: String) -> Bool { outcome.rowsMergingBothLinks.contains(key) }
+
+    /// Everything that the page says about one question.
+    func sameNameEntry(_ question: SameNameQuestion, places: [String: Int]) -> SameNameEntry? {
+        guard let place = places[question.row] else { return nil }
+        let row = rows[place]
+        return SameNameEntry(
+            question: question, row: row, name: names[row.key] ?? "", place: place + 1,
+            candidatePlaces: question.candidates.map { candidate in places[candidate.id].map { $0 + 1 } },
+            recordingCounts: question.candidates.map { candidate in
+                if case .catalog(let tune) = candidate { opening.recordingCounts[tune.tune.id] ?? 0 } else { 0 }
+            },
+            change: mergeChange(row: row.key), mergesBothLinks: mergesBothLinks(row: row.key),
+            isTuningWaiting: tuningChoices.settle(row.tune).isWaiting, played: played)
+    }
+
+    /// Where each row is in ``rows``, by its key.
+    var rowPlaces: [String: Int] {
+        Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($1.key, $0) })
+    }
+
+    // MARK: Tunings
+
+    /// What decides about the tunings that name no instrument, for a row to work out its own.
+    var tuningChoices: TuningChoices {
+        TuningChoices(
+            played: played, answer: answers.looseTunings, changedInstruments: answers.changedInstruments)
+    }
+
+    var tuningQuestion: LooseTuningQuestion? { outcome.tuningQuestion }
+    var assumedTunings: [InstrumentTunings] { outcome.assumedTunings }
+
+    /// The instruments of the question when several have every tuning, so nothing in the list can
+    /// tell them apart. Empty otherwise.
+    var instrumentsWithEveryTuning: [String] {
+        guard let question = tuningQuestion, question.instruments.count > 1,
+            question.instruments.allSatisfy({ $0.tuneCount == question.tuneCount })
+        else { return [] }
+        return question.instruments.map(\.instrument)
+    }
+
+    func answerTunings(_ answer: LooseTuningAnswer) {
+        answers.looseTunings = answer
+        update()
+    }
+
+    /// Sends the tunings that went to `assumed` with no question somewhere else.
+    func changeInstrument(_ assumed: String, to answer: LooseTuningAnswer) {
+        answers.changedInstruments[assumed] = answer == .instrument(assumed) ? nil : answer
+        update()
+    }
+
+    /// Sets one instrument's tuning and capo on a row, and keeps where an answer placed its other
+    /// tuning. `keepsLooseTuning` is for a row that shows that tuning in a field of its own.
+    func setTuning(_ values: TuningValues, instrument: String, row key: String, keepsLooseTuning: Bool = false) {
+        guard let row = rows.first(where: { $0.key == key }) else { return }
+        let settled = tuningChoices.settle(row.tune)
+        let base = keepsLooseTuning || settled.given == .dontImport ? row.tune : settled.tune
+        change(row: key) { tune in
+            tune = base
+            tune.tunings[instrument] = values.tuning.isEmpty ? nil : values.tuning
+            tune.capos[instrument] = values.capo
         }
     }
 
     /// The instruments that are off in Settings and that Add turns on.
-    public var newlyPlayed: [String] { instrumentsToTurnOn.filter { !played.contains($0) } }
+    public var newlyPlayed: [String] { outcome.storedInstruments.filter { !played.contains($0) } }
 
-    public func isInCatalog(_ row: ReviewRow) -> Bool { keysInCatalog.contains(row.key) }
+    // MARK: Every tune
 
-    public func setTitle(_ title: String, row key: String) {
-        guard let index = rows.firstIndex(where: { $0.key == key }) else { return }
-        rows[index].tune.title = title
-        findSameNames()
+    func status(of row: ReviewRow) -> String { row.tune.status ?? defaultStatus }
+
+    /// The status that every row has, or nil when they differ.
+    var sharedStatus: String? {
+        guard let first = rows.first.map(status) else { return defaultStatus }
+        return rows.allSatisfy { status(of: $0) == first } ? first : nil
     }
 
-    public func setIncluded(_ included: Bool, row key: String) {
-        guard let index = rows.firstIndex(where: { $0.key == key }) else { return }
-        rows[index].included = included
+    func setStatusForAll(_ status: String) {
+        for index in rows.indices { rows[index].tune.status = status }
+        update()
     }
 
-    /// Unchecked rows too, so a note does not come and go with the check.
-    private func findSameNames() {
-        let everyRow = rows.map { row in
-            var row = row
-            row.included = true
-            return row
+    public var lists: [ListOption] { opening.lists }
+
+    /// Where the checked rows go, as Add writes it.
+    public var list: ImportListChoice {
+        switch listKey {
+        case .none: .none
+        case .new: .new(name: listName.nilIfBlank ?? suggestedListName)
+        case .existing(let id): .existing(listID: id)
         }
-        let questions = sameNameQuestions(rows: everyRow, catalog: catalog, answers: [:])
-        keysInCatalog = Set(
-            questions.filter { question in
-                question.candidates.contains { if case .catalog = $0 { true } else { false } }
-            }.map(\.row))
     }
+
+    // MARK: Adding
 
     func reportReviewed() {
         analytics.send(
             .importReviewed(
-                reader: .plain, count: rows.count, duplicates: keysInCatalog.count,
+                reader: .plain, count: rows.count, duplicates: questions.count,
                 hasWarnings: rows.contains(where: \.shortened)))
     }
 
-    /// Adds every checked row in one transaction.
+    /// Adds and merges every checked row in one transaction. When a tune that a row merges into was
+    /// deleted, nothing is written, and that row is asked about again.
     func add() async throws -> ImportResult {
-        let rowsToAdd = rowsToAdd
         let list = list
         let plan = ImportPlan(
-            tunes: rowsToAdd.map(newTune), list: list, turnOn: instrumentsToTurnOn, clerkUserID: store.userID)
-        let result = try await Commands(store: store).importTunes(plan)
+            tunes: outcome.rowsToWrite.map(planned), list: list, turnOn: outcome.storedInstruments,
+            clerkUserID: store.userID)
+        let result: ImportResult
+        do {
+            result = try await Commands(store: store).importTunes(plan)
+        } catch CommandError.importTargetsGone(let keys) {
+            for key in keys { answers.sameNames[key] = nil }
+            let userID = store.userID
+            refresh(try await store.read { db in try Opening.read(db, userID: userID) })
+            throw CommandError.importTargetsGone(rows: keys)
+        }
         if let listID = result.listID {
+            let count = result.userTuneIDs.count
             analytics.send(
                 result.listCreated
-                    ? .listCreated(listID: listID, count: result.added)
-                    : .tunesAddedToList(listID: listID, count: result.added))
+                    ? .listCreated(listID: listID, count: count) : .tunesAddedToList(listID: listID, count: count))
         }
         analytics.send(
             .importCompleted(
-                reader: .plain, added: result.added, skipped: rows.count - rowsToAdd.count, list: Self.kind(list)))
+                reader: .plain, added: result.added, skipped: rows.count { !$0.included }, list: Self.kind(list)))
         return result
     }
 
@@ -208,8 +370,19 @@ public final class ReviewSession {
         return kept
     }
 
-    private func newTune(_ row: ReviewRow) -> PlannedTune {
-        let found = row.tune
+    private func planned(_ row: ReviewOutcome.RowToWrite) -> PlannedTune {
+        var found = row.tune
+        found.genre = found.genre?.nilIfBlank
+        found.tuneType = found.tuneType?.nilIfBlank
+        found.tunings = found.tunings.compactMapValues(\.nilIfBlank)
+        let links = found.links.map { found in
+            var link = LinkSheetModel.input(found.url, resolved: nil)
+            link.title = found.title
+            return link
+        }
+        if let target = row.target {
+            return .merge(row: row.key, userTuneID: target.id, found: found, links: links)
+        }
         return .new(
             row: row.key,
             tune: TuneInput(
@@ -220,11 +393,7 @@ public final class ReviewSession {
             userTune: UserTuneInput(
                 status: found.status ?? defaultStatus, learnedFromNames: found.learnedFromNames,
                 learnedOn: found.learnedOn, notes: found.notes),
-            links: found.links.map { found in
-                var link = LinkSheetModel.input(found.url, resolved: nil)
-                link.title = found.title
-                return link
-            })
+            links: links)
     }
 
     private static func kind(_ list: ImportListChoice) -> ImportList {
@@ -234,11 +403,4 @@ public final class ReviewSession {
         case .existing: .existing
         }
     }
-}
-
-extension ReviewRow {
-    /// The title as a tune stores it, without the space around it.
-    var trimmedTitle: String { tune.title.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var hasTitle: Bool { !trimmedTitle.isEmpty }
 }
