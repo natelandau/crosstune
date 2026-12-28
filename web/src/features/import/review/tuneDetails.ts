@@ -20,6 +20,8 @@ function tuningTexts(tunings: TuningsMap, played: ReadonlySet<Instrument>): (str
   })
 }
 
+const learnedFrom = (names: readonly string[]) => (names.length > 0 ? learnedFromText(names) : null)
+
 const keyText = (key: string | null | undefined, modes: readonly string[]) =>
   keyRowText(key, modes[0])?.text
 
@@ -32,7 +34,7 @@ export function otherDetails(tune: FoundTune, played: ReadonlySet<Instrument>): 
   return joined([
     ...tuningTexts(tuningsMapOf(tune), played),
     tune.looseTuning?.trim(),
-    tune.learnedFromNames.length > 0 ? learnedFromText(tune.learnedFromNames) : null,
+    learnedFrom(tune.learnedFromNames),
     tune.performer,
   ])
 }
@@ -60,6 +62,7 @@ export function catalogDetails(
   return joined([
     keyText(tune.key, tune.modes),
     ...tuningTexts(tune.tunings, played),
+    learnedFrom(userTune.learned_from_names),
     Object.hasOwn(STATUS_LABELS, status) ? STATUS_LABELS[status as TuneStatus] : null,
     userTune.archived_at ? ARCHIVED : null,
     recordings > 0 ? countRecordings(recordings) : null,
