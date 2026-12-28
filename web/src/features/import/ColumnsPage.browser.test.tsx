@@ -1,7 +1,8 @@
-import { page } from 'vitest/browser'
+import { page, type Locator } from 'vitest/browser'
 import { beforeEach, expect, it } from 'vitest'
 import { importSheet, mountImport, storedTitles } from '../../test/importSheet'
-import { BACK, CONTINUE } from '../../ui/confirmCopy'
+import { workbookOf } from '../../test/workbookFile'
+import { BACK, CANCEL, CONTINUE } from '../../ui/confirmCopy'
 import { TITLE_FIELD } from '../tune/tuneFormCopy'
 import {
   addTunesLabel,
@@ -9,6 +10,7 @@ import {
   COLUMN_GOES_TO,
   COLUMN_TARGET_LABELS,
   columnButtonName,
+  DISCARD_IMPORT_TITLE,
   editTuneName,
   FIRST_ROW_IS_COLUMN_NAMES,
   leftToChooseText,
@@ -87,6 +89,96 @@ it('asks before a changed column replaces an edited review', async () => {
   await button(CONTINUE).click()
   await importSheet.discardReview()
   await expect.element(button(editTuneName('Sally Ann'))).toBeVisible()
+})
+
+const PHONE = [390, 844] as const
+const WIDE = [1280, 900] as const
+const dropTwoTabs = () =>
+  drop(
+    new File(
+      [
+        workbookOf({
+          rows: '<row><c t="str"><v>Tune</v></c><c t="str"><v>Other</v></c></row><row><c t="str"><v>Lost Girl</v></c><c t="str"><v>x</v></c></row>',
+          targets: ['tab.xml', 'tab.xml'],
+        }),
+      ],
+      'tunes.xlsx',
+    ),
+  )
+const changeOther = () => change('Other', 'dont_import', COLUMN_TARGET_LABELS.notes)
+const dropAnother = () => dropCsv('Name', 'Forked Deer')
+
+it.each<{
+  step: string
+  frame: readonly [number, number]
+  changeColumns: () => Promise<void>
+  /** Shows only while the changed columns are still there. */
+  kept: () => Locator
+  leave: () => Promise<void>
+  /** Shows once the step was taken. */
+  next: () => Locator
+}>([
+  {
+    step: 'another file, after a new target',
+    frame: PHONE,
+    changeColumns: changeOther,
+    kept: () => column('Other', 'notes'),
+    leave: dropAnother,
+    next: () => column('Name', 'title'),
+  },
+  {
+    step: 'another file, after the switch for the names',
+    frame: PHONE,
+    changeColumns: toggleColumnNames,
+    kept: () => column(unnamedColumn(2), 'dont_import'),
+    leave: dropAnother,
+    next: () => column('Name', 'title'),
+  },
+  {
+    step: 'another file, over the tunes',
+    frame: WIDE,
+    changeColumns: changeOther,
+    kept: () => column('Other', 'notes'),
+    leave: dropAnother,
+    next: () => column('Name', 'title'),
+  },
+  {
+    step: 'another tab',
+    frame: PHONE,
+    changeColumns: async () => {
+      await changeOther()
+      await button(BACK).click()
+    },
+    kept: () => button('Tab 0'),
+    leave: () => button('Tab 1').click(),
+    next: () => column('Other', 'dont_import'),
+  },
+])('asks before chosen columns are lost to $step', async (options) => {
+  const { frame, changeColumns, kept, leave, next } = options
+  await page.viewport(...frame)
+  mountImport()
+  if (options.step === 'another tab') {
+    await dropTwoTabs()
+    await button('Tab 0').click()
+  } else await dropCsv('Tune,Other', 'Lost Girl,x')
+  await expect.element(column('Other', 'dont_import')).toBeVisible()
+  await changeColumns()
+  await leave()
+  const question = page.getByRole('alertdialog', { name: DISCARD_IMPORT_TITLE })
+  await question.getByRole('button', { name: CANCEL }).click()
+  await expect.element(question).not.toBeInTheDocument()
+  await expect.element(kept()).toBeVisible()
+  await leave()
+  await importSheet.discardReview()
+  await expect.element(next()).toBeVisible()
+})
+
+it('asks nothing for columns that nobody changed', async () => {
+  mountImport()
+  await dropCsv('Tune,Other', 'Lost Girl,x')
+  await expect.element(column('Other', 'dont_import')).toBeVisible()
+  await dropAnother()
+  await expect.element(column('Name', 'title')).toBeVisible()
 })
 
 it('keeps an edited review while the columns end as they were', async () => {

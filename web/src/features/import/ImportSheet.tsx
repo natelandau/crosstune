@@ -207,7 +207,8 @@ export function ImportSheet({
       title={titleOf(page)}
       height="full"
       wide={WIDE_PAGES.has(page.name)}
-      locked={hasData || pending}
+      // The last page has nothing of its own to lose, so Escape asks there, as Done does.
+      locked={(hasData && page.name !== 'done') || pending}
       asksOnBack={hasData}
       // The question's two answers fill the footer.
       onBack={page.name === 'permission' ? session.back : undefined}

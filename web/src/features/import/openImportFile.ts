@@ -78,14 +78,17 @@ export function refusalOf(files: readonly File[]): string | null {
   return files.some(({ size }) => size > MAX_FILE_BYTES) ? fileTooLarge(MAX_FILE_BYTES) : null
 }
 
-async function readFile(file: File): Promise<FoundData> {
+async function readFile(file: File, signal?: AbortSignal): Promise<FoundData> {
   if (isWorkbookName(file.name)) {
-    const workbook = await openWorkbook(new Uint8Array(await file.arrayBuffer()))
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    signal?.throwIfAborted()
+    const workbook = await openWorkbook(bytes, signal)
     // The slow part of opening a tab, done while the person sees that the file is being read.
     for (const { rows } of workbook.tabs) readRows(rows)
     return { kind: 'workbook', workbook, title: file.name.replace(/\.xlsx$/i, '') }
   }
   const text = await readTextFile(file)
+  signal?.throwIfAborted()
   if (textSourceOf(file.name) === 'paste') return readPastedText(text)
   const rows = parseDelimited(text, 'file')
   return tableFound({ rows, fromMarkdown: false, date1904: false, otherTunes: [] })
@@ -104,13 +107,15 @@ function hasNoTunes(found: FoundData): boolean {
 
 /**
  * Read a spreadsheet, CSV, or text file that the person chose. A failure throws an error whose
- * message is for the person.
+ * message is for the person. Aborting `signal` once the person leaves rejects with its reason, and
+ * a file that is not opened yet stays closed.
  */
-export async function openImportFile(file: File): Promise<FoundData> {
+export async function openImportFile(file: File, signal?: AbortSignal): Promise<FoundData> {
   let found: FoundData
   try {
-    found = await readFile(file)
+    found = await readFile(file, signal)
   } catch (error) {
+    if (signal?.aborted) throw error
     if (error instanceof ImportReadError) {
       throw new Error(readErrorMessage(error, 'file'), { cause: error })
     }

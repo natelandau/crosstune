@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { page, userEvent } from 'vitest/browser'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { recordingAnalytics } from '../../usage/testing'
 import { activeItems, addToList, createList } from '../../commands/lists'
 import { createTune } from '../../commands/tunes'
@@ -51,6 +51,8 @@ import { ReaderLoadError } from './table/loadReader'
 import { openWorkbook } from './table/openWorkbook'
 
 vi.mock('./table/openWorkbook', { spy: true })
+
+beforeEach(() => page.viewport(390, 844))
 
 const dialog = () => page.getByRole('dialog')
 const pageNamed = (name: string) => page.getByRole('dialog', { name, exact: true })
@@ -115,9 +117,8 @@ function render(db: CrosstuneDb, density: 'pointer' | 'touch' = 'pointer', stric
   return { analytics, onClosed, reopen }
 }
 
-/** Drops a CSV file whose bytes arrive only when the returned function is called. */
-async function dropHeldFile(): Promise<() => void> {
-  const file = csvFile()
+/** Drops a file whose bytes arrive only when the returned function is called. */
+async function dropHeldFile(file = csvFile()): Promise<() => void> {
   const bytes = await file.arrayBuffer()
   let release = () => {}
   const held = new Promise<void>((resolve) => {
@@ -293,13 +294,15 @@ describe('files', () => {
 
   it('ignores a file that was still being read when the person went back', async () => {
     await mount()
-    const release = await dropHeldFile()
+    const release = await dropHeldFile(excelFile())
     await button(BACK).click()
     await source(PASTE).click()
     release()
     await pasteField().fill('Cluck Old Hen')
     await expect.element(button(CONTINUE)).toBeEnabled()
     await expect.element(pageNamed(PASTE)).toBeVisible()
+    // Opening a large file would stop the page from answering.
+    expect(openWorkbook).not.toHaveBeenCalled()
   })
 
   it('shows that a file is being read, until the person goes back', async () => {
@@ -380,6 +383,26 @@ describe('closing', () => {
     await discardQuestion().getByRole('button', { name: DISCARD }).click()
     await expect.poll(() => onClosed.mock.calls.length).toBe(1)
     expect(await db.tunes.count()).toBe(0)
+  })
+
+  it.each([
+    ['Done', 'a phone', 390, 844, () => button(DONE).click()],
+    ['Done', 'a wide window', 1280, 900, () => button(DONE).click()],
+    ['Escape', 'a phone', 390, 844, () => userEvent.keyboard('{Escape}')],
+    ['Escape', 'a wide window', 1280, 900, () => userEvent.keyboard('{Escape}')],
+  ])('%s asks once about a list still to import: %s', async (_, __, width, height, end) => {
+    await page.viewport(width, height)
+    const { db, onClosed } = await mount()
+    await paste(['Red Haired Boy'])
+    await button(BACK).click()
+    await drop([csvFile()])
+    if (width < 768) await button(CONTINUE).click()
+    await button(addTunesLabel(1)).click()
+    await expect.element(dialog().getByRole('group', { name: tunesAddedTitle(1) })).toHaveFocus()
+    await end()
+    await answerDiscard(DISCARD)
+    await expect.poll(() => onClosed.mock.calls.length).toBe(1)
+    expect(await titles(db)).toEqual(['Cluck Old Hen'])
   })
 
   it('cancel closes at once with nothing to lose', async () => {

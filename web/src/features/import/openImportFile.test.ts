@@ -56,6 +56,13 @@ it('says that a file cannot be opened when the browser cannot read it', async ()
   await expect(openImportFile(moved)).rejects.toThrow(FILE_NOT_READABLE)
 })
 
+it('unpacks no workbook that the person left while the reader loaded', async () => {
+  const stop = new AbortController()
+  const opened = reading.openWorkbook(workbookOf({ rows: '' }), stop.signal)
+  stop.abort()
+  await expect(opened).rejects.toMatchObject({ name: 'AbortError' })
+})
+
 it('suggests a CSV file for a small workbook that holds too much', async () => {
   vi.spyOn(reading, 'openWorkbook').mockRejectedValue(new ImportReadError('workbook', 'too_large'))
   await expect(openImportFile(file('tunes.xlsx'))).rejects.toThrow(WORKBOOK_TOO_LARGE)

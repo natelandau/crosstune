@@ -184,6 +184,17 @@ function columnsOf(page: ImportPage): ColumnsPageData | null {
   return page.name === 'review' ? page.columns : null
 }
 
+/** Whether the person imports columns of a table in another way than was found for them. */
+function hasChosenColumns({ visits }: PageHistory): boolean {
+  return visits.some(({ page }) => {
+    const shown = columnsOf(page)
+    return (
+      shown?.choices != null &&
+      !areSameChoices(shown.choices, firstChoices(shown.table, shown.choices.played))
+    )
+  })
+}
+
 function leftInReviewColumns(page: ImportPage): number {
   const choices = page.name === 'review' ? page.columns?.choices : null
   return choices ? leftInColumns(choices) : 0
@@ -301,7 +312,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   // Counts the moves, so what is read after the person went elsewhere is ignored.
   const moves = useRef(0)
-  /** Stops the lookup of links that runs now. */
+  /** Stops the lookup of links, or the read of a file, that runs now. */
   const requestStop = useRef<AbortController | null>(null)
   const leavePage = () => {
     moves.current += 1
@@ -449,6 +460,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       review.reset()
     }
     step()
+  }
+  /** Run a step that also gives up the columns, after a question when the person chose any. */
+  const replaceColumns = async (step: () => void) => {
+    if (!review.isEdited && hasChosenColumns(history) && !(await askDiscard())) return
+    await replaceReview(step)
   }
 
   const refusalRef = useLatest(refusal)
@@ -645,10 +661,12 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const readFile = (file: File) => {
     move(() => sourcePageOpened(START, 'file'))
     const isAbandoned = abandonedTest()
+    const stop = new AbortController()
+    requestStop.current = stop
     const read = fileAction.attempt(async () => {
       let found: FoundData
       try {
-        found = await openImportFile(file)
+        found = await openImportFile(file, stop.signal)
       } catch (error) {
         // A person who has gone to another page no longer waits for this file.
         if (await isAbandoned()) return
@@ -666,7 +684,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const readPaste = () => {
     if (text.trim() === '' || goForward(text)) return undefined
     if (playlistServiceOf(text)) {
-      void replaceReview(() => {
+      void replaceColumns(() => {
         move((current) => pageOpened(current, { name: 'link' }, text))
         setPlaylistLink(text.trim())
       })
@@ -686,7 +704,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       if ((await isAbandoned()) || textRef.current !== text) return
       // Read before the question, so a text that is refused never costs the person their edits.
       if (!found) throw pasteError(failure)
-      void replaceReview(() => {
+      void replaceColumns(() => {
         if (found.kind !== 'tunes' || reader === 'rules') goOn('paste', text, found)
         else if (reader === 'ai') void readTextWithAI(text, found)
         else move((current) => pageOpened(current, permissionPage(text, found)))
@@ -705,7 +723,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     }
     const [first] = files
     if (first && !isPhoto(first)) {
-      void replaceReview(() => readFile(first))
+      void replaceColumns(() => readFile(first))
       return
     }
     const noPhotos = online ? photosBlockText(allowance) : IMPORT_OFFLINE
@@ -720,7 +738,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       photoPages.add(added)
       return
     }
-    void replaceReview(() => {
+    void replaceColumns(() => {
       void openPhotos(() => START)
       photoPages.add(added)
     })
@@ -756,7 +774,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
         else move((current) => sourcePageOpened(current, name))
       }
       if (isAhead) step()
-      else void replaceReview(step)
+      else void replaceColumns(step)
     },
     receive,
     goForward,
@@ -801,7 +819,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       const tab = page.name === 'tab' ? page.workbook.tabs[index] : undefined
       if (page.name !== 'tab' || !tab || goForward(tab)) return
       const { source, workbook } = page
-      void replaceReview(() => openColumns(source, tab, tableOfTab(tab.rows, workbook.date1904)))
+      void replaceColumns(() => openColumns(source, tab, tableOfTab(tab.rows, workbook.date1904)))
     },
     changeColumn: (column, target) =>
       changeChoices((current) => ({
