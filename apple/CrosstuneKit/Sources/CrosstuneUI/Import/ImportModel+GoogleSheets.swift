@@ -42,8 +42,7 @@ extension ImportModel {
         case .failure(let error):
             logFailure(error)
             failure = sheetFailureMessage(error)
-            // A sheet with no tunes throws what a file does, and is no file.
-            reportReadFailure(error is GoogleSheetsError ? ImportReadFailure(error) : .other)
+            reportReadFailure(error is ImportTextError ? .unreadableFile : ImportReadFailure(error))
         }
     }
 

@@ -267,11 +267,14 @@ struct ImportEventsTests {
         #expect(failures == [[.string("playlist"), .string("other")]])
     }
 
-    @Test(arguments: [
-        (GoogleSheetsError.offline, "offline"), (.timedOut, "timed_out"), (.refused, "refused"),
-        (.tooLarge, "other"), (.other, "other"),
-    ])
-    func aSheetThatCannotBeReadIsReported(error: GoogleSheetsError, reason: String) async throws {
+    @Test(
+        arguments: [
+            (GoogleSheetsError.offline, "offline"), (GoogleSheetsError.timedOut, "timed_out"),
+            (GoogleSheetsError.refused, "refused"), (GoogleSheetsError.tooLarge, "unreadable_file"),
+            (ImportTextError.tooLarge, "unreadable_file"),
+            (ImportFile.ReadError.noTunes, "unreadable_file"), (GoogleSheetsError.other, "other"),
+        ] as [(any Error, String)])
+    func aSheetThatCannotBeReadIsReported(error: any Error, reason: String) async throws {
         let model = try await opened()
         model.pickSheet = { _, _ in throw error }
         model.choose(.googleSheets)
@@ -293,6 +296,33 @@ struct ImportEventsTests {
         await model.pressContinue()
         try await eventually { !model.photos.isReading }
         #expect(failures == [[.string("photo"), .string(reason)]])
+    }
+
+    /// Five photos that fail together are one failure to the person. Try Again is a new read.
+    @Test(
+        arguments: [
+            (Array(repeating: .offline, count: 5), ["offline"]),
+            (Array(repeating: .refused, count: 5), ["refused"]),
+            ([.refused, .timedOut, .refused, .timedOut, .refused], ["refused", "timed_out"]),
+        ] as [([ImportFailure], [String])])
+    func eachReasonOfOneReadIsReportedOnce(answers: [ImportFailure], reasons: [String]) async throws {
+        let service = FakeImportService()
+        for (index, answer) in answers.enumerated() { service.answer(page: index + 1, .failure(answer)) }
+        let model = try await opened(service)
+        try await addPhotos(Array(repeating: Self.photo, count: answers.count), in: model)
+        await model.pressContinue()
+        try await eventually { !model.photos.isReading }
+        #expect(failures.count == reasons.count)
+        for reason in reasons { #expect(failures.contains([.string("photo"), .string(reason)])) }
+
+        if model.canRetryPhotos {
+            model.retryPhotos()
+        } else {
+            model.retryPage(try #require(model.photos.pages.first).id)
+        }
+        try await eventually { !model.photos.isReading }
+        #expect(failures.count == reasons.count + 1)
+        #expect(failures.last == [.string("photo"), .string(reasons[0])])
     }
 
     @Test(arguments: [(true, "offline"), (false, "other")])

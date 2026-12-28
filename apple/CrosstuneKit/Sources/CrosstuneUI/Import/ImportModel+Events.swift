@@ -73,7 +73,7 @@ extension ImportReadFailure {
             case ImportFailure.dailyLimit: .dailyLimit
             case ImportFailure.monthlyLimit: .monthlyLimit
             case ImportFailure.privatePlaylist: .privatePlaylist
-            case is ImportFile.ReadError: .unreadableFile
+            case is ImportFile.ReadError, GoogleSheetsError.tooLarge: .unreadableFile
             default: .other
             }
     }
