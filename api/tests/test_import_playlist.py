@@ -102,7 +102,7 @@ class FakeServices:
 
     def __init__(self) -> None:
         self.calls: list[httpx2.Request] = []
-        self.token_answer = httpx2.Response(
+        self.token_answer: httpx2.Response | Exception = httpx2.Response(
             200, json={"access_token": "tidal-access", "expires_in": 86_400}
         )
         self.error: Exception | None = None
@@ -130,6 +130,8 @@ class FakeServices:
         if self.on_request is not None:
             self.on_request()
         if str(request.url) == TIDAL_TOKEN_URL:
+            if isinstance(self.token_answer, Exception):
+                raise self.token_answer
             return self.token_answer
         if self.error is not None:
             raise self.error
@@ -495,7 +497,9 @@ PRIVATE = (APPLE_ID, TIDAL_ID, "Kitchen", "Sally", "Invented", CURSOR)
         pytest.param(httpx2.Response(500), (502, None, "WARNING"), id="server-error"),
         pytest.param(httpx2.Response(200, text="Sally"), (502, None, "WARNING"), id="not-json"),
         pytest.param(_json({"data": "Sally"}), (502, None, "WARNING"), id="another-shape"),
-        pytest.param(httpx2.ReadTimeout("slow"), (502, None, "WARNING"), id="timeout"),
+        pytest.param(httpx2.ReadTimeout("slow"), (504, None, "WARNING"), id="timeout"),
+        # What the bound around the whole request raises.
+        pytest.param(TimeoutError(), (504, None, "WARNING"), id="out-of-time"),
         pytest.param(
             httpx2.Response(429, headers={"Retry-After": "30"}),
             (429, "30", "WARNING"),
@@ -543,20 +547,24 @@ async def test_a_refused_tidal_token_is_replaced_on_the_next_read(services, post
 
 
 @pytest.mark.parametrize(
-    "answer",
+    ("answer", "status"),
     [
-        pytest.param(httpx2.Response(403), id="refused"),
-        pytest.param(httpx2.Response(200, json={}), id="no-token"),
+        pytest.param(httpx2.Response(403), 502, id="refused"),
+        pytest.param(httpx2.Response(200, json={}), 502, id="no-token"),
         pytest.param(
             httpx2.Response(200, json={"access_token": "a", "expires_in": 10**400}),
+            502,
             id="huge-lifetime",
         ),
+        pytest.param(httpx2.ConnectTimeout("slow"), 504, id="timeout"),
     ],
 )
-async def test_a_failed_token_request_is_not_a_private_playlist(services, post, answer) -> None:
+async def test_a_failed_token_request_is_not_a_private_playlist(
+    services, post, answer, status
+) -> None:
     services.token_answer = answer
 
-    assert (await post(TIDAL_LINK)).status_code == 502
+    assert (await post(TIDAL_LINK)).status_code == status
 
 
 @pytest.mark.parametrize("link", LINKS.values(), ids=LINKS)

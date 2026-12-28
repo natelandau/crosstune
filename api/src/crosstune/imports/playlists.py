@@ -21,6 +21,7 @@ from crosstune.errors import (
     LimitReason,
     NotFoundError,
     PlaylistReadError,
+    PlaylistTimeoutError,
     ServiceUnavailableError,
     TooManyRequestsError,
 )
@@ -174,6 +175,7 @@ async def read_playlist(  # noqa: PLR0913 -- every option after the position is 
         NotFoundError: The playlist is missing or private, or the position is not one of its own.
         TooManyRequestsError: The budget is empty, or the service asked for a wait.
         PlaylistReadError: The service gave no usable answer about the tracks.
+        PlaylistTimeoutError: The service did not answer in time about the tracks.
         ServiceUnavailableError: The API has no credentials for the service.
     """
     token = tokens.apple_music if ref.provider == Provider.APPLE_MUSIC else tokens.tidal
@@ -368,6 +370,7 @@ class _Service:
             NotFoundError: The service has no such playlist for the public.
             TooManyRequestsError: The budget is empty, or the service asked for a wait.
             PlaylistReadError: The service gave no usable answer.
+            PlaylistTimeoutError: The service did not answer in time.
         """
         with _service_errors(self.provider, backoff=self.playlist_backoff), auth_errors(self.token):
             # Before the token is asked for, since a search waits while another request gets it.
@@ -472,6 +475,8 @@ def _service_errors(provider: Provider, *, backoff: Backoff) -> Generator[None]:
             "playlist read failed",
             extra={"provider": provider.value, "error_type": type(error).__name__},
         )
+        if isinstance(error, TimeoutError | httpx2.TimeoutException):
+            raise PlaylistTimeoutError from None
         raise PlaylistReadError from None
 
 

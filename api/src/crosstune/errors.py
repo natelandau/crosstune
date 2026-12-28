@@ -235,6 +235,13 @@ class PlaylistReadError(AppError):
         super().__init__(502, "Bad Gateway", detail)
 
 
+class PlaylistTimeoutError(AppError):
+    """The music service did not answer in time, so the playlist was not read."""
+
+    def __init__(self, detail: str = "The music service did not answer in time") -> None:
+        super().__init__(504, "Gateway Timeout", detail)
+
+
 class BillingUnavailableError(AppError):
     """Purchases are not configured, or Stripe or RevenueCat did not confirm; trying later may work."""
 

@@ -273,7 +273,7 @@ async def _read_playlist(
     )
 
 
-@router.post("/playlist", responses=problem_responses(404, 429, 502, 503))
+@router.post("/playlist", responses=problem_responses(404, 429, 502, 503, 504))
 async def playlist(
     body: PlaylistRequest, request: Request, user: CurrentUser, session: DbSession
 ) -> PlaylistResponse:
@@ -327,7 +327,7 @@ async def allowance_public(request: Request, install_id: InstallId) -> ReadAllow
 @public_router.post(
     "/playlist",
     operation_id="playlist_v1_public_import_playlist_post",
-    responses=problem_responses(404, 429, 502, 503),
+    responses=problem_responses(404, 429, 502, 503, 504),
 )
 async def playlist_public(
     body: PlaylistRequest, request: Request, install_id: InstallId
