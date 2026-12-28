@@ -41,14 +41,14 @@ struct PermissionPage: View {
     private var question: String {
         switch permission {
         case .photos: ImportCopy.photosQuestion
-        case .text: ImportCopy.textQuestion
+        case .text, .textFile: ImportCopy.textQuestion
         }
     }
 
     private var paragraphs: [String] {
         switch permission {
         case .photos: ImportCopy.photosPermission
-        case .text: ImportCopy.textPermission
+        case .text, .textFile: ImportCopy.textPermission
         }
     }
 

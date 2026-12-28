@@ -499,7 +499,7 @@ extension ImportPage {
         case .permission(.text), .paste: ImportCopy.paste
         case .link: ImportCopy.playlistLink
         case .sheets: ImportCopy.googleSheets
-        case .file: ImportCopy.file
+        case .permission(.textFile), .file: ImportCopy.file
         case .tab: ImportCopy.chooseATab
         case .columns: ImportCopy.columns
         case .review: ImportCopy.review

@@ -533,6 +533,49 @@ struct ImportConnectedSourcesTests {
         #expect(model.page == .sheets)
     }
 
+    // MARK: Without a connection
+
+    @Test(arguments: [ImportSource.playlistLink, .googleSheets])
+    func tunesThatWereReadStayInReachWithoutAConnection(source: ImportSource) async throws {
+        let (service, connection, picker) = (FakeImportService(), Connection(), GooglePicker())
+        service.answerPlaylist([Self.part(["Sally Ann"])])
+        picker.answer(.success(Self.sheet(["Fall": Self.tunesTab])))
+        let model =
+            source == .playlistLink
+            ? try await reading(service, connection: connection) : try await onSheets(picker, connection: connection)
+        if source == .googleSheets { await chooseSheet(in: model) }
+        try await eventually { model.page == .review || model.page == .columns }
+        model.back()
+        model.back()
+        #expect(model.page == .source)
+
+        connection.isOffline = true
+        #expect(model.canChoose(source))
+        #expect(model.canChoose(source == .playlistLink ? .googleSheets : .playlistLink) == false)
+        model.choose(source)
+        await model.pressContinue()
+        #expect(model.page == (source == .playlistLink ? .review : .columns))
+    }
+
+    @Test func thePartOfAPlaylistThatWasReadStaysInReachWithoutAConnection() async throws {
+        let (service, connection) = (FakeImportService(), Connection())
+        service.answerPlaylist([Self.part(["Sally Ann"], next: "a"), .failure(.offline)])
+        let model = try await reading(service, connection: connection)
+        try await eventually { model.playlistStopNote != nil }
+        connection.isOffline = true
+        model.back()
+        model.back()
+        // Another source takes the place of the page.
+        model.choose(.paste)
+        model.back()
+        #expect(model.canChoose(.playlistLink))
+        model.choose(.playlistLink)
+        service.answerPlaylist([.failure(.offline)])
+        await model.pressContinue()
+        #expect(model.page == .reading)
+        #expect(model.playlistRead?.tunes.map(\.title) == ["Sally Ann"])
+    }
+
     @Test func anotherSheetAsksBeforeItReplacesAnEditedReview() async throws {
         let picker = GooglePicker()
         picker.answer(.success(Self.sheet(["Fall": Self.tunesTab])))

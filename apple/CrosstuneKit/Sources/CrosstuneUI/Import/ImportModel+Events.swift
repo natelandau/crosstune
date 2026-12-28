@@ -49,7 +49,7 @@ extension ImportPage.Permission {
     var readingKind: AIReadingKind {
         switch self {
         case .photos: .photos
-        case .text: .text
+        case .text, .textFile: .text
         }
     }
 }

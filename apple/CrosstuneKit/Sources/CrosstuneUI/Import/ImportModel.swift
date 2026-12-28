@@ -15,15 +15,13 @@ public final class ImportModel {
     /// Where the person chose to import from, for the reports. A playlist's link that they pasted as a
     /// text is still a pasted text.
     @ObservationIgnored var chosenSource: ImportSourceKind?
-    /// The pasted text. Clearing it lets go what AI found in every text of this import.
-    public var text = "" {
-        didSet { if !hasText { dropTextReads() } }
-    }
+    /// The pasted text.
+    public var text = ""
     /// The texts that AI reads now. A read that was sent finishes also after Back, since it is paid
     /// for.
     @ObservationIgnored var textReads: [String: Task<Void, Never>] = [:]
-    /// The tunes that AI found in each text, in memory only. None when the read counted and gave no
-    /// tunes, so no text is paid for twice.
+    /// The tunes that AI found in each text of this import, in memory only and until the sheet closes.
+    /// None when the read counted and gave no tunes, so no text is paid for twice.
     @ObservationIgnored var textAnswers: [String: [FoundTune]] = [:]
     /// The text whose read the page on show waits for.
     @ObservationIgnored var awaitedText: String?
@@ -76,8 +74,6 @@ public final class ImportModel {
     var permissionPurpose: AIPermission.Purpose?
     /// What ``ImportPage/reading`` shows the progress of.
     private(set) var readingKind = ReadingKind.links
-    /// The photos that ``reads`` counts already.
-    var countedPages: Set<PhotoPage.ID> = []
 
     enum ReadingKind { case links, photos, text, playlist }
 
@@ -151,11 +147,8 @@ public final class ImportModel {
         isOfflineNow = isOffline
         self.isAccountOpen = isAccountOpen
         self.importService = importService
-        // The API counts a page as soon as it is sent.
-        reads.didLoad = { [weak self] in
-            guard let self else { return }
-            countedPages = Set(photos.pages.filter { $0.isRead || $0.isSending }.map(\.id))
-        }
+        photos.didStartRead = { [reads] in reads.readDidStart(.photos) }
+        photos.didEndRead = { [reads] isUsed in reads.readDidEnd(.photos, isUsed: isUsed) }
         photos.didFinishWithoutRun = { [weak self] in
             guard let self else { return }
             reads.startLoad(from: self.importService())
@@ -192,10 +185,18 @@ public final class ImportModel {
 
     public func canChoose(_ source: ImportSource) -> Bool {
         if source == .photos, !photos.pages.isEmpty { return true }
+        // Nothing more is read for these.
+        if hasTunesAhead(from: source) { return true }
         if source == .googleSheets, !hasGoogleSheets { return false }
         if source.needsConnection, isOfflineNow() { return false }
         guard source.needsImportService else { return true }
         return importService() != nil && (source != .photos || reads.limitOnPhotos == nil)
+    }
+
+    /// Whether the person can go on to tunes that were read from `source` already.
+    private func hasTunesAhead(from source: ImportSource) -> Bool {
+        if source == .playlistLink, playlistRead?.tunes.isEmpty == false { return true }
+        return history.next == source.page && (review != nil || columns != nil || workbook != nil)
     }
 
     /// Opens a page over the review.
@@ -339,8 +340,8 @@ public final class ImportModel {
 
     /// Whether closing would lose something that the person gave.
     public var hasSomethingToLose: Bool {
-        hasText || !playlist.isEmpty || !photos.pages.isEmpty || !photosBehindQuestion.isEmpty || review != nil
-            || columns != nil || (workbook != nil && !hasImportedTab)
+        hasText || !playlist.isEmpty || !photos.pages.isEmpty || !photosBehindQuestion.isEmpty || isReadingText
+            || review != nil || columns != nil || (workbook != nil && !hasImportedTab)
     }
 
     /// Closes the sheet, after a question when there is something to lose.
@@ -531,21 +532,35 @@ public final class ImportModel {
             reportReadFailure(ImportReadFailure(error))
         case .failure(let error): readFailed(error)
         case .success(let (found, opening)):
-            var untidy: AIPermission.UntidyText?
-            var reader = TextReader.device
-            if case .list(let list, needsAI: true) = found {
-                guard let best = await bestReader(of: text) else { return }
-                untidy = AIPermission.UntidyText(text: text, list: list)
-                reader = best
-            }
-            replaceImport { [untidy, reader] model in
+            await openText(found, opening: opening, from: basis) { model in
                 // This text took the place of the link.
                 model.playlist = ""
-                guard let untidy, reader != .device else {
-                    return model.open(found, opening: opening, from: basis)
-                }
-                model.listNeedsAI = true
-                if reader == .askFirst { model.askToRead(untidy) } else { model.readWithAI(untidy) }
+            }
+        }
+    }
+
+    /// Goes on with what a pasted text or a file gave. A list that the device likely read badly goes to
+    /// AI, after the question when it must be asked. `willOpen` runs once nothing keeps the page from
+    /// opening.
+    private func openText(
+        _ found: FoundData, opening: ReviewSession.Opening, from basis: ImportBasis?, isFile: Bool = false,
+        willOpen: @escaping @MainActor (ImportModel) -> Void = { _ in }
+    ) async {
+        guard case .list(let list, let text?) = found else {
+            return replaceImport { model in
+                willOpen(model)
+                model.open(found, opening: opening, from: basis)
+            }
+        }
+        guard let reader = await bestReader(of: text) else { return }
+        let untidy = AIPermission.UntidyText(text: text, list: list, isFile: isFile)
+        replaceImport { model in
+            willOpen(model)
+            model.listNeedsAI = true
+            switch reader {
+            case .device: model.openDeviceReading(of: untidy, opening: opening)
+            case .askFirst: model.askToRead(untidy)
+            case .ai: model.readWithAI(untidy)
             }
         }
     }
@@ -567,8 +582,8 @@ public final class ImportModel {
     /// with several tabs to those. The links of a list that name its tunes are looked up first.
     func open(_ found: FoundData, opening: ReviewSession.Opening, from basis: ImportBasis?) {
         switch found {
-        case .list(let read, let needsAI):
-            listNeedsAI = needsAI
+        case .list(let read, let untidyText):
+            listNeedsAI = untidyText != nil
             open(read, by: read.reader, opening: opening, from: basis)
         case .table(let table): openColumns(table, opening: opening, from: basis)
         case .workbook(let workbook):
@@ -835,7 +850,7 @@ public final class ImportModel {
         switch result {
         case nil: return
         case .failure(let error): readFailed(error)
-        case .success(let (found, opening)): open(found, opening: opening, from: nil)
+        case .success(let (found, opening)): await openText(found, opening: opening, from: nil, isFile: true)
         }
     }
 
@@ -883,7 +898,7 @@ public final class ImportModel {
             // A list or a link that the person gave and did not import stays.
             if history.contains(.paste) { text = "" }
             if history.contains(.link) { playlist = "" }
-            // The person paid for a page that is out, and for tunes that came after the review opened.
+            // Only what this import added goes. The next one can read the other photos.
             if history.contains(.photos) { photos.keepOnly(pagesNotInReview) }
             if history.contains(.tab) { hasImportedTab = true }
             changePage { $0 = ImportPageHistory(from: .done(added: result.added, merged: result.merged)) }

@@ -13,9 +13,11 @@ extension ImportModel {
         playlistLink(in: playlist) == .spotify ? ImportCopy.spotifyComingSoon : connectionNote
     }
 
+    /// A playlist that was read in part can show its tunes with no connection.
     var canReadPlaylist: Bool {
         switch playlistLink(in: playlist) {
-        case .appleMusic, .tidal: canChoose(.playlistLink)
+        case .appleMusic, .tidal:
+            connectionNote == nil || (playlistRead?.link == playlistAddress && playlistRead?.tunes.isEmpty == false)
         case .spotify, nil: false
         }
     }

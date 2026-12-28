@@ -14,10 +14,15 @@ enum AIPermission {
         case readText(UntidyText)
     }
 
-    /// A pasted list, and what the device found in it.
+    /// A list as text, from the person's clipboard or from a file, and what the device found in it.
     struct UntidyText {
         let text: String
         let list: ListRead
+        let isFile: Bool
+
+        var permission: ImportPage.Permission { isFile ? .textFile : .text }
+        /// What the review is made from. A file is read again each time.
+        var basis: ImportBasis? { isFile ? nil : .text(text) }
     }
 
     /// Reads the stored answer. Ask before every send, since the person can take it back on another

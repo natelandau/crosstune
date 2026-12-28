@@ -35,7 +35,7 @@ public enum ImportSource: Hashable, Sendable, CaseIterable {
 public enum ImportPage: Hashable, Sendable {
     /// What the permission to read with AI is for.
     public enum Permission: Hashable, Sendable {
-        case photos, text
+        case photos, text, textFile
     }
 
     /// Where the person chooses a source.

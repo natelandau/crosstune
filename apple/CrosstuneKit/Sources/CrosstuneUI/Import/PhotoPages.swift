@@ -51,13 +51,16 @@ final class PhotoPages {
     private var sendCount = 0
     /// Called when the last page that was out has its answer, after its run was stopped.
     @ObservationIgnored var didFinishWithoutRun: (() -> Void)?
+    /// Called for each page that goes out.
+    @ObservationIgnored var didStartRead: (() -> Void)?
+    /// Called for each page that is no longer out, before anything else learns of it. Says whether it
+    /// used one of the person's reads.
+    @ObservationIgnored var didEndRead: ((_ isUsed: Bool) -> Void)?
     /// Ends once the last send has asked for the stored answer, or is over.
     private var lastTurn: AsyncStream<Void>?
     private var pageCount = 0
     /// The photos that have no page image yet.
     @ObservationIgnored private var originals: [PhotoPage.ID: ChosenPhoto] = [:]
-    /// The pages that stay from an import that is done, for the tunes that they can still give.
-    @ObservationIgnored private var keptPages: Set<PhotoPage.ID> = []
     private(set) var preparing: Task<Void, Never>?
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
@@ -100,7 +103,9 @@ final class PhotoPages {
             await earlier?.value
             var unreadable: [String] = []
             for id in added {
-                guard let self, let photo = originals.removeValue(forKey: id) else { return }
+                guard let self else { return }
+                // The person let it go before its turn.
+                guard let photo = originals.removeValue(forKey: id) else { continue }
                 let result = await Task.detached(priority: .userInitiated, operation: photo.load).result
                 if !show(result, on: id) { unreadable.append(photo.name) }
                 sendWaitingPages()
@@ -129,21 +134,15 @@ final class PhotoPages {
         keepOnly([])
     }
 
-    /// Lets the other photos go. A page to keep can still be out, and then gets its answer. It goes too
-    /// when that holds no tunes, unless ``useKeptPages()`` was called before.
+    /// Lets the other photos go. A page to keep can still be out, and then gets its answer.
     func keepOnly(_ kept: Set<PhotoPage.ID>) {
         stopReading()
-        keptPages = kept
-        preparing?.cancel()
-        originals = [:]
+        if kept.isEmpty { preparing?.cancel() }
+        originals = originals.filter { kept.contains($0.key) }
         decoder = PhotoDecoder()
         pages.removeAll { !kept.contains($0.id) }
         stop = nil
     }
-
-    /// Makes the pages that ``keepOnly(_:)`` kept photos of the import that goes on now, so each one
-    /// stays and says what became of it.
-    func useKeptPages() { keptPages = [] }
 
     // MARK: Reading
 
@@ -188,6 +187,7 @@ final class PhotoPages {
             let index = pages.firstIndex(where: \.isWaiting), let image = pages[index].image
         {
             pages[index].reading = .sending
+            didStartRead?()
             readsLeft = readsLeft.map { $0 - 1 }
             sendCount += 1
             let (send, id, earlierTurn) = (sendCount, pages[index].id, lastTurn)
@@ -236,31 +236,35 @@ final class PhotoPages {
                 defer { didAsk() }
                 return await self.canSend(with: service)
             }
-            finish(id, .read(result.tunes))
+            finish(id, .read(result.tunes), isUsed: true)
         } catch {
+            let failure = error as? ImportFailure
             // The person let the photos go, which cancels their sends.
-            guard pages.contains(where: { $0.id == id }) else { return }
+            guard pages.contains(where: { $0.id == id }) else {
+                didEndRead?(false)
+                return
+            }
             // The API may have counted it, and then refuses the page after the last read itself.
             readsLeft = readsLeft.map { $0 + 1 }
-            switch error as? ImportFailure {
+            switch failure {
             // Either the stop says why, or the run was stopped. The next run sends the page.
             case .notAllowed: finish(id, .waiting)
             case .freeLimit, .dailyLimit, .monthlyLimit, .notConfigured, .offline:
-                if stop == nil { stop = (error as? ImportFailure).map(Stop.failure) }
+                if stop == nil { stop = failure.map(Stop.failure) }
                 finish(id, .waiting)
             default:
                 log(error, "A photo could not be read")
                 // Nil once the person left the page that shows the read.
                 self.run?.didFailPage(error)
-                finish(id, .failed)
+                finish(id, .failed, isUsed: failure?.usesRead == true)
             }
         }
     }
 
-    private func finish(_ id: PhotoPage.ID, _ reading: PhotoPage.Reading) {
+    private func finish(_ id: PhotoPage.ID, _ reading: PhotoPage.Reading, isUsed: Bool = false) {
+        didEndRead?(isUsed)
         if let index = pages.firstIndex(where: { $0.id == id }), !pages[index].isRead {
             pages[index].reading = reading
-            if keptPages.contains(id), pages[index].tunes?.isEmpty != false { pages.remove(at: index) }
         }
         guard !isRunning else { return sendWaitingPages() }
         if !isReading { didFinishWithoutRun?() }

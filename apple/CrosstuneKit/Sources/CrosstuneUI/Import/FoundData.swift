@@ -3,8 +3,8 @@ import Foundation
 
 /// What a source gave, ready for its next page.
 enum FoundData: Sendable {
-    /// `needsAI` says that the rules likely read the list badly.
-    case list(ListRead, needsAI: Bool)
+    /// `untidyText` is the text of a list that the rules likely read badly, for AI to read.
+    case list(ListRead, untidyText: String?)
     case table(ReadTable)
     /// A file with several tabs to choose from.
     case workbook(FoundWorkbook)
@@ -18,7 +18,7 @@ enum FoundData: Sendable {
     ) async throws -> FoundData {
         if let table = try await parser.run({ try table(inText: text, played: played) }) { return .table(table) }
         let read = try await readList(text)
-        return try await parser.run { .list(read, needsAI: try needsAI(text, read: read)) }
+        return try await parser.run { .list(read, untidyText: try needsAI(text, read: read) ? text : nil) }
     }
 
     private static func table(inText text: String, played: Set<String>) throws -> ReadTable? {
@@ -63,7 +63,10 @@ enum FoundData: Sendable {
         default:
             let text = try await parser.run { ImportText.decode(data) }
             let found = try await inText(text, played: played, parser: parser, readList: readList)
-            if case .list(let read, _) = found, read.tunes.isEmpty { throw ImportFile.ReadError.noTunes }
+            // AI can find tunes where the rules found none.
+            if case .list(let read, untidyText: nil) = found, read.tunes.isEmpty {
+                throw ImportFile.ReadError.noTunes
+            }
             return found
         }
     }
