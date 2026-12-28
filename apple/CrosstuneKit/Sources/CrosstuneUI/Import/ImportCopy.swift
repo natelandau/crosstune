@@ -40,7 +40,7 @@ public enum ImportCopy {
 
     public static let pasteLabel = "Your Tunes"
     public static let pastePlaceholder = "Paste your tunes, one per line"
-    public static let openFile = "Open a File…"
+    public static let chooseFileButton = "Choose File…"
     public static let continueAction = "Continue"
     @MainActor public static var back: String { FindRecordingsSheet.back }
 
@@ -74,6 +74,10 @@ public enum ImportCopy {
         let kind = fileExtension.map { ".\($0) files" } ?? "this kind of file"
         return
             "Crosstune can't import \(kind). It can import photos, Excel (.xlsx), CSV (.csv), and text (.txt) files."
+    }
+
+    public static func fileTooLarge(maximumBytes: Int) -> String {
+        "This file is too large to import. The maximum size is \(ByteText.bytes(Int64(maximumBytes)))."
     }
 
     /// The check button's name, which carries the row's title for a screen reader.

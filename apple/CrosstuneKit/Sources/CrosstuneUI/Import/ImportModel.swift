@@ -47,7 +47,7 @@ public final class ImportModel {
     private let isOfflineNow: @MainActor () -> Bool
     private let hasImportService: @MainActor () -> Bool
     /// Reads a file's bytes, off the main actor. A test can hold a read open.
-    var readFile: @Sendable (URL) async throws -> Data = { try Data(contentsOf: $0) }
+    var readFile: @Sendable (URL) async throws -> Data = { try ImportFile.read($0) }
     /// Reads a text into tunes, off the main actor. A test can hold a read open.
     var readList: @Sendable (String) async throws -> ListRead = { try ListReader.read($0) }
 
@@ -112,9 +112,10 @@ public final class ImportModel {
         changePage { $0.goBack() }
     }
 
-    /// Starts a new import at the first page. Nothing of the last one stays.
-    public func importAnotherList() {
-        guard !isAdding else { return }
+    /// Starts a new import at the first page. Nothing of the last one stays. `isRepeat` as in
+    /// ``add(isRepeat:)``.
+    public func importAnotherList(isRepeat: Bool = false) {
+        guard !isRepeat, isMainButtonReady, !isAdding else { return }
         clearText()
         changePage { $0 = ImportPageHistory() }
     }
@@ -161,8 +162,9 @@ public final class ImportModel {
         }
     }
 
-    /// Answers the discard question with Discard.
-    public func discard() {
+    /// Answers the discard question with Discard. `isRepeat` as in ``add(isRepeat:)``.
+    public func discard(isRepeat: Bool = false) {
+        guard !isRepeat else { return }
         let step = stepAfterDiscard
         stepAfterDiscard = nil
         confirmsDiscard = false
@@ -179,9 +181,13 @@ public final class ImportModel {
         confirmsDiscard = true
     }
 
-    /// Runs a step that replaces the review, after a question when the person changed a row.
-    private func replaceReview(_ step: @escaping @MainActor (ImportModel) -> Void) {
-        askDiscard(when: review?.isEdited ?? false, then: step)
+    /// Runs a step that replaces the review, after a question when the person changed it.
+    /// `replacesText` says that the step replaces the text too, so typed text needs the question.
+    private func replaceReview(
+        replacesText: Bool = false, _ step: @escaping @MainActor (ImportModel) -> Void
+    ) {
+        let losesText = replacesText && hasText && text != fileText
+        askDiscard(when: losesText || review?.isEdited == true, then: step)
     }
 
     // MARK: Main button
@@ -192,9 +198,9 @@ public final class ImportModel {
     }
 
     /// Lets the main button take presses. Call it once the page has shown long enough that a press
-    /// is meant for it.
-    public func readyMainButton() {
-        guard !confirmsDiscard else { return }
+    /// is meant for it, with the ``mainButtonWait`` that has ended.
+    public func readyMainButton(after wait: Int) {
+        guard wait == mainButtonWait, !confirmsDiscard else { return }
         isMainButtonReady = true
     }
 
@@ -286,7 +292,7 @@ public final class ImportModel {
             replaceReview { $0.startOver(at: .photos) }
         case .table: replaceReview { $0.startOver(at: .file) }
         case .textFile(let url):
-            replaceReview { model in
+            replaceReview(replacesText: true) { model in
                 model.startOver(at: .paste)
                 let page = model.startReading()
                 Task { await model.readText(of: url, for: page) }
@@ -332,8 +338,11 @@ public final class ImportModel {
     public var addLabel: String { ImportCopy.addTunes(review?.count ?? 0) }
 
     /// Adds the checked tunes, then shows how many. It does nothing until ``canAdd`` is true.
-    public func add() async throws {
-        guard canAdd, let review else { return }
+    ///
+    /// `isRepeat` says that the press comes from a key held down since before the page or the question
+    /// showed, so it was meant for what was there then.
+    public func add(isRepeat: Bool = false) async throws {
+        guard !isRepeat, canAdd, let review else { return }
         isAdding = true
         failure = nil
         defer { isAdding = false }

@@ -7,16 +7,12 @@ struct PastePage: View {
     /// Shows the file picker.
     let pickFile: () -> Void
 
-    #if os(macOS)
-        @FocusState private var isTextFocused: Bool
+    @FocusState private var isTextFocused: Bool
 
+    #if os(macOS)
         var body: some View {
             // Not in a scroll view, so the editor fills the sheet down to its buttons.
             VStack(alignment: .leading, spacing: 12) {
-                if let failure = model.failure {
-                    FailureText(failure)
-                        .contentMask()
-                }
                 MacTextArea(
                     ImportCopy.pasteLabel, text: $model.text, placeholder: ImportCopy.pastePlaceholder, minLines: 11
                 )
@@ -26,7 +22,7 @@ struct PastePage: View {
                 // The text being read stays the one on screen.
                 .disabled(model.isReading)
                 HStack(spacing: 16) {
-                    Button(ImportCopy.openFile, action: pickFile)
+                    Button(ImportCopy.chooseFileButton, action: pickFile)
                         .buttonStyle(.macSecondary)
                         .disabled(!model.canOpenFiles)
                     ImportHelp(label: ImportCopy.whatCanIPaste, destination: ImportCopy.helpURL)
@@ -40,16 +36,11 @@ struct PastePage: View {
     #else
         var body: some View {
             GroupedForm {
-                if let failure = model.failure {
-                    Section {
-                        FailureText(failure)
-                            .contentMask()
-                    }
-                }
                 Section(ImportCopy.pasteLabel) {
                     TextEditor(text: $model.text)
                         .contentMask()
                         .textEntry(.prose)
+                        .focused($isTextFocused)
                         .frame(minHeight: 200)
                         .accessibilityLabel(ImportCopy.pasteLabel)
                         // The text being read stays the one on screen.
@@ -67,13 +58,14 @@ struct PastePage: View {
                         }
                 }
                 Section {
-                    Button(ImportCopy.openFile, action: pickFile)
+                    Button(ImportCopy.chooseFileButton, action: pickFile)
                         .disabled(!model.canOpenFiles)
                 }
                 Section {
                     ImportHelp(label: ImportCopy.whatCanIPaste, destination: ImportCopy.helpURL)
                 }
             }
+            .onAppear { isTextFocused = true }
         }
     #endif
 }

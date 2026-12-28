@@ -65,20 +65,25 @@ public final class ReviewSession {
     private var keysInCatalog: Set<String> = []
 
     private let openedRows: [ReviewRow]
+    private let openedStatus: String
+    private let openedListName: String
     private let lineCount: Int
     private var catalog: CatalogNames
     private let store: CrosstuneStore
     private let analytics: AnalyticsClient
 
     init(_ read: ListRead, opening: Opening, store: CrosstuneStore, analytics: AnalyticsClient) {
-        let built = buildRows(read.tunes)
+        let built = buildRows(read.tunes.map(Self.withoutRefusedLinks))
         let settled = settleTunings(rows: built.rows, played: opening.played).rows
         rows = settled
         openedRows = settled
         dropped = built.dropped
         lineCount = read.lineCount
         defaultStatus = opening.newTuneStatus
-        listName = ImportCopy.listName(on: .now)
+        openedStatus = opening.newTuneStatus
+        let openedListName = ImportCopy.listName(on: .now)
+        listName = openedListName
+        self.openedListName = openedListName
         lists = opening.lists
         played = opening.played
         catalog = opening.catalog
@@ -96,8 +101,10 @@ public final class ReviewSession {
         findSameNames()
     }
 
-    /// Whether the person changed a row, so a new read would lose their work.
-    var isEdited: Bool { rows != openedRows }
+    /// Whether the person changed anything in the review, so a new read would lose their work.
+    var isEdited: Bool {
+        rows != openedRows || defaultStatus != openedStatus || listKey != .none || listName != openedListName
+    }
 
     /// Whether the review shows the help: nothing was read, or the source likely held more than
     /// the reader could use.
@@ -190,6 +197,15 @@ public final class ReviewSession {
             .importCompleted(
                 reader: .plain, added: result.added, skipped: rows.count - rowsToAdd.count, list: Self.kind(list)))
         return result
+    }
+
+    /// Moves each link that the API would refuse to what was not imported, so the person sees it.
+    private static func withoutRefusedLinks(_ tune: FoundTune) -> FoundTune {
+        var kept = tune
+        kept.links = tune.links.filter { WebLink.isStorable($0.url) }
+        kept.notImported += tune.links.filter { !WebLink.isStorable($0.url) }
+            .map { "\(ColumnTarget.links.label) \($0.url)" }
+        return kept
     }
 
     private func newTune(_ row: ReviewRow) -> PlannedTune {

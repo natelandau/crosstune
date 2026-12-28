@@ -5,16 +5,11 @@ import SwiftUI
 
 /// Shows every tune that a source gave, to check before Add.
 struct ReviewPage: View {
-    let failure: String?
     @Bindable var review: ReviewSession
 
     #if os(macOS)
         var body: some View {
             MacFormScroll {
-                if let failure {
-                    FailureText(failure)
-                        .contentMask()
-                }
                 MacFormSection(ImportCopy.statusLabel, card: false) {
                     StatusPicker(status: $review.defaultStatus)
                 }
@@ -66,12 +61,6 @@ struct ReviewPage: View {
     #else
         var body: some View {
             GroupedForm {
-                if let failure {
-                    Section {
-                        FailureText(failure)
-                            .contentMask()
-                    }
-                }
                 // Status is a segmented control, so it sits apart from the card of rows below it.
                 Section(ImportCopy.statusLabel) {
                     StatusPicker(status: $review.defaultStatus)

@@ -9,10 +9,6 @@ struct ImportSourcePage: View {
         // The sheet's subtitle holds the intro, and its footer the help.
         var body: some View {
             MacFormScroll {
-                if let failure = model.failure {
-                    FailureText(failure)
-                        .contentMask()
-                }
                 if let note = model.sourcesNote {
                     ImportSourcesNote(text: note)
                 }
@@ -32,12 +28,6 @@ struct ImportSourcePage: View {
 
         var body: some View {
             GroupedForm {
-                if let failure = model.failure {
-                    Section {
-                        FailureText(failure)
-                            .contentMask()
-                    }
-                }
                 Section {
                     Text(ImportCopy.sourceIntro)
                         .fixedSize(horizontal: false, vertical: true)

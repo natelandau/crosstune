@@ -112,7 +112,7 @@ struct ImportModelTests {
         #expect(typed.isClosed)
 
         let added = await reviewing("Cluck Old Hen")
-        added.readyMainButton()
+        added.readyMainButton(after: added.mainButtonWait)
         try await added.add()
         #expect(added.hasSomethingToLose == false)
         added.requestClose()
@@ -136,6 +136,26 @@ struct ImportModelTests {
         #expect(model.isClosed == false)
         #expect(model.page == .review)
         #expect(model.review?.rows.map(\.tune.title) == ["Sally Goodin"])
+    }
+
+    /// One change to a review, beside its rows.
+    enum ReviewChoice: CaseIterable { case status, list, listName }
+
+    @Test(arguments: ReviewChoice.allCases)
+    func aChoiceForTheWholeReviewIsNotLostInSilence(choice: ReviewChoice) async throws {
+        try await seed()
+        let model = await reviewing("Cluck Old Hen")
+        let review = try #require(model.review)
+        #expect(review.isEdited == false)
+        switch choice {
+        case .status: review.defaultStatus = "known"
+        case .list: review.listKey = .new
+        case .listName: review.listName = "Fall jam"
+        }
+        model.back()
+        model.text = "Sally Goodin"
+        await model.continueFromPaste()
+        #expect(model.confirmsDiscard)
     }
 
     @Test func aReadThatEndsBehindTheQuestionWaitsForTheAnswer() async throws {
@@ -171,10 +191,11 @@ struct ImportModelTests {
         let first = try #require(model.review)
         first.listKey = .new
         first.listName = "Fall jam"
-        model.readyMainButton()
+        model.readyMainButton(after: model.mainButtonWait)
         try await model.add()
         #expect(model.page == .done(added: 1))
 
+        model.readyMainButton(after: model.mainButtonWait)
         model.importAnotherList()
         #expect(model.page == .source)
         #expect(model.canGoBack == false)
@@ -220,6 +241,7 @@ struct ImportModelTests {
         try await eventually { gate.isWaiting }
         #expect(model.isReading)
 
+        model.readyMainButton(after: model.mainButtonWait)
         model.importAnotherList()
         #expect(model.isReading == false)
         gate.open()
@@ -241,21 +263,21 @@ struct ImportModelTests {
         try await seed()
         let model = opened()
         model.choose(.paste)
-        model.readyMainButton()
+        model.readyMainButton(after: model.mainButtonWait)
         model.text = "Cluck Old Hen"
         await model.continueFromPaste()
         switch way {
         case .continued: break
         case .wentForwardAgain:
-            model.readyMainButton()
+            model.readyMainButton(after: model.mainButtonWait)
             model.back()
-            model.readyMainButton()
+            model.readyMainButton(after: model.mainButtonWait)
             await model.continueFromPaste()
         case .closedTheQuestion:
-            model.readyMainButton()
+            model.readyMainButton(after: model.mainButtonWait)
             model.requestClose()
             // The wait can end while the question still shows.
-            model.readyMainButton()
+            model.readyMainButton(after: model.mainButtonWait)
             #expect(model.canAdd == false)
             model.confirmsDiscard = false
         case .discardedForANewText:
@@ -263,7 +285,7 @@ struct ImportModelTests {
             model.back()
             model.text = "Sally Goodin"
             await model.continueFromPaste()
-            model.readyMainButton()
+            model.readyMainButton(after: model.mainButtonWait)
             model.discard()
         }
 
@@ -274,9 +296,43 @@ struct ImportModelTests {
         try await model.add()
         #expect(try await storedTunes().isEmpty)
 
-        model.readyMainButton()
+        model.readyMainButton(after: model.mainButtonWait)
         try await model.add()
         #expect(try await storedTunes().count == 1)
+    }
+
+    @Test func aWaitOfThePageBeforeDoesNotReleaseAdd() async throws {
+        try await seed()
+        let model = opened()
+        model.choose(.paste)
+        let waitOfPaste = model.mainButtonWait
+        model.text = "Cluck Old Hen"
+        await model.continueFromPaste()
+        model.readyMainButton(after: waitOfPaste)
+        #expect(model.canAdd == false)
+    }
+
+    @Test func aHeldReturnPressesNothingOnANewPage() async throws {
+        try await seed()
+        let model = await reviewing("Cluck Old Hen")
+        model.requestClose()
+        model.discard(isRepeat: true)
+        #expect(model.isClosed == false)
+        model.confirmsDiscard = false
+
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add(isRepeat: true)
+        #expect(model.page == .review)
+        #expect(try await storedTunes().isEmpty)
+        try await model.add()
+
+        model.importAnotherList()
+        #expect(model.page == .done(added: 1))
+        model.readyMainButton(after: model.mainButtonWait)
+        model.importAnotherList(isRepeat: true)
+        #expect(model.page == .done(added: 1))
+        model.importAnotherList()
+        #expect(model.page == .source)
     }
 
     // MARK: Paste to Add
@@ -287,7 +343,7 @@ struct ImportModelTests {
             "Cluck Old Hen (A modal)\nSally Goodin https://www.youtube.com/watch?v=dQw4w9WgXcQ")
         let review = try #require(model.review)
         #expect(review.defaultStatus == "learning")
-        model.readyMainButton()
+        model.readyMainButton(after: model.mainButtonWait)
         try await model.add()
 
         let stored = try await storedTunes()
@@ -301,6 +357,18 @@ struct ImportModelTests {
         #expect(links.map(\.tuneID) == [stored.last?.tune.id])
         #expect(links.map(\.provider) == ["youtube"])
         #expect(model.page == .done(added: 2))
+    }
+
+    @Test func aLinkThatCannotBeStoredIsLeftOutAndShown() async throws {
+        try await seed()
+        let tooLong = "https://example.com/" + String(repeating: "a", count: Vocabulary.Limits.Link.url)
+        let good = "https://example.com/a"
+        let opening = try await store.read { db in try ReviewSession.Opening.read(db, userID: store.userID) }
+        let tune = FoundTune(title: "A", links: [FoundLink(url: tooLong), FoundLink(url: good)])
+        let review = ReviewSession(
+            ListRead(tunes: [tune], lineCount: 1), opening: opening, store: store, analytics: .noop)
+        #expect(review.rows.first?.tune.links == [FoundLink(url: good)])
+        #expect(review.rows.first?.tune.notImported == ["Link \(tooLong)"])
     }
 
     @Test func addTurnsOnTheInstrumentsOfTuningsAndCapos() async throws {
@@ -341,7 +409,7 @@ struct ImportModelTests {
         review.setTitle("Soldier's Joy", row: "row-1")
         #expect(review.rows.map(review.isInCatalog) == [false, true, false])
 
-        model.readyMainButton()
+        model.readyMainButton(after: model.mainButtonWait)
         try await model.add()
         #expect(
             try await storedTunes().map(\.tune.title)
@@ -351,7 +419,7 @@ struct ImportModelTests {
     @Test func addWaitsForAllThatItNeeds() async throws {
         try await seed()
         let model = await reviewing("Cluck Old Hen\nRed Haired Boy")
-        model.readyMainButton()
+        model.readyMainButton(after: model.mainButtonWait)
         let review = try #require(model.review)
         #expect(model.canAdd)
 
@@ -418,7 +486,7 @@ struct ImportModelTests {
         review.setIncluded(false, row: "row-2")
         review.listKey = .new
         review.listName = "Fall jam"
-        model.readyMainButton()
+        model.readyMainButton(after: model.mainButtonWait)
         try await model.add()
 
         let lists = try await store.read { db in try TuneList.fetchAll(db) }
@@ -446,7 +514,7 @@ struct ImportModelTests {
         let sink = RecordingAnalyticsSink()
         let model = await reviewing("Cluck Old Hen", analytics: sink.client)
         model.review?.listKey = .existing(listID)
-        model.readyMainButton()
+        model.readyMainButton(after: model.mainButtonWait)
         try await model.add()
 
         #expect(sink.captures.map(\.name).contains("tunes_added_to_list"))
@@ -491,24 +559,54 @@ struct ImportModelTests {
         #expect(offline.failure == ImportCopy.offline)
     }
 
-    @Test func anOpenedTextFileReplacesTheText() async throws {
-        let model = opened()
-        model.text = "Typed"
-        let file = root.url.appending(path: "tunes.txt")
-        try Data([0xEF, 0xBB, 0xBF] + Array("Cluck Old Hen\nSally Goodin".utf8)).write(to: file)
+    private func textFile(_ text: String) throws -> URL {
+        let file = root.url.appending(path: "\(UUID().uuidString).txt")
+        try Data([0xEF, 0xBB, 0xBF] + Array(text.utf8)).write(to: file)
+        return file
+    }
 
-        model.openFiles([file])
+    @Test func anOpenedTextFileReplacesTypedTextOnlyAfterTheQuestion() async throws {
+        let model = opened()
+        model.openFiles([try textFile("Cluck Old Hen\nSally Goodin")])
         #expect(model.page == .paste)
+        #expect(model.confirmsDiscard == false)
         #expect(model.canContinue == false)
         #expect(model.canOpenFiles == false)
         try await eventually { !model.isReading }
         #expect(model.text == "Cluck Old Hen\nSally Goodin")
+
+        // The text of the last file is still in that file.
+        model.openFiles([try textFile("Red Haired Boy")])
+        #expect(model.confirmsDiscard == false)
+        try await eventually { !model.isReading }
+
+        model.text += "\nTyped"
+        model.openFiles([try textFile("Soldier's Joy")])
+        #expect(model.confirmsDiscard)
+        #expect(model.isReading == false)
+        #expect(model.text == "Red Haired Boy\nTyped")
+        model.discard()
+        #expect(model.isReading)
+        try await eventually { !model.isReading }
+        #expect(model.text == "Soldier's Joy")
+    }
+
+    @Test(arguments: [(bytes: 10_000_000, isRead: true), (bytes: 10_000_001, isRead: false)])
+    func aFileOverTheLimitIsRefused(bytes: Int, isRead: Bool) throws {
+        let file = root.url.appending(path: "tunes.csv")
+        try Data(count: bytes).write(to: file)
+        if isRead {
+            #expect(try ImportFile.read(file).count == bytes)
+        } else {
+            #expect(throws: ImportFile.ReadError.tooLarge) { try ImportFile.read(file) }
+        }
     }
 
     @Test func aFileThatCannotBeReadSaysWhyAndKeepsTheText() async throws {
         let model = opened()
         model.text = "Typed"
         model.openFiles([root.url.appending(path: "missing.txt")])
+        model.discard()
         try await eventually { !model.isReading }
 
         #expect(model.text == "Typed")
@@ -525,9 +623,8 @@ struct ImportModelTests {
         #expect(model.failure == ImportCopy.pasteTooLarge)
         #expect(model.page == .paste)
 
-        let file = root.url.appending(path: "tunes.txt")
-        try Data("Cluck Old Hen".utf8).write(to: file)
-        model.openFiles([file])
+        model.openFiles([try textFile("Cluck Old Hen")])
+        model.discard()
         try await eventually { !model.isReading }
         await model.continueFromPaste()
         #expect(model.failure == ImportCopy.textFileTooLarge)

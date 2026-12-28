@@ -3,8 +3,9 @@ import SwiftUI
 
 /// Says that the import is done. The Mac has the page's buttons in the sheet's footer.
 struct DonePage: View {
-    let model: ImportModel
     let added: Int
+    let close: () -> Void
+    let importAnotherList: () -> Void
 
     var body: some View {
         ScrollView {
@@ -27,10 +28,10 @@ struct DonePage: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .sheetActions {
-            Button(ImportCopy.importAnotherList, action: model.importAnotherList)
+            Button(ImportCopy.importAnotherList, action: importAnotherList)
                 .buttonStyle(.filled)
         } secondary: {
-            Button(RecordSheetModel.done, action: model.requestClose)
+            Button(RecordSheetModel.done, action: close)
                 .buttonStyle(.text)
         }
         .onAppear {

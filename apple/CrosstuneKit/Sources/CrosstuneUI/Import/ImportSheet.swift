@@ -90,6 +90,7 @@ private struct ImportContent: View {
     let model: ImportModel
 
     @State private var isPickingFile = false
+    @State private var returnKey = HeldReturnKey()
 
     #if os(macOS)
         var body: some View {
@@ -101,10 +102,10 @@ private struct ImportContent: View {
                     ImportHelp(label: ImportCopy.helpWithImporting, destination: ImportCopy.helpURL)
                 }
             } content: {
-                ImportPageContent(model: model, pickFile: pickFile)
+                ImportPageContent(model: model, returnKey: returnKey, pickFile: pickFile)
             }
-            .modifier(DiscardQuestion(model: model))
-            .modifier(ImportLifecycle(model: model, isPickingFile: $isPickingFile))
+            .modifier(DiscardQuestion(model: model, returnKey: returnKey))
+            .modifier(ImportLifecycle(model: model, returnKey: returnKey, isPickingFile: $isPickingFile))
         }
 
         /// Back sits where Cancel does, so Escape goes back one page and then asks to close.
@@ -123,20 +124,20 @@ private struct ImportContent: View {
                 }
             case .review:
                 .init(model.addLabel, isEnabled: model.canAdd) {
-                    // A Return held down since the page before is not a press for this one.
-                    guard NSApp.currentEvent.map({ $0.type == .keyDown && $0.isARepeat }) != true else { return }
+                    let isRepeat = returnKey.isRepeating
                     // The sheet shows the failure.
-                    Task { try? await model.add() }
+                    Task { try? await model.add(isRepeat: isRepeat) }
                 }
             case .done:
-                .init(
-                    ImportCopy.importAnotherList, isEnabled: model.isMainButtonReady, action: model.importAnotherList)
+                .init(ImportCopy.importAnotherList, isEnabled: model.isMainButtonReady) {
+                    model.importAnotherList(isRepeat: returnKey.isRepeating)
+                }
             default: nil
             }
         }
     #else
         var body: some View {
-            ImportPageContent(model: model, pickFile: pickFile)
+            ImportPageContent(model: model, returnKey: returnKey, pickFile: pickFile)
                 .navigationTitle(model.page.title)
                 .toolbar {
                     if !isDone {
@@ -149,7 +150,7 @@ private struct ImportContent: View {
                                     Button(TuneFormSheet.cancel, action: model.requestClose)
                                 }
                             }
-                            .modifier(DiscardQuestion(model: model))
+                            .modifier(DiscardQuestion(model: model, returnKey: returnKey))
                         }
                     }
                     if model.page == .paste || model.page == .review {
@@ -160,7 +161,9 @@ private struct ImportContent: View {
                                 }
                                 .disabled(!model.hasTextToReview)
                             } else {
-                                AsyncButton(closesOnSuccess: true, action: model.add) {
+                                AsyncButton(closesOnSuccess: true) {
+                                    try await model.add(isRepeat: returnKey.isRepeating)
+                                } label: {
                                     Text(model.addLabel)
                                 }
                                 .disabled(!model.hasTunesToAdd)
@@ -168,7 +171,7 @@ private struct ImportContent: View {
                         }
                     }
                 }
-                .modifier(ImportLifecycle(model: model, isPickingFile: $isPickingFile))
+                .modifier(ImportLifecycle(model: model, returnKey: returnKey, isPickingFile: $isPickingFile))
         }
 
         private var isDone: Bool {
@@ -179,20 +182,57 @@ private struct ImportContent: View {
     private func pickFile() { isPickingFile = true }
 }
 
-/// The body of the page that shows.
+/// The page that shows, under the reason that the last try failed.
 private struct ImportPageContent: View {
     let model: ImportModel
+    let returnKey: HeldReturnKey
     let pickFile: () -> Void
 
     var body: some View {
+        page
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let failure = model.failure {
+                    FailureText(failure)
+                        .contentMask()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        #if os(macOS)
+                            .padding(.horizontal, MacStyle.sheetMargin)
+                        #else
+                            .padding(.horizontal, 32)
+                            .padding(.top, 8)
+                        #endif
+                        .padding(.bottom, 12)
+                        // The page scrolls under it.
+                        .background(pageColor)
+                }
+            }
+    }
+
+    /// The color that the page itself draws behind its content.
+    private var pageColor: Color {
+        #if os(iOS)
+            switch model.page {
+            case .source, .paste, .review: Palette.groupedBackground
+            default: Palette.pageBackground
+            }
+        #else
+            Palette.pageBackground
+        #endif
+    }
+
+    @ViewBuilder private var page: some View {
         switch model.page {
         case .source: ImportSourcePage(model: model)
         case .paste: PastePage(model: model, pickFile: pickFile)
         case .review:
             if let review = model.review {
-                ReviewPage(failure: model.failure, review: review)
+                ReviewPage(review: review)
             }
-        case .done(let added): DonePage(model: model, added: added)
+        case .done(let added):
+            DonePage(added: added, close: model.requestClose) {
+                model.importAnotherList(isRepeat: returnKey.isRepeating)
+            }
         case .permission, .photos, .link, .sheets, .file, .tab, .columns, .reading:
             // Keeps the page filled, so its title and a drop still have a place.
             Color.clear
@@ -203,13 +243,16 @@ private struct ImportPageContent: View {
 /// Asks before the import is lost.
 private struct DiscardQuestion: ViewModifier {
     @Bindable var model: ImportModel
+    let returnKey: HeldReturnKey
 
     func body(content: Content) -> some View {
         content
             .confirmationDialog(
                 ImportCopy.discardTitle, isPresented: $model.confirmsDiscard, titleVisibility: .visible
             ) {
-                Button(RecordSheetModel.discard, role: .destructive, action: model.discard)
+                Button(RecordSheetModel.discard, role: .destructive) {
+                    model.discard(isRepeat: returnKey.isRepeating)
+                }
             } message: {
                 Text(ImportCopy.discardMessage)
             }
@@ -220,6 +263,7 @@ private struct DiscardQuestion: ViewModifier {
 /// takes a press, dropped files, closing, and the file picker.
 private struct ImportLifecycle: ViewModifier {
     let model: ImportModel
+    let returnKey: HeldReturnKey
     @Binding var isPickingFile: Bool
 
     @Environment(\.dismiss) private var dismiss
@@ -230,12 +274,13 @@ private struct ImportLifecycle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task(id: model.mainButtonWait) {
+                let wait = model.mainButtonWait
                 do {
                     try await Task.sleep(for: Self.mainButtonDelay)
                 } catch {
                     return
                 }
-                model.readyMainButton()
+                model.readyMainButton(after: wait)
             }
             .dropDestination(for: URL.self) { urls, _ in
                 // A link dragged from a browser arrives as a URL too, and has no file to open.
@@ -253,7 +298,11 @@ private struct ImportLifecycle: ViewModifier {
                     if isDropTargeted { DropOverlay() }
                 }
             #endif
-            // What the person gave is lost only through the question that Cancel asks.
+            #if os(iOS)
+                .task(id: model.mainButtonWait) { await returnKey.follow(for: Self.mainButtonDelay) }
+                // A swipe that is refused asks what Cancel asks.
+                .background { RefusedDismissalWatch(onRefusal: model.requestClose) }
+            #endif
             .interactiveDismissDisabled(model.hasSomethingToLose || model.isAdding)
             .onChange(of: model.isClosed) { dismiss() }
             .coversShell(isPickingFile)
