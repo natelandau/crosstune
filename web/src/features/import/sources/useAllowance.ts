@@ -95,11 +95,14 @@ export function useAllowance(isActive: boolean): Allowance {
   const allowance = allowanceOf(known)
   const notedRef = useLatest(noted)
   const reading = useRef<Promise<ReadAllowance | null>>(Promise.resolve(null))
-  /** The numbers of the last request, and of the last one whose answer was used. */
-  const requests = useRef({ last: 0, used: 0 })
+  /**
+   * The numbers of the last request, of the last one that ended, with or without an answer, and
+   * of the last one whose answer was used.
+   */
+  const requests = useRef({ last: 0, ended: 0, used: 0 })
   /**
    * Whether the allowance can be asked for once more, as the API can learn of Premium late: only
-   * after the answer to the request with this number, or one after it. Null once it was asked for.
+   * after the request with this number, or one after it, ended. Null once it was asked for.
    */
   const onceMoreAfter = useRef<number | null>(null)
 
@@ -109,11 +112,13 @@ export function useAllowance(isActive: boolean): Allowance {
   }, [])
   const refresh = useCallback(() => {
     const request = ++requests.current.last
-    // The API counts a read as it is sent, so its answer holds all of these.
+    // The API counts a read as it gets it. One that is still prepared, or that waits for a busy
+    // server, can be missing until the refresh after the reads. The API enforces the limit.
     const counted = new Set([...knownRef.current.uncounted, ...underWay.current])
     const read = engine.readAllowance()
     reading.current = read
     void read.then((answer) => {
+      requests.current.ended = Math.max(requests.current.ended, request)
       // An answer to an earlier request can have been given before a read was. With no answer,
       // the last known allowance is still the best one.
       if (!answer || request < requests.current.used) return
@@ -130,7 +135,7 @@ export function useAllowance(isActive: boolean): Allowance {
     const { given } = knownRef.current
     const isLate = isPremiumRef.current && given !== null && given.limit !== null
     const after = onceMoreAfter.current
-    if (!isLate || after === null || requests.current.used < after) return null
+    if (!isLate || after === null || requests.current.ended < after) return null
     onceMoreAfter.current = null
     return refresh()
   }, [isPremiumRef, refresh])

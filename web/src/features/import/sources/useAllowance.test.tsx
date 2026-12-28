@@ -107,19 +107,24 @@ it.each<[string, Answer, Answer]>([
   expect(result.current.allowance).toEqual(expected)
 })
 
-it('asks once more for Premium at a key press, but not before the first answer', async () => {
+it.each<[string, Answer, Answer]>([
+  ['still gives the free plan', FREE, PREMIUM],
+  ['fails', null, PREMIUM],
+  ['fails, and only once', null, FREE],
+])('asks once more at a key press after the request for Premium %s', async (_, first, next) => {
   const held = heldAnswer()
-  const { result, readAllowance, db } = await openWith(FREE, held.answer, PREMIUM)
+  const { result, readAllowance, db } = await openWith(FREE, held.answer, next)
   await waitFor(() => expect(result.current.allowance).toEqual(FREE))
   await act(async () => db.entitlements.put(entitlementRow({ premium_source: 'comp' })))
   await waitFor(() => expect(readAllowance).toHaveBeenCalledTimes(2))
   const pressKey = () => act(async () => fireEvent.keyUp(document.body))
   await pressKey()
   expect(readAllowance).toHaveBeenCalledTimes(2)
-  await held.give(FREE)
+  await held.give(first)
+  await pressKey()
   await pressKey()
   expect(readAllowance).toHaveBeenCalledTimes(3)
-  expect(result.current.allowance).toEqual(PREMIUM)
+  expect(result.current.allowance).toEqual(next)
 })
 
 it('ends a limit with a page that was sent after it and read', async () => {
