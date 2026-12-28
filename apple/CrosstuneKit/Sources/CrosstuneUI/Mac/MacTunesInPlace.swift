@@ -23,9 +23,15 @@
             /// A view of the tunes, and how far it is from the top of the page on the screen.
             private typealias Place = (view: NSView, top: CGFloat)
 
+            /// Whether places are noted that the run loop has not restored yet.
+            private var isRestoring = false
+
             /// Call it before the page shows a change.
             fileprivate func keepTunesInPlace() {
-                guard let scrollView = enclosingScrollView, let content = scrollView.documentView else { return }
+                // A layout can come between two changes, and the places after it are not the person's.
+                guard !isRestoring, let scrollView = enclosingScrollView, let content = scrollView.documentView,
+                    top(of: self, in: scrollView) < scrollView.contentView.bounds.height
+                else { return }
                 var places = Self.fields(in: content).map { Place($0, top(of: $0, in: scrollView)) }
                     .filter { $0.top > -$0.view.bounds.height && $0.top < scrollView.contentView.bounds.height }
                 // The field that the person types in goes first.
@@ -34,13 +40,16 @@
                 }
                 // The stack can take every row off the page until the page scrolls back to them.
                 places.append(Place(self, top(of: self, in: scrollView)))
-                // The run loop does this before it draws the change and before it takes the next key.
-                RunLoop.main.perform { [weak self, places] in
+                isRestoring = true
+                // The run loop does this before it draws the change and before it takes the next key. An
+                // open menu and a drag of the scroll bar have a mode of their own, which is a common one.
+                RunLoop.main.perform(inModes: [.common]) { [weak self, places] in
                     MainActor.assumeIsolated { self?.restore(places) }
                 }
             }
 
             private func restore(_ places: [Place]) {
+                isRestoring = false
                 guard let window, let scrollView = enclosingScrollView else { return }
                 let editor = window.firstResponder as? NSTextView
                 let typed = editor?.delegate as? NSTextField
@@ -65,8 +74,8 @@
                     })
                 else { return false }
                 let page = scrollView.contentView.bounds
-                let end = max(content.frame.height - page.height, 0)
-                let offset = min(max(page.minY + top(of: place.view, in: scrollView) - place.top, 0), end)
+                let moved = page.offsetBy(dx: 0, dy: top(of: place.view, in: scrollView) - place.top)
+                let offset = scrollView.contentView.constrainBoundsRect(moved).minY
                 guard abs(offset - page.minY) >= 0.5 else { return false }
                 scrollView.contentView.scroll(to: CGPoint(x: page.minX, y: offset))
                 scrollView.reflectScrolledClipView(scrollView.contentView)

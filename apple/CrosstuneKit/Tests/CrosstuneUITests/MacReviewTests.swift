@@ -197,6 +197,79 @@
             }
         }
 
+        /// The questions fill the page, so the tunes have no place on the screen to keep.
+        @Test func aChangeWhileTheTunesAreUnderThePageLeavesThePageWhereItIs() async throws {
+            let store = try root.open()
+            defer { #expect(throws: Never.self) { try store.close() } }
+            let page = try await openReview(of: Self.titlesWithManyQuestions, width: 900, in: store)
+            defer { page.close() }
+            try await eventually { page.shows(questions: 29) }
+            try await waitForLayout(of: page)
+            scroll(page.scrollView, to: CGPoint(x: 0, y: 300))
+            try await waitForLayout(of: page)
+
+            // Another device adds a tune with a name that the review holds.
+            _ = try await Commands(store: store).createTune(
+                TuneInput(title: Self.titlesWithManyQuestions[40]), userTune: UserTuneInput(status: "known"), at: noon)
+            page.review.refresh(try await ReviewSession.Opening.read(from: store))
+            try await eventually { page.shows(questions: 30) }
+            try await waitForLayout(of: page)
+            #expect(page.scrollView.contentView.bounds.minY == 300)
+        }
+
+        /// The reason that Add failed stands over the page, which then starts under it.
+        @Test func aKeyLeavesThePageUnderAFailureWhereItIs() async throws {
+            let store = try root.open()
+            defer { #expect(throws: Never.self) { try store.close() } }
+            let page = try await openReview(of: (1...40).map { "Tune \($0)" }, width: 900, in: store)
+            defer { page.close() }
+            let field = try await titleField("Tune 1", on: page)
+            let topWithNoFailure = page.top(of: field)
+            page.model.report(CocoaError(.fileReadUnknown))
+            try await eventually { page.top(of: field) > topWithNoFailure + 1 }
+            try await waitForLayout(of: page)
+            try startTyping(in: field)
+            let top = page.top(of: field)
+
+            try type("x", in: page.window)
+            try await waitForLayout(of: page)
+            #expect(abs(page.top(of: field) - top) < 1)
+        }
+
+        /// An open menu and a drag of the scroll bar run the main loop in a mode of their own.
+        @Test func aQuestionLeavesTheRowInPlaceWhileAMenuIsOpen() async throws {
+            let store = try root.open()
+            defer { #expect(throws: Never.self) { try store.close() } }
+            let page = try await openReview(of: ["Sally An"] + (1...40).map { "Tune \($0)" }, width: 900, in: store)
+            defer { page.close() }
+            let field = try await scrollToField("Sally An", distance: 10, on: page)
+            try startTyping(in: field)
+            let top = page.top(of: field)
+
+            try type("n", in: page.window)
+            page.host.layoutSubtreeIfNeeded()
+            try #require(abs(page.top(of: field) - top) > 1)
+            trackEvents()
+            #expect(abs(page.top(of: field) - top) < 1)
+        }
+
+        @Test func twoChangesInOneTurnLeaveTheRowInPlace() async throws {
+            let store = try root.open()
+            defer { #expect(throws: Never.self) { try store.close() } }
+            let page = try await openReview(of: ["Sally An"] + (1...40).map { "Tune \($0)" }, width: 900, in: store)
+            defer { page.close() }
+            let field = try await scrollToField("Sally An", distance: 10, on: page)
+            try startTyping(in: field)
+            let top = page.top(of: field)
+
+            try type("n", in: page.window)
+            page.host.layoutSubtreeIfNeeded()
+            try #require(abs(page.top(of: field) - top) > 1)
+            page.review.setStatusForAll("learning")
+            try await waitForLayout(of: page)
+            #expect(abs(page.top(of: field) - top) < 1)
+        }
+
         /// An answer shows what it does under its question, which makes the questions higher.
         @Test func anAnswerLeavesItsQuestionWhereItIs() async throws {
             let store = try root.open()
@@ -254,6 +327,7 @@
         // MARK: The page
 
         @MainActor private struct Page {
+            let model: ImportModel
             let review: ReviewSession
             let window: NSWindow
             let host: NSView
@@ -305,7 +379,9 @@
 
             let window = hiddenWindow(
                 size: CGSize(width: width, height: height), styleMask: [.titled], appearance: .aqua, reportsKey: true)
-            let host = NSHostingView(rootView: MacReview(review: review, model: model).environment(\.store, store))
+            let host = NSHostingView(
+                rootView: MacReview(review: review, model: model).modifier(ImportFailure(model: model))
+                    .environment(\.store, store))
             // The window keeps its size, whatever the page would like.
             host.sizingOptions = []
             window.contentView = host
@@ -313,7 +389,7 @@
             try await eventually { !scrollViews(in: host).isEmpty }
             scrollViews(in: host)[0].scrollerStyle = scrollBars
             return Page(
-                review: review, window: window, host: host, scrollView: scrollViews(in: host)[0],
+                model: model, review: review, window: window, host: host, scrollView: scrollViews(in: host)[0],
                 stopAccessibility: buildAccessibilityElements())
         }
 
@@ -346,6 +422,11 @@
         private func type(_ text: String, in window: NSWindow) throws {
             let editor = try #require(window.firstResponder as? NSTextView)
             editor.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+
+        /// Runs the main loop as an open menu does.
+        private func trackEvents() {
+            CFRunLoopRunInMode(CFRunLoopMode(RunLoop.Mode.eventTracking.rawValue as CFString), 0.1, false)
         }
 
         /// Moves a scroll view as a wheel with no phases does.
