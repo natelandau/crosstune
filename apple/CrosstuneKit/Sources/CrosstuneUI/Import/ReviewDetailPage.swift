@@ -7,15 +7,20 @@
     struct ReviewDetailPage: View {
         let page: ImportPage
         let review: ReviewSession
-        let close: () -> Void
+        let model: ImportModel
+        let returnKey: HeldReturnKey
 
         var body: some View {
             content
+                .modifier(ImportFailure(model: model))
                 .navigationTitle(page.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ConfirmToolbarItem {
-                        Button(RecordSheetModel.done, action: close)
+                        Button(RecordSheetModel.done, action: model.closeReviewDetail)
+                            .modifier(
+                                DiscardQuestion(
+                                    model: model, returnKey: returnKey, isOnShow: model.page.isReviewDetail))
                     }
                 }
         }

@@ -283,8 +283,9 @@ public final class ImportModel {
 
     private func openReview(of list: ListRead, opening: ReviewSession.Opening, from basis: ImportBasis) {
         let review = ReviewSession(list, opening: opening, store: store, analytics: analytics)
-        // The press that settled the last choice must not reach Add too.
-        review.onReadyToAdd = { [weak self] in self?.holdMainButton() }
+        // A press that settled the last choice, or that was meant for what Add did before, must not
+        // reach Add.
+        review.onAddChanged = { [weak self] in self?.holdMainButton() }
         self.review = review
         changePage { $0.open(.review, from: basis) }
         review.reportReviewed()
@@ -375,6 +376,10 @@ public final class ImportModel {
             // Add can now do something else, such as add a tune in place of the merge.
             holdMainButton()
             throw CommandError.importTargetsGone(rows: rows)
+        } catch let error as ReviewSession.ReviewChanged {
+            // The review shows the question or the new tune itself.
+            holdMainButton()
+            throw error
         } catch {
             report(error)
             throw error

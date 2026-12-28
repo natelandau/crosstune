@@ -7,13 +7,14 @@ import SwiftUI
 /// however long the list is.
 struct ShownTune: Equatable, Identifiable, Sendable {
     let row: ReviewRow
-    /// What the row's controls call it.
-    let name: String
+    let accessibleName: ReviewRowName
     let notImported: [String]
     let tuningChoices: TuningChoices
     let status: String
 
     var id: String { row.key }
+    /// What the row's controls call it.
+    var name: String { accessibleName.row }
     /// The row's own values, with its tuning at the instrument that it goes to.
     var tune: FoundTune { tuningChoices.settle(row.tune).tune }
 }
@@ -21,7 +22,10 @@ struct ShownTune: Equatable, Identifiable, Sendable {
 extension ReviewSession {
     func shownTune(_ row: ReviewRow) -> ShownTune {
         ShownTune(
-            row: row, name: names[row.key] ?? row.shownName, notImported: notImported(row),
+            row: row,
+            accessibleName: names[row.key]
+                ?? ReviewRowName(row: row.shownName, titleField: TuneFieldLabels.title),
+            notImported: notImported(row),
             tuningChoices: tuningChoices, status: status(of: row))
     }
 }
@@ -32,7 +36,6 @@ struct FoundTuneNotes: View {
     let notes: String
 
     var body: some View {
-        // The part of a photo that the tune was read from belongs here, above the text about it.
         ForEach([details, notes].filter { !$0.isEmpty }, id: \.self) { line in
             Text(line)
                 .contentMask()
@@ -50,6 +53,8 @@ struct FoundTuneRow: View, Equatable {
     /// read, as no group heading does.
     var showsDetails = true
     let review: ReviewSession
+    /// The key of the row whose check VoiceOver is on.
+    let focusedCheck: AccessibilityFocusState<String?>.Binding
 
     nonisolated static func == (before: Self, after: Self) -> Bool {
         before.shown == after.shown && before.showsDetails == after.showsDetails
@@ -58,6 +63,7 @@ struct FoundTuneRow: View, Equatable {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             IncludedCheck(shown: shown, review: review)
+                .accessibilityFocused(focusedCheck, equals: shown.id)
             NavigationLink(value: ImportPage.editTune(row: shown.id)) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(shown.row.shownName)
@@ -143,6 +149,7 @@ struct FoundTitleField: View {
             .contentMask()
             .textEntry(.name)
             .characterLimit(Vocabulary.Limits.Tune.title, text: title)
+            .accessibilityLabel(shown.accessibleName.titleField)
             #if os(macOS)
                 .labelsHidden()
                 .textFieldStyle(.macField)

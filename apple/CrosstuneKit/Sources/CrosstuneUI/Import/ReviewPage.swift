@@ -53,6 +53,8 @@ struct ReviewNotes: View {
         let review: ReviewSession
 
         @Environment(\.windowIsRegular) private var windowIsRegular
+        @Environment(\.dynamicTypeSize) private var typeSize
+        @AccessibilityFocusState private var focusedCheck: String?
 
         var body: some View {
             GroupedForm {
@@ -63,17 +65,26 @@ struct ReviewNotes: View {
                             .foregroundStyle(.textSecondary)
                     }
                 }
-                SameNameQuestions(review: review, showsRows: !windowIsRegular)
+                SameNameQuestions(review: review, focusedCheck: windowIsRegular ? nil : $focusedCheck)
                 TuningQuestion(review: review)
                 if !review.rows.isEmpty {
                     if windowIsRegular { table } else { groups }
                 }
+            }
+            .onChange(of: Set(review.rows.filter(\.included).map(\.key))) { before, now in
+                // A check can send its row to another group, where it is a new element.
+                let changed = before.symmetricDifference(now)
+                guard changed.count == 1, let row = changed.first else { return }
+                // VoiceOver leaves the old element only after this update.
+                Task { focusedCheck = row }
             }
         }
 
         /// Every tune, with its values to change in place.
         private var table: some View {
             Section {
+                // A row stacks at these sizes, so its values are in no column.
+                if !typeSize.isAccessibilitySize { FoundTuneTableHeading() }
                 ForEach(review.rows) { row in
                     FoundTuneTableRow(shown: review.shownTune(row), review: review)
                         .equatable()
@@ -111,7 +122,7 @@ struct ReviewNotes: View {
         }
 
         private func row(_ row: ReviewRow) -> some View {
-            FoundTuneRow(shown: review.shownTune(row), review: review)
+            FoundTuneRow(shown: review.shownTune(row), review: review, focusedCheck: $focusedCheck)
                 .equatable()
         }
 
@@ -121,26 +132,56 @@ struct ReviewNotes: View {
         }
     }
 
+    /// The widths that the headings and every row of the table share, so the columns line up.
+    private enum FoundTuneColumns {
+        static let key: CGFloat = 88
+        static let status: CGFloat = 148
+        static let spacing: CGFloat = 12
+    }
+
+    /// The names of the columns. VoiceOver leaves them out, since each control has its own name.
+    private struct FoundTuneTableHeading: View {
+        @ScaledMetric private var keyWidth = FoundTuneColumns.key
+        @ScaledMetric private var statusWidth = FoundTuneColumns.status
+
+        var body: some View {
+            HStack(spacing: FoundTuneColumns.spacing) {
+                Color.clear.frame(width: minimumTapTarget, height: 0)
+                Text(ColumnTarget.title.label)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(TuneFieldLabels.key)
+                    .frame(width: keyWidth, alignment: .leading)
+                Text(TuneFieldLabels.status)
+                    .frame(width: statusWidth, alignment: .leading)
+                Color.clear.frame(width: minimumTapTarget, height: 0)
+            }
+            .font(PageStyle.secondary)
+            .foregroundStyle(.textSecondary)
+            .accessibilityHidden(true)
+        }
+    }
+
     /// One tune in a wide window, with its values to change in place.
     private struct FoundTuneTableRow: View, Equatable {
         let shown: ShownTune
         let review: ReviewSession
 
         @Environment(\.dynamicTypeSize) private var typeSize
-        @ScaledMetric private var keyWidth: CGFloat = 88
-        @ScaledMetric private var statusWidth: CGFloat = 148
+        @ScaledMetric private var keyWidth = FoundTuneColumns.key
+        @ScaledMetric private var statusWidth = FoundTuneColumns.status
 
         nonisolated static func == (before: Self, after: Self) -> Bool { before.shown == after.shown }
 
         var body: some View {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: FoundTuneColumns.spacing) {
                 IncludedCheck(shown: shown, review: review)
                 VStack(alignment: .leading, spacing: 2) {
                     // Large text leaves no room for the menus beside the title.
                     let layout =
                         typeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                        : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+                        : AnyLayout(
+                            HStackLayout(alignment: .firstTextBaseline, spacing: FoundTuneColumns.spacing))
                     layout {
                         FoundTitleField(shown: shown, review: review)
                             .submitLabel(.done)
@@ -152,10 +193,14 @@ struct ReviewNotes: View {
                         notes: FoundTuneText.notes(
                             shown.row, notImported: shown.notImported, saysHardToRead: true))
                 }
-                NavigationLink(value: ImportPage.editTune(row: shown.id)) { EmptyView() }
-                    .frame(width: minimumTapTarget)
-                    .accessibilityLabel(ImportCopy.editTune(shown.name))
-                    .contentMask()
+                NavigationLink(value: ImportPage.editTune(row: shown.id)) {
+                    Image(systemName: "chevron.forward")
+                }
+                .buttonStyle(.icon)
+                // The label's own arrow is the touch target, so the list draws no second one.
+                .navigationLinkIndicatorVisibility(.hidden)
+                .accessibilityLabel(ImportCopy.editTune(shown.name))
+                .contentMask()
             }
         }
 

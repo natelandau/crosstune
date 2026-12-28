@@ -154,10 +154,7 @@ private struct ImportContent: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .navigationDestination(for: ImportPage.self) { page in
                         if let review = model.review {
-                            ReviewDetailPage(page: page, review: review, close: model.closeReviewDetail)
-                                .modifier(
-                                    DiscardQuestion(
-                                        model: model, returnKey: returnKey, isOnShow: model.page.isReviewDetail))
+                            ReviewDetailPage(page: page, review: review, model: model, returnKey: returnKey)
                         }
                     }
             }
@@ -224,14 +221,12 @@ private struct ImportContent: View {
     private func pickFile() { isPickingFile = true }
 }
 
-/// The page that shows, under the reason that the last try failed.
-private struct ImportPageContent: View {
+/// Puts the reason that the last try failed over a page.
+struct ImportFailure: ViewModifier {
     let model: ImportModel
-    let returnKey: HeldReturnKey
-    let pickFile: () -> Void
 
-    var body: some View {
-        page
+    func body(content: Content) -> some View {
+        content
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let failure = model.failure {
                     FailureText(failure)
@@ -249,9 +244,6 @@ private struct ImportPageContent: View {
                         .background(pageColor)
                 }
             }
-            .onChange(of: model.failure) { _, failure in
-                if let failure { AccessibilityNotification.Announcement(failure).post() }
-            }
     }
 
     /// The color that the page itself draws behind its content.
@@ -264,6 +256,17 @@ private struct ImportPageContent: View {
         #else
             Palette.pageBackground
         #endif
+    }
+}
+
+/// The page that shows, under the reason that the last try failed.
+private struct ImportPageContent: View {
+    let model: ImportModel
+    let returnKey: HeldReturnKey
+    let pickFile: () -> Void
+
+    var body: some View {
+        page.modifier(ImportFailure(model: model))
     }
 
     @ViewBuilder private var page: some View {
@@ -286,7 +289,7 @@ private struct ImportPageContent: View {
 }
 
 /// Asks before the import is lost.
-private struct DiscardQuestion: ViewModifier {
+struct DiscardQuestion: ViewModifier {
     let model: ImportModel
     let returnKey: HeldReturnKey
     /// Whether the page that carries the question is the one on top, so only that one asks.
@@ -294,6 +297,7 @@ private struct DiscardQuestion: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .coversShell(isOnShow && model.confirmsDiscard)
             .confirmationDialog(
                 ImportCopy.discardTitle,
                 isPresented: Binding {
@@ -313,7 +317,8 @@ private struct DiscardQuestion: ViewModifier {
 }
 
 /// What the import sheet does around its pages on every platform: the wait before the main button
-/// takes a press, dropped files, closing, and the file picker.
+/// takes a press, changes of the catalog, spoken failures, dropped files, closing, and the file
+/// picker.
 private struct ImportLifecycle: ViewModifier {
     let model: ImportModel
     let returnKey: HeldReturnKey
@@ -335,6 +340,10 @@ private struct ImportLifecycle: ViewModifier {
                     return
                 }
                 model.readyMainButton(after: wait)
+            }
+            .task(id: model.review?.id) { await model.review?.followStore() }
+            .onChange(of: model.failure) { _, failure in
+                if let failure { AccessibilityNotification.Announcement(failure).post() }
             }
             .dropDestination(for: URL.self) { urls, _ in
                 // A link dragged from a browser arrives as a URL too, and has no file to open.

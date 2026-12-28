@@ -50,6 +50,38 @@ extension ReviewSection where Accessory == EmptyView {
     }
 }
 
+/// One group of the review that can hold hundreds of rows, under a row that acts on all of them. It
+/// draws only the rows on screen.
+struct ReviewRowsSection<Item: Identifiable, Row: View, Heading: View>: View {
+    private let title: String
+    private let items: [Item]
+    /// Nil draws no such row.
+    private let heading: Heading?
+    private let row: (Item) -> Row
+
+    init(
+        _ title: String, items: [Item], heading: Heading?, @ViewBuilder row: @escaping (Item) -> Row
+    ) {
+        self.title = title
+        self.items = items
+        self.heading = heading
+        self.row = row
+    }
+
+    var body: some View {
+        #if os(macOS)
+            MacFormSection(title, card: false) {
+                MacLazyCard(items, dividesHeading: heading != nil, row: row) { heading }
+            }
+        #else
+            Section(title) {
+                heading
+                ForEach(items) { row($0) }
+            }
+        #endif
+    }
+}
+
 /// What a question asks, over the group that answers it: the reason in bold, then the question.
 struct ReviewQuestion: View {
     let reasons: [String]

@@ -129,8 +129,43 @@ struct ReviewOutcome {
     private static func storedInstruments(_ rows: [RowToWrite], changes: [String: MergeChange]) -> [String] {
         let stored = rows.map { changes[$0.key]?.added ?? $0.tune }
         return Vocabulary.instruments.filter { instrument in
-            stored.contains { $0.tunings[instrument]?.isEmpty == false || $0.capos[instrument] != nil }
+            stored.contains { $0.tunings[instrument]?.nilIfBlank != nil || $0.capos[instrument] != nil }
         }
+    }
+}
+
+extension ReviewOutcome {
+    init(rows: [ReviewRow], answers: ReviewAnswers, opening: ReviewSession.Opening) {
+        self.init(
+            rows: rows, catalog: opening.catalog, linkURLs: opening.linkURLs, played: opening.played,
+            answers: answers)
+    }
+
+    /// Works out the same rows and answers against the catalog as it is now.
+    ///
+    /// A Keep Both answer goes away when a catalog tune matches the row and did not before, since the
+    /// person never saw that tune. A Merge answer names its tune, so it stays.
+    func followingCatalog(_ opening: ReviewSession.Opening, rows: [ReviewRow]) -> ReviewOutcome {
+        let next = ReviewOutcome(rows: rows, answers: answers, opening: opening)
+        let seen = Dictionary(uniqueKeysWithValues: questions.map { ($0.row, $0.catalogTuneIDs) })
+        let askedAgain = next.questions.filter {
+            $0.answer == .keepBoth && !$0.catalogTuneIDs.isSubset(of: seen[$0.row] ?? [])
+        }
+        guard !askedAgain.isEmpty else { return next }
+        var kept = next.answers
+        for question in askedAgain { kept.sameNames[question.row] = nil }
+        return ReviewOutcome(rows: rows, answers: kept, opening: opening)
+    }
+
+    /// The catalog tune that each row Add writes merges into, by the row's key, or nil for a new tune.
+    var mergeTargets: [String: String?] {
+        Dictionary(uniqueKeysWithValues: rowsToWrite.map { ($0.key, $0.target?.id) })
+    }
+}
+
+extension SameNameQuestion {
+    fileprivate var catalogTuneIDs: Set<String> {
+        Set(candidates.compactMap { if case .catalog(let tune) = $0 { tune.id } else { nil } })
     }
 }
 
@@ -138,20 +173,8 @@ extension CatalogTune {
     /// The tune as it is once a merge has written `change`.
     fileprivate func applying(_ change: MergeChange) -> CatalogTune {
         var (tune, userTune) = (tune, userTune)
-        let patch = change.tunePatch(for: tune)
-        tune.alternateTitles = patch.alternateTitles.resolved(from: tune.alternateTitles)
-        tune.genre = patch.genre.resolved(from: tune.genre)
-        tune.key = patch.key.resolved(from: tune.key)
-        tune.tuneType = patch.tuneType.resolved(from: tune.tuneType)
-        tune.modes = patch.modes.resolved(from: tune.modes)
-        tune.setComposerNames(patch.composerNames.resolved(from: tune.composerNames))
-        tune.tunings = patch.tunings.resolved(from: tune.tunings)
-        tune.partStructure = patch.partStructure.resolved(from: tune.partStructure)
-        tune.timeSignature = patch.timeSignature.resolved(from: tune.timeSignature)
-        let userPatch = change.userTunePatch
-        userTune.setLearnedFromNames(userPatch.learnedFromNames.resolved(from: userTune.learnedFromNames))
-        userTune.learnedOn = userPatch.learnedOn.resolved(from: userTune.learnedOn)
-        userTune.notes = userPatch.notes.resolved(from: userTune.notes)
+        tune.apply(change.tunePatch(for: tune))
+        userTune.apply(change.userTunePatch)
         userTune.archivedAt = nil
         return CatalogTune(tune: tune, userTune: userTune)
     }

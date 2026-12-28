@@ -5,8 +5,9 @@ import SwiftUI
 /// Asks whether the rows that share a name with a catalog tune or an earlier row are the same tune.
 struct SameNameQuestions: View {
     let review: ReviewSession
-    /// Draws the whole row over its question, for a page whose list leaves these rows out.
-    var showsRows = false
+    /// The key of the row whose check VoiceOver is on, for a page whose list leaves these rows out:
+    /// each whole row then shows over its question. Nil shows only its title.
+    var focusedCheck: AccessibilityFocusState<String?>.Binding?
 
     var body: some View {
         let questions = review.questions
@@ -16,31 +17,37 @@ struct SameNameQuestions: View {
                 ReviewQuestion(reasons: reasons(questions), question: ImportCopy.sameNameQuestion)
                 ImportHelp(label: ImportCopy.howMergingWorks, destination: ImportCopy.mergeHelpURL)
             }
-            ReviewSection(ImportCopy.sameNameHeader(questions.count)) {
-                if questions.count > 1 {
-                    ActionButtonRow {
-                        Button(ImportCopy.mergeAll, action: review.mergeAll)
-                        Button(ImportCopy.keepBothForAll, action: review.keepBothForAll)
+            ReviewRowsSection(
+                ImportCopy.sameNameHeader(questions.count),
+                items: questions.compactMap { review.sameNameEntry($0, places: places) },
+                heading: questions.count > 1 ? answersForAll : nil
+            ) { entry in
+                VStack(alignment: .leading, spacing: 8) {
+                    if let focusedCheck {
+                        FoundTuneRow(
+                            shown: review.shownTune(entry.row), showsDetails: false, review: review,
+                            focusedCheck: focusedCheck
+                        )
+                        .equatable()
+                    } else {
+                        Text(entry.row.trimmedTitle)
+                            .contentMask()
+                            .font(PageStyle.body.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .buttonStyle(.tinted)
-                }
-                ForEach(questions.compactMap { review.sameNameEntry($0, places: places) }) { entry in
-                    VStack(alignment: .leading, spacing: 8) {
-                        if showsRows {
-                            FoundTuneRow(shown: review.shownTune(entry.row), showsDetails: false, review: review)
-                                .equatable()
-                        } else {
-                            Text(entry.row.trimmedTitle)
-                                .contentMask()
-                                .font(PageStyle.body.weight(.semibold))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        SameNameAnswers(entry: entry) { answer($0, row: entry.id) }
-                            .equatable()
-                    }
+                    SameNameAnswers(entry: entry) { answer($0, row: entry.id) }
+                        .equatable()
                 }
             }
         }
+    }
+
+    private var answersForAll: some View {
+        ActionButtonRow {
+            Button(ImportCopy.mergeAll, action: review.mergeAll)
+            Button(ImportCopy.keepBothForAll, action: review.keepBothForAll)
+        }
+        .buttonStyle(.tinted)
     }
 
     private func reasons(_ questions: [SameNameQuestion]) -> [String] {

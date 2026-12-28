@@ -501,6 +501,42 @@ struct ImportModelTests {
         #expect(model.canAdd == false)
     }
 
+    @Test func aPressMeantForAMergeDoesNotAddATune() async throws {
+        try await seed(titles: ["Soldier's Joy"])
+        let model = await reviewing("Soldier's Joy")
+        let review = try #require(model.review)
+        let target = try #require(try await storedTunes().first)
+        review.answer(.merge(with: target.userTune.id), row: "row-0")
+        model.readyMainButton(after: model.mainButtonWait)
+        #expect(model.canAdd)
+
+        try await store.write { writer in
+            try writer.updateTune(target.tune.id, patch: TunePatch(title: .value("Red Haired Boy")), at: noon)
+        }
+        review.refresh(
+            try await store.read { db in try ReviewSession.Opening.read(db, userID: store.userID) })
+        #expect(review.addCount == 1)
+        #expect(model.canAdd == false)
+    }
+
+    @Test func anotherReadIsAnotherReviewWithNoTuneOpen() async throws {
+        try await seed()
+        let model = await reviewing("Cluck Old Hen")
+        let first = try #require(model.review?.id)
+        model.openReviewDetail(.editTune(row: "row-0"))
+        model.closeReviewDetail()
+        model.back()
+        await model.continueFromPaste()
+        #expect(model.review?.id == first)
+
+        model.back()
+        model.text = "Sally Goodin"
+        await model.continueFromPaste()
+        #expect(model.page == .review)
+        #expect(model.review?.rows.map(\.key) == ["row-0"])
+        #expect(model.review?.id != first)
+    }
+
     @Test func backThenContinueKeepsTheReviewOfTheSameText() async throws {
         try await seed(instruments: ["violin", "mandolin"])
         let sink = RecordingAnalyticsSink()

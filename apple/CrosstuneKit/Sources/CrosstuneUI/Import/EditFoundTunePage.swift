@@ -108,9 +108,8 @@ struct FoundTuneFields: View {
             editor: learnedFromEditor, field: .learnedFrom, onChangedEverywhere: review.renameLearnedFrom
         )
         .task { await learnedFromEditor.loadIndex(from: store) }
-        // The fields follow the answers about tunings, never the text in them, so a field stays
-        // while the person empties it. It is on this row because there can be no tuning row.
-        .onChange(of: shown.tuningChoices) { tuningFields = TuningFields(shown) }
+        // On this row because there can be no tuning row.
+        .onChange(of: shown.tuningChoices) { tuningFields.follow(shown) }
     }
 
     private func text(_ field: WritableKeyPath<FoundTune, String?>) -> Binding<String> {
@@ -136,19 +135,21 @@ struct FoundTuneFields: View {
         } set: { changed in
             for instrument in tuningFields.instruments
             where changed.tuning(instrument) != values.tuning(instrument) {
-                review.setTuning(
-                    changed.tuning(instrument), instrument: instrument, row: shown.id,
-                    keepsLooseTuning: tuningFields.showsLooseTuning)
+                tuningFields.set(changed.tuning(instrument), instrument: instrument, row: shown.id, in: review)
             }
         }
     }
 }
 
-/// The tuning fields that one tune shows.
-private struct TuningFields: Equatable {
-    var instruments: [String]
+/// The tuning fields that one tune shows. They follow the answers about tunings, never the text in
+/// them, so a field stays while the person empties it.
+struct TuningFields {
+    private(set) var instruments: [String]
     /// Whether a field shows the tuning that names no instrument.
-    var showsLooseTuning: Bool
+    private(set) var showsLooseTuning: Bool
+    /// The answers as an edit in these fields left them. The last tuning that a question is about
+    /// takes its answer along when it is emptied.
+    private var choicesAfterEdit: TuningChoices?
 
     init(_ shown: ShownTune) {
         let settled = shown.tuningChoices.settle(shown.row.tune)
@@ -159,5 +160,19 @@ private struct TuningFields: Equatable {
         }
         // A person who imports no tunings gets no field whose text Add would leave out.
         showsLooseTuning = settled.isWaiting || (instruments.isEmpty && settled.given != .dontImport)
+    }
+
+    /// Writes one field to the review.
+    @MainActor
+    mutating func set(_ values: TuningValues, instrument: String, row: String, in review: ReviewSession) {
+        review.setTuning(values, instrument: instrument, row: row, keepsLooseTuning: showsLooseTuning)
+        choicesAfterEdit = review.tuningChoices
+    }
+
+    /// Takes the fields for new answers. Answers that only an edit in these fields changed leave the
+    /// fields as they are.
+    mutating func follow(_ shown: ShownTune) {
+        guard shown.tuningChoices != choicesAfterEdit else { return }
+        self = TuningFields(shown)
     }
 }

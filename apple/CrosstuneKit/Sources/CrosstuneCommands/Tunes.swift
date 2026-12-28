@@ -125,6 +125,35 @@ public struct UserTunePatch: Sendable {
     }
 }
 
+extension Tune {
+    /// Makes the edit in memory. Trim and check the title first, as ``StoreWriter/updateTune(_:patch:at:)``
+    /// does.
+    public mutating func apply(_ patch: TunePatch) {
+        title = patch.title.resolved(from: title)
+        alternateTitles = patch.alternateTitles.resolved(from: alternateTitles)
+        genre = patch.genre.resolved(from: genre)
+        lyrics = patch.lyrics.resolved(from: lyrics)
+        key = patch.key.resolved(from: key)
+        tuneType = patch.tuneType.resolved(from: tuneType)
+        modes = patch.modes.resolved(from: modes)
+        if case .value(let names) = patch.composerNames { setComposerNames(names) }
+        tunings = patch.tunings.resolved(from: tunings)
+        partStructure = patch.partStructure.resolved(from: partStructure)
+        timeSignature = patch.timeSignature.resolved(from: timeSignature)
+        isCrooked = patch.isCrooked.resolved(from: isCrooked)
+    }
+}
+
+extension UserTune {
+    /// Makes the edit in memory.
+    public mutating func apply(_ patch: UserTunePatch) {
+        status = patch.status.resolved(from: status)
+        if case .value(let names) = patch.learnedFromNames { setLearnedFromNames(names) }
+        learnedOn = patch.learnedOn.resolved(from: learnedOn)
+        notes = patch.notes.resolved(from: notes)
+    }
+}
+
 extension StoreWriter {
     /// Creates a tune and the caller's own row for it together, so neither exists without the
     /// other. A `tuneID` chosen by the caller ahead of time is used as given.
@@ -154,27 +183,16 @@ extension StoreWriter {
     /// Applies `patch` to a live tune. Refuses a title that trims to nothing before touching the
     /// row, and refuses a missing or tombstoned tune.
     public func updateTune(_ tuneID: String, patch: TunePatch, at time: Timestamp = .now) throws {
-        var trimmedTitle: String?
+        var patch = patch
         if case .value(let title) = patch.title {
             let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { throw CommandError.tuneTitleRequired }
-            trimmedTitle = trimmed
+            patch.title = .value(trimmed)
         }
         guard var tune = try Tune.fetchOne(db, key: tuneID), tune.deletedAt == nil else {
             throw CommandError.tuneNotFound
         }
-        if let trimmedTitle { tune.title = trimmedTitle }
-        tune.alternateTitles = patch.alternateTitles.resolved(from: tune.alternateTitles)
-        tune.genre = patch.genre.resolved(from: tune.genre)
-        tune.lyrics = patch.lyrics.resolved(from: tune.lyrics)
-        tune.key = patch.key.resolved(from: tune.key)
-        tune.tuneType = patch.tuneType.resolved(from: tune.tuneType)
-        tune.modes = patch.modes.resolved(from: tune.modes)
-        if case .value(let names) = patch.composerNames { tune.setComposerNames(names) }
-        tune.tunings = patch.tunings.resolved(from: tune.tunings)
-        tune.partStructure = patch.partStructure.resolved(from: tune.partStructure)
-        tune.timeSignature = patch.timeSignature.resolved(from: tune.timeSignature)
-        tune.isCrooked = patch.isCrooked.resolved(from: tune.isCrooked)
+        tune.apply(patch)
         try put(tune, at: time)
     }
 
@@ -183,10 +201,7 @@ extension StoreWriter {
         guard var userTune = try UserTune.fetchOne(db, key: userTuneID), userTune.deletedAt == nil else {
             throw CommandError.tuneNotFound
         }
-        userTune.status = patch.status.resolved(from: userTune.status)
-        if case .value(let names) = patch.learnedFromNames { userTune.setLearnedFromNames(names) }
-        userTune.learnedOn = patch.learnedOn.resolved(from: userTune.learnedOn)
-        userTune.notes = patch.notes.resolved(from: userTune.notes)
+        userTune.apply(patch)
         try put(userTune, at: time)
     }
 

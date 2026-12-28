@@ -161,6 +161,95 @@ struct ReviewSessionTests {
         #expect(review.isReadyToAdd == false)
     }
 
+    // MARK: A catalog that changes
+
+    private func opening() async throws -> ReviewSession.Opening {
+        try await store.read { db in try ReviewSession.Opening.read(db, userID: store.userID) }
+    }
+
+    @Test func theReviewFollowsTheCatalog() async throws {
+        let review = try await review([FoundTune(title: "Soldier's Joy"), FoundTune(title: "Cluck Old Hen")])
+        review.setTitle("Sally Goodin", row: "row-1")
+        let following = Task { await review.followStore() }
+        defer { following.cancel() }
+        #expect(review.isReadyToAdd)
+
+        let joy = try await addToCatalog("Soldier's Joy")
+        try await eventually { review.questions.map(\.row) == ["row-0"] }
+        #expect(review.isReadyToAdd == false)
+
+        try await store.write { writer in try writer.setArchived(joy, archived: true, at: noon) }
+        try await eventually { review.questions.first?.candidates.first?.isArchived == true }
+
+        let tuneID = try #require(try await store.read { db in try UserTune.fetchOne(db, key: joy)?.tuneID })
+        try await store.write { writer in
+            try writer.updateTune(tuneID, patch: TunePatch(title: .value("Red Haired Boy")), at: noon)
+        }
+        try await eventually { review.questions.isEmpty }
+        #expect(review.rows.map(\.tune.title) == ["Soldier's Joy", "Sally Goodin"])
+        #expect(review.isReadyToAdd)
+    }
+
+    @Test func theTunesOfTheImportAskNothingAgain() async throws {
+        let review = try await review([FoundTune(title: "Soldier's Joy")])
+        _ = try await review.add()
+        review.storeChanged(try await opening())
+        #expect(review.questions.isEmpty)
+    }
+
+    /// When a tune comes, and what the person answered about the row it matches.
+    enum LateChange: CaseIterable { case keepBoth, keepBothForAll, merge, anotherRow, justBeforeAdd }
+
+    @Test(arguments: LateChange.allCases)
+    func onlyKeepBothIsAskedAgainWhenATuneComes(change: LateChange) async throws {
+        try await play(["violin"])
+        let joy = try await addToCatalog("Soldier's Joy")
+        let review = try await review([
+            FoundTune(title: "Cluck Old Hen", tunings: ["mandolin": "GDGD"]), FoundTune(title: "Soldier's Joy"),
+        ])
+        review.listKey = .new
+        switch change {
+        case .keepBoth, .anotherRow, .justBeforeAdd: review.answer(.keepBoth, row: "row-1")
+        case .keepBothForAll: review.keepBothForAll()
+        case .merge: review.answer(.merge(with: joy), row: "row-1")
+        }
+        #expect(review.isReadyToAdd)
+
+        switch change {
+        case .keepBoth, .keepBothForAll, .merge:
+            try await addToCatalog("Soldier's Joy")
+            review.refresh(try await opening())
+        case .anotherRow:
+            review.setTitle("Soldier's Joy", row: "row-0")
+            // A tune that matches no row.
+            try await addToCatalog("Red Haired Boy")
+            review.refresh(try await opening())
+        case .justBeforeAdd:
+            try await addToCatalog("Soldier's Joy")
+            await #expect(throws: ReviewSession.ReviewChanged.self) { _ = try await review.add() }
+            let stored = try await store.read { db in
+                (
+                    tunes: try Tune.fetchCount(db), lists: try TuneList.fetchCount(db),
+                    instruments: try UserSettings.fetchAll(db).map(\.instruments)
+                )
+            }
+            #expect(stored.tunes == 2)
+            #expect(stored.lists == 0)
+            #expect(stored.instruments == [["violin"]])
+        }
+
+        let question = try #require(review.questions.first { $0.row == "row-1" })
+        #expect(question.candidates.count == 2)
+        let expected: SameNameAnswer? =
+            switch change {
+            case .keepBoth, .keepBothForAll, .justBeforeAdd: nil
+            case .merge: .merge(with: joy)
+            case .anotherRow: .keepBoth
+            }
+        #expect(question.answer == expected)
+        #expect(review.isReadyToAdd == (change == .merge))
+    }
+
     // MARK: What a merge writes
 
     @Test func aSecondMergeIntoATuneAddsOnlyWhatTheFirstLeft() async throws {
@@ -354,13 +443,49 @@ struct ReviewSessionTests {
         #expect(tunings(review, "violin") == [nil, "Cross A (AEAE)"])
     }
 
+    @Test func aBlankTuningTurnsNothingOn() async throws {
+        try await play(["violin"])
+        let review = try await review([FoundTune(title: "A", tunings: ["mandolin": "GDGD"])])
+        #expect(review.newlyPlayed == ["mandolin"])
+        review.setTuning(TuningValues(tuning: "  "), instrument: "mandolin", row: "row-0")
+        #expect(review.newlyPlayed.isEmpty)
+    }
+
+    @Test func aTuningFieldStaysWhileItIsEmptied() async throws {
+        try await play(["violin"])
+        let review = try await review([FoundTune(title: "A", looseTuning: "XYZQ")])
+        func shown() throws -> ShownTune { review.shownTune(try #require(review.rows.first)) }
+        review.answerTunings(.instrument("mandolin"))
+        var fields = TuningFields(try shown())
+        #expect(fields.instruments.contains("mandolin"))
+
+        // Takes the question away, and its answer with it.
+        fields.set(TuningValues(), instrument: "mandolin", row: "row-0", in: review)
+        fields.follow(try shown())
+        #expect(review.tuningQuestion == nil)
+        #expect(fields.instruments.contains("mandolin"))
+    }
+
+    @Test func theTuningFieldsFollowAnAnswer() async throws {
+        try await play(["violin"])
+        let review = try await review([FoundTune(title: "A", looseTuning: "XYZQ")])
+        func shown() throws -> ShownTune { review.shownTune(try #require(review.rows.first)) }
+        var fields = TuningFields(try shown())
+        #expect(fields.showsLooseTuning)
+        review.answerTunings(.instrument("mandolin"))
+        fields.follow(try shown())
+        #expect(fields.showsLooseTuning == false)
+        #expect(fields.instruments.contains("mandolin"))
+    }
+
     // MARK: Every tune
 
     @Test func rowsWithOneNameAreToldApart() async throws {
         let review = try await review(["Cluck Old Hen", "cluck old hen", "Sally Goodin"].map { FoundTune(title: $0) })
         // A screen reader says no difference between capital and small letters.
-        #expect(Set(review.names.values.map { $0.lowercased() }).count == 3)
-        #expect(review.names["row-2"] == "Sally Goodin")
+        #expect(Set(review.names.values.map { $0.row.lowercased() }).count == 3)
+        #expect(Set(review.names.values.map(\.titleField)).count == 3)
+        #expect(review.names["row-2"]?.row == "Sally Goodin")
     }
 
     @Test func aStatusForAllIsSetOnEveryRow() async throws {
