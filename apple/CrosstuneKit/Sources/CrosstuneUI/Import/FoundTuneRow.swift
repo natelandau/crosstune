@@ -156,6 +156,9 @@ struct FoundTitleField: View {
 
     @Environment(PhotoPanelPlace.self) private var photoPlace: PhotoPanelPlace?
     @FocusState private var isFocused: Bool
+    #if os(iOS)
+        @Environment(TunesPlace.self) private var tunesPlace: TunesPlace?
+    #endif
 
     var body: some View {
         let title = Binding {
@@ -173,6 +176,10 @@ struct FoundTitleField: View {
             .accessibilityLabel(shown.accessibleName.titleField)
             .focused($isFocused)
             .onChange(of: isFocused) {
+                #if os(iOS)
+                    // The keyboard can be there already, from another title.
+                    if isFocused { tunesPlace?.showRowInUse() }
+                #endif
                 if isFocused { photoPlace?.show(shown.row.tune) }
             }
             #if os(macOS)

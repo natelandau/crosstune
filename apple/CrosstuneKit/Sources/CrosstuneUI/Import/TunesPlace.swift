@@ -22,6 +22,19 @@
 
         fileprivate func add(_ marker: TuneRowMarker.MarkerView) { markers.add(marker) }
 
+        /// Scrolls the row that the person types in above the keyboard. Call it when a title takes the
+        /// focus and when the keyboard shows: the system scrolls to a field that wraps only once its
+        /// text changes.
+        func showRowInUse() {
+            guard let scrollView, !scrollView.isTracking,
+                let row = markers.allObjects.first(where: \.isRowInUse)?.edgesInView
+            else { return }
+            let distance = distanceIntoView(from: row.top, to: row.bottom, in: scrollView)
+            guard distance > 0 else { return }
+            scrollView.setContentOffset(
+                CGPoint(x: scrollView.contentOffset.x, y: scrollView.contentOffset.y + distance), animated: true)
+        }
+
         /// Call it before the page shows a change of the review. An answer leaves the page where it is.
         func reviewWillChange(_ change: ReviewSession.Change) {
             let rows = change == .answer ? [] : rowsInView()
@@ -42,9 +55,7 @@
         }
 
         private func followOnce() {
-            guard let scrollView = markers.allObjects.lazy.compactMap(\.scrollView).first, !scrollView.isTracking,
-                !scrollView.isDecelerating
-            else { return }
+            guard let scrollView, !scrollView.isTracking, !scrollView.isDecelerating else { return }
             scrollView.layoutIfNeeded()
             // Else the first row, since a row that grows with the change moves the ones under it.
             let rows = rowsInView().filter { edges[$0.row] != nil }
@@ -54,16 +65,31 @@
             let insets = scrollView.adjustedContentInset
             let end = scrollView.contentSize.height + insets.bottom - scrollView.bounds.height
             var change = row.top - before.top
-            let visibleEnd = scrollView.bounds.height - insets.bottom
             // The page must not jump to a row that the keyboard covers while the person reads elsewhere.
-            if row.row == rowInUse, isTyping || before.bottom <= visibleEnd {
-                // A row that grew must not end under the keyboard, nor start above the page.
-                change = max(change, min(row.bottom - visibleEnd, row.top - insets.top))
+            // The extra point is for a row that ends right at the keyboard, after rounding.
+            if row.row == rowInUse, isTyping || before.bottom <= visibleEnd(of: scrollView) + 1 {
+                // A row that grew must not end under the keyboard.
+                change = max(change, distanceIntoView(from: row.top, to: row.bottom, in: scrollView))
             }
             let offset = max(min(scrollView.contentOffset.y + change, end), -insets.top)
             // Also when the page is there already: typing makes the system scroll to the text, from
             // where the text was before the change, and only this call ends that scroll.
             scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: offset), animated: false)
+        }
+
+        private var scrollView: UICollectionView? {
+            markers.allObjects.lazy.compactMap(\.scrollView).first
+        }
+
+        /// How far the top of the keyboard, or the end of the page without one, is from the top of the form.
+        private func visibleEnd(of scrollView: UIScrollView) -> CGFloat {
+            scrollView.bounds.height - scrollView.adjustedContentInset.bottom
+        }
+
+        /// How far the page must scroll until the end of a row is in view, with its top still on the page.
+        /// Negative when there is room under the row.
+        private func distanceIntoView(from top: CGFloat, to bottom: CGFloat, in scrollView: UIScrollView) -> CGFloat {
+            min(bottom - visibleEnd(of: scrollView), top - scrollView.adjustedContentInset.top)
         }
 
         private func rowsInView() -> [(row: String, top: CGFloat, bottom: CGFloat)] {
