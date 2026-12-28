@@ -10,6 +10,11 @@ describe('foldText', () => {
       expect(foldText(input)).toBe(key)
     },
   )
+
+  test('folds a long run of marks that stay in the key', () => {
+    const marks = '\u302e\u{1d165}'.repeat(250_000)
+    expect(foldText(`É${marks}`)).toHaveLength(marks.length + 1)
+  })
 })
 
 describe('sameText', () => {
