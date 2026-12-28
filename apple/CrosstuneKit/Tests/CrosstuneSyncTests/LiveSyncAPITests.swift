@@ -127,6 +127,28 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         #expect(tune.extra["field_added_later"] == .integer(3))
     }
 
+    /// Without it a yes to AI given during a push is dropped, and the person is asked again.
+    @Test(arguments: [
+        (#""saw_latest_row": true,"#, true), (#""saw_latest_row": false,"#, false), ("", false),
+    ])
+    func readsWhetherAPushOfSettingsSawTheLatestRow(field: String, sawLatestRow: Bool) async throws {
+        let transport = RecordingTransport(
+            body: """
+                {"results": [
+                  {"table": "user_settings", "id": "s1", "status": "applied", "reason": null, \(field) "row": {
+                    "id": "s1", "created_at": "2026-09-19T21:30:00Z", "updated_at": "2026-09-19T21:30:00Z",
+                    "deleted_at": null, "server_seq": 4, "user_id": "u", "instruments": []
+                  }}
+                ]}
+                """)
+
+        let results = try await liveSyncAPI(transport).push([
+            Change(table: .userSettings, op: .upsert, id: "s1", updatedAt: noon, data: ["instruments": .array([])])
+        ])
+
+        #expect(results.map(\.sawLatestRow) == [sawLatestRow])
+    }
+
     @Test func readsAPullPage() async throws {
         let transport = RecordingTransport(
             body: """

@@ -15,11 +15,10 @@ extension StoreWriter {
     /// - Parameters:
     ///   - isWaitingChangeOlder: Whether the server's row replaces the change that waits here. True also
     ///     when none waits.
-    ///   - push: The change that the row answers, when it comes with the result of a push.
+    ///   - result: The result of the push that the row comes with, or nil for a pull.
     /// - Returns: Whether the server's row settles the waiting change, which then leaves the outbox.
     func applySettings(
-        _ wire: JSONObject, isWaitingChangeOlder: Bool,
-        answering push: (sent: OutboxEntry, status: PushResult.Status)? = nil
+        _ wire: JSONObject, isWaitingChangeOlder: Bool, from result: PushResult? = nil
     ) throws -> Bool {
         let server = try UserSettings(wire: wire)
         let answers = UserSettings.aiAnswers.compactMap { field -> (field: UserSettings.CodingKeys, isYes: Bool)? in
@@ -32,7 +31,7 @@ extension StoreWriter {
         if let here, server.serverSeq < here.serverSeq {
             // The row here came from the server later than this one, so nothing of this one is news. A change
             // that was not pushed stays queued.
-            guard push != nil, isWaitingChangeOlder else { return false }
+            guard result != nil, isWaitingChangeOlder else { return false }
             if !refused.isEmpty { try queueNoAgain(refused, of: here) }
             return refused.isEmpty
         }
@@ -50,9 +49,8 @@ extension StoreWriter {
                 let field = answer.field.rawValue
                 if waiting[field] == .bool(false) { continue }
                 if waiting[field] == .bool(true) {
-                    if !answer.isYes, try isInformedYes(field, over: wire, stored: stored, answering: push) {
-                        continue
-                    }
+                    // The person could know of this no, so the yes is an answer to it.
+                    if !answer.isYes, result?.sawLatestRow == true { continue }
                     settled.insert(field)
                 }
                 taken.append(answer.field)
@@ -69,8 +67,6 @@ extension StoreWriter {
         if !noWaits || isWaitingChangeOlder && isSettled, answers.contains(where: \.isYes) {
             try setMeta(.aiReadingTurnedOff, to: false)
         }
-        try setMeta(
-            .serverAIAnswers, to: Dictionary(uniqueKeysWithValues: answers.map { ($0.field.rawValue, $0.isYes) }))
         return isSettled
     }
 
@@ -80,27 +76,6 @@ extension StoreWriter {
         var row = newest
         for field in fields { row.setAIAnswer(field, to: false) }
         try put(row, changed: Set(fields.map(\.rawValue)), at: newest.updatedAt)
-    }
-
-    /// Whether the person gave the yes that waits here with the no of the server's row in view, or for a
-    /// question that the account had no answer to. Only the result of a push can bring a no of that kind:
-    /// one that this push made, or that was known before it.
-    private func isInformedYes(
-        _ field: String, over wire: JSONObject, stored: UserSettings,
-        answering push: (sent: OutboxEntry, status: PushResult.Status)?
-    ) throws -> Bool {
-        guard let push, push.status == .applied, let sent = push.sent.data else { return false }
-        // The server refuses a yes only when it holds an answer that this device has not seen.
-        let isUpToDate = UserSettings.aiAnswers.allSatisfy { answer in
-            !(sent[answer.rawValue] == .bool(true) && wire[answer.rawValue] == .bool(false))
-        }
-        guard isUpToDate else { return false }
-        if sent[field] == .bool(false) { return true }
-        if let known = try meta(.serverAIAnswers, as: [String: Bool].self) { return known[field] == false }
-        // The first row of the account, made by this push: its no is only the server's default.
-        let created = UserSettings.CodingKeys.createdAt.rawValue
-        guard stored.serverSeq == 0, let sentTime = sent[created], let storedTime = wire[created] else { return false }
-        return Self.sameStoredValue(sentTime, storedTime)
     }
 }
 

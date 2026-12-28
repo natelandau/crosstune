@@ -16,6 +16,8 @@ private struct SettingsServer {
     private(set) var row: JSONObject?
     /// False for a server that leaves its row alone when a push is out of date.
     var takesALateNo = true
+    /// False for a server that does not say whether the device held the stored row.
+    var saysWhatTheDeviceSaw = true
 
     var allowed: [Bool] { Self.answers.map { row?[$0] == .bool(true) } }
 
@@ -39,7 +41,13 @@ private struct SettingsServer {
 
     mutating func take(_ push: SettingsPush) throws -> PushResult {
         let data = try #require(push.entry.data)
+        // True also when no row is stored, as `seq` is then 0.
         let sawStored = push.base >= seq
+        func result(_ status: PushResult.Status, _ row: JSONObject) -> PushResult {
+            PushResult(
+                table: .userSettings, id: Self.id, status: status, row: row,
+                sawLatestRow: sawStored && saysWhatTheDeviceSaw)
+        }
         var next = row ?? [:]
         guard row == nil || push.entry.updatedAt > updatedAt else {
             for field in Self.answers
@@ -48,7 +56,7 @@ private struct SettingsServer {
                 next["server_seq"] = .integer(seq + 1)
             }
             row = next
-            return PushResult(table: .userSettings, id: Self.id, status: .stale, row: next)
+            return result(.stale, next)
         }
         next = data
         for field in Self.answers {
@@ -66,7 +74,7 @@ private struct SettingsServer {
         next["updated_at"] = .string(push.entry.updatedAt.iso)
         next["server_seq"] = .integer(seq + 1)
         row = next
-        return PushResult(table: .userSettings, id: Self.id, status: .applied, row: next)
+        return result(.applied, next)
     }
 }
 
@@ -194,20 +202,46 @@ private struct SettingsPush {
         #expect(try await store.pendingChangeCount() == 0)
     }
 
-    /// The push that is out holds no answer, and its result brings the no of another device.
-    @Test func aNoThatComesWithTheResultOfAnotherSettingEndsTheYes() async throws {
+    enum KnownBefore: CaseIterable {
+        case yes, no
+        /// Both devices made the first row before either knew of the other's.
+        case nothing
+    }
+
+    /// The push that is out holds no answer, and its result brings a no that another device gave since.
+    @Test(arguments: KnownBefore.allCases)
+    func aNoThatComesWithTheResultOfAnotherSettingEndsTheYes(known: KnownBefore) async throws {
         var server = SettingsServer()
-        server.answerElsewhere(photos: false, text: true, at: noon)
-        try await pull(server)
-        server.answerElsewhere(photos: false, text: false, at: later(1))
-        try await changeAnotherSetting(at: 2)
+        if known != .nothing {
+            server.answerElsewhere(photos: false, text: known == .yes, at: noon)
+            try await pull(server)
+        }
+        try await changeAnotherSetting(at: 1)
+        // The same no as the one known here can be a second one, given after a yes there.
+        server.answerElsewhere(photos: false, text: true, at: later(2))
+        server.answerElsewhere(photos: false, text: false, at: later(3))
+        try await changeAnotherSetting("standard", at: 4)
         let push = try await leaving()
-        try await allow(.text, true, at: 3)
+        try await allow(.text, true, at: 5)
 
         try await settle(push, with: &server)
         #expect(try await allowedHere() == [false, false])
+        #expect(try await waitingAnswers().isEmpty)
         try await sync(&server)
         #expect(server.allowed == [false, false])
+    }
+
+    /// The person is asked once more, instead of a yes that may be older than a no.
+    @Test func aNoFromAServerThatDoesNotSayWhatWasSeenEndsTheYes() async throws {
+        var server = SettingsServer()
+        server.saysWhatTheDeviceSaw = false
+        try await changeAnotherSetting(at: 1)
+        let push = try await leaving()
+        try await allow(.text, true, at: 2)
+
+        try await settle(push, with: &server)
+        #expect(try await allowedHere() == [false, false])
+        #expect(try await waitingAnswers().isEmpty)
     }
 
     /// The yes to photos has the server's answer, and the pull after it brings the same row again, which
@@ -263,6 +297,28 @@ private struct SettingsPush {
             try await sync(&server)
             #expect(server.allowed == [false, false])
         }
+    }
+
+    /// The change that waits was never pushed, so it goes out also when the old row has a later time.
+    @Test(arguments: [2, 9] as [Int64])
+    func aPulledRowOlderThanTheRowHereStoresNothing(oldRowTime: Int64) async throws {
+        var server = SettingsServer()
+        server.answerElsewhere(photos: true, text: false, at: later(oldRowTime))
+        let old = server
+        server.answerElsewhere(photos: false, text: false, at: later(3))
+        try await pull(server)
+        try await allow(.text, true, at: 5)
+        try await store.setMeta(.aiReadingTurnedOff, to: true)
+        let waiting = try await leaving()
+
+        try await pull(old)
+
+        #expect(try await allowedHere() == [false, true])
+        #expect(try await waitingAnswers() == [SettingsServer.text: .bool(true)])
+        #expect(try await leaving().base == waiting.base)
+        #expect(try await store.meta(.aiReadingTurnedOff, as: Bool.self) == true)
+        try await sync(&server)
+        #expect(server.allowed == [false, true])
     }
 
     @Test func aYesAfterAPulledNoCountsAtTheFirstPush() async throws {

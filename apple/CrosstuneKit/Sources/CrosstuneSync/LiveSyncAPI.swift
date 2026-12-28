@@ -327,10 +327,12 @@ enum WireFormat {
             var row: JSONObject?
             var revived: Bool?
             var revivableTuneID: String?
+            var sawLatestRow: Bool?
 
             enum CodingKeys: String, CodingKey {
                 case table, id, status, reason, row, revived
                 case revivableTuneID = "revivable_tune_id"
+                case sawLatestRow = "saw_latest_row"
             }
         }
     }
@@ -396,7 +398,8 @@ enum WireFormat {
             }
             return PushResult(
                 table: result.table, id: result.id, status: status, reason: result.reason, row: result.row,
-                revived: result.revived ?? false, revivableTuneID: result.revivableTuneID)
+                revived: result.revived ?? false, revivableTuneID: result.revivableTuneID,
+                sawLatestRow: result.sawLatestRow ?? false)
         }
     }
 

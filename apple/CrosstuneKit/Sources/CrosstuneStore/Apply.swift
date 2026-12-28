@@ -20,10 +20,13 @@ public struct PushResult: Sendable {
     /// On a stale user tune result: the deleted tune this edit is newer than, which the client
     /// can bring back by sending its copy of the tune again.
     public var revivableTuneID: String?
+    /// On a settings result: this device held the stored row when it pushed, so a no to AI in the
+    /// result is one that the person could know here. False when the server does not say.
+    public var sawLatestRow: Bool
 
     public init(
         table: SyncTable, id: String, status: Status, reason: String? = nil, row: JSONObject? = nil,
-        revived: Bool = false, revivableTuneID: String? = nil
+        revived: Bool = false, revivableTuneID: String? = nil, sawLatestRow: Bool = false
     ) {
         self.table = table
         self.id = id
@@ -32,6 +35,7 @@ public struct PushResult: Sendable {
         self.row = row
         self.revived = revived
         self.revivableTuneID = revivableTuneID
+        self.sawLatestRow = sawLatestRow
     }
 }
 
@@ -220,8 +224,7 @@ extension StoreWriter {
                     keptFiled[tuneID, default: []].append(kept)
                 } else if entry.tableName == .userSettings {
                     // A no that the server does not have yet stays queued.
-                    let isSettled = try applySettings(
-                        row, isWaitingChangeOlder: true, answering: (entry, result.status))
+                    let isSettled = try applySettings(row, isWaitingChangeOlder: true, from: result)
                     if !isSettled { return }
                 } else {
                     try decodeWireRow(table: entry.tableName, row).save()
@@ -245,7 +248,7 @@ extension StoreWriter {
                 if entry.tableName != .userSettings {
                     try advanceServerSeqIfStoredAsSent(entry, result)
                 } else if result.status != .invalid, let row = result.row {
-                    _ = try applySettings(row, isWaitingChangeOlder: false, answering: (entry, result.status))
+                    _ = try applySettings(row, isWaitingChangeOlder: false, from: result)
                 }
                 continue
             }
@@ -345,7 +348,7 @@ extension StoreWriter {
     /// Applies one page of pulled rows: a row with no newer local write pending overwrites the
     /// local one with the server's (no re-enqueue, no re-stamping), and the cursor advances to
     /// `nextSince` regardless. A settings row keeps to its own rules for the answers about AI (see
-    /// ``applySettings(_:isWaitingChangeOlder:answering:)``). A pending upsert it overwrites is dropped, since
+    /// ``applySettings(_:isWaitingChangeOlder:from:)``). A pending upsert it overwrites is dropped, since
     /// the pull carries what that upsert would have pushed. A pending delete, or a pending upsert that names rows
     /// in `cascaded`, always stays queued for the server to judge: it carries rows tombstoned
     /// locally that only the server's answer to it restores. While a queued edit brings back a
