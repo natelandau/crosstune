@@ -1390,6 +1390,8 @@ that. It never refuses less than these numbers for such a reason:
   more than 255 bytes.
 - More than 1,000,000 cells in the lines of names of all Markdown tables of
   one text, or more than 500,000 cells missing at the ends of their rows.
+- More than 1,000,000 cells in all Markdown tables of one text, with the
+  empty cells at the ends of their rows.
 
 **Strings.** A shared string is an `si` element. The text of an `si` or `is`
 element is the text of each `t` in it, joined with nothing between: a `t`
