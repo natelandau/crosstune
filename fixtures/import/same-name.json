@@ -369,6 +369,31 @@
     ]
   },
   {
+    "name": "merge-with-a-renamed-catalog-tune",
+    "catalog": [
+      {"id": "t1", "title": "Coleman's March", "archived": false},
+      {"id": "t2", "title": "Lost Girl", "archived": false}
+    ],
+    "rows": [
+      {"id": "r1", "title": "Sally Ann"},
+      {"id": "r2", "title": "Sally Ann"},
+      {"id": "r3", "title": "Lost John"}
+    ],
+    "answers": {"r1": {"kind": "merge", "with": "t1"}},
+    "expected": [
+      {
+        "row": "r1",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": {"kind": "merge", "with": "t1"}
+      },
+      {
+        "row": "r2",
+        "with": [{"id": "t1", "from": "catalog", "archived": false}],
+        "answer": null
+      }
+    ]
+  },
+  {
     "name": "answer-for-something-that-is-gone",
     "catalog": [{"id": "t1", "title": "Sally Ann", "archived": false}],
     "rows": [

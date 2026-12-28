@@ -1467,7 +1467,10 @@ starts empty. For each row:
 
 1. Its candidates are every catalog tune with the same name, in catalog
    order, then every tune to add that has the same name and that is not told
-   apart from it, in order.
+   apart from it, in order. A catalog tune that the row's `merge` answer
+   names is a candidate too, in its place in catalog order, also when its
+   name is different. So a tune that a sync renames keeps its answer: the
+   person chose the tune, not its name.
 2. If there are no candidates, the row asks nothing. Add it to the tunes to
    add.
 3. Otherwise the row has a question. Its answer is the one in `answers`. A
@@ -1490,6 +1493,11 @@ an answer in two cases, so that the person is asked again:
   because a sync brought it. A `keepBoth` answer is removed, because it says
   nothing about a tune that the person did not see. A `merge` answer stays,
   because it names its tune.
+
+When the catalog tune of a `merge` answer is deleted during the review, the
+row has lost its answer and can become a new tune. So the first press of Add
+after that writes nothing and says that the tune is gone. The next press adds
+the tunes, if no question is open.
 
 ### Merge All
 
