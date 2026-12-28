@@ -55,11 +55,6 @@ export const PLAN_CHART = {
         { feature: 'Songs, lists, lyrics, and links', free: 'Unlimited', premium: 'Unlimited' },
         { feature: 'Up to 20 scans per tune', free: YES, premium: YES },
         { feature: 'Tuner, stats, import, and export', free: YES, premium: YES },
-        {
-          feature: 'Import song lists from photos',
-          free: 'Up to 3 photos in total',
-          premium: 'Up to 100 photos a month',
-        },
       ],
     },
     {
