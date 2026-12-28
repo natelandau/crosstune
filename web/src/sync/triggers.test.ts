@@ -85,6 +85,7 @@ function fakeEngine(): SyncEngine & { calls: number } {
     resolveLink: async () => null,
     resolveLinks: async () => ({ kind: 'failed' as const }),
     readTunes: async () => ({ kind: 'failed' as const }),
+    readPlaylist: async () => ({ kind: 'failed' as const }),
     readAllowance: async () => null,
     searchRecordings: async () => ({ kind: 'failed' as const }),
     searchPlaces: async () => ({ kind: 'failed' as const }),

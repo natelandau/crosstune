@@ -34,6 +34,7 @@ import type {
   PlaceReverseOutcome,
   LinksOutcome,
   PlaceSearchOutcome,
+  PlaylistOutcome,
   SearchOutcome,
   SyncApi,
   SyncEngine,
@@ -561,6 +562,20 @@ export function createSyncEngine({
         return limit === 'wait'
           ? { kind: 'wait', waitSeconds: error.retryAfterSeconds }
           : { kind: 'limit', limit }
+      }
+    },
+    async readPlaylist(url, position, signal): Promise<PlaylistOutcome> {
+      if (!isOnline()) return { kind: 'offline' }
+      try {
+        const { name, tracks, next_position } = await api.readPlaylist(url, position, signal)
+        return { kind: 'ok', name, tracks, nextPosition: next_position }
+      } catch (error) {
+        if (!(error instanceof ApiError)) return { kind: 'failed' }
+        if (error.status === 404) return { kind: 'not_found' }
+        if (error.status === 503) return { kind: 'unavailable' }
+        return error.problem?.limit === 'wait'
+          ? { kind: 'wait', waitSeconds: error.retryAfterSeconds }
+          : { kind: 'failed' }
       }
     },
     async readAllowance(): Promise<ReadAllowance | null> {

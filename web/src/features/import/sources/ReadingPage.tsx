@@ -1,5 +1,6 @@
 import { LoaderCircle } from 'lucide-react'
-import { LOOKING_UP_LINKS, linksLookedUpText, READING_LIST } from '../importCopy'
+import { countTunes } from '../../../text/format'
+import { LOOKING_UP_LINKS, linksLookedUpText } from '../importCopy'
 import type { LookupProgress } from './resolveLinks'
 
 /** Shows how far a slow lookup of links is, while the person can still go back. */
@@ -16,15 +17,20 @@ export function ReadingPage({ progress }: { progress: LookupProgress | null }) {
   )
 }
 
-/** Shows that AI reads a list in text, whose read has no steps to count. */
-export function ReadingTextPage() {
+/** Shows a read whose length is not known, with how many tunes it gave when it gives them in parts. */
+export function ReadingSpinner({ text, count = 0 }: { text: string; count?: number }) {
   return (
     <div className="flex flex-col items-center gap-4 px-4 pt-16 text-center">
       <LoaderCircle
         className="text-secondary size-6 animate-spin motion-reduce:animate-none"
         aria-hidden
       />
-      <p className="t-body font-semibold">{READING_LIST}</p>
+      <div>
+        <p className="t-body font-semibold">{text}</p>
+        <p role="status" className="t-secondary t-num text-secondary">
+          {count > 0 && countTunes(count)}
+        </p>
+      </div>
     </div>
   )
 }

@@ -188,6 +188,27 @@ export const FILE_INTRO = 'Excel, CSV, or text.'
 export const DROP_A_FILE = 'Drop a file here'
 export const FILE_KINDS = 'Excel (.xlsx), CSV (.csv), or text (.txt)'
 export const PLAYLIST_LINK_PLACEHOLDER = 'Paste a link'
+export const WHERE_TO_FIND_LINK = 'Where to find the link'
+/** What to do on each music service, on a phone. */
+export const PLAYLIST_SERVICE_STEPS = [
+  { service: 'Apple Music', step: 'Share the playlist, then copy its link.' },
+  { service: 'TIDAL', step: 'Make the playlist public, then copy its link.' },
+  { service: 'Spotify', step: 'Coming soon.' },
+]
+export const SPOTIFY_COMING_SOON =
+  'Spotify playlists are coming soon. Apple Music and TIDAL links work now.'
+export const NOT_A_PLAYLIST_LINK = 'Paste a link to an Apple Music or TIDAL playlist.'
+/** For a playlist that is private or missing. */
+export const PLAYLIST_NOT_OPEN =
+  "Crosstune can't open this playlist. Make sure it is shared or public, then try again."
+export const SERVICE_TOO_SLOW = 'The music service took too long. Try again.'
+export const PHOTOS_AND_PLAYLISTS_UNAVAILABLE =
+  'Photos and playlist links are not available right now. Try again later, or paste your list.'
+export const READING_PLAYLIST = 'Reading your playlist…'
+export const PLAYLIST_PARTLY_READ =
+  'Only part of this playlist was read. Try again to read the rest.'
+/** Names the button that takes the part of a playlist that was read. */
+export const continueWithTunesLabel = (n: number) => `Continue with ${countTunesTitleCase(n)}`
 
 export const HOW_IT_WORKS = 'How it works'
 const CHECK_AND_ADD = 'Check the tunes and add them.'
@@ -198,6 +219,14 @@ export const PASTE_STEPS = [
 ]
 export const PASTE_TIP =
   'Put each tune on its own line if you can. Keys and other details can stay on the line.'
+/** What to do on each service before its link works, on a large screen. */
+export const COPY_PLAYLIST_LINK = "Copy the playlist's link."
+export const SHARE_PLAYLIST_FIRST = [
+  { service: 'Apple Music', step: 'share the playlist first.' },
+  { service: 'TIDAL', step: 'make the playlist public first.' },
+]
+export const PLAYLIST_STEPS = ['Paste the link here.', CHECK_AND_ADD]
+export const PLAYLIST_TIP = "Crosstune can't open a private playlist."
 export const FILE_STEPS = [
   'Choose the file with your tunes.',
   'If it has columns, check that each one goes to the right place.',
@@ -258,6 +287,8 @@ export const HELP_WITH_PASTING = 'Help with pasting'
 export const PASTE_HELP_URL = `${IMPORT_HELP_URL}/paste`
 export const HELP_WITH_PHOTOS = 'Help with photos'
 export const PHOTOS_HELP_URL = `${IMPORT_HELP_URL}/photos`
+export const HELP_WITH_PLAYLISTS = 'Help with playlists'
+export const PLAYLISTS_HELP_URL = `${IMPORT_HELP_URL}/playlists`
 export const HELP_WITH_FILES = 'Help with files'
 export const FILES_HELP_URL = `${IMPORT_HELP_URL}/files`
 export const HELP_WITH_COLUMNS = 'Help with columns'
@@ -389,6 +420,8 @@ export function sameNameInList(n: number): string {
     ? '1 tune in this list has the same name as another tune in it.'
     : `${countTunes(n)} in this list have the same name as other tunes in it.`
 }
+/** The same for the tracks of a playlist, when `n` of them share one name. */
+export const tracksWithOneName = (n: number) => `${formatCount(n)} tracks have the same name.`
 export const MERGE = 'Merge'
 export const KEEP_BOTH = 'Keep Both'
 export const MERGE_ALL = 'Merge All'
@@ -402,8 +435,11 @@ export const YOUR_CATALOG = 'Your catalog'
 export const NO_DETAILS = 'No details'
 /** Names a row of the import by its place in the list, counted from 1. */
 export const tuneOfList = (place: number) => `Tune ${place}`
+/** The same for a playlist, whose rows are tracks. */
+export const trackOfList = (place: number) => `Track ${place}`
 /** Tells a row, or a field of it, from others with the same name, by its place in the list. */
-export const repeatedTuneName = (name: string, place: number) => `${name}, ${tuneOfList(place)}`
+export const repeatedTuneName = (name: string, place: number, nameOfPlace = tuneOfList) =>
+  `${name}, ${nameOfPlace(place)}`
 
 export function keepBothNote(title: string, candidates: number): string {
   return candidates > 1 ? `Adds another ${title}.` : `Adds a second ${title}.`

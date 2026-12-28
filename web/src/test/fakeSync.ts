@@ -38,6 +38,7 @@ export function fakeEngine(overrides: Partial<SyncEngine> = {}): SyncEngine {
     resolveLink: async () => null,
     resolveLinks: async () => ({ kind: 'failed' }),
     readTunes: async () => ({ kind: 'failed' }),
+    readPlaylist: async () => ({ kind: 'failed' }),
     readAllowance: async () => null,
     searchRecordings: async () => ({ kind: 'failed' }),
     searchPlaces: async () => ({ kind: 'failed' }),

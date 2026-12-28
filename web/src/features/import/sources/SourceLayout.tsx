@@ -15,7 +15,8 @@ export function SourceLayout({
 }: {
   /** What the source takes. */
   intro: string
-  steps: readonly string[]
+  /** In a fixed order, as nothing else tells one from another. */
+  steps: readonly ReactNode[]
   tip: string
   help: { label: string; href: string }
   children: ReactNode
@@ -28,8 +29,8 @@ export function SourceLayout({
         <section className="shrink-0 pt-6 @2xl:w-72">
           <h3 className="t-body px-4 font-semibold">{HOW_IT_WORKS}</h3>
           <ol className="t-body list-decimal space-y-3 ps-9 pe-4 pt-3">
-            {steps.map((step) => (
-              <li key={step}>{step}</li>
+            {steps.map((step, index) => (
+              <li key={index}>{step}</li>
             ))}
           </ol>
           <p className="t-secondary text-secondary px-4 pt-4">{tip}</p>

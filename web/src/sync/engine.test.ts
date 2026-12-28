@@ -46,7 +46,14 @@ import {
 } from './errors'
 import type { Provider } from '../api/vocabulary'
 import type { Change, ChangeResult, EventRow, PullRow, RecordingRow } from '../api/types'
-import type { AIReadOutcome, LinksOutcome, SyncApi, SyncEngine, SyncStatus } from './types'
+import type {
+  AIReadOutcome,
+  LinksOutcome,
+  PlaylistOutcome,
+  SyncApi,
+  SyncEngine,
+  SyncStatus,
+} from './types'
 
 let db: CrosstuneDb
 let fake: ReturnType<typeof createFakeApi>
@@ -1441,6 +1448,32 @@ describe('createSyncEngine', () => {
     if (error) fake.fail(error)
     const { signal } = new AbortController()
     await expect(engine.readTunes({ text: 'x' }, signal)).resolves.toEqual(outcome)
+  })
+
+  it.each<[string, Error | null, boolean, PlaylistOutcome]>([
+    [
+      'gives the part',
+      null,
+      true,
+      { kind: 'ok', name: null, tracks: [], nextPosition: 'after p2' },
+    ],
+    ['says that it is offline', null, false, { kind: 'offline' }],
+    ['says how long to wait', limitedBy('wait', 3), true, { kind: 'wait', waitSeconds: 3 }],
+    ['waits for no other limit', limitedBy('day', 3), true, { kind: 'failed' }],
+    ['says that nobody can open it', new ApiError(404, null), true, { kind: 'not_found' }],
+    ['says that reading is off', new ApiError(503, null), true, { kind: 'unavailable' }],
+    ['reports a service with no answer', new ApiError(502, null), true, { kind: 'failed' }],
+    ['reports no session token', new NoTokenError(), true, { kind: 'failed' }],
+  ])('readPlaylist %s', async (_name, error, online, outcome) => {
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => online,
+    })
+    if (error) fake.fail(error)
+    const { signal } = new AbortController()
+    await expect(engine.readPlaylist('https://x', 'p2', signal)).resolves.toEqual(outcome)
   })
 
   it.each<[string, Error]>([

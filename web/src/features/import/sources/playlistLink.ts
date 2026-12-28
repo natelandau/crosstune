@@ -1,3 +1,8 @@
+import { detectProvider } from '../../links/detect'
+
+/** Whether a text is a link to Spotify, whose playlists cannot be imported yet. */
+export const isSpotifyLink = (text: string) => detectProvider(text).provider === 'spotify'
+
 /** A service whose playlists can be imported. */
 export type PlaylistService = 'apple_music' | 'tidal'
 

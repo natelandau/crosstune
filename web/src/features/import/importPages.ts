@@ -54,6 +54,8 @@ export interface FoundTunes {
   tunes: FoundTune[]
   /** The name for a new list, such as the playlist's. */
   listName?: string
+  /** At least how many more tunes the source holds past the import limit, which were not read. */
+  unreadCount?: number
   /** The text of a list that the rules cannot read well enough on their own. */
   textForAI?: string
   /** True once such a list goes on with the tunes of the rules, unless the person chose that. */
@@ -81,7 +83,7 @@ export type Basis = string | object
 /** One page of the import, with the data that only it shows. */
 export type ImportPage =
   | { name: 'source' | 'photos' | 'paste' | 'link' | 'sheets' | 'file' }
-  | { name: 'reading'; what: 'links' | 'photos' | 'text' }
+  | { name: 'reading'; what: 'links' | 'photos' | 'playlist' | 'text' }
   | { name: 'permission'; kind: 'photos' }
   | { name: 'permission'; kind: 'text'; list: TextForAI }
   | { name: 'tab'; source: ImportSource; workbook: Workbook; title: string }

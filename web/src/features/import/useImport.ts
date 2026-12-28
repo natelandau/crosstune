@@ -26,8 +26,12 @@ import {
   DISCARD_IMPORT_TITLE,
   IMPORT_OFFLINE,
   NO_TUNES_IN_FILE,
+  NOT_A_PLAYLIST_LINK,
   PASTE_NOT_LOADED,
+  PHOTOS_AND_PLAYLISTS_UNAVAILABLE,
   photosLeftOutText,
+  PLAYLIST_NOT_OPEN,
+  SERVICE_TOO_SLOW,
 } from './importCopy'
 import {
   currentPage,
@@ -63,7 +67,8 @@ import { replaceNullCharacters } from './replaceNullCharacters'
 import { useReview, type ReviewSession } from './review/useReview'
 import { photosBlockText } from './sources/photosBlockText'
 import { gaveTunes, isRead, photoSteps, type PhotoSteps } from './sources/photoSteps'
-import { playlistServiceOf } from './sources/playlistLink'
+import { isSpotifyLink, playlistServiceOf } from './sources/playlistLink'
+import { readPlaylist, type PlaylistRead } from './sources/readPlaylist'
 import { foundOnPage } from './sources/readWithAI'
 import { linksToLookUp, resolveLinks, type LookupProgress } from './sources/resolveLinks'
 import {
@@ -100,6 +105,26 @@ export interface PhotoSession extends Pick<PhotoSteps, 'uses' | 'room' | 'canRem
   review: () => void
 }
 
+/** The link of the playlist page, and the read of its playlist. */
+export interface PlaylistSession {
+  /** Also one that was pasted as a list. */
+  link: string
+  setLink: (link: string) => void
+  /** True for a link to Spotify, whose playlists cannot be read yet. */
+  isSpotify: boolean
+  canRead: boolean
+  /** Read the playlist, or go to the review that this link gave before. */
+  read: () => void
+  /** How many tunes the read has given so far. */
+  count: number
+  /** What a read that stopped in the middle gave, or null. */
+  part: PlaylistRead | null
+  /** Go on from where the read stopped. */
+  readOn: () => void
+  /** Go to the review with the part. */
+  takePart: () => void
+}
+
 export interface ImportSession {
   page: ImportPage
   canGoBack: boolean
@@ -123,9 +148,7 @@ export interface ImportSession {
   setText: (text: string) => void
   /** Read the pasted text and go on. Returns the read, for the button that shows it. */
   readPaste: () => Promise<void> | undefined
-  /** The link of the playlist page, also one that was pasted as a list. */
-  playlistLink: string
-  setPlaylistLink: (link: string) => void
+  playlist: PlaylistSession
   /** How far the lookup of links is, for the reading page. Null while there is none. */
   lookup: LookupProgress | null
   photos: PhotoSession
@@ -248,8 +271,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const [history, setHistory] = useState(START)
   const [text, setText] = useState('')
   const [playlistLink, setPlaylistLink] = useState('')
+  const [playlistCount, setPlaylistCount] = useState(0)
+  const [playlistPart, setPlaylistPart] = useState<PlaylistRead | null>(null)
   const [lookup, setLookup] = useState<LookupProgress | null>(null)
   const allowance = useAllowance(active)
+  const photosBlockRef = useLatest(allowance.photosBlock)
   const [wantsPremium, setWantsPremium] = useState(false)
   // Why the last files or text were refused. Apart from the read's error, which a new read clears.
   const [refusal, setRefusal] = useState<Refusal | null>(null)
@@ -289,6 +315,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     setText('')
     clearPhotos()
     setPlaylistLink('')
+    setPlaylistPart(null)
     setFileRead(null)
     setLookup(null)
     clearFileErrors()
@@ -298,6 +325,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     // Only what was added: a list given to another source is still to import.
     if (page.name === 'review' && page.source === 'paste') setText('')
     if (page.name === 'review' && page.source === 'photo') clearReviewedPhotos()
+    if (page.name === 'review' && page.source === 'playlist') {
+      // The link can have come from the paste page, which still holds it.
+      if (text.trim() === playlistLink.trim()) setText('')
+      setPlaylistLink('')
+    }
     clearFileErrors()
     setHistory(historyFrom({ name: 'done', added, merged }))
   })
@@ -331,7 +363,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   // Counts the moves, so what is read after the person went elsewhere is ignored.
   const moves = useRef(0)
-  /** Stops the lookup of links, or the read of a file, that runs now. */
+  /** Stops the lookup of links, or the read of a file or a playlist, that runs now. */
   const requestStop = useRef<AbortController | null>(null)
   const leavePage = () => {
     moves.current += 1
@@ -360,6 +392,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     leavePage()
     setFileRead(null)
     setLookup(null)
+    setPlaylistPart(null)
     clearFileErrors()
     review.clearError()
     setHistory(change)
@@ -417,8 +450,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const receive = (source: ImportSource, basis: Basis, found: FoundData) => {
     if (found.kind === 'tunes') {
-      const { tunes, listName, isReadWithoutAI } = found
-      review.start(tunes, { listName })
+      const { tunes, listName, unreadCount, isReadWithoutAI } = found
+      review.start(tunes, { listName, unreadCount })
       move((current) =>
         pageOpened(
           current,
@@ -771,6 +804,70 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     })
   }
 
+  /**
+   * Go to the review with the tunes of a playlist. A part has itself as the basis, so Continue on
+   * the same link reads the playlist again.
+   */
+  const reviewPlaylist = (link: string, read: PlaylistRead) => {
+    const { name, tunes, position, stop } = read
+    const isWhole = stop === null
+    receive('playlist', isWhole ? link : read, {
+      kind: 'tunes',
+      tunes,
+      listName: name ?? undefined,
+      unreadCount: isWhole && position !== null ? 1 : 0,
+    })
+  }
+
+  const playlistStopText = (stop: NonNullable<PlaylistRead['stop']>) => {
+    if (stop === 'offline') return IMPORT_OFFLINE
+    if (stop === 'not_found') return PLAYLIST_NOT_OPEN
+    return stop === 'unavailable' && photosBlockRef.current === 'unavailable'
+      ? PHOTOS_AND_PLAYLISTS_UNAVAILABLE
+      : SERVICE_TOO_SLOW
+  }
+
+  /** Read a playlist, from the start or on from where a read stopped. */
+  const readTracks = async (link: string, from?: PlaylistRead) => {
+    // The review ahead stays until the read gives tunes to replace it.
+    move((current) => passingPageOpened(current, { name: 'reading', what: 'playlist' }))
+    setPlaylistCount(from?.tunes.length ?? 0)
+    const isAbandoned = abandonedTest()
+    const stop = new AbortController()
+    requestStop.current = stop
+    const read = await readPlaylist(link, {
+      send: engine.readPlaylist,
+      signal: stop.signal,
+      from,
+      onProgress: (count) => {
+        if (!stop.signal.aborted) setPlaylistCount(count)
+      },
+    })
+    if (await isAbandoned()) return
+    keepRefusal(() => {
+      if (read.stop === null) reviewPlaylist(link, read)
+      else if (read.tunes.length > 0) setPlaylistPart(read)
+      else {
+        move(passingPageLeft)
+        refuse(playlistStopText(read.stop))
+      }
+    })
+  }
+
+  const playlistUrl = playlistLink.trim()
+  const isSpotify = isSpotifyLink(playlistUrl)
+  const canReadPlaylist = playlistUrl !== '' && !isSpotify
+  const readPlaylistLink = () => {
+    if (!canReadPlaylist || goForward(playlistUrl)) return
+    if (!playlistServiceOf(playlistUrl)) refuse(NOT_A_PLAYLIST_LINK)
+    else if (!review.isEdited) void readTracks(playlistUrl)
+    else {
+      void askDiscard().then((isDiscarded) => {
+        if (isDiscarded) void readTracks(playlistUrl)
+      })
+    }
+  }
+
   /** Why photos past the first `added` were left out. */
   const leftOutText = (added: number) => {
     const pagesLeft = allowance.allowance && photoPagesLeft(allowance.allowance)
@@ -858,8 +955,25 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       clearFileErrors()
     },
     readPaste,
-    playlistLink,
-    setPlaylistLink,
+    playlist: {
+      link: playlistLink,
+      // A new link is the person's answer to a refused one.
+      setLink: (link) => {
+        setPlaylistLink(link)
+        clearFileErrors()
+      },
+      isSpotify,
+      canRead: canReadPlaylist,
+      read: readPlaylistLink,
+      count: playlistCount,
+      part: playlistPart,
+      readOn: () => {
+        if (playlistPart) void readTracks(playlistUrl, playlistPart)
+      },
+      takePart: () => {
+        if (playlistPart) reviewPlaylist(playlistUrl, playlistPart)
+      },
+    },
     lookup,
     photos: {
       pages: photos,

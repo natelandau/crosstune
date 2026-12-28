@@ -184,6 +184,7 @@ describe('createApiClient', () => {
   it.each<[string, (api: SyncApi, signal: AbortSignal) => Promise<unknown>]>([
     ['a set of links', (api, signal) => api.resolveLinks(['https://youtu.be/x'], signal)],
     ['an AI read', (api, signal) => api.readTunes({ text: 'x' }, signal)],
+    ['a part of a playlist', (api, signal) => api.readPlaylist('https://x', null, signal)],
   ])('sends %s once, also after a gateway error', async (_, send) => {
     const fetchMock = vi.fn<FetchMock>(async () => new Response('', { status: 502 }))
     const api = testApiClient(fetchMock, { gatewayRetryDelaysMs: [0, 0] })

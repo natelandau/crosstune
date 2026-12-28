@@ -5,8 +5,6 @@ import type { ImportEntry } from '../../usage/events'
 import { BACK, CONTINUE, DONE } from '../../ui/confirmCopy'
 import { moveFocusAfterDialog } from '../../ui/dialogFocus'
 import { ErrorLine } from '../../ui/ErrorLine'
-import { Group } from '../../ui/form/Group'
-import { TextField } from '../../ui/form/TextField'
 import { scrollerOf } from '../../ui/edgeScroll'
 import { isFocusLost } from '../../ui/paneFocus'
 import { Sheet, type SheetCancel, type SheetPrimary } from '../../ui/Sheet'
@@ -29,8 +27,8 @@ import {
   PASTE,
   PHOTOS,
   PLAYLIST_LINK,
-  PLAYLIST_LINK_PLACEHOLDER,
   READING_LIST,
+  READING_PLAYLIST,
   REVIEW,
   SET_FOR_ALL,
   importDoneTitle,
@@ -51,7 +49,8 @@ import { SetForAllPage } from './review/SetForAllPage'
 import { FilePage } from './sources/FilePage'
 import { PastePage } from './sources/PastePage'
 import { PhotosPage } from './sources/PhotosPage'
-import { ReadingPage, ReadingTextPage } from './sources/ReadingPage'
+import { PlaylistPage, ReadingPlaylistPage } from './sources/PlaylistPage'
+import { ReadingPage, ReadingSpinner } from './sources/ReadingPage'
 import { ReadingPhotosPage } from './sources/ReadingPhotosPage'
 import type { PhotoPage } from './sources/usePhotoPages'
 import { TabPage } from './TabPage'
@@ -92,7 +91,7 @@ function titleOf(page: ImportPage): string {
 }
 
 /** What a screen reader hears as the page takes the focus: what it does now, or its title. */
-function spokenNameOf({ page, lookup, photos }: ImportSession): string {
+function spokenNameOf({ page, lookup, photos, playlist }: ImportSession): string {
   if (page.name === 'done') return importDoneTitle(page.added, page.merged)
   if (page.name !== 'reading') return titleOf(page)
   switch (page.what) {
@@ -100,6 +99,8 @@ function spokenNameOf({ page, lookup, photos }: ImportSession): string {
       return lookup ? LOOKING_UP_LINKS : titleOf(page)
     case 'text':
       return READING_LIST
+    case 'playlist':
+      return playlist.part ? titleOf(page) : READING_PLAYLIST
     case 'photos': {
       const place = photos.placeRead
       return place === null ? titleOf(page) : readingPageText(place + 1, photos.pages.length)
@@ -112,6 +113,7 @@ const WIDE_PAGES: ReadonlySet<ImportPage['name']> = new Set([
   'photos',
   'permission',
   'paste',
+  'link',
   'file',
   'reading',
   'tab',
@@ -140,6 +142,12 @@ function primaryOf(session: ImportSession): SheetPrimary | undefined {
         label: CONTINUE,
         onPress: session.readPaste,
         isDisabled: session.text.trim() === '',
+      }
+    case 'link':
+      return {
+        label: CONTINUE,
+        onPress: session.playlist.read,
+        isDisabled: !session.playlist.canRead,
       }
     case 'file':
       return {
@@ -360,6 +368,22 @@ function CurrentPage({ session }: { session: ImportSession }) {
   return <PhotoCropContext value={drawCrop}>{contentOf(page, session)}</PhotoCropContext>
 }
 
+/** What a page of the import reads. */
+type ReadKind = Extract<ImportPage, { name: 'reading' }>['what']
+
+function readingContentOf(what: ReadKind, session: ImportSession): ReactNode {
+  switch (what) {
+    case 'links':
+      return <ReadingPage progress={session.lookup} />
+    case 'photos':
+      return <ReadingPhotosPage photos={session.photos} onGetPremium={session.getPremium} />
+    case 'playlist':
+      return <ReadingPlaylistPage playlist={session.playlist} />
+    case 'text':
+      return <ReadingSpinner text={READING_LIST} />
+  }
+}
+
 function contentOf(page: ImportPage, session: ImportSession): ReactNode {
   switch (page.name) {
     case 'source':
@@ -385,14 +409,9 @@ function contentOf(page: ImportPage, session: ImportSession): ReactNode {
     case 'file':
       return <FilePage fileRead={session.fileRead} onFiles={session.openFiles} />
     case 'link':
-      return <PlaylistLinkPage link={session.playlistLink} onChange={session.setPlaylistLink} />
+      return <PlaylistPage playlist={session.playlist} />
     case 'reading':
-      if (page.what === 'text') return <ReadingTextPage />
-      return page.what === 'photos' ? (
-        <ReadingPhotosPage photos={session.photos} onGetPremium={session.getPremium} />
-      ) : (
-        <ReadingPage progress={session.lookup} />
-      )
+      return readingContentOf(page.what, session)
     case 'tab':
       return <TabPage title={page.title} workbook={page.workbook} onChoose={session.chooseTab} />
     case 'columns':
@@ -410,7 +429,7 @@ function contentOf(page: ImportPage, session: ImportSession): ReactNode {
       return (
         <ReviewPage
           review={session.review}
-          isPasted={page.source === 'paste'}
+          source={page.source}
           photos={page.source === 'photo' ? session.photos.pages : NO_PHOTOS}
           columnsPage={page.columns}
           tableRows={page.tableRows}
@@ -431,20 +450,4 @@ function contentOf(page: ImportPage, session: ImportSession): ReactNode {
     case 'sheets':
       return null
   }
-}
-
-/** Holds the link of the playlist to import. */
-function PlaylistLinkPage({ link, onChange }: { link: string; onChange: (link: string) => void }) {
-  return (
-    <Group>
-      <TextField
-        standalone
-        inputMode="url"
-        label={PLAYLIST_LINK}
-        placeholder={PLAYLIST_LINK_PLACEHOLDER}
-        value={link}
-        onChange={onChange}
-      />
-    </Group>
-  )
 }

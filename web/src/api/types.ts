@@ -55,6 +55,9 @@ export type ReadResponse = Schemas['ReadResponse']
 export type ReadAllowance = Schemas['ReadAllowance']
 /** A tune that AI found in a photo or a text. */
 export type AIFoundTune = Schemas['FoundTune']
+export type PlaylistResponse = Schemas['PlaylistResponse']
+/** One track of a playlist. `title` is the service's, with whatever the service adds to it. */
+export type PlaylistTrack = PlaylistResponse['tracks'][number]
 export type AccountStatus = Schemas['AccountStatus']
 
 export type SnapshotQuery = {
@@ -78,6 +81,9 @@ export interface SyncApi {
   /** Reads one photo page or one text with AI, in a request that is never sent again: each one can
    * spend a read. */
   readTunes(request: ReadRequest, signal: AbortSignal): Promise<ReadResponse>
+  /** Reads one part of a playlist, from its start when `position` is null, in a request that is
+   * never sent again: the API says itself when to ask once more. */
+  readPlaylist(url: string, position: string | null, signal: AbortSignal): Promise<PlaylistResponse>
   /** How many AI reads the account has used and may use. */
   readAllowance(): Promise<ReadAllowance>
   searchRecordings(q: string, providers: Provider[], country: string): Promise<SearchResponse>

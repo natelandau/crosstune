@@ -149,6 +149,9 @@ export function createFakeApi() {
     async readTunes() {
       return { tunes: [], allowance: await impl.readAllowance() }
     },
+    async readPlaylist(_url, position) {
+      return { name: null, tracks: [], next_position: position && `after ${position}` }
+    },
     async readAllowance() {
       return {
         used: 0,

@@ -1,6 +1,6 @@
 import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react'
 import { capoLabel, tuningLabel } from '../../../domain/instruments'
-import { sameText } from '../../../text/fold'
+import { foldText, sameText } from '../../../text/fold'
 import { Button } from '../../../ui/Button'
 import { ChosenMark } from '../../../ui/ChosenMark'
 import { Group } from '../../../ui/form/Group'
@@ -27,6 +27,8 @@ import {
   sameNameInCatalog,
   sameNameInList,
   THIS_LIST,
+  trackOfList,
+  tracksWithOneName,
   tuneOfList,
   YOUR_CATALOG,
 } from '../importCopy'
@@ -42,9 +44,12 @@ import type { ReviewSession } from './useReview'
 export function SameNameQuestions({
   review,
   names,
+  isPlaylist,
   renderTitle,
 }: {
   review: ReviewSession
+  /** True for the tracks of a playlist, which the questions call tracks. */
+  isPlaylist: boolean
   /** What the controls of each row call it, by its key. */
   names: ReadonlyMap<string, string>
   /** Draws the row that a question is about, over its details. */
@@ -60,7 +65,8 @@ export function SameNameQuestions({
     () => new Map(rows.map((row, index) => [row.key, { row, place: index + 1 }])),
     [rows],
   )
-  const placeName = (key: string) => tuneOfList(placed.get(key)?.place ?? 0)
+  const placeName = (key: string) =>
+    (isPlaylist ? trackOfList : tuneOfList)(placed.get(key)?.place ?? 0)
   const reviewRef = useLatest(review)
   /** The row whose answer a screen reader still has to hear about. */
   const [unannounced, setUnannounced] = useState<string | null>(null)
@@ -77,6 +83,7 @@ export function SameNameQuestions({
     candidates.some(({ from }) => from === 'catalog'),
   ).length
   const inList = questions.length - inCatalog
+  const tracks = isPlaylist ? tracksOfOneName(questions, (key) => placed.get(key)?.row) : null
 
   const candidateOf = (row: ReviewRow, candidate: Candidate): CandidateLine => {
     const isRow = candidate.from === 'list'
@@ -146,7 +153,11 @@ export function SameNameQuestions({
       </p>
       <div className="px-4 pt-4">
         {inCatalog > 0 && <p className="t-body font-semibold">{sameNameInCatalog(inCatalog)}</p>}
-        {inList > 0 && <p className="t-body font-semibold">{sameNameInList(inList)}</p>}
+        {inList > 0 && (
+          <p className="t-body font-semibold">
+            {tracks === null ? sameNameInList(inList) : tracksWithOneName(tracks)}
+          </p>
+        )}
         <p className="t-body pt-1">{SAME_NAME_QUESTION}</p>
       </div>
       <ImportHelp label={HOW_MERGING_WORKS} href={MERGE_HELP_URL} />
@@ -182,6 +193,27 @@ export function SameNameQuestions({
       </Group>
     </>
   )
+}
+
+/**
+ * How many rows share one name, when the questions about names that are only in the list are all
+ * about that name. Null when they are about several names, or when there are none.
+ */
+function tracksOfOneName(
+  questions: readonly Question[],
+  rowOf: (key: string) => ReviewRow | undefined,
+): number | null {
+  const names = new Set<string>()
+  const keys = new Set<string>()
+  for (const { row, candidates } of questions) {
+    if (candidates.some(({ from }) => from === 'catalog')) continue
+    names.add(foldText(rowOf(row)?.tune.title ?? ''))
+    keys.add(row)
+    for (const candidate of candidates) {
+      if (candidate.from === 'list') keys.add(candidate.tune.key)
+    }
+  }
+  return names.size === 1 ? keys.size : null
 }
 
 /** The answer that a screen reader heard about last. */

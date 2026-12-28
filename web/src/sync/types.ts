@@ -3,6 +3,7 @@ import type {
   DeleteAccountOptions,
   PlaceHint,
   PlaceResult,
+  PlaylistTrack,
   ReadAllowance,
   ReadBody,
   ReadRequest,
@@ -47,6 +48,20 @@ export type AIReadOutcome =
   | { kind: 'ok'; tunes: AIFoundTune[] }
   | { kind: 'wait'; waitSeconds: number | null }
   | { kind: 'limit'; limit: ReadLimit }
+  | { kind: 'unavailable' }
+  | { kind: 'offline' }
+  | { kind: 'failed' }
+
+/**
+ * What one part of a playlist gave. `nextPosition` is where the next part starts, or null for the
+ * last part. `name` is the playlist's, which a part asked for with a position does not have.
+ * After `wait`, the same part can be asked for again. `not_found` is for a playlist that is
+ * private or missing.
+ */
+export type PlaylistOutcome =
+  | { kind: 'ok'; name: string | null; tracks: PlaylistTrack[]; nextPosition: string | null }
+  | { kind: 'wait'; waitSeconds: number | null }
+  | { kind: 'not_found' }
   | { kind: 'unavailable' }
   | { kind: 'offline' }
   | { kind: 'failed' }
@@ -109,6 +124,8 @@ export interface SyncEngine {
   resolveLinks(urls: string[], signal: AbortSignal): Promise<LinksOutcome>
   /** Sends one photo page or one text to be read by AI, once. Never rejects. */
   readTunes(request: ReadRequest, signal: AbortSignal): Promise<AIReadOutcome>
+  /** Reads one part of a playlist, from its start when `position` is null. Never rejects. */
+  readPlaylist(url: string, position: string | null, signal: AbortSignal): Promise<PlaylistOutcome>
   /** The account's AI reads, or null offline or when the server does not say. */
   readAllowance(): Promise<ReadAllowance | null>
   searchRecordings(q: string, providers: Provider[], country: string): Promise<SearchOutcome>

@@ -209,6 +209,11 @@ export function createApiClient(options: ApiClientOptions): SyncApi {
         }),
       )
     },
+    async readPlaylist(url, position, signal) {
+      return unwrap(
+        client.POST('/v1/import/playlist', { body: { url, position }, signal, fetch: sendOnce }),
+      )
+    },
     async readAllowance() {
       return unwrap(client.GET('/v1/import/allowance'))
     },

@@ -29,12 +29,14 @@ import {
   SET_FOR_ALL_BUTTON,
   SHORTENED_NOTE,
   TAP_TO_CHANGE,
+  trackOfList,
+  tuneOfList,
   tunesFoundText,
   tunesHeader,
   WHAT_CAN_I_PASTE,
 } from '../importCopy'
 import { ImportHelp } from '../ImportHelp'
-import type { ColumnChoices, ColumnsPageData, FoundTable } from '../importPages'
+import type { ColumnChoices, ColumnsPageData, FoundTable, ImportSource } from '../importPages'
 import { OPENER, openerMark } from '../openerMark'
 import type { PhotoPage } from '../sources/usePhotoPages'
 import type { TableRow } from '../table/cells'
@@ -69,7 +71,7 @@ const NO_BUTTON_PROPS = {}
 /** Where a source's tunes are checked, before Add writes them. */
 export function ReviewPage({
   review,
-  isPasted,
+  source,
   photos,
   columnsPage,
   tableRows,
@@ -79,8 +81,7 @@ export function ReviewPage({
   onSetForAll,
 }: SheetActions & {
   review: ReviewSession
-  /** True for a pasted list, whose rules a help page explains. */
-  isPasted: boolean
+  source: ImportSource
   /** The photos that the tunes were read from. None for another source. */
   photos: readonly PhotoPage[]
   /** The columns that the tunes were read with, or null for tunes that no table gave. */
@@ -96,8 +97,9 @@ export function ReviewPage({
   const isPhone = frame === 'phone'
   const isWide = frame === 'wide'
   const isTouch = useStampedDensity() === 'touch'
+  const isPlaylist = source === 'playlist'
   const showsHelp =
-    isPasted && (rows.length === 0 || dropped > 0 || rows.some((row) => row.shortened))
+    source === 'paste' && (rows.length === 0 || dropped > 0 || rows.some((row) => row.shortened))
 
   const content = useRef<HTMLDivElement>(null)
   // A checkbox can send its row to another group, where it is a new element.
@@ -149,7 +151,12 @@ export function ReviewPage({
           />
         )}
         {rows.length > 0 && isPhone && (
-          <PhoneReview review={review} actions={actions} onSetForAll={onSetForAll} />
+          <PhoneReview
+            review={review}
+            actions={actions}
+            isPlaylist={isPlaylist}
+            onSetForAll={onSetForAll}
+          />
         )}
         {rows.length > 0 && !isPhone && !choices && (
           // A medium window has too little room for the photo beside the titles.
@@ -160,6 +167,7 @@ export function ReviewPage({
               <LargeReview
                 review={review}
                 actions={actions}
+                isPlaylist={isPlaylist}
                 note={isTouch ? TAP_TO_CHANGE : CLICK_TO_CHANGE}
                 header={<FoundTuneTableHeader />}
                 isBesidePhotos={photos.length > 0}
@@ -181,6 +189,8 @@ export function ReviewPage({
 interface ListProps {
   review: ReviewSession
   actions: FoundTuneActions
+  /** True for the tracks of a playlist, which are called tracks where they share a name. */
+  isPlaylist?: boolean
 }
 
 /** How the person changes what the columns of a table are imported as. */
@@ -190,9 +200,10 @@ interface SheetActions {
 }
 
 /** Find what each row shows: the names of its controls, its own values, and its notes. */
-function useRowTexts(review: ReviewSession) {
+function useRowTexts(review: ReviewSession, isPlaylist: boolean) {
   const { rows, rowsToWrite, played, changedInstruments, tuningAnswer } = review
-  const names = useMemo(() => accessibleNames(rows), [rows])
+  const nameOfPlace = isPlaylist ? trackOfList : tuneOfList
+  const names = useMemo(() => accessibleNames(rows, nameOfPlace), [rows, nameOfPlace])
   // A merge can leave out a tuning that the row alone would keep.
   const notImported = useMemo(
     () => new Map(rowsToWrite.map(({ key, tune }) => [key, tune.notImported])),
@@ -201,6 +212,7 @@ function useRowTexts(review: ReviewSession) {
   const answers = { played, changedInstruments, tuningAnswer }
   return {
     names,
+    nameOfPlace,
     nameOfRow: (row: ReviewRow) => names.get(row.key) ?? nameOf(row),
     ownTune: (row: ReviewRow) => answeredTuning(row.tune, answers).tune,
     notes: (row: ReviewRow, tune: FoundTune, saysHardToRead: boolean) =>
@@ -218,9 +230,14 @@ function notesOf(row: ReviewRow, notImported: readonly string[], saysHardToRead:
   ].join(' · ')
 }
 
-function PhoneReview({ review, actions, onSetForAll }: ListProps & { onSetForAll: () => void }) {
+function PhoneReview({
+  review,
+  actions,
+  isPlaylist = false,
+  onSetForAll,
+}: ListProps & { onSetForAll: () => void }) {
   const { rows, questions, played, defaultStatus } = review
-  const { names, nameOfRow, ownTune, notes } = useRowTexts(review)
+  const { names, nameOfRow, ownTune, notes } = useRowTexts(review, isPlaylist)
   const asking = new Set(questions.map(({ row }) => row))
   const others = rows.filter(({ key }) => !asking.has(key))
   const hardToRead = others.filter(({ tune }) => tune.hardToRead)
@@ -251,6 +268,7 @@ function PhoneReview({ review, actions, onSetForAll }: ListProps & { onSetForAll
       <SameNameQuestions
         review={review}
         names={names}
+        isPlaylist={isPlaylist}
         renderTitle={(row) => (
           <FoundTuneRow
             row={row}
@@ -340,6 +358,7 @@ interface SheetLayout {
 function LargeReview({
   review,
   actions,
+  isPlaylist = false,
   note,
   header,
   sheet,
@@ -356,7 +375,7 @@ function LargeReview({
   children?: ReactNode
 }) {
   const { rows, questions, tunings, turnsOn, played, defaultStatus } = review
-  const { names, nameOfRow, ownTune, notes } = useRowTexts(review)
+  const { names, nameOfPlace, nameOfRow, ownTune, notes } = useRowTexts(review, isPlaylist)
   const isWide = useFrame() === 'wide'
   const columns = sheet?.columns
   const targets = useMemo(() => new Set(columns?.map(({ target }) => target)), [columns])
@@ -381,6 +400,7 @@ function LargeReview({
           <SameNameQuestions
             review={review}
             names={names}
+            isPlaylist={isPlaylist}
             renderTitle={({ tune }) => (
               <p className="t-body px-4 pt-3 pb-1 font-semibold wrap-anywhere">
                 {tune.title.trim()}
@@ -414,7 +434,9 @@ function LargeReview({
                     row={row}
                     name={name}
                     titleLabel={
-                      name === nameOf(row) ? TITLE_FIELD : repeatedTuneName(TITLE_FIELD, index + 1)
+                      name === nameOf(row)
+                        ? TITLE_FIELD
+                        : repeatedTuneName(TITLE_FIELD, index + 1, nameOfPlace)
                     }
                     keyText={shortKeyText(tune)}
                     status={tune.status ?? defaultStatus}
