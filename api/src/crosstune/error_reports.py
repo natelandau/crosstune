@@ -175,6 +175,7 @@ _SCRUBBED_KEYS = frozenset(
         # A search result's display lines, and the parts a picked name is built from.
         "displaylines",
         "title",
+        "track_title",
         "subtitle",
         "town",
         "lines",

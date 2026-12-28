@@ -16,6 +16,8 @@
       "kind": "json"
     },
     "title": "Some Tune by Someone",
+    "track_title": null,
+    "performer": null,
     "artwork_url": null,
     "provider_ref": null
   }

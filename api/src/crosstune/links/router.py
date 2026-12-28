@@ -64,6 +64,8 @@ class ResolveResponse(BaseModel):
     provider: str
     provider_ref: str | None
     title: str | None
+    track_title: str | None
+    performer: str | None
     artwork_url: str | None
     key: str | None
     mode: Mode | None

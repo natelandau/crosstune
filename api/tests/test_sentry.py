@@ -189,6 +189,7 @@ def _frame_report(local_variables: dict) -> dict:
                     "lat": "36.66",
                     "lon": "-80.92",
                     "params": {"loc": "36.66,-80.92"},
+                    "track_title": "silver spear",
                 }
             ),
             ["galax", "silver", "36.66", "80.92"],

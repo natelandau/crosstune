@@ -4765,12 +4765,16 @@ extension Components {
             public var key: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/mode`.
             public var mode: Components.Schemas.Mode?
+            /// - Remark: Generated from `#/components/schemas/ResolveResponse/performer`.
+            public var performer: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/provider`.
             public var provider: Swift.String
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/provider_ref`.
             public var providerRef: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/title`.
             public var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ResolveResponse/track_title`.
+            public var trackTitle: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/tunings`.
             public var tunings: Components.Schemas.Tunings
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/url`.
@@ -4781,27 +4785,33 @@ extension Components {
             ///   - artworkUrl:
             ///   - key:
             ///   - mode:
+            ///   - performer:
             ///   - provider:
             ///   - providerRef:
             ///   - title:
+            ///   - trackTitle:
             ///   - tunings:
             ///   - url:
             public init(
                 artworkUrl: Swift.String? = nil,
                 key: Swift.String? = nil,
                 mode: Components.Schemas.Mode? = nil,
+                performer: Swift.String? = nil,
                 provider: Swift.String,
                 providerRef: Swift.String? = nil,
                 title: Swift.String? = nil,
+                trackTitle: Swift.String? = nil,
                 tunings: Components.Schemas.Tunings,
                 url: Swift.String
             ) {
                 self.artworkUrl = artworkUrl
                 self.key = key
                 self.mode = mode
+                self.performer = performer
                 self.provider = provider
                 self.providerRef = providerRef
                 self.title = title
+                self.trackTitle = trackTitle
                 self.tunings = tunings
                 self.url = url
             }
@@ -4809,9 +4819,11 @@ extension Components {
                 case artworkUrl = "artwork_url"
                 case key
                 case mode
+                case performer
                 case provider
                 case providerRef = "provider_ref"
                 case title
+                case trackTitle = "track_title"
                 case tunings
                 case url
             }

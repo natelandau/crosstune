@@ -1,0 +1,24 @@
+{
+  "description": "A Spotify album link's oEmbed title names the album, so it gives no track title.",
+  "input": {
+    "url": "https://open.spotify.com/album/4aawyAB9vmqN3uQ7FjRGTy",
+    "body": {
+      "title": "Old Time Fiddle"
+    }
+  },
+  "expected": {
+    "request": {
+      "url": "https://open.spotify.com/oembed",
+      "params": {
+        "url": "https://open.spotify.com/album/4aawyAB9vmqN3uQ7FjRGTy",
+        "format": "json"
+      },
+      "kind": "json"
+    },
+    "title": "Old Time Fiddle",
+    "track_title": null,
+    "performer": null,
+    "artwork_url": null,
+    "provider_ref": "album:4aawyAB9vmqN3uQ7FjRGTy"
+  }
+}

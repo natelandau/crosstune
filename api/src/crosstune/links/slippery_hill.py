@@ -72,6 +72,8 @@ class TunePage:
     """What a tune page says about its recording."""
 
     title: str | None = None
+    # The tune field alone, which `title` joins with the artist.
+    tune: str | None = None
     ref: str | None = None
     year: int | None = None
     artist: str | None = None
@@ -274,13 +276,15 @@ def parse_tune_page(html: str) -> TunePage:
     # Without close, Python 3.13.6 and later hold back text after the last tag.
     parser.close()
     artist = parser.fields.get(SOURCE_FIELD) or parser.fields.get(SOURCE_TERM_FIELD)
-    parts = [text for text in (parser.fields.get(TUNE_FIELD), artist) if text]
+    tune = parser.fields.get(TUNE_FIELD)
+    parts = [text for text in (tune, artist) if text]
     title: str | None = " - ".join(parts) or None
     page_title = (parser.page_title or "").strip()
     if title is None:
         title = page_title.removesuffix(TITLE_SUFFIX).strip() or None
     return TunePage(
         title=title,
+        tune=tune,
         ref=parser.upload_ref or parser.any_ref,
         year=_year(parser.fields.get(YEAR_FIELD)),
         artist=artist or None,

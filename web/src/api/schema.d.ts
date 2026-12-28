@@ -2451,12 +2451,16 @@ export interface components {
             /** Key */
             key: string | null;
             mode: components["schemas"]["Mode"] | null;
+            /** Performer */
+            performer: string | null;
             /** Provider */
             provider: string;
             /** Provider Ref */
             provider_ref: string | null;
             /** Title */
             title: string | null;
+            /** Track Title */
+            track_title: string | null;
             tunings: components["schemas"]["Tunings"];
             /** Url */
             url: string;

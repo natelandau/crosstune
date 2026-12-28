@@ -158,6 +158,25 @@ async def test_resolve_endpoint(client, auth_headers, mock_http) -> None:
     assert response.json()["title"] == OEMBED["title"]
 
 
+async def test_resolve_endpoint_cuts_the_track_title_and_performer_as_the_title(
+    client, auth_headers, mock_http
+) -> None:
+    limit = LIMITS["recording_links"]["title"]
+    item = {"trackName": "t" * (limit + 1), "artistName": "p" * (limit + 1)}
+    mock_http.add("https://itunes.apple.com/lookup", httpx2.Response(200, json={"results": [item]}))
+    response = await client.post(
+        "/v1/links/resolve",
+        json={"url": "https://music.apple.com/us/album/x/1440935467?i=1440935474"},
+        headers=auth_headers("user_a"),
+    )
+    body = response.json()
+    assert (body["title"], body["track_title"], body["performer"]) == (
+        "t" * limit,
+        "t" * limit,
+        "p" * limit,
+    )
+
+
 async def test_resolve_endpoint_requires_auth(client) -> None:
     response = await client.post("/v1/links/resolve", json={"url": "https://youtu.be/dQw4w9WgXcQ"})
     assert response.status_code == 401

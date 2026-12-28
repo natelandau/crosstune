@@ -135,6 +135,8 @@ export function createFakeApi() {
         provider: 'other',
         provider_ref: null,
         title: 'Resolved',
+        track_title: null,
+        performer: null,
         artwork_url: null,
         key: null,
         mode: null,

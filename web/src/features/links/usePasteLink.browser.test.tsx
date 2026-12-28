@@ -83,6 +83,8 @@ describe('usePasteLink', () => {
         provider: 'slippery_hill',
         provider_ref: null,
         title: 'X',
+        track_title: null,
+        performer: null,
         artwork_url: null,
         ...found,
       }),

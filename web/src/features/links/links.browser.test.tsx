@@ -64,6 +64,8 @@ it('adds a pasted link as a row on the tune page', async () => {
     provider: 'youtube',
     provider_ref: 'dQw4w9WgXcQ',
     title: 'Silver Spear at the session',
+    track_title: null,
+    performer: null,
     artwork_url: null,
     key: null,
     mode: null,

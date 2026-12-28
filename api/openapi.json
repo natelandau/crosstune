@@ -4176,6 +4176,17 @@
               }
             ]
           },
+          "performer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Performer"
+          },
           "provider": {
             "title": "Provider",
             "type": "string"
@@ -4202,6 +4213,17 @@
             ],
             "title": "Title"
           },
+          "track_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Title"
+          },
           "tunings": {
             "$ref": "#/components/schemas/Tunings"
           },
@@ -4215,6 +4237,8 @@
           "provider",
           "provider_ref",
           "title",
+          "track_title",
+          "performer",
           "artwork_url",
           "key",
           "mode",
