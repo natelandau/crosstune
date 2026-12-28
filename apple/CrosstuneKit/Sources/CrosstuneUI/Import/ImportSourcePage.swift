@@ -35,11 +35,7 @@ struct ImportSourcePage: View {
                         .listRowBackground(Color.clear)
                 }
                 if let note = model.sourcesNote {
-                    Section {
-                        ImportNote(text: note, model: model)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                    }
+                    ImportNoteSection(ImportNote(text: note, model: model))
                 }
                 ForEach(groups, id: \.first?.id) { choices in
                     Section {

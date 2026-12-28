@@ -149,6 +149,23 @@ public enum ImportCopy {
     ]
     static let fileTip = "From Numbers or another app, export your list as Excel or CSV first."
 
+    static let playlistPlaceholder = "Paste a link"
+    static let spotifyComingSoon = "Spotify playlists are coming soon. Apple Music and TIDAL links work now."
+    static let privatePlaylist =
+        "Crosstune can't open this playlist. Make sure it is shared or public, then try again."
+    static let whereToFindTheLink = "Where to find the link"
+    static let whereToFindTheLinkOf = [
+        "Apple Music: Share the playlist, then copy its link.",
+        "TIDAL: Make the playlist public, then copy its link.", "Spotify: Coming soon.",
+    ]
+    static let playlistSteps = [
+        "Copy the playlist's link.\nApple Music: share the playlist first.\nTIDAL: make the playlist public first.",
+        "Paste the link here.", checkAndAdd,
+    ]
+    static let playlistTip = "Crosstune can't open a private playlist."
+    static let helpWithPlaylists = "Help with playlists"
+    static let playlistsHelpURL = URL(string: "\(helpURL.absoluteString)/playlists")!
+
     // For a screen reader, on the progress view of what is read.
     static let readingFile = "Reading the file"
     static let readingText = "Reading the text"
@@ -360,6 +377,20 @@ public enum ImportCopy {
             : "\(CatalogSearch.tunes(n)) in this list have the same name as other tunes in it."
     }
 
+    /// How many tracks a playlist gave.
+    static func tracks(_ n: Int, from service: PlaylistLink) -> String {
+        let name =
+            switch service {
+            case .appleMusic: "Apple Music"
+            case .tidal: "TIDAL"
+            case .spotify: "Spotify"
+            }
+        return "\(tracks(n)) from \(name)."
+    }
+    /// How many tracks of a playlist share one name.
+    static func tracksWithSameName(_ n: Int) -> String { "\(tracks(n)) have the same name." }
+    private static func tracks(_ n: Int) -> String { n == 1 ? "1 track" : "\(groupedThousands(n)) tracks" }
+
     static func sameNameHeader(_ n: Int) -> String { withCount("Same Name", n) }
     static func hardToReadHeader(_ n: Int) -> String { withCount("Hard to Read", n) }
     static func tunesHeader(_ n: Int) -> String { withCount("Tunes", n) }
@@ -381,6 +412,8 @@ public enum ImportCopy {
 
     /// Names a row by its place in the list, counted from 1.
     static func tuneOfList(_ place: Int) -> String { "Tune \(groupedThousands(place))" }
+    /// Names a track by its place in the playlist, counted from 1.
+    static func trackOfPlaylist(_ place: Int) -> String { "Track \(groupedThousands(place))" }
 
     /// Tells a row, or a field of it, from others with the same name.
     static func repeatedName(_ name: String, place: Int) -> String { "\(name), \(tuneOfList(place))" }

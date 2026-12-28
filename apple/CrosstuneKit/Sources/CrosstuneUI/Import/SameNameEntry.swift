@@ -20,6 +20,7 @@ struct SameNameEntry: Equatable, Identifiable {
     /// Whether the row's tuning still needs an answer.
     let isTuningWaiting: Bool
     let played: Set<String>
+    let isFromPlaylist: Bool
 
     var id: String { row.key }
 
@@ -47,7 +48,7 @@ struct SameNameEntry: Equatable, Identifiable {
     var ownLine: Line {
         let isInList = candidatePlaces.contains { $0 != nil }
         return Line(
-            id: row.key, label: isInList ? ImportCopy.tuneOfList(place) : ImportCopy.thisList, title: nil,
+            id: row.key, label: isInList ? label(ofPlace: place) : ImportCopy.thisList, title: nil,
             details: orNone(FoundTuneText.details(row.tune, status: nil, played: played)), isChosen: false)
     }
 
@@ -66,7 +67,7 @@ struct SameNameEntry: Equatable, Identifiable {
             }
             return Line(
                 id: candidate.id,
-                label: candidatePlaces[index].map(ImportCopy.tuneOfList) ?? ImportCopy.yourCatalog,
+                label: candidatePlaces[index].map(label) ?? ImportCopy.yourCatalog,
                 // Another name of the tune can be the one that matches.
                 title: sameText(title, row.tune.title) ? nil : title, details: orNone(details),
                 isChosen: question.candidates.count > 1 && candidate.id == mergedID)
@@ -83,6 +84,10 @@ struct SameNameEntry: Equatable, Identifiable {
             return mergesBothLinks ? ImportCopy.mergesBothLinks : ImportCopy.mergesIntoOne
         }
         return change.flatMap { ImportCopy.merges($0, isTuningWaiting: isTuningWaiting, played: played) }
+    }
+
+    private func label(ofPlace place: Int) -> String {
+        isFromPlaylist ? ImportCopy.trackOfPlaylist(place) : ImportCopy.tuneOfList(place)
     }
 
     private func orNone(_ details: String) -> String { details.isEmpty ? ImportCopy.noDetails : details }

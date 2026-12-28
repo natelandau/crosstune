@@ -10,6 +10,11 @@ final class FakeImportService: ImportService {
         case failure(ImportFailure)
     }
 
+    struct PlaylistRequest: Equatable {
+        let link: String
+        let position: String?
+    }
+
     private struct State {
         var used: Int
         var limit: Int?
@@ -24,6 +29,9 @@ final class FakeImportService: ImportService {
         var sentPages: [Int] = []
         var sentPhotos: [Data] = []
         var sentTexts: [String] = []
+        var playlistAnswers: [Result<PlaylistPart, ImportFailure>] = []
+        var isPlaylistHeld = false
+        var playlistRequests: [PlaylistRequest] = []
         var running = 0
         var mostRunning = 0
     }
@@ -59,6 +67,13 @@ final class FakeImportService: ImportService {
             $0.heldBeforeSend.subtract(pages)
         }
     }
+    /// Answers the next requests for a part of a playlist, one each.
+    func answerPlaylist(_ answers: [Result<PlaylistPart, ImportFailure>]) {
+        state.withLock { $0.playlistAnswers = answers }
+    }
+    /// Keeps each part of a playlist open until ``releasePlaylist()``.
+    func holdPlaylist() { state.withLock { $0.isPlaylistHeld = true } }
+    func releasePlaylist() { state.withLock { $0.isPlaylistHeld = false } }
     func holdAllowance() { state.withLock { $0.isAllowanceHeld = true } }
     func releaseAllowance() { state.withLock { $0.isAllowanceHeld = false } }
     func makeAllowanceKnown() { state.withLock { $0.isAllowanceKnown = true } }
@@ -72,6 +87,8 @@ final class FakeImportService: ImportService {
     var sentPages: [Int] { state.withLock(\.sentPages) }
     var sentPhotos: [Data] { state.withLock(\.sentPhotos) }
     var sentTexts: [String] { state.withLock(\.sentTexts) }
+    /// Each part of a playlist that the app asked for, in order.
+    var playlistRequests: [PlaylistRequest] { state.withLock(\.playlistRequests) }
     /// The reads that were sent, and have no answer and were not cancelled.
     var running: Int { state.withLock(\.running) }
     var mostRunning: Int { state.withLock(\.mostRunning) }
@@ -103,7 +120,14 @@ final class FakeImportService: ImportService {
         }
     }
 
-    func playlist(_ link: String, position: String?) async throws -> PlaylistPart { throw ImportFailure.other }
+    func playlist(_ link: String, position: String?) async throws -> PlaylistPart {
+        let answer = state.withLock { state in
+            state.playlistRequests.append(PlaylistRequest(link: link, position: position))
+            return state.playlistAnswers.isEmpty ? .failure(.other) : state.playlistAnswers.removeFirst()
+        }
+        while state.withLock(\.isPlaylistHeld) { try await Task.sleep(for: .milliseconds(2)) }
+        return try answer.get()
+    }
 
     /// `send` records what was sent, and gives its answer.
     private func read(

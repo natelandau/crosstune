@@ -26,8 +26,12 @@ public final class ImportModel {
     @ObservationIgnored var awaitedText: String?
     /// Whether the rules likely read the last list badly.
     private(set) var listNeedsAI = false
-    /// The link to a playlist that the person gave, for the page that reads it.
-    private(set) var playlist = ""
+    /// The link to a playlist that the person gave.
+    var playlist = ""
+    /// What was read of a playlist whose review is not open yet. It stays after Back, for the same link.
+    var playlistRead: PlaylistRead?
+    /// Why the read of the playlist stopped, on the page that shows the read.
+    var playlistStopNote: String?
     /// How far the lookup of a list's links has come, while it runs.
     private(set) var linkProgress: LinkLookupProgress?
     /// The opened file while the person chooses one of its tabs.
@@ -70,7 +74,7 @@ public final class ImportModel {
     /// The photos that ``reads`` counts already.
     var countedPages: Set<PhotoPage.ID> = []
 
-    enum ReadingKind { case links, photos, text }
+    enum ReadingKind { case links, photos, text, playlist }
 
     /// Whether the discard question shows.
     public var confirmsDiscard = false {
@@ -158,10 +162,12 @@ public final class ImportModel {
     public var canGoBack: Bool { history.canGoBack }
 
     /// Why some sources cannot be chosen now, or nil when all can.
-    public var sourcesNote: String? {
+    public var sourcesNote: String? { connectionNote ?? photosNote }
+
+    /// Why nothing can be read through the API now, or nil when it can.
+    var connectionNote: String? {
         if isOfflineNow() { return ImportCopy.offline }
-        if importService() == nil { return ImportCopy.photosAndLinksUnavailable }
-        return photosNote
+        return importService() == nil ? ImportCopy.photosAndLinksUnavailable : nil
     }
 
     /// The limit that stops photos from being read now, or nil when none does.
@@ -305,6 +311,7 @@ public final class ImportModel {
         isReading = false
         pendingChoices = nil
         linkProgress = nil
+        playlistStopNote = nil
     }
 
     // MARK: Closing
@@ -433,7 +440,7 @@ public final class ImportModel {
     /// themselves too, unless a page has no tunes to show.
     public var showsContinue: Bool {
         switch page {
-        case .paste, .columns, .photos: true
+        case .paste, .link, .columns, .photos: true
         case .file: history.next != nil
         case .reading: isReadyToContinue
         default: false
@@ -444,6 +451,7 @@ public final class ImportModel {
     public var isReadyToContinue: Bool {
         switch page {
         case .paste: hasText
+        case .link: canReadPlaylist || history.isNext(from: .playlist(playlistAddress))
         case .columns: columns != nil && columnsLeftToChoose == 0 && pendingChoices == nil
         case .file: history.next != nil
         case .photos: !photos.pages.isEmpty && !photos.isPreparing
@@ -460,6 +468,7 @@ public final class ImportModel {
         guard takesMainButtonPress(isStray: isStrayPress), canContinue else { return }
         switch page {
         case .paste: await continueFromPaste()
+        case .link: await continueFromLink()
         case .columns: await continueFromColumns()
         case .photos: await continueFromPhotos()
         case .reading: await goOnToPhotoReview()
@@ -577,11 +586,11 @@ public final class ImportModel {
     }
 
     func makeReview(
-        of read: ListRead, unreadCount: Int = 0, opening: ReviewSession.Opening
+        of read: ListRead, unreadCount: Int = 0, playlist: ReviewedPlaylist? = nil, opening: ReviewSession.Opening
     ) -> ReviewSession {
         let review = ReviewSession(
-            read, unreadCount: unreadCount, isPasted: history.contains(.paste), opening: opening, store: store,
-            analytics: analytics)
+            read, unreadCount: unreadCount, isPasted: history.contains(.paste) && playlist == nil,
+            playlist: playlist, opening: opening, store: store, analytics: analytics)
         // The press that settled the last choice must not reach Add too.
         review.onReadyToAdd = { [weak self] in self?.holdMainButton() }
         return review
@@ -787,12 +796,16 @@ public final class ImportModel {
         }
     }
 
-    /// Shows why something failed. The log names only the kind of error, since a file error's own
-    /// description holds the file's name.
+    /// Shows why something failed.
     public func report(_ error: any Error) {
+        logFailure(error)
+        failure = failureMessage(error)
+    }
+
+    /// Logs only the kind of the failure, since its description can hold what the person gave.
+    func logFailure(_ error: any Error) {
         let kind = error as NSError
         Self.logger.warning("The import failed: \(kind.domain, privacy: .public) \(kind.code)")
-        failure = failureMessage(error)
     }
 
     // MARK: Adding

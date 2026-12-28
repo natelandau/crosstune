@@ -277,7 +277,7 @@ struct ShowsImportFailure: ViewModifier {
     private var pageColor: Color {
         #if os(iOS)
             switch model.page {
-            case .source, .photos, .paste, .file, .tab, .columns, .reading, .review, .editTune, .setForAll:
+            case .source, .photos, .paste, .link, .file, .tab, .columns, .reading, .review, .editTune, .setForAll:
                 Palette.groupedBackground
             default: Palette.pageBackground
             }
@@ -316,7 +316,8 @@ private struct ImportPageContent: View {
         case .permission(let permission):
             PermissionPage(permission: permission, model: model, returnKey: returnKey)
         case .photos: PhotosPage(model: model)
-        case .link, .sheets:
+        case .link: PlaylistPage(model: model, returnKey: returnKey)
+        case .sheets:
             // Keeps the page filled, so its title and a drop still have a place.
             Color.clear
         }
@@ -365,8 +366,8 @@ extension ImportPage {
         // The system tells of a page that it pushes over the review, and of its close.
         if isReviewDetail || before.isReviewDetail { return false }
         return switch self {
-        // Paste puts the focus in its text, and the last page says its result.
-        case .paste, .done: false
+        // Two pages put the focus in their text, and the last page says its result.
+        case .paste, .link, .done: false
         default: true
         }
     }

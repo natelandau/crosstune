@@ -42,11 +42,7 @@ struct PhotosPage: View {
         var body: some View {
             GroupedForm {
                 if let note = model.photosNote {
-                    Section {
-                        ImportNote(text: note, model: model)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                    }
+                    ImportNoteSection(ImportNote(text: note, model: model))
                 }
                 if windowIsRegular {
                     Section {

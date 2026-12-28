@@ -147,14 +147,16 @@ public final class ReviewSession {
     private let lineCount: Int
     /// Whether the tunes were pasted, which the help is about.
     private let isPasted: Bool
+    /// Where the playlist is that the tunes came from, or nil for any other source.
+    let playlistService: PlaylistLink?
     @ObservationIgnored private var hasReported = false
     private let store: CrosstuneStore
     private let analytics: AnalyticsClient
 
     /// - Parameter unreadCount: How many tunes the source holds past the ones in `read`.
     init(
-        _ read: ListRead, unreadCount: Int = 0, isPasted: Bool = true, opening: Opening, store: CrosstuneStore,
-        analytics: AnalyticsClient
+        _ read: ListRead, unreadCount: Int = 0, isPasted: Bool = true, playlist: ReviewedPlaylist? = nil,
+        opening: Opening, store: CrosstuneStore, analytics: AnalyticsClient
     ) {
         let built = buildRows(read.tunes.map(Self.withoutRefusedLinks))
         rows = built.rows
@@ -162,7 +164,9 @@ public final class ReviewSession {
         dropped = built.dropped + unreadCount
         lineCount = read.lineCount
         self.isPasted = isPasted
-        suggestedListName = ImportCopy.listName(on: .now)
+        playlistService = playlist?.service
+        suggestedListName =
+            playlist?.name?.cappedCodePoints(Vocabulary.Limits.List.name) ?? ImportCopy.listName(on: .now)
         listName = suggestedListName
         self.opening = opening
         self.store = store
@@ -379,7 +383,8 @@ public final class ReviewSession {
                 if case .catalog(let tune) = candidate { opening.recordingCounts[tune.tune.id] ?? 0 } else { 0 }
             },
             change: mergeChange(row: row.key), mergesBothLinks: mergesBothLinks(row: row.key),
-            isTuningWaiting: tuningChoices.settle(row.tune).isWaiting, played: played)
+            isTuningWaiting: tuningChoices.settle(row.tune).isWaiting, played: played,
+            isFromPlaylist: playlistService != nil)
     }
 
     /// Where each row is in ``rows``, by its key.

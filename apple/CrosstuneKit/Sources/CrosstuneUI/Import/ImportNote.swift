@@ -1,11 +1,13 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// Says why some sources or photos cannot be read now, with the way to more reads when Premium
-/// gives them.
+/// Says why something cannot be read now, with what the person can do about it.
 struct ImportNote: View {
     let text: String
-    let model: ImportModel
+    /// Leads to more reads. Nil when Premium would not help.
+    var getPremium: (() -> Void)?
+    /// Reads the same again. Nil when that would not help.
+    var tryAgain: (() -> Void)?
 
     @Environment(\.premium) private var premium
 
@@ -19,12 +21,12 @@ struct ImportNote: View {
                     .font(PageStyle.secondary)
                     .foregroundStyle(Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-                if premium != nil, model.canGetMoreReads {
-                    Button(ImportCopy.getPremium, action: model.requestPremium)
+                if premium != nil, let getPremium {
+                    Button(ImportCopy.getPremium, action: getPremium)
                         .buttonStyle(.tinted)
                 }
-                if model.canRetryPhotos {
-                    Button(ImportCopy.tryAgain, action: model.retryPhotos)
+                if let tryAgain {
+                    Button(ImportCopy.tryAgain, action: tryAgain)
                         .buttonStyle(.tinted)
                 }
             }
@@ -32,5 +34,35 @@ struct ImportNote: View {
         .padding(PageStyle.startCardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .tintedCard(cornerRadius: PageStyle.surfaceRadius)
+    }
+}
+
+extension ImportNote {
+    /// Says why photos, and maybe other sources, cannot be read now.
+    init(text: String, model: ImportModel) {
+        self.init(
+            text: text, getPremium: model.canGetMoreReads ? { model.requestPremium() } : nil,
+            tryAgain: model.canRetryPhotos ? { model.retryPhotos() } : nil)
+    }
+}
+
+/// An ``ImportNote`` as a group of its own in a form of the import.
+struct ImportNoteSection: View {
+    let note: ImportNote
+
+    init(_ note: ImportNote) {
+        self.note = note
+    }
+
+    var body: some View {
+        #if os(macOS)
+            note
+        #else
+            Section {
+                note
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+        #endif
     }
 }

@@ -10,6 +10,7 @@ struct ReadingPage: View {
         switch model.readingKind {
         case .links: links
         case .photos: PhotoReadingPage(model: model)
+        case .playlist: PlaylistReadingPage(model: model)
         case .text:
             SourceReadProgress(label: ImportCopy.readingYourList)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -51,14 +51,21 @@ struct SameNameQuestions: View {
     }
 
     private func reasons(_ questions: [SameNameQuestion]) -> [String] {
-        let inCatalog = questions.count { question in
-            question.candidates.contains { if case .catalog = $0 { true } else { false } }
+        let inList = questions.filter { question in
+            question.candidates.allSatisfy { if case .list = $0 { true } else { false } }
         }
-        let inList = questions.count - inCatalog
+        let inCatalog = questions.count - inList.count
         return [
             inCatalog > 0 ? ImportCopy.sameNameInCatalog(inCatalog) : nil,
-            inList > 0 ? ImportCopy.sameNameInList(inList) : nil,
+            inList.isEmpty ? nil : reason(inList: inList),
         ].compactMap(\.self)
+    }
+
+    private func reason(inList questions: [SameNameQuestion]) -> String {
+        // Each later track with a name asks about the first one that has it.
+        let isOneName = Set(questions.map { $0.candidates.first?.id }).count == 1
+        return review.playlistService != nil && isOneName
+            ? ImportCopy.tracksWithSameName(questions.count + 1) : ImportCopy.sameNameInList(questions.count)
     }
 
     /// Answers, then tells VoiceOver what the answer does, which shows away from the button.

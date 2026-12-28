@@ -78,6 +78,8 @@ enum ImportBasis: Equatable, Sendable {
     /// Every photo that the person had given, and the ones among them that had tunes. The others can
     /// still be read.
     case photos(given: [PhotoPage.ID], withTunes: [PhotoPage.ID])
+    /// The link of a playlist.
+    case playlist(String)
     /// The tab of the opened file, by its place.
     case tab(Int)
     /// The columns of the opened table.

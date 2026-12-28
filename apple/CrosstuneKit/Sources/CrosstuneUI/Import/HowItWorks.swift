@@ -14,6 +14,9 @@ struct SourceGuide {
     static let paste = SourceGuide(
         steps: ImportCopy.pasteSteps, tip: ImportCopy.pasteTip, helpLabel: ImportCopy.helpWithPasting,
         helpURL: ImportCopy.pasteHelpURL)
+    static let playlist = SourceGuide(
+        steps: ImportCopy.playlistSteps, tip: ImportCopy.playlistTip, helpLabel: ImportCopy.helpWithPlaylists,
+        helpURL: ImportCopy.playlistsHelpURL)
     static let file = SourceGuide(
         steps: ImportCopy.fileSteps, tip: ImportCopy.fileTip, helpLabel: ImportCopy.helpWithFiles,
         helpURL: ImportCopy.filesHelpURL)

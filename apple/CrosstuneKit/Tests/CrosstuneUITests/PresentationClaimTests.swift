@@ -127,10 +127,10 @@ struct PresentationClaimTests {
 
         let sheet = try #require(sources.first { $0.name == "ImportSheet.swift" }).text
         #expect(sheet.ranges(of: "DiscardQuestion(").count == 1)
-        let lifecycle = try #require(sheet.firstRange(of: "struct ImportLifecycle: ViewModifier "))
-        #expect(SourceScan.call(in: sheet, opening: lifecycle.upperBound).contains("DiscardQuestion("))
         for platform in [SourceScan.iOSCompiled(sheet), SourceScan.macCompiled(sheet)] {
             #expect(platform.ranges(of: ".modifier(ImportLifecycle(").count == 1)
+            let lifecycle = try #require(platform.firstRange(of: "struct ImportLifecycle: ViewModifier "))
+            #expect(SourceScan.call(in: platform, opening: lifecycle.upperBound).contains("DiscardQuestion("))
         }
     }
 

@@ -43,9 +43,15 @@ struct ReviewNotes: View {
 
     var body: some View {
         let isEmpty = review.rows.isEmpty && !waitsForTitles
-        if isEmpty || review.dropped > 0 || (review.showsHelp && !waitsForTitles) {
+        let playlist = isEmpty ? nil : review.playlistService
+        if isEmpty || playlist != nil || review.dropped > 0 || (review.showsHelp && !waitsForTitles) {
             ReviewSection {
                 if isEmpty { Text(ImportCopy.noTunesFound) }
+                if let playlist {
+                    Text(ImportCopy.tracks(review.rows.count, from: playlist))
+                        .fontWeight(.semibold)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if review.dropped > 0 {
                     Text(ImportCopy.overLimitNote)
                         .foregroundStyle(.textSecondary)

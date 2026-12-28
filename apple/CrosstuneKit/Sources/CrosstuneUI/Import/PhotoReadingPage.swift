@@ -43,15 +43,7 @@ struct PhotoReadingPage: View {
     var body: some View {
         ImportForm {
             if let note = model.photoReadingNote {
-                #if os(macOS)
-                    ImportNote(text: note, model: model)
-                #else
-                    Section {
-                        ImportNote(text: note, model: model)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                    }
-                #endif
+                ImportNoteSection(ImportNote(text: note, model: model))
             }
             if photos.isReading {
                 ReviewSection {

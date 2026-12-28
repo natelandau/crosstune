@@ -1,0 +1,84 @@
+import CrosstuneCommands
+import CrosstuneSync
+import Foundation
+
+/// How a playlist is read, one part after the other. A part is never shown as the whole playlist.
+extension ImportModel {
+    /// The link as it is sent.
+    var playlistAddress: String { playlist.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Why the playlist cannot be read now. Nil when it can, and while the text is no link to one.
+    var playlistNote: String? {
+        playlistLink(in: playlist) == .spotify ? ImportCopy.spotifyComingSoon : connectionNote
+    }
+
+    var canReadPlaylist: Bool {
+        switch playlistLink(in: playlist) {
+        case .appleMusic, .tidal: canChoose(.playlistLink)
+        case .spotify, nil: false
+        }
+    }
+
+    /// Reads the playlist and opens its review. The same link as the last time opens the review that
+    /// Back left, and one whose read stopped goes on from there.
+    func continueFromLink() async {
+        let link = playlistAddress
+        guard !history.isNext(from: .playlist(link)) else { return await goForward() }
+        replaceImport { model in
+            if model.playlistRead?.link != link { model.playlistRead = PlaylistRead(link: link) }
+            model.openReading(of: .playlist)
+            let page = model.pageChanges
+            Task { await model.readPlaylist(for: page) }
+        }
+    }
+
+    /// Goes on with a read that stopped, from the part that it reached.
+    func retryPlaylist() {
+        guard playlistStopNote != nil, !isReading, !confirmsDiscard else { return }
+        playlistStopNote = nil
+        let page = pageChanges
+        Task { await readPlaylist(for: page) }
+    }
+
+    private func readPlaylist(for page: Int) async {
+        guard page == pageChanges else { return }
+        while let playlist = playlistRead, !playlist.isComplete {
+            // The account can change between two parts.
+            guard let service = importService() else {
+                playlistStopNote = ImportCopy.photosAndLinksUnavailable
+                return
+            }
+            let result = await read(for: startReading()) {
+                try await service.playlist(playlist.link, position: playlist.nextPosition)
+            }
+            switch result {
+            case nil: return
+            case .failure(let error): return playlistReadStopped(error)
+            case .success(let part): playlistRead?.add(part)
+            }
+        }
+        guard let opening = await readOpening(for: startReading()), let playlist = playlistRead,
+            let service = playlistLink(in: playlist.link)
+        else { return }
+        playlistRead = nil
+        openReview(
+            makeReview(
+                of: ListRead(tunes: playlist.tunes, lineCount: 0), unreadCount: playlist.goesOnPastLimit ? 1 : 0,
+                playlist: ReviewedPlaylist(service: service, name: playlist.name), opening: opening),
+            from: .playlist(playlist.link))
+    }
+
+    private func playlistReadStopped(_ error: any Error) {
+        logFailure(error)
+        switch error as? ImportFailure {
+        case .privatePlaylist:
+            // The person can only change the link, or share the playlist and read it from its start.
+            playlistRead = nil
+            changePage { $0.goBack() }
+            failure = ImportCopy.privatePlaylist
+        case .offline: playlistStopNote = ImportCopy.offline
+        case .notConfigured: playlistStopNote = ImportCopy.photosAndLinksUnavailable
+        default: playlistStopNote = failureMessage(error)
+        }
+    }
+}
