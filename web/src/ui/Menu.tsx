@@ -3,6 +3,7 @@ import { Check, ChevronRight } from 'lucide-react'
 import { cloneElement, useCallback, useId, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  Header,
   Menu as AriaMenu,
   MenuItem,
   MenuSection,
@@ -33,6 +34,8 @@ interface MenuEntryBase extends Omit<RowAction, 'icon' | 'shortLabel' | 'disable
   disabled?: boolean
   /** Draws a separator before the item, so it starts a group of its own. */
   separatorBefore?: boolean
+  /** Starts a named group with this choice, and every choice after it until the next header. */
+  header?: string
   /** The name a screen reader reads in place of the label, when the label reads badly aloud. */
   accessibleName?: string
   /** Masks the item from session capture, such as a place name. */
@@ -99,7 +102,7 @@ function groups(items: MenuEntry[]): MenuEntry[][] {
   const out: MenuEntry[][] = []
   for (const item of items) {
     const last = out.at(-1)
-    if (!last || item.separatorBefore) out.push([item])
+    if (!last || item.separatorBefore || item.header) out.push([item])
     else last.push(item)
   }
   return out
@@ -264,6 +267,11 @@ function MenuList({
               selectionMode={choiceMode}
               selectedKeys={run.filter((item) => item.checked).map((item) => item.id)}
             >
+              {run[0]!.header && (
+                <Header className="t-secondary text-secondary px-3 pt-2 pb-1">
+                  {run[0]!.header}
+                </Header>
+              )}
               {run.map(renderEntry)}
             </MenuSection>
           ) : (

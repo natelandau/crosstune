@@ -120,23 +120,25 @@ export function createApiClient(options: ApiClientOptions): SyncApi {
     },
   }
 
+  // The timeout signal also bounds the body read that follows, and the caller's own signal still
+  // stops it.
+  const sendOnce = (request: Request): Promise<Response> =>
+    baseFetch(
+      new Request(request, {
+        signal: AbortSignal.any([AbortSignal.timeout(apiTimeoutMs), request.signal]),
+      }),
+    )
+
   // fetch consumes a request's body, so each attempt but the last sends a clone to keep the
-  // body intact for a resend. The timeout signal also bounds the body read that follows, and
-  // the caller's own signal still stops it.
+  // body intact for a resend.
   async function withGatewayRetries(input: Request): Promise<Response> {
-    const attempt = (request: Request) =>
-      baseFetch(
-        new Request(request, {
-          signal: AbortSignal.any([AbortSignal.timeout(apiTimeoutMs), request.signal]),
-        }),
-      )
     for (const delayMs of gatewayRetryDelaysMs) {
-      const response = await attempt(input.clone())
+      const response = await sendOnce(input.clone())
       if (!GATEWAY_STATUSES.has(response.status)) return response
       discardBody(response)
       await wait(delayMs, input.signal)
     }
-    return attempt(input)
+    return sendOnce(input)
   }
 
   const client = createClient<paths>({
@@ -189,6 +191,11 @@ export function createApiClient(options: ApiClientOptions): SyncApi {
     },
     async resolveLink(url) {
       return unwrap(client.POST('/v1/links/resolve', { body: { url } }))
+    },
+    async resolveLinks(urls, signal) {
+      return unwrap(
+        client.POST('/v1/links/resolve-batch', { body: { urls }, signal, fetch: sendOnce }),
+      )
     },
     async searchRecordings(q, providers, country) {
       return unwrap(client.POST('/v1/links/search', { body: { q, providers, country } }))

@@ -63,14 +63,78 @@ export function fileTooLarge(maxBytes: number): string {
 /** For a workbook of an accepted size whose content is too large once it is unpacked. */
 export const WORKBOOK_TOO_LARGE =
   'This spreadsheet has too much in it to import. Save the sheet with your tunes as a CSV file, then try again.'
+/** For a CSV, TSV, or text file of an accepted size that holds too many cells, lines, or tunes. */
+export const TEXT_FILE_TOO_LARGE =
+  'This file has too much in it to import. Split it into smaller files, then try again.'
+export const PASTE_TOO_LARGE =
+  'This text is too long to import. Paste a smaller part of it, then try again.'
 export const NO_TUNES_IN_FILE = 'No tunes found in this file.'
 export const READER_NOT_LOADED =
   "Crosstune can't open this file right now. Check your connection, reload the page, then try again."
+/** For a pasted text, when the code that reads a table in it did not load. */
+export const PASTE_NOT_LOADED =
+  "Crosstune can't read this text right now. Check your connection, reload the page, then try again."
 export const MERGE_TUNE_GONE =
   'A tune you chose to merge with is no longer in your catalog. Check your choices, then add again.'
 
-export const PASTE_LABEL = 'Your tunes'
+export const PASTE_LABEL = 'Your Tunes'
 export const PASTE_PLACEHOLDER = 'Paste your tunes, one per line'
+export const PASTE_NOTE =
+  "Paste a list, spreadsheet cells, or links to tracks. It doesn't need to be tidy."
+export const PASTE_INTRO = 'A list, spreadsheet cells, or links to tracks.'
+export const PASTE_PLACEHOLDER_LARGE = "Paste here. It doesn't need to be tidy."
+export const FILE_INTRO = 'Excel, CSV, or text.'
+export const DROP_A_FILE = 'Drop a file here'
+export const FILE_KINDS = 'Excel (.xlsx), CSV (.csv), or text (.txt)'
+export const PLAYLIST_LINK_PLACEHOLDER = 'Paste a link'
+
+export const HOW_IT_WORKS = 'How it works'
+const CHECK_AND_ADD = 'Check the tunes and add them.'
+export const PASTE_STEPS = [
+  'Copy your list from a notes app, a document, or a spreadsheet.',
+  'Paste it here.',
+  CHECK_AND_ADD,
+]
+export const PASTE_TIP =
+  'Put each tune on its own line if you can. Keys and other details can stay on the line.'
+export const FILE_STEPS = [
+  'Choose the file with your tunes.',
+  'If it has columns, check that each one goes to the right place.',
+  CHECK_AND_ADD,
+]
+export const FILE_TIP = 'From Numbers or another app, export your list as Excel or CSV first.'
+
+/** While the titles of links are read from their services. */
+export const LOOKING_UP_LINKS = 'Looking up links'
+export function linksLookedUpText(done: number, total: number): string {
+  return `${formatCount(done)} of ${total === 1 ? '1 link' : `${formatCount(total)} links`}`
+}
+
+export function tabsText(title: string, n: number): string {
+  return `“${title}” has ${formatCount(n)} tabs.`
+}
+export const TABS_NOTE = 'Import one now, and the others after.'
+export function rowsText(n: number): string {
+  return n === 1 ? '1 row' : `${formatCount(n)} rows`
+}
+
+export function columnsFoundText(tunes: number, columns: number): string {
+  const counted = columns === 1 ? '1 column' : `${formatCount(columns)} columns`
+  return `Crosstune found ${countTunes(tunes)} in ${counted}.`
+}
+export const COLUMNS_NOTE = 'Change any column that looks wrong.'
+export const YOUR_COLUMNS = 'Your Columns'
+export const FIRST_ROW_IS_COLUMN_NAMES = 'First Row Is Column Names'
+export const COLUMN_GOES_TO = 'Column goes to'
+export const CHOOSE_TITLE_COLUMN = 'Choose the column that has the titles.'
+/** Stands for a name that a column does not have, by its place counted from 1. */
+export const unnamedColumn = (place: number) => `Column ${place}`
+/** Names the button that changes what a column is imported as. */
+export const columnButtonName = (name: string, target: string) => `${name}: ${target}`
+/** The groups of a column's menu, when its tuning has no instrument in its name. */
+export const SUGGESTED = 'Suggested'
+export const MORE_TUNINGS = 'More Tunings'
+export const OTHER_COLUMNS = 'Other Columns'
 
 export const IMPORT_STATUS_LABEL = STATUS_HEADER
 export const IMPORT_LIST_LABEL = 'Add These to a List'
@@ -81,9 +145,13 @@ export const SHORTENED_NOTE = `Shortened to ${TUNE_LIMITS.title} characters`
 export const OVER_LIMIT_NOTE = `Only the first ${IMPORT_LIMIT} tunes are shown. Import the rest separately.`
 
 export const WHAT_CAN_I_PASTE = 'What can I paste?'
-export const RECORDINGS_NOTE =
-  'This imports tune titles. To bring in recordings, upload them on the Recordings screen. You can choose many files at once.'
 export const IMPORT_HELP_URL = `${SITE_URL}/help/import`
+export const HELP_WITH_PASTING = 'Help with pasting'
+export const PASTE_HELP_URL = `${IMPORT_HELP_URL}/paste`
+export const HELP_WITH_FILES = 'Help with files'
+export const FILES_HELP_URL = `${IMPORT_HELP_URL}/files`
+export const HELP_WITH_COLUMNS = 'Help with columns'
+export const COLUMNS_HELP_URL = `${FILES_HELP_URL}#check-the-columns`
 
 export const COLUMN_TARGET_LABELS: Readonly<Record<PlainTarget, string>> = {
   title: TITLE_FIELD,

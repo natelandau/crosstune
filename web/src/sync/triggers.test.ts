@@ -83,6 +83,7 @@ function fakeEngine(): SyncEngine & { calls: number } {
     transferStatus: () => 'idle' as const,
     subscribeTransfer: () => () => {},
     resolveLink: async () => null,
+    resolveLinks: async () => ({ kind: 'failed' as const }),
     searchRecordings: async () => ({ kind: 'failed' as const }),
     searchPlaces: async () => ({ kind: 'failed' as const }),
     reversePlace: async () => ({ kind: 'failed' as const }),

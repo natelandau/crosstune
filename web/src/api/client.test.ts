@@ -181,6 +181,16 @@ describe('createApiClient', () => {
     )
   })
 
+  it('sends a set of links once, also after a gateway error', async () => {
+    const fetchMock = vi.fn<FetchMock>(async () => new Response('', { status: 502 }))
+    const api = testApiClient(fetchMock, { gatewayRetryDelaysMs: [0, 0] })
+    const { signal } = new AbortController()
+    await expect(api.resolveLinks(['https://youtu.be/x'], signal)).rejects.toMatchObject({
+      status: 502,
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('searches with a JSON body and reads Retry-After from a 429', async () => {
     const sent: { method: string; url: string; body: unknown }[] = []
     const api = testApiClient(async (input) => {

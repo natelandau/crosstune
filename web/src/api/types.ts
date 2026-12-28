@@ -13,6 +13,7 @@ export type PullRow = PullResponse['rows'][number]
 export type EventsResponse = Schemas['EventsResponse']
 export type EventRow = EventsResponse['rows'][number]
 export type ResolveResponse = Schemas['ResolveResponse']
+export type ResolveBatchResponse = Schemas['ResolveBatchResponse']
 export type SearchResponse = Schemas['SearchResponse']
 export type SearchGroup = Schemas['SearchGroup']
 export type SearchResult = Schemas['SearchResult']
@@ -66,6 +67,9 @@ export interface SyncApi {
   /** A page of plays, practice sessions, scan views, and status changes after the events cursor. */
   events(since: number): Promise<EventsResponse>
   resolveLink(url: string): Promise<ResolveResponse>
+  /** Looks up several links in one request, which is never sent again: each one spends the
+   * account's hourly allowance of links. */
+  resolveLinks(urls: string[], signal: AbortSignal): Promise<ResolveBatchResponse>
   searchRecordings(q: string, providers: Provider[], country: string): Promise<SearchResponse>
   /** Places matching `q`, leaning toward `near` when given. */
   searchPlaces(q: string, near?: PlaceHint): Promise<PlaceSearchResponse>

@@ -46,7 +46,7 @@ import {
 } from './errors'
 import type { Provider } from '../api/vocabulary'
 import type { Change, ChangeResult, EventRow, PullRow, RecordingRow } from '../api/types'
-import type { SyncApi, SyncEngine, SyncStatus } from './types'
+import type { LinksOutcome, SyncApi, SyncEngine, SyncStatus } from './types'
 
 let db: CrosstuneDb
 let fake: ReturnType<typeof createFakeApi>
@@ -1379,6 +1379,42 @@ describe('createSyncEngine', () => {
       isOnline: () => false,
     })
     await expect(offline.resolveLink('https://x')).resolves.toBeNull()
+  })
+
+  const limitedBy = (limit: Problem['limit'], retryAfter: number | null) =>
+    new ApiError(
+      429,
+      { type: 'about:blank', title: '', status: 429, detail: '', limit },
+      retryAfter,
+    )
+  it.each<[string, Error | null, boolean, LinksOutcome]>([
+    ['gives the titles', null, true, { kind: 'ok', titles: ['Resolved', 'Resolved'] }],
+    ['says that it is offline', null, false, { kind: 'offline' }],
+    ['says how long to wait', limitedBy('wait', 3), true, { kind: 'rate_limited', waitSeconds: 3 }],
+    // A date in the header reads as no number of seconds.
+    [
+      'has no wait without one',
+      limitedBy('wait', null),
+      true,
+      { kind: 'rate_limited', waitSeconds: null },
+    ],
+    [
+      'has no wait for a daily limit',
+      limitedBy('day', 3),
+      true,
+      { kind: 'rate_limited', waitSeconds: null },
+    ],
+    ['reports any other failure', new ApiError(500, null), true, { kind: 'failed' }],
+  ])('resolveLinks %s', async (_name, error, online, outcome) => {
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => online,
+    })
+    if (error) fake.fail(error)
+    const { signal } = new AbortController()
+    await expect(engine.resolveLinks(['https://x', 'https://y'], signal)).resolves.toEqual(outcome)
   })
 
   it('fetchFile reads a recording or a scan through its signed URL and stores neither', async () => {

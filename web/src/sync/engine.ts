@@ -31,6 +31,7 @@ import {
 } from './transfers'
 import type {
   PlaceReverseOutcome,
+  LinksOutcome,
   PlaceSearchOutcome,
   SearchOutcome,
   SyncApi,
@@ -532,6 +533,18 @@ export function createSyncEngine({
         return await api.resolveLink(url)
       } catch {
         return null
+      }
+    },
+    async resolveLinks(urls, signal): Promise<LinksOutcome> {
+      if (!isOnline()) return { kind: 'offline' }
+      try {
+        const { links } = await api.resolveLinks(urls, signal)
+        return { kind: 'ok', titles: links.map(({ title }) => title) }
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 429) return { kind: 'failed' }
+        // Only `wait` says that the same request can succeed in a moment.
+        const canWait = error.problem?.limit === 'wait'
+        return { kind: 'rate_limited', waitSeconds: canWait ? error.retryAfterSeconds : null }
       }
     },
     async searchRecordings(q, providers, country): Promise<SearchOutcome> {

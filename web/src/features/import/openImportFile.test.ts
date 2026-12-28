@@ -4,6 +4,7 @@ import {
   FILE_NOT_READABLE,
   NO_TUNES_IN_FILE,
   ONE_FILE_ONLY,
+  TEXT_FILE_TOO_LARGE,
   WORKBOOK_TOO_LARGE,
   fileTooLarge,
   unknownFileKind,
@@ -62,5 +63,5 @@ it('suggests a CSV file for a small workbook that holds too much', async () => {
 
 it.each(['tunes.csv', 'tunes.txt'])('says that a text file holds too much: %s', async (name) => {
   const tooLong = new File(['a'.repeat(50_001)], name)
-  await expect(openImportFile(tooLong)).rejects.toThrow(WORKBOOK_TOO_LARGE)
+  await expect(openImportFile(tooLong)).rejects.toThrow(TEXT_FILE_TOO_LARGE)
 })

@@ -1146,7 +1146,7 @@ function MenuDemo() {
         choiceMode="single"
         trigger={<Button variant="secondary" label="Sort By" />}
         items={[
-          choice('name', 'Name'),
+          { ...choice('name', 'Name'), header: 'Sort By' },
           choice('date', 'Date'),
           choice('size', 'Size'),
           {

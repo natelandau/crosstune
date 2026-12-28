@@ -1,4 +1,6 @@
 import type { FoundTune } from './foundTune'
+import type { Instrument } from '../../api/vocabulary'
+import type { ColumnChoice } from './table/columns'
 import type { Workbook } from './table/workbook'
 
 /** The kind of place that the tunes of an import come from. */
@@ -14,6 +16,15 @@ export interface FoundTable {
   otherTunes: FoundTune[]
 }
 
+/** What the columns of a table are imported as, with the person's changes. */
+export interface ColumnChoices {
+  columns: readonly ColumnChoice[]
+  /** The place of the row that holds the column names, or null when none does. */
+  headerRow: number | null
+  /** The instruments that were on in Settings as the columns were chosen. */
+  played: ReadonlySet<Instrument>
+}
+
 /** What a source page found. A workbook leads to its tabs, a table to its columns. */
 export type FoundData =
   | {
@@ -21,6 +32,8 @@ export type FoundData =
       tunes: FoundTune[]
       /** The name for a new list, such as the playlist's. */
       listName?: string
+      /** True for a list whose text the rules cannot read well enough on their own. */
+      needsAI?: boolean
     }
   | { kind: 'table'; table: FoundTable }
   | { kind: 'workbook'; workbook: Workbook; title: string }
@@ -33,7 +46,13 @@ export type ImportPage =
   | { name: 'source' | 'photos' | 'paste' | 'link' | 'sheets' | 'file' | 'reading' }
   | { name: 'permission'; kind: 'photos' | 'text' }
   | { name: 'tab'; source: ImportSource; workbook: Workbook; title: string }
-  | { name: 'columns'; source: ImportSource; table: FoundTable; headerRow: number | null }
+  | {
+      name: 'columns'
+      source: ImportSource
+      table: FoundTable
+      /** Null until the instruments in Settings have been read. */
+      choices: ColumnChoices | null
+    }
   | { name: 'review'; source: ImportSource }
   | { name: 'edit'; row: string }
   | { name: 'set_for_all' }
@@ -68,6 +87,14 @@ export function currentPage({ visits, at }: PageHistory): ImportPage {
 
 export function pageBack(history: PageHistory): PageHistory {
   return { ...history, at: Math.max(0, history.at - 1) }
+}
+
+/**
+ * Put a changed copy of the current page in its place. A page ahead that was made from the page
+ * as it was is no longer made from it.
+ */
+export function pageChanged({ visits, at }: PageHistory, page: ImportPage): PageHistory {
+  return { visits: visits.map((visit, index) => (index === at ? { ...visit, page } : visit)), at }
 }
 
 /** Pages that only lead on, so Back from the next page passes them. */

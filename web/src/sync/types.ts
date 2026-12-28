@@ -20,6 +20,16 @@ export type SearchOutcome =
   | { kind: 'rate_limited'; retryAfterSeconds: number }
   | { kind: 'failed' }
 
+/**
+ * What a lookup of several links gave: the title of each link in the order sent, null for one
+ * with no title. `waitSeconds` is null for a limit that a short wait does not end.
+ */
+export type LinksOutcome =
+  | { kind: 'ok'; titles: (string | null)[] }
+  | { kind: 'rate_limited'; waitSeconds: number | null }
+  | { kind: 'offline' }
+  | { kind: 'failed' }
+
 /** Like `SearchOutcome`, plus `unavailable` for a server with no place search configured. */
 export type PlaceSearchOutcome =
   | { kind: 'ok'; results: PlaceResult[] }
@@ -74,6 +84,8 @@ export interface SyncEngine {
    */
   pullEvents(): Promise<void>
   resolveLink(url: string): Promise<ResolveResponse | null>
+  /** Looks up the titles of a few links in one request. Never rejects. */
+  resolveLinks(urls: string[], signal: AbortSignal): Promise<LinksOutcome>
   searchRecordings(q: string, providers: Provider[], country: string): Promise<SearchOutcome>
   searchPlaces(q: string, near?: PlaceHint): Promise<PlaceSearchOutcome>
   reversePlace(lat: number, lon: number): Promise<PlaceReverseOutcome>

@@ -68,6 +68,24 @@ it('closes the touch action sheet from Cancel without running anything', async (
   expect(onEdit).not.toHaveBeenCalled()
 })
 
+it('names a group of choices by its header', async () => {
+  renderWithProviders(
+    <Menu
+      label="Column"
+      choiceMode="single"
+      trigger={<Button label="Column" />}
+      items={[
+        { id: 'a', label: 'Violin', header: 'Suggested', checked: false, onAction() {} },
+        { id: 'b', label: 'Notes', header: 'Others', checked: true, onAction() {} },
+      ]}
+    />,
+  )
+  await page.getByRole('button', { name: 'Column' }).click()
+  const others = page.getByRole('group', { name: 'Others' })
+  await expect.element(others.getByRole('menuitemradio', { name: 'Notes' })).toBeVisible()
+  expect(others.getByRole('menuitemradio').elements()).toHaveLength(1)
+})
+
 function SubmenuMenu({ onPick }: { onPick: () => void }) {
   return (
     <Menu

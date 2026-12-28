@@ -1,0 +1,159 @@
+import { page } from 'vitest/browser'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { importSheet, mountImport, storedTitles } from '../../../test/importSheet'
+import type { LinksOutcome, SyncEngine } from '../../../sync/types'
+import { BACK, CANCEL, CONTINUE } from '../../../ui/confirmCopy'
+import {
+  COLUMNS,
+  IMPORT_TUNES,
+  LOOKING_UP_LINKS,
+  PASTE,
+  PASTE_NOT_LOADED,
+  PLAYLIST_LINK,
+  REVIEW,
+  addTunesLabel,
+  editTuneName,
+} from '../importCopy'
+import { ReaderLoadError } from '../table/loadReader'
+import { readMarkdownTable } from '../table/markdownTable'
+
+vi.mock('../table/markdownTable', { spy: true })
+
+const { button, dialog, openPaste, pageNamed, paste, pasteField } = importSheet
+const LINK = 'https://youtu.be/abc'
+const TITLES: LinksOutcome = { kind: 'ok', titles: ['Lost Girl (Live)'] }
+
+beforeEach(() => page.viewport(390, 844))
+
+/** An engine whose lookup ends only when the returned function is called. */
+function heldLookup() {
+  let answer = (_: LinksOutcome) => {}
+  const signals: AbortSignal[] = []
+  const resolveLinks: SyncEngine['resolveLinks'] = (_urls, signal) => {
+    signals.push(signal)
+    return new Promise((resolve) => {
+      answer = resolve
+    })
+  }
+  return { engine: { resolveLinks }, signals, release: () => answer(TITLES) }
+}
+
+/** Holds the next read of a paste until the returned function is called. */
+function holdRead() {
+  let release = () => {}
+  vi.mocked(readMarkdownTable).mockReturnValueOnce(
+    new Promise((resolve) => {
+      release = () => resolve(null)
+    }),
+  )
+  return () => release()
+}
+
+it('pastes a Markdown list through to the catalog', async () => {
+  const { db } = mountImport()
+  await paste('## Known\n- [ ] **Lost Girl** (A)\n- [x] Sally Ann')
+  await button(addTunesLabel(2)).click()
+  await expect.poll(() => storedTitles(db)).toEqual(['Lost Girl', 'Sally Ann'])
+})
+
+it.each([
+  ['a Markdown table', '| Tune | Key |\n| --- | --- |\n| Lost Girl | A |'],
+  ['spreadsheet cells', 'Tune\tKey\nLost Girl\tA'],
+])('opens the columns of %s, also offline', async (_, text) => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  mountImport()
+  await paste(text)
+  await expect.element(pageNamed(COLUMNS)).toBeVisible()
+})
+
+it('says so when the code that reads a table does not load', async () => {
+  vi.mocked(readMarkdownTable).mockRejectedValueOnce(new ReaderLoadError(new TypeError()))
+  mountImport()
+  await paste('Lost Girl')
+  await expect.element(dialog().getByText(PASTE_NOT_LOADED)).toBeVisible()
+  await button(CONTINUE).click()
+  await expect.element(pageNamed(REVIEW)).toBeVisible()
+})
+
+it('ignores the read of a text that has changed since', async () => {
+  mountImport()
+  const release = holdRead()
+  await paste('Lost Girl')
+  await expect.element(button(CONTINUE)).toHaveAttribute('aria-busy', 'true')
+  await pasteField().fill('Sally Ann')
+  release()
+  await expect.element(button(CONTINUE)).not.toHaveAttribute('aria-busy')
+  await expect.element(pageNamed(PASTE)).toBeVisible()
+  await button(CONTINUE).click()
+  await expect.element(button(editTuneName('Sally Ann'))).toBeVisible()
+})
+
+it('ignores a read that ends after the person went back', async () => {
+  mountImport()
+  const release = holdRead()
+  await paste('Lost Girl')
+  await button(BACK).click()
+  release()
+  await openPaste()
+  await expect.element(pasteField()).toHaveValue('Lost Girl')
+  await expect.element(pageNamed(PASTE)).toBeVisible()
+})
+
+it('opens the playlist page with a pasted playlist link in place', async () => {
+  const link = 'https://tidal.com/browse/playlist/0f3a4f0e-6a52-4a34-9a59-2b3b0d0d9f11'
+  mountImport()
+  await paste(`  ${link}\n`)
+  await expect.element(pageNamed(PLAYLIST_LINK)).toBeVisible()
+  await expect.element(dialog().getByRole('textbox', { name: PLAYLIST_LINK })).toHaveValue(link)
+})
+
+describe('links', () => {
+  it('shows the progress of the lookup, then the titles', async () => {
+    const lookup = heldLookup()
+    mountImport({ engine: lookup.engine })
+    await paste(LINK)
+    await expect
+      .element(dialog().getByRole('progressbar', { name: LOOKING_UP_LINKS }))
+      .toHaveAttribute('aria-valuemax', '1')
+    lookup.release()
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+    // Back passes the page that only led on.
+    await button(BACK).click()
+    await expect.element(pageNamed(PASTE)).toBeVisible()
+  })
+
+  it('goes straight to the review offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const resolveLinks = vi.fn<SyncEngine['resolveLinks']>()
+    mountImport({ engine: { resolveLinks } })
+    await paste(LINK)
+    await expect.element(pageNamed(REVIEW)).toBeVisible()
+    expect(resolveLinks).not.toHaveBeenCalled()
+  })
+
+  it('Back stops the lookup and ignores what comes later', async () => {
+    const lookup = heldLookup()
+    mountImport({ engine: lookup.engine })
+    await paste(LINK)
+    await expect.element(pageNamed(IMPORT_TUNES)).toBeVisible()
+    await expect.poll(() => lookup.signals.length).toBe(1)
+    await button(BACK).click()
+    await expect.element(pageNamed(PASTE)).toBeVisible()
+    expect(lookup.signals[0]?.aborted).toBe(true)
+    lookup.release()
+    await pasteField().fill('Sally Ann')
+    await expect.element(pageNamed(PASTE)).toBeVisible()
+  })
+
+  it('Cancel stops the lookup once the person discards the import', async () => {
+    const lookup = heldLookup()
+    const { onClosed } = mountImport({ engine: lookup.engine })
+    await paste(LINK)
+    await expect.poll(() => lookup.signals.length).toBe(1)
+    await button(CANCEL).click()
+    expect(lookup.signals[0]?.aborted).toBe(false)
+    await importSheet.discardReview()
+    await expect.poll(() => onClosed.mock.calls.length).toBe(1)
+    expect(lookup.signals[0]?.aborted).toBe(true)
+  })
+})

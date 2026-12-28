@@ -1,16 +1,19 @@
+import { isBlankTable } from './blankTable'
 import {
   FILE_LOCKED,
   FILE_NOT_READABLE,
   NO_TUNES_IN_FILE,
   ONE_FILE_ONLY,
+  PASTE_TOO_LARGE,
   READER_NOT_LOADED,
+  TEXT_FILE_TOO_LARGE,
   WORKBOOK_TOO_LARGE,
   fileTooLarge,
   unknownFileKind,
 } from './importCopy'
 import type { FoundData } from './importPages'
 import { ImportReadError, type ReadFailure } from './importReadError'
-import { readList } from './readList'
+import { readPastedText } from './readPastedText'
 import { readTextFile, textSourceOf } from './readTextFile'
 import { ReaderLoadError } from './table/loadReader'
 import { openWorkbook } from './table/openWorkbook'
@@ -36,10 +39,14 @@ const WORKBOOK_ERRORS: Readonly<Record<ReadFailure, string>> = {
   too_large: WORKBOOK_TOO_LARGE,
 }
 
+/** Where the person gave what an import reads. */
+type GivenAs = 'file' | 'paste'
+
 /** Why a file or a pasted text cannot be read, in words for the person. */
-export function readErrorMessage({ source, reason }: ImportReadError): string {
+export function readErrorMessage({ source, reason }: ImportReadError, givenAs: GivenAs): string {
+  if (source === 'workbook') return WORKBOOK_ERRORS[reason]
   // A text has no password and no format, so it can only be too large.
-  return source === 'text' ? WORKBOOK_TOO_LARGE : WORKBOOK_ERRORS[reason]
+  return givenAs === 'paste' ? PASTE_TOO_LARGE : TEXT_FILE_TOO_LARGE
 }
 
 // By name, not type: browsers disagree on the type of a CSV file, and name none for some files.
@@ -76,7 +83,7 @@ async function readFile(file: File): Promise<FoundData> {
     return { kind: 'workbook', workbook, title: file.name.replace(/\.xlsx$/i, '') }
   }
   const text = await readTextFile(file)
-  if (textSourceOf(file.name) === 'paste') return { kind: 'tunes', tunes: readList(text).tunes }
+  if (textSourceOf(file.name) === 'paste') return readPastedText(text)
   const rows = parseDelimited(text, 'file')
   return {
     kind: 'table',
@@ -84,16 +91,12 @@ async function readFile(file: File): Promise<FoundData> {
   }
 }
 
-// Letters and numbers only: a CSV of empty cells, such as `,,`, is read as cells of commas.
-const isBlankTable = (rows: readonly string[][]) =>
-  !rows.some((row) => row.some((cell) => /[\p{L}\p{N}]/u.test(cell)))
-
 function hasNoTunes(found: FoundData): boolean {
   switch (found.kind) {
     case 'tunes':
       return found.tunes.length === 0
     case 'table':
-      return isBlankTable(found.table.rows)
+      return isBlankTable(found.table.rows) && found.table.otherTunes.length === 0
     case 'workbook':
       return found.workbook.tabs.every(({ rows }) => isBlankTable(rows))
   }
@@ -109,7 +112,7 @@ export async function openImportFile(file: File): Promise<FoundData> {
     found = await readFile(file)
   } catch (error) {
     if (error instanceof ImportReadError) {
-      throw new Error(readErrorMessage(error), { cause: error })
+      throw new Error(readErrorMessage(error, 'file'), { cause: error })
     }
     if (error instanceof ReaderLoadError) throw new Error(READER_NOT_LOADED, { cause: error })
     // The browser's own failure to read, such as for a file that moved or a folder.

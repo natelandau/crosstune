@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useConfirm } from '../../ui/Confirm'
 import { useAction } from '../../ui/useAction'
 import { useEndOnClose } from '../../ui/useEndOnClose'
@@ -6,20 +6,23 @@ import { useWindowFileDrop } from '../../ui/useFileDrop'
 import { useLatest } from '../../ui/useLatest'
 import { instrumentsFrom } from '../../domain/instruments'
 import { holdMissingFileReload } from '../../platform/missingFileReload'
+import { useOnline, useSyncEngine } from '../../sync/SyncProvider'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { ImportEntry } from '../../usage/events'
 import { DISCARD } from '../capture/recordCopy'
 import { useSettingsRow } from '../settings/useSettingsRow'
-import { DISCARD_IMPORT_MESSAGE, DISCARD_IMPORT_TITLE } from './importCopy'
+import { DISCARD_IMPORT_MESSAGE, DISCARD_IMPORT_TITLE, PASTE_NOT_LOADED } from './importCopy'
 import {
   currentPage,
   historyFrom,
   pageBack,
+  pageChanged,
   pageForward,
   pageOpened,
   sourcePageOpened,
   START,
   type Basis,
+  type ColumnChoices,
   type FoundData,
   type FoundTable,
   type ImportPage,
@@ -28,10 +31,20 @@ import {
 } from './importPages'
 import { ImportReadError } from './importReadError'
 import { isPhoto, openImportFile, readErrorMessage, refusalOf } from './openImportFile'
-import { readList } from './readList'
+import { readPastedText } from './readPastedText'
 import { replaceNullCharacters } from './replaceNullCharacters'
 import { useReview, type ReviewSession } from './review/useReview'
-import { chooseColumns, findHeaderRow, tunesFromTable, type ColumnChoice } from './table/columns'
+import { linksToLookUp, resolveLinks, type LookupProgress } from './sources/resolveLinks'
+import { playlistServiceOf } from './sources/playlistLink'
+import {
+  changeColumnTarget,
+  changeHeaderRow,
+  chooseColumns,
+  findHeaderRow,
+  tunesFromTable,
+} from './table/columns'
+import { ReaderLoadError } from './table/loadReader'
+import type { ColumnTarget } from './table/targets'
 
 export interface ImportSession {
   page: ImportPage
@@ -54,8 +67,13 @@ export interface ImportSession {
 
   text: string
   setText: (text: string) => void
-  /** Read the pasted text and go on. */
-  readPaste: () => void
+  /** Read the pasted text and go on. Returns the read, for the button that shows it. */
+  readPaste: () => Promise<void> | undefined
+  /** The link of the playlist page, also one that was pasted as a list. */
+  playlistLink: string
+  setPlaylistLink: (link: string) => void
+  /** How far the lookup of links is, for the reading page. Null while there is none. */
+  lookup: LookupProgress | null
   photos: readonly File[]
   /** Take files that were chosen or dropped, and open the page for their kind. */
   openFiles: (files: File[]) => void
@@ -64,8 +82,9 @@ export interface ImportSession {
   isDraggingFiles: boolean
 
   chooseTab: (index: number) => void
-  /** What each column of the shown table holds. Empty on any other page. */
-  columns: ColumnChoice[]
+  /** Give a column of the shown table another target. */
+  changeColumn: (column: number, target: ColumnTarget) => void
+  setHasColumnNames: (hasColumnNames: boolean) => void
   canImportColumns: boolean
   importColumns: () => void
 
@@ -88,8 +107,6 @@ export interface ImportSession {
   closing: boolean
 }
 
-const NO_COLUMNS: ColumnChoice[] = []
-
 /** Why files or a pasted text were refused. */
 interface Refusal {
   reason: string
@@ -106,6 +123,8 @@ const HOLDS_FOUND: ReadonlySet<ImportPage['name']> = new Set(['tab', 'columns', 
 export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const analytics = useAnalytics()
   const confirm = useConfirm()
+  const engine = useSyncEngine()
+  const online = useOnline()
   const fileAction = useAction()
   const [closing, setClosing] = useState(false)
   const active = open && !closing
@@ -114,6 +133,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const [openedFor, setOpenedFor] = useState(false)
   const [history, setHistory] = useState(START)
   const [text, setText] = useState('')
+  const [playlistLink, setPlaylistLink] = useState('')
+  const [lookup, setLookup] = useState<LookupProgress | null>(null)
   const [photos, setPhotos] = useState<readonly File[]>([])
   // Why the last files or text were refused. Apart from the read's error, which a new read clears.
   const [refusal, setRefusal] = useState<Refusal | null>(null)
@@ -128,7 +149,9 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const clearDrafts = () => {
     setText('')
     setPhotos([])
+    setPlaylistLink('')
     setFileRead(null)
+    setLookup(null)
     clearFileErrors()
   }
   const review = useReview(active, ({ added, merged }) => {
@@ -165,37 +188,56 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   // A reload would lose the import. The page says itself that a reader did not load.
   useEffect(() => (active ? holdMissingFileReload() : undefined), [active])
 
-  // Counts the moves, so a file that is read after the person went elsewhere is ignored.
+  // Counts the moves, so what is read after the person went elsewhere is ignored.
   const moves = useRef(0)
+  /** Stops the lookup of links that runs now. */
+  const lookupStop = useRef<AbortController | null>(null)
+  const leavePage = () => {
+    moves.current += 1
+    lookupStop.current?.abort()
+    lookupStop.current = null
+  }
+  useEffect(() => () => lookupStop.current?.abort(), [])
 
   // The closing sheet keeps its last content, so what the person gave can go now.
   useEndOnClose(closing, () => {
-    moves.current += 1
+    leavePage()
     reset()
   })
 
   const move = (change: (current: typeof history) => typeof history) => {
-    moves.current += 1
+    leavePage()
     setFileRead(null)
+    setLookup(null)
     clearFileErrors()
     review.clearError()
     setHistory(change)
   }
 
-  const columns = useMemo(
-    () =>
-      page.name === 'columns' && settings !== undefined
-        ? chooseColumns(page.table.rows, instrumentsFrom(settings), page.headerRow)
-        : NO_COLUMNS,
-    [page, settings],
-  )
+  // Once for each table, so a later change in Settings never undoes the person's choices.
+  if (page.name === 'columns' && page.choices === null && settings !== undefined) {
+    const { rows, fromMarkdown } = page.table
+    const played = instrumentsFrom(settings)
+    const headerRow = findHeaderRow(rows, fromMarkdown)
+    const choices = { columns: chooseColumns(rows, played, headerRow), headerRow, played }
+    setHistory(pageChanged(history, { ...page, choices }))
+  }
+  const choices = page.name === 'columns' ? page.choices : null
   const canImportColumns =
-    columns.some(({ target }) => target === 'title') &&
-    !columns.some(({ target }) => target === 'choose_instrument')
+    choices !== null &&
+    choices.columns.some(({ target }) => target === 'title') &&
+    !choices.columns.some(({ target }) => target === 'choose_instrument')
+
+  const changeChoices = (change: (choices: ColumnChoices, table: FoundTable) => ColumnChoices) => {
+    setHistory((current) => {
+      const shown = currentPage(current)
+      if (shown.name !== 'columns' || !shown.choices) return current
+      return pageChanged(current, { ...shown, choices: change(shown.choices, shown.table) })
+    })
+  }
 
   const openColumns = (source: ImportSource, basis: Basis, table: FoundTable) => {
-    const headerRow = findHeaderRow(table.rows, table.fromMarkdown)
-    move((current) => pageOpened(current, { name: 'columns', source, table, headerRow }, basis))
+    move((current) => pageOpened(current, { name: 'columns', source, table, choices: null }, basis))
   }
 
   const receive = (source: ImportSource, basis: Basis, found: FoundData) => {
@@ -225,7 +267,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }
 
   const hasFound = history.visits.some((visit) => HOLDS_FOUND.has(visit.page.name))
-  const hasData = text.trim() !== '' || photos.length > 0 || hasFound
+  const hasData = text.trim() !== '' || photos.length > 0 || playlistLink.trim() !== '' || hasFound
 
   // The answer to the question on screen, null when there is none.
   const question = useRef<Promise<boolean> | null>(null)
@@ -256,11 +298,50 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }
 
   const refusalRef = useLatest(refusal)
+  /**
+   * Make the test for a read that starts now: whether the person left it, after the answer when a
+   * question is on screen.
+   */
+  const abandonedTest = () => {
+    const started = moves.current
+    return async () => ((await question.current) ?? false) || moves.current !== started
+  }
+  /** Take a step that opens a page, and keep the reason of files that were refused before it. */
+  const keepRefusal = (step: () => void) => {
+    const refused = refusalRef.current
+    step()
+    setRefusal(refused)
+  }
+
+  const lookUpLinks = async (
+    source: ImportSource,
+    basis: Basis,
+    found: FoundData & { kind: 'tunes' },
+  ) => {
+    move((current) => pageOpened(current, { name: 'reading' }))
+    const isAbandoned = abandonedTest()
+    const stop = new AbortController()
+    lookupStop.current = stop
+    const tunes = await resolveLinks(found.tunes, engine.resolveLinks, {
+      signal: stop.signal,
+      onProgress: (progress) => {
+        if (!stop.signal.aborted) setLookup(progress)
+      },
+    })
+    if (await isAbandoned()) return
+    keepRefusal(() => receive(source, basis, { ...found, tunes }))
+  }
+
+  /** Go on with what a text or a file held. Links with no title are looked up first. */
+  const goOn = (source: ImportSource, basis: Basis, found: FoundData) => {
+    if (found.kind === 'tunes' && online && linksToLookUp(found.tunes).length > 0) {
+      void lookUpLinks(source, basis, found)
+    } else receive(source, basis, found)
+  }
+
   const readFile = (file: File) => {
     move(() => sourcePageOpened(START, 'file'))
-    const started = moves.current
-    /** Whether the person left the read, after the answer when a question is on screen. */
-    const isAbandoned = async () => ((await question.current) ?? false) || moves.current !== started
+    const isAbandoned = abandonedTest()
     const read = fileAction.attempt(async () => {
       let found: FoundData
       try {
@@ -272,12 +353,37 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
         throw error
       }
       if (await isAbandoned()) return
-      const refusedMeanwhile = refusalRef.current
-      receive('file', file, found)
       // Files refused during the read had no other page to say so.
-      setRefusal(refusedMeanwhile)
+      keepRefusal(() => goOn('file', file, found))
     })
     setFileRead(read)
+  }
+
+  const textRef = useLatest(text)
+  const readPaste = () => {
+    if (text.trim() === '' || goForward(text)) return undefined
+    if (playlistServiceOf(text)) {
+      void replaceReview(() => {
+        move((current) => pageOpened(current, { name: 'link' }, text))
+        setPlaylistLink(text.trim())
+      })
+      return undefined
+    }
+    const isAbandoned = abandonedTest()
+    setRefusal(null)
+    return fileAction.attempt(async () => {
+      let found: FoundData | null = null
+      let failure: unknown = null
+      try {
+        found = await readPastedText(text)
+      } catch (error) {
+        failure = error
+      }
+      if ((await isAbandoned()) || textRef.current !== text) return
+      // Read before the question, so a text that is refused never costs the person their edits.
+      if (found) void replaceReview(() => goOn('paste', text, found))
+      else throw pasteError(failure)
+    })
   }
 
   const openFiles = (files: File[]) => {
@@ -323,19 +429,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       setText(replaceNullCharacters(next))
       clearFileErrors()
     },
-    readPaste: () => {
-      if (text.trim() === '' || goForward(text)) return
-      // Read before the question, so a text that is refused never costs the person their edits.
-      let found: FoundData
-      try {
-        found = { kind: 'tunes', tunes: readList(text).tunes }
-      } catch (error) {
-        if (!(error instanceof ImportReadError)) throw error
-        refuse(readErrorMessage(error))
-        return
-      }
-      void replaceReview(() => receive('paste', text, found))
-    },
+    readPaste,
+    playlistLink,
+    setPlaylistLink,
+    lookup,
     photos,
     openFiles,
     fileRead,
@@ -346,16 +443,25 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       const { source, workbook } = page
       void replaceReview(() => openColumns(source, tab, tableOfTab(tab.rows, workbook.date1904)))
     },
-    columns,
+    changeColumn: (column, target) =>
+      changeChoices((current) => ({
+        ...current,
+        columns: changeColumnTarget(current.columns, column, target),
+      })),
+    setHasColumnNames: (hasColumnNames) =>
+      changeChoices((current, { rows, fromMarkdown }) => ({
+        ...current,
+        headerRow: changeHeaderRow(rows, fromMarkdown, hasColumnNames),
+      })),
     canImportColumns,
     importColumns: () => {
-      if (page.name !== 'columns' || !canImportColumns || goForward(page)) return
+      if (page.name !== 'columns' || !choices || !canImportColumns || goForward(page)) return
       const { rows, date1904, otherTunes } = page.table
-      const tunes = tunesFromTable(rows, columns, page.headerRow, {
-        played: instrumentsFrom(settings),
-        date1904,
+      const { columns, headerRow, played } = choices
+      void replaceReview(() => {
+        const tunes = tunesFromTable(rows, columns, headerRow, { played, date1904 })
+        receive(page.source, page, { kind: 'tunes', tunes: [...tunes, ...otherTunes] })
       })
-      receive(page.source, page, { kind: 'tunes', tunes: [...tunes, ...otherTunes] })
     },
     review,
     editTune: (row) => move((current) => pageOpened(current, { name: 'edit', row })),
@@ -375,4 +481,12 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
 function tableOfTab(rows: string[][], date1904: boolean): FoundTable {
   return { rows, fromMarkdown: false, date1904, otherTunes: [] }
+}
+
+/** The error of a paste that was not read, with a message for the person when one is known. */
+function pasteError(error: unknown): unknown {
+  if (error instanceof ImportReadError) {
+    return new Error(readErrorMessage(error, 'paste'), { cause: error })
+  }
+  return error instanceof ReaderLoadError ? new Error(PASTE_NOT_LOADED, { cause: error }) : error
 }

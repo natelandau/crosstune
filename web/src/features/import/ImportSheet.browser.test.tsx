@@ -36,7 +36,7 @@ import {
   SET_FOR_ALL,
   SHORTENED_NOTE,
   TAKE_PHOTO,
-  WORKBOOK_TOO_LARGE,
+  PASTE_TOO_LARGE,
   WHAT_CAN_I_PASTE,
   addTunesLabel,
   editTuneName,
@@ -203,7 +203,7 @@ it('says that a pasted text holds too much, and reads it once it is shorter', as
   await mount()
   await paste(['a'.repeat(50_001)])
   await button(CONTINUE).click()
-  await expect.element(dialog().getByText(WORKBOOK_TOO_LARGE)).toBeVisible()
+  await expect.element(dialog().getByText(PASTE_TOO_LARGE)).toBeVisible()
   await pasteField().fill('Cluck Old Hen')
   await button(CONTINUE).click()
   await expect.element(button(addTunesLabel(1))).toBeVisible()

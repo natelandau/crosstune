@@ -36,6 +36,7 @@ export function fakeEngine(overrides: Partial<SyncEngine> = {}): SyncEngine {
     transferStatus: () => 'idle',
     subscribeTransfer: () => () => {},
     resolveLink: async () => null,
+    resolveLinks: async () => ({ kind: 'failed' }),
     searchRecordings: async () => ({ kind: 'failed' }),
     searchPlaces: async () => ({ kind: 'failed' }),
     reversePlace: async () => ({ kind: 'failed' }),
