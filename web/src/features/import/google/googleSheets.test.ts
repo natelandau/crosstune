@@ -28,6 +28,7 @@ describe('readSheet', () => {
       },
       { title: 'Chart', sheetType: 'OBJECT' },
       { title: 'Old', hidden: true, values: [['Sally Ann']] },
+      { title: 'Broken \ud83d', values: [['Cluck\ud83d Old Hen \ud83d\ude00']] },
       { title: 'Empty' },
     ])
     expect(await result).toEqual({
@@ -44,6 +45,7 @@ describe('readSheet', () => {
               ['', '0.3', '', 'FALSE'],
             ],
           },
+          { name: 'Broken \ufffd', rows: [['Cluck\ufffd Old Hen \ud83d\ude00']] },
           { name: 'Empty', rows: [] },
         ],
       },

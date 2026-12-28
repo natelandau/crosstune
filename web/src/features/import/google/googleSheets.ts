@@ -2,7 +2,7 @@ import { SHEETS_API_ORIGIN } from '../../../config'
 import { isBlankTable } from '../blankTable'
 import { ImportReadError } from '../importReadError'
 import { CellCounter, MOST_COLUMNS, refuseLongText } from '../readLimits'
-import { replaceNullCharacters } from '../replaceNullCharacters'
+import { replaceUnstorableCharacters } from '../replaceUnstorableCharacters'
 import { readRows } from '../table/cells'
 import { numberText } from '../table/numberText'
 import type { Workbook, WorkbookTab } from '../table/workbook'
@@ -275,7 +275,7 @@ export async function readSheet(
       }
     }
     const tabs = visible.map(({ sheetId, title }): WorkbookTab => ({
-      name: title,
+      name: replaceUnstorableCharacters(title),
       rows: rowsOfTab.get(sheetId) ?? [],
     }))
     if (tabs.every(({ rows }) => isBlankTable(rows))) return { kind: 'no_tunes' }
@@ -304,7 +304,7 @@ function cellText(value: unknown): string {
   if (typeof value === 'number') return numberText(value)
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
   if (typeof value !== 'string' || ERROR_VALUES.has(value) || value.trim() === '') return ''
-  return replaceNullCharacters(value.replace(/\r\n?/g, '\n'))
+  return replaceUnstorableCharacters(value.replace(/\r\n?/g, '\n'))
 }
 
 /** The rows that hold any text, each up to its last cell with text. */

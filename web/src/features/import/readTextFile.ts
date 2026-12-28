@@ -1,4 +1,4 @@
-import { replaceNullCharacters } from './replaceNullCharacters'
+import { replaceUnstorableCharacters } from './replaceUnstorableCharacters'
 import type { DelimitedSource } from './table/parseDelimited'
 
 /**
@@ -20,10 +20,10 @@ function encodingOfMark(bytes: Uint8Array): string | null {
 /**
  * A text file's contents, in the encoding of its byte-order mark, which the decoder drops. A file
  * with no mark is UTF-8, or Windows-1252, as Excel on Windows saves a CSV file, when its bytes are
- * not valid UTF-8. It holds no U+0000.
+ * not valid UTF-8. The server can store every character of it.
  */
 export async function readTextFile(file: File): Promise<string> {
-  return replaceNullCharacters(await decodeTextFile(file))
+  return replaceUnstorableCharacters(await decodeTextFile(file))
 }
 
 async function decodeTextFile(file: File): Promise<string> {

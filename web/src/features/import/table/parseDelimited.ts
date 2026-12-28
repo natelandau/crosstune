@@ -124,6 +124,8 @@ function cutCells(text: string, separator: string | null): string[][] {
 interface SeparatorFit {
   /** The number of rows with several cells, or 0 when the separator does not fit the text. */
   rowsWithCells: number
+  /** The first row with text has several cells. */
+  cutsFirstRow: boolean
   hasRowOfFilledCells: boolean
 }
 
@@ -131,6 +133,7 @@ interface SeparatorFit {
 function fitOf(text: string, separator: string): SeparatorFit {
   let filledRows = 0
   let rowsWithCells = 0
+  let cutsFirstRow = false
   let hasRowOfFilledCells = false
   let cells = 0
   let filledCells = 0
@@ -146,6 +149,7 @@ function fitOf(text: string, separator: string): SeparatorFit {
       if (!hasRowOfFilledCells && isFilled(cellValue(text, at, end, isQuoted))) filledCells += 1
     },
     rowEnd: () => {
+      if (hasText && filledRows === 0) cutsFirstRow = cells > 1
       if (hasText) filledRows += 1
       if (hasText && cells > 1) rowsWithCells += 1
       if (filledCells > 1) hasRowOfFilledCells = true
@@ -154,21 +158,23 @@ function fitOf(text: string, separator: string): SeparatorFit {
       hasText = false
     },
   })
-  return { rowsWithCells: rowsWithCells * 2 > filledRows ? rowsWithCells : 0, hasRowOfFilledCells }
+  return {
+    rowsWithCells: rowsWithCells * 2 > filledRows ? rowsWithCells : 0,
+    cutsFirstRow,
+    hasRowOfFilledCells,
+  }
 }
 
 function parseFile(text: string): string[][] {
-  let best: string | null = null
-  let mostRows = 0
-  for (const separator of FILE_SEPARATORS) {
-    if (!text.includes(separator)) continue
-    const { rowsWithCells } = fitOf(text, separator)
-    if (rowsWithCells > mostRows) {
-      best = separator
-      mostRows = rowsWithCells
-    }
-  }
-  return cutCells(text, best)
+  const fits = FILE_SEPARATORS.filter((separator) => text.includes(separator))
+    .map((separator) => ({ separator, ...fitOf(text, separator) }))
+    .filter(({ rowsWithCells }) => rowsWithCells > 0)
+  // A quoted note can hold many semicolons and line breaks, but the names of the columns seldom do.
+  const cutFirstRow = fits.filter(({ cutsFirstRow }) => cutsFirstRow)
+  const [best] = (cutFirstRow.length > 0 ? cutFirstRow : fits).sort(
+    (a, b) => b.rowsWithCells - a.rowsWithCells,
+  )
+  return cutCells(text, best?.separator ?? null)
 }
 
 function isFilled(cell: string): boolean {

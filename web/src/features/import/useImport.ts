@@ -81,7 +81,7 @@ import {
   type AITextOutcome,
   type NotSentReason,
 } from './readWithoutAI'
-import { replaceNullCharacters } from './replaceNullCharacters'
+import { replaceUnstorableCharacters } from './replaceUnstorableCharacters'
 import { useReview, type ReviewOrigin, type ReviewSession } from './review/useReview'
 import type { AIQuestion } from './sources/aiAnswers'
 import { photosBlockText } from './sources/photosBlockText'
@@ -1299,7 +1299,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     text,
     // New text is the person's answer to a refused file.
     setText: (next) => {
-      setText(replaceNullCharacters(next))
+      setText(replaceUnstorableCharacters(next))
       clearFileErrors()
     },
     readPaste,

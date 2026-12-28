@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import cases from '../../../../fixtures/import/list.json'
 import { readList } from './readList'
-import { replaceNullCharacters } from './replaceNullCharacters'
+import { replaceUnstorableCharacters } from './replaceUnstorableCharacters'
 
 describe('readList', () => {
   // The Swift client reads the same file, so both clients read every list the same way.
   test.each(cases)('$name', (c) => {
-    const read = readList(replaceNullCharacters(c.input))
+    const read = readList(replaceUnstorableCharacters(c.input))
     expect({
       tunes: read.tunes.map((tune) => ({
         title: tune.title,

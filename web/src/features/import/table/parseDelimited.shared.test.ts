@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import cases from '../../../../../fixtures/import/delimited.json'
-import { replaceNullCharacters } from '../replaceNullCharacters'
+import { replaceUnstorableCharacters } from '../replaceUnstorableCharacters'
 import { parseDelimited, type DelimitedSource } from './parseDelimited'
 
 interface DelimitedCase {
@@ -19,7 +19,7 @@ function withoutEmptyEnds(rows: string[][]): string[][] {
 describe('parseDelimited', () => {
   // The Swift client reads the same file, so both clients cut every text the same way.
   test.each(cases as DelimitedCase[])('$name', ({ text, from, expected }) => {
-    expect(parseDelimited(replaceNullCharacters(text), from)).toEqual(
+    expect(parseDelimited(replaceUnstorableCharacters(text), from)).toEqual(
       expected && withoutEmptyEnds(expected),
     )
   })

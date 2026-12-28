@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { workbookOf } from '../../test/workbookFile'
+import { csvDocument } from '../settings/export/csv'
 import {
   FILE_NOT_READABLE,
   NO_TUNES_IN_FILE,
@@ -48,6 +49,17 @@ it.each([
   ['a text file with no text', new File([' \n'], 'a.txt')],
 ])('finds no tunes in %s', async (_, empty) => {
   await expect(openImportFile(empty)).rejects.toThrow(NO_TUNES_IN_FILE)
+})
+
+it('reads back every cell of an export with long notes and lyrics', async () => {
+  const lines = (text: string) => Array.from({ length: 30 }, () => text).join('\n')
+  const rows = [
+    ['title', 'notes', 'lyrics', 'added_on'],
+    ['Lost Girl', lines('Slow; "steady",\tthen; fast'), lines('Oh;\tmy;\tgirl'), '2026-03-14'],
+    ['Cluck Old Hen', '', lines('My old hen; she\tcackles;'), '2026-03-15'],
+  ]
+  const exported = new File([csvDocument(rows)], 'tunes.csv')
+  expect(await openImportFile(exported)).toMatchObject({ kind: 'table', table: { rows } })
 })
 
 it('says that a file cannot be opened when the browser cannot read it', async () => {
