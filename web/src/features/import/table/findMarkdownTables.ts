@@ -191,6 +191,7 @@ function shortenMarkers(line: string): string {
 
 // The parser takes the square of the number of lines in nested lists, so it gets a few at a time.
 const BLOCK_CHARACTERS_AT_ONCE = 1_000
+const QUOTE_MARKERS = /^(?:> ?)+/
 
 type Block = ReturnType<typeof fromMarkdown>['children'][number]
 
@@ -201,7 +202,7 @@ interface LineRange {
 
 /**
  * Find the innermost block that can go on after the end of a part, or null. `end` is the number of
- * lines in the part. After them comes one more line of plain text.
+ * lines in the part. After them comes one more line of plain text, in the quotes of the last line.
  */
 function findOpenBlock(children: readonly Block[], end: number, isInQuote = false): Block | null {
   const last = children.at(-1)
@@ -209,6 +210,10 @@ function findOpenBlock(children: readonly Block[], end: number, isInQuote = fals
   if (last.type === 'blockquote') return findOpenBlock(last.children, end, true)
   const before = children.at(-2)
   if (last.position.start.line <= end) return lastItem(last)
+  // The text after a link definition goes on with it, so a tag there starts no HTML.
+  if (last.type === 'paragraph' && before?.type === 'definition') {
+    if (before.position?.end.line === end) return before
+  }
   // A line in a quote can be indented, and then it goes on with the last item of a list before it.
   return isInQuote && before?.type === 'list' ? lastItem(before) : null
 }
@@ -217,16 +222,24 @@ function lastItem(block: Block): Block {
   return block.type === 'list' ? (block.children.at(-1) ?? block) : block
 }
 
-/** A line that opens the same kind of block again, short because every later part starts with it. */
-function shortenOpening(line: string, { type, position }: Block): string {
-  if (line.length <= BLOCK_CHARACTERS_AT_ONCE) return line
-  const quote = line.startsWith('>') ? '> ' : ''
+/**
+ * A line that opens the same kind of block again, short because every later part starts with it.
+ * `end` is the number of lines in the part.
+ */
+function shortenOpening(line: string, { type, position }: Block, end: number): string {
   const start = (position?.start.column ?? 1) - 1
+  // The quotes that hold the block. Only spaces can make this longer.
+  const quote = line.slice(0, Math.min(start, 100))
+  // The line can be a tag or an empty list on its own, and text after the line before it.
+  if (type === 'paragraph') return `${quote}x`
+  // Only an item that ends in a paragraph takes in the plain text after the part.
+  if (type === 'listItem') return quote + ((position?.end.line ?? 0) > end ? '- x' : '- # x')
+  if (line.length <= BLOCK_CHARACTERS_AT_ONCE) return line
   const text = line.slice(start, start + BLOCK_CHARACTERS_AT_ONCE)
   if (type === 'code') return quote + text
   // A tag cut short is no HTML. Any whole tag goes on to the next empty line.
   if (type === 'html') return quote + (OPENS_LONG_BLOCK.test(text) ? text : '<b>')
-  return quote + (type === 'listItem' ? '- x' : 'x')
+  return quote + (type === 'definition' ? '[a]: b' : 'x')
 }
 
 /** Find the blocks of code and HTML at the top level of a text. */
@@ -250,7 +263,7 @@ function findBlocks(lines: readonly string[]): LineRange[] {
       part.push(line)
       next += 1
     }
-    if (next < lines.length) part.push(part.at(-1)?.startsWith('>') ? '> x' : 'x')
+    if (next < lines.length) part.push(`${QUOTE_MARKERS.exec(part.at(-1) ?? '')?.[0] ?? ''}x`)
     const { children } = fromMarkdown(part.join('\n'), {
       extensions: [gfmTable(), WITHOUT_MARKS],
       mdastExtensions: [gfmTableFromMarkdown()],
@@ -266,7 +279,7 @@ function findBlocks(lines: readonly string[]): LineRange[] {
     const start = (block?.position?.start.line ?? 1) - 1
     opening = block && {
       place: places[start] ?? 0,
-      text: shortenOpening(part[start] ?? '', block),
+      text: shortenOpening(part[start] ?? '', block, places.length),
     }
   }
   return blocks
