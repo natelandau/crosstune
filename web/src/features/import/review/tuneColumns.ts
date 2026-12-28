@@ -13,7 +13,7 @@ export interface TuneColumn {
 /** The columns for tunes that no table gave. */
 export const TUNE_COLUMNS: readonly TuneColumn[] = [
   { target: 'title', name: null, width: 'min-w-0 flex-1' },
-  { target: 'key', name: null, width: 'w-26 shrink-0' },
+  { target: 'key', name: null, width: 'w-29 shrink-0' },
   { target: 'status', name: null, width: 'w-32 shrink-0' },
 ]
 
@@ -22,8 +22,8 @@ const EDITED_IN_PLACE: ReadonlySet<ColumnTarget> = new Set(['title', 'key', 'sta
 /** The widths of a table's columns that differ from the others. */
 const TABLE_WIDTHS: Partial<Record<ColumnTarget, string>> = {
   title: 'basis-16 grow-4',
-  // Room for a key with its mode, or for the words that say there is none, beside the arrows.
-  key: 'basis-26',
+  // Room for the longest key with its mode, or a mode with no key, beside the arrows.
+  key: 'basis-29',
   // A status has a glyph and arrows beside its word, which run into each other on touch, where they
   // are larger, and in large text.
   status:
@@ -42,5 +42,5 @@ export function tuneColumn(target: ColumnTarget, name: string): TuneColumn {
 
 /** The narrowest width at which every column can be read. Below it the table scrolls sideways. */
 export function narrowestTable(columnCount: number): string {
-  return `${columnCount * 7 + 17}rem`
+  return `${columnCount * 7 + 18}rem`
 }

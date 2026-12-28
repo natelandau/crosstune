@@ -147,9 +147,10 @@ export async function createThrowawayUser(): Promise<{ id: string; emailAddress:
     try {
       await removeClerkUser(user.id)
     } catch (removalError) {
+      // A test report prints the message and the cause, but not the list of errors.
       throw new AggregateError(
         [error, removalError],
-        `Clerk never found the throwaway user ${user.id}, and it could not be removed`,
+        `The throwaway user ${user.id} could not be removed after its lookup failed: ${String(error)}`,
         { cause: removalError },
       )
     }
