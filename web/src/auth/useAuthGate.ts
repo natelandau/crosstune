@@ -4,6 +4,7 @@ import Dexie from 'dexie'
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -12,8 +13,10 @@ import {
 import { markedForDeletion, settleMarkedDeletion } from '../db/deletion'
 import { saveSessionToken } from '../db/meta'
 import { openDatabaseYieldingToDelete } from '../db/existingDatabase'
+import { clearRememberedLocations } from '../layout/destinations'
 import { clearSessionState } from '../ui/clearSessionState'
 import { useLatest } from '../ui/useLatest'
+import { SIGN_IN_PATH } from './links'
 import {
   accountDeletedHere,
   clearAccountDeletedHere,
@@ -108,6 +111,35 @@ export function useAuthGate(clock: GateClock = REAL_CLOCK): AuthGateResult {
   const activationGraceOver = useGraceElapsed(sessionActivating, clockRef)
   const deletionSettled = useRef(false)
 
+  const remembered = rememberedUser()
+  // A user marked for deletion may have finished signing out: only Clerk can tell.
+  const offlineUser =
+    !isLoaded &&
+    remembered &&
+    !markedForDeletion().includes(remembered) &&
+    (!navigator.onLine || graceOver)
+      ? remembered
+      : null
+  const admittedUser = signedIn && userId ? userId : offlineUser
+  // The account whose searches, places, and address this tab can still hold.
+  const [lastUser, setLastUser] = useState(rememberedUser)
+  const isOtherUser = admittedUser !== null && lastUser !== null && admittedUser !== lastUser
+  // A sign-out, or a sign-in after one. The address stays, as a link can have opened it.
+  if (!isOtherUser && admittedUser !== lastUser && (admittedUser || isLoaded))
+    setLastUser(admittedUser)
+
+  // The gate shows the splash until this has run, so the other account's app is never drawn with
+  // what the last one left.
+  useLayoutEffect(() => {
+    if (!isOtherUser) return
+    clearSessionState()
+    clearRememberedLocations()
+    history.replaceState(null, '', SIGN_IN_PATH)
+    // Must follow the clearing, which a render cannot do, and before the next paint.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLastUser(admittedUser)
+  }, [isOtherUser, admittedUser])
+
   useEffect(() => {
     if (!isLoaded) return
     // Once Clerk has let go of that user too, the local sign-out has nothing left to cover.
@@ -169,14 +201,10 @@ export function useAuthGate(clock: GateClock = REAL_CLOCK): AuthGateResult {
   const stableGetToken = useCallback(() => tokenSourceRef.current(), [tokenSourceRef])
 
   const common = { getToken: stableGetToken, staleSession }
+  if (isOtherUser) return { state: 'splash', userId: null, ...common }
   if (signedIn && userId) return { state: 'signedIn', userId, ...common }
   if (sessionActivating && !activationGraceOver) return { state: 'splash', userId: null, ...common }
   if (isLoaded) return { state: 'signIn', userId: null, ...common }
-
-  const remembered = rememberedUser()
-  // A user marked for deletion may have finished signing out: only Clerk can tell.
-  if (remembered && !markedForDeletion().includes(remembered) && (!navigator.onLine || graceOver)) {
-    return { state: 'offline', userId: remembered, ...common }
-  }
+  if (offlineUser) return { state: 'offline', userId: offlineUser, ...common }
   return { state: 'splash', userId: null, ...common }
 }
