@@ -30,6 +30,8 @@ final class PhotoPages {
         let readsLeft: Int?
         /// The limit that the pages after ``readsLeft`` meet.
         let limit: ImportFailure
+        /// Called for each page that could not be read, while the run goes on.
+        let didFailPage: @MainActor (any Error) -> Void
         let didEnd: @MainActor () -> Void
     }
 
@@ -248,6 +250,8 @@ final class PhotoPages {
                 finish(id, .waiting)
             default:
                 log(error, "A photo could not be read")
+                // Nil once the person left the page that shows the read.
+                self.run?.didFailPage(error)
                 finish(id, .failed)
             }
         }

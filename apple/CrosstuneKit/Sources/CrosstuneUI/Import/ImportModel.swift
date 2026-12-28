@@ -12,6 +12,9 @@ import os
 @Observable
 public final class ImportModel {
     private(set) var history = ImportPageHistory()
+    /// Where the person chose to import from, for the reports. A playlist's link that they pasted as a
+    /// text is still a pasted text.
+    @ObservationIgnored var chosenSource: ImportSourceKind?
     /// The pasted text. Clearing it lets go what AI found in every text of this import.
     public var text = "" {
         didSet { if !hasText { dropTextReads() } }
@@ -99,7 +102,7 @@ public final class ImportModel {
     public private(set) var mainButtonWait = 0
 
     let store: CrosstuneStore
-    private let analytics: AnalyticsClient
+    let analytics: AnalyticsClient
     private let entry: ImportEntry
     let isOfflineNow: @MainActor () -> Bool
     /// Nil when nothing can be read through the API, such as while the account loads.
@@ -214,9 +217,13 @@ public final class ImportModel {
         if source == .photos {
             openPhotos(with: picker)
         } else if history.next == source.page {
+            chooseSource(source.kind)
             changePage { $0.goForward() }
         } else {
-            replaceImport { $0.changePage { $0.open(source.page) } }
+            replaceImport { model in
+                model.chooseSource(source.kind)
+                model.changePage { $0.open(source.page) }
+            }
         }
     }
 
@@ -260,6 +267,7 @@ public final class ImportModel {
     public func importAnotherList(isStrayPress: Bool = false) {
         guard takesMainButtonPress(isStray: isStrayPress), !isAdding else { return }
         let hasTabs = workbook != nil
+        if !hasTabs { chosenSource = nil }
         changePage {
             $0 = ImportPageHistory()
             if hasTabs {
@@ -282,7 +290,7 @@ public final class ImportModel {
         reportReviewed()
     }
 
-    private var isDone: Bool { if case .done = page { true } else { false } }
+    var isDone: Bool { if case .done = page { true } else { false } }
 
     /// Reports the review once it shows and no column is left to choose.
     private func reportReviewed() {
@@ -509,8 +517,10 @@ public final class ImportModel {
         }
         switch result {
         case nil: return
-        case .failure(ImportTextError.tooLarge): failure = ImportCopy.pasteTooLarge
-        case .failure(let error): report(error)
+        case .failure(let error as ImportTextError):
+            failure = ImportCopy.pasteTooLarge
+            reportReadFailure(ImportReadFailure(error))
+        case .failure(let error): readFailed(error)
         case .success(let (found, opening)):
             var untidy: AIPermission.UntidyText?
             var reader = TextReader.device
@@ -550,7 +560,7 @@ public final class ImportModel {
         switch found {
         case .list(let read, let needsAI):
             listNeedsAI = needsAI
-            open(read, opening: opening, from: basis)
+            open(read, by: read.reader, opening: opening, from: basis)
         case .table(let table): openColumns(table, opening: opening, from: basis)
         case .workbook(let workbook):
             self.workbook = workbook
@@ -561,18 +571,24 @@ public final class ImportModel {
     }
 
     /// Opens the review of a list, after its links are looked up.
-    func open(_ list: ListRead, opening: ReviewSession.Opening, from basis: ImportBasis?) {
+    func open(
+        _ list: ListRead, by reader: ImportReader, opening: ReviewSession.Opening, from basis: ImportBasis?
+    ) {
         let linkCount = isOfflineNow() ? 0 : linksToLookUp(list.tunes).count
-        guard linkCount > 0 else { return openReview(makeReview(of: list, opening: opening), from: basis) }
+        guard linkCount > 0 else {
+            return openReview(makeReview(of: list, by: reader, opening: opening), from: basis)
+        }
         openReading(of: .links)
         let page = startReading()
         linkProgress = LinkLookupProgress(done: 0, total: linkCount)
-        Task { await lookUpLinks(of: list, for: page, from: basis) }
+        Task { await lookUpLinks(of: list, by: reader, for: page, from: basis) }
     }
 
     /// Names the tunes that hold only links, then opens the review. A link that could not be looked up
     /// leaves its tune with no title, which the review asks for.
-    private func lookUpLinks(of list: ListRead, for page: Int, from basis: ImportBasis?) async {
+    private func lookUpLinks(
+        of list: ListRead, by reader: ImportReader, for page: Int, from basis: ImportBasis?
+    ) async {
         let (store, lookUpLink) = (store, lookUpLink)
         let showProgress: @Sendable (LinkLookupProgress) async -> Void = { [weak self] progress in
             await self?.showLinkProgress(progress, for: page)
@@ -585,9 +601,9 @@ public final class ImportModel {
         }
         switch result {
         case nil: return
-        case .failure(let error): report(error)
+        case .failure(let error): readFailed(error)
         case .success(let (named, opening)):
-            openReview(makeReview(of: named, opening: opening), from: basis)
+            openReview(makeReview(of: named, by: reader, opening: opening), from: basis)
         }
     }
 
@@ -597,11 +613,13 @@ public final class ImportModel {
     }
 
     func makeReview(
-        of read: ListRead, unreadCount: Int = 0, playlist: ReviewedPlaylist? = nil, opening: ReviewSession.Opening
+        of read: ListRead, by reader: ImportReader, unreadCount: Int = 0, playlist: ReviewedPlaylist? = nil,
+        opening: ReviewSession.Opening
     ) -> ReviewSession {
         let review = ReviewSession(
-            read, unreadCount: unreadCount, isPasted: history.contains(.paste) && playlist == nil,
-            playlist: playlist, opening: opening, store: store, analytics: analytics)
+            read, unreadCount: unreadCount, source: chosenSource ?? .paste, reader: reader,
+            isPasted: history.contains(.paste) && playlist == nil, playlist: playlist, opening: opening,
+            store: store, analytics: analytics)
         // The press that settled the last choice must not reach Add too.
         review.onReadyToAdd = { [weak self] in self?.holdMainButton() }
         return review
@@ -626,7 +644,7 @@ public final class ImportModel {
         }
         switch result {
         case nil: return
-        case .failure(let error): report(error)
+        case .failure(let error): readFailed(error)
         case .success(let (table, opening)):
             replaceImport { $0.openColumns(table, opening: opening, from: basis) }
         }
@@ -667,7 +685,8 @@ public final class ImportModel {
 
     private func makeReview(of table: ReadTable, opening: ReviewSession.Opening) -> ReviewSession {
         makeReview(
-            of: ListRead(tunes: table.tunes, lineCount: 0), unreadCount: table.unreadCount, opening: opening)
+            of: ListRead(tunes: table.tunes, lineCount: 0), by: .table, unreadCount: table.unreadCount,
+            opening: opening)
     }
 
     /// Goes from the page of the columns to the review, in a window that shows them there. An edited
@@ -745,7 +764,7 @@ public final class ImportModel {
             case .failure(let error):
                 pendingChoices = nil
                 holdMainButton()
-                report(error)
+                readFailed(error)
             case .success(let (table, opening)):
                 let losesWork = self.page == .review && review?.hasWorkOnRows == true
                 askDiscard(when: losesWork) { $0.showColumns(table, opening: opening) }
@@ -784,6 +803,7 @@ public final class ImportModel {
             // It would stop the pages that are read.
             guard !photos.isRunning else { return }
             replaceImport { model in
+                model.chooseSource(.file)
                 model.startOver(at: .file)
                 let page = model.startReading()
                 Task { await model.readFile(at: url, for: page) }
@@ -802,7 +822,7 @@ public final class ImportModel {
         }
         switch result {
         case nil: return
-        case .failure(let error): report(error)
+        case .failure(let error): readFailed(error)
         case .success(let (found, opening)): open(found, opening: opening, from: nil)
         }
     }

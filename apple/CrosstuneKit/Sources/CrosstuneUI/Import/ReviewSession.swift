@@ -147,6 +147,8 @@ public final class ReviewSession {
     private let lineCount: Int
     /// Whether the tunes were pasted, which the help is about.
     private let isPasted: Bool
+    private let source: ImportSourceKind
+    private let reader: ImportReader
     /// Where the playlist is that the tunes came from, or nil for any other source.
     let playlistService: PlaylistLink?
     @ObservationIgnored private var hasReported = false
@@ -155,8 +157,9 @@ public final class ReviewSession {
 
     /// - Parameter unreadCount: How many tunes the source holds past the ones in `read`.
     init(
-        _ read: ListRead, unreadCount: Int = 0, isPasted: Bool = true, playlist: ReviewedPlaylist? = nil,
-        opening: Opening, store: CrosstuneStore, analytics: AnalyticsClient
+        _ read: ListRead, unreadCount: Int = 0, source: ImportSourceKind = .paste, reader: ImportReader = .plain,
+        isPasted: Bool = true, playlist: ReviewedPlaylist? = nil, opening: Opening, store: CrosstuneStore,
+        analytics: AnalyticsClient
     ) {
         let built = buildRows(read.tunes.map(Self.withoutRefusedLinks))
         rows = built.rows
@@ -164,6 +167,8 @@ public final class ReviewSession {
         dropped = built.dropped + unreadCount
         lineCount = read.lineCount
         self.isPasted = isPasted
+        self.source = source
+        self.reader = reader
         playlistService = playlist?.service
         suggestedListName =
             playlist?.name?.cappedCodePoints(Vocabulary.Limits.List.name) ?? ImportCopy.listName(on: .now)
@@ -466,7 +471,7 @@ public final class ReviewSession {
         hasReported = true
         analytics.send(
             .importReviewed(
-                reader: .plain, count: rows.count, duplicates: questions.count,
+                source: source, reader: reader, count: rows.count, duplicates: questions.count,
                 hasWarnings: rows.contains(where: \.shortened)))
     }
 
@@ -509,7 +514,8 @@ public final class ReviewSession {
         }
         analytics.send(
             .importCompleted(
-                reader: .plain, added: result.added, skipped: rows.count { !$0.included }, list: Self.kind(list)))
+                source: source, reader: reader, added: result.added, merged: result.merged,
+                skipped: rows.count { !$0.included }, list: Self.kind(list)))
         return result
     }
 

@@ -65,9 +65,16 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case tunesRemovedFromList(listID: String, count: Int, source: ActionSource? = nil)
 
     case importStarted(entry: ImportEntry)
-    case importReviewed(reader: ImportReader, count: Int, duplicates: Int, hasWarnings: Bool)
-    /// `added` is the tunes added; `skipped` is the rows not added, unchecked or with a blank title.
-    case importCompleted(reader: ImportReader, added: Int, skipped: Int, list: ImportList)
+    case importSourceChosen(source: ImportSourceKind)
+    case importReadFailed(source: ImportSourceKind, reason: ImportReadFailure)
+    /// The answer to the question that the import asks, not a change of the setting.
+    case aiReadingAnswered(kind: AIReadingKind, allowed: Bool)
+    case importReviewed(
+        source: ImportSourceKind, reader: ImportReader, count: Int, duplicates: Int, hasWarnings: Bool)
+    /// `added` is the tunes added; `merged` is the rows merged into tunes that the person already had;
+    /// `skipped` is the rows not added, unchecked or with a blank title.
+    case importCompleted(
+        source: ImportSourceKind, reader: ImportReader, added: Int, merged: Int, skipped: Int, list: ImportList)
 
     case recordingStarted(source: ActionSource)
     case recordingPageOpened(recordingID: String, layout: RecordingPageLayout, source: ActionSource)
@@ -177,6 +184,9 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .tunesAddedToList: "tunes_added_to_list"
         case .tunesRemovedFromList: "tunes_removed_from_list"
         case .importStarted: "import_started"
+        case .importSourceChosen: "import_source_chosen"
+        case .importReadFailed: "import_read_failed"
+        case .aiReadingAnswered: "ai_reading_answered"
         case .importReviewed: "import_reviewed"
         case .importCompleted: "import_completed"
         case .recordingStarted: "recording_started"
@@ -290,14 +300,22 @@ public enum AnalyticsEvent: Sendable, Equatable {
             ["list_id": .string(listID)].adding("source", source.map { AnalyticsValue.string($0.rawValue) })
         case .importStarted(let entry):
             ["entry": .string(entry.rawValue)]
-        case .importReviewed(let reader, let count, let duplicates, let hasWarnings):
+        case .importSourceChosen(let source):
+            ["import_source": .string(source.rawValue)]
+        case .importReadFailed(let source, let reason):
+            ["import_source": .string(source.rawValue), "reason": .string(reason.rawValue)]
+        case .aiReadingAnswered(let kind, let allowed):
+            ["kind": .string(kind.rawValue), "allowed": .bool(allowed)]
+        case .importReviewed(let source, let reader, let count, let duplicates, let hasWarnings):
             [
-                "reader": .string(reader.rawValue), "count_bucket": .count(count),
-                "duplicate_bucket": .count(duplicates), "has_warnings": .bool(hasWarnings),
+                "import_source": .string(source.rawValue), "reader": .string(reader.rawValue),
+                "count_bucket": .count(count), "duplicate_bucket": .count(duplicates),
+                "has_warnings": .bool(hasWarnings),
             ]
-        case .importCompleted(let reader, let added, let skipped, let list):
+        case .importCompleted(let source, let reader, let added, let merged, let skipped, let list):
             [
-                "reader": .string(reader.rawValue), "count_bucket": .count(added),
+                "import_source": .string(source.rawValue), "reader": .string(reader.rawValue),
+                "count_bucket": .count(added), "merged_bucket": .count(merged),
                 "skipped_bucket": .count(skipped), "list": .string(list.rawValue),
             ]
         case .recordingStarted(let source), .microphoneDenied(let source):

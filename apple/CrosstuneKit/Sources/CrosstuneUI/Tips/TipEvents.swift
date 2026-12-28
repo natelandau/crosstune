@@ -9,7 +9,7 @@ public enum TipEvents {
     nonisolated static func tip(for event: AnalyticsEvent) -> AppTipName? {
         switch event {
         case .tuneCreated: .tuneActions
-        case .importCompleted(_, let added, _, _) where added > 0: .tuneActions
+        case .importCompleted(_, _, let added, _, _, _) where added > 0: .tuneActions
         case .tunesAddedToList: .listOrder
         case .listCreated(_, let count) where count > 0: .listOrder
         case .tuneArchived, .bulkEditApplied(.archive, _, _, archived: true): .archivedTunes

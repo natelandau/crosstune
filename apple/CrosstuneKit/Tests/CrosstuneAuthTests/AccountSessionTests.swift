@@ -1113,6 +1113,22 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
     #expect(settings.contains { $0.name == "new_tune_status" } == false)
 }
 
+/// The switch in Settings is on while AI may read either kind.
+@Test(
+    .timeLimit(.minutes(1)),
+    arguments: [(nil, nil, false), (false, true, true), (true, nil, true)] as [(Bool?, Bool?, Bool)])
+func syncedSettingsSayWhetherAIMayReadLists(photos: Bool?, text: Bool?, isAllowed: Bool) async throws {
+    let root = TemporaryRoot()
+    let store = try root.open()
+    try await store.write { writer in
+        try writer.put(UserSettings(aiPhotosAllowed: photos, aiTextAllowed: text))
+    }
+
+    let settings = try await store.read { try AccountSession.syncedSettings(in: $0) }
+
+    #expect(settings.contains(.readListsWithAI(isAllowed)))
+}
+
 /// The device's own settings are known at once; the synced ones only once a sync brings them.
 @MainActor
 @Test(.timeLimit(.minutes(1))) func identifyingBeforeASyncCarriesOnlyTheDeviceSettings() async throws {

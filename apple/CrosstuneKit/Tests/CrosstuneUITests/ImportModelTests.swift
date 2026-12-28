@@ -788,18 +788,22 @@ struct ImportModelTests {
         let lists = try await store.read { db in try TuneList.fetchAll(db) }
         #expect(lists.map(\.name) == ["Fall jam"])
         let listID = try #require(lists.first?.id)
-        #expect(
-            sink.captures.map(\.name) == ["import_started", "import_reviewed", "list_created", "import_completed"])
+        try #require(
+            sink.captures.map(\.name) == [
+                "import_started", "import_source_chosen", "import_reviewed", "list_created", "import_completed",
+            ])
         #expect(sink.captures[0].properties == ["entry": .string("empty_catalog")])
         #expect(
-            sink.captures[1].properties == [
-                "reader": .string("plain"), "count_bucket": .string(Bucket.count(3)),
-                "duplicate_bucket": .string(Bucket.count(1)), "has_warnings": .bool(false),
+            sink.captures[2].properties == [
+                "import_source": .string("paste"), "reader": .string("plain"),
+                "count_bucket": .string(Bucket.count(3)), "duplicate_bucket": .string(Bucket.count(1)),
+                "has_warnings": .bool(false),
             ])
-        #expect(sink.captures[2].properties == ["list_id": .string(listID), "count_bucket": .string(Bucket.count(2))])
+        #expect(sink.captures[3].properties == ["list_id": .string(listID), "count_bucket": .string(Bucket.count(2))])
         #expect(
-            sink.captures[3].properties == [
-                "reader": .string("plain"), "count_bucket": .string(Bucket.count(2)),
+            sink.captures[4].properties == [
+                "import_source": .string("paste"), "reader": .string("plain"),
+                "count_bucket": .string(Bucket.count(2)), "merged_bucket": .string(Bucket.count(0)),
                 "skipped_bucket": .string(Bucket.count(1)), "list": .string("new"),
             ])
     }

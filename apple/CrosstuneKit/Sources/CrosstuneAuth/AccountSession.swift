@@ -640,6 +640,8 @@ public final class AccountSession {
             if let playFirst = PlayFirst(row.playFirst) { settings.append(.playFirst(playFirst)) }
             if let status = TuneStatus(row.newTuneStatus) { settings.append(.newTuneStatus(status)) }
             settings.append(.newTuneGenreSet(isFilled(row.newTuneGenre)))
+            // One switch stands for both answers, and no answer is no.
+            settings.append(.readListsWithAI(row.aiPhotosAllowed == true || row.aiTextAllowed == true))
         }
         if let keepsOffline = try? MetaKey.keepOffline.value(in: db, as: Bool.self) {
             settings.append(.downloadAll(keepsOffline))

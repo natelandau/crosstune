@@ -11,8 +11,8 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
 
 @Test(arguments: [
     (AnalyticsEvent.tuneCreated(source: .catalog, fieldsSet: [.title], tuneID: tuneID), AppTipName?.some(.tuneActions)),
-    (.importCompleted(reader: .plain, added: 12, skipped: 0, list: .none), .tuneActions),
-    (.importCompleted(reader: .plain, added: 0, skipped: 3, list: .none), nil),
+    (.importCompleted(source: .file, reader: .table, added: 12, merged: 0, skipped: 0, list: .none), .tuneActions),
+    (.importCompleted(source: .file, reader: .table, added: 0, merged: 0, skipped: 3, list: .none), nil),
     (.tunesAddedToList(listID: listID, count: 1), .listOrder),
     (.listCreated(listID: listID, count: 2), .listOrder),
     (.listCreated(listID: listID, count: 0), nil),

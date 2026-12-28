@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneSync
 import Foundation
@@ -46,6 +47,7 @@ extension ImportModel {
             // The account can change between two parts.
             guard let service = importService() else {
                 playlistStopNote = ImportCopy.photosAndLinksUnavailable
+                reportReadFailure(.other)
                 return
             }
             let result = await read(for: startReading()) {
@@ -63,13 +65,15 @@ extension ImportModel {
         playlistRead = nil
         openReview(
             makeReview(
-                of: ListRead(tunes: playlist.tunes, lineCount: 0), unreadCount: playlist.goesOnPastLimit ? 1 : 0,
+                of: ListRead(tunes: playlist.tunes, lineCount: 0), by: .playlist,
+                unreadCount: playlist.goesOnPastLimit ? 1 : 0,
                 playlist: ReviewedPlaylist(service: service, name: playlist.name), opening: opening),
             from: .playlist(playlist.link))
     }
 
     private func playlistReadStopped(_ error: any Error) {
         logFailure(error)
+        reportReadFailure(ImportReadFailure(error))
         switch error as? ImportFailure {
         case .privatePlaylist:
             // The person can only change the link, or share the playlist and read it from its start.

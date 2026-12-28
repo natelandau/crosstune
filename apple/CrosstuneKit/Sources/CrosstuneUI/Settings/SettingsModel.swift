@@ -471,6 +471,7 @@ public final class SettingsModel {
     /// Answers for photos and texts at once.
     func setReadsListsWithAI(_ on: Bool) {
         readListsWithAIFailure = nil
+        let changed = on != readsListsWithAI
         let token = pendingReadsListsWithAI.begin(on)
         let store = store
         enqueue {
@@ -481,6 +482,7 @@ public final class SettingsModel {
                 return
             }
             model.pendingReadsListsWithAI.land(token, stored: model.stored.value?.readsListsWithAI)
+            if changed { model.analytics.send(.settingChanged(.readListsWithAI(on))) }
         }
     }
 

@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneSync
 import Foundation
@@ -39,6 +40,7 @@ extension ImportModel {
         case nil: return
         case .failure(let error): report(error)
         case .success:
+            analytics.send(.aiReadingAnswered(kind: permission.readingKind, allowed: true))
             switch purpose {
             case .choosePhotos(let picker, let dropped): showPhotos(with: picker, adding: dropped)
             case .readPhotos: readPhotos()
@@ -49,9 +51,12 @@ extension ImportModel {
 
     /// Goes on without AI. Nothing is sent or stored.
     func declineAI() {
-        guard case .permission = page, let purpose = permissionPurpose, !isReading, !confirmsDiscard else { return }
+        guard case .permission(let permission) = page, let purpose = permissionPurpose, !isReading, !confirmsDiscard
+        else { return }
+        analytics.send(.aiReadingAnswered(kind: permission.readingKind, allowed: false))
         switch purpose {
-        case .readText(let untidy): Task { await openReview(ofText: untidy, read: untidy.list) }
+        case .readText(let untidy):
+            Task { await openReview(ofText: untidy, read: untidy.list, by: untidy.list.reader) }
         case .readPhotos where !photos.tunes.isEmpty: Task { await goOnToPhotoReview() }
         case .choosePhotos where history.previous == .photos: changePage { $0.goBack() }
         case .readPhotos, .choosePhotos: changePage { $0 = ImportPageHistory() }
@@ -100,11 +105,13 @@ extension ImportModel {
             // Photos that were read show without a new yes, since nothing more is sent for them.
             let isGiven = (try? result.get()) == true || (picker == nil && dropped.isEmpty && !photos.tunes.isEmpty)
             if isGiven, !asFirstPage, history.next == .photos {
+                chooseSource(.photo)
                 changePage { $0.goForward() }
                 showPicker(picker)
                 return
             }
             replaceImport { model in
+                model.chooseSource(.photo)
                 if asFirstPage { model.changePage { $0 = ImportPageHistory() } }
                 if isGiven {
                     model.showPhotos(with: picker, adding: dropped)
@@ -165,6 +172,7 @@ extension ImportModel {
         photos.add(taken) { [weak self] unreadable in
             guard let self, !unreadable.isEmpty, !isClosed else { return }
             failure = ScanCopy.unreadable(unreadable)
+            reportReadFailure(.unreadableFile)
         }
         if showsPhotoReading { photos.readWaitingPages(photoRun) }
     }
@@ -190,7 +198,10 @@ extension ImportModel {
                 return await openPhotoReview()
             }
             // The page shows a limit already.
-            if photosNote == nil { failure = sourcesNote }
+            if photosNote == nil, let note = sourcesNote {
+                failure = note
+                if let reason = ImportReadFailure(stop) { reportReadFailure(reason) }
+            }
             return
         }
         let (store, hasPagesToSend) = (store, photos.hasPagesToSend)
@@ -281,10 +292,13 @@ extension ImportModel {
             isAllowed: { await AIPermission.isGiven(for: .photos, in: store) },
             readsLeft: canReadsLeftChange ? nil : reads.photosLeft.map { max(0, $0 - uncounted) },
             limit: reads.freeReadsLeft == nil ? .monthlyLimit : .freeLimit,
+            didFailPage: { [weak self] error in self?.reportReadFailure(ImportReadFailure(error)) },
             didEnd: { [weak self] in
+                guard let self else { return }
                 // Continue shows now, under a press that was not meant for it.
-                self?.holdMainButton()
-                Task { await self?.photosWereRead(on: page) }
+                holdMainButton()
+                if let reason = photos.stop.flatMap(ImportReadFailure.init) { reportReadFailure(reason) }
+                Task { await self.photosWereRead(on: page) }
             })
     }
 
@@ -310,7 +324,7 @@ extension ImportModel {
         replaceImport { model in
             let list = ListRead(tunes: model.photos.tunes, lineCount: 0)
             model.openReview(
-                model.makeReview(of: list, opening: opening), from: .photos(in: model.photos))
+                model.makeReview(of: list, by: .ai, opening: opening), from: .photos(in: model.photos))
         }
     }
 
@@ -353,7 +367,7 @@ extension ImportModel {
     func readWithAI(_ untidy: AIPermission.UntidyText) {
         let text = untidy.text
         guard textAnswers[text] == nil else {
-            Task { await openReview(ofText: untidy, read: listWithAnswer(untidy)) }
+            Task { await openReviewWithAnswer(to: untidy) }
             return
         }
         openReading(of: .text)
@@ -364,14 +378,17 @@ extension ImportModel {
         let (page, sent) = (startReading(), textReads[text])
         Task {
             guard await read(for: page, { await sent?.value }) != nil else { return }
-            await openReview(ofText: untidy, read: listWithAnswer(untidy))
+            await openReviewWithAnswer(to: untidy)
         }
     }
 
-    /// What AI found in the text, or what the device found when AI gave no tunes.
-    private func listWithAnswer(_ untidy: AIPermission.UntidyText) -> ListRead {
-        guard let tunes = textAnswers[untidy.text], !tunes.isEmpty else { return untidy.list }
-        return ListRead(tunes: tunes, lineCount: untidy.list.lineCount)
+    /// Opens the review of what AI found in the text, or of what the device found when AI gave no tunes.
+    private func openReviewWithAnswer(to untidy: AIPermission.UntidyText) async {
+        guard let tunes = textAnswers[untidy.text], !tunes.isEmpty else {
+            return await openReview(ofText: untidy, read: untidy.list, by: untidy.list.reader)
+        }
+        await openReview(
+            ofText: untidy, read: ListRead(tunes: tunes, lineCount: untidy.list.lineCount), by: .ai)
     }
 
     /// Sends one text, and keeps the answer when the read counts.
@@ -413,9 +430,11 @@ extension ImportModel {
         textAnswers = [:]
     }
 
-    private func openReview(ofText untidy: AIPermission.UntidyText, read list: ListRead) async {
+    private func openReview(
+        ofText untidy: AIPermission.UntidyText, read list: ListRead, by reader: ImportReader
+    ) async {
         guard let opening = await readOpening(for: startReading()) else { return }
-        open(list, opening: opening, from: .text(untidy.text))
+        open(list, by: reader, opening: opening, from: .text(untidy.text))
     }
 }
 

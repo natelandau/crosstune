@@ -71,6 +71,20 @@ import Testing
             ])
     }
 
+    @Test func reportsWhetherAIMayReadListsOnceForEachChange() async throws {
+        let store = try root.open()
+        let model = try await loaded(store)
+
+        for isOn in [false, true, true, false] { model.setReadsListsWithAI(isOn) }
+        model.setAudioQuality("low")
+
+        try await eventually { sink.captures.last == changed("audio_quality", .string("low")) }
+        #expect(
+            sink.captures.dropLast() == [
+                changed("read_lists_with_ai", .bool(true)), changed("read_lists_with_ai", .bool(false)),
+            ])
+    }
+
     /// The audio quality change queued last settles last, so the captures before it are final.
     @Test func reportsANewTuneStatusOnceAndNotWhenPickedAgain() async throws {
         let store = try root.open()

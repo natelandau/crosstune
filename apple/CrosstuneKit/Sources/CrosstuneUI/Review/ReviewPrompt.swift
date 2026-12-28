@@ -91,7 +91,7 @@ public final class ReviewPrompt {
     private nonisolated static func milestone(_ event: AnalyticsEvent) -> String? {
         switch event {
         case .tuneCreated: Key.addedTune
-        case .importCompleted(_, let added, _, _) where added > 0: Key.addedTune
+        case .importCompleted(_, _, let added, _, _, _) where added > 0: Key.addedTune
         case .recordingSaved, .audioImported: Key.madeRecording
         case .practiceEnded: Key.practiced
         default: nil
