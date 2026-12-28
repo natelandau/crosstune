@@ -614,6 +614,88 @@ struct ImportModelTests {
         #expect(model.page == .done(added: 0, merged: 1))
     }
 
+    /// What happens to the list chosen for the import, and what the person does before Add.
+    enum ListChange: CaseIterable {
+        case deleted, foundByTheWrite, deletedWithAMergeTune, bothFoundByTheWrite
+        case thenAnotherList, thenANewList
+        case renamed
+
+        var isSeenBeforeAdd: Bool { self != .foundByTheWrite && self != .bothFoundByTheWrite }
+        var deletesTheMergeTune: Bool { self == .deletedWithAMergeTune || self == .bothFoundByTheWrite }
+
+        /// What each press of Add says before one adds the tunes.
+        var said: [String] {
+            switch self {
+            case .deleted, .foundByTheWrite: [ImportCopy.listGone]
+            case .deletedWithAMergeTune, .bothFoundByTheWrite: [ImportCopy.mergeTuneGone, ImportCopy.listGone]
+            case .thenAnotherList, .thenANewList, .renamed: []
+            }
+        }
+
+        /// The name of the list that takes the tune.
+        var list: String? {
+            switch self {
+            case .thenAnotherList: "Other"
+            case .thenANewList: "New"
+            case .renamed: "Renamed"
+            default: nil
+            }
+        }
+    }
+
+    @Test(arguments: ListChange.allCases)
+    func aDeletedListIsSaidUnlessThePersonChoosesAgain(change: ListChange) async throws {
+        try await seed(titles: ["Soldier's Joy"])
+        let (chosen, other) = try await store.write { writer in
+            (try writer.createList("Chosen", at: noon), try writer.createList("Other", at: noon))
+        }
+        let model = await reviewing("Soldier's Joy")
+        let review = try #require(model.review)
+        let target = try #require(try await storedTunes().first)
+        review.answer(change.deletesTheMergeTune ? .merge(with: target.userTune.id) : .keepBoth, row: "row-0")
+        review.listKey = .existing(chosen)
+
+        try await store.write { writer in
+            if change == .renamed {
+                try writer.renameList(chosen, name: "Renamed", at: noon)
+            } else {
+                try writer.deleteList(chosen, at: noon)
+            }
+            if change.deletesTheMergeTune {
+                try writer.deleteTune(target.tune.id, deleteRecordings: false, at: noon)
+            }
+        }
+        if change.isSeenBeforeAdd { review.refresh(try await opening()) }
+        switch change {
+        case .thenAnotherList: review.listKey = .existing(other)
+        case .thenANewList:
+            review.listKey = .new
+            review.listName = "New"
+        default: break
+        }
+
+        for text in change.said {
+            model.readyMainButton(after: model.mainButtonWait)
+            let failures = model.failureCount
+            try await model.add(isStrayPress: true)
+            #expect(model.failureCount == failures)
+            await #expect(throws: CommandError.self) { try await model.add() }
+            #expect(model.failure == text)
+            #expect(review.listKey == .none)
+            #expect(model.canAdd == false)
+            #expect(
+                try await storedTunes().count { $0.userTune.deletedAt == nil } == (change.deletesTheMergeTune ? 0 : 1))
+        }
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(model.page == .done(added: 1, merged: 0))
+        let lists = try await store.read { db in
+            let listIDs = try ListItem.fetchAll(db).map(\.listID)
+            return try TuneList.fetchAll(db).filter { listIDs.contains($0.id) }.map(\.name)
+        }
+        #expect(lists == (change.list.map { [$0] } ?? []))
+    }
+
     @Test func anotherReadIsAnotherReviewWithNoTuneOpen() async throws {
         try await seed()
         let model = await reviewing("Cluck Old Hen")

@@ -85,6 +85,7 @@ public enum ImportCopy {
     public static let mergesIntoOne = "Adds one tune."
     public static let mergeTuneGone =
         "A tune you chose to merge with is no longer in your catalog. Check your choices, then add again."
+    public static let listGone = "The list you chose was deleted. Check your choices, then add again."
     private static let restoresFromArchive = "Brings this tune back from your archive."
 
     public static let whichInstrument = "Which instrument are these tunings for?"

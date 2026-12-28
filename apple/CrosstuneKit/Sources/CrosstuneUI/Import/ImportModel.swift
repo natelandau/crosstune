@@ -379,6 +379,12 @@ public final class ImportModel {
             // Add can now do something else, such as add a tune in place of the merge.
             holdMainButton()
             throw CommandError.importTargetsGone(rows: rows)
+        } catch CommandError.listNotFound {
+            Self.logger.warning("The import failed: the chosen list is gone")
+            failure = ImportCopy.listGone
+            // Add now puts the tunes on no list.
+            holdMainButton()
+            throw CommandError.listNotFound
         } catch let error as ReviewSession.ReviewChanged {
             // The review shows the new question itself.
             holdMainButton()

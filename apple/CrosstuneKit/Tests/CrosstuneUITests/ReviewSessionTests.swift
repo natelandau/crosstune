@@ -498,6 +498,40 @@ struct ReviewSessionTests {
         #expect(fields.showsLooseTuning)
     }
 
+    /// Where an answer sends a tuning that the person edited in the field with no instrument.
+    enum TuningAnswer: CaseIterable { case question, changedInstrument, backToTheAssumedInstrument }
+
+    @Test(arguments: TuningAnswer.allCases)
+    func theFieldOfATuningWithNoInstrumentClosesForGoodAtAnAnswer(answer: TuningAnswer) async throws {
+        // An instrument is assumed only while Settings has none.
+        if answer == .question { try await play(["violin"]) }
+        let review = try await review([
+            FoundTune(title: "A", looseTuning: "XYZQ"),
+            FoundTune(title: "B", looseTuning: answer == .question ? "XYZQ" : "gDGCD"),
+        ])
+        func shown() throws -> ShownTune { review.shownTune(try #require(review.rows.first)) }
+        let assumed = review.assumedTunings.first?.instrument ?? ""
+        #expect(assumed.isEmpty == (answer == .question))
+        if answer == .backToTheAssumedInstrument { review.changeInstrument(assumed, to: .dontImport) }
+        var fields = TuningFields(try shown())
+        fields.setLooseTuning(answer == .question ? "" : "gDGCD", row: "row-0", in: review)
+        fields.follow(try shown())
+        #expect(fields.showsLooseTuning)
+
+        switch answer {
+        case .question: review.answerTunings(.instrument("mandolin"))
+        case .changedInstrument: review.changeInstrument(assumed, to: .dontImport)
+        case .backToTheAssumedInstrument: review.changeInstrument(assumed, to: .instrument(assumed))
+        }
+        fields.follow(try shown())
+        #expect(fields.showsLooseTuning == false)
+
+        // Takes the question away, and its answer with it.
+        review.setIncluded(false, row: "row-1")
+        fields.follow(try shown())
+        #expect(fields.showsLooseTuning == false)
+    }
+
     @Test func theTuningFieldsFollowAnAnswer() async throws {
         try await play(["violin"])
         let review = try await review([FoundTune(title: "A", looseTuning: "XYZQ")])

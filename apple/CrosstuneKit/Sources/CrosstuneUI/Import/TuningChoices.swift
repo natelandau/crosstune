@@ -36,6 +36,16 @@ struct TuningChoices: Equatable, Sendable {
         return Settled(tune: Self.tune(changed, [row]), given: changed, isWaiting: false)
     }
 
+    /// Whether the person gave an answer after `earlier` that can send the loose tuning of `tune`
+    /// somewhere. An answer that only went away, with its question, is none.
+    func hasNewAnswer(since earlier: Self, for tune: FoundTune) -> Bool {
+        if answer != nil, answer != earlier.answer { return true }
+        if changedInstruments.contains(where: { earlier.changedInstruments[$0.key] != $0.value }) { return true }
+        // An answer for the assumed instrument itself is stored as no change.
+        guard case .instrument(let assumed) = settle(tune).given else { return false }
+        return changedInstruments[assumed] == nil && earlier.changedInstruments[assumed] != nil
+    }
+
     private static func tune(_ answer: LooseTuningAnswer, _ rows: [ReviewRow]) -> FoundTune {
         answerLooseTunings(answer, rows: rows)[0].tune
     }

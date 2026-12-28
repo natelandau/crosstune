@@ -63,6 +63,12 @@ public final class ReviewSession {
 
         nonisolated var catalogTuneIDs: Set<String> { Set(catalogTunes.map(\.id)) }
 
+        /// Whether `key` names a list that no longer exists.
+        nonisolated func lacksList(_ key: ListKey) -> Bool {
+            guard case .existing(let id) = key else { return false }
+            return !lists.contains { $0.id == id }
+        }
+
         /// Compares all but `catalog`, which `catalogTunes` alone decides.
         nonisolated static func == (one: Self, other: Self) -> Bool {
             one.newTuneStatus == other.newTuneStatus && one.played == other.played && one.lists == other.lists
@@ -79,8 +85,8 @@ public final class ReviewSession {
     private enum Attempt: Sendable {
         case written(ImportResult)
         case changed(Opening)
-        /// A catalog tune that a row merges into was deleted.
-        case targetsGone(Opening)
+        /// The chosen list, or a catalog tune that a row merges into, was deleted.
+        case choicesGone(Opening)
     }
 
     /// Many lines that give one tune are likely a list in a shape the reader could not split.
@@ -99,7 +105,10 @@ public final class ReviewSession {
     private(set) var names: [String: ReviewRowName]
     /// How many tunes were past the most that one import adds.
     public let dropped: Int
-    public var listKey = ListKey.none
+    public var listKey = ListKey.none {
+        // A new choice settles what became of a deleted list.
+        didSet { hasLostList = false }
+    }
     public var listName: String
     /// The name that a new list gets when the person gives none.
     let suggestedListName: String
@@ -119,6 +128,9 @@ public final class ReviewSession {
     /// ``add()`` says so once before it writes them as new tunes, unless the person gives the row a
     /// new answer or title first. An unchecked row stays here until it is checked again.
     @ObservationIgnored private var lostMerges: [String: String] = [:]
+    /// Whether the chosen list was deleted. ``add()`` says so once before it writes the tunes without
+    /// it, unless the person chooses again first.
+    @ObservationIgnored private var hasLostList = false
     private let openedRows: [ReviewRow]
     private let lineCount: Int
     private let store: CrosstuneStore
@@ -173,7 +185,10 @@ public final class ReviewSession {
             lostMerges = lostMerges.filter { !catalogIDs.contains($0.value) }
         }
         self.opening = opening
-        if case .existing(let id) = listKey, !lists.contains(where: { $0.id == id }) { listKey = .none }
+        if opening.lacksList(listKey) {
+            listKey = .none
+            hasLostList = true
+        }
         show(outcome.followingCatalog(opening, rows: rows))
         if !wasReady, isReadyToAdd { onReadyToAdd() }
     }
@@ -411,13 +426,14 @@ public final class ReviewSession {
     }
 
     /// Adds and merges every checked row in one transaction. When the catalog or Settings changed
-    /// since the person answered, so that a row asks something or lost its merge, nothing is written
+    /// since the person answered, so that a row asks something or a choice is gone, nothing is written
     /// and the review shows the change.
     ///
     /// - Throws: ``CommandError/importTargetsGone(rows:)`` once for each deletion of a tune that a row
-    ///   merged into, and ``ReviewChanged`` when a row asks something new.
+    ///   merged into, then ``CommandError/listNotFound`` once when the chosen list was deleted, and
+    ///   ``ReviewChanged`` when a row asks something new.
     func add() async throws -> ImportResult {
-        if let error = lostMergesError() { throw error }
+        if let error = lostChoiceError() { throw error }
         let list = list
         let plan = ImportPlan(
             tunes: outcome.rowsToWrite.map(planned), list: list, turnOn: outcome.storedInstruments,
@@ -433,9 +449,9 @@ public final class ReviewSession {
         let result: ImportResult
         switch attempt {
         case .written(let written): result = written
-        case .targetsGone(let opening):
+        case .choicesGone(let opening):
             endFailedWrite(with: opening)
-            throw lostMergesError() ?? ReviewChanged()
+            throw lostChoiceError() ?? ReviewChanged()
         case .changed(let opening):
             endFailedWrite(with: opening)
             throw ReviewChanged()
@@ -455,10 +471,12 @@ public final class ReviewSession {
     /// Reads the store and writes the plan in one transaction, so no tune can arrive between the check
     /// and the write.
     private func write(_ plan: ImportPlan) async throws -> Attempt {
-        let (rows, outcome, userID) = (rows, outcome, store.userID)
+        let (rows, outcome, listKey, userID) = (rows, outcome, listKey, store.userID)
         return try await store.write { writer in
             let opening = try Opening.read(writer.db, userID: userID)
-            guard outcome.goneMergeTargets(in: opening).isEmpty else { return .targetsGone(opening) }
+            guard outcome.goneMergeTargets(in: opening).isEmpty, !opening.lacksList(listKey) else {
+                return .choicesGone(opening)
+            }
             guard outcome.followingCatalog(opening, rows: rows).leftToChoose == 0 else {
                 return .changed(opening)
             }
@@ -472,11 +490,17 @@ public final class ReviewSession {
         refresh(opening ?? self.opening)
     }
 
-    /// Names the checked rows that lost their merge, and counts them as said. Nil when there are none.
-    private func lostMergesError() -> (any Error)? {
-        let lost = rows.filter { $0.included && lostMerges[$0.key] != nil }.map(\.key)
-        for key in lost { lostMerges[key] = nil }
-        return lost.isEmpty ? nil : CommandError.importTargetsGone(rows: lost)
+    /// Names the checked rows that lost their merge, or then the lost list, and counts them as said.
+    /// Nil when no choice is lost.
+    private func lostChoiceError() -> (any Error)? {
+        let lostRows = rows.filter { $0.included && lostMerges[$0.key] != nil }.map(\.key)
+        guard lostRows.isEmpty else {
+            for key in lostRows { lostMerges[key] = nil }
+            return CommandError.importTargetsGone(rows: lostRows)
+        }
+        guard hasLostList else { return nil }
+        hasLostList = false
+        return CommandError.listNotFound
     }
 
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")

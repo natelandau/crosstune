@@ -154,9 +154,13 @@ struct TuningFields {
     /// Whether a field shows the tuning that names no instrument.
     private(set) var showsLooseTuning: Bool
     private var editedInstruments: Set<String> = []
+    /// True from an edit of that tuning until an answer sends it to another field.
     private var hasEditedLooseTuning = false
+    /// The answers that the fields followed last.
+    private var tuningChoices: TuningChoices
 
     init(_ shown: ShownTune) {
+        tuningChoices = shown.tuningChoices
         (instruments, showsLooseTuning) = Self.fields(shown, edited: [], hasEditedLooseTuning: false)
     }
 
@@ -169,11 +173,9 @@ struct TuningFields {
             shownAlways.contains(instrument) || settled.tune.tunings[instrument] != nil
                 || settled.tune.capos[instrument] != nil || edited.contains(instrument)
         }
-        // A person who imports no tunings gets no field whose text Add would leave out. An answer
-        // sends the edited text to another field.
+        // A person who imports no tunings gets no field whose text Add would leave out.
         let showsLooseTuning =
-            settled.isWaiting || (instruments.isEmpty && settled.given != .dontImport)
-            || (hasEditedLooseTuning && shown.tuningChoices.answer == nil)
+            settled.isWaiting || (instruments.isEmpty && settled.given != .dontImport) || hasEditedLooseTuning
         return (instruments, showsLooseTuning)
     }
 
@@ -192,6 +194,8 @@ struct TuningFields {
     }
 
     mutating func follow(_ shown: ShownTune) {
+        if shown.tuningChoices.hasNewAnswer(since: tuningChoices, for: shown.row.tune) { hasEditedLooseTuning = false }
+        tuningChoices = shown.tuningChoices
         (instruments, showsLooseTuning) = Self.fields(
             shown, edited: editedInstruments, hasEditedLooseTuning: hasEditedLooseTuning)
     }
