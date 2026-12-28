@@ -1,0 +1,87 @@
+#if os(macOS)
+    import AppKit
+    import SwiftUI
+
+    /// Keeps the tunes of a review where they are on the screen, and the typing in them, when questions
+    /// come, go, or change their height. Put it behind the tunes, in the page that scrolls.
+    ///
+    /// It moves the scroll view itself. The stacks of the page are lazy and only guess the heights of
+    /// what is off the screen, so nothing knows how far a change moves a row before the layout.
+    struct MacTunesInPlace: NSViewRepresentable {
+        let review: ReviewSession
+
+        func makeNSView(context: Context) -> TunesBackground { TunesBackground() }
+
+        func updateNSView(_ view: TunesBackground, context: Context) {
+            review.onWillChange = { [weak view] isAnswer in
+                // The person who answers works in the questions, so an answer leaves the page where it is.
+                if !isAnswer { view?.keepTunesInPlace() }
+            }
+        }
+
+        final class TunesBackground: NSView {
+            /// A view of the tunes, and how far it is from the top of the page on the screen.
+            private typealias Place = (view: NSView, top: CGFloat)
+
+            /// Call it before the page shows a change.
+            fileprivate func keepTunesInPlace() {
+                guard let scrollView = enclosingScrollView, let content = scrollView.documentView else { return }
+                var places = Self.fields(in: content).map { Place($0, top(of: $0, in: scrollView)) }
+                    .filter { $0.top > -$0.view.bounds.height && $0.top < scrollView.contentView.bounds.height }
+                // The field that the person types in goes first.
+                if let typed = places.firstIndex(where: { ($0.view as? NSTextField)?.currentEditor() != nil }) {
+                    places.swapAt(0, typed)
+                }
+                // The stack can take every row off the page until the page scrolls back to them.
+                places.append(Place(self, top(of: self, in: scrollView)))
+                // The run loop does this before it draws the change and before it takes the next key.
+                RunLoop.main.perform { [weak self, places] in
+                    MainActor.assumeIsolated { self?.restore(places) }
+                }
+            }
+
+            private func restore(_ places: [Place]) {
+                guard let window, let scrollView = enclosingScrollView else { return }
+                let editor = window.firstResponder as? NSTextView
+                let typed = editor?.delegate as? NSTextField
+                let selection = editor?.selectedRange()
+                // A scroll shows rows whose heights the stack only guessed, which can move the tunes again.
+                for _ in 0..<5 {
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    guard scroll(scrollView, toRestore: places) else { break }
+                }
+                // AppKit ends the typing in a row that the stack hides between the change and the scroll.
+                guard let typed, let selection, typed.window === window, window.firstResponder === window,
+                    window.makeFirstResponder(typed)
+                else { return }
+                typed.currentEditor()?.selectedRange = selection
+            }
+
+            /// Scrolls as far as the content allows, and returns whether the page moved.
+            private func scroll(_ scrollView: NSScrollView, toRestore places: [Place]) -> Bool {
+                guard let content = scrollView.documentView,
+                    let place = places.first(where: {
+                        $0.view.isDescendant(of: content) && !$0.view.isHiddenOrHasHiddenAncestor
+                    })
+                else { return false }
+                let page = scrollView.contentView.bounds
+                let end = max(content.frame.height - page.height, 0)
+                let offset = min(max(page.minY + top(of: place.view, in: scrollView) - place.top, 0), end)
+                guard abs(offset - page.minY) >= 0.5 else { return false }
+                scrollView.contentView.scroll(to: CGPoint(x: page.minX, y: offset))
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+                return true
+            }
+
+            private func top(of view: NSView, in scrollView: NSScrollView) -> CGFloat {
+                let page = scrollView.contentView
+                return page.convert(view.bounds, from: view).minY - page.bounds.minY
+            }
+
+            private static func fields(in view: NSView) -> [NSTextField] {
+                if let field = view as? NSTextField { return field.isEditable ? [field] : [] }
+                return view.subviews.flatMap(fields)
+            }
+        }
+    }
+#endif

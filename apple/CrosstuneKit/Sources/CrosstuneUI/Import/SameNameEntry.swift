@@ -21,12 +21,7 @@ struct SameNameEntry: Equatable, Identifiable {
     let isTuningWaiting: Bool
     let played: Set<String>
 
-    /// Its own type, since the page scrolls to the row of a tune by its key.
-    struct ID: Hashable {
-        let row: String
-    }
-
-    var id: ID { ID(row: row.key) }
+    var id: String { row.key }
 
     /// One of the tunes that the question compares.
     struct Line: Equatable, Identifiable {
