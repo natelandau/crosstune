@@ -313,8 +313,10 @@ function SheetActions({
   touch: boolean
 }) {
   // A wrapper sizes each button: equal shares on touch, a floor on pointer so a short label such
-  // as OK still reads as a button.
-  const slot = primaryLarge ? 'flex w-full' : touch ? 'flex min-w-0 flex-1' : 'flex min-w-20'
+  // as OK still reads as a button. The floor gives way in a window too narrow for three buttons.
+  const isFull = Boolean(tertiary && primary && cancel !== null)
+  const floor = isFull ? 'min-w-[min(5rem,100vw-16rem)]' : 'min-w-20'
+  const slot = primaryLarge ? 'flex w-full' : touch ? 'flex min-w-0 flex-1' : `flex ${floor}`
   const actions = hasActions({ primary, cancel, tertiary })
   return (
     <>

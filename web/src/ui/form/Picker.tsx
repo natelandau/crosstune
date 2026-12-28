@@ -40,6 +40,13 @@ const EMPTY = '\u0000empty'
 const INVALID = 'ring-danger rounded-(--radius) ring-2 ring-inset'
 
 /**
+ * At the largest text size a value wraps, since even a short one may not fit beside its label.
+ * With a pointer the value holds a copy of its option's text, which has its own one-line rule.
+ */
+const WRAPS_WHEN_LARGE =
+  'in-data-[text-size=large]:py-1.5 in-data-[text-size=large]:wrap-break-word in-data-[text-size=large]:whitespace-normal in-data-[text-size=large]:**:whitespace-normal'
+
+/**
  * A closed choice as a field row: the label leads and the current value trails, eliding
  * first. It opens an action sheet on touch and a popover list box on pointer, with the empty
  * choice, named for what it does, first when there is one.
@@ -99,7 +106,7 @@ export function Picker({
   const shown = chosen?.label ?? emptyLabel ?? ''
   const mask = (option?: PickerOption) => (option?.isMasked ? 'ph-no-capture' : '')
   // A chosen value reads as a value; the empty choice reads like Not set in a text field.
-  const valueClass = `${FIELD_VALUE_SHAPE} ${selected === EMPTY ? 'text-secondary' : 'text-primary'} ${mask(chosen)}`
+  const valueClass = `${FIELD_VALUE_SHAPE} ${WRAPS_WHEN_LARGE} ${selected === EMPTY ? 'text-secondary' : 'text-primary'} ${mask(chosen)}`
 
   if (touch) {
     return (

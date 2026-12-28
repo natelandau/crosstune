@@ -66,7 +66,7 @@ const CAPSULE_SHAPE =
  * than its row, and taller only when its text must wrap.
  */
 const WRAPPING_SHAPE =
-  't-secondary inline-flex min-h-(--size-compact) max-w-full items-center rounded-(--radius-capsule) px-3 text-start break-words'
+  't-secondary inline-flex min-h-(--size-compact) max-w-full items-center rounded-(--radius-capsule) px-3 text-start wrap-anywhere'
 /** A capsule's fill and text with no value set, without its hover. */
 const CAPSULE_UNSET_TONE = 'bg-field text-primary'
 /** A capsule's fill and text holding a value, without its hover. */
