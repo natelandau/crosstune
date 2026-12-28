@@ -9,8 +9,6 @@ final class StubGoogle: URLProtocol {
         case bytes(Int)
         case redirect(to: String)
         case failure(URLError.Code)
-        /// Sends this many bytes, and never ends the answer.
-        case endless(Int)
         /// Never answers.
         case stall
     }
@@ -27,7 +25,6 @@ final class StubGoogle: URLProtocol {
     private struct State {
         var replies: [String: Reply] = [:]
         var sent: [String: [Sent]] = [:]
-        var stopped: [String: [URL]] = [:]
     }
 
     private static let state = Mutex(State())
@@ -42,9 +39,6 @@ final class StubGoogle: URLProtocol {
     }
 
     static func sent(id: String) -> [Sent] { state.withLock { $0.sent[id] ?? [] } }
-
-    /// The requests whose answer has ended, or that were cancelled.
-    static func stopped(id: String) -> [URL] { state.withLock { $0.stopped[id] ?? [] } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -75,23 +69,18 @@ final class StubGoogle: URLProtocol {
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocolDidFinishLoading(self)
         case .failure(let code): client?.urlProtocol(self, didFailWithError: URLError(code))
-        case .endless(let count):
-            answer(url, status: 200, body: Data(repeating: UInt8(ascii: " "), count: count), ends: false)
         case .stall: break
         }
     }
 
-    override func stopLoading() {
-        guard let url = request.url, let id = request.value(forHTTPHeaderField: Self.idHeader) else { return }
-        Self.state.withLock { $0.stopped[id, default: []].append(url) }
-    }
+    override func stopLoading() {}
 
-    private func answer(_ url: URL, status: Int, body: Data, ends: Bool = true) {
+    private func answer(_ url: URL, status: Int, body: Data) {
         guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
         else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)
-        if ends { client?.urlProtocolDidFinishLoading(self) }
+        client?.urlProtocolDidFinishLoading(self)
     }
 
     private static func read(_ stream: InputStream) -> Data {
