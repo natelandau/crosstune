@@ -340,14 +340,15 @@ struct ImportEventsTests {
     }
 
     enum WayBackToAList: CaseIterable {
-        case notNow, timesOutAgain, afterAnotherList, afterAnotherTable, readByAI, asFile, afterAdd
+        case notNow, timesOutAgain, afterAnotherList, afterAnotherTable, readByAI, asFile, asTidyFile, asTableFile
+        case afterAdd
 
         /// How many reviews the person saw, with the ones of other lists.
         var reviewCount: Int {
             switch self {
             case .notNow, .timesOutAgain: 1
             case .afterAnotherList, .readByAI, .asFile, .afterAdd: 2
-            case .afterAnotherTable: 3
+            case .afterAnotherTable, .asTidyFile, .asTableFile: 3
             }
         }
     }
@@ -396,6 +397,18 @@ struct ImportEventsTests {
             await press({ await model.allowAI() }, in: model)
         case .asFile:
             for _ in 1...2 { try await openFile("tunes.txt", Self.untidyList, in: model) }
+        case .asTidyFile:
+            // The other list has the same titles.
+            for text in ["Sally Ann\nLost Girl", "Sally Ann (A)\nLost Girl", "Sally Ann\nLost Girl"] {
+                try await openFile("tunes.txt", text, in: model)
+                #expect(model.page == .review)
+            }
+        case .asTableFile:
+            for text in ["Title,Key\nSally Ann,A", "Title,Key\nSally Ann,G", "Title,Key\nSally Ann,A"] {
+                try await openFile("tunes.csv", text, in: model)
+                await model.pressContinue()
+                #expect(model.page == .review)
+            }
         case .afterAdd:
             await press({ try? await model.add() }, in: model)
             await press({ model.importAnotherList() }, in: model)
@@ -405,21 +418,27 @@ struct ImportEventsTests {
         #expect(events("import_reviewed").count == way.reviewCount)
     }
 
-    /// Each tab is a review of its own, and other columns make no new one.
+    /// Each tab is a review of its own, and other columns make no new one. A file that is opened again is
+    /// read again, so it counts again.
     @Test(arguments: [false, true])
     func eachTabIsReviewedOnce(isSheet: Bool) async throws {
         let model = try await opened()
-        if isSheet {
-            let rows = [["Title", "Key"], ["Sally Ann", "A"]]
-            let tabs = ["Fall", "Spring"].map { Workbook.Tab(name: $0, rows: rows) }
-            let sheet = GoogleSheet(name: "Jam", workbook: Workbook(tabs: tabs, date1904: false))
-            model.pickSheet = { _, _ in sheet }
-            model.choose(.googleSheets)
-            await chooseSheet(in: model)
-        } else {
-            model.openFiles([SharedCases.root.appending(path: "import/workbooks/two-tabs.xlsx")])
+        func open() async throws {
+            if isSheet {
+                let rows = [["Title", "Key"], ["Sally Ann", "A"]]
+                let tabs = ["Fall", "Spring"].map { Workbook.Tab(name: $0, rows: rows) }
+                let sheet = GoogleSheet(name: "Jam", workbook: Workbook(tabs: tabs, date1904: false))
+                model.pickSheet = { _, _ in sheet }
+                await model.pressBackToSource()
+                model.choose(.googleSheets)
+                await chooseSheet(in: model)
+            } else {
+                model.openFiles([SharedCases.root.appending(path: "import/workbooks/two-tabs.xlsx")])
+            }
+            if model.confirmsDiscard { model.discard() }
+            try await eventually { model.page == .tab && !model.isReading }
         }
-        try await eventually { model.page == .tab }
+        try await open()
         for index in [0, 1, 0] {
             while model.page != .tab { model.back() }
             await model.chooseTab(try #require(model.workbook?.tabs[index]))
@@ -433,6 +452,11 @@ struct ImportEventsTests {
         await model.pressContinue()
         #expect(model.page == .review)
         #expect(events("import_reviewed").count == 2)
+
+        try await open()
+        await model.chooseTab(try #require(model.workbook?.tabs[0]))
+        await model.pressContinue()
+        #expect(events("import_reviewed").count == 3)
     }
 
     // MARK: Failures

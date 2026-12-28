@@ -1,6 +1,23 @@
 import CrosstuneCommands
 import Foundation
 
+/// Tells the opened lists of one import apart, so that the review of the same one is reported once.
+enum ListIdentity: Hashable, Sendable {
+    /// A pasted text or a file that holds text. The same text is the same list, also when it is opened
+    /// again.
+    case text(TextKey)
+    /// An Excel file or a Google Sheet, which is another one each time that it is opened, and the tab when
+    /// the person chose one.
+    case workbook(opening: UUID, tab: Int?)
+
+    static func newWorkbook() -> ListIdentity { .workbook(opening: UUID(), tab: nil) }
+
+    func withTab(_ tab: Int) -> ListIdentity {
+        guard case .workbook(let opening, _) = self else { return self }
+        return .workbook(opening: opening, tab: tab)
+    }
+}
+
 /// What a source gave, ready for its next page.
 enum FoundData: Sendable {
     /// `untidyText` is the text of a list that the rules likely read badly, for AI to read.
@@ -42,23 +59,24 @@ enum FoundData: Sendable {
         return tabs.count == 1 ? .table(try ReadTable(first.found, played: played)) : .workbook(found)
     }
 
-    /// Reads the bytes of a file, by the kind that its name gives.
+    /// Reads the bytes of a file, by the kind that its name gives, and tells the file apart from others.
     static func inFile(
         _ data: Data, at url: URL, played: Set<String>, parser: ImportParser,
         readList: (String) async throws -> ListRead
-    ) async throws -> FoundData {
+    ) async throws -> (FoundData, ListIdentity) {
         switch url.pathExtension.lowercased() {
         case "xlsx":
-            return try await parser.run {
+            let found = try await parser.run {
                 try inWorkbook(
                     Workbook.read(data), name: url.deletingPathExtension().lastPathComponent, played: played)
             }
+            return (found, .newWorkbook())
         case "csv", "tsv":
             return try await parser.run {
-                let rows = try DelimitedText.rows(inFile: ImportText.decode(data))
-                let found = FoundTable(table: try ImportTable(rows: rows))
+                let text = ImportText.decode(data)
+                let found = FoundTable(table: try ImportTable(rows: try DelimitedText.rows(inFile: text)))
                 guard !found.isBlank else { throw ImportFile.ReadError.noTunes }
-                return .table(try ReadTable(found, played: played))
+                return (.table(try ReadTable(found, played: played)), .text(TextKey(text)))
             }
         default:
             let text = try await parser.run { ImportText.decode(data) }
@@ -67,7 +85,7 @@ enum FoundData: Sendable {
             if case .list(let read, untidyText: nil) = found, read.tunes.isEmpty {
                 throw ImportFile.ReadError.noTunes
             }
-            return found
+            return (found, .text(TextKey(text)))
         }
     }
 }

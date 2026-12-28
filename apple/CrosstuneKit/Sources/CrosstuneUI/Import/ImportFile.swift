@@ -65,13 +65,13 @@ enum ImportFile {
         var close: @Sendable (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
     }
 
-    /// Reads what the file holds with ``FoundData``.
+    /// Reads what the file holds with ``FoundData``, and tells the file apart from others.
     ///
     /// - Throws: ``ReadError``, or `CancellationError` once the task is cancelled.
     static func found(
         in url: URL, played: Set<String>, access: Access = Access(), parser: ImportParser,
         readFile: (URL) async throws -> Data, readList: (String) async throws -> ListRead
-    ) async throws -> FoundData {
+    ) async throws -> (FoundData, ListIdentity) {
         do {
             let data = try await bytes(of: url, access: access, readFile: readFile)
             return try await FoundData.inFile(data, at: url, played: played, parser: parser, readList: readList)

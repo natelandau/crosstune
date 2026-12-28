@@ -81,17 +81,13 @@ public final class ImportModel {
 
     /// What makes two reviews of a text or a table the same one to the person.
     private struct ReviewedList: Hashable {
-        enum Content: Hashable {
-            case text(TextKey)
-            /// A hash of the cells, so no large sheet is kept only for the reports. Two tabs of a file are
-            /// two lists, also when they hold the same.
-            case table(tab: Int?, cellsHash: Int)
-        }
-
-        let content: Content
+        let list: ListIdentity
         let source: ImportSourceKind
         let reader: ImportReader
     }
+
+    /// The text, the file, or the Google Sheet that the person opened last.
+    @ObservationIgnored private var openedList: ListIdentity?
 
     /// The camera or the photo library, while it shows or should show.
     var requestedPicker: PhotoPicker?
@@ -339,29 +335,20 @@ public final class ImportModel {
     /// Reports the review once it shows and no column is left to choose. Photos, a text, and a table can
     /// lead to a new review of the same tunes, which is not reported again.
     private func reportReviewed() {
-        guard page == .review, columnsLeftToChoose == 0, let review else { return }
-        if case .photos(_, let withTunes) = history.currentBasis {
-            guard reviewedPhotos.insert(withTunes).inserted else { return }
+        guard page == .review, columnsLeftToChoose == 0, let review, !review.isReportSettled else { return }
+        let isNew: Bool
+        switch history.currentBasis {
+        case .photos(_, let withTunes): isNew = reviewedPhotos.insert(withTunes).inserted
+        case .playlist, .partOfPlaylist: isNew = true
+        default:
+            var list = openedList
+            if case .tab(let tab) = history.basis(of: .columns) { list = list?.withTab(tab) }
+            isNew =
+                list.map {
+                    reviewedLists.insert(ReviewedList(list: $0, source: review.source, reader: review.reader)).inserted
+                } ?? true
         }
-        if let content = reviewedContent(of: review) {
-            let reviewed = ReviewedList(content: content, source: review.source, reader: review.reader)
-            guard reviewedLists.insert(reviewed).inserted else { return }
-        }
-        review.reportReviewed()
-    }
-
-    /// The text or the table that the review on show was made from, or nil when it came from neither.
-    private func reviewedContent(of review: ReviewSession) -> ReviewedList.Content? {
-        if let columns {
-            var tab: Int?
-            if case .tab(let id) = history.basis(of: .columns) { tab = id }
-            var hasher = Hasher()
-            hasher.combine(columns.found.table.rows)
-            hasher.combine(columns.found.otherTunes.map(\.title))
-            return .table(tab: tab, cellsHash: hasher.finalize())
-        }
-        if case .text(let pasted) = history.currentBasis { return .text(TextKey(pasted)) }
-        return review.untidyText.map { .text($0.key) }
+        review.settleReport(isNew: isNew)
     }
 
     /// Opens a source's page as the first choice of the import, whatever page shows.
@@ -622,7 +609,7 @@ public final class ImportModel {
             failure = error is ImportTextError ? ImportCopy.pasteTooLarge : failureMessage(error)
             reportReadFailure(readFailure(error))
         case .success(let (found, opening)):
-            await openText(found, opening: opening, from: basis) { model in
+            await openText(found, .text(TextKey(text)), opening: opening, from: basis) { model in
                 // This text took the place of the link.
                 model.chooseSource(.paste)
                 model.playlist = ""
@@ -635,13 +622,13 @@ public final class ImportModel {
     /// AI, after the question when it must be asked. `willOpen` runs once nothing keeps the page from
     /// opening.
     private func openText(
-        _ found: FoundData, opening: ReviewSession.Opening, from basis: ImportBasis?, isFile: Bool = false,
-        willOpen: @escaping @MainActor (ImportModel) -> Void = { _ in }
+        _ found: FoundData, _ identity: ListIdentity, opening: ReviewSession.Opening, from basis: ImportBasis?,
+        isFile: Bool = false, willOpen: @escaping @MainActor (ImportModel) -> Void = { _ in }
     ) async {
         guard case .list(let list, let text?) = found else {
             return replaceImport { model in
                 willOpen(model)
-                model.open(found, opening: opening, from: basis)
+                model.open(found, identity, opening: opening, from: basis)
             }
         }
         guard let isAllowed = await prepareToRead(text) else { return }
@@ -651,6 +638,7 @@ public final class ImportModel {
         let untidy = AIPermission.UntidyText(text: text, list: list, isFile: isFile)
         replaceImport { model in
             willOpen(model)
+            model.openedList = identity
             switch model.reader(of: text, isAllowed: isAllowed) {
             case .device(let reason): model.openDeviceReading(of: untidy, because: reason, opening: opening)
             case .askFirst: model.askToRead(untidy)
@@ -677,7 +665,10 @@ public final class ImportModel {
 
     /// Goes on with what a source gave: a list to the review, a table to its columns, and a file
     /// with several tabs to those. The links of a list that name its tunes are looked up first.
-    func open(_ found: FoundData, opening: ReviewSession.Opening, from basis: ImportBasis?) {
+    func open(
+        _ found: FoundData, _ identity: ListIdentity, opening: ReviewSession.Opening, from basis: ImportBasis?
+    ) {
+        openedList = identity
         switch found {
         case .list(let read, _):
             open(read, by: read.reader, opening: opening, from: basis)
@@ -942,14 +933,15 @@ public final class ImportModel {
         let (store, parser, readFile, readList) = (store, parser, readFile, readList)
         let result = await read(for: page) {
             let opening = try await ReviewSession.Opening.read(from: store)
-            let found = try await ImportFile.found(
+            let (found, identity) = try await ImportFile.found(
                 in: url, played: opening.played, parser: parser, readFile: readFile, readList: readList)
-            return (found, opening)
+            return (found, identity, opening)
         }
         switch result {
         case nil: return
         case .failure(let error): readFailed(error)
-        case .success(let (found, opening)): await openText(found, opening: opening, from: nil, isFile: true)
+        case .success(let (found, identity, opening)):
+            await openText(found, identity, opening: opening, from: nil, isFile: true)
         }
     }
 

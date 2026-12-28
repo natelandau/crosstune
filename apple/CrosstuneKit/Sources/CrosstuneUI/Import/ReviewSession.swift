@@ -157,7 +157,8 @@ public final class ReviewSession {
     let playlistService: PlaylistLink?
     /// What became of the list that the tunes came from, when the device likely read it badly.
     let untidyText: UntidyTextResult?
-    @ObservationIgnored private var hasReported = false
+    /// Whether the review was reported, or needs no report as one of the same tunes was.
+    @ObservationIgnored private(set) var isReportSettled = false
     private let store: CrosstuneStore
     private let analytics: AnalyticsClient
 
@@ -273,7 +274,7 @@ public final class ReviewSession {
         listKey = earlier.listKey
         if earlier.listName != earlier.suggestedListName { listName = earlier.listName }
         if earlier.hasLostList { hasLostList = true }
-        hasReported = earlier.hasReported
+        isReportSettled = earlier.isReportSettled
     }
 
     /// Whether the review shows the help: nothing was read, or the source likely held more than
@@ -492,10 +493,11 @@ public final class ReviewSession {
 
     // MARK: Adding
 
-    /// Reports the review, once.
-    func reportReviewed() {
-        guard !hasReported else { return }
-        hasReported = true
+    /// Reports the review, once, unless `isNew` says that a review of the same tunes was reported.
+    func settleReport(isNew: Bool) {
+        guard !isReportSettled else { return }
+        isReportSettled = true
+        guard isNew else { return }
         analytics.send(
             .importReviewed(
                 source: source, reader: reader, count: rows.count, duplicates: questions.count,

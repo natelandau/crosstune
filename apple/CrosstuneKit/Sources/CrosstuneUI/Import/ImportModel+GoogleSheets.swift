@@ -38,7 +38,7 @@ extension ImportModel {
         switch result {
         case nil, .success(nil): return
         case .success(let (found, opening)?):
-            replaceImport { $0.open(found, opening: opening, from: nil) }
+            replaceImport { $0.open(found, .newWorkbook(), opening: opening, from: nil) }
         case .failure(let error):
             logFailure(error)
             failure = sheetFailureMessage(error)
