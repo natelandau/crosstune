@@ -26,7 +26,12 @@ struct PermissionPage: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: 560, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(PageStyle.pageMargin)
+            #if os(macOS)
+                .padding(.horizontal, MacStyle.sheetMargin)
+                .padding(.vertical, PageStyle.pageMargin)
+            #else
+                .padding(PageStyle.pageMargin)
+            #endif
         }
         .scrollBounceBehavior(.basedOnSize)
         .sheetActions {

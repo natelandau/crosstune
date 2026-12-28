@@ -329,6 +329,8 @@ struct ImportConnectedSourcesTests {
         connection.isOffline = isOffline
         connection.hasService = hasService
         #expect(model.playlistNote == note)
+        // A screen reader would say it over the first letters that the person types.
+        #expect(model.spokenPlaylistNote == (note == ImportCopy.pastePlaylistLink ? nil : note))
         #expect(model.isReadyToContinue == false)
         await model.pressContinue()
         #expect(model.page == .link)
@@ -554,6 +556,26 @@ struct ImportConnectedSourcesTests {
         model.sheetDidClose(platformCoversSheets: platformCoversSheets)
         #expect(model.isReading == false)
         #expect(model.photos.pages.isEmpty)
+        picker.release()
+        await choice.value
+        #expect(model.page == .sheets)
+    }
+
+    /// A window that shows no catalog, as Settings on the Mac, stays when the account changes.
+    @Test func theImportOfAChangedAccountClosesWhileItsSheetIsRead() async throws {
+        let picker = GooglePicker()
+        picker.answer(.success(Self.sheet(["Fall": Self.tunesTab])))
+        picker.hold()
+        let connection = Connection()
+        let model = try await onSheets(picker, connection: connection)
+        let choice = Task { await chooseSheet(in: model) }
+        try await eventually { picker.pickCount == 1 }
+        model.closeIfAccountClosed()
+        #expect(model.isClosed == false)
+
+        connection.hasService = false
+        model.closeIfAccountClosed()
+        #expect(model.isClosed)
         picker.release()
         await choice.value
         #expect(model.page == .sheets)

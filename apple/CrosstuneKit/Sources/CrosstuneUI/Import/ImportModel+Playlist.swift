@@ -16,6 +16,10 @@ extension ImportModel {
         return link == nil && !playlistAddress.isEmpty ? ImportCopy.pastePlaylistLink : nil
     }
 
+    /// ``playlistNote``, for a screen reader to say as it comes. Nil for the one that only says what
+    /// to type, which comes with the first letter.
+    var spokenPlaylistNote: String? { playlistNote == ImportCopy.pastePlaylistLink ? nil : playlistNote }
+
     /// A playlist that was read in part can show its tunes with no connection.
     var canReadPlaylist: Bool {
         switch playlistLink(in: playlist) {

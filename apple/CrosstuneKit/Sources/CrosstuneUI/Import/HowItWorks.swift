@@ -56,6 +56,16 @@ struct HowItWorks: View {
 }
 
 #if os(macOS)
+    /// Marks an area of a source's page that takes dropped files.
+    struct DropAreaSymbol: View {
+        var body: some View {
+            Image(systemName: "tray.and.arrow.up")
+                .font(.system(size: 36))
+                .foregroundStyle(Palette.accent)
+                .accessibilityHidden(true)
+        }
+    }
+
     /// A source's page on the Mac: what the person gives, and beside it how the import goes. It fills
     /// the sheet down to its buttons.
     struct MacSourceLayout<Content: View>: View {
@@ -75,10 +85,13 @@ struct HowItWorks: View {
                     .font(MacStyle.body)
                     .foregroundStyle(Palette.textSecondary)
                 HStack(alignment: .top, spacing: 24) {
+                    // Each column is a group, or a screen reader goes back and forth between their lines.
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .accessibilityElement(children: .contain)
                     HowItWorks(guide: guide)
                         .frame(width: MacStyle.guideWidth)
+                        .accessibilityElement(children: .contain)
                 }
             }
             .padding(.horizontal, MacStyle.sheetMargin)

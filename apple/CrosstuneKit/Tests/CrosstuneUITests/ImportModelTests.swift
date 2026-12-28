@@ -96,6 +96,18 @@ struct ImportModelTests {
         #expect(opened(isOffline: isOffline, hasImportService: hasService).sourcesNote == note)
     }
 
+    /// The page of the sources says why photos cannot be read. Other pages do not.
+    @Test(arguments: [ImportSource?.none, .paste])
+    func aFailureThatThePageSaysAlreadyShowsOnce(source: ImportSource?) async throws {
+        let model = opened(isOffline: true)
+        if let source { model.choose(source) }
+        model.openFiles([root.url.appending(path: "page.jpg")])
+        #expect(model.failure == ImportCopy.offline)
+        #expect(model.failureOverPage == (source == nil ? nil : ImportCopy.offline))
+        model.failure = ImportCopy.fileNotReadable
+        #expect(model.failureOverPage == ImportCopy.fileNotReadable)
+    }
+
     // MARK: Closing
 
     @Test("leaving asks once there is something to lose")

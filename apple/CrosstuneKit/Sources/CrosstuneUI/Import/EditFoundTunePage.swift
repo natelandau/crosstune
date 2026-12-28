@@ -18,8 +18,13 @@ import SwiftUI
                     let shown = review.shownTune(row)
                     Section {
                         if let line = PhotoLine(row.tune) { WrittenLine(line: line, showsWholePage: true) }
-                        FoundTitleField(shown: shown, review: review) { genreFocused = true }
-                            .returnFocuses($genreFocused)
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(ColumnTarget.title.label)
+                                .foregroundStyle(.textPrimary)
+                                .accessibilityHidden(true)
+                            FoundTitleField(shown: shown, review: review) { genreFocused = true }
+                                .returnFocuses($genreFocused)
+                        }
                         FoundTuneNotes(
                             details: "",
                             notes: FoundTuneText.notes(row, notImported: shown.notImported, saysHardToRead: true))
@@ -30,7 +35,10 @@ import SwiftUI
                                 shown.status
                             } set: { status in
                                 review.change(row: row.key) { $0.status = status }
-                            })
+                            }
+                        )
+                        // As segments, so the heading alone names the field.
+                        .environment(\.rowsOutsideForm, true)
                     }
                     Section(TuneFieldLabels.key) {
                         KeyChooser(

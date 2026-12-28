@@ -215,6 +215,19 @@ public final class ImportModel {
         reads.limitOnPhotos.flatMap { ImportCopy.limitOnPhotos($0, allowance: reads.allowance) }
     }
 
+    /// ``failure``, for the top of the page. Nil while the page's own note says the same.
+    var failureOverPage: String? {
+        let note: String? =
+            switch page {
+            case .source: sourcesNote
+            case .photos: photosNote
+            case .link: playlistNote
+            case .sheets: sheetsNote
+            default: nil
+            }
+        return failure == note ? nil : failure
+    }
+
     public func canChoose(_ source: ImportSource) -> Bool {
         if source == .photos, !photos.pages.isEmpty { return true }
         // Nothing more is read for these.
@@ -409,6 +422,13 @@ public final class ImportModel {
             model.opensPlanAfterClose = true
             model.close()
         }
+    }
+
+    /// Closes the import, with no question, once the account that it opened for is no longer open. Its
+    /// tunes have no catalog to go to then.
+    func closeIfAccountClosed() {
+        guard !isAccountOpen(), !isClosed else { return }
+        close()
     }
 
     private func close() {

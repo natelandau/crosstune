@@ -282,7 +282,10 @@ public struct GoogleSheets: Sendable {
         let limit = min(limit, bytesLeft)
         var body = Data()
         for try await byte in bytes {
-            guard body.count < limit else { throw GoogleSheetsError.tooLarge }
+            guard body.count < limit else {
+                bytes.task.cancel()
+                throw GoogleSheetsError.tooLarge
+            }
             body.append(byte)
         }
         bytesLeft -= body.count

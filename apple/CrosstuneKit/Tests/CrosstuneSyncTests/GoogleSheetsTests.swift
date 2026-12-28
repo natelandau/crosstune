@@ -1,5 +1,6 @@
 import AuthenticationServices
 import CrosstuneCommands
+import CrosstuneTestSupport
 import CryptoKit
 import Foundation
 import Synchronization
@@ -310,6 +311,15 @@ struct GoogleSheetsTests {
             let sheets = try sheets(answers, signIn: Self.chosen)
             await #expect(throws: GoogleSheetsError.tooLarge) { try await sheets.pick() }
         }
+    }
+
+    /// Google would send the rest of a large sheet to a person who can no longer get it.
+    @Test func anAnswerOverTheLimitIsNotReceivedToItsEnd() async throws {
+        var answers = Answers()
+        answers.values = .endless(20_000_001)
+        let sheets = try sheets(answers, signIn: Self.chosen)
+        await #expect(throws: GoogleSheetsError.tooLarge) { try await sheets.pick() }
+        try await eventually { StubGoogle.stopped(id: id).contains { $0.path().hasSuffix("values:batchGet") } }
     }
 
     private static let failures: [(StubGoogle.Answer, GoogleSheetsError)] = [

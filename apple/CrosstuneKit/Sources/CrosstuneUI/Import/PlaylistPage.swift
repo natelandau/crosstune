@@ -73,12 +73,16 @@ struct PlaylistPage: View {
     #endif
 
     private var field: some View {
-        TextField(ImportCopy.playlistLink, text: $model.playlist, prompt: Text(ImportCopy.playlistPlaceholder))
+        // The gray of the placeholder on the page of the pasted text.
+        let prompt = Text(ImportCopy.playlistPlaceholder).foregroundStyle(.textSecondary)
+        return TextField(ImportCopy.playlistLink, text: $model.playlist, prompt: prompt)
             .contentMask()
             .textEntry(.url)
             #if os(macOS)
                 .labelsHidden()
                 .textFieldStyle(.macField(leadingSymbol: "link"))
+                // The field's style leaves the placeholder as its name.
+                .accessibilityLabel(ImportCopy.playlistLink)
             #else
                 .submitLabel(.continue)
                 .onSubmit {
@@ -89,6 +93,6 @@ struct PlaylistPage: View {
             .characterLimit(Vocabulary.Limits.Link.url, text: $model.playlist)
             .autocorrectionDisabled()
             .focused($isLinkFocused)
-            .announces(model.playlistNote)
+            .announces(model.spokenPlaylistNote)
     }
 }

@@ -12,6 +12,8 @@ struct ImportHelp: View {
                 .buttonStyle(.text)
         #else
             Link(label, destination: destination)
+                // The text color of the page around it would reach the link.
+                .foregroundStyle(Palette.accent)
         #endif
     }
 }

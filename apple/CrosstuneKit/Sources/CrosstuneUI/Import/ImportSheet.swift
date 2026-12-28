@@ -255,7 +255,7 @@ struct ShowsImportFailure: ViewModifier {
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .top, spacing: 0) {
-                if let failure = model.failure {
+                if let failure = model.failureOverPage {
                     FailureText(failure)
                         .contentMask()
                         .fixedSize(horizontal: false, vertical: true)
@@ -464,6 +464,8 @@ private struct ImportLifecycle: ViewModifier {
             // A sheet that can be covered does not take its disappearance for a close, so a swipe must
             // close it as Cancel does.
             .interactiveDismissDisabled(model.asksBeforeClosing || model.isAdding || model.canBeCovered)
+            // The Settings window on the Mac keeps its sheets when the account changes.
+            .onChange(of: model.isAccountOpen()) { model.closeIfAccountClosed() }
             .onChange(of: model.isClosed) { dismiss() }
             .coversShell(isPickingFile)
             .fileImporter(

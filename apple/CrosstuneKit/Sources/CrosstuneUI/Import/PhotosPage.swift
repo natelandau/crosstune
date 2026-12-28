@@ -13,7 +13,9 @@ struct PhotosPage: View {
                         ImportNote(text: note, model: model)
                     }
                     VStack(spacing: 12) {
-                        if !model.photos.pages.isEmpty {
+                        if model.photos.pages.isEmpty {
+                            DropAreaSymbol()
+                        } else {
                             ScrollView {
                                 PhotoPagesGrid(model: model)
                             }

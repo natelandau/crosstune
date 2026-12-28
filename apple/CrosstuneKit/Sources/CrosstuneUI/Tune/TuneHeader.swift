@@ -226,7 +226,7 @@ struct HeaderTitleField: View {
     let focused: FocusState<Bool>.Binding
     var placeholder = TuneFieldLabels.title
     var characterLimit = Vocabulary.Limits.Tune.title
-    let onCommit: () -> Void
+    let onCommit: @MainActor () -> Void
     let onCancel: () -> Void
 
     var body: some View {

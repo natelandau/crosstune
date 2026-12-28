@@ -11,6 +11,7 @@ struct FilePage: View {
         var body: some View {
             MacSourceLayout(intro: ImportCopy.fileIntro, guide: .file) {
                 VStack(spacing: 12) {
+                    DropAreaSymbol()
                     Text(ImportCopy.dropAFile)
                         .font(MacStyle.body.weight(.semibold))
                         .foregroundStyle(Palette.textPrimary)
