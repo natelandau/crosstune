@@ -128,7 +128,7 @@ struct ColumnHeading: View {
                 .contentMask()
                 .font(PageStyle.secondary)
                 .foregroundStyle(.textSecondary)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 // The menu says the name.
                 .accessibilityHidden(true)
             ValueMenu(

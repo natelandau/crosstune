@@ -57,7 +57,7 @@ struct WrittenCell: View {
             .contentMask()
             .font(PageStyle.body)
             .foregroundStyle(Palette.color(isImported ? .textPrimary : .textSecondary))
-            .lineLimit(3)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(width: width, alignment: .leading)
             .frame(minHeight: Self.minHeight)
             .accessibilityLabel(columnName)
