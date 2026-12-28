@@ -65,12 +65,17 @@ struct MacSheetSize {
         ///
         /// The Settings window is too small for the columns, so a sheet from there takes its room
         /// from the screen, as one with no window does.
-        @MainActor static func importing(from entry: ImportEntry, over window: NSWindow?) -> MacSheetSize {
+        ///
+        /// `screenRoom` is the size of the screen without its menu bar and Dock, nil for the one that
+        /// `window` is on.
+        @MainActor static func importing(
+            from entry: ImportEntry, over window: NSWindow?, screenRoom: CGSize? = nil
+        ) -> MacSheetSize {
             let least = CGSize(width: 720, height: 440)
             // Leaves some of the window or the screen in view around the sheet.
             let margin: CGFloat = 80
-            let screen = window?.screen ?? NSScreen.main
-            let room = (entry == .settings ? nil : window?.frame.size) ?? screen?.visibleFrame.size ?? least
+            let screenRoom = screenRoom ?? (window?.screen ?? NSScreen.main)?.visibleFrame.size
+            let room = (entry == .settings ? nil : window?.frame.size) ?? screenRoom ?? least
             return MacSheetSize(
                 minWidth: least.width, idealWidth: min(max(room.width - margin, least.width), 1160),
                 minHeight: least.height, idealHeight: min(max(room.height - margin, least.height), 680),
