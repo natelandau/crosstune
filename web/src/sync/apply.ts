@@ -4,6 +4,7 @@ import {
   getLocalOnlyRows,
   addLocalOnlyRows,
   releaseLocalOnlyRows,
+  setAITurnedOff,
   setEventsCursor,
   setPullCursor,
 } from '../db/meta'
@@ -11,12 +12,14 @@ import { isFirstPullPending, markFirstPull } from '../db/firstPull'
 import { dependentRecordingId, pendingByRow } from '../db/outbox'
 import { eventTables, rowsTable, syncTables, type CrosstuneDb } from '../db/schema'
 import {
+  isAIAllowed,
   isEventTable,
   isFileTable,
   isSyncTable,
   rowKey,
   stripOwnership,
   type LocalRow,
+  type LocalUserSettings,
   type OutboxEntry,
   type RowRef,
   type StoredTableName,
@@ -101,6 +104,16 @@ function storedAsSent(
 function storeFor(db: CrosstuneDb, table: StoredTableName): Table<object, string> {
   if (table === 'entitlements') return db.entitlements
   return isSyncTable(table) ? rowsTable(db, table) : db[table]
+}
+
+/** Forget that AI was turned off on this device once a stored row holds a yes, from any device. */
+async function clearAITurnedOffAfterYes(
+  db: CrosstuneDb,
+  stores: ReadonlyMap<TableName, readonly object[]>,
+): Promise<void> {
+  const rows = (stores.get('user_settings') ?? []) as readonly LocalUserSettings[]
+  const holdsYes = rows.some((row) => isAIAllowed(row, 'photos') || isAIAllowed(row, 'text'))
+  if (holdsYes) await setAITurnedOff(db, false)
 }
 
 /** Whether the server refused a recording's or scan's upsert for the plan, which then waits in the
@@ -253,6 +266,7 @@ export async function applyPushResults(
     }
 
     for (const [table, rows] of stores) await storeFor(db, table).bulkPut(rows)
+    await clearAITurnedOffAfterYes(db, stores)
     for (const { table, id, serverSeq } of seenVersions) {
       const store = storeFor(db, table) as Table<{ server_seq: number }, string>
       const row = await store.get(id)
@@ -314,6 +328,7 @@ export async function applyPullPage(
       // A table from a newer server has no store here; skipping it keeps the cursor moving.
       if (isSyncTable(table) || table === 'entitlements') await storeFor(db, table).bulkPut(stored)
     }
+    await clearAITurnedOffAfterYes(db, stores)
     await db.outbox.bulkDelete(supersededSeqs)
     await releaseLocalOnlyRows(db, supersededHolds)
     await storePullHolds(db, holds, pending)

@@ -126,6 +126,8 @@ export const NO_TUNES_ON_PAGE = 'No tunes found on this page.'
 export const retryPageName = (action: string, page: string) => `${action}, ${page}`
 /** Shows while AI reads a list in text. */
 export const READING_LIST = 'Reading your list…'
+/** Shows on the review of a list that AI should have read and did not. */
+export const NOT_READ_BY_AI = "AI didn't read this list. Check the tunes before you add them."
 /** Names the part of a photo that a tune was read from. */
 export const LINE_AS_WRITTEN = 'The line as written'
 export const PREVIOUS_PAGE = 'Previous Page'

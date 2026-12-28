@@ -8,6 +8,7 @@ import {
   type TuneStatus,
   USER_SETTINGS_RANGES,
 } from '../api/vocabulary'
+import { setAITurnedOff } from '../db/meta'
 import { storedAudioQualityValue } from '../db/recordings'
 import type { CrosstuneDb } from '../db/schema'
 import {
@@ -194,25 +195,29 @@ export async function setAIAllowed(
 ): Promise<void> {
   const id = settingsId(clerkUserId)
   const permission = AI_PERMISSIONS[kind]
-  await writeTx(db, async () => {
+  const write = async () => {
+    if (allowed) await setAITurnedOff(db, false)
     const existing = await db.user_settings.get(id)
     if (existing && !existing.deleted_at && existing[permission] === allowed) return
     await writeSettings(db, id, existing, { ai: { [permission]: allowed } })
-  })
+  }
+  await writeTx(db, write, [db.meta])
 }
 
-/** Stores one answer for everything that AI may read. */
+/** Stores the answer of the switch in Settings, for everything that AI may read. */
 export async function setAllAIAllowed(
   db: CrosstuneDb,
   clerkUserId: string,
   allowed: boolean,
 ): Promise<void> {
   const id = settingsId(clerkUserId)
-  await writeTx(db, async () => {
+  const write = async () => {
+    await setAITurnedOff(db, !allowed)
     await writeSettings(db, id, await db.user_settings.get(id), {
       ai: { ai_photos_allowed: allowed, ai_text_allowed: allowed },
     })
-  })
+  }
+  await writeTx(db, write, [db.meta])
 }
 
 /** Sets the pitch the tuner takes A4 to be, a whole number held within the allowed range. */

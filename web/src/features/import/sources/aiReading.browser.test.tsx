@@ -27,6 +27,7 @@ import {
   NO_TUNES_IN_FILE,
   NO_TUNES_ON_PAGE,
   NOT_NOW,
+  NOT_READ_BY_AI,
   PAGE_FAILED,
   PASTE,
   PHOTOS,
@@ -722,6 +723,7 @@ describe('a list in text that needs AI', () => {
     await give()
     await button(NOT_NOW).click()
     await expect.element(pageNamed(REVIEW)).toBeVisible()
+    await expect.element(dialog().getByText(NOT_READ_BY_AI)).not.toBeInTheDocument()
     expect(reads.sent).toEqual([])
     // Back passes the page that only led on.
     await button(BACK).click()
@@ -744,6 +746,30 @@ describe('a list in text that needs AI', () => {
     await expect.element(pageNamed(REVIEW)).toBeVisible()
     await expect.element(dialog().getByRole('checkbox').first()).toBeInTheDocument()
     expect(reads.sent).toHaveLength(1)
+  })
+
+  it('the review says that AI did not read the list, until AI reads one', async () => {
+    const reads = heldReads()
+    mountImport({ engine: reads.engine })
+    await paste(UNTIDY)
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(0, { kind: 'failed' })
+    const note = dialog().getByText(NOT_READ_BY_AI)
+    await expect.element(note).toBeVisible()
+    const review = dialog().getByRole('group', { name: REVIEW, exact: true })
+    await expect.element(review).toHaveAccessibleDescription(NOT_READ_BY_AI)
+    // Another page of the review does not end it.
+    await importSheet.retitle(UNTIDY, 'Lost Girl')
+    await expect.element(note).toBeVisible()
+
+    await button(BACK).click()
+    await pasteField().fill(`${UNTIDY}, Forked Deer`)
+    await button(CONTINUE).click()
+    await importSheet.discardReview()
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(1, found('Forked Deer'))
+    await expect.element(button(editTuneName('Forked Deer'))).toBeVisible()
+    await expect.element(note).not.toBeInTheDocument()
   })
 
   it.each<[string, ReadAllowance | null]>([

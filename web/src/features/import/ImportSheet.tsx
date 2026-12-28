@@ -1,5 +1,5 @@
 import { ChevronLeft } from 'lucide-react'
-import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { PagePosition } from '../../api/types'
 import type { ImportEntry } from '../../usage/events'
 import { BACK, CONTINUE, DONE } from '../../ui/confirmCopy'
@@ -25,6 +25,7 @@ import {
   IMPORT_TUNES,
   LOOKING_UP_LINKS,
   NOT_NOW,
+  NOT_READ_BY_AI,
   PASTE,
   PHOTOS,
   PLAYLIST_LINK,
@@ -36,6 +37,7 @@ import {
   readingPageText,
   writeTunesLabel,
 } from './importCopy'
+import { ImportNote } from './ImportNote'
 import type { ImportPage } from './importPages'
 import { OPENER, openerMark } from './openerMark'
 import { LeftToChoose } from './LeftToChoose'
@@ -199,6 +201,8 @@ export function ImportSheet({
   const primary = primaryOf(session)
   const isReviewSubpage = REVIEW_SUBPAGES.has(page.name)
   const visits = useRef<PageVisits>({ scrollOffsets: new WeakMap(), left: null })
+  const isReadWithoutAI = page.name === 'review' && page.isReadWithoutAI === true
+  const noteId = useId()
   return (
     <Sheet
       isOpen={open && !session.closing}
@@ -235,11 +239,17 @@ export function ImportSheet({
       <PageContent
         key={page.name}
         name={spokenNameOf(session)}
+        noteId={isReadWithoutAI ? noteId : undefined}
         isDropTarget={session.isDraggingFiles}
         page={page}
         visits={visits}
       >
         <ErrorLine key={session.refusalId} error={session.error} place="sheet" />
+        {isReadWithoutAI && (
+          <div id={noteId}>
+            <ImportNote text={NOT_READ_BY_AI} />
+          </div>
+        )}
         <CurrentPage session={session} />
       </PageContent>
     </Sheet>
@@ -267,12 +277,15 @@ function markLeft(visits: PageVisits, page: RefObject<ImportPage>, scrollOffset:
  */
 function PageContent({
   name,
+  noteId,
   isDropTarget,
   page,
   visits,
   children,
 }: {
   name: string
+  /** The id of a note that a screen reader reads after the name. */
+  noteId?: string
   isDropTarget: boolean
   page: ImportPage
   visits: RefObject<PageVisits>
@@ -323,6 +336,7 @@ function PageContent({
       ref={content}
       role="group"
       aria-label={name}
+      aria-describedby={noteId}
       tabIndex={-1}
       data-pane-focus
       className={`rounded-(--radius) ${isDropTarget ? 'ring-accent ring-2' : ''}`}

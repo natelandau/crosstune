@@ -44,6 +44,8 @@ export interface ReviewPageData {
   columns: ColumnsPageData | null
   /** The table's row of each tune, in the order of the tunes. */
   tableRows: readonly TableRow[]
+  /** True for a list that AI should have read and did not, which the page says. */
+  isReadWithoutAI?: boolean
 }
 
 /** Tunes that a source found with no table. */
@@ -54,6 +56,8 @@ export interface FoundTunes {
   listName?: string
   /** The text of a list that the rules cannot read well enough on their own. */
   textForAI?: string
+  /** True once such a list goes on with the tunes of the rules, unless the person chose that. */
+  isReadWithoutAI?: boolean
 }
 
 /** A list for AI to read, with where it came from and what the rules read. */

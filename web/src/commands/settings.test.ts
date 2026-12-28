@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { UserSettingsRow } from '../api/types'
+import { getAITurnedOff } from '../db/meta'
 import { pendingBatch, pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
+import { applyPullPage } from '../sync/apply'
 import { openTestDb } from '../test/db'
 import { PROVIDERS } from '../api/vocabulary'
 import {
@@ -259,6 +262,31 @@ describe('the AI answers', () => {
     await putStoredRow({ ai_photos_allowed: true })
     await setAllAIAllowed(db, 'user_1', allowed)
     expect(await pushedAnswers()).toEqual({ ai_photos_allowed: allowed, ai_text_allowed: allowed })
+  })
+
+  it('keeps on this device that the person turned AI off, until any yes', async () => {
+    const pullAnswer = async (allowed: boolean, updated_at: string) => {
+      const row = await db.user_settings.get(settingsId('user_1'))
+      const answers = { ai_photos_allowed: false, ai_text_allowed: allowed }
+      const pulled = { ...row, ...answers, updated_at, user_id: 'user_1' }
+      await applyPullPage(db, [{ table: 'user_settings', row: pulled as UserSettingsRow }], 1)
+    }
+    const yeses: (() => Promise<void>)[] = [
+      () => setAllAIAllowed(db, 'user_1', true),
+      () => setAIAllowed(db, 'user_1', 'text', true),
+      () => pullAnswer(true, '2026-09-12T10:00:00.000Z'),
+    ]
+    expect(await getAITurnedOff(db)).toBe(false)
+    for (const yes of yeses) {
+      await setAllAIAllowed(db, 'user_1', false)
+      expect(await getAITurnedOff(db)).toBe(true)
+      await yes()
+      expect(await getAITurnedOff(db)).toBe(false)
+    }
+    // A no from another device is not this person's answer here.
+    await pullAnswer(false, '2026-09-13T10:00:00.000Z')
+    expect(isAIAllowed(await db.user_settings.get(settingsId('user_1')), 'text')).toBe(false)
+    expect(await getAITurnedOff(db)).toBe(false)
   })
 
   it('allows nothing without a row, or with a deleted one', () => {
