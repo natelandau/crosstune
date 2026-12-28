@@ -1,14 +1,15 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
+import { createList, deleteList, renameList } from '../../../commands/lists'
 import { createTune, deleteTune, updateTune } from '../../../commands/tunes'
 import type { CrosstuneDb } from '../../../db/schema'
 import { openTestDb } from '../../../test/db'
 import { dataProviders } from '../../../test/providers'
 import { foundTune, type FoundTune } from '../foundTune'
-import { MERGE_TUNE_GONE } from '../importCopy'
+import { CHOSEN_LIST_GONE, MERGE_TUNE_GONE } from '../importCopy'
 import * as importing from '../importTunes'
 import { candidateId } from './sameName'
-import { useReview, type ReviewSession } from './useReview'
+import { NEW_LIST, useReview, type ReviewSession } from './useReview'
 
 const catalogTune = (db: CrosstuneDb, title: string) =>
   createTune(db, { title, composer_names: [] }, { status: 'known', learned_from_names: [] })
@@ -206,6 +207,126 @@ it.each([
   await settle(db, review, firstRow)
   await add()
   expect(onAdded).toHaveBeenCalledOnce()
+})
+
+it.each<{
+  name: string
+  gone: ('list' | 'tune')[]
+  when: 'during the review' | 'just before the write'
+  choose?: (review: ReviewSession, otherId: string) => void
+  messages: string[]
+  listedOn: string[]
+}>([
+  {
+    name: 'says once that the list is gone',
+    gone: ['list'],
+    when: 'during the review',
+    messages: [CHOSEN_LIST_GONE],
+    listedOn: [],
+  },
+  {
+    name: 'says once that the list is gone',
+    gone: ['list'],
+    when: 'just before the write',
+    messages: [CHOSEN_LIST_GONE],
+    listedOn: [],
+  },
+  {
+    name: 'says first that the tune of a merge is gone',
+    gone: ['tune', 'list'],
+    when: 'during the review',
+    messages: [MERGE_TUNE_GONE, CHOSEN_LIST_GONE],
+    listedOn: [],
+  },
+  {
+    name: 'says first that the tune of a merge is gone',
+    gone: ['tune', 'list'],
+    when: 'just before the write',
+    messages: [MERGE_TUNE_GONE, CHOSEN_LIST_GONE],
+    listedOn: [],
+  },
+  {
+    name: 'says nothing after the choice of another list',
+    gone: ['list'],
+    when: 'during the review',
+    choose: (review, otherId) => review.setListKey(otherId),
+    messages: [],
+    listedOn: ['Festival'],
+  },
+  {
+    name: 'says nothing after the choice of a new list',
+    gone: ['list'],
+    when: 'during the review',
+    choose: (review) => {
+      review.setListKey(NEW_LIST)
+      review.setListName('Jam')
+    },
+    messages: [],
+    listedOn: ['Jam'],
+  },
+  {
+    name: 'says nothing after the choice of None',
+    gone: ['list'],
+    when: 'during the review',
+    choose: (review) => review.setListKey(null),
+    messages: [],
+    listedOn: [],
+  },
+])('$name when a sync deletes $gone $when', async ({ gone, when, choose, messages, listedOn }) => {
+  const db = openTestDb()
+  const { tuneId } = await catalogTune(db, 'Lost Girl')
+  const chosenId = await createList(db, 'Learning')
+  const otherId = await createList(db, 'Festival')
+  const { review, onAdded } = await reviewOf(db, ['Lost Girl', 'Sally Ann'])
+  await waitFor(() => expect(review.current.lists).toHaveLength(2))
+  act(() => {
+    review.current.mergeAll()
+    review.current.setListKey(chosenId)
+  })
+  const sync = async () => {
+    if (gone.includes('list')) await deleteList(db, chosenId)
+    if (gone.includes('tune')) await deleteTune(db, tuneId, { deleteRecordings: false })
+  }
+  if (when === 'during the review') {
+    await act(sync)
+    await waitFor(() => expect(review.current.listKey).toBeNull())
+    await waitFor(() => expect(review.current.mergeCount).toBe(gone.includes('tune') ? 0 : 1))
+  } else {
+    const { importTunes } = importing
+    vi.spyOn(importing, 'importTunes').mockImplementationOnce(async (...args) => {
+      await sync()
+      return importTunes(...args)
+    })
+  }
+  if (choose) act(() => choose(review.current, otherId))
+
+  const add = () => act(async () => void (await review.current.add()?.catch(() => {})))
+  for (const message of messages) {
+    await add()
+    expect(review.current.error).toBe(message)
+    expect(review.current.listKey).toBeNull()
+    expect(onAdded).not.toHaveBeenCalled()
+    expect(await db.tunes.filter(({ title }) => title === 'Sally Ann').count()).toBe(0)
+  }
+  await add()
+  expect(onAdded).toHaveBeenCalledOnce()
+  const items = await db.list_items.toArray()
+  const listIds = [...new Set(items.map((item) => item.list_id))]
+  expect((await db.lists.bulkGet(listIds)).map((list) => list?.name)).toEqual(listedOn)
+})
+
+it('keeps a chosen list that a sync renames', async () => {
+  const db = openTestDb()
+  const listId = await createList(db, 'Learning')
+  const { review, onAdded } = await reviewOf(db, ['Lost Girl'])
+  await waitFor(() => expect(review.current.lists).toHaveLength(1))
+  act(() => review.current.setListKey(listId))
+  await act(() => renameList(db, listId, 'Festival'))
+  await waitFor(() => expect(review.current.lists).toEqual([{ id: listId, name: 'Festival' }]))
+  await act(async () => {
+    await review.current.add()
+  })
+  expect(onAdded).toHaveBeenCalledWith(expect.objectContaining({ listId }))
 })
 
 it('keeps Keep Both when another row changes', async () => {

@@ -76,6 +76,8 @@ export const PASTE_NOT_LOADED =
   "Crosstune can't read this text right now. Check your connection, reload the page, then try again."
 export const MERGE_TUNE_GONE =
   'A tune you chose to merge with is no longer in your catalog. Check your choices, then add again.'
+export const CHOSEN_LIST_GONE =
+  'The list you chose was deleted. Check your choices, then add again.'
 
 export const PASTE_LABEL = 'Your Tunes'
 export const PASTE_PLACEHOLDER = 'Paste your tunes, one per line'

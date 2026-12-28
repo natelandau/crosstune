@@ -13,9 +13,10 @@ import { useCatalog } from '../../catalog/useCatalog'
 import { useActiveLists } from '../../lists/useLists'
 import { useSettingsRow } from '../../settings/useSettingsRow'
 import type { FoundTune } from '../foundTune'
-import { importListName, MERGE_TUNE_GONE } from '../importCopy'
+import { CHOSEN_LIST_GONE, importListName, MERGE_TUNE_GONE } from '../importCopy'
 import {
   importTunes,
+  ListGoneError,
   TuneGoneError,
   UnansweredNameError,
   type ImportListChoice,
@@ -167,6 +168,8 @@ export function useReview(
   const [tuningAnswer, setTuningAnswer] = useState<TuningAnswer | null>(null)
   const [changedInstruments, setChangedInstruments] = useState<ChangedInstruments>(new Map())
   const [listKey, setListKey] = useState<ImportListKey>(null)
+  // The chosen list was deleted, until the person knows or chooses again.
+  const [isListGone, setIsListGone] = useState(false)
   const [listName, setListName] = useState('')
   const [isEdited, setIsEdited] = useState(false)
 
@@ -198,6 +201,12 @@ export function useReview(
     if (stillAssumed.length !== changedInstruments.size) {
       setChangedInstruments(new Map(stillAssumed))
     }
+  }
+
+  const isExistingList = listKey !== null && listKey !== NEW_LIST
+  if (!pending && isExistingList && activeLists?.every(({ id }) => id !== listKey)) {
+    setListKey(null)
+    setIsListGone(true)
   }
 
   const rowsToWrite = useMemo(
@@ -239,6 +248,11 @@ export function useReview(
   const answered = rowsToWrite.filter((row) => !openRows.has(row.key))
   const canAdd = leftToChoose === 0 && rowsToWrite.length > 0 && !pending
 
+  const chooseList = (key: ImportListKey) => {
+    setListKey(key)
+    setIsListGone(false)
+  }
+
   const fill = (
     tunes: readonly FoundTune[],
     { listName: name = importListName(new Date()), unreadCount = 0 }: StartOptions = {},
@@ -252,7 +266,7 @@ export function useReview(
     setGoneRows([])
     setTuningAnswer(null)
     setChangedInstruments(new Map())
-    setListKey(null)
+    chooseList(null)
     setListName(name)
     setIsEdited(false)
     clear()
@@ -312,6 +326,10 @@ export function useReview(
       settleGone(untold)
       throw new Error(MERGE_TUNE_GONE)
     }
+    if (isListGone) {
+      setIsListGone(false)
+      throw new Error(CHOSEN_LIST_GONE)
+    }
     const list = listChoice()
     let result: ImportResult
     try {
@@ -323,7 +341,15 @@ export function useReview(
       })
     } catch (failure) {
       if (failure instanceof UnansweredNameError) forget(failure.rows)
+      if (failure instanceof ListGoneError) {
+        setListKey(null)
+        throw new Error(CHOSEN_LIST_GONE, { cause: failure })
+      }
       if (!(failure instanceof TuneGoneError)) throw failure
+      if (failure.isListGone) {
+        setListKey(null)
+        setIsListGone(true)
+      }
       forget(failure.rows)
       throw new Error(MERGE_TUNE_GONE, { cause: failure })
     }
@@ -404,7 +430,7 @@ export function useReview(
     ),
     defaultStatus,
     listKey,
-    setListKey: edit(setListKey),
+    setListKey: edit(chooseList),
     lists: (activeLists ?? []).map((list) => ({ id: list.id, name: list.name })),
     listName,
     setListName: edit(setListName),

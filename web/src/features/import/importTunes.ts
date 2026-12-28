@@ -2,7 +2,7 @@ import type { Instrument } from '../../api/vocabulary'
 import { addTunesToList } from '../../commands/bulk'
 import { activeLinksForTune, addLink, type LinkInput } from '../../commands/links'
 import { createList } from '../../commands/lists'
-import { NOTHING_TO_IMPORT, TUNE_NOT_FOUND } from '../../commands/messages'
+import { LIST_NOT_FOUND, NOTHING_TO_IMPORT, TUNE_NOT_FOUND } from '../../commands/messages'
 import { turnOnInstruments } from '../../commands/settings'
 import {
   createTune,
@@ -65,12 +65,25 @@ export interface ImportResult {
 /** A merge names a tune that is no longer in the catalog, so its row needs a new answer. */
 export class TuneGoneError extends Error {
   readonly rows: string[]
+  readonly isListGone: boolean
 
-  /** @param rows - The key of every row whose tune is gone. */
-  constructor(rows: string[]) {
+  /**
+   * @param rows - The key of every row whose tune is gone.
+   * @param isListGone - Whether the chosen list is gone too, so it needs a new choice as well.
+   */
+  constructor(rows: string[], isListGone: boolean) {
     super(TUNE_NOT_FOUND)
     this.name = 'TuneGoneError'
     this.rows = rows
+    this.isListGone = isListGone
+  }
+}
+
+/** The list to add to no longer exists, so the person needs to choose again. */
+export class ListGoneError extends Error {
+  constructor() {
+    super(LIST_NOT_FOUND)
+    this.name = 'ListGoneError'
   }
 }
 
@@ -106,6 +119,12 @@ async function liveEntry(db: CrosstuneDb, userTuneId: string): Promise<CatalogEn
   if (!userTune || userTune.deleted_at) return null
   const tune = await db.tunes.get(userTune.tune_id)
   return tune && !tune.deleted_at ? { tune, userTune } : null
+}
+
+async function isChosenListGone(db: CrosstuneDb, choice: ImportListChoice): Promise<boolean> {
+  if (choice.kind !== 'existing') return false
+  const list = await db.lists.get(choice.listId)
+  return !list || list.deleted_at !== null
 }
 
 /** Save each link that the tune does not have, at the address the API would store. */
@@ -147,13 +166,15 @@ async function mergeIntoEntry(
  *
  * @throws Error when the plan has no tunes.
  * @throws UnansweredNameError when the review did not know a tune with the name of one to add.
- * @throws TuneGoneError when a tune to merge into was deleted.
+ * @throws TuneGoneError when a tune to merge into was deleted. It says if the list was too.
+ * @throws ListGoneError when only the list to add to was deleted.
  */
 export async function importTunes(db: CrosstuneDb, plan: ImportPlan): Promise<ImportResult> {
   if (plan.tunes.length === 0) throw new Error(NOTHING_TO_IMPORT)
   return writeTx(db, async () => {
     const unansweredRows = await findUnansweredRows(db, plan)
     if (unansweredRows.length > 0) throw new UnansweredNameError(unansweredRows)
+    const isListGone = await isChosenListGone(db, plan.list)
     const userTuneIds = new Set<string>()
     const goneRows: string[] = []
     let added = 0
@@ -175,8 +196,9 @@ export async function importTunes(db: CrosstuneDb, plan: ImportPlan): Promise<Im
       userTuneIds.add(planned.userTuneId)
       merged += 1
     }
-    // Thrown after the loop, so it names every such row at once.
-    if (goneRows.length > 0) throw new TuneGoneError(goneRows)
+    // Thrown after the loop, so one error names every such row and the list.
+    if (goneRows.length > 0) throw new TuneGoneError(goneRows, isListGone)
+    if (isListGone) throw new ListGoneError()
 
     let listId: string | null = null
     if (plan.list.kind === 'new') listId = await createList(db, plan.list.name)
