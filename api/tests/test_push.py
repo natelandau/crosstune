@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, NamedTuple
@@ -226,6 +227,37 @@ async def test_link_with_a_non_web_scheme_is_invalid(client, auth_headers) -> No
     )
     assert [r["status"] for r in results] == ["applied", "invalid", "applied"]
     assert "url" in results[1]["reason"]
+
+
+@pytest.mark.parametrize(
+    ("table", "fields"),
+    [
+        ("tunes", {"title": "Sally Ann \ud83d"}),
+        ("recording_links", {"provider": "other", "url": "https://example.com/a?x=\ud83d"}),
+        ("recording_links", {"provider": "other", "url": "https://example.com/\ud83d"}),
+    ],
+    ids=["tune title", "link query", "link path"],
+)
+async def test_text_with_half_an_emoji_does_not_reject_the_batch(
+    client, auth_headers, table: str, fields: dict[str, str]
+) -> None:
+    tune_id = uid()
+    if table == "recording_links":
+        fields = {**fields, "tune_id": tune_id}
+    changes = [
+        change("tunes", tune_id, T0, title="Soldier's Joy"),
+        change(table, uid(), T0, **fields),
+        change("tunes", uid(), T0, title="Forked Deer"),
+    ]
+    # `json.dumps` escapes the half, as a browser does. The client's own encoder refuses it.
+    response = await client.post(
+        "/v1/sync/push",
+        content=json.dumps({"changes": changes}),
+        headers={**auth_headers("user_a"), "Content-Type": "application/json"},
+    )
+    assert response.status_code == 200, response.text
+    statuses = [result["status"] for result in response.json()["results"]]
+    assert statuses == ["applied", "invalid", "applied"]
 
 
 HILL_PAGE = "https://www.slippery-hill.com/content/sally-ann"

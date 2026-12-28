@@ -209,6 +209,7 @@ def normalize_url(url: str, provider: str, provider_ref: str | None) -> str:
         for k, v in parse_qs(parts.query, keep_blank_values=True).items()
         if k not in TRACKING_PARAMS
     ]
-    query = urlencode([(k, v[0]) for k, v in kept])
+    # Half of an emoji has no UTF-8 form, and an error here would fail a whole push.
+    query = urlencode([(k, v[0]) for k, v in kept], errors="replace")
     scheme = "https" if parts.scheme == "http" else parts.scheme
     return urlunparse(parts._replace(scheme=scheme, query=query, fragment=""))
