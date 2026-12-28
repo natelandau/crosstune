@@ -261,6 +261,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const photoPages = usePhotoPages((names) => refuse(unreadableFilesMessage(names)))
   const pageReads = usePageReads()
   const { stop: stopPageReads } = pageReads
+  /** The pages whose tunes the last review of the photos was made with. */
+  const [reviewedPages, setReviewedPages] = useState<ReadonlySet<number>>(new Set())
   const textRead = useTextRead()
   const { stop: stopTextRead } = textRead
   const [fileRead, setFileRead] = useState<Promise<void> | null>(null)
@@ -275,6 +277,14 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     photoPages.clear()
     pageReads.clear()
   }
+  /** Remove the photos that were read, but not one whose tunes came after the review was made. */
+  const clearReviewedPhotos = () => {
+    const { results } = pageReads
+    for (const photo of photoPages.pages) {
+      const isMissing = gaveTunes(results)(photo) && !reviewedPages.has(photo.id)
+      if (isRead(results)(photo) && !isMissing) photoPages.remove(photo.id)
+    }
+  }
   const clearDrafts = () => {
     setText('')
     clearPhotos()
@@ -287,10 +297,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const review = useReview(active, isReviewSettled, ({ added, merged }) => {
     // Only what was added: a list given to another source is still to import.
     if (page.name === 'review' && page.source === 'paste') setText('')
-    if (page.name === 'review' && page.source === 'photo') {
-      stopPageReads()
-      clearPhotos()
-    }
+    if (page.name === 'review' && page.source === 'photo') clearReviewedPhotos()
     clearFileErrors()
     setHistory(historyFrom({ name: 'done', added, merged }))
   })
@@ -588,8 +595,6 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const { pages: photos } = photoPages
   const { results } = pageReads
   const placeRead = pageReads.isReading ? readingPlace(photos, pageReads) : null
-  /** The pages whose tunes the last review of the photos was made with. */
-  const [reviewedPages, setReviewedPages] = useState<ReadonlySet<number>>(new Set())
   // The question about photos stands before their page, so the review is one page further on.
   const isPhotoQuestion = page.name === 'permission' && page.kind === 'photos'
   const ahead = reviewAhead(isPhotoQuestion ? sourcePageOpened(history, 'photos') : history)

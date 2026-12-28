@@ -20,6 +20,7 @@ import {
   DISCARD_IMPORT_TITLE,
   FILE,
   GET_PREMIUM,
+  IMPORT_ANOTHER_LIST,
   IMPORT_OFFLINE,
   IMPORT_TUNES,
   LINE_AS_WRITTEN,
@@ -544,6 +545,27 @@ describe('photos', () => {
     await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
     await expect.element(button(editTuneName('Sally Ann'))).toBeVisible()
     expect(reads.sent).toHaveLength(5)
+  })
+
+  it('Import Another List still has the photo that was not read, and only that one', async () => {
+    const reads = heldReads()
+    const { db } = mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
+    await source(CHOOSE_PHOTOS).click()
+    await choose(await photo('a.jpg', 50), await photo('b.jpg', 70))
+    await button(CONTINUE).click()
+    await reads.answer(0, found('Lost Girl'))
+    await reads.answer(1, { kind: 'failed' })
+    await button(CONTINUE).click()
+    await button(addTunesLabel(1)).click()
+    await button(IMPORT_ANOTHER_LIST).click()
+    await source(CHOOSE_PHOTOS).click()
+    await expect.element(removeButton(0)).toBeVisible()
+    await expect.element(pageImage(1)).not.toBeInTheDocument()
+    await button(CONTINUE).click()
+    await reads.answer(2, found('Sally Ann'))
+    expect(await widthOf(reads.sent[2]!.request)).toBe(70)
+    await button(addTunesLabel(1)).click()
+    await expect.poll(() => storedTitles(db)).toEqual(['Lost Girl', 'Sally Ann'])
   })
 
   it.each([
