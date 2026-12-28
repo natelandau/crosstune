@@ -40,8 +40,8 @@ struct ImportModelTests {
         hasImportService: Bool = true
     ) -> ImportModel {
         let model = ImportModel(
-            store: store, analytics: analytics, entry: entry, isOffline: { isOffline },
-            importService: { hasImportService ? FakeImportService() : nil })
+            store: store, analytics: analytics, entry: entry, googleClientID: "test.apps.googleusercontent.com",
+            isOffline: { isOffline }, importService: { hasImportService ? FakeImportService() : nil })
         model.reportOpening()
         return model
     }

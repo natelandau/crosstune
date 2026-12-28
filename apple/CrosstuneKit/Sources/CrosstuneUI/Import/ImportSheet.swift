@@ -18,6 +18,7 @@ public struct ImportSheet: View {
 
     @Environment(\.store) private var store
     @Environment(\.analytics) private var analytics
+    @Environment(\.googleClientID) private var googleClientID
     @Environment(\.dismiss) private var dismiss
     @Environment(AccountSession.self) private var session: AccountSession?
     @State private var model: ImportModel?
@@ -55,7 +56,7 @@ public struct ImportSheet: View {
     private func makeModel() async {
         guard model == nil, let store else { return }
         let model = ImportModel(
-            store: store, analytics: analytics, entry: entry,
+            store: store, analytics: analytics, entry: entry, googleClientID: googleClientID,
             isOffline: { [session] in session?.isOffline ?? true },
             importService: { [session, store] in
                 // The account can change while the sheet is open, and this sheet's catalog, answer about
@@ -277,9 +278,8 @@ struct ShowsImportFailure: ViewModifier {
     private var pageColor: Color {
         #if os(iOS)
             switch model.page {
-            case .source, .photos, .paste, .link, .file, .tab, .columns, .reading, .review, .editTune, .setForAll:
-                Palette.groupedBackground
-            default: Palette.pageBackground
+            case .permission, .done: Palette.pageBackground
+            default: Palette.groupedBackground
             }
         #else
             Palette.pageBackground
@@ -317,9 +317,7 @@ private struct ImportPageContent: View {
             PermissionPage(permission: permission, model: model, returnKey: returnKey)
         case .photos: PhotosPage(model: model)
         case .link: PlaylistPage(model: model, returnKey: returnKey)
-        case .sheets:
-            // Keeps the page filled, so its title and a drop still have a place.
-            Color.clear
+        case .sheets: SheetsPage(model: model, returnKey: returnKey)
         }
     }
 }

@@ -1,0 +1,303 @@
+import AuthenticationServices
+import CrosstuneCommands
+import CryptoKit
+import Foundation
+import Synchronization
+import Testing
+
+@testable import CrosstuneSync
+
+/// Sign-in to Google, the choice of a sheet there, and the read of its cells.
+@Suite(.timeLimit(.minutes(2)))
+struct GoogleSheetsTests {
+    private static let scope = "https://www.googleapis.com/auth/drive.file"
+    private static let clientID = "123-abc.apps.googleusercontent.com"
+    private static let scheme = "com.googleusercontent.apps.123-abc"
+
+    /// What Google answers in one test.
+    private struct Answers: Sendable {
+        var token = StubGoogle.Answer.json(
+            #"{"access_token": "secret", "refresh_token": "kept", "scope": "\#(GoogleSheetsTests.scope)"}"#)
+        var sheet = StubGoogle.Answer.json(
+            #"{"properties": {"title": "Jam"}, "sheets": [{"properties": {"title": "Fall", "sheetType": "GRID"}}]}"#)
+        var values = StubGoogle.Answer.json(#"{"valueRanges": [{"values": [["Sally Ann"]]}]}"#)
+    }
+
+    private let id = UUID().uuidString
+
+    /// The sheets with an answer to the sign-in page. `answer` gets the address of that page, and
+    /// gives the parameters of the one that Google leads back to.
+    private func sheets(
+        _ answers: Answers = Answers(), signIn answer: @escaping @Sendable ([String: String]) -> [String: String]?
+    ) throws -> GoogleSheets {
+        let session = StubGoogle.session(id: id) { url in
+            switch url.host() {
+            case "oauth2.googleapis.com": answers.token
+            case "sheets.googleapis.com": url.path().hasSuffix("values:batchGet") ? answers.values : answers.sheet
+            default: .failure(.badURL)
+            }
+        }
+        let sheets = GoogleSheets(clientID: Self.clientID, session: session) { page, scheme in
+            #expect(scheme == Self.scheme)
+            guard let parameters = answer(Self.parameters(of: page)) else {
+                throw ASWebAuthenticationSessionError(.canceledLogin)
+            }
+            return try Self.callback(scheme, parameters)
+        }
+        return try #require(sheets)
+    }
+
+    private static func callback(_ scheme: String, _ parameters: [String: String]) throws -> URL {
+        var callback = URLComponents()
+        callback.scheme = scheme
+        callback.path = "/oauth2redirect"
+        callback.queryItems = parameters.map { URLQueryItem(name: $0.key, value: $0.value) }
+        return try #require(callback.url)
+    }
+
+    private static func parameters(of page: URL) -> [String: String] {
+        let items = URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return Dictionary(items.map { ($0.name, $0.value ?? "") }) { first, _ in first }
+    }
+
+    private static func chosen(_ page: [String: String]) -> [String: String] {
+        ["state": page["state"] ?? "", "code": "4/a+b", "picked_file_ids": "file_1-A", "scope": scope]
+    }
+
+    private var sent: [StubGoogle.Sent] { StubGoogle.sent(id: id) }
+
+    // MARK: Sign-in
+
+    @Test func theChosenSheetIsReadWithTheCodeOfThisSignIn() async throws {
+        let page = Mutex<[String: String]>([:])
+        let sheet = try await sheets { parameters in
+            page.withLock { $0 = parameters }
+            return Self.chosen(parameters)
+        }.pick()
+        #expect(sheet?.name == "Jam")
+        #expect(sheet?.workbook.tabs == [Workbook.Tab(name: "Fall", rows: [["Sally Ann"]])])
+        #expect(sheet?.workbook.date1904 == false)
+
+        let asked = page.withLock { $0 }
+        #expect(asked["scope"] == Self.scope)
+        #expect(asked["redirect_uri"] == "\(Self.scheme):/oauth2redirect")
+        #expect(asked["code_challenge_method"] == "S256")
+        let token = try #require(sent.first)
+        #expect(token.method == "POST")
+        // A plus sign in a form is a space.
+        #expect(token.body.contains("code=4%2Fa%2Bb"))
+        let formPage = try #require(URL(string: "https://form.example/?\(token.body)"))
+        let form = Self.parameters(of: formPage)
+        let verifier = try #require(form["code_verifier"])
+        #expect(verifier.utf8.count >= 43)
+        let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64EncodedString()
+            .replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
+        #expect(asked["code_challenge"] == challenge)
+        #expect(sent.dropFirst().allSatisfy { $0.headers["Authorization"] == "Bearer secret" })
+        #expect(sent.count == 3)
+    }
+
+    @Test func eachSignInHasItsOwnSecrets() async throws {
+        let pages = Mutex<[[String: String]]>([])
+        let sheets = try sheets { parameters in
+            pages.withLock { $0.append(parameters) }
+            return nil
+        }
+        _ = try await sheets.pick()
+        _ = try await sheets.pick()
+        let asked = pages.withLock { $0 }
+        try #require(asked.count == 2)
+        #expect(asked[0]["state"] != asked[1]["state"])
+        #expect(asked[0]["code_challenge"] != asked[1]["code_challenge"])
+    }
+
+    @Test(
+        "a callback with another state is refused",
+        arguments: [
+            ["state": "another", "code": "code", "picked_file_ids": "file"],
+            ["code": "code", "picked_file_ids": "file"],
+            ["state": "another", "error": "access_denied"],
+        ])
+    func aCallbackWithAnotherStateIsRefused(callback: [String: String]) async throws {
+        let sheets = try sheets { _ in callback }
+        await #expect(throws: GoogleSheetsError.refused) { try await sheets.pick() }
+        #expect(sent.isEmpty)
+    }
+
+    /// The person closed Google's window, refused there, or chose no sheet.
+    @Test(arguments: [nil, ["error": "access_denied"], ["code": "code"], ["code": "code", "picked_file_ids": ""]])
+    func leavingGoogleWithNoSheetIsNoError(callback: [String: String]?) async throws {
+        let sheets = try sheets { page in
+            callback.map { $0.merging(["state": page["state"] ?? ""]) { first, _ in first } }
+        }
+        #expect(try await sheets.pick() == nil)
+        #expect(sent.isEmpty)
+    }
+
+    @Test(arguments: [
+        #"{"access_token": "secret"}"#,
+        #"{"access_token": "secret", "scope": "openid https://www.googleapis.com/auth/drive.file.other"}"#,
+        #"{"scope": "https://www.googleapis.com/auth/drive.file"}"#, "not JSON",
+    ])
+    func aTokenWithoutTheScopeReadsNothing(token: String) async throws {
+        var answers = Answers()
+        answers.token = .json(token)
+        let sheets = try sheets(answers, signIn: Self.chosen)
+        await #expect(throws: GoogleSheetsError.refused) { try await sheets.pick() }
+        #expect(sent.count == 1)
+    }
+
+    @Test(arguments: ["../../drive/v3/files", "a?b", "a%2Fb", "a b", "ä"])
+    func anOddFileIDGoesIntoNoAddress(file: String) async throws {
+        let sheets = try sheets { page in
+            Self.chosen(page).merging(["picked_file_ids": file]) { _, new in new }
+        }
+        await #expect(throws: GoogleSheetsError.refused) { try await sheets.pick() }
+        #expect(sent.isEmpty)
+    }
+
+    @Test(arguments: [nil, "", "123-abc", "$(GOOGLE_CLIENT_ID)"])
+    func aBuildWithNoClientIDHasNoSheets(clientID: String?) {
+        #expect(GoogleSheets(clientID: clientID) { page, _ in page } == nil)
+    }
+
+    // MARK: Cells
+
+    @Test func cellsReadAsThoseOfAnExcelFile() async throws {
+        var answers = Answers()
+        answers.values = .json(
+            #"""
+            {"valueRanges": [{"values": [
+                [], ["Title", "BPM", "Learned", "Known"], ["", " "], ["Lost\r\nGirl", 0.30000000000000004, 45292, true],
+                ["#N/A", 120.0, 1e20, false, "", null], ["", -2.5]
+            ]}]}
+            """#)
+        let sheet = try await sheets(answers, signIn: Self.chosen).pick()
+        #expect(
+            sheet?.workbook.tabs.first?.rows == [
+                ["Title", "BPM", "Learned", "Known"], ["Lost\nGirl", "0.3", "45292", "TRUE"],
+                ["", "120", "100000000000000000000", "FALSE"], ["", "-2.5"],
+            ])
+        let request = try #require(sent.last)
+        let values = Self.parameters(of: request.url)
+        #expect(values["valueRenderOption"] == "UNFORMATTED_VALUE")
+        #expect(values["dateTimeRenderOption"] == "SERIAL_NUMBER")
+    }
+
+    @Test func onlyVisibleTabsWithCellsAreRead() async throws {
+        var answers = Answers()
+        answers.sheet = .json(
+            #"""
+            {"properties": {"title": "Jam"}, "sheets": [
+                {"properties": {"title": "Chart", "sheetType": "OBJECT"}},
+                {"properties": {"title": "Old", "sheetType": "GRID", "hidden": true}},
+                {"properties": {"title": "Pete's & Jo's/1+1", "sheetType": "GRID"}},
+                {"properties": {"title": "Empty", "sheetType": "GRID"}}
+            ]}
+            """#)
+        answers.values = .json(#"{"valueRanges": [{"values": [["Sally Ann"]]}, {}]}"#)
+        let sheet = try await sheets(answers, signIn: Self.chosen).pick()
+        #expect(
+            sheet?.workbook.tabs == [
+                Workbook.Tab(name: "Pete's & Jo's/1+1", rows: [["Sally Ann"]]), Workbook.Tab(name: "Empty", rows: []),
+            ])
+        let request = try #require(sent.last)
+        let query = try #require(URLComponents(url: request.url, resolvingAgainstBaseURL: false))
+        #expect(
+            query.queryItems?.filter { $0.name == "ranges" }.map(\.value) == ["'Pete''s & Jo''s/1+1'", "'Empty'"])
+        // A server reads a plus sign in a query as a space.
+        #expect(query.percentEncodedQuery?.contains("+") == false)
+    }
+
+    @Test func aSheetWithManyTabsIsReadInGroups() async throws {
+        var answers = Answers()
+        let tabs = (1...23).map { #"{"properties": {"title": "Tab \#($0)", "sheetType": "GRID"}}"# }
+        answers.sheet = .json(
+            #"{"properties": {"title": "Jam"}, "sheets": [\#(tabs.joined(separator: ","))]}"#)
+        let first = answers
+        let id = id
+        let session = StubGoogle.session(id: id) { url in
+            if url.host() == "oauth2.googleapis.com" { return first.token }
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let ranges = query.filter { $0.name == "ranges" }.compactMap(\.value)
+            if ranges.isEmpty { return first.sheet }
+            let values = ranges.map { #"{"values": [["\#($0)"]]}"# }
+            return .json(#"{"valueRanges": [\#(values.joined(separator: ","))]}"#)
+        }
+        let sheets = try #require(
+            GoogleSheets(clientID: Self.clientID, session: session) { page, scheme in
+                try Self.callback(scheme, Self.chosen(Self.parameters(of: page)))
+            })
+        let sheet = try await sheets.pick()
+        #expect(sheet?.workbook.tabs.map(\.rows) == (1...23).map { [["'Tab \($0)'"]] })
+        // Google lets a person read only so many times a minute.
+        #expect(sent.count < 8)
+    }
+
+    // MARK: Failures
+
+    @Test func aSheetOverALimitIsRefused() async throws {
+        let row = "[\(Array(repeating: "1", count: 250).joined(separator: ","))]"
+        let manyCells = Array(repeating: row, count: 4_001)
+        let longCell = String(repeating: "a", count: 50_001)
+        for values in [
+            StubGoogle.Answer.json(#"{"valueRanges": [{"values": [\#(manyCells.joined(separator: ","))]}]}"#),
+            .json(#"{"valueRanges": [{"values": [["\#(longCell)"]]}]}"#), .bytes(20_000_001),
+        ] {
+            var answers = Answers()
+            answers.values = values
+            let sheets = try sheets(answers, signIn: Self.chosen)
+            await #expect(throws: GoogleSheetsError.tooLarge) { try await sheets.pick() }
+        }
+    }
+
+    private static let failures: [(StubGoogle.Answer, GoogleSheetsError)] = [
+        (.failure(.notConnectedToInternet), .offline), (.failure(.timedOut), .timedOut),
+        (.failure(.cannotConnectToHost), .other), (.json("{}", status: 403), .other), (.json("[]"), .other),
+        // The token must reach no other address.
+        (.redirect(to: "https://other.example/"), .other),
+    ]
+
+    @Test(arguments: 0..<6)
+    func aReadThatFailsSaysWhy(index: Int) async throws {
+        let (answer, failure) = Self.failures[index]
+        var answers = Answers()
+        answers.values = answer
+        let sheets = try sheets(answers, signIn: Self.chosen)
+        await #expect(throws: failure) { try await sheets.pick() }
+        #expect(sent.contains { $0.url.host() == "other.example" } == false)
+    }
+
+    @Test func aCancelledPickStopsAndReadsNoMore() async throws {
+        var answers = Answers()
+        answers.sheet = .stall
+        let sheets = try sheets(answers, signIn: Self.chosen)
+        let pick = Task { try await sheets.pick() }
+        let id = id
+        while StubGoogle.sent(id: id).count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        pick.cancel()
+        await #expect(throws: CancellationError.self) { try await pick.value }
+        #expect(sent.count == 2)
+    }
+
+    /// The person can leave the import while Google's window is open, and choose a sheet there after.
+    @Test func aSheetChosenAfterThePersonLeftIsNotRead() async throws {
+        let id = id
+        let session = StubGoogle.session(id: id) { _ in .stall }
+        let (isOpen, opened) = AsyncStream<Void>.makeStream()
+        let (isChosen, chosen) = AsyncStream<Void>.makeStream()
+        let sheets = try #require(
+            GoogleSheets(clientID: Self.clientID, session: session) { page, scheme in
+                opened.finish()
+                // The window does not close by itself, so this waits in a task that is not cancelled.
+                await Task { for await _ in isChosen {} }.value
+                return try Self.callback(scheme, Self.chosen(Self.parameters(of: page)))
+            })
+        let pick = Task { try await sheets.pick() }
+        for await _ in isOpen {}
+        pick.cancel()
+        chosen.finish()
+        await #expect(throws: CancellationError.self) { try await pick.value }
+        #expect(sent.isEmpty)
+    }
+}

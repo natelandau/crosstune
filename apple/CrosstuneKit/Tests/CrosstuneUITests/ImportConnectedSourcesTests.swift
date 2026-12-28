@@ -4,12 +4,13 @@ import CrosstuneSync
 import CrosstuneTestSupport
 import Foundation
 import GRDB
+import Synchronization
 import Testing
 
 @testable import CrosstuneCommands
 @testable import CrosstuneUI
 
-/// How a playlist, which only a connection can read, leads to the review.
+/// How a playlist and a Google Sheet, which only a connection can read, lead to the review.
 @MainActor
 @Suite(.timeLimit(.minutes(2)))
 struct ImportConnectedSourcesTests {
@@ -30,7 +31,8 @@ struct ImportConnectedSourcesTests {
     }
 
     private func opened(
-        _ service: FakeImportService = FakeImportService(), connection: Connection = Connection()
+        _ service: FakeImportService = FakeImportService(), connection: Connection = Connection(),
+        googleClientID: String? = "test.apps.googleusercontent.com"
     ) async throws -> ImportModel {
         try await store.write { writer in
             try writer.put(
@@ -40,8 +42,8 @@ struct ImportConnectedSourcesTests {
                 at: noon)
         }
         return ImportModel(
-            store: store, analytics: .noop, entry: .settings, isOffline: { connection.isOffline },
-            importService: { connection.hasService ? service : nil })
+            store: store, analytics: .noop, entry: .settings, googleClientID: googleClientID,
+            isOffline: { connection.isOffline }, importService: { connection.hasService ? service : nil })
     }
 
     // MARK: Playlists
@@ -247,5 +249,191 @@ struct ImportConnectedSourcesTests {
         #expect(service.playlistRequests.count == 1)
         model.discard()
         try await eventually { titles(model) == ["Lost Girl"] }
+    }
+
+    // MARK: Google Sheets
+
+    /// Stands in for the choice of a sheet at Google. No test opens Google's page.
+    private final class GooglePicker: Sendable {
+        private struct State {
+            var answer: Result<GoogleSheet?, any Error> = .success(nil)
+            var isHeld = false
+            var waiter: CheckedContinuation<Void, Never>?
+            var pickCount = 0
+        }
+
+        private let state = Mutex(State())
+
+        var pickCount: Int { state.withLock { $0.pickCount } }
+
+        func answer(_ answer: Result<GoogleSheet?, any Error>) { state.withLock { $0.answer = answer } }
+        func hold() { state.withLock { $0.isHeld = true } }
+        func release() {
+            state.withLock { state in
+                state.isHeld = false
+                state.waiter?.resume()
+                state.waiter = nil
+            }
+        }
+
+        func pick() async throws -> GoogleSheet? {
+            await withCheckedContinuation { continuation in
+                state.withLock { state in
+                    state.pickCount += 1
+                    if state.isHeld { state.waiter = continuation } else { continuation.resume() }
+                }
+            }
+            return try state.withLock { $0.answer }.get()
+        }
+    }
+
+    private static func sheet(_ tabs: [String: [[String]]]) -> GoogleSheet {
+        GoogleSheet(
+            name: "Jam",
+            workbook: Workbook(
+                tabs: tabs.sorted { $0.key < $1.key }.map { Workbook.Tab(name: $0.key, rows: $0.value) },
+                date1904: false))
+    }
+
+    private static let tunesTab = [["Title", "Key"], ["Sally Ann", "A"], ["Lost Girl", "G"]]
+
+    /// A model on the page of Google Sheets, whose main button takes a press.
+    private func onSheets(_ picker: GooglePicker, connection: Connection = Connection()) async throws -> ImportModel {
+        let model = try await opened(connection: connection)
+        model.pickSheet = { _, _ in try await picker.pick() }
+        model.choose(.googleSheets)
+        model.readyMainButton(after: model.mainButtonWait)
+        return model
+    }
+
+    private func chooseSheet(in model: ImportModel, isStrayPress: Bool = false) async {
+        await model.chooseGoogleSheet(isStrayPress: isStrayPress) { page, _ in page }
+    }
+
+    @Test func aGoogleSheetOpensItsTabsOrItsOnlyTable() async throws {
+        let picker = GooglePicker()
+        let model = try await onSheets(picker)
+        picker.answer(.success(Self.sheet(["Fall": Self.tunesTab, "Empty": []])))
+        await chooseSheet(in: model)
+        #expect(model.page == .columns)
+        await model.pressContinue()
+        #expect(titles(model) == ["Sally Ann", "Lost Girl"])
+
+        model.back()
+        model.back()
+        #expect(model.page == .sheets)
+        model.readyMainButton(after: model.mainButtonWait)
+        picker.answer(.success(Self.sheet(["Fall": Self.tunesTab, "Spring": [["Title"], ["Sandy Boys"]]])))
+        await chooseSheet(in: model)
+        #expect(model.page == .tab)
+        #expect(model.workbook?.name == "Jam")
+    }
+
+    @Test func importAnotherListLeadsBackToTheTabsOfTheSheet() async throws {
+        let picker = GooglePicker()
+        picker.answer(.success(Self.sheet(["Fall": Self.tunesTab, "Spring": [["Title"], ["Sandy Boys"]]])))
+        let model = try await onSheets(picker)
+        await chooseSheet(in: model)
+        await model.chooseTab(try #require(model.workbook?.tabs.first))
+        await model.pressContinue()
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        model.readyMainButton(after: model.mainButtonWait)
+        model.importAnotherList()
+        #expect(model.page == .tab)
+        model.back()
+        #expect(model.page == .sheets)
+        #expect(picker.pickCount == 1)
+    }
+
+    @Test func leavingGoogleWithNoSheetStaysOnThePage() async throws {
+        let picker = GooglePicker()
+        let model = try await onSheets(picker)
+        await chooseSheet(in: model)
+        #expect(picker.pickCount == 1)
+        #expect(model.page == .sheets)
+        #expect(model.failure == nil)
+        #expect(model.isReading == false)
+    }
+
+    /// Google's window can stay open over the import after the person leaves its page.
+    @Test(arguments: [true, false])
+    func aSheetChosenAfterThePersonLeftOpensNoPage(isClosing: Bool) async throws {
+        let picker = GooglePicker()
+        picker.answer(.success(Self.sheet(["Fall": Self.tunesTab])))
+        picker.hold()
+        let model = try await onSheets(picker)
+        let choice = Task { await chooseSheet(in: model) }
+        try await eventually { picker.pickCount == 1 }
+        // A second press opens no second window, and a dropped file takes the place of nothing.
+        await chooseSheet(in: model)
+        #expect(picker.pickCount == 1)
+        #expect(model.canOpenFiles == false)
+
+        if isClosing { model.requestClose() } else { model.back() }
+        #expect(model.isReading == false)
+        picker.release()
+        await choice.value
+        #expect(model.page == (isClosing ? .sheets : .source))
+        #expect(model.isClosed == isClosing)
+        #expect(model.columns == nil)
+        #expect(model.failure == nil)
+    }
+
+    private static let sheetFailures: [(Result<GoogleSheet?, any Error>, String)] = [
+        (.failure(GoogleSheetsError.offline), ImportCopy.offline),
+        (.failure(GoogleSheetsError.tooLarge), ImportCopy.workbookTooLarge),
+        (.failure(GoogleSheetsError.refused), failureMessage(GoogleSheetsError.refused)),
+        (.success(sheet(["Empty": []])), ImportCopy.noTunesFound), (.success(sheet([:])), ImportCopy.noTunesFound),
+    ]
+
+    @Test(arguments: 0..<5)
+    func aSheetThatCannotBeReadSaysWhy(index: Int) async throws {
+        let (answer, failure) = Self.sheetFailures[index]
+        let picker = GooglePicker()
+        picker.answer(answer)
+        let model = try await onSheets(picker)
+        await chooseSheet(in: model)
+        #expect(model.failure == failure)
+        #expect(model.page == .sheets)
+    }
+
+    @Test func anotherSheetAsksBeforeItReplacesAnEditedReview() async throws {
+        let picker = GooglePicker()
+        picker.answer(.success(Self.sheet(["Fall": Self.tunesTab])))
+        let model = try await onSheets(picker)
+        await chooseSheet(in: model)
+        await model.pressContinue()
+        model.review?.setTitle("Sally Ann Johnson", row: "row-0")
+        model.back()
+        model.back()
+        model.readyMainButton(after: model.mainButtonWait)
+        await chooseSheet(in: model)
+        #expect(model.confirmsDiscard)
+        #expect(model.page == .sheets)
+        model.discard()
+        #expect(model.page == .columns)
+        #expect(model.review == nil)
+    }
+
+    @Test func aPressThatIsNotMeantForTheButtonOpensNoWindow() async throws {
+        let picker = GooglePicker()
+        let connection = Connection()
+        let model = try await onSheets(picker, connection: connection)
+        await chooseSheet(in: model, isStrayPress: true)
+        model.holdMainButton()
+        await chooseSheet(in: model)
+        model.readyMainButton(after: model.mainButtonWait)
+        connection.isOffline = true
+        await chooseSheet(in: model)
+        #expect(picker.pickCount == 0)
+    }
+
+    @Test(arguments: [nil, ""])
+    func aBuildThatCannotSignInToGoogleOpensNoSheets(clientID: String?) async throws {
+        let model = try await opened(googleClientID: clientID)
+        #expect(model.canChoose(.googleSheets) == false)
+        model.choose(.googleSheets)
+        #expect(model.page == .source)
     }
 }

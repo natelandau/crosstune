@@ -76,7 +76,7 @@ private struct RichText {
 /// Reads the part that holds the cells of a tab.
 final class SheetReader: WorkbookPartReader {
     /// Up to `IV`, the last column of an old Excel file.
-    private static let columnLimit = 256
+    static let columnLimit = 256
 
     private(set) var rows: [[String]] = []
     private(set) var size: TableSize

@@ -122,7 +122,7 @@ private struct ImportSourceRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(choice.label)
                         .font(PageStyle.body)
-                    Text(choice.detail)
+                    Text(isComingSoon ? ImportCopy.googleSheetsComingSoon : choice.detail)
                         .font(PageStyle.secondary)
                         .foregroundStyle(.textSecondary)
                 }
@@ -133,6 +133,8 @@ private struct ImportSourceRow: View {
         }
         .dimmedWhenDisabled(!model.canChoose(choice.source))
     }
+
+    private var isComingSoon: Bool { choice.source == .googleSheets && !model.hasGoogleSheets }
 
     private func choose() { model.choose(choice.source, with: choice.picker) }
 }

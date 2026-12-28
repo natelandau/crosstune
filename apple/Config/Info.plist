@@ -10,6 +10,8 @@
 	<string>$(APP_STORE_ID)</string>
 	<key>CrosstuneStorageOrigin</key>
 	<string>$(CROSSTUNE_STORAGE_ORIGIN)</string>
+	<key>GoogleClientID</key>
+	<string>$(GOOGLE_CLIENT_ID)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSAppleMusicUsageDescription</key>

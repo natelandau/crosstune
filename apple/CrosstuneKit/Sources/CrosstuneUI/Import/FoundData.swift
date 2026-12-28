@@ -32,6 +32,16 @@ enum FoundData: Sendable {
         return found.isBlank ? nil : try ReadTable(found, played: played)
     }
 
+    /// Reads the cells of a workbook: as a table when only one of its tabs holds something.
+    ///
+    /// - Throws: ``ImportFile/ReadError/noTunes`` when none does, or `CancellationError`.
+    static func inWorkbook(_ workbook: Workbook, name: String, played: Set<String>) throws -> FoundData {
+        let found = try FoundWorkbook(workbook, name: name)
+        let tabs = found.tabs.filter { !$0.isBlank }
+        guard let first = tabs.first else { throw ImportFile.ReadError.noTunes }
+        return tabs.count == 1 ? .table(try ReadTable(first.found, played: played)) : .workbook(found)
+    }
+
     /// Reads the bytes of a file, by the kind that its name gives.
     static func inFile(
         _ data: Data, at url: URL, played: Set<String>, parser: ImportParser,
@@ -40,11 +50,8 @@ enum FoundData: Sendable {
         switch url.pathExtension.lowercased() {
         case "xlsx":
             return try await parser.run {
-                let workbook = try FoundWorkbook(
-                    Workbook.read(data), name: url.deletingPathExtension().lastPathComponent)
-                let tabs = workbook.tabs.filter { !$0.isBlank }
-                guard let first = tabs.first else { throw ImportFile.ReadError.noTunes }
-                return tabs.count == 1 ? .table(try ReadTable(first.found, played: played)) : .workbook(workbook)
+                try inWorkbook(
+                    Workbook.read(data), name: url.deletingPathExtension().lastPathComponent, played: played)
             }
         case "csv", "tsv":
             return try await parser.run {

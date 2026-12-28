@@ -166,6 +166,25 @@ public enum ImportCopy {
     static let helpWithPlaylists = "Help with playlists"
     static let playlistsHelpURL = URL(string: "\(helpURL.absoluteString)/playlists")!
 
+    static let googleSheetsComingSoon = "Coming soon"
+    static let continueWithGoogle = "Continue with Google"
+    static let sheetsHeading = "Choose a sheet from Google"
+    static let sheetsNotes = [
+        "Sign in to Google, then choose the sheet with your tunes. Crosstune can open only the sheet you choose.",
+        googleMentionsEditing,
+    ]
+    static let sheetsIntro = "Choose a sheet from your Google account."
+    static let sheetsNoteLarge = "Crosstune can open only the sheet you choose. \(googleMentionsEditing)"
+    private static let googleMentionsEditing =
+        "Google will also mention editing. Crosstune only reads your sheet and never changes it."
+    static let sheetsSteps = [
+        "Sign in to Google.", "Choose the sheet with your tunes.", "If it has several tabs, choose one.",
+        "Check that each column goes to the right place, then add your tunes.",
+    ]
+    static let sheetsTip = "Your columns can have any names and be in any order."
+    static let helpWithSheets = "Help with Google Sheets"
+    static let sheetsHelpURL = URL(string: "\(helpURL.absoluteString)/google-sheets")!
+
     // For a screen reader, on the progress view of what is read.
     static let readingFile = "Reading the file"
     static let readingText = "Reading the text"

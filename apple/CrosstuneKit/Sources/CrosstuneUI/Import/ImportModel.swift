@@ -34,8 +34,10 @@ public final class ImportModel {
     var playlistStopNote: String?
     /// How far the lookup of a list's links has come, while it runs.
     private(set) var linkProgress: LinkLookupProgress?
-    /// The opened file while the person chooses one of its tabs.
+    /// The opened file or Google Sheet while the person chooses one of its tabs.
     private(set) var workbook: FoundWorkbook?
+    /// The page of the source that gave ``workbook``.
+    private var workbookPage = ImportPage.file
     /// The table that the review is made from, with the choices of its columns. The page of the
     /// columns and the review both show it, so a window that changes size keeps the choices.
     private(set) var columns: ReadTable?
@@ -108,7 +110,13 @@ public final class ImportModel {
     var readList: @Sendable (String) async throws -> ListRead = { text in
         try await ImportParser.shared.run { try ListReader.read(text) }
     }
-    private let parser = ImportParser.shared
+    /// What the app signs in to Google as. A build without one offers no Google Sheets.
+    let googleClientID: String?
+    /// Lets the person choose a sheet at Google, and reads it. A test gives its own answers.
+    var pickSheet: @Sendable (_ clientID: String?, @escaping GoogleSheets.SignIn) async throws -> GoogleSheet? = {
+        try await GoogleSheets(clientID: $0, signIn: $1)?.pick()
+    }
+    let parser = ImportParser.shared
     /// Asks a link's service for its title, on this device. A test gives its own answers.
     var lookUpLink: @Sendable (String) async throws -> ResolvedLink = { try await LinkLookup().lookUp($0) }
 
@@ -127,13 +135,14 @@ public final class ImportModel {
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
     public init(
-        store: CrosstuneStore, analytics: AnalyticsClient, entry: ImportEntry,
+        store: CrosstuneStore, analytics: AnalyticsClient, entry: ImportEntry, googleClientID: String? = nil,
         isOffline: @escaping @MainActor () -> Bool,
         importService: @escaping @MainActor () -> (any ImportService)?
     ) {
         self.store = store
         self.analytics = analytics
         self.entry = entry
+        self.googleClientID = googleClientID
         isOfflineNow = isOffline
         self.importService = importService
         // The API counts a page as soon as it is sent.
@@ -177,6 +186,7 @@ public final class ImportModel {
 
     public func canChoose(_ source: ImportSource) -> Bool {
         if source == .photos, !photos.pages.isEmpty { return true }
+        if source == .googleSheets, !hasGoogleSheets { return false }
         if source.needsConnection, isOfflineNow() { return false }
         guard source.needsImportService else { return true }
         return importService() != nil && (source != .photos || reads.limitOnPhotos == nil)
@@ -253,7 +263,7 @@ public final class ImportModel {
         changePage {
             $0 = ImportPageHistory()
             if hasTabs {
-                $0.open(.file)
+                $0.open(workbookPage)
                 $0.open(.tab)
             }
         }
@@ -435,13 +445,13 @@ public final class ImportModel {
 
     private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    /// Whether the page has a Continue button. A file and a tab open their next page themselves, so
-    /// the page of the file has one only to go forward again after Back. Photos open the review
-    /// themselves too, unless a page has no tunes to show.
+    /// Whether the page has a Continue button. A file, a Google Sheet, and a tab open their next page
+    /// themselves, so the pages of the first two have one only to go forward again after Back. Photos
+    /// open the review themselves too, unless a page has no tunes to show.
     public var showsContinue: Bool {
         switch page {
         case .paste, .link, .columns, .photos: true
-        case .file: history.next != nil
+        case .file, .sheets: history.next != nil
         case .reading: isReadyToContinue
         default: false
         }
@@ -453,7 +463,7 @@ public final class ImportModel {
         case .paste: hasText
         case .link: canReadPlaylist || history.isNext(from: .playlist(playlistAddress))
         case .columns: columns != nil && columnsLeftToChoose == 0 && pendingChoices == nil
-        case .file: history.next != nil
+        case .file, .sheets: history.next != nil
         case .photos: !photos.pages.isEmpty && !photos.isPreparing
         case .reading: showsPhotoReading && !photos.isReading && !photos.tunes.isEmpty
         default: false
@@ -536,7 +546,7 @@ public final class ImportModel {
 
     /// Goes on with what a source gave: a list to the review, a table to its columns, and a file
     /// with several tabs to those. The links of a list that name its tunes are looked up first.
-    private func open(_ found: FoundData, opening: ReviewSession.Opening, from basis: ImportBasis?) {
+    func open(_ found: FoundData, opening: ReviewSession.Opening, from basis: ImportBasis?) {
         switch found {
         case .list(let read, let needsAI):
             listNeedsAI = needsAI
@@ -544,6 +554,7 @@ public final class ImportModel {
         case .table(let table): openColumns(table, opening: opening, from: basis)
         case .workbook(let workbook):
             self.workbook = workbook
+            workbookPage = page
             hasImportedTab = false
             changePage { $0.open(.tab, from: basis) }
         }
