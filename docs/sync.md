@@ -175,8 +175,8 @@ keeps serving older clients. The rest of the system: `architecture.md`.
     sign-in to that account.
 - A file that only the device holds stays in device backups. A file the
   server holds stays out.
-- A pulled row that is in the outbox with a newer local timestamp keeps the
-  local row. The next push settles it.
+- A pulled row never overwrites a change in the outbox with a newer local
+  timestamp. The next push settles it.
 - Every sync loop, file transfers included, checks before each request
   that its engine has not been stopped, so an engine stopped during
   sign-out never sends one account's request with the next account's
