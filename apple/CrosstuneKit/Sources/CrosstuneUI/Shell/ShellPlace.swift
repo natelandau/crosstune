@@ -72,17 +72,17 @@ final class ShellPlace {
     private(set) var knowsSize = false
     /// Whether the Settings sheet is up over a compact window.
     var settingsSheetShown = false
-    /// The import or export sheet that is open, and what presents it. Its host never changes while it
+    /// The ``ShellPresentedSheet`` that is open, and what presents it. Its host never changes while it
     /// shows, since a sheet that moves is a new sheet and loses what was typed in it.
-    private var importExport: (sheet: ImportExportSheet, host: ShellSheetHost)?
-    /// What becomes of the Settings sheet once the import or export sheet closes.
+    private var presented: (sheet: ShellPresentedSheet, host: ShellSheetHost)?
+    /// What becomes of the Settings sheet once the ``ShellPresentedSheet`` closes.
     private enum SettingsSheetChange {
         /// The window narrowed on the Settings tab under the other sheet, and can present only one.
         case opens
         /// The person went elsewhere, such as from a widget, while the other sheet lay over Settings.
         case closes
     }
-    @ObservationIgnored private var changeAfterImportExport: SettingsSheetChange?
+    @ObservationIgnored private var changeAfterPresentedSheet: SettingsSheetChange?
     /// Whether the catalog replaces a saved Settings tab, which a compact window lacks,
     /// until the musician closes the Settings sheet or the window widens.
     private(set) var catalogReplacesSettings = false
@@ -267,12 +267,12 @@ final class ShellPlace {
     /// where it was left. Does nothing with no sheet up, which keeps a restored Settings tab saved
     /// as the scene's.
     ///
-    /// An import or export over the sheet would be lost with it, so then the sheet closes after that.
+    /// A ``ShellPresentedSheet`` over it would be lost with it, so then it closes after that one.
     private func closeSettingsSheet() {
-        changeAfterImportExport = nil
+        changeAfterPresentedSheet = nil
         guard settingsSheetShown else { return }
-        if importExport?.host == .settingsSheet {
-            changeAfterImportExport = .closes
+        if presented?.host == .settingsSheet {
+            changeAfterPresentedSheet = .closes
         } else {
             settingsSheetChanged(shown: false)
         }
@@ -303,7 +303,7 @@ final class ShellPlace {
 
     /// Opens the Settings sheet over a compact window where it was left.
     func showSettings() {
-        changeAfterImportExport = nil
+        changeAfterPresentedSheet = nil
         settingsSheetShown = true
     }
 
@@ -315,30 +315,30 @@ final class ShellPlace {
         guard !shown else { return }
         catalogReplacesSettings = false
         // The sheet over Settings goes with it.
-        if importExport?.host == .settingsSheet { importExport = nil }
-        changeAfterImportExport = nil
+        if presented?.host == .settingsSheet { presented = nil }
+        changeAfterPresentedSheet = nil
     }
 
-    /// Opens the import or export sheet over what the window shows: the Settings sheet while that is
+    /// Opens a sheet of the shell over what the window shows: the Settings sheet while that is
     /// up, else the window itself.
-    func openImportExport(_ sheet: ImportExportSheet) {
-        importExport = (sheet, settingsSheetShown ? .settingsSheet : .window)
+    func openSheet(_ sheet: ShellPresentedSheet) {
+        presented = (sheet, settingsSheetShown ? .settingsSheet : .window)
     }
 
-    /// The open import or export sheet, for the host that presents it.
-    func importExportSheet(from host: ShellSheetHost) -> Binding<ImportExportSheet?> {
+    /// The open ``ShellPresentedSheet``, for the host that presents it.
+    func presentedSheet(from host: ShellSheetHost) -> Binding<ShellPresentedSheet?> {
         Binding { [self] in
-            importExport?.host == host ? importExport?.sheet : nil
+            presented?.host == host ? presented?.sheet : nil
         } set: { [self] sheet in
-            if sheet == nil, importExport?.host == host { importExport = nil }
+            if sheet == nil, presented?.host == host { presented = nil }
         }
     }
 
     /// Puts Settings where the window's size wants it, or closes it when the person went elsewhere,
-    /// once the import or export sheet that held it back has gone.
-    func importExportClosed() {
-        let change = changeAfterImportExport
-        changeAfterImportExport = nil
+    /// once the ``ShellPresentedSheet`` that held it back has gone.
+    func presentedSheetClosed() {
+        let change = changeAfterPresentedSheet
+        changeAfterPresentedSheet = nil
         switch change {
         case .opens: settingsSheetShown = true
         case .closes:
@@ -385,7 +385,7 @@ final class ShellPlace {
         if tab == .settings {
             catalogReplacesSettings = true
             tab = .catalog
-            if importExport?.host == .window { changeAfterImportExport = .opens } else { showSettings() }
+            if presented?.host == .window { changeAfterPresentedSheet = .opens } else { showSettings() }
         }
     }
 
@@ -400,11 +400,11 @@ final class ShellPlace {
     /// Moves Settings from the sheet to its tab as the window widens, since only a compact window
     /// shows it as a sheet. Carries the page on show to the regular shell.
     ///
-    /// An import or export over that sheet keeps it up until ``importExportClosed()``.
+    /// A ``ShellPresentedSheet`` over that sheet keeps it up until ``presentedSheetClosed()``.
     func widened() {
         // The writes to the tabs' paths below are not the person going elsewhere.
-        let change = changeAfterImportExport
-        defer { changeAfterImportExport = change == .closes ? .closes : nil }
+        let change = changeAfterPresentedSheet
+        defer { changeAfterPresentedSheet = change == .closes ? .closes : nil }
         carry()
         knowsSize = true
         isCompact = false
@@ -414,7 +414,7 @@ final class ShellPlace {
         }
         catalogReplacesSettings = false
         if change == .opens { tab = .settings }
-        guard settingsSheetShown, importExport?.host != .settingsSheet else { return }
+        guard settingsSheetShown, presented?.host != .settingsSheet else { return }
         settingsSheetShown = false
         tab = .settings
     }

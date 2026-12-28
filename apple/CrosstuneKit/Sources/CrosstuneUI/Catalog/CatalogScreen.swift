@@ -104,7 +104,7 @@ private struct CatalogContent: View {
     #if os(macOS)
         @State private var showsImport = false
     #else
-        @Environment(\.openImportExport) private var openImportExport
+        @Environment(\.openShellSheet) private var openShellSheet
     #endif
     @State private var isShown = false
     @State private var selection = TuneSelection()
@@ -616,7 +616,7 @@ private struct CatalogContent: View {
         #if os(macOS)
             showsImport = true
         #else
-            openImportExport?(.importTunes(.emptyCatalog))
+            openShellSheet?(.importTunes(.emptyCatalog))
         #endif
     }
 

@@ -98,8 +98,8 @@ public struct AppShell: View {
                     if next == .compact { place.narrowed() } else if next == .regular { place.widened() }
                 }
                 .modifier(SettingsSheetPresentation(place: place))
-                .modifier(ImportExportSheets(place: place, host: .window))
-                .environment(\.openImportExport, ImportExportOpener(place: place))
+                .modifier(ShellPresentedSheets(place: place, host: .window))
+                .environment(\.openShellSheet, ShellSheetOpener(place: place))
             #endif
             .modifier(NewTuneCommand(open: openNewTune))
             .modifier(ListSheets())

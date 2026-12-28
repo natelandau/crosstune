@@ -1154,7 +1154,7 @@ struct ShellPlaceTests {
         @MainActor func open(in place: ShellPlace) {
             place.restore(tab: .catalog, compact: self == .settingsSheet)
             if self != .emptyCatalog { place.showSettingsPage(.category(.importExport)) }
-            place.openImportExport(.importTunes(self == .emptyCatalog ? .emptyCatalog : .settings))
+            place.openSheet(.importTunes(self == .emptyCatalog ? .emptyCatalog : .settings))
         }
     }
 
@@ -1164,12 +1164,12 @@ struct ShellPlaceTests {
     func aChangeOfTheWindowsSizeKeepsTheOpenImport(_ start: ImportStart) {
         let place = ShellPlace()
         start.open(in: place)
-        let sheet = place.importExportSheet(from: start.host).wrappedValue
+        let sheet = place.presentedSheet(from: start.host).wrappedValue
         #expect(sheet != nil)
 
         for change in [place.narrowed, place.widened, place.narrowed] {
             change()
-            #expect(place.importExportSheet(from: start.host).wrappedValue == sheet)
+            #expect(place.presentedSheet(from: start.host).wrappedValue == sheet)
             #expect(place.settingsSheetShown == (start == .settingsSheet))
         }
     }
@@ -1179,8 +1179,8 @@ struct ShellPlaceTests {
         ImportStart.settingsSheet.open(in: place)
         place.widened()
 
-        place.importExportSheet(from: .settingsSheet).wrappedValue = nil
-        place.importExportClosed()
+        place.presentedSheet(from: .settingsSheet).wrappedValue = nil
+        place.presentedSheetClosed()
 
         #expect(place.settingsSheetShown == false)
         #expect(place.tab == .settings)
@@ -1192,8 +1192,8 @@ struct ShellPlaceTests {
         ImportStart.settingsTab.open(in: place)
         place.narrowed()
 
-        place.importExportSheet(from: .window).wrappedValue = nil
-        place.importExportClosed()
+        place.presentedSheet(from: .window).wrappedValue = nil
+        place.presentedSheetClosed()
 
         #expect(place.settingsSheetShown)
         #expect(place.settingsPath == NavigationPath([SettingsPage.category(.importExport)]))
@@ -1206,8 +1206,8 @@ struct ShellPlaceTests {
         place.narrowed()
         place.widened()
 
-        place.importExportSheet(from: .window).wrappedValue = nil
-        place.importExportClosed()
+        place.presentedSheet(from: .window).wrappedValue = nil
+        place.presentedSheetClosed()
 
         #expect(place.tab == .settings)
         #expect(place.settingsSheetShown == false)
@@ -1225,11 +1225,11 @@ struct ShellPlaceTests {
         place.tabList = "list-1"
         place.tab = .lists
         if widensAfter { place.widened() }
-        #expect(place.importExportSheet(from: .settingsSheet).wrappedValue != nil)
+        #expect(place.presentedSheet(from: .settingsSheet).wrappedValue != nil)
         #expect(place.settingsSheetShown)
 
-        place.importExportSheet(from: .settingsSheet).wrappedValue = nil
-        place.importExportClosed()
+        place.presentedSheet(from: .settingsSheet).wrappedValue = nil
+        place.presentedSheetClosed()
         #expect(place.settingsSheetShown == false)
         #expect(place.tab == .lists)
         #expect(place.tabList == "list-1")
@@ -1243,7 +1243,7 @@ struct ShellPlaceTests {
         place.settingsSheetChanged(shown: false)
         place.showSettings()
 
-        #expect(place.importExportSheet(from: .settingsSheet).wrappedValue == nil)
+        #expect(place.presentedSheet(from: .settingsSheet).wrappedValue == nil)
     }
 
     @Test func theMacSidebarShowsTheTunerRow() {

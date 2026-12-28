@@ -21,7 +21,7 @@
                         }
                     }
             }
-            .modifier(ImportExportSheets(place: place, host: .settingsSheet))
+            .modifier(ShellPresentedSheets(place: place, host: .settingsSheet))
             .modifier(PlanSheets(presenter: premium, purchase: purchase, host: .settingsSheet, place: place))
             .shellSheet()
         }

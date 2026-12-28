@@ -4,25 +4,29 @@ import CrosstuneDiagnostics
 import CrosstuneStore
 import SwiftUI
 
-/// The sheet that brings tunes in, or the one that takes everything out.
-enum ImportExportSheet: Hashable, Identifiable {
+/// A sheet that holds work of the person, so the shell presents it on iPhone and iPad.
+///
+/// It names the sheet only. What the person types stays in the sheet's own state.
+enum ShellPresentedSheet: Hashable, Identifiable {
     case importTunes(ImportEntry)
     case exportData
+    case signIn(AuthMode)
+    case deleteAccount
 
     var id: Self { self }
 }
 
-/// Opens an import or export sheet over one window. Compared by the place's identity, so a body pass
+/// Opens a ``ShellPresentedSheet`` over one window. Compared by the place's identity, so a body pass
 /// that hands down the same place leaves every reader alone.
-struct ImportExportOpener: Equatable {
+struct ShellSheetOpener: Equatable {
     private let place: ShellPlace
 
     @MainActor init(place: ShellPlace) {
         self.place = place
     }
 
-    @MainActor func callAsFunction(_ sheet: ImportExportSheet) {
-        place.openImportExport(sheet)
+    @MainActor func callAsFunction(_ sheet: ShellPresentedSheet) {
+        place.openSheet(sheet)
     }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -31,16 +35,16 @@ struct ImportExportOpener: Equatable {
 }
 
 extension EnvironmentValues {
-    /// Opens the import and export sheets on iPhone and iPad. Supplied by the shell; nil outside it.
-    @Entry var openImportExport: ImportExportOpener?
+    /// Opens a ``ShellPresentedSheet`` on iPhone and iPad. Supplied by the shell; nil outside it.
+    @Entry var openShellSheet: ShellSheetOpener?
 }
 
 #if os(iOS)
-    /// Presents the import or export sheet that `place` has open from `host`.
+    /// Presents the ``ShellPresentedSheet`` that `place` has open from `host`.
     ///
     /// Put it above the switch between the compact and regular shells, never on a row or a page: a
     /// turn or a resize can make those again, and what was typed in the sheet goes with them.
-    struct ImportExportSheets: ViewModifier {
+    struct ShellPresentedSheets: ViewModifier {
         let place: ShellPlace
         let host: ShellSheetHost
 
@@ -51,7 +55,7 @@ extension EnvironmentValues {
 
         func body(content: Content) -> some View {
             content
-                .sheet(item: place.importExportSheet(from: host), onDismiss: place.importExportClosed) { sheet in
+                .sheet(item: place.presentedSheet(from: host), onDismiss: place.presentedSheetClosed) { sheet in
                     switch sheet {
                     case .importTunes(let entry):
                         ImportSheet(entry: entry)
@@ -60,6 +64,10 @@ extension EnvironmentValues {
                             store: store, engine: session?.syncEngine,
                             isOffline: { [session] in session?.isOffline ?? true },
                             analytics: analytics, diagnostics: diagnostics)
+                    case .signIn(let mode):
+                        SignInSheet(mode: mode)
+                    case .deleteAccount:
+                        if let session { DeleteAccountSheet(session: session) }
                     }
                 }
         }

@@ -44,7 +44,7 @@ struct ImportExportSections: View {
         @State private var showsImport = false
         @State private var showsExport = false
     #else
-        @Environment(\.openImportExport) private var openImportExport
+        @Environment(\.openShellSheet) private var openShellSheet
     #endif
 
     var body: some View {
@@ -123,7 +123,7 @@ struct ImportExportSections: View {
         #if os(macOS)
             showsImport = true
         #else
-            openImportExport?(.importTunes(.settings))
+            openShellSheet?(.importTunes(.settings))
         #endif
     }
 
@@ -131,7 +131,7 @@ struct ImportExportSections: View {
         #if os(macOS)
             showsExport = true
         #else
-            openImportExport?(.exportData)
+            openShellSheet?(.exportData)
         #endif
     }
 }

@@ -119,19 +119,22 @@ struct PresentationClaimTests {
             let call = try Regex("\\b\(view)\\(")
             return Set(sources.filter { $0.text.contains(call) }.map(\.name))
         }
-        #expect(try files(calling: "ImportSheet") == ["ImportExportSheet.swift"])
+        #expect(try files(calling: "ImportSheet") == ["ShellPresentedSheet.swift"])
         // The export that the Plan sheet offers opens over the page of a recording.
         #expect(
-            try files(calling: "ExportDataSheet") == ["ImportExportSheet.swift", "RecordingExportSheet.swift"])
+            try files(calling: "ExportDataSheet") == ["ShellPresentedSheet.swift", "RecordingExportSheet.swift"])
         #expect(try files(calling: "SettingsSheet") == ["SettingsSheetPresentation.swift"])
+        #expect(try files(calling: "DeleteAccountSheet") == ["ShellPresentedSheet.swift"])
+        let account = try #require(sources.first { $0.name == "AccountSections.swift" }).text
+        #expect(account.contains(".sheet(") == false)
 
         let shell = try #require(sources.first { $0.name == "AppShell.swift" }).text
         let body = try #require(shell.firstRange(of: "var body: some View "))
         let shellBody = SourceScan.call(in: shell, opening: body.upperBound)
         #expect(shellBody.contains(".modifier(SettingsSheetPresentation(place: place))"))
-        #expect(shellBody.contains(".modifier(ImportExportSheets(place: place, host: .window))"))
+        #expect(shellBody.contains(".modifier(ShellPresentedSheets(place: place, host: .window))"))
         let settings = try #require(sources.first { $0.name == "SettingsSheet.swift" }).text
-        #expect(settings.contains(".modifier(ImportExportSheets(place: place, host: .settingsSheet))"))
+        #expect(settings.contains(".modifier(ShellPresentedSheets(place: place, host: .settingsSheet))"))
     }
 
     /// Allowing AI in an import changes a row beside the one that opened it.
