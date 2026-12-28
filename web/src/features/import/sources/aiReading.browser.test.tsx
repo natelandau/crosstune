@@ -574,6 +574,90 @@ describe('the answers of other devices', () => {
     expect(reads.sent).toEqual([])
     if (leave === goBack) await expect.element(button(CONTINUE)).toBeEnabled()
   })
+
+  it.each<[string, AIReadKind, boolean]>([
+    ['a list goes out after Keep', 'text', true],
+    ['a list never goes out after Discard', 'text', false],
+    ['a photo goes out after Keep', 'photos', true],
+    ['a photo never goes out after Discard', 'photos', false],
+  ])('fetched behind the question about closing, %s', async (_, kind, isKept) => {
+    const reads = heldReads(PREMIUM)
+    const db = await dbThatAllows(kind)
+    let end: (() => void) | null = null
+    let isHeld = false
+    const pullLatest = () => {
+      if (!isHeld) return Promise.resolve(true)
+      isHeld = false
+      return new Promise<boolean>((resolve) => (end = () => resolve(true)))
+    }
+    mountImport({ db, engine: { ...reads.engine, pullLatest } })
+    await READY[kind]()
+    isHeld = true
+    await button(CONTINUE).click()
+    await expect.poll(() => end).not.toBeNull()
+    await button(CANCEL).click()
+    const closing = page.getByRole('alertdialog', { name: DISCARD_IMPORT_TITLE })
+    await expect.element(closing).toBeVisible()
+    end!()
+    for (let time = 0; time < 5; time += 1) await db.user_settings.count()
+    expect(reads.sent).toEqual([])
+    if (isKept) {
+      await userEvent.keyboard('{Escape}')
+      await reads.answer(0, found('Lost Girl'))
+      await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+    } else {
+      await importSheet.discardReview()
+      await expect.element(closing).not.toBeInTheDocument()
+      for (let time = 0; time < 5; time += 1) await db.user_settings.count()
+      expect(reads.sent).toEqual([])
+    }
+  })
+
+  it.each<[string, AIReadKind, string, () => Promise<void>]>([
+    ['a list', 'text', READ_TEXT_QUESTION, async () => {}],
+    [
+      'the list with other spaces',
+      'text',
+      READ_TEXT_QUESTION,
+      () => pasteField().fill(` ${UNTIDY.replace(' ', '  ')}`),
+    ],
+    ['a photo', 'photos', READ_PHOTOS_QUESTION, async () => {}],
+  ])(
+    'a read that waits for a busy server ends at a new press whose fetch fails: %s',
+    async (_, kind, name, change) => {
+      const reads = heldReads(PREMIUM)
+      let isFetched = true
+      const pullLatest = async () => isFetched
+      mountImport({ db: await dbThatAllows(kind), engine: { ...reads.engine, pullLatest } })
+      await READY[kind]()
+      await button(CONTINUE).click()
+      await reads.answer(0, { kind: 'wait', waitSeconds: 60 })
+      await goBack()
+      await change()
+      isFetched = false
+      const allowanceReads = reads.engine.readAllowance.mock.calls.length
+      await button(CONTINUE).click()
+      await expect.element(question(name)).toBeVisible()
+      // The allowance is read again once the read that waited has ended.
+      await expect
+        .poll(() => reads.engine.readAllowance.mock.calls.length)
+        .toBeGreaterThan(allowanceReads)
+      expect(reads.sent).toHaveLength(1)
+    },
+  )
+
+  it('a list that waits for a busy server goes out at a new press with no new question', async () => {
+    const reads = heldReads({ ...FREE, limit: 1 })
+    mountImport({ engine: reads.engine })
+    await paste(UNTIDY)
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(0, { kind: 'wait', waitSeconds: 60 })
+    await goBack()
+    await button(CONTINUE).click()
+    await reads.answer(1, found('Lost Girl'))
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+    expect(reads.sent).toHaveLength(2)
+  })
 })
 
 describe('photos', () => {

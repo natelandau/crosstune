@@ -763,6 +763,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (text === undefined) return 'not_needed'
     // Before the limits, as this read can have been the last free one.
     if (textRead.hasRead(text)) return 'ai'
+    // A read of an older press that waits for a busy server must not go out on an answer that this
+    // press finds to be old. A free read that the person said yes to needs no new question.
+    const wasWaiting = textRead.isWaiting(text)
+    textRead.refuse(text)
     // As it is now: a question can have been open since the person pressed Continue.
     if (!onlineRef.current) return 'offline'
     if (new TextEncoder().encode(text).length > MAX_AI_TEXT_BYTES) return 'too_long'
@@ -773,7 +777,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (freeReads === 0) return known.limit === 0 ? 'reading_off' : 'no_reads_left'
     // Each free read is one of a few, so the person decides about every list. A yes to another list
     // does not take back their no to this one.
-    if (freeReads !== null || permission.isKeptFromAI(text)) return 'question'
+    if (permission.isKeptFromAI(text) || (freeReads !== null && !wasWaiting)) return 'question'
     return (await isAllowedNow({ kind: 'text', text }, { what: 'text' })) ? 'ai' : 'question'
   }
 
@@ -867,13 +871,16 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   })
 
   /** Ask about photos, before the page for them. What the import holds stays ahead. */
-  const askForPhotos = () =>
+  const askForPhotos = () => {
+    // A photo that waits for a busy server must not go out behind the question.
+    pageReads.refuse()
     move((current) =>
       passingPageOpened(
         { ...passingPageLeft(current), at: 0 },
         { name: 'permission', kind: 'photos' },
       ),
     )
+  }
 
   /**
    * Open the photos page, after the question about AI when the answer is not a yes. Tunes that were
@@ -960,6 +967,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       reportFailure('photo', 'offline')
     }
     if (steps.next !== 'send') return undefined
+    // A photo of an older press must not go out while this one waits for the answers of others.
+    pageReads.refuse()
     const isAbandoned = abandonedTest()
     return fileAction.attempt(async () => {
       const place = readingPlace(photos, pageReads) ?? 0
@@ -976,6 +985,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const readPhotoAgain = async (photo: PhotoPage) => {
     // Try Again stays on screen during the check of the first press.
     if (check) return
+    // The person who still waits for the other reads keeps them.
+    if (!pageReads.hasRun()) pageReads.refuse()
     const isAbandoned = abandonedTest()
     const place = photos.indexOf(photo)
     const allowed = await isAllowedNow({ kind: 'photos' }, { what: 'photos', place })
