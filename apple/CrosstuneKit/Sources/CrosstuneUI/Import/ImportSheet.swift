@@ -63,7 +63,7 @@ public struct ImportSheet: View {
             isOffline: { [session] in session?.isOffline ?? true }, isAccountOpen: isAccountOpen,
             importService: { [session] in isAccountOpen() ? session?.importService : nil })
         self.model = model
-        model.reportOpening()
+        model.didOpen()
     }
 
     #if os(iOS)

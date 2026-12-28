@@ -473,9 +473,10 @@ public final class SettingsModel {
         readListsWithAIFailure = nil
         let changed = on != readsListsWithAI
         let token = pendingReadsListsWithAI.begin(on)
-        let store = store
+        // Started here, so its place among the answers in the import is the one of this press.
+        let answer = AIAnswers.of(store).set(on, in: store)
         enqueue {
-            try await store.write { writer in try writer.setAIAllowed(clerkUserID: store.userID, allowed: on) }
+            try await answer.value
         } settled: { model, error in
             if let error {
                 if model.pendingReadsListsWithAI.fail(token) { model.readListsWithAIFailure = failureMessage(error) }

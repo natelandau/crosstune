@@ -54,10 +54,8 @@ extension ImportModel {
             let purpose = permissionPurpose, !isReading
         else { return }
         let kind = permission == .photos ? AIReadKind.photos : .text
-        let store = store
         let page = startReading()
-        // Never cancelled, since a cancelled write does not say whether it was stored.
-        let yes = Task.detached { try await Commands(store: store).allowAI(clerkUserID: store.userID, kind: kind) }
+        let yes = AIAnswers.of(store).allow(kind, in: store)
         yesBeingStored = yes
         switch await read(for: page, { try await yes.value }) {
         case nil: return
@@ -85,32 +83,20 @@ extension ImportModel {
         guard case .permission(let permission) = page, let purpose = permissionPurpose, canDeclineAI, !confirmsDiscard
         else { return }
         if case .readText(let untidy) = purpose { declinedTexts.insert(DeclinedTextKey(untidy.text)) }
-        guard let yes = yesBeingStored else { return goOnWithoutAI(permission, purpose) }
-        // Ends the wait of Allow, so it does not go on.
-        stopReading()
-        let (store, page) = (store, startReading())
-        // On its own, since leaving the page must not leave the yes stored.
-        let withdrawal = Task.detached {
-            guard case .success(let stored) = await yes.result else { return }
-            try await Commands(store: store).withdrawAIYes(stored, clerkUserID: store.userID)
+        if let yes = yesBeingStored {
+            AIAnswers.of(store).takeBack(yes, in: store)
+            // Ends the wait of Allow, so it does not go on.
+            stopReading()
         }
-        Task {
-            switch await read(for: page, { try await withdrawal.value }) {
-            case nil: return
-            case .failure(let error):
-                // The next press of Not Now tries again.
-                yesBeingStored = yes
-                report(error)
-            case .success: goOnWithoutAI(permission, purpose)
-            }
-        }
-    }
-
-    private func goOnWithoutAI(_ permission: ImportPage.Permission, _ purpose: AIPermission.Purpose) {
         analytics.send(.aiReadingAnswered(kind: permission.readingKind, allowed: false))
         switch purpose {
-        case .readText(let untidy): Task { await openDeviceReading(of: untidy, because: .declined) }
-        case .readPhotos where !photos.tunes.isEmpty: Task { await goOnToPhotoReview() }
+        // The page stays until its task runs, and must take no other answer meanwhile.
+        case .readText(let untidy):
+            _ = startReading()
+            Task { await openDeviceReading(of: untidy, because: .declined) }
+        case .readPhotos where !photos.tunes.isEmpty:
+            _ = startReading()
+            Task { await goOnToPhotoReview() }
         case .choosePhotos where history.previous == .photos: changePage { $0.goBack() }
         case .readPhotos, .choosePhotos: changePage { $0 = ImportPageHistory() }
         }

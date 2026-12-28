@@ -655,6 +655,36 @@ struct SearchableProvidersTests {
         #expect((try await store.meta(.aiReadingTurnedOff, as: Bool.self) ?? false) == (earlier == false))
     }
 
+    /// Another device can say no before the yes or right after it. An older yes than that never comes back.
+    @Test(arguments: [false, true])
+    func takingBackAYesKeepsTheNoOfAnotherDevice(comesAfterTheYes: Bool) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let id = settingsID(clerkUserID: "user_1")
+        try await commands.setAIAllowed(clerkUserID: "user_1", kind: .text, allowed: true, at: later(0))
+        func turnOffElsewhere() async throws {
+            let sent = try await store.pendingChanges(limit: 10)
+            var row = try #require(sent.last?.data)
+            row["id"] = .string(id)
+            row["updated_at"] = .string(later(5).iso)
+            row["server_seq"] = .integer(1)
+            row[Self.text] = .bool(false)
+            try await store.writeDroppingFiles { [row] writer in
+                _ = try writer.applyPushResults(
+                    sent: sent, results: [PushResult(table: .userSettings, id: id, status: .applied, row: row)],
+                    at: later(5))
+            }
+        }
+
+        if !comesAfterTheYes { try await turnOffElsewhere() }
+        let yes = try await commands.allowAI(clerkUserID: "user_1", kind: .text, at: later(6))
+        if comesAfterTheYes { try await turnOffElsewhere() }
+        try await commands.withdrawAIYes(yes, clerkUserID: "user_1", at: later(7))
+        let row = try await store.read { db in try UserSettings.fetchOne(db, key: id) }
+        #expect(row?.aiTextAllowed == false)
+    }
+
     enum Answer: Sendable {
         /// The switch in Settings on this device.
         case switchedTo(Bool)

@@ -26,7 +26,7 @@ public final class ImportModel {
     /// The texts that the person does not want AI to read, until the sheet closes.
     @ObservationIgnored var declinedTexts: Set<DeclinedTextKey> = []
     /// The yes about AI that is on its way to the store, for as long as Not Now can take it back.
-    var yesBeingStored: Task<StoredAIYes, any Error>?
+    var yesBeingStored: Task<AIAnswers.Yes, any Error>?
     /// The text whose read the page on show waits for.
     @ObservationIgnored var awaitedText: TextKey?
     /// The link to a playlist that the person gave.
@@ -185,10 +185,11 @@ public final class ImportModel {
         }
     }
 
-    /// Reports the opening, once.
-    public func reportOpening() {
+    /// Reports the opening, and tries again to take back a yes about AI that is still stored. Both once.
+    public func didOpen() {
         guard !hasReportedOpening else { return }
         hasReportedOpening = true
+        AIAnswers.of(store).retryTakeBack(in: store)
         analytics.send(.importStarted(entry: entry))
     }
 

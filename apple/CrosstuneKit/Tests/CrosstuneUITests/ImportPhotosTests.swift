@@ -813,9 +813,154 @@ struct ImportPhotosTests {
         try await eventually { model.page == (kind == .photos ? .source : .review) }
         #expect(model.requestedPicker == nil)
         #expect(service.askedPages.isEmpty)
+        // Waits for every answer that is on its way to the store.
+        #expect(await AIPermission.isGiven(for: kind, in: store) == false)
         #expect(try await answer(kind) == false)
         #expect(
             try await store.read { db in try MetaKey.aiReadingTurnedOff.value(in: db) ?? false } == isTurnedOff)
+    }
+
+    /// Keeps each write from the store until the semaphore gets a signal.
+    private func holdWrites() async throws -> DispatchSemaphore {
+        let isHeld = Mutex(false)
+        let canWrite = DispatchSemaphore(value: 0)
+        Task.detached { [store] in
+            try await store.write { _ in
+                isHeld.withLock { $0 = true }
+                canWrite.wait()
+            }
+        }
+        try await eventually { isHeld.withLock { $0 } }
+        return canWrite
+    }
+
+    /// A model that asks about an untidy text.
+    private func askingAboutText(_ service: FakeImportService) async throws -> ImportModel {
+        let model = await opened(service)
+        model.choose(.paste)
+        model.text = Self.untidyList
+        await model.pressContinue()
+        #expect(isAskingAboutAI(model))
+        return model
+    }
+
+    /// The task of an earlier press on Allow can start after Not Now.
+    @Test(arguments: [AIReadKind.photos, .text])
+    func anAllowThatStartsAfterNotNowDoesNothing(kind: AIReadKind) async throws {
+        let service = FakeImportService(limit: nil)
+        let model: ImportModel
+        if kind == .photos {
+            try await seed(photos: true)
+            model = try await holding(1, service)
+            await model.pressContinue()
+            try await eventually { model.page == .review }
+            model.back()
+            try await add(photos(1, from: 2), to: model)
+            try await allow(.photos, false)
+            await model.pressContinue()
+            model.sendWaitingPhotos()
+            try await eventually { isAskingAboutAI(model) }
+        } else {
+            try await seed()
+            model = try await askingAboutText(service)
+        }
+        let sentCount = service.askedPages.count
+
+        model.readyMainButton(after: model.mainButtonWait)
+        model.declineAI()
+        await model.allowAI()
+        #expect(model.canDeclineAI == false)
+        try await eventually { model.page == .review }
+        #expect(service.askedPages.count == sentCount)
+        #expect(try await answer(kind) != true)
+    }
+
+    enum Press { case allow, notNow, turnOn, turnOff }
+
+    /// Each press is made before the first of them is stored.
+    @Test(
+        arguments: [
+            ([.allow, .notNow], false), ([.allow, .notNow, .allow], true), ([.allow, .turnOff], false),
+            ([.turnOff, .allow], true), ([.allow, .turnOff, .notNow], false), ([.allow, .turnOn, .notNow], true),
+            ([.allow, .notNow, .turnOn], true), ([.turnOn, .allow, .notNow], true),
+        ] as [([Press], Bool)])
+    func theLastAnswerAboutAIIsStored(presses: [Press], isAllowed: Bool) async throws {
+        try await seed()
+        let answers = AIAnswers.of(store)
+        let canWrite = try await holdWrites()
+        var yes: Task<AIAnswers.Yes, any Error>?
+        for press in presses {
+            switch press {
+            case .allow: yes = answers.allow(.text, in: store)
+            case .notNow: answers.takeBack(try #require(yes), in: store)
+            case .turnOn: _ = answers.set(true, in: store)
+            case .turnOff: _ = answers.set(false, in: store)
+            }
+        }
+        canWrite.signal()
+        #expect(await answers.isGiven(for: .text, in: store) == isAllowed)
+    }
+
+    /// The switch in Settings can be the later press, as an import can be open over it.
+    @Test func turningAIOffInSettingsWinsOverAnEarlierAllow() async throws {
+        let service = FakeImportService(limit: nil)
+        try await seed()
+        let model = try await askingAboutText(service)
+        let settings = SettingsModel(store: store, engine: nil)
+        try await eventually { settings.isLoaded }
+
+        let canWrite = try await holdWrites()
+        model.readyMainButton(after: model.mainButtonWait)
+        let allowing = Task { await model.allowAI() }
+        while !model.isReading { await Task.yield() }
+        settings.setReadsListsWithAI(false)
+        canWrite.signal()
+        await allowing.value
+        await settings.lastWrite?.value
+
+        try await eventually { model.page == .review }
+        #expect(try await answer(.text) == false)
+        #expect(try await store.meta(.aiReadingTurnedOff, as: Bool.self) == true)
+        #expect(service.sentTexts.isEmpty)
+    }
+
+    /// The yes is then still stored, and must send nothing.
+    @Test func aNotNowThatCouldNotBeSavedIsSavedLater() async throws {
+        let service = FakeImportService(limit: nil)
+        try await seed()
+        let otherStore = try root.open("user_b")
+        try await Commands(store: otherStore).setAIAllowed(clerkUserID: "user_b", kind: .text, allowed: true)
+        try await store.write { writer in
+            try writer.db.execute(
+                sql: """
+                    CREATE TRIGGER refuse_no BEFORE UPDATE ON user_settings
+                    WHEN NEW.ai_text_allowed = 0 BEGIN SELECT RAISE(ABORT, 'refused'); END
+                    """)
+        }
+        let model = try await askingAboutText(service)
+        model.readyMainButton(after: model.mainButtonWait)
+        let allowing = Task { await model.allowAI() }
+        while !model.isReading { await Task.yield() }
+        model.declineAI()
+        await allowing.value
+        try await eventually { model.page == .review }
+        #expect(try await answer(.text) == true)
+
+        // Neither the stored yes nor a new one that cannot take its place sends anything.
+        let next = try await askingAboutText(service)
+        await press({ await next.allowAI() }, in: next)
+        #expect(isAskingAboutAI(next))
+        #expect(next.failure != nil)
+        #expect(service.askedPages.isEmpty)
+
+        try await store.write { writer in try writer.db.execute(sql: "DROP TRIGGER refuse_no") }
+        ImportModel(
+            store: otherStore, analytics: .noop, entry: .settings, isOffline: { false }, importService: { nil }
+        ).didOpen()
+        ImportModel(store: store, analytics: .noop, entry: .settings, isOffline: { false }, importService: { nil })
+            .didOpen()
+        try await eventually { try await answer(.text) == false }
+        #expect(await AIPermission.isGiven(for: .text, in: otherStore))
     }
 
     /// A read that waits for a busy API was not sent yet, so Not Now stops it too.
