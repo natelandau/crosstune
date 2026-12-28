@@ -32,6 +32,12 @@ struct TuningQuestion: View {
 }
 
 extension ReviewSession {
+    /// What an answer is called in the question and its choices.
+    func name(of answer: LooseTuningAnswer?) -> String {
+        guard case .instrument(let instrument) = answer else { return ImportCopy.dontImportTunings }
+        return Vocabulary.instrumentName(instrument, played: played)
+    }
+
     /// Where the tunings that went to `assumed` with no question go now.
     fileprivate func chosenInstrument(_ assumed: InstrumentTunings) -> LooseTuningAnswer? {
         answers.changedInstruments[assumed.instrument] ?? .instrument(assumed.instrument)
@@ -53,7 +59,7 @@ private struct WaitingTunings: View {
                 AnswerRow(isChosen: answer == .instrument(choice.instrument)) {
                     review.answerTunings(.instrument(choice.instrument))
                 } label: {
-                    InstrumentLabel(answer: .instrument(choice.instrument), tunings: choice.tunings)
+                    InstrumentLabel(name: review.name(of: .instrument(choice.instrument)), tunings: choice.tunings)
                 }
             }
             HStack(spacing: 8) {
@@ -61,18 +67,21 @@ private struct WaitingTunings: View {
                     MacPickGlyph(kind: other == nil ? .none : .done)
                 #endif
                 MenuRow(
-                    ImportCopy.anotherInstrument, value: other.map(instrumentLabel) ?? TuneFieldLabels.notSet,
+                    ImportCopy.anotherInstrument,
+                    value: other.map { review.name(of: .instrument($0)) } ?? TuneFieldLabels.notSet,
                     isSet: other != nil
                 ) {
                     ForEach(others, id: \.self) { instrument in
-                        AnswerToggle(answer: .instrument(instrument), chosen: answer, onChoose: review.answerTunings)
+                        AnswerToggle(
+                            name: review.name(of: .instrument(instrument)), answer: .instrument(instrument),
+                            chosen: answer, onChoose: review.answerTunings)
                     }
                 }
             }
             AnswerRow(isChosen: answer == .dontImport) {
                 review.answerTunings(.dontImport)
             } label: {
-                InstrumentLabel(answer: .dontImport, tunings: [])
+                InstrumentLabel(name: review.name(of: .dontImport), tunings: [])
             }
         }
     }
@@ -92,7 +101,8 @@ private struct WaitingTunings: View {
             return turnedOn.isEmpty ? nil : ImportCopy.turnsOn(turnedOn)
         }
         let instruments = review.instrumentsWithEveryTuning
-        return instruments.isEmpty ? ImportCopy.tuningHasNoInstrument : ImportCopy.allUseTunings(instruments)
+        return instruments.isEmpty
+            ? ImportCopy.tuningHasNoInstrument : ImportCopy.allUseTunings(instruments, played: review.played)
     }
 }
 
@@ -108,18 +118,21 @@ private struct AssumedInstruments: View {
                 LabeledContent {
                     Menu(ImportCopy.change) {
                         ForEach(Vocabulary.instruments, id: \.self) { instrument in
-                            AnswerToggle(answer: .instrument(instrument), chosen: chosen) {
+                            AnswerToggle(
+                                name: review.name(of: .instrument(instrument)), answer: .instrument(instrument),
+                                chosen: chosen
+                            ) {
                                 review.changeInstrument(one.instrument, to: $0)
                             }
                         }
-                        AnswerToggle(answer: .dontImport, chosen: chosen) {
+                        AnswerToggle(name: review.name(of: .dontImport), answer: .dontImport, chosen: chosen) {
                             review.changeInstrument(one.instrument, to: $0)
                         }
                     }
                     .textButtonMenuAppearance()
-                    .accessibilityLabel(ImportCopy.changeInstrument(one.instrument))
+                    .accessibilityLabel(ImportCopy.changeInstrument(one.instrument, played: review.played))
                 } label: {
-                    InstrumentLabel(answer: chosen, tunings: one.tunings)
+                    InstrumentLabel(name: review.name(of: chosen), tunings: one.tunings)
                 }
             }
         }
@@ -137,12 +150,12 @@ private struct AssumedInstruments: View {
 
 /// An instrument, or Don't Import Tunings, over the tunings that go there.
 private struct InstrumentLabel: View {
-    let answer: LooseTuningAnswer?
+    let name: String
     let tunings: [String]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(answerLabel(answer))
+            Text(name)
                 .foregroundStyle(.textPrimary)
             if !tunings.isEmpty {
                 Text(tunings.joined(separator: ", "))
@@ -158,13 +171,14 @@ private struct InstrumentLabel: View {
 
 /// One answer in a menu. A toggle, so the menu checks the current one.
 private struct AnswerToggle: View {
+    let name: String
     let answer: LooseTuningAnswer
     let chosen: LooseTuningAnswer?
     let onChoose: (LooseTuningAnswer) -> Void
 
     var body: some View {
         Toggle(
-            answerLabel(answer),
+            name,
             isOn: Binding {
                 answer == chosen
             } set: { _ in
@@ -201,12 +215,4 @@ private struct AnswerRow<Label: View>: View {
         #endif
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
-}
-
-private func instrumentLabel(_ instrument: String) -> String {
-    Vocabulary.instrumentLabels[instrument] ?? instrument
-}
-
-private func answerLabel(_ answer: LooseTuningAnswer?) -> String {
-    if case .instrument(let instrument) = answer { instrumentLabel(instrument) } else { ImportCopy.dontImportTunings }
 }

@@ -371,12 +371,13 @@ public enum ImportCopy {
         "Not imported: \(values.joined(separator: ", "))"
     }
 
-    /// Names instruments inside a sentence, with a capital only at its start.
-    private static func instrumentsInText(_ instruments: [String]) -> String {
+    /// Names instruments inside a sentence, with a capital only at its start. With no instrument in
+    /// `played`, each has its full name.
+    private static func instrumentsInText(_ instruments: [String], played: Set<String> = []) -> String {
         list(
             instruments.enumerated().map { index, instrument in
-                let label = Vocabulary.instrumentLabels[instrument] ?? instrument
-                return index == 0 ? label : label.lowercased()
+                let name = Vocabulary.instrumentName(instrument, played: played)
+                return index == 0 ? name : name.lowercased()
             })
     }
 
@@ -389,11 +390,12 @@ public enum ImportCopy {
         "\(instrumentsInText(instruments)) will also be on in Settings, so your tunes show these tunings."
     }
 
-    /// Why the page asks, when every instrument has every tuning.
-    static func allUseTunings(_ instruments: [String]) -> String {
+    /// Why the page asks, when every instrument has every tuning. Leave `played` empty beside a menu
+    /// that has the full names.
+    static func allUseTunings(_ instruments: [String], played: Set<String> = []) -> String {
+        let names = instrumentsInText(instruments, played: played)
         let both = instruments.count == 2 ? "both" : "all"
-        return
-            "\(instrumentsInText(instruments)) \(both) use these tunings, so Crosstune can't tell which one you mean."
+        return "\(names) \(both) use these tunings, so Crosstune can't tell which one you mean."
     }
 
     /// Why the page did not ask about the instruments. `turnedOn` holds the ones that Add turns on in
@@ -411,8 +413,8 @@ public enum ImportCopy {
         n == 1 ? "1 tune in this list has a tuning." : "\(CatalogSearch.tunes(n)) in this list have a tuning."
     }
 
-    static func changeInstrument(_ instrument: String) -> String {
-        "\(change) \(Vocabulary.instrumentLabels[instrument] ?? instrument)"
+    static func changeInstrument(_ instrument: String, played: Set<String>) -> String {
+        "\(change) \(Vocabulary.instrumentName(instrument, played: played))"
     }
 
     /// How many rows share a name with a tune of the catalog.

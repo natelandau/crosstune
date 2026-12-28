@@ -457,6 +457,24 @@ struct ReviewSessionTests {
         #expect(instruments.contains("mandolin") == isShared)
     }
 
+    /// The instruments a person plays, and the ones whose answer has its full name.
+    nonisolated static let banjoPlayers: [(played: [String], fullNames: Set<String>)] = [
+        (["five_string_banjo"], ["tenor_banjo"]),
+        (["tenor_banjo"], ["five_string_banjo"]),
+        (["five_string_banjo", "tenor_banjo"], ["five_string_banjo", "tenor_banjo"]),
+        ([], ["five_string_banjo", "tenor_banjo"]),
+    ]
+
+    @Test(arguments: banjoPlayers)
+    func theOnlyBanjoAPersonPlaysHasItsShortName(played: [String], fullNames: Set<String>) async throws {
+        if !played.isEmpty { try await play(played) }
+        let review = try await review([FoundTune(title: "A", looseTuning: "XYZQ")])
+        let withFullName = ["five_string_banjo", "tenor_banjo"].filter {
+            review.name(of: .instrument($0)) == Vocabulary.instrumentLabels[$0]
+        }
+        #expect(Set(withFullName) == fullNames)
+    }
+
     @Test func anInstrumentChosenWithoutAQuestionCanBeChanged() async throws {
         let review = try await review([
             FoundTune(title: "A", looseTuning: "gDGCD"), FoundTune(title: "B", looseTuning: "gCGCD"),
