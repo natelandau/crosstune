@@ -113,7 +113,7 @@ private struct ImportContent: View {
                 } else if case .permission = model.page {
                     Button(ImportCopy.notNow, action: model.declineAI)
                         .buttonStyle(.text)
-                        .disabled(model.isReading)
+                        .disabled(!model.canDeclineAI)
                 } else if model.page == .review, let review = model.review {
                     if !review.rows.isEmpty {
                         Button(ImportCopy.setForAllMenu) { isSettingForAll = true }

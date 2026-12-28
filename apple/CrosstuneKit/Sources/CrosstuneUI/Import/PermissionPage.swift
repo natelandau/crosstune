@@ -34,7 +34,7 @@ struct PermissionPage: View {
                 .disabled(model.isReading)
         } secondary: {
             Button(ImportCopy.notNow, action: model.declineAI)
-                .disabled(model.isReading)
+                .disabled(!model.canDeclineAI)
         }
     }
 

@@ -127,14 +127,22 @@ public enum AIReadKind: Sendable {
     case text
 }
 
+/// A yes that ``Commands/allowAI(clerkUserID:kind:at:)`` stored, with what it took the place of.
+public struct StoredAIYes: Sendable {
+    fileprivate let kind: AIReadKind
+    fileprivate let earlierAnswer: Bool?
+    fileprivate let wasTurnedOff: Bool
+}
+
 extension StoreWriter {
     /// Stores the settings row, keeping each field that is nil at its current value. A
-    /// `newTuneGenre` of `.some(nil)` clears the genre.
+    /// `newTuneGenre` of `.some(nil)` clears the genre, and an answer about AI of `.some(nil)` clears
+    /// that answer.
     private func writeSettings(
         id: String, existing: UserSettings?, instruments: [String]? = nil, audioQuality: String? = nil,
         searchProviders: [String]? = nil, playFirst: String? = nil, newTuneGenre: String?? = nil,
-        newTuneStatus: String? = nil, tunerA4Hz: Int? = nil, aiPhotosAllowed: Bool? = nil,
-        aiTextAllowed: Bool? = nil, at time: Timestamp = .now
+        newTuneStatus: String? = nil, tunerA4Hz: Int? = nil, aiPhotosAllowed: Bool?? = nil,
+        aiTextAllowed: Bool?? = nil, at time: Timestamp = .now
     ) throws {
         let live = existing?.deletedAt == nil ? existing : nil
         try put(
@@ -244,14 +252,40 @@ extension StoreWriter {
     public func setAIAllowed(
         clerkUserID: String, kind: AIReadKind, allowed: Bool, at time: Timestamp = .now
     ) throws {
+        try writeAIAnswer(allowed, for: kind, clerkUserID: clerkUserID, at: time)
+        // The switch in Settings is on for a yes to either kind.
+        if allowed { try setMeta(.aiReadingTurnedOff, to: false) }
+    }
+
+    private func writeAIAnswer(
+        _ isAllowed: Bool?, for kind: AIReadKind, clerkUserID: String, at time: Timestamp
+    ) throws {
         let id = settingsID(clerkUserID: clerkUserID)
         let existing = try UserSettings.fetchOne(db, key: id)
         switch kind {
-        case .photos: try writeSettings(id: id, existing: existing, aiPhotosAllowed: allowed, at: time)
-        case .text: try writeSettings(id: id, existing: existing, aiTextAllowed: allowed, at: time)
+        case .photos: try writeSettings(id: id, existing: existing, aiPhotosAllowed: .some(isAllowed), at: time)
+        case .text: try writeSettings(id: id, existing: existing, aiTextAllowed: .some(isAllowed), at: time)
         }
-        // The switch in Settings is on for a yes to either kind.
-        if allowed { try setMeta(.aiReadingTurnedOff, to: false) }
+    }
+
+    /// Stores a yes for this kind, and gives what was stored before, so ``withdrawAIYes(_:clerkUserID:at:)``
+    /// can bring it back.
+    fileprivate func storeAIYes(clerkUserID: String, kind: AIReadKind, at time: Timestamp) throws -> StoredAIYes {
+        let row = try UserSettings.fetchOne(db, key: settingsID(clerkUserID: clerkUserID))
+        let live = row?.deletedAt == nil ? row : nil
+        let earlier = StoredAIYes(
+            kind: kind, earlierAnswer: kind == .photos ? live?.aiPhotosAllowed : live?.aiTextAllowed,
+            wasTurnedOff: try MetaKey.aiReadingTurnedOff.value(in: db) ?? false)
+        try setAIAllowed(clerkUserID: clerkUserID, kind: kind, allowed: true, at: time)
+        return earlier
+    }
+
+    /// Brings back what was stored before a yes. A no that came since stays.
+    fileprivate func withdrawAIYes(_ yes: StoredAIYes, clerkUserID: String, at time: Timestamp) throws {
+        let row = try UserSettings.fetchOne(db, key: settingsID(clerkUserID: clerkUserID))
+        guard storedAIAllowed(row, kind: yes.kind) else { return }
+        try writeAIAnswer(yes.earlierAnswer, for: yes.kind, clerkUserID: clerkUserID, at: time)
+        try setMeta(.aiReadingTurnedOff, to: yes.wasTurnedOff)
     }
 
     /// Stores one answer for photos and for texts, which the switch in Settings gives.
@@ -330,6 +364,21 @@ extension Commands {
     ) async throws {
         try await store.write { writer in
             try writer.setAIAllowed(clerkUserID: clerkUserID, kind: kind, allowed: allowed, at: time)
+        }
+    }
+
+    /// Stores a yes for one kind that the person can still take back at once with
+    /// ``withdrawAIYes(_:clerkUserID:at:)``.
+    public func allowAI(clerkUserID: String, kind: AIReadKind, at time: Timestamp = .now) async throws -> StoredAIYes {
+        try await store.write { writer in
+            try writer.storeAIYes(clerkUserID: clerkUserID, kind: kind, at: time)
+        }
+    }
+
+    /// Brings back the answer that a yes took the place of. A no that came since stays.
+    public func withdrawAIYes(_ yes: StoredAIYes, clerkUserID: String, at time: Timestamp = .now) async throws {
+        try await store.write { writer in
+            try writer.withdrawAIYes(yes, clerkUserID: clerkUserID, at: time)
         }
     }
 }

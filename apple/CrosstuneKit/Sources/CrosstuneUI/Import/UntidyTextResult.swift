@@ -21,6 +21,20 @@ struct TextKey: Hashable, Sendable {
     }
 }
 
+/// Tells whether the person declined this list before, however its white space is written. Only for that
+/// question: a kept answer belongs to its ``TextKey``, as white space can change what a list says.
+struct DeclinedTextKey: Hashable {
+    private let words: [Substring.UnicodeScalarView]
+
+    init(_ text: String) { words = Substring(text).unicodeScalars.split { $0.properties.isWhitespace } }
+
+    static func == (a: Self, b: Self) -> Bool { a.words.elementsEqual(b.words) { $0.elementsEqual($1) } }
+
+    func hash(into hasher: inout Hasher) {
+        for word in words { hasher.combine(String(word)) }
+    }
+}
+
 /// The tunes that AI found in a text. None when the read was paid for and gave no tunes.
 struct TextAnswer {
     let tunes: [FoundTune]

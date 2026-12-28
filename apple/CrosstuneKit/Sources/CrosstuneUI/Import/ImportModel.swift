@@ -23,8 +23,10 @@ public final class ImportModel {
     /// What AI found in each text of this import, in memory only and until the sheet closes, so no text
     /// is paid for twice.
     @ObservationIgnored var textAnswers: [TextKey: TextAnswer] = [:]
-    /// The texts that the person does not want AI to read.
-    @ObservationIgnored var declinedTexts: Set<TextKey> = []
+    /// The texts that the person does not want AI to read, until the sheet closes.
+    @ObservationIgnored var declinedTexts: Set<DeclinedTextKey> = []
+    /// The yes about AI that is on its way to the store, for as long as Not Now can take it back.
+    var yesBeingStored: Task<StoredAIYes, any Error>?
     /// The text whose read the page on show waits for.
     @ObservationIgnored var awaitedText: TextKey?
     /// The link to a playlist that the person gave.
@@ -349,7 +351,7 @@ public final class ImportModel {
     }
 
     /// Stops what the page that shows reads. Photos and texts that were sent finish.
-    private func stopReading() {
+    func stopReading() {
         // A read counts as soon as it is sent.
         if photos.isReading || !textReads.isEmpty { reads.startLoad(from: importService()) }
         awaitedText = nil
@@ -357,6 +359,7 @@ public final class ImportModel {
         pageChanges += 1
         cancelRead?()
         cancelRead = nil
+        yesBeingStored = nil
         isReading = false
         pendingChoices = nil
         linkProgress = nil

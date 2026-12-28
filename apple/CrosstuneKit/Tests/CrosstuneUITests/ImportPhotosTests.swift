@@ -4,6 +4,7 @@ import CrosstuneSync
 import CrosstuneTestSupport
 import Foundation
 import GRDB
+import Synchronization
 import Testing
 
 @testable import CrosstuneCommands
@@ -738,8 +739,13 @@ struct ImportPhotosTests {
         await press({ await model.allowAI() }, in: model)
         try await eventually { model.page == .review }
 
+        // Neither the next import nor other white space makes it another list.
+        await press({ try? await model.add() }, in: model)
+        await press({ model.importAnotherList() }, in: model)
+        #expect(model.page == .source)
+        let sameList = "\n" + Self.untidyList.replacing(" ", with: "  ").replacing("\n", with: " \n\n")
         service.answerText(.failure(.timedOut))
-        try await give(Self.untidyList)
+        try await give(sameList)
         try await eventually { isAskingAboutAI(model) || model.page == .review }
         #expect(isAskingAboutAI(model))
         #expect(service.sentTexts == [other])
@@ -747,8 +753,98 @@ struct ImportPhotosTests {
         // The new yes holds, also when no answer came.
         await press({ await model.allowAI() }, in: model)
         try await eventually { model.page == .review }
-        try await give(Self.untidyList)
-        try await eventually { service.sentTexts == [other, Self.untidyList, Self.untidyList] }
+        try await give(sameList)
+        try await eventually { service.sentTexts == [other, sameList, sameList] }
+    }
+
+    /// Waits on the thread itself, so nothing else of the main actor runs meanwhile.
+    private func stayOnThread(until isOver: () -> Bool) {
+        while !isOver() { Thread.sleep(forTimeInterval: 0.001) }
+    }
+
+    /// Not Now is the later press, also when the yes is on its way to the store or just got there.
+    @Test(arguments: [AIReadKind.photos, .text], [false, true])
+    func notNowRightAfterAllowWins(kind: AIReadKind, isStored: Bool) async throws {
+        let service = FakeImportService(limit: nil)
+        try await seed()
+        // Not Now leaves the switch in Settings as it was, or no answer when there was none.
+        let isTurnedOff = kind == .photos
+        if isTurnedOff {
+            let userID = store.userID
+            try await store.write { writer in try writer.setAIAllowed(clerkUserID: userID, allowed: false) }
+        }
+        let model = await opened(service)
+        if kind == .photos {
+            model.choose(.photos, with: .library)
+        } else {
+            model.choose(.paste)
+            model.text = Self.untidyList
+            await model.pressContinue()
+        }
+        try await eventually { isAskingAboutAI(model) }
+
+        // Keeps the yes from the store until Not Now was pressed.
+        let isWriting = Mutex(false)
+        let canWrite = DispatchSemaphore(value: 0)
+        let writer = Task.detached { [store] in
+            try await store.write { _ in
+                isWriting.withLock { $0 = true }
+                if !isStored { canWrite.wait() }
+            }
+        }
+        try await eventually { isWriting.withLock { $0 } }
+        model.readyMainButton(after: model.mainButtonWait)
+        let allowing = Task { await model.allowAI() }
+        while !model.isReading { await Task.yield() }
+        if isStored {
+            let hasYes = Mutex(false)
+            Task.detached { [store] in
+                while await AIPermission.isGiven(for: kind, in: store) == false {}
+                hasYes.withLock { $0 = true }
+            }
+            stayOnThread { hasYes.withLock { $0 } }
+        }
+        model.declineAI()
+        canWrite.signal()
+        try await writer.value
+        await allowing.value
+
+        try await eventually { model.page == (kind == .photos ? .source : .review) }
+        #expect(model.requestedPicker == nil)
+        #expect(service.askedPages.isEmpty)
+        #expect(try await answer(kind) == (isTurnedOff ? false : nil))
+        #expect(
+            try await store.read { db in try MetaKey.aiReadingTurnedOff.value(in: db) ?? false } == isTurnedOff)
+    }
+
+    /// A read that waits for a busy API was not sent yet, so Not Now stops it too.
+    @Test func aDeclinedTextThatStillWaitsAsksAgain() async throws {
+        let service = FakeImportService(limit: nil)
+        service.holdBeforeSend(FakeImportService.text)
+        try await seed()
+        let model = await opened(service)
+        model.choose(.paste)
+        model.text = Self.untidyList
+        await model.pressContinue()
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { service.askedPages == [FakeImportService.text] }
+        model.back()
+        // Other white space makes it another text to send, and the same one to decline.
+        model.text = " " + Self.untidyList
+        try await allow(.text, false)
+        await model.pressContinue()
+        #expect(isAskingAboutAI(model))
+        model.declineAI()
+        try await eventually { model.page == .review }
+        try await allow(.text, true)
+
+        model.back()
+        model.text = Self.untidyList
+        await model.pressContinue()
+        #expect(isAskingAboutAI(model))
+        service.release(FakeImportService.text)
+        try await eventually { model.textReads.isEmpty }
+        #expect(service.sentTexts.isEmpty)
     }
 
     // MARK: Premium during the import

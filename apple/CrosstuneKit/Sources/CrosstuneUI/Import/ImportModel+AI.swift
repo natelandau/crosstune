@@ -55,33 +55,61 @@ extension ImportModel {
         else { return }
         let kind = permission == .photos ? AIReadKind.photos : .text
         let store = store
-        let result = await read(for: startReading()) {
-            try await Commands(store: store).setAIAllowed(clerkUserID: store.userID, kind: kind, allowed: true)
-        }
-        switch result {
+        let page = startReading()
+        // Never cancelled, since a cancelled write does not say whether it was stored.
+        let yes = Task.detached { try await Commands(store: store).allowAI(clerkUserID: store.userID, kind: kind) }
+        yesBeingStored = yes
+        switch await read(for: page, { try await yes.value }) {
         case nil: return
-        case .failure(let error): report(error)
+        case .failure(let error):
+            yesBeingStored = nil
+            report(error)
         case .success:
+            yesBeingStored = nil
             analytics.send(.aiReadingAnswered(kind: permission.readingKind, allowed: true))
             switch purpose {
             case .choosePhotos(let picker, let dropped): showPhotos(with: picker, adding: dropped)
             case .readPhotos(let onlyWaiting): readPhotos(onlyWaiting: onlyWaiting)
             case .readText(let untidy):
-                declinedTexts.remove(untidy.key)
+                declinedTexts.remove(DeclinedTextKey(untidy.text))
                 readWithAI(untidy)
             }
         }
     }
 
-    /// Goes on without AI. Nothing is sent or stored.
+    /// Whether Not Now takes a press. It also does while a yes is stored, as the later press wins.
+    var canDeclineAI: Bool { !isReading || yesBeingStored != nil }
+
+    /// Goes on without AI. Nothing is sent, and a yes that is not used yet is taken back.
     func declineAI() {
-        guard case .permission(let permission) = page, let purpose = permissionPurpose, !isReading, !confirmsDiscard
+        guard case .permission(let permission) = page, let purpose = permissionPurpose, canDeclineAI, !confirmsDiscard
         else { return }
+        if case .readText(let untidy) = purpose { declinedTexts.insert(DeclinedTextKey(untidy.text)) }
+        guard let yes = yesBeingStored else { return goOnWithoutAI(permission, purpose) }
+        // Ends the wait of Allow, so it does not go on.
+        stopReading()
+        let (store, page) = (store, startReading())
+        // On its own, since leaving the page must not leave the yes stored.
+        let withdrawal = Task.detached {
+            guard case .success(let stored) = await yes.result else { return }
+            try await Commands(store: store).withdrawAIYes(stored, clerkUserID: store.userID)
+        }
+        Task {
+            switch await read(for: page, { try await withdrawal.value }) {
+            case nil: return
+            case .failure(let error):
+                // The next press of Not Now tries again.
+                yesBeingStored = yes
+                report(error)
+            case .success: goOnWithoutAI(permission, purpose)
+            }
+        }
+    }
+
+    private func goOnWithoutAI(_ permission: ImportPage.Permission, _ purpose: AIPermission.Purpose) {
         analytics.send(.aiReadingAnswered(kind: permission.readingKind, allowed: false))
         switch purpose {
-        case .readText(let untidy):
-            declinedTexts.insert(untidy.key)
-            Task { await openDeviceReading(of: untidy, because: .declined) }
+        case .readText(let untidy): Task { await openDeviceReading(of: untidy, because: .declined) }
         case .readPhotos where !photos.tunes.isEmpty: Task { await goOnToPhotoReview() }
         case .choosePhotos where history.previous == .photos: changePage { $0.goBack() }
         case .readPhotos, .choosePhotos: changePage { $0 = ImportPageHistory() }
@@ -477,14 +505,16 @@ extension ImportModel {
     ///
     /// Free reads are few, so each send asks. With Premium the first yes holds, which `isAllowed` says,
     /// but not for a text that the person declined. A text that was sent already needs no question, since
-    /// nothing more goes out for it.
+    /// nothing more goes out for it. One that is on its way can still wait to be sent, so a declined one
+    /// asks.
     func reader(of text: String, isAllowed: Bool) -> TextReader {
         let key = TextKey(text)
-        guard !isSent(key) else { return .ai }
+        let isDeclined = declinedTexts.contains(DeclinedTextKey(text))
+        guard textAnswers[key] == nil, textReads[key] == nil || isDeclined else { return .ai }
         guard text.utf8.count <= Self.longestText else { return .device(.tooLong) }
         if let reason = reasonAICannotBeReached(limit: reads.limitOnText) { return .device(.noAnswer(reason)) }
         guard let allowance = reads.allowance else { return .device(.noAnswer(.other)) }
-        let isYesHeld = allowance.limit == nil && hasPremium != false && !declinedTexts.contains(key)
+        let isYesHeld = allowance.limit == nil && hasPremium != false && !isDeclined
         return isAllowed && isYesHeld ? .ai : .askFirst
     }
 
@@ -550,8 +580,8 @@ extension ImportModel {
             startOver(at: .file)
             return readFailed(ImportFile.ReadError.noTunes)
         }
-        let result = UntidyTextResult(
-            key: untidy.key, notReadByAI: declinedTexts.contains(untidy.key) ? .declined : reason)
+        let isDeclined = declinedTexts.contains(DeclinedTextKey(untidy.text))
+        let result = UntidyTextResult(key: untidy.key, notReadByAI: isDeclined ? .declined : reason)
         if let failure = result.notReadByAI?.failure, !opening.isAIReadingTurnedOff,
             textAnswers[untidy.key]?.isFailureReported != true
         {
@@ -568,7 +598,7 @@ extension ImportModel {
     ) async -> ImportReadFailure? {
         var reason: ImportReadFailure?
         do {
-            let tunes = try await service.readText(text) { await self.canSendText(key, with: service) }.tunes
+            let tunes = try await service.readText(text) { await self.canSendText(text, key, with: service) }.tunes
             reads.readDidEnd(.text, isUsed: true)
             guard !Task.isCancelled else { return textReadWasCancelled() }
             textAnswers[key] = TextAnswer(tunes: tunes)
@@ -599,9 +629,9 @@ extension ImportModel {
     }
 
     /// Whether the text can go out now: the page on show waits for it, and the person still allows it.
-    private func canSendText(_ key: TextKey, with service: any ImportService) async -> Bool {
+    private func canSendText(_ text: String, _ key: TextKey, with service: any ImportService) async -> Bool {
         guard await AIPermission.isGiven(for: .text, in: store) else {
-            declinedTexts.insert(key)
+            declinedTexts.insert(DeclinedTextKey(text))
             return false
         }
         // The account can have changed since this service was asked to read.
