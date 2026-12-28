@@ -8,20 +8,28 @@ public struct ResolvedLink: Hashable, Sendable {
     public var provider: String
     public var url: String
     public var providerRef: String?
+    /// What the link is called, which can hold the performer too.
     public var title: String?
+    /// The name of a track, only when the service gives it apart from the performer.
+    public var trackTitle: String?
+    /// Who performs a track, only when the service gives it apart from the name.
+    public var performer: String?
     public var artworkURL: String?
     public var key: String?
     public var mode: String?
     public var tunings: JSONObject
 
     public init(
-        provider: String, url: String, providerRef: String? = nil, title: String? = nil, artworkURL: String? = nil,
-        key: String? = nil, mode: String? = nil, tunings: JSONObject = [:]
+        provider: String, url: String, providerRef: String? = nil, title: String? = nil, trackTitle: String? = nil,
+        performer: String? = nil, artworkURL: String? = nil, key: String? = nil, mode: String? = nil,
+        tunings: JSONObject = [:]
     ) {
         self.provider = provider
         self.url = url
         self.providerRef = providerRef
         self.title = title
+        self.trackTitle = trackTitle
+        self.performer = performer
         self.artworkURL = artworkURL
         self.key = key
         self.mode = mode
@@ -97,7 +105,9 @@ public func metadataRequest(for link: ResolvedLink) -> MetadataRequest? {
 /// - Throws: ``UnreadableMetadata`` when the answer is not the shape its service sends.
 public func readMetadata(_ link: ResolvedLink, body: MetadataBody) throws -> ResolvedLink {
     var read = try answered(link, body)
-    read.title = read.title.map { $0.cappedCodePoints(Vocabulary.Limits.Link.title) }
+    for name in [\ResolvedLink.title, \.trackTitle, \.performer] {
+        read[keyPath: name] = read[keyPath: name]?.cappedCodePoints(Vocabulary.Limits.Link.title)
+    }
     // A ref or artwork address cut short would point somewhere else, so one that outgrows its
     // column is dropped instead.
     read.artworkURL = read.artworkURL.flatMap {
@@ -115,10 +125,13 @@ private func answered(_ link: ResolvedLink, _ body: MetadataBody) throws -> Reso
     if oembedEndpoints[link.provider] != nil {
         let answer = try object(body)
         (read.title, read.artworkURL) = (text(answer["title"]), text(answer["thumbnail_url"]))
+        // Only Spotify names a track alone. YouTube gives a video's title, and SoundCloud joins the
+        // uploader into its title.
+        if link.provider == "spotify", link.providerRef?.hasPrefix("track:") == true { read.trackTitle = read.title }
         return read
     }
     if link.provider == "apple_music", let ref = link.providerRef, !ref.isEmpty {
-        (read.title, read.artworkURL) = itunes(try object(body))
+        readITunes(try object(body), into: &read)
         return read
     }
     if link.provider == "internet_archive", let ref = link.providerRef, !ref.isEmpty {
@@ -130,6 +143,7 @@ private func answered(_ link: ResolvedLink, _ body: MetadataBody) throws -> Reso
     if link.provider == "slippery_hill" {
         let page = SlipperyHillPage(tokens)
         (read.title, read.artworkURL, read.providerRef) = (page.title, nil, page.ref)
+        (read.trackTitle, read.performer) = (page.tune, page.artist)
         (read.key, read.mode) = (page.key?.key, page.key?.mode)
         read.tunings = setTuning([:], instrument: "violin", tuning: page.violinTuning, capo: nil)
         return read
@@ -157,12 +171,14 @@ private func joined(_ name: String?, _ by: String?) -> String? {
     return name ?? by
 }
 
-private func itunes(_ answer: JSONObject) -> (String?, String?) {
-    guard case .array(let results)? = answer["results"], case .object(let item)? = results.first else {
-        return (nil, nil)
-    }
-    let name = text(item["trackName"]) ?? text(item["collectionName"])
-    return (joined(name, text(item["artistName"])), text(item["artworkUrl100"]))
+private func readITunes(_ answer: JSONObject, into read: inout ResolvedLink) {
+    guard case .array(let results)? = answer["results"], case .object(let item)? = results.first else { return }
+    let artist = text(item["artistName"])
+    read.trackTitle = text(item["trackName"])
+    // An album names no track, so its artist performs none.
+    read.performer = read.trackTitle == nil ? nil : artist
+    read.title = joined(read.trackTitle ?? text(item["collectionName"]), artist)
+    read.artworkURL = text(item["artworkUrl100"])
 }
 
 private func internetArchive(_ answer: JSONObject, identifier: String) -> (String?, String?) {
@@ -298,6 +314,8 @@ private func violinTuningName(_ text: String) -> String? {
 /// import job keeps.
 private struct SlipperyHillPage {
     var title: String?
+    var tune: String?
+    var artist: String?
     var ref: String?
     var key: PageKey?
     var violinTuning: String?
@@ -357,8 +375,10 @@ private struct SlipperyHillPage {
                 break
             }
         }
-        let artist = fields[sourceField] ?? fields[sourceTermField]
-        let parts = [fields[tuneField], artist].compactMap { $0 }.filter { !$0.isEmpty }
+        tune = fields[tuneField]
+        artist = fields[sourceField] ?? fields[sourceTermField]
+        // No field is kept empty
+        let parts = [tune, artist].compactMap(\.self)
         if !parts.isEmpty {
             title = parts.joined(separator: " - ")
         } else if let pageTitle {
