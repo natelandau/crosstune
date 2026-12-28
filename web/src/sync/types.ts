@@ -20,12 +20,14 @@ export type SearchOutcome =
   | { kind: 'rate_limited'; retryAfterSeconds: number }
   | { kind: 'failed' }
 
+/** What a service calls a link. Each is null when the service does not say. */
+export type LinkNames = Pick<ResolveResponse, 'title' | 'track_title' | 'performer'>
+
 /**
- * What a lookup of several links gave: the title of each link in the order sent, null for one
- * with no title. `waitSeconds` is null for a limit that a short wait does not end.
+ * What a lookup of several links gave: the names of each link in the order sent. `waitSeconds` is null for a limit that a short wait does not end.
  */
 export type LinksOutcome =
-  | { kind: 'ok'; titles: (string | null)[] }
+  | { kind: 'ok'; links: LinkNames[] }
   | { kind: 'rate_limited'; waitSeconds: number | null }
   | { kind: 'offline' }
   | { kind: 'failed' }
@@ -84,7 +86,7 @@ export interface SyncEngine {
    */
   pullEvents(): Promise<void>
   resolveLink(url: string): Promise<ResolveResponse | null>
-  /** Looks up the titles of a few links in one request. Never rejects. */
+  /** Looks up the names of a few links in one request. Never rejects. */
   resolveLinks(urls: string[], signal: AbortSignal): Promise<LinksOutcome>
   searchRecordings(q: string, providers: Provider[], country: string): Promise<SearchOutcome>
   searchPlaces(q: string, near?: PlaceHint): Promise<PlaceSearchOutcome>

@@ -539,7 +539,7 @@ export function createSyncEngine({
       if (!isOnline()) return { kind: 'offline' }
       try {
         const { links } = await api.resolveLinks(urls, signal)
-        return { kind: 'ok', titles: links.map(({ title }) => title) }
+        return { kind: 'ok', links }
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 429) return { kind: 'failed' }
         // Only `wait` says that the same request can succeed in a moment.

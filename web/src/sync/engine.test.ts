@@ -1381,6 +1381,7 @@ describe('createSyncEngine', () => {
     await expect(offline.resolveLink('https://x')).resolves.toBeNull()
   })
 
+  const RESOLVED = expect.objectContaining({ title: 'Resolved', track_title: null })
   const limitedBy = (limit: Problem['limit'], retryAfter: number | null) =>
     new ApiError(
       429,
@@ -1388,7 +1389,7 @@ describe('createSyncEngine', () => {
       retryAfter,
     )
   it.each<[string, Error | null, boolean, LinksOutcome]>([
-    ['gives the titles', null, true, { kind: 'ok', titles: ['Resolved', 'Resolved'] }],
+    ['gives the names', null, true, { kind: 'ok', links: [RESOLVED, RESOLVED] }],
     ['says that it is offline', null, false, { kind: 'offline' }],
     ['says how long to wait', limitedBy('wait', 3), true, { kind: 'rate_limited', waitSeconds: 3 }],
     // A date in the header reads as no number of seconds.

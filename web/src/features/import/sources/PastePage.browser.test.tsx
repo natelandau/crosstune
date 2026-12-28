@@ -21,7 +21,10 @@ vi.mock('../table/markdownTable', { spy: true })
 
 const { button, dialog, openPaste, pageNamed, paste, pasteField } = importSheet
 const LINK = 'https://youtu.be/abc'
-const TITLES: LinksOutcome = { kind: 'ok', titles: ['Lost Girl (Live)'] }
+const NAMES: LinksOutcome = {
+  kind: 'ok',
+  links: [{ title: 'Lost Girl (Live)', track_title: null, performer: 'Tommy Jarrell' }],
+}
 
 beforeEach(() => page.viewport(390, 844))
 
@@ -35,7 +38,7 @@ function heldLookup() {
       answer = resolve
     })
   }
-  return { engine: { resolveLinks }, signals, release: () => answer(TITLES) }
+  return { engine: { resolveLinks }, signals, release: () => answer(NAMES) }
 }
 
 /** Holds the next read of a paste until the returned function is called. */
@@ -117,6 +120,7 @@ describe('links', () => {
       .toHaveAttribute('aria-valuemax', '1')
     lookup.release()
     await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+    await expect.element(dialog().getByText(/Tommy Jarrell/)).toBeVisible()
     // Back passes the page that only led on.
     await button(BACK).click()
     await expect.element(pageNamed(PASTE)).toBeVisible()

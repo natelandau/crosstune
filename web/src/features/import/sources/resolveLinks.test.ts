@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LinksOutcome } from '../../../sync/types'
 import { foundTune, type FoundTune } from '../foundTune'
+import { IMPORT_LIMIT } from '../review/reviewModel'
 import { LINKS_PER_REQUEST, linksToLookUp, resolveLinks, type LookUpLinks } from './resolveLinks'
 
 const url = (n: number) => `https://youtu.be/${n}`
@@ -9,11 +10,19 @@ const linked = (title: string, ...urls: string[]) =>
 /** Tunes with no title and one link each. */
 const bare = (count: number) => Array.from({ length: count }, (_, n) => linked('', url(n)))
 
-const answer = (urls: string[], title: (link: string) => string | null): LinksOutcome => ({
-  kind: 'ok',
-  titles: urls.map(title),
+const names = (
+  title: string | null,
+  track_title: string | null = null,
+  performer: string | null = null,
+) => ({
+  title,
+  track_title,
+  performer,
 })
-const named = (urls: string[]) => answer(urls, (link) => `Title of ${link}`)
+const named = (urls: string[]): LinksOutcome => ({
+  kind: 'ok',
+  links: urls.map((link) => names(`Title of ${link}`)),
+})
 
 function resolve(tunes: FoundTune[], lookUp: LookUpLinks, signal = new AbortController().signal) {
   const progress: number[] = []
@@ -30,19 +39,31 @@ afterEach(() => vi.useRealTimers())
 describe('resolveLinks', () => {
   it('keeps the written title', async () => {
     const tunes = [linked('Lost Girl', url(1)), linked('', url(2))]
-    const { done } = resolve(tunes, async (urls) =>
-      answer(urls, () => 'Sally Ann (Remastered 2015)'),
-    )
-    const service = 'Sally Ann (Remastered 2015)'
-    expect(await done).toEqual([
-      { ...tunes[0], links: [{ url: url(1), title: service }] },
-      // The note of the service leaves the tune's title and stays on the link.
-      { ...tunes[1], title: 'Sally Ann', links: [{ url: url(2), title: service }] },
-    ])
+    const lookUp = vi.fn<LookUpLinks>(async (urls) => named(urls))
+    const [written, looked] = await resolve(tunes, lookUp).done
+    expect(lookUp.mock.calls.map(([urls]) => urls)).toEqual([[url(2)]])
+    expect(written).toEqual(tunes[0])
+    expect(looked?.title).toBe(`Title of ${url(2)}`)
+  })
+
+  it.each([
+    [
+      'the name of the track, and its performer',
+      { title: 'Tommy Jarrell - Sally Ann', track_title: 'Sally Ann (Live)', performer: 'Tommy' },
+      { title: 'Sally Ann', performer: 'Tommy' },
+    ],
+    [
+      'the title when the service names no track',
+      { title: 'Sally Ann (Live)', track_title: null, performer: null },
+      { title: 'Sally Ann', performer: null },
+    ],
+  ])('names a tune by %s, and the link by its title', async (_, link, tune) => {
+    const { done } = resolve([linked('', url(1))], async () => ({ kind: 'ok', links: [link] }))
+    expect((await done)[0]).toMatchObject({ ...tune, links: [{ url: url(1), title: link.title }] })
   })
 
   it('looks up each link once, in sets, one set after the other', async () => {
-    const tunes = [...bare(LINKS_PER_REQUEST + 1), linked('Lost Girl', url(0))]
+    const tunes = [...bare(LINKS_PER_REQUEST + 1), linked('', url(0))]
     let open = 0
     const sets: number[] = []
     const { done, progress } = resolve(tunes, async (urls) => {
@@ -61,8 +82,8 @@ describe('resolveLinks', () => {
 
   it.each<[string, LinksOutcome]>([
     ['a failed set', { kind: 'failed' }],
-    ['a set with no title in it', { kind: 'ok', titles: [' '] }],
-    ['a set with an answer missing', { kind: 'ok', titles: [] }],
+    ['a set with no title in it', { kind: 'ok', links: [names(' ')] }],
+    ['a set with an answer missing', { kind: 'ok', links: [] }],
   ])('leaves a link without a title after %s, and goes on', async (_, first) => {
     const lookUp = vi.fn<LookUpLinks>(async (urls) => named(urls)).mockResolvedValueOnce(first)
     const resolved = await resolve(bare(LINKS_PER_REQUEST + 1), lookUp).done
@@ -115,15 +136,19 @@ describe('resolveLinks', () => {
 })
 
 describe('linksToLookUp', () => {
-  it('starts with the links of tunes that have no title', () => {
-    expect(linksToLookUp([linked('Lost Girl', url(1)), linked('', url(2), url(1))])).toEqual([
-      url(2),
-      url(1),
-    ])
+  it('leaves out a link with a title and one too long to send', () => {
+    const titled = foundTune('', { links: [{ url: url(1), title: 'Lost Girl' }] })
+    expect(linksToLookUp([titled, linked('', `https://x.test/${'a'.repeat(2048)}`)])).toEqual([])
   })
 
-  it('leaves out a link with a title and one too long to send', () => {
-    const titled = foundTune('Lost Girl', { links: [{ url: url(1), title: 'Lost Girl' }] })
-    expect(linksToLookUp([titled, linked('', `https://x.test/${'a'.repeat(2048)}`)])).toEqual([])
+  it('takes no link of a tune past the import limit', async () => {
+    const tunes = [
+      ...Array.from({ length: IMPORT_LIMIT - 1 }, () => foundTune('Lost Girl')),
+      ...bare(3),
+    ]
+    expect(linksToLookUp(tunes)).toEqual([url(0)])
+    const resolved = await resolve(tunes, async (urls) => named(urls)).done
+    // The review counts the tunes that it leaves out.
+    expect(resolved).toHaveLength(tunes.length)
   })
 })
