@@ -385,20 +385,6 @@ it.each<{
     expected: answers(false),
   },
   {
-    name: 'a no that another tab pulls during a push stays off after its older result',
-    local: answers(true, true),
-    server: answers(true, true),
-    steps: [
-      (d) => d.answer(false),
-      (d) =>
-        d.duringPush(async () => {
-          await d.answerElsewhere({ ai_text_allowed: false })
-          await d.pullInOtherTab()
-        }),
-    ],
-    expected: answers(false, false),
-  },
-  {
     name: 'a yes that the server did not take is off here too',
     local: answers(false),
     server: answers(false),
@@ -502,6 +488,23 @@ it.each([
   expect(device.fake.pushes.flat().map(({ data }) => data)).toMatchObject([pushed])
   expect(await device.stored()).toEqual([answers(true), answers(true)])
   expect(await pendingFor(device.db(), 'user_settings', ID)).toBeUndefined()
+})
+
+it.each([
+  { name: 'nothing changed here', next: async () => {} },
+  { name: 'another setting changed here', next: (d: Device) => d.changeTuner() },
+])('an older push result keeps a no that another tab pulled, when $name', async ({ next }) => {
+  const device = setup({ local: answers(true, true), server: answers(true, true) })
+  await device.start()
+  await device.answer(false)
+  await device.duringPush(async () => {
+    await device.answerElsewhere({ ai_text_allowed: false })
+    await device.pullInOtherTab()
+    await next(device)
+  })
+  await device.sync()
+  // Checked before the next push, whose result would bring the no again.
+  expect(await device.stored()).toEqual([answers(false, false), answers(false, false)])
 })
 
 it('a page that another tab fetched before a no was pushed does not turn AI on', async () => {
