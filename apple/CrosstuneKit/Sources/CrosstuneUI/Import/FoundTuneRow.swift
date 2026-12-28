@@ -184,23 +184,22 @@ struct KeyChoices: View {
 
     var body: some View {
         let key = shown.row.tune.key ?? ""
-        choice("", label: TuneFieldLabels.notSet, current: key)
+        choice("", keyLabel: TuneFieldLabels.notSet, current: key)
         ForEach(SuggestionPicker.choices(Vocabulary.allKeys, value: key), id: \.self) { option in
-            choice(option, label: option, current: key)
+            choice(option, keyLabel: option, current: key)
                 .accessibilityLabel(KeyModeText.spokenKey(option))
         }
     }
 
-    private func choice(_ key: String, label: String, current: String) -> some View {
+    // With no content mask, which would double the height of the item.
+    private func choice(_ key: String, keyLabel: String, current: String) -> some View {
         Toggle(
-            label,
+            keyLabel,
             isOn: Binding {
                 key == current
             } set: { _ in
                 review.change(row: shown.id) { $0.key = key.isEmpty ? nil : key }
-            }
-        )
-        .contentMask()
+            })
     }
 }
 
@@ -210,16 +209,16 @@ struct StatusChoices: View {
     let review: ReviewSession
 
     var body: some View {
-        ForEach(StatusField.segments, id: \.value) { segment in
-            Toggle(
-                segment.label,
-                isOn: Binding {
-                    StatusField.chosen(shown.status) == segment.value
-                } set: { _ in
-                    review.change(row: shown.id) { $0.status = segment.value }
-                }
-            )
-            .contentMask()
-        }
+        ForEach(StatusField.segments, id: \.value) { choice($0.value, statusLabel: $0.label) }
+    }
+
+    private func choice(_ status: String, statusLabel: String) -> some View {
+        Toggle(
+            statusLabel,
+            isOn: Binding {
+                StatusField.chosen(shown.status) == status
+            } set: { _ in
+                review.change(row: shown.id) { $0.status = status }
+            })
     }
 }

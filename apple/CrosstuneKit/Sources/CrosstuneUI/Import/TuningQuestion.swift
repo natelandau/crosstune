@@ -169,7 +169,10 @@ private struct AnswerToggle: View {
                 answer == chosen
             } set: { _ in
                 onChoose(answer)
-            })
+            }
+        )
+        // A menu disables an item with the switch style that a card of the Mac gives its toggles.
+        .toggleStyle(.automatic)
     }
 }
 
