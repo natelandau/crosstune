@@ -6,6 +6,8 @@ struct ImportColumn: Identifiable, Equatable, Sendable {
     let id: Int
     /// The column's own name, or its place when it has none.
     let name: String
+    /// The name for a screen reader, which tells it from a column with the same name.
+    let spokenName: String
     /// Names the button that changes the target, unlike that of any other column.
     let buttonName: String
     /// Its first values.
@@ -29,7 +31,8 @@ struct ImportColumn: Identifiable, Equatable, Sendable {
             let reason =
                 instruments.isEmpty ? ImportCopy.tuningHasNoInstrument : ImportCopy.allUseTunings(instruments)
             return ImportColumn(
-                id: index, name: name, buttonName: ImportCopy.column(spokenName, goesTo: target.label),
+                id: index, name: name, spokenName: spokenName,
+                buttonName: ImportCopy.column(spokenName, goesTo: target.label),
                 samples: summary.samples.joined(separator: ", "), target: target,
                 reason: target == .chooseInstrument ? reason : nil,
                 offers: choices.offers(forColumn: index, summary: summary))

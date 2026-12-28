@@ -33,7 +33,7 @@ struct ReviewTable {
     /// The columns of one tune.
     func cells(of row: ReviewRow) -> TableTuneCells {
         TableTuneCells(
-            targets: targets, names: columns.map(\.name),
+            targets: targets, names: columns.map(\.spokenName),
             written: tableRows[row.key].map(written) ?? columns.map { _ in "" })
     }
 
@@ -46,6 +46,7 @@ struct ReviewTable {
 /// What the columns of one tune show, by value, so a change to one tune redraws its row alone.
 struct TableTuneCells: Equatable, Sendable {
     let targets: [ColumnTarget]
+    /// The columns' names for a screen reader.
     let names: [String]
     /// What each cell of the table says.
     let written: [String]
@@ -62,15 +63,28 @@ struct PlainTableCells: View {
     let row: PlainTableRow
     let table: ReviewTable
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         let written = table.written(row: row.id)
-        TableColumnsRow(table.targets, placement: table.placement) { widths in
-            ForEach(table.columns) { column in
-                WrittenCell(
-                    text: written[column.id], columnName: column.name,
-                    isImported: table.targets[column.id].isImported, width: widths[column.id])
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                // An empty value would only leave a gap.
+                ForEach(table.targets.indices.filter { !written[$0].isEmpty }, id: \.self) { column in
+                    cell(written[column], column: column, width: nil)
+                }
+            }
+        } else {
+            TableColumnsRow(table.targets, placement: table.placement) { column, width in
+                cell(written[column], column: column, width: width)
             }
         }
+    }
+
+    private func cell(_ text: String, column: Int, width: CGFloat?) -> WrittenCell {
+        WrittenCell(
+            text: text, columnName: table.columns[column].spokenName, isImported: table.targets[column].isImported,
+            width: width)
     }
 }
 
@@ -82,12 +96,10 @@ struct TableTuneRow: View {
     let placement: TableColumnsPlacement
 
     var body: some View {
-        TableColumnsRow(cells.targets, placement: placement) { widths in
-            ForEach(cells.targets.indices, id: \.self) { index in
-                FoundTuneCell(
-                    target: cells.targets[index], columnName: cells.names[index], written: cells.written[index],
-                    shown: shown, review: review, width: widths[index])
-            }
+        TableColumnsRow(cells.targets, placement: placement) { column, width in
+            FoundTuneCell(
+                target: cells.targets[column], columnName: cells.names[column], written: cells.written[column],
+                shown: shown, review: review, width: width)
         }
     }
 }
@@ -98,8 +110,8 @@ struct ColumnHeadings: View {
     let model: ImportModel
 
     var body: some View {
-        TableColumnsRow(table.targets, placement: table.placement) { widths in
-            ForEach(table.columns) { ColumnHeading(column: $0, model: model, width: widths[$0.id]) }
+        TableColumnsRow(table.targets, placement: table.placement, isHeading: true) { column, width in
+            ColumnHeading(column: table.columns[column], model: model, width: width)
         }
     }
 }

@@ -10,26 +10,20 @@
         let model: ImportModel
 
         @State private var placement = TableColumnsPlacement()
-        @State private var width: CGFloat = 0
 
         var body: some View {
             MacFormScroll {
-                if review.hasQuestions, ReviewLayout.placesQuestionsBeside(width: width) {
-                    HStack(alignment: .top, spacing: ReviewLayout.gap) {
-                        tunes
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        questions
-                            .frame(width: ReviewLayout.questionsWidth)
-                            // Add waits for them, so a screen reader comes to them first.
-                            .accessibilitySortPriority(1)
-                    }
-                    .accessibilityElement(children: .contain)
-                } else {
+                QuestionsAndTunesLayout(hasQuestions: review.hasQuestions, spacing: MacForm.sectionGap) {
                     questions
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .contain)
+                        // Add waits for them, so a screen reader comes to them first.
+                        .accessibilitySortPriority(1)
                     tunes
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .accessibilityElement(children: .contain)
             }
-            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         }
 
         private var questions: some View {

@@ -23,22 +23,35 @@ struct ValueMenu<Items: View>: View {
             Menu {
                 items
             } label: {
-                HStack(spacing: 4) {
-                    Text(value)
-                        .foregroundStyle(Palette.color(isSet ? .textPrimary : .textSecondary))
-                        .multilineTextAlignment(.leading)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .imageScale(.small)
-                        .foregroundStyle(Palette.textSecondary)
-                }
-                .frame(width: width, alignment: .leading)
-                .frame(minHeight: minimumTapTarget)
-                .contentShape(.rect)
+                MenuValueLabel(value: value, isSet: isSet)
+                    .frame(width: width, alignment: .leading)
+                    .frame(minHeight: minimumTapTarget)
+                    .contentShape(.rect)
             }
             .labelMenuAppearance(ring: .rounded)
             .accessibilityLabel(label)
             .accessibilityValue(spokenValue ?? value)
             .contentMask()
         #endif
+    }
+}
+
+/// The current value of a menu, with the arrows that say it is one.
+struct MenuValueLabel: View {
+    let value: String
+    /// As in ``ValueMenu/isSet``.
+    let isSet: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(value)
+                .foregroundStyle(Palette.color(isSet ? .textPrimary : .textSecondary))
+                .multilineTextAlignment(.leading)
+            Image(systemName: "chevron.up.chevron.down")
+                .fontWeight(.regular)
+                .imageScale(.small)
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
+        }
     }
 }

@@ -60,10 +60,19 @@ struct WrittenCell: View {
             .lineLimit(3)
             .frame(width: width, alignment: .leading)
             .frame(minHeight: Self.minHeight)
-            .accessibilityLabel("\(columnName): \(text)")
+            .accessibilityLabel(columnName)
+            .accessibilityValue(spokenText)
             .contentMask()
             .accessibilityHidden(text.isEmpty)
     }
+
+    /// The start of the text. A cell can hold a page of notes, which would keep a screen reader on it.
+    private var spokenText: String {
+        let start = text.prefix(Self.longestSpokenText)
+        return start.endIndex == text.endIndex ? text : "\(start)…"
+    }
+
+    private static let longestSpokenText = 120
 
     /// The height of the controls beside it, so its first line is level with their text.
     static var minHeight: CGFloat {

@@ -34,7 +34,19 @@ struct FilePage: View {
 
         var body: some View {
             GroupedForm {
+                if windowIsRegular {
+                    Section {
+                        Text(ImportCopy.fileIntro)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .listRowInsets(.horizontal, 0)
+                            .listRowBackground(Color.clear)
+                    }
+                }
                 Section {
+                    if windowIsRegular {
+                        Text(ImportCopy.dropAFile)
+                            .font(PageStyle.body.weight(.semibold))
+                    }
                     ChooseFileButton(model: model, pickFile: pickFile)
                 } footer: {
                     Text(ImportCopy.fileKinds)
@@ -60,10 +72,16 @@ private struct ChooseFileButton: View {
         HStack(spacing: 12) {
             Button(ImportCopy.chooseFileButton, action: pickFile)
                 .disabled(!model.canOpenFiles)
-            if model.isReading {
-                ProgressView()
-                    .controlSize(.small)
-            }
+            if model.isReading { FileReadProgress() }
         }
+    }
+}
+
+/// Shows that a file or one of its tabs is read, with no measure of how far that is.
+struct FileReadProgress: View {
+    var body: some View {
+        ProgressView()
+            .controlSize(.small)
+            .accessibilityLabel(ImportCopy.readingFile)
     }
 }

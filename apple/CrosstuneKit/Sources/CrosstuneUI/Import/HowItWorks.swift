@@ -69,7 +69,7 @@ struct HowItWorks: View {
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     HowItWorks(guide: guide)
-                        .frame(width: 260)
+                        .frame(width: MacStyle.guideWidth)
                 }
             }
             .padding(.horizontal, MacStyle.sheetMargin)

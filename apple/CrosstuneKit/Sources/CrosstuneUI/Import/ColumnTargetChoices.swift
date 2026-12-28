@@ -8,13 +8,17 @@ struct ColumnTargetChoices: View {
     let model: ImportModel
 
     var body: some View {
-        if column.offers.suggested.isEmpty {
-            choices(column.offers.others)
-        } else {
-            Section(ImportCopy.suggested) { choices(column.offers.suggested) }
-            Section(ImportCopy.moreTunings) { choices(column.offers.tunings) }
-            Section(ImportCopy.otherColumns) { choices(column.offers.others) }
+        Group {
+            if column.offers.suggested.isEmpty {
+                choices(column.offers.others)
+            } else {
+                Section(ImportCopy.suggested) { choices(column.offers.suggested) }
+                Section(ImportCopy.moreTunings) { choices(column.offers.tunings) }
+                Section(ImportCopy.otherColumns) { choices(column.offers.others) }
+            }
         }
+        // A menu draws a toggle with the switch style of a form as a disabled item.
+        .toggleStyle(.automatic)
     }
 
     private func choices(_ targets: [ColumnTarget]) -> some View {

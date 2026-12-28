@@ -65,28 +65,27 @@ struct ReviewNotes: View {
         let model: ImportModel
 
         @Environment(\.windowIsRegular) private var windowIsRegular
+        @Environment(\.dynamicTypeSize) private var typeSize
         @AccessibilityFocusState private var focusedCheck: String?
         @State private var placement = TableColumnsPlacement()
         @State private var width: CGFloat = 0
 
         var body: some View {
-            Group {
-                if windowIsRegular, review.hasQuestions, ReviewLayout.placesQuestionsBeside(width: width) {
-                    HStack(spacing: 0) {
-                        GroupedForm { tunes }
-                        GroupedForm { questions }
-                            .frame(width: ReviewLayout.questionsWidth)
-                            // Add waits for them, so VoiceOver comes to them first.
-                            .accessibilitySortPriority(1)
-                    }
-                    .accessibilityElement(children: .contain)
-                } else {
-                    GroupedForm {
-                        questions
-                        tunes
-                    }
+            HStack(spacing: 0) {
+                // The tunes are in this form wherever the questions are, so a field in use keeps its
+                // focus and its text.
+                GroupedForm {
+                    if !placesQuestionsBeside { questions }
+                    tunes
+                }
+                if placesQuestionsBeside {
+                    GroupedForm { questions }
+                        .frame(width: ReviewLayout.questionsWidth)
+                        // Add waits for them, so VoiceOver comes to them first.
+                        .accessibilitySortPriority(1)
                 }
             }
+            .accessibilityElement(children: .contain)
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
             .onChange(of: Set(review.rows.filter(\.included).map(\.key))) { before, now in
                 // A check can send its row to another group, where it is a new element.
@@ -95,6 +94,12 @@ struct ReviewNotes: View {
                 // VoiceOver leaves the old element only after this update.
                 Task { focusedCheck = row }
             }
+        }
+
+        private var placesQuestionsBeside: Bool {
+            // The largest text needs the whole width.
+            windowIsRegular && review.hasQuestions && !typeSize.isAccessibilitySize
+                && ReviewLayout.placesQuestionsBeside(width: width)
         }
 
         @ViewBuilder private var questions: some View {

@@ -9,11 +9,14 @@ struct TabPage: View {
         if let workbook = model.workbook {
             ImportForm {
                 ReviewSection {
-                    ReviewQuestion(
-                        reasons: [ImportCopy.tabs(workbook.tabs.count, inFile: workbook.name)],
-                        question: ImportCopy.tabsNote
-                    )
-                    .contentMask()
+                    HStack(spacing: 12) {
+                        ReviewQuestion(
+                            reasons: [ImportCopy.tabs(workbook.tabs.count, inFile: workbook.name)],
+                            question: ImportCopy.tabsNote
+                        )
+                        .contentMask()
+                        if model.isReading { FileReadProgress() }
+                    }
                 }
                 ReviewSection {
                     ForEach(workbook.tabs) { ImportTabRow(tab: $0, model: model) }

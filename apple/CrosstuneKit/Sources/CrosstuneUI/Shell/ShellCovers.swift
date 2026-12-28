@@ -42,11 +42,11 @@ extension View {
     /// commands that open sheets are disabled. In a regular-width iOS window the sheet is a
     /// centered form rather than page-sized.
     func shellSheet() -> some View {
-        claimsShellAsSheet()
-            #if os(iOS)
-                .modifier(ShellSheetSizing(size: .form))
-                .presentationBackground(Palette.pageBackground)
-            #endif
+        #if os(iOS)
+            shellSheet(regularSize: .form)
+        #else
+            claimsShellAsSheet()
+        #endif
     }
 
     #if os(iOS)

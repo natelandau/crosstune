@@ -15,9 +15,9 @@ struct ReadingPage: View {
                             .font(PageStyle.body.weight(.semibold))
                             .foregroundStyle(.textPrimary)
                             .accessibilityAddTraits(.isHeader)
-                        ExportProgressView(
+                        CountedProgressView(
                             text: ImportCopy.linksLookedUp(progress.done, of: progress.total),
-                            progress: ExportProgress(done: progress.done, total: progress.total))
+                            progress: CountedProgress(done: progress.done, total: progress.total))
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 4)

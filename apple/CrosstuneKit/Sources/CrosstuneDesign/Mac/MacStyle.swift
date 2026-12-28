@@ -73,6 +73,8 @@
         /// The width of each player tool button, so the tool row keeps one spacing and sits
         /// centered under the transport as one group rather than spreading across the pane.
         public static let toolButtonWidth: CGFloat = 72
+        /// The width of the steps that stand beside what a sheet asks for.
+        public static let guideWidth: CGFloat = 260
         public static let recordPanelWidth: CGFloat = 360
         public static let stopDiameter: CGFloat = 72
         /// The inset around a sheet's content, as Mac sheets lay out.

@@ -29,7 +29,7 @@ struct ExportRecordingsButton: View {
                 .buttonStyle(.tinted)
                 .disabled(!model.canStart)
             if let progress = model.progress, let text = model.progressText {
-                ExportProgressView(text: text, progress: progress)
+                CountedProgressView(text: text, progress: progress)
             }
             if let failure = model.failure {
                 FailureText(failure)

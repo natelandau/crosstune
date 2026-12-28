@@ -1,17 +1,17 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// The files an export has finished and the files it has to prepare.
-struct ExportProgress: Equatable, Sendable {
+/// How much of a long piece of work is done, such as the files of an export or the links of a list.
+struct CountedProgress: Equatable, Sendable {
     var done: Int
     var total: Int
 }
 
-/// An export's progress, with the step under way once it is known. With `progress` the bar fills
-/// as files finish; without it, the view shows only that the export is under way.
-struct ExportProgressView: View {
+/// The progress of a long piece of work, with the step under way once it is known. With `progress`
+/// the bar fills as parts finish; without it, the view shows only that the work is under way.
+struct CountedProgressView: View {
     let text: String?
-    var progress: ExportProgress?
+    var progress: CountedProgress?
 
     var body: some View {
         // A nil value draws the indeterminate style, so the view keeps its identity once the

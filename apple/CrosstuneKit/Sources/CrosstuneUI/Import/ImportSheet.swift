@@ -328,6 +328,20 @@ struct DiscardQuestion: ViewModifier {
     }
 }
 
+extension ImportPage {
+    /// Whether a screen reader must be told that this page took the place of another. The pages of
+    /// the sheet replace each other in place, and one can open with no press, once a read ends.
+    fileprivate func needsAnnouncement(after before: ImportPage) -> Bool {
+        // The system tells of a page that it pushes over the review, and of its close.
+        if isReviewDetail || before.isReviewDetail { return false }
+        return switch self {
+        // Paste puts the focus in its text, and the last page says its result.
+        case .paste, .done: false
+        default: true
+        }
+    }
+}
+
 /// What the import sheet does around its pages on every platform: the wait before the main button
 /// takes a press, changes of the catalog, spoken failures, dropped files, closing, and the file
 /// picker.
@@ -365,6 +379,17 @@ private struct ImportLifecycle: ViewModifier {
                 model.readyMainButton(after: wait)
             }
             .task(id: model.review?.followID) { await model.review?.followStore() }
+            .onChange(of: model.page) { before, page in
+                guard page.needsAnnouncement(after: before) else { return }
+                // The new page is on screen only after this update.
+                Task {
+                    #if os(macOS)
+                        AccessibilityNotification.Announcement(page.title).post()
+                    #else
+                        AccessibilityNotification.ScreenChanged(nil).post()
+                    #endif
+                }
+            }
             .onChange(of: model.failureCount) {
                 if let failure = model.failure { AccessibilityNotification.Announcement(failure).post() }
             }

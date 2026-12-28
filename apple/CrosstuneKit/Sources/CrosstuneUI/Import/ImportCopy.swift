@@ -63,6 +63,8 @@ public enum ImportCopy {
     ]
     static let fileTip = "From Numbers or another app, export your list as Excel or CSV first."
 
+    /// For a screen reader, on the progress view of a file or a tab that is read.
+    static let readingFile = "Reading the file"
     static let lookingUpLinks = "Looking up links"
     static func linksLookedUp(_ done: Int, of total: Int) -> String {
         "\(groupedThousands(done)) of \(groupedThousands(total)) \(total == 1 ? "link" : "links")"

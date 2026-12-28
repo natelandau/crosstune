@@ -102,7 +102,7 @@ struct RecordingExportSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if model.isBusy {
-                        ExportProgressView(text: model.progressText)
+                        CountedProgressView(text: model.progressText)
                     }
                     if let failure = model.failure {
                         FailureText(failure)
@@ -147,7 +147,7 @@ struct RecordingExportSheet: View {
                             Text(notice)
                         }
                         if model.isBusy {
-                            ExportProgressView(text: model.progressText)
+                            CountedProgressView(text: model.progressText)
                         }
                     } footer: {
                         if let failure = model.failure {

@@ -51,7 +51,6 @@ struct ImportColumnRow: View {
     var body: some View {
         Menu {
             ColumnTargetChoices(column: column, model: model)
-                .toggleStyle(.automatic)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -75,7 +74,8 @@ struct ImportColumnRow: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                ColumnTargetLabel(target: column.target)
+                MenuValueLabel(value: column.target.label, isSet: column.target != .dontImport)
+                    .font(PageStyle.secondary.weight(column.target == .dontImport ? .regular : .semibold))
             }
             .padding(.vertical, 4)
             .frame(minHeight: minimumTapTarget)
@@ -86,24 +86,5 @@ struct ImportColumnRow: View {
         .accessibilityValue([column.samples, column.reason ?? ""].filter { !$0.isEmpty }.joined(separator: ". "))
         .accessibilityHint(ImportCopy.columnGoesTo)
         .contentMask()
-    }
-}
-
-/// What a column goes to, with the arrows of a menu.
-struct ColumnTargetLabel: View {
-    let target: ColumnTarget
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(target.label)
-                .font(PageStyle.secondary.weight(target == .dontImport ? .regular : .semibold))
-                .foregroundStyle(Palette.color(target == .dontImport ? .textSecondary : .textPrimary))
-                .multilineTextAlignment(.leading)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(PageStyle.secondary)
-                .imageScale(.small)
-                .foregroundStyle(Palette.textSecondary)
-                .accessibilityHidden(true)
-        }
     }
 }
