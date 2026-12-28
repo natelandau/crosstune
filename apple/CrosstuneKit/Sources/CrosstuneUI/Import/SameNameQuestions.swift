@@ -48,6 +48,8 @@ struct SameNameQuestions: View {
             Button(ImportCopy.keepBothForAll, action: review.keepBothForAll)
         }
         .buttonStyle(.tinted)
+        // Else the line under the row starts at the label of the first button.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
 
     /// Answers, then tells VoiceOver what the answer does, which shows away from the button.

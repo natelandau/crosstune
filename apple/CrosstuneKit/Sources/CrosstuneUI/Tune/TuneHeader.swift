@@ -254,20 +254,7 @@ struct HeaderTitleField: View {
             #endif
     }
 
-    /// The text with every newline taken out, since a wrapping field types Return as one; a
-    /// newline commits.
-    private var oneLine: Binding<String> {
-        Binding {
-            text.wrappedValue
-        } set: { typed in
-            guard typed.contains(where: \.isNewline) else {
-                text.wrappedValue = typed
-                return
-            }
-            text.wrappedValue = typed.filter { !$0.isNewline }
-            onCommit()
-        }
-    }
+    private var oneLine: Binding<String> { text.oneLine(onReturn: onCommit) }
 }
 
 /// The edit glyph beside the header's title that turns it into a field.

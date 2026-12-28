@@ -151,6 +151,8 @@ struct IncludedCheck: View {
 struct FoundTitleField: View {
     let shown: ShownTune
     let review: ReviewSession
+    /// What Return does on iPhone and iPad. Nil ends the edit.
+    var onReturn: (() -> Void)?
 
     @Environment(PhotoPanelPlace.self) private var photoPlace: PhotoPanelPlace?
     @FocusState private var isFocused: Bool
@@ -161,7 +163,8 @@ struct FoundTitleField: View {
         } set: {
             review.setTitle($0, row: shown.id)
         }
-        TextField(TuneFieldLabels.title, text: title, prompt: Text(TuneFieldLabels.title))
+        .oneLine { if let onReturn { onReturn() } else { isFocused = false } }
+        TextField(TuneFieldLabels.title, text: title, prompt: Text(TuneFieldLabels.title), axis: Self.axis)
             .contentMask()
             .textEntry(.name)
             .characterLimit(Vocabulary.Limits.Tune.title, text: title)
@@ -173,7 +176,22 @@ struct FoundTitleField: View {
             #if os(macOS)
                 .labelsHidden()
                 .textFieldStyle(.macField)
+            #else
+                .frame(minHeight: minimumTapTarget)
+                // The field alone takes a tap only on its text.
+                .contentShape(.rect)
+                .onTapGesture { isFocused = true }
+                .keyboardFieldArea()
             #endif
+    }
+
+    private static var axis: Axis {
+        #if os(macOS)
+            .horizontal
+        #else
+            // A long title wraps.
+            .vertical
+        #endif
     }
 }
 

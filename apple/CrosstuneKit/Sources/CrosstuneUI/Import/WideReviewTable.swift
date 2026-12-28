@@ -112,7 +112,7 @@
     private enum FoundTuneColumns {
         static let targets: [ColumnTarget] = [.title, .key, .status]
         static let key: CGFloat = 88
-        static let status: CGFloat = 148
+        static let status: CGFloat = 116
         static let spacing: CGFloat = 12
     }
 
@@ -171,9 +171,13 @@
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 NavigationLink(value: ImportPage.editTune(row: shown.id)) {
+                    // A link in a list takes no size from a button style. The columns of every row and
+                    // of the headings share one width, so this must be as wide as the room that
+                    // ``TableLine`` leaves.
                     Image(systemName: "chevron.forward")
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .frame(width: minimumTapTarget, height: minimumTapTarget)
                 }
-                .buttonStyle(.icon)
                 // The label's own arrow is the touch target, so the list draws no second one.
                 .navigationLinkIndicatorVisibility(.hidden)
                 .accessibilityLabel(ImportCopy.editTune(shown.name))
