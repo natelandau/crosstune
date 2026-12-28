@@ -18,7 +18,7 @@ extension PrimitiveButtonStyle where Self == AccentProminentButtonStyle {
     /// The bordered prominent style with a legible label on the accent fill.
     package static var accentProminent: Self { AccentProminentButtonStyle() }
     /// The glass prominent style with a legible label on the accent fill. Disabled, it draws the
-    /// system's own dimmed look, not the ring.
+    /// system's plain glass under a secondary label, not the ring.
     package static var accentGlassProminent: Self { AccentProminentButtonStyle(glass: true) }
 }
 
@@ -35,11 +35,14 @@ private struct AccentProminentButton: View {
                 .buttonStyle(.mac(.primary, size: MacButtonStyle.Size(controlSize)))
         }
     #else
+        @Environment(\.isEnabled) private var isEnabled
+
         var body: some View {
             if glass {
-                // The system dims a disabled glass prominent button itself, accent tint included.
+                // The system draws a disabled glass prominent button as plain glass, with no accent under
+                // the label, and leaves a label color of ours as it is.
                 Button(role: configuration.role, action: configuration.trigger) {
-                    configuration.label.foregroundStyle(Palette.onAccentFill)
+                    configuration.label.foregroundStyle(isEnabled ? Palette.onAccentFill : Palette.textSecondary)
                 }
                 .buttonStyle(.glassProminent).tint(Palette.accentFill)
             } else {
