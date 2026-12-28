@@ -575,9 +575,10 @@ async def _upsert(
     rules = _rules(session, spec.name, user_id, change, resolved_links, access)
     outcome = await _upsert_row(session, spec, user_id, change, rules)
     result = await _with_newest_stamp(session, spec, user_id, change, outcome)
-    if result.status != "invalid":
-        await rules.answered(cast("Any", result).row)
-    return result
+    if result.status == "invalid":
+        return result
+    await rules.answered(cast("Any", result).row)
+    return result.model_copy(update=rules.result_fields())
 
 
 async def _upsert_row(

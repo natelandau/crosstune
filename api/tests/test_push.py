@@ -2069,6 +2069,44 @@ async def test_a_yes_to_ai_counts_only_from_a_client_that_saw_the_refusal(
     assert (row["audio_quality"], row["ai_text_allowed"]) == ("high", expected)
 
 
+@pytest.mark.parametrize(
+    ("base", "pushed_at", "status", "saw_latest_row"),
+    [
+        ("no row stored", T2, "applied", True),
+        ("latest", T2, "applied", True),
+        ("latest", T0, "stale", True),
+        ("older", T2, "applied", False),
+        ("older", T0, "stale", False),
+        ("not sent", T2, "applied", False),
+        ("latest", None, "invalid", False),
+    ],
+)
+async def test_a_settings_result_says_if_the_client_held_the_latest_row(
+    client,
+    auth_headers,
+    base: str,
+    pushed_at: datetime | None,
+    status: str,
+    *,
+    saw_latest_row: bool,
+) -> None:
+    headers = auth_headers("user_a")
+    id_ = USER_A_SETTINGS
+    pushed = change("user_settings", id_, pushed_at or T2, audio_quality="high")
+    if pushed_at is None:
+        pushed["data"]["audio_quality"] = "unheard of"
+    if base != "no row stored":
+        older = await push(client, headers, change("user_settings", id_, T0))
+        latest = await push(client, headers, change("user_settings", id_, T1))
+        seqs = {"older": older, "latest": latest}
+        if base in seqs:
+            pushed["base_server_seq"] = seqs[base][0]["row"]["server_seq"]
+
+    [result] = await push(client, headers, pushed)
+
+    assert (result["status"], result["saw_latest_row"]) == (status, saw_latest_row)
+
+
 async def test_an_older_yes_never_restores_ai_permissions(client, auth_headers) -> None:
     headers = auth_headers("user_a")
     id_ = USER_A_SETTINGS

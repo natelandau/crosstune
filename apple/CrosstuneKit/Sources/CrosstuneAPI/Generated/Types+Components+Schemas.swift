@@ -6168,6 +6168,10 @@ extension Components {
             public var reason: Swift.String?
             /// - Remark: Generated from `#/components/schemas/UserSettingsChangeResult/row`.
             public var row: Components.Schemas.UserSettingsRow?
+            /// True when an upsert came from a client that held the latest settings: its base_server_seq covered the row stored before this change, or no row was stored. When this is not true, the row in this result can hold an answer from another device that this client never had, such as a refusal of AI. Do not send a yes that waits over such a refusal; ask the person again.
+            ///
+            /// - Remark: Generated from `#/components/schemas/UserSettingsChangeResult/saw_latest_row`.
+            public var sawLatestRow: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/UserSettingsChangeResult/status`.
             public var status: Swift.String
             /// - Remark: Generated from `#/components/schemas/UserSettingsChangeResult/table`.
@@ -6182,18 +6186,21 @@ extension Components {
             ///   - id:
             ///   - reason:
             ///   - row:
+            ///   - sawLatestRow: True when an upsert came from a client that held the latest settings: its base_server_seq covered the row stored before this change, or no row was stored. When this is not true, the row in this result can hold an answer from another device that this client never had, such as a refusal of AI. Do not send a yes that waits over such a refusal; ask the person again.
             ///   - status:
             ///   - table:
             public init(
                 id: Swift.String,
                 reason: Swift.String? = nil,
                 row: Components.Schemas.UserSettingsRow? = nil,
+                sawLatestRow: Swift.Bool? = nil,
                 status: Swift.String,
                 table: Components.Schemas.UserSettingsChangeResult.TablePayload
             ) {
                 self.id = id
                 self.reason = reason
                 self.row = row
+                self.sawLatestRow = sawLatestRow
                 self.status = status
                 self.table = table
             }
@@ -6201,6 +6208,7 @@ extension Components {
                 case id
                 case reason
                 case row
+                case sawLatestRow = "saw_latest_row"
                 case status
                 case table
             }

@@ -184,6 +184,15 @@ class UserSettingsChangeResult(_ChangeResult):
 
     table: Literal["user_settings"]
     row: UserSettingsRow | None = None
+    saw_latest_row: bool = Field(
+        default=False,
+        description="True when an upsert came from a client that held the latest settings: "
+        "its base_server_seq covered the row stored before this change, or no row was "
+        "stored. When this is not true, the row in this result can hold an answer from "
+        "another device that this client never had, such as a refusal of AI. Do not send a "
+        "yes that waits over such a refusal; ask the person again.",
+        json_schema_extra=_drop_default,
+    )
 
 
 class PlayEventChangeResult(_ChangeResult):
