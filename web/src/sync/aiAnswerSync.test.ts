@@ -1,3 +1,4 @@
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { NetworkError } from '../api/client'
 import type { Change, ChangeResult, PullRow } from '../api/types'
@@ -46,22 +47,31 @@ const pulledSettings = (row: LocalUserSettings): PullRow => ({
 })
 
 /**
- * A device, and a server that takes the answers of a push by the rules of the API. The device
- * pulled `local` from the server earlier. Null means that this side has no settings row yet.
+ * A device, and a server that takes the answers of a push by the rules of the API. Null means that
+ * this side has no settings row yet.
  */
 function setup({ local, server }: { local: Answers | null; server: Answers | null }) {
   let db = openTestDb()
   const fake = createFakeApi()
   let row = server && userSettingsRow(ID, server)
   const during: (() => Promise<unknown>)[] = []
+  let otherTab: Promise<void> | undefined
 
-  const onServer = () => (row ? [pulledSettings(row)] : [])
-  const page = () => ({ rows: onServer(), next_since: row?.server_seq ?? 0, has_more: false })
+  const page = (since: number) => ({
+    rows: row && row.server_seq > since ? [pulledSettings(row)] : [],
+    next_since: Math.max(since, row?.server_seq ?? 0),
+    has_more: false,
+  })
+  const pullInOtherTab = async () => {
+    const { rows, next_since } = page(0)
+    await applyPullPage(db, rows, next_since)
+  }
   const nextMoment = () => vi.setSystemTime(Date.now() + 1000)
   const take = (change: Change): ChangeResult => {
     if (!row) {
       row = userSettingsRow(ID, { ...change.data, updated_at: change.updated_at })
-      return { ...pulledSettings(row), id: change.id, status: 'applied' } as ChangeResult
+      const made = { id: change.id, status: 'applied', saw_latest_row: true }
+      return { ...pulledSettings(row), ...made } as ChangeResult
     }
     const stored = row
     const isNewer = change.updated_at > stored.updated_at
@@ -74,17 +84,15 @@ function setup({ local, server }: { local: Answers | null; server: Answers | nul
       AI_ANSWERS.map((answer) => [answer, counts(answer) ? change.data?.[answer] : stored[answer]]),
     )
     const isTurnedOff = AI_ANSWERS.some((answer) => stored[answer] && !given[answer])
-    // The server keeps the earliest creation of the row that every device makes under one ID.
-    const created_at = [stored.created_at, String(change.data?.created_at)].sort()[0]!
     row = {
       ...stored,
       ...(isNewer && { ...change.data, updated_at: change.updated_at }),
       ...given,
-      created_at,
       server_seq: stored.server_seq + (isNewer || isTurnedOff ? 1 : 0),
     }
     const status = isNewer || change.updated_at === row.updated_at ? 'applied' : 'stale'
-    return { ...pulledSettings(row), id: change.id, status } as ChangeResult
+    const answered = { id: change.id, status, saw_latest_row: hasSeenRow }
+    return { ...pulledSettings(row), ...answered } as ChangeResult
   }
   fake.respondToPush(async (changes) => {
     const results = changes.map(take)
@@ -92,14 +100,14 @@ function setup({ local, server }: { local: Answers | null; server: Answers | nul
     return results
   })
   const pull = vi.spyOn(fake.api, 'pull')
-  pull.mockImplementation(async () => page())
+  pull.mockImplementation(async (since) => page(since))
 
   const device = {
     pull,
     fake,
     db: () => db,
     start: async () => {
-      if (local) await applyPullPage(db, [pulledSettings(userSettingsRow(ID, local))], 1)
+      if (local) await db.user_settings.put(userSettingsRow(ID, local))
     },
     changeTuner: () => {
       nextMoment()
@@ -118,15 +126,26 @@ function setup({ local, server }: { local: Answers | null; server: Answers | nul
     answerElsewhere: async (given: Answers) => {
       nextMoment()
       const updated_at = new Date().toISOString()
-      const stored = row ?? userSettingsRow(ID, { created_at: updated_at, server_seq: 0 })
+      const stored = row ?? userSettingsRow(ID, { server_seq: 0 })
       row = { ...stored, ...given, updated_at, server_seq: stored.server_seq + 1 }
+    },
+    pullInOtherTab,
+    /** Another tab pulls as soon as this one has read the changes of its next push. */
+    pullInOtherTabDuringRead: async () => {
+      const { outbox } = db
+      const startPull = <T>(entry: T): T => {
+        outbox.hook('reading').unsubscribe(startPull)
+        otherTab = Dexie.ignoreTransaction(pullInOtherTab)
+        return entry
+      }
+      outbox.hook('reading', startPull)
     },
     /** Run the step once the server has the next push, before the device has its answer. */
     duringPush: async (step: () => Promise<unknown>) => void during.push(step),
     /** Run the step once the server has the next pull, before the device has its answer. */
     duringPull: async (step: () => Promise<unknown>) => {
-      pull.mockImplementationOnce(async () => {
-        const pulled = page()
+      pull.mockImplementationOnce(async (since) => {
+        const pulled = page(since)
         await step()
         return pulled
       })
@@ -140,6 +159,7 @@ function setup({ local, server }: { local: Answers | null; server: Answers | nul
       })
       onTestFinished(() => engine.stop())
       await engine.sync()
+      await otherTab
       engine.stop()
     },
     reload: async () => {
@@ -326,24 +346,54 @@ it.each<{
     expected: answers(false),
   },
   {
-    name: 'a yes during the push that makes the first settings row is kept',
-    local: null,
-    server: null,
-    steps: [(d) => d.changeTuner(), (d) => d.duringPush(() => d.answer(true)), (d) => d.sync()],
-    expected: answers(true),
-  },
-  {
-    name: 'a no in the first settings row of another device drops a yes given during a push',
-    local: null,
-    server: null,
+    name: 'a second no from another device drops a yes given during the push of another setting',
+    local: answers(false),
+    server: answers(false),
     steps: [
-      (d) => d.changeTuner(),
+      (d) => d.answerElsewhere(answers(true)),
       (d) => d.answerElsewhere(answers(false)),
       (d) => d.changeTuner(),
       (d) => d.duringPush(() => d.answer(true)),
       (d) => d.sync(),
     ],
     expected: answers(false),
+  },
+  {
+    name: 'a yes during the push that makes the first settings row is kept',
+    local: null,
+    server: null,
+    steps: [
+      (d) => d.changeTuner(),
+      (d) => d.changeTuner(),
+      (d) => d.duringPush(() => d.answer(true)),
+      (d) => d.sync(),
+    ],
+    expected: answers(true),
+  },
+  {
+    name: 'a no that another tab pulls while a push is read stops a waiting yes',
+    local: answers(false),
+    server: answers(false),
+    steps: [
+      (d) => d.answerElsewhere(answers(false)),
+      (d) => d.answer(true),
+      (d) => d.pullInOtherTabDuringRead(),
+    ],
+    expected: answers(false),
+  },
+  {
+    name: 'a no that another tab pulls during a push stays off after its older result',
+    local: answers(true, true),
+    server: answers(true, true),
+    steps: [
+      (d) => d.answer(false),
+      (d) =>
+        d.duringPush(async () => {
+          await d.answerElsewhere({ ai_text_allowed: false })
+          await d.pullInOtherTab()
+        }),
+    ],
+    expected: answers(false, false),
   },
   {
     name: 'a yes that the server did not take is off here too',
@@ -449,16 +499,6 @@ it.each([
   expect(device.fake.pushes.flat().map(({ data }) => data)).toMatchObject([pushed])
   expect(await device.stored()).toEqual([answers(true), answers(true)])
   expect(await pendingFor(device.db(), 'user_settings', ID)).toBeUndefined()
-})
-
-it('drops a yes given during a push when no answer from the server is known', async () => {
-  const device = setup({ local: null, server: answers(false) })
-  await device.db().user_settings.put(userSettingsRow(ID, answers(false)))
-  await device.changeTuner()
-  await device.duringPush(() => device.answer(true))
-  await device.sync()
-  await device.sync()
-  expect(await device.stored()).toEqual([answers(false), answers(false)])
 })
 
 it('a row of another table keeps its server_seq while a newer change waits', async () => {

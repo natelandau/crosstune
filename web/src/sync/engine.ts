@@ -8,7 +8,7 @@ import { countInvalidChanges, getEventsCursor, getPullCursor } from '../db/meta'
 import { isFirstPullPending } from '../db/firstPull'
 import { PUSH_BATCH_SIZE, type HeldRows, pendingBatch, readHeldRows } from '../db/outbox'
 import { readLocalAudio } from '../db/recordings'
-import type { CrosstuneDb } from '../db/schema'
+import { eventTables, syncTables, type CrosstuneDb } from '../db/schema'
 import { rowKey, type OutboxEntry, type TableName } from '../db/types'
 import { type BackgroundUploads, browserBackgroundUploads } from '../platform/backgroundSync'
 import { isQuotaError } from '../platform/storage'
@@ -287,13 +287,21 @@ export function createSyncEngine({
     const revivalPush = newRevivalPushState()
     for (;;) {
       if (stopped) return
-      const batch = await pendingBatch(db, batchSize, {
-        recordingLimit,
-        skip: keptLocalThisPush,
-        holdBack: heldBackRows(revivalPush),
-      })
+      // One read, so a pull in another tab cannot land between a change and the version it goes
+      // out with. The server would then take a yes to AI over a no that came after it.
+      const { batch, baseServerSeqs } = await db.transaction(
+        'r',
+        [...syncTables(db), ...eventTables(db), db.meta, db.outbox],
+        async () => {
+          const batch = await pendingBatch(db, batchSize, {
+            recordingLimit,
+            skip: keptLocalThisPush,
+            holdBack: heldBackRows(revivalPush),
+          })
+          return { batch, baseServerSeqs: await readBaseServerSeqs(db, batch) }
+        },
+      )
       if (batch.length === 0) return
-      const baseServerSeqs = await readBaseServerSeqs(db, batch)
       const changes: Change[] = batch.map((entry) => ({
         table: entry.table,
         op: entry.op,

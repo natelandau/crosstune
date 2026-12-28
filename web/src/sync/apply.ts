@@ -2,13 +2,11 @@ import type { Table } from 'dexie'
 import type { ChangeResult, EventRow, PullRow } from '../api/types'
 import {
   getLocalOnlyRows,
-  getServerAIAnswers,
   addLocalOnlyRows,
   releaseLocalOnlyRows,
   setAITurnedOff,
   setEventsCursor,
   setPullCursor,
-  setServerAIAnswers,
 } from '../db/meta'
 import { isFirstPullPending, markFirstPull } from '../db/firstPull'
 import { dependentRecordingId, dropAnswers, pendingByRow } from '../db/outbox'
@@ -127,48 +125,42 @@ function queuedNos({ table, data, answered_at }: OutboxEntry): AIPermission[] {
 }
 
 /**
- * The AI answers whose no, in the result of a settings push, is no news to this device: the push
- * sent that no, the server's last row held it, or it is the default of a row that this push made.
+ * Whether the local settings row is a later version than the server's row in a push result. Another
+ * tab can pull a newer row before this one has its result.
  */
-async function knownNosAfterPush(
+async function isOlderSettingsResult(
   db: CrosstuneDb,
-  entry: OutboxEntry,
-  result: ChangeResult,
-): Promise<readonly AIPermission[]> {
-  if (!storedAsSent(entry, result)) return []
-  // Only a row's first write has both times the same. A row that the server held already is older,
-  // and the server keeps the earliest `created_at`, so it would not come back as sent.
-  if (sameValue(entry.data?.created_at, entry.updated_at)) return AI_ANSWERS
-  const known = await getServerAIAnswers(db)
-  return AI_ANSWERS.filter((answer) => entry.data?.[answer] === false || known[answer] === false)
+  result: Extract<ChangeResult, { table: 'user_settings' }>,
+): Promise<boolean> {
+  if (!result.row) return false
+  const stored = await db.user_settings.get(result.row.id)
+  return stored !== undefined && result.row.server_seq < stored.server_seq
 }
 
 /**
  * Give the stored settings row the AI answers of a row from the server, while a queued change keeps
  * the rest of it. A no from another device must stop AI here at once, not after the next push. A
- * queued no stays. A queued yes stays only over a no in `knownNos`, as the person did not know any
- * other. The answers and the `server_seq` change together: the server takes a yes from a device
- * whose `server_seq` covers its latest no.
+ * queued no stays. A queued yes stays over the server's no only when `isNoKnown` says that this
+ * device had that no already, as the person did not know any other. The answers and the
+ * `server_seq` change together: the server takes a yes from a device whose `server_seq` covers its
+ * latest no.
  */
 async function storeServerAnswers(
   db: CrosstuneDb,
   server: LocalUserSettings,
   queued: OutboxEntry,
-  knownNos: readonly AIPermission[],
+  isNoKnown: boolean,
 ): Promise<void> {
   const stored = await db.user_settings.get(server.id)
   if (!stored || server.server_seq < stored.server_seq) return
-  const kept = [
-    ...queuedNos(queued),
-    ...knownNos.filter((answer) => queued.answered_at?.[answer] && server[answer] === false),
-  ]
+  const waiting = AI_ANSWERS.filter((answer) => queued.answered_at?.[answer])
+  const kept = isNoKnown ? waiting : queuedNos(queued)
   const taken = AI_ANSWERS.filter((answer) => answer in server && !kept.includes(answer))
   await db.user_settings.update(server.id, {
     ...Object.fromEntries(taken.map((answer) => [answer, server[answer]])),
     server_seq: server.server_seq,
   })
   await dropAnswers(db, queued, taken)
-  await setServerAIAnswers(db, server)
   if (taken.some((answer) => server[answer] === true)) await setAITurnedOff(db, false)
 }
 
@@ -311,8 +303,8 @@ export async function applyPushResults(
           const queued = await db.outbox.get(entry.seq!)
           if (result.row && queued) {
             const server = toLocalRow(result.row) as LocalUserSettings
-            const knownNos = await knownNosAfterPush(db, entry, result)
-            await storeServerAnswers(db, server, queued, knownNos)
+            const isNoKnown = result.table === 'user_settings' && result.saw_latest_row === true
+            await storeServerAnswers(db, server, queued, isNoKnown)
           }
         }
         continue
@@ -325,6 +317,12 @@ export async function applyPushResults(
       if (recordingId !== null) {
         // Judged once the whole batch is read, since its recording's result may come later.
         waiting.push({ entry, result, recordingId })
+        continue
+      }
+      // No await for the other tables: a transaction ends during a long run of awaits that read nothing.
+      if (result.table === 'user_settings' && (await isOlderSettingsResult(db, result))) {
+        settledSeqs.push(entry.seq!)
+        settled++
         continue
       }
       if (isFileTable(entry.table)) released.push(entry.row_id)
@@ -342,7 +340,6 @@ export async function applyPushResults(
 
     for (const [table, rows] of stores) await storeFor(db, table).bulkPut(rows)
     await clearAITurnedOffAfterYes(db, stores)
-    for (const row of stores.get('user_settings') ?? []) await setServerAIAnswers(db, row)
     for (const { table, id, serverSeq } of seenVersions) {
       const store = storeFor(db, table) as Table<{ server_seq: number }, string>
       const row = await store.get(id)
@@ -392,11 +389,10 @@ export async function applyPullPage(
           const server = toLocalRow(pulled.row) as LocalUserSettings
           const seenSeq = (await db.user_settings.get(server.id))?.server_seq ?? 0
           // A newer row can hold a second no, given after the one that this device knew.
-          await storeServerAnswers(db, server, entry, server.server_seq > seenSeq ? [] : AI_ANSWERS)
+          await storeServerAnswers(db, server, entry, server.server_seq <= seenSeq)
         }
         continue
       }
-      if (pulled.table === 'user_settings') await setServerAIAnswers(db, pulled.row)
       const nos = entry ? queuedNos(entry) : []
       const local = toLocalRow({
         ...pulled.row,
