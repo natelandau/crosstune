@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie'
 import { DATABASE_NAME_PREFIX } from './names'
-import { META_AI_TURNED_OFF, META_PULL_CURSOR, META_SCAN_INVERT } from './meta'
+import { META_PULL_CURSOR, META_SCAN_INVERT } from './meta'
 import type { RecordingChunk, RecordingFile } from './recordings'
 import type { ScanFile } from './scans'
 import {
@@ -34,9 +34,6 @@ const LEGACY_SCAN_REQUEUES_KEY = 'scan_requeues'
 
 // The Recordings tab's origin pick, kept before version 28.
 const LEGACY_RECORDINGS_ORIGIN_KEY = 'recordings_origin'
-
-// The answers about AI in a settings row as of version 30.
-const AI_ANSWERS_AT_V30 = ['ai_photos_allowed', 'ai_text_allowed'] as const
 
 // Every store the server refilled as of version 6, plus what could only be pushed in an older
 // shape. Recording files and chunks are absent on purpose: they hold audio only this device
@@ -618,30 +615,9 @@ export class CrosstuneDb extends Dexie {
           })
       })
 
-    // A queued settings change gains the time of each AI answer that the person gave with it. One
-    // from before holds both answers, given or not. A yes stays, as the server drops it when it is
-    // older. A no wins on the server even when it is older, so it stays only when the person
-    // turned AI off on this device.
-    this.version(30)
-      .stores({})
-      .upgrade(async (tx) => {
-        const turnedOff = await tx.table<MetaEntry>('meta').get(META_AI_TURNED_OFF)
-        await tx
-          .table<OutboxEntry>('outbox')
-          .filter((entry) => entry.table === 'user_settings')
-          .modify((entry) => {
-            const { data, updated_at } = entry
-            if (!data) return
-            entry.answered_at = {}
-            for (const answer of AI_ANSWERS_AT_V30) {
-              if (data[answer] === true || (data[answer] === false && turnedOff?.value === true)) {
-                entry.answered_at[answer] = updated_at
-              } else {
-                delete data[answer]
-              }
-            }
-          })
-      })
+    // Queued settings changes gain the time of each AI answer that the person gave. No upgrader: a
+    // change without the field has no answer that the person gave.
+    this.version(30).stores({})
   }
 
   // Dexie's auto-open on the first query calls this method too.

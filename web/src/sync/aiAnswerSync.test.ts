@@ -11,7 +11,7 @@ import {
 import { pendingFor } from '../db/outbox'
 import { CrosstuneDb } from '../db/schema'
 import { putRow, recordingTx } from '../commands/write'
-import { AI_ANSWERS, type AIPermission, type AIReadKind } from '../db/types'
+import { AI_ANSWERS, toChangeData, type AIPermission, type AIReadKind } from '../db/types'
 import { openTestDb } from '../test/db'
 import { createFakeApi, serverRecording } from '../test/fakeApi'
 import { recordingRow, userSettingsRow } from '../test/rows'
@@ -373,6 +373,30 @@ describe.each([
     const queued = await pendingFor(db, 'user_settings', ID)
     expect(queued?.data?.ai_photos_allowed).toBe(pushed)
   })
+})
+
+it.each([
+  { name: 'alone', next: async () => {}, tuner_a4_hz: 440 },
+  { name: 'with a later change', next: (d: Device) => d.changeTuner(), tuner_a4_hz: 442 },
+])('a change that an older version queued is pushed $name', async ({ next, tuner_a4_hz }) => {
+  const device = setup({ local: null, server: answers(true) })
+  const updated_at = new Date().toISOString()
+  const changed = userSettingsRow(ID, { new_tune_genre: 'Old-time', updated_at })
+  for (const answer of AI_ANSWERS) delete changed[answer]
+  await device.db().user_settings.put(changed)
+  await device.db().outbox.add({
+    table: 'user_settings',
+    row_id: ID,
+    op: 'upsert',
+    updated_at,
+    data: toChangeData(changed, 'user_settings'),
+  })
+  await next(device)
+  await device.sync()
+  const pushed = { new_tune_genre: 'Old-time', tuner_a4_hz }
+  expect(device.fake.pushes.flat().map(({ data }) => data)).toMatchObject([pushed])
+  expect(await device.stored()).toEqual([answers(true), answers(true)])
+  expect(await pendingFor(device.db(), 'user_settings', ID)).toBeUndefined()
 })
 
 it('a row of another table keeps its server_seq while a newer change waits', async () => {
