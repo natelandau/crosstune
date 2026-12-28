@@ -432,14 +432,17 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
         (Answer.problem(404), ImportFailure.privatePlaylist),
         (.problem(503), .notConfigured),
         (.problem(502), .other),
+        (.problem(504), .timedOut),
     ])
-    private func aFailedPlaylistSaysWhy(answer: Answer, failure: ImportFailure) async {
-        await #expect(throws: failure) {
-            try await withAccount(FakeImportServer(answer)).playlist(link, position: nil)
-        }
-        await #expect(throws: failure) {
-            try await withoutAccount(FakeImportServer(answer)).playlist(link, position: nil)
-        }
+    private func aFailedPlaylistSaysWhyAndIsNotSentAgain(answer: Answer, failure: ImportFailure) async {
+        let (accountServer, publicServer) = (FakeImportServer(answer, answer), FakeImportServer(answer, answer))
+
+        await #expect(throws: failure) { try await withAccount(accountServer).playlist(link, position: nil) }
+        await #expect(throws: failure) { try await withoutAccount(publicServer).playlist(link, position: nil) }
+
+        #expect(accountServer.sent.count == 1)
+        #expect(publicServer.sent.count == 1)
+        #expect(sleep.waits.isEmpty)
     }
 
     @Test func offlineSendsNothing() async {
@@ -535,11 +538,13 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
         #expect(server.sent.count == 3)
     }
 
-    @Test func stopsWaitingAfterAFewTries() async {
+    @Test(arguments: [false, true])
+    func stopsWaitingAfterAFewTries(hasAccount: Bool) async {
         let busy = Answer.limit("wait")
         let server = FakeImportServer(busy, busy, busy, busy, busy, busy, busy, busy)
+        let service: any ImportService = hasAccount ? withAccount(server) : withoutAccount(server)
 
-        await #expect(throws: ImportFailure.other) { try await withAccount(server).playlist(link, position: nil) }
+        await #expect(throws: ImportFailure.other) { try await service.playlist(link, position: nil) }
 
         #expect(server.sent.count == sleep.waits.count + 1)
         #expect((1..<7).contains(sleep.waits.count))

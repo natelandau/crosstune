@@ -86,6 +86,7 @@ struct ImportRequests: Sendable {
             }
         case (.playlist, 404): .privatePlaylist
         case (.playlist, 503): .notConfigured
+        case (.playlist, 504): .timedOut
         default:
             switch problem?.readFailure {
             case "refused": .refused
@@ -175,6 +176,7 @@ extension Client {
                 status: 429, problem: try response.body.applicationProblemJson, retryAfter: response.headers.retryAfter)
         case .badGateway: .failed(status: 502)
         case .serviceUnavailable: .failed(status: 503)
+        case .gatewayTimeout: .failed(status: 504)
         case .undocumented(let status, _): .failed(status: status)
         }
     }
@@ -191,6 +193,7 @@ extension Client {
                 status: 429, problem: try response.body.applicationProblemJson, retryAfter: response.headers.retryAfter)
         case .badGateway: .failed(status: 502)
         case .serviceUnavailable: .failed(status: 503)
+        case .gatewayTimeout: .failed(status: 504)
         case .undocumented(let status, _): .failed(status: status)
         }
     }
