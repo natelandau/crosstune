@@ -89,6 +89,7 @@ struct ImportRequests: Sendable {
         default:
             switch problem?.readFailure {
             case "refused": .refused
+            case "unreadable": .unreadable
             case "timed_out": .timedOut
             case "not_configured": .notConfigured
             default: .other
@@ -109,6 +110,8 @@ struct ImportRequests: Sendable {
         let failure: ImportFailure
         if cause is SendCheck.Refused {
             failure = .notAllowed
+        } else if wasAnswered {
+            failure = .unreadable
         } else if let urlError = cause as? URLError {
             // A lost network often shows first as a lost connection
             let hasNoNetwork = await isOffline()

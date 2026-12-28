@@ -128,7 +128,8 @@ final class FakeImportService: ImportService {
         } catch {
             // The API does not learn that the app cancelled a read, and the device does.
             let failure = error as? ImportFailure
-            if isCounted, failure != .refused, failure != nil || !hasAccount { state.withLock { $0.used -= 1 } }
+            let isAnswered = failure == .refused || failure == .unreadable
+            if isCounted, !isAnswered, failure != nil || !hasAccount { state.withLock { $0.used -= 1 } }
             throw error
         }
     }

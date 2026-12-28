@@ -326,7 +326,9 @@ extension ImportModel {
     /// Says what reads a list that the device likely read badly. Nil when the person left the page.
     ///
     /// Free reads are few, so each text asks. With Premium the first yes holds.
+    /// A text that was sent already needs no question, since nothing more goes out for it.
     func bestReader(of text: String) async -> TextReader? {
+        guard textAnswers[text] == nil, textReads[text] == nil else { return .ai }
         guard !isOfflineNow(), let service = importService(), text.utf8.count <= Self.longestText else {
             return .device
         }
@@ -343,33 +345,62 @@ extension ImportModel {
 
     /// Sends the text, and opens the review of what AI found. Without an answer that has tunes, the
     /// review shows what the device found.
+    ///
+    /// A text that was sent before is not sent again: its answer is used, or waited for.
     func readWithAI(_ untidy: AIPermission.UntidyText) {
-        openReading(of: .text)
-        let page = startReading()
-        let (service, store) = (importService(), store)
-        Task {
-            let result = await read(for: page) { () -> [FoundTune] in
-                guard let service else { return [] }
-                return try await service.readText(untidy.text) {
-                    guard await AIPermission.isGiven(for: .text, in: store) else { return false }
-                    // The account can have changed since this service was asked to read.
-                    return await self.importService() === service
-                }.tunes
-            }
-            guard let result else { return }
-            reads.startLoad(from: importService())
-            var list = untidy.list
-            switch result {
-            case .success(let tunes):
-                if !tunes.isEmpty { list = ListRead(tunes: tunes, lineCount: untidy.list.lineCount) }
-            case .failure(let error):
-                if let failure = error as? ImportFailure { reads.meet(failure, reading: .text) }
-                let kind = error as NSError
-                Self.logger.warning(
-                    "A text could not be read with AI: \(kind.domain, privacy: .public) \(kind.code)")
-            }
-            await openReview(ofText: untidy, read: list)
+        let text = untidy.text
+        guard textAnswers[text] == nil else {
+            Task { await openReview(ofText: untidy, read: listWithAnswer(untidy)) }
+            return
         }
+        openReading(of: .text)
+        awaitedText = text
+        if textReads[text] == nil, let service = importService() {
+            textReads[text] = Task { await sendText(text, with: service) }
+        }
+        let (page, sent) = (startReading(), textReads[text])
+        Task {
+            guard await read(for: page, { await sent?.value }) != nil else { return }
+            await openReview(ofText: untidy, read: listWithAnswer(untidy))
+        }
+    }
+
+    /// What AI found in the text, or what the device found when AI gave no tunes.
+    private func listWithAnswer(_ untidy: AIPermission.UntidyText) -> ListRead {
+        guard let tunes = textAnswers[untidy.text], !tunes.isEmpty else { return untidy.list }
+        return ListRead(tunes: tunes, lineCount: untidy.list.lineCount)
+    }
+
+    /// Sends one text, and keeps the answer when the read counts.
+    private func sendText(_ text: String, with service: any ImportService) async {
+        do {
+            let tunes = try await service.readText(text) { await self.canSendText(text, with: service) }.tunes
+            guard !Task.isCancelled else { return }
+            textAnswers[text] = tunes
+        } catch {
+            guard !Task.isCancelled else { return }
+            let failure = error as? ImportFailure
+            if let failure { reads.meet(failure, reading: .text) }
+            let kind = error as NSError
+            Self.logger.warning("A text could not be read with AI: \(kind.domain, privacy: .public) \(kind.code)")
+            if failure == .refused || failure == .unreadable { textAnswers[text] = [] }
+        }
+        textReads[text] = nil
+        reads.startLoad(from: importService())
+    }
+
+    /// Whether the text can go out now: the page on show waits for it, and the person still allows it.
+    private func canSendText(_ text: String, with service: any ImportService) async -> Bool {
+        guard await AIPermission.isGiven(for: .text, in: store) else { return false }
+        // The account can have changed since this service was asked to read.
+        return awaitedText == text && importService() === service
+    }
+
+    /// Cancels the reads of texts, and lets their answers go.
+    func dropTextReads() {
+        for read in textReads.values { read.cancel() }
+        textReads = [:]
+        textAnswers = [:]
     }
 
     private func openReview(ofText untidy: AIPermission.UntidyText, read list: ListRead) async {

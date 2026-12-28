@@ -79,8 +79,10 @@ public enum ImportFailure: Error, Equatable, Sendable {
     case offline
     /// The person does not let the app send it to AI, or no longer does. Nothing was sent.
     case notAllowed
-    /// The AI declined to read it.
+    /// The AI declined to read it. The read counts.
     case refused
+    /// The AI answered, and its answer was lost or cannot be used. The read counts.
+    case unreadable
     case timedOut
     /// The API has no key for the AI or for the music service.
     case notConfigured

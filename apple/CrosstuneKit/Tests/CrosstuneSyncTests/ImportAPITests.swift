@@ -361,7 +361,7 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
 
     @Test(arguments: [
         (Answer.readFailure(502, "refused"), ImportFailure.refused),
-        (.readFailure(502, "unreadable"), .other),
+        (.readFailure(502, "unreadable"), .unreadable),
         (.limit("free"), .freeLimit),
     ])
     private func aFailedReadThatTheAccountCountsStaysUsedAfterSignOut(answer: Answer, failure: ImportFailure) async {
@@ -401,7 +401,8 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
         (Answer.readFailure(502, "refused"), ImportFailure.refused),
         (.readFailure(504, "timed_out"), .timedOut),
         (.readFailure(503, "not_configured"), .notConfigured),
-        (.readFailure(502, "unreadable"), .other),
+        (.readFailure(502, "unreadable"), .unreadable),
+        (Answer(body: "not JSON"), .unreadable),
         (.readFailure(502, "a_new_failure"), .other),
         (.problem(503), .other),
         (.problem(426), .offline),

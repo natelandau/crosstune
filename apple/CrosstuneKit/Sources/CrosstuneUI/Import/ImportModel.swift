@@ -12,8 +12,18 @@ import os
 @Observable
 public final class ImportModel {
     private(set) var history = ImportPageHistory()
-    /// The pasted text.
-    public var text = ""
+    /// The pasted text. Clearing it lets go what AI found in every text of this import.
+    public var text = "" {
+        didSet { if !hasText { dropTextReads() } }
+    }
+    /// The texts that AI reads now. A read that was sent finishes also after Back, since it is paid
+    /// for.
+    @ObservationIgnored var textReads: [String: Task<Void, Never>] = [:]
+    /// The tunes that AI found in each text, in memory only. None when the read counted and gave no
+    /// tunes, so no text is paid for twice.
+    @ObservationIgnored var textAnswers: [String: [FoundTune]] = [:]
+    /// The text whose read the page on show waits for.
+    @ObservationIgnored var awaitedText: String?
     /// Whether the rules likely read the last list badly.
     private(set) var listNeedsAI = false
     /// The link to a playlist that the person gave, for the page that reads it.
@@ -283,12 +293,11 @@ public final class ImportModel {
         changePage { $0.openBeforeNext(.reading) }
     }
 
-    /// Stops what the page that shows reads. Photos that were sent finish.
+    /// Stops what the page that shows reads. Photos and texts that were sent finish.
     private func stopReading() {
-        // A read that was sent can still count.
-        if photos.isReading || (page == .reading && readingKind == .text && isReading) {
-            reads.startLoad(from: importService())
-        }
+        // A read counts as soon as it is sent.
+        if photos.isReading || !textReads.isEmpty { reads.startLoad(from: importService()) }
+        awaitedText = nil
         photos.stopReading()
         pageChanges += 1
         cancelRead?()
@@ -324,6 +333,7 @@ public final class ImportModel {
     private func close() {
         stopReading()
         photos.clear()
+        dropTextReads()
         isClosed = true
     }
 
@@ -331,7 +341,9 @@ public final class ImportModel {
     public func sheetDidClose() {
         stopReading()
         // The camera can cover the sheet, which is then not gone.
-        if requestedPicker == nil { photos.clear() }
+        guard requestedPicker == nil else { return }
+        photos.clear()
+        dropTextReads()
     }
 
     /// Answers the discard question with Discard. `isStrayPress` as in ``add(isStrayPress:)``.

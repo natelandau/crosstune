@@ -254,22 +254,137 @@ struct ImportPhotosTests {
         #expect(service.sentTexts.count == 1)
     }
 
-    @Test func leavingTheReadOfATextStopsItAndCountsItsUse() async throws {
-        let service = FakeImportService(used: 1, limit: 3)
+    /// A model on the pasted text, after Back while AI reads it. The read stays out until its release.
+    private func leftWhileReadingAText(_ service: FakeImportService) async throws -> ImportModel {
         service.hold(FakeImportService.text)
         try await seed()
         let model = await opened(service)
         model.choose(.paste)
         model.text = Self.untidyList
-        await model.continueFromPaste()
+        await model.pressContinue()
         await press({ await model.allowAI() }, in: model)
         try await eventually { service.sentTexts.count == 1 }
         #expect(model.page == .reading)
-
         model.back()
         #expect(model.page == .paste)
-        try await eventually { model.reads.freeReadsLeft == 1 }
-        #expect(model.review == nil)
+        // The read counts as soon as it is out.
+        try await eventually { model.reads.freeReadsLeft == 2 }
+        return model
+    }
+
+    /// The person paid for the answer, so the same text uses it, also when it holds no tunes.
+    @Test(
+        arguments: [.tunes(["Read with AI"]), .tunes([]), .failure(.refused), .failure(.unreadable)]
+            as [FakeImportService.Answer], [false, true])
+    func theSameTextIsSentOnce(answer: FakeImportService.Answer, continuesAtOnce: Bool) async throws {
+        let service = FakeImportService(limit: 3)
+        service.answerText(answer)
+        let model = try await leftWhileReadingAText(service)
+        // Nothing more is sent, so this changes nothing.
+        try await allow(.text, false)
+        if continuesAtOnce {
+            await model.pressContinue()
+            #expect(model.page == .reading)
+            service.release(FakeImportService.text)
+        } else {
+            let loads = service.allowanceRequests
+            service.release(FakeImportService.text)
+            try await eventually { service.running == 0 && service.allowanceRequests > loads }
+            #expect(model.page == .paste)
+            await model.pressContinue()
+        }
+
+        try await eventually { model.page == .review }
+        #expect(service.sentTexts.count == 1)
+        if case .tunes(let found) = answer, !found.isEmpty {
+            #expect(titles(model) == found)
+        } else {
+            #expect(titles(model)?.isEmpty == false)
+        }
+        #expect(model.reads.freeReadsLeft == 2)
+    }
+
+    @Test func changedTextIsANewRead() async throws {
+        let service = FakeImportService(limit: 3)
+        let model = try await leftWhileReadingAText(service)
+        model.text += "\nand one more that I forgot the name of but it was in the key of G I think"
+        service.answerText(.tunes(["Read later"]))
+        await model.pressContinue()
+        #expect(model.page == .permission(.text))
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { service.sentTexts.count == 2 }
+        service.release(FakeImportService.text)
+        try await eventually { model.page == .review }
+        #expect(titles(model) == ["Read later"])
+
+        // The first text still has its own answer.
+        model.back()
+        model.text = Self.untidyList
+        await model.pressContinue()
+        try await eventually { titles(model) == ["Read with AI"] }
+        #expect(service.sentTexts.count == 2)
+    }
+
+    /// A read that the API gave back can be made again.
+    @Test func aTextThatGotNoAnswerIsSentAgain() async throws {
+        let service = FakeImportService(limit: 3)
+        service.answerText(.failure(.timedOut))
+        let model = try await leftWhileReadingAText(service)
+        service.release(FakeImportService.text)
+        try await eventually { model.reads.freeReadsLeft == 3 }
+
+        service.answerText(.tunes(["Read with AI"]))
+        await model.pressContinue()
+        #expect(model.page == .permission(.text))
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { model.page == .review }
+        #expect(titles(model) == ["Read with AI"])
+        #expect(service.sentTexts.count == 2)
+    }
+
+    @Test func aTextThatWaitsForABusyAPIStaysAfterBack() async throws {
+        let service = FakeImportService()
+        service.holdBeforeSend(FakeImportService.text)
+        try await seed()
+        let model = await opened(service)
+        model.choose(.paste)
+        model.text = Self.untidyList
+        await model.pressContinue()
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { service.askedPages.count == 1 }
+        model.back()
+        let loads = service.allowanceRequests
+        service.release(FakeImportService.text)
+        try await eventually { service.allowanceRequests > loads }
+        #expect(service.sentTexts.isEmpty)
+        await model.pressContinue()
+        #expect(model.page == .permission(.text))
+    }
+
+    @Test(arguments: [false, true])
+    func clearingTheTextLetsItsReadGo(isAnswered: Bool) async throws {
+        let service = FakeImportService(limit: 3)
+        let model = try await leftWhileReadingAText(service)
+        if isAnswered {
+            let loads = service.allowanceRequests
+            service.release(FakeImportService.text)
+            try await eventually { service.running == 0 && service.allowanceRequests > loads }
+        }
+        model.text = ""
+        try await eventually { service.running == 0 }
+
+        model.text = Self.untidyList
+        await model.pressContinue()
+        #expect(model.page == .permission(.text))
+    }
+
+    @Test func closingCancelsTheReadOfAText() async throws {
+        let service = FakeImportService(limit: 3)
+        let model = try await leftWhileReadingAText(service)
+        model.requestClose()
+        model.discard()
+        #expect(model.isClosed)
+        try await eventually { service.running == 0 }
     }
 
     /// The person can turn reading with AI off on another device while the app waits.
