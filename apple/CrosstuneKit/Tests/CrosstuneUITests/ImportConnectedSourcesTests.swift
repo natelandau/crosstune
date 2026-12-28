@@ -604,11 +604,12 @@ struct ImportConnectedSourcesTests {
         #expect(model.page == .permission(.text))
         model.readyMainButton(after: model.mainButtonWait)
         await model.allowAI()
-        try await eventually { service.askedPages.count == 1 }
+        try await eventually { service.askedPages.count == 1 && service.sentTexts.count == (isSent ? 1 : 0) }
         model.back()
         model.text = "Sally Ann"
         await model.pressContinue()
         #expect(model.page == .review)
+        #expect(model.reviewedLists.isEmpty == false)
         model.playlist = Self.link
         model.declinedTexts = [DeclinedTextKey("Cluck Old Hen")]
         let sentTexts = service.sentTexts
@@ -626,6 +627,7 @@ struct ImportConnectedSourcesTests {
         #expect(model.photos.pages.isEmpty)
         #expect(model.declinedTexts.isEmpty)
         #expect(model.textAnswers.isEmpty)
+        #expect(model.reviewedLists.isEmpty)
         #expect(model.hasSomethingToLose == false)
         #expect(service.sentTexts == sentTexts)
     }

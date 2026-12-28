@@ -77,10 +77,10 @@ public final class ImportModel {
     /// The photos whose tunes were reviewed together, for each review that was reported.
     @ObservationIgnored private var reviewedPhotos: Set<[PhotoPage.ID]> = []
     /// The lists whose review was reported since the last import.
-    @ObservationIgnored private var reviewedLists: Set<ReviewedList> = []
+    @ObservationIgnored private(set) var reviewedLists: Set<ReviewedList> = []
 
     /// What makes two reviews of a text or a table the same one to the person.
-    private struct ReviewedList: Hashable {
+    struct ReviewedList: Hashable {
         let list: ListIdentity
         let source: ImportSourceKind
         let reader: ImportReader
@@ -439,6 +439,8 @@ public final class ImportModel {
         playlistRead = nil
         openedList = nil
         firstChoices = nil
+        reviewedLists = []
+        reviewedPhotos = []
         changePage { $0 = ImportPageHistory() }
     }
 
