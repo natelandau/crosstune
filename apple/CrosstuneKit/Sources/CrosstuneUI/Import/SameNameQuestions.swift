@@ -10,7 +10,7 @@ struct SameNameQuestions: View {
     var focusedCheck: AccessibilityFocusState<String?>.Binding?
 
     var body: some View {
-        let questions = review.questions
+        let questions = review.questionsHardToReadFirst
         if !questions.isEmpty {
             let places = review.rowPlaces
             ReviewSection {
@@ -61,6 +61,13 @@ struct SameNameQuestions: View {
 }
 
 extension ReviewSession {
+    /// The questions in the order that the page asks them. The person checks the tunes that are hard
+    /// to read before the others.
+    var questionsHardToReadFirst: [SameNameQuestion] {
+        let hardToRead = Set(rows.filter(\.tune.hardToRead).map(\.key))
+        return questions.filter { hardToRead.contains($0.row) } + questions.filter { !hardToRead.contains($0.row) }
+    }
+
     /// Says how many of the rows share a name with a catalog tune, and how many only with each other.
     func sameNameReasons(for questions: [SameNameQuestion]) -> [String] {
         let inList = questions.filter { question in

@@ -133,6 +133,8 @@ struct ReviewNotes: View {
                         .foregroundStyle(.textSecondary)
                 }
             }
+            // The table of a regular window marks these rows where they are in the list.
+            if !windowIsRegular { hardToRead }
             // An answer must reach the review that shows, also when its question looks the same.
             SameNameQuestions(review: review, focusedCheck: windowIsRegular ? nil : $focusedCheck)
                 .id(review.id)
@@ -150,28 +152,33 @@ struct ReviewNotes: View {
                     if windowIsRegular {
                         ReviewTunesSection(review: review, pageCount: model.reviewedPageCount)
                     } else {
-                        groups
+                        otherTunes
                     }
                 }
             }
         }
 
-        /// The tunes that no question shows, the ones that are hard to read first.
-        @ViewBuilder private var groups: some View {
-            let asked = Set(review.questions.map(\.row))
-            let others = review.rows.filter { !asked.contains($0.key) }
-            let hardToRead = others.filter(\.tune.hardToRead)
-            let tunes = others.filter { !$0.tune.hardToRead }
-            if !hardToRead.isEmpty {
-                ReviewSection(ImportCopy.hardToReadHeader(hardToRead.count)) {
-                    ForEach(hardToRead) { row($0) }
+        @ViewBuilder private var hardToRead: some View {
+            let tunes = rowsWithNoQuestion.filter(\.tune.hardToRead)
+            if !tunes.isEmpty {
+                ReviewSection(ImportCopy.hardToReadHeader(tunes.count)) {
+                    ForEach(tunes) { row($0) }
                 }
             }
-            ReviewSection(tunes.isEmpty ? nil : ImportCopy.tunesHeader(tunes.count)) {
+        }
+
+        private var otherTunes: some View {
+            let tunes = rowsWithNoQuestion.filter { !$0.tune.hardToRead }
+            return ReviewSection(tunes.isEmpty ? nil : ImportCopy.tunesHeader(tunes.count)) {
                 ForEach(tunes) { row($0) }
             } accessory: {
                 SetForAllLink()
             }
+        }
+
+        private var rowsWithNoQuestion: [ReviewRow] {
+            let asked = Set(review.questions.map(\.row))
+            return review.rows.filter { !asked.contains($0.key) }
         }
 
         private func row(_ row: ReviewRow) -> some View {

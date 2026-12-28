@@ -129,6 +129,16 @@ struct ReviewSessionTests {
         #expect(review.questions.map(\.answer) == [.keepBoth, .keepBoth])
     }
 
+    @Test("the tunes that are hard to read are asked about first")
+    func theTunesThatAreHardToReadAreAskedAboutFirst() async throws {
+        for title in ["Forked Deer", "Lost Girl", "Sally Ann", "Snowdrop"] { try await addToCatalog(title) }
+        let review = try await review([
+            FoundTune(title: "Forked Deer"), FoundTune(title: "Lost Girl", hardToRead: true),
+            FoundTune(title: "Sally Ann"), FoundTune(title: "Snowdrop", hardToRead: true),
+        ])
+        #expect(review.questionsHardToReadFirst.map(\.row) == ["row-1", "row-3", "row-0", "row-2"])
+    }
+
     @Test("an edited title is asked about again")
     func anEditedTitleIsAskedAboutAgain() async throws {
         let joy = try await addToCatalog("Soldier's Joy")
