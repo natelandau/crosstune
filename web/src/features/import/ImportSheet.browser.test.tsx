@@ -599,13 +599,27 @@ describe('the review', () => {
     const sends = analytics.sends()
     expect(sends).toEqual([
       { name: 'import_started', props: { entry: 'settings' } },
+      { name: 'import_source_chosen', props: { import_source: 'paste' } },
       {
         name: 'import_reviewed',
-        props: { reader: 'plain', count_bucket: '1-9', duplicate_bucket: '0', has_warnings: false },
+        props: {
+          import_source: 'paste',
+          reader: 'plain',
+          count_bucket: '1-9',
+          duplicate_bucket: '0',
+          has_warnings: false,
+        },
       },
       {
         name: 'import_completed',
-        props: { reader: 'plain', count_bucket: '1-9', skipped_bucket: '1-9', list: 'none' },
+        props: {
+          import_source: 'paste',
+          reader: 'plain',
+          count_bucket: '1-9',
+          merged_bucket: '0',
+          skipped_bucket: '1-9',
+          list: 'none',
+        },
       },
     ])
     const text = JSON.stringify(sends)

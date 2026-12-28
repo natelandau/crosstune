@@ -219,6 +219,7 @@ export function planContext(
         action: recordingsAction(subject, input.counted),
       }
     case 'plan':
+    case 'ai_reads':
       return { title: PREMIUM_PLAN_TITLE, body: PREMIUM_PITCH, action: null }
   }
 }

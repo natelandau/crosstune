@@ -31,6 +31,7 @@ import {
 } from './transfers'
 import type {
   AIReadOutcome,
+  FailedReadCause,
   PlaceReverseOutcome,
   LinksOutcome,
   PlaceSearchOutcome,
@@ -72,6 +73,19 @@ export function classifyFailure(error: unknown, isOnline: () => boolean): SyncSt
   if (error instanceof NoTokenError || error instanceof NetworkError) return 'offline'
   if (isAuthFailure(error)) return 'unauthorized'
   return 'error'
+}
+
+/** Say why a read of an import got no answer from the API. */
+function failedRead(
+  error: unknown,
+  isOnline: () => boolean,
+): { kind: 'failed'; cause?: FailedReadCause } {
+  if (!isOnline()) return { kind: 'failed', cause: 'offline' }
+  const cause = error instanceof NetworkError ? error.cause : null
+  // WebKit reports a time limit as an AbortError.
+  const isTooSlow =
+    cause instanceof DOMException && (cause.name === 'TimeoutError' || cause.name === 'AbortError')
+  return isTooSlow ? { kind: 'failed', cause: 'timed_out' } : { kind: 'failed' }
 }
 
 function reportInvalid({ table, id, reason }: InvalidChange): void {
@@ -555,10 +569,12 @@ export function createSyncEngine({
         const { tunes } = await api.readTunes(request, signal)
         return { kind: 'ok', tunes }
       } catch (error) {
-        if (!(error instanceof ApiError)) return { kind: 'failed' }
+        if (!(error instanceof ApiError)) return failedRead(error, isOnline)
         const { limit, read_failure } = error.problem ?? {}
         if (read_failure === 'not_configured') return { kind: 'unavailable' }
-        if (read_failure === 'refused' || read_failure === 'unreadable') return { kind: 'unusable' }
+        if (read_failure === 'refused') return { kind: 'unusable', isRefused: true }
+        if (read_failure === 'unreadable') return { kind: 'unusable' }
+        if (read_failure === 'timed_out') return { kind: 'failed', cause: 'timed_out' }
         if (error.status !== 429 || !limit) return { kind: 'failed' }
         return limit === 'wait'
           ? { kind: 'wait', waitSeconds: error.retryAfterSeconds }
@@ -571,7 +587,7 @@ export function createSyncEngine({
         const { name, tracks, next_position } = await api.readPlaylist(url, position, signal)
         return { kind: 'ok', name, tracks, nextPosition: next_position }
       } catch (error) {
-        if (!(error instanceof ApiError)) return { kind: 'failed' }
+        if (!(error instanceof ApiError)) return failedRead(error, isOnline)
         if (error.status === 404) return { kind: 'not_found' }
         if (error.status === 503) return { kind: 'unavailable' }
         if (error.status === 504) return { kind: 'too_slow' }

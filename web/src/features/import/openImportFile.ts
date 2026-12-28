@@ -12,7 +12,7 @@ import {
   unknownFileKind,
 } from './importCopy'
 import type { FoundData } from './importPages'
-import { ImportReadError, type ReadFailure } from './importReadError'
+import { ImportReadError, NoTunesError, type ReadFailure } from './importReadError'
 import { readPastedText, tableFound } from './readPastedText'
 import { readTextFile, textSourceOf } from './readTextFile'
 import { ReaderLoadError } from './table/loadReader'
@@ -125,6 +125,6 @@ export async function openImportFile(file: File, signal?: AbortSignal): Promise<
     if (error instanceof DOMException) throw new Error(FILE_NOT_READABLE, { cause: error })
     throw error
   }
-  if (hasNoTunes(found)) throw new Error(NO_TUNES_IN_FILE)
+  if (hasNoTunes(found)) throw new NoTunesError(NO_TUNES_IN_FILE)
   return found
 }

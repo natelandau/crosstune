@@ -54,7 +54,10 @@ export type SheetFailure = 'refused' | 'blocked' | 'too_large' | 'no_tunes' | 'u
 export type SheetAccess = { kind: 'given'; token: string } | SheetStop
 export type SheetPick = { kind: 'picked'; id: string } | SheetStop
 export type SheetRead = { kind: 'read'; workbook: Workbook; title: string } | SheetStop
-type SheetStop = { kind: SheetFailure | 'cancelled' }
+/** Why there is no sheet. `cause` is set when a request took longer than the app waits. */
+export type SheetStop =
+  | { kind: Exclude<SheetFailure, 'unavailable'> | 'cancelled' }
+  | { kind: 'unavailable'; cause?: 'timed_out' }
 
 /** Settle `promise` as `cancelled` when the person leaves, as Google's windows then never answer. */
 function untilLeft<Answer>(signal: AbortSignal, promise: Promise<Answer>) {
@@ -135,11 +138,13 @@ export async function pickSheet(
 class SheetsRequestError extends Error {
   /** Null when no whole answer came. */
   readonly status: number | null
+  readonly isTimedOut: boolean
 
-  constructor(status: number | null) {
+  constructor(status: number | null, isTimedOut = false) {
     super(`Expected Google Sheets to answer with 200, got ${status ?? 'no whole answer'}`)
     this.name = 'SheetsRequestError'
     this.status = status
+    this.isTimedOut = isTimedOut
   }
 }
 
@@ -155,7 +160,7 @@ async function requestJson<Body>(url: string, init: RequestInit): Promise<Body> 
       (error.name === 'TimeoutError' || error.name === 'AbortError')
     // The browser's own failure to send a request, and an answer that was cut off.
     if (isTooSlow || error instanceof TypeError || error instanceof SyntaxError) {
-      throw new SheetsRequestError(null)
+      throw new SheetsRequestError(null, isTooSlow)
     }
     throw error
   }
@@ -281,6 +286,7 @@ export async function readSheet(
     if (signal.aborted) return { kind: 'cancelled' }
     if (error instanceof ImportReadError) return { kind: 'too_large' }
     if (error instanceof SheetsRequestError) {
+      if (error.isTimedOut) return { kind: 'unavailable', cause: 'timed_out' }
       return { kind: NO_ACCESS_STATUSES.has(error.status) ? 'refused' : 'unavailable' }
     }
     throw error

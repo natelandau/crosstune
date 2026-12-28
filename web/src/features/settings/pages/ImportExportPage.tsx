@@ -19,6 +19,7 @@ import { ButtonRow } from '../../../ui/form/ButtonRow'
 import { Group } from '../../../ui/form/Group'
 import { Switch } from '../../../ui/form/Switch'
 import { useAction } from '../../../ui/useAction'
+import { useAnalytics } from '../../../usage/AnalyticsProvider'
 import { ImportSheet } from '../../import/ImportSheet'
 import { IMPORT_HELP_URL, IMPORT_TUNES } from '../../import/importCopy'
 import { ExportSheet } from './ExportSheet'
@@ -66,13 +67,19 @@ function AIReadingGroup() {
   const db = useDb()
   const { userId } = useAuthSession()
   const settings = useSettingsRow()
+  const analytics = useAnalytics()
   const { attempt, error } = useAction()
+  const change = (allowed: boolean) =>
+    void attempt(
+      () => setAllAIAllowed(db, userId, allowed),
+      () => analytics.send('setting_changed', { setting: 'read_lists_with_ai', value: allowed }),
+    )
   return (
     <Group footer={READ_LISTS_WITH_AI_HELP} error={error ?? undefined}>
       <Switch
         label={READ_LISTS_WITH_AI}
         isSelected={isAIAllowed(settings, 'photos') || isAIAllowed(settings, 'text')}
-        onChange={(allowed) => void attempt(() => setAllAIAllowed(db, userId, allowed))}
+        onChange={change}
       />
     </Group>
   )

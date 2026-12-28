@@ -255,7 +255,7 @@ export function ImportSheet({
         }
         onClosed()
         // Only now, as the plan's checkout must never open under another sheet.
-        if (session.wantsPremium) premium.open('plan', 'view_plan')
+        if (session.wantsPremium) premium.open('ai_reads', 'view_plan')
       }}
     >
       <PageContent

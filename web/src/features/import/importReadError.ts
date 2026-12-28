@@ -15,3 +15,11 @@ export class ImportReadError extends Error {
     this.reason = reason
   }
 }
+
+/** A file that was read and holds no tunes. Its message is for the person. */
+export class NoTunesError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'NoTunesError'
+  }
+}

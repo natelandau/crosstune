@@ -21,6 +21,11 @@ export interface ReadCallbacks {
   isAllowed: () => Promise<boolean>
   /** Called as each page is sent. What it returns gets the answer, also after the person left. */
   onSend: () => (result: AIReadResult) => void
+  /**
+   * Called with what each page gave, or why it was not sent, unless the person left the reads.
+   * Never for a page that may not be sent any more.
+   */
+  onPageEnd: (page: PhotoPage, result: AIReadResult) => void
   /** Called each time no read is under way any more, also after the person left the reads. */
   onIdle: () => void
   /** Called each time no page is left to read, unless the person left the reads. */
@@ -124,7 +129,7 @@ export function usePageReads(): PageReads {
 
   const start = (
     pages: readonly PhotoPage[],
-    { isAllowed, onSend, onIdle, onSettled, onNotAllowed }: ReadCallbacks,
+    { isAllowed, onSend, onPageEnd, onIdle, onSettled, onNotAllowed }: ReadCallbacks,
     again?: PhotoPage,
   ) => {
     leave()
@@ -185,11 +190,13 @@ export function usePageReads(): PageReads {
     const queue = readPages(
       unread,
       send,
-      ({ id }, result) => {
+      (page, result) => {
+        const { id } = page
         queuedIds.delete(id)
         if (isLeft || result.kind === 'not_allowed') return
         // Only a page that was not sent has no answer yet.
         if (!answers.current.has(id)) give(id, result)
+        onPageEnd(page, result)
       },
       () => {
         if (isLeft) return

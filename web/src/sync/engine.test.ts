@@ -48,6 +48,7 @@ import type { Provider } from '../api/vocabulary'
 import type { Change, ChangeResult, EventRow, PullRow, RecordingRow } from '../api/types'
 import type {
   AIReadOutcome,
+  FailedReadCause,
   LinksOutcome,
   PlaylistOutcome,
   SyncApi,
@@ -1436,9 +1437,19 @@ describe('createSyncEngine', () => {
     ['names a monthly limit', limitedBy('month', 3), true, { kind: 'limit', limit: 'month' }],
     ['reports a limit it does not know', limitedBy(undefined, 3), true, { kind: 'failed' }],
     ['says that reading is off', readFailure(503, 'not_configured'), true, { kind: 'unavailable' }],
-    ['reports a read with no answer', readFailure(504, 'timed_out'), true, { kind: 'failed' }],
+    [
+      'reports a read with no answer',
+      readFailure(504, 'timed_out'),
+      true,
+      { kind: 'failed', cause: 'timed_out' },
+    ],
     ['reports a read that broke off', readFailure(502, 'unavailable'), true, { kind: 'failed' }],
-    ['tells a refusal apart', readFailure(502, 'refused'), true, { kind: 'unusable' }],
+    [
+      'tells a refusal apart',
+      readFailure(502, 'refused'),
+      true,
+      { kind: 'unusable', isRefused: true },
+    ],
     ['tells a bad answer apart', readFailure(502, 'unreadable'), true, { kind: 'unusable' }],
     ['reports any other 503', new ApiError(503, null), true, { kind: 'failed' }],
   ])('readTunes %s', async (_name, error, online, outcome) => {
@@ -1478,6 +1489,28 @@ describe('createSyncEngine', () => {
     if (error) fake.fail(error)
     const { signal } = new AbortController()
     await expect(engine.readPlaylist('https://x', 'p2', signal)).resolves.toEqual(outcome)
+  })
+
+  const lost = (cause: Error) => new NetworkError(cause)
+  it.each<[string, Error, boolean, FailedReadCause | undefined]>([
+    ['its time limit', lost(new DOMException('', 'TimeoutError')), true, 'timed_out'],
+    ['its time limit in WebKit', lost(new DOMException('', 'AbortError')), true, 'timed_out'],
+    ['a lost connection', lost(new TypeError('Failed to fetch')), false, 'offline'],
+    ['its time limit offline', lost(new DOMException('', 'TimeoutError')), false, 'offline'],
+    ['no answer while online', lost(new TypeError('Failed to fetch')), true, undefined],
+  ])('an import read that %s ended says so', async (_name, error, isOnlineAfter, cause) => {
+    fake.fail(error)
+    const { signal } = new AbortController()
+    const reads = [
+      (engine: SyncEngine) => engine.readTunes({ text: 'x' }, signal),
+      (engine: SyncEngine) => engine.readPlaylist('https://x', null, signal),
+    ]
+    for (const read of reads) {
+      // Online as the request goes out.
+      const isOnline = vi.fn(() => isOnlineAfter).mockReturnValueOnce(true)
+      const engine = createSyncEngine({ analytics: noopAnalytics, db, api: fake.api, isOnline })
+      await expect(read(engine)).resolves.toEqual({ kind: 'failed', cause })
+    }
   })
 
   it.each<[string, Error]>([

@@ -20,7 +20,7 @@ async function reviewOf(db: CrosstuneDb, found: (string | FoundTune)[]) {
   const { result } = renderHook(() => useReview(true, true, onAdded), {
     wrapper: dataProviders({ db }),
   })
-  act(() => result.current.start(tunes))
+  act(() => result.current.start(tunes, { source: 'paste', reader: 'plain', read: tunes }))
   await waitFor(() => expect(result.current.rowsToWrite).toHaveLength(tunes.length))
   const firstRow = result.current.rows[0]!.key
   return { review: result, onAdded, firstRow }

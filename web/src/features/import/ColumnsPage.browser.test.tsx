@@ -3,6 +3,7 @@ import { beforeEach, expect, it } from 'vitest'
 import { importSheet, mountImport, storedTitles } from '../../test/importSheet'
 import { workbookOf } from '../../test/workbookFile'
 import { BACK, CANCEL, CONTINUE } from '../../ui/confirmCopy'
+import { recordingAnalytics } from '../../usage/testing'
 import { TITLE_FIELD } from '../tune/tuneFormCopy'
 import {
   addTunesLabel,
@@ -53,6 +54,20 @@ it("Continue waits for the tuning column's instrument", async () => {
   await expect
     .poll(async () => (await db.tunes.toArray()).map(({ tunings }) => Object.keys(tunings)))
     .toEqual([['violin'], ['violin']])
+})
+
+it('reports one review, also after Back, a change of a column, and Continue', async () => {
+  const analytics = recordingAnalytics()
+  mountImport({ analytics })
+  await dropCsv('Tune,Extra', 'Lost Girl,x')
+  await button(CONTINUE).click()
+  await expect.element(button(addTunesLabel(1))).toBeEnabled()
+  await button(BACK).click()
+  await change('Extra', 'dont_import', COLUMN_TARGET_LABELS.notes)
+  await button(CONTINUE).click()
+  await expect.element(button(addTunesLabel(1))).toBeEnabled()
+  const reviewed = analytics.sends().filter(({ name }) => name === 'import_reviewed')
+  expect(reviewed).toMatchObject([{ props: { import_source: 'file', reader: 'table' } }])
 })
 
 it('Continue waits for a column of titles', async () => {

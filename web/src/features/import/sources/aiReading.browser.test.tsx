@@ -10,6 +10,8 @@ import { importSheet, mountImport, storedTitles } from '../../../test/importShee
 import { testSession } from '../../../test/providers'
 import { entitlementRow } from '../../../test/rows'
 import { BACK, CANCEL, CONTINUE, DONE } from '../../../ui/confirmCopy'
+import type { EventName } from '../../../usage/events'
+import { recordingAnalytics } from '../../../usage/testing'
 import { usePremiumSheet } from '../../plan/PremiumSheetProvider'
 import { TRY_AGAIN } from '../../recordings/export/exportCopy'
 import { unreadableFilesMessage } from '../../scans/scanCopy'
@@ -33,6 +35,7 @@ import {
   PAGE_FAILED,
   PASTE,
   PHOTOS,
+  PLAYLIST_LINK,
   READ_PHOTOS_QUESTION,
   READ_TEXT_QUESTION,
   REVIEW,
@@ -153,6 +156,107 @@ async function drop(...files: File[]) {
   window.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }))
 }
 
+describe('what an import reports', () => {
+  const NOTHING_FAILED: object[] = []
+  function mountReporting(engine: Partial<SyncEngine>, db?: CrosstuneDb) {
+    const analytics = recordingAnalytics()
+    const mounted = mountImport({ engine, db, analytics })
+    const sent = (name: EventName) =>
+      analytics.sends().flatMap((send) => (send.name === name ? [send.props] : []))
+    return { ...mounted, sent }
+  }
+
+  it('one failure for the pages of a read, and another for Try Again, up to the added tunes', async () => {
+    const reads = heldReads({ ...FREE, limit: 9 })
+    const { sent } = mountReporting(reads.engine)
+    await source(CHOOSE_PHOTOS).click()
+    await button(ALLOW_AND_CONTINUE).click()
+    await choose(await photo('a.jpg'), await photo('b.jpg'), await photo('c.jpg'))
+    await button(CONTINUE).click()
+    await reads.answer(0, { kind: 'offline' })
+    await reads.answer(1, { kind: 'offline' })
+    await reads.answer(2, found('Lost Girl'))
+    const tryAgain = button(retryPageName(TRY_AGAIN, photoPageName(0)))
+    await expect.element(tryAgain).toBeVisible()
+    const offline = { import_source: 'photo', reason: 'offline' }
+    expect(sent('import_read_failed')).toEqual([offline])
+    await tryAgain.click()
+    await reads.answer(3, { kind: 'offline' })
+    await expect.poll(() => sent('import_read_failed')).toEqual([offline, offline])
+
+    await button(CONTINUE).click()
+    await button(addTunesLabel(1)).click()
+    const read = { import_source: 'photo', reader: 'ai', count_bucket: '1-9' }
+    await expect
+      .poll(() => sent('import_completed'))
+      .toEqual([{ ...read, merged_bucket: '0', skipped_bucket: '0', list: 'none' }])
+    expect(sent('import_reviewed')).toMatchObject([read])
+    expect(sent('import_source_chosen')).toEqual([{ import_source: 'photo' }])
+    expect(sent('ai_reading_answered')).toEqual([{ kind: 'photos', allowed: true }])
+  })
+
+  it('nothing for a page that fails after Back', async () => {
+    const reads = heldReads()
+    const { sent } = mountReporting(reads.engine, await dbThatAllows('photos'))
+    await source(CHOOSE_PHOTOS).click()
+    await choose(await photo('a.jpg'))
+    await button(CONTINUE).click()
+    await expect.poll(() => reads.sent.length).toBe(1)
+    const asked = reads.engine.readAllowance.mock.calls.length
+    await button(BACK).click()
+    await reads.answer(0, { kind: 'failed' })
+    // The end of the read asks for the allowance again.
+    await expect.poll(() => reads.engine.readAllowance.mock.calls.length).toBe(asked + 1)
+    expect(sent('import_read_failed')).toEqual(NOTHING_FAILED)
+  })
+
+  it.each<[string, AIReadOutcome | null, string, object[]]>([
+    ['AI refused', { kind: 'unusable', isRefused: true }, UNTIDY, [{ reason: 'refused' }]],
+    // The rules find no tune either, which is no second failure.
+    ['nobody could read', { kind: 'failed' }, '~ '.repeat(50), [{ reason: 'other' }]],
+    ['the person kept from AI', null, UNTIDY, NOTHING_FAILED],
+  ])('a text file that %s, once at most', async (_, answer, text, failures) => {
+    const reads = heldReads()
+    const { sent } = mountReporting(reads.engine)
+    await drop(new File([text], 'tunes.txt'))
+    await button(answer ? ALLOW_AND_CONTINUE : NOT_NOW).click()
+    if (answer) await reads.answer(0, answer)
+    const shown = text === UNTIDY ? pageNamed(REVIEW) : dialog().getByRole('alert')
+    await expect.element(shown).toBeVisible()
+    expect(sent('import_read_failed')).toMatchObject(failures)
+    expect(sent('import_read_failed')).toHaveLength(failures.length)
+    expect(sent('ai_reading_answered')).toEqual([{ kind: 'text', allowed: answer !== null }])
+  })
+
+  it('photos dropped offline, and a file of another kind', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const { sent } = mountReporting({})
+    await drop(await photo('a.jpg'))
+    await drop(new File(['x'], 'tunes.pdf'))
+    expect(sent('import_read_failed')).toEqual([
+      { import_source: 'photo', reason: 'offline' },
+      { import_source: 'file', reason: 'unreadable_file' },
+    ])
+    expect(sent('import_source_chosen')).toEqual([])
+  })
+
+  it('a source once until another one is chosen, also from a drop and a pasted link', async () => {
+    const { sent } = mountReporting({})
+    const chosen = () => sent('import_source_chosen')
+    await importSheet.openPaste()
+    await button(BACK).click()
+    await importSheet.paste('https://tidal.com/playlist/0f3a4f0e-6a52-4a34-9a59-2b3b0d0d9f11')
+    await expect.element(pageNamed(PLAYLIST_LINK)).toBeVisible()
+    await drop(new File(['Lost Girl'], 'tunes.txt'))
+    await button(addTunesLabel(1)).click()
+    await button(IMPORT_ANOTHER_LIST).click()
+    await drop(new File(['Sally Ann'], 'tunes.txt'))
+    await expect.element(pageNamed(REVIEW)).toBeVisible()
+    const sources = ['paste', 'playlist', 'file', 'file']
+    expect(chosen()).toEqual(sources.map((import_source) => ({ import_source })))
+  })
+})
+
 describe('photos', () => {
   it('photos ask permission once, then read and review', async () => {
     const reads = heldReads()
@@ -236,7 +340,7 @@ describe('photos', () => {
     await button(GET_PREMIUM).click()
     await importSheet.discardReview()
     // The import is gone before the plan opens, so its checkout never opens under a sheet.
-    await expect.poll(() => open.mock.calls.length).toBe(1)
+    await expect.poll(() => open.mock.calls).toEqual([['ai_reads', 'view_plan']])
     expect(onClosed).toHaveBeenCalledTimes(1)
   })
 

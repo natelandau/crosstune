@@ -487,9 +487,15 @@ it('shows the import and export groups on their own page', async () => {
     .toHaveAttribute('aria-selected', 'true')
 })
 
-it('one switch shows either AI answer and changes both', async () => {
-  const { db } = await mount('/settings/import-export', WIDE, {
-    before: (db) => setAIAllowed(db, testSession.userId, 'photos', true),
+it('one switch shows either AI answer, changes both, and reports it', async () => {
+  const analytics = recordingAnalytics()
+  const db = openTestDb()
+  await setAIAllowed(db, testSession.userId, 'photos', true)
+  await renderApp({
+    path: '/settings/import-export',
+    db,
+    frame: WIDE,
+    wrap: (app) => <AnalyticsProvider client={analytics}>{app}</AnalyticsProvider>,
   })
   const reading = page.getByRole('switch', { name: READ_LISTS_WITH_AI })
   const press = () => page.elementLocator(reading.element().closest('label')!).click()
@@ -503,6 +509,14 @@ it('one switch shows either AI answer and changes both', async () => {
   await expect.element(reading).not.toBeChecked()
   await press()
   await expect.poll(answers).toEqual([true, true])
+  await expect
+    .poll(() => analytics.sends())
+    .toEqual(
+      [false, true].map((value) => ({
+        name: 'setting_changed',
+        props: { setting: 'read_lists_with_ai', value },
+      })),
+    )
 })
 
 it('opens import from the import and export page', async () => {

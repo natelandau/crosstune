@@ -76,8 +76,9 @@ describe('readPlaylist', () => {
   it('goes on from the place where a read stopped', async () => {
     const { result: stopped } = await read([
       playlistPart(['Lost Girl'], 'p2', 'Jam'),
-      { kind: 'failed' },
+      { kind: 'failed', cause: 'timed_out' },
     ])
+    expect(stopped.cause).toBe('timed_out')
     const { result, titles, positions } = await read([playlistPart(['Sally Ann'], null)], stopped)
     expect(positions).toEqual(['p2'])
     expect(titles).toEqual(['Lost Girl', 'Sally Ann'])

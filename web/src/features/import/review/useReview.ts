@@ -7,6 +7,7 @@ import { instrumentsFrom } from '../../../domain/instruments'
 import { useAction } from '../../../ui/useAction'
 import { useAnalytics } from '../../../usage/AnalyticsProvider'
 import { countBucket } from '../../../usage/buckets'
+import type { ImportReader, ImportSource } from '../../../usage/events'
 import { sameText } from '../../../text/fold'
 import { replaceName } from '../../../text/names'
 import { useCatalog } from '../../catalog/useCatalog'
@@ -56,6 +57,17 @@ interface StartOptions {
   unreadCount?: number
 }
 
+/** Where the tunes of a review came from, for analytics. */
+export interface ReviewOrigin {
+  source: ImportSource
+  reader: ImportReader
+  /**
+   * The table or the tunes that one read gave. The review of a read is reported once, also when
+   * its tunes are made again with other columns.
+   */
+  read: object
+}
+
 /** The tunes that fill a review. */
 interface ReviewFill {
   /** Different for each fill, also one with the same tunes. */
@@ -66,7 +78,7 @@ interface ReviewFill {
 
 export interface ReviewSession {
   /** Start over with the tunes that a source found. */
-  start: (tunes: readonly FoundTune[], options?: StartOptions) => void
+  start: (tunes: readonly FoundTune[], origin: ReviewOrigin, options?: StartOptions) => void
   /** Start over with the tunes of the same source, read in another way. */
   restart: (tunes: readonly FoundTune[], unreadCount: number) => void
   reset: () => void
@@ -221,19 +233,19 @@ export function useReview(
     [rowsToWrite, defaultStatus, played],
   )
 
-  // Counts the reviews, so each is reported once.
-  const [reviewNumber, setReviewNumber] = useState(0)
-  const reportedNumber = useRef(0)
+  const [origin, setOrigin] = useState<ReviewOrigin | null>(null)
+  const reportedRead = useRef<object | null>(null)
   useEffect(() => {
-    if (reportedNumber.current === reviewNumber || !names || !isSettled) return
-    reportedNumber.current = reviewNumber
+    if (!origin || reportedRead.current === origin.read || !names || !isSettled) return
+    reportedRead.current = origin.read
     analytics.send('import_reviewed', {
-      reader: 'plain',
+      import_source: origin.source,
+      reader: origin.reader,
       count_bucket: countBucket(rows.length),
       duplicate_bucket: countBucket(names.questions.length),
       has_warnings: rows.some((row) => row.shortened),
     })
-  }, [names, rows, analytics, reviewNumber, isSettled])
+  }, [names, rows, analytics, origin, isSettled])
 
   const statuses = new Set(rows.map(({ tune }) => tune.status ?? defaultStatus))
   const [firstStatus = defaultStatus] = statuses
@@ -270,6 +282,11 @@ export function useReview(
     setListName(name)
     setIsEdited(false)
     clear()
+  }
+
+  const reset = () => {
+    setOrigin(null)
+    fill([])
   }
 
   /** Make a handler that also records that the person changed the review. */
@@ -359,13 +376,17 @@ export function useReview(
     } else if (result.listId) {
       analytics.send('tunes_added_to_list', { list_id: result.listId, count_bucket: listed })
     }
-    analytics.send('import_completed', {
-      reader: 'plain',
-      count_bucket: countBucket(result.added),
-      skipped_bucket: countBucket(rows.filter((row) => !row.included).length),
-      list: list.kind,
-    })
-    fill([])
+    if (origin) {
+      analytics.send('import_completed', {
+        import_source: origin.source,
+        reader: origin.reader,
+        count_bucket: countBucket(result.added),
+        merged_bucket: countBucket(result.merged),
+        skipped_bucket: countBucket(rows.filter((row) => !row.included).length),
+        list: list.kind,
+      })
+    }
+    reset()
     onAdded(result)
   }
 
@@ -381,12 +402,12 @@ export function useReview(
   }
 
   return {
-    start: (tunes, options) => {
-      setReviewNumber((current) => current + 1)
+    start: (tunes, origin, options) => {
+      setOrigin(origin)
       fill(tunes, options)
     },
     restart: (tunes, unreadCount) => fill(tunes, { unreadCount }),
-    reset: () => fill([]),
+    reset,
     isEdited,
     rows,
     dropped,

@@ -29,6 +29,7 @@ it.each<[string, AITextOutcome, { isNoted: boolean; canTryAgain: boolean }]>([
   ['there was no connection', 'offline', { isNoted: true, canTryAgain: true }],
   ['the reads left were not known', 'reads_unknown', { isNoted: true, canTryAgain: true }],
   ['no free read was left', 'no_reads_left', { isNoted: true, canTryAgain: true }],
+  ['AI reading was off', 'reading_off', { isNoted: true, canTryAgain: true }],
   ['the text was too long', 'too_long', { isNoted: true, canTryAgain: true }],
   ['AI read it', { kind: 'ok', tunes: [TUNE] }, { isNoted: false, canTryAgain: false }],
   ['the person chose Not Now', 'not_now', { isNoted: false, canTryAgain: false }],

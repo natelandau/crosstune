@@ -40,20 +40,23 @@ export type LinksOutcome =
 /** The allowance of AI reads that is used up. Free reads never come back. */
 export type ReadLimit = 'free' | 'day' | 'month'
 
+/** Why a read of an import failed, where it is known: a time limit, or a connection that was lost. */
+export type FailedReadCause = 'timed_out' | 'offline'
+
 /**
  * What one AI read gave. After `wait`, the same read can be sent again: `waitSeconds` is null when
  * the server did not say when. `unavailable` is for a server where AI reading is off. `unusable`
- * is an answer with no tunes to take, which is counted as a read. The server does not count a
- * read that is `failed`.
+ * is an answer with no tunes to take, which is counted as a read, and `isRefused` one where AI
+ * refused to read. The server does not count a read that is `failed`.
  */
 export type AIReadOutcome =
   | { kind: 'ok'; tunes: AIFoundTune[] }
-  | { kind: 'unusable' }
+  | { kind: 'unusable'; isRefused?: boolean }
   | { kind: 'wait'; waitSeconds: number | null }
   | { kind: 'limit'; limit: ReadLimit }
   | { kind: 'unavailable' }
   | { kind: 'offline' }
-  | { kind: 'failed' }
+  | { kind: 'failed'; cause?: FailedReadCause }
 
 /**
  * What one part of a playlist gave. `nextPosition` is where the next part starts, or null for the
@@ -68,7 +71,7 @@ export type PlaylistOutcome =
   | { kind: 'not_found' }
   | { kind: 'unavailable' }
   | { kind: 'offline' }
-  | { kind: 'failed' }
+  | { kind: 'failed'; cause?: FailedReadCause }
 
 /** Like `SearchOutcome`, plus `unavailable` for a server with no place search configured. */
 export type PlaceSearchOutcome =

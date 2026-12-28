@@ -117,7 +117,20 @@ describe('readSheet', () => {
       return new Response('{}')
     })
     const signal = new AbortController().signal
-    expect(await readSheet('id', 'a-token', signal)).toEqual({ kind: 'unavailable' })
+    expect(await readSheet('id', 'a-token', signal)).toEqual({
+      kind: 'unavailable',
+      cause: 'timed_out',
+    })
+  })
+
+  it('says that the person left when they end a request', async () => {
+    const stop = new AbortController()
+    vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+      stop.abort()
+      init.signal?.throwIfAborted()
+      return new Response('{}')
+    })
+    expect(await readSheet('id', 'a-token', stop.signal)).toEqual({ kind: 'cancelled' })
   })
 
   it.each<[string, FakeTab[], number | undefined, string]>([

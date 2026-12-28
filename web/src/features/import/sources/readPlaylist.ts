@@ -1,5 +1,5 @@
 import type { PlaylistTrack } from '../../../api/types'
-import type { PlaylistOutcome, SyncEngine } from '../../../sync/types'
+import type { FailedReadCause, PlaylistOutcome, SyncEngine } from '../../../sync/types'
 import { foundTune, type FoundTune } from '../foundTune'
 import { IMPORT_LIMIT } from '../review/reviewModel'
 import { cleanTrackTitle } from '../trackTitle'
@@ -25,6 +25,8 @@ export interface PlaylistRead {
   position: string | null
   /** Null for a whole read: to the end, or to the most tunes that one import can hold. */
   stop: PlaylistStop | null
+  /** Why a read with the stop `failed` did, where it is known. */
+  cause?: FailedReadCause
 }
 
 const NOTHING_READ: PlaylistRead = { name: null, tunes: [], position: null, stop: null }
@@ -48,10 +50,11 @@ export async function readPlaylist(
     onProgress?: (count: number) => void
   },
 ): Promise<PlaylistRead> {
-  let read: PlaylistRead = { ...from, stop: null }
+  let read: PlaylistRead = { ...from, stop: null, cause: undefined }
   let emptyParts = 0
   do {
     const part = await readPart(url, read.position, send, signal)
+    if (part.kind === 'failed') return { ...read, stop: part.kind, cause: part.cause }
     if (part.kind !== 'ok') return { ...read, stop: part.kind }
     read = {
       name: read.name ?? (part.name?.trim() || null),

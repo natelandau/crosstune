@@ -2,6 +2,7 @@ import { storedAudioQualityValue } from '../db/recordings'
 import { getKeepOffline, getStorage } from '../db/meta'
 import type { CrosstuneDb } from '../db/schema'
 import {
+  isAIAllowed,
   storedInstruments,
   storedNewTuneGenre,
   storedNewTuneStatusValue,
@@ -41,6 +42,8 @@ export interface WebSettings {
   newTuneStatus: string
   /** Only whether a genre is set: the genre is free text, which analytics never carries. */
   newTuneGenreSet: boolean
+  /** Whether AI may read photos or text, as the one switch in Settings shows. */
+  readListsWithAI: boolean
   tunerA4Hz: number
 }
 
@@ -56,6 +59,7 @@ export async function readWebSettings(db: CrosstuneDb, userId: string): Promise<
     downloadAll: await getKeepOffline(db),
     newTuneStatus: storedNewTuneStatusValue(row),
     newTuneGenreSet: isFilled(storedNewTuneGenre(row)),
+    readListsWithAI: isAIAllowed(row, 'photos') || isAIAllowed(row, 'text'),
     tunerA4Hz: storedTunerA4Hz(row),
   }
 }
@@ -145,6 +149,7 @@ export async function personProperties(
     setting_download_all: settings.downloadAll,
     ...(newTuneStatus ? { setting_new_tune_status: newTuneStatus } : {}),
     setting_new_tune_genre_set: settings.newTuneGenreSet,
+    setting_read_lists_with_ai: settings.readListsWithAI,
     setting_tuner_a4_hz: settings.tunerA4Hz,
   }
 }

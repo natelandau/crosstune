@@ -1,12 +1,10 @@
 import type { FoundTune } from './foundTune'
 import type { Instrument } from '../../api/vocabulary'
+import type { ImportReader, ImportSource } from '../../usage/events'
 import type { PlaylistService } from './sources/playlistLink'
 import type { TableRow } from './table/cells'
 import type { ColumnChoice } from './table/columns'
 import type { Workbook } from './table/workbook'
-
-/** The kind of place that the tunes of an import come from. */
-export type ImportSource = 'photo' | 'google_sheets' | 'paste' | 'playlist' | 'file'
 
 /** Rows and columns that a source gave, before the person checks the columns. */
 export interface FoundTable {
@@ -57,6 +55,8 @@ export interface ReviewPageData {
 export interface FoundTunes {
   kind: 'tunes'
   tunes: FoundTune[]
+  /** What read them, for analytics. */
+  reader: ImportReader
   /** The service of the playlist that the tunes are the tracks of. */
   playlistService?: PlaylistService
   /** The name for a new list, such as the playlist's. */

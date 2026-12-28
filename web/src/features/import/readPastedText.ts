@@ -1,5 +1,6 @@
 import { isBlankTable } from './blankTable'
 import type { FoundData, FoundTable } from './importPages'
+import { readerOfList } from './importReport'
 import { needsAI } from './needsAI'
 import { readList } from './readList'
 import { readMarkdownTable } from './table/markdownTable'
@@ -32,6 +33,7 @@ export async function readPastedText(text: string): Promise<FoundData> {
   return {
     kind: 'tunes',
     tunes: read.tunes,
+    reader: readerOfList(read.tunes),
     textForAI: needsAI(text, read) ? text : undefined,
   }
 }

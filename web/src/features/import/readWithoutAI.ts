@@ -2,7 +2,13 @@ import { isAnswered, type AIReadResult } from './sources/readWithAI'
 
 /** Why a list in text was not sent to AI. */
 export type NotSentReason =
-  'not_needed' | 'not_now' | 'offline' | 'too_long' | 'reads_unknown' | 'no_reads_left'
+  | 'not_needed'
+  | 'not_now'
+  | 'offline'
+  | 'too_long'
+  | 'reads_unknown'
+  | 'no_reads_left'
+  | 'reading_off'
 
 /** What happened to a list in text: why it was not sent to AI, or what its read gave. */
 export type AITextOutcome = NotSentReason | Exclude<AIReadResult, { kind: 'not_allowed' }>
