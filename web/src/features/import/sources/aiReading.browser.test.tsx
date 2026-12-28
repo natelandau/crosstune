@@ -2,6 +2,7 @@ import { page, userEvent } from 'vitest/browser'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AIFoundTune, ReadAllowance, ReadRequest } from '../../../api/types'
 import { setAIAllowed, setAllAIAllowed, settingsId } from '../../../commands/settings'
+import { getAITurnedOff } from '../../../db/meta'
 import type { CrosstuneDb } from '../../../db/schema'
 import { isAIAllowed, type AIReadKind } from '../../../db/types'
 import type { AIReadOutcome, SyncEngine } from '../../../sync/types'
@@ -448,6 +449,7 @@ describe('photos', () => {
     ['before any answer', false, () => button(NOT_NOW).click()],
     ['with AI turned off in Settings', true, () => button(NOT_NOW).click()],
     ['until a yes that stays', false, allowThenNotNow],
+    ['until a yes that stays, with AI turned off', true, allowThenNotNow],
   ])('photos ask %s, and Not Now sends nothing', async (_, isTurnedOff, decline) => {
     const reads = heldReads()
     const db = openTestDb()
@@ -460,6 +462,7 @@ describe('photos', () => {
     await expect.element(question(READ_PHOTOS_QUESTION)).toBeVisible()
     const row = await db.user_settings.get(settingsId(testSession.userId))
     expect(isAIAllowed(row, 'photos')).toBe(false)
+    expect(await getAITurnedOff(db)).toBe(isTurnedOff)
     expect(reads.sent).toEqual([])
     const answers = analytics.sends().filter(({ name }) => name === 'ai_reading_answered')
     expect(answers).toMatchObject([{ props: { kind: 'photos', allowed: false } }])
@@ -1160,21 +1163,40 @@ describe('a list in text that needs AI', () => {
   })
 
   const pressNotNow = () => button(NOT_NOW).click()
+  /** Presses both, and lets the yes be stored but not the no that takes it back. */
+  const allowThenNotNowUnsaved = async (db: CrosstuneDb) => {
+    const put = db.user_settings.put.bind(db.user_settings)
+    vi.spyOn(db.user_settings, 'put')
+      .mockImplementationOnce(put)
+      .mockRejectedValueOnce(new Error('The disk is full.'))
+    await allowThenNotNow()
+  }
   const OTHER_SPACES = ' Cluck Old  Hen, Sally Ann, Lost Girl'
-  it.each([
+  const FEWER_SPACES = 'Cluck Old Hen,Sally Ann,Lost Girl'
+  it.each<
+    [
+      string,
+      (text: string) => Promise<void>,
+      (text: string) => Promise<void>,
+      (db: CrosstuneDb) => Promise<void>,
+      string,
+    ]
+  >([
     ['a pasted list', paste, pasteAgain, pressNotNow, UNTIDY],
     ['a text file', dropText, dropText, pressNotNow, UNTIDY],
     ['a list with other white space', paste, pasteAgain, pressNotNow, OTHER_SPACES],
+    ['a list with less white space', paste, pasteAgain, pressNotNow, FEWER_SPACES],
     ['Not Now right after Allow', paste, pasteAgain, allowThenNotNow, UNTIDY],
+    ['a Not Now that is not stored', paste, pasteAgain, allowThenNotNowUnsaved, UNTIDY],
   ])(
     'asks again for a list that got Not Now, also after a yes to another one: %s',
     async (_, give, again, decline, declined) => {
       const reads = heldReads(PREMIUM)
-      mountImport({ engine: reads.engine })
+      const { db } = mountImport({ engine: reads.engine })
       const allowed = `${UNTIDY}, Forked Deer`
       const sentTexts = () => reads.sent.map(({ request }) => request.text)
       await give(UNTIDY)
-      await decline()
+      await decline(db)
       await expect.element(pageNamed(REVIEW)).toBeVisible()
       await again(allowed)
       await button(ALLOW_AND_CONTINUE).click()

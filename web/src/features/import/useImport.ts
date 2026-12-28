@@ -303,8 +303,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const settings = useSettingsRow(active)
   const db = useDb()
   const { userId } = useAuthSession()
+  /** The kinds whose yes was taken back in this import, as the write of the no can fail. */
+  const refusedKinds = useRef(new Set<AIReadKind>())
   /** The stored answer, never the one on screen: it can change while an import is open. */
   const isAllowed = async (kind: AIReadKind) => {
+    if (refusedKinds.current.has(kind)) return false
     try {
       return isAIAllowed(await db.user_settings.get(settingsId(userId)), kind)
     } catch (error) {
@@ -456,6 +459,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     else if (!reported.current) {
       reported.current = true
       lastSource.current = null
+      refusedKinds.current.clear()
       analytics.send('import_started', { entry })
     }
   }, [open, entry, analytics])
@@ -1210,13 +1214,18 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const refusalsBefore = aiRefusals.current
     return fileAction.attempt(async () => {
       const wasAllowed = await isAllowed(kind)
+      const wasTurnedOff = await isAITurnedOff()
       await setAIAllowed(db, userId, kind, true)
       if (await isAbandoned()) {
         // Not Now can be pressed while the yes is stored, and the later press wins.
         const isRefused = aiRefusals.current !== refusalsBefore
-        if (isRefused && !wasAllowed) await setAIAllowed(db, userId, kind, false)
+        if (isRefused && !wasAllowed) {
+          refusedKinds.current.add(kind)
+          await setAIAllowed(db, userId, kind, false, { wasTurnedOff })
+        }
         return
       }
+      refusedKinds.current.delete(kind)
       analytics.send('ai_reading_answered', { kind, allowed: true })
       if (page.kind === 'text') {
         textRead.answerQuestion(page.list.text, true)

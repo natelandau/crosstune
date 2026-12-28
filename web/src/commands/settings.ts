@@ -186,17 +186,24 @@ export async function toggleSearchProvider(
   })
 }
 
-/** Stores the answer to whether AI may read one kind. Writes nothing when it is stored already. */
+/**
+ * Stores the answer to whether AI may read one kind. Writes nothing when it is stored already.
+ *
+ * @param wasTurnedOff - For a no that takes back a yes: whether the person had turned AI off on
+ *   this device before that yes, which cleared the mark.
+ */
 export async function setAIAllowed(
   db: CrosstuneDb,
   clerkUserId: string,
   kind: AIReadKind,
   allowed: boolean,
+  { wasTurnedOff = false }: { wasTurnedOff?: boolean } = {},
 ): Promise<void> {
   const id = settingsId(clerkUserId)
   const permission = AI_PERMISSIONS[kind]
   const write = async () => {
     if (allowed) await setAITurnedOff(db, false)
+    else if (wasTurnedOff) await setAITurnedOff(db, true)
     const existing = await db.user_settings.get(id)
     if (existing && !existing.deleted_at && existing[permission] === allowed) return
     await writeSettings(db, id, existing, { ai: { [permission]: allowed } })

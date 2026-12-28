@@ -26,11 +26,11 @@ export interface TextRead {
 }
 
 /**
- * What tells one list from another for the person's no. Every run of white space counts as one
- * space, so a list with other spaces or line ends is not sent as if it were a new one.
+ * What tells one list from another for the person's no. White space does not count, so a list with
+ * other spaces or line ends, or with none, is not sent as if it were a new one.
  */
 function keptKey(text: string): string {
-  return text.trim().replace(/\s+/g, ' ')
+  return text.replace(/\s+/g, '')
 }
 
 /** Read lists in text with AI. A read goes on when the person leaves its page, as it can count. */
