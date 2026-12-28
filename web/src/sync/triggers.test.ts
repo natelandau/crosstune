@@ -84,6 +84,8 @@ function fakeEngine(): SyncEngine & { calls: number } {
     subscribeTransfer: () => () => {},
     resolveLink: async () => null,
     resolveLinks: async () => ({ kind: 'failed' as const }),
+    readTunes: async () => ({ kind: 'failed' as const }),
+    readAllowance: async () => null,
     searchRecordings: async () => ({ kind: 'failed' as const }),
     searchPlaces: async () => ({ kind: 'failed' as const }),
     reversePlace: async () => ({ kind: 'failed' as const }),

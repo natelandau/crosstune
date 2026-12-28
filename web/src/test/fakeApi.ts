@@ -146,6 +146,18 @@ export function createFakeApi() {
     async resolveLinks(urls) {
       return { links: await Promise.all(urls.map((url) => impl.resolveLink(url))) }
     },
+    async readTunes() {
+      return { tunes: [], allowance: await impl.readAllowance() }
+    },
+    async readAllowance() {
+      return {
+        used: 0,
+        limit: 3,
+        photo_pages_this_month: 0,
+        photo_pages_per_month: null,
+        month_resets_on: null,
+      }
+    },
     async searchRecordings() {
       return { groups: [] }
     },

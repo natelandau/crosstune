@@ -1,13 +1,4 @@
-import {
-  Camera,
-  CircleAlert,
-  ClipboardList,
-  FileText,
-  Image,
-  Link,
-  Table,
-  type LucideIcon,
-} from 'lucide-react'
+import { Camera, ClipboardList, FileText, Image, Link, Table, type LucideIcon } from 'lucide-react'
 import { useFrame } from '../../platform/frame'
 import { useOnline } from '../../sync/SyncProvider'
 import { FeatureIcon } from '../../ui/FeatureIcon'
@@ -25,7 +16,6 @@ import {
   GOOGLE_SHEETS_DETAIL,
   HELP_WITH_IMPORTING,
   IMPORT_HELP_URL,
-  IMPORT_OFFLINE,
   PASTE,
   PASTE_DETAIL,
   PASTE_DETAIL_LARGE,
@@ -39,6 +29,8 @@ import {
   TAKE_PHOTO_DETAIL,
 } from './importCopy'
 import type { SourcePageName } from './importPages'
+import { PhotosBlockNote } from './sources/PhotosBlockNote'
+import type { PhotoSession } from './useImport'
 
 interface SourceChoice {
   page: SourcePageName
@@ -74,28 +66,33 @@ const LARGE_GROUPS: readonly (readonly SourceChoice[])[] = [
 const NEEDS_CONNECTION: ReadonlySet<SourcePageName> = new Set(['photos', 'sheets', 'link'])
 
 /** The first page of an import: every place that the person can bring tunes from. */
-export function ImportSourcePage({ onChoose }: { onChoose: (page: SourcePageName) => void }) {
+export function ImportSourcePage({
+  photos,
+  onGetPremium,
+  onChoose,
+}: {
+  photos: Pick<PhotoSession, 'pages' | 'block' | 'allowance'>
+  onGetPremium: () => void
+  onChoose: (page: SourcePageName) => void
+}) {
   const isPhone = useFrame() === 'phone'
   const online = useOnline()
+  const isOff = (page: SourcePageName) => {
+    // Photos that the import holds can have tunes that were read before.
+    if (page === 'photos' && photos.pages.length > 0) return false
+    return (!online && NEEDS_CONNECTION.has(page)) || (page === 'photos' && photos.block !== null)
+  }
   return (
     <>
       <p className="t-body px-4">{SOURCE_INTRO}</p>
-      {/* Always mounted, so a screen reader hears the note when the connection drops. */}
-      <div role="status">
-        {!online && (
-          <div className="bg-tint mt-4 flex items-start gap-3 rounded-(--radius) px-4 py-3">
-            <CircleAlert className="text-accent size-5 shrink-0" aria-hidden />
-            <p className="t-secondary min-w-0 flex-1">{IMPORT_OFFLINE}</p>
-          </div>
-        )}
-      </div>
+      <PhotosBlockNote photos={photos} isOffline={!online} onGetPremium={onGetPremium} />
       {(isPhone ? PHONE_GROUPS : LARGE_GROUPS).map((choices) => (
         <Group key={choices[0]?.title}>
           {choices.map(({ page, icon, title, detail }) => (
             <PressableRow
               key={title}
               chevron
-              isDisabled={!online && NEEDS_CONNECTION.has(page)}
+              isDisabled={isOff(page)}
               onPress={() => onChoose(page)}
               className="py-2.5 data-[disabled]:opacity-40"
             >

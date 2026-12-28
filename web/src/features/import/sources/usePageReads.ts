@@ -1,0 +1,204 @@
+import { useCallback, useRef, useState } from 'react'
+import { useSyncEngine } from '../../../sync/SyncProvider'
+import { readPages } from './readPages'
+import { readWithAI, type AIReadResult } from './readWithAI'
+import type { PhotoPage } from './usePhotoPages'
+
+/** What each page that was read gave, by the page's id. */
+export type PageResults = ReadonlyMap<number, AIReadResult>
+
+const NO_RESULTS: PageResults = new Map()
+
+/** The answers that every page not sent yet would get too. */
+const STOPS_WAITING_PAGES: ReadonlySet<AIReadResult['kind']> = new Set([
+  'limit',
+  'unavailable',
+  'not_allowed',
+])
+
+interface ReadCallbacks {
+  /** Whether the person allows photos to be sent, as it is stored now. Asked before each send. */
+  isAllowed: () => Promise<boolean>
+  /** Called with each answer, also after the person left the reads. */
+  onResult: (result: AIReadResult) => void
+  /** Called each time no read is under way any more, also after the person left the reads. */
+  onIdle: () => void
+  /** Called each time no page is left to read, unless the person left the reads. */
+  onSettled: (results: PageResults) => void
+  /**
+   * Called in place of `onSettled` when pages were not sent because photos may not be any more.
+   * The pages that were sent before have their results by then.
+   */
+  onNotAllowed: () => void
+}
+
+/** The reads that the person waits for. */
+interface Run {
+  leave: () => void
+  retry: (page: PhotoPage) => void
+}
+
+export interface PageReads {
+  /** A page that still waits, is being read, or was not sent has none. */
+  results: PageResults
+  /** True while the person waits for a page. */
+  isReading: boolean
+  /**
+   * Read the pages, without those that were read before: each read can cost the person one. A page
+   * whose read is under way is not sent again.
+   */
+  start: (pages: readonly PhotoPage[], callbacks: ReadCallbacks) => void
+  /** Whether the person is still at the last start, so `retry` can add to it. */
+  hasRun: () => boolean
+  /** Read one page of the last start again. */
+  retry: (page: PhotoPage) => void
+  /** Send no more pages. The reads under way go on, as they can count, and keep their answers. */
+  leave: () => void
+  /** Stop every read and forget the answers, for photos that are given up or were added. */
+  stop: () => void
+  /** Show no results. Can be called while drawing, with `stop` before or after it. */
+  clear: () => void
+}
+
+/** The place of the first page with no result, or null when each has one. */
+export function readingPlace(pages: readonly PhotoPage[], results: PageResults): number | null {
+  const place = pages.findIndex(({ id }) => !results.has(id))
+  return place < 0 ? null : place
+}
+
+/** The photo's bytes in base64, with no prefix. */
+function base64Of(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const url = String(reader.result)
+      resolve(url.slice(url.indexOf(',') + 1))
+    }
+    reader.onerror = () => reject(reader.error ?? new DOMException('', 'NotReadableError'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+/** Read the photo pages of an import with AI. */
+export function usePageReads(): PageReads {
+  const engine = useSyncEngine()
+  const [results, setResults] = useState(NO_RESULTS)
+  const [isReading, setIsReading] = useState(false)
+  /** What `results` shows, for the reads that end before it is drawn. */
+  const answers = useRef(new Map<number, AIReadResult>())
+  const underWay = useRef(new Map<number, Promise<AIReadResult>>())
+  const stopper = useRef<AbortController | null>(null)
+  const run = useRef<Run | null>(null)
+
+  const leave = useCallback(() => {
+    run.current?.leave()
+    run.current = null
+    setIsReading(false)
+  }, [])
+  const stop = useCallback(() => {
+    leave()
+    stopper.current?.abort()
+    stopper.current = null
+    underWay.current.clear()
+    answers.current.clear()
+  }, [leave])
+
+  const showAnswers = () => setResults(new Map(answers.current))
+  const give = (id: number, result: AIReadResult) => {
+    answers.current.set(id, result)
+    showAnswers()
+  }
+
+  const start = (
+    pages: readonly PhotoPage[],
+    { isAllowed, onResult, onIdle, onSettled, onNotAllowed }: ReadCallbacks,
+  ) => {
+    leave()
+    stopper.current ??= new AbortController()
+    const { signal } = stopper.current
+
+    const sendPage = async ({ image }: PhotoPage): Promise<AIReadResult> => {
+      if (!image) return { kind: 'failed' }
+      let image_base64: string
+      try {
+        image_base64 = await base64Of(image.blob)
+      } catch (error) {
+        if (!(error instanceof DOMException)) throw error
+        return { kind: 'failed' }
+      }
+      return readWithAI({ image_base64 }, { send: engine.readTunes, isAllowed, signal })
+    }
+    /** Read a page to its end, whether the person still waits for it or not. */
+    const readPage = async (page: PhotoPage): Promise<AIReadResult> => {
+      const result = await sendPage(page)
+      if (signal.aborted) return result
+      underWay.current.delete(page.id)
+      // A page that was not sent stays without a result.
+      if (result.kind !== 'not_allowed') {
+        give(page.id, result)
+        onResult(result)
+      }
+      if (underWay.current.size === 0) onIdle()
+      return result
+    }
+
+    let isLeft = false
+    /** Why the pages that wait cannot be read either. */
+    let blocked: AIReadResult | null = null
+    const send = async (page: PhotoPage): Promise<AIReadResult> => {
+      if (blocked) return blocked
+      if (isLeft) return { kind: 'failed' }
+      const read = underWay.current.get(page.id) ?? readPage(page)
+      underWay.current.set(page.id, read)
+      const result = await read
+      if (STOPS_WAITING_PAGES.has(result.kind)) blocked = result
+      return result
+    }
+
+    for (const { id } of pages) {
+      if (answers.current.get(id)?.kind !== 'ok') answers.current.delete(id)
+    }
+    showAnswers()
+    setIsReading(true)
+    const reads = readPages(
+      pages.filter(({ id }) => !answers.current.has(id)),
+      send,
+      ({ id }, result) => {
+        if (isLeft || result.kind === 'not_allowed') return
+        // Only a page that was not sent has no answer yet.
+        if (!answers.current.has(id)) give(id, result)
+      },
+      () => {
+        if (isLeft) return
+        setIsReading(false)
+        if (blocked?.kind === 'not_allowed') onNotAllowed()
+        else onSettled(new Map(answers.current))
+      },
+    )
+    run.current = {
+      leave: () => {
+        isLeft = true
+      },
+      retry: (page) => {
+        // Already waiting or being read, as after a second click.
+        if (!answers.current.has(page.id)) return
+        blocked = null
+        answers.current.delete(page.id)
+        showAnswers()
+        setIsReading(true)
+        reads.retry(page)
+      },
+    }
+  }
+
+  return {
+    results,
+    isReading,
+    start,
+    hasRun: () => run.current !== null,
+    retry: (page) => run.current?.retry(page),
+    leave,
+    stop,
+    clear: () => setResults(NO_RESULTS),
+  }
+}

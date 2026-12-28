@@ -45,6 +45,79 @@ export const HELP_WITH_IMPORTING = 'Help with importing'
 export const IMPORT_OFFLINE =
   "You're offline. Photos, Google Sheets, and playlist links need a connection. Paste and files still work, but may need more fixes."
 
+/** The question of the page that asks before photos are read by AI. */
+export const READ_PHOTOS_QUESTION = 'Read your list with AI?'
+export const READ_PHOTOS_REASON =
+  "AI can read handwriting, so you don't have to type your tunes. To do this, Crosstune sends your photos to Anthropic, an AI company."
+export const PHOTOS_KEPT_NOTE =
+  "Only the photos you choose are sent. Crosstune doesn't keep them. Anthropic normally deletes them within 30 days, and doesn't use them to train AI."
+/** The question of the page that asks before a pasted list is read by AI. */
+export const READ_TEXT_QUESTION = 'Read this list with AI?'
+export const READ_TEXT_REASON =
+  "Crosstune can't read this list on its own. AI can find the tunes in it. To do this, Crosstune sends the text you pasted to Anthropic, an AI company."
+export const TEXT_KEPT_NOTE =
+  "Crosstune doesn't keep it. Anthropic normally deletes it within 30 days, and doesn't use it to train AI."
+export function freePlanReadsText(limit: number): string {
+  return `The free plan includes ${countReads(limit)}. Each photo or pasted list uses one.`
+}
+export const UNDER_18_NOTE = 'If you are under 18, ask a parent or guardian first.'
+export const ALLOW_AND_CONTINUE = 'Allow and Continue'
+export const NOT_NOW = 'Not Now'
+
+const countReads = (n: number, kind = 'AI') =>
+  n === 1 ? `1 ${kind} read` : `${formatCount(n)} ${kind} reads`
+
+export const PHOTOS_INTRO = 'Handwritten lists, printed lists, and screenshots of notes.'
+export const DROP_PHOTOS = 'Drop photos here'
+export const CHOOSE_PHOTOS_BUTTON = `${CHOOSE_PHOTOS}…`
+export const ADD_PAGE = 'Add Page'
+export const INCLUDE_EVERY_PAGE = 'Include every page of your list.'
+export const ADD_EVERY_PAGE = 'Add every page of your list.'
+/** The free AI reads that are left, and how many of them the pages of this import use. */
+export function freeReadsText(left: number, uses: number): string {
+  const has = `You have ${countReads(left, 'free AI')} left.`
+  return uses === 0 ? has : `${has} This uses ${formatCount(uses)}.`
+}
+export const PHOTO_STEPS = [
+  'Take a clear photo of each page, or a screenshot of your notes.',
+  'Add all the pages here.',
+  'Crosstune finds the tunes with AI. It asks you the first time.',
+  'Check the tunes, fix any mistakes, and add them.',
+]
+export const PHOTO_TIP = 'Good light and a flat page help Crosstune read handwriting.'
+export const GET_PREMIUM = 'Get Premium'
+
+/** Why photos cannot be read now. */
+export function freeReadsUsedText(limit: number): string {
+  return `You have used your ${countReads(limit, 'free AI')}. You can still paste a list, or get Premium to read more photos.`
+}
+export const DAY_LIMIT_REACHED =
+  "You've reached today's limit for reading photos. Try again tomorrow, or paste your list."
+const MONTH_DAY = new Intl.DateTimeFormat('en', { month: 'long', day: 'numeric', timeZone: 'UTC' })
+/** `resetsOn` is the day that the limit starts again. */
+export function monthLimitText(resetsOn: Date): string {
+  return `You've reached this month's limit for reading photos. You can read more from ${MONTH_DAY.format(resetsOn)}, or paste your list.`
+}
+export const PHOTOS_UNAVAILABLE =
+  "Reading photos isn't available right now. Try again later, or paste your list."
+
+export function readingPageText(page: number, total: number): string {
+  return `Reading page ${formatCount(page)} of ${formatCount(total)}`
+}
+export const PAGE_FAILED = "Crosstune couldn't read this page. Try again, or take a clearer photo."
+export const NO_TUNES_ON_PAGE = 'No tunes found on this page.'
+/** Tells the button of one page from those of the others. */
+export const retryPageName = (action: string, page: string) => `${action}, ${page}`
+/** Names the page that shows while AI reads a pasted list, for a screen reader. */
+export const READING_LIST = 'Reading your list'
+/** Names the part of a photo that a tune was read from. */
+export const LINE_AS_WRITTEN = 'The line as written'
+export const PREVIOUS_PAGE = 'Previous Page'
+export const NEXT_PAGE = 'Next Page'
+export function pageOfText(index: number, total: number): string {
+  return `${photoPageName(index)} of ${formatCount(total)}`
+}
+
 export const DISCARD_IMPORT_TITLE = 'Discard this import?'
 export const DISCARD_IMPORT_MESSAGE = 'The tunes in this import will not be added to your catalog.'
 
@@ -157,6 +230,8 @@ export const WHAT_CAN_I_PASTE = 'What can I paste?'
 export const IMPORT_HELP_URL = `${SITE_URL}/help/import`
 export const HELP_WITH_PASTING = 'Help with pasting'
 export const PASTE_HELP_URL = `${IMPORT_HELP_URL}/paste`
+export const HELP_WITH_PHOTOS = 'Help with photos'
+export const PHOTOS_HELP_URL = `${IMPORT_HELP_URL}/photos`
 export const HELP_WITH_FILES = 'Help with files'
 export const FILES_HELP_URL = `${IMPORT_HELP_URL}/files`
 export const HELP_WITH_COLUMNS = 'Help with columns'
@@ -244,8 +319,10 @@ export const SET_FOR_ALL = 'Set for All'
 export const SET_FOR_ALL_BUTTON = `${SET_FOR_ALL}…`
 export const NO_TUNES_FOUND = 'No tunes found.'
 
-export function tunesFoundText(n: number): string {
-  return `${countTunes(n)} found`
+/** How many tunes a source gave, and on how many photo pages when there is more than one. */
+export function tunesFoundText(n: number, pages = 0): string {
+  const found = `${countTunes(n)} found`
+  return pages > 1 ? `${found} on ${formatCount(pages)} pages` : found
 }
 export const CLICK_TO_CHANGE = 'Click any value to change it.'
 export const TAP_TO_CHANGE = 'Tap any value to change it.'

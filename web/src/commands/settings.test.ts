@@ -4,12 +4,15 @@ import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
 import { PROVIDERS } from '../api/vocabulary'
 import {
+  isAIAllowed,
   SEARCHABLE_PROVIDERS,
   storedSearchProviders,
   storedTunerA4Hz,
   type LocalUserSettings,
 } from '../db/types'
 import {
+  setAIAllowed,
+  setAllAIAllowed,
   setAudioQuality,
   setInstruments,
   setNewTuneGenre,
@@ -227,6 +230,41 @@ describe('writeSettings', () => {
     const data = (await pendingFor(db, 'user_settings', settingsId('user_1')))?.data ?? {}
     const pushed = Object.entries(data).filter(([field]) => field.startsWith('ai_'))
     expect(Object.fromEntries(pushed)).toEqual(answers)
+  })
+})
+
+describe('the AI answers', () => {
+  const pushedAnswers = async () => {
+    const data = (await pendingFor(db, 'user_settings', settingsId('user_1')))?.data ?? {}
+    return Object.fromEntries(Object.entries(data).filter(([field]) => field.startsWith('ai_')))
+  }
+
+  it('setAIAllowed writes only the answer that was given', async () => {
+    await putStoredRow({ instruments: ['violin'] })
+    await setAIAllowed(db, 'user_1', 'photos', true)
+    const row = await db.user_settings.get(settingsId('user_1'))
+    expect(row?.instruments).toEqual(['violin'])
+    expect(isAIAllowed(row, 'photos')).toBe(true)
+    expect(isAIAllowed(row, 'text')).toBe(false)
+    expect(await pushedAnswers()).toEqual({ ai_photos_allowed: true })
+  })
+
+  it('setAIAllowed queues nothing for an answer that is stored', async () => {
+    await putStoredRow({ ai_text_allowed: true })
+    await setAIAllowed(db, 'user_1', 'text', true)
+    expect(await pendingFor(db, 'user_settings', settingsId('user_1'))).toBeUndefined()
+  })
+
+  it.each([true, false])('setAllAIAllowed writes both answers: %s', async (allowed) => {
+    await putStoredRow({ ai_photos_allowed: true })
+    await setAllAIAllowed(db, 'user_1', allowed)
+    expect(await pushedAnswers()).toEqual({ ai_photos_allowed: allowed, ai_text_allowed: allowed })
+  })
+
+  it('allows nothing without a row, or with a deleted one', () => {
+    expect(isAIAllowed(null, 'photos')).toBe(false)
+    const deleted = { ai_photos_allowed: true, deleted_at: '2026-09-11T09:00:00.000Z' }
+    expect(isAIAllowed(deleted as LocalUserSettings, 'photos')).toBe(false)
   })
 })
 

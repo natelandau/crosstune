@@ -112,7 +112,7 @@ export type LocalUserTune = Local<UserTuneRow>
 export type LocalRecordingLink = Local<RecordingLinkRow>
 export type LocalList = Local<ListRow>
 export type LocalListItem = Local<ListItemRow>
-type AIPermission = 'ai_photos_allowed' | 'ai_text_allowed'
+export type AIPermission = 'ai_photos_allowed' | 'ai_text_allowed'
 // A row stored before the server sent the AI answers, or made on this device, holds none. A
 // missing answer means not allowed.
 export type LocalUserSettings = Local<Omit<UserSettingsRow, AIPermission>> &
@@ -134,6 +134,19 @@ export type LocalScanView = Unpushed<ScanViewRow>
 export type LocalStatusChange = Local<StatusChangeRow>
 /** An event this device records and pushes. */
 export type LocalEvent = LocalPlayEvent | LocalPracticeSession | LocalScanView
+
+/** What AI may read, each with an answer of its own. */
+export type AIReadKind = 'photos' | 'text'
+
+export const AI_PERMISSIONS: Readonly<Record<AIReadKind, AIPermission>> = {
+  photos: 'ai_photos_allowed',
+  text: 'ai_text_allowed',
+}
+
+/** Whether the person allowed AI to read this kind. A missing row or answer means no. */
+export function isAIAllowed(row: LocalUserSettings | null | undefined, kind: AIReadKind): boolean {
+  return !!row && !row.deleted_at && row[AI_PERMISSIONS[kind]] === true
+}
 
 /** The instruments a settings row holds, or null when there is no usable row. */
 export function storedInstruments(

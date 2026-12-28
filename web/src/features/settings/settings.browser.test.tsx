@@ -2,7 +2,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
-import { setInstruments } from '../../commands/settings'
+import { setAIAllowed, setInstruments, settingsId } from '../../commands/settings'
 import {
   AUDIO_QUALITY_NAMES,
   INSTRUMENT_LABELS,
@@ -10,6 +10,7 @@ import {
   STATUS_LABELS,
 } from '../../constants'
 import type { CrosstuneDb } from '../../db/schema'
+import { isAIAllowed } from '../../db/types'
 import { RECORDING } from '../../text/format'
 import { placeRow } from '../../test/rows'
 import { LOCATION_ACCESS_OFF, SAVED_LOCATIONS } from '../recordings/recordingsCopy'
@@ -48,6 +49,7 @@ import {
   MORE_INFO,
   NEW_TUNES,
   QUALITY_LABEL,
+  READ_LISTS_WITH_AI,
   RECORDINGS_SETTINGS,
   REMOVE_DOWNLOADS,
   SIGN_OUT,
@@ -483,6 +485,24 @@ it('shows the import and export groups on their own page', async () => {
   await expect
     .element(categories().getByRole('row', { name: new RegExp(`^${IMPORT_AND_EXPORT}`) }))
     .toHaveAttribute('aria-selected', 'true')
+})
+
+it('one switch shows either AI answer and changes both', async () => {
+  const { db } = await mount('/settings/import-export', WIDE, {
+    before: (db) => setAIAllowed(db, testSession.userId, 'photos', true),
+  })
+  const reading = page.getByRole('switch', { name: READ_LISTS_WITH_AI })
+  const press = () => page.elementLocator(reading.element().closest('label')!).click()
+  const answers = async () => {
+    const row = await db.user_settings.get(settingsId(testSession.userId))
+    return [isAIAllowed(row, 'photos'), isAIAllowed(row, 'text')]
+  }
+  await expect.element(reading).toBeChecked()
+  await press()
+  await expect.poll(answers).toEqual([false, false])
+  await expect.element(reading).not.toBeChecked()
+  await press()
+  await expect.poll(answers).toEqual([true, true])
 })
 
 it('opens import from the import and export page', async () => {

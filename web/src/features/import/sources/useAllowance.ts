@@ -1,0 +1,101 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReadAllowance } from '../../../api/types'
+import { useOnline, useSyncEngine } from '../../../sync/SyncProvider'
+import type { ReadLimit } from '../../../sync/types'
+import { useLatest } from '../../../ui/useLatest'
+import type { AIReadResult } from './readWithAI'
+
+/** Why AI cannot read photos now: a limit that is reached, or reading that is off. */
+export type ReadingBlock = ReadLimit | 'unavailable'
+
+// A paste can go on without the allowance, so a slow answer never holds it for long.
+const LONGEST_WAIT_MS = 5000
+
+export interface Allowance {
+  /** Null while it is not known. */
+  allowance: ReadAllowance | null
+  /** Why photos cannot be read now, or null when they can be, or when nothing says so yet. */
+  photosBlock: ReadingBlock | null
+  /**
+   * Resolves with the allowance once it has been read, again when the last read failed. Null when
+   * it is not known.
+   */
+  latest: () => Promise<ReadAllowance | null>
+  /** Read it again, as after reads that were counted. */
+  refresh: () => void
+  /**
+   * Keep what the read of a photo said about its limits, as the allowance does not hold the daily
+   * one. A text has a daily limit of its own.
+   */
+  notePhotoResult: (result: AIReadResult) => void
+}
+
+/** The free AI reads that are left, or null on a plan that has no such limit. */
+export function freeReadsLeft({ limit, used }: ReadAllowance): number | null {
+  return limit === null ? null : Math.max(0, limit - used)
+}
+
+/** How many more photo pages can be read, or null when nothing limits them. */
+export function photoPagesLeft(allowance: ReadAllowance): number | null {
+  const { photo_pages_per_month: most, photo_pages_this_month: read } = allowance
+  return freeReadsLeft(allowance) ?? (most === null ? null : Math.max(0, most - read))
+}
+
+function blockOf(allowance: ReadAllowance | null): ReadingBlock | null {
+  if (!allowance || photoPagesLeft(allowance) !== 0) return null
+  // A limit of zero is how reading is turned off for everyone.
+  if ((allowance.limit ?? allowance.photo_pages_per_month) === 0) return 'unavailable'
+  return allowance.limit === null ? 'month' : 'free'
+}
+
+/**
+ * The account's AI reads, from the API and nowhere else: another device can have used some.
+ *
+ * @param isActive - True while an import is open. Each opening reads them again.
+ */
+export function useAllowance(isActive: boolean): Allowance {
+  const engine = useSyncEngine()
+  const online = useOnline()
+  const [allowance, setAllowance] = useState<ReadAllowance | null>(null)
+  const [noted, setNoted] = useState<ReadingBlock | null>(null)
+  const allowanceRef = useLatest(allowance)
+  const reading = useRef<Promise<ReadAllowance | null>>(Promise.resolve(null))
+
+  const refresh = useCallback(() => {
+    const read = engine.readAllowance()
+    reading.current = read
+    void read.then((answer) => {
+      // Only the last read counts: an earlier one can have been counted before a page was. With
+      // no answer, the last known allowance is still the best one.
+      if (answer && reading.current === read) setAllowance(answer)
+    })
+    return read
+  }, [engine])
+
+  useEffect(() => {
+    if (isActive && online) void refresh()
+  }, [isActive, online, refresh])
+  const [wasActive, setWasActive] = useState(isActive)
+  if (wasActive !== isActive) {
+    setWasActive(isActive)
+    setNoted(null)
+  }
+
+  return {
+    allowance,
+    photosBlock: noted ?? blockOf(allowance),
+    latest: async () => {
+      // One failed read must not keep AI off for the rest of the import.
+      const read = reading.current.then((answer) => answer ?? refresh())
+      const timeUp = new Promise<null>((resolve) => {
+        setTimeout(() => resolve(null), LONGEST_WAIT_MS)
+      })
+      return (await Promise.race([read, timeUp])) ?? allowanceRef.current
+    },
+    refresh: () => void refresh(),
+    notePhotoResult: (result) => {
+      if (result.kind === 'limit') setNoted(result.limit)
+      else if (result.kind === 'unavailable') setNoted('unavailable')
+    },
+  }
+}

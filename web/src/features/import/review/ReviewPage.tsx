@@ -36,6 +36,7 @@ import {
 import { ImportHelp } from '../ImportHelp'
 import type { ColumnChoices, ColumnsPageData, FoundTable } from '../importPages'
 import { OPENER, openerMark } from '../openerMark'
+import type { PhotoPage } from '../sources/usePhotoPages'
 import type { TableRow } from '../table/cells'
 import type { ColumnTarget } from '../table/targets'
 import { useShownColumns } from '../useShownColumns'
@@ -48,6 +49,7 @@ import {
   SheetRow,
   type FoundTuneActions,
 } from './FoundTuneRow'
+import { PagePhotos } from './PagePhoto'
 import { ReviewContext } from './ReviewContext'
 import { IMPORT_LIMIT, needsTitle, type ReviewRow } from './reviewModel'
 import { accessibleNames, nameOf } from './rowNames'
@@ -68,6 +70,7 @@ const NO_BUTTON_PROPS = {}
 export function ReviewPage({
   review,
   isPasted,
+  photos,
   columnsPage,
   tableRows,
   onChangeColumn,
@@ -78,6 +81,8 @@ export function ReviewPage({
   review: ReviewSession
   /** True for a pasted list, whose rules a help page explains. */
   isPasted: boolean
+  /** The photos that the tunes were read from. None for another source. */
+  photos: readonly PhotoPage[]
   /** The columns that the tunes were read with, or null for tunes that no table gave. */
   columnsPage: ColumnsPageData | null
   /** The table's row of each tune. */
@@ -87,7 +92,9 @@ export function ReviewPage({
   onSetForAll: () => void
 }) {
   const { rows, dropped } = review
-  const isPhone = useFrame() === 'phone'
+  const frame = useFrame()
+  const isPhone = frame === 'phone'
+  const isWide = frame === 'wide'
   const isTouch = useStampedDensity() === 'touch'
   const showsHelp =
     isPasted && (rows.length === 0 || dropped > 0 || rows.some((row) => row.shortened))
@@ -145,12 +152,26 @@ export function ReviewPage({
           <PhoneReview review={review} actions={actions} onSetForAll={onSetForAll} />
         )}
         {rows.length > 0 && !isPhone && !choices && (
-          <LargeReview
-            review={review}
-            actions={actions}
-            note={isTouch ? TAP_TO_CHANGE : CLICK_TO_CHANGE}
-            header={<FoundTuneTableHeader />}
-          />
+          // A medium window has too little room for the photo beside the titles.
+          <div
+            className={isWide ? 'flex flex-row-reverse items-start gap-4' : 'flex flex-col-reverse'}
+          >
+            <div className={isWide ? 'min-w-0 flex-1' : ''}>
+              <LargeReview
+                review={review}
+                actions={actions}
+                note={isTouch ? TAP_TO_CHANGE : CLICK_TO_CHANGE}
+                header={<FoundTuneTableHeader />}
+                isBesidePhotos={photos.length > 0}
+              />
+            </div>
+            {photos.length > 0 && (
+              // Beside the tunes it stays while they scroll, to check each one against it.
+              <div className={isWide ? 'sticky top-0 w-1/3 max-w-90 shrink-0 pt-4' : 'pt-4'}>
+                <PagePhotos pages={photos} isOverTunes={!isWide} />
+              </div>
+            )}
+          </div>
         )}
       </div>
     </ReviewContext>
@@ -322,12 +343,15 @@ function LargeReview({
   note,
   header,
   sheet,
+  isBesidePhotos = false,
   children,
 }: ListProps & {
   /** What to do with the tunes, under how many there are. */
   note: string
   header: ReactNode
   sheet?: SheetLayout
+  /** True when photos have the place beside the tunes, so the questions go over them. */
+  isBesidePhotos?: boolean
   /** Shows between the note and the tunes. */
   children?: ReactNode
 }) {
@@ -347,11 +371,13 @@ function LargeReview({
     tunings.waiting.length > 0 ||
     tunings.assumed.length > 0 ||
     turnsOn.length > 0
+  const pagesWithTunes = new Set(rows.flatMap(({ tune }) => tune.page ?? [])).size
+  const isBesideQuestions = isWide && !isBesidePhotos
   return (
     // The questions come first for a keyboard and a screen reader, as Add waits for them.
-    <div className={isWide ? 'flex flex-row-reverse items-start gap-6' : ''}>
+    <div className={isBesideQuestions ? 'flex flex-row-reverse items-start gap-6' : ''}>
       {hasQuestions && (
-        <div className={isWide ? 'w-88 shrink-0' : ''}>
+        <div className={isBesideQuestions ? 'w-88 shrink-0' : ''}>
           <SameNameQuestions
             review={review}
             names={names}
@@ -368,7 +394,7 @@ function LargeReview({
         <div className="flex items-center gap-3 px-4 pt-4">
           <div className="min-w-0 flex-1">
             {rows.length > 0 && (
-              <p className="t-body font-semibold">{tunesFoundText(rows.length)}</p>
+              <p className="t-body font-semibold">{tunesFoundText(rows.length, pagesWithTunes)}</p>
             )}
             <p className="t-body text-secondary">{note}</p>
           </div>

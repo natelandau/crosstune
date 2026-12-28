@@ -50,6 +50,11 @@ export type UploadSlotRequest = Schemas['UploadSlotRequest']
 export type ScanUploadSlotRequest = Schemas['ScanUploadSlotRequest']
 export type RegionResponse = Schemas['RegionResponse']
 export type PagePosition = Schemas['PagePosition']
+export type ReadRequest = Schemas['ReadRequest']
+export type ReadResponse = Schemas['ReadResponse']
+export type ReadAllowance = Schemas['ReadAllowance']
+/** A tune that AI found in a photo or a text. */
+export type AIFoundTune = Schemas['FoundTune']
 export type AccountStatus = Schemas['AccountStatus']
 
 export type SnapshotQuery = {
@@ -70,6 +75,11 @@ export interface SyncApi {
   /** Looks up several links in one request, which is never sent again: each one spends the
    * account's hourly allowance of links. */
   resolveLinks(urls: string[], signal: AbortSignal): Promise<ResolveBatchResponse>
+  /** Reads one photo page or one text with AI, in a request that is never sent again: each one can
+   * spend a read. */
+  readTunes(request: ReadRequest, signal: AbortSignal): Promise<ReadResponse>
+  /** How many AI reads the account has used and may use. */
+  readAllowance(): Promise<ReadAllowance>
   searchRecordings(q: string, providers: Provider[], country: string): Promise<SearchResponse>
   /** Places matching `q`, leaning toward `near` when given. */
   searchPlaces(q: string, near?: PlaceHint): Promise<PlaceSearchResponse>

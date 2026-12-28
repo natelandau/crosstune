@@ -3,6 +3,7 @@ import type { LinkNames, SyncEngine } from '../../../sync/types'
 import type { FoundTune } from '../foundTune'
 import { IMPORT_LIMIT } from '../review/reviewModel'
 import { cleanTrackTitle } from '../trackTitle'
+import { waitFor } from './waitFor'
 
 export type LookUpLinks = SyncEngine['resolveLinks']
 
@@ -98,21 +99,4 @@ async function lookUpNames(
     onProgress({ done, total: urls.length })
   }
   return names
-}
-
-/** Resolves after `ms`, or at once when the signal aborts. */
-function waitFor(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve()
-      return
-    }
-    const end = () => {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', end)
-      resolve()
-    }
-    const timer = setTimeout(end, ms)
-    signal.addEventListener('abort', end)
-  })
 }

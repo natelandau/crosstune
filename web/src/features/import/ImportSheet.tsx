@@ -1,20 +1,22 @@
 import { ChevronLeft } from 'lucide-react'
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import type { PagePosition } from '../../api/types'
 import type { ImportEntry } from '../../usage/events'
 import { BACK, CONTINUE, DONE } from '../../ui/confirmCopy'
 import { moveFocusAfterDialog } from '../../ui/dialogFocus'
 import { ErrorLine } from '../../ui/ErrorLine'
-import { FieldRow } from '../../ui/form/FieldRow'
 import { Group } from '../../ui/form/Group'
 import { TextField } from '../../ui/form/TextField'
 import { scrollerOf } from '../../ui/edgeScroll'
 import { isFocusLost } from '../../ui/paneFocus'
-import { Sheet, type SheetPrimary } from '../../ui/Sheet'
+import { Sheet, type SheetCancel, type SheetPrimary } from '../../ui/Sheet'
 import { primaryDisabled } from '../../ui/sheetPrimary'
+import { usePremiumSheet } from '../plan/PremiumSheetProvider'
 import { EDIT_TUNE_TITLE } from '../tune/tuneFormCopy'
 import { ColumnsPage } from './ColumnsPage'
 import { ImportSourcePage } from './ImportSourcePage'
 import {
+  ALLOW_AND_CONTINUE,
   CHOOSE_A_TAB,
   COLUMNS,
   FILE,
@@ -22,26 +24,34 @@ import {
   IMPORT_ANOTHER_LIST,
   IMPORT_TUNES,
   LOOKING_UP_LINKS,
+  NOT_NOW,
   PASTE,
   PHOTOS,
   PLAYLIST_LINK,
   PLAYLIST_LINK_PLACEHOLDER,
+  READING_LIST,
   REVIEW,
   SET_FOR_ALL,
   importDoneTitle,
-  photoPageName,
+  readingPageText,
   writeTunesLabel,
 } from './importCopy'
 import type { ImportPage } from './importPages'
 import { OPENER, openerMark } from './openerMark'
 import { LeftToChoose } from './LeftToChoose'
+import { PermissionPage } from './PermissionPage'
 import { DonePage } from './review/DonePage'
 import { EditFoundTunePage } from './review/EditFoundTunePage'
+import { LineCrop } from './review/PagePhoto'
+import { PhotoCropContext } from './review/PhotoCropContext'
 import { ReviewPage } from './review/ReviewPage'
 import { SetForAllPage } from './review/SetForAllPage'
 import { FilePage } from './sources/FilePage'
 import { PastePage } from './sources/PastePage'
-import { ReadingPage } from './sources/ReadingPage'
+import { PhotosPage } from './sources/PhotosPage'
+import { ReadingPage, ReadingTextPage } from './sources/ReadingPage'
+import { ReadingPhotosPage } from './sources/ReadingPhotosPage'
+import type { PhotoPage } from './sources/usePhotoPages'
 import { TabPage } from './TabPage'
 import { useFreshPress } from './useFreshPress'
 import { useLatest } from '../../ui/useLatest'
@@ -79,13 +89,25 @@ function titleOf(page: ImportPage): string {
 }
 
 /** What a screen reader hears as the page takes the focus: what it does now, or its title. */
-function spokenNameOf({ page, lookup }: ImportSession): string {
+function spokenNameOf({ page, lookup, photos }: ImportSession): string {
   if (page.name === 'done') return importDoneTitle(page.added, page.merged)
-  return page.name === 'reading' && lookup ? LOOKING_UP_LINKS : titleOf(page)
+  if (page.name !== 'reading') return titleOf(page)
+  switch (page.what) {
+    case 'links':
+      return lookup ? LOOKING_UP_LINKS : titleOf(page)
+    case 'text':
+      return READING_LIST
+    case 'photos': {
+      const place = photos.placeRead
+      return place === null ? titleOf(page) : readingPageText(place + 1, photos.pages.length)
+    }
+  }
 }
 
 // The pages between these are wide too, so the sheet keeps its size from one to the next.
 const WIDE_PAGES: ReadonlySet<ImportPage['name']> = new Set([
+  'photos',
+  'permission',
   'paste',
   'file',
   'reading',
@@ -94,10 +116,22 @@ const WIDE_PAGES: ReadonlySet<ImportPage['name']> = new Set([
   'review',
 ])
 
+// Pages of the review: their changes apply at once, and Done leads back.
+const REVIEW_SUBPAGES: ReadonlySet<ImportPage['name']> = new Set(['edit', 'set_for_all'])
+
 /** The page's main action, or none for a page whose content leads on. */
 function primaryOf(session: ImportSession): SheetPrimary | undefined {
-  const { page, review } = session
+  const { page, review, photos } = session
   switch (page.name) {
+    case 'permission':
+      return { label: ALLOW_AND_CONTINUE, onPress: session.allowAI }
+    case 'photos':
+      return { label: CONTINUE, onPress: photos.read, isDisabled: !photos.canContinue }
+    case 'reading':
+      // The reads lead on by themselves, unless a page gave nothing.
+      return page.what === 'photos' && photos.canReview
+        ? { label: CONTINUE, onPress: photos.review }
+        : undefined
     case 'paste':
       return {
         label: CONTINUE,
@@ -132,6 +166,17 @@ function primaryOf(session: ImportSession): SheetPrimary | undefined {
   }
 }
 
+/** The button beside the main action, or null for a page whose changes apply at once. */
+function cancelOf({ page, cancel, refuseAI, review }: ImportSession): SheetCancel | null {
+  if (REVIEW_SUBPAGES.has(page.name)) return null
+  if (page.name === 'permission') return { label: NOT_NOW, onPress: refuseAI }
+  return {
+    label: page.name === 'done' ? DONE : undefined,
+    onPress: cancel,
+    isDisabled: review.pending,
+  }
+}
+
 /**
  * Imports a list of tunes: choose where it comes from, give it, review one row per tune, then add
  * the checked rows in one write.
@@ -146,12 +191,12 @@ export function ImportSheet({
   onClosed: () => void
 }) {
   const session = useImport(open, entry)
+  const premium = usePremiumSheet()
   const { page, review, hasData } = session
   const { pending } = review
   const isFreshPress = useFreshPress(page.name)
   const primary = primaryOf(session)
-  // A page of the review: its changes apply at once, and Done leads back.
-  const isReviewSubpage = page.name === 'edit' || page.name === 'set_for_all'
+  const isReviewSubpage = REVIEW_SUBPAGES.has(page.name)
   const visits = useRef<PageVisits>({ scrollOffsets: new WeakMap(), left: null })
   return (
     <Sheet
@@ -164,20 +209,14 @@ export function ImportSheet({
       wide={WIDE_PAGES.has(page.name)}
       locked={hasData || pending}
       asksOnBack={hasData}
+      // The question's two answers fill the footer.
+      onBack={page.name === 'permission' ? session.back : undefined}
       tertiary={
-        session.canGoBack && !isReviewSubpage
+        session.canGoBack && !isReviewSubpage && page.name !== 'permission'
           ? { label: BACK, icon: ChevronLeft, onPress: session.back, isDisabled: pending }
           : undefined
       }
-      cancel={
-        isReviewSubpage
-          ? null
-          : {
-              label: page.name === 'done' ? DONE : undefined,
-              onPress: session.cancel,
-              isDisabled: pending,
-            }
-      }
+      cancel={cancelOf(session)}
       primary={
         primary && {
           ...primary,
@@ -185,7 +224,11 @@ export function ImportSheet({
         }
       }
       accessory={page.name === 'review' && <LeftToChoose count={session.leftToChoose} />}
-      onClosed={onClosed}
+      onClosed={() => {
+        onClosed()
+        // Only now, as the plan's checkout must never open under another sheet.
+        if (session.wantsPremium) premium.open('plan', 'view_plan')
+      }}
     >
       <PageContent
         key={page.name}
@@ -287,13 +330,41 @@ function PageContent({
   )
 }
 
+const NO_PHOTOS: readonly PhotoPage[] = []
+
 function CurrentPage({ session }: { session: ImportSession }) {
-  const { page } = session
+  const { page, photos } = session
+  // The same function while the photos stay, as a new one would draw every row again.
+  const drawCrop = useCallback(
+    (index: number, position: PagePosition) => {
+      const image = photos.pages[index]?.image
+      return image ? <LineCrop image={image} position={position} /> : null
+    },
+    [photos.pages],
+  )
+  return <PhotoCropContext value={drawCrop}>{contentOf(page, session)}</PhotoCropContext>
+}
+
+function contentOf(page: ImportPage, session: ImportSession): ReactNode {
   switch (page.name) {
     case 'source':
-      return <ImportSourcePage onChoose={session.openSource} />
+      return (
+        <ImportSourcePage
+          photos={session.photos}
+          onGetPremium={session.getPremium}
+          onChoose={session.openSource}
+        />
+      )
+    case 'permission':
+      return <PermissionPage kind={page.kind} allowance={session.photos.allowance} />
     case 'photos':
-      return <PhotosPage photos={session.photos} />
+      return (
+        <PhotosPage
+          photos={session.photos}
+          onFiles={session.openFiles}
+          onGetPremium={session.getPremium}
+        />
+      )
     case 'paste':
       return <PastePage text={session.text} onChange={session.setText} />
     case 'file':
@@ -301,7 +372,12 @@ function CurrentPage({ session }: { session: ImportSession }) {
     case 'link':
       return <PlaylistLinkPage link={session.playlistLink} onChange={session.setPlaylistLink} />
     case 'reading':
-      return <ReadingPage progress={session.lookup} />
+      if (page.what === 'text') return <ReadingTextPage />
+      return page.what === 'photos' ? (
+        <ReadingPhotosPage photos={session.photos} onGetPremium={session.getPremium} />
+      ) : (
+        <ReadingPage progress={session.lookup} />
+      )
     case 'tab':
       return <TabPage title={page.title} workbook={page.workbook} onChoose={session.chooseTab} />
     case 'columns':
@@ -320,6 +396,7 @@ function CurrentPage({ session }: { session: ImportSession }) {
         <ReviewPage
           review={session.review}
           isPasted={page.source === 'paste'}
+          photos={page.source === 'photo' ? session.photos.pages : NO_PHOTOS}
           columnsPage={page.columns}
           tableRows={page.tableRows}
           onChangeColumn={session.changeColumn}
@@ -336,21 +413,9 @@ function CurrentPage({ session }: { session: ImportSession }) {
       return <SetForAllPage review={session.review} />
     case 'done':
       return <DonePage added={page.added} merged={page.merged} />
-    case 'permission':
     case 'sheets':
       return null
   }
-}
-
-function PhotosPage({ photos }: { photos: readonly File[] }) {
-  if (photos.length === 0) return null
-  return (
-    <Group>
-      {photos.map((photo, index) => (
-        <FieldRow key={index} label={photoPageName(index)} value={photo.name} />
-      ))}
-    </Group>
-  )
 }
 
 /** Holds the link of the playlist to import. */

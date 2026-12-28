@@ -1,8 +1,11 @@
 import type {
+  AIFoundTune,
   DeleteAccountOptions,
   PlaceHint,
   PlaceResult,
+  ReadAllowance,
   ReadBody,
+  ReadRequest,
   ReversePlaceResponse,
   ResolveResponse,
   SearchGroup,
@@ -30,6 +33,21 @@ export type LinkNames = Pick<ResolveResponse, 'title' | 'track_title' | 'perform
 export type LinksOutcome =
   | { kind: 'ok'; links: LinkNames[] }
   | { kind: 'rate_limited'; waitSeconds: number | null }
+  | { kind: 'offline' }
+  | { kind: 'failed' }
+
+/** The allowance of AI reads that is used up. Free reads never come back. */
+export type ReadLimit = 'free' | 'day' | 'month'
+
+/**
+ * What one AI read gave. After `wait`, the same read can be sent again: `waitSeconds` is null when
+ * the server did not say when. `unavailable` is for a server where AI reading is off.
+ */
+export type AIReadOutcome =
+  | { kind: 'ok'; tunes: AIFoundTune[] }
+  | { kind: 'wait'; waitSeconds: number | null }
+  | { kind: 'limit'; limit: ReadLimit }
+  | { kind: 'unavailable' }
   | { kind: 'offline' }
   | { kind: 'failed' }
 
@@ -89,6 +107,10 @@ export interface SyncEngine {
   resolveLink(url: string): Promise<ResolveResponse | null>
   /** Looks up the names of a few links in one request. Never rejects. */
   resolveLinks(urls: string[], signal: AbortSignal): Promise<LinksOutcome>
+  /** Sends one photo page or one text to be read by AI, once. Never rejects. */
+  readTunes(request: ReadRequest, signal: AbortSignal): Promise<AIReadOutcome>
+  /** The account's AI reads, or null offline or when the server does not say. */
+  readAllowance(): Promise<ReadAllowance | null>
   searchRecordings(q: string, providers: Provider[], country: string): Promise<SearchOutcome>
   searchPlaces(q: string, near?: PlaceHint): Promise<PlaceSearchOutcome>
   reversePlace(lat: number, lon: number): Promise<PlaceReverseOutcome>

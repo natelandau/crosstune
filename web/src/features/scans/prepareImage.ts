@@ -12,18 +12,34 @@ export class UndecodableImageError extends Error {
   }
 }
 
-export interface PreparedImage {
-  blob: Blob
+export interface ImageSize {
   width: number
   height: number
 }
 
+export interface PreparedImage extends ImageSize {
+  blob: Blob
+}
+
+function scanSize({ width, height }: ImageSize): ImageSize {
+  const scale = Math.min(1, MAX_EDGE / Math.max(width, height))
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  }
+}
+
 /**
- * Turn a picked file into the JPEG a scan stores: upright, at most 2400 px on its long
- * edge, transparency on white. Re-encoding from pixels leaves the original's EXIF and location
- * behind.
+ * Turn a picked file into an upright JPEG, with transparency on white. Re-encoding from pixels
+ * leaves the original's EXIF and location behind.
+ *
+ * @param sizeOf - The size to draw an image at. By default a scan's, at most 2400 px on its long
+ *   edge.
  */
-export async function prepareImage(file: File): Promise<PreparedImage> {
+export async function prepareImage(
+  file: File,
+  sizeOf: (image: ImageSize) => ImageSize = scanSize,
+): Promise<PreparedImage> {
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
@@ -31,9 +47,7 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
     throw new UndecodableImageError(file.name, error)
   }
   try {
-    const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height))
-    const width = Math.max(1, Math.round(bitmap.width * scale))
-    const height = Math.max(1, Math.round(bitmap.height * scale))
+    const { width, height } = sizeOf(bitmap)
     const canvas = new OffscreenCanvas(width, height)
     const context = canvas.getContext('2d')
     if (!context) throw new Error('No 2D canvas context to draw the image on')

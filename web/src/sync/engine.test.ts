@@ -46,7 +46,7 @@ import {
 } from './errors'
 import type { Provider } from '../api/vocabulary'
 import type { Change, ChangeResult, EventRow, PullRow, RecordingRow } from '../api/types'
-import type { LinksOutcome, SyncApi, SyncEngine, SyncStatus } from './types'
+import type { AIReadOutcome, LinksOutcome, SyncApi, SyncEngine, SyncStatus } from './types'
 
 let db: CrosstuneDb
 let fake: ReturnType<typeof createFakeApi>
@@ -1416,6 +1416,41 @@ describe('createSyncEngine', () => {
     if (error) fake.fail(error)
     const { signal } = new AbortController()
     await expect(engine.resolveLinks(['https://x', 'https://y'], signal)).resolves.toEqual(outcome)
+  })
+
+  const readFailure = (status: number, read_failure: Problem['read_failure']) =>
+    new ApiError(status, { type: 'about:blank', title: '', status, detail: '', read_failure })
+  it.each<[string, Error | null, boolean, AIReadOutcome]>([
+    ['gives the tunes', null, true, { kind: 'ok', tunes: [] }],
+    ['says that it is offline', null, false, { kind: 'offline' }],
+    ['says how long to wait', limitedBy('wait', 3), true, { kind: 'wait', waitSeconds: 3 }],
+    ['names a used up free plan', limitedBy('free', 3), true, { kind: 'limit', limit: 'free' }],
+    ['names a daily limit', limitedBy('day', 3), true, { kind: 'limit', limit: 'day' }],
+    ['names a monthly limit', limitedBy('month', 3), true, { kind: 'limit', limit: 'month' }],
+    ['reports a limit it does not know', limitedBy(undefined, 3), true, { kind: 'failed' }],
+    ['says that reading is off', readFailure(503, 'not_configured'), true, { kind: 'unavailable' }],
+    ['reports a read with no answer', readFailure(504, 'timed_out'), true, { kind: 'failed' }],
+    ['reports any other 503', new ApiError(503, null), true, { kind: 'failed' }],
+  ])('readTunes %s', async (_name, error, online, outcome) => {
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => online,
+    })
+    if (error) fake.fail(error)
+    const { signal } = new AbortController()
+    await expect(engine.readTunes({ text: 'x' }, signal)).resolves.toEqual(outcome)
+  })
+
+  it.each<[string, Error]>([
+    ['an API failure', new ApiError(500, null)],
+    ['no connection', new NetworkError(new TypeError('Failed to fetch'))],
+    ['no session token', new NoTokenError()],
+  ])('readAllowance gives null for %s', async (_name, error) => {
+    const engine = createSyncEngine({ analytics: noopAnalytics, db, api: fake.api })
+    fake.fail(error)
+    await expect(engine.readAllowance()).resolves.toBeNull()
   })
 
   it('fetchFile reads a recording or a scan through its signed URL and stores neither', async () => {

@@ -29,7 +29,6 @@ import {
   OVER_LIMIT_NOTE,
   PASTE,
   PASTE_LABEL,
-  PHOTOS,
   PLAYLIST_LINK,
   READER_NOT_LOADED,
   REVIEW,
@@ -43,7 +42,6 @@ import {
   importListName,
   includeLabel,
   leftToChooseText,
-  photoPageName,
   tunesAddedTitle,
   unknownFileKind,
 } from './importCopy'
@@ -234,14 +232,6 @@ describe('files', () => {
     )
     await button(addTunesLabel(1)).click()
     await expect.poll(() => titles(db)).toEqual(['Fête'])
-  })
-
-  it('dropped photos open the photos page together', async () => {
-    await mount()
-    const photo = (name: string) => new File(['photo'], name, { type: 'image/jpeg' })
-    await drop([photo('a.jpg'), photo('b.jpg')])
-    await expect.element(pageNamed(PHOTOS)).toBeVisible()
-    await expect.element(dialog().getByText(photoPageName(1))).toBeVisible()
   })
 
   it('refuses a kind it cannot read and stays where it was', async () => {

@@ -46,16 +46,19 @@ export interface ReviewPageData {
   tableRows: readonly TableRow[]
 }
 
+/** Tunes that a source found with no table. */
+export interface FoundTunes {
+  kind: 'tunes'
+  tunes: FoundTune[]
+  /** The name for a new list, such as the playlist's. */
+  listName?: string
+  /** True for a list whose text the rules cannot read well enough on their own. */
+  needsAI?: boolean
+}
+
 /** What a source page found. A workbook leads to its tabs, a table to its columns. */
 export type FoundData =
-  | {
-      kind: 'tunes'
-      tunes: FoundTune[]
-      /** The name for a new list, such as the playlist's. */
-      listName?: string
-      /** True for a list whose text the rules cannot read well enough on their own. */
-      needsAI?: boolean
-    }
+  | FoundTunes
   | { kind: 'table'; table: FoundTable }
   | { kind: 'workbook'; workbook: Workbook; title: string }
 
@@ -64,8 +67,16 @@ export type Basis = string | object
 
 /** One page of the import, with the data that only it shows. */
 export type ImportPage =
-  | { name: 'source' | 'photos' | 'paste' | 'link' | 'sheets' | 'file' | 'reading' }
-  | { name: 'permission'; kind: 'photos' | 'text' }
+  | { name: 'source' | 'photos' | 'paste' | 'link' | 'sheets' | 'file' }
+  | { name: 'reading'; what: 'links' | 'photos' | 'text' }
+  | { name: 'permission'; kind: 'photos' }
+  | {
+      name: 'permission'
+      kind: 'text'
+      text: string
+      /** What the rules read, for a person who does not allow AI. */
+      found: FoundTunes
+    }
   | { name: 'tab'; source: ImportSource; workbook: Workbook; title: string }
   | ColumnsPageData
   | ReviewPageData
@@ -101,7 +112,8 @@ export function currentPage({ visits, at }: PageHistory): ImportPage {
 }
 
 export function pageBack(history: PageHistory): PageHistory {
-  return { ...history, at: Math.max(0, history.at - 1) }
+  const left = passingPageLeft(history)
+  return left === history ? { ...history, at: Math.max(0, history.at - 1) } : left
 }
 
 /**
@@ -155,8 +167,26 @@ export function pageOpened(
   return { visits: [...before, { page, basis }], at: before.length }
 }
 
+/** Leave a page that only leads on, back to the page before it. The pages ahead stay. */
+export function passingPageLeft(history: PageHistory): PageHistory {
+  const { visits, at } = history
+  const visit = visits[at]
+  if (!visit || !isPassing(visit)) return history
+  return { visits: visits.filter((_, index) => index !== at), at: at - 1 }
+}
+
+/** Go on to a page that only leads on, and keep the pages ahead for a person who returns. */
+export function passingPageOpened(history: PageHistory, page: ImportPage): PageHistory {
+  const { visits, at } = passingPageLeft(history)
+  return {
+    visits: [...visits.slice(0, at + 1), { page, basis: null }, ...visits.slice(at + 1)],
+    at: at + 1,
+  }
+}
+
 /** Go on to a source page, with what the person did there before when it is the page ahead. */
-export function sourcePageOpened(history: PageHistory, name: SourcePageName): PageHistory {
+export function sourcePageOpened(current: PageHistory, name: SourcePageName): PageHistory {
+  const history = passingPageLeft(current)
   const ahead = history.visits[history.at + 1]
   return ahead?.page.name === name
     ? { ...history, at: history.at + 1 }

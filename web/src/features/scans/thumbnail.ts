@@ -6,10 +6,14 @@ const THUMBNAIL_PIXELS = THUMBNAIL_HEIGHT * 2
 /**
  * A small JPEG copy of a scan image for the thumbnail row. A full scan runs to 2400 px, and a
  * row of twenty decoded at that size would hold hundreds of megabytes, so each is decoded once
- * at the row's height. A scan shorter than that keeps its own size.
+ * at the row's height, or at `pixels`. A scan shorter than that keeps its own size.
  */
-export async function makeThumbnail(blob: Blob, scanHeight: number): Promise<Blob> {
-  const resizeHeight = Math.max(1, Math.min(THUMBNAIL_PIXELS, scanHeight || THUMBNAIL_PIXELS))
+export async function makeThumbnail(
+  blob: Blob,
+  scanHeight: number,
+  pixels = THUMBNAIL_PIXELS,
+): Promise<Blob> {
+  const resizeHeight = Math.max(1, Math.min(pixels, scanHeight || pixels))
   const bitmap = await createImageBitmap(blob, { resizeHeight, resizeQuality: 'high' })
   try {
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)

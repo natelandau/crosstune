@@ -11,6 +11,7 @@ import {
 import { storedAudioQualityValue } from '../db/recordings'
 import type { CrosstuneDb } from '../db/schema'
 import {
+  AI_PERMISSIONS,
   isInstrument,
   storedInstruments,
   storedNewTuneGenre,
@@ -19,6 +20,8 @@ import {
   SEARCHABLE_PROVIDERS,
   storedSearchProviderValues,
   storedTunerA4Hz,
+  type AIPermission,
+  type AIReadKind,
   type LocalUserSettings,
 } from '../db/types'
 import { now, putRow, writeTx } from './write'
@@ -52,6 +55,7 @@ async function writeSettings(
     new_tune_genre?: string | null
     new_tune_status?: TuneStatus
     tuner_a4_hz?: number
+    ai?: Partial<Record<AIPermission, boolean>>
   },
 ): Promise<void> {
   const at = now()
@@ -59,6 +63,7 @@ async function writeSettings(
     // Also carries the AI answers. One the row lacks stays out of the push, since a default would
     // replace an answer given on another device.
     ...existing,
+    ...patch.ai,
     id,
     created_at: existing?.created_at ?? at,
     updated_at: at,
@@ -177,6 +182,36 @@ export async function toggleSearchProvider(
     const known = SEARCHABLE_PROVIDERS.filter((p) => next.has(p))
     const unknown = [...next].filter((v) => !SEARCHABLE_PROVIDERS.some((p) => p === v))
     await writeSettings(db, id, existing, { search_providers: [...known, ...unknown] })
+  })
+}
+
+/** Stores the answer to whether AI may read one kind. Writes nothing when it is stored already. */
+export async function setAIAllowed(
+  db: CrosstuneDb,
+  clerkUserId: string,
+  kind: AIReadKind,
+  allowed: boolean,
+): Promise<void> {
+  const id = settingsId(clerkUserId)
+  const permission = AI_PERMISSIONS[kind]
+  await writeTx(db, async () => {
+    const existing = await db.user_settings.get(id)
+    if (existing && !existing.deleted_at && existing[permission] === allowed) return
+    await writeSettings(db, id, existing, { ai: { [permission]: allowed } })
+  })
+}
+
+/** Stores one answer for everything that AI may read. */
+export async function setAllAIAllowed(
+  db: CrosstuneDb,
+  clerkUserId: string,
+  allowed: boolean,
+): Promise<void> {
+  const id = settingsId(clerkUserId)
+  await writeTx(db, async () => {
+    await writeSettings(db, id, await db.user_settings.get(id), {
+      ai: { ai_photos_allowed: allowed, ai_text_allowed: allowed },
+    })
   })
 }
 

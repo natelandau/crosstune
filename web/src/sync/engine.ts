@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/react'
 import type { AnalyticsClient } from '../usage/client'
 import { syncFailureReason } from '../usage/failure'
 import { ApiError, NetworkError, NoTokenError } from '../api/client'
-import type { Change, DeleteAccountOptions, ResolveResponse } from '../api/types'
+import type { Change, DeleteAccountOptions, ReadAllowance, ResolveResponse } from '../api/types'
 import { readPlan } from '../billing/entitlement'
 import { countInvalidChanges, getEventsCursor, getPullCursor } from '../db/meta'
 import { isFirstPullPending } from '../db/firstPull'
@@ -30,6 +30,7 @@ import {
   uploadPass,
 } from './transfers'
 import type {
+  AIReadOutcome,
   PlaceReverseOutcome,
   LinksOutcome,
   PlaceSearchOutcome,
@@ -545,6 +546,31 @@ export function createSyncEngine({
         // Only `wait` says that the same request can succeed in a moment.
         const canWait = error.problem?.limit === 'wait'
         return { kind: 'rate_limited', waitSeconds: canWait ? error.retryAfterSeconds : null }
+      }
+    },
+    async readTunes(request, signal): Promise<AIReadOutcome> {
+      if (!isOnline()) return { kind: 'offline' }
+      try {
+        const { tunes } = await api.readTunes(request, signal)
+        return { kind: 'ok', tunes }
+      } catch (error) {
+        if (!(error instanceof ApiError)) return { kind: 'failed' }
+        const { limit, read_failure } = error.problem ?? {}
+        if (read_failure === 'not_configured') return { kind: 'unavailable' }
+        if (error.status !== 429 || !limit) return { kind: 'failed' }
+        return limit === 'wait'
+          ? { kind: 'wait', waitSeconds: error.retryAfterSeconds }
+          : { kind: 'limit', limit }
+      }
+    },
+    async readAllowance(): Promise<ReadAllowance | null> {
+      if (!isOnline()) return null
+      try {
+        return await api.readAllowance()
+      } catch (error) {
+        if (error instanceof ApiError || error instanceof NetworkError) return null
+        if (error instanceof NoTokenError) return null
+        throw error
       }
     },
     async searchRecordings(q, providers, country): Promise<SearchOutcome> {
