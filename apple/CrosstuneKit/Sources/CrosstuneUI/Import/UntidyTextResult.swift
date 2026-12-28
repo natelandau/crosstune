@@ -1,0 +1,49 @@
+import CrosstuneCommands
+
+/// Tells the texts that AI can be asked to read apart. Texts with the same lines share one answer, as
+/// each read costs the person one of a few.
+///
+/// The style of the line ends, white space at the end of a line, and empty lines around the text make
+/// no difference. White space at the start of a line can.
+struct TextKey: Hashable, Sendable {
+    private let lines: [Substring]
+
+    init(_ text: String) {
+        let written = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
+        let lines: [Substring] = written.map { line in
+            guard let last = line.lastIndex(where: { !$0.isWhitespace }) else { return "" }
+            return line[...last]
+        }
+        let first = lines.firstIndex { !$0.isEmpty } ?? lines.endIndex
+        let end = lines.lastIndex { !$0.isEmpty }.map { $0 + 1 } ?? first
+        self.lines = Array(lines[first..<end])
+    }
+}
+
+/// The tunes that AI found in a text. None when the read was paid for and gave no tunes.
+struct TextAnswer {
+    let tunes: [FoundTune]
+    /// Whether the person added them, so closing the import loses nothing.
+    var isImported = false
+}
+
+/// Why AI gave no tunes for a list that the device likely read badly.
+enum TextNotReadByAI: Sendable {
+    /// The person chose Not Now for this list, or turned AI off before it was sent.
+    case declined
+    case tooLong
+    /// AI answered, and the answer is paid for.
+    case foundNoTunes
+    /// No answer came: a limit, no connection, or a service that failed.
+    case noAnswer
+}
+
+/// What became of a list that the device likely read badly.
+struct UntidyTextResult {
+    let key: TextKey
+    /// Nil when AI read it.
+    let notReadByAI: TextNotReadByAI?
+
+    /// Whether AI may read the same list later.
+    var canTryAgain: Bool { notReadByAI == .noAnswer }
+}

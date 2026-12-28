@@ -76,6 +76,8 @@ final class FakeImportService: ImportService {
     func releasePlaylist() { state.withLock { $0.isPlaylistHeld = false } }
     func holdAllowance() { state.withLock { $0.isAllowanceHeld = true } }
     func releaseAllowance() { state.withLock { $0.isAllowanceHeld = false } }
+    /// Changes the plan as the API knows it. Nil for Premium.
+    func setLimit(_ limit: Int?) { state.withLock { $0.limit = limit } }
     func makeAllowanceKnown() { state.withLock { $0.isAllowanceKnown = true } }
 
     // MARK: What was sent

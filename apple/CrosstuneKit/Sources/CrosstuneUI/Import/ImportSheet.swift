@@ -384,6 +384,7 @@ private struct ImportLifecycle: ViewModifier {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.premium) private var premium
+    @Environment(\.plan) private var plan
     #if os(macOS)
         @State private var isDropTargeted = false
         private let hasRoomForColumns = true
@@ -403,6 +404,13 @@ private struct ImportLifecycle: ViewModifier {
             .onDisappear(perform: sheetDidClose)
             // The account can still load as the sheet opens.
             .task(id: model.importService() != nil) { await model.loadAllowance() }
+            .onChange(of: plan?.plan.kind, initial: true) { _, kind in
+                model.planDidChange(isPremium: kind.flatMap { $0 == .unknown ? nil : $0 == .premium })
+            }
+            // The person can come back from buying Premium.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { model.askOnceMoreForPremium() }
+            }
             .task(id: hasRoomForColumns) { await model.setShowsColumnsOnReview(hasRoomForColumns) }
             .task(id: model.mainButtonWait) {
                 let wait = model.mainButtonWait

@@ -45,6 +45,8 @@ final class PhotoPages {
     /// Why the last run did not send every page.
     private(set) var stop: Stop?
     private var run: Run?
+    /// Whether an answer came for a page since the last run started.
+    private(set) var hasReadInLastRun = false
     /// The reads left for the pages that the run has not sent.
     private var readsLeft: Int?
     private var sends: [Int: Task<Void, Never>] = [:]
@@ -169,6 +171,7 @@ final class PhotoPages {
     /// Starts a run. The pages that an earlier run sent take part in it.
     private func start(_ run: Run) {
         stop = nil
+        hasReadInLastRun = false
         self.run = run
         readsLeft = run.readsLeft
         sendWaitingPages()
@@ -265,6 +268,7 @@ final class PhotoPages {
         didEndRead?(isUsed)
         if let index = pages.firstIndex(where: { $0.id == id }), !pages[index].isRead {
             pages[index].reading = reading
+            if pages[index].isRead { hasReadInLastRun = true }
         }
         guard !isRunning else { return sendWaitingPages() }
         if !isReading { didFinishWithoutRun?() }

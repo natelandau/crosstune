@@ -151,6 +151,8 @@ public final class ReviewSession {
     private let reader: ImportReader
     /// Where the playlist is that the tunes came from, or nil for any other source.
     let playlistService: PlaylistLink?
+    /// What became of the list that the tunes came from, when the device likely read it badly.
+    let untidyText: UntidyTextResult?
     @ObservationIgnored private var hasReported = false
     private let store: CrosstuneStore
     private let analytics: AnalyticsClient
@@ -158,8 +160,8 @@ public final class ReviewSession {
     /// - Parameter unreadCount: How many tunes the source holds past the ones in `read`.
     init(
         _ read: ListRead, unreadCount: Int = 0, source: ImportSourceKind = .paste, reader: ImportReader = .plain,
-        isPasted: Bool = true, playlist: ReviewedPlaylist? = nil, opening: Opening, store: CrosstuneStore,
-        analytics: AnalyticsClient
+        isPasted: Bool = true, playlist: ReviewedPlaylist? = nil, untidyText: UntidyTextResult? = nil,
+        opening: Opening, store: CrosstuneStore, analytics: AnalyticsClient
     ) {
         let built = buildRows(read.tunes.map(Self.withoutRefusedLinks))
         rows = built.rows
@@ -170,6 +172,7 @@ public final class ReviewSession {
         self.source = source
         self.reader = reader
         playlistService = playlist?.service
+        self.untidyText = untidyText
         suggestedListName =
             playlist?.name?.cappedCodePoints(Vocabulary.Limits.List.name) ?? ImportCopy.listName(on: .now)
         listName = suggestedListName

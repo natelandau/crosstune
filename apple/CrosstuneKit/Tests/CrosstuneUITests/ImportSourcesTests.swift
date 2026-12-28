@@ -106,7 +106,7 @@ struct ImportSourcesTests {
     func aPasteIsReadAsATableFirst(text: String, page: ImportPage, needsAI: Bool) async throws {
         let model = try await pasted(text, isWide: false)
         #expect(model.page == page)
-        #expect(model.listNeedsAI == needsAI)
+        #expect((model.review?.untidyText != nil) == needsAI)
     }
 
     // MARK: Links

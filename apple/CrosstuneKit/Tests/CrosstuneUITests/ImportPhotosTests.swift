@@ -370,7 +370,8 @@ struct ImportPhotosTests {
             try await eventually { model.textReads.isEmpty }
         }
         model.text = ""
-        model.text = Self.untidyList
+        // The same list, as another app copies it.
+        model.text = Self.untidyList.replacing("\n", with: " \r\n") + "\n\n"
         await model.pressContinue()
         #expect(isAskingAboutAI(model) == false)
         service.release(FakeImportService.text)
@@ -454,28 +455,318 @@ struct ImportPhotosTests {
         #expect(service.sentTexts.isEmpty)
     }
 
-    /// The limit of a day stops one text. The list stays, and so do the tunes that the device found.
-    @Test(arguments: [false, true])
-    func aTextThatMeetsTheLimitOfADayStaysInReach(isFile: Bool) async throws {
-        let service = FakeImportService()
-        service.answerText(.failure(.dailyLimit))
-        try await seed()
-        let model = await opened(service)
-        if isFile {
-            try await open(Self.untidyList, asFileIn: model)
-        } else {
-            model.choose(.paste)
-            model.text = Self.untidyList
-            await model.pressContinue()
+    // MARK: A list that AI did not read
+
+    /// Why AI gave no tunes for a list that the device likely read badly.
+    enum UnreadList: CaseIterable {
+        case dailyLimit, monthlyLimit, timedOut, unavailable, notConfigured, offline, noService, unknownAllowance
+        case tooLong, foundNoTunes, refused, unreadable, notNow
+
+        /// Whether no answer came, for a reason outside the person's control.
+        var isTriedAgain: Bool {
+            switch self {
+            case .dailyLimit, .monthlyLimit, .timedOut, .unavailable, .notConfigured, .offline, .noService,
+                .unknownAllowance:
+                true
+            case .tooLong, .foundNoTunes, .refused, .unreadable, .notNow: false
+            }
         }
-        await press({ await model.allowAI() }, in: model)
-        try await eventually { model.page == .review }
-        #expect(titles(model)?.isEmpty == false)
+
+        /// Whether the list was sent and the API keeps the read.
+        var usesRead: Bool { [.foundNoTunes, .refused, .unreadable].contains(self) }
+
+        var answer: FakeImportService.Answer {
+            switch self {
+            case .dailyLimit: .failure(.dailyLimit)
+            case .monthlyLimit: .failure(.monthlyLimit)
+            case .timedOut: .failure(.timedOut)
+            case .unavailable: .failure(.other)
+            case .notConfigured: .failure(.notConfigured)
+            case .refused: .failure(.refused)
+            case .unreadable: .failure(.unreadable)
+            case .foundNoTunes: .tunes([])
+            case .offline, .noService, .unknownAllowance, .tooLong, .notNow: .tunes(["Read with AI"])
+            }
+        }
+    }
+
+    /// A model on the review of what the device found, after AI gave no tunes. AI can be reached again.
+    private func reviewingUnreadList(_ reason: UnreadList, _ service: FakeImportService) async throws -> ImportModel {
+        let connection = Connection()
+        connection.isOffline = reason == .offline
+        connection.hasService = reason != .noService
+        service.answerText(reason.answer)
+        try await seed()
+        let model = await opened(service, connection: connection)
+        model.choose(.paste)
+        model.text = Self.untidyList
+        if reason == .tooLong {
+            model.text += (1...1200).map { "\nand one more tune that we played there once, number \($0)" }.joined()
+        }
+        await model.pressContinue()
+        if isAskingAboutAI(model) {
+            if reason == .notNow { model.declineAI() } else { await press({ await model.allowAI() }, in: model) }
+        }
+        try await eventually { model.page == .review && model.reads.isLoading == false }
         #expect(model.hasTunesToAdd)
+        connection.isOffline = false
+        connection.hasService = true
+        service.makeAllowanceKnown()
+        service.answerText(.tunes(["Read with AI"]))
+        return model
+    }
+
+    /// An answer that was paid for is kept, and so is the person's own choice.
+    @Test(arguments: UnreadList.allCases)
+    func continueOnTheSameTextTriesAIAgainWhenNoAnswerCame(reason: UnreadList) async throws {
+        let service = FakeImportService(limit: 3, isAllowanceKnown: reason != .unknownAllowance)
+        let model = try await reviewingUnreadList(reason, service)
+        let (found, sentBefore) = (titles(model), service.sentTexts.count)
+        #expect(try await service.allowance().used == (reason.usesRead ? 1 : 0))
         model.back()
-        #expect(model.page == (isFile ? .file : .paste))
+        await model.pressContinue()
+
+        #expect(isAskingAboutAI(model) == reason.isTriedAgain)
+        #expect(service.sentTexts.count == sentBefore)
+        if reason.isTriedAgain {
+            await press({ await model.allowAI() }, in: model)
+            try await eventually { model.page == .review }
+            #expect(titles(model) == ["Read with AI"])
+        } else {
+            #expect(model.page == .review)
+            #expect(titles(model) == found)
+        }
+    }
+
+    enum AnswerToDiscard: CaseIterable { case cancel, discard, notAsked }
+
+    /// The question comes only when there is something to put in the place of the edits.
+    @Test(arguments: AnswerToDiscard.allCases)
+    func tryingAIAgainNeverReplacesEditsWithNoQuestion(answer: AnswerToDiscard) async throws {
+        let service = FakeImportService(limit: 3)
+        let connection = Connection()
+        connection.isOffline = true
+        try await seed()
+        let model = await opened(service, connection: connection)
+        model.choose(.paste)
+        model.text = Self.untidyList
         await model.pressContinue()
         #expect(model.page == .review)
+        model.review?.setTitle("Edited", row: try #require(model.review?.rows.first?.key))
+        model.back()
+        connection.isOffline = answer == .notAsked
+        await model.pressContinue()
+        #expect(model.confirmsDiscard == (answer != .notAsked))
+        switch answer {
+        case .discard:
+            model.discard()
+            #expect(isAskingAboutAI(model))
+        case .cancel, .notAsked:
+            model.confirmsDiscard = false
+            try await eventually { model.page == .review }
+            #expect(titles(model)?.first == "Edited")
+        }
+        #expect(service.sentTexts.isEmpty)
+    }
+
+    // MARK: A yes is for one send
+
+    /// What becomes of a sent text while "Discard this import?" shows over an edited review.
+    enum ReadBehindQuestion: CaseIterable { case fails, failsWithPremium, isAnswered, stillOut }
+
+    /// On the free plan the yes was for the send that failed. With Premium the first yes holds.
+    @Test(arguments: ReadBehindQuestion.allCases)
+    func discardSendsNoTextByAnEarlierYes(outcome: ReadBehindQuestion) async throws {
+        let isPremium = outcome == .failsWithPremium
+        let service = FakeImportService(limit: isPremium ? nil : 3)
+        service.hold(FakeImportService.text)
+        if [.fails, .failsWithPremium].contains(outcome) { service.answerText(.failure(.timedOut)) }
+        try await seed()
+        let model = await opened(service)
+        model.planDidChange(isPremium: isPremium)
+        model.choose(.paste)
+        model.text = Self.untidyList
+        await model.pressContinue()
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { service.sentTexts.count == 1 }
+        model.back()
+
+        // Another list, whose review the person changes.
+        model.text = "Sally Ann\nCluck Old Hen"
+        await model.pressContinue()
+        model.review?.setTitle("Edited", row: try #require(model.review?.rows.first?.key))
+        model.back()
+        model.text = Self.untidyList
+        await model.pressContinue()
+        #expect(model.confirmsDiscard)
+        if outcome != .stillOut {
+            service.release(FakeImportService.text)
+            try await eventually { model.textReads.isEmpty }
+        }
+        service.answerText(.tunes(["Read with AI"]))
+        model.discard()
+
+        if outcome == .fails {
+            #expect(isAskingAboutAI(model))
+            #expect(service.sentTexts.count == 1)
+            await press({ await model.allowAI() }, in: model)
+        }
+        service.release(FakeImportService.text)
+        try await eventually { model.page == .review }
+        #expect(titles(model) == ["Read with AI"])
+        #expect(service.sentTexts.count == ([.fails, .failsWithPremium].contains(outcome) ? 2 : 1))
+    }
+
+    /// Premium can end while a question shows, and each read of the free plan asks.
+    @Test func aYesOfPremiumSendsNothingOnTheFreePlan() async throws {
+        let service = FakeImportService(limit: nil)
+        try await seed(text: true)
+        let model = await opened(service)
+        model.planDidChange(isPremium: true)
+        model.choose(.paste)
+        model.text = "Sally Ann\nCluck Old Hen"
+        await model.pressContinue()
+        model.review?.setTitle("Edited", row: try #require(model.review?.rows.first?.key))
+        model.back()
+        model.text = Self.untidyList
+        await model.pressContinue()
+        #expect(model.confirmsDiscard)
+        // The new numbers are not there yet.
+        service.holdAllowance()
+        model.planDidChange(isPremium: false)
+        model.discard()
+        #expect(isAskingAboutAI(model))
+        #expect(service.sentTexts.isEmpty)
+        service.releaseAllowance()
+    }
+
+    /// The first text waits for a busy API while the person allows another one.
+    @Test func aYesForOneTextNeverSendsAnother() async throws {
+        let service = FakeImportService(limit: 3)
+        service.holdBeforeSend(FakeImportService.text)
+        try await seed()
+        let model = await opened(service)
+        model.choose(.paste)
+        model.text = Self.untidyList
+        await model.pressContinue()
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { service.askedPages.count == 1 }
+        model.back()
+        let other = Self.untidyList + "\nand one more that I forgot the name of, but it was in the key of G"
+        model.text = other
+        await model.pressContinue()
+        #expect(isAskingAboutAI(model))
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { service.askedPages.count == 2 }
+        service.release(FakeImportService.text)
+        try await eventually { model.page == .review && model.textReads.isEmpty }
+        #expect(service.sentTexts == [other])
+    }
+
+    // MARK: Premium during the import
+
+    /// A model with no free reads left, on the review of what the device found in a list.
+    private func outOfFreeReads(_ service: FakeImportService) async throws -> ImportModel {
+        try await seed()
+        let model = await opened(service)
+        model.planDidChange(isPremium: false)
+        #expect(model.canChoose(.photos) == false)
+        model.choose(.paste)
+        model.text = Self.untidyList
+        await model.pressContinue()
+        #expect(model.page == .review)
+        return model
+    }
+
+    @Test func premiumEndsTheFreeLimitOfAnOpenImport() async throws {
+        let service = FakeImportService(used: 3, limit: 3)
+        let model = try await outOfFreeReads(service)
+        service.setLimit(nil)
+        model.planDidChange(isPremium: true)
+        try await eventually { model.canChoose(.photos) }
+        model.back()
+        await model.pressContinue()
+        #expect(isAskingAboutAI(model))
+    }
+
+    /// The API can learn of the new plan after the app.
+    @Test(arguments: [false, true])
+    func theReadsLeftAreAskedForOnceMoreAfterANewPlan(knowsPlanAtSecondAsk: Bool) async throws {
+        let service = FakeImportService(used: 3, limit: 3)
+        let model = try await outOfFreeReads(service)
+        let requests = service.allowanceRequests
+        model.planDidChange(isPremium: true)
+        try await eventually { service.allowanceRequests == requests + 1 && !model.reads.isLoading }
+        #expect(model.canChoose(.photos) == false)
+
+        if knowsPlanAtSecondAsk { service.setLimit(nil) }
+        // Nothing asks before the person uses the import.
+        #expect(service.allowanceRequests == requests + 1)
+        model.back()
+        await model.pressContinue()
+        #expect(isAskingAboutAI(model) == knowsPlanAtSecondAsk)
+        #expect(service.allowanceRequests == requests + 2)
+        model.back()
+        await model.pressContinue()
+        #expect(service.allowanceRequests == requests + 2)
+    }
+
+    @Test func anImportOpenedRightAfterThePurchaseAsksOnceMore() async throws {
+        let service = FakeImportService(used: 3, limit: 3)
+        try await seed()
+        let model = await opened(service)
+        model.planDidChange(isPremium: true)
+        #expect(service.allowanceRequests == 1)
+        service.setLimit(nil)
+        model.choose(.paste)
+        try await eventually { model.canChoose(.photos) }
+        #expect(service.allowanceRequests == 2)
+    }
+
+    /// Nothing says when the limit of a day is over, and the API refuses the next text at no cost.
+    @Test func theLimitOfADayStopsOneTextOnly() async throws {
+        let service = FakeImportService(limit: 3)
+        let model = try await reviewingUnreadList(.dailyLimit, service)
+        try await open(Self.longHeading, asFileIn: model)
+        #expect(isAskingAboutAI(model))
+    }
+
+    @Test(
+        arguments: [
+            ("A\r\nB", true), ("A\rB", true), ("A  \nB\t", true), ("\n \nA\nB\n\n", true), (" A\nB", false),
+            ("A\n\nB", false), ("A B", false), ("a\nB", false),
+        ])
+    func textsWithTheSameLinesShareAnAnswer(text: String, isSame: Bool) {
+        #expect((TextKey(text) == TextKey("A\nB")) == isSame)
+    }
+
+    /// Back from a file leads to its page, where nothing else shows what was paid for.
+    @Test(arguments: [false, true])
+    func aFileThatAIReadIsSomethingToLose(isAnswered: Bool) async throws {
+        let service = FakeImportService(limit: 3)
+        service.hold(FakeImportService.text)
+        try await seed()
+        let model = await opened(service)
+        try await open(Self.untidyList, asFileIn: model)
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { service.sentTexts.count == 1 }
+        model.back()
+        #expect(model.page == .file)
+        if isAnswered {
+            service.release(FakeImportService.text)
+            try await eventually { model.textReads.isEmpty }
+        }
+        model.requestClose()
+        #expect(model.confirmsDiscard)
+        model.confirmsDiscard = false
+
+        service.release(FakeImportService.text)
+        try await open(Self.untidyList, asFileIn: model)
+        try await eventually { model.page == .review }
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(model.hasSomethingToLose == false)
+        #expect(service.sentTexts.count == 1)
     }
 
     @Test func closingCancelsTheReadOfAText() async throws {
@@ -498,11 +789,17 @@ struct ImportPhotosTests {
 
         try await allow(.photos, false)
         service.release(1, 2)
-        // The pages that were sent finish, and the others wait for a new yes.
-        try await eventually { model.page == .permission(.photos) }
+        // The pages that were sent finish, and their tunes stay in reach.
+        try await eventually { model.photos.isReading == false && model.reads.isLoading == false }
+        #expect(model.page == .reading)
         #expect(service.sentPages == [1, 2])
         #expect(model.photos.tunes.map(\.title) == ["Tune of page 1", "Tune of page 2"])
+        #expect(model.isReadyToContinue)
 
+        // The others wait for a new yes.
+        model.sendWaitingPhotos()
+        try await eventually { model.page == .permission(.photos) }
+        #expect(service.sentPages == [1, 2])
         await press({ await model.allowAI() }, in: model)
         try await eventually { model.page == .review }
         #expect(service.sentPages.sorted() == [1, 2, 3, 4])
@@ -561,8 +858,15 @@ struct ImportPhotosTests {
             service.release(1)
         }
 
-        try await eventually { model.page == .permission(.photos) }
-        #expect(service.sentPages == (photo == .addedWhilePagesAreRead ? [1] : []))
+        if photo == .addedWhilePagesAreRead {
+            // The question never takes the place of tunes that just came.
+            try await eventually { model.photos.isReading == false && model.reads.isLoading == false }
+            #expect(model.page == .reading)
+            #expect(service.sentPages == [1])
+        } else {
+            try await eventually { model.page == .permission(.photos) }
+            #expect(service.sentPages.isEmpty)
+        }
         #expect(model.photos.pages.last?.isWaiting == true)
     }
 
@@ -982,7 +1286,7 @@ struct ImportPhotosTests {
     }
 
     /// The API alone knows when the limit of a day is over, so the same photos can be tried again.
-    @Test(arguments: [1, 3], [false, true])
+    @Test(arguments: [(1, false), (1, true), (3, false)])
     func photosThatMeetTheLimitOfADayCanBeTriedAgain(firstRefused: Int, leavesThePage: Bool) async throws {
         let service = FakeImportService()
         for page in firstRefused...4 { service.answer(page: page, .failure(.dailyLimit)) }
@@ -996,7 +1300,7 @@ struct ImportPhotosTests {
         #expect(model.canRetryPhotos)
 
         for page in firstRefused...4 { service.answer(page: page, .tunes(["Tune of page \(page)"])) }
-        if leavesThePage, firstRefused == 1 {
+        if leavesThePage {
             model.back()
             #expect(model.page == .photos)
             await model.pressContinue()
@@ -1057,6 +1361,24 @@ struct ImportPhotosTests {
         service.releaseAllowance()
         try await eventually { model.reads.isLoading == false }
         #expect(model.reads.freeReadsLeft == left)
+    }
+
+    /// The first answer can be older than a read that went out while it was on its way.
+    @Test func aReadBeforeTheFirstAnswerIsCounted() async throws {
+        let service = FakeImportService(limit: 3)
+        let reads = AIReads()
+        reads.readDidStart(.photos)
+        reads.readDidEnd(.photos, isUsed: true)
+        service.use(1)
+        service.holdAllowance()
+        let load = reads.startLoad(from: service)
+        try await eventually { service.allowanceRequests == 1 }
+        reads.readDidStart(.photos)
+        service.releaseAllowance()
+        await load.value
+        #expect(reads.freeReadsLeft == 1)
+        reads.readDidEnd(.photos, isUsed: true)
+        #expect(reads.freeReadsLeft == 1)
     }
 
     @Test func thePhotosCannotBeChosenWhileTheLastReadIsOut() async throws {
@@ -1486,23 +1808,43 @@ struct ImportPhotosTests {
         #expect(model.hasSomethingToLose)
     }
 
-    /// The next import says what became of a page that was out, and pays for it no second time.
-    @Test(arguments: [.tunes([]), .failure(.refused)] as [FakeImportService.Answer], [false, true])
-    func aPageThatIsOutAtAddIsNotLost(answer: FakeImportService.Answer, isAnsweredFirst: Bool) async throws {
+    /// A person can leave a photo that is read, and import a pasted list meanwhile.
+    @Test(arguments: [false, true], [false, true])
+    func aPageThatIsOutAtAddIsNotLost(hasTunes: Bool, isAnsweredFirst: Bool) async throws {
         let service = FakeImportService()
-        for page in 2...3 { service.answer(page: page, answer) }
-        let model = try await reviewingDuringARead(service)
+        service.hold(1)
+        if !hasTunes { service.answer(page: 1, .tunes([])) }
+        try await seed(photos: true)
+        let model = try await holding(1, service)
+        await model.pressContinue()
+        try await eventually { service.sentPages == [1] }
+        model.back()
+        model.back()
+        model.choose(.paste)
+        model.text = "Sally Ann\nCluck Old Hen"
+        await model.pressContinue()
+        #expect(model.page == .review)
         model.readyMainButton(after: model.mainButtonWait)
         try await model.add()
-        #expect(model.photos.pages.map(\.isSending) == [true, true, false])
         if isAnsweredFirst {
-            service.release(2, 3)
+            service.release(1)
             try await eventually { model.photos.isReading == false }
         }
-        try await allow(.photos, true)
+
         try await openPhotosOfNextImport(model)
-        #expect(model.photos.pages.count == 3)
-        #expect(service.sentPages.count == 3)
+        #expect(model.photos.pages.count == 1)
+        await model.pressContinue()
+        service.release(1)
+        try await eventually { model.photos.isReading == false }
+        if hasTunes {
+            try await eventually { model.page == .review }
+            #expect(titles(model) == ["Tune of page 1"])
+        } else {
+            // The page says that the photo has no tunes.
+            #expect(model.page == .reading)
+            #expect(model.photos.pages.first?.tunes?.isEmpty == true)
+        }
+        #expect(service.sentPages == [1])
     }
 
     private func openPhotosOfNextImport(_ model: ImportModel) async throws {

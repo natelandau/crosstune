@@ -7,7 +7,7 @@ import os
 /// What reads a pasted list that the device likely read badly.
 enum TextReader {
     /// The rules of the device, with no question.
-    case device
+    case device(TextNotReadByAI)
     case askFirst, ai
 }
 
@@ -22,6 +22,28 @@ extension ImportModel {
 
     /// Asks how many reads are left. Call it when the sheet opens, since it also wakes the API.
     func loadAllowance() async { await reads.load(from: importService()) }
+
+    /// Takes what the plan of the open catalog says about Premium, or nil while that is not known. A new
+    /// plan has other limits.
+    func planDidChange(isPremium: Bool?) {
+        guard let isPremium, isPremium != hasPremium else { return }
+        // The sheet asks for the first numbers itself.
+        let hasOldNumbers = hasPremium != nil
+        hasPremium = isPremium
+        canAskOnceMore = isPremium
+        if hasOldNumbers { reads.startLoad(from: importService()) }
+    }
+
+    /// Asks how many reads are left once more when the API still gives the numbers of the free plan, as
+    /// it can learn of Premium after the app. Call it when the person uses the import.
+    func askOnceMoreForPremium() {
+        guard canAskOnceMore, isPlanNewerThanReads, !reads.isLoading else { return }
+        canAskOnceMore = false
+        reads.startLoad(from: importService())
+    }
+
+    /// Whether the person has Premium and the API gave the numbers of the free plan.
+    private var isPlanNewerThanReads: Bool { hasPremium == true && reads.allowance?.limit != nil }
 
     // MARK: Permission
 
@@ -44,7 +66,9 @@ extension ImportModel {
             switch purpose {
             case .choosePhotos(let picker, let dropped): showPhotos(with: picker, adding: dropped)
             case .readPhotos: readPhotos()
-            case .readText(let untidy): readWithAI(untidy)
+            case .readText(let untidy):
+                declinedTexts.remove(untidy.key)
+                readWithAI(untidy)
             }
         }
     }
@@ -55,7 +79,9 @@ extension ImportModel {
         else { return }
         analytics.send(.aiReadingAnswered(kind: permission.readingKind, allowed: false))
         switch purpose {
-        case .readText(let untidy): Task { await openDeviceReading(of: untidy) }
+        case .readText(let untidy):
+            declinedTexts.insert(untidy.key)
+            Task { await openDeviceReading(of: untidy, because: .declined) }
         case .readPhotos where !photos.tunes.isEmpty: Task { await goOnToPhotoReview() }
         case .choosePhotos where history.previous == .photos: changePage { $0.goBack() }
         case .readPhotos, .choosePhotos: changePage { $0 = ImportPageHistory() }
@@ -70,6 +96,11 @@ extension ImportModel {
     /// Whether the page on show waits for AI to read a text, or for the answer whether it may.
     var isReadingText: Bool {
         if case .readText = permissionPurpose { true } else { awaitedText != nil }
+    }
+
+    /// Whether closing would lose tunes that AI found, or finds now, in a text.
+    var hasTextReadToLose: Bool {
+        !textReads.isEmpty || textAnswers.values.contains { !$0.isImported && !$0.tunes.isEmpty }
     }
 
     private func ask(_ permission: ImportPage.Permission, for purpose: AIPermission.Purpose) {
@@ -181,7 +212,7 @@ extension ImportModel {
             failure = ScanCopy.unreadable(unreadable)
             reportReadFailure(.unreadableFile)
         }
-        if showsPhotoReading { photos.readWaitingPages(photoRun) }
+        if showsPhotoReading { photos.readWaitingPages(photos.isRunning ? photoRun : newPhotoRun()) }
     }
 
     // MARK: Reading photos
@@ -249,7 +280,7 @@ extension ImportModel {
         openReadingBeforeReview()
         let isInterrupted = photos.stop == nil || photos.stop == .notAllowed
         if photos.isReading || (isInterrupted && photos.pages.contains(where: \.isWaiting)) {
-            photos.readWaitingPages(photoRun)
+            photos.readWaitingPages(newPhotoRun())
         }
     }
 
@@ -280,24 +311,35 @@ extension ImportModel {
     func retryPhotos() {
         guard canRetryPhotos else { return }
         reads.forgetLastingLimitOnPhotos()
-        photos.read(photoRun)
+        photos.read(newPhotoRun())
     }
 
     /// Sends the photos that no run sends now. Nothing went wrong with them.
     func sendWaitingPhotos() {
         guard showsPhotoReading else { return }
-        photos.readWaitingPages(photoRun)
+        photos.readWaitingPages(newPhotoRun())
     }
 
     /// Sends a page that failed once more.
     func retryPage(_ id: PhotoPage.ID) {
         guard showsPhotoReading else { return }
-        photos.retry(id, photoRun)
+        photos.retry(id, newPhotoRun())
     }
 
     private func readPhotos() {
         openReading(of: .photos)
-        photos.read(photoRun)
+        photos.read(newPhotoRun())
+    }
+
+    /// A run that the person started, whose failures are reported again.
+    private func newPhotoRun() -> PhotoPages.Run {
+        reportedPhotoFailures = []
+        return photoRun
+    }
+
+    private func reportPhotoFailure(_ reason: ImportReadFailure) {
+        guard reportedPhotoFailures.insert(reason).inserted else { return }
+        reportReadFailure(reason)
     }
 
     private var photoRun: PhotoPages.Run {
@@ -307,19 +349,19 @@ extension ImportModel {
             isAllowed: { await AIPermission.isGiven(for: .photos, in: store) },
             readsLeft: canReadsLeftChange ? nil : reads.photosLeft,
             limit: reads.freeReadsLeft == nil ? .monthlyLimit : .freeLimit,
-            didFailPage: { [weak self] error in self?.reportReadFailure(ImportReadFailure(error)) },
+            didFailPage: { [weak self] error in self?.reportPhotoFailure(ImportReadFailure(error)) },
             didEnd: { [weak self] in
                 guard let self else { return }
                 // Continue shows now, under a press that was not meant for it.
                 holdMainButton()
-                if let reason = photos.stop.flatMap(ImportReadFailure.init) { reportReadFailure(reason) }
+                if let reason = photos.stop.flatMap(ImportReadFailure.init) { reportPhotoFailure(reason) }
                 Task { await self.photosWereRead(on: page) }
             })
     }
 
     /// Goes on once no more pages are sent. A page with no tunes, or one that was not read, keeps the
     /// person where it says so. So does a review that the person changed, since going on would ask
-    /// about it with no press.
+    /// about it with no press. The question about AI never takes the place of tunes that just came.
     private func photosWereRead(on page: Int) async {
         if case .failure(let failure) = photos.stop { reads.meet(failure, reading: .photos) }
         reads.startLoad(from: importService())
@@ -327,7 +369,7 @@ extension ImportModel {
         // A page that was added can have started a new run.
         guard page == pageChanges, !photos.isReading else { return }
         if photos.stop == .notAllowed {
-            ask(.photos, for: .readPhotos)
+            if !photos.hasReadInLastRun { ask(.photos, for: .readPhotos) }
         } else if !hasEdits, photos.pages.allSatisfy({ $0.tunes?.isEmpty == false }) {
             await goOnToPhotoReview()
         }
@@ -355,23 +397,34 @@ extension ImportModel {
 
     // MARK: Reading a text
 
-    /// Says what reads a list that the device likely read badly. Nil when the person left the page.
-    ///
-    /// Free reads are few, so each text asks. With Premium the first yes holds.
-    /// A text that was sent already needs no question, since nothing more goes out for it.
-    func bestReader(of text: String) async -> TextReader? {
-        guard textAnswers[text] == nil, textReads[text] == nil else { return .ai }
-        guard !isOfflineNow(), let service = importService(), text.utf8.count <= Self.longestText else {
-            return .device
-        }
-        let (reads, store, wait) = (reads, store, Self.allowanceWait)
+    /// Waits for the number of reads left when `text` could be sent, and gives whether the person has
+    /// allowed AI to read texts. Nil when the person left the page.
+    func prepareToRead(_ text: String) async -> Bool? {
+        let canBeSent = !isSent(TextKey(text)) && text.utf8.count <= Self.longestText && !isOfflineNow()
+        let service = canBeSent ? importService() : nil
+        let (reads, store, wait, isOutdated) = (reads, store, Self.allowanceWait, isPlanNewerThanReads)
         let result = await read(for: startReading()) {
-            (await reads.allowance(within: wait, from: service), await AIPermission.isGiven(for: .text, in: store))
+            if let service { _ = await reads.allowance(within: wait, from: service, isOutdated: isOutdated) }
+            return await AIPermission.isGiven(for: .text, in: store)
         }
-        guard let result else { return nil }
-        guard case .success(let (allowance?, isGiven)) = result, reads.limitOnText == nil else { return .device }
-        return allowance.limit == nil && isGiven ? .ai : .askFirst
+        return result.map { (try? $0.get()) == true }
     }
+
+    /// Says what reads a list that the device likely read badly. Call it right before the list is read,
+    /// and never keep the result: a read that is out can fail while a question shows.
+    ///
+    /// Free reads are few, so each send asks. With Premium the first yes holds, which `isAllowed` says.
+    /// A text that was sent already needs no question, since nothing more goes out for it.
+    func reader(of text: String, isAllowed: Bool) -> TextReader {
+        guard !isSent(TextKey(text)) else { return .ai }
+        guard text.utf8.count <= Self.longestText else { return .device(.tooLong) }
+        guard !isOfflineNow(), importService() != nil, let allowance = reads.allowance, reads.limitOnText == nil
+        else { return .device(.noAnswer) }
+        return allowance.limit == nil && hasPremium != false && isAllowed ? .ai : .askFirst
+    }
+
+    /// Whether AI has read this text, or reads it now.
+    private func isSent(_ key: TextKey) -> Bool { textAnswers[key] != nil || textReads[key] != nil }
 
     func askToRead(_ untidy: AIPermission.UntidyText) { ask(untidy.permission, for: .readText(untidy)) }
 
@@ -380,18 +433,18 @@ extension ImportModel {
     ///
     /// A text that was sent before is not sent again: its answer is used, or waited for.
     func readWithAI(_ untidy: AIPermission.UntidyText) {
-        let text = untidy.text
-        guard textAnswers[text] == nil else {
+        let key = untidy.key
+        guard textAnswers[key] == nil else {
             Task { await openReviewWithAnswer(to: untidy) }
             return
         }
         openReading(of: .text)
-        awaitedText = text
-        if textReads[text] == nil, let service = importService() {
+        awaitedText = key
+        if textReads[key] == nil, let service = importService() {
             reads.readDidStart(.text)
-            textReads[text] = Task { await sendText(text, with: service) }
+            textReads[key] = Task { await sendText(untidy.text, key, with: service) }
         }
-        let (page, sent) = (startReading(), textReads[text])
+        let (page, sent) = (startReading(), textReads[key])
         Task {
             guard await read(for: page, { await sent?.value }) != nil else { return }
             await openReviewWithAnswer(to: untidy)
@@ -400,36 +453,43 @@ extension ImportModel {
 
     /// Opens the review of what AI found in the text, or of what the device found when AI gave no tunes.
     private func openReviewWithAnswer(to untidy: AIPermission.UntidyText) async {
-        guard let tunes = textAnswers[untidy.text], !tunes.isEmpty else {
-            return await openDeviceReading(of: untidy)
+        let answer = textAnswers[untidy.key]
+        guard let tunes = answer?.tunes, !tunes.isEmpty else {
+            return await openDeviceReading(of: untidy, because: answer == nil ? .noAnswer : .foundNoTunes)
         }
         guard let opening = await readOpening(for: startReading()) else { return }
         open(
-            ListRead(tunes: tunes, lineCount: untidy.list.lineCount), by: .ai, opening: opening, from: untidy.basis)
+            ListRead(tunes: tunes, lineCount: untidy.list.lineCount), by: .ai,
+            untidyText: UntidyTextResult(key: untidy.key, notReadByAI: nil), opening: opening, from: untidy.basis)
     }
 
     /// Opens the review of what the device found in a text that AI did not read.
-    private func openDeviceReading(of untidy: AIPermission.UntidyText) async {
+    private func openDeviceReading(of untidy: AIPermission.UntidyText, because reason: TextNotReadByAI) async {
         guard let opening = await readOpening(for: startReading()) else { return }
-        openDeviceReading(of: untidy, opening: opening)
+        openDeviceReading(of: untidy, because: reason, opening: opening)
     }
 
-    func openDeviceReading(of untidy: AIPermission.UntidyText, opening: ReviewSession.Opening) {
+    /// The person's own choice about the text comes before any other `reason`.
+    func openDeviceReading(
+        of untidy: AIPermission.UntidyText, because reason: TextNotReadByAI, opening: ReviewSession.Opening
+    ) {
         guard !untidy.isFile || !untidy.list.tunes.isEmpty else {
             // As for a file that needs no AI, the page of the file says so.
             startOver(at: .file)
             return readFailed(ImportFile.ReadError.noTunes)
         }
-        open(untidy.list, by: untidy.list.reader, opening: opening, from: untidy.basis)
+        let result = UntidyTextResult(
+            key: untidy.key, notReadByAI: declinedTexts.contains(untidy.key) ? .declined : reason)
+        open(untidy.list, by: untidy.list.reader, untidyText: result, opening: opening, from: untidy.basis)
     }
 
     /// Sends one text, and keeps the answer when the read counts.
-    private func sendText(_ text: String, with service: any ImportService) async {
+    private func sendText(_ text: String, _ key: TextKey, with service: any ImportService) async {
         do {
-            let tunes = try await service.readText(text) { await self.canSendText(text, with: service) }.tunes
+            let tunes = try await service.readText(text) { await self.canSendText(key, with: service) }.tunes
             reads.readDidEnd(.text, isUsed: true)
             guard !Task.isCancelled else { return textReadWasCancelled() }
-            textAnswers[text] = tunes
+            textAnswers[key] = TextAnswer(tunes: tunes)
         } catch {
             let failure = error as? ImportFailure
             reads.readDidEnd(.text, isUsed: failure?.usesRead == true)
@@ -437,9 +497,9 @@ extension ImportModel {
             if let failure { reads.meet(failure, reading: .text) }
             let kind = error as NSError
             Self.logger.warning("A text could not be read with AI: \(kind.domain, privacy: .public) \(kind.code)")
-            if failure?.usesRead == true { textAnswers[text] = [] }
+            if failure?.usesRead == true { textAnswers[key] = TextAnswer(tunes: []) }
         }
-        textReads[text] = nil
+        textReads[key] = nil
         reads.startLoad(from: importService())
     }
 
@@ -451,10 +511,13 @@ extension ImportModel {
     }
 
     /// Whether the text can go out now: the page on show waits for it, and the person still allows it.
-    private func canSendText(_ text: String, with service: any ImportService) async -> Bool {
-        guard await AIPermission.isGiven(for: .text, in: store) else { return false }
+    private func canSendText(_ key: TextKey, with service: any ImportService) async -> Bool {
+        guard await AIPermission.isGiven(for: .text, in: store) else {
+            declinedTexts.insert(key)
+            return false
+        }
         // The account can have changed since this service was asked to read.
-        return awaitedText == text && importService() === service
+        return awaitedText == key && importService() === service
     }
 
     /// Cancels the reads of texts, and lets their answers go.
@@ -462,6 +525,7 @@ extension ImportModel {
         for read in textReads.values { read.cancel() }
         textReads = [:]
         textAnswers = [:]
+        declinedTexts = []
     }
 }
 

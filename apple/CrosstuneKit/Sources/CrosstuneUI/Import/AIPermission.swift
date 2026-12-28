@@ -20,6 +20,7 @@ enum AIPermission {
         let list: ListRead
         let isFile: Bool
 
+        var key: TextKey { TextKey(text) }
         var permission: ImportPage.Permission { isFile ? .textFile : .text }
         /// What the review is made from. A file is read again each time.
         var basis: ImportBasis? { isFile ? nil : .text(text) }

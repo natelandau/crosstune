@@ -19,6 +19,12 @@ final class AIReads {
     private var readsUsed: [AIReadKind: Int] = [:]
     /// Changes each time a read starts or ends.
     private var readChanges = 0
+
+    /// The reads of this import as a load began, when none was out.
+    private struct LoadStart {
+        let readChanges: Int
+        let readsUsed: [AIReadKind: Int]
+    }
     /// The limits that a read met, which the allowance does not always show.
     private var metLimits: [AIReadKind: ImportFailure] = [:]
     private var loadCount = 0
@@ -112,15 +118,16 @@ final class AIReads {
     @discardableResult
     func startLoad(from service: (any ImportService)?) -> Task<Void, Never> {
         loadCount += 1
-        let (load, changes) = (loadCount, readChanges)
+        let load = loadCount
         let isSettled = readsOut.values.allSatisfy { $0 == 0 }
-        let task = Task { await finish(load, from: service, settledSince: isSettled ? changes : nil) }
+        let start = isSettled ? LoadStart(readChanges: readChanges, readsUsed: readsUsed) : nil
+        let task = Task { await finish(load, from: service, settledAt: start) }
         loading = task
         return task
     }
 
-    /// `settledSince` names the ``readChanges`` that the load began with, when no read was out.
-    private func finish(_ load: Int, from service: (any ImportService)?, settledSince changes: Int?) async {
+    /// `start` is nil when a read was out as the load began.
+    private func finish(_ load: Int, from service: (any ImportService)?, settledAt start: LoadStart?) async {
         var found: ReadAllowance?
         do {
             found = try await service?.allowance()
@@ -133,9 +140,10 @@ final class AIReads {
         loading = nil
         allowance = found
         guard found != nil else { return }
-        if changes == readChanges {
+        // A first answer is what the later reads are counted on, also when one went out meanwhile.
+        if let start, start.readChanges == readChanges || settledAllowance == nil {
             settledAllowance = found
-            readsUsed = [:]
+            readsUsed.merge(start.readsUsed) { now, before in now - before }
         }
         // The new numbers say these themselves, also once the person has Premium.
         metLimits = metLimits.filter { !Self.isShownByAllowance($0.value) }
@@ -143,8 +151,11 @@ final class AIReads {
 
     /// Gives the allowance. When it is not known, waits for the answer that is on its way, or asks for
     /// one. Nil when none came `within` the time, and then the answer is still used once it comes.
-    func allowance(within time: Duration, from service: any ImportService) async -> ReadAllowance? {
-        if let allowance { return allowance }
+    /// `isOutdated` says to wait for newer numbers that are on their way, for as long.
+    func allowance(
+        within time: Duration, from service: any ImportService, isOutdated: Bool = false
+    ) async -> ReadAllowance? {
+        if let allowance, !isOutdated || !isLoading { return allowance }
         if loading == nil { startLoad(from: service) }
         let (end, endWait) = AsyncStream.makeStream(of: Void.self)
         let answer = Task {
@@ -163,11 +174,14 @@ final class AIReads {
         return allowance
     }
 
-    /// Remembers what a read of `kind` met.
+    /// Remembers what a read of `kind` met. The allowance does not show every limit on texts, and
+    /// nothing says when such a one is over, so the API refuses each text itself, at no cost.
     func meet(_ failure: ImportFailure, reading kind: AIReadKind) {
         switch failure {
-        case .freeLimit, .notConfigured: metLimits = [.photos: failure, .text: failure]
-        case .dailyLimit, .monthlyLimit: metLimits[kind] = failure
+        case .freeLimit: metLimits = [.photos: failure, .text: failure]
+        case .monthlyLimit: metLimits[kind] = failure
+        case .notConfigured: metLimits[.photos] = failure
+        case .dailyLimit: if kind == .photos { metLimits[kind] = failure }
         case .offline, .notAllowed, .refused, .unreadable, .timedOut, .privatePlaylist, .other: break
         }
     }
