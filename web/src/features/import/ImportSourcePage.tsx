@@ -4,11 +4,13 @@ import { useOnline } from '../../sync/SyncProvider'
 import { FeatureIcon } from '../../ui/FeatureIcon'
 import { Group } from '../../ui/form/Group'
 import { PressableRow } from '../../ui/PressableRow'
+import { googleSettings } from './google/googleSheets'
 import { ImportHelp } from './ImportHelp'
 import {
   CHOOSE_FILE,
   CHOOSE_PHOTOS,
   CHOOSE_PHOTOS_DETAIL,
+  COMING_SOON,
   DROP_NOTE,
   FILE,
   FILE_DETAIL,
@@ -65,6 +67,8 @@ const LARGE_GROUPS: readonly (readonly SourceChoice[])[] = [
 
 const NEEDS_CONNECTION: ReadonlySet<SourcePageName> = new Set(['photos', 'sheets', 'link'])
 
+const isComingSoon = (page: SourcePageName) => page === 'sheets' && googleSettings() === null
+
 /** The first page of an import: every place that the person can bring tunes from. */
 export function ImportSourcePage({
   photos,
@@ -80,6 +84,7 @@ export function ImportSourcePage({
   const isOff = (page: SourcePageName) => {
     // Photos that the import holds can have tunes that were read before.
     if (page === 'photos' && photos.pages.length > 0) return false
+    if (isComingSoon(page)) return true
     return (!online && NEEDS_CONNECTION.has(page)) || (page === 'photos' && photos.block !== null)
   }
   return (
@@ -100,7 +105,7 @@ export function ImportSourcePage({
               <span className="min-w-0 flex-1">
                 <span className="block">{title}</span>{' '}
                 <span className="t-secondary text-secondary block whitespace-pre-line">
-                  {detail}
+                  {isComingSoon(page) ? COMING_SOON : detail}
                 </span>
               </span>
             </PressableRow>

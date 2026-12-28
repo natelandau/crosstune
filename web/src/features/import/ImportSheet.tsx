@@ -11,7 +11,9 @@ import { Sheet, type SheetCancel, type SheetPrimary } from '../../ui/Sheet'
 import { primaryDisabled } from '../../ui/sheetPrimary'
 import { usePremiumSheet } from '../plan/PremiumSheetProvider'
 import { EDIT_TUNE_TITLE } from '../tune/tuneFormCopy'
+import { useFrame } from '../../platform/frame'
 import { ColumnsPage } from './ColumnsPage'
+import { ContinueWithGoogle, SheetsPage } from './google/SheetsPage'
 import { ImportSourcePage } from './ImportSourcePage'
 import {
   ALLOW_AND_CONTINUE,
@@ -114,6 +116,7 @@ const WIDE_PAGES: ReadonlySet<ImportPage['name']> = new Set([
   'permission',
   'paste',
   'link',
+  'sheets',
   'file',
   'reading',
   'tab',
@@ -155,6 +158,11 @@ function primaryOf(session: ImportSession): SheetPrimary | undefined {
         onPress: () => void session.goForward(),
         isDisabled: !session.canGoForward,
       }
+    case 'sheets':
+      // Only for the sheet that Back left, as Google's button leads on to a new one.
+      return session.canGoForward
+        ? { label: CONTINUE, onPress: () => void session.goForward() }
+        : undefined
     case 'columns':
       return {
         label: CONTINUE,
@@ -211,9 +219,13 @@ export function ImportSheet({
   const visits = useRef<PageVisits>({ scrollOffsets: new WeakMap(), left: null })
   const isReadWithoutAI = page.name === 'review' && page.isReadWithoutAI === true
   const noteId = useId()
+  const isPhone = useFrame() === 'phone'
+  let accessory: ReactNode = null
+  if (page.name === 'review') accessory = <LeftToChoose count={session.leftToChoose} />
+  if (page.name === 'sheets' && isPhone) accessory = <ContinueWithGoogle sheets={session.sheets} />
   return (
     <Sheet
-      isOpen={open && !session.closing}
+      isOpen={open && !session.closing && !session.sheets.isAway}
       onOpenChange={(next) => {
         if (!next) session.dismiss()
       }}
@@ -236,8 +248,13 @@ export function ImportSheet({
           onPress: (track) => (isFreshPress() ? primary.onPress(track) : undefined),
         }
       }
-      accessory={page.name === 'review' && <LeftToChoose count={session.leftToChoose} />}
+      accessory={accessory}
       onClosed={() => {
+        // Only hidden, for as long as Google's windows are open.
+        if (session.sheets.isAway) {
+          session.sheets.onHidden()
+          return
+        }
         onClosed()
         // Only now, as the plan's checkout must never open under another sheet.
         if (session.wantsPremium) premium.open('plan', 'view_plan')
@@ -448,6 +465,6 @@ function contentOf(page: ImportPage, session: ImportSession): ReactNode {
     case 'done':
       return <DonePage added={page.added} merged={page.merged} />
     case 'sheets':
-      return null
+      return <SheetsPage sheets={session.sheets} />
   }
 }

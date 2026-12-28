@@ -5,6 +5,9 @@ import { ImportReadError, type ReadSource } from './importReadError'
 export const MOST_CELLS = 1_000_000
 export const MOST_CHARACTERS = 20_000_000
 
+// Column IV, the last one of an old Excel sheet. A sheet has no useful cells past it.
+export const MOST_COLUMNS = 256
+
 // The most that Google Sheets allows. One text full of Markdown marks takes far more memory to
 // read than the same marks in many texts.
 export const MOST_CELL_CHARACTERS = 50_000

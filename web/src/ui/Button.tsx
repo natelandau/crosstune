@@ -15,7 +15,14 @@ import { isAriaDisabled, useWorkingControl } from './useWorkingControl'
 import { WorkingMark, WorkingStatus } from './WorkingMark'
 
 export type ButtonVariant =
-  'primary' | 'secondary' | 'text' | 'add' | 'destructive' | 'destructiveFill' | 'warningFill'
+  | 'primary'
+  | 'secondary'
+  | 'outline'
+  | 'text'
+  | 'add'
+  | 'destructive'
+  | 'destructiveFill'
+  | 'warningFill'
 
 /** `hero` is for a page's main actions, in an `ActionButtonRow`. With a pointer it holds one width, whatever its label. */
 export type ButtonSize = ControlSize | 'hero'
@@ -73,6 +80,7 @@ export interface ButtonProps extends Omit<
 const FILLED: Record<ButtonVariant, boolean> = {
   primary: true,
   secondary: true,
+  outline: false,
   text: false,
   add: false,
   destructive: false,

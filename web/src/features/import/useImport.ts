@@ -18,12 +18,14 @@ import { useOnline, useSyncEngine } from '../../sync/SyncProvider'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { ImportEntry } from '../../usage/events'
 import { DISCARD } from '../capture/recordCopy'
+import { allowPopups, unavailableNow } from '../links/findRecordingsCopy'
 import { unreadableFilesMessage } from '../scans/scanCopy'
 import { useSettingsRow } from '../settings/useSettingsRow'
 import { areSameChoices, firstChoices, leftInColumns, reviewOfColumns } from './columnChoices'
 import {
   DISCARD_IMPORT_MESSAGE,
   DISCARD_IMPORT_TITLE,
+  GOOGLE_SHEETS,
   IMPORT_OFFLINE,
   NO_TUNES_IN_FILE,
   NOT_A_PLAYLIST_LINK,
@@ -32,7 +34,11 @@ import {
   photosLeftOutText,
   PLAYLIST_NOT_OPEN,
   SERVICE_TOO_SLOW,
+  SHEET_ACCESS_REFUSED,
+  SHEET_TOO_LARGE,
 } from './importCopy'
+import type { SheetFailure } from './google/googleSheets'
+import { useGoogleSheets, type GoogleSheets } from './google/useGoogleSheets'
 import {
   currentPage,
   historyFrom,
@@ -125,6 +131,16 @@ export interface PlaylistSession {
   takePart: () => void
 }
 
+/** The choice of a sheet in Google's own windows, and the read of it. */
+export interface SheetsSession extends Pick<GoogleSheets, 'load' | 'read' | 'isAway' | 'onHidden'> {
+  /** False until Google's window can open within the click. */
+  canChoose: boolean
+  /** Why no sheet can be chosen now, or null. */
+  problem: 'offline' | 'not_loaded' | null
+  /** Open Google's window, then go on with the sheet that the person chooses. */
+  choose: () => void
+}
+
 export interface ImportSession {
   page: ImportPage
   canGoBack: boolean
@@ -149,6 +165,7 @@ export interface ImportSession {
   /** Read the pasted text and go on. Returns the read, for the button that shows it. */
   readPaste: () => Promise<void> | undefined
   playlist: PlaylistSession
+  sheets: SheetsSession
   /** How far the lookup of links is, for the reading page. Null while there is none. */
   lookup: LookupProgress | null
   photos: PhotoSession
@@ -226,6 +243,14 @@ function leftInReviewColumns(page: ImportPage): number {
   return choices ? leftInColumns(choices) : 0
 }
 
+const SHEET_FAILURE_TEXTS: Readonly<Record<SheetFailure, string>> = {
+  refused: SHEET_ACCESS_REFUSED,
+  blocked: allowPopups('Google'),
+  too_large: SHEET_TOO_LARGE,
+  no_tunes: NO_TUNES_IN_FILE,
+  unavailable: unavailableNow(GOOGLE_SHEETS),
+}
+
 /** The longest text that the API reads with AI. */
 const MAX_AI_TEXT_BYTES = 50_000
 
@@ -294,6 +319,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const [fileRead, setFileRead] = useState<Promise<void> | null>(null)
   const page = currentPage(history)
   const pageRef = useLatest(page)
+  const googleSheets = useGoogleSheets(active && page.name === 'sheets')
+  const onlineRef = useLatest(online)
 
   const clearFileErrors = () => {
     setRefusal(null)
@@ -363,7 +390,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   // Counts the moves, so what is read after the person went elsewhere is ignored.
   const moves = useRef(0)
-  /** Stops the lookup of links, or the read of a file or a playlist, that runs now. */
+  /** Stops the lookup of links, or the read of a file, a playlist, or a sheet, that runs now. */
   const requestStop = useRef<AbortController | null>(null)
   const leavePage = () => {
     moves.current += 1
@@ -868,6 +895,30 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     }
   }
 
+  const sheetsLoadProblem = googleSheets.hasFailedToLoad ? 'not_loaded' : null
+  const sheetsProblem = online ? sheetsLoadProblem : 'offline'
+  const chooseSheet = () => {
+    clearFileErrors()
+    // A person who returned with Google's window still open chooses again, and only that counts.
+    requestStop.current?.abort()
+    const stop = new AbortController()
+    requestStop.current = stop
+    const isAbandoned = abandonedTest()
+    void fileAction.attempt(async () => {
+      const result = await googleSheets.choose(stop.signal)
+      if ((await isAbandoned()) || stop.signal.aborted) return
+      if (result.kind === 'read') {
+        const { workbook, title } = result
+        const found: FoundData = { kind: 'workbook', workbook, title }
+        // Asked only now, as a question before Google's window would keep it from opening.
+        void replaceColumns(() => receive('google_sheets', workbook, found))
+      } else if (result.kind !== 'cancelled' && onlineRef.current) {
+        // The page itself says that there is no connection.
+        refuse(SHEET_FAILURE_TEXTS[result.kind])
+      }
+    })
+  }
+
   /** Why photos past the first `added` were left out. */
   const leftOutText = (added: number) => {
     const pagesLeft = allowance.allowance && photoPagesLeft(allowance.allowance)
@@ -911,7 +962,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       photoPages.add(added)
     })
   }
-  const isDraggingFiles = useWindowFileDrop(active, openFiles)
+  const isDraggingFiles = useWindowFileDrop(active && !googleSheets.isAway, openFiles)
 
   const cancel = async (toPremium = false) => {
     if (review.pending) return
@@ -973,6 +1024,15 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       takePart: () => {
         if (playlistPart) reviewPlaylist(playlistUrl, playlistPart)
       },
+    },
+    sheets: {
+      load: googleSheets.load,
+      read: googleSheets.read,
+      isAway: googleSheets.isAway,
+      onHidden: googleSheets.onHidden,
+      canChoose: online && googleSheets.isLoaded,
+      problem: sheetsProblem,
+      choose: chooseSheet,
     },
     lookup,
     photos: {

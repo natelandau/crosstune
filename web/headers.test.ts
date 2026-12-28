@@ -4,6 +4,11 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ANALYTICS_HOST } from './src/usage/config'
 import { embedFor } from './src/features/player/embed'
+import {
+  GOOGLE_PICKER_SCRIPT_URL,
+  GOOGLE_SIGN_IN_SCRIPT_URL,
+} from './src/features/import/google/googleApis'
+import { SHEETS_API_ORIGIN } from './src/config'
 import { APPLE_SCRIPT_URL } from './src/features/settings/appleSignIn'
 import { MAPKIT_SCRIPT_URL } from './src/platform/mapkit'
 
@@ -79,6 +84,29 @@ describe('_headers', () => {
     expect(rulesMatching('/settings/account').join('\n')).not.toMatch(
       /Cross-Origin-Opener-Policy: same-origin(?!-)/,
     )
+  })
+
+  it("lets a Google sheet be chosen and read, with no other host of Google's", () => {
+    const googleHosts = (name: string) =>
+      cspDirective(name).filter((source) => /google|gstatic/.test(source))
+    expect(googleHosts('script-src')).toEqual([
+      GOOGLE_SIGN_IN_SCRIPT_URL,
+      new URL(GOOGLE_PICKER_SCRIPT_URL).origin,
+    ])
+    expect(googleHosts('frame-src')).toEqual([
+      'https://docs.google.com',
+      'https://drive.google.com',
+    ])
+    expect(googleHosts('connect-src')).toEqual([
+      'https://accounts.google.com/gsi/',
+      SHEETS_API_ORIGIN,
+    ])
+    // The sign-in window answers its opener, on whichever page the import is open.
+    for (const path of ['/catalog', '/settings/import-export']) {
+      expect(rulesMatching(path).join('\n'), path).not.toMatch(
+        /Cross-Origin-Opener-Policy: same-origin(?!-)/,
+      )
+    }
   })
 
   it('keeps every response out of search results', () => {

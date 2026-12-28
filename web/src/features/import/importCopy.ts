@@ -33,6 +33,8 @@ export const CHOOSE_PHOTOS = 'Choose Photos'
 export const CHOOSE_PHOTOS_DETAIL = 'Pictures or screenshots of lists or notes'
 export const PHOTOS_DETAIL = 'Pictures of a handwritten or printed list, or screenshots of notes'
 export const GOOGLE_SHEETS_DETAIL = 'Sign in to Google and choose a sheet'
+/** In place of its detail, for a source that this build cannot open. */
+export const COMING_SOON = 'Coming soon'
 export const PASTE_DETAIL = 'A list, spreadsheet cells, or links'
 export const PASTE_DETAIL_LARGE = 'A list, spreadsheet cells, or links to tracks'
 export const PLAYLIST_LINK_DETAIL = 'Apple Music or TIDAL\nSpotify is coming soon'
@@ -227,6 +229,25 @@ export const SHARE_PLAYLIST_FIRST = [
 ]
 export const PLAYLIST_STEPS = ['Paste the link here.', CHECK_AND_ADD]
 export const PLAYLIST_TIP = "Crosstune can't open a private playlist."
+export const CONTINUE_WITH_GOOGLE = 'Continue with Google'
+export const CHOOSE_FROM_GOOGLE = 'Choose a sheet from Google'
+export const GOOGLE_SHEETS_INTRO = 'Choose a sheet from your Google account.'
+/** What the sign-in opens, before a person who worries about their account agrees to it. */
+export const GOOGLE_SHEETS_ACCESS = 'Crosstune can open only the sheet you choose.'
+export const GOOGLE_SHEETS_SIGN_IN = `Sign in to Google, then choose the sheet with your tunes. ${GOOGLE_SHEETS_ACCESS}`
+export const GOOGLE_SHEETS_READ_ONLY =
+  'Google will also mention editing. Crosstune only reads your sheet and never changes it.'
+export const GOOGLE_SHEETS_STEPS = [
+  'Sign in to Google.',
+  'Choose the sheet with your tunes.',
+  'If it has several tabs, choose one.',
+  'Check that each column goes to the right place, then add your tunes.',
+]
+export const GOOGLE_SHEETS_TIP = 'Your columns can have any names and be in any order.'
+export const SHEET_ACCESS_REFUSED =
+  "Google didn't give access to the sheet. Try again and allow access."
+export const SHEET_TOO_LARGE =
+  'This sheet has too much in it to import. Split it into smaller sheets, then try again.'
 export const FILE_STEPS = [
   'Choose the file with your tunes.',
   'If it has columns, check that each one goes to the right place.',
@@ -289,6 +310,8 @@ export const HELP_WITH_PHOTOS = 'Help with photos'
 export const PHOTOS_HELP_URL = `${IMPORT_HELP_URL}/photos`
 export const HELP_WITH_PLAYLISTS = 'Help with playlists'
 export const PLAYLISTS_HELP_URL = `${IMPORT_HELP_URL}/playlists`
+export const HELP_WITH_GOOGLE_SHEETS = 'Help with Google Sheets'
+export const SHEETS_HELP_URL = `${IMPORT_HELP_URL}/google-sheets`
 export const HELP_WITH_FILES = 'Help with files'
 export const FILES_HELP_URL = `${IMPORT_HELP_URL}/files`
 export const HELP_WITH_COLUMNS = 'Help with columns'

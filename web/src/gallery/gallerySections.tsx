@@ -379,6 +379,7 @@ export function ActionsSection({ components }: { components: Record<string, { na
         <Demo label="Styles">
           <Button variant="primary" label="Save" />
           <Button variant="secondary" label="Share" />
+          <Button variant="outline" label="Continue with Google" />
           <Button variant="text" label="Edit" />
           <Button variant="destructive" label="Delete" />
           <Button variant="destructiveFill" label="Remove" />

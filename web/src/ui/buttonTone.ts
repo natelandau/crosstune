@@ -21,6 +21,8 @@ const OFF =
 export const BUTTON_TONE: Record<ButtonVariant, string> = {
   primary: `bg-accent-fill font-semibold text-on-accent-fill shadow-(--shadow-highlight) hover:bg-accent-fill-hover ${OFF}`,
   secondary: `bg-tint font-semibold text-primary hover:bg-tint-strongest ${OFF}`,
+  // The look of the sign-in page's buttons for another company's account.
+  outline: 'border-strong text-primary border hover:bg-tint-subtle',
   // A text button's words take the accent; a glyph alone stays primary text, except in a section
   // heading. The lighter hover keeps the accent at 4.5:1.
   text: 'text-accent hover:bg-tint-subtle',

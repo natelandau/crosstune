@@ -1,12 +1,10 @@
 import { ImportReadError } from '../importReadError'
 import { childNamed, childrenNamed } from './workbookXml'
-import { MOST_CELLS, refuseLongText, type CellCounter } from '../readLimits'
+import { MOST_CELLS, MOST_COLUMNS, refuseLongText, type CellCounter } from '../readLimits'
 import { replaceNullCharacters } from '../replaceNullCharacters'
 import { numberText } from './numberText'
 import { lowerAscii } from '../list/characters'
 
-// Column IV, the last one of an old Excel sheet. A sheet has no useful cells past it.
-const MOST_COLUMNS = 256
 const LETTERS_IN_ALPHABET = 26
 
 const TRUTH_TEXTS: ReadonlyMap<string, string> = new Map([
