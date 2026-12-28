@@ -32,6 +32,7 @@ import {
   PASTE_NOT_LOADED,
   PHOTOS_AND_PLAYLISTS_UNAVAILABLE,
   photosLeftOutText,
+  PLAYLIST_FAILED,
   PLAYLIST_NOT_OPEN,
   SERVICE_TOO_SLOW,
   SHEET_ACCESS_REFUSED,
@@ -971,9 +972,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const playlistStopText = (stop: NonNullable<PlaylistRead['stop']>) => {
     if (stop === 'offline') return IMPORT_OFFLINE
     if (stop === 'not_found') return PLAYLIST_NOT_OPEN
+    if (stop === 'too_slow') return SERVICE_TOO_SLOW
     return stop === 'unavailable' && photosBlockRef.current === 'unavailable'
       ? PHOTOS_AND_PLAYLISTS_UNAVAILABLE
-      : SERVICE_TOO_SLOW
+      : PLAYLIST_FAILED
   }
 
   /** Read a playlist, from the start or on from where a read stopped. */

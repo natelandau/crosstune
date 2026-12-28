@@ -574,6 +574,7 @@ export function createSyncEngine({
         if (!(error instanceof ApiError)) return { kind: 'failed' }
         if (error.status === 404) return { kind: 'not_found' }
         if (error.status === 503) return { kind: 'unavailable' }
+        if (error.status === 504) return { kind: 'too_slow' }
         return error.problem?.limit === 'wait'
           ? { kind: 'wait', waitSeconds: error.retryAfterSeconds }
           : { kind: 'failed' }

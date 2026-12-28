@@ -1465,7 +1465,8 @@ describe('createSyncEngine', () => {
     ['waits for no other limit', limitedBy('day', 3), true, { kind: 'failed' }],
     ['says that nobody can open it', new ApiError(404, null), true, { kind: 'not_found' }],
     ['says that reading is off', new ApiError(503, null), true, { kind: 'unavailable' }],
-    ['reports a service with no answer', new ApiError(502, null), true, { kind: 'failed' }],
+    ['reports a service that failed', new ApiError(502, null), true, { kind: 'failed' }],
+    ['tells a slow service apart', new ApiError(504, null), true, { kind: 'too_slow' }],
     ['reports no session token', new NoTokenError(), true, { kind: 'failed' }],
   ])('readPlaylist %s', async (_name, error, online, outcome) => {
     const engine = createSyncEngine({

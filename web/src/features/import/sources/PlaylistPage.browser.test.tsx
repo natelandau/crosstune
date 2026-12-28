@@ -17,6 +17,7 @@ import {
   PLAYLIST_PARTLY_READ,
   READING_PLAYLIST,
   REVIEW,
+  PLAYLIST_FAILED,
   SERVICE_TOO_SLOW,
   SPOTIFY_COMING_SOON,
   tracksFromText,
@@ -85,7 +86,8 @@ it.each<[string, string, PlaylistOutcome, string]>([
     NOT_A_PLAYLIST_LINK,
   ],
   ['a private playlist', LINK, { kind: 'not_found' }, PLAYLIST_NOT_OPEN],
-  ['a service with no answer', LINK, { kind: 'failed' }, SERVICE_TOO_SLOW],
+  ['a service that is too slow', LINK, { kind: 'too_slow' }, SERVICE_TOO_SLOW],
+  ['a service that fails', LINK, { kind: 'failed' }, PLAYLIST_FAILED],
 ])('stays on the page and says why: %s', async (_, link, answer, reason) => {
   const { engine } = answering(answer)
   mountImport({ engine })

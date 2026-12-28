@@ -59,9 +59,10 @@ export type AIReadOutcome =
  * What one part of a playlist gave. `nextPosition` is where the next part starts, or null for the
  * last part. `name` is the playlist's, which a part asked for with a position does not have.
  * After `wait`, the same part can be asked for again. `not_found` is for a playlist that is
- * private or missing.
+ * private or missing, and `too_slow` for a music service that gave no answer in time.
  */
 export type PlaylistOutcome =
+  | { kind: 'too_slow' }
   | { kind: 'ok'; name: string | null; tracks: PlaylistTrack[]; nextPosition: string | null }
   | { kind: 'wait'; waitSeconds: number | null }
   | { kind: 'not_found' }

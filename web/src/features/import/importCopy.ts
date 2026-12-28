@@ -205,6 +205,8 @@ export const NOT_A_PLAYLIST_LINK = 'Paste a link to an Apple Music or TIDAL play
 export const PLAYLIST_NOT_OPEN =
   "Crosstune can't open this playlist. Make sure it is shared or public, then try again."
 export const SERVICE_TOO_SLOW = 'The music service took too long. Try again.'
+/** For a service that failed or stays busy. A case of its own, so its words can change alone. */
+export const PLAYLIST_FAILED = 'The music service took too long. Try again.'
 export const PHOTOS_AND_PLAYLISTS_UNAVAILABLE =
   'Photos and playlist links are not available right now. Try again later, or paste your list.'
 export const READING_PLAYLIST = 'Reading your playlist…'
