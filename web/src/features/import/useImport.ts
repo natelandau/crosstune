@@ -719,9 +719,9 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const readListAgain = async (unanswered: TextForAI, onKept?: () => void) => {
     const list = { ...unanswered, isTriedAgain: true }
     const isAbandoned = abandonedTest()
+    const hasChanged = () => list.source === 'paste' && textKey(textRef.current) !== list.basis
     let decision = await decideReader(list.text, isAbandoned)
-    if (!decision) return
-    if (list.source === 'paste' && textKey(textRef.current) !== list.basis) return
+    if (!decision || hasChanged()) return
     const isSent = decision.reader === 'ai' || decision.reader === 'question'
     if (isSent && review.isEdited) {
       if (!(await askDiscard())) {
@@ -729,7 +729,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
         return
       }
       decision = await decideReader(list.text, isAbandoned)
-      if (!decision) return
+      if (!decision || hasChanged()) return
     }
     const decided = decision
     keepRefusal(() => readList(list, decided))

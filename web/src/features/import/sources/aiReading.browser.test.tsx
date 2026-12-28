@@ -918,6 +918,35 @@ describe('a list in text that needs AI', () => {
     expect(reads.sent).toHaveLength(2)
   })
 
+  it('a list that changes after the question about edits is not sent as it was', async () => {
+    const reads = heldReads(PREMIUM)
+    const { readAllowance } = reads.engine
+    const { db } = mountImport({ db: await dbThatAllows('text'), engine: reads.engine })
+    await paste(UNTIDY)
+    await reads.answer(0, { kind: 'failed' })
+    await importSheet.retitle(UNTIDY, 'Lost Girl')
+    await pasteAgain(UNTIDY)
+    await expect
+      .element(page.getByRole('alertdialog', { name: DISCARD_IMPORT_TITLE }))
+      .toBeVisible()
+
+    // The new plan asks for the allowance again, and Continue waits for its answer.
+    let giveAllowance = (_: ReadAllowance) => {}
+    const before = readAllowance.mock.calls.length
+    readAllowance.mockReturnValueOnce(new Promise((resolve) => (giveAllowance = resolve)))
+    await db.entitlements.put(entitlementRow({ premium_source: 'comp' }))
+    await expect.poll(() => readAllowance.mock.calls.length).toBe(before + 1)
+    await importSheet.discardReview()
+    const changed = `${UNTIDY}, Forked Deer`
+    await pasteField().fill(changed)
+    giveAllowance(PREMIUM)
+    await button(CONTINUE).click()
+    await importSheet.discardReview()
+    await expect
+      .poll(() => reads.sent.map(({ request }) => request.text))
+      .toEqual([UNTIDY, changed])
+  })
+
   it('a text that was too long goes to AI once it fits', async () => {
     const reads = heldReads()
     mountImport({ engine: reads.engine })

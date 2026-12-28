@@ -1,10 +1,11 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, fireEvent, renderHook, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { ReadAllowance } from '../../../api/types'
 import type { AIReadKind } from '../../../db/types'
 import type { SyncEngine } from '../../../sync/types'
 import { openTestDb } from '../../../test/db'
 import { dataProviders, fakeEngine } from '../../../test/providers'
+import { entitlementRow } from '../../../test/rows'
 import type { AIReadResult } from './readWithAI'
 import { useAllowance } from './useAllowance'
 
@@ -16,15 +17,33 @@ const FREE: ReadAllowance = {
   month_resets_on: null,
 }
 
+const PREMIUM: ReadAllowance = {
+  used: 1,
+  limit: null,
+  photo_pages_this_month: 0,
+  photo_pages_per_month: 100,
+  month_resets_on: '2027-01-01',
+}
+
+type Answer = ReadAllowance | null
+
 /** Gives the answers in turn to an open import. */
-async function openWith(...answers: (ReadAllowance | null)[]) {
+async function openWith(...answers: (Answer | Promise<Answer>)[]) {
   const readAllowance = vi.fn<SyncEngine['readAllowance']>(async () => answers.shift() ?? null)
   const engine = fakeEngine({ readAllowance })
+  const db = openTestDb()
   const { result } = renderHook(() => useAllowance(true), {
-    wrapper: dataProviders({ db: openTestDb(), engine }),
+    wrapper: dataProviders({ db, engine }),
   })
   await waitFor(() => expect(readAllowance).toHaveBeenCalledTimes(1))
-  return { result, readAllowance }
+  return { result, readAllowance, db }
+}
+
+/** An answer of the API that comes only when the test gives it. */
+function heldAnswer() {
+  let give = (_: Answer) => {}
+  const answer = new Promise<Answer>((resolve) => (give = resolve))
+  return { answer, give: (value: Answer) => act(async () => give(value)) }
 }
 
 it('reads the allowance again when the last read failed', async () => {
@@ -55,6 +74,52 @@ it('leaves the count of a read to the next answer of the API', async () => {
   act(() => result.current.startRead('photos')({ kind: 'ok', tunes: [] }))
   await act(async () => result.current.refresh())
   expect(result.current.allowance?.used).toBe(2)
+})
+
+it.each<[string, AIReadResult, Answer, { used: number; pages: number }]>([
+  ['answered, and the next refresh fails', { kind: 'ok', tunes: [] }, null, { used: 2, pages: 1 }],
+  ['given back by the API', { kind: 'failed' }, FREE, { used: 1, pages: 0 }],
+])(
+  'counts a read once that the API counted while it was under way: %s',
+  async (_, end, next, { used, pages }) => {
+    const { result } = await openWith(FREE, { ...FREE, used: 2, photo_pages_this_month: 1 }, next)
+    await waitFor(() => expect(result.current.allowance?.used).toBe(1))
+    const endRead = result.current.startRead('photos')
+    await act(async () => result.current.refresh())
+    expect(result.current.allowance?.used).toBe(2)
+    act(() => endRead(end))
+    expect(result.current.allowance?.used).toBe(2)
+    await act(async () => result.current.refresh())
+    expect(result.current.allowance).toMatchObject({ used, photo_pages_this_month: pages })
+  },
+)
+
+it.each<[string, Answer, Answer]>([
+  ['is kept when the later request failed', null, PREMIUM],
+  ['does not replace a later one', { ...FREE, used: 2 }, { ...FREE, used: 2 }],
+])('an answer that comes late %s', async (_, later, expected) => {
+  const held = heldAnswer()
+  const { result, readAllowance } = await openWith(FREE, held.answer, later)
+  await act(async () => result.current.refresh())
+  await act(async () => result.current.refresh())
+  expect(readAllowance).toHaveBeenCalledTimes(3)
+  await held.give(PREMIUM)
+  expect(result.current.allowance).toEqual(expected)
+})
+
+it('asks once more for Premium at a key press, but not before the first answer', async () => {
+  const held = heldAnswer()
+  const { result, readAllowance, db } = await openWith(FREE, held.answer, PREMIUM)
+  await waitFor(() => expect(result.current.allowance).toEqual(FREE))
+  await act(async () => db.entitlements.put(entitlementRow({ premium_source: 'comp' })))
+  await waitFor(() => expect(readAllowance).toHaveBeenCalledTimes(2))
+  const pressKey = () => act(async () => fireEvent.keyUp(document.body))
+  await pressKey()
+  expect(readAllowance).toHaveBeenCalledTimes(2)
+  await held.give(FREE)
+  await pressKey()
+  expect(readAllowance).toHaveBeenCalledTimes(3)
+  expect(result.current.allowance).toEqual(PREMIUM)
 })
 
 it('ends a limit with a page that was sent after it and read', async () => {

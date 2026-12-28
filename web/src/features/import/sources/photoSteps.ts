@@ -71,19 +71,21 @@ export function photoSteps(state: PhotoState): PhotoSteps {
     canReturnToReview,
     canRemove: (page) => !isRead(results)(page) && !underWay.has(page.id),
     canRetry: canTry(block),
-    next: isReady ? nextStep(state, uses, hasReadTunes) : null,
+    next: isReady ? nextStep(state, uses, { hasReadTunes, canReturnToReview }) : null,
   }
 }
 
 function nextStep(
-  { block, online }: PhotoState,
+  { pages, results, block, online }: PhotoState,
   uses: number,
-  hasReadTunes: boolean,
+  { hasReadTunes, canReturnToReview }: Pick<PhotoSteps, 'hasReadTunes' | 'canReturnToReview'>,
 ): PhotoStep | null {
   if (uses > 0 && block === null && online) return 'send'
-  if (hasReadTunes) return 'review'
-  // Its page says why no page gave tunes. While a limit holds, only a press there sends one.
-  if (uses === 0 || (block !== null && canTry(block))) return 'show_reads'
+  // A new review would say nothing of a page whose answer could not be used.
+  const hasUnusable = pages.some(({ id }) => results.get(id)?.kind === 'unusable')
+  if (hasReadTunes && (canReturnToReview || !hasUnusable)) return 'review'
+  // Its page says what each page gave. While a limit holds, only a press there sends one.
+  if (hasReadTunes || uses === 0 || (block !== null && canTry(block))) return 'show_reads'
   return block === null ? 'say_offline' : null
 }
 

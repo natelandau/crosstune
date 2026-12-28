@@ -44,15 +44,25 @@ export function photoPagesLeft(allowance: ReadAllowance): number | null {
   return freeReadsLeft(allowance) ?? (most === null ? null : Math.max(0, most - read))
 }
 
-/** How many reads of each kind were answered. */
-type ReadCounts = Readonly<Record<AIReadKind, number>>
+/** A photo or a text that was sent. The object itself tells one read from another. */
+interface SentRead {
+  kind: AIReadKind
+}
 
-function withReads(allowance: ReadAllowance | null, reads: ReadCounts): ReadAllowance | null {
+interface KnownAllowance {
+  /** The last answer of the API. */
+  given: ReadAllowance | null
+  /** The reads that AI answered and that `given` does not count. */
+  uncounted: readonly SentRead[]
+}
+
+function allowanceOf({ given, uncounted }: KnownAllowance): ReadAllowance | null {
   return (
-    allowance && {
-      ...allowance,
-      used: allowance.used + reads.photos + reads.text,
-      photo_pages_this_month: allowance.photo_pages_this_month + reads.photos,
+    given && {
+      ...given,
+      used: given.used + uncounted.length,
+      photo_pages_this_month:
+        given.photo_pages_this_month + uncounted.filter(({ kind }) => kind === 'photos').length,
     }
   )
 }
@@ -74,56 +84,62 @@ export function useAllowance(isActive: boolean): Allowance {
   const online = useOnline()
   const isPremium = usePlanOrUnknown().kind === 'premium'
   const isPremiumRef = useLatest(isPremium)
-  const [given, setGiven] = useState<ReadAllowance | null>(null)
-  /** The reads that were answered since `given` was asked for. */
-  const [uncounted, setUncounted] = useState<ReadCounts>({ photos: 0, text: 0 })
-  /** What `uncounted` will be, as the allowance is asked for right after a read is counted. */
-  const uncountedRef = useRef(uncounted)
+  const [known, setKnown] = useState<KnownAllowance>({ given: null, uncounted: [] })
+  /** What `known` will be, for a caller that cannot wait until it is rendered. */
+  const knownRef = useRef(known)
+  /** The reads with no answer yet that `given` does not count. */
+  const underWay = useRef(new Set<SentRead>())
   /** An object, so a limit that comes again is not taken for the one before. */
   const [noted, setNoted] = useState<{ block: ReadingBlock } | null>(null)
-  const allowance = withReads(given, uncounted)
-  const allowanceRef = useLatest(allowance)
+  const { given } = known
+  const allowance = allowanceOf(known)
   const notedRef = useLatest(noted)
   const reading = useRef<Promise<ReadAllowance | null>>(Promise.resolve(null))
+  /** The numbers of the last request, and of the last one whose answer was used. */
+  const requests = useRef({ last: 0, used: 0 })
+  /**
+   * Whether the allowance can be asked for once more, as the API can learn of Premium late: only
+   * after the answer to the request with this number, or one after it. Null once it was asked for.
+   */
+  const onceMoreAfter = useRef<number | null>(null)
 
-  const countReads = useCallback(({ photos, text }: ReadCounts) => {
-    const { current } = uncountedRef
-    uncountedRef.current = { photos: current.photos + photos, text: current.text + text }
-    setUncounted(uncountedRef.current)
+  const changeKnown = useCallback((next: KnownAllowance) => {
+    knownRef.current = next
+    setKnown(next)
   }, [])
   const refresh = useCallback(() => {
-    // The API has counted these by the time it answers.
-    const counted = uncountedRef.current
+    const request = ++requests.current.last
+    // The API counts a read as it is sent, so its answer holds all of these.
+    const counted = new Set([...knownRef.current.uncounted, ...underWay.current])
     const read = engine.readAllowance()
     reading.current = read
     void read.then((answer) => {
-      // Only the last answer counts: an earlier one can have been given before a read was. With
-      // no answer, the last known allowance is still the best one.
-      if (!answer || reading.current !== read) return
-      setGiven(answer)
-      countReads({ photos: -counted.photos, text: -counted.text })
+      // An answer to an earlier request can have been given before a read was. With no answer,
+      // the last known allowance is still the best one.
+      if (!answer || request < requests.current.used) return
+      requests.current.used = request
+      for (const sent of counted) underWay.current.delete(sent)
+      const uncounted = knownRef.current.uncounted.filter((sent) => !counted.has(sent))
+      changeKnown({ given: answer, uncounted })
     })
     return read
-  }, [engine, countReads])
+  }, [engine, changeKnown])
 
-  /** Whether the allowance can still be asked for once more, as the API can learn of Premium late. */
-  const canAskOnceMore = useRef(false)
   /** Ask once more when the API still gives the free plan's allowance to a person with Premium. */
-  const askWhenLate = useCallback(
-    (answer: ReadAllowance | null) => {
-      const isLate = isPremiumRef.current && answer !== null && answer.limit !== null
-      if (!isLate || !canAskOnceMore.current) return null
-      canAskOnceMore.current = false
-      return refresh()
-    },
-    [isPremiumRef, refresh],
-  )
+  const askWhenLate = useCallback(() => {
+    const { given } = knownRef.current
+    const isLate = isPremiumRef.current && given !== null && given.limit !== null
+    const after = onceMoreAfter.current
+    if (!isLate || after === null || requests.current.used < after) return null
+    onceMoreAfter.current = null
+    return refresh()
+  }, [isPremiumRef, refresh])
 
   // Again for each change of the plan, which changes the limits.
   useEffect(() => {
     if (!isActive || !online) return
-    canAskOnceMore.current = true
     void refresh()
+    onceMoreAfter.current = requests.current.last
   }, [isActive, online, isPremium, refresh])
 
   // The person's next press or key in the import is the moment to ask, so no timer has to. As the
@@ -131,13 +147,13 @@ export function useAllowance(isActive: boolean): Allowance {
   const isLate = isActive && online && isPremium && given !== null && given.limit !== null
   useEffect(() => {
     if (!isLate) return undefined
-    const ask = () => void askWhenLate(given)
+    const ask = () => void askWhenLate()
     const events = ['pointerup', 'keyup'] as const
     for (const event of events) window.addEventListener(event, ask, { capture: true })
     return () => {
       for (const event of events) window.removeEventListener(event, ask, { capture: true })
     }
-  }, [isLate, given, askWhenLate])
+  }, [isLate, askWhenLate])
   const [wasActive, setWasActive] = useState(isActive)
   if (wasActive !== isActive) {
     setWasActive(isActive)
@@ -151,20 +167,24 @@ export function useAllowance(isActive: boolean): Allowance {
     photosBlock: (isNoteOver ? null : noted?.block) ?? blockOf(allowance),
     latest: async () => {
       // One failed read must not keep AI off for the rest of the import.
-      const read = reading.current
-        .then((answer) => answer ?? refresh())
-        .then(async (answer) => (await askWhenLate(answer)) ?? answer)
+      const read = reading.current.then((answer) => answer ?? refresh()).then(() => askWhenLate())
       const timeUp = new Promise<null>((resolve) => {
         setTimeout(() => resolve(null), LONGEST_WAIT_MS)
       })
-      const answer = await Promise.race([read, timeUp])
-      return withReads(answer, uncountedRef.current) ?? allowanceRef.current
+      await Promise.race([read, timeUp])
+      return allowanceOf(knownRef.current)
     },
     refresh: () => void refresh(),
     startRead: (kind) => {
       const notedBefore = notedRef.current
+      const sent: SentRead = { kind }
+      underWay.current.add(sent)
       return (result) => {
-        if (isAnswered(result)) countReads({ photos: 0, text: 0, [kind]: 1 })
+        const isUncounted = underWay.current.delete(sent)
+        if (isUncounted && isAnswered(result)) {
+          const { given, uncounted } = knownRef.current
+          changeKnown({ given, uncounted: [...uncounted, sent] })
+        }
         // A text has a daily limit of its own, so its answer says nothing about photos.
         if (kind === 'text') return
         if (result.kind === 'limit') setNoted({ block: result.limit })

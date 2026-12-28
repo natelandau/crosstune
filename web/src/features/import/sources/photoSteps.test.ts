@@ -76,7 +76,12 @@ describe('photoSteps', () => {
     ['photos that were all read', stateOf([TUNES, TUNES]), { next: 'review', uses: 0 }],
     ['a photo that failed', stateOf([TUNES, FAILED]), { next: 'send', uses: 1 }],
     ['a photo with no usable answer', stateOf([UNUSABLE]), { next: 'show_reads', uses: 0 }],
-    ['such a photo beside tunes', stateOf([TUNES, UNUSABLE]), { next: 'review', uses: 0 }],
+    ['such a photo beside tunes', stateOf([TUNES, UNUSABLE]), { next: 'show_reads', uses: 0 }],
+    [
+      'such a photo beside tunes, with the review ahead',
+      stateOf([TUNES, UNUSABLE], { reviewedPages: new Set([0]) }),
+      { next: 'review', uses: 0 },
+    ],
     ['such a photo beside a new one', stateOf([UNUSABLE, null]), { next: 'send', uses: 1 }],
     [
       'a photo that failed, with the review ahead',
