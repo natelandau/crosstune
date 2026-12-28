@@ -12,18 +12,23 @@
         private(set) var changeCount = 0
 
         @ObservationIgnored private let markers = NSHashTable<TuneRowMarker.MarkerView>.weakObjects()
-        /// How far each row in view was from the top of the screen before the change, by its key.
-        @ObservationIgnored private var tops: [String: CGFloat] = [:]
+        /// How far the ends of each row in view were from the top of the screen before the change, by the
+        /// row's key.
+        @ObservationIgnored private var edges: [String: (top: CGFloat, bottom: CGFloat)] = [:]
         /// The row that the person types in, by its key.
         @ObservationIgnored private var rowInUse: String?
+        /// Whether the change is what the person types in ``rowInUse``.
+        @ObservationIgnored private var isTyping = false
 
         fileprivate func add(_ marker: TuneRowMarker.MarkerView) { markers.add(marker) }
 
         /// Call it before the page shows a change of the review. An answer leaves the page where it is.
-        func reviewWillChange(isAnswer: Bool) {
-            tops = isAnswer ? [:] : Dictionary(rowsInView().map { ($0.row, $0.top) }) { first, _ in first }
+        func reviewWillChange(_ change: ReviewSession.Change) {
+            let rows = change == .answer ? [] : rowsInView()
+            edges = Dictionary(rows.map { ($0.row, ($0.top, $0.bottom)) }) { first, _ in first }
             rowInUse = markers.allObjects.first(where: \.isRowInUse)?.row
-            if !tops.isEmpty { changeCount += 1 }
+            isTyping = rowInUse.map { change == .title(row: $0) } ?? false
+            if !edges.isEmpty { changeCount += 1 }
         }
 
         /// Scrolls the page as far as the change moved the tunes and as its content allows.
@@ -32,7 +37,7 @@
             // The form can find the real height of a new row only after this layout.
             Task {
                 followOnce()
-                tops = [:]
+                edges = [:]
             }
         }
 
@@ -42,17 +47,18 @@
             else { return }
             scrollView.layoutIfNeeded()
             // Else the first row, since a row that grows with the change moves the ones under it.
-            let rows = rowsInView().filter { tops[$0.row] != nil }
+            let rows = rowsInView().filter { edges[$0.row] != nil }
             guard let row = rows.first(where: { $0.row == rowInUse }) ?? rows.min(by: { $0.top < $1.top }),
-                let before = tops[row.row]
+                let before = edges[row.row]
             else { return }
             let insets = scrollView.adjustedContentInset
             let end = scrollView.contentSize.height + insets.bottom - scrollView.bounds.height
-            var change = row.top - before
-            if row.row == rowInUse {
+            var change = row.top - before.top
+            let visibleEnd = scrollView.bounds.height - insets.bottom
+            // The page must not jump to a row that the keyboard covers while the person reads elsewhere.
+            if row.row == rowInUse, isTyping || before.bottom <= visibleEnd {
                 // A row that grew must not end under the keyboard, nor start above the page.
-                let hidden = row.bottom - (scrollView.bounds.height - insets.bottom)
-                change = max(change, min(hidden, row.top - insets.top))
+                change = max(change, min(row.bottom - visibleEnd, row.top - insets.top))
             }
             let offset = max(min(scrollView.contentOffset.y + change, end), -insets.top)
             // Also when the page is there already: typing makes the system scroll to the text, from

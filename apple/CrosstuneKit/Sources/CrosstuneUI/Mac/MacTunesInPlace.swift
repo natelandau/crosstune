@@ -13,9 +13,9 @@
         func makeNSView(context: Context) -> TunesBackground { TunesBackground() }
 
         func updateNSView(_ view: TunesBackground, context: Context) {
-            review.onWillChange = { [weak view] isAnswer in
+            review.onWillChange = { [weak view] change in
                 // The person who answers works in the questions, so an answer leaves the page where it is.
-                if !isAnswer { view?.keepTunesInPlace() }
+                if change != .answer { view?.keepTunesInPlace() }
             }
         }
 

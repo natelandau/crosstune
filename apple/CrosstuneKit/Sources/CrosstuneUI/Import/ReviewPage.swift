@@ -100,7 +100,7 @@ struct ReviewNotes: View {
                 .environment(place)
                 .onChange(of: place.changeCount) { place.follow() }
                 .onChange(of: review.id, initial: true) {
-                    review.onWillChange = { [place] isAnswer in place.reviewWillChange(isAnswer: isAnswer) }
+                    review.onWillChange = { [place] change in place.reviewWillChange(change) }
                 }
                 if placesQuestionsBeside {
                     GroupedForm { questions }
