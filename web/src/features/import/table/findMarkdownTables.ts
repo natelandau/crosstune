@@ -38,24 +38,21 @@ const CHARACTERS_AT_ONCE = 100_000
 const MADE_NAMES = ['|x', '|-']
 
 // No table needs these, and some take the square of the text's length to parse.
-const NOT_FOR_TABLES = {
-  disable: {
-    null: [
-      'attention',
-      'autolink',
-      'blockQuote',
-      'characterEscape',
-      'characterReference',
-      'codeText',
-      'hardBreakEscape',
-      'htmlText',
-      'labelEnd',
-      'labelStartImage',
-      'labelStartLink',
-      'list',
-    ],
-  },
-}
+const MARKS = [
+  'attention',
+  'autolink',
+  'characterEscape',
+  'characterReference',
+  'codeText',
+  'hardBreakEscape',
+  'htmlText',
+  'labelEnd',
+  'labelStartImage',
+  'labelStartLink',
+]
+const WITHOUT_MARKS = { disable: { null: MARKS } }
+// Every line of a table starts with `|`, so none starts a list or a quote.
+const WITHOUT_MARKS_AND_LISTS = { disable: { null: [...MARKS, 'blockQuote', 'list'] } }
 
 /** Take the `|` that the parser counts as part of a cell off its ends. */
 function cellText(source: string): string {
@@ -93,7 +90,7 @@ function restoreEmptyCells(cells: readonly string[], mark: string): string[] {
 function parseTables(lines: readonly string[], mark: string): LineTable[] {
   const text = lines.join('\n')
   const { children } = fromMarkdown(text, {
-    extensions: [gfmTable(), NOT_FOR_TABLES],
+    extensions: [gfmTable(), WITHOUT_MARKS_AND_LISTS],
     mdastExtensions: [gfmTableFromMarkdown()],
   })
   return children.flatMap((node): LineTable[] => {
@@ -179,6 +176,9 @@ const OPENS_LONG_BLOCK =
 // A line that cannot open or close such a block.
 const PLAIN_LINE = /^[\p{L}|][^<>`~]*$/u
 
+// Lists and quotes this deep say no more than their last few, and the parser is slow with many.
+const DEEP_MARKERS = /^(?:(?:>|[-+*]|\d+[.)])\s*){4,}(?=(?:(?:>|[-+*]|\d+[.)])\s*){4})/
+
 /** The first and the last line of each block of code or HTML. A table inside is not a table. */
 function findCodeAndHtml(lines: readonly string[]): { firstLine: number; lastLine: number }[] {
   if (!lines.some((line) => OPENS_LONG_BLOCK.test(line))) return []
@@ -186,14 +186,17 @@ function findCodeAndHtml(lines: readonly string[]): { firstLine: number; lastLin
   const texts: string[] = []
   const places: number[] = []
   lines.forEach((line, place) => {
-    const text = PLAIN_LINE.test(line) ? 'x' : line
+    const text = PLAIN_LINE.test(line) ? 'x' : line.replace(DEEP_MARKERS, '')
     const before = texts.at(-1)
     if ((text === 'x' || text === '') && text === before) return
     if (text === 'x' && before === '' && texts.at(-2) === 'x' && lines[place + 1] === '') return
     texts.push(text)
     places.push(place)
   })
-  const { children } = fromMarkdown(texts.join('\n'), { extensions: [NOT_FOR_TABLES] })
+  const { children } = fromMarkdown(texts.join('\n'), {
+    extensions: [gfmTable(), WITHOUT_MARKS],
+    mdastExtensions: [gfmTableFromMarkdown()],
+  })
   return children.flatMap(({ type, position }) => {
     if ((type !== 'code' && type !== 'html') || !position) return []
     const firstLine = places[position.start.line - 1] ?? 0
