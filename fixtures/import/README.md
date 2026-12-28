@@ -1383,8 +1383,8 @@ wants to harm the reader makes, when its XML, zip, or Markdown package needs
 that. It never refuses less than these numbers for such a reason:
 
 - More than 256 attributes on one element, more than 1,000 namespace
-  declarations in a part without the first two of each element, or elements
-  more than 100 deep.
+  declarations in a part without the first two of each element, a namespace
+  name of more than 255 characters, or elements more than 100 deep.
 - More than 10,000 entries in the zip file, or a part to read whose name has
   more than 255 bytes.
 - More than 1,000,000 cells in the lines of names of all Markdown tables of
