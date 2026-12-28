@@ -176,32 +176,100 @@ const OPENS_LONG_BLOCK =
 // A line that cannot open or close such a block.
 const PLAIN_LINE = /^[\p{L}|][^<>`~]*$/u
 
-// Lists and quotes this deep say no more than their last few, and the parser is slow with many.
-const DEEP_MARKERS = /^(?:(?:>|[-+*]|\d+[.)])\s*){4,}(?=(?:(?:>|[-+*]|\d+[.)])\s*){4})/
+// Lists and quotes this deep say no more than their first and last few, and the parser is slow with
+// many. A `-` or `+` with no space after it is no marker: it can be part of a `-->`.
+const MARKER = String.raw`(?:>[ \t]*|(?:[-+*]|\d{1,9}[.)])[ \t]+)`
+const DEEP_MARKERS = new RegExp(`^(${MARKER})(${MARKER}{3,})(?=${MARKER}{4})`)
+
+function shortenMarkers(line: string): string {
+  return line.replace(
+    DEEP_MARKERS,
+    // A `>` can close HTML, so one stays.
+    (_, first: string, middle: string) => first + (middle.includes('>') ? '>' : ''),
+  )
+}
+
+// The parser takes the square of the number of lines in nested lists, so it gets a few at a time.
+const BLOCK_CHARACTERS_AT_ONCE = 1_000
+
+type Block = ReturnType<typeof fromMarkdown>['children'][number]
+
+interface LineRange {
+  firstLine: number
+  lastLine: number
+}
+
+/**
+ * The first line of the innermost block that can go on after the end of a part, or null. `end` is
+ * the number of lines in the part. After them comes one more line of plain text.
+ */
+function openBlockStart(children: readonly Block[], end: number): number | null {
+  const last = children.at(-1)
+  if (!last?.position) return null
+  if (last.type === 'blockquote') return openBlockStart(last.children, end)
+  const before = children.at(-2)
+  // A line in a quote can be indented, and then it goes on with the last item of a list before it.
+  const isOpen = last.position.start.line <= end
+  const block = isOpen ? last : before?.type === 'list' ? before : null
+  const start = block?.type === 'list' ? block.children.at(-1)?.position : block?.position
+  return start ? start.start.line - 1 : null
+}
+
+/** Find the blocks of code and HTML at the top level of a text. */
+function findBlocks(lines: readonly string[]): LineRange[] {
+  const blocks: LineRange[] = []
+  // The first line of a block that is still open opens it again in the next part.
+  let opening: number | null = null
+  let next = 0
+  while (next < lines.length) {
+    const places: number[] = opening === null ? [] : [opening]
+    let characters = 0
+    // An empty line can end a block, so a part never ends with one.
+    while (
+      next < lines.length &&
+      (characters < BLOCK_CHARACTERS_AT_ONCE || lines[next - 1] === '')
+    ) {
+      characters += (lines[next]?.length ?? 0) + 1
+      places.push(next)
+      next += 1
+    }
+    const part = places.map((place) => lines[place])
+    if (next < lines.length) part.push(part.at(-1)?.startsWith('>') ? '> x' : 'x')
+    const { children } = fromMarkdown(part.join('\n'), {
+      extensions: [gfmTable(), WITHOUT_MARKS],
+      mdastExtensions: [gfmTableFromMarkdown()],
+    })
+    for (const { type, position } of children) {
+      if ((type !== 'code' && type !== 'html') || !position) continue
+      const isCut = next < lines.length && position.end.line > places.length
+      if (isCut) continue
+      const firstLine = places[position.start.line - 1] ?? 0
+      blocks.push({ firstLine, lastLine: (places[position.end.line] ?? next) - 1 })
+    }
+    const start = openBlockStart(children, places.length)
+    opening = start === null ? null : (places[start] ?? null)
+  }
+  return blocks
+}
 
 /** The first and the last line of each block of code or HTML. A table inside is not a table. */
-function findCodeAndHtml(lines: readonly string[]): { firstLine: number; lastLine: number }[] {
+function findCodeAndHtml(lines: readonly string[]): LineRange[] {
   if (!lines.some((line) => OPENS_LONG_BLOCK.test(line))) return []
   // Repeated plain and empty lines say nothing more to the parser.
   const texts: string[] = []
   const places: number[] = []
   lines.forEach((line, place) => {
-    const text = PLAIN_LINE.test(line) ? 'x' : line.replace(DEEP_MARKERS, '')
+    const text = PLAIN_LINE.test(line) ? 'x' : shortenMarkers(line)
     const before = texts.at(-1)
     if ((text === 'x' || text === '') && text === before) return
     if (text === 'x' && before === '' && texts.at(-2) === 'x' && lines[place + 1] === '') return
     texts.push(text)
     places.push(place)
   })
-  const { children } = fromMarkdown(texts.join('\n'), {
-    extensions: [gfmTable(), WITHOUT_MARKS],
-    mdastExtensions: [gfmTableFromMarkdown()],
-  })
-  return children.flatMap(({ type, position }) => {
-    if ((type !== 'code' && type !== 'html') || !position) return []
-    const firstLine = places[position.start.line - 1] ?? 0
-    return [{ firstLine, lastLine: (places[position.end.line] ?? lines.length) - 1 }]
-  })
+  return findBlocks(texts).map(({ firstLine, lastLine }) => ({
+    firstLine: places[firstLine] ?? 0,
+    lastLine: (places[lastLine + 1] ?? lines.length) - 1,
+  }))
 }
 
 /**
