@@ -143,7 +143,7 @@ public final class ReviewSession {
     /// Whether the chosen list was deleted. ``add()`` says so once before it writes the tunes without
     /// it, unless the person chooses again first.
     @ObservationIgnored private var hasLostList = false
-    private let openedRows: [ReviewRow]
+    private var openedRows: [ReviewRow]
     private let lineCount: Int
     /// Whether the tunes were pasted, which the help is about.
     private let isPasted: Bool
@@ -338,6 +338,20 @@ public final class ReviewSession {
         for index in rows.indices {
             rows[index].tune.learnedFromNames = rename.applied(to: rows[index].tune.learnedFromNames)
         }
+        update()
+    }
+
+    /// Numbers the photos of the tunes again after the one with `number` was let go. It had no tunes.
+    func photoWasRemoved(number: Int) {
+        func renumbered(_ rows: [ReviewRow]) -> [ReviewRow] {
+            rows.map { row in
+                var row = row
+                row.tune.page = row.tune.page.map { $0 > number ? $0 - 1 : $0 }
+                return row
+            }
+        }
+        openedRows = renumbered(openedRows)
+        rows = renumbered(rows)
         update()
     }
 

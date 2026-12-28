@@ -8,6 +8,8 @@ struct ImportNote: View {
     var getPremium: (() -> Void)?
     /// Reads the same again. Nil when that would not help.
     var tryAgain: (() -> Void)?
+    /// Goes on with the tunes that were read. Nil when there are none.
+    var goOn: (label: String, action: () -> Void)?
 
     @Environment(\.premium) private var premium
 
@@ -25,15 +27,28 @@ struct ImportNote: View {
                     Button(ImportCopy.getPremium, action: getPremium)
                         .buttonStyle(.tinted)
                 }
-                if let tryAgain {
-                    Button(ImportCopy.tryAgain, action: tryAgain)
-                        .buttonStyle(.tinted)
+                if tryAgain != nil || goOn != nil {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { readButtons }
+                        VStack(alignment: .leading, spacing: 12) { readButtons }
+                    }
                 }
             }
         }
         .padding(PageStyle.startCardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .tintedCard(cornerRadius: PageStyle.surfaceRadius)
+    }
+
+    @ViewBuilder private var readButtons: some View {
+        if let tryAgain {
+            Button(ImportCopy.tryAgain, action: tryAgain)
+                .buttonStyle(.tinted)
+        }
+        if let goOn {
+            Button(goOn.label, action: goOn.action)
+                .buttonStyle(.tinted)
+        }
     }
 }
 

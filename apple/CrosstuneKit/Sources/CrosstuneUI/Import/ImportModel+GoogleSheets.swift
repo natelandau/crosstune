@@ -51,7 +51,7 @@ extension ImportModel {
         case GoogleSheetsError.offline: ImportCopy.offline
         case GoogleSheetsError.refused: ImportCopy.sheetRefused
         case GoogleSheetsError.tooLarge, ImportTextError.tooLarge: ImportCopy.sheetTooLarge
-        case ImportFile.ReadError.noTunes: ImportCopy.noTunesFound
+        case ImportFile.ReadError.noTunes: ImportCopy.noTunesInSheet
         default: failureMessage(error)
         }
     }

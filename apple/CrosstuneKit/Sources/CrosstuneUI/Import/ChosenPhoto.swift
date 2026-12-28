@@ -25,6 +25,14 @@ struct ChosenPhoto: Sendable {
     }
 }
 
+/// The limit that leaves out photos past the room for more.
+enum PhotosLimit: Equatable {
+    case freeReads(left: Int)
+    case month(left: Int)
+    /// The most photos that one import holds.
+    case oneImport(Int)
+}
+
 /// How the person gives photos on the page of the photos.
 public enum PhotoPicker: Hashable, Sendable {
     case camera, library

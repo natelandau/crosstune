@@ -11,7 +11,12 @@ struct PlaylistReadingPage: View {
     var body: some View {
         ImportForm {
             if let note = model.playlistStopNote {
-                ImportNoteSection(ImportNote(text: note, tryAgain: tryAgain))
+                ImportNoteSection(
+                    ImportNote(
+                        text: note, tryAgain: tryAgain,
+                        goOn: model.tunesOfStoppedPlaylist.map { count in
+                            (ImportCopy.continueWith(tunes: count), { continueWithPart() })
+                        }))
             } else {
                 ReviewSection {
                     HStack(spacing: 12) {
@@ -31,6 +36,10 @@ struct PlaylistReadingPage: View {
             }
         }
         .announces(model.playlistStopNote)
+    }
+
+    private func continueWithPart() {
+        Task { await model.continueWithPartOfPlaylist() }
     }
 
     private func tryAgain() {

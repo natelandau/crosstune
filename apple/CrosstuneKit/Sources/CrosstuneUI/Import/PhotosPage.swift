@@ -15,7 +15,7 @@ struct PhotosPage: View {
                     VStack(spacing: 12) {
                         if !model.photos.pages.isEmpty {
                             ScrollView {
-                                PhotoPagesGrid(pages: model.photos.pages)
+                                PhotoPagesGrid(model: model)
                             }
                         }
                         Text(ImportCopy.dropPhotos)
@@ -54,7 +54,7 @@ struct PhotosPage: View {
                 }
                 Section {
                     if !model.photos.pages.isEmpty {
-                        PhotoPagesGrid(pages: model.photos.pages)
+                        PhotoPagesGrid(model: model)
                             .padding(.vertical, 8)
                     }
                     if windowIsRegular {

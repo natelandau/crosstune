@@ -80,6 +80,8 @@ enum ImportBasis: Equatable, Sendable {
     case photos(given: [PhotoPage.ID], withTunes: [PhotoPage.ID])
     /// The link of a playlist.
     case playlist(String)
+    /// The link of a playlist whose read stopped before its end.
+    case partOfPlaylist(String)
     /// The tab of the opened file, by its place.
     case tab(Int)
     /// The columns of the opened table.

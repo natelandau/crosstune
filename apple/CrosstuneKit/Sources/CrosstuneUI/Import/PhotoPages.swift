@@ -130,6 +130,15 @@ final class PhotoPages {
         }
     }
 
+    /// Lets one photo go, unless ``PhotoPage/canBeRemoved`` says no. Gives the number that the page had,
+    /// since the pages after it get other ones.
+    func remove(_ id: PhotoPage.ID) -> Int? {
+        guard let index = pages.firstIndex(where: { $0.id == id }), pages[index].canBeRemoved else { return nil }
+        originals[id] = nil
+        pages.remove(at: index)
+        return index + 1
+    }
+
     /// Lets every photo go, with what was read from it.
     func clear() {
         for send in sends.values { send.cancel() }

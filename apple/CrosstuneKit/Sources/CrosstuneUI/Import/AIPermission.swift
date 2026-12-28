@@ -8,10 +8,16 @@ enum AIPermission {
     /// What the import goes on with once the person has answered.
     enum Purpose {
         /// Shows the page of the photos, with the ones that were dropped, and the picker.
-        case choosePhotos(PhotoPicker?, dropped: [ChosenPhoto])
+        case choosePhotos(PhotoPicker?, dropped: DroppedPhotos)
         /// Sends the photos that wait.
         case readPhotos
         case readText(UntidyText)
+    }
+
+    /// Photos that were dropped, without the ones that there was no room for.
+    struct DroppedPhotos {
+        var photos: [ChosenPhoto] = []
+        var leftOutCount = 0
     }
 
     /// A list as text, from the person's clipboard or from a file, and what the device found in it.

@@ -204,7 +204,67 @@ struct ImportConnectedSourcesTests {
         #expect(((model.review?.dropped ?? 0) > 0) == isCut)
     }
 
-    @Test(arguments: [ImportFailure.offline, .timedOut, .notConfigured, .other])
+    /// A model on the page of a playlist that stopped after "Sally Ann".
+    private func stoppedPlaylist(_ service: FakeImportService) async throws -> ImportModel {
+        service.answerPlaylist([Self.part(["Sally Ann"], next: "a"), .failure(.timedOut)])
+        let model = try await reading(service)
+        try await eventually { model.playlistStopNote != nil }
+        return model
+    }
+
+    @Test(arguments: [false, true])
+    func thePartOfAPlaylistThatWasReadLeadsToTheReviewAndBack(isEdited: Bool) async throws {
+        let service = FakeImportService()
+        let model = try await stoppedPlaylist(service)
+        #expect(model.tunesOfStoppedPlaylist == 1)
+        await model.continueWithPartOfPlaylist()
+        #expect(model.page == .review)
+        if isEdited { model.review?.setTitle("Sally Ann Johnson", row: "row-0") }
+        let kept = [isEdited ? "Sally Ann Johnson" : "Sally Ann"]
+        #expect(titles(model) == kept)
+
+        model.back()
+        #expect(model.page == .reading)
+        #expect(model.tunesOfStoppedPlaylist == 1)
+        await model.continueWithPartOfPlaylist()
+        #expect(titles(model) == kept)
+
+        model.back()
+        model.back()
+        #expect(model.page == .link)
+        await model.pressContinue()
+        #expect(model.page == .reading)
+        #expect(model.tunesOfStoppedPlaylist == 1)
+        #expect(positions(service) == [nil, "a"])
+
+        service.answerPlaylist([Self.part(["Lost Girl"])])
+        model.retryPlaylist()
+        #expect(model.confirmsDiscard == isEdited)
+        if isEdited {
+            model.confirmsDiscard = false
+            #expect(positions(service) == [nil, "a"])
+            #expect(titles(model) == kept)
+            model.retryPlaylist()
+            model.discard()
+        }
+        try await eventually { model.page == .review }
+        #expect(positions(service) == [nil, "a", "a"])
+        #expect(titles(model) == ["Sally Ann", "Lost Girl"])
+        model.back()
+        #expect(model.page == .link)
+    }
+
+    @Test func aPartThatWasAddedIsGoneFromTheNextImport() async throws {
+        let model = try await stoppedPlaylist(FakeImportService())
+        await model.continueWithPartOfPlaylist()
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(model.page == .done(added: 1, merged: 0))
+        #expect(model.playlistRead == nil)
+        #expect(model.hasSomethingToLose == false)
+    }
+
+    @Test(arguments: [ImportFailure.offline, .timedOut, .notConfigured, .privatePlaylist, .other])
     func aPartOfAPlaylistIsNeverShownAsTheWhole(failure: ImportFailure) async throws {
         let service = FakeImportService()
         service.answerPlaylist([Self.part(["Sally Ann"], next: "a"), .failure(failure)])
@@ -225,7 +285,7 @@ struct ImportConnectedSourcesTests {
 
     @Test(arguments: [
         (ImportFailure.offline, ImportCopy.offline), (.timedOut, ImportCopy.musicServiceTimedOut),
-        (.notConfigured, ImportCopy.photosAndLinksUnavailable),
+        (.notConfigured, ImportCopy.playlistsUnavailable), (.other, ImportCopy.playlistNotRead),
     ])
     func aPlaylistWithNoTunesYetSaysWhyItStopped(failure: ImportFailure, note: String) async throws {
         let service = FakeImportService()
@@ -233,6 +293,7 @@ struct ImportConnectedSourcesTests {
         let model = try await reading(service)
         try await eventually { model.playlistStopNote != nil }
         #expect(model.playlistStopNote == note)
+        #expect(model.tunesOfStoppedPlaylist == nil)
     }
 
     @Test func aPrivatePlaylistLeadsBackToItsLink() async throws {
@@ -306,6 +367,19 @@ struct ImportConnectedSourcesTests {
         service.releasePlaylist()
         try await eventually { model.playlistStopNote != nil }
         #expect(service.playlistRequests.count == 1)
+        #expect(model.playlistStopNote == ImportCopy.playlistPartlyRead)
+    }
+
+    @Test func aPlaylistWithNoServiceToReadItSaysThatNothingCanBeRead() async throws {
+        let (service, connection) = (FakeImportService(), Connection())
+        service.answerPlaylist([Self.part([], next: "a")])
+        service.holdPlaylist()
+        let model = try await reading(service, connection: connection)
+        try await eventually { service.playlistRequests.count == 1 }
+        connection.hasService = false
+        service.releasePlaylist()
+        try await eventually { model.playlistStopNote != nil }
+        #expect(model.playlistStopNote == ImportCopy.photosAndLinksUnavailable)
     }
 
     @Test func theSameLinkKeepsTheReviewAndAnotherAsksFirst() async throws {
@@ -533,7 +607,7 @@ struct ImportConnectedSourcesTests {
         (.failure(GoogleSheetsError.offline), ImportCopy.offline),
         (.failure(GoogleSheetsError.tooLarge), ImportCopy.sheetTooLarge),
         (.failure(GoogleSheetsError.refused), ImportCopy.sheetRefused),
-        (.success(sheet(["Empty": []])), ImportCopy.noTunesFound), (.success(sheet([:])), ImportCopy.noTunesFound),
+        (.success(sheet(["Empty": []])), ImportCopy.noTunesInSheet), (.success(sheet([:])), ImportCopy.noTunesInSheet),
     ]
 
     @Test(arguments: 0..<5)

@@ -17,6 +17,8 @@ struct PhotoPage: Identifiable, Sendable {
     var isWaiting: Bool { if case .waiting = reading { true } else { false } }
     var isSending: Bool { if case .sending = reading { true } else { false } }
     var hasFailed: Bool { if case .failed = reading { true } else { false } }
+    /// Whether the person can let it go: no answer is paid for or on its way.
+    var canBeRemoved: Bool { isWaiting || hasFailed }
     /// Nil until the page is read.
     var tunes: [FoundTune]? { if case .read(let tunes) = reading { tunes } else { nil } }
 }

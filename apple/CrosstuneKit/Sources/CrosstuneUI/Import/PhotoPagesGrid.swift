@@ -1,11 +1,16 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// The chosen photos in their order, each over its page number.
+/// The chosen photos in their order, each over its page number, with a button that lets it go before
+/// AI reads it.
 struct PhotoPagesGrid: View {
-    let pages: [PhotoPage]
+    let model: ImportModel
 
     @ScaledMetric private var narrowestPhoto: CGFloat = 120
+    /// The page whose button a screen reader is on.
+    @AccessibilityFocusState private var focusedPage: PhotoPage.ID?
+
+    private var pages: [PhotoPage] { model.photos.pages }
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: narrowestPhoto), spacing: 12)], spacing: 16) {
@@ -18,8 +23,26 @@ struct PhotoPagesGrid: View {
                         .foregroundStyle(.textSecondary)
                 }
                 .accessibilityElement(children: .combine)
+                .overlay(alignment: .topTrailing) {
+                    if page.canBeRemoved {
+                        Button(ImportCopy.removePage(index + 1), systemImage: "xmark") { remove(page, at: index) }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.icon(.circled))
+                            // The photo under it can have any color.
+                            .background(Palette.surface, in: .circle)
+                            .accessibilityFocused($focusedPage, equals: page.id)
+                    }
+                }
             }
         }
+    }
+
+    private func remove(_ page: PhotoPage, at index: Int) {
+        let next =
+            pages[(index + 1)...].first(where: \.canBeRemoved) ?? pages[..<index].last(where: \.canBeRemoved)
+        model.removePhoto(page.id)
+        // The button that was pressed is gone only after this update.
+        Task { focusedPage = next?.id }
     }
 }
 

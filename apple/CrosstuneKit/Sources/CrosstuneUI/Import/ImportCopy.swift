@@ -78,7 +78,7 @@ public enum ImportCopy {
     static let textQuestion = "Read this list with AI?"
     static let textPermission = [textPermissionReason, textPermissionPrivacy]
     private static let textPermissionReason =
-        "Crosstune can't read this list on its own. AI can find the tunes in it. To do this, Crosstune sends the text you pasted to Anthropic, an AI company."
+        "Crosstune can't read this list on its own. AI can find the tunes in it. To do this, Crosstune sends the text of your list to Anthropic, an AI company."
     private static let textPermissionPrivacy =
         "Crosstune doesn't keep it. Anthropic normally deletes it within 30 days, and doesn't use it to train AI."
     static let under18 = "If you are under 18, ask a parent or guardian first."
@@ -86,7 +86,7 @@ public enum ImportCopy {
     static let notNow = "Not Now"
 
     static func freePlanReads(_ limit: Int) -> String {
-        "The free plan includes \(limit == 1 ? "1 AI read" : "\(groupedThousands(limit)) AI reads"). Each photo or pasted list uses one."
+        "The free plan includes \(limit == 1 ? "1 AI read" : "\(groupedThousands(limit)) AI reads"). Each photo or list uses one."
     }
 
     static let photosIntro = "Handwritten lists, printed lists, and screenshots of notes."
@@ -109,6 +109,24 @@ public enum ImportCopy {
         let count = "You have \(freeReads(left)) left."
         return uses == 0 ? count : "\(count) This uses \(groupedThousands(uses))."
     }
+
+    /// Says that only the first `added` of the chosen photos were added, and why.
+    static func photosLeftOut(added: Int, limit: PhotosLimit) -> String {
+        let reason =
+            switch limit {
+            case .freeReads(let left): freeReadsLeft(left, uses: 0)
+            case .oneImport(let most): "One import can have up to \(groupedThousands(most))."
+            case .month(let left): "You can read \(groupedThousands(left)) more this month."
+            }
+        return switch added {
+        case 0: reason
+        case 1: "Only the first photo was added. \(reason)"
+        default: "Only the first \(groupedThousands(added)) photos were added. \(reason)"
+        }
+    }
+
+    // For a screen reader.
+    static func removePage(_ number: Int) -> String { "Remove page \(number)" }
 
     static func page(_ number: Int) -> String { "Page \(number)" }
     static func page(_ number: Int, of total: Int) -> String { "Page \(number) of \(total)" }
@@ -156,7 +174,11 @@ public enum ImportCopy {
     static let pastePlaylistLink = "Paste a link to an Apple Music or TIDAL playlist."
     static let readingYourPlaylist = "Reading your playlist…"
     static let playlistPartlyRead = "Only part of this playlist was read. Try again to read the rest."
+    static func continueWith(tunes n: Int) -> String { "\(continueAction) with \(CatalogSearch.tunesTitleCase(n))" }
     static let musicServiceTimedOut = "The music service took too long. Try again."
+    static let playlistNotRead = "Crosstune couldn't read this playlist. Try again."
+    static let playlistsUnavailable =
+        "Playlist links are not available right now. Try again later, or paste your list."
     static let whereToFindTheLink = "Where to find the link"
     static let whereToFindTheLinkOf = [
         (service: "Apple Music:", step: "Share the playlist, then copy its link."),
@@ -190,6 +212,7 @@ public enum ImportCopy {
     static let sheetRefused = "Google didn't give access to the sheet. Try again and allow access."
     static let sheetTooLarge =
         "This sheet has too much in it to import. Split it into smaller sheets, then try again."
+    static let noTunesInSheet = "No tunes found in this sheet."
     static let helpWithSheets = "Help with Google Sheets"
     static let sheetsHelpURL = URL(string: "\(helpURL.absoluteString)/google-sheets")!
 

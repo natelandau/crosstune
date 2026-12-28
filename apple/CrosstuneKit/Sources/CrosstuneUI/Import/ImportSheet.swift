@@ -463,7 +463,7 @@ private struct ImportLifecycle: ViewModifier {
             #endif
             // A sheet that can be covered does not take its disappearance for a close, so a swipe must
             // close it as Cancel does.
-            .interactiveDismissDisabled(model.hasSomethingToLose || model.isAdding || model.canBeCovered)
+            .interactiveDismissDisabled(model.asksBeforeClosing || model.isAdding || model.canBeCovered)
             .onChange(of: model.isClosed) { dismiss() }
             .coversShell(isPickingFile)
             .fileImporter(

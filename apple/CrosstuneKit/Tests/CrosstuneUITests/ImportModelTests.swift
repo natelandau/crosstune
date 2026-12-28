@@ -132,6 +132,31 @@ struct ImportModelTests {
         #expect(added.isClosed)
     }
 
+    /// Everywhere else the text that is left in Paste brings the question.
+    @Test(arguments: [false, true])
+    func theLastPageClosesAtOnceWithTextLeftInPaste(importsAnother: Bool) async throws {
+        try await seed()
+        let model = opened()
+        model.choose(.paste)
+        model.text = "Sally Goodin"
+        model.readFile = { _ in Data("Cluck Old Hen".utf8) }
+        model.openFiles([root.url.appending(path: "tunes.txt")])
+        try await eventually { model.page == .review }
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(model.text == "Sally Goodin")
+        #expect(model.asksBeforeClosing == false)
+
+        if importsAnother {
+            model.readyMainButton(after: model.mainButtonWait)
+            model.importAnotherList()
+            #expect(model.asksBeforeClosing)
+        }
+        model.requestClose()
+        #expect(model.confirmsDiscard == importsAnother)
+        #expect(model.isClosed != importsAnother)
+    }
+
     @Test func aSourceThatWouldReplaceAChangedReviewAsksFirst() async throws {
         try await seed()
         let model = await reviewing("Cluck Old Hen")

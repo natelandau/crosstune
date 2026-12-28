@@ -90,7 +90,7 @@ extension ImportModel {
 
     /// The dropped photos that wait for the answer about AI.
     var photosBehindQuestion: [ChosenPhoto] {
-        if case .choosePhotos(_, let dropped) = permissionPurpose { dropped } else { [] }
+        if case .choosePhotos(_, let dropped) = permissionPurpose { dropped.photos } else { [] }
     }
 
     /// Whether the page on show waits for AI to read a text, or for the answer whether it may.
@@ -112,9 +112,23 @@ extension ImportModel {
 
     /// How many more photos the person can give.
     var roomForPhotos: Int {
-        let room = PhotoPages.mostPages - photos.pages.count
         guard reads.limitOnPhotos == nil else { return 0 }
-        return max(0, min(room, reads.photosLeft.map { $0 - photosToCount } ?? room))
+        return max(0, min(roomInImport, roomInReads ?? roomInImport))
+    }
+
+    /// How many more photos one import can hold.
+    private var roomInImport: Int { PhotoPages.mostPages - photos.pages.count }
+    /// How many more photos the reads left can read, or nil when that is not known.
+    private var roomInReads: Int? { reads.photosLeft.map { $0 - photosToCount } }
+
+    /// What stops more photos than there is room for. Nil while ``photosNote`` already says why none can
+    /// be read.
+    var limitOnMorePhotos: PhotosLimit? {
+        guard reads.limitOnPhotos == nil else { return nil }
+        guard let left = reads.photosLeft, let roomInReads, roomInReads < roomInImport else {
+            return .oneImport(PhotoPages.mostPages)
+        }
+        return reads.freeReadsLeft == nil ? .month(left: left) : .freeReads(left: left)
     }
 
     /// Whether Premium would let the person read the photos that a limit stops now.
@@ -131,7 +145,10 @@ extension ImportModel {
 
     /// Opens the page of the photos, after the question about AI unless the person has allowed it.
     /// `asFirstPage` as in ``startOver(at:)``.
-    func openPhotos(with picker: PhotoPicker? = nil, adding dropped: [ChosenPhoto] = [], asFirstPage: Bool = false) {
+    func openPhotos(
+        with picker: PhotoPicker? = nil, adding dropped: AIPermission.DroppedPhotos = .init(),
+        asFirstPage: Bool = false
+    ) {
         let page = startReading()
         let store = store
         Task {
@@ -140,7 +157,7 @@ extension ImportModel {
             let isAllowed = (try? result.get()) == true
             // Photos that were read show without a new yes, since nothing more is sent for them. The
             // picker of their page asks.
-            let showsPhotos = isAllowed || (dropped.isEmpty && !photos.tunes.isEmpty)
+            let showsPhotos = isAllowed || (dropped.photos.isEmpty && !photos.tunes.isEmpty)
             let allowedPicker = isAllowed ? picker : nil
             if showsPhotos, !asFirstPage, history.next == .photos {
                 chooseSource(.photo)
@@ -160,10 +177,10 @@ extension ImportModel {
         }
     }
 
-    private func showPhotos(with picker: PhotoPicker?, adding dropped: [ChosenPhoto]) {
+    private func showPhotos(with picker: PhotoPicker?, adding dropped: AIPermission.DroppedPhotos) {
         changePage { if $0.previous == .photos { $0.goBack() } else { $0.open(.photos) } }
         showPicker(picker)
-        addPhotos(dropped)
+        addPhotos(dropped.photos, leftOut: dropped.leftOutCount)
     }
 
     private func showPicker(_ picker: PhotoPicker?) {
@@ -181,7 +198,7 @@ extension ImportModel {
             let result = await read(for: page) { await AIPermission.isGiven(for: .photos, in: store) }
             guard let result else { return }
             guard (try? result.get()) != true else { return showPicker(picker) }
-            replaceImport { $0.ask(.photos, for: .choosePhotos(picker, dropped: [])) }
+            replaceImport { $0.ask(.photos, for: .choosePhotos(picker, dropped: .init())) }
         }
     }
 
@@ -189,30 +206,49 @@ extension ImportModel {
     ///
     /// A file is opened as it is taken, so files past the room for photos are left out first.
     func takeDroppedPhotos(_ urls: [URL]) {
+        let taken = urls.prefix(max(0, roomForPhotos - photosBehindQuestion.count))
+        let leftOutCount = urls.count - taken.count
         if page == .photos || showsPhotoReading {
-            addPhotos(urls.prefix(roomForPhotos).map { .file($0) })
-        } else if case .choosePhotos(let picker, let dropped) = permissionPurpose {
-            let more = urls.prefix(max(0, roomForPhotos - dropped.count))
-            permissionPurpose = .choosePhotos(picker, dropped: dropped + more.map { .file($0) })
+            addPhotos(taken.map { .file($0) }, leftOut: leftOutCount)
+        } else if case .choosePhotos(let picker, var dropped) = permissionPurpose {
+            dropped.photos += taken.map { .file($0) }
+            dropped.leftOutCount += leftOutCount
+            permissionPurpose = .choosePhotos(picker, dropped: dropped)
         } else if canChoose(.photos) {
-            openPhotos(adding: urls.prefix(roomForPhotos).map { .file($0) }, asFirstPage: true)
+            openPhotos(adding: .init(photos: taken.map { .file($0) }, leftOutCount: leftOutCount), asFirstPage: true)
         } else {
             failure = sourcesNote
         }
     }
 
-    /// Adds photos that the person chose, as many as there is room for. On the page that shows the
-    /// read they join it.
-    func addPhotos(_ chosen: [ChosenPhoto]) {
+    /// Adds photos that the person chose, as many as there is room for, and says why when some are left
+    /// out. On the page that shows the read they join it. `leftOutCount` says how many more they chose.
+    func addPhotos(_ chosen: [ChosenPhoto], leftOut leftOutCount: Int = 0) {
         let taken = Array(chosen.prefix(roomForPhotos))
-        guard !taken.isEmpty, !isAdding, !isClosed else { return }
-        failure = nil
+        let isAnyLeftOut = leftOutCount > 0 || taken.count < chosen.count
+        let note =
+            isAnyLeftOut ? limitOnMorePhotos.map { ImportCopy.photosLeftOut(added: taken.count, limit: $0) } : nil
+        guard !taken.isEmpty || note != nil, !isAdding, !isClosed else { return }
+        failure = note
+        guard !taken.isEmpty else { return }
         photos.add(taken) { [weak self] unreadable in
             guard let self, !unreadable.isEmpty, !isClosed else { return }
-            failure = ScanCopy.unreadable(unreadable)
+            // Both can be true of the same photos, and this one often comes at once.
+            let stillShown = failure == note ? note : nil
+            failure = [ScanCopy.unreadable(unreadable), stillShown].compactMap(\.self).joined(separator: " ")
             reportReadFailure(.unreadableFile)
         }
         if showsPhotoReading { photos.readWaitingPages(photos.isRunning ? photoRun : newPhotoRun()) }
+    }
+
+    /// Lets a photo go before AI reads it. The others are numbered again, also in the review that Back
+    /// left.
+    func removePhoto(_ id: PhotoPage.ID) {
+        guard page == .photos, !isReading, !confirmsDiscard, let number = photos.remove(id) else { return }
+        failure = nil
+        review?.photoWasRemoved(number: number)
+        // With no photo left to try, nothing else could show that such a limit is over.
+        if !photos.hasPagesToSend { reads.forgetLastingLimitOnPhotos() }
     }
 
     // MARK: Reading photos
@@ -220,7 +256,9 @@ extension ImportModel {
     /// Reads the photos that have no answer, or opens the review of the ones that were read. A review
     /// of the same photos that the person changed stays, and the photos with no answer show before it.
     func continueFromPhotos() async {
-        if !photos.isAllRead, hasEdits, case .photos(photos.pages.map(\.id), _)? = history.nextBasis {
+        if !photos.isAllRead, hasEdits, case .photos(let given, _)? = history.nextBasis,
+            photos.pages.allSatisfy({ given.contains($0.id) })
+        {
             return showPhotosBeforeReview()
         }
         guard !photos.isAllRead else {
@@ -277,7 +315,7 @@ extension ImportModel {
     /// Shows the photos with no answer before the review that the person changed. The ones that Back
     /// kept from being sent go out now.
     private func showPhotosBeforeReview() {
-        openReadingBeforeReview()
+        showReading(of: .photos) { $0.openBeforeNext(.reading) }
         let isInterrupted = photos.stop == nil || photos.stop == .notAllowed
         if photos.isReading || (isInterrupted && photos.pages.contains(where: \.isWaiting)) {
             photos.readWaitingPages(newPhotoRun())

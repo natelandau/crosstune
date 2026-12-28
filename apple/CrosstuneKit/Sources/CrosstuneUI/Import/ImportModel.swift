@@ -29,7 +29,7 @@ public final class ImportModel {
     @ObservationIgnored var awaitedText: TextKey?
     /// The link to a playlist that the person gave.
     var playlist = ""
-    /// What was read of a playlist whose review is not open yet. It stays after Back, for the same link.
+    /// What was read of a playlist that was not read to its end. It stays after Back, for the same link.
     var playlistRead: PlaylistRead?
     /// Why the read of the playlist stopped, on the page that shows the read.
     var playlistStopNote: String?
@@ -250,14 +250,16 @@ public final class ImportModel {
     /// its change, and dropped photos that wait for an answer would be lost, so then a question comes
     /// first.
     ///
-    /// From the review of photos of which some have no answer, it leads to the page that shows those.
+    /// From the review of photos of which some have no answer, it leads to the page that shows those. From
+    /// the review of a part of a playlist, it leads to where the person can read the rest.
     public func back() {
         guard !isAdding else { return }
         askDiscard(when: pendingChoices != nil || !photosBehindQuestion.isEmpty) { model in
             if model.page == .review, model.history.previous == .photos, !model.photos.isAllRead {
-                model.readingKind = .photos
-                model.changePage { $0.goBack(toNew: .reading) }
-                return
+                return model.showReading(of: .photos) { $0.goBack(toNew: .reading) }
+            }
+            if model.reviewsPartOfPlaylist {
+                return model.showStoppedPlaylist { $0.goBack(toNew: .reading) }
             }
             model.changePage { [showsColumnsOnReview = model.showsColumnsOnReview] history in
                 history.goBack()
@@ -326,15 +328,12 @@ public final class ImportModel {
     }
 
     /// Opens the page that shows how far a read has come, in place of any page ahead.
-    func openReading(of kind: ReadingKind) {
-        readingKind = kind
-        changePage { $0.open(.reading) }
-    }
+    func openReading(of kind: ReadingKind) { showReading(of: kind) { $0.open(.reading) } }
 
-    /// Opens the page that shows the photos with no answer, and keeps the review ahead.
-    func openReadingBeforeReview() {
-        readingKind = .photos
-        changePage { $0.openBeforeNext(.reading) }
+    /// Changes to a page of the history that shows a read of `kind`.
+    func showReading(of kind: ReadingKind, _ change: (inout ImportPageHistory) -> Void) {
+        readingKind = kind
+        changePage(change)
     }
 
     /// Stops what the page that shows reads. Photos and texts that were sent finish.
@@ -360,16 +359,20 @@ public final class ImportModel {
             || hasTextReadToLose || review != nil || columns != nil || (workbook != nil && !hasImportedTab)
     }
 
-    /// Closes the sheet, after a question when there is something to lose.
+    /// Whether closing asks first. The last page says that the import is done, so nothing is asked there,
+    /// also when the person gave something to another source.
+    var asksBeforeClosing: Bool { !isDone && hasSomethingToLose }
+
+    /// Closes the sheet, after a question when ``asksBeforeClosing`` says so.
     public func requestClose() {
         guard !isAdding else { return }
-        askDiscard(when: hasSomethingToLose) { $0.close() }
+        askDiscard(when: asksBeforeClosing) { $0.close() }
     }
 
     /// Closes the sheet as ``requestClose()`` does, to show the plans once it is gone.
     func requestPremium() {
         guard !isAdding else { return }
-        askDiscard(when: hasSomethingToLose) { model in
+        askDiscard(when: asksBeforeClosing) { model in
             model.opensPlanAfterClose = true
             model.close()
         }
@@ -561,6 +564,7 @@ public final class ImportModel {
             await openText(found, opening: opening, from: basis) { model in
                 // This text took the place of the link.
                 model.playlist = ""
+                model.playlistRead = nil
             }
         }
     }
@@ -930,7 +934,10 @@ public final class ImportModel {
             let result = try await review.add()
             // A list or a link that the person gave and did not import stays.
             if history.contains(.paste) { text = "" }
-            if history.contains(.link) { playlist = "" }
+            if history.contains(.link) {
+                playlist = ""
+                playlistRead = nil
+            }
             // Only what this import added goes. The next one can read the other photos.
             if history.contains(.photos) { photos.keepOnly(pagesNotInReview) }
             if history.contains(.tab) { hasImportedTab = true }

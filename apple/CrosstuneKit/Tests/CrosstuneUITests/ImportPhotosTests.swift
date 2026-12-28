@@ -1521,6 +1521,183 @@ struct ImportPhotosTests {
         #expect(model.requestedPicker == nil)
     }
 
+    /// Which limit leaves photos out, by the reads left, the photos there are, and the ones chosen now.
+    struct ChosenPhotos: Sendable {
+        let used: Int
+        let limit: Int?
+        let before: Int
+        let chosen: Int
+        let added: Int
+        let reason: PhotosLimit?
+
+        init(used: Int = 0, limit: Int?, before: Int = 0, chosen: Int, added: Int, _ reason: PhotosLimit?) {
+            self.used = used
+            self.limit = limit
+            self.before = before
+            self.chosen = chosen
+            self.added = added
+            self.reason = reason
+        }
+    }
+
+    @Test(arguments: [
+        ChosenPhotos(limit: 3, chosen: 3, added: 3, nil),
+        ChosenPhotos(limit: 3, chosen: 5, added: 3, .freeReads(left: 3)),
+        ChosenPhotos(limit: 3, before: 2, chosen: 4, added: 1, .freeReads(left: 3)),
+        ChosenPhotos(limit: 3, before: 3, chosen: 1, added: 0, .freeReads(left: 3)),
+        ChosenPhotos(used: 2, limit: 3, chosen: 2, added: 1, .freeReads(left: 1)),
+        ChosenPhotos(limit: 100, chosen: 21, added: 20, .oneImport(20)),
+        ChosenPhotos(limit: nil, before: 19, chosen: 2, added: 1, .oneImport(20)),
+        ChosenPhotos(limit: nil, before: 20, chosen: 1, added: 0, .oneImport(20)),
+        ChosenPhotos(used: 295, limit: nil, chosen: 8, added: 5, .month(left: 5)),
+        ChosenPhotos(used: 295, limit: nil, before: 5, chosen: 1, added: 0, .month(left: 5)),
+    ])
+    func theLimitThatLeavesPhotosOutIsNamed(_ given: ChosenPhotos) async throws {
+        try await seed(photos: true)
+        let model = try await holding(given.before, FakeImportService(used: given.used, limit: given.limit))
+        try await add(photos(given.chosen, from: given.before + 1), to: model)
+        #expect(model.photos.pages.count == given.before + given.added)
+        #expect(model.failure == given.reason.map { ImportCopy.photosLeftOut(added: given.added, limit: $0) })
+    }
+
+    @Test(arguments: [false, true])
+    func droppedPhotosPastTheRoomAreNamed(isAllowed: Bool) async throws {
+        try await seed(photos: isAllowed)
+        let model = await opened(FakeImportService(limit: 3))
+        model.openFiles(try (1...2).map { try photoFile("\($0).jpg") })
+        if !isAllowed {
+            try await eventually { isAskingAboutAI(model) }
+            model.openFiles(try (3...5).map { try photoFile("\($0).jpg") })
+            await press({ await model.allowAI() }, in: model)
+        } else {
+            try await eventually { model.page == .photos }
+            model.openFiles(try (3...5).map { try photoFile("\($0).jpg") })
+        }
+        try await eventually { model.photos.pages.count == 3 && model.photos.isPreparing == false }
+        let added = isAllowed ? 1 : 3
+        #expect(model.failure == ImportCopy.photosLeftOut(added: added, limit: .freeReads(left: 3)))
+    }
+
+    /// The two messages are about different photos.
+    @Test func aPhotoThatCannotBeOpenedDoesNotHideThatOthersWereLeftOut() async throws {
+        try await seed(photos: true)
+        let model = try await holding(0, FakeImportService(limit: 2))
+        let broken = ChosenPhoto(name: "Photo 1") { throw PreparedScan.Error.undecodable }
+        try await add([broken] + photos(2, from: 2), to: model)
+        let failure = try #require(model.failure)
+        #expect(failure.contains(ScanCopy.unreadable(["Photo 1"])))
+        #expect(failure.contains(ImportCopy.photosLeftOut(added: 2, limit: .freeReads(left: 2))))
+    }
+
+    // MARK: Removing a photo
+
+    private func removePhoto(_ number: Int, in model: ImportModel) throws {
+        model.removePhoto(try #require(model.photos.pages.dropFirst(number - 1).first).id)
+    }
+
+    @Test func aRemovedPhotoIsNotSentAndTheOthersAreNumberedAgain() async throws {
+        let service = FakeImportService(limit: 3)
+        try await seed(photos: true)
+        let model = try await holding(3, service)
+        #expect(model.roomForPhotos == 0)
+        let kept = model.photos.pages.dropFirst().map(\.id)
+        try removePhoto(1, in: model)
+        #expect(model.photos.pages.map(\.id) == kept)
+        #expect(model.freeReadsToUse == 2)
+        #expect(model.roomForPhotos == 1)
+
+        await model.pressContinue()
+        try await eventually { model.page == .review }
+        #expect(service.sentPages == [1, 2])
+        #expect(model.review?.rows.map(\.tune.page) == [1, 2])
+    }
+
+    @Test func aPhotoIsRemovedWhileItIsPrepared() async throws {
+        try await seed(photos: true)
+        let model = try await holding(0, FakeImportService())
+        model.addPhotos(photos(3))
+        try removePhoto(2, in: model)
+        try await eventually { model.photos.isPreparing == false }
+        #expect(model.photos.pages.count == 2)
+        #expect(model.failure == nil)
+    }
+
+    /// An answer that is there or on its way is paid for.
+    @Test func onlyAPhotoWithNoAnswerCanBeRemoved() async throws {
+        let service = FakeImportService()
+        service.answer(page: 2, .failure(.refused))
+        service.hold(3)
+        try await seed(photos: true)
+        let model = try await holding(4, service)
+        service.holdBeforeSend(4)
+        await model.pressContinue()
+        try await eventually { service.sentPages == [1, 2, 3] && model.photos.pages[1].hasFailed }
+        try removePhoto(2, in: model)
+        #expect(model.photos.pages.count == 4)
+
+        model.back()
+        #expect(model.page == .photos)
+        service.release(4)
+        try await eventually { model.photos.pages[3].isWaiting }
+        #expect(model.photos.pages.map(\.canBeRemoved) == [false, true, false, true])
+        try removePhoto(1, in: model)
+        try removePhoto(3, in: model)
+        #expect(model.photos.pages.count == 4)
+        try removePhoto(4, in: model)
+        try removePhoto(2, in: model)
+        #expect(model.photos.pages.count == 2)
+        service.release(3)
+        try await eventually { model.photos.isAllRead }
+    }
+
+    /// The API alone knows when the limit of a day is over, and it takes a photo to ask.
+    @Test func removingTheLastUnreadPhotoEndsTheLimitOfADay() async throws {
+        let service = FakeImportService()
+        service.answer(page: 1, .failure(.dailyLimit))
+        try await seed(photos: true)
+        let model = try await holding(1, service)
+        await model.pressContinue()
+        try await eventually { model.canRetryPhotos }
+        model.back()
+        try removePhoto(1, in: model)
+        #expect(model.roomForPhotos > 0)
+        model.back()
+        #expect(model.page == .source)
+        #expect(model.canChoose(.photos))
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func aRemovedPhotoKeepsTheReviewOfTheOthers(isEdited: Bool, leavesAnUnreadPhoto: Bool) async throws {
+        let service = FakeImportService()
+        service.answer(page: 1, .failure(.refused))
+        service.answer(page: 3, .failure(.refused))
+        try await seed(photos: true)
+        let model = try await holding(leavesAnUnreadPhoto ? 3 : 2, service)
+        await model.pressContinue()
+        try await eventually { model.photos.isReading == false }
+        await model.pressContinue()
+        #expect(model.review?.rows.map(\.tune.page) == [2])
+        if isEdited { model.review?.setTitle("Edited", row: "row-0") }
+        model.back()
+        model.back()
+        #expect(model.page == .photos)
+        try removePhoto(1, in: model)
+        // The row still leads to its own photo.
+        #expect(model.review?.rows.map(\.tune.page) == [1])
+        #expect(model.review?.isEdited == isEdited)
+
+        service.answer(page: 2, .tunes(["Tune of page 3"]))
+        await model.pressContinue()
+        #expect(model.confirmsDiscard == false)
+        if isEdited {
+            #expect(model.page == (leavesAnUnreadPhoto ? .reading : .review))
+            #expect(titles(model) == ["Edited"])
+        } else {
+            try await eventually { model.page == .review }
+            #expect(titles(model) == (leavesAnUnreadPhoto ? ["Tune of page 2", "Tune of page 3"] : ["Tune of page 2"]))
+        }
+    }
+
     private func photoFile(_ name: String) throws -> URL {
         let file = root.url.appending(path: name)
         try PageImage.make(from: Self.image(gray: 9)).jpeg.write(to: file)
@@ -1806,6 +1983,21 @@ struct ImportPhotosTests {
         #expect(model.photos.tunes.map(\.title) == ["Tune of page 2", "Tune of page 3"])
         #expect(model.photos.pages.map(\.isWaiting) == [false, false, true])
         #expect(model.hasSomethingToLose)
+    }
+
+    /// The tunes are in the catalog, so the last page asks nothing, whatever is left of the photos.
+    @Test func theLastPageClosesAtOnceAndCancelsTheReads() async throws {
+        let service = FakeImportService()
+        let model = try await reviewingDuringARead(service)
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(model.hasSomethingToLose)
+        #expect(service.running == 2)
+        model.requestClose()
+        #expect(model.confirmsDiscard == false)
+        #expect(model.isClosed)
+        #expect(model.photos.pages.isEmpty)
+        try await eventually { service.running == 0 }
     }
 
     /// A person can leave a photo that is read, and import a pasted list meanwhile.

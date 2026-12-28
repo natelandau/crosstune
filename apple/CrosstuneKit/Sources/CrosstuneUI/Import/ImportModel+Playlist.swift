@@ -30,6 +30,9 @@ extension ImportModel {
     func continueFromLink() async {
         let link = playlistAddress
         guard !history.isNext(from: .playlist(link)) else { return await goForward() }
+        guard !history.isNext(from: .partOfPlaylist(link)) else {
+            return showStoppedPlaylist { $0.openBeforeNext(.reading) }
+        }
         replaceImport { model in
             if model.playlistRead?.link != link { model.playlistRead = PlaylistRead(link: link) }
             model.openReading(of: .playlist)
@@ -38,12 +41,46 @@ extension ImportModel {
         }
     }
 
-    /// Goes on with a read that stopped, from the part that it reached.
+    /// Goes on with a read that stopped, from the part that it reached. The review of the part before is
+    /// let go, after a question when the person changed it.
     func retryPlaylist() {
         guard playlistStopNote != nil, !isReading, !confirmsDiscard else { return }
-        playlistStopNote = nil
-        let page = pageChanges
-        Task { await readPlaylist(for: page) }
+        replaceImport { model in
+            // Only from the page of the link does a new page take the place of the ones ahead.
+            model.changePage { history in
+                history.goBack()
+                history.open(.reading)
+            }
+            let page = model.pageChanges
+            Task { await model.readPlaylist(for: page) }
+        }
+    }
+
+    /// How many tunes a playlist gave before its read stopped. Nil when the person cannot go on with them.
+    var tunesOfStoppedPlaylist: Int? {
+        guard playlistStopNote != nil, let count = playlistRead?.tunes.count, count > 0 else { return nil }
+        return count
+    }
+
+    /// Opens the review of the tunes that were read before the playlist stopped. The review that Back
+    /// left stays, with the person's changes.
+    func continueWithPartOfPlaylist() async {
+        guard tunesOfStoppedPlaylist != nil, let link = playlistRead?.link, !isReading, !confirmsDiscard
+        else { return }
+        guard !history.isNext(from: .partOfPlaylist(link)) else { return await goForward() }
+        await openPlaylistReview()
+    }
+
+    /// Whether the review is of a playlist that stopped, so Back leads to where the person can read on.
+    var reviewsPartOfPlaylist: Bool {
+        guard page == .review, let link = playlistRead?.link else { return false }
+        return history.currentBasis == .partOfPlaylist(link)
+    }
+
+    /// Shows the page of a playlist that stopped again, with the review of its part ahead.
+    func showStoppedPlaylist(_ change: (inout ImportPageHistory) -> Void) {
+        showReading(of: .playlist, change)
+        playlistStopNote = ImportCopy.playlistPartlyRead
     }
 
     private func readPlaylist(for page: Int) async {
@@ -51,7 +88,7 @@ extension ImportModel {
         while let playlist = playlistRead, !playlist.isComplete {
             // The account can change between two parts.
             guard let service = importService() else {
-                playlistStopNote = playlistStopMessage(ImportFailure.notConfigured)
+                playlistStopNote = playlistStopMessage(nil)
                 reportReadFailure(.other)
                 return
             }
@@ -69,40 +106,49 @@ extension ImportModel {
                 }
             }
         }
+        await openPlaylistReview()
+    }
+
+    /// Opens the review of what was read. A part stays, so that its read can go on.
+    private func openPlaylistReview() async {
         guard let opening = await readOpening(for: startReading()), let playlist = playlistRead,
             let service = playlistLink(in: playlist.link)
         else { return }
-        playlistRead = nil
+        if playlist.isComplete { playlistRead = nil }
         openReview(
             makeReview(
                 of: ListRead(tunes: playlist.tunes, lineCount: 0), by: .playlist,
                 unreadCount: playlist.goesOnPastLimit ? 1 : 0,
                 playlist: ReviewedPlaylist(service: service, name: playlist.name), opening: opening),
-            from: .playlist(playlist.link))
+            from: playlist.isComplete ? .playlist(playlist.link) : .partOfPlaylist(playlist.link))
     }
 
     private func playlistReadStopped(_ error: any Error) {
         logFailure(error)
         reportReadFailure(ImportReadFailure(error))
-        guard error as? ImportFailure != .privatePlaylist else {
+        let failure = error as? ImportFailure
+        // Tunes that were read stay in reach, also when the playlist became private since.
+        guard failure != .privatePlaylist || playlistRead?.tunes.isEmpty == false else {
             // The person can only change the link, or share the playlist and read it from its start.
             playlistRead = nil
             changePage { $0.goBack() }
-            failure = ImportCopy.privatePlaylist
+            self.failure = ImportCopy.privatePlaylist
             return
         }
-        playlistStopNote = playlistStopMessage(error)
+        playlistStopNote = playlistStopMessage(failure ?? .other)
     }
 
-    /// What the page says over Try Again, for every reason that a playlist stops before its end.
-    private func playlistStopMessage(_ error: any Error) -> String {
+    /// What the page says over Try Again, for every reason that a playlist stops before its end. Nil says
+    /// that nothing can be read through the API now.
+    private func playlistStopMessage(_ failure: ImportFailure?) -> String {
         // With tunes read, that some are missing matters more than the reason.
         guard playlistRead?.tunes.isEmpty != false else { return ImportCopy.playlistPartlyRead }
-        return switch error as? ImportFailure {
+        return switch failure {
+        case nil: ImportCopy.photosAndLinksUnavailable
         case .offline: ImportCopy.offline
-        case .notConfigured: ImportCopy.photosAndLinksUnavailable
+        case .notConfigured: ImportCopy.playlistsUnavailable
         case .timedOut: ImportCopy.musicServiceTimedOut
-        default: failureMessage(error)
+        default: ImportCopy.playlistNotRead
         }
     }
 }
