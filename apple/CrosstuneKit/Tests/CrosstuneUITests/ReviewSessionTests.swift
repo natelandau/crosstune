@@ -31,11 +31,13 @@ struct ReviewSessionTests {
     /// Adds a catalog tune, and gives the ID that a merge names it by.
     @discardableResult
     private func addToCatalog(
-        _ title: String, key: String? = nil, links: [String] = [], isArchived: Bool = false
+        _ title: String, key: String? = nil, learnedFromNames: [String] = [], links: [String] = [],
+        isArchived: Bool = false
     ) async throws -> String {
         try await store.write { writer in
             let created = try writer.createTune(
-                TuneInput(title: title, key: key), userTune: UserTuneInput(status: "known"), at: noon)
+                TuneInput(title: title, key: key),
+                userTune: UserTuneInput(status: "known", learnedFromNames: learnedFromNames), at: noon)
             for url in links {
                 try writer.addLink(tuneID: created.tuneID, link: LinkSheetModel.input(url, resolved: nil), at: noon)
             }
@@ -127,6 +129,16 @@ struct ReviewSessionTests {
         #expect(review.mergeCount == 2)
         review.keepBothForAll()
         #expect(review.questions.map(\.answer) == [.keepBoth, .keepBoth])
+    }
+
+    @Test(arguments: [(["Tom", "Rachel"], "D · from Tom, Rachel · Known"), ([], "D · Known")])
+    func theLineOfACatalogTuneSaysWhoItWasLearnedFrom(names: [String], line: String) async throws {
+        try await addToCatalog("Soldier's Joy", key: "D", learnedFromNames: names)
+        let review = try await review([FoundTune(title: "Soldier's Joy", key: "D", learnedFromNames: ["Ann"])])
+        let question = try #require(review.questions.first)
+        let entry = try #require(review.sameNameEntry(question, places: review.rowPlaces))
+        #expect(entry.ownLine.text == "D · from Ann")
+        #expect(entry.candidateLines.map(\.text) == [line])
     }
 
     @Test("the tunes that are hard to read are asked about first")

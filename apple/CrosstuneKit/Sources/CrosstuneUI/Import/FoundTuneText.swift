@@ -20,11 +20,14 @@ enum FoundTuneText {
     /// What a row says that shows its key and status itself.
     static func otherDetails(_ tune: FoundTune, played: Set<String>) -> String {
         joined(
-            tunings(tune.storedTunings(in: [:]), played: played) + [
-                tune.looseTuning?.nilIfBlank,
-                tune.learnedFromNames.isEmpty ? nil : ImportCopy.learnedFrom(tune.learnedFromNames),
-                tune.performer,
-            ])
+            tuningsAndSource(
+                tunings(tune.storedTunings(in: [:]), played: played) + [tune.looseTuning?.nilIfBlank],
+                learnedFromNames: tune.learnedFromNames) + [tune.performer])
+    }
+
+    /// The parts that a found tune and a catalog tune both show after the key, in one order.
+    private static func tuningsAndSource(_ tunings: [String?], learnedFromNames: [String]) -> [String?] {
+        tunings + [learnedFromNames.isEmpty ? nil : ImportCopy.learnedFrom(learnedFromNames)]
     }
 
     /// What a row shows under a column of its table: the tune's own value where the person can change
@@ -65,7 +68,8 @@ enum FoundTuneText {
     static func details(_ entry: CatalogTune, recordingCount: Int, played: Set<String>) -> String {
         joined(
             [KeyModeText.row(key: entry.tune.key, modes: entry.tune.modes)?.text]
-                + tunings(entry.tune.tunings, played: played)
+                + tuningsAndSource(
+                    tunings(entry.tune.tunings, played: played), learnedFromNames: entry.userTune.learnedFromNames)
                 + [
                     StatusStyle.label(entry.userTune.status), entry.isArchived ? TuneRowText.archived : nil,
                     recordingCount > 0 ? StatsCopy.countRecordings(recordingCount) : nil,
