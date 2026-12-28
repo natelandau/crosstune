@@ -5,6 +5,10 @@ import { ImportReadError } from '../importReadError'
 /** The most bytes that the parts of one workbook unpack to, all together. */
 const UNPACKED_LIMIT = 50_000_000
 
+// A workbook has a few parts for each tab and image. Many tabs can name entries that share one
+// packed part, and each is unpacked and parsed.
+const MOST_ENTRIES = 10_000
+
 // Deflate grows data at most about 1,000 times, so one push stays far under the limit.
 const PACKED_CHUNK_BYTES = 4_096
 
@@ -74,6 +78,7 @@ function findEndOfCentralDirectory(zip: ZipBytes): number {
 function readCentralDirectory(zip: ZipBytes): Map<string, PackedPart> {
   const end = findEndOfCentralDirectory(zip)
   const count = zip.uint16(end + 10)
+  if (count > MOST_ENTRIES) throw new ImportReadError('workbook', 'too_large')
   let offset = zip.uint32(end + 16)
   const parts = new Map<string, PackedPart>()
   const decoder = new TextDecoder()

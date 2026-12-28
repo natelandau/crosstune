@@ -87,23 +87,31 @@ const SHORTEST_ATTRIBUTE = ' a=""'.length
 const MOST_NAMESPACES = 1_000
 const USUAL_NAMESPACES_OF_ELEMENT = 2
 
+// Every element and attribute compares or copies the whole name of its namespace.
+const LONGEST_NAMESPACE = 255
+
 const TAG_NAME = /<[^\s<>/]+/y
-const ATTRIBUTE = /\s+([^\s=<>"'/]+)\s*=\s*(?:"[^"]*"|'[^']*')/y
-const NAMESPACE = /\sxmlns[:=]/g
+const ATTRIBUTE = /\s+([^\s=<>"'/]+)\s*=\s*("[^"]*"|'[^']*')/y
+const NAMESPACE = /\sxmlns[\s:=]/g
 const NAMESPACE_NAME = /^xmlns(?::|$)/
 
-/** The names of the attributes in a start tag, up to one more than the limit. */
-function attributeNames(xml: string, tagStart: number): string[] {
+interface Attribute {
+  name: string
+  length: number
+}
+
+/** The attributes of a start tag, with the length of each value, up to one more than the limit. */
+function readAttributes(xml: string, tagStart: number): Attribute[] {
   TAG_NAME.lastIndex = tagStart
   if (!TAG_NAME.test(xml)) return []
   ATTRIBUTE.lastIndex = TAG_NAME.lastIndex
-  const names: string[] = []
-  while (names.length <= MOST_ATTRIBUTES) {
-    const name = ATTRIBUTE.exec(xml)?.[1]
-    if (name === undefined) break
-    names.push(name)
+  const attributes: Attribute[] = []
+  while (attributes.length <= MOST_ATTRIBUTES) {
+    const [, name, quoted] = ATTRIBUTE.exec(xml) ?? []
+    if (name === undefined || quoted === undefined) break
+    attributes.push({ name, length: quoted.length - 2 })
   }
-  return names
+  return attributes
 }
 
 function refuseManyAttributes(xml: string): void {
@@ -113,7 +121,7 @@ function refuseManyAttributes(xml: string): void {
     const length = (next < 0 ? xml.length : next) - start
     if (
       length > MOST_ATTRIBUTES * SHORTEST_ATTRIBUTE &&
-      attributeNames(xml, start).length > MOST_ATTRIBUTES
+      readAttributes(xml, start).length > MOST_ATTRIBUTES
     ) {
       throw new ImportReadError('workbook', 'too_large')
     }
@@ -121,16 +129,18 @@ function refuseManyAttributes(xml: string): void {
   }
 }
 
-function refuseManyNamespaces(xml: string): void {
+function refuseHarmfulNamespaces(xml: string): void {
   let total = 0
   NAMESPACE.lastIndex = 0
   for (;;) {
     const match = NAMESPACE.exec(xml)
     if (!match) return
-    const names = attributeNames(xml, xml.lastIndexOf('<', match.index))
-    const namespaces = names.filter((name) => NAMESPACE_NAME.test(name)).length
-    total += Math.max(0, namespaces - USUAL_NAMESPACES_OF_ELEMENT)
-    if (total > MOST_NAMESPACES) throw new ImportReadError('workbook', 'too_large')
+    const namespaces = readAttributes(xml, xml.lastIndexOf('<', match.index)).filter(({ name }) =>
+      NAMESPACE_NAME.test(name),
+    )
+    total += Math.max(0, namespaces.length - USUAL_NAMESPACES_OF_ELEMENT)
+    const isTooLong = namespaces.some(({ length }) => length > LONGEST_NAMESPACE)
+    if (isTooLong || total > MOST_NAMESPACES) throw new ImportReadError('workbook', 'too_large')
     // The text after the tag can hold the same words, so go on at the next tag.
     const next = xml.indexOf('<', match.index)
     if (next < 0) return
@@ -148,7 +158,7 @@ export function parseXml(bytes: Uint8Array, check?: (xml: string) => void): Elem
   if (text.includes('<!DOCTYPE')) throw new ImportReadError('workbook', 'not_a_workbook')
   const xml = withoutComments(text)
   refuseManyAttributes(xml)
-  refuseManyNamespaces(xml)
+  refuseHarmfulNamespaces(xml)
   check?.(xml)
   const document = new DOMParser().parseFromString(xml, 'application/xml')
   if (document.getElementsByTagNameNS('*', 'parsererror').length > 0) {

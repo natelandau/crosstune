@@ -59,6 +59,7 @@ test.each([
   ['shared strings', { rows: '', sharedStrings: '<si/>'.repeat(1_000_001) }],
   ['attributes of one element', { rows: `<e${' a=""'.repeat(300)}/>` }],
   ['namespaces of nested elements', { rows: nested.join('') + '</e>'.repeat(nested.length) }],
+  ['characters in a namespace name', { rows: `<e xmlns = "${'a'.repeat(1_000)}"/>` }],
 ])('refuses too many %s before parsing them', (_, parts) => {
   const parse = vi.spyOn(DOMParser.prototype, 'parseFromString')
   expect(() => readWorkbook(workbookOf(parts))).toThrow(
@@ -140,4 +141,12 @@ test('opens a workbook with a CDATA section in every cell, without parsing one',
   const { tabs } = readWorkbook(workbookOf({ rows: row.repeat(100) }))
   expect(tabs[0]?.rows).toEqual(Array.from({ length: 100 }, () => ['Lost Girl']))
   expect(parse.mock.calls.some(([xml]) => String(xml).includes('<![CDATA['))).toBe(false)
+})
+
+test('refuses a zip file with more entries than any workbook has', () => {
+  const parts = unzipSync(workbookOf({ rows: '' }))
+  for (let index = 0; index < 10_000; index += 1) parts[`xl/${index}`] = new Uint8Array()
+  expect(() => readWorkbook(zipSync(parts, { level: 0 }))).toThrow(
+    new ImportReadError('workbook', 'too_large'),
+  )
 })

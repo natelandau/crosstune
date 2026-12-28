@@ -22,8 +22,8 @@ const RELATIONSHIP_NAMESPACES = [
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
   'http://purl.oclc.org/ooxml/officeDocument/relationships',
 ]
-// Windows allows 260 characters for a whole path. Every target is joined to the folder of this name.
-const LONGEST_WORKBOOK_PART_NAME = 260
+// No real file has a longer one. Every target is joined to the folder of this name.
+const LONGEST_WORKBOOK_PART_NAME = 255
 const HIDDEN_STATES: ReadonlySet<string | null> = new Set(['hidden', 'veryHidden'])
 
 interface Relationship {
