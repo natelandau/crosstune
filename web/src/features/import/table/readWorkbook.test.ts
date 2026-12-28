@@ -37,7 +37,7 @@ test.each([
   ['str', 'Lost <!-- <v> --><![CDATA[<!-- Girl]]>', 'Lost <!-- Girl'],
   ['str', 'Lost <!-- a -- b -->Girl', 'Lost Girl'],
   ['str', 'Lost <?a?>Girl', 'Lost Girl'],
-  ['str', 'Lost\r<?a?>\nGirl', 'Lost\n\nGirl'],
+  ['str', 'Lost\r\r<?a?>\nGirl', 'Lost\n\n\nGirl'],
   ['str', '<![CDATA[Lost &amp; <b>]]]]><![CDATA[>Girl]]>', 'Lost &amp; <b>]]>Girl'],
 ])('a cell of the kind %s with the value "%s" holds "%s"', (kind, value, text) => {
   const rows = `<row><c t="${kind}"><v>${value}</v></c><c><v>1</v></c></row>`
@@ -60,6 +60,7 @@ test.each([
   ['attributes of one element', { rows: `<e${' a=""'.repeat(300)}/>` }],
   ['namespaces of nested elements', { rows: nested.join('') + '</e>'.repeat(nested.length) }],
   ['characters in a namespace name', { rows: `<e xmlns = "${'a'.repeat(1_000)}"/>` }],
+  ['characters in CDATA', { rows: `<e/>${`<![CDATA[${'a'.repeat(5_000_001)}]]>`.repeat(2)}` }],
 ])('refuses too many %s before parsing them', (_, parts) => {
   const parse = vi.spyOn(DOMParser.prototype, 'parseFromString')
   expect(() => readWorkbook(workbookOf(parts))).toThrow(
@@ -93,6 +94,8 @@ test.each([
 test.each([
   ['as many cells in one place as the limit allows', wideRows + cellsInOnePlace(64), 3_907],
   ['cells past column IV', longCells(401, 'IW1'), 0],
+  ['a namespace name of 60 references', `<row xmlns="${'&amp;'.repeat(60)}"/>`, 0],
+  ['as much CDATA as the limit allows', `<![CDATA[${'a'.repeat(10_000_000)}]]>`, 0],
   ['cells with only a style', wideRows + '<row><c r="A1" s="1"/></row>'.repeat(65), 3_906],
 ])('opens a workbook with %s', (_, rows, count) => {
   const workbook = readWorkbook(workbookOf({ rows, sharedStrings: longString }))
@@ -141,6 +144,13 @@ test('opens a workbook with a CDATA section in every cell, without parsing one',
   const { tabs } = readWorkbook(workbookOf({ rows: row.repeat(100) }))
   expect(tabs[0]?.rows).toEqual(Array.from({ length: 100 }, () => ['Lost Girl']))
   expect(parse.mock.calls.some(([xml]) => String(xml).includes('<![CDATA['))).toBe(false)
+})
+
+test('opens a workbook with old line breaks around a comment before its root', () => {
+  const parts = unzipSync(workbookOf({ rows: '<row><c><v>7</v></c></row>' }))
+  const start = '<?xml version="1.0"?>\r\r<!-- a -->\r'
+  parts['xl/tab.xml'] = strToU8(start + strFromU8(parts['xl/tab.xml'] ?? new Uint8Array()))
+  expect(readWorkbook(zipSync(parts)).tabs[0]?.rows).toEqual([['7']])
 })
 
 test('refuses a zip file with more entries than any workbook has', () => {

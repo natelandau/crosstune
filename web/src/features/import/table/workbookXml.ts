@@ -20,6 +20,9 @@ const COMMENT = '<!--'
 const CDATA = '<![CDATA['
 const NOT_A_TAG = /<!--|<!\[CDATA\[|<\?(?!xml[\s?])/g
 
+// Escaping makes a text up to five times as long.
+const MOST_CDATA_CHARACTERS = 10_000_000
+
 /** The part of an XML text that a comment, a CDATA section, or an instruction takes up. */
 interface Section {
   contentStart: number
@@ -40,13 +43,15 @@ function escapeText(text: string): string {
 }
 
 /**
- * Escape the last character of a text where it would join with the text after it: XML does not
- * allow `]]>` in text, and a parser reads `\r\n` as one line break.
+ * Rewrite the end of a text where it would join with the text after it: XML does not allow `]]>` in
+ * text, and a parser reads `\r\n` as one line break.
  */
-function escapeEnd(text: string): string {
+function closeEnd(text: string): string {
   if (text.endsWith(']')) return `${text.slice(0, -1)}&#93;`
-  if (text.endsWith('\r')) return `${text.slice(0, -1)}&#10;`
-  return text
+  let end = text.length
+  while (text[end - 1] === '\r') end -= 1
+  // XML allows no reference outside the root element, so these are plain line breaks.
+  return text.slice(0, end) + '\n'.repeat(text.length - end)
 }
 
 /**
@@ -59,6 +64,7 @@ function withoutComments(text: string): string {
   let from = 0
   let isInTag = false
   let isInReference = false
+  let cdataCharacters = 0
   NOT_A_TAG.lastIndex = 0
   for (let match = NOT_A_TAG.exec(text); match; match = NOT_A_TAG.exec(text)) {
     const [opening] = match
@@ -66,11 +72,18 @@ function withoutComments(text: string): string {
     const before = text.slice(from, match.index)
     if (/[<>]/.test(before)) isInTag = before.lastIndexOf('<') > before.lastIndexOf('>')
     if (/[&;]/.test(before)) isInReference = before.lastIndexOf('&') > before.lastIndexOf(';')
-    // XML allows none of the three inside a tag or a reference. The halves around it would join into
-    // something new, such as another comment.
+    // XML allows none of the three inside a tag or a reference. The halves around it could join into
+    // something new, such as another comment. A `>` in an attribute hides the rest of its tag from
+    // this check, but no opening holds a `>`, so no halves around one can join.
     if (isInTag || isInReference) throw new ImportReadError('workbook', 'not_a_workbook')
-    kept.push(escapeEnd(before))
-    if (opening === CDATA) kept.push(escapeEnd(escapeText(text.slice(contentStart, contentEnd))))
+    kept.push(closeEnd(before))
+    if (opening === CDATA) {
+      cdataCharacters += contentEnd - contentStart
+      if (cdataCharacters > MOST_CDATA_CHARACTERS) {
+        throw new ImportReadError('workbook', 'too_large')
+      }
+      kept.push(closeEnd(escapeText(text.slice(contentStart, contentEnd))))
+    }
     from = end
     NOT_A_TAG.lastIndex = end
   }
@@ -94,13 +107,15 @@ const TAG_NAME = /<[^\s<>/]+/y
 const ATTRIBUTE = /\s+([^\s=<>"'/]+)\s*=\s*("[^"]*"|'[^']*')/y
 const NAMESPACE = /\sxmlns[\s:=]/g
 const NAMESPACE_NAME = /^xmlns(?::|$)/
+const REFERENCE = /&[^&;]*;/g
 
 interface Attribute {
   name: string
-  length: number
+  /** As written, with its references. */
+  value: string
 }
 
-/** The attributes of a start tag, with the length of each value, up to one more than the limit. */
+/** The attributes of a start tag, up to one more than the limit. */
 function readAttributes(xml: string, tagStart: number): Attribute[] {
   TAG_NAME.lastIndex = tagStart
   if (!TAG_NAME.test(xml)) return []
@@ -109,7 +124,7 @@ function readAttributes(xml: string, tagStart: number): Attribute[] {
   while (attributes.length <= MOST_ATTRIBUTES) {
     const [, name, quoted] = ATTRIBUTE.exec(xml) ?? []
     if (name === undefined || quoted === undefined) break
-    attributes.push({ name, length: quoted.length - 2 })
+    attributes.push({ name, value: quoted.slice(1, -1) })
   }
   return attributes
 }
@@ -139,7 +154,9 @@ function refuseHarmfulNamespaces(xml: string): void {
       NAMESPACE_NAME.test(name),
     )
     total += Math.max(0, namespaces.length - USUAL_NAMESPACES_OF_ELEMENT)
-    const isTooLong = namespaces.some(({ length }) => length > LONGEST_NAMESPACE)
+    const isTooLong = namespaces.some(
+      ({ value }) => value.replace(REFERENCE, 'x').length > LONGEST_NAMESPACE,
+    )
     if (isTooLong || total > MOST_NAMESPACES) throw new ImportReadError('workbook', 'too_large')
     // The text after the tag can hold the same words, so go on at the next tag.
     const next = xml.indexOf('<', match.index)
