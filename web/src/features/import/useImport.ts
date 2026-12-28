@@ -740,8 +740,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const freeReads = freeReadsLeft(known)
     // A limit of zero is how reading is turned off for everyone.
     if (freeReads === 0) return known.limit === 0 ? 'reading_off' : 'no_reads_left'
-    // Each free read is one of a few, so the person decides about every list.
-    return freeReads === null && (await isAllowed('text')) ? 'ai' : 'question'
+    // Each free read is one of a few, so the person decides about every list. A yes to another list
+    // does not take back their no to this one.
+    if (freeReads !== null || textRead.isKeptFromAI(text)) return 'question'
+    return (await isAllowed('text')) ? 'ai' : 'question'
   }
 
   /**
@@ -1205,6 +1207,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const isAbandoned = abandonedTest()
     return fileAction.attempt(async () => {
       await setAIAllowed(db, userId, page.kind, true)
+      if (page.kind === 'text') textRead.answerQuestion(page.list.text, true)
       analytics.send('ai_reading_answered', { kind: page.kind, allowed: true })
       if (await isAbandoned()) return
       if (page.kind === 'text') void readTextWithAI(page.list)
@@ -1291,8 +1294,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     refuseAI: () => {
       if (page.name !== 'permission') return
       analytics.send('ai_reading_answered', { kind: page.kind, allowed: false })
-      if (page.kind === 'text') goOnByRules(page.list, 'not_now', { isTurnedOff: false })
-      else if (steps.hasReadTunes) {
+      if (page.kind === 'text') {
+        textRead.answerQuestion(page.list.text, false)
+        goOnByRules(page.list, 'not_now', { isTurnedOff: false })
+      } else if (steps.hasReadTunes) {
         // The pages that were read need no yes, so the person goes on with them.
         move((current) => sourcePageOpened(current, 'photos'))
         reviewReadPhotos()

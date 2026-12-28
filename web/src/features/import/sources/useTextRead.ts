@@ -17,7 +17,11 @@ export interface TextRead {
   hasRead: (text: string) => boolean
   /** Read a text, or give the answer of its read again: each read can cost the person one. */
   read: (text: string, callbacks: TextReadCallbacks) => Promise<AIReadResult>
-  /** Stop the reads and forget the answers, for an import that ends. */
+  /** Keep the person's answer to the question about one text: whether AI may read it. */
+  answerQuestion: (text: string, isAllowed: boolean) => void
+  /** True for a text that the person kept from AI, also when they allow others. */
+  isKeptFromAI: (text: string) => boolean
+  /** Stop the reads and forget the answers of AI and the person, for an import that ends. */
   stop: () => void
 }
 
@@ -26,16 +30,24 @@ export function useTextRead(): TextRead {
   const engine = useSyncEngine()
   /** The answer for each text, by its key, also while its read is under way. */
   const answers = useRef(new Map<string, Promise<AIReadResult>>())
+  /** The keys of the texts that the person kept from AI. */
+  const keptKeys = useRef(new Set<string>())
   const stopper = useRef<AbortController | null>(null)
 
   const stop = useCallback(() => {
     stopper.current?.abort()
     stopper.current = null
     answers.current.clear()
+    keptKeys.current.clear()
   }, [])
 
   return {
     hasRead: (text) => answers.current.has(textKey(text)),
+    answerQuestion: (text, isAllowed) => {
+      if (isAllowed) keptKeys.current.delete(textKey(text))
+      else keptKeys.current.add(textKey(text))
+    },
+    isKeptFromAI: (text) => keptKeys.current.has(textKey(text)),
     read: async (text, { isAllowed, onSend, onIdle }) => {
       const key = textKey(text)
       const known = answers.current.get(key)

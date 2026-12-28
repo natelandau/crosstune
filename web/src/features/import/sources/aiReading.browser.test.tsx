@@ -1,7 +1,7 @@
 import { page, userEvent } from 'vitest/browser'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AIFoundTune, ReadAllowance, ReadRequest } from '../../../api/types'
-import { setAIAllowed, settingsId } from '../../../commands/settings'
+import { setAIAllowed, setAllAIAllowed, settingsId } from '../../../commands/settings'
 import type { CrosstuneDb } from '../../../db/schema'
 import { isAIAllowed, type AIReadKind } from '../../../db/types'
 import type { AIReadOutcome, SyncEngine } from '../../../sync/types'
@@ -371,9 +371,14 @@ describe('photos', () => {
     await expect.element(button(CHOOSE_PHOTOS)).toBeVisible()
   })
 
-  it('Not Now sends nothing', async () => {
+  it.each([
+    ['before any answer', false],
+    ['with AI turned off in Settings', true],
+  ])('photos ask %s, and Not Now sends nothing', async (_, isTurnedOff) => {
     const reads = heldReads()
-    const { db } = mountImport({ engine: reads.engine })
+    const db = openTestDb()
+    if (isTurnedOff) await setAllAIAllowed(db, testSession.userId, false)
+    mountImport({ db, engine: reads.engine })
     await source(CHOOSE_PHOTOS).click()
     await button(NOT_NOW).click()
     await expect.element(source(CHOOSE_PHOTOS)).toBeVisible()
@@ -963,6 +968,10 @@ describe('a list in text that needs AI', () => {
     // Back passes the page that only led on.
     await button(BACK).click()
     await expect.element(pageNamed(sourceName)).toBeVisible()
+    // The answer is for the list only, so photos ask their own question.
+    await button(BACK).click()
+    await source(CHOOSE_PHOTOS).click()
+    await expect.element(question(READ_PHOTOS_QUESTION)).toBeVisible()
   })
 
   it.each<[string, AIReadOutcome]>([
@@ -1071,6 +1080,35 @@ describe('a list in text that needs AI', () => {
     await expect.element(button(editTuneName('Lost Girl (A)'))).toBeVisible()
     expect(reads.sent).toHaveLength(1)
   })
+
+  it.each(LISTS)(
+    'asks again for a list that got Not Now, also after a yes to another one: %s',
+    async (_, give, again) => {
+      const reads = heldReads(PREMIUM)
+      mountImport({ engine: reads.engine })
+      const allowed = `${UNTIDY}, Forked Deer`
+      const sentTexts = () => reads.sent.map(({ request }) => request.text)
+      await give(UNTIDY)
+      await button(NOT_NOW).click()
+      await expect.element(pageNamed(REVIEW)).toBeVisible()
+      await again(allowed)
+      await button(ALLOW_AND_CONTINUE).click()
+      await reads.answer(0, found('Forked Deer'))
+      await expect.element(button(editTuneName('Forked Deer'))).toBeVisible()
+
+      await again(UNTIDY)
+      await expect.element(question(READ_TEXT_QUESTION)).toBeVisible()
+      expect(sentTexts()).toEqual([allowed])
+      await button(ALLOW_AND_CONTINUE).click()
+      await reads.answer(1, { kind: 'failed' })
+      await expect.element(dialog().getByText(NOT_READ_BY_AI)).toBeVisible()
+      expect(sentTexts()).toEqual([allowed, UNTIDY])
+
+      // The yes to this list holds, so it is sent again with no question.
+      await again(UNTIDY)
+      await expect.poll(sentTexts).toEqual([allowed, UNTIDY, UNTIDY])
+    },
+  )
 
   it('a read that fails behind the question about edits is not sent again without asking', async () => {
     const reads = heldReads()

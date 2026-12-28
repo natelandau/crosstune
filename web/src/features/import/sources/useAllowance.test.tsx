@@ -61,11 +61,13 @@ it.each<[AIReadKind, AIReadResult, { used: number; pages: number }]>([
   ['text', { kind: 'ok', tunes: [] }, { used: 2, pages: 0 }],
   ['text', { kind: 'unusable' }, { used: 2, pages: 0 }],
   ['text', { kind: 'failed' }, { used: 1, pages: 0 }],
+  ['text', { kind: 'unavailable' }, { used: 1, pages: 0 }],
 ])('counts a read of %s once AI answered: %o', async (kind, answer, { used, pages }) => {
   const { result } = await openWith(FREE)
   await waitFor(() => expect(result.current.allowance?.used).toBe(1))
   act(() => result.current.startRead(kind)(answer))
   expect(result.current.allowance).toMatchObject({ used, photo_pages_this_month: pages })
+  expect(result.current.photosBlock).toBeNull()
 })
 
 it('leaves the count of a read to the next answer of the API', async () => {
