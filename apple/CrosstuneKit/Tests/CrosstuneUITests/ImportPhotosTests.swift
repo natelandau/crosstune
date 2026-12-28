@@ -1251,14 +1251,16 @@ struct ImportPhotosTests {
 
     /// The syncs that the presses of an import ask for.
     @MainActor final class Syncs {
-        enum End { case keepsTheYes, bringsANo, fails, isTooSlow, isOut }
+        /// `isHeld` waits until the test gives another end.
+        enum End { case keepsTheYes, bringsANo, fails, isTooSlow, isOut, isHeld }
 
         var end = End.keepsTheYes
         private(set) var count = 0
 
         /// Gives nil when the sync is still out, which then ends only once it is cancelled.
-        func start() -> End? {
+        func start() async -> End? {
             count += 1
+            while end == .isHeld, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(2)) }
             return [.isTooSlow, .isOut].contains(end) ? nil : end
         }
     }
@@ -1379,17 +1381,162 @@ struct ImportPhotosTests {
         #expect(service.sentPages.count + service.sentTexts.count == 1)
     }
 
-    @Test func closingDuringTheSyncSendsNothing() async throws {
+    /// What would go out while "Discard this import?" shows.
+    enum SendBehindQuestion: CaseIterable { case firstPhoto, laterPhoto, waitingText }
+
+    /// Cancel in the question goes on with the read, also when everything was ready before the answer.
+    @Test(arguments: SendBehindQuestion.allCases, [false, true])
+    func nothingIsSentBehindTheDiscardQuestion(send: SendBehindQuestion, isKept: Bool) async throws {
+        let (service, syncs) = (FakeImportService(limit: nil), Syncs())
+        let (model, makePress) = try await ready(
+            for: send == .waitingText ? .continueOnText : .continueOnPhotos, service, syncs)
+        let sentCount = send == .laterPhoto ? 2 : 0
+        switch send {
+        case .firstPhoto: syncs.end = .isHeld
+        case .laterPhoto:
+            try await add(photos(2, from: 2), to: model)
+            service.hold(1, 2)
+        case .waitingText: service.tellToWait(FakeImportService.text)
+        }
+        try await makePress()
+        switch send {
+        case .firstPhoto: try await eventually { syncs.count == 1 }
+        case .laterPhoto: try await eventually { service.sentPages.count == 2 }
+        case .waitingText: try await eventually { service.waitingPages.count == 1 }
+        }
+
+        model.requestClose()
+        #expect(model.confirmsDiscard)
+        syncs.end = .keepsTheYes
+        service.release(1, 2)
+        service.release(FakeImportService.text)
+        // Time for a wrong send. A right one waits as long as the question shows.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(service.sentPages.count + service.sentTexts.count == sentCount)
+
+        if isKept {
+            model.confirmsDiscard = false
+            try await eventually { service.sentPages.count + service.sentTexts.count == sentCount + 1 }
+        } else {
+            model.discard()
+            #expect(model.isClosed)
+            try await eventually { model.photos.isReading == false && model.textReads.isEmpty }
+            #expect(service.sentPages.count + service.sentTexts.count == sentCount)
+        }
+    }
+
+    /// The question about edits can stay open for long, so only the press on Discard starts the read.
+    @Test(arguments: [Syncs.End.keepsTheYes, .bringsANo, .fails])
+    func aReadThatReplacesEditsSyncsAfterDiscard(end: Syncs.End) async throws {
+        let (service, syncs) = (FakeImportService(limit: nil), Syncs())
+        let model = try await opened(service, syncs)
+        model.choose(.paste)
+        model.text = "Sally Ann\nCluck Old Hen"
+        await model.pressContinue()
+        model.review?.setTitle("Edited", row: try #require(model.review?.rows.first?.key))
+        model.back()
+        model.text = Self.untidyList
+        await model.pressContinue()
+        #expect(model.confirmsDiscard)
+        #expect(syncs.count == 0)
+
+        syncs.end = end
+        model.discard()
+        if end == .keepsTheYes {
+            try await eventually { titles(model) == ["Read with AI"] }
+        } else {
+            try await eventually { isAskingAboutAI(model) }
+        }
+        #expect(syncs.count == 1)
+        #expect(service.sentTexts.count == (end == .keepsTheYes ? 1 : 0))
+    }
+
+    /// The API told the text to wait, and the person comes back to it. Only their newest press counts
+    /// for the next try.
+    @Test(arguments: [Syncs.End.keepsTheYes, .bringsANo, .fails])
+    func theNewestPressDecidesForATextThatWaits(end: Syncs.End) async throws {
+        let (service, syncs) = (FakeImportService(limit: nil), Syncs())
+        service.tellToWait(FakeImportService.text)
+        let (model, makePress) = try await ready(for: .continueOnText, service, syncs)
+        try await makePress()
+        try await eventually { service.waitingPages.count == 1 }
+        model.back()
+        syncs.end = end
+        try await makePress()
+        try await eventually { model.page == .reading }
+        service.release(FakeImportService.text)
+
+        if end == .keepsTheYes {
+            try await eventually { titles(model) == ["Read with AI"] }
+        } else {
+            try await eventually { isAskingAboutAI(model) }
+            #expect(service.sentTexts.isEmpty)
+            await press({ await model.allowAI() }, in: model)
+            try await eventually { titles(model) == ["Read with AI"] }
+        }
+        #expect(service.sentTexts.count == 1)
+        #expect(syncs.count == 2)
+    }
+
+    /// The next try belongs to the same press, and still asks for the answer that is stored here.
+    @Test(arguments: [ReadingPress.continueOnPhotos, .continueOnText], [false, true])
+    func aRepeatAfterABusyAPIStartsNoSync(press: ReadingPress, isTurnedOff: Bool) async throws {
+        let (service, syncs) = (FakeImportService(limit: nil), Syncs())
+        let page = press.isText ? FakeImportService.text : 1
+        service.tellToWait(page)
+        let (model, makePress) = try await ready(for: press, service, syncs)
+        try await makePress()
+        try await eventually { service.waitingPages == [page] }
+        if isTurnedOff { try await allow(press.isText ? .text : .photos, false) }
+        service.release(page)
+        try await eventually { model.page != .reading }
+        #expect(service.sentPages.count + service.sentTexts.count == (isTurnedOff ? 0 : 1))
+        #expect(syncs.count == 1)
+    }
+
+    @Test func aCancelledCheckStartsNoSync() async throws {
+        try await seed(photos: true)
+        let syncs = Syncs()
+        let check = AnswerCheck(.photos, in: store, sync: { await syncs.start() != nil })
+        check.cancel()
+        #expect(await check.isAllowed() == false)
+        #expect(syncs.count == 0)
+    }
+
+    /// A photo that is added while the first one waits for its sync is a press of its own.
+    @Test func aNewerPressEndsTheSyncOfTheOneBefore() async throws {
         let (service, syncs) = (FakeImportService(limit: nil), Syncs())
         let (model, makePress) = try await ready(for: .continueOnPhotos, service, syncs)
         syncs.end = .isOut
         try await makePress()
         try await eventually { syncs.count == 1 }
-        model.requestClose()
-        model.discard()
-        #expect(model.isClosed)
-        try await eventually { service.running == 0 }
+        syncs.end = .keepsTheYes
+        try await add(photos(1, from: 2), to: model)
+        try await eventually { service.sentPages == [1, 2] }
+        #expect(syncs.count == 2)
+    }
+
+    /// With an older yes stored here and a sync that did not finish. Only the switch in Settings turns AI
+    /// off, so the yes stays.
+    @Test(arguments: [false, true])
+    func photosThatThePersonDeclinedAskAgain(isPhotoAdded: Bool) async throws {
+        let (service, syncs) = (FakeImportService(limit: nil), Syncs())
+        let (model, makePress) = try await ready(for: .continueOnPhotos, service, syncs)
+        syncs.end = .fails
+        try await makePress()
+        try await eventually { isAskingAboutAI(model) }
+        model.declineAI()
+        #expect(try await answer(.photos) == true)
+
+        syncs.end = .keepsTheYes
+        model.choose(.photos)
+        try await eventually { model.page == .photos }
+        if isPhotoAdded { try await add(photos(1, from: 2), to: model) }
+        await model.pressContinue()
+        try await eventually { isAskingAboutAI(model) }
         #expect(service.sentPages.isEmpty)
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { service.sentPages == (isPhotoAdded ? [1, 2] : [1]) }
     }
 
     /// The later photos are of the same press, and still ask for the answer that is stored here.
@@ -2702,6 +2849,7 @@ struct ImportPhotosTests {
         try await seed(photos: true)
         let model = try await holding(1, service)
         await model.pressContinue()
+        try await eventually { service.sentPages == [1] }
         model.requestClose()
         #expect(model.confirmsDiscard)
         service.release(1)

@@ -26,6 +26,8 @@ final class PhotoPages {
         let service: @MainActor () -> (any ImportService)?
         /// The answer about AI for the last press that sends pages of this run.
         fileprivate(set) var check: AnswerCheck
+        /// Returns once no question about losing the import shows, and says whether one did.
+        let waitForQuestion: @MainActor () async -> Bool
         /// How many pages can still be read, or nil when that is not known.
         let readsLeft: Int?
         /// The limit that the pages after ``readsLeft`` meet.
@@ -177,7 +179,8 @@ final class PhotoPages {
     /// Sends the pages that wait, and not the ones that failed. A run that sends pages takes them
     /// itself, and every page that it sends from now on is checked for this press.
     func readWaitingPages(_ run: Run) {
-        guard self.run != nil else { return start(run) }
+        guard let current = self.run else { return start(run) }
+        current.check.cancel()
         self.run?.check = run.check
         sendWaitingPages()
     }
@@ -241,13 +244,9 @@ final class PhotoPages {
     /// Whether a page can go out now: a run wants it, nothing has stopped that run, and the person
     /// still allows it.
     private func canSend(with service: any ImportService) async -> Bool {
-        var checked: AnswerCheck?
-        var isAllowed = false
-        // A newer press can come while the answer of an earlier one is awaited, and only its own counts.
-        while let check = run?.check, check !== checked, stop == nil {
-            checked = check
-            isAllowed = await check.isAllowed()
-        }
+        guard let waitForQuestion = run?.waitForQuestion else { return false }
+        let isAllowed = await AnswerCheck.isAllowed(
+            byNewest: { self.stop == nil ? self.run?.check : nil }, waitForQuestion: waitForQuestion)
         guard let run, stop == nil else { return false }
         // The account can have changed since this service was asked to read.
         let current = run.service()

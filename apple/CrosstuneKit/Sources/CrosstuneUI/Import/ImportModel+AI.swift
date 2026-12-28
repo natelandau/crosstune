@@ -65,12 +65,13 @@ extension ImportModel {
         case .success:
             yesBeingStored = nil
             analytics.send(.aiReadingAnswered(kind: permission.readingKind, allowed: true))
+            if kind == .photos { declinedPhotos = [] }
             switch purpose {
             case .choosePhotos(let picker, let dropped): showPhotos(with: picker, adding: dropped)
             case .readPhotos(let onlyWaiting): readPhotos(onlyWaiting: onlyWaiting, afterAllow: true)
             case .readText(let untidy):
                 declinedTexts.remove(DeclinedTextKey(untidy.text))
-                readWithAI(untidy)
+                readWithAI(untidy, afterAllow: true)
             }
         }
     }
@@ -82,7 +83,11 @@ extension ImportModel {
     func declineAI() {
         guard case .permission(let permission) = page, let purpose = permissionPurpose, canDeclineAI, !confirmsDiscard
         else { return }
-        if case .readText(let untidy) = purpose { declinedTexts.insert(DeclinedTextKey(untidy.text)) }
+        switch purpose {
+        case .readText(let untidy): declinedTexts.insert(DeclinedTextKey(untidy.text))
+        case .readPhotos: declinedPhotos.formUnion(photosToSend.map(\.id))
+        case .choosePhotos: break
+        }
         if let yes = yesBeingStored {
             AIAnswers.of(store).takeBack(yes, in: store)
             // Ends the wait of Allow, so it does not go on.
@@ -149,7 +154,10 @@ extension ImportModel {
     var canGetMoreReads: Bool { !isOfflineNow() && importService() != nil && reads.limitOnPhotos == .freeLimit }
 
     /// The photos that will use a read. The ones that are out or were read are not in the reads left.
-    var photosToCount: Int { photos.pages.count { $0.isWaiting || $0.hasFailed } }
+    var photosToCount: Int { photosToSend.count }
+    private var photosToSend: [PhotoPage] { photos.pages.filter { $0.isWaiting || $0.hasFailed } }
+    /// Whether a press sends a photo that the person did not want AI to read.
+    private var sendsDeclinedPhoto: Bool { photosToSend.contains { declinedPhotos.contains($0.id) } }
 
     /// The free reads that the photos use, never more than there are left.
     var freeReadsToUse: Int { min(photosToCount, reads.freeReadsLeft ?? photosToCount) }
@@ -322,7 +330,7 @@ extension ImportModel {
             return await AIPermission.isGiven(for: .photos, in: store)
         }
         guard let result else { return }
-        let isGiven = (try? result.get()) == true
+        let isGiven = (try? result.get()) == true && !sendsDeclinedPhoto
         replaceImport { model in
             if isGiven {
                 model.readPhotos()
@@ -411,7 +419,8 @@ extension ImportModel {
 
     /// The check of one press that can send photos or texts by the stored answer.
     private func answerCheck(for kind: AIReadKind) -> AnswerCheck {
-        AnswerCheck(kind, in: store, sync: syncAnswers, sleep: sleep)
+        AnswerCheck(
+            kind, in: store, sync: syncAnswers, isDeclined: kind == .photos && sendsDeclinedPhoto, sleep: sleep)
     }
 
     /// A run that the person started, whose failures are reported again.
@@ -430,6 +439,8 @@ extension ImportModel {
         return PhotoPages.Run(
             service: importService,
             check: check,
+            // An import that is gone has nothing to send, which the run says itself.
+            waitForQuestion: { [weak self] in await self?.waitForDiscardAnswer() ?? false },
             readsLeft: canReadsLeftChange ? nil : reads.photosLeft,
             limit: reads.freeReadsLeft == nil ? .monthlyLimit : .freeLimit,
             didFailPage: { [weak self] error in
@@ -484,19 +495,14 @@ extension ImportModel {
     // MARK: Reading a text
 
     /// Waits for the number of reads left when `text` could be sent, and gives whether the person has
-    /// allowed AI to read texts, on any device. Nil when the person left the page.
-    func prepareToRead(_ text: String) async -> Bool? {
+    /// allowed AI to read texts, on any device. Nil when the person left the page. Without `checksAnswer`
+    /// it only waits, and ``checkToRead(_:)`` gives the answer later.
+    func prepareToRead(_ text: String, checksAnswer: Bool) async -> Bool? {
         let key = TextKey(text)
-        let isShortEnough = text.utf8.count <= Self.longestText
-        let service = isShortEnough && !isOfflineNow() ? importService() : nil
-        let askedService = isSent(key) ? nil : service
+        let wasSent = isSent(key)
+        let askedService = wasSent ? nil : serviceToRead(text)
         let (reads, wait, isOutdated) = (reads, Self.allowanceWait, isPlanNewerThanReads)
-        // Without an account, or when a stored yes can send this text. Every other text asks anyway.
-        let isFreePlan = hasPremium == false || (reads.allowance?.limit != nil && !isOutdated)
-        let canSendByYes =
-            service != nil && textAnswers[key] == nil && !isFreePlan
-            && !declinedTexts.contains(DeclinedTextKey(text))
-        let check = syncAnswers == nil || canSendByYes ? answerCheck(for: .text) : nil
+        let check = checksAnswer ? checkToRead(text) : nil
         let result = await read(for: startReading()) {
             // Both at once, so the person waits for the longer one only.
             async let isAllowed = check?.isAllowed() ?? false
@@ -505,7 +511,35 @@ extension ImportModel {
             }
             return await isAllowed
         }
+        // The read that this text would have joined ended meanwhile, so the press needs its own answer.
+        if result != nil, wasSent, !isSent(key) { return await prepareToRead(text, checksAnswer: checksAnswer) }
         return result.map { (try? $0.get()) == true }
+    }
+
+    /// Starts the check of a press that can send this text. Nil when the person is asked anyway, and for a
+    /// text that was sent, whose read ``readWithAI(_:afterAllow:)`` joins.
+    func checkToRead(_ text: String) -> AnswerCheck? {
+        let key = TextKey(text)
+        // Without an account the answer is always here at once.
+        if syncAnswers != nil {
+            let isFreePlan = hasPremium == false || (reads.allowance?.limit != nil && !isPlanNewerThanReads)
+            let isDeclined = declinedTexts.contains(DeclinedTextKey(text))
+            guard !isSent(key), serviceToRead(text) != nil, !isFreePlan, !isDeclined else { return nil }
+        }
+        let check = answerCheck(for: .text)
+        useCheck(check, for: key)
+        return check
+    }
+
+    /// Makes `check` the one that decides whether the text goes out.
+    private func useCheck(_ check: AnswerCheck, for key: TextKey) {
+        textChecks[key]?.cancel()
+        textChecks[key] = check
+    }
+
+    /// What can read this text now, or nil when nothing can.
+    private func serviceToRead(_ text: String) -> (any ImportService)? {
+        text.utf8.count <= Self.longestText && !isOfflineNow() ? importService() : nil
     }
 
     /// Says what reads a list that the device likely read badly. Call it right before the list is read,
@@ -534,8 +568,10 @@ extension ImportModel {
     /// Sends the text, and opens the review of what AI found. Without an answer that has tunes, the
     /// review shows what the device found.
     ///
-    /// A text that was sent before is not sent again: its answer is used, or waited for.
-    func readWithAI(_ untidy: AIPermission.UntidyText) {
+    /// A text that was sent before is not sent again: its answer is used, or waited for. It can still wait
+    /// for its next try, which then goes by the answer of this press. `afterAllow` says that the press is
+    /// itself the newest answer.
+    func readWithAI(_ untidy: AIPermission.UntidyText, afterAllow: Bool = false) {
         let key = untidy.key
         guard textAnswers[key] == nil else {
             Task { await openReviewWithAnswer(to: untidy) }
@@ -543,6 +579,11 @@ extension ImportModel {
         }
         openReading(of: .text)
         awaitedText = key
+        if afterAllow {
+            useCheck(AnswerCheck(.text, in: store, sync: nil), for: key)
+        } else if textReads[key] != nil {
+            useCheck(answerCheck(for: .text), for: key)
+        }
         if textReads[key] == nil, let service = importService() {
             reads.readDidStart(.text)
             textReads[key] = Task { await sendText(untidy.text, key, with: service) }
@@ -550,6 +591,7 @@ extension ImportModel {
         let (page, sent) = (startReading(), textReads[key])
         Task {
             guard case .success(let failure)? = await read(for: page, { await sent?.value }) else { return }
+            if textAnswers[key] == nil, textChecks[key]?.needsQuestion == true { return askToRead(untidy) }
             await openReviewWithAnswer(
                 to: untidy, orBecause: failure ?? reasonAICannotBeReached(limit: nil) ?? .other)
         }
@@ -638,20 +680,28 @@ extension ImportModel {
 
     /// Whether the text can go out now: the page on show waits for it, and the person still allows it.
     private func canSendText(_ text: String, _ key: TextKey, with service: any ImportService) async -> Bool {
-        guard await AIPermission.isGiven(for: .text, in: store) else {
-            declinedTexts.insert(DeclinedTextKey(text))
+        let isAllowed = await AnswerCheck.isAllowed(
+            byNewest: { textChecks[key] }, waitForQuestion: { await waitForDiscardAnswer() })
+        guard isAllowed else {
+            // The person turned AI off after the press, so they are not asked about this text again.
+            if textChecks[key]?.needsQuestion == false, await !AIPermission.isGiven(for: .text, in: store) {
+                declinedTexts.insert(DeclinedTextKey(text))
+            }
             return false
         }
         // The account can have changed since this service was asked to read.
         return awaitedText == key && importService() === service
     }
 
-    /// Cancels the reads of texts, and lets their answers go.
+    /// Cancels the reads of texts, and lets their answers and every Not Now go.
     func dropTextReads() {
         for read in textReads.values { read.cancel() }
         textReads = [:]
         textAnswers = [:]
+        for check in textChecks.values { check.cancel() }
+        textChecks = [:]
         declinedTexts = []
+        declinedPhotos = []
     }
 }
 

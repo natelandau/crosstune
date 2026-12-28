@@ -25,6 +25,8 @@ final class FakeImportService: ImportService {
         var textAnswer = Answer.tunes(["Read with AI"])
         var held: Set<Int> = []
         var heldBeforeSend: Set<Int> = []
+        var toldToWait: Set<Int> = []
+        var waitingPages: [Int] = []
         var askedPages: [Int] = []
         var sentPages: [Int] = []
         var sentPhotos: [Data] = []
@@ -61,9 +63,13 @@ final class FakeImportService: ImportService {
     func hold(_ pages: Int...) { state.withLock { $0.held.formUnion(pages) } }
     /// Keeps these pages waiting before they are sent, as a busy API does.
     func holdBeforeSend(_ pages: Int...) { state.withLock { $0.heldBeforeSend.formUnion(pages) } }
+    /// Tells the first try of these pages to wait, as a busy API does. The next try comes only after
+    /// ``release(_:)``.
+    func tellToWait(_ pages: Int...) { state.withLock { $0.toldToWait.formUnion(pages) } }
     func release(_ pages: Int...) {
         state.withLock {
             $0.held.subtract(pages)
+            $0.toldToWait.subtract(pages)
             $0.heldBeforeSend.subtract(pages)
         }
     }
@@ -85,6 +91,8 @@ final class FakeImportService: ImportService {
     var allowanceRequests: Int { state.withLock(\.allowanceRequests) }
     /// The number of each page that the app asked to read, also when it was not sent.
     var askedPages: [Int] { state.withLock(\.askedPages) }
+    /// The number of each page whose first try was told to wait.
+    var waitingPages: [Int] { state.withLock(\.waitingPages) }
     /// The number of each page that was sent, in order.
     var sentPages: [Int] { state.withLock(\.sentPages) }
     var sentPhotos: [Data] { state.withLock(\.sentPhotos) }
@@ -143,6 +151,11 @@ final class FakeImportService: ImportService {
         }
         do {
             while state.withLock({ $0.heldBeforeSend.contains(page) }) { try await Task.sleep(for: .milliseconds(2)) }
+            if state.withLock({ $0.toldToWait.contains(page) }) {
+                guard await isAllowed() else { throw ImportFailure.notAllowed }
+                state.withLock { $0.waitingPages.append(page) }
+                while state.withLock({ $0.toldToWait.contains(page) }) { try await Task.sleep(for: .milliseconds(2)) }
+            }
             guard await isAllowed() else { throw ImportFailure.notAllowed }
             try Task.checkCancellation()
             let answer = state.withLock { send(&$0) }

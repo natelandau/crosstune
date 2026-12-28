@@ -25,6 +25,10 @@ public final class ImportModel {
     @ObservationIgnored var textAnswers: [TextKey: TextAnswer] = [:]
     /// The texts that the person does not want AI to read, until the sheet closes.
     @ObservationIgnored var declinedTexts: Set<DeclinedTextKey> = []
+    /// The photos that waited when the person said Not Now, until they allow photos or the sheet closes.
+    @ObservationIgnored var declinedPhotos: Set<PhotoPage.ID> = []
+    /// The answer about AI for the last press that sends or waits for each text.
+    @ObservationIgnored var textChecks: [TextKey: AnswerCheck] = [:]
     /// The yes about AI that is on its way to the store, for as long as Not Now can take it back.
     var yesBeingStored: Task<AIAnswers.Yes, any Error>?
     /// The text whose read the page on show waits for.
@@ -380,6 +384,7 @@ public final class ImportModel {
     func stopReading() {
         // A read counts as soon as it is sent.
         if photos.isReading || !textReads.isEmpty { reads.startLoad(from: importService()) }
+        if let awaitedText { textChecks[awaitedText]?.cancel() }
         awaitedText = nil
         photos.stopReading()
         pageChanges += 1
@@ -497,8 +502,10 @@ public final class ImportModel {
     func replaceImport(
         _ step: @escaping @MainActor (ImportModel) -> Void, otherwise keep: (@MainActor (ImportModel) -> Void)? = nil
     ) {
-        askDiscard(when: hasEdits || !photosBehindQuestion.isEmpty, then: step, otherwise: keep)
+        askDiscard(when: asksBeforeReplacing, then: step, otherwise: keep)
     }
+
+    private var asksBeforeReplacing: Bool { hasEdits || !photosBehindQuestion.isEmpty }
 
     // MARK: Main button
 
@@ -544,11 +551,14 @@ public final class ImportModel {
         return result
     }
 
-    /// Returns once no discard question shows.
-    func waitForDiscardAnswer() async {
+    /// Returns once no discard question shows, and says whether one did.
+    @discardableResult
+    func waitForDiscardAnswer() async -> Bool {
+        guard confirmsDiscard else { return false }
         while confirmsDiscard {
             await withCheckedContinuation { questionWaiters.append($0) }
         }
+        return true
     }
 
     private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -655,18 +665,29 @@ public final class ImportModel {
                 model.open(found, identity, opening: opening, from: basis)
             }
         }
-        guard let isAllowed = await prepareToRead(text) else { return }
+        // Discard is then the press that starts the read, and the question before it can show for long.
+        // Without an account there is no sync to wait for.
+        let checksAfterDiscard = asksBeforeReplacing && syncAnswers != nil
+        guard let isAllowed = await prepareToRead(text, checksAnswer: !checksAfterDiscard) else { return }
         // The review that Back left is of the same text.
         let isReviewed = basis.map(history.isNext) == true
         if isReviewed, case .device = reader(of: text, isAllowed: isAllowed) { return await goForward() }
         let untidy = AIPermission.UntidyText(text: text, list: list, isFile: isFile)
-        replaceImport { model in
+        let open: @MainActor (ImportModel, Bool) -> Void = { model, isAllowed in
             willOpen(model)
             model.openedList = identity
             switch model.reader(of: text, isAllowed: isAllowed) {
             case .device(let reason): model.openDeviceReading(of: untidy, because: reason, opening: opening)
             case .askFirst: model.askToRead(untidy)
             case .ai: model.readWithAI(untidy)
+            }
+        }
+        replaceImport { model in
+            guard checksAfterDiscard, let check = model.checkToRead(text) else { return open(model, isAllowed) }
+            let page = model.startReading()
+            Task {
+                guard let result = await model.read(for: page, { await check.isAllowed() }) else { return }
+                open(model, (try? result.get()) == true)
             }
         } otherwise: { model in
             // Continue would only ask again, and never lead back to the person's edits.
