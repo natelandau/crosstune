@@ -247,7 +247,6 @@
                 "saved places come first when there are any"
             ),
             ("Lyrics/LyricsReader.swift", "(reading: title", "the reader shows no field"),
-            ("Import/ImportSheet.swift", "primary: nil", "the loading sheet shows no field"),
         ]
 
         /// Shared views that draw a field, so a sheet that shows one through a shared row still

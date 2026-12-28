@@ -168,9 +168,8 @@ struct ControlLibraryTests {
     /// Mac branch, so a new block fails and this list only shrinks.
     static let allowedForks: [String: (blocks: Int, reason: String)] = [
         "Account/AfterPurchaseOffer.swift": (1, "the offer: a Mac sheet, full screen on iPhone and iPad"),
-        "Import/ImportSheet.swift": (
-            2, "the Mac's review step, and its checkbox, whose style lives with the app's Mac views"
-        ),
+        "Import/ImportSheet.swift": (1, "the sheet's buttons, drawn per platform"),
+        "Import/ReviewPage.swift": (1, "the Mac's checkbox, whose style lives with the app's Mac views"),
         "Links/FindRecordingsSheet.swift": (1, "the result sections, drawn per platform"),
         "Links/LinkSheet.swift": (1, "the sheet's fields and save, drawn per platform"),
         "Lists/ListNameSheet.swift": (1, "the sheet's field and save, drawn per platform"),

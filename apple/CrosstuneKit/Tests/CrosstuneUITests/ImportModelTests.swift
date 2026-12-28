@@ -1,6 +1,7 @@
 import CrosstuneAnalytics
 import CrosstuneStore
 import CrosstuneTestSupport
+import CrosstuneVocabulary
 import Foundation
 import GRDB
 import Testing
@@ -9,16 +10,23 @@ import Testing
 @testable import CrosstuneUI
 
 @MainActor
-@Suite struct ImportModelTests {
+struct ImportModelTests {
+    private let root = TemporaryRoot()
+    private let store: CrosstuneStore
+
+    init() throws {
+        store = try root.open()
+    }
+
     private func seed(
-        _ store: CrosstuneStore, titles: [String] = [], newTuneGenre: String? = nil,
+        titles: [String] = [], instruments: [String] = ["violin"],
         newTuneStatus: String = UserSettings.defaultNewTuneStatus
     ) async throws {
         try await store.write { writer in
             try writer.put(
                 UserSettings(
                     id: settingsID(clerkUserID: store.userID), createdAt: noon, audioQuality: "standard",
-                    instruments: ["violin"], newTuneGenre: newTuneGenre, newTuneStatus: newTuneStatus), at: noon)
+                    instruments: instruments, newTuneGenre: "Bluegrass", newTuneStatus: newTuneStatus), at: noon)
             for title in titles {
                 let tune = Tune(id: UUID().uuidString, createdAt: noon, title: title)
                 try writer.put(tune, at: noon)
@@ -28,226 +36,391 @@ import Testing
     }
 
     private func opened(
-        _ store: CrosstuneStore, analytics: AnalyticsClient = .noop, entry: ImportEntry = .settings
-    ) async -> ImportModel {
-        let model = ImportModel(store: store, analytics: analytics, entry: entry)
-        await model.load()
+        analytics: AnalyticsClient = .noop, entry: ImportEntry = .settings, isOffline: Bool = false,
+        hasImportService: Bool = true
+    ) -> ImportModel {
+        let model = ImportModel(
+            store: store, analytics: analytics, entry: entry, isOffline: { isOffline },
+            hasImportService: { hasImportService })
+        model.reportOpening()
         return model
     }
 
-    /// Every live tune's title with its user tune's status, title order.
-    private func stored(_ store: CrosstuneStore) async throws -> [(title: String, genre: String?, status: String)] {
+    /// A model whose review shows the pasted `text`, as after Continue.
+    private func reviewing(_ text: String, analytics: AnalyticsClient = .noop) async -> ImportModel {
+        let model = opened(analytics: analytics)
+        model.choose(.paste)
+        model.text = text
+        await model.continueFromPaste()
+        return model
+    }
+
+    private func storedTunes() async throws -> [(tune: Tune, userTune: UserTune)] {
         try await store.read { db in
-            let tunes = try Tune.filter(Tune.CodingKeys.deletedAt == nil).fetchAll(db)
             let userTunes = try UserTune.fetchAll(db)
-            return tunes.compactMap { tune in
-                userTunes.first { $0.tuneID == tune.id }.map { (tune.title, tune.genre, $0.status) }
+            return try Tune.order(Tune.CodingKeys.title).fetchAll(db).compactMap { tune in
+                userTunes.first { $0.tuneID == tune.id }.map { (tune, $0) }
             }
-            .sorted { $0.0 < $1.0 }
         }
     }
 
-    @Test func continueReadsThePasteAndLeavesDuplicatesUnchecked() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store, titles: ["Soldier's Joy"])
-        let model = await opened(store)
-        #expect(model.step == .paste)
-        #expect(model.canContinue == false)
-        #expect(model.hasTextToReview == false)
+    // MARK: Sources
 
-        model.text = "- soldier's joy\n1. Cluck Old Hen\nReels:\nRed Haired Boy"
-        #expect(model.canContinue)
-        #expect(model.hasTextToReview)
-        await model.continueToReview()
+    /// The sources that are open with and without a connection and the import service.
+    nonisolated static let openSources: [(isOffline: Bool, hasService: Bool, open: Set<ImportSource>)] = [
+        (false, true, Set(ImportSource.allCases)),
+        (true, true, [.paste, .file]),
+        (false, false, [.googleSheets, .paste, .file]),
+    ]
 
-        #expect(model.step == .review)
-        let rows = try #require(model.review?.rows)
-        #expect(rows.map(\.title) == ["soldier's joy", "Cluck Old Hen", "Red Haired Boy"])
-        #expect(rows.map(\.duplicate) == [true, false, false])
-        #expect(rows.map(\.included) == [false, true, true])
-        #expect(model.count == 2)
-        #expect(model.addLabel == ImportCopy.addTunes(2))
+    @Test("offline sources cannot be chosen", arguments: openSources)
+    func offlineSourcesCannotBeChosen(isOffline: Bool, hasService: Bool, open: Set<ImportSource>) {
+        for source in ImportSource.allCases {
+            let model = opened(isOffline: isOffline, hasImportService: hasService)
+            #expect(model.canChoose(source) == open.contains(source))
+            model.choose(source)
+            #expect(model.page == (open.contains(source) ? source.page : .source))
+        }
+        #expect((opened(isOffline: isOffline, hasImportService: hasService).sourcesNote == nil) == (open.count == 5))
     }
 
-    @Test func editingATitleFollowsTheCatalogWithoutChangingTheCheck() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store, titles: ["Soldier's Joy"])
-        let model = await opened(store)
-        model.text = "Cluck Old Hen\n" + String(repeating: "x", count: 210)
-        await model.continueToReview()
-        #expect(model.review?.rows[1].warnings == [.shortened])
+    // MARK: Closing
 
-        model.setTitle("Soldier's Joy", row: 0)
-        #expect(model.review?.rows[0].duplicate == true)
-        #expect(model.review?.rows[0].included == true)
-        model.setTitle("Sally Goodin", row: 0)
-        #expect(model.review?.rows[0].duplicate == false)
+    @Test("leaving asks once there is something to lose")
+    func leavingAsksOnceThereIsSomethingToLose() async throws {
+        try await seed()
+        let untouched = opened()
+        untouched.choose(.paste)
+        untouched.text = " \n"
+        untouched.requestClose()
+        #expect(untouched.confirmsDiscard == false)
+        #expect(untouched.isClosed)
 
-        model.setTitle("Shorter", row: 1)
-        #expect(model.review?.rows[1].warnings == [])
+        let typed = opened()
+        typed.choose(.paste)
+        typed.text = "Cluck Old Hen"
+        typed.back()
+        #expect(typed.hasSomethingToLose)
+        typed.requestClose()
+        #expect(typed.confirmsDiscard)
+        #expect(typed.isClosed == false)
+        typed.confirmsDiscard = false
+        #expect(typed.isClosed == false)
+        #expect(typed.text == "Cluck Old Hen")
+        typed.requestClose()
+        typed.discard()
+        #expect(typed.isClosed)
+
+        let added = await reviewing("Cluck Old Hen")
+        added.readyMainButton()
+        try await added.add()
+        #expect(added.hasSomethingToLose == false)
+        added.requestClose()
+        #expect(added.confirmsDiscard == false)
+        #expect(added.isClosed)
     }
 
-    @Test func addWritesTheCheckedRowsWithTheSettingsStatusAndGenre() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store, titles: ["Soldier's Joy"], newTuneGenre: " Old-time ", newTuneStatus: "learning")
-        let model = await opened(store)
-        #expect(model.status == "learning")
-        #expect(model.genre == "Old-time")
+    @Test func aSourceThatWouldReplaceAChangedReviewAsksFirst() async throws {
+        try await seed()
+        let model = await reviewing("Cluck Old Hen")
+        model.review?.setTitle("Edited", row: "row-0")
+        model.back()
 
-        model.text = "Soldier's Joy\nCluck Old Hen\nRed Haired Boy"
-        await model.continueToReview()
-        model.armAdd()
-        let added = try await model.add()
+        model.text = "Sally Goodin"
+        await model.continueFromPaste()
+        #expect(model.confirmsDiscard)
+        #expect(model.page == .paste)
+        #expect(model.review?.rows.map(\.tune.title) == ["Edited"])
 
-        #expect(added == 2)
-        let tunes = try await stored(store)
-        #expect(tunes.map(\.title) == ["Cluck Old Hen", "Red Haired Boy", "Soldier's Joy"])
-        #expect(tunes.filter { $0.title != "Soldier's Joy" }.allSatisfy { $0.genre == "Old-time" })
-        #expect(tunes.filter { $0.title != "Soldier's Joy" }.allSatisfy { $0.status == "learning" })
+        model.discard()
+        #expect(model.isClosed == false)
+        #expect(model.page == .review)
+        #expect(model.review?.rows.map(\.tune.title) == ["Sally Goodin"])
     }
 
-    @Test func aBlankTitleIsNeverAddedOrCounted() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
-        model.text = "Cluck Old Hen\nRed Haired Boy"
-        await model.continueToReview()
-        model.armAdd()
-
-        model.setTitle("   ", row: 1)
-        #expect(model.count == 1)
-        let added = try await model.add()
-
-        #expect(added == 1)
-        #expect(try await stored(store).map(\.title) == ["Cluck Old Hen"])
-    }
-
-    @Test func nothingCheckedCannotBeAdded() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
+    @Test func aReadThatEndsBehindTheQuestionWaitsForTheAnswer() async throws {
+        try await seed()
+        let model = opened()
+        model.choose(.paste)
         model.text = "Cluck Old Hen"
-        await model.continueToReview()
-        model.armAdd()
+        let gate = ReadGate()
+        defer { gate.open() }
+        model.readList = { text in
+            await gate.wait()
+            return try ListReader.read(text)
+        }
+        let reading = Task { await model.continueFromPaste() }
+        try await eventually { gate.isWaiting }
 
+        model.requestClose()
+        gate.open()
+        // Long enough for an answer that does not wait to change the page.
+        #expect(try await poll(timeout: .milliseconds(300)) { model.page != .paste } == false)
+
+        model.confirmsDiscard = false
+        await reading.value
+        #expect(model.page == .review)
+    }
+
+    // MARK: Another list
+
+    @Test("another list starts clean")
+    func anotherListStartsClean() async throws {
+        try await seed()
+        let model = await reviewing("Cluck Old Hen")
+        let first = try #require(model.review)
+        first.listKey = .new
+        first.listName = "Fall jam"
+        model.readyMainButton()
+        try await model.add()
+        #expect(model.page == .done(added: 1))
+
+        model.importAnotherList()
+        #expect(model.page == .source)
+        #expect(model.canGoBack == false)
+        #expect(model.text.isEmpty)
+        #expect(model.review == nil)
+        #expect(model.hasSomethingToLose == false)
+
+        model.choose(.paste)
+        model.text = "Sally Goodin"
+        await model.continueFromPaste()
+        let second = try #require(model.review)
+        #expect(second.listKey == .none)
+        #expect(second.lists.map(\.name) == ["Fall jam"])
+    }
+
+    enum HeldRead: CaseIterable { case list, file }
+
+    @Test(arguments: HeldRead.allCases)
+    func aLateAnswerChangesNothingAfterImportAnotherList(held: HeldRead) async throws {
+        try await seed()
+        let model = opened()
+        let gate = ReadGate()
+        defer { gate.open() }
+        let ended = ReadGate()
+        switch held {
+        case .list:
+            model.readList = { text in
+                await gate.wait()
+                await ended.open()
+                return try ListReader.read(text)
+            }
+            model.choose(.paste)
+            model.text = "Cluck Old Hen"
+            Task { await model.continueFromPaste() }
+        case .file:
+            model.readFile = { _ in
+                await gate.wait()
+                await ended.open()
+                return Data("Cluck Old Hen".utf8)
+            }
+            model.openFiles([root.url.appending(path: "tunes.txt")])
+        }
+        try await eventually { gate.isWaiting }
+        #expect(model.isReading)
+
+        model.importAnotherList()
+        #expect(model.isReading == false)
+        gate.open()
+        await ended.wait()
+        #expect(try await poll(timeout: .milliseconds(300)) { model.page != .source || !model.text.isEmpty } == false)
+        #expect(model.review == nil)
+        #expect(model.failure == nil)
+    }
+
+    // MARK: Add waits
+
+    /// Every way that the review comes under a press that was not meant for its Add.
+    enum WayToReview: CaseIterable {
+        case continued, wentForwardAgain, closedTheQuestion, discardedForANewText
+    }
+
+    @Test(arguments: WayToReview.allCases)
+    func addTakesNoPressMeantForThePageBefore(way: WayToReview) async throws {
+        try await seed()
+        let model = opened()
+        model.choose(.paste)
+        model.readyMainButton()
+        model.text = "Cluck Old Hen"
+        await model.continueFromPaste()
+        switch way {
+        case .continued: break
+        case .wentForwardAgain:
+            model.readyMainButton()
+            model.back()
+            model.readyMainButton()
+            await model.continueFromPaste()
+        case .closedTheQuestion:
+            model.readyMainButton()
+            model.requestClose()
+            // The wait can end while the question still shows.
+            model.readyMainButton()
+            #expect(model.canAdd == false)
+            model.confirmsDiscard = false
+        case .discardedForANewText:
+            model.review?.setIncluded(false, row: "row-0")
+            model.back()
+            model.text = "Sally Goodin"
+            await model.continueFromPaste()
+            model.readyMainButton()
+            model.discard()
+        }
+
+        #expect(model.page == .review)
+        // Add looks enabled while it waits, so a press meant for Continue does nothing.
         #expect(model.hasTunesToAdd)
-        model.setIncluded(false, row: 0)
-        #expect(model.count == 0)
+        #expect(model.canAdd == false)
+        try await model.add()
+        #expect(try await storedTunes().isEmpty)
+
+        model.readyMainButton()
+        try await model.add()
+        #expect(try await storedTunes().count == 1)
+    }
+
+    // MARK: Paste to Add
+
+    @Test func addStoresWhatEachRowShows() async throws {
+        try await seed(newTuneStatus: "learning")
+        let model = await reviewing(
+            "Cluck Old Hen (A modal)\nSally Goodin https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        let review = try #require(model.review)
+        #expect(review.defaultStatus == "learning")
+        model.readyMainButton()
+        try await model.add()
+
+        let stored = try await storedTunes()
+        #expect(stored.map(\.tune.title) == ["Cluck Old Hen", "Sally Goodin"])
+        #expect(stored.map(\.userTune.status) == ["learning", "learning"])
+        #expect(stored.first?.tune.key == "A")
+        #expect(stored.first?.tune.modes == ["modal"])
+        // The genre for new tunes in Settings is not the list's.
+        #expect(stored.map(\.tune.genre) == [nil, nil])
+        let links = try await store.read { db in try RecordingLink.fetchAll(db) }
+        #expect(links.map(\.tuneID) == [stored.last?.tune.id])
+        #expect(links.map(\.provider) == ["youtube"])
+        #expect(model.page == .done(added: 2))
+    }
+
+    @Test func addTurnsOnTheInstrumentsOfTuningsAndCapos() async throws {
+        try await seed(instruments: ["violin"])
+        let opening = try await store.read { db in try ReviewSession.Opening.read(db, userID: store.userID) }
+        let read = ListRead(
+            tunes: [
+                FoundTune(title: "A", tunings: ["violin": "AEAE", "mandolin": "GDGD"]),
+                FoundTune(title: "B", capos: ["guitar": 2]),
+                FoundTune(title: "C", tunings: ["tenor_banjo": "GDAE"]),
+            ], lineCount: 3)
+        let review = ReviewSession(read, opening: opening, store: store, analytics: .noop)
+        review.setIncluded(false, row: "row-2")
+        #expect(Set(review.newlyPlayed) == ["guitar", "mandolin"])
+        _ = try await review.add()
+
+        let settings = try #require(
+            try await store.read { db in
+                try UserSettings.fetchOne(db, key: settingsID(clerkUserID: store.userID))
+            })
+        #expect(Set(settings.instruments) == ["violin", "guitar", "mandolin"])
+        let tunings = try await storedTunes().map(\.tune.tunings)
+        #expect(tuningEntry(tunings[0], instrument: "mandolin").tuning == "GDGD")
+        #expect(tuningEntry(tunings[1], instrument: "guitar").capo == 2)
+    }
+
+    @Test func aRowWithTheNameOfACatalogTuneIsNotedAndAddedAsANewTune() async throws {
+        try await seed(titles: ["Soldier's Joy"])
+        let model = await reviewing("soldier's joy\nCluck Old Hen\nCluck Old Hen")
+        let review = try #require(model.review)
+        #expect(review.rows.map(review.isInCatalog) == [true, false, false])
+        #expect(review.rows.map(\.included) == [true, true, true])
+        review.setIncluded(false, row: "row-0")
+        #expect(review.isInCatalog(review.rows[0]))
+        review.setIncluded(true, row: "row-0")
+
+        review.setTitle("Sally Goodin", row: "row-0")
+        review.setTitle("Soldier's Joy", row: "row-1")
+        #expect(review.rows.map(review.isInCatalog) == [false, true, false])
+
+        model.readyMainButton()
+        try await model.add()
+        #expect(
+            try await storedTunes().map(\.tune.title)
+                == ["Cluck Old Hen", "Sally Goodin", "Soldier's Joy", "Soldier's Joy"])
+    }
+
+    @Test func addWaitsForAllThatItNeeds() async throws {
+        try await seed()
+        let model = await reviewing("Cluck Old Hen\nRed Haired Boy")
+        model.readyMainButton()
+        let review = try #require(model.review)
+        #expect(model.canAdd)
+
+        review.setTitle("  ", row: "row-1")
+        #expect(review.count == 1)
+        #expect(model.canAdd == false)
+        review.setIncluded(false, row: "row-1")
+        #expect(model.canAdd)
+
+        review.listKey = .new
+        review.listName = "  "
+        #expect(model.canAdd == false)
+        review.listKey = .none
+        review.setIncluded(false, row: "row-0")
         #expect(model.canAdd == false)
         #expect(model.hasTunesToAdd == false)
-        #expect(model.addLabel == ImportCopy.addTunes(0))
     }
 
-    @Test func theReviewTakesNoAddUntilItIsArmed() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
-        model.text = "Cluck Old Hen"
-        await model.continueToReview()
-
-        #expect(model.canAdd == false)
-        // Add stays enabled while unarmed, so a press meant for Continue does nothing.
-        #expect(model.hasTunesToAdd)
-        #expect(try await model.add() == 0)
-        #expect(try await stored(store).isEmpty)
-
-        model.armAdd()
-        #expect(model.canAdd)
-        model.back()
-        await model.continueToReview()
-        #expect(model.canAdd == false)
-    }
-
-    @Test func aSecondContinueOnTheReviewDoesNothing() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
-        model.text = "Cluck Old Hen"
-        await model.continueToReview()
-
-        #expect(model.canContinue == false)
-    }
-
-    @Test func backThenContinueKeepsTheReviewWhenTheTextIsUnchanged() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
+    @Test func backThenContinueKeepsTheReviewOfTheSameText() async throws {
+        try await seed()
         let sink = RecordingAnalyticsSink()
-        let model = await opened(store, analytics: sink.client)
-        model.text = "Cluck Old Hen\nRed Haired Boy"
-        await model.continueToReview()
-        model.setTitle("Cluck Old Hen (A)", row: 0)
-        model.setIncluded(false, row: 1)
+        let model = await reviewing("Cluck Old Hen\nRed Haired Boy", analytics: sink.client)
+        model.review?.setTitle("Soldier's Joy", row: "row-0")
+        model.review?.setIncluded(false, row: "row-1")
 
         model.back()
-        await model.continueToReview()
+        #expect(model.page == .paste)
+        try await seed(titles: ["Soldier's Joy"])
+        await model.continueFromPaste()
 
-        #expect(model.step == .review)
-        #expect(model.review?.rows.map(\.title) == ["Cluck Old Hen (A)", "Red Haired Boy"])
-        #expect(model.review?.rows.map(\.included) == [true, false])
+        let review = try #require(model.review)
+        #expect(model.page == .review)
+        #expect(review.rows.map(\.tune.title) == ["Soldier's Joy", "Red Haired Boy"])
+        #expect(review.rows.map(\.included) == [true, false])
+        // The catalog is read again, so a tune added since is noted.
+        #expect(review.rows.map(review.isInCatalog) == [true, false])
         #expect(sink.captures.count(where: { $0.name == "import_reviewed" }) == 1)
     }
 
-    @Test func aKeptReviewMarksATuneAddedSinceAsADuplicate() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
+    @Test func aSecondContinueWhileTheFirstReadsDoesNothing() async throws {
+        try await seed()
+        let sink = RecordingAnalyticsSink()
+        let model = opened(analytics: sink.client)
+        model.choose(.paste)
         model.text = "Cluck Old Hen"
-        await model.continueToReview()
-        #expect(model.review?.rows[0].duplicate == false)
 
-        model.back()
-        try await seed(store, titles: ["Cluck Old Hen"])
-        await model.continueToReview()
+        async let first: Void = model.continueFromPaste()
+        async let second: Void = model.continueFromPaste()
+        _ = await (first, second)
 
-        #expect(model.review?.rows[0].duplicate == true)
-        #expect(model.review?.rows[0].included == true)
-        model.setTitle("Sally Goodin", row: 0)
-        model.setTitle("Cluck Old Hen", row: 0)
-        #expect(model.review?.rows[0].duplicate == true)
-    }
-
-    @Test func backThenContinueReadsTheTextAgain() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
-        model.text = "Cluck Old Hen"
-        await model.continueToReview()
-        model.setTitle("Edited", row: 0)
-
-        model.back()
-        #expect(model.step == .paste)
-        model.text = "Cluck Old Hen\nSally Goodin"
-        await model.continueToReview()
-
-        #expect(model.review?.rows.map(\.title) == ["Cluck Old Hen", "Sally Goodin"])
+        #expect(sink.captures.count(where: { $0.name == "import_reviewed" }) == 1)
+        #expect(model.page == .review)
+        #expect(model.isReading == false)
     }
 
     @Test func aNewListTakesTheTunesAndReportsEveryStep() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store, titles: ["Soldier's Joy"])
+        try await seed(titles: ["Soldier's Joy"])
         let sink = RecordingAnalyticsSink()
-        let model = await opened(store, analytics: sink.client, entry: .emptyCatalog)
-        #expect(model.listName == ImportCopy.listName(on: .now))
-
+        let model = opened(analytics: sink.client, entry: .emptyCatalog)
+        model.choose(.paste)
         model.text = "Soldier's Joy\nCluck Old Hen\nRed Haired Boy"
-        await model.continueToReview()
-        model.setIncluded(false, row: 2)
-        model.list = .new(name: "Fall jam")
-        model.armAdd()
-        let added = try await model.add()
+        await model.continueFromPaste()
+        let review = try #require(model.review)
+        review.setIncluded(false, row: "row-2")
+        review.listKey = .new
+        review.listName = "Fall jam"
+        model.readyMainButton()
+        try await model.add()
 
-        #expect(added == 1)
         let lists = try await store.read { db in try TuneList.fetchAll(db) }
         #expect(lists.map(\.name) == ["Fall jam"])
         let listID = try #require(lists.first?.id)
@@ -259,218 +432,163 @@ import Testing
                 "reader": .string("plain"), "count_bucket": .string(Bucket.count(3)),
                 "duplicate_bucket": .string(Bucket.count(1)), "has_warnings": .bool(false),
             ])
-        #expect(sink.captures[2].properties == ["list_id": .string(listID), "count_bucket": .string(Bucket.count(1))])
+        #expect(sink.captures[2].properties == ["list_id": .string(listID), "count_bucket": .string(Bucket.count(2))])
         #expect(
             sink.captures[3].properties == [
-                "reader": .string("plain"), "count_bucket": .string(Bucket.count(1)),
-                "skipped_bucket": .string(Bucket.count(2)), "list": .string("new"),
+                "reader": .string("plain"), "count_bucket": .string(Bucket.count(2)),
+                "skipped_bucket": .string(Bucket.count(1)), "list": .string("new"),
             ])
     }
 
     @Test func anExistingListTakesTheTunes() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
+        try await seed()
         let listID = try await store.write { writer in try writer.createList("Jam", at: noon) }
         let sink = RecordingAnalyticsSink()
-        let model = await opened(store, analytics: sink.client)
-        #expect(model.lists.map(\.name) == ["Jam"])
-
-        model.text = "Cluck Old Hen"
-        await model.continueToReview()
-        model.list = .existing(listID: listID)
-        model.armAdd()
-        _ = try await model.add()
+        let model = await reviewing("Cluck Old Hen", analytics: sink.client)
+        model.review?.listKey = .existing(listID)
+        model.readyMainButton()
+        try await model.add()
 
         #expect(sink.captures.map(\.name).contains("tunes_added_to_list"))
         #expect(sink.captures.last?.properties["list"] == .string("existing"))
     }
 
-    @Test func aNewListNeedsAName() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
-        model.text = "Cluck Old Hen"
-        await model.continueToReview()
-        model.armAdd()
+    // MARK: Files
 
-        model.list = .new(name: "  ")
-        #expect(model.canAdd == false)
+    nonisolated static let pagesOfFiles: [(names: [String], opened: OpenedFiles.Page)] = [
+        (["tunes.txt"], .text),
+        (["TUNES.TXT"], .text),
+        (["tunes.csv"], .table),
+        (["tunes.xlsx"], .table),
+        (["page.heic", "page.JPG"], .photos),
+        (["a.csv", "b.csv"], .refused(ImportCopy.oneFileOnly)),
+        (["page.jpg", "a.txt"], .refused(ImportCopy.oneFileOnly)),
+        (["a.txt", "b.pdf"], .refused(ImportCopy.unknownFileKind(fileExtension: "pdf"))),
+        (["tunes"], .refused(ImportCopy.unknownFileKind(fileExtension: nil))),
+    ]
+
+    @Test(arguments: pagesOfFiles)
+    func theKindOfFileDecidesThePage(names: [String], opened: OpenedFiles.Page) {
+        #expect(OpenedFiles(names.map { URL(filePath: "/\($0)") }).page == opened)
     }
 
-    @Test func anOpenedFileReplacesTheText() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
+    @Test func aFileOpensItsPageFromAnyPage() async throws {
+        try await seed()
+        let model = await reviewing("Cluck Old Hen")
+        model.openFiles([root.url.appending(path: "tunes.pdf")])
+        #expect(model.page == .review)
+        #expect(model.failure == ImportCopy.unknownFileKind(fileExtension: "pdf"))
+
+        model.openFiles([root.url.appending(path: "tunes.csv")])
+        #expect(model.page == .file)
+        #expect(model.failure == nil)
+        model.openFiles([root.url.appending(path: "page.jpg")])
+        #expect(model.page == .photos)
+
+        let offline = opened(isOffline: true)
+        offline.openFiles([root.url.appending(path: "page.jpg")])
+        #expect(offline.page == .source)
+        #expect(offline.failure == ImportCopy.offline)
+    }
+
+    @Test func anOpenedTextFileReplacesTheText() async throws {
+        let model = opened()
         model.text = "Typed"
         let file = root.url.appending(path: "tunes.txt")
         try Data([0xEF, 0xBB, 0xBF] + Array("Cluck Old Hen\nSally Goodin".utf8)).write(to: file)
 
-        await model.load(file: file)
-
+        model.openFiles([file])
+        #expect(model.page == .paste)
+        #expect(model.canContinue == false)
+        #expect(model.canOpenFiles == false)
+        try await eventually { !model.isReading }
         #expect(model.text == "Cluck Old Hen\nSally Goodin")
     }
 
-    @Test func aDroppedTextFileReplacesTheText() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
-        model.text = "Typed"
-        let file = root.url.appending(path: "tunes.txt")
-        try Data("Cluck Old Hen".utf8).write(to: file)
-
-        await model.load(dropped: [root.url.appending(path: "cover.png"), file])
-
-        #expect(model.text == "Cluck Old Hen")
-        #expect(model.failure == nil)
-    }
-
-    @Test func aDroppedFileThatIsNotTextSaysSoAndKeepsTheText() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
-        model.text = "Typed"
-
-        await model.load(dropped: [root.url.appending(path: "tunes.pdf")])
-
-        #expect(model.text == "Typed")
-        #expect(model.failure == ImportCopy.textFilesOnly)
-    }
-
-    @Test func aFileThatIsNotTxtIsRefused() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
-        model.text = "Typed"
-        for name in ["tunes.md", "tunes.csv"] {
-            let file = root.url.appending(path: name)
-            try Data("Cluck Old Hen".utf8).write(to: file)
-
-            model.failure = nil
-            await model.load(dropped: [file])
-            #expect(model.failure == ImportCopy.textFilesOnly)
-            model.failure = nil
-            await model.load(file: file)
-            #expect(model.failure == ImportCopy.textFilesOnly)
-            #expect(model.text == "Typed")
-        }
-        let upper = root.url.appending(path: "TUNES.TXT")
-        try Data("Sally Goodin".utf8).write(to: upper)
-        await model.load(dropped: [upper])
-        #expect(model.text == "Sally Goodin")
-    }
-
-    @Test func continueWaitsForTheOpening() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = ImportModel(store: store, analytics: .noop, entry: .settings)
-        model.text = "Cluck Old Hen"
-        #expect(model.canContinue == false)
-
-        await model.load()
-        #expect(model.canContinue)
-    }
-
-    @Test func continueAndOpenWaitWhileAFileIsRead() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
-        model.text = "Typed"
-        let gate = ReadGate()
-        model.readFile = { _ in
-            await gate.wait()
-            return Data("Sally Goodin".utf8)
-        }
-
-        let reading = Task { await model.load(file: root.url.appending(path: "tunes.txt")) }
-        // Opened on every way out, so a failed expectation never leaves the read waiting.
-        defer { gate.open() }
-        try await eventually { gate.isWaiting }
-        #expect(model.isReadingFile)
-        #expect(model.canContinue == false)
-        #expect(model.canOpenFile == false)
-
-        gate.open()
-        await reading.value
-        #expect(model.text == "Sally Goodin")
-        #expect(model.canContinue)
-    }
-
-    @Test func aSecondContinueWhileTheFirstReadsDoesNothing() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let sink = RecordingAnalyticsSink()
-        let model = await opened(store, analytics: sink.client)
-        model.text = "Cluck Old Hen"
-
-        async let first: Void = model.continueToReview()
-        async let second: Void = model.continueToReview()
-        _ = await (first, second)
-
-        #expect(sink.captures.count(where: { $0.name == "import_reviewed" }) == 1)
-        #expect(model.step == .review)
-        #expect(model.isReviewing == false)
-    }
-
     @Test func aFileThatCannotBeReadSaysWhyAndKeepsTheText() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seed(store)
-        let model = await opened(store)
+        let model = opened()
         model.text = "Typed"
-        let missing = root.url.appending(path: "missing.txt")
-
-        await model.load(file: missing)
+        model.openFiles([root.url.appending(path: "missing.txt")])
+        try await eventually { !model.isReading }
 
         #expect(model.text == "Typed")
         #expect(model.failure != nil)
-        #expect(model.isReadingFile == false)
     }
 
-    @Test func aRowsNoteNamesTheSourceTheDuplicateAndTheCut() {
-        func row(_ title: String, source: String, duplicate: Bool = false, shortened: Bool = false) -> ImportRow {
-            ImportRow(
-                id: 0, title: title, source: source, duplicate: duplicate, included: true,
-                warnings: shortened ? [.shortened] : [])
+    @Test func aTextOverALimitSaysWhatToDo() async throws {
+        try await seed()
+        let model = opened()
+        model.readList = { _ in throw ImportTextError.tooLarge }
+        model.choose(.paste)
+        model.text = "Typed"
+        await model.continueFromPaste()
+        #expect(model.failure == ImportCopy.pasteTooLarge)
+        #expect(model.page == .paste)
+
+        let file = root.url.appending(path: "tunes.txt")
+        try Data("Cluck Old Hen".utf8).write(to: file)
+        model.openFiles([file])
+        try await eventually { !model.isReading }
+        await model.continueFromPaste()
+        #expect(model.failure == ImportCopy.textFileTooLarge)
+    }
+
+    // MARK: Row text
+
+    @Test func aRowShowsWhatAddStoresAndWhatItLeavesOut() {
+        let tune = FoundTune(
+            title: "Cluck Old Hen", key: "A", modes: ["modal", "dorian"], tunings: ["violin": "AEAE"],
+            capos: ["guitar": 2], looseTuning: "GDGD", status: "known", genre: "Old-time",
+            learnedFromNames: ["Rachel"], links: [FoundLink(url: "https://example.com/a")],
+            source: "Cluck Old Hen A modal", notImported: ["Key H"])
+        let text = ReviewRowText(row: ReviewRow(key: "row-0", tune: tune), isInCatalog: true, played: ["violin"])
+        #expect(text.notes == "Cluck Old Hen A modal · \(ImportCopy.alreadyInCatalog)")
+        for value in ["A modal", "Dorian", "AEAE", "2", "Known", "Old-time", "Rachel", "https://example.com/a"] {
+            #expect(text.values?.contains(value) == true, "\(value) is not shown")
         }
-        #expect(ImportSheet.note(row("Cluck Old Hen", source: "Cluck Old Hen")) == nil)
-        #expect(ImportSheet.note(row("Cluck Old Hen", source: "- Cluck Old Hen")) == "- Cluck Old Hen")
+        #expect(text.notImported == ImportCopy.notImported(["Key H", "Tuning GDGD"]))
+
+        // The key's name holds neither a mode of its own nor `other`.
+        for (key, mode) in [(nil, "dorian"), ("A", "other")] as [(String?, String)] {
+            let row = ReviewRow(key: "row-0", tune: FoundTune(title: "A", key: key, modes: [mode], source: "A"))
+            let text = ReviewRowText(row: row, isInCatalog: false, played: [])
+            #expect(text.values?.contains(Vocabulary.modeLabels[mode] ?? "") == true)
+            #expect(text.notes == nil)
+        }
+
+        // A blank title has no name to compare, and Add waits for one.
+        let blank = ReviewRow(key: "row-0", tune: FoundTune(title: " ", source: "Soldier's Joy"))
         #expect(
-            ImportSheet.note(row("Soldier's Joy", source: "Soldier's Joy", duplicate: true))
-                == ImportCopy.alreadyInCatalog)
-        // A blank title matches nothing, so the duplicate note goes with it.
-        #expect(ImportSheet.note(row("  ", source: "Soldier's Joy", duplicate: true)) == "Soldier's Joy")
-        #expect(
-            ImportSheet.note(row("x", source: "xy", duplicate: true, shortened: true))
-                == "xy · \(ImportCopy.alreadyInCatalog) · \(ImportCopy.shortenedNote)")
+            ReviewRowText(row: blank, isInCatalog: true, played: []).notes
+                == "Soldier's Joy · \(TuneFormModel.titleRequired)")
     }
 
-    @Test func theCopyCountsTunesAndDatesTheListName() {
-        #expect(ImportCopy.addTunes(1) == "Add 1 Tune")
-        #expect(ImportCopy.addedTunes(3) == "Added 3 tunes")
+    @Test func theListNameHoldsTheDate() throws {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        let date = Date(timeIntervalSince1970: 1_772_000_000)  // 2026-02-25 UTC
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let date = Date(timeIntervalSince1970: 1_772_000_000)
         #expect(ImportCopy.listName(on: date, calendar: calendar) == "Imported 2026-02-25")
-    }
-
-    /// The paste help is the public help page, so the rules live in one place.
-    @Test func pasteHelpLinksToTheHelpPage() {
-        #expect(ImportCopy.whatCanIPaste == "What can I paste?")
-        #expect(ImportHelp.destination == URL(string: "https://crosstune.app/help/import"))
-        #expect(ImportHelp.destination == ImportCopy.helpURL)
     }
 }
 
-/// Holds a file read until the test opens it.
+extension OpenedFiles {
+    /// The page alone, without the files.
+    enum Page: Equatable, Sendable {
+        case photos, text, table
+        case refused(String)
+    }
+
+    fileprivate var page: Page {
+        switch self {
+        case .photos: .photos
+        case .textFile: .text
+        case .table: .table
+        case .refused(let reason): .refused(reason)
+        }
+    }
+}
+
+/// Holds a read until the test opens it.
 @MainActor
 private final class ReadGate {
     private var held: CheckedContinuation<Void, Never>?

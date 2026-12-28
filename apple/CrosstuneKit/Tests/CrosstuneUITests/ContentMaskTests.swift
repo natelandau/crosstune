@@ -291,12 +291,10 @@ struct ContentMaskTests {
         ("Catalog/AddTypedTitle.swift", "Text(match.note)"),
         // The system picker shows a typed value as its own choice and as the row's selection.
         ("TuneForm/SuggestionPicker.swift", "Picker(selection: selection)"),
-        // An import row's second line, which can repeat the line it was read from, and the list
-        // picker, which shows the chosen list's name.
-        ("Import/ImportSheet.swift", "Text(note)"),
-        ("Import/ImportSheet.swift", "Picker(ImportCopy.listLabel"),
-        // A file read's failure, which can name the file.
-        ("Import/ImportSheet.swift", "Text(failure)"),
+        // An import row's lines, which hold what was read, and the list picker, which shows the
+        // chosen list's name.
+        ("Import/ReviewPage.swift", "Text(line)"),
+        ("Import/ReviewPage.swift", "Picker(ImportCopy.listLabel"),
         // A page title and the recording page heading's second line, handed in by the page.
         ("Components/RenamableTitle.swift", "Text(title)"),
         ("RecordingPage/RecordingPageHeader.swift", "Text(subtitle)"),
