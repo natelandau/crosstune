@@ -323,9 +323,10 @@ extension CatalogCopy {
         /// preferences, unless the account has its own.
         func copySettings(accountUserID: String) async throws {
             let deviceSettingsID = UserSettings.rowID(clerkUserID: CrosstuneStore.deviceStoreID)
-            let (settings, preferences, aiReadingTurnedOff) = try await device.read { db in
+            let (settings, queued, preferences, aiReadingTurnedOff) = try await device.read { db in
                 (
                     try UserSettings.fetchOne(db, key: deviceSettingsID),
+                    try Outbox.entry(db, table: .userSettings, rowID: deviceSettingsID)?.data ?? [:],
                     try CatalogCopy.copiedPreferences.compactMap { key in try Meta.text(db, key).map { (key, $0) } },
                     try Meta.text(db, .aiReadingTurnedOff)
                 )
@@ -340,7 +341,9 @@ extension CatalogCopy {
                 try CopiedRow(deviceID: settings.id, table: .userSettings, accountID: accountSettingsID)
                     .insert(writer.db)
                 settings.id = accountSettingsID
-                try writer.put(settings, at: settings.updatedAt)
+                // The device catalog is never pushed, so its queued change holds every answer that the
+                // person gave in it.
+                try writer.put(settings, changed: Set(queued.keys), at: settings.updatedAt)
                 // It explains the answers about AI in these settings, and an account with its own can have
                 // allowed AI.
                 if let aiReadingTurnedOff {

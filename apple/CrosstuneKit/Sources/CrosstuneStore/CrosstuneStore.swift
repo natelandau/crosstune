@@ -754,24 +754,53 @@ public struct StoreWriter {
     /// `updated_at` becomes `time`, or one millisecond past the stored row's when that is not
     /// earlier. The stored row's `extra` is kept whatever the given row holds, since only a
     /// pull may change fields this build does not know.
+    ///
+    /// - Parameter changed: The ``SyncedRecord/pushedOnlyWhenChanged`` fields that the person gave a
+    ///   value in this write, by wire name. The push also holds the ones that waited already.
     @discardableResult
-    public func put<Record: SyncedRecord>(_ row: Record, at time: Timestamp = .now) throws -> Record {
-        try put(row, at: time, isRevivalResend: false)
+    public func put<Record: SyncedRecord>(
+        _ row: Record, changed: Set<String> = [], at time: Timestamp = .now
+    ) throws -> Record {
+        try put(row, changed: changed, at: time, isRevivalResend: false)
     }
 
     /// Stores a row and queues its upsert, marked as a revival's re-send when `isRevivalResend`
     /// is true. Call with true only to send a revived tune's rows again.
     @discardableResult
-    func put<Record: SyncedRecord>(_ row: Record, at time: Timestamp, isRevivalResend: Bool) throws -> Record {
+    func put<Record: SyncedRecord>(
+        _ row: Record, changed: Set<String> = [], at time: Timestamp, isRevivalResend: Bool
+    ) throws -> Record {
         let stored = try Record.fetchOne(db, key: row.id)
         var stamped = row
         stamped.updatedAt = time.stamped(after: stored?.updatedAt)
         if let stored { stamped.extra = stored.extra }
         try stamped.upsert(db)
+        let waiting = try waitingChanges(of: Record.self, id: row.id)
         try Outbox.enqueue(
             db, table: Record.table, rowID: row.id, op: .upsert, updatedAt: stamped.updatedAt,
-            data: stamped.changeData(), isRevivalResend: isRevivalResend)
+            data: stamped.changeData(changed: changed.union(waiting)), isRevivalResend: isRevivalResend)
         return stamped
+    }
+
+    /// The ``SyncedRecord/pushedOnlyWhenChanged`` fields that the row's queued change holds, by wire
+    /// name: the ones the person changed since the last push.
+    public func waitingChanges<Record: SyncedRecord>(of _: Record.Type, id: String) throws -> Set<String> {
+        guard !Record.pushedOnlyWhenChanged.isEmpty,
+            let data = try Outbox.entry(db, table: Record.table, rowID: id)?.data
+        else { return [] }
+        return Record.pushedOnlyWhenChanged.intersection(data.keys)
+    }
+
+    /// Takes ``SyncedRecord/pushedOnlyWhenChanged`` fields out of the row's queued change, so the
+    /// server keeps its own values. Call when the person takes back what they changed. The row and
+    /// the change's time stay.
+    public func leaveOutOfPush<Record: SyncedRecord>(_ fields: Set<String>, of _: Record.Type, id: String) throws {
+        let left = Record.pushedOnlyWhenChanged.intersection(fields)
+        guard !left.isEmpty, var entry = try Outbox.entry(db, table: Record.table, rowID: id),
+            entry.data != nil
+        else { return }
+        for field in left { entry.data?[field] = nil }
+        try entry.update(db)
     }
 
     /// Changes this device's file row for a recording and stamps it `time`. A recording with no

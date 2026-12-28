@@ -244,6 +244,25 @@ private let tuneNotYoursReason = "tune_id does not reference one of your tunes"
     #expect(try await outboxRowIDs(account).contains(accountSettings.id) == false)
 }
 
+/// An answer about AI that the person gave without an account goes to the account, and one they never
+/// gave does not.
+@Test(.timeLimit(.minutes(1))) func copySendsOnlyTheAnswersAboutAIGivenOnThisDevice() async throws {
+    let root = TemporaryRoot()
+    let device = try root.open(CrosstuneStore.deviceStoreID)
+    let account = try root.open(accountID)
+    let settings = UserSettings(
+        id: UserSettings.rowID(clerkUserID: CrosstuneStore.deviceStoreID), createdAt: noon, aiPhotosAllowed: false)
+    try await device.write { writer in
+        try writer.put(settings, changed: ["ai_photos_allowed"], at: noon)
+    }
+
+    try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
+
+    let data = try #require(try await account.pendingChanges(limit: 1).first?.data)
+    #expect(data["ai_photos_allowed"] == .bool(false))
+    #expect(data.keys.contains("ai_text_allowed") == false)
+}
+
 @Test(.timeLimit(.minutes(1))) func overLimitRecordingsStayOnTheDevice() async throws {
     let root = TemporaryRoot()
     let device = try root.open(CrosstuneStore.deviceStoreID)

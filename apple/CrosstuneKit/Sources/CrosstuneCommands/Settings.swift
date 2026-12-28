@@ -125,18 +125,29 @@ private func storedNewTuneStatusValue(_ row: UserSettings?) -> String {
 public enum AIReadKind: Sendable {
     case photos
     case text
+
+    /// The settings field that holds the answer, by wire name.
+    fileprivate var settingsField: String {
+        switch self {
+        case .photos: UserSettings.CodingKeys.aiPhotosAllowed.rawValue
+        case .text: UserSettings.CodingKeys.aiTextAllowed.rawValue
+        }
+    }
 }
 
 /// A yes that ``Commands/allowAI(clerkUserID:kind:at:)`` stored, with what was stored before it.
 public struct StoredAIYes: Sendable {
     fileprivate let kind: AIReadKind
     fileprivate let wasAllowed: Bool
+    /// Whether the person gave the older answer here, and no push has settled it.
+    fileprivate let wasWaiting: Bool
     fileprivate let wasTurnedOff: Bool
 }
 
 extension StoreWriter {
     /// Stores the settings row, keeping each field that is nil at its current value. A
-    /// `newTuneGenre` of `.some(nil)` clears the genre.
+    /// `newTuneGenre` of `.some(nil)` clears the genre. An answer about AI given here is pushed also
+    /// when the row holds the same one, since another device can have changed it.
     private func writeSettings(
         id: String, existing: UserSettings?, instruments: [String]? = nil, audioQuality: String? = nil,
         searchProviders: [String]? = nil, playFirst: String? = nil, newTuneGenre: String?? = nil,
@@ -144,6 +155,9 @@ extension StoreWriter {
         aiTextAllowed: Bool? = nil, at time: Timestamp = .now
     ) throws {
         let live = existing?.deletedAt == nil ? existing : nil
+        var changed: Set<String> = []
+        if aiPhotosAllowed != nil { changed.insert(AIReadKind.photos.settingsField) }
+        if aiTextAllowed != nil { changed.insert(AIReadKind.text.settingsField) }
         try put(
             UserSettings(
                 id: id, createdAt: existing?.createdAt ?? time, updatedAt: time, deletedAt: nil,
@@ -157,7 +171,7 @@ extension StoreWriter {
                 aiPhotosAllowed: aiPhotosAllowed ?? live?.aiPhotosAllowed,
                 aiTextAllowed: aiTextAllowed ?? live?.aiTextAllowed,
                 extra: existing?.extra ?? [:]),
-            at: time)
+            changed: changed, at: time)
     }
 
     /// Replaces the whole instrument list, in ``Vocabulary/instruments`` order with unrecognized
@@ -264,9 +278,11 @@ extension StoreWriter {
     /// Stores a yes for this kind, and gives what ``withdrawAIYes(_:clerkUserID:at:)`` needs to take it
     /// back.
     fileprivate func storeAIYes(clerkUserID: String, kind: AIReadKind, at time: Timestamp) throws -> StoredAIYes {
-        let row = try UserSettings.fetchOne(db, key: settingsID(clerkUserID: clerkUserID))
+        let id = settingsID(clerkUserID: clerkUserID)
+        let row = try UserSettings.fetchOne(db, key: id)
         let yes = StoredAIYes(
             kind: kind, wasAllowed: storedAIAllowed(row, kind: kind),
+            wasWaiting: try waitingChanges(of: UserSettings.self, id: id).contains(kind.settingsField),
             wasTurnedOff: try MetaKey.aiReadingTurnedOff.value(in: db) ?? false)
         try setAIAllowed(clerkUserID: clerkUserID, kind: kind, allowed: true, at: time)
         return yes
@@ -278,6 +294,10 @@ extension StoreWriter {
             // Always a no, also when there was no answer before. The server keeps its own answer for a
             // missing one, and it can have the yes already.
             try setAIAllowed(clerkUserID: clerkUserID, kind: yes.kind, allowed: false, at: time)
+        } else if !yes.wasWaiting {
+            // The older yes came from the server, and another device can have changed it since.
+            try leaveOutOfPush(
+                [yes.kind.settingsField], of: UserSettings.self, id: settingsID(clerkUserID: clerkUserID))
         }
         if yes.wasTurnedOff { try setMeta(.aiReadingTurnedOff, to: true) }
     }

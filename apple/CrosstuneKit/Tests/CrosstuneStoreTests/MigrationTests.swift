@@ -1806,13 +1806,15 @@ private let v16Schema = """
         try db.execute(
             sql: """
                 INSERT INTO outbox (table_name, row_id, op, updated_at, data) VALUES
-                    ('user_settings', 's-1', 'upsert', ?, '{"instruments":["violin"]}')
+                    ('user_settings', 's-1', 'upsert', ?, '{"instruments":["violin"]}'),
+                    ('user_settings', 's-2', 'upsert', ?,
+                        '{"ai_photos_allowed":true,"ai_text_allowed":false,"instruments":[],"theme":"dark"}'),
+                    ('user_settings', 's-3', 'delete', ?, NULL)
                 """,
-            arguments: [time])
+            arguments: [time, time, time])
         try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('pull_cursor', '40')")
     }
-    let outbox = "SELECT * FROM outbox ORDER BY seq"
-    let before = try queue.read { db in try Row.fetchAll(db, sql: outbox) }
+    let outbox = "SELECT data FROM outbox ORDER BY seq"
 
     try Schema.migrator.migrate(queue, upTo: "v34")
 
@@ -1822,8 +1824,10 @@ private let v16Schema = """
         #expect(settings.map(\.aiTextAllowed) == [nil, false, nil])
         #expect(settings.map(\.instruments) == [["violin"], [], []])
         #expect(settings.map(\.extra) == [[:], ["theme": .string("dark")], [:]])
-        // The queued change still leaves the answers out, so the server keeps its own.
-        #expect(try Row.fetchAll(db, sql: outbox) == before)
+        // No earlier build could ask, so a queued answer is one that this device only pulled.
+        #expect(
+            try Optional<String>.fetchAll(db, sql: outbox)
+                == [#"{"instruments":["violin"]}"#, #"{"instruments":[],"theme":"dark"}"#, nil])
         #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == "40")
     }
 }
