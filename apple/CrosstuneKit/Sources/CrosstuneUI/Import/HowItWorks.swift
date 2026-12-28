@@ -60,7 +60,7 @@ struct HowItWorks: View {
     struct DropAreaSymbol: View {
         var body: some View {
             Image(systemName: "tray.and.arrow.up")
-                .font(.system(size: 36))
+                .font(MacStyle.dropAreaSymbol)
                 .foregroundStyle(Palette.accent)
                 .accessibilityHidden(true)
         }

@@ -23,6 +23,8 @@
         public static let pageTitle = Font.system(size: pageTitleSize, weight: .bold)
         public static let readout = Font.system(size: 20, weight: .semibold).monospacedDigit()
         public static let timer = Font.system(size: 64, weight: .light).monospacedDigit()
+        /// The symbol over what an area for dropped files says.
+        public static let dropAreaSymbol = Font.system(size: 36)
 
         nonisolated public static let bodySize: CGFloat = 13
         public static let sheetTitleSize: CGFloat = 20

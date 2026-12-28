@@ -118,6 +118,12 @@ package enum PageStyle {
     package static let dashedOutline = StrokeStyle(lineWidth: 1.5, dash: [4, 3])
     /// The status dot beside a status word.
     package static let statusDotSize: CGFloat = 8
+    /// The symbol of a page that says that something is done, at the default text size.
+    package static let doneSymbolSize: CGFloat = 48
+    /// The tile with the symbol of a source in a row, at the default text size.
+    package static let sourceTileSize: CGFloat = 40
+    /// The tile over the text of a source's own page, at the default text size.
+    package static let largeSourceTileSize: CGFloat = 72
     /// The most a name editor's list of every name, or of the matches, shows before it
     /// scrolls, at the default text size.
     package static let nameSuggestionsMaxHeight: CGFloat = 264

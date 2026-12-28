@@ -153,7 +153,7 @@ struct ImportSourceIcon: View {
     init(symbol: String, isLarge: Bool = false) {
         self.symbol = symbol
         self.isLarge = isLarge
-        _size = ScaledMetric(wrappedValue: isLarge ? 72 : 40)
+        _size = ScaledMetric(wrappedValue: isLarge ? PageStyle.largeSourceTileSize : PageStyle.sourceTileSize)
     }
 
     var body: some View {

@@ -43,5 +43,5 @@ struct DonePage: View {
 
     private var result: String { ImportCopy.done(added: added, merged: merged) }
 
-    @ScaledMetric private var glyphSize: CGFloat = 48
+    @ScaledMetric private var glyphSize = PageStyle.doneSymbolSize
 }
