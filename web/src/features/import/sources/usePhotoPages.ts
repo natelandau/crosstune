@@ -28,8 +28,6 @@ export interface PhotoPage {
 export interface PhotoPages {
   /** The pages in the order they were added. A new list each time one changes. */
   pages: readonly PhotoPage[]
-  /** True once every page can be sent. */
-  isReady: boolean
   add: (files: readonly File[]) => void
   remove: (id: number) => void
   clear: () => void
@@ -113,7 +111,6 @@ export function usePhotoPages(onUnreadable: (names: string[]) => void): PhotoPag
 
   return {
     pages,
-    isReady: pages.length > 0 && pages.every(({ image }) => image !== null),
     add: (files) => {
       const added = files.map((file) => ({ id: (lastId.current += 1), file }))
       setPages((current) => [...current, ...added.map(({ id }) => ({ id, image: null }))])

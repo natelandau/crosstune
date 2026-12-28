@@ -59,6 +59,7 @@ import { readPastedText } from './readPastedText'
 import { replaceNullCharacters } from './replaceNullCharacters'
 import { useReview, type ReviewSession } from './review/useReview'
 import { photosBlockText } from './sources/photosBlockText'
+import { gaveTunes, isRead, photoSteps, type PhotoSteps } from './sources/photoSteps'
 import { playlistServiceOf } from './sources/playlistLink'
 import { foundOnPage } from './sources/readWithAI'
 import { linksToLookUp, resolveLinks, type LookupProgress } from './sources/resolveLinks'
@@ -76,7 +77,7 @@ import { ReaderLoadError } from './table/loadReader'
 import type { ColumnTarget } from './table/targets'
 
 /** The photo pages of an import, and the AI reads of them. */
-export interface PhotoSession {
+export interface PhotoSession extends Pick<PhotoSteps, 'uses' | 'room' | 'canRemove'> {
   pages: readonly PhotoPage[]
   results: PageResults
   /** The place of the page that is being read, or null while nothing is read. */
@@ -84,13 +85,7 @@ export interface PhotoSession {
   allowance: ReadAllowance | null
   /** Why no photo can be read now, or null. */
   block: ReadingBlock | null
-  /** How many reads `read` uses. */
-  uses: number
-  /** How many more pages the person can add. */
-  room: number
   canContinue: boolean
-  /** Whether a page can be removed: not one that was read or is being read, as its read is spent. */
-  canRemove: (page: PhotoPage) => boolean
   remove: (page: PhotoPage) => void
   /** Read the pages, or go to the review of those that were read when none can be read. */
   read: () => Promise<void> | undefined
@@ -583,22 +578,17 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const { pages: photos } = photoPages
   const { results } = pageReads
   const placeRead = pageReads.isReading ? readingPlace(photos, results) : null
-  const hasReadTunes = photos.some(gaveTunes(results))
   /** The pages whose tunes the last review of the photos was made with. */
   const [reviewedPages, setReviewedPages] = useState<ReadonlySet<number>>(new Set())
-  /** Whether the review of these photos is ahead, and no page gave tunes since. */
-  const canReturnToReview =
-    reviewAhead(history)?.source === 'photo' &&
-    photos.filter(gaveTunes(results)).every(({ id }) => reviewedPages.has(id))
-  const unreadCount = photos.length - photos.filter(isRead(results)).length
-  // A page that failed is read again from the page of the reads, where Back from the review leads.
-  const uses = canReturnToReview && photos.every(wasSent(results)) ? 0 : unreadCount
-  const pagesLeft = allowance.allowance && photoPagesLeft(allowance.allowance)
-  const room = Math.max(
-    0,
-    // A page that failed keeps its place, so it can still be read again.
-    Math.min(MOST_PAGES - photos.length, pagesLeft === null ? MOST_PAGES : pagesLeft - unreadCount),
-  )
+  const steps = photoSteps({
+    pages: photos,
+    results,
+    underWay: pageReads.underWay,
+    allowance: allowance.allowance,
+    block: allowance.photosBlock,
+    online,
+    reviewedPages: reviewAhead(history)?.source === 'photo' ? reviewedPages : null,
+  })
 
   /** Go to the review with the tunes of the pages that were read, in the order of the pages. */
   const reviewPhotos = (results: PageResults) => {
@@ -614,7 +604,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   /** Return to the review of these photos, with its edits, unless a page gave tunes since. */
   const returnToReview = () => {
-    if (!canReturnToReview) return false
+    if (!steps.canReturnToReview) return false
     move((current) => pageForward(passingPageLeft(current)) ?? current)
     return true
   }
@@ -642,19 +632,17 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     })
   }
 
+  const reviewReadPhotos = () => {
+    if (returnToReview()) return
+    // A page that was still read after the person left can have given tunes since.
+    if (pageReads.hasRun()) reviewPhotos(results)
+    else void replaceReview(() => reviewPhotos(results))
+  }
+
   const readPhotos = () => {
-    if (!photoPages.isReady) return undefined
-    if (uses === 0 || allowance.photosBlock !== null) {
-      // No page is sent, so this only shows what was read.
-      if (!returnToReview() && (uses === 0 || hasReadTunes)) {
-        void replaceReview(() => reviewPhotos(results))
-      }
-      return undefined
-    }
-    if (!online) {
-      refuse(IMPORT_OFFLINE)
-      return undefined
-    }
+    if (steps.next === 'review') reviewReadPhotos()
+    if (steps.next === 'say_offline') refuse(IMPORT_OFFLINE)
+    if (steps.next !== 'send') return undefined
     const isAbandoned = abandonedTest()
     return fileAction.attempt(async () => {
       // Read now, as another device can have turned AI off since the page opened.
@@ -672,13 +660,6 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     // The person who still waits for these reads agreed to them.
     if (pageReads.hasRun()) pageReads.retry(photo)
     else if (!review.isEdited || (await askDiscard())) startPhotoReads([photo])
-  }
-
-  const reviewReadPhotos = () => {
-    if (returnToReview()) return
-    // A page that was still read after the person left can have given tunes since.
-    if (pageReads.hasRun()) reviewPhotos(results)
-    else void replaceReview(() => reviewPhotos(results))
   }
 
   const readFile = (file: File) => {
@@ -735,7 +716,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   /** Why photos past the first `added` were left out. Null for none or one, which has no text. */
   const leftOutText = (added: number) => {
     if (added < 2) return null
-    if (pagesLeft === null || room === MOST_PAGES - photos.length) {
+    const pagesLeft = allowance.allowance && photoPagesLeft(allowance.allowance)
+    if (pagesLeft === null || steps.room === MOST_PAGES - photos.length) {
       return photosLeftOutText(added, { kind: 'import', most: MOST_PAGES })
     }
     const isFree = allowance.allowance && freeReadsLeft(allowance.allowance) !== null
@@ -762,7 +744,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       if (page.name !== 'source') refuse(noPhotos)
       return
     }
-    const added = files.slice(0, room)
+    const added = files.slice(0, steps.room)
     const notice = added.length < files.length ? leftOutText(added.length) : null
     if (page.name === 'photos') {
       clearFileErrors()
@@ -828,18 +810,17 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       placeRead,
       allowance: allowance.allowance,
       block: allowance.photosBlock,
-      uses,
-      room,
-      canContinue:
-        photoPages.isReady && (uses === 0 || allowance.photosBlock === null || hasReadTunes),
-      canRemove: (photo) => !isRead(results)(photo) && !pageReads.underWay.has(photo.id),
+      uses: steps.uses,
+      room: steps.room,
+      canContinue: steps.next !== null,
+      canRemove: steps.canRemove,
       remove: ({ id }) => {
         clearFileErrors()
         photoPages.remove(id)
       },
       read: readPhotos,
       retry: (photo) => void readPhotoAgain(photo),
-      canReview: placeRead === null && hasReadTunes,
+      canReview: placeRead === null && steps.hasReadTunes,
       review: reviewReadPhotos,
     },
     allowAI,
@@ -893,27 +874,6 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       else void cancel()
     },
     closing,
-  }
-}
-
-/** Make the test for a photo page that was read, also one with no tunes. */
-function isRead(results: PageResults): (page: PhotoPage) => boolean {
-  return ({ id }) => results.get(id)?.kind === 'ok'
-}
-
-/** Make the test for a photo page that was read or failed. A limit stops a page before that. */
-function wasSent(results: PageResults): (page: PhotoPage) => boolean {
-  return ({ id }) => {
-    const kind = results.get(id)?.kind
-    return kind === 'ok' || kind === 'failed' || kind === 'offline'
-  }
-}
-
-/** Make the test for a photo page whose read gave tunes. */
-function gaveTunes(results: PageResults): (page: PhotoPage) => boolean {
-  return ({ id }) => {
-    const result = results.get(id)
-    return result?.kind === 'ok' && result.tunes.length > 0
   }
 }
 
