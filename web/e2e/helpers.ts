@@ -140,7 +140,13 @@ export async function createThrowawayUser(): Promise<{ id: string; emailAddress:
     )
   }
   const user = (await response.json()) as { id: string }
-  await waitForClerkLookup(user.id, emailAddress)
+  try {
+    await waitForClerkLookup(user.id, emailAddress)
+  } catch (error) {
+    // The caller never learns the ID, so no one else can remove the user.
+    await removeClerkUser(user.id)
+    throw error
+  }
   return { id: user.id, emailAddress }
 }
 

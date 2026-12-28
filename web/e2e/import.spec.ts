@@ -10,7 +10,13 @@ import {
   signInAs,
   tuneRow,
 } from './helpers'
-import type { AIFoundTune, ReadAllowance, ReadRequest, ReadResponse } from '../src/api/types'
+import type {
+  AIFoundTune,
+  PushResponse,
+  ReadAllowance,
+  ReadRequest,
+  ReadResponse,
+} from '../src/api/types'
 import { TUNE_LIST } from '../src/features/catalog/catalogCopy'
 import {
   ALLOW_AND_CONTINUE,
@@ -87,22 +93,30 @@ const openSource = (page: Page, name: string) =>
     .getByRole('button', { name: new RegExp(`^${escapeRegExp(name)} `) })
     .click()
 
-/** Run `steps` with the import open over the empty catalog of a user who is removed at the end. */
-async function importAsNewUser(page: Page, steps: () => Promise<void>): Promise<void> {
-  // A new user, because the offer only shows while the catalog has no tunes.
+let userId: string | null = null
+
+// In a hook, which runs after a test timeout too. A `finally` in the test may not.
+test.afterEach(async () => {
+  if (userId !== null) await removeClerkUser(userId)
+})
+
+/**
+ * Open the import from the empty catalog of a user made for the test. Only a catalog with no
+ * tunes offers it there.
+ */
+async function openImport(page: Page): Promise<void> {
   const { id, emailAddress } = await createThrowawayUser()
-  try {
-    await signInAs(page, emailAddress, { newAccount: true })
-    await refuseServices(page)
-    await openTab(page, 'catalog')
-    await page.getByRole('button', { name: IMPORT_TUNES, exact: true }).click()
-    await steps()
-  } finally {
-    await removeClerkUser(id)
-  }
+  userId = id
+  await signInAs(page, emailAddress, { newAccount: true })
+  await refuseServices(page)
+  await openTab(page, 'catalog')
+  await page.getByRole('button', { name: IMPORT_TUNES, exact: true }).click()
 }
 
-/** Check that the review holds exactly `titles`, add them, and find them synced in the catalog. */
+/**
+ * Check that the review holds exactly `titles`, add them, and find them in the catalog and
+ * stored by the API.
+ */
 async function addReviewedTunes(page: Page, titles: string[]): Promise<void> {
   const review = importPage(page, REVIEW)
   await expect(review.getByRole('checkbox')).toHaveCount(titles.length)
@@ -111,6 +125,12 @@ async function addReviewedTunes(page: Page, titles: string[]): Promise<void> {
       review.getByRole('checkbox', { name: includeLabel(title), exact: true }),
     ).toBeChecked()
   }
+  // A sync ends clean even when the API refuses a row, so only its answer shows that it stored them.
+  const pushed = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/v1/sync/push' &&
+      (response.request().postData() ?? '').includes(titles[0]!),
+  )
   const since = new Date().toISOString()
   await press(page, REVIEW, addTunesLabel(titles.length))
 
@@ -123,6 +143,12 @@ async function addReviewedTunes(page: Page, titles: string[]): Promise<void> {
   await press(page, IMPORT_TUNES, DONE)
   await expectNoOverlay(page)
 
+  const { results } = (await (await pushed).json()) as PushResponse
+  expect(
+    results.filter(({ table }) => table === 'tunes').map(({ status }) => status),
+    'what the API did with each tune',
+  ).toEqual(titles.map(() => 'applied'))
+
   await expect(page.getByRole('grid', { name: TUNE_LIST }).getByRole('row')).toHaveCount(
     titles.length,
   )
@@ -131,48 +157,46 @@ async function addReviewedTunes(page: Page, titles: string[]): Promise<void> {
 }
 
 test('imports a pasted list into an empty catalog', async ({ page }) => {
-  await importAsNewUser(page, async () => {
-    await openSource(page, PASTE)
-    await importPage(page, PASTE)
-      .getByRole('textbox', { name: PASTE_LABEL, exact: true })
-      .fill('Imported Reel\nImported Spear / Imported Apron')
-    await press(page, PASTE, CONTINUE)
-    await addReviewedTunes(page, ['Imported Reel', 'Imported Spear', 'Imported Apron'])
-  })
+  await openImport(page)
+  await openSource(page, PASTE)
+  await importPage(page, PASTE)
+    .getByRole('textbox', { name: PASTE_LABEL, exact: true })
+    .fill('Imported Reel\nImported Spear / Imported Apron')
+  await press(page, PASTE, CONTINUE)
+  await addReviewedTunes(page, ['Imported Reel', 'Imported Spear', 'Imported Apron'])
 })
 
 test('imports the tunes that AI reads in a photo, once it is allowed', async ({ page }) => {
-  await importAsNewUser(page, async () => {
-    const reads: ReadRequest[] = []
-    const answer: ReadResponse = {
-      tunes: [
-        foundTune('Photographed Reel', { key: 'G' }),
-        foundTune('Photographed Waltz', {
-          hard_to_read: true,
-          position: { left: 0.1, top: 0.4, right: 0.9, bottom: 0.5 },
-        }),
-      ],
-      allowance: { ...ALLOWANCE, used: 1 },
-    }
-    await page.route('**/v1/import/read', async (route) => {
-      reads.push(route.request().postDataJSON() as ReadRequest)
-      await route.fulfill({ json: answer })
-    })
-
-    await openSource(page, CHOOSE_PHOTOS)
-    const photos = importPage(page, PHOTOS)
-    await expect(photos.getByRole('heading', { name: READ_PHOTOS_QUESTION })).toBeVisible()
-    await press(page, PHOTOS, ALLOW_AND_CONTINUE)
-    await photos.locator('input[type="file"][multiple]').setInputFiles(PHOTO)
-    await expect(photos.getByRole('img', { name: photoPageName(0), exact: true })).toBeVisible()
-    expect(reads, 'photos sent before Continue').toHaveLength(0)
-    await press(page, PHOTOS, CONTINUE)
-
-    await expect(
-      importPage(page, REVIEW).getByRole('img', { name: LINE_AS_WRITTEN, exact: true }),
-    ).toBeVisible()
-    await addReviewedTunes(page, ['Photographed Reel', 'Photographed Waltz'])
-    // Every JPEG starts with these characters in base64.
-    expect(reads).toEqual([{ image_base64: expect.stringMatching(/^\/9j\//) }])
+  await openImport(page)
+  const reads: ReadRequest[] = []
+  const answer: ReadResponse = {
+    tunes: [
+      foundTune('Photographed Reel', { key: 'G' }),
+      foundTune('Photographed Waltz', {
+        hard_to_read: true,
+        position: { left: 0.1, top: 0.4, right: 0.9, bottom: 0.5 },
+      }),
+    ],
+    allowance: { ...ALLOWANCE, used: 1 },
+  }
+  await page.route('**/v1/import/read', async (route) => {
+    reads.push(route.request().postDataJSON() as ReadRequest)
+    await route.fulfill({ json: answer })
   })
+
+  await openSource(page, CHOOSE_PHOTOS)
+  const photos = importPage(page, PHOTOS)
+  await expect(photos.getByRole('heading', { name: READ_PHOTOS_QUESTION })).toBeVisible()
+  await press(page, PHOTOS, ALLOW_AND_CONTINUE)
+  await photos.locator('input[type="file"][multiple]').setInputFiles(PHOTO)
+  await expect(photos.getByRole('img', { name: photoPageName(0), exact: true })).toBeVisible()
+  expect(reads, 'photos sent before Continue').toHaveLength(0)
+  await press(page, PHOTOS, CONTINUE)
+
+  await expect(
+    importPage(page, REVIEW).getByRole('img', { name: LINE_AS_WRITTEN, exact: true }),
+  ).toBeVisible()
+  await addReviewedTunes(page, ['Photographed Reel', 'Photographed Waltz'])
+  // Every JPEG starts with these characters in base64.
+  expect(reads).toEqual([{ image_base64: expect.stringMatching(/^\/9j\//) }])
 })
