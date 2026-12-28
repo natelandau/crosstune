@@ -43,6 +43,7 @@ const TUNES: AIReadResult = {
 }
 const NO_TUNES: AIReadResult = { kind: 'ok', tunes: [] }
 const FAILED: AIReadResult = { kind: 'failed' }
+const UNUSABLE: AIReadResult = { kind: 'unusable' }
 const DAY_LIMIT: AIReadResult = { kind: 'limit', limit: 'day' }
 
 /** Photos with these results, in their order. Null is a page that was not sent. */
@@ -74,6 +75,9 @@ describe('photoSteps', () => {
     ['a new photo beside one that was read', stateOf([TUNES, null]), { next: 'send', uses: 1 }],
     ['photos that were all read', stateOf([TUNES, TUNES]), { next: 'review', uses: 0 }],
     ['a photo that failed', stateOf([TUNES, FAILED]), { next: 'send', uses: 1 }],
+    ['a photo with no usable answer', stateOf([UNUSABLE]), { next: 'show_reads', uses: 0 }],
+    ['such a photo beside tunes', stateOf([TUNES, UNUSABLE]), { next: 'review', uses: 0 }],
+    ['such a photo beside a new one', stateOf([UNUSABLE, null]), { next: 'send', uses: 1 }],
     [
       'a photo that failed, with the review ahead',
       stateOf([TUNES, FAILED], { reviewedPages: new Set([0]) }),

@@ -13,10 +13,26 @@ function readerWith(...outcomes: AIReadOutcome[]) {
   const { result } = renderHook(() => useTextRead(), {
     wrapper: dataProviders({ db: openTestDb(), engine: fakeEngine({ readTunes }) }),
   })
+  const onResult = vi.fn()
   const read = (text: string) =>
-    result.current.read(text, { isAllowed: async () => true, onIdle: () => {} })
-  return { read, reader: result, sent: () => readTunes.mock.calls.map(([request]) => request.text) }
+    result.current.read(text, {
+      isAllowed: async () => true,
+      onSend: () => onResult,
+      onIdle: () => {},
+    })
+  const sent = () => readTunes.mock.calls.map(([request]) => request.text)
+  return { read, reader: result, sent, onResult }
 }
+
+it('keeps an answer that gave nothing, and tells it once', async () => {
+  const { read, reader, sent, onResult } = readerWith({ kind: 'unusable' })
+  for (let time = 0; time < 2; time += 1) {
+    await expect(read('A')).resolves.toEqual({ kind: 'unusable' })
+  }
+  expect(reader.current.hasRead('A')).toBe(true)
+  expect(sent()).toEqual(['A'])
+  expect(onResult.mock.calls).toEqual([[{ kind: 'unusable' }]])
+})
 
 it('sends each text of an import once, whichever was read last', async () => {
   const { read, reader, sent } = readerWith()

@@ -558,6 +558,7 @@ export function createSyncEngine({
         if (!(error instanceof ApiError)) return { kind: 'failed' }
         const { limit, read_failure } = error.problem ?? {}
         if (read_failure === 'not_configured') return { kind: 'unavailable' }
+        if (read_failure === 'refused' || read_failure === 'unreadable') return { kind: 'unusable' }
         if (error.status !== 429 || !limit) return { kind: 'failed' }
         return limit === 'wait'
           ? { kind: 'wait', waitSeconds: error.retryAfterSeconds }

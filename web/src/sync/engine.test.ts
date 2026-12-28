@@ -1437,6 +1437,9 @@ describe('createSyncEngine', () => {
     ['reports a limit it does not know', limitedBy(undefined, 3), true, { kind: 'failed' }],
     ['says that reading is off', readFailure(503, 'not_configured'), true, { kind: 'unavailable' }],
     ['reports a read with no answer', readFailure(504, 'timed_out'), true, { kind: 'failed' }],
+    ['reports a read that broke off', readFailure(502, 'unavailable'), true, { kind: 'failed' }],
+    ['tells a refusal apart', readFailure(502, 'refused'), true, { kind: 'unusable' }],
+    ['tells a bad answer apart', readFailure(502, 'unreadable'), true, { kind: 'unusable' }],
     ['reports any other 503', new ApiError(503, null), true, { kind: 'failed' }],
   ])('readTunes %s', async (_name, error, online, outcome) => {
     const engine = createSyncEngine({

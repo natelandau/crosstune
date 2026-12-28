@@ -8,6 +8,7 @@ import type { AIReadOutcome, SyncEngine } from '../../../sync/types'
 import { openTestDb } from '../../../test/db'
 import { importSheet, mountImport, storedTitles } from '../../../test/importSheet'
 import { testSession } from '../../../test/providers'
+import { entitlementRow } from '../../../test/rows'
 import { BACK, CANCEL, CONTINUE, DONE } from '../../../ui/confirmCopy'
 import { usePremiumSheet } from '../../plan/PremiumSheetProvider'
 import { TRY_AGAIN } from '../../recordings/export/exportCopy'
@@ -333,6 +334,27 @@ describe('photos', () => {
     await reads.answer(2, found('Lost Girl'))
     await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
     await expect.element(button(editTuneName('Sally Ann'))).toBeVisible()
+  })
+
+  it('a page that AI answered with nothing usable is sent again only by Try Again', async () => {
+    const reads = heldReads({ ...FREE, limit: 9 })
+    mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
+    await source(CHOOSE_PHOTOS).click()
+    await choose(await photo('a.jpg', 50), await photo('b.jpg', 60))
+    await button(CONTINUE).click()
+    await reads.answer(0, { kind: 'unusable' })
+    await reads.answer(1, found('Sally Ann'))
+    const tryAgain = button(retryPageName(TRY_AGAIN, photoPageName(0)))
+    await expect.element(tryAgain).toBeVisible()
+    await button(BACK).click()
+    await choose(await photo('c.jpg', 70))
+    await button(CONTINUE).click()
+    await reads.answer(2, found('Forked Deer'))
+    await tryAgain.click()
+    await reads.answer(3, found('Lost Girl'))
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+    const widths = await Promise.all(reads.sent.map(({ request }) => widthOf(request)))
+    expect(widths).toEqual([50, 60, 70, 50])
   })
 
   it('says when a page has no tunes', async () => {
@@ -871,6 +893,73 @@ describe('a list in text that needs AI', () => {
     await importSheet.retitle('Lost Girl', 'Lost Girl (A)')
     await expect.element(button(editTuneName('Lost Girl (A)'))).toBeVisible()
     expect(reads.sent).toHaveLength(1)
+  })
+
+  it('a read that fails behind the question about edits is not sent again without asking', async () => {
+    const reads = heldReads()
+    mountImport({ engine: reads.engine })
+    await paste(UNTIDY)
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(0, { kind: 'failed' })
+    await importSheet.retitle(UNTIDY, 'Lost Girl')
+    await pasteAgain(UNTIDY)
+    await importSheet.discardReview()
+    await button(ALLOW_AND_CONTINUE).click()
+    await expect.poll(() => reads.sent.length).toBe(2)
+    // The read goes on, so Continue only waits for it.
+    await button(BACK).click()
+    await button(CONTINUE).click()
+    await expect
+      .element(page.getByRole('alertdialog', { name: DISCARD_IMPORT_TITLE }))
+      .toBeVisible()
+    await reads.answer(1, { kind: 'failed' })
+    await importSheet.discardReview()
+    await expect.element(question(READ_TEXT_QUESTION)).toBeVisible()
+    expect(reads.sent).toHaveLength(2)
+  })
+
+  it('a text that was too long goes to AI once it fits', async () => {
+    const reads = heldReads()
+    mountImport({ engine: reads.engine })
+    await paste(UNTIDY + ' '.repeat(50_000))
+    await expect.element(dialog().getByText(NOT_READ_BY_AI)).toBeVisible()
+    await pasteAgain(UNTIDY)
+    await button(ALLOW_AND_CONTINUE).click()
+    await expect.poll(() => reads.sent.map(({ request }) => request.text)).toEqual([UNTIDY])
+  })
+
+  const USED_UP = { ...FREE, used: 3 }
+  it.each<[string, ReadAllowance[], boolean]>([
+    ['at once', [PREMIUM], true],
+    ['a moment later', [USED_UP, PREMIUM], true],
+    ['not at all', [USED_UP, USED_UP, PREMIUM], false],
+  ])('Premium during an import opens AI when the API knows it %s', async (_, answers, isOpen) => {
+    const reads = heldReads(USED_UP)
+    const { readAllowance } = reads.engine
+    const { db } = mountImport({ engine: reads.engine })
+    await paste(UNTIDY)
+    await expect.element(dialog().getByText(NOT_READ_BY_AI)).toBeVisible()
+    await button(BACK).click()
+    await button(BACK).click()
+    await expect.element(source(CHOOSE_PHOTOS)).toBeDisabled()
+
+    const before = readAllowance.mock.calls.length
+    for (const answer of answers) readAllowance.mockResolvedValueOnce(answer)
+    await db.entitlements.put(entitlementRow({ premium_source: 'comp' }))
+    await expect.poll(() => readAllowance.mock.calls.length).toBe(before + 1)
+    await importSheet.openPaste()
+    await button(CONTINUE).click()
+    if (isOpen) {
+      await expect.element(question(READ_TEXT_QUESTION)).toBeVisible()
+      await button(NOT_NOW).click()
+    }
+    await expect.element(pageNamed(REVIEW)).toBeVisible()
+    expect(readAllowance).toHaveBeenCalledTimes(before + Math.min(answers.length, 2))
+    await button(BACK).click()
+    await button(BACK).click()
+    if (isOpen) await expect.element(source(CHOOSE_PHOTOS)).toBeEnabled()
+    else await expect.element(source(CHOOSE_PHOTOS)).toBeDisabled()
+    expect(reads.sent).toEqual([])
   })
 
   it('another text file asks before it replaces the edits, and a no returns to them', async () => {

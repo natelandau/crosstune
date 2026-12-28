@@ -12,6 +12,11 @@ const LONGEST_WAIT_SECONDS = 60
 /** An AI read that has ended. `not_allowed` was not sent, or not sent again. */
 export type AIReadResult = Exclude<AIReadOutcome, { kind: 'wait' }> | { kind: 'not_allowed' }
 
+/** Whether AI answered, so the read is spent, also when the answer gave nothing. */
+export function isAnswered(result: AIReadResult | undefined): boolean {
+  return result?.kind === 'ok' || result?.kind === 'unusable'
+}
+
 /**
  * Send one read, and send it again only when the server was too busy to start it. Any other read
  * can have been counted, so it is never repeated here.

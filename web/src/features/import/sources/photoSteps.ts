@@ -1,4 +1,5 @@
 import type { ReadAllowance } from '../../../api/types'
+import { isAnswered } from './readWithAI'
 import { photoPagesLeft, type ReadingBlock } from './useAllowance'
 import type { PageResults } from './usePageReads'
 import { MOST_PAGES, type PhotoPage } from './usePhotoPages'
@@ -50,7 +51,8 @@ export function photoSteps(state: PhotoState): PhotoSteps {
   const hasReadTunes = pagesWithTunes.length > 0
   const canReturnToReview =
     reviewedPages !== null && pagesWithTunes.every(({ id }) => reviewedPages.has(id))
-  const unreadCount = pages.length - pages.filter(isRead(results)).length
+  // A page with no usable answer was paid for, so only Try Again sends it once more.
+  const unreadCount = pages.filter(({ id }) => !isAnswered(results.get(id))).length
   // A page that failed is read again from the page of the reads, where Back from the review leads.
   const uses = canReturnToReview && pages.every(wasSent(results)) ? 0 : unreadCount
   const pagesLeft = allowance && photoPagesLeft(allowance)
@@ -97,8 +99,8 @@ export function isRead(results: PageResults): (page: PhotoPage) => boolean {
 /** Make the test for a photo page that was read or failed. A limit stops a page before that. */
 function wasSent(results: PageResults): (page: PhotoPage) => boolean {
   return ({ id }) => {
-    const kind = results.get(id)?.kind
-    return kind === 'ok' || kind === 'failed' || kind === 'offline'
+    const result = results.get(id)
+    return isAnswered(result) || result?.kind === 'failed' || result?.kind === 'offline'
   }
 }
 

@@ -61,7 +61,7 @@ export function ReadingPhotosPage({
         ? []
         : [{ page, index, text: NO_TUNES_ON_PAGE, canRetry: false }]
     }
-    if (result?.kind === 'failed' || result?.kind === 'offline') {
+    if (result?.kind === 'failed' || result?.kind === 'offline' || result?.kind === 'unusable') {
       return [{ page, index, text: PAGE_FAILED, canRetry }]
     }
     // The bar speaks for the pages that still wait. A limit stopped any other, or it was not sent.

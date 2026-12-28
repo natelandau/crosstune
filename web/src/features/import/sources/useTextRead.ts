@@ -1,11 +1,13 @@
 import { useCallback, useRef } from 'react'
 import { useSyncEngine } from '../../../sync/SyncProvider'
 import { textKey } from '../textKey'
-import { readWithAI, type AIReadResult } from './readWithAI'
+import { isAnswered, readWithAI, type AIReadResult } from './readWithAI'
 
 interface TextReadCallbacks {
   /** Whether the person allows text to be sent, as it is stored now. Asked before each send. */
   isAllowed: () => Promise<boolean>
+  /** Called as the text is sent. What it returns gets the answer, also after the person left. */
+  onSend: () => (result: AIReadResult) => void
   /** Called once the read has ended, also after the person left it. */
   onIdle: () => void
 }
@@ -34,18 +36,22 @@ export function useTextRead(): TextRead {
 
   return {
     hasRead: (text) => answers.current.has(textKey(text)),
-    read: async (text, { isAllowed, onIdle }) => {
+    read: async (text, { isAllowed, onSend, onIdle }) => {
       const key = textKey(text)
       const known = answers.current.get(key)
       if (known) return known
       stopper.current ??= new AbortController()
       const { signal } = stopper.current
+      const onResult = onSend()
       const answer = readWithAI({ text }, { send: engine.readTunes, isAllowed, signal })
       answers.current.set(key, answer)
       const result = await answer
       // Only a read that AI answered is worth keeping. After any other, the text can be sent again.
-      if (result.kind !== 'ok' && answers.current.get(key) === answer) answers.current.delete(key)
-      if (!signal.aborted) onIdle()
+      if (!isAnswered(result) && answers.current.get(key) === answer) answers.current.delete(key)
+      if (!signal.aborted) {
+        onResult(result)
+        onIdle()
+      }
       return result
     },
     stop,

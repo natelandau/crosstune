@@ -90,7 +90,12 @@ import {
   useAllowance,
   type ReadingBlock,
 } from './sources/useAllowance'
-import { readingPlace, usePageReads, type PageResults } from './sources/usePageReads'
+import {
+  readingPlace,
+  usePageReads,
+  type PageResults,
+  type ReadCallbacks,
+} from './sources/usePageReads'
 import { MOST_PAGES, usePhotoPages, type PhotoPage } from './sources/usePhotoPages'
 import { useTextRead } from './sources/useTextRead'
 import { changeColumnTarget, changeHeaderRow } from './table/columns'
@@ -558,10 +563,14 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     }
     step()
   }
+  /** Whether the review and the columns can go, after a question when the person worked on them. */
+  const canReplaceColumns = async () =>
+    !(review.isEdited || hasChosenColumns(history)) || (await askDiscard())
   /** Run a step that also gives up the columns, after a question when the person chose any. */
   const replaceColumns = async (step: () => void) => {
-    if (!review.isEdited && hasChosenColumns(history) && !(await askDiscard())) return
-    await replaceReview(step)
+    if (!(await canReplaceColumns())) return
+    if (review.isEdited) review.reset()
+    step()
   }
 
   const refusalRef = useLatest(refusal)
@@ -627,6 +636,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const isAbandoned = abandonedTest()
     const result = await textRead.read(text, {
       isAllowed: () => isAllowed('text'),
+      onSend: () => allowance.startRead('text'),
       onIdle: allowance.refresh,
     })
     const isTurnedOff = await isAITurnedOff()
@@ -650,7 +660,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (text === undefined) return 'not_needed'
     // Before the limits, as this read can have been the last free one.
     if (textRead.hasRead(text)) return 'ai'
-    if (!online) return 'offline'
+    // As it is now: a question can have been open since the person pressed Continue.
+    if (!onlineRef.current) return 'offline'
     if (new TextEncoder().encode(text).length > MAX_AI_TEXT_BYTES) return 'too_long'
     const known = await allowance.latest()
     if (!known) return 'reads_unknown'
@@ -660,9 +671,25 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     return freeReads === null && (await isAllowed('text')) ? 'ai' : 'question'
   }
 
-  /** Go on with what a pasted text or a file held, with the reader that `readerOf` gave. */
+  /**
+   * Decide how a list is read, or give null once the person left. Ask after any question, and
+   * right before the read: while a question is open, a read under way can fail, and the list
+   * would then be sent with no yes.
+   */
+  const decideReader = async (
+    text: string | undefined,
+    isAbandoned: () => Promise<boolean>,
+  ): Promise<ReaderDecision | null> => {
+    const isTurnedOff = await isAITurnedOff()
+    const reader = await readerOf(text)
+    const wasAsked = question.current !== null
+    if (await isAbandoned()) return null
+    return wasAsked ? decideReader(text, isAbandoned) : { reader, isTurnedOff }
+  }
+
+  /** Go on with what a pasted text or a file held. */
   const goOnWith = (
-    { reader, isTurnedOff }: { reader: TextReader; isTurnedOff: boolean },
+    decision: ReaderDecision,
     source: ImportSource,
     basis: Basis,
     found: FoundData,
@@ -672,10 +699,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       goOn(source, basis, found)
       return
     }
-    readList({ source, basis: textKey(text), text, found }, reader, isTurnedOff)
+    readList({ source, basis: textKey(text), text, found }, decision)
   }
 
-  const readList = (list: TextForAI, reader: TextReader, isTurnedOff: boolean) => {
+  const readList = (list: TextForAI, { reader, isTurnedOff }: ReaderDecision) => {
     if (reader === 'ai') void readTextWithAI(list)
     else if (reader === 'question') {
       openBeforeRead(list, { name: 'permission', kind: 'text', list })
@@ -689,21 +716,32 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const readListAgain = async (unanswered: TextForAI, onKept?: () => void) => {
     const list = { ...unanswered, isTriedAgain: true }
     const isAbandoned = abandonedTest()
-    const reader = await readerOf(list.text)
-    const isTurnedOff = await isAITurnedOff()
-    if (await isAbandoned()) return
+    let decision = await decideReader(list.text, isAbandoned)
+    if (!decision) return
     if (list.source === 'paste' && textKey(textRef.current) !== list.basis) return
-    const isSent = reader === 'ai' || reader === 'question'
-    if (isSent && review.isEdited && !(await askDiscard())) onKept?.()
-    else keepRefusal(() => readList(list, reader, isTurnedOff))
+    const isSent = decision.reader === 'ai' || decision.reader === 'question'
+    if (isSent && review.isEdited) {
+      if (!(await askDiscard())) {
+        onKept?.()
+        return
+      }
+      decision = await decideReader(list.text, isAbandoned)
+      if (!decision) return
+    }
+    const decided = decision
+    keepRefusal(() => readList(list, decided))
   }
 
-  /** Go on to the page ahead made from `basis`, or return null when there is none. */
-  const goOnAhead = (basis?: Basis) => {
+  /**
+   * Go on to the page ahead made from `basis`, or return null when there is none. `text` is the
+   * list as the person gives it now, which can differ from the one before in its white space.
+   */
+  const goOnAhead = (basis?: Basis, text?: string) => {
     const unanswered = pageForward(history, basis) && reviewAhead(history)?.unansweredList
     if (!unanswered) return goForward(basis) ? undefined : null
     setRefusal(null)
-    return fileAction.attempt(() => readListAgain(unanswered))
+    const list = { ...unanswered, text: text ?? unanswered.text }
+    return fileAction.attempt(() => readListAgain(list))
   }
 
   const { pages: photos } = photoPages
@@ -770,12 +808,13 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const showPhotoReads = () =>
     move((current) => passingPageOpened(current, { name: 'reading', what: 'photos' }))
 
-  const startPhotoReads = (pages: readonly PhotoPage[]) => {
+  /** Read photos. `again` is one that the person asked for, also when AI answered it before. */
+  const startPhotoReads = (pages: readonly PhotoPage[], again?: PhotoPage) => {
     showPhotoReads()
     const isLeft = abandonedTest()
-    pageReads.start(pages, {
+    const callbacks: ReadCallbacks = {
       isAllowed: () => isAllowed('photos'),
-      onSend: allowance.startPhotoRead,
+      onSend: () => allowance.startRead('photos'),
       onIdle: allowance.refresh,
       onNotAllowed: (results) => {
         // Tunes that were read stay on screen. Try Again asks for the pages that were not sent.
@@ -791,7 +830,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
           if (!left) reviewPhotos(results)
         })
       },
-    })
+    }
+    pageReads.start(pages, callbacks, again)
   }
 
   const reviewReadPhotos = () => {
@@ -829,7 +869,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     }
     // The person who still waits for these reads agreed to them.
     if (pageReads.hasRun()) pageReads.retry(photo)
-    else if (!review.isEdited || (await askDiscard())) startPhotoReads([photo])
+    else if (!review.isEdited || (await askDiscard())) startPhotoReads([photo], photo)
   }
 
   /** Read a file. With the review of a text file at hand, ask about its edits once it is needed. */
@@ -855,24 +895,24 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       if (returned && same) {
         if (await isAbandoned()) return
         const unanswered = reviewAhead(returned)?.unansweredList
-        if (unanswered) await readListAgain(unanswered, returnToStart)
+        if (unanswered) await readListAgain({ ...unanswered, text }, returnToStart)
         else keepRefusal(() => move(() => same))
         return
       }
-      const reader = await readerOf(text)
-      const isTurnedOff = await isAITurnedOff()
       if (await isAbandoned()) return
       if (returned && review.isEdited && !(await askDiscard())) {
         returnToStart()
         return
       }
+      const decision = await decideReader(text, isAbandoned)
+      if (!decision) return
       // Files refused during the read had no other page to say so.
       keepRefusal(() => {
         if (returned) {
           review.reset()
           move(() => sourcePageOpened(START, 'file'))
         }
-        goOnWith({ reader, isTurnedOff }, 'file', file, found)
+        goOnWith(decision, 'file', file, found)
       })
     })
     setFileRead(read)
@@ -881,7 +921,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const readPaste = () => {
     if (text.trim() === '') return undefined
     const key = textKey(text)
-    const ahead = goOnAhead(key)
+    const ahead = goOnAhead(key, text)
     if (ahead !== null) return ahead
     if (playlistServiceOf(text)) {
       void replaceColumns(() => {
@@ -900,12 +940,15 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       } catch (error) {
         failure = error
       }
-      const reader = found ? await readerOf(textForAIOf(found)) : 'not_needed'
-      const isTurnedOff = await isAITurnedOff()
-      if ((await isAbandoned()) || textKey(textRef.current) !== key) return
+      const hasChanged = () => textKey(textRef.current) !== key
+      if ((await isAbandoned()) || hasChanged()) return
       // Read before the question, so a text that is refused never costs the person their edits.
       if (!found) throw pasteError(failure)
-      void replaceColumns(() => goOnWith({ reader, isTurnedOff }, 'paste', key, found))
+      if (!(await canReplaceColumns())) return
+      const decision = await decideReader(textForAIOf(found), isAbandoned)
+      if (!decision || hasChanged()) return
+      if (review.isEdited) review.reset()
+      goOnWith(decision, 'paste', key, found)
     })
   }
 
@@ -1197,6 +1240,12 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
 /** Who reads a list in text: AI, with a question first or without, or the rules, for a reason. */
 type TextReader = 'ai' | 'question' | NotSentReason
+
+interface ReaderDecision {
+  reader: TextReader
+  /** Whether the person turned AI off on this device. Only for what the review says. */
+  isTurnedOff: boolean
+}
 
 /** Take the tunes of the rules, with whether AI should have read them, and whether it still can. */
 function foundByRules(list: TextForAI, outcome: AITextOutcome, isTurnedOff: boolean): FoundTunes {

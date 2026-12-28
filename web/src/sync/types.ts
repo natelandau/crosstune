@@ -42,10 +42,13 @@ export type ReadLimit = 'free' | 'day' | 'month'
 
 /**
  * What one AI read gave. After `wait`, the same read can be sent again: `waitSeconds` is null when
- * the server did not say when. `unavailable` is for a server where AI reading is off.
+ * the server did not say when. `unavailable` is for a server where AI reading is off. `unusable`
+ * is an answer with no tunes to take, which is counted as a read. The server does not count a
+ * read that is `failed`.
  */
 export type AIReadOutcome =
   | { kind: 'ok'; tunes: AIFoundTune[] }
+  | { kind: 'unusable' }
   | { kind: 'wait'; waitSeconds: number | null }
   | { kind: 'limit'; limit: ReadLimit }
   | { kind: 'unavailable' }

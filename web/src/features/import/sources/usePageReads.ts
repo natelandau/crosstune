@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useSyncEngine } from '../../../sync/SyncProvider'
 import { readPages } from './readPages'
-import { readWithAI, type AIReadResult } from './readWithAI'
+import { isAnswered, readWithAI, type AIReadResult } from './readWithAI'
 import type { PhotoPage } from './usePhotoPages'
 
 /** What each page that was read gave, by the page's id. */
@@ -16,7 +16,7 @@ const STOPS_WAITING_PAGES: ReadonlySet<AIReadResult['kind']> = new Set([
   'not_allowed',
 ])
 
-interface ReadCallbacks {
+export interface ReadCallbacks {
   /** Whether the person allows photos to be sent, as it is stored now. Asked before each send. */
   isAllowed: () => Promise<boolean>
   /** Called as each page is sent. What it returns gets the answer, also after the person left. */
@@ -47,9 +47,10 @@ export interface PageReads {
   isReading: boolean
   /**
    * Read the pages, without those that were read before: each read can cost the person one. A page
-   * whose read is under way is not sent again.
+   * whose read is under way is not sent again. `again` is a page that the person asked for, which
+   * is sent also when its answer gave nothing.
    */
-  start: (pages: readonly PhotoPage[], callbacks: ReadCallbacks) => void
+  start: (pages: readonly PhotoPage[], callbacks: ReadCallbacks, again?: PhotoPage) => void
   /** Whether the person is still at the last start, so `retry` can add to it. */
   hasRun: () => boolean
   /** Read one more page, or one page again, after those of the last start. */
@@ -124,6 +125,7 @@ export function usePageReads(): PageReads {
   const start = (
     pages: readonly PhotoPage[],
     { isAllowed, onSend, onIdle, onSettled, onNotAllowed }: ReadCallbacks,
+    again?: PhotoPage,
   ) => {
     leave()
     stopper.current ??= new AbortController()
@@ -171,7 +173,9 @@ export function usePageReads(): PageReads {
     }
 
     for (const { id } of pages) {
-      if (answers.current.get(id)?.kind !== 'ok') answers.current.delete(id)
+      const answer = answers.current.get(id)
+      const isKept = id === again?.id ? answer?.kind === 'ok' : isAnswered(answer)
+      if (!isKept) answers.current.delete(id)
     }
     showAnswers()
     setIsReading(true)
