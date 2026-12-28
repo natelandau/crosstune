@@ -1,5 +1,5 @@
 import { act, renderHook, screen } from '@testing-library/react'
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import Dexie from 'dexie'
 import { page } from 'vitest/browser'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -120,6 +120,13 @@ function Child() {
       user:{session.userId} offline:{String(session.offline)}
     </p>
   )
+}
+
+/** Shows the account that it was first drawn for, like any state of the app under the gate. */
+function OpenedAs() {
+  const { userId } = useAuthSession()
+  const [openedAs] = useState(userId)
+  return <p>opened as {openedAs}</p>
 }
 
 function setOnline(online: boolean) {
@@ -408,6 +415,25 @@ describe('AuthGate', () => {
       </AuthGate>,
     )
     await expect.element(page.getByText('user:user_4 offline:true')).toBeVisible()
+  })
+
+  it('starts the app anew when Clerk loads with another account than the remembered one', async () => {
+    clerk.isLoaded = false
+    setOnline(false)
+    rememberUser('user_5')
+    const openedAs = (userId: string) => page.getByText(`opened as ${userId}`)
+    // A new element each time, as the same one is not drawn again.
+    const gate = () => (
+      <AuthGate>
+        <OpenedAs />
+      </AuthGate>
+    )
+    const { rerender } = renderWithProviders(gate())
+    await expect.element(openedAs('user_5')).toBeVisible()
+    clerk.isLoaded = true
+    clerk.userId = 'user_6'
+    rerender(gate())
+    await expect.element(openedAs('user_6')).toBeVisible()
   })
 
   it('keeps a locally signed-out user out and ends the session Clerk still holds', async () => {

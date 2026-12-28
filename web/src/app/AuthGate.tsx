@@ -41,7 +41,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     [userId, getToken, offline, name, createdAtMs],
   )
   if ((state === 'signedIn' || offline) && session) {
-    return <AuthProvider value={session}>{children}</AuthProvider>
+    // Clerk can load with another account than the remembered one that was admitted offline. The app
+    // then starts anew, so nothing that one person gave reaches the account of the other.
+    return (
+      <AuthProvider key={session.userId} value={session}>
+        {children}
+      </AuthProvider>
+    )
   }
   // The signed-in app brings its own providers; the screens before it ask before deleting too.
   return (
