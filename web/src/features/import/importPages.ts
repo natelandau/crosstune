@@ -179,6 +179,13 @@ export function reviewReplaced(history: PageHistory, page: ReviewPageData): Page
   }
 }
 
+/** Leave out the review and the pages after it, once its tunes are given up. */
+export function reviewLeftOut(history: PageHistory): PageHistory {
+  const place = history.visits.findIndex(({ page }) => page.name === 'review')
+  if (place < 0) return history
+  return { visits: history.visits.slice(0, place), at: Math.min(history.at, place - 1) }
+}
+
 /** The review that Back left ahead of the current page, or null when there is none. */
 export function reviewAhead({ visits, at }: PageHistory): ReviewPageData | null {
   const ahead = visits[at + 1]?.page

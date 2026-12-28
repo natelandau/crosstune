@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from 'react'
 
 /**
- * Tell whether a press started after the page last changed. A sheet's primary keeps its place
- * from page to page, so the second click of a double click lands on the next page's primary.
+ * Tell whether a press started after the page last changed. A sheet's buttons keep their place
+ * from page to page, so the second click of a double click lands on a button of the next page.
  */
 export function useFreshPress(page: string): () => boolean {
   const isFresh = useRef(false)

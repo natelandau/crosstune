@@ -184,7 +184,12 @@ function primaryOf(session: ImportSession): SheetPrimary | undefined {
 }
 
 /** The button beside the main action, or null for a page whose changes apply at once. */
-function cancelOf({ page, cancel, refuseAI, review }: ImportSession): SheetCancel | null {
+function cancelOf({
+  page,
+  cancel,
+  refuseAI,
+  review,
+}: ImportSession): (SheetCancel & { onPress: () => void }) | null {
   if (REVIEW_SUBPAGES.has(page.name)) return null
   if (page.name === 'permission') return { label: NOT_NOW, onPress: refuseAI }
   return {
@@ -213,6 +218,7 @@ export function ImportSheet({
   const { pending } = review
   const isFreshPress = useFreshPress(page.name)
   const primary = primaryOf(session)
+  const cancel = cancelOf(session)
   const isReviewSubpage = REVIEW_SUBPAGES.has(page.name)
   const visits = useRef<PageVisits>({ scrollOffsets: new WeakMap(), left: null })
   const isReadWithoutAI = page.name === 'review' && page.isReadWithoutAI === true
@@ -239,7 +245,14 @@ export function ImportSheet({
           ? { label: BACK, icon: ChevronLeft, onPress: session.back, isDisabled: pending }
           : undefined
       }
-      cancel={cancelOf(session)}
+      cancel={
+        cancel && {
+          ...cancel,
+          onPress: () => {
+            if (isFreshPress()) cancel.onPress()
+          },
+        }
+      }
       primary={
         primary && {
           ...primary,

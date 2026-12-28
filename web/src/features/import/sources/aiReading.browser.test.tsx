@@ -1412,6 +1412,68 @@ describe('a list in text that needs AI', () => {
     },
   )
 
+  it('Escape and Cancel do not give up a text file without asking', async () => {
+    const reads = heldReads()
+    mountImport({ engine: reads.engine })
+    await dropText(UNTIDY)
+    await expect.element(question(READ_TEXT_QUESTION)).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await button(ALLOW_AND_CONTINUE).click()
+    await expect.poll(() => reads.sent.length).toBe(1)
+    await userEvent.keyboard('{Escape}')
+    await button(CANCEL).click()
+    await page
+      .getByRole('alertdialog', { name: DISCARD_IMPORT_TITLE })
+      .getByRole('button', { name: CANCEL })
+      .click()
+    await reads.answer(0, found('Lost Girl'))
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+  })
+
+  it('takes no Cancel from a double click on Not Now', async () => {
+    mountImport({ engine: heldReads().engine, axes: { density: 'touch' } })
+    await dropText(UNTIDY)
+    const notNow = button(NOT_NOW)
+    await expect.element(notNow).toBeEnabled()
+    // Near the edge that Cancel has too, beside the Back of the next page.
+    const { width, height } = notNow.element().getBoundingClientRect()
+    await notNow.dblClick({ position: { x: width - 4, y: height / 2 } })
+    // The review can be edited only when no question is open.
+    await importSheet.retitle(UNTIDY, 'Lost Girl')
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+  })
+
+  it.each<[string, () => Promise<void>]>([
+    [
+      'chosen as another source',
+      async () => {
+        await button(BACK).click()
+        await button(BACK).click()
+        await source(CHOOSE_PHOTOS).click()
+      },
+    ],
+    [
+      'dropped on the pasted text',
+      async () => {
+        await button(BACK).click()
+        await expect.element(pasteField()).toBeVisible()
+        await drop(await photo('a.jpg'))
+      },
+    ],
+    ['dropped on the review', async () => drop(await photo('a.jpg'))],
+  ])('reads a list again after its edits were given up for photos %s', async (_, giveUp) => {
+    mountImport({ engine: heldReads().engine })
+    await paste('Lost Girl')
+    await importSheet.retitle('Lost Girl', 'Edited')
+    await expect.element(button(editTuneName('Edited'))).toBeVisible()
+    await giveUp()
+    await importSheet.discardReview()
+    await button(NOT_NOW).click()
+    await importSheet.openPaste()
+    await button(CONTINUE).click()
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+  })
+
   it('sends nothing when the import is removed while Allow is saved', async () => {
     const reads = heldReads()
     const { db, unmount } = mountImport({ engine: reads.engine })

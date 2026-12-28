@@ -47,6 +47,7 @@ import {
   passingPageLeft,
   passingPageOpened,
   reviewAhead,
+  reviewLeftOut,
   reviewReplaced,
   sourcePageOpened,
   START,
@@ -616,8 +617,17 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }
 
   const hasFound = history.visits.some((visit) => HOLDS_FOUND.has(visit.page.name))
+  // A list from a file is only here until it is read. Its read can be paid for already.
+  const hasList =
+    page.name === 'reading' ||
+    (page.name === 'permission' && page.kind === 'text') ||
+    check?.what === 'text'
   const hasSourceData =
-    text.trim() !== '' || photoPages.pages.length > 0 || playlistLink.trim() !== '' || hasFound
+    text.trim() !== '' ||
+    photoPages.pages.length > 0 ||
+    playlistLink.trim() !== '' ||
+    hasFound ||
+    hasList
   // On the last page the import is done, so what is left in a source goes with no question.
   const hasData = page.name !== 'done' && hasSourceData
 
@@ -649,7 +659,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   /** Run a step that also gives up the columns, after a question when the person chose any. */
   const replaceColumns = async (step: () => void) => {
     if (!(await canReplaceColumns())) return
-    if (review.isEdited) review.reset()
+    if (review.isEdited) {
+      review.reset()
+      setHistory(reviewLeftOut)
+    }
     step()
   }
 
