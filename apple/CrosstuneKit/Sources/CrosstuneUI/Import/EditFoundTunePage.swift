@@ -94,7 +94,13 @@ struct FoundTuneFields: View {
         .submitLabel(.done)
         if tuningFields.showsLooseTuning {
             SuggestionField(
-                TuneFieldLabels.tuning, value: text(\.looseTuning), suggestions: [],
+                TuneFieldLabels.tuning,
+                value: Binding {
+                    tune.looseTuning ?? ""
+                } set: {
+                    tuningFields.setLooseTuning($0, row: shown.id, in: review)
+                },
+                suggestions: [],
                 maxLength: Vocabulary.Limits.Tune.tuning)
         }
         TuningRows(instruments: tuningFields.instruments, played: review.played, values: tunings)
@@ -141,38 +147,52 @@ struct FoundTuneFields: View {
     }
 }
 
-/// The tuning fields that one tune shows. They follow the answers about tunings, never the text in
-/// them, so a field stays while the person empties it.
+/// The tuning fields that one tune shows. They follow the answers about tunings and the instruments
+/// in Settings, but a field that the person edited stays, also when it is empty.
 struct TuningFields {
     private(set) var instruments: [String]
     /// Whether a field shows the tuning that names no instrument.
     private(set) var showsLooseTuning: Bool
-    /// The answers as an edit in these fields left them. The last tuning that a question is about
-    /// takes its answer along when it is emptied.
-    private var choicesAfterEdit: TuningChoices?
+    private var editedInstruments: Set<String> = []
+    private var hasEditedLooseTuning = false
 
     init(_ shown: ShownTune) {
+        (instruments, showsLooseTuning) = Self.fields(shown, edited: [], hasEditedLooseTuning: false)
+    }
+
+    private static func fields(
+        _ shown: ShownTune, edited: Set<String>, hasEditedLooseTuning: Bool
+    ) -> (instruments: [String], showsLooseTuning: Bool) {
         let settled = shown.tuningChoices.settle(shown.row.tune)
         let shownAlways = settled.isWaiting ? [] : shown.tuningChoices.played
-        instruments = Vocabulary.instruments.filter { instrument in
+        let instruments = Vocabulary.instruments.filter { instrument in
             shownAlways.contains(instrument) || settled.tune.tunings[instrument] != nil
-                || settled.tune.capos[instrument] != nil
+                || settled.tune.capos[instrument] != nil || edited.contains(instrument)
         }
-        // A person who imports no tunings gets no field whose text Add would leave out.
-        showsLooseTuning = settled.isWaiting || (instruments.isEmpty && settled.given != .dontImport)
+        // A person who imports no tunings gets no field whose text Add would leave out. An answer
+        // sends the edited text to another field.
+        let showsLooseTuning =
+            settled.isWaiting || (instruments.isEmpty && settled.given != .dontImport)
+            || (hasEditedLooseTuning && shown.tuningChoices.answer == nil)
+        return (instruments, showsLooseTuning)
     }
 
     /// Writes one field to the review.
     @MainActor
     mutating func set(_ values: TuningValues, instrument: String, row: String, in review: ReviewSession) {
         review.setTuning(values, instrument: instrument, row: row, keepsLooseTuning: showsLooseTuning)
-        choicesAfterEdit = review.tuningChoices
+        editedInstruments.insert(instrument)
     }
 
-    /// Takes the fields for new answers. Answers that only an edit in these fields changed leave the
-    /// fields as they are.
+    /// Writes the tuning that names no instrument to the review.
+    @MainActor
+    mutating func setLooseTuning(_ tuning: String, row: String, in review: ReviewSession) {
+        review.change(row: row) { $0.looseTuning = tuning.isEmpty ? nil : tuning }
+        hasEditedLooseTuning = true
+    }
+
     mutating func follow(_ shown: ShownTune) {
-        guard shown.tuningChoices != choicesAfterEdit else { return }
-        self = TuningFields(shown)
+        (instruments, showsLooseTuning) = Self.fields(
+            shown, edited: editedInstruments, hasEditedLooseTuning: hasEditedLooseTuning)
     }
 }

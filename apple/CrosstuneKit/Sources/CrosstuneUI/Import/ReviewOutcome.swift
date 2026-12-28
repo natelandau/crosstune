@@ -157,9 +157,11 @@ extension ReviewOutcome {
         return ReviewOutcome(rows: rows, answers: kept, opening: opening)
     }
 
-    /// The catalog tune that each row Add writes merges into, by the row's key, or nil for a new tune.
-    var mergeTargets: [String: String?] {
-        Dictionary(uniqueKeysWithValues: rowsToWrite.map { ($0.key, $0.target?.id) })
+    /// The rows that merge into a catalog tune that no longer exists, by key, with the ID of that tune.
+    func goneMergeTargets(in opening: ReviewSession.Opening) -> [String: String] {
+        let catalogIDs = opening.catalogTuneIDs
+        let targets = rowsToWrite.compactMap { row in row.target.map { (row.key, $0.id) } }
+        return Dictionary(uniqueKeysWithValues: targets.filter { !catalogIDs.contains($0.1) })
     }
 }
 

@@ -61,6 +61,8 @@ public final class ReviewSession {
                 tuneTypes: TuneSuggestions.catalogTypes(tunes))
         }
 
+        nonisolated var catalogTuneIDs: Set<String> { Set(catalogTunes.map(\.id)) }
+
         /// Compares all but `catalog`, which `catalogTunes` alone decides.
         nonisolated static func == (one: Self, other: Self) -> Bool {
             one.newTuneStatus == other.newTuneStatus && one.played == other.played && one.lists == other.lists
@@ -77,8 +79,8 @@ public final class ReviewSession {
     private enum Attempt: Sendable {
         case written(ImportResult)
         case changed(Opening)
-        /// The catalog tunes that these rows merge into were deleted.
-        case targetsGone(rows: [String], Opening)
+        /// A catalog tune that a row merges into was deleted.
+        case targetsGone(Opening)
     }
 
     /// Many lines that give one tune are likely a list in a shape the reader could not split.
@@ -101,17 +103,21 @@ public final class ReviewSession {
     public var listName: String
     /// The name that a new list gets when the person gives none.
     let suggestedListName: String
-    /// Runs when Add starts to do something else than the person last saw: the last thing that it
-    /// waited for is settled, or the catalog changed what it writes.
-    @ObservationIgnored var onAddChanged: () -> Void = {}
+    /// Runs when the last thing that Add waited for is settled.
+    @ObservationIgnored var onReadyToAdd: () -> Void = {}
 
     /// What the review read from the store last.
     private var opening: Opening
     /// True from the start of a write. It stays true after one that worked, since the tunes that the
     /// import wrote would match their own rows.
     @ObservationIgnored private var ignoresStoreChanges = false
-    /// The last change of the store that came during a write.
-    @ObservationIgnored private var changeDuringWrite: Opening?
+    /// Which call of ``followStore()`` the review listens to. It changes after each other read of the
+    /// store, since a value on its way from the old call can be older than that read. The first
+    /// value of a new call never is.
+    private(set) var followID = UUID()
+    /// The rows that lost their merge because its tune was deleted, by key, with the ID of that tune.
+    /// ``add()`` says so once before it writes them as something else.
+    @ObservationIgnored private var lostMerges: [String: String] = [:]
     private let openedRows: [ReviewRow]
     private let lineCount: Int
     private let store: CrosstuneStore
@@ -139,7 +145,7 @@ public final class ReviewSession {
         show(ReviewOutcome(rows: rows, answers: answers, opening: opening))
         let names = ReviewRowName.names(of: rows)
         if names != self.names { self.names = names }
-        if !wasReady, isReadyToAdd { onAddChanged() }
+        if !wasReady, isReadyToAdd { onReadyToAdd() }
     }
 
     private func show(_ outcome: ReviewOutcome) {
@@ -147,24 +153,37 @@ public final class ReviewSession {
         if answers != outcome.answers { answers = outcome.answers }
     }
 
-    /// Takes the store as it is now. The person's edits stay, and so do the answers that still fit.
+    /// Takes the store as it is now, from a read of the caller's own.
     func refresh(_ opening: Opening) {
+        followID = UUID()
+        take(opening)
+    }
+
+    /// The person's edits stay, and so do the answers that still fit.
+    private func take(_ opening: Opening) {
         guard opening != self.opening else { return }
-        let before = (isReady: isReadyToAdd, targets: outcome.mergeTargets)
+        let wasReady = isReadyToAdd
+        lostMerges.merge(outcome.goneMergeTargets(in: opening)) { _, new in new }
+        // A tune that came back is offered again.
+        if !lostMerges.isEmpty {
+            let catalogIDs = opening.catalogTuneIDs
+            lostMerges = lostMerges.filter { !catalogIDs.contains($0.value) }
+        }
         self.opening = opening
         if case .existing(let id) = listKey, !lists.contains(where: { $0.id == id }) { listKey = .none }
         show(outcome.followingCatalog(opening, rows: rows))
-        if isReadyToAdd, !before.isReady || before.targets != outcome.mergeTargets { onAddChanged() }
+        if !wasReady, isReadyToAdd { onReadyToAdd() }
     }
 
-    /// Keeps the review up to date with the catalog and Settings until the task is cancelled.
+    /// Keeps the review up to date with the catalog and Settings until the task is cancelled. Call it
+    /// again for each new ``followID``.
     func followStore() async {
-        let userID = store.userID
+        let (followID, userID) = (followID, store.userID)
         let openings = ValueObservation.tracking { db in try Opening.read(db, userID: userID) }
             .removeDuplicates()
             .values(in: store.database)
         do {
-            for try await opening in openings { storeChanged(opening) }
+            for try await opening in openings { storeChanged(opening, followID: followID) }
         } catch is CancellationError {
         } catch {
             let kind = error as NSError
@@ -173,8 +192,10 @@ public final class ReviewSession {
         }
     }
 
-    func storeChanged(_ opening: Opening) {
-        if ignoresStoreChanges { changeDuringWrite = opening } else { refresh(opening) }
+    /// Takes a value that the ``followStore()`` with this ID read.
+    func storeChanged(_ opening: Opening, followID: UUID) {
+        guard !ignoresStoreChanges, followID == self.followID else { return }
+        take(opening)
     }
 
     /// Whether the person changed or answered anything, so a new read would lose their work.
@@ -227,6 +248,7 @@ public final class ReviewSession {
             // The new title replaces the cut one, so the row no longer says that it was cut.
             rows[index] = ReviewRow(key: key, tune: tune, included: row.included)
             answers.sameNames[key] = nil
+            lostMerges[key] = nil
         }
         update()
     }
@@ -238,6 +260,7 @@ public final class ReviewSession {
     public func setIncluded(_ included: Bool, row key: String) {
         guard let index = rows.firstIndex(where: { $0.key == key }), rows[index].included != included else { return }
         rows[index].included = included
+        lostMerges[key] = nil
         update()
     }
 
@@ -386,12 +409,13 @@ public final class ReviewSession {
     }
 
     /// Adds and merges every checked row in one transaction. When the catalog or Settings changed
-    /// since the person answered, so that a row asks something or merges into another tune, nothing is
-    /// written and the review shows the change.
+    /// since the person answered, so that a row asks something or lost its merge, nothing is written
+    /// and the review shows the change.
     ///
-    /// - Throws: ``CommandError/importTargetsGone(rows:)`` when a tune that a row merges into was
-    ///   deleted, and ``ReviewChanged`` for every other such change.
+    /// - Throws: ``CommandError/importTargetsGone(rows:)`` once for each deletion of a tune that a row
+    ///   merged into, and ``ReviewChanged`` when a row asks something new.
     func add() async throws -> ImportResult {
+        guard lostMerges.isEmpty else { throw lostMergesError() }
         let list = list
         let plan = ImportPlan(
             tunes: outcome.rowsToWrite.map(planned), list: list, turnOn: outcome.storedInstruments,
@@ -407,9 +431,9 @@ public final class ReviewSession {
         let result: ImportResult
         switch attempt {
         case .written(let written): result = written
-        case .targetsGone(let keys, let opening):
+        case .targetsGone(let opening):
             endFailedWrite(with: opening)
-            throw CommandError.importTargetsGone(rows: keys)
+            throw lostMergesError()
         case .changed(let opening):
             endFailedWrite(with: opening)
             throw ReviewChanged()
@@ -432,25 +456,24 @@ public final class ReviewSession {
         let (rows, outcome, userID) = (rows, outcome, store.userID)
         return try await store.write { writer in
             let opening = try Opening.read(writer.db, userID: userID)
-            let catalogIDs = Set(opening.catalogTunes.map(\.id))
-            let gone = outcome.rowsToWrite.filter { row in
-                row.target.map { !catalogIDs.contains($0.id) } ?? false
-            }
-            guard gone.isEmpty else { return .targetsGone(rows: gone.map(\.key), opening) }
-            let next = outcome.followingCatalog(opening, rows: rows)
-            guard next.leftToChoose == 0, next.mergeTargets == outcome.mergeTargets else {
+            guard outcome.goneMergeTargets(in: opening).isEmpty else { return .targetsGone(opening) }
+            guard outcome.followingCatalog(opening, rows: rows).leftToChoose == 0 else {
                 return .changed(opening)
             }
             return .written(try writer.importTunes(plan))
         }
     }
 
-    /// Takes what the store held at the failed write, then a change that came during it.
+    /// Takes what the failed write read. The new ``followID`` brings a change that came during it.
     private func endFailedWrite(with opening: Opening? = nil) {
         ignoresStoreChanges = false
-        if let opening { refresh(opening) }
-        if let change = changeDuringWrite { refresh(change) }
-        changeDuringWrite = nil
+        refresh(opening ?? self.opening)
+    }
+
+    /// Names the rows that lost their merge, and counts them as said.
+    private func lostMergesError() -> CommandError {
+        defer { lostMerges = [:] }
+        return .importTargetsGone(rows: rows.map(\.key).filter { lostMerges[$0] != nil })
     }
 
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")

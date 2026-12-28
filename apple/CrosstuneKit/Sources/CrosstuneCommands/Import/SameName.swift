@@ -44,10 +44,13 @@ public struct CatalogNames: Sendable {
     fileprivate let candidates: [SameNameCandidate]
     /// The tunes with each name, as indexes into `candidates`.
     fileprivate let tunesByName: [FoldedText: Set<Int>]
+    /// The place of each tune in `candidates`.
+    fileprivate let tunesByID: [String: Int]
 
     /// `tunes` is every tune not deleted, archived ones too.
     public init(_ tunes: [CatalogTune]) {
         candidates = tunes.map { .catalog($0) }
+        tunesByID = Dictionary(tunes.enumerated().map { ($1.id, $0) }) { first, _ in first }
         var tunesByName: [FoldedText: Set<Int>] = [:]
         for (index, entry) in tunes.enumerated() {
             for name in foldedNames(title: entry.tune.title, alternateTitles: entry.tune.alternateTitles) {
@@ -106,16 +109,19 @@ private struct SameNamePass {
     private var mergedCatalogTunesByName: [FoldedText: Set<Int>] = [:]
     private(set) var questions: [SameNameQuestion] = []
 
-    /// `answer` gives the answer for a row and its candidates.
+    /// `answers` holds the answers given so far, by row key. `newAnswer` gives one in their place for a
+    /// row with these candidates, or nil to keep the one that it has.
     init(
-        rows: [ReviewRow], catalog: CatalogNames,
-        answer: (ReviewRow, [SameNameCandidate]) -> SameNameAnswer?
+        rows: [ReviewRow], catalog: CatalogNames, answers: [String: SameNameAnswer],
+        newAnswer: ([SameNameCandidate]) -> SameNameAnswer? = { _ in nil }
     ) {
         self.catalog = catalog
-        for row in rows where row.included { read(row, answer: answer) }
+        for row in rows where row.included { read(row, answer: answers[row.key], newAnswer: newAnswer) }
     }
 
-    private mutating func read(_ row: ReviewRow, answer: (ReviewRow, [SameNameCandidate]) -> SameNameAnswer?) {
+    private mutating func read(
+        _ row: ReviewRow, answer: SameNameAnswer?, newAnswer: ([SameNameCandidate]) -> SameNameAnswer?
+    ) {
         // Neither tells rows apart, and merging them costs time for every row
         var tune = row.tune
         tune.links = []
@@ -130,13 +136,15 @@ private struct SameNamePass {
             catalogIndexes.formUnion(mergedCatalogTunesByName[name] ?? [])
             addedIndexes.formUnion(tunesToAddByName[name] ?? [])
         }
+        // The person chose the tune, not its name, so a rename leaves the answer.
+        if case .merge(let id) = answer, let chosen = catalog.tunesByID[id] { catalogIndexes.insert(chosen) }
         let catalogMatches = catalogIndexes.sorted()
         let addedMatches = addedIndexes.sorted().filter { !tunesToAdd[$0].details.differ(from: details) }
         let candidates = catalogMatches.map { catalog.candidates[$0] } + addedMatches.map { tunesToAdd[$0].candidate }
 
         var mergedInto: Int?
         if !candidates.isEmpty {
-            var given = answer(row, candidates)
+            var given = newAnswer(candidates) ?? answer
             if case .merge(let id) = given {
                 mergedInto = candidates.firstIndex { $0.id == id }
                 if mergedInto == nil { given = nil }
@@ -164,7 +172,7 @@ private struct SameNamePass {
 public func sameNameQuestions(
     rows: [ReviewRow], catalog: CatalogNames, answers: [String: SameNameAnswer]
 ) -> [SameNameQuestion] {
-    SameNamePass(rows: rows, catalog: catalog) { row, _ in answers[row.key] }.questions
+    SameNamePass(rows: rows, catalog: catalog, answers: answers).questions
 }
 
 /// The answers after Merge All: every question with one candidate merges with it, and a question
@@ -172,8 +180,8 @@ public func sameNameQuestions(
 public func mergeAllAnswers(
     rows: [ReviewRow], catalog: CatalogNames, answers: [String: SameNameAnswer]
 ) -> [String: SameNameAnswer] {
-    let pass = SameNamePass(rows: rows, catalog: catalog) { row, candidates in
-        candidates.count == 1 ? .merge(with: candidates[0].id) : answers[row.key]
+    let pass = SameNamePass(rows: rows, catalog: catalog, answers: answers) { candidates in
+        candidates.count == 1 ? .merge(with: candidates[0].id) : nil
     }
     var answers = answers
     for question in pass.questions where question.candidates.count == 1 { answers[question.row] = question.answer }

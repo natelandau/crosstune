@@ -193,8 +193,23 @@ struct ReviewSessionTests {
     @Test func theTunesOfTheImportAskNothingAgain() async throws {
         let review = try await review([FoundTune(title: "Soldier's Joy")])
         _ = try await review.add()
-        review.storeChanged(try await opening())
+        review.storeChanged(try await opening(), followID: review.followID)
         #expect(review.questions.isEmpty)
+    }
+
+    @Test func anOlderReadNeverReplacesWhatAFailedAddRead() async throws {
+        let review = try await review([FoundTune(title: "Soldier's Joy")])
+        let (before, followID) = (try await opening(), review.followID)
+        try await addToCatalog("Soldier's Joy")
+        await #expect(throws: ReviewSession.ReviewChanged.self) { _ = try await review.add() }
+        review.storeChanged(before, followID: followID)
+        #expect(review.questions.count == 1)
+
+        // The view follows the store again, which brings what came during the write.
+        let following = Task { await review.followStore() }
+        defer { following.cancel() }
+        try await addToCatalog("Soldier's Joy")
+        try await eventually { review.questions.first?.candidates.count == 2 }
     }
 
     /// When a tune comes, and what the person answered about the row it matches.
@@ -464,6 +479,23 @@ struct ReviewSessionTests {
         fields.follow(try shown())
         #expect(review.tuningQuestion == nil)
         #expect(fields.instruments.contains("mandolin"))
+
+        try await play(["violin", "guitar"])
+        review.refresh(try await opening())
+        fields.follow(try shown())
+        #expect(Set(fields.instruments) == ["violin", "guitar", "mandolin"])
+    }
+
+    @Test func theFieldOfATuningWithNoInstrumentStaysWhileItIsEmptied() async throws {
+        try await play(["violin"])
+        let review = try await review([FoundTune(title: "A", looseTuning: "XYZQ")])
+        func shown() throws -> ShownTune { review.shownTune(try #require(review.rows.first)) }
+        var fields = TuningFields(try shown())
+        fields.setLooseTuning("", row: "row-0", in: review)
+        try await play(["violin", "guitar"])
+        review.refresh(try await opening())
+        fields.follow(try shown())
+        #expect(fields.showsLooseTuning)
     }
 
     @Test func theTuningFieldsFollowAnAnswer() async throws {

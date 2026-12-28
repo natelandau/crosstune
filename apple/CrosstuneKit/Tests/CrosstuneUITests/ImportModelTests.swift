@@ -485,38 +485,132 @@ struct ImportModelTests {
         #expect(model.canAdd == false)
     }
 
-    @Test func aDeletedMergeTargetIsSaid() async throws {
-        try await seed(titles: ["Soldier's Joy"])
-        let model = await reviewing("Soldier's Joy")
-        let target = try #require(try await storedTunes().first)
-        model.review?.answer(.merge(with: target.userTune.id), row: "row-0")
-        try await store.write { writer in
-            try writer.deleteTune(target.tune.id, deleteRecordings: false, at: noon)
-        }
-        model.readyMainButton(after: model.mainButtonWait)
-        await #expect(throws: CommandError.importTargetsGone(rows: ["row-0"])) { try await model.add() }
-        #expect(model.page == .review)
-        #expect(model.failure == ImportCopy.mergeTuneGone)
-        // Add would now make a new tune, so the second press of a double click must not reach it.
-        #expect(model.canAdd == false)
+    // MARK: Merge targets that change
+
+    private func opening() async throws -> ReviewSession.Opening {
+        try await store.read { db in try ReviewSession.Opening.read(db, userID: store.userID) }
     }
 
-    @Test func aPressMeantForAMergeDoesNotAddATune() async throws {
-        try await seed(titles: ["Soldier's Joy"])
+    private func delete(_ tune: Tune) async throws {
+        try await store.write { writer in try writer.deleteTune(tune.id, deleteRecordings: false, at: noon) }
+    }
+
+    /// How the review learns that the tune of a chosen merge was deleted.
+    enum TargetDeletion: CaseIterable { case onlyMatch, oneOfTwoMatches, behindThePastePage, foundByTheWrite }
+
+    @Test(arguments: TargetDeletion.allCases)
+    func theFirstPressAfterAMergeTargetIsDeletedOnlySaysSo(deletion: TargetDeletion) async throws {
+        try await seed(titles: Array(repeating: "Soldier's Joy", count: deletion == .oneOfTwoMatches ? 2 : 1))
         let model = await reviewing("Soldier's Joy")
         let review = try #require(model.review)
         let target = try #require(try await storedTunes().first)
         review.answer(.merge(with: target.userTune.id), row: "row-0")
         model.readyMainButton(after: model.mainButtonWait)
-        #expect(model.canAdd)
 
-        try await store.write { writer in
-            try writer.updateTune(target.tune.id, patch: TunePatch(title: .value("Red Haired Boy")), at: noon)
+        if deletion == .behindThePastePage { model.back() }
+        try await delete(target.tune)
+        if deletion != .foundByTheWrite { review.refresh(try await opening()) }
+        switch deletion {
+        case .onlyMatch, .foundByTheWrite:
+            // The press that says it is not held.
+            #expect(model.canAdd)
+        case .behindThePastePage:
+            await model.continueFromPaste()
+        case .oneOfTwoMatches:
+            #expect(model.hasTunesToAdd == false)
+            review.answer(.keepBoth, row: "row-0")
         }
-        review.refresh(
-            try await store.read { db in try ReviewSession.Opening.read(db, userID: store.userID) })
-        #expect(review.addCount == 1)
+        model.readyMainButton(after: model.mainButtonWait)
+        #expect(model.failure == nil)
+
+        try await model.add(isStrayPress: true)
+        #expect(model.failure == nil)
+        await #expect(throws: CommandError.importTargetsGone(rows: ["row-0"])) { try await model.add() }
+        #expect(model.page == .review)
+        #expect(model.failure == ImportCopy.mergeTuneGone)
+
+        // A change that has nothing to do with it leaves the message.
+        try await seed(titles: ["Sally Goodin"])
+        review.refresh(try await opening())
+        #expect(model.failure == ImportCopy.mergeTuneGone)
+
+        // Add now makes a new tune, so the second press of a double click must not reach it.
         #expect(model.canAdd == false)
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(model.page == .done(added: 1, merged: 0))
+    }
+
+    @Test func eachDeletedMergeTargetIsSaidOnce() async throws {
+        try await seed(titles: ["Red Haired Boy", "Soldier's Joy"])
+        let model = await reviewing("Red Haired Boy\nSoldier's Joy")
+        let review = try #require(model.review)
+        let targets = try await storedTunes()
+        for (index, target) in targets.enumerated() {
+            review.answer(.merge(with: target.userTune.id), row: "row-\(index)")
+        }
+        for (index, target) in targets.enumerated() {
+            try await delete(target.tune)
+            review.refresh(try await opening())
+            model.readyMainButton(after: model.mainButtonWait)
+            await #expect(throws: CommandError.importTargetsGone(rows: ["row-\(index)"])) { try await model.add() }
+            // What the sheet speaks on, since the text itself stays the same.
+            #expect(model.failureCount == index + 1)
+        }
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(model.page == .done(added: 2, merged: 0))
+    }
+
+    /// What the person can do with a row before Add says that its merge is gone.
+    enum LostMerge: CaseIterable { case unchecked, uncheckedAndChecked, retitled }
+
+    @Test(arguments: LostMerge.allCases)
+    func aRowThatThePersonDealtWithIsNotSaid(lost: LostMerge) async throws {
+        try await seed(titles: ["Soldier's Joy"])
+        let model = await reviewing("Soldier's Joy\nCluck Old Hen")
+        let review = try #require(model.review)
+        let target = try #require(try await storedTunes().first)
+        review.answer(.merge(with: target.userTune.id), row: "row-0")
+        try await delete(target.tune)
+        review.refresh(try await opening())
+        switch lost {
+        case .unchecked: review.setIncluded(false, row: "row-0")
+        case .uncheckedAndChecked:
+            review.setIncluded(false, row: "row-0")
+            review.setIncluded(true, row: "row-0")
+        case .retitled: review.setTitle("Sally Goodin", row: "row-0")
+        }
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(model.page == .done(added: lost == .unchecked ? 1 : 2, merged: 0))
+    }
+
+    /// A change of the catalog that leaves the chosen merge as it is.
+    enum HarmlessChange: CaseIterable { case renamed, renamedJustBeforeAdd, otherMatchDeleted }
+
+    @Test(arguments: HarmlessChange.allCases)
+    func aMergeStaysWhileItsTuneExists(change: HarmlessChange) async throws {
+        try await seed(titles: ["Soldier's Joy", "Soldier's Joy"])
+        let model = await reviewing("Soldier's Joy")
+        let review = try #require(model.review)
+        let stored = try await storedTunes()
+        let (target, other) = (try #require(stored.first), try #require(stored.last))
+        review.answer(.merge(with: target.userTune.id), row: "row-0")
+        model.readyMainButton(after: model.mainButtonWait)
+
+        if change == .otherMatchDeleted {
+            try await delete(other.tune)
+        } else {
+            try await store.write { writer in
+                try writer.updateTune(target.tune.id, patch: TunePatch(title: .value("Red Haired Boy")), at: noon)
+            }
+        }
+        if change != .renamedJustBeforeAdd { review.refresh(try await opening()) }
+        #expect(review.questions.first?.answer == .merge(with: target.userTune.id))
+        #expect(model.canAdd)
+        try await model.add()
+        #expect(model.page == .done(added: 0, merged: 1))
     }
 
     @Test func anotherReadIsAnotherReviewWithNoTuneOpen() async throws {

@@ -341,9 +341,9 @@ private struct ImportLifecycle: ViewModifier {
                 }
                 model.readyMainButton(after: wait)
             }
-            .task(id: model.review?.id) { await model.review?.followStore() }
-            .onChange(of: model.failure) { _, failure in
-                if let failure { AccessibilityNotification.Announcement(failure).post() }
+            .task(id: model.review?.followID) { await model.review?.followStore() }
+            .onChange(of: model.failureCount) {
+                if let failure = model.failure { AccessibilityNotification.Announcement(failure).post() }
             }
             .dropDestination(for: URL.self) { urls, _ in
                 // A link dragged from a browser arrives as a URL too, and has no file to open.
