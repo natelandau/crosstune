@@ -97,7 +97,8 @@ async function readFile(file: File, signal?: AbortSignal): Promise<FoundData> {
 function hasNoTunes(found: FoundData): boolean {
   switch (found.kind) {
     case 'tunes':
-      return found.tunes.length === 0
+      // AI can still find some in a list that it reads.
+      return found.tunes.length === 0 && found.textForAI === undefined
     case 'table':
       return isBlankTable(found.table.rows) && found.table.otherTunes.length === 0
     case 'workbook':

@@ -19,9 +19,12 @@ export interface PhotoState {
 
 /**
  * What Continue does on the page of the photos: send them, show the review of those that were
- * read, or say that there is no connection.
+ * read, show what each page gave, or say that there is no connection.
  */
-type PhotoStep = 'send' | 'review' | 'say_offline'
+type PhotoStep = 'send' | 'review' | 'show_reads' | 'say_offline'
+
+/** The limits that can end while the import is open, so a page can be tried again. */
+const BLOCKS_THAT_END: ReadonlySet<ReadingBlock> = new Set(['day', 'unavailable'])
 
 export interface PhotoSteps {
   /** How many reads Continue uses. */
@@ -34,13 +37,15 @@ export interface PhotoSteps {
   canReturnToReview: boolean
   /** Whether a page can be removed: not one that was read or is being read, as its read is spent. */
   canRemove: (page: PhotoPage) => boolean
+  /** Whether the person can try to read a page again that gave no answer. */
+  canRetry: boolean
   /** Null while Continue can do nothing. */
   next: PhotoStep | null
 }
 
 /** Decide what the person can do with the photos of an import, and what Continue does. */
 export function photoSteps(state: PhotoState): PhotoSteps {
-  const { pages, results, underWay, allowance, reviewedPages } = state
+  const { pages, results, underWay, allowance, block, reviewedPages } = state
   const pagesWithTunes = pages.filter(gaveTunes(results))
   const hasReadTunes = pagesWithTunes.length > 0
   const canReturnToReview =
@@ -63,6 +68,7 @@ export function photoSteps(state: PhotoState): PhotoSteps {
     hasReadTunes,
     canReturnToReview,
     canRemove: (page) => !isRead(results)(page) && !underWay.has(page.id),
+    canRetry: canTry(block),
     next: isReady ? nextStep(state, uses, hasReadTunes) : null,
   }
 }
@@ -72,9 +78,15 @@ function nextStep(
   uses: number,
   hasReadTunes: boolean,
 ): PhotoStep | null {
-  if (uses === 0) return 'review'
-  if (block !== null) return hasReadTunes ? 'review' : null
-  return online ? 'send' : 'say_offline'
+  if (uses > 0 && block === null && online) return 'send'
+  if (hasReadTunes) return 'review'
+  // Its page says why no page gave tunes. While a limit holds, only a press there sends one.
+  if (uses === 0 || (block !== null && canTry(block))) return 'show_reads'
+  return block === null ? 'say_offline' : null
+}
+
+function canTry(block: ReadingBlock | null): boolean {
+  return block === null || BLOCKS_THAT_END.has(block)
 }
 
 /** Make the test for a photo page that was read, also one with no tunes. */

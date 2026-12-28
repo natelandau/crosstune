@@ -24,6 +24,7 @@ import {
   DISCARD_IMPORT_MESSAGE,
   DISCARD_IMPORT_TITLE,
   IMPORT_OFFLINE,
+  NO_TUNES_IN_FILE,
   PASTE_NOT_LOADED,
   photosLeftOutText,
 } from './importCopy'
@@ -77,7 +78,7 @@ import { ReaderLoadError } from './table/loadReader'
 import type { ColumnTarget } from './table/targets'
 
 /** The photo pages of an import, and the AI reads of them. */
-export interface PhotoSession extends Pick<PhotoSteps, 'uses' | 'room' | 'canRemove'> {
+export interface PhotoSession extends Pick<PhotoSteps, 'uses' | 'room' | 'canRemove' | 'canRetry'> {
   pages: readonly PhotoPage[]
   results: PageResults
   /** The place of the page that is being read, or null while nothing is read. */
@@ -480,7 +481,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const keepRefusal = (step: () => void) => {
     const refused = refusalRef.current
     step()
-    setRefusal(refused)
+    // A step can refuse something itself, and that is the news.
+    setRefusal((current) => current ?? refused)
   }
 
   const lookUpLinks = async (source: ImportSource, basis: Basis, found: FoundTunes) => {
@@ -500,6 +502,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   /** Go on with what a text or a file held. Links with no title are looked up first. */
   const goOn = (source: ImportSource, basis: Basis, found: FoundData) => {
+    if (source === 'file' && found.kind === 'tunes' && found.tunes.length === 0) {
+      move(passingPageLeft)
+      refuse(NO_TUNES_IN_FILE)
+      return
+    }
     if (found.kind === 'tunes' && online && linksToLookUp(found.tunes).length > 0) {
       void lookUpLinks(source, basis, found)
     } else receive(source, basis, found)
@@ -550,6 +557,24 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     else move((current) => pageOpened(current, { name: 'permission', kind: 'text', list }))
   }
 
+  const { pages: photos } = photoPages
+  const { results } = pageReads
+  const placeRead = pageReads.isReading ? readingPlace(photos, pageReads) : null
+  /** The pages whose tunes the last review of the photos was made with. */
+  const [reviewedPages, setReviewedPages] = useState<ReadonlySet<number>>(new Set())
+  // The question about photos stands before their page, so the review is one page further on.
+  const isPhotoQuestion = page.name === 'permission' && page.kind === 'photos'
+  const ahead = reviewAhead(isPhotoQuestion ? sourcePageOpened(history, 'photos') : history)
+  const steps = photoSteps({
+    pages: photos,
+    results,
+    underWay: pageReads.underWay,
+    allowance: allowance.allowance,
+    block: allowance.photosBlock,
+    online,
+    reviewedPages: ahead?.source === 'photo' ? reviewedPages : null,
+  })
+
   /** Ask about photos, before the page for them. What the import holds stays ahead. */
   const askForPhotos = () =>
     move((current) =>
@@ -560,35 +585,20 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     )
 
   /**
-   * Open the photos page, after the question about AI when the answer is not a yes. `notice` says
-   * there why some photos were left out.
+   * Open the photos page, after the question about AI when the answer is not a yes. Tunes that were
+   * read are there to see without one. `notice` says there why some photos were left out.
    */
   const openPhotos = async (
     from: (current: PageHistory) => PageHistory,
     notice: string | null = null,
   ) => {
     const isAbandoned = abandonedTest()
-    const allowed = await isAllowed('photos')
+    const isOpen = steps.hasReadTunes || (await isAllowed('photos'))
     if (await isAbandoned()) return
-    if (allowed) move((current) => sourcePageOpened(from(current), 'photos'))
+    if (isOpen) move((current) => sourcePageOpened(from(current), 'photos'))
     else askForPhotos()
     if (notice !== null) refuse(notice)
   }
-
-  const { pages: photos } = photoPages
-  const { results } = pageReads
-  const placeRead = pageReads.isReading ? readingPlace(photos, results) : null
-  /** The pages whose tunes the last review of the photos was made with. */
-  const [reviewedPages, setReviewedPages] = useState<ReadonlySet<number>>(new Set())
-  const steps = photoSteps({
-    pages: photos,
-    results,
-    underWay: pageReads.underWay,
-    allowance: allowance.allowance,
-    block: allowance.photosBlock,
-    online,
-    reviewedPages: reviewAhead(history)?.source === 'photo' ? reviewedPages : null,
-  })
 
   /** Go to the review with the tunes of the pages that were read, in the order of the pages. */
   const reviewPhotos = (results: PageResults) => {
@@ -609,15 +619,20 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     return true
   }
 
-  const startPhotoReads = (pages: readonly PhotoPage[]) => {
-    // The review ahead stays until a page gives tunes to replace it with.
+  /** Open the page of the reads. The review ahead stays until a page gives tunes to replace it. */
+  const showPhotoReads = () =>
     move((current) => passingPageOpened(current, { name: 'reading', what: 'photos' }))
+
+  const startPhotoReads = (pages: readonly PhotoPage[]) => {
+    showPhotoReads()
     const isLeft = abandonedTest()
     pageReads.start(pages, {
       isAllowed: () => isAllowed('photos'),
-      onResult: allowance.notePhotoResult,
+      onSend: allowance.startPhotoRead,
       onIdle: allowance.refresh,
-      onNotAllowed: () => {
+      onNotAllowed: (results) => {
+        // Tunes that were read stay on screen. Try Again asks for the pages that were not sent.
+        if (photos.some(gaveTunes(results))) return
         void isLeft().then((left) => {
           if (!left) askForPhotos()
         })
@@ -641,6 +656,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const readPhotos = () => {
     if (steps.next === 'review') reviewReadPhotos()
+    if (steps.next === 'show_reads') showPhotoReads()
     if (steps.next === 'say_offline') refuse(IMPORT_OFFLINE)
     if (steps.next !== 'send') return undefined
     const isAbandoned = abandonedTest()
@@ -657,6 +673,13 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }
 
   const readPhotoAgain = async (photo: PhotoPage) => {
+    const isAbandoned = abandonedTest()
+    const allowed = await isAllowed('photos')
+    if (await isAbandoned()) return
+    if (!allowed) {
+      askForPhotos()
+      return
+    }
     // The person who still waits for these reads agreed to them.
     if (pageReads.hasRun()) pageReads.retry(photo)
     else if (!review.isEdited || (await askDiscard())) startPhotoReads([photo])
@@ -814,6 +837,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       room: steps.room,
       canContinue: steps.next !== null,
       canRemove: steps.canRemove,
+      canRetry: steps.canRetry,
       remove: ({ id }) => {
         clearFileErrors()
         photoPages.remove(id)
@@ -826,8 +850,12 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     allowAI,
     refuseAI: () => {
       if (page.name !== 'permission') return
-      if (page.kind === 'photos') back()
-      else goOn(page.list.source, page.list.basis, page.list.found)
+      if (page.kind === 'text') goOn(page.list.source, page.list.basis, page.list.found)
+      else if (steps.hasReadTunes) {
+        // The pages that were read need no yes, so the person goes on with them.
+        move((current) => sourcePageOpened(current, 'photos'))
+        reviewReadPhotos()
+      } else back()
     },
     getPremium: () => void cancel(true),
     wantsPremium,

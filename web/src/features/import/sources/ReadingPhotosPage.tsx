@@ -37,7 +37,7 @@ export function ReadingPhotosPage({
   photos: PhotoSession
   onGetPremium: () => void
 }) {
-  const { pages, results, placeRead: place, block, retry } = photos
+  const { pages, results, placeRead: place, canRetry, retry } = photos
   const online = useOnline()
   const content = useRef<HTMLDivElement>(null)
   // Try Again leaves the page as it is pressed, with the focus on it.
@@ -61,13 +61,11 @@ export function ReadingPhotosPage({
         ? []
         : [{ page, index, text: NO_TUNES_ON_PAGE, canRetry: false }]
     }
-    // A read that a limit stops would get the same answer again.
-    const canRetry = block === null
     if (result?.kind === 'failed' || result?.kind === 'offline') {
       return [{ page, index, text: PAGE_FAILED, canRetry }]
     }
-    // The bar speaks for the pages that still wait. Without it, this page was never sent.
-    return place === null ? [{ page, index, text: null, canRetry }] : []
+    // The bar speaks for the pages that still wait. A limit stopped any other, or it was not sent.
+    return result || place === null ? [{ page, index, text: null, canRetry }] : []
   })
   return (
     <div ref={content} className="flex flex-col pt-4">
@@ -93,7 +91,12 @@ export function ReadingPhotosPage({
       </div>
       {text && (
         <div className="px-4">
-          <ReadingBar name={text} done={results.size} total={pages.length} />
+          {/* The results still hold those of the pages that were removed. */}
+          <ReadingBar
+            name={text}
+            done={pages.filter(({ id }) => results.has(id)).length}
+            total={pages.length}
+          />
         </div>
       )}
       <PhotosBlockNote

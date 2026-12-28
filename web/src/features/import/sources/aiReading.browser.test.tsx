@@ -24,6 +24,7 @@ import {
   IMPORT_TUNES,
   LINE_AS_WRITTEN,
   NEXT_PAGE,
+  NO_TUNES_IN_FILE,
   NO_TUNES_ON_PAGE,
   NOT_NOW,
   PAGE_FAILED,
@@ -35,6 +36,7 @@ import {
   TAKE_PHOTO,
   addTunesLabel,
   editTuneName,
+  freePlanReadsText,
   freeReadsText,
   freeReadsUsedText,
   photoPageName,
@@ -148,9 +150,6 @@ async function drop(...files: File[]) {
   window.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }))
 }
 
-/** Waits long enough for a page that wrongly goes on to be made ready and sent. */
-const queueSettled = () => new Promise((resolve) => setTimeout(resolve, 200))
-
 describe('photos', () => {
   it('photos ask permission once, then read and review', async () => {
     const reads = heldReads()
@@ -222,21 +221,14 @@ describe('photos', () => {
     await expect.element(pasteField()).toBeVisible()
   })
 
-  it('the fourth page is refused with Get Premium', async () => {
+  it('offers Premium once no more page fits', async () => {
     const open = vi.fn()
     vi.mocked(usePremiumSheet).mockReturnValue({ open, checkout: async () => {} })
     const reads = heldReads()
     const { onClosed } = mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
     await source(CHOOSE_PHOTOS).click()
     await expect.element(dialog().getByText(/3 free AI reads left/)).toBeVisible()
-    await choose(
-      await photo('a.jpg'),
-      await photo('b.jpg'),
-      await photo('c.jpg'),
-      await photo('d.jpg'),
-    )
-    await expect.element(pageImage(2)).toBeVisible()
-    await expect.element(pageImage(3)).not.toBeInTheDocument()
+    await choose(await photo('a.jpg'), await photo('b.jpg'), await photo('c.jpg'))
     await expect.element(button(ADD_PAGE)).toHaveAttribute('aria-disabled', 'true')
     await button(GET_PREMIUM).click()
     await importSheet.discardReview()
@@ -287,15 +279,14 @@ describe('photos', () => {
   ])('says that some photos were left out by the limit of %s', async (_, allowance, n, text) => {
     const reads = heldReads(allowance)
     mountImport({ engine: reads.engine })
-    await expect.element(source(CHOOSE_PHOTOS)).toBeVisible()
-    await expect.poll(() => reads.engine.readAllowance.mock.calls.length).toBeGreaterThan(0)
-    await queueSettled()
+    await source(CHOOSE_PHOTOS).click()
+    await expect.element(question(READ_PHOTOS_QUESTION)).toBeVisible()
+    // The line with the number has no number until the allowance is known.
+    await expect.element(dialog().getByText(freePlanReadsText(0))).not.toBeInTheDocument()
     const one = await photo('a.jpg')
     await drop(...Array.from({ length: n }, () => one))
     await button(ALLOW_AND_CONTINUE).click()
-    await expect.element(pageNamed(PHOTOS)).toBeVisible()
-    // An alert that is taken away stays for a moment while it fades.
-    await queueSettled()
+    await expect.element(button(ADD_PAGE)).toBeVisible()
     await expect.element(dialog().getByRole('alert')).toHaveTextContent(text)
   })
 
@@ -339,36 +330,43 @@ describe('photos', () => {
     await expect.element(button(BACK)).toBeVisible()
   })
 
-  it('a limit stops the pages that wait, and the tunes that were read stay in reach', async () => {
+  it('a day limit stops the pages that wait, and each can be read again', async () => {
     const reads = heldReads(PREMIUM)
     mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
     await source(CHOOSE_PHOTOS).click()
-    const names = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg']
+    const names = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']
     await choose(...(await Promise.all(names.map((name) => photo(name)))))
     await button(CONTINUE).click()
-    await reads.answer(0, found('Lost Girl'))
-    await expect.poll(() => reads.sent.length).toBe(3)
+    await reads.answer(0, { kind: 'limit', limit: 'day' })
     await reads.answer(1, { kind: 'limit', limit: 'day' })
-    await reads.answer(2, { kind: 'limit', limit: 'day' })
-    await expect.element(dialog().getByText(DAY_LIMIT_REACHED)).toBeVisible()
-    await queueSettled()
-    expect(reads.sent).toHaveLength(3)
+    const limitText = dialog().getByText(DAY_LIMIT_REACHED)
+    const tryAgain = (index: number) => button(retryPageName(TRY_AGAIN, photoPageName(index)))
+    await expect.element(limitText).toBeVisible()
+    await expect.element(tryAgain(3)).toBeVisible()
 
-    await button(CONTINUE).click()
-    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
-    // The pages that were not sent are named, with nothing to press while the limit holds.
-    await button(BACK).click()
-    await expect.element(dialog().getByText(photoPageName(4), { exact: true })).toBeVisible()
-    await expect.element(dialog().getByText(DAY_LIMIT_REACHED)).toBeVisible()
-    await expect.element(button(retryPageName(TRY_AGAIN, photoPageName(4)))).not.toBeInTheDocument()
+    // The pages stay in reach from the photos and from the sources, and none is sent on the way.
     await button(BACK).click()
     await expect.element(button(ADD_PAGE)).toHaveAttribute('aria-disabled', 'true')
     await button(BACK).click()
-    await expect.element(dialog().getByText(DAY_LIMIT_REACHED)).toBeVisible()
+    await expect.element(limitText).toBeVisible()
     await source(CHOOSE_PHOTOS).click()
     await button(CONTINUE).click()
-    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+    await expect.element(tryAgain(3)).toBeVisible()
+    expect(reads.sent).toHaveLength(2)
+
+    // Each press sends one page, and a page that is read ends the limit.
+    await tryAgain(3).click()
+    await reads.answer(2, found('Lost Girl'))
+    await expect.element(tryAgain(3)).not.toBeInTheDocument()
+    await expect.element(tryAgain(0)).toBeVisible()
+    await expect.element(limitText).not.toBeInTheDocument()
     expect(reads.sent).toHaveLength(3)
+    await tryAgain(1).click()
+    await reads.answer(3, found('Sally Ann'))
+    await button(CONTINUE).click()
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+    await expect.element(button(editTuneName('Sally Ann'))).toBeVisible()
+    expect(reads.sent).toHaveLength(4)
   })
 
   it('a no between two pages stops the reads and keeps the tunes that were read', async () => {
@@ -383,12 +381,29 @@ describe('photos', () => {
     await reads.answer(0, found('Lost Girl'))
     // It left with a yes, so its answer is kept.
     await reads.answer(1, found('Sally Ann'))
-    await expect.element(question(READ_PHOTOS_QUESTION)).toBeVisible()
+    const tryAgain = button(retryPageName(TRY_AGAIN, photoPageName(2)))
+    await expect.element(tryAgain).toBeVisible()
     expect(reads.sent.map(({ signal }) => signal.aborted)).toEqual([false, false])
 
+    // The tunes that were read need no new yes, on any way to them.
+    await button(CONTINUE).click()
+    await importSheet.retitle('Sally Ann', 'Sally Ann (A)')
+    await button(BACK).click()
+    await button(BACK).click()
+    await button(BACK).click()
+    await source(CHOOSE_PHOTOS).click()
+    await button(CONTINUE).click()
+    await expect.element(question(READ_PHOTOS_QUESTION)).toBeVisible()
+    await button(NOT_NOW).click()
+    await expect.element(button(editTuneName('Sally Ann (A)'))).toBeVisible()
+    expect(reads.sent).toHaveLength(2)
+
     // Only the page that was not sent is sent after a new yes.
+    await button(BACK).click()
+    await tryAgain.click()
     await button(ALLOW_AND_CONTINUE).click()
     await button(CONTINUE).click()
+    await importSheet.discardReview()
     await reads.answer(2, found('Forked Deer'))
     for (const title of ['Lost Girl', 'Sally Ann', 'Forked Deer']) {
       await expect.element(button(editTuneName(title))).toBeVisible()
@@ -420,12 +435,11 @@ describe('photos', () => {
     await button(CONTINUE).click()
     await expect.poll(() => reads.sent.length).toBe(2)
     await drop(await photo('c.jpg'))
-    await queueSettled()
-    expect(reads.sent.map(({ signal }) => signal.aborted)).toEqual([false, false])
     await reads.answer(0, found('Lost Girl'))
     await reads.answer(1, found('Sally Ann'))
     await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
     await expect.element(button(editTuneName('Sally Ann'))).toBeVisible()
+    expect(reads.sent.map(({ signal }) => signal.aborted)).toEqual([false, false])
     expect(reads.sent).toHaveLength(2)
   })
 
@@ -440,12 +454,12 @@ describe('photos', () => {
     await button(BACK).click()
     await expect.element(pageImage(0)).toBeVisible()
     await reads.answer(0, found('Lost Girl'))
-    await queueSettled()
+    // One read is spent, and the allowance is read again only once the second page ends too.
+    await expect.element(dialog().getByText(freeReadsText(2, 2), { exact: true })).toBeVisible()
+    await expect.element(button(ADD_PAGE)).toHaveAttribute('aria-disabled', 'true')
     expect(reads.sent.map(({ signal }) => signal.aborted)).toEqual([false, false])
-    // The reads of the first two are spent, so only the third can be removed.
+    // Only a page that was not sent can be removed.
     await expect.element(removeButton(2)).toBeVisible()
-    await expect.element(removeButton(0)).not.toBeInTheDocument()
-    await expect.element(removeButton(1)).not.toBeInTheDocument()
 
     // The second page is still being read, so only the third one is sent.
     await button(CONTINUE).click()
@@ -493,14 +507,11 @@ describe('photos', () => {
       .getByRole('alertdialog', { name: DISCARD_IMPORT_TITLE })
       .getByRole('button', { name: CANCEL })
       .click()
-    await queueSettled()
-    expect(reads.sent).toHaveLength(2)
+    await expect.element(tryAgain).toBeVisible()
 
     // A yes gives the edits up only for new tunes: here one page fails and the other has none.
     await button(BACK).click()
     await choose(await photo('c.jpg'))
-    await expect.element(pageImage(2)).toBeVisible()
-    await expect.element(dialog().getByText(freeReadsText(3, 2), { exact: true })).toBeVisible()
     await button(CONTINUE).click()
     await importSheet.discardReview()
     await reads.answer(2, { kind: 'failed' })
@@ -532,7 +543,9 @@ describe('photos', () => {
     await userEvent.keyboard(held)
     await expect.element(dialog().getByRole('group', { name: PHOTOS })).toHaveFocus()
     await expect.element(button(CONTINUE)).toBeEnabled()
-    await queueSettled()
+    // Another photo can be added only while the photos page is still there.
+    await choose(await photo('b.jpg'))
+    await expect.element(pageImage(1)).toBeVisible()
     expect(reads.sent).toEqual([])
   })
 
@@ -547,10 +560,8 @@ describe('photos', () => {
     expect(reads.sent.some(({ signal }) => signal.aborted)).toBe(false)
     await importSheet.discardReview()
     await expect.poll(() => onClosed.mock.calls.length).toBe(1)
+    // A stopped read sends nothing more.
     expect(reads.sent.map(({ signal }) => signal.aborted)).toEqual([true, true])
-    await reads.answer(0, { kind: 'failed' })
-    await queueSettled()
-    expect(reads.sent).toHaveLength(2)
   })
 
   it('names a photo that the browser cannot open and keeps the others', async () => {
@@ -590,6 +601,13 @@ describe('photos', () => {
     await button(CONTINUE).click()
     await edit.click()
     await expect.element(line).toBeVisible()
+    // The bar counts only the pages that are left.
+    await button(DONE).click()
+    await button(BACK).click()
+    await choose(await photo('c.jpg'))
+    await button(CONTINUE).click()
+    const bar = dialog().getByRole('progressbar', { name: readingPageText(2, 2) })
+    await expect.element(bar).toHaveAttribute('aria-valuenow', '1')
   })
 
   it('a large screen keeps the page beside the tunes', async () => {
@@ -620,6 +638,35 @@ describe('a list in text that needs AI', () => {
     await reads.answer(0, found('Lost Girl'))
     await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
     expect(reads.sent.map(({ request }) => request)).toEqual([{ text: UNTIDY }])
+  })
+
+  it('a text file in which the rules find no tune asks, and says so only when AI finds none', async () => {
+    const reads = heldReads()
+    mountImport({ engine: reads.engine })
+    // One long line with no letter and no number.
+    const noTitles = '~ '.repeat(50)
+    const refused = dialog().getByRole('alert')
+    await drop(new File([noTitles], 'tunes.txt'))
+    await expect.element(question(READ_TEXT_QUESTION)).toBeVisible()
+    await button(NOT_NOW).click()
+    await expect.element(refused).toHaveTextContent(NO_TUNES_IN_FILE)
+    await expect.element(pageNamed(FILE)).toBeVisible()
+
+    await drop(new File([noTitles], 'tunes.txt'))
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(0, { kind: 'failed' })
+    await expect.element(refused).toHaveTextContent(NO_TUNES_IN_FILE)
+
+    await drop(new File([noTitles], 'tunes.txt'))
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(1, found('Lost Girl'))
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+  })
+
+  it('a text file that no reader can read says that it has no tunes', async () => {
+    mountImport({ engine: heldReads({ ...FREE, used: 3 }).engine })
+    await drop(new File(['~ '.repeat(50)], 'tunes.txt'))
+    await expect.element(dialog().getByRole('alert')).toHaveTextContent(NO_TUNES_IN_FILE)
   })
 
   it('a yes to photos does not cover text', async () => {

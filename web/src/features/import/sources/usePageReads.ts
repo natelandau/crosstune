@@ -19,8 +19,8 @@ const STOPS_WAITING_PAGES: ReadonlySet<AIReadResult['kind']> = new Set([
 interface ReadCallbacks {
   /** Whether the person allows photos to be sent, as it is stored now. Asked before each send. */
   isAllowed: () => Promise<boolean>
-  /** Called with each answer, also after the person left the reads. */
-  onResult: (result: AIReadResult) => void
+  /** Called as each page is sent. What it returns gets the answer, also after the person left. */
+  onSend: () => (result: AIReadResult) => void
   /** Called each time no read is under way any more, also after the person left the reads. */
   onIdle: () => void
   /** Called each time no page is left to read, unless the person left the reads. */
@@ -29,7 +29,7 @@ interface ReadCallbacks {
    * Called in place of `onSettled` when pages were not sent because photos may not be any more.
    * The pages that were sent before have their results by then.
    */
-  onNotAllowed: () => void
+  onNotAllowed: (results: PageResults) => void
 }
 
 /** The reads that the person waits for. */
@@ -52,7 +52,7 @@ export interface PageReads {
   start: (pages: readonly PhotoPage[], callbacks: ReadCallbacks) => void
   /** Whether the person is still at the last start, so `retry` can add to it. */
   hasRun: () => boolean
-  /** Read one page of the last start again. */
+  /** Read one more page, or one page again, after those of the last start. */
   retry: (page: PhotoPage) => void
   /** Send no more pages. The reads under way go on, as they can count, and keep their answers. */
   leave: () => void
@@ -62,10 +62,17 @@ export interface PageReads {
   clear: () => void
 }
 
-/** The place of the first page with no result, or null when each has one. */
-export function readingPlace(pages: readonly PhotoPage[], results: PageResults): number | null {
-  const place = pages.findIndex(({ id }) => !results.has(id))
-  return place < 0 ? null : place
+/**
+ * The place of the first page that is being read, or null when none is. Between two reads it is
+ * the first page with no result, which is read next.
+ */
+export function readingPlace(
+  pages: readonly PhotoPage[],
+  { results, underWay }: Pick<PageReads, 'results' | 'underWay'>,
+): number | null {
+  const place = pages.findIndex(({ id }) => underWay.has(id))
+  const next = place < 0 ? pages.findIndex(({ id }) => !results.has(id)) : place
+  return next < 0 ? null : next
 }
 
 /** The photo's bytes in base64, with no prefix. */
@@ -116,7 +123,7 @@ export function usePageReads(): PageReads {
 
   const start = (
     pages: readonly PhotoPage[],
-    { isAllowed, onResult, onIdle, onSettled, onNotAllowed }: ReadCallbacks,
+    { isAllowed, onSend, onIdle, onSettled, onNotAllowed }: ReadCallbacks,
   ) => {
     leave()
     stopper.current ??= new AbortController()
@@ -135,6 +142,7 @@ export function usePageReads(): PageReads {
     }
     /** Read a page to its end, whether the person still waits for it or not. */
     const readPage = async (page: PhotoPage): Promise<AIReadResult> => {
+      const onResult = onSend()
       const result = await sendPage(page)
       if (signal.aborted) return result
       reads.current.delete(page.id)
@@ -167,10 +175,14 @@ export function usePageReads(): PageReads {
     }
     showAnswers()
     setIsReading(true)
+    const unread = pages.filter(({ id }) => !answers.current.has(id))
+    /** The pages of this run that wait or are being read. */
+    const queuedIds = new Set(unread.map(({ id }) => id))
     const queue = readPages(
-      pages.filter(({ id }) => !answers.current.has(id)),
+      unread,
       send,
       ({ id }, result) => {
+        queuedIds.delete(id)
         if (isLeft || result.kind === 'not_allowed') return
         // Only a page that was not sent has no answer yet.
         if (!answers.current.has(id)) give(id, result)
@@ -178,8 +190,9 @@ export function usePageReads(): PageReads {
       () => {
         if (isLeft) return
         setIsReading(false)
-        if (blocked?.kind === 'not_allowed') onNotAllowed()
-        else onSettled(new Map(answers.current))
+        const results = new Map(answers.current)
+        if (blocked?.kind === 'not_allowed') onNotAllowed(results)
+        else onSettled(results)
       },
     )
     run.current = {
@@ -187,8 +200,9 @@ export function usePageReads(): PageReads {
         isLeft = true
       },
       retry: (page) => {
-        // Already waiting or being read, as after a second click.
-        if (!answers.current.has(page.id)) return
+        // As after a second click, or an answer that came with the first one.
+        if (queuedIds.has(page.id) || answers.current.get(page.id)?.kind === 'ok') return
+        queuedIds.add(page.id)
         blocked = null
         answers.current.delete(page.id)
         showAnswers()

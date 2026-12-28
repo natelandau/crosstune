@@ -32,6 +32,28 @@ it('reads the allowance again when the last read failed', async () => {
   })
 })
 
+it('counts the pages that were read since the allowance was', async () => {
+  const { result } = await openWith(FREE, { ...FREE, used: 2 })
+  await waitFor(() => expect(result.current.allowance?.used).toBe(1))
+  act(() => result.current.startPhotoRead()({ kind: 'ok', tunes: [] }))
+  expect(result.current.allowance?.used).toBe(2)
+  act(() => result.current.startPhotoRead()({ kind: 'offline' }))
+  expect(result.current.allowance?.used).toBe(2)
+  // The next answer of the API counts the page itself.
+  await act(async () => result.current.refresh())
+  expect(result.current.allowance?.used).toBe(2)
+})
+
+it('ends a limit with a page that was sent after it and read', async () => {
+  const { result } = await openWith({ ...FREE, limit: null, photo_pages_per_month: 100 })
+  const [first, second] = [result.current.startPhotoRead(), result.current.startPhotoRead()]
+  act(() => first({ kind: 'limit', limit: 'day' }))
+  act(() => second({ kind: 'ok', tunes: [] }))
+  expect(result.current.photosBlock).toBe('day')
+  act(() => result.current.startPhotoRead()({ kind: 'ok', tunes: [] }))
+  expect(result.current.photosBlock).toBeNull()
+})
+
 it('keeps the last known allowance when a later read fails', async () => {
   const { result, readAllowance } = await openWith(FREE)
   await waitFor(() => expect(result.current.allowance).toEqual(FREE))

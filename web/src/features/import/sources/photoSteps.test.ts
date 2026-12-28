@@ -96,6 +96,26 @@ describe('photoSteps', () => {
       stateOf([TUNES, DAY_LIMIT], { block: 'day' }),
       { next: 'review', uses: 1 },
     ],
+    [
+      'the day limit and no tunes',
+      stateOf([DAY_LIMIT, null], { block: 'day' }),
+      { next: 'show_reads', uses: 2 },
+    ],
+    [
+      'reading that is off and no tunes',
+      stateOf([null], { block: 'unavailable' }),
+      { next: 'show_reads', uses: 1 },
+    ],
+    [
+      'photos that were all read and gave no tunes',
+      stateOf([NO_TUNES]),
+      { next: 'show_reads', uses: 0 },
+    ],
+    [
+      'tunes that were read and a new photo, offline',
+      stateOf([TUNES, null], { online: false }),
+      { next: 'review', uses: 1 },
+    ],
     ['new photos offline', stateOf([null], { online: false }), { next: 'say_offline', uses: 1 }],
     [
       'photos that were all read, offline',
@@ -115,6 +135,16 @@ describe('photoSteps', () => {
     ['one import, with no known allowance', stateOf([null], { allowance: null }), 19],
   ])('leaves room for more pages by the limit of %s', (_, state, room) => {
     expect(photoSteps(state).room).toBe(room)
+  })
+
+  it.each<[PhotoState['block'], boolean]>([
+    [null, true],
+    ['day', true],
+    ['unavailable', true],
+    ['free', false],
+    ['month', false],
+  ])('a page can be read again with the limit %s: %s', (block, canRetry) => {
+    expect(photoSteps(stateOf([DAY_LIMIT], { block })).canRetry).toBe(canRetry)
   })
 
   it('returns to a review only while no page gave tunes since', () => {

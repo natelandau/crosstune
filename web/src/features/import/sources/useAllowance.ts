@@ -12,7 +12,7 @@ export type ReadingBlock = ReadLimit | 'unavailable'
 const LONGEST_WAIT_MS = 5000
 
 export interface Allowance {
-  /** Null while it is not known. */
+  /** With the pages counted that were read since the API gave it. Null while it is not known. */
   allowance: ReadAllowance | null
   /** Why photos cannot be read now, or null when they can be, or when nothing says so yet. */
   photosBlock: ReadingBlock | null
@@ -24,10 +24,11 @@ export interface Allowance {
   /** Read it again, as after reads that were counted. */
   refresh: () => void
   /**
-   * Keep what the read of a photo said about its limits, as the allowance does not hold the daily
-   * one. A text has a daily limit of its own.
+   * Call as a photo is sent, and give the function it returns the answer. The answer says what the
+   * allowance does not hold: the limit of the day, and that a page was read since. A text has a
+   * daily limit of its own.
    */
-  notePhotoResult: (result: AIReadResult) => void
+  startPhotoRead: () => (result: AIReadResult) => void
 }
 
 /** The free AI reads that are left, or null on a plan that has no such limit. */
@@ -39,6 +40,16 @@ export function freeReadsLeft({ limit, used }: ReadAllowance): number | null {
 export function photoPagesLeft(allowance: ReadAllowance): number | null {
   const { photo_pages_per_month: most, photo_pages_this_month: read } = allowance
   return freeReadsLeft(allowance) ?? (most === null ? null : Math.max(0, most - read))
+}
+
+function withPagesRead(allowance: ReadAllowance | null, count: number): ReadAllowance | null {
+  return (
+    allowance && {
+      ...allowance,
+      used: allowance.used + count,
+      photo_pages_this_month: allowance.photo_pages_this_month + count,
+    }
+  )
 }
 
 function blockOf(allowance: ReadAllowance | null): ReadingBlock | null {
@@ -56,21 +67,36 @@ function blockOf(allowance: ReadAllowance | null): ReadingBlock | null {
 export function useAllowance(isActive: boolean): Allowance {
   const engine = useSyncEngine()
   const online = useOnline()
-  const [allowance, setAllowance] = useState<ReadAllowance | null>(null)
-  const [noted, setNoted] = useState<ReadingBlock | null>(null)
+  const [given, setGiven] = useState<ReadAllowance | null>(null)
+  /** The pages that were read since `given` was asked for. */
+  const [uncounted, setUncounted] = useState(0)
+  /** What `uncounted` will be, as the allowance is asked for right after a page is counted. */
+  const uncountedRef = useRef(0)
+  /** An object, so a limit that comes again is not taken for the one before. */
+  const [noted, setNoted] = useState<{ block: ReadingBlock } | null>(null)
+  const allowance = withPagesRead(given, uncounted)
   const allowanceRef = useLatest(allowance)
+  const notedRef = useLatest(noted)
   const reading = useRef<Promise<ReadAllowance | null>>(Promise.resolve(null))
 
+  const countPages = useCallback((count: number) => {
+    uncountedRef.current += count
+    setUncounted(uncountedRef.current)
+  }, [])
   const refresh = useCallback(() => {
+    // The API has counted these by the time it answers.
+    const counted = uncountedRef.current
     const read = engine.readAllowance()
     reading.current = read
     void read.then((answer) => {
       // Only the last read counts: an earlier one can have been counted before a page was. With
       // no answer, the last known allowance is still the best one.
-      if (answer && reading.current === read) setAllowance(answer)
+      if (!answer || reading.current !== read) return
+      setGiven(answer)
+      countPages(-counted)
     })
     return read
-  }, [engine])
+  }, [engine, countPages])
 
   useEffect(() => {
     if (isActive && online) void refresh()
@@ -83,19 +109,28 @@ export function useAllowance(isActive: boolean): Allowance {
 
   return {
     allowance,
-    photosBlock: noted ?? blockOf(allowance),
+    photosBlock: noted?.block ?? blockOf(allowance),
     latest: async () => {
       // One failed read must not keep AI off for the rest of the import.
       const read = reading.current.then((answer) => answer ?? refresh())
       const timeUp = new Promise<null>((resolve) => {
         setTimeout(() => resolve(null), LONGEST_WAIT_MS)
       })
-      return (await Promise.race([read, timeUp])) ?? allowanceRef.current
+      const answer = await Promise.race([read, timeUp])
+      return withPagesRead(answer, uncountedRef.current) ?? allowanceRef.current
     },
     refresh: () => void refresh(),
-    notePhotoResult: (result) => {
-      if (result.kind === 'limit') setNoted(result.limit)
-      else if (result.kind === 'unavailable') setNoted('unavailable')
+    startPhotoRead: () => {
+      const notedBefore = notedRef.current
+      return (result) => {
+        if (result.kind === 'limit') setNoted({ block: result.limit })
+        else if (result.kind === 'unavailable') setNoted({ block: 'unavailable' })
+        else if (result.kind === 'ok') {
+          countPages(1)
+          // A page that was sent before the limit was reached says nothing about its end.
+          setNoted((current) => (current === notedBefore ? null : current))
+        }
+      }
     },
   }
 }
