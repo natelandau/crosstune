@@ -390,15 +390,12 @@ struct ImportSourcesTests {
         #expect(model.review?.rows.map(\.tune.title) == ["Forked Deer"])
         try await add(model)
 
-        // The other tabs can come next, and nothing is lost without them.
+        // The next import starts at the sources, also with tabs that were not imported.
         model.readyMainButton(after: model.mainButtonWait)
         model.importAnotherList()
-        #expect(model.page == .tab)
+        #expect(model.page == .source)
+        #expect(model.workbook == nil)
         #expect(model.hasSomethingToLose == false)
-        await model.chooseTab(tabs[0])
-        #expect(model.review?.rows.map(\.tune.title) == ["Cluck Old Hen"])
-        try await add(model)
-        #expect(try await storedTunes().map(\.title) == ["Cluck Old Hen", "Forked Deer"])
     }
 
     @Test func aWorkbookWithOneTabAsksNothing() async throws {

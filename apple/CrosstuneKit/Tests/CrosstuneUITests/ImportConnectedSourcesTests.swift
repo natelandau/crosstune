@@ -481,23 +481,6 @@ struct ImportConnectedSourcesTests {
         #expect(model.workbook?.name == "Jam")
     }
 
-    @Test func importAnotherListLeadsBackToTheTabsOfTheSheet() async throws {
-        let picker = GooglePicker()
-        picker.answer(.success(Self.sheet(["Fall": Self.tunesTab, "Spring": [["Title"], ["Sandy Boys"]]])))
-        let model = try await onSheets(picker)
-        await chooseSheet(in: model)
-        await model.chooseTab(try #require(model.workbook?.tabs.first))
-        await model.pressContinue()
-        model.readyMainButton(after: model.mainButtonWait)
-        try await model.add()
-        model.readyMainButton(after: model.mainButtonWait)
-        model.importAnotherList()
-        #expect(model.page == .tab)
-        model.back()
-        #expect(model.page == .sheets)
-        #expect(picker.pickCount == 1)
-    }
-
     @Test func leavingGoogleWithNoSheetStaysOnThePage() async throws {
         let picker = GooglePicker()
         let model = try await onSheets(picker)

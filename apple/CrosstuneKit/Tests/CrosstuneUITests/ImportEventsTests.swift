@@ -143,10 +143,18 @@ struct ImportEventsTests {
             ])
     }
 
-    @Test func aDroppedFileIsAChoiceInEveryNewImport() async throws {
+    @Test(arguments: [false, true])
+    func aDroppedFileIsAChoiceInEveryNewImport(hasTabs: Bool) async throws {
         let model = try await opened()
-        for _ in 1...2 {
-            try await openFile("tunes.txt", "Sally Ann \(UUID())", in: model)
+        for index in 0...1 {
+            if hasTabs {
+                model.openFiles([SharedCases.root.appending(path: "import/workbooks/two-tabs.xlsx")])
+                try await eventually { model.page == .tab }
+                await model.chooseTab(try #require(model.workbook?.tabs[index]))
+                if model.page == .columns { await model.pressContinue() }
+            } else {
+                try await openFile("tunes.txt", "Sally Ann \(UUID())", in: model)
+            }
             await press({ try? await model.add() }, in: model)
         }
         #expect(chosenSources == [.string("file"), .string("file")])

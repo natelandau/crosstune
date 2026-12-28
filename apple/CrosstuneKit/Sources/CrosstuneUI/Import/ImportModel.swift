@@ -37,8 +37,6 @@ public final class ImportModel {
     private(set) var linkProgress: LinkLookupProgress?
     /// The opened file or Google Sheet while the person chooses one of its tabs.
     private(set) var workbook: FoundWorkbook?
-    /// The page of the source that gave ``workbook``.
-    private var workbookPage = ImportPage.file
     /// The table that the review is made from, with the choices of its columns. The page of the
     /// columns and the review both show it, so a window that changes size keeps the choices.
     private(set) var columns: ReadTable?
@@ -147,8 +145,6 @@ public final class ImportModel {
     var lookUpLink: @Sendable (String) async throws -> ResolvedLink = { try await LinkLookup().lookUp($0) }
 
     private var hasReportedOpening = false
-    /// Whether a tab of ``workbook`` was imported, so closing loses nothing of the person's.
-    private var hasImportedTab = false
     /// Reads the table again after a change of its columns.
     private var columnsRead: Task<Void, Never>?
     /// Counts the page changes, so the late answer of a read that the person left is dropped.
@@ -294,20 +290,12 @@ public final class ImportModel {
         showColumnsOnReview(opening: opening)
     }
 
-    /// Starts a new import at the first page, or at the tabs of the file that the last one came from.
-    /// What the person gave to a source and did not import stays. `isStrayPress` as in
-    /// ``add(isStrayPress:)``.
+    /// Starts a new import at the first page. A text or photos that the person gave and did not import
+    /// stay. `isStrayPress` as in ``add(isStrayPress:)``.
     public func importAnotherList(isStrayPress: Bool = false) {
         guard takesMainButtonPress(isStray: isStrayPress), !isAdding else { return }
-        let hasTabs = workbook != nil
-        if !hasTabs { chosenSource = nil }
-        changePage {
-            $0 = ImportPageHistory()
-            if hasTabs {
-                $0.open(workbookPage)
-                $0.open(.tab)
-            }
-        }
+        chosenSource = nil
+        changePage { $0 = ImportPageHistory() }
     }
 
     func changePage(_ change: (inout ImportPageHistory) -> Void) {
@@ -317,7 +305,7 @@ public final class ImportModel {
         change(&history)
         if !history.contains(.review) { review = nil }
         if !history.contains(.columns) { columns = nil }
-        if !history.contains(.tab), !isDone { workbook = nil }
+        if !history.contains(.tab) { workbook = nil }
         failure = nil
         holdMainButton()
         reportReviewed()
@@ -380,7 +368,7 @@ public final class ImportModel {
     /// Whether closing would lose something that the person gave.
     public var hasSomethingToLose: Bool {
         hasText || !playlist.isEmpty || !photos.pages.isEmpty || !photosBehindQuestion.isEmpty || isReadingText
-            || hasTextReadToLose || review != nil || columns != nil || (workbook != nil && !hasImportedTab)
+            || hasTextReadToLose || review != nil || columns != nil || workbook != nil
     }
 
     /// Whether closing asks first. The last page says that the import is done, so nothing is asked there,
@@ -655,8 +643,6 @@ public final class ImportModel {
         case .table(let table): openColumns(table, opening: opening, from: basis)
         case .workbook(let workbook):
             self.workbook = workbook
-            workbookPage = page
-            hasImportedTab = false
             changePage { $0.open(.tab, from: basis) }
         }
     }
@@ -975,7 +961,6 @@ public final class ImportModel {
             }
             // Only what this import added goes. The next one can read the other photos.
             if history.contains(.photos) { photos.keepOnly(pagesNotInReview) }
-            if history.contains(.tab) { hasImportedTab = true }
             if let key = review.untidyText?.key { textAnswers[key]?.isImported = true }
             reviewedTexts = []
             changePage { $0 = ImportPageHistory(from: .done(added: result.added, merged: result.merged)) }
