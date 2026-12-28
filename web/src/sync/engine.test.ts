@@ -394,6 +394,54 @@ describe('createSyncEngine', () => {
     expect(ends).toEqual([0, 1, 1, 2])
   })
 
+  describe('pullLatest', () => {
+    const stored = async () => (await db.tunes.toArray()).map(({ id }) => id)
+    const page = (id: string, server_seq: number) => ({
+      rows: [{ table: 'tunes' as const, row: serverTune({ id, server_seq }) }],
+      next_since: server_seq,
+      has_more: false,
+    })
+    function setup() {
+      const engine = createSyncEngine({
+        analytics: noopAnalytics,
+        db,
+        api: fake.api,
+        isOnline: () => true,
+      })
+      onTestFinished(() => engine.stop())
+      return engine
+    }
+
+    it('says that the rows are stored, and that they are not after a failure or a stop', async () => {
+      const engine = setup()
+      fake.queuePull(page('a', 10))
+      expect(await engine.pullLatest()).toBe(true)
+      expect(await stored()).toEqual(['a'])
+      fake.fail(new NetworkError(new TypeError('Failed to fetch')))
+      expect(await engine.pullLatest()).toBe(false)
+      fake.fail(null)
+      engine.stop()
+      expect(await engine.pullLatest()).toBe(false)
+    })
+
+    it('does not count a pull that began before the call', async () => {
+      const engine = setup()
+      const pull = vi.spyOn(fake.api, 'pull')
+      let endFirst = () => {}
+      pull.mockImplementationOnce(
+        () => new Promise((resolve) => (endFirst = () => resolve(page('a', 10)))),
+      )
+      pull.mockRejectedValueOnce(new ApiError(500, null))
+      const first = engine.sync()
+      await expect.poll(() => pull.mock.calls.length).toBe(1)
+      const latest = engine.pullLatest()
+      endFirst()
+      expect(await latest).toBe(false)
+      await first
+      expect(await stored()).toEqual(['a'])
+    })
+  })
+
   it('arms no retry when stop() lands during an in-flight failure', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await createTune(

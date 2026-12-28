@@ -95,7 +95,7 @@ export function createAIAnswers(): AIAnswers {
   return {
     allow: (question, { read, storeYes }) => {
       const { kind } = question
-      const key = keyOf(question)
+      const key = keyOfQuestion(question)
       if (kind === 'text') keptLists.delete(key)
       const openYes = openYeses.get(kind) ?? {
         question: key,
@@ -112,8 +112,8 @@ export function createAIAnswers(): AIAnswers {
       const saved = writeNext(async () => {
         try {
           const now = await read(kind)
-          // Another device can have changed the store since. Only the yes that is still there from
-          // this import is not an answer from before it.
+          // A sync can have stored the answer of another device since. Only the yes that is still
+          // there from this import is not an answer from before it.
           if (!openYes.isStored || !now.isAllowed) {
             openYes.before = now
             openYes.isStored = false
@@ -129,7 +129,7 @@ export function createAIAnswers(): AIAnswers {
     },
     refuse: (question, store) => {
       const { kind } = question
-      const key = keyOf(question)
+      const key = keyOfQuestion(question)
       if (kind === 'text') keptLists.add(key)
       const openYes = openYeses.get(kind)
       if (openYes?.question === key) openYes.isTakenBack = true
@@ -164,7 +164,8 @@ export function createAIAnswers(): AIAnswers {
   }
 }
 
-function keyOf(question: AIQuestion): string {
+/** Tell one question from another. White space in a list does not make another question. */
+export function keyOfQuestion(question: AIQuestion): string {
   return question.kind === 'text' ? spacelessTextKey(question.text) : ''
 }
 

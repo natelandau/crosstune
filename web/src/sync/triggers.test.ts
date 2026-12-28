@@ -74,6 +74,7 @@ function fakeEngine(): SyncEngine & { calls: number } {
     sync: vi.fn(async () => {
       engine.calls++
     }),
+    pullLatest: async () => true,
     status: () => 'idle' as const,
     lastSyncedAt: () => null,
     syncRunsStarted: () => 0,

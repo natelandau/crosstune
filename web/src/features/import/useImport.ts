@@ -1,4 +1,3 @@
-import Dexie from 'dexie'
 import { useEffect, useRef, useState } from 'react'
 import { useConfirm } from '../../ui/Confirm'
 import { useAction } from '../../ui/useAction'
@@ -9,11 +8,6 @@ import { instrumentsFrom } from '../../domain/instruments'
 import { useFrame } from '../../platform/frame'
 import { holdMissingFileReload } from '../../platform/missingFileReload'
 import type { ReadAllowance } from '../../api/types'
-import { useAuthSession } from '../../auth/AuthContext'
-import { setAIAllowed, settingsId } from '../../commands/settings'
-import { useDb } from '../../db/DbProvider'
-import { getAITurnedOff } from '../../db/meta'
-import { isAIAllowed, type AIReadKind } from '../../db/types'
 import { useOnline, useSyncEngine } from '../../sync/SyncProvider'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { ImportEntry, ImportReadFailure, ImportSource } from '../../usage/events'
@@ -88,13 +82,14 @@ import {
 } from './readWithoutAI'
 import { replaceNullCharacters } from './replaceNullCharacters'
 import { useReview, type ReviewOrigin, type ReviewSession } from './review/useReview'
-import { aiAnswersFor, type AIQuestion, type NoStore, type YesStore } from './sources/aiAnswers'
+import type { AIQuestion } from './sources/aiAnswers'
 import { photosBlockText } from './sources/photosBlockText'
 import { gaveTunes, isRead, photoSteps, type PhotoSteps } from './sources/photoSteps'
 import { isSpotifyLink, playlistServiceOf } from './sources/playlistLink'
 import { readPlaylist, type PlaylistRead } from './sources/readPlaylist'
 import { foundOnPage, type AIReadResult } from './sources/readWithAI'
 import { linksToLookUp, resolveLinks, type LookupProgress } from './sources/resolveLinks'
+import { useAIPermission } from './sources/useAIPermission'
 import {
   freeReadsLeft,
   photoPagesLeft,
@@ -287,6 +282,20 @@ const SOURCE_OF_PAGE: Readonly<Record<SourcePageName, ImportSource>> = {
   file: 'file',
 }
 
+/** What a press that waits for the answers of other devices leads to. */
+type PermissionCheck =
+  | { what: 'photos_page' | 'text' }
+  /** The place of the page that is read first. */
+  | { what: 'photos'; place: number }
+
+const READING_LIST_PAGE: ImportPage = { name: 'reading', what: 'text' }
+/** The pages that show such a wait. Not in the history, so Back leads to where the press was. */
+const CHECK_PAGES: Readonly<Record<PermissionCheck['what'], ImportPage>> = {
+  photos_page: READING_LIST_PAGE,
+  text: READING_LIST_PAGE,
+  photos: { name: 'reading', what: 'photos' },
+}
+
 const HOLDS_FOUND: ReadonlySet<ImportPage['name']> = new Set(['tab', 'columns', 'review'])
 
 /**
@@ -303,54 +312,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const [closing, setClosing] = useState(false)
   const active = open && !closing
   const settings = useSettingsRow(active)
-  const db = useDb()
-  const { userId } = useAuthSession()
-  const aiAnswers = aiAnswersFor(db)
-  /** The stored answer, never the one on screen: it can change while an import is open. */
-  const isStoredYes = async (kind: AIReadKind) => {
-    try {
-      return isAIAllowed(await db.user_settings.get(settingsId(userId)), kind)
-    } catch (error) {
-      // Nothing is sent on an answer that cannot be read. The person is asked again.
-      if (error instanceof Dexie.DexieError) return false
-      throw error
-    }
-  }
-  const isAllowed = async (kind: AIReadKind) => {
-    // The write that takes a yes back can still run, or fail, and can begin during the read.
-    if (aiAnswers.isTakenBack(kind)) return false
-    // The off of the switch in Settings can still wait for an older answer.
-    await aiAnswers.written()
-    return (await isStoredYes(kind)) && !aiAnswers.isTakenBack(kind)
-  }
-  const isStoredOff = async () => {
-    try {
-      return await getAITurnedOff(db)
-    } catch (error) {
-      if (error instanceof Dexie.DexieError) return false
-      throw error
-    }
-  }
-  /**
-   * Whether the person turned AI off on this device. Only for what the review says, and for which
-   * failures are reported.
-   */
-  const isAITurnedOff = async () => {
-    await aiAnswers.written()
-    return isStoredOff()
-  }
-  const yesStore: YesStore = {
-    // Runs among the writes, so it must not wait for them.
-    read: async (kind) => ({
-      isAllowed: await isStoredYes(kind),
-      isTurnedOff: await isStoredOff(),
-    }),
-    storeYes: (kind) => setAIAllowed(db, userId, kind, true),
-  }
-  const noStore: NoStore = {
-    storeNo: (kind, wasTurnedOff) => setAIAllowed(db, userId, kind, false, { wasTurnedOff }),
-  }
-  const noStoreRef = useLatest(noStore)
+  const permission = useAIPermission()
+  const permissionRef = useLatest(permission)
+  /** What a press waits for while the answers of other devices are fetched, or null. */
+  const [check, setCheck] = useState<PermissionCheck | null>(null)
   const isLarge = useFrame() !== 'phone'
 
   const [openedFor, setOpenedFor] = useState(false)
@@ -483,10 +448,12 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     else if (!reported.current) {
       reported.current = true
       lastSource.current = null
-      void attemptFileAction(() => aiAnswers.startImport(noStoreRef.current))
+      void attemptFileAction(() => permissionRef.current.startImport())
+      // So the answers of other devices are here before the first press that needs them.
+      void engine.sync()
       analytics.send('import_started', { entry })
     }
-  }, [open, entry, analytics, aiAnswers, attemptFileAction, noStoreRef])
+  }, [open, entry, analytics, engine, attemptFileAction, permissionRef])
 
   // A reload would lose the import. The page says itself that a reader did not load.
   useEffect(() => (active ? holdMissingFileReload() : undefined), [active])
@@ -499,7 +466,22 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     moves.current += 1
     requestStop.current?.abort()
     requestStop.current = null
+    setCheck(null)
     pageReads.leave()
+  }
+  /**
+   * Whether AI may read what the question is about, once the answers of other devices are here.
+   * The import shows `shown` until then.
+   */
+  const isAllowedNow = async (question: AIQuestion, shown: PermissionCheck) => {
+    const started = moves.current
+    setCheck(shown)
+    try {
+      return await permission.isAllowedNow(question)
+    } finally {
+      // A later press can have begun a check of its own.
+      if (moves.current === started) setCheck(null)
+    }
   }
   useEffect(
     () => () => {
@@ -613,6 +595,12 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const back = () => {
     if (review.pending || googleSheets.isAwayNow()) return
+    if (check && page.name !== 'reading') {
+      // The page that the press was on is still there.
+      isAtPhotos.current = page.name === 'photos'
+      move((current) => current)
+      return
+    }
     isAtPhotos.current = false
     const isPhotoReview = page.name === 'review' && page.source === 'photo'
     const hasPageToRead = !photoPages.pages.every(isRead(pageReads.results))
@@ -737,11 +725,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     openBeforeRead(list, { name: 'reading', what: 'text' })
     const isAbandoned = abandonedTest()
     const result = await textRead.read(text, {
-      isAllowed: () => isAllowed('text'),
+      isAllowed: () => permission.isAllowed('text'),
       onSend: () => allowance.startRead('text'),
       onIdle: allowance.refresh,
     })
-    const isTurnedOff = await isAITurnedOff()
+    const isTurnedOff = await permission.isTurnedOff()
     if (await isAbandoned()) return
     if (result.kind === 'not_allowed') {
       openBeforeRead(list, { name: 'permission', kind: 'text', list })
@@ -772,8 +760,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (freeReads === 0) return known.limit === 0 ? 'reading_off' : 'no_reads_left'
     // Each free read is one of a few, so the person decides about every list. A yes to another list
     // does not take back their no to this one.
-    if (freeReads !== null || aiAnswers.isKeptFromAI(text)) return 'question'
-    return (await isAllowed('text')) ? 'ai' : 'question'
+    if (freeReads !== null || permission.isKeptFromAI(text)) return 'question'
+    return (await isAllowedNow({ kind: 'text', text }, { what: 'text' })) ? 'ai' : 'question'
   }
 
   /**
@@ -785,7 +773,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     text: string | undefined,
     isAbandoned: () => Promise<boolean>,
   ): Promise<ReaderDecision | null> => {
-    const isTurnedOff = await isAITurnedOff()
+    const isTurnedOff = await permission.isTurnedOff()
     const reader = await readerOf(text)
     const wasAsked = question.current !== null
     if (await isAbandoned()) return null
@@ -883,7 +871,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     notice: string | null = null,
   ) => {
     const isAbandoned = abandonedTest()
-    const isOpen = steps.hasReadTunes || (await isAllowed('photos'))
+    const isOpen =
+      steps.hasReadTunes || (await isAllowedNow({ kind: 'photos' }, { what: 'photos_page' }))
     if (await isAbandoned()) return
     if (isOpen) move((current) => sourcePageOpened(from(current), 'photos'))
     else askForPhotos()
@@ -920,7 +909,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     showPhotoReads()
     const isLeft = abandonedTest()
     const callbacks: ReadCallbacks = {
-      isAllowed: () => isAllowed('photos'),
+      isAllowed: () => permission.isAllowed('photos'),
       onSend: () => allowance.startRead('photos'),
       onPageEnd: (page, result) => reportPhotoFailure(page, failureOfAI(result)),
       onIdle: allowance.refresh,
@@ -960,8 +949,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (steps.next !== 'send') return undefined
     const isAbandoned = abandonedTest()
     return fileAction.attempt(async () => {
-      // Read now, as another device can have turned AI off since the page opened.
-      const allowed = await isAllowed('photos')
+      const place = readingPlace(photos, pageReads) ?? 0
+      const allowed = await isAllowedNow({ kind: 'photos' }, { what: 'photos', place })
       if (await isAbandoned()) return
       if (!allowed) {
         askForPhotos()
@@ -972,8 +961,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }
 
   const readPhotoAgain = async (photo: PhotoPage) => {
+    // Try Again stays on screen during the check of the first press.
+    if (check) return
     const isAbandoned = abandonedTest()
-    const allowed = await isAllowed('photos')
+    const place = photos.indexOf(photo)
+    const allowed = await isAllowedNow({ kind: 'photos' }, { what: 'photos', place })
     if (await isAbandoned()) return
     if (!allowed) {
       askForPhotos()
@@ -1186,7 +1178,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (review.pending || googleSheets.isAwayNow()) return
     if (question.current || files.length === 0) return
     // Another page would stop the reads, and the pages sent now would be paid for twice.
-    if (placeRead !== null) return
+    if (placeRead !== null || check) return
     const reason = refusalOf(files)
     if (reason !== null) {
       refuse(reason)
@@ -1229,18 +1221,20 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (review.pending || googleSheets.isAwayNow()) return
     if (hasData && !(await askDiscard())) return
     setWantsPremium(toPremium)
+    // The end of the session comes with the next render, and nothing may be sent until then.
+    moves.current += 1
     setClosing(true)
   }
 
   const allowAI = () => {
     if (page.name !== 'permission') return undefined
     const { kind } = page
-    const { isLast, saved } = aiAnswers.allow(questionOf(page), yesStore)
+    const { isLast, saved } = permission.allow(questionOf(page))
     const isAbandoned = abandonedTest()
     return fileAction.attempt(async () => {
       await saved
       if ((await isAbandoned()) || !isLast()) return
-      aiAnswers.keepYes(kind)
+      permission.keepYes(kind)
       analytics.send('ai_reading_answered', { kind, allowed: true })
       if (page.kind === 'text') void readTextWithAI(page.list)
       // Photos can have been left out before the question.
@@ -1251,7 +1245,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const refuseAI = () => {
     if (page.name !== 'permission') return
     const { kind } = page
-    const { isLast, saved } = aiAnswers.refuse(questionOf(page), noStore)
+    const { isLast, saved } = permission.refuse(questionOf(page))
     if (page.kind === 'text') textRead.refuse(page.list.text)
     else pageReads.refuse()
     void fileAction.attempt(() => saved)
@@ -1268,9 +1262,12 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     })
   }
 
+  const canGoBack = history.at > 0 || check !== null
+  const placeChecked = check?.what === 'photos' ? check.place : null
+
   return {
-    page,
-    canGoBack: history.at > 0,
+    page: check ? CHECK_PAGES[check.what] : page,
+    canGoBack,
     back,
     openSource: (name) => {
       const isAhead = history.visits[history.at + 1]?.page.name === name
@@ -1325,7 +1322,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     photos: {
       pages: photos,
       results,
-      placeRead,
+      placeRead: placeRead ?? placeChecked,
       allowance: allowance.allowance,
       block: allowance.photosBlock,
       uses: steps.uses,
@@ -1339,7 +1336,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       },
       read: readPhotos,
       retry: (photo) => void readPhotoAgain(photo),
-      canReview: placeRead === null && steps.hasReadTunes,
+      canReview: placeRead === null && check === null && steps.hasReadTunes,
       review: reviewReadPhotos,
     },
     allowAI,
@@ -1385,7 +1382,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     restart: () => move(() => START),
     cancel: () => void cancel(),
     dismiss: () => {
-      if (hasData && history.at > 0) back()
+      if (hasData && canGoBack) back()
       else void cancel()
     },
     closing,

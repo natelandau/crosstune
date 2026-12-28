@@ -27,8 +27,8 @@ export function isAnswered(result: AIReadResult | undefined): boolean {
  * Send one read, and send it again only when the server was too busy to start it. Any other read
  * can have been counted, so it is never repeated here.
  *
- * @param isAllowed - Asked before every send, as the person can turn AI off at any time, also on
- *   another device.
+ * @param isAllowed - Asked before every send, as the answer stored on this device can change while
+ *   the read waits: by the person, or by a sync that brings the answer of another device.
  * @param refusal - Aborts when the person says no to this read. A request under way goes on, as it
  *   can count, but none is sent after it.
  */

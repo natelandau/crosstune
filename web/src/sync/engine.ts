@@ -343,12 +343,19 @@ export function createSyncEngine({
     }
   }
 
-  const pull = () =>
-    pullPages(
+  let pullsStarted = 0
+  /** The number of the last pull whose every page is stored. */
+  let lastStoredPull = 0
+  async function pull(): Promise<void> {
+    const number = ++pullsStarted
+    await pullPages(
       getPullCursor,
       (since) => api.pull(since),
       (page) => applyPullPage(db, page.rows, page.next_since, page.has_more),
     )
+    // A stopped engine drops the page that lands.
+    if (!stopped) lastStoredPull = number
+  }
 
   /** The held rows as a push started now would judge them. */
   const judgeHeldRows = () =>
@@ -530,6 +537,11 @@ export function createSyncEngine({
 
   return {
     sync: syncing.trigger,
+    async pullLatest(): Promise<boolean> {
+      const before = pullsStarted
+      await syncing.trigger()
+      return lastStoredPull > before
+    },
     status: syncing.status,
     lastSyncedAt: () => syncedAt,
     syncRunsStarted: syncing.runsStarted,

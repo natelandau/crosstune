@@ -14,15 +14,20 @@ export function fakeEngine(overrides: Partial<SyncEngine> = {}): SyncEngine {
   const listeners = new Set<(status: SyncStatus) => void>()
   let started = 0
   let ended = 0
+  const sync = async () => {
+    started++
+    try {
+      await run()
+    } finally {
+      ended++
+      for (const listener of listeners) listener('idle')
+    }
+  }
   return {
-    sync: async () => {
-      started++
-      try {
-        await run()
-      } finally {
-        ended++
-        for (const listener of listeners) listener('idle')
-      }
+    sync,
+    pullLatest: async () => {
+      await sync()
+      return true
     },
     syncRunsStarted: () => started,
     syncRunsEnded: () => ended,

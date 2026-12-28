@@ -38,6 +38,7 @@ import {
   PASTE,
   PHOTOS,
   PLAYLIST_LINK,
+  READING_LIST,
   READ_PHOTOS_QUESTION,
   READ_TEXT_QUESTION,
   REVIEW,
@@ -459,6 +460,119 @@ describe('what an import reports', () => {
     await expect.element(pageNamed(REVIEW)).toBeVisible()
     const sources = ['paste', 'playlist', 'file', 'file', 'file']
     expect(chosen()).toEqual(sources.map((import_source) => ({ import_source })))
+  })
+})
+
+describe('the answers of other devices', () => {
+  /** Goes to the last press before the kind is sent. */
+  const READY: Record<AIReadKind, () => Promise<void>> = {
+    text: async () => {
+      await importSheet.openPaste()
+      await pasteField().fill(UNTIDY)
+    },
+    photos: async () => {
+      await source(CHOOSE_PHOTOS).click()
+      await choose(await photo('a.jpg'))
+      await expect.element(button(CONTINUE)).toBeEnabled()
+    },
+  }
+
+  it.each<[string, AIReadKind, () => Promise<void>, () => Promise<void>, string]>([
+    ['text', 'text', READY.text, () => button(CONTINUE).click(), READ_TEXT_QUESTION],
+    ['photos', 'photos', READY.photos, () => button(CONTINUE).click(), READ_PHOTOS_QUESTION],
+    [
+      'the page for photos',
+      'photos',
+      async () => {},
+      () => source(CHOOSE_PHOTOS).click(),
+      READ_PHOTOS_QUESTION,
+    ],
+  ])('a no that is not here yet is fetched at the press: %s', async (_, kind, go, press, name) => {
+    const reads = heldReads(PREMIUM)
+    const db = await dbThatAllows(kind)
+    let isOffElsewhere = false
+    const sync = async () => {
+      if (isOffElsewhere) await setAllAIAllowed(db, testSession.userId, false)
+    }
+    mountImport({ db, engine: { ...reads.engine, sync } })
+    await expect.element(source(PASTE)).toBeVisible()
+    await go()
+    isOffElsewhere = true
+    await press()
+    await expect.element(question(name)).toBeVisible()
+    expect(reads.sent).toEqual([])
+  })
+
+  it('fetches them as the import opens', async () => {
+    const sync = vi.fn(async () => {})
+    mountImport({ engine: { sync } })
+    await expect.element(source(PASTE)).toBeVisible()
+    expect(sync).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks about a list when they cannot be fetched, and then takes the yes', async () => {
+    const reads = heldReads(PREMIUM)
+    const pullLatest = async () => false
+    mountImport({ db: await dbThatAllows('text'), engine: { ...reads.engine, pullLatest } })
+    await paste(UNTIDY)
+    await expect.element(question(READ_TEXT_QUESTION)).toBeVisible()
+    expect(reads.sent).toEqual([])
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(0, { kind: 'failed' })
+    await expect.element(pageNamed(REVIEW)).toBeVisible()
+    expect(reads.sent).toHaveLength(1)
+    await button(BACK).click()
+    await button(CONTINUE).click()
+    await reads.answer(1, found('Lost Girl'))
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+  })
+
+  it('asks about photos when they cannot be fetched, also after Not Now, until a yes', async () => {
+    const reads = heldReads(PREMIUM)
+    const pullLatest = async () => false
+    mountImport({ db: await dbThatAllows('photos'), engine: { ...reads.engine, pullLatest } })
+    await source(CHOOSE_PHOTOS).click()
+    await button(NOT_NOW).click()
+    await source(CHOOSE_PHOTOS).click()
+    await button(ALLOW_AND_CONTINUE).click()
+    await choose(await photo('a.jpg'))
+    await button(CONTINUE).click()
+    await reads.answer(0, found('Lost Girl'))
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+    expect(reads.sent).toHaveLength(1)
+  })
+
+  const goBack = () => button(BACK).click()
+  const discard = async () => {
+    await button(CANCEL).click()
+    await importSheet.discardReview()
+  }
+  it.each<[string, AIReadKind, () => Promise<void>]>([
+    ['Back from a list', 'text', goBack],
+    ['Cancel of a list', 'text', discard],
+    ['Back from photos', 'photos', goBack],
+    ['Cancel of photos', 'photos', discard],
+  ])('sends nothing after %s while they are fetched', async (_, kind, leave) => {
+    const reads = heldReads(PREMIUM)
+    const db = await dbThatAllows(kind)
+    const ends: ((isStored: boolean) => void)[] = []
+    // Only the press of Continue waits, not the way to it.
+    let isHeld = false
+    const pullLatest = () =>
+      isHeld ? new Promise<boolean>((resolve) => ends.push(resolve)) : Promise.resolve(true)
+    mountImport({ db, engine: { ...reads.engine, pullLatest } })
+    await READY[kind]()
+    isHeld = true
+    await button(CONTINUE).click()
+    await expect.poll(() => ends.length).toBe(1)
+    const shown = kind === 'text' ? READING_LIST : readingPageText(1, 1)
+    await expect.element(dialog().getByRole('group', { name: shown })).toBeVisible()
+    await leave()
+    ends[0]!(true)
+    // What a read would ask of the database first is answered before this.
+    for (let time = 0; time < 5; time += 1) await db.user_settings.count()
+    expect(reads.sent).toEqual([])
+    if (leave === goBack) await expect.element(button(CONTINUE)).toBeEnabled()
   })
 })
 
