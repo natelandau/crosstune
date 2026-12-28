@@ -30,7 +30,8 @@ private struct SettingsServer {
     /// The answers that another device gives.
     mutating func answerElsewhere(photos: Bool, text: Bool, at time: Timestamp) {
         row = [
-            "id": .string(Self.id), "created_at": .string(noon.iso), "updated_at": .string(time.iso),
+            "id": .string(Self.id), "created_at": row?["created_at"] ?? .string(time.iso),
+            "updated_at": .string(time.iso),
             "server_seq": .integer(seq + 1), "instruments": .array([]), Self.photos: .bool(photos),
             Self.text: .bool(text),
         ]
@@ -56,6 +57,12 @@ private struct SettingsServer {
             next[field] = counts ? data[field] ?? stored : stored
         }
         next["id"] = .string(Self.id)
+        // The earlier time stays, whoever made the row.
+        if case .string(let stored) = row?["created_at"], case .string(let sent) = data["created_at"],
+            let storedTime = Timestamp(iso: stored), let sentTime = Timestamp(iso: sent), storedTime < sentTime
+        {
+            next["created_at"] = .string(stored)
+        }
         next["updated_at"] = .string(push.entry.updatedAt.iso)
         next["server_seq"] = .integer(seq + 1)
         row = next
@@ -201,6 +208,61 @@ private struct SettingsPush {
         #expect(try await allowedHere() == [false, false])
         try await sync(&server)
         #expect(server.allowed == [false, false])
+    }
+
+    /// The yes to photos has the server's answer, and the pull after it brings the same row again, which
+    /// says no for texts.
+    @Test func aYesGivenDuringThePullOfTheSameRowStays() async throws {
+        var server = SettingsServer()
+        try await allow(.photos, true, at: 1)
+        try await settle(leaving(), with: &server)
+        try await allow(.text, true, at: 2)
+        try await pull(server)
+        #expect(try await allowedHere() == [true, true])
+        #expect(try await waitingAnswers() == [SettingsServer.text: .bool(true)])
+
+        try await sync(&server)
+        #expect(server.allowed == [true, true])
+    }
+
+    /// A pull brought a newer row, with other answers, before the result of the push. The result then says
+    /// what the server held once.
+    @Test(arguments: [true, false])
+    func aResultOlderThanTheRowHereStoresNothing(sent: Bool) async throws {
+        var server = SettingsServer()
+        server.answerElsewhere(photos: false, text: !sent, at: noon)
+        try await pull(server)
+        try await allow(.text, sent, at: 5)
+        let push = try await leaving()
+        let answered = server.row
+        for time in [1, 2] as [Int64] { server.answerElsewhere(photos: false, text: !sent, at: later(time)) }
+        try await pull(server)
+        try await store.setMeta(.aiReadingTurnedOff, to: true)
+        let seqHere = try await leaving().base
+
+        // The version before the pulled one, with a yes and another quality.
+        var row = try #require(answered)
+        row["server_seq"] = .integer(seqHere - 1)
+        row["audio_quality"] = .string("low")
+        row[SettingsServer.photos] = .bool(true)
+        row[SettingsServer.text] = .bool(true)
+        let result = PushResult(table: .userSettings, id: SettingsServer.id, status: .applied, row: row)
+        try await store.writeDroppingFiles { writer in
+            _ = try writer.applyPushResults(sent: [push.entry], results: [result], at: later(90))
+        }
+
+        #expect(try await allowedHere() == [false, false])
+        let stored = try await store.read { db in try UserSettings.fetchOne(db, key: SettingsServer.id) }
+        #expect(stored?.serverSeq == seqHere)
+        #expect(stored?.audioQuality != "low")
+        #expect(try await store.meta(.aiReadingTurnedOff, as: Bool.self) == true)
+        // A no that the result does not hold still goes out.
+        #expect(try await waitingAnswers() == (sent ? [:] : [SettingsServer.text: .bool(false)]))
+        #expect(try await store.pendingChangeCount() == (sent ? 0 : 1))
+        if !sent {
+            try await sync(&server)
+            #expect(server.allowed == [false, false])
+        }
     }
 
     @Test func aYesAfterAPulledNoCountsAtTheFirstPush() async throws {

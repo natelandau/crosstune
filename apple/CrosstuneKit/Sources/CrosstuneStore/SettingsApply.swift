@@ -27,15 +27,23 @@ extension StoreWriter {
             return (field, isYes)
         }
         let waiting = try Outbox.entry(db, table: .userSettings, rowID: server.id)?.data ?? [:]
+        let refused = answers.filter { $0.isYes && waiting[$0.field.rawValue] == .bool(false) }.map(\.field)
+        let here = try UserSettings.fetchOne(db, key: server.id)
+        if let here, server.serverSeq < here.serverSeq {
+            // The row here came from the server later than this one, so nothing of this one is news. A change
+            // that was not pushed stays queued.
+            guard push != nil, isWaitingChangeOlder else { return false }
+            if !refused.isEmpty { try queueNoAgain(refused, of: here) }
+            return refused.isEmpty
+        }
         let isSettled: Bool
         if isWaitingChangeOlder {
-            let refused = answers.filter { $0.isYes && waiting[$0.field.rawValue] == .bool(false) }.map(\.field)
             try server.upsert(db)
             if !refused.isEmpty { try queueNoAgain(refused, of: server) }
             isSettled = refused.isEmpty
         } else {
-            guard var stored = try UserSettings.fetchOne(db, key: server.id), server.serverSeq > stored.serverSeq
-            else { return false }
+            // The row that this device has already, such as its own push that a pull brings back.
+            guard var stored = here, server.serverSeq > stored.serverSeq else { return false }
             var taken: [UserSettings.CodingKeys] = []
             var settled: Set<String> = []
             for answer in answers {
@@ -66,12 +74,12 @@ extension StoreWriter {
         return isSettled
     }
 
-    /// Queues each no again on top of the server's row, without the other answers that waited.
-    private func queueNoAgain(_ fields: [UserSettings.CodingKeys], of server: UserSettings) throws {
-        try leaveOutOfPush(UserSettings.pushedOnlyWhenChanged, of: UserSettings.self, id: server.id)
-        var row = server
+    /// Queues each no again on top of `newest`, without the other answers that waited.
+    private func queueNoAgain(_ fields: [UserSettings.CodingKeys], of newest: UserSettings) throws {
+        try leaveOutOfPush(UserSettings.pushedOnlyWhenChanged, of: UserSettings.self, id: newest.id)
+        var row = newest
         for field in fields { row.setAIAnswer(field, to: false) }
-        try put(row, changed: Set(fields.map(\.rawValue)), at: server.updatedAt)
+        try put(row, changed: Set(fields.map(\.rawValue)), at: newest.updatedAt)
     }
 
     /// Whether the person gave the yes that waits here with the no of the server's row in view, or for a
