@@ -1378,12 +1378,17 @@ those of its text, as the table above gives it. A workbook with more than
 1,000,000 shared strings gives `too_large` too, because its cells cannot use
 more.
 
-An app can also give `too_large` for a file that only a person who wants to
-harm the reader makes, when its XML or Markdown package needs that: more than
-256 attributes on one element, more than 1,000 namespace declarations in a
-part without the first two of each element, elements more than 100 deep, or
-more than 1,000,000 cells in the lines of names of all Markdown tables
-together. It never refuses less than these numbers for such a reason.
+An app can also give `too_large` for a file or text that only a person who
+wants to harm the reader makes, when its XML, zip, or Markdown package needs
+that. It never refuses less than these numbers for such a reason:
+
+- More than 256 attributes on one element, more than 1,000 namespace
+  declarations in a part without the first two of each element, or elements
+  more than 100 deep.
+- More than 10,000 entries in the zip file, or a part to read whose name has
+  more than 255 bytes.
+- More than 1,000,000 cells in the lines of names of all Markdown tables of
+  one text, or more than 500,000 cells missing at the ends of their rows.
 
 **Strings.** A shared string is an `si` element. The text of an `si` or `is`
 element is the text of each `t` in it, joined with nothing between: a `t`
