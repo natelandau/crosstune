@@ -64,13 +64,13 @@ struct MacSheetSize {
         /// holds the columns of a table beside the questions. The person can drag it to another size.
         ///
         /// The Settings window is too small for the columns, so a sheet from there takes its room
-        /// from the screen.
+        /// from the screen, as one with no window does.
         @MainActor static func importing(from entry: ImportEntry, over window: NSWindow?) -> MacSheetSize {
             let least = CGSize(width: 720, height: 440)
             // Leaves some of the window or the screen in view around the sheet.
             let margin: CGFloat = 80
             let screen = window?.screen ?? NSScreen.main
-            let room = (entry == .settings ? screen?.visibleFrame.size : window?.frame.size) ?? least
+            let room = (entry == .settings ? nil : window?.frame.size) ?? screen?.visibleFrame.size ?? least
             return MacSheetSize(
                 minWidth: least.width, idealWidth: min(max(room.width - margin, least.width), 1160),
                 minHeight: least.height, idealHeight: min(max(room.height - margin, least.height), 680),

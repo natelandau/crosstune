@@ -55,5 +55,11 @@
             #expect(sheet.size.width <= screen.width)
             #expect(sheet.size.height <= screen.height)
         }
+
+        /// No window is the key one while another app is in front.
+        @Test func aSheetHasRoomForTheColumnsWhenNoWindowIsKnown() {
+            let size = MacSheetSize.importing(from: .emptyCatalog, over: nil)
+            #expect(ReviewLayout.placesQuestionsBeside(width: size.idealWidth - 2 * MacStyle.sheetMargin))
+        }
     }
 #endif
