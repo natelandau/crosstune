@@ -1,3 +1,4 @@
+import CrosstuneCommands
 import CrosstuneStore
 import Foundation
 import Testing
@@ -119,6 +120,23 @@ struct BuildExportTests {
         #expect(Array(plan.recordingsCSV.utf8) == (try fixtureBytes("recordings.csv")))
         let paths = plan.audio.map(\.path) + plan.scans.map(\.path)
         #expect(Array((paths.joined(separator: "\n") + "\n").utf8) == (try fixtureBytes("paths.txt")))
+    }
+
+    /// A line of a note can hold more semicolons or tabs than its row has commas.
+    @Test(arguments: [";", "\t"])
+    func longNotesOfAnExportCanBeImportedAgain(sign: String) throws {
+        let line = ["bow", "slow", "shuffle"].joined(separator: sign)
+        let note = Array(repeating: line, count: 12).joined(separator: "\n")
+        var input = emptyInput()
+        input.tunes = [tune("t1", "Angeline"), tune("t2", "Bonaparte")]
+        input.userTunes = [userTune("u1", "t1"), userTune("u2", "t2")]
+        for index in input.userTunes.indices { input.userTunes[index].notes = note }
+
+        let file = Data(buildExport(input).tunesCSV.utf8)
+        let table = try ImportTable(rows: DelimitedText.rows(inFile: ImportText.decode(file)))
+        let tunes = try table.tunes(with: table.chooseColumns(played: []))
+        #expect(tunes.map(\.title) == ["Angeline", "Bonaparte"])
+        #expect(tunes.map(\.notes) == [note, note])
     }
 
     @Test func numbersEachTunesLiveOnDeviceScansFromOneInReadingOrder() throws {

@@ -241,7 +241,7 @@ let package = Package(
         .testTarget(
             name: "CrosstuneExportTests",
             dependencies: [
-                "CrosstuneExport", "CrosstuneStore", "CrosstuneTestSupport",
+                "CrosstuneCommands", "CrosstuneExport", "CrosstuneStore", "CrosstuneTestSupport",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]
         ),

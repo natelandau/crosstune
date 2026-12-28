@@ -10,10 +10,14 @@ public enum DelimitedText {
     ///   `CancellationError` once the task is cancelled.
     public static func rows(inFile text: String) throws -> [[String]] {
         let cutter = CellCutter(text)
-        var best: (separator: UInt8, count: Int)?
+        var fitting: [(separator: UInt8, fit: SeparatorFit)] = []
         for separator in [UInt8(ascii: "\t"), UInt8(ascii: ";"), UInt8(ascii: ",")] {
-            if let count = try cutter.wideRowCount(separator), count > best?.count ?? 0 { best = (separator, count) }
+            if let fit = try cutter.fit(of: separator) { fitting.append((separator, fit)) }
         }
+        // A long note can hold more semicolons than the file has commas, but column names seldom do
+        if fitting.contains(where: \.fit.cutsFirstRow) { fitting.removeAll { !$0.fit.cutsFirstRow } }
+        var best = fitting.first
+        for next in fitting.dropFirst() where next.fit.wideRowCount > best?.fit.wideRowCount ?? 0 { best = next }
         return try cutter.rows(separator: best?.separator)
     }
 
@@ -25,7 +29,7 @@ public enum DelimitedText {
         let cutter = CellCutter(text)
         let tab = UInt8(ascii: "\t")
         // A list can be larger than a table, so the cells are not counted before both of these are true
-        guard try cutter.wideRowCount(tab) != nil, try cutter.hasRow(separator: tab, withTwo: isFilled) else {
+        guard try cutter.fit(of: tab) != nil, try cutter.hasRow(separator: tab, withTwo: isFilled) else {
             return nil
         }
         let rows = try cutter.rows(separator: tab)
@@ -55,6 +59,14 @@ public enum DelimitedText {
         let lines = importLines(of: trimmedText(cell))
         return lines.count == 1 && ListHeading(ListLine(lines[0]).text[...]) != nil
     }
+}
+
+/// How a separator that fits a text cuts its rows.
+private struct SeparatorFit {
+    /// How many rows with text have two or more cells.
+    let wideRowCount: Int
+    /// Whether the first row with text, which can hold the column names, is one of them.
+    let cutsFirstRow: Bool
 }
 
 /// Cuts a text at its line breaks and at one separator. It works on the bytes of UTF-8, since each
@@ -122,11 +134,12 @@ private struct CellCutter {
         return rows
     }
 
-    /// How many rows have two or more cells with this separator, or nil when it does not fit the
-    /// text because no more than half of them do. A row with only whitespace does not count.
-    func wideRowCount(_ separator: UInt8) throws -> Int? {
+    /// How this separator cuts the text, or nil when it does not fit because no more than half of the
+    /// rows have two or more cells. A row with only whitespace does not count.
+    func fit(of separator: UInt8) throws -> SeparatorFit? {
         var rowCount = 0
         var wideRowCount = 0
+        var cutsFirstRow = false
         var cellCount = 0
         var rowHasText = false
         var check = CancellationCheck()
@@ -137,12 +150,16 @@ private struct CellCutter {
             guard cell.isLastInRow else { continue }
             if rowHasText {
                 rowCount += 1
-                if cellCount >= 2 { wideRowCount += 1 }
+                if cellCount >= 2 {
+                    wideRowCount += 1
+                    if rowCount == 1 { cutsFirstRow = true }
+                }
             }
             cellCount = 0
             rowHasText = false
         }
-        return 2 * wideRowCount > rowCount ? wideRowCount : nil
+        guard 2 * wideRowCount > rowCount else { return nil }
+        return SeparatorFit(wideRowCount: wideRowCount, cutsFirstRow: cutsFirstRow)
     }
 
     /// Whether a row has two or more cells that match.
