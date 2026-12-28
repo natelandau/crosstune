@@ -109,9 +109,9 @@ Web only. Read `design.md` first.
 - A virtualized `RowList` hands a row's element to another row as it
   scrolls. State inside a row's content sits under a `key` of the row's id,
   or it carries over to the next row.
-- Open a third-party window (a store checkout) only after the sheet that
-  asked for it has closed, and show no toast over it. Otherwise the window
-  sits under the sheet's inert page.
+- Open a third-party overlay inside the page (a store checkout, a file
+  picker) only after the sheet that asked for it has closed, and show no
+  toast over it. Otherwise the overlay sits under the sheet's inert page.
 - Browsers block a tab opened after a network wait or after a menu
   dismisses. A page whose address needs a network answer opens a blank tab
   during the tap, then sends it on.
