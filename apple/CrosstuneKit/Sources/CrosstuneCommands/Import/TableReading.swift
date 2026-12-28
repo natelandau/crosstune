@@ -94,9 +94,6 @@ extension ImportTable {
     public var isBlank: Bool {
         !rows.contains { row in row.contains { $0.unicodeScalars.contains(where: \.isLetterOrNumber) } }
     }
-
-    /// How many rows hold a value, the one with the column names too.
-    public var filledRowCount: Int { cells.count { !$0.isEmpty } }
 }
 
 extension TableCell {

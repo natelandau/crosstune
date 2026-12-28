@@ -398,6 +398,27 @@ struct ImportSourcesTests {
         #expect(model.hasSomethingToLose == false)
     }
 
+    /// Each row that is not one of the tunes: a title above the names, the names, their repeat, a row
+    /// with nothing to import, and an empty row.
+    @Test func aTabSaysTheNumberThatItsColumnsPageOpensWith() throws {
+        let tables: [(rows: [[String]], count: Int)] = [
+            (
+                [
+                    ["Spring"], ["Title", "Key", "Other"], ["Sally Ann", "A", ""], ["Title", "Key", "Other"],
+                    ["", "", "x"], [], ["Lost Girl", "D", "x"],
+                ], 2
+            ),
+            ([["Sally Ann", "A"], ["Lost Girl", "D"], ["Snowdrop", "C"]], 3),
+        ]
+        let workbook = try FoundWorkbook(
+            Workbook(tabs: tables.map { Workbook.Tab(name: "Tab", rows: $0.rows) }, date1904: false), name: "Jam",
+            played: [])
+        #expect(workbook.tabs.map(\.rowCount) == tables.map(\.count))
+        for tab in workbook.tabs {
+            #expect(try ReadTable(tab.found, played: []).tuneCount == tab.rowCount)
+        }
+    }
+
     @Test func aWorkbookWithOneTabAsksNothing() async throws {
         let model = try await opened(isWide: false)
         try await open("shared-strings.xlsx", in: model)

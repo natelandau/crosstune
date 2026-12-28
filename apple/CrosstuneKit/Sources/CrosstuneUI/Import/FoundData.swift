@@ -53,7 +53,7 @@ enum FoundData: Sendable {
     ///
     /// - Throws: ``ImportFile/ReadError/noTunes`` when none does, or `CancellationError`.
     static func inWorkbook(_ workbook: Workbook, name: String, played: Set<String>) throws -> FoundData {
-        let found = try FoundWorkbook(workbook, name: name)
+        let found = try FoundWorkbook(workbook, name: name, played: played)
         let tabs = found.tabs.filter { !$0.isBlank }
         guard let first = tabs.first else { throw ImportFile.ReadError.noTunes }
         return tabs.count == 1 ? .table(try ReadTable(first.found, played: played)) : .workbook(found)
