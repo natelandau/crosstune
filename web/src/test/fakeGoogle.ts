@@ -17,6 +17,15 @@ export interface FakeTab {
   sheetType?: string
   hidden?: boolean
   columnCount?: number
+  /** The rows of the grid, which can go far past the last row of `values`. */
+  rowCount?: number
+}
+
+/** The rows of one tab that a request asks for. */
+interface AskedRange {
+  sheetId: number
+  startRowIndex: number
+  endRowIndex: number
 }
 
 const json = (body: unknown, status = 200) =>
@@ -35,21 +44,33 @@ export function fakeSheetsFetch(tabs: readonly FakeTab[], status = 200) {
     if (!String(input).includes('values:batchGetByDataFilter')) {
       return json({
         properties: { title: 'My Tunes' },
-        sheets: tabs.map(({ title, sheetType = 'GRID', hidden, columnCount = 26 }, sheetId) => ({
-          properties: { sheetId, title, sheetType, hidden, gridProperties: { columnCount } },
-        })),
+        sheets: tabs.map((tab, sheetId) => {
+          const { title, sheetType = 'GRID', hidden, columnCount = 26, rowCount = 1000 } = tab
+          const gridProperties = { columnCount, rowCount }
+          return { properties: { sheetId, title, sheetType, hidden, gridProperties } }
+        }),
       })
     }
     const { dataFilters } = JSON.parse(String(init?.body)) as {
-      dataFilters: { gridRange: { sheetId: number } }[]
+      dataFilters: { gridRange: AskedRange }[]
     }
     return json({
-      // In another order than the request's, and with no `sheetId` for 0, as Google leaves out
-      // a zero.
-      valueRanges: dataFilters.toReversed().map(({ gridRange }) => ({
-        valueRange: { values: tabs[gridRange.sheetId]?.values },
-        dataFilters: [{ gridRange: gridRange.sheetId === 0 ? {} : gridRange }],
-      })),
+      // In another order than the request's, and with no zeros, as Google leaves them out.
+      valueRanges: dataFilters.toReversed().map(({ gridRange }) => {
+        const { sheetId, startRowIndex, endRowIndex } = gridRange
+        return {
+          valueRange: { values: tabs[sheetId]?.values?.slice(startRowIndex, endRowIndex) },
+          dataFilters: [
+            {
+              gridRange: {
+                sheetId: sheetId || undefined,
+                startRowIndex: startRowIndex || undefined,
+                endRowIndex,
+              },
+            },
+          ],
+        }
+      }),
     })
   })
 }
@@ -62,13 +83,23 @@ export function fakeGoogle({ pickerLoads = true }: { pickerLoads?: boolean } = {
   let isPickerLoading = pickerLoads
   let client: TokenClientConfig | null = null
   let answerPicker: ((answer: PickerAnswer) => void) | null = null
+  const pickerSetup: { appId?: string; key?: string; token?: string } = {}
   const requestAccessToken = vi.fn<() => void>()
 
   class Builder {
     addView = () => this
-    setAppId = () => this
-    setDeveloperKey = () => this
-    setOAuthToken = () => this
+    setAppId = (appId: string) => {
+      pickerSetup.appId = appId
+      return this
+    }
+    setDeveloperKey = (key: string) => {
+      pickerSetup.key = key
+      return this
+    }
+    setOAuthToken = (token: string) => {
+      pickerSetup.token = token
+      return this
+    }
     setCallback = (callback: (answer: PickerAnswer) => void) => {
       answerPicker = callback
       return this
@@ -131,6 +162,8 @@ export function fakeGoogle({ pickerLoads = true }: { pickerLoads?: boolean } = {
     answer: (answer: TokenAnswer) => client?.callback(answer),
     /** Ends the sign-in window with no answer. */
     fail: (type: string) => client?.error_callback({ type }),
+    /** What the Picker was given. */
+    pickerSetup,
     isPickerOpen: () => answerPicker !== null,
     pick: (id = 'sheet-id') => answerPicker?.({ action: 'picked', docs: [{ id }] }),
     cancelPicker: () => answerPicker?.({ action: 'cancel' }),

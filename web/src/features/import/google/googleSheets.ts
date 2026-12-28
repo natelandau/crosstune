@@ -11,8 +11,15 @@ import type { Google } from './googleApis'
 /** Lets the app open only the files that the person picks. */
 const PICKED_FILES_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 
-/** How many tabs one request asks for. */
-const TABS_IN_REQUEST = 10
+/**
+ * The most cells of the grid that one request asks for, so a very large sheet is refused after a
+ * few of its rows. An ordinary tab fits in one request with others. One tab with the 10 million
+ * cells that Google allows takes 40 requests, under the 60 a minute that it answers.
+ */
+const CELLS_IN_REQUEST = 250_000
+
+/** How long one request gets. */
+const REQUEST_TIMEOUT_MS = 30_000
 
 /** What a cell shows in place of a value that its formula could not give. */
 const ERROR_VALUES: ReadonlySet<unknown> = new Set([
@@ -142,8 +149,9 @@ async function requestJson<Body>(url: string, init: RequestInit): Promise<Body> 
     if (!response.ok) throw new SheetsRequestError(response.status)
     return (await response.json()) as Body
   } catch (error) {
+    const isTooSlow = error instanceof DOMException && error.name === 'TimeoutError'
     // The browser's own failure to send a request, and an answer that was cut off.
-    if (error instanceof TypeError || error instanceof SyntaxError) {
+    if (isTooSlow || error instanceof TypeError || error instanceof SyntaxError) {
       throw new SheetsRequestError(null)
     }
     throw error
@@ -155,7 +163,17 @@ interface TabProperties {
   title: string
   sheetType?: string
   hidden?: boolean
-  gridProperties?: { columnCount?: number }
+  /** Only a tab of cells has them. */
+  gridProperties?: { rowCount: number; columnCount: number }
+}
+
+/** Some rows of a tab, from `startRowIndex` up to but not `endRowIndex`. */
+interface GridRange {
+  sheetId: number
+  startRowIndex: number
+  endRowIndex: number
+  startColumnIndex: number
+  endColumnIndex: number
 }
 
 interface SpreadsheetResponse {
@@ -166,9 +184,40 @@ interface SpreadsheetResponse {
 interface ValuesResponse {
   valueRanges?: {
     valueRange: { values?: unknown[][] }
-    // Google leaves out a `sheetId` of 0.
-    dataFilters: { gridRange: { sheetId?: number } }[]
+    // Google leaves out a number that is 0.
+    dataFilters: { gridRange: Partial<GridRange> }[]
   }[]
+}
+
+const cellsIn = ({ startRowIndex, endRowIndex, endColumnIndex }: GridRange) =>
+  (endRowIndex - startRowIndex) * endColumnIndex
+
+/** Split the rows of the tabs, in order, into the ranges that each request asks for. */
+function rangesByRequest(tabs: readonly TabProperties[]): GridRange[][] {
+  const requests: GridRange[][] = []
+  let cells = Infinity
+  for (const { sheetId, gridProperties } of tabs) {
+    if (!gridProperties) continue
+    const { rowCount } = gridProperties
+    const columnCount = Math.min(gridProperties.columnCount, MOST_COLUMNS)
+    const mostRows = Math.floor(CELLS_IN_REQUEST / columnCount)
+    for (let row = 0; row < rowCount; row += mostRows) {
+      const range = {
+        sheetId,
+        startRowIndex: row,
+        endRowIndex: Math.min(row + mostRows, rowCount),
+        startColumnIndex: 0,
+        endColumnIndex: columnCount,
+      }
+      if (cells + cellsIn(range) > CELLS_IN_REQUEST) {
+        requests.push([])
+        cells = 0
+      }
+      cells += cellsIn(range)
+      requests.at(-1)?.push(range)
+    }
+  }
+  return requests
 }
 
 /** Read the visible tabs of a picked sheet, with the same rules and limits as for an Excel file. */
@@ -182,41 +231,45 @@ export async function readSheet(
     requestJson<Body>(`${url}${path}`, {
       ...init,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      signal,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
     })
   try {
     const { properties, sheets = [] } = await request<SpreadsheetResponse>(
-      '?fields=properties.title,sheets.properties(sheetId,title,sheetType,hidden,gridProperties.columnCount)',
+      '?fields=properties.title,sheets.properties(sheetId,title,sheetType,hidden,gridProperties(rowCount,columnCount))',
     )
     const visible = sheets
       .map((sheet) => sheet.properties)
       .filter(({ sheetType, hidden }) => sheetType === 'GRID' && !hidden)
-    const tabs: WorkbookTab[] = []
+    const rowsOfTab = new Map(visible.map(({ sheetId }): [number, string[][]] => [sheetId, []]))
+    // Counts between the requests, so the rows after a limit are never asked for.
     const counter = new CellCounter('workbook')
-    for (let at = 0; at < visible.length; at += TABS_IN_REQUEST) {
-      const asked = visible.slice(at, at + TABS_IN_REQUEST)
+    for (const ranges of rangesByRequest(visible)) {
       const { valueRanges = [] } = await request<ValuesResponse>('/values:batchGetByDataFilter', {
         method: 'POST',
         body: JSON.stringify({
           // By id, as Google does not say how to write a tab's name that has a quotation mark.
-          dataFilters: asked.map(({ sheetId, gridProperties }) => ({
-            gridRange: {
-              sheetId,
-              startColumnIndex: 0,
-              endColumnIndex: Math.min(gridProperties?.columnCount ?? MOST_COLUMNS, MOST_COLUMNS),
-            },
-          })),
+          dataFilters: ranges.map((gridRange) => ({ gridRange })),
           valueRenderOption: 'UNFORMATTED_VALUE',
           dateTimeRenderOption: 'SERIAL_NUMBER',
         }),
       })
-      for (const { sheetId, title } of asked) {
-        const range = valueRanges.find(({ dataFilters }) =>
-          dataFilters.some(({ gridRange }) => (gridRange.sheetId ?? 0) === sheetId),
+      for (const { sheetId, startRowIndex } of ranges) {
+        const found = valueRanges.find(({ dataFilters }) =>
+          dataFilters.some(
+            ({ gridRange }) =>
+              (gridRange.sheetId ?? 0) === sheetId &&
+              (gridRange.startRowIndex ?? 0) === startRowIndex,
+          ),
         )
-        tabs.push({ name: title, rows: textRows(range?.valueRange.values ?? [], counter) })
+        for (const row of textRows(found?.valueRange.values ?? [], counter)) {
+          rowsOfTab.get(sheetId)?.push(row)
+        }
       }
     }
+    const tabs = visible.map(({ sheetId, title }): WorkbookTab => ({
+      name: title,
+      rows: rowsOfTab.get(sheetId) ?? [],
+    }))
     if (tabs.every(({ rows }) => isBlankTable(rows))) return { kind: 'no_tunes' }
     // The slow part of opening a tab, done while the person sees that the sheet is being read.
     for (const { rows } of tabs) readRows(rows)

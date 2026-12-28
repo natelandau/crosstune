@@ -3,7 +3,10 @@ import { fakeSheetsFetch, type FakeTab } from '../../../test/fakeGoogle'
 import { MOST_CELL_CHARACTERS } from '../readLimits'
 import { readSheet } from './googleSheets'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 function read(tabs: readonly FakeTab[], status?: number) {
   const fetch = fakeSheetsFetch(tabs, status)
@@ -56,6 +59,62 @@ describe('readSheet', () => {
       expect(String(url)).not.toContain('a-token')
       expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer a-token')
     }
+  })
+
+  it('asks for values that do not depend on how the sheet shows them', async () => {
+    const { fetch, result } = read([{ title: 'Tunes', values: [['Lost Girl']] }])
+    await result
+    expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body))).toMatchObject({
+      valueRenderOption: 'UNFORMATTED_VALUE',
+      dateTimeRenderOption: 'SERIAL_NUMBER',
+    })
+  })
+
+  it('stops at a sheet over the limits, before it asks for every row', async () => {
+    const rowCount = 100_000
+    const long = 'a'.repeat(MOST_CELL_CHARACTERS)
+    const { fetch, result } = read([
+      { title: 'Tunes', rowCount, values: Array.from({ length: 500 }, () => [long]) },
+    ])
+    expect(await result).toEqual({ kind: 'too_large' })
+    const askedRows = fetch.mock.calls.flatMap(([, init]) => {
+      if (!init?.body) return []
+      const { dataFilters } = JSON.parse(String(init.body)) as {
+        dataFilters: { gridRange: { endRowIndex?: number } }[]
+      }
+      return dataFilters.map(({ gridRange }) => gridRange.endRowIndex ?? Infinity)
+    })
+    expect(Math.max(...askedRows)).toBeLessThan(rowCount)
+  })
+
+  it('reads the filled rows of a grid with more cells than the limit', async () => {
+    const values = Array.from({ length: 30_001 }, (): string[] => [])
+    values[0] = ['Title']
+    values[12_000] = ['Lost Girl']
+    values[30_000] = ['Sally Ann']
+    const { result } = read([
+      { title: 'Tunes', rowCount: 60_000, values },
+      { title: 'More', values: [['Cluck Old Hen']] },
+    ])
+    expect(await result).toMatchObject({
+      workbook: {
+        tabs: [
+          { name: 'Tunes', rows: [['Title'], ['Lost Girl'], ['Sally Ann']] },
+          { name: 'More', rows: [['Cluck Old Hen']] },
+        ],
+      },
+    })
+  })
+
+  it('gives up on a request that takes too long', async () => {
+    const tooLong = AbortSignal.abort(new DOMException('Too long', 'TimeoutError'))
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(tooLong)
+    vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+      init.signal?.throwIfAborted()
+      return new Response('{}')
+    })
+    const signal = new AbortController().signal
+    expect(await readSheet('id', 'a-token', signal)).toEqual({ kind: 'unavailable' })
   })
 
   it.each<[string, FakeTab[], number | undefined, string]>([
