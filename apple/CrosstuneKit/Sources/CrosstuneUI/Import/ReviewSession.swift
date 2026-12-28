@@ -151,8 +151,8 @@ public final class ReviewSession {
     private let lineCount: Int
     /// Whether the tunes were pasted, which the help is about.
     private let isPasted: Bool
-    private let source: ImportSourceKind
-    private let reader: ImportReader
+    let source: ImportSourceKind
+    let reader: ImportReader
     /// Where the playlist is that the tunes came from, or nil for any other source.
     let playlistService: PlaylistLink?
     /// What became of the list that the tunes came from, when the device likely read it badly.
@@ -284,8 +284,11 @@ public final class ReviewSession {
                 || (rows.count == 1 && lineCount > Self.longSingleRowLines))
     }
 
-    /// Whether the list would have gone to AI and did not get an answer, by nothing that the person chose.
-    var lacksAIReading: Bool { untidyText?.notReadByAI?.failure != nil && !opening.isAIReadingTurnedOff }
+    /// Whether the tunes are of a list that would have gone to AI and did not get an answer, by nothing
+    /// that the person chose. Without tunes there is nothing to check.
+    var lacksAIReading: Bool {
+        !rows.isEmpty && untidyText?.notReadByAI?.failure != nil && !opening.isAIReadingTurnedOff
+    }
 
     // MARK: What Add waits for
 

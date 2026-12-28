@@ -288,6 +288,7 @@ extension ImportModel {
         // The answer of a photo that is out comes whatever stops the others.
         if !photos.isReading, let stop = stopOnPhotos {
             guard photos.tunes.isEmpty else {
+                if let reason = ImportReadFailure(stop) { reportPhotoFailure(reason) }
                 photos.skipWaitingPages(because: stop)
                 return await openPhotoReview()
             }

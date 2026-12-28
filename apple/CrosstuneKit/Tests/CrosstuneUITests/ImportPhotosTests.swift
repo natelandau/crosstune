@@ -576,12 +576,18 @@ struct ImportPhotosTests {
         #expect(service.sentTexts.isEmpty)
     }
 
-    @Test func aListThatNeedsNoAIHasNoNote() async throws {
+    /// The note is about the tunes, so a review with none has no note either.
+    @Test(arguments: [false, true])
+    func aListWithNothingToCheckHasNoNote(isEmpty: Bool) async throws {
         try await seed()
-        let model = await opened(FakeImportService())
+        let connection = Connection()
+        let model = await opened(FakeImportService(), connection: connection)
+        connection.isOffline = true
+        if isEmpty { model.readList = { _ in ListRead(tunes: [], lineCount: 4) } }
         model.choose(.paste)
-        model.text = "Sally Ann\nCluck Old Hen"
+        model.text = isEmpty ? Self.untidyList : "Sally Ann\nCluck Old Hen"
         await model.pressContinue()
+        #expect((model.review?.untidyText != nil) == isEmpty)
         #expect(model.review?.lacksAIReading == false)
     }
 

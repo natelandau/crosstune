@@ -308,6 +308,9 @@ struct ImportEventsTests {
         case .offline:
             connection.isOffline = true
             await model.pressContinue()
+            model.back()
+            model.back()
+            await model.pressContinue()
         case .afterAnotherSource:
             await model.pressBackToSource()
             await paste("Sally Ann", in: model)
@@ -323,6 +326,67 @@ struct ImportEventsTests {
         try await eventually { model.page == .review }
         let reviewedPhotos = events("import_reviewed").count { $0["import_source"] == .string("photo") }
         #expect(reviewedPhotos == (way == .withNewAnswer ? 2 : 1))
+        // The review opens without the second photo, and that is one more failure.
+        let reasons = way == .withNewAnswer ? ["refused"] : ["refused", "offline"]
+        #expect(failures == reasons.map { [.string("photo"), .string($0)] })
+    }
+
+    enum WayBackToAList: CaseIterable {
+        case notNow, timesOutAgain, afterAnotherList, readByAI, asFile, afterAdd
+
+        /// How many reviews the person saw, with the one of another list.
+        var reviewCount: Int {
+            switch self {
+            case .notNow, .timesOutAgain: 1
+            case .afterAnotherList, .readByAI, .asFile, .afterAdd: 2
+            }
+        }
+    }
+
+    /// The same tunes of the same list are one review, whatever the person did in between. Another
+    /// source or another reader makes a new one.
+    @Test(arguments: WayBackToAList.allCases)
+    func theSameListIsReviewedOnce(way: WayBackToAList) async throws {
+        let (service, connection) = (FakeImportService(), Connection())
+        let model = try await opened(service, connection: connection)
+        connection.isOffline = true
+        await paste(Self.untidyList, in: model)
+        #expect(model.page == .review)
+
+        switch way {
+        case .notNow:
+            connection.isOffline = false
+            model.back()
+            await model.pressContinue()
+            model.declineAI()
+        case .timesOutAgain:
+            connection.isOffline = false
+            service.answerText(.failure(.timedOut))
+            for count in 1...2 {
+                model.back()
+                await model.pressContinue()
+                await press({ await model.allowAI() }, in: model)
+                try await eventually { service.sentTexts.count == count && model.page == .review }
+            }
+        case .afterAnotherList:
+            for text in ["Sally Ann", Self.untidyList, "Sally Ann"] {
+                await model.pressBackToSource()
+                await paste(text, in: model)
+            }
+        case .readByAI:
+            connection.isOffline = false
+            model.back()
+            await model.pressContinue()
+            await press({ await model.allowAI() }, in: model)
+        case .asFile:
+            for _ in 1...2 { try await openFile("tunes.txt", Self.untidyList, in: model) }
+        case .afterAdd:
+            await press({ try? await model.add() }, in: model)
+            await press({ model.importAnotherList() }, in: model)
+            await paste(Self.untidyList, in: model)
+        }
+        try await eventually { model.page == .review }
+        #expect(events("import_reviewed").count == way.reviewCount)
     }
 
     // MARK: Failures
@@ -406,8 +470,10 @@ struct ImportEventsTests {
         try await eventually { model.page == .review }
         #expect(failures == [[.string(isFile ? "file" : "paste"), .string(given.reason)]])
 
-        // The same review again is no new read.
+        // The same review again is no new read, and neither is the question before another try.
         model.back()
+        await model.pressContinue()
+        #expect(model.page != .paste && model.page != .file)
         #expect(failures.count == 1)
     }
 

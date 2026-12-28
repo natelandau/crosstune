@@ -76,6 +76,16 @@ public final class ImportModel {
     @ObservationIgnored var reportedPhotoFailures: Set<ImportReadFailure> = []
     /// The photos whose tunes were reviewed together, for each review that was reported.
     @ObservationIgnored private var reviewedPhotos: Set<[PhotoPage.ID]> = []
+    /// The texts whose review was reported since the last import.
+    @ObservationIgnored private var reviewedTexts: Set<ReviewedText> = []
+
+    /// What makes two reviews of a text the same one to the person.
+    private struct ReviewedText: Hashable {
+        let text: TextKey
+        let source: ImportSourceKind
+        let reader: ImportReader
+    }
+
     /// The camera or the photo library, while it shows or should show.
     var requestedPicker: PhotoPicker?
     /// What the page that asks about AI goes on with.
@@ -316,16 +326,21 @@ public final class ImportModel {
 
     var isDone: Bool { if case .done = page { true } else { false } }
 
-    /// Reports the review once it shows and no column is left to choose. Photos can lead to a new review
-    /// of the same tunes, which is not reported again.
+    /// Reports the review once it shows and no column is left to choose. Photos and a text can lead to a
+    /// new review of the same tunes, which is not reported again.
     private func reportReviewed() {
-        guard page == .review, columnsLeftToChoose == 0 else { return }
-        if case .photos(_, let withTunes)? = history.currentBasis,
-            !reviewedPhotos.insert(withTunes).inserted
-        {
-            return
+        guard page == .review, columnsLeftToChoose == 0, let review else { return }
+        var text = review.untidyText?.key
+        switch history.currentBasis {
+        case .photos(_, let withTunes): guard reviewedPhotos.insert(withTunes).inserted else { return }
+        case .text(let pasted): text = TextKey(pasted)
+        default: break
         }
-        review?.reportReviewed()
+        if let text {
+            let reviewed = ReviewedText(text: text, source: review.source, reader: review.reader)
+            guard reviewedTexts.insert(reviewed).inserted else { return }
+        }
+        review.reportReviewed()
     }
 
     /// Opens a source's page as the first choice of the import, whatever page shows.
@@ -962,6 +977,7 @@ public final class ImportModel {
             if history.contains(.photos) { photos.keepOnly(pagesNotInReview) }
             if history.contains(.tab) { hasImportedTab = true }
             if let key = review.untidyText?.key { textAnswers[key]?.isImported = true }
+            reviewedTexts = []
             changePage { $0 = ImportPageHistory(from: .done(added: result.added, merged: result.merged)) }
         } catch CommandError.importTargetsGone(let rows) {
             Self.logger.warning("The import failed: the tunes that \(rows.count) rows merge into are gone")

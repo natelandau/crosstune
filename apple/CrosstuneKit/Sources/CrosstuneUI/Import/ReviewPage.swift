@@ -40,7 +40,7 @@ struct NotReadByAINote: View {
     let review: ReviewSession
 
     var body: some View {
-        if review.lacksAIReading, !review.rows.isEmpty {
+        if review.lacksAIReading {
             ImportNoteSection(ImportNote(text: ImportCopy.notReadByAI))
         }
     }
