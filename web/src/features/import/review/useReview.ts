@@ -17,12 +17,14 @@ import { importListName, MERGE_TUNE_GONE } from '../importCopy'
 import {
   importTunes,
   TuneGoneError,
+  UnansweredNameError,
   type ImportListChoice,
   type ImportResult,
 } from '../importTunes'
 import { planImport } from './planImport'
 import { buildRows, cutTitle, needsTitle, type ReviewRow, type RowToWrite } from './reviewModel'
 import {
+  answersForCatalog,
   currentAnswers,
   keepBothForAll,
   mergeAll,
@@ -165,9 +167,6 @@ export function useReview(
   const [listName, setListName] = useState('')
   const [isEdited, setIsEdited] = useState(false)
 
-  // Not while Add writes: the tunes it adds would ask about their own rows.
-  if (!pending && latestCatalog !== catalog) setCatalog(latestCatalog)
-
   const names = useMemo(
     () => (catalog ? reviewSameNames(rows, catalog, answers) : null),
     [rows, catalog, answers],
@@ -178,9 +177,15 @@ export function useReview(
     return settleTunings(names.rowsToWrite, played, changedInstruments)
   }, [names, settings, played, changedInstruments])
 
-  // Stores only the answers in use after every change to the rows, the catalog, or the answers.
-  // An answer to a question that went away would otherwise settle a later one, unseen.
-  if (names) {
+  // Not while Add writes: the tunes it adds would ask about their own rows.
+  if (!pending && latestCatalog !== catalog) {
+    setCatalog(latestCatalog)
+    if (names && latestCatalog) {
+      setAnswers(answersForCatalog(rows, latestCatalog, answers, names.questions))
+    }
+  } else if (names) {
+    // Stores only the answers in use after every change to the rows, the catalog, or the answers.
+    // An answer to a question that went away would otherwise settle a later one, unseen.
     const used = currentAnswers(names.questions)
     if (used.size !== answers.size) setAnswers(used)
     if (tuningAnswer !== null && settled.waiting.length === 0) setTuningAnswer(null)
@@ -291,8 +296,10 @@ export function useReview(
         ...planImport(rowsToWrite, defaultStatus),
         list,
         settingsUserId: userId,
+        reviewedUserTuneIds: new Set(catalog?.map(({ userTune }) => userTune.id)),
       })
     } catch (failure) {
+      if (failure instanceof UnansweredNameError) forget(failure.rows)
       if (!(failure instanceof TuneGoneError)) throw failure
       forget(failure.rows)
       throw new Error(MERGE_TUNE_GONE, { cause: failure })
@@ -311,6 +318,17 @@ export function useReview(
     })
     fill([])
     onAdded(result)
+  }
+
+  const add = () => {
+    if (!canAdd) return undefined
+    const work = attempt(write)
+    work.catch((failure: unknown) => {
+      // The question that now shows on the row says what to do. The work still fails, so its
+      // button does not show that the tunes were added.
+      if (failure instanceof UnansweredNameError) clear()
+    })
+    return work
   }
 
   return {
@@ -369,7 +387,7 @@ export function useReview(
     addCount: answered.filter((row) => !row.mergeInto).length,
     mergeCount: answered.filter((row) => row.mergeInto).length,
     canAdd,
-    add: () => (canAdd ? attempt(write) : undefined),
+    add,
     error,
     clearError: clear,
     pending,

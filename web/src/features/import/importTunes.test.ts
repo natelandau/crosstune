@@ -16,7 +16,13 @@ import { pendingFor } from '../../db/outbox'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
 import { foundTune, type FoundTune } from './foundTune'
-import { importTunes, TuneGoneError, type ImportPlan, type PlannedTune } from './importTunes'
+import {
+  importTunes,
+  TuneGoneError,
+  UnansweredNameError,
+  type ImportPlan,
+  type PlannedTune,
+} from './importTunes'
 
 const USER = 'user_1'
 const YOUTUBE: LinkInput = {
@@ -59,6 +65,7 @@ const plan = (tunes: PlannedTune[], fields: Partial<ImportPlan> = {}): ImportPla
   list: { kind: 'none' },
   turnOn: [],
   settingsUserId: USER,
+  reviewedUserTuneIds: new Set(),
   ...fields,
 })
 
@@ -208,6 +215,38 @@ describe('importTunes', () => {
     await expect(refused).rejects.toBeInstanceOf(TuneGoneError)
     await expect(refused).rejects.toMatchObject({ rows: ['deleted', 'missing'] })
     expect(await stored()).toEqual(before)
+  })
+
+  it.each<{ name: string; title: string; tune?: Partial<TuneInput>; archived?: boolean }>([
+    { name: 'title', title: 'LOST GIRL' },
+    { name: 'alternate title', title: 'The Girl', tune: { alternate_titles: ['Lost Girl'] } },
+    { name: 'title, and is archived', title: 'Lost Girl', archived: true },
+  ])(
+    'writes nothing when a tune that the review did not know has the same $name',
+    async ({ title, tune, archived = false }) => {
+      const { userTuneId } = await catalogTune(title, tune)
+      await setArchived(db, userTuneId, archived)
+      const before = await stored()
+      const planned = [newTune('Angeline'), newTune('Lost Girl')]
+      const refused = importTunes(
+        db,
+        plan(planned, { list: { kind: 'new', name: 'Jam' }, turnOn: ['violin'] }),
+      )
+      await expect(refused).rejects.toBeInstanceOf(UnansweredNameError)
+      await expect(refused).rejects.toMatchObject({ rows: ['Lost Girl'] })
+      expect(await stored()).toEqual(before)
+
+      const reviewedUserTuneIds = new Set([userTuneId])
+      expect(await importTunes(db, plan(planned, { reviewedUserTuneIds }))).toMatchObject({
+        added: 2,
+      })
+    },
+  )
+
+  it('adds a tune with the name of a tune that was deleted', async () => {
+    const { tuneId } = await catalogTune('Lost Girl')
+    await deleteTune(db, tuneId, { deleteRecordings: false })
+    expect(await importTunes(db, plan([newTune('Lost Girl')]))).toMatchObject({ added: 1 })
   })
 
   it('a merge uses the tune as it is now, not as reviewed', async () => {

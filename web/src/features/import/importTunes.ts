@@ -18,11 +18,12 @@ import type { CatalogEntry } from '../../db/types'
 import { normalizeUrl } from '../links/normalizeUrl'
 import type { FoundTune } from './foundTune'
 import { mergeAdds, missingLinks } from './review/merge'
+import { sameNameTest } from './review/sameName'
 
 export type ImportListChoice =
   { kind: 'none' } | { kind: 'new'; name: string } | { kind: 'existing'; listId: string }
 
-/** One checked row of the review. `row` is its key, which `TuneGoneError` gives back. */
+/** One checked row of the review. `row` is its key, which an error that needs an answer gives back. */
 export type PlannedTune =
   | { row: string; kind: 'new'; tune: TuneInput; userTune: UserTuneInput; links: LinkInput[] }
   /** `links` is what the merge adds. The links in `found` are not read. */
@@ -36,6 +37,8 @@ export interface ImportPlan {
   turnOn: Instrument[]
   /** The Clerk user ID that the settings row belongs to. */
   settingsUserId: string
+  /** The user tunes of the catalog that the person's answers were made with. */
+  reviewedUserTuneIds: ReadonlySet<string>
 }
 
 export interface ImportResult {
@@ -58,6 +61,35 @@ export class TuneGoneError extends Error {
     this.name = 'TuneGoneError'
     this.rows = rows
   }
+}
+
+/** A tune that the review did not know has the name of one to add, so its row needs an answer. */
+export class UnansweredNameError extends Error {
+  readonly rows: string[]
+
+  /** @param rows - The key of every row that shares its name with such a tune. */
+  constructor(rows: string[]) {
+    super(`Expected an answer for ${rows.length} tunes with the name of a tune in the catalog`)
+    this.name = 'UnansweredNameError'
+    this.rows = rows
+  }
+}
+
+/** Find the rows to add that share a name with a catalog tune that the review did not know. */
+async function findUnansweredRows(
+  db: CrosstuneDb,
+  { tunes, reviewedUserTuneIds }: ImportPlan,
+): Promise<string[]> {
+  // The keys come from an index, so a large catalog is not read again.
+  const ids = await db.user_tunes.toCollection().primaryKeys()
+  const unknownIds = ids.filter((id) => !reviewedUserTuneIds.has(id))
+  const unknown = await Promise.all(unknownIds.map((id) => liveEntry(db, id)))
+  const hasSameName = sameNameTest(unknown.flatMap((entry) => (entry ? entry.tune : [])))
+  return tunes.flatMap((planned) =>
+    planned.kind === 'new' && hasSameName(planned.tune.title, planned.tune.alternate_titles ?? [])
+      ? planned.row
+      : [],
+  )
 }
 
 async function liveEntry(db: CrosstuneDb, userTuneId: string): Promise<CatalogEntry | null> {
@@ -105,11 +137,14 @@ async function mergeIntoEntry(
  * the tune held during the review.
  *
  * @throws Error when the plan has no tunes.
+ * @throws UnansweredNameError when the review did not know a tune with the name of one to add.
  * @throws TuneGoneError when a tune to merge into was deleted.
  */
 export async function importTunes(db: CrosstuneDb, plan: ImportPlan): Promise<ImportResult> {
   if (plan.tunes.length === 0) throw new Error(NOTHING_TO_IMPORT)
   return writeTx(db, async () => {
+    const unansweredRows = await findUnansweredRows(db, plan)
+    if (unansweredRows.length > 0) throw new UnansweredNameError(unansweredRows)
     const userTuneIds = new Set<string>()
     const goneRows: string[] = []
     let added = 0

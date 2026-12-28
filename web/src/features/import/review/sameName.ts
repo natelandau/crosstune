@@ -39,6 +39,15 @@ function foldedNames(titles: readonly string[]): Set<string> {
   return names
 }
 
+/** Make the test for whether a tune shares a name with one of `tunes`, as the questions compare. */
+export function sameNameTest(
+  tunes: readonly CatalogEntry['tune'][],
+): (title: string, alternateTitles: readonly string[]) => boolean {
+  const known = foldedNames(tunes.flatMap((tune) => [tune.title, ...tune.alternate_titles]))
+  return (title, alternateTitles) =>
+    [...foldedNames([title, ...alternateTitles])].some((name) => known.has(name))
+}
+
 /** The details that tell two rows apart, in a fixed order, null for each one with no value. */
 type Details = readonly (string | null)[]
 
@@ -211,6 +220,32 @@ export function reviewSameNames(
  */
 export function currentAnswers(questions: readonly Question[]): Map<string, Answer> {
   return withAnswers(new Map(), questions)
+}
+
+/**
+ * The answers that still hold with a changed catalog. Keep Both was given for the tunes that the
+ * person saw, so its row asks again when another catalog tune has the name.
+ *
+ * @param asked - The questions with the catalog before.
+ */
+export function answersForCatalog(
+  rows: readonly ReviewRow[],
+  catalog: readonly CatalogEntry[],
+  answers: Answers,
+  asked: readonly Question[],
+): Answers {
+  const seen = new Map(
+    asked.map(({ row, candidates }) => [row, new Set(candidates.map(({ id }) => id))]),
+  )
+  const outdated = new Set(
+    reviewSameNames(rows, catalog, answers).questions.flatMap(({ row, candidates, answer }) =>
+      answer?.kind === 'keepBoth' &&
+      candidates.some(({ id, from }) => from === 'catalog' && !seen.get(row)?.has(id))
+        ? row
+        : [],
+    ),
+  )
+  return outdated.size === 0 ? answers : new Map([...answers].filter(([row]) => !outdated.has(row)))
 }
 
 function withAnswers(answers: Answers, questions: readonly Question[]): Map<string, Answer> {
