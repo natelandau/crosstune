@@ -7,20 +7,25 @@ extension ImportTable {
     ///
     /// `date1904` is ``Workbook/date1904`` for the tab of an Excel file, and false for other tables.
     public func tunes(with choices: ColumnChoices, date1904: Bool = false) -> [FoundTune] {
-        guard let titleColumn = choices.targets.firstIndex(of: .title) else { return [] }
         let rows = valueRows(below: choices.headerRow)
+        return rowReader(of: rows, with: choices, date1904: date1904).map { rows.compactMap($0.tune) } ?? []
+    }
+
+    /// Settles what every row needs to know about the columns, or gives nil with no column for the
+    /// title.
+    func rowReader(of rows: [Int], with choices: ColumnChoices, date1904: Bool) -> RowReader? {
+        guard let titleColumn = choices.targets.firstIndex(of: .title) else { return nil }
         let dateColumn = choices.targets.firstIndex(of: .learnedOn)
         let dates = dateColumn.map { column in rows.lazy.map { cell($0, column).text } }
-        let reader = RowReader(
+        return RowReader(
             table: self, targets: choices.targets, titleColumn: titleColumn,
             dates: DateReader(dayOrder: dates.flatMap { DayOrder(onlyOneIn: $0) }, date1904: date1904),
             played: choices.played)
-        return rows.compactMap(reader.tune)
     }
 }
 
 /// Reads the rows of a table with its columns settled.
-private struct RowReader {
+struct RowReader {
     private let table: ImportTable
     private let columns: [(column: Int, target: ColumnTarget)]
     private let titleColumn: Int
@@ -28,7 +33,9 @@ private struct RowReader {
     private let dates: DateReader
     private let played: Set<String>
 
-    init(table: ImportTable, targets: [ColumnTarget], titleColumn: Int, dates: DateReader, played: Set<String>) {
+    fileprivate init(
+        table: ImportTable, targets: [ColumnTarget], titleColumn: Int, dates: DateReader, played: Set<String>
+    ) {
         self.table = table
         self.titleColumn = titleColumn
         self.dates = dates
@@ -37,18 +44,27 @@ private struct RowReader {
         modesColumn = targets.firstIndex(of: .modes)
     }
 
-    func tune(row: Int) -> FoundTune? {
-        var titleCell = TableCell.empty
-        if titleColumn < table.cells[row].count {
-            titleCell = TableCell(table.rows[row][titleColumn], removesMarkers: true)
-        }
-        // Links can be in very many columns, so a short row must not go through all of them
-        let columns = columns.prefix { $0.column < table.cells[row].count }
-        guard
-            !titleCell.isEmpty
-                || columns.contains(where: { $0.target != .title && !table.cell(row, $0.column).isEmpty })
-        else { return nil }
+    /// Whether the row has a value to import, so ``tune(row:)`` gives one. A title that is only a
+    /// number, such as `1.`, is none.
+    func givesTune(row: Int) -> Bool {
+        columnsWithCells(in: row).contains { $0.target != .title && !table.cell(row, $0.column).isEmpty }
+            || !titleCell(of: row).isEmpty
+    }
 
+    private func titleCell(of row: Int) -> TableCell {
+        guard titleColumn < table.cells[row].count else { return .empty }
+        return TableCell(table.rows[row][titleColumn], removesMarkers: true)
+    }
+
+    /// Links can be in very many columns, so a short row must not go through all of them.
+    private func columnsWithCells(in row: Int) -> ArraySlice<(column: Int, target: ColumnTarget)> {
+        columns.prefix { $0.column < table.cells[row].count }
+    }
+
+    func tune(row: Int) -> FoundTune? {
+        guard givesTune(row: row) else { return nil }
+        let titleCell = titleCell(of: row)
+        let columns = columnsWithCells(in: row)
         var tune = FoundTune(title: titleCell.text)
         var addresses = titleCell.addresses
         for (column, target) in columns {

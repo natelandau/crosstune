@@ -44,10 +44,20 @@ extension View {
     func shellSheet() -> some View {
         claimsShellAsSheet()
             #if os(iOS)
-                .modifier(FormSizing())
+                .modifier(ShellSheetSizing(size: .form))
                 .presentationBackground(Palette.pageBackground)
             #endif
     }
+
+    #if os(iOS)
+        /// A ``shellSheet()`` with a size of its own in a regular-width window, for content that a
+        /// form is too narrow for.
+        func shellSheet(regularSize: ShellSheetSize) -> some View {
+            claimsShellAsSheet()
+                .modifier(ShellSheetSizing(size: regularSize))
+                .presentationBackground(Palette.pageBackground)
+        }
+    #endif
 
     /// A ``shellSheet()`` as tall as its content, `contentHeight` with its bars, so nothing in it
     /// sits below the fold. Full height where the screen is shorter than that, and until the
@@ -266,25 +276,38 @@ enum MenuCommandAvailability {
 }
 
 #if os(iOS)
-    /// Sizes a sheet as a centered form in a regular-width window; compact keeps the system's
-    /// full height. A full-screen cover ignores the sizing.
-    private struct FormSizing: ViewModifier {
+    /// How large a sheet is in a regular-width window.
+    enum ShellSheetSize {
+        /// A centered form.
+        case form
+        /// The system's wider page.
+        case page
+    }
+
+    /// Sizes a sheet in a regular-width window; compact keeps the system's full height. A
+    /// full-screen cover ignores the sizing.
+    private struct ShellSheetSizing: ViewModifier {
+        let size: ShellSheetSize
+
         @Environment(\.windowIsRegular) private var windowIsRegular
 
         // One sizing that switches, rather than two branches, so a resize across the size
         // classes keeps the sheet's content and what was typed in it.
         func body(content: Content) -> some View {
-            content.presentationSizing(ShellFormSizing(isRegular: windowIsRegular))
+            content.presentationSizing(WindowPresentationSizing(regularSize: windowIsRegular ? size : nil))
         }
     }
 
-    private struct ShellFormSizing: PresentationSizing {
-        let isRegular: Bool
+    private struct WindowPresentationSizing: PresentationSizing {
+        /// Nil in a compact window.
+        let regularSize: ShellSheetSize?
 
         func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
-            isRegular
-                ? FormPresentationSizing.form.proposedSize(for: root, context: context)
-                : AutomaticPresentationSizing.automatic.proposedSize(for: root, context: context)
+            switch regularSize {
+            case .form: FormPresentationSizing.form.proposedSize(for: root, context: context)
+            case .page: PagePresentationSizing.page.proposedSize(for: root, context: context)
+            case nil: AutomaticPresentationSizing.automatic.proposedSize(for: root, context: context)
+            }
         }
     }
 #endif

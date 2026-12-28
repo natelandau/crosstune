@@ -47,8 +47,20 @@ public enum ColumnTarget: Hashable, Sendable {
         }
     }
 
+    /// Every target that a person can choose, in the order of the menu.
+    static let choices: [ColumnTarget] =
+        [.title, .alternateTitles, .status, .key, .modes]
+        + Vocabulary.instruments.map { .tuning(instrument: $0) }
+        + [
+            .tunings, .genre, .tuneType, .timeSignature, .partStructure, .composerNames, .learnedFromNames,
+            .learnedOn, .notes, .links, .dontImport,
+        ]
+
     /// Whether the column gives a value to the tunes.
-    var isImported: Bool { self != .dontImport && self != .chooseInstrument }
+    public var isImported: Bool { self != .dontImport && self != .chooseInstrument }
+
+    /// Whether it is the tuning of one instrument.
+    var isTuning: Bool { if case .tuning = self { true } else { false } }
 
     /// Whether several columns can have it.
     var canRepeat: Bool { self == .links || self == .tunings || !isImported }

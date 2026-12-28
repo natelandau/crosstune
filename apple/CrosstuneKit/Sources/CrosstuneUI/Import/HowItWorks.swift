@@ -1,0 +1,80 @@
+import CrosstuneDesign
+import SwiftUI
+
+/// How the import from one source goes, for its page in a large window.
+struct SourceGuide {
+    let steps: [String]
+    let tip: String
+    let helpLabel: String
+    let helpURL: URL
+
+    static let paste = SourceGuide(
+        steps: ImportCopy.pasteSteps, tip: ImportCopy.pasteTip, helpLabel: ImportCopy.helpWithPasting,
+        helpURL: ImportCopy.pasteHelpURL)
+    static let file = SourceGuide(
+        steps: ImportCopy.fileSteps, tip: ImportCopy.fileTip, helpLabel: ImportCopy.helpWithFiles,
+        helpURL: ImportCopy.filesHelpURL)
+}
+
+/// The numbered steps of a ``SourceGuide``, with its tip and its link to the help.
+struct HowItWorks: View {
+    let guide: SourceGuide
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(ImportCopy.howItWorks)
+                .font(PageStyle.body.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            ForEach(guide.steps.enumerated(), id: \.offset) { index, step in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: "\(index + 1).")
+                        .monospacedDigit()
+                        .foregroundStyle(.textSecondary)
+                    Text(step)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Text(guide.tip)
+                .font(PageStyle.secondary)
+                .foregroundStyle(.textSecondary)
+            ImportHelp(label: guide.helpLabel, destination: guide.helpURL)
+        }
+        .font(PageStyle.body)
+        .foregroundStyle(.textPrimary)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+#if os(macOS)
+    /// A source's page on the Mac: what the person gives, and beside it how the import goes. It fills
+    /// the sheet down to its buttons.
+    struct MacSourceLayout<Content: View>: View {
+        private let intro: String
+        private let guide: SourceGuide
+        private let content: Content
+
+        init(intro: String, guide: SourceGuide, @ViewBuilder content: () -> Content) {
+            self.intro = intro
+            self.guide = guide
+            self.content = content()
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(intro)
+                    .font(MacStyle.body)
+                    .foregroundStyle(Palette.textSecondary)
+                HStack(alignment: .top, spacing: 24) {
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    HowItWorks(guide: guide)
+                        .frame(width: 260)
+                }
+            }
+            .padding(.horizontal, MacStyle.sheetMargin)
+            .padding(.top, 4)
+            .padding(.bottom, MacStyle.sheetMargin)
+        }
+    }
+#endif

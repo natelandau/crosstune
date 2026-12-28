@@ -253,7 +253,7 @@ struct ImportModelTests {
         #expect(model.isReading == false)
         gate.open()
         await ended.wait()
-        #expect(try await poll(timeout: .milliseconds(300)) { model.page != .source || !model.text.isEmpty } == false)
+        #expect(try await poll(timeout: .milliseconds(300)) { model.page != .source } == false)
         #expect(model.review == nil)
         #expect(model.failure == nil)
     }
@@ -817,10 +817,11 @@ struct ImportModelTests {
     // MARK: Files
 
     nonisolated static let pagesOfFiles: [(names: [String], opened: OpenedFiles.Page)] = [
-        (["tunes.txt"], .text),
-        (["TUNES.TXT"], .text),
-        (["tunes.csv"], .table),
-        (["tunes.xlsx"], .table),
+        (["tunes.txt"], .file),
+        (["TUNES.TXT"], .file),
+        (["tunes.csv"], .file),
+        (["tunes.tsv"], .file),
+        (["tunes.xlsx"], .file),
         (["page.heic", "page.JPG"], .photos),
         (["a.csv", "b.csv"], .refused(ImportCopy.oneFileOnly)),
         (["page.jpg", "a.txt"], .refused(ImportCopy.oneFileOnly)),
@@ -843,6 +844,10 @@ struct ImportModelTests {
         model.openFiles([root.url.appending(path: "tunes.csv")])
         #expect(model.page == .file)
         #expect(model.failure == nil)
+        #expect(model.canOpenFiles == false)
+        try await eventually { !model.isReading }
+        // The file is not there.
+        #expect(model.failure == ImportCopy.fileNotReadable)
         model.openFiles([root.url.appending(path: "page.jpg")])
         #expect(model.page == .photos)
 
@@ -850,38 +855,6 @@ struct ImportModelTests {
         offline.openFiles([root.url.appending(path: "page.jpg")])
         #expect(offline.page == .source)
         #expect(offline.failure == ImportCopy.offline)
-    }
-
-    private func textFile(_ text: String) throws -> URL {
-        let file = root.url.appending(path: "\(UUID().uuidString).txt")
-        try Data([0xEF, 0xBB, 0xBF] + Array(text.utf8)).write(to: file)
-        return file
-    }
-
-    @Test func anOpenedTextFileReplacesTypedTextOnlyAfterTheQuestion() async throws {
-        let model = opened()
-        model.openFiles([try textFile("Cluck Old Hen\nSally Goodin")])
-        #expect(model.page == .paste)
-        #expect(model.confirmsDiscard == false)
-        #expect(model.canContinue == false)
-        #expect(model.canOpenFiles == false)
-        try await eventually { !model.isReading }
-        #expect(model.text == "Cluck Old Hen\nSally Goodin")
-
-        // The text of the last file is still in that file.
-        model.openFiles([try textFile("Red Haired Boy")])
-        #expect(model.confirmsDiscard == false)
-        try await eventually { !model.isReading }
-
-        model.text += "\nTyped"
-        model.openFiles([try textFile("Soldier's Joy")])
-        #expect(model.confirmsDiscard)
-        #expect(model.isReading == false)
-        #expect(model.text == "Red Haired Boy\nTyped")
-        model.discard()
-        #expect(model.isReading)
-        try await eventually { !model.isReading }
-        #expect(model.text == "Soldier's Joy")
     }
 
     @Test(arguments: [(bytes: 10_000_000, isRead: true), (bytes: 10_000_001, isRead: false)])
@@ -895,17 +868,6 @@ struct ImportModelTests {
         }
     }
 
-    @Test func aFileThatCannotBeReadSaysWhyAndKeepsTheText() async throws {
-        let model = opened()
-        model.text = "Typed"
-        model.openFiles([root.url.appending(path: "missing.txt")])
-        model.discard()
-        try await eventually { !model.isReading }
-
-        #expect(model.text == "Typed")
-        #expect(model.failure != nil)
-    }
-
     @Test func aTextOverALimitSaysWhatToDo() async throws {
         try await seed()
         let model = opened()
@@ -916,10 +878,9 @@ struct ImportModelTests {
         #expect(model.failure == ImportCopy.pasteTooLarge)
         #expect(model.page == .paste)
 
-        model.openFiles([try textFile("Cluck Old Hen")])
-        model.discard()
+        model.readFile = { _ in Data("Cluck Old Hen".utf8) }
+        model.openFiles([root.url.appending(path: "tunes.txt")])
         try await eventually { !model.isReading }
-        await model.continueFromPaste()
         #expect(model.failure == ImportCopy.textFileTooLarge)
     }
 
@@ -934,15 +895,14 @@ struct ImportModelTests {
 extension OpenedFiles {
     /// The page alone, without the files.
     enum Page: Equatable, Sendable {
-        case photos, text, table
+        case photos, file
         case refused(String)
     }
 
     fileprivate var page: Page {
         switch self {
         case .photos: .photos
-        case .textFile: .text
-        case .table: .table
+        case .file: .file
         case .refused(let reason): .refused(reason)
         }
     }

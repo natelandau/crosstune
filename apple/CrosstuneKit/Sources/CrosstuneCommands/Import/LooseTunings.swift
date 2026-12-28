@@ -14,6 +14,13 @@ public struct LooseTuningQuestion: Equatable, Sendable {
     public var tuneCount: Int
     /// The instruments that have at least one of the tunings. Empty when none has.
     public var instruments: [InstrumentTunings]
+
+    /// The instruments when several have every tuning, so nothing in the list can tell them apart.
+    /// Empty otherwise.
+    public var instrumentsWithEveryTuning: [String] {
+        guard instruments.count > 1, instruments.allSatisfy({ $0.tuneCount == tuneCount }) else { return [] }
+        return instruments.map(\.instrument)
+    }
 }
 
 public enum LooseTuningAnswer: Equatable, Sendable {

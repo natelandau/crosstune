@@ -17,6 +17,13 @@ struct ShownTune: Equatable, Identifiable, Sendable {
     var name: String { accessibleName.row }
     /// The row's own values, with its tuning at the instrument that it goes to.
     var tune: FoundTune { tuningChoices.settle(row.tune).tune }
+
+    /// The line about the tune in a row that shows some of its values itself: the ones of `targets`,
+    /// or the title, the key, and the status when that is nil.
+    func details(besides targets: [ColumnTarget]?) -> String {
+        guard let targets else { return FoundTuneText.otherDetails(tune, played: tuningChoices.played) }
+        return FoundTuneText.details(tune, status: row.tune.status, played: tuningChoices.played, besides: Set(targets))
+    }
 }
 
 extension ReviewSession {
@@ -57,7 +64,7 @@ struct FoundTuneRow: View, Equatable {
     let focusedCheck: AccessibilityFocusState<String?>.Binding
 
     nonisolated static func == (before: Self, after: Self) -> Bool {
-        before.shown == after.shown && before.showsDetails == after.showsDetails
+        before.shown == after.shown && before.showsDetails == after.showsDetails && before.review === after.review
     }
 
     var body: some View {

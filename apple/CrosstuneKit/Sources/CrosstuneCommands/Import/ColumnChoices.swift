@@ -10,7 +10,48 @@ public struct ColumnChoices: Equatable, Sendable {
     public private(set) var headerRow: Int?
 
     /// The musician's instruments, which settle a banjo in a cell.
-    let played: Set<String>
+    public let played: Set<String>
+    /// For each tuning column whose name does not settle its instrument: the instruments that have
+    /// every known tuning in it, which can be none.
+    public let fittingInstruments: [Int: [String]]
+    /// The columns that were first chosen as ``ColumnTarget/tunings``, so a person can go back to it.
+    private let firstTuningsColumns: Set<Int>
+
+    fileprivate init(
+        targets: [ColumnTarget], headerRow: Int?, played: Set<String>, fittingInstruments: [Int: [String]]
+    ) {
+        self.targets = targets
+        self.headerRow = headerRow
+        self.played = played
+        self.fittingInstruments = fittingInstruments
+        firstTuningsColumns = Set(targets.indices.filter { targets[$0] == .tunings })
+    }
+
+    /// How many columns wait for an answer: each tuning column with no instrument, and the titles
+    /// when no column holds them.
+    public var leftToChoose: Int {
+        targets.count { $0 == .chooseInstrument } + (hasTitle ? 0 : 1)
+    }
+
+    public var hasTitle: Bool { targets.contains(.title) }
+
+    /// The instruments that a column gives tunings to and that are off in Settings.
+    public var newlyPlayed: [String] {
+        Vocabulary.instruments.filter { !played.contains($0) && targets.contains(.tuning(instrument: $0)) }
+    }
+
+    /// The targets that a person can choose for a column. `summary` is what the column shows now.
+    public func offers(forColumn column: Int, summary: ColumnSummary) -> ColumnOffers {
+        let offersTunings =
+            summary.nameTheirInstruments || firstTuningsColumns.contains(column) || targets[column] == .tunings
+        let offered = ColumnTarget.choices.filter { $0 != .tunings || offersTunings }
+        guard let fitting = fittingInstruments[column], !fitting.isEmpty || targets[column] == .chooseInstrument
+        else { return ColumnOffers(others: offered) }
+        let suggested = fitting.map { ColumnTarget.tuning(instrument: $0) } + [.dontImport]
+        let others = offered.filter { !suggested.contains($0) }
+        return ColumnOffers(
+            suggested: suggested, tunings: others.filter(\.isTuning), others: others.filter { !$0.isTuning })
+    }
 
     /// Gives a column another target. A column that had it becomes Don't Import, except for a target
     /// that several columns can have.
@@ -52,8 +93,10 @@ extension ImportTable {
             let open = names.indices.filter { draft.isOpen($0) && names[$0] != .track }
             if let title = titleColumn(among: open, values: values) { draft.give(.target(.title), to: title) }
         }
+        let settled = draft.settled(played: played, values: values)
         return ColumnChoices(
-            targets: draft.settled(played: played, values: values), headerRow: foundHeaderRow, played: played)
+            targets: settled.targets, headerRow: foundHeaderRow, played: played,
+            fittingInstruments: settled.fittingInstruments)
     }
 
     /// What more than half of the column's values are.
@@ -122,9 +165,13 @@ private struct ColumnDraft {
         taken.insert(target)
     }
 
-    /// The target of every column, with an instrument for each tuning column that has only one.
-    func settled(played: Set<String>, values: ColumnValues) -> [ColumnTarget] {
+    /// The target of every column, with an instrument for each tuning column that has only one, and
+    /// the instruments that fit each of those columns.
+    func settled(
+        played: Set<String>, values: ColumnValues
+    ) -> (targets: [ColumnTarget], fittingInstruments: [Int: [String]]) {
         var draft = self
+        var fittingInstruments: [Int: [String]] = [:]
         for (column, possible) in possibleInstruments.sorted(by: { $0.key < $1.key }) {
             if values.nameTheirInstruments(in: column) {
                 draft.targets[column] = .tunings
@@ -133,12 +180,25 @@ private struct ColumnDraft {
             let tunings = Set(values[column].map { TextKey($0.text) })
             if tunings.isEmpty {
                 draft.targets[column] = .dontImport
-            } else if let instrument = fittingInstrument(among: possible, played: played, tunings: tunings) {
+                continue
+            }
+            let fitting = CrosstuneCommands.fittingInstruments(among: possible, tunings: tunings)
+            fittingInstruments[column] = fitting
+            if let instrument = onlyInstrument(of: fitting, played: played) {
                 draft.give(.tuning(instrument: instrument), to: column, whenTaken: .chooseInstrument)
             } else {
                 draft.targets[column] = .chooseInstrument
             }
         }
-        return draft.targets.map { $0 ?? .dontImport }
+        return (draft.targets.map { $0 ?? .dontImport }, fittingInstruments)
     }
+}
+
+/// The targets that a menu offers for one column, in its groups.
+public struct ColumnOffers: Equatable, Sendable {
+    /// For a tuning column that can be for several instruments: the ones that fit, and Don't Import.
+    /// Empty for any other column, whose targets are all in ``others``.
+    public var suggested: [ColumnTarget] = []
+    public var tunings: [ColumnTarget] = []
+    public var others: [ColumnTarget]
 }

@@ -1,3 +1,5 @@
+import CrosstuneCommands
+
 /// A place that an import brings tunes from.
 public enum ImportSource: Hashable, Sendable, CaseIterable {
     case photos, googleSheets, paste, playlistLink, file
@@ -73,13 +75,17 @@ public enum ImportPage: Hashable, Sendable {
 /// again, with the person's edits.
 enum ImportBasis: Equatable, Sendable {
     case text(String)
+    /// The tab of the opened file, by its place.
+    case tab(Int)
+    /// The columns of the opened table.
+    case columns(ColumnChoices)
 }
 
 /// The pages the person opened, with the ones that Back left still ahead, as in a browser.
 struct ImportPageHistory: Equatable, Sendable {
     private struct Visit: Equatable {
         let page: ImportPage
-        let basis: ImportBasis?
+        var basis: ImportBasis?
     }
 
     private var visits: [Visit]
@@ -91,13 +97,18 @@ struct ImportPageHistory: Equatable, Sendable {
 
     var current: ImportPage { visits[index].page }
     var canGoBack: Bool { index > 0 }
+    /// The page that Back left, when there is one.
+    var next: ImportPage? { visits.indices.contains(index + 1) ? visits[index + 1].page : nil }
 
     func contains(_ page: ImportPage) -> Bool { visits.contains { $0.page == page } }
 
-    /// Whether the next page is `page`, made from `basis`.
-    func isAhead(_ page: ImportPage, from basis: ImportBasis? = nil) -> Bool {
-        visits.indices.contains(index + 1) && visits[index + 1] == Visit(page: page, basis: basis)
+    /// Whether the next page, whichever it is, was made from `basis`.
+    func isNext(from basis: ImportBasis) -> Bool {
+        visits.indices.contains(index + 1) && visits[index + 1].basis == basis
     }
+
+    /// Says that the page that shows was made again from other data.
+    mutating func remakeCurrent(from basis: ImportBasis) { visits[index].basis = basis }
 
     /// Opens a new page in place of any page ahead.
     mutating func open(_ page: ImportPage, from basis: ImportBasis? = nil) {
@@ -105,12 +116,17 @@ struct ImportPageHistory: Equatable, Sendable {
         index = visits.count - 1
     }
 
-    /// Opens the page ahead again. Check ``isAhead(_:from:)`` first.
+    /// Opens the page ahead again. Check ``next`` or ``isNext(from:)`` first.
     mutating func goForward() {
         index = min(index + 1, visits.count - 1)
     }
 
     mutating func goBack() {
         index = max(index - 1, 0)
+    }
+
+    /// Goes back to the last visit of `page`, or nowhere when there is none.
+    mutating func goBack(to page: ImportPage) {
+        index = visits[...index].lastIndex { $0.page == page } ?? index
     }
 }

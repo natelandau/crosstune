@@ -86,11 +86,21 @@ func usableTuning(_ text: String, for instrument: String) -> String? {
 /// The one instrument that has every known tuning, of those the musician plays, or else of all.
 func fittingInstrument(among possible: [String], played: Set<String>, tunings: Set<TextKey>) -> String? {
     if possible.count == 1 { return possible[0] }
+    return onlyInstrument(of: fittingInstruments(among: possible, tunings: tunings), played: played)
+}
+
+/// The instruments that have every known tuning.
+func fittingInstruments(among possible: [String], tunings: Set<TextKey>) -> [String] {
     var fitting = possible
     for tuning in tunings where !fitting.isEmpty {
         let having = possible.filter { suggestedTuning(tuning.text, for: $0) != nil }
         if !having.isEmpty { fitting.removeAll { !having.contains($0) } }
     }
+    return fitting
+}
+
+/// The one instrument left of those the musician plays, or else of all.
+func onlyInstrument(of fitting: [String], played: Set<String>) -> String? {
     let playedFitting = fitting.filter(played.contains)
     if playedFitting.count == 1 { return playedFitting[0] }
     return playedFitting.isEmpty && fitting.count == 1 ? fitting[0] : nil

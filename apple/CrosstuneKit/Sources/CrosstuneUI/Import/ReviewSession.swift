@@ -61,6 +61,11 @@ public final class ReviewSession {
                 tuneTypes: TuneSuggestions.catalogTypes(tunes))
         }
 
+        /// Reads it off the main actor, in a read of its own.
+        nonisolated static func read(from store: CrosstuneStore) async throws -> Self {
+            try await store.read { db in try read(db, userID: store.userID) }
+        }
+
         nonisolated var catalogTuneIDs: Set<String> { Set(catalogTunes.map(\.id)) }
 
         /// Whether `key` names a list that no longer exists.
@@ -137,15 +142,23 @@ public final class ReviewSession {
     @ObservationIgnored private var hasLostList = false
     private let openedRows: [ReviewRow]
     private let lineCount: Int
+    /// Whether the tunes were pasted, which the help is about.
+    private let isPasted: Bool
+    @ObservationIgnored private var hasReported = false
     private let store: CrosstuneStore
     private let analytics: AnalyticsClient
 
-    init(_ read: ListRead, opening: Opening, store: CrosstuneStore, analytics: AnalyticsClient) {
+    /// - Parameter unreadCount: How many tunes the source holds past the ones in `read`.
+    init(
+        _ read: ListRead, unreadCount: Int = 0, isPasted: Bool = true, opening: Opening, store: CrosstuneStore,
+        analytics: AnalyticsClient
+    ) {
         let built = buildRows(read.tunes.map(Self.withoutRefusedLinks))
         rows = built.rows
         openedRows = built.rows
-        dropped = built.dropped
+        dropped = built.dropped + unreadCount
         lineCount = read.lineCount
+        self.isPasted = isPasted
         suggestedListName = ImportCopy.listName(on: .now)
         listName = suggestedListName
         self.opening = opening
@@ -226,14 +239,28 @@ public final class ReviewSession {
 
     /// Whether the person changed or answered anything, so a new read would lose their work.
     var isEdited: Bool {
-        rows != openedRows || answers != ReviewAnswers() || listKey != .none || listName != suggestedListName
+        hasWorkOnRows || listKey != .none || listName != suggestedListName
+    }
+
+    /// Whether the person changed or answered anything about the tunes, or lost a merge that they
+    /// were not told about yet. The list is not a part of it: see ``continueWork(of:)``.
+    var hasWorkOnRows: Bool { rows != openedRows || answers != ReviewAnswers() || !lostMerges.isEmpty }
+
+    /// Takes over what does not depend on the rows from an earlier review of the same table: the list
+    /// and its name, a list that was lost, and whether the review was reported.
+    func continueWork(of earlier: ReviewSession) {
+        listKey = earlier.listKey
+        if earlier.listName != earlier.suggestedListName { listName = earlier.listName }
+        if earlier.hasLostList { hasLostList = true }
+        hasReported = earlier.hasReported
     }
 
     /// Whether the review shows the help: nothing was read, or the source likely held more than
     /// the reader could use.
     public var showsHelp: Bool {
-        rows.isEmpty || dropped > 0 || rows.contains(where: \.shortened)
-            || (rows.count == 1 && lineCount > Self.longSingleRowLines)
+        isPasted
+            && (rows.isEmpty || dropped > 0 || rows.contains(where: \.shortened)
+                || (rows.count == 1 && lineCount > Self.longSingleRowLines))
     }
 
     // MARK: What Add waits for
@@ -366,14 +393,7 @@ public final class ReviewSession {
     var tuningQuestion: LooseTuningQuestion? { outcome.tuningQuestion }
     var assumedTunings: [InstrumentTunings] { outcome.assumedTunings }
 
-    /// The instruments of the question when several have every tuning, so nothing in the list can
-    /// tell them apart. Empty otherwise.
-    var instrumentsWithEveryTuning: [String] {
-        guard let question = tuningQuestion, question.instruments.count > 1,
-            question.instruments.allSatisfy({ $0.tuneCount == question.tuneCount })
-        else { return [] }
-        return question.instruments.map(\.instrument)
-    }
+    var instrumentsWithEveryTuning: [String] { tuningQuestion?.instrumentsWithEveryTuning ?? [] }
 
     func answerTunings(_ answer: LooseTuningAnswer) {
         answers.looseTunings = answer
@@ -430,7 +450,10 @@ public final class ReviewSession {
 
     // MARK: Adding
 
+    /// Reports the review, once.
     func reportReviewed() {
+        guard !hasReported else { return }
+        hasReported = true
         analytics.send(
             .importReviewed(
                 reader: .plain, count: rows.count, duplicates: questions.count,

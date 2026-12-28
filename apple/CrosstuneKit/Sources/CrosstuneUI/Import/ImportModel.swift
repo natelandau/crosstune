@@ -11,8 +11,19 @@ import os
 @Observable
 public final class ImportModel {
     private var history = ImportPageHistory()
-    /// The pasted text, or the text of an opened `.txt` file.
+    /// The pasted text.
     public var text = ""
+    /// Whether the rules likely read the last list badly, so a reader that knows more should try.
+    private(set) var listNeedsAI = false
+    /// The opened file while the person chooses one of its tabs.
+    private(set) var workbook: FoundWorkbook?
+    /// The table that the review is made from, with the choices of its columns. The page of the
+    /// columns and the review both show it, so a window that changes size keeps the choices.
+    private(set) var columns: ReadTable?
+    /// The choices that ``columns`` gets once the table is read again.
+    private var pendingChoices: ColumnChoices?
+    /// Whether the window is large enough to choose the columns over the tunes of the review.
+    private var showsColumnsOnReview = false
     /// The tunes to check, once a source gave some.
     public private(set) var review: ReviewSession?
     /// True while a file or a text is read. Leaving the page stops the read.
@@ -33,6 +44,8 @@ public final class ImportModel {
             guard confirmsDiscard != oldValue else { return }
             holdMainButton()
             guard !confirmsDiscard else { return }
+            // The question can be about a changed column, which then stays as it was.
+            if !isReading { pendingChoices = nil }
             let waiting = questionWaiters
             questionWaiters = []
             for waiter in waiting { waiter.resume() }
@@ -56,8 +69,10 @@ public final class ImportModel {
     var readList: @Sendable (String) async throws -> ListRead = { try ListReader.read($0) }
 
     private var hasReportedOpening = false
-    /// The text as it came from a file, so a failure can say that the file is too large.
-    private var fileText: String?
+    /// Whether a tab of ``workbook`` was imported, so closing loses nothing of the person's.
+    private var hasImportedTab = false
+    /// Reads the table again after a change of its columns.
+    private var columnsRead: Task<Void, Never>?
     /// Counts the page changes, so the late answer of a read that the person left is dropped.
     private var pageChanges = 0
     private var cancelRead: (() -> Void)?
@@ -103,8 +118,10 @@ public final class ImportModel {
     }
 
     /// Opens a page over the review.
+    ///
+    /// Not while a changed column is read, which would lose the change.
     public func openReviewDetail(_ detail: ImportPage) {
-        guard page == .review, detail.isReviewDetail, !isAdding else { return }
+        guard page == .review, detail.isReviewDetail, !isAdding, !isReading else { return }
         changePage { $0.open(detail) }
     }
 
@@ -118,7 +135,7 @@ public final class ImportModel {
     /// Opens a source's page, with what the person did there before when it is the page ahead.
     public func choose(_ source: ImportSource) {
         guard canChoose(source), !isAdding else { return }
-        if history.isAhead(source.page) {
+        if history.next == source.page {
             changePage { $0.goForward() }
         } else {
             replaceReview { $0.changePage { $0.open(source.page) } }
@@ -127,28 +144,54 @@ public final class ImportModel {
 
     public func back() {
         guard !isAdding else { return }
-        changePage { $0.goBack() }
+        changePage { [showsColumnsOnReview] history in
+            history.goBack()
+            // The review shows them, so Back leads to where they came from.
+            if showsColumnsOnReview, history.current == .columns { history.goBack() }
+        }
     }
 
-    /// Starts a new import at the first page. Nothing of the last one stays. `isStrayPress` as in
+    /// Opens the page that Back left, with the person's edits, and checks its names against the
+    /// catalog again.
+    private func goForward() async {
+        guard history.next != nil else { return }
+        guard let opening = await readOpening(for: startReading()) else { return }
+        review?.refresh(opening)
+        changePage { $0.goForward() }
+        showColumnsOnReview(opening: opening)
+    }
+
+    /// Starts a new import at the first page, or at the tabs of the file that the last one came from.
+    /// What the person gave to a source and did not import stays. `isStrayPress` as in
     /// ``add(isStrayPress:)``.
     public func importAnotherList(isStrayPress: Bool = false) {
         guard !isStrayPress, isMainButtonReady, !isAdding else { return }
-        clearText()
-        changePage { $0 = ImportPageHistory() }
-    }
-
-    private func clearText() {
-        text = ""
-        fileText = nil
+        let hasTabs = workbook != nil
+        changePage {
+            $0 = ImportPageHistory()
+            if hasTabs {
+                $0.open(.file)
+                $0.open(.tab)
+            }
+        }
     }
 
     private func changePage(_ change: (inout ImportPageHistory) -> Void) {
         stopReading()
         change(&history)
         if !history.contains(.review) { review = nil }
+        if !history.contains(.columns) { columns = nil }
+        if !history.contains(.tab), !isDone { workbook = nil }
         failure = nil
         holdMainButton()
+        reportReviewed()
+    }
+
+    private var isDone: Bool { if case .done = page { true } else { false } }
+
+    /// Reports the review once it shows and no column is left to choose.
+    private func reportReviewed() {
+        if page == .review, columnsLeftToChoose == 0 { review?.reportReviewed() }
     }
 
     /// Opens a source's page as the first choice of the import, whatever page shows.
@@ -164,12 +207,15 @@ public final class ImportModel {
         cancelRead?()
         cancelRead = nil
         isReading = false
+        pendingChoices = nil
     }
 
     // MARK: Closing
 
     /// Whether closing would lose something that the person gave.
-    public var hasSomethingToLose: Bool { hasText || review != nil }
+    public var hasSomethingToLose: Bool {
+        hasText || review != nil || columns != nil || (workbook != nil && !hasImportedTab)
+    }
 
     /// Closes the sheet, after a question when there is something to lose.
     public func requestClose() {
@@ -200,12 +246,8 @@ public final class ImportModel {
     }
 
     /// Runs a step that replaces the review, after a question when the person changed it.
-    /// `replacesText` says that the step replaces the text too, so typed text needs the question.
-    private func replaceReview(
-        replacesText: Bool = false, _ step: @escaping @MainActor (ImportModel) -> Void
-    ) {
-        let losesText = replacesText && hasText && text != fileText
-        askDiscard(when: losesText || review?.isEdited == true, then: step)
+    private func replaceReview(_ step: @escaping @MainActor (ImportModel) -> Void) {
+        askDiscard(when: review?.isEdited == true, then: step)
     }
 
     // MARK: Main button
@@ -252,46 +294,238 @@ public final class ImportModel {
 
     private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    /// Whether the paste page holds a text to go on with.
-    public var hasTextToReview: Bool { page == .paste && hasText }
+    /// Whether the page has a Continue button. A file and a tab open their next page themselves, so
+    /// the page of the file has one only to go forward again after Back.
+    public var showsContinue: Bool { page == .paste || page == .columns || (page == .file && history.next != nil) }
 
-    public var canContinue: Bool { hasTextToReview && !isReading }
-
-    /// Reads the text into the review. The same text as the last time keeps that review, with the
-    /// person's changes, and checks only its names against the catalog again.
-    public func continueFromPaste() async {
-        guard canContinue else { return }
-        let text = text
-        let basis = ImportBasis.text(text)
-        let isReviewAhead = history.isAhead(.review, from: basis)
-        let (store, readList) = (store, readList)
-        let result = await read(for: startReading()) {
-            let list = isReviewAhead ? nil : try await readList(text)
-            let opening = try await store.read { db in try ReviewSession.Opening.read(db, userID: store.userID) }
-            return (list: list, opening: opening)
-        }
-        switch result {
-        case nil: return
-        case .failure(ImportTextError.tooLarge):
-            failure = text == fileText ? ImportCopy.textFileTooLarge : ImportCopy.pasteTooLarge
-        case .failure(let error): report(error)
-        case .success(let read):
-            guard let list = read.list else {
-                review?.refresh(read.opening)
-                changePage { $0.goForward() }
-                return
-            }
-            replaceReview { $0.openReview(of: list, opening: read.opening, from: basis) }
+    /// Whether the page holds all that Continue needs.
+    public var isReadyToContinue: Bool {
+        switch page {
+        case .paste: hasText
+        case .columns: columns != nil && columnsLeftToChoose == 0 && pendingChoices == nil
+        case .file: history.next != nil
+        default: false
         }
     }
 
-    private func openReview(of list: ListRead, opening: ReviewSession.Opening, from basis: ImportBasis) {
-        let review = ReviewSession(list, opening: opening, store: store, analytics: analytics)
+    public var canContinue: Bool { isReadyToContinue && !isReading }
+
+    /// Goes on to the next page. It does nothing until ``canContinue`` is true.
+    public func continueToNextPage() async {
+        guard canContinue else { return }
+        switch page {
+        case .paste: await continueFromPaste()
+        case .columns: await continueFromColumns()
+        default: await goForward()
+        }
+    }
+
+    /// Reads the text and opens the page for what it holds. The same text as the last time opens the
+    /// page that Back left, with the person's changes.
+    public func continueFromPaste() async {
+        guard page == .paste, canContinue else { return }
+        let text = text
+        let basis = ImportBasis.text(text)
+        guard !history.isNext(from: basis) else { return await goForward() }
+        let (store, readList) = (store, readList)
+        let result = await read(for: startReading()) {
+            let opening = try await ReviewSession.Opening.read(from: store)
+            return (try await FoundData.inText(text, played: opening.played, readList: readList), opening)
+        }
+        switch result {
+        case nil: return
+        case .failure(ImportTextError.tooLarge): failure = ImportCopy.pasteTooLarge
+        case .failure(let error): report(error)
+        case .success(let (found, opening)):
+            replaceReview { $0.open(found, opening: opening, from: basis) }
+        }
+    }
+
+    /// Reads what a review needs from the store, or gives nil when the person left the page or the
+    /// read failed.
+    private func readOpening(for page: Int) async -> ReviewSession.Opening? {
+        let store = store
+        switch await read(for: page, { try await ReviewSession.Opening.read(from: store) }) {
+        case nil: return nil
+        case .success(let opening): return opening
+        case .failure(let error):
+            report(error)
+            return nil
+        }
+    }
+
+    /// Goes on with what a source gave: a list to the review, a table to its columns, and a file
+    /// with several tabs to those.
+    private func open(_ found: FoundData, opening: ReviewSession.Opening, from basis: ImportBasis?) {
+        switch found {
+        case .list(let read, let needsAI):
+            listNeedsAI = needsAI
+            openReview(makeReview(of: read, opening: opening), from: basis)
+        case .table(let table): openColumns(table, opening: opening, from: basis)
+        case .workbook(let workbook):
+            self.workbook = workbook
+            hasImportedTab = false
+            changePage { $0.open(.tab, from: basis) }
+        }
+    }
+
+    private func makeReview(
+        of read: ListRead, unreadCount: Int = 0, opening: ReviewSession.Opening
+    ) -> ReviewSession {
+        let review = ReviewSession(
+            read, unreadCount: unreadCount, isPasted: history.contains(.paste), opening: opening, store: store,
+            analytics: analytics)
         // The press that settled the last choice must not reach Add too.
         review.onReadyToAdd = { [weak self] in self?.holdMainButton() }
+        return review
+    }
+
+    private func openReview(_ review: ReviewSession, from basis: ImportBasis?) {
         self.review = review
         changePage { $0.open(.review, from: basis) }
-        review.reportReviewed()
+    }
+
+    // MARK: Tabs
+
+    /// Opens one tab of the file. The same tab as the last time opens the page that Back left.
+    func chooseTab(_ tab: FoundWorkbook.Tab) async {
+        guard page == .tab, !tab.isBlank, !isReading, !confirmsDiscard else { return }
+        let basis = ImportBasis.tab(tab.id)
+        guard !history.isNext(from: basis) else { return await goForward() }
+        let store = store
+        let result = await read(for: startReading()) {
+            let opening = try await ReviewSession.Opening.read(from: store)
+            return (ReadTable(tab.found, played: opening.played), opening)
+        }
+        switch result {
+        case nil: return
+        case .failure(let error): report(error)
+        case .success(let (table, opening)):
+            replaceReview { $0.openColumns(table, opening: opening, from: basis) }
+        }
+    }
+
+    // MARK: Columns
+
+    private func openColumns(_ table: ReadTable, opening: ReviewSession.Opening, from basis: ImportBasis?) {
+        changePage { $0.open(.columns, from: basis) }
+        columns = table
+        showColumnsOnReview(opening: opening)
+    }
+
+    /// The choices of the columns as the person made them last, which can be ahead of the tunes for
+    /// as long as the table is read.
+    var columnChoices: ColumnChoices? { pendingChoices ?? columns?.choices }
+
+    /// How many columns of the table wait for an answer.
+    var columnsLeftToChoose: Int { columns?.choices.leftToChoose ?? 0 }
+
+    /// Opens the review of the table. The same columns as the last time keep that review, with the
+    /// person's changes.
+    private func continueFromColumns() async {
+        guard let columns else { return }
+        guard !history.isNext(from: .columns(columns.choices)) else { return await goForward() }
+        guard let opening = await readOpening(for: startReading()) else { return }
+        replaceReview { $0.openReviewOfColumns(opening: opening) }
+    }
+
+    private func openReviewOfColumns(opening: ReviewSession.Opening) {
+        guard let columns else { return }
+        openReview(makeReview(of: columns, opening: opening), from: .columns(columns.choices))
+    }
+
+    private func makeReview(of table: ReadTable, opening: ReviewSession.Opening) -> ReviewSession {
+        makeReview(
+            of: ListRead(tunes: table.tunes, lineCount: 0), unreadCount: table.unreadCount, opening: opening)
+    }
+
+    /// Goes from the page of the columns to the review, in a window that shows them there. An edited
+    /// review of other columns stays ahead, and Continue asks before it is replaced.
+    private func showColumnsOnReview(opening: ReviewSession.Opening) {
+        guard showsColumnsOnReview, page == .columns, let columns else { return }
+        if history.isNext(from: .columns(columns.choices)) {
+            changePage { $0.goForward() }
+        } else if review?.isEdited != true {
+            openReviewOfColumns(opening: opening)
+        }
+    }
+
+    /// Says whether the window has room for the columns over the tunes of the review. Call it when
+    /// the sheet opens and each time that changes.
+    public func setShowsColumnsOnReview(_ showsColumns: Bool) async {
+        guard showsColumns != showsColumnsOnReview else { return }
+        showsColumnsOnReview = showsColumns
+        // A column that the person has just changed is not lost.
+        await columnsRead?.value
+        guard showsColumns == showsColumnsOnReview, !isAdding else { return }
+        if showsColumns {
+            guard page == .columns, !isReading, let opening = await readOpening(for: startReading()) else { return }
+            review?.refresh(opening)
+            showColumnsOnReview(opening: opening)
+        } else if columnsLeftToChoose > 0, page == .review || page.isReviewDetail {
+            // Only the page of the columns can give the missing answers.
+            changePage { $0.goBack(to: .columns) }
+        }
+    }
+
+    /// Gives a column another target, and reads the tunes again.
+    @discardableResult
+    func setTarget(_ target: ColumnTarget, forColumn column: Int) -> Task<Void, Never>? {
+        changeColumns { choices, _ in choices.setTarget(target, forColumn: column) }
+    }
+
+    /// Answers whether the first row of the table is its column names, and reads the tunes again.
+    @discardableResult
+    func setFirstRowIsColumnNames(_ isColumnNames: Bool) -> Task<Void, Never>? {
+        changeColumns { choices, table in choices.setFirstRowIsColumnNames(isColumnNames, in: table) }
+    }
+
+    /// Reads the table with changed choices, off the main actor. A review that shows is made again
+    /// with a new ID, so a tune that was open in it can never show or change another one.
+    private func changeColumns(_ change: (inout ColumnChoices, ImportTable) -> Void) -> Task<Void, Never>? {
+        guard page == .columns || page == .review, let columns, let current = columnChoices, !isAdding,
+            !confirmsDiscard
+        else { return nil }
+        var changed = current
+        change(&changed, columns.found.table)
+        let choices = changed
+        guard choices != current else { return nil }
+        stopReading()
+        guard choices != columns.choices else { return nil }
+
+        let page = startReading()
+        pendingChoices = choices
+        let (store, found) = (store, columns.found)
+        let task = Task {
+            let result = await read(for: page) {
+                let table = ReadTable(found, choices: choices)
+                return (table, try await ReviewSession.Opening.read(from: store))
+            }
+            switch result {
+            case nil: return
+            case .failure(let error):
+                pendingChoices = nil
+                report(error)
+            case .success(let (table, opening)):
+                let losesWork = self.page == .review && review?.hasWorkOnRows == true
+                askDiscard(when: losesWork) { $0.showColumns(table, opening: opening) }
+            }
+        }
+        columnsRead = task
+        return task
+    }
+
+    private func showColumns(_ table: ReadTable, opening: ReviewSession.Opening) {
+        pendingChoices = nil
+        columns = table
+        holdMainButton()
+        // The window can have become narrow while the question showed.
+        guard page == .review, let earlier = review else { return }
+        let review = makeReview(of: table, opening: opening)
+        review.continueWork(of: earlier)
+        self.review = review
+        history.remakeCurrent(from: .columns(table.choices))
+        reportReviewed()
     }
 
     // MARK: Files
@@ -310,33 +544,28 @@ public final class ImportModel {
                 return
             }
             replaceReview { $0.startOver(at: .photos) }
-        case .table: replaceReview { $0.startOver(at: .file) }
-        case .textFile(let url):
-            replaceReview(replacesText: true) { model in
-                model.startOver(at: .paste)
+        case .file(let url):
+            replaceReview { model in
+                model.startOver(at: .file)
                 let page = model.startReading()
-                Task { await model.readText(of: url, for: page) }
+                Task { await model.readFile(at: url, for: page) }
             }
         }
     }
 
-    /// Replaces the text with the file's.
-    private func readText(of url: URL, for page: Int) async {
-        let readFile = readFile
+    /// Reads the file and opens the page for what it holds.
+    private func readFile(at url: URL, for page: Int) async {
+        let (store, readFile, readList) = (store, readFile, readList)
         let result = await read(for: page) {
-            // A file from the picker is outside the app's sandbox until access is asked for.
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let data = try await readFile(url)
-            try Task.checkCancellation()
-            return ImportText.decode(data)
+            let opening = try await ReviewSession.Opening.read(from: store)
+            let found = try await ImportFile.found(
+                in: url, played: opening.played, readFile: readFile, readList: readList)
+            return (found, opening)
         }
         switch result {
         case nil: return
         case .failure(let error): report(error)
-        case .success(let read):
-            text = read
-            fileText = read
+        case .success(let (found, opening)): open(found, opening: opening, from: nil)
         }
     }
 
@@ -351,9 +580,15 @@ public final class ImportModel {
     // MARK: Adding
 
     /// Whether the review holds tunes to add and all that Add needs.
-    public var hasTunesToAdd: Bool { page == .review && review?.isReadyToAdd == true }
+    public var hasTunesToAdd: Bool {
+        page == .review && columnsLeftToChoose == 0 && review?.isReadyToAdd == true
+    }
 
-    public var canAdd: Bool { hasTunesToAdd && isMainButtonReady && !isAdding && !confirmsDiscard }
+    /// What the review waits for: the questions about its tunes, and its columns.
+    var leftToChoose: Int { (review?.leftToChoose ?? 0) + columnsLeftToChoose }
+
+    /// Not while a changed column is read, since the tunes on screen are then the ones before it.
+    public var canAdd: Bool { hasTunesToAdd && isMainButtonReady && !isAdding && !isReading && !confirmsDiscard }
 
     public var addLabel: String {
         ImportCopy.writeTunes(added: review?.addCount ?? 0, merged: review?.mergeCount ?? 0)
@@ -371,7 +606,9 @@ public final class ImportModel {
         defer { isAdding = false }
         do {
             let result = try await review.add()
-            clearText()
+            // A list that the person typed and did not import stays.
+            if history.contains(.paste) { text = "" }
+            if history.contains(.tab) { hasImportedTab = true }
             changePage { $0 = ImportPageHistory(from: .done(added: result.added, merged: result.merged)) }
         } catch CommandError.importTargetsGone(let rows) {
             Self.logger.warning("The import failed: the tunes that \(rows.count) rows merge into are gone")

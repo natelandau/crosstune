@@ -1,42 +1,34 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// Where the person pastes a list, or fills it from a text file.
+/// Where the person pastes a list, the cells of a spreadsheet, or links.
 struct PastePage: View {
     @Bindable var model: ImportModel
-    /// Shows the file picker.
-    let pickFile: () -> Void
 
     @FocusState private var isTextFocused: Bool
 
     #if os(macOS)
         var body: some View {
             // Not in a scroll view, so the editor fills the sheet down to its buttons.
-            VStack(alignment: .leading, spacing: 12) {
+            MacSourceLayout(intro: ImportCopy.pasteIntro, guide: .paste) {
                 MacTextArea(
-                    ImportCopy.pasteLabel, text: $model.text, placeholder: ImportCopy.pastePlaceholder, minLines: 11
+                    ImportCopy.pasteLabel, text: $model.text, placeholder: ImportCopy.pastePlaceholderLarge,
+                    minLines: 11
                 )
                 .contentMask()
                 .focused($isTextFocused)
                 .frame(maxHeight: .infinity)
                 // The text being read stays the one on screen.
                 .disabled(model.isReading)
-                HStack(spacing: 16) {
-                    Button(ImportCopy.chooseFileButton, action: pickFile)
-                        .buttonStyle(.macSecondary)
-                        .disabled(!model.canOpenFiles)
-                    ImportHelp(label: ImportCopy.whatCanIPaste, destination: ImportCopy.helpURL)
-                }
             }
-            .padding(.horizontal, MacStyle.sheetMargin)
-            .padding(.top, 4)
-            .padding(.bottom, MacStyle.sheetMargin)
             .onAppear { isTextFocused = true }
         }
     #else
+        @Environment(\.windowIsRegular) private var windowIsRegular
+
         var body: some View {
             GroupedForm {
-                Section(ImportCopy.pasteLabel) {
+                Section {
                     TextEditor(text: $model.text)
                         .contentMask()
                         .textEntry(.prose)
@@ -47,7 +39,7 @@ struct PastePage: View {
                         .disabled(model.isReading)
                         .overlay(alignment: .topLeading) {
                             if model.text.isEmpty {
-                                Text(ImportCopy.pastePlaceholder)
+                                Text(windowIsRegular ? ImportCopy.pastePlaceholderLarge : ImportCopy.pastePlaceholder)
                                     .foregroundStyle(.textSecondary)
                                     // The text editor's own text inset, so the placeholder sits where typing starts.
                                     .padding(.top, 8)
@@ -56,13 +48,17 @@ struct PastePage: View {
                                     .accessibilityHidden(true)
                             }
                         }
+                } header: {
+                    Text(ImportCopy.pasteLabel)
+                } footer: {
+                    Text(windowIsRegular ? ImportCopy.pasteIntro : ImportCopy.pasteNote)
                 }
                 Section {
-                    Button(ImportCopy.chooseFileButton, action: pickFile)
-                        .disabled(!model.canOpenFiles)
-                }
-                Section {
-                    ImportHelp(label: ImportCopy.whatCanIPaste, destination: ImportCopy.helpURL)
+                    if windowIsRegular {
+                        HowItWorks(guide: .paste)
+                    } else {
+                        ImportHelp(label: ImportCopy.helpWithPasting, destination: ImportCopy.pasteHelpURL)
+                    }
                 }
             }
             .onAppear { isTextFocused = true }

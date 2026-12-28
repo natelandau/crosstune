@@ -3,9 +3,8 @@ import Foundation
 /// Files that were dropped or picked, sorted to the page that takes them.
 enum OpenedFiles: Equatable {
     case photos([URL])
-    case textFile(URL)
-    /// An Excel, CSV, or TSV file.
-    case table(URL)
+    /// An Excel, CSV, TSV, or text file.
+    case file(URL)
     /// Files that no page takes, with the reason to show.
     case refused(String)
 
@@ -18,18 +17,17 @@ enum OpenedFiles: Equatable {
         } else if urls.count > 1 {
             self = .refused(ImportCopy.oneFileOnly)
         } else {
-            self = kinds[0] == .text ? .textFile(urls[0]) : .table(urls[0])
+            self = .file(urls[0])
         }
     }
 
     private enum Kind {
-        case photo, text, table
+        case photo, file
 
         init?(_ url: URL) {
             switch OpenedFiles.fileExtension(of: url) {
             case "jpg", "jpeg", "png", "webp", "heic", "heif": self = .photo
-            case "txt": self = .text
-            case "xlsx", "csv", "tsv": self = .table
+            case "xlsx", "csv", "tsv", "txt": self = .file
             default: return nil
             }
         }

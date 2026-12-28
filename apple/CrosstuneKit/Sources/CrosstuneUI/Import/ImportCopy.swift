@@ -42,14 +42,51 @@ public enum ImportCopy {
 
     public static let pasteLabel = "Your Tunes"
     public static let pastePlaceholder = "Paste your tunes, one per line"
+    static let pastePlaceholderLarge = "Paste here. It doesn't need to be tidy."
+    static let pasteNote = "Paste a list, spreadsheet cells, or links to tracks. It doesn't need to be tidy."
+    static let pasteIntro = "A list, spreadsheet cells, or links to tracks."
     public static let chooseFileButton = "Choose File…"
+    static let fileIntro = "Excel, CSV, or text."
+    static let dropAFile = "Drop a file here"
+    static let fileKinds = "Excel (.xlsx), CSV (.csv), or text (.txt)"
     public static let continueAction = "Continue"
+
+    static let howItWorks = "How it works"
+    private static let checkAndAdd = "Check the tunes and add them."
+    static let pasteSteps = [
+        "Copy your list from a notes app, a document, or a spreadsheet.", "Paste it here.", checkAndAdd,
+    ]
+    static let pasteTip = "Put each tune on its own line if you can. Keys and other details can stay on the line."
+    static let fileSteps = [
+        "Choose the file with your tunes.", "If it has columns, check that each one goes to the right place.",
+        checkAndAdd,
+    ]
+    static let fileTip = "From Numbers or another app, export your list as Excel or CSV first."
+
+    static let tabsNote = "Import one now, and the others after."
+    static let columnsNote = "Change any column that looks wrong."
+    /// Over the tunes, where the columns are their headings.
+    static let checkTheColumns = "Check that each column goes to the right place."
+    static let yourColumns = "Your Columns"
+    static let firstRowIsColumnNames = "First Row Is Column Names"
+    static let columnGoesTo = "Column goes to"
+    static let chooseTitleColumn = "Choose the column that has the titles."
+    // The groups in the menu of a tuning column that can be for several instruments.
+    static let suggested = "Suggested"
+    static let moreTunings = "More Tunings"
+    static let otherColumns = "Other Columns"
     @MainActor public static var back: String { FindRecordingsSheet.back }
 
     public static let oneFileOnly = "Crosstune can import one file at a time."
     public static let pasteTooLarge = "This text is too long to import. Paste a smaller part of it, then try again."
     public static let textFileTooLarge =
         "This file has too much in it to import. Split it into smaller files, then try again."
+    static let workbookTooLarge =
+        "This spreadsheet has too much in it to import. Save the sheet with your tunes as a CSV file, then try again."
+    static let fileLocked = "This file has a password. Remove the password, then try again."
+    static let fileNotReadable =
+        "Crosstune can't open this file. Save it as Excel (.xlsx) or CSV (.csv), then try again."
+    static let noTunesInFile = "No tunes found in this file."
 
     public static let statusLabel = TuneFieldLabels.status
     public static let listLabel = "Add These to a List"
@@ -104,6 +141,30 @@ public enum ImportCopy {
     public static let whatCanIPaste = "What can I paste?"
     public static let helpWithImporting = "Help with importing"
     public static let helpURL = URL(string: "https://crosstune.app/help/import")!
+    static let helpWithPasting = "Help with pasting"
+    static let pasteHelpURL = URL(string: "\(helpURL.absoluteString)/paste")!
+    static let helpWithFiles = "Help with files"
+    static let filesHelpURL = URL(string: "\(helpURL.absoluteString)/files")!
+    static let helpWithColumns = "Help with columns"
+    static let columnsHelpURL = URL(string: "\(filesHelpURL.absoluteString)#check-the-columns")!
+
+    /// How many tabs a file has. `name` is the file's without its extension.
+    static func tabs(_ n: Int, inFile name: String) -> String { "\"\(name)\" has \(groupedThousands(n)) tabs." }
+    static func rows(_ n: Int) -> String { n == 1 ? "1 row" : "\(groupedThousands(n)) rows" }
+
+    static func columnsFound(tunes: Int, columns: Int) -> String {
+        let counted = columns == 1 ? "1 column" : "\(groupedThousands(columns)) columns"
+        return "Crosstune found \(CatalogSearch.tunes(tunes)) in \(counted)."
+    }
+
+    /// Stands for a name that a column does not have, by its place counted from 1.
+    static func unnamedColumn(_ place: Int) -> String { "Column \(place)" }
+    /// Tells a column from others with the same name.
+    static func repeatedColumn(_ name: String, place: Int) -> String { "\(name), \(unnamedColumn(place))" }
+    /// Names the button that changes what a column goes to.
+    static func column(_ name: String, goesTo target: String) -> String { "\(name): \(target)" }
+    /// Why a column waits, where the reason is not beside it.
+    static func columnReason(_ name: String, _ reason: String) -> String { "\(name): \(reason)" }
 
     /// Why a file of a kind that no source reads is refused.
     public static func unknownFileKind(fileExtension: String?) -> String {

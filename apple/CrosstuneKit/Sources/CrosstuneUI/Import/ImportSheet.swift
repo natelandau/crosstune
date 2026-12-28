@@ -21,24 +21,24 @@ public struct ImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AccountSession.self) private var session: AccountSession?
     @State private var model: ImportModel?
+    #if os(macOS)
+        /// Set once, as every page of the sheet has one size and the person can drag its edges.
+        @State private var macSize = MacSheetSize.importing(over: NSApp?.keyWindow?.frame.size)
+    #endif
 
     public init(entry: ImportEntry) {
         self.entry = entry
     }
 
-    /// Wide enough for the review's table on every page, since a sheet keeps one size, and no taller
-    /// than the Settings window it can open over; the form scrolls.
-    static let macSize = MacSheetSize(minWidth: 720, idealWidth: 720, minHeight: 440, idealHeight: 480)
-
     public var body: some View {
         #if os(macOS)
             Group {
                 if let model {
-                    ImportContent(model: model)
+                    ImportContent(model: model, size: macSize)
                 } else {
                     // Loading is silence, but Cancel stays a way out should no store ever arrive.
                     MacSheet(
-                        title: ImportCopy.title, size: Self.macSize,
+                        title: ImportCopy.title, size: macSize,
                         cancel: .cancel(TuneFormSheet.cancel) { dismiss() }, primary: nil
                     ) {
                         Color.clear
@@ -82,7 +82,8 @@ public struct ImportSheet: View {
                 }
             }
             .task(makeModel)
-            .shellSheet()
+            // A regular window's form is too narrow for the columns of a table.
+            .shellSheet(regularSize: .page)
         }
     #endif
 }
@@ -94,21 +95,25 @@ private struct ImportContent: View {
     @State private var returnKey = HeldReturnKey()
 
     #if os(macOS)
+        let size: MacSheetSize
+
         @State private var isSettingForAll = false
 
         var body: some View {
             MacSheet(
                 title: model.page.title, subtitle: model.page == .source ? ImportCopy.sourceIntro : nil,
-                size: ImportSheet.macSize, cancel: macCancel, primary: macPrimary
+                size: size, cancel: macCancel, primary: macPrimary
             ) {
                 if model.page == .source {
                     ImportHelp(label: ImportCopy.helpWithImporting, destination: ImportCopy.helpURL)
-                } else if model.page == .review, let review = model.review, !review.rows.isEmpty {
-                    Button(ImportCopy.setForAllMenu) { isSettingForAll = true }
-                        .buttonStyle(.tinted)
-                        .popover(isPresented: $isSettingForAll) { SetForAllPage(review: review) }
-                    if review.leftToChoose > 0 {
-                        Text(ImportCopy.leftToChoose(review.leftToChoose))
+                } else if model.page == .review, let review = model.review {
+                    if !review.rows.isEmpty {
+                        Button(ImportCopy.setForAllMenu) { isSettingForAll = true }
+                            .buttonStyle(.tinted)
+                            .popover(isPresented: $isSettingForAll) { SetForAllPage(review: review) }
+                    }
+                    if model.leftToChoose > 0 {
+                        Text(ImportCopy.leftToChoose(model.leftToChoose))
                             .font(MacStyle.secondary)
                             .foregroundStyle(Palette.textSecondary)
                     }
@@ -130,9 +135,9 @@ private struct ImportContent: View {
 
         private var macPrimary: MacSheetAction? {
             switch model.page {
-            case .paste:
+            case _ where model.showsContinue:
                 .init(ImportCopy.continueAction, isEnabled: model.canContinue) {
-                    Task { await model.continueFromPaste() }
+                    Task { await model.continueToNextPage() }
                 }
             case .review:
                 .init(model.addLabel, isEnabled: model.canAdd) {
@@ -193,13 +198,15 @@ private struct ImportContent: View {
                                     model: model, returnKey: returnKey, isOnShow: !model.page.isReviewDetail))
                         }
                     }
-                    if rootPage == .paste || rootPage == .review {
+                    if model.showsContinue || rootPage == .review {
                         ConfirmToolbarItem {
-                            if rootPage == .paste {
-                                AsyncButton(closesOnSuccess: true, action: model.continueFromPaste) {
+                            if model.showsContinue {
+                                AsyncButton(closesOnSuccess: true, action: model.continueToNextPage) {
                                     Text(ImportCopy.continueAction)
                                 }
-                                .disabled(!model.hasTextToReview)
+                                // A new page is a new button, with no spinner or check of the last one.
+                                .id(rootPage)
+                                .disabled(!model.isReadyToContinue)
                             } else {
                                 AsyncButton(closesOnSuccess: true) {
                                     try await model.add(isStrayPress: returnKey.isStrayPress)
@@ -250,7 +257,8 @@ struct ImportFailure: ViewModifier {
     private var pageColor: Color {
         #if os(iOS)
             switch model.page {
-            case .source, .paste, .review, .editTune, .setForAll: Palette.groupedBackground
+            case .source, .paste, .file, .tab, .columns, .review, .editTune, .setForAll:
+                Palette.groupedBackground
             default: Palette.pageBackground
             }
         #else
@@ -272,16 +280,19 @@ private struct ImportPageContent: View {
     @ViewBuilder private var page: some View {
         switch model.page {
         case .source: ImportSourcePage(model: model)
-        case .paste: PastePage(model: model, pickFile: pickFile)
+        case .paste: PastePage(model: model)
+        case .file: FilePage(model: model, pickFile: pickFile)
+        case .tab: TabPage(model: model)
+        case .columns: ColumnsPage(model: model)
         case .review, .editTune, .setForAll:
             if let review = model.review {
-                ReviewPage(review: review)
+                ReviewPage(review: review, model: model)
             }
         case .done(let added, let merged):
             DonePage(added: added, merged: merged, close: model.requestClose) {
                 model.importAnotherList(isStrayPress: returnKey.isStrayPress)
             }
-        case .permission, .photos, .link, .sheets, .file, .tab, .columns, .reading:
+        case .permission, .photos, .link, .sheets, .reading:
             // Keeps the page filled, so its title and a drop still have a place.
             Color.clear
         }
@@ -328,10 +339,20 @@ private struct ImportLifecycle: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     #if os(macOS)
         @State private var isDropTargeted = false
+        private let hasRoomForColumns = true
+    #else
+        @Environment(\.windowIsRegular) private var hasRoomForColumns
     #endif
+
+    init(model: ImportModel, returnKey: HeldReturnKey, isPickingFile: Binding<Bool>) {
+        self.model = model
+        self.returnKey = returnKey
+        _isPickingFile = isPickingFile
+    }
 
     func body(content: Content) -> some View {
         content
+            .task(id: hasRoomForColumns) { await model.setShowsColumnsOnReview(hasRoomForColumns) }
             .task(id: model.mainButtonWait) {
                 let wait = model.mainButtonWait
                 do {
@@ -374,7 +395,8 @@ private struct ImportLifecycle: ViewModifier {
             .onChange(of: model.isClosed) { dismiss() }
             .coversShell(isPickingFile)
             .fileImporter(
-                isPresented: $isPickingFile, allowedContentTypes: [.plainText], allowsMultipleSelection: false
+                isPresented: $isPickingFile, allowedContentTypes: ImportFile.contentTypes,
+                allowsMultipleSelection: false
             ) { result in
                 switch result {
                 case .success(let urls): model.openFiles(urls)

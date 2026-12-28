@@ -84,6 +84,10 @@ struct ColumnsTests {
         #expect(choices.targets == (try expected.targets.map { try ColumnTarget(sharedName: $0) }))
         #expect(
             table.tunes(with: choices, date1904: fixture.date1904 ?? false) == expected.tunes.map(\.foundTune))
+        // The tunes past the limit are counted by a rule of its own, which must agree with the reader.
+        if choices.hasTitle {
+            #expect(table.read(with: choices, limit: 0).tuneCount == expected.tunes.count)
+        }
     }
 
     /// `Character` holds the `|` and the mark after it together, so only scalars find the escape.
