@@ -291,6 +291,20 @@ describe('photos', () => {
     await expect.element(dialog().getByRole('alert')).toHaveTextContent(text)
   })
 
+  it.each([
+    ['one photo, by the free reads', FREE, 2, photosLeftOutText(1, { kind: 'free', left: 3 })],
+    ['no photo, by the free reads', FREE, 3, photosLeftOutText(0, { kind: 'free', left: 3 })],
+    ['no photo, by one import', PREMIUM, 20, photosLeftOutText(0, { kind: 'import', most: 20 })],
+  ])('says that there was room for %s', async (_, allowance, chosen, text) => {
+    mountImport({ db: await dbThatAllows('photos'), engine: heldReads(allowance).engine })
+    await source(CHOOSE_PHOTOS).click()
+    const one = await photo('a.jpg')
+    await choose(...Array.from({ length: chosen }, () => one))
+    await expect.element(removeButton(chosen - 1)).toBeVisible()
+    await drop(one, one)
+    await expect.element(dialog().getByRole('alert')).toHaveTextContent(text)
+  })
+
   it('with no free reads left the photo rows are off and Premium is offered', async () => {
     mountImport({ engine: heldReads({ ...FREE, used: 3 }).engine })
     await expect.element(dialog().getByText(freeReadsUsedText(3))).toBeVisible()

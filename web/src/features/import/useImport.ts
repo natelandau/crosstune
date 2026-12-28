@@ -453,8 +453,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }
 
   const hasFound = history.visits.some((visit) => HOLDS_FOUND.has(visit.page.name))
-  const hasData =
+  const hasSourceData =
     text.trim() !== '' || photoPages.pages.length > 0 || playlistLink.trim() !== '' || hasFound
+  // On the last page the import is done, so what is left in a source goes with no question.
+  const hasData = page.name !== 'done' && hasSourceData
 
   // The answer to the question on screen, null when there is none.
   const question = useRef<Promise<boolean> | null>(null)
@@ -764,9 +766,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     })
   }
 
-  /** Why photos past the first `added` were left out. Null for none or one, which has no text. */
+  /** Why photos past the first `added` were left out. */
   const leftOutText = (added: number) => {
-    if (added < 2) return null
     const pagesLeft = allowance.allowance && photoPagesLeft(allowance.allowance)
     if (pagesLeft === null || steps.room === MOST_PAGES - photos.length) {
       return photosLeftOutText(added, { kind: 'import', most: MOST_PAGES })

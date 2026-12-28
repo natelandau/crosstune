@@ -78,19 +78,27 @@ export function freeReadsText(left: number, uses: number): string {
   const has = `You have ${countReads(left, 'free AI')} left.`
   return uses === 0 ? has : `${has} This uses ${formatCount(uses)}.`
 }
+type PhotoLimit = { kind: 'free' | 'month'; left: number } | { kind: 'import'; most: number }
+
 /** Says that not every chosen photo was added, and which limit left the others out. */
-export function photosLeftOutText(
-  added: number,
-  limit: { kind: 'free' | 'month'; left: number } | { kind: 'import'; most: number },
-): string {
-  const first = `Only the first ${formatCount(added)} photos were added.`
+export function photosLeftOutText(added: number, limit: PhotoLimit): string {
+  const reason = photoLimitText(limit)
+  if (added === 0) return reason
+  const first =
+    added === 1
+      ? 'Only the first photo was added.'
+      : `Only the first ${formatCount(added)} photos were added.`
+  return `${first} ${reason}`
+}
+
+function photoLimitText(limit: PhotoLimit): string {
   switch (limit.kind) {
     case 'free':
-      return `${first} You have ${countReads(limit.left, 'free AI')} left.`
+      return freeReadsText(limit.left, 0)
     case 'month':
-      return `${first} You can read ${formatCount(limit.left)} more this month.`
+      return `You can read ${formatCount(limit.left)} more this month.`
     case 'import':
-      return `${first} One import can have up to ${formatCount(limit.most)}.`
+      return `One import can have up to ${formatCount(limit.most)}.`
   }
 }
 export const removePageName = (index: number) => `Remove page ${formatCount(index + 1)}`

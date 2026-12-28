@@ -7,6 +7,7 @@ import { createTune } from '../../commands/tunes'
 import { setNewTuneGenre, setNewTuneStatus } from '../../commands/settings'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
+import { pressBackdrop } from '../../test/pressPage'
 import { dataProviders, testSession } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
 import { tuneRow, userTuneRow } from '../../test/rows'
@@ -390,7 +391,8 @@ describe('closing', () => {
     ['Done', 'a wide window', 1280, 900, () => button(DONE).click()],
     ['Escape', 'a phone', 390, 844, () => userEvent.keyboard('{Escape}')],
     ['Escape', 'a wide window', 1280, 900, () => userEvent.keyboard('{Escape}')],
-  ])('%s asks once about a list still to import: %s', async (_, __, width, height, end) => {
+    ['A click outside', 'a wide window', 1280, 900, pressBackdrop],
+  ])('%s on the last page closes at once: %s', async (_, __, width, height, end) => {
     await page.viewport(width, height)
     const { db, onClosed } = await mount()
     await paste(['Red Haired Boy'])
@@ -399,8 +401,8 @@ describe('closing', () => {
     if (width < 768) await button(CONTINUE).click()
     await button(addTunesLabel(1)).click()
     await expect.element(dialog().getByRole('group', { name: tunesAddedTitle(1) })).toHaveFocus()
+    // The pasted text is still to import, and is given up with no question.
     await end()
-    await answerDiscard(DISCARD)
     await expect.poll(() => onClosed.mock.calls.length).toBe(1)
     expect(await titles(db)).toEqual(['Cluck Old Hen'])
   })
