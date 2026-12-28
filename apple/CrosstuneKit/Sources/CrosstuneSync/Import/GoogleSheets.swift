@@ -274,8 +274,10 @@ public struct GoogleSheets: Sendable {
     /// than `bytesLeft`.
     private func body(of request: URLRequest, limit: Int = byteLimit, bytesLeft: inout Int) async throws -> Data {
         let (bytes, response) = try await session.bytes(for: request, delegate: RefusedRedirects())
-        guard let status = (response as? HTTPURLResponse)?.statusCode, status == 200 else {
-            throw GoogleSheetsError.other
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 200: break
+        case 504: throw GoogleSheetsError.timedOut
+        default: throw GoogleSheetsError.other
         }
         let limit = min(limit, bytesLeft)
         var body = Data()

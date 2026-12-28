@@ -358,34 +358,49 @@ struct ImportEventsTests {
     }
 
     enum UnsentList: CaseIterable {
-        case offline, noService, unknownAllowance, noReadsLeft, tooLong, notNow, turnedOff
+        case offline, noService, unknownAllowance, noReadsLeft, noFreeReads, tooLong, notNow, turnedOff
+        case turnedOffInSettings
 
         /// Nil when the person chose this, so nothing failed.
         var reason: String? {
             switch self {
             case .offline: "offline"
+            // The API gives no reads at all while it has no AI.
+            case .noFreeReads: "not_configured"
             case .noService, .unknownAllowance: "other"
             case .noReadsLeft: "free_limit"
             case .tooLong: "unreadable_file"
-            case .notNow, .turnedOff: nil
+            case .notNow, .turnedOff, .turnedOffInSettings: nil
             }
         }
     }
 
-    @Test(arguments: UnsentList.allCases)
-    func aListThatCannotGoToAIIsReportedOnce(_ list: UnsentList) async throws {
+    /// A text file with no tunes is a failure of its own, also when the person did not want AI.
+    @Test(arguments: UnsentList.allCases, [false, true])
+    func aListThatCannotGoToAIIsReportedOnce(_ list: UnsentList, isFileWithNoTunes: Bool) async throws {
         let service = FakeImportService(
-            used: list == .noReadsLeft ? 3 : 0, limit: 3, isAllowanceKnown: list != .unknownAllowance)
+            used: list == .noReadsLeft ? 3 : 0, limit: list == .noFreeReads ? 0 : 3,
+            isAllowanceKnown: list != .unknownAllowance)
         let connection = Connection()
         let model = try await opened(service, connection: connection)
-        connection.isOffline = list == .offline
+        connection.isOffline = list == .offline || list == .turnedOffInSettings
         connection.hasService = list != .noService
+        if list == .turnedOffInSettings {
+            let userID = store.userID
+            try await store.write { writer in try writer.setAIAllowed(clerkUserID: userID, allowed: false) }
+        }
         // Each line is long too, as a list of short ones needs no AI.
         let more = (1...800).map {
             "\nand one more tune that we played there once and that nobody could name, which is number \($0)"
         }.joined()
         if list == .turnedOff { service.holdBeforeSend(FakeImportService.text) }
-        await paste(Self.untidyList + (list == .tooLong ? more : ""), in: model)
+        let text = Self.untidyList + (list == .tooLong ? more : "")
+        if isFileWithNoTunes {
+            model.readList = { _ in ListRead(tunes: [], lineCount: 4) }
+            try await openFile("tunes.txt", text, in: model)
+        } else {
+            await paste(text, in: model)
+        }
         switch list {
         case .notNow: model.declineAI()
         case .turnedOff:
@@ -393,7 +408,13 @@ struct ImportEventsTests {
             try await eventually { service.askedPages.count == 1 }
             try await Commands(store: store).setAIAllowed(clerkUserID: store.userID, kind: .text, allowed: false)
             service.release(FakeImportService.text)
-        case .offline, .noService, .unknownAllowance, .noReadsLeft, .tooLong: break
+        case .offline, .noService, .unknownAllowance, .noReadsLeft, .noFreeReads, .tooLong, .turnedOffInSettings:
+            break
+        }
+        if isFileWithNoTunes {
+            try await eventually { model.failure == ImportCopy.noTunesInFile }
+            #expect(failures == [[.string("file"), .string("unreadable_file")]])
+            return
         }
         try await eventually { model.page == .review }
         #expect(failures == (list.reason.map { [[.string("paste"), .string($0)]] } ?? []))
@@ -483,14 +504,16 @@ struct ImportEventsTests {
     }
 
     /// Neither opens the page of files, so the source is the file and not the one that was chosen.
-    @Test func aFileThatIsNotTakenIsReported() async throws {
+    @Test(arguments: [ImportSource.paste, .photos, .googleSheets, .playlistLink])
+    func aFileThatIsNotTakenIsReported(on source: ImportSource) async throws {
         let model = try await opened()
-        model.choose(.paste)
+        model.choose(source)
+        try await eventually { model.page == source.page }
         model.openFiles([root.url.appending(path: "tunes.pdf")])
         model.filePickerFailed(CocoaError(.fileReadNoPermission))
         #expect(model.failure != nil)
         #expect(failures == Array(repeating: [.string("file"), .string("unreadable_file")], count: 2))
-        #expect(chosenSources == [.string("paste")])
+        #expect(chosenSources == [.string(source.kind.rawValue)])
 
         // Each of these can be read, only not together.
         model.openFiles(["a.csv", "b.csv"].map { root.url.appending(path: $0) })

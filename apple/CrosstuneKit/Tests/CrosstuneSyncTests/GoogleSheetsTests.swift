@@ -314,6 +314,7 @@ struct GoogleSheetsTests {
 
     private static let failures: [(StubGoogle.Answer, GoogleSheetsError)] = [
         (.failure(.notConnectedToInternet), .offline), (.failure(.timedOut), .timedOut),
+        (.json("{}", status: 504), .timedOut),
         (.failure(.cannotConnectToHost), .other), (.json("{}", status: 403), .other), (.json("[]"), .other),
         // The token must reach no other address.
         (.redirect(to: "https://other.example/"), .other),
@@ -321,7 +322,7 @@ struct GoogleSheetsTests {
         (.json(#"{"valueRanges": [{"range": "Spring!A1:Z1000", "values": [["Sally Ann"]]}]}"#), .other),
     ]
 
-    @Test(arguments: 0..<7)
+    @Test(arguments: 0..<8)
     func aReadThatFailsSaysWhy(index: Int) async throws {
         let (answer, failure) = Self.failures[index]
         var answers = Answers()
