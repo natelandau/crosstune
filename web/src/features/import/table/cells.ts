@@ -80,8 +80,15 @@ export function cellAt(row: TableRow, column: number): Cell {
   return row.cells[column] ?? EMPTY_CELL
 }
 
-/** Read the cells of a table and leave out its empty rows. */
-export function readRows(rows: readonly (readonly string[])[]): TableRow[] {
+const readTables = new WeakMap<readonly (readonly string[])[], readonly TableRow[]>()
+
+/**
+ * Read the cells of a table and leave out its empty rows. The first read of a large table is
+ * slow, so the result is kept for as long as the table: never change the table after it.
+ */
+export function readRows(rows: readonly (readonly string[])[]): readonly TableRow[] {
+  const known = readTables.get(rows)
+  if (known) return known
   const read: TableRow[] = []
   rows.forEach((row, index) => {
     if (row.length === 0) return
@@ -89,6 +96,7 @@ export function readRows(rows: readonly (readonly string[])[]): TableRow[] {
     const lastFilled = cells.findLastIndex((cell) => !isEmptyCell(cell))
     if (lastFilled >= 0) read.push({ index, cells: cells.slice(0, lastFilled + 1) })
   })
+  readTables.set(rows, read)
   return read
 }
 

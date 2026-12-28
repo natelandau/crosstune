@@ -5,12 +5,14 @@ import { useEndOnClose } from '../../ui/useEndOnClose'
 import { useWindowFileDrop } from '../../ui/useFileDrop'
 import { useLatest } from '../../ui/useLatest'
 import { instrumentsFrom } from '../../domain/instruments'
+import { useFrame } from '../../platform/frame'
 import { holdMissingFileReload } from '../../platform/missingFileReload'
 import { useOnline, useSyncEngine } from '../../sync/SyncProvider'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { ImportEntry } from '../../usage/events'
 import { DISCARD } from '../capture/recordCopy'
 import { useSettingsRow } from '../settings/useSettingsRow'
+import { areSameChoices, firstChoices, leftInColumns, reviewOfColumns } from './columnChoices'
 import { DISCARD_IMPORT_MESSAGE, DISCARD_IMPORT_TITLE, PASTE_NOT_LOADED } from './importCopy'
 import {
   currentPage,
@@ -19,10 +21,13 @@ import {
   pageChanged,
   pageForward,
   pageOpened,
+  reviewAhead,
+  reviewReplaced,
   sourcePageOpened,
   START,
   type Basis,
   type ColumnChoices,
+  type ColumnsPageData,
   type FoundData,
   type FoundTable,
   type ImportPage,
@@ -36,13 +41,7 @@ import { replaceNullCharacters } from './replaceNullCharacters'
 import { useReview, type ReviewSession } from './review/useReview'
 import { linksToLookUp, resolveLinks, type LookupProgress } from './sources/resolveLinks'
 import { playlistServiceOf } from './sources/playlistLink'
-import {
-  changeColumnTarget,
-  changeHeaderRow,
-  chooseColumns,
-  findHeaderRow,
-  tunesFromTable,
-} from './table/columns'
+import { changeColumnTarget, changeHeaderRow } from './table/columns'
 import { ReaderLoadError } from './table/loadReader'
 import type { ColumnTarget } from './table/targets'
 
@@ -82,13 +81,19 @@ export interface ImportSession {
   isDraggingFiles: boolean
 
   chooseTab: (index: number) => void
-  /** Give a column of the shown table another target. */
+  /**
+   * Give a column of the shown table another target. On the review, this reads the tunes again,
+   * after a question when the person worked on them.
+   */
   changeColumn: (column: number, target: ColumnTarget) => void
   setHasColumnNames: (hasColumnNames: boolean) => void
   canImportColumns: boolean
   importColumns: () => void
 
   review: ReviewSession
+  /** What the review waits for, with the choices of its columns. */
+  leftToChoose: number
+  canAdd: boolean
   /** Open the page that edits one row of the review. */
   editTune: (row: string) => void
   openSetForAll: () => void
@@ -114,6 +119,17 @@ interface Refusal {
   id: number
 }
 
+/** The columns that a page shows, on their own page or over the tunes of the review. */
+function columnsOf(page: ImportPage): ColumnsPageData | null {
+  if (page.name === 'columns') return page
+  return page.name === 'review' ? page.columns : null
+}
+
+function leftInReviewColumns(page: ImportPage): number {
+  const choices = page.name === 'review' ? page.columns?.choices : null
+  return choices ? leftInColumns(choices) : 0
+}
+
 const HOLDS_FOUND: ReadonlySet<ImportPage['name']> = new Set(['tab', 'columns', 'review'])
 
 /**
@@ -129,6 +145,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const [closing, setClosing] = useState(false)
   const active = open && !closing
   const settings = useSettingsRow(active)
+  const isLarge = useFrame() !== 'phone'
 
   const [openedFor, setOpenedFor] = useState(false)
   const [history, setHistory] = useState(START)
@@ -214,25 +231,44 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     setHistory(change)
   }
 
-  // Once for each table, so a later change in Settings never undoes the person's choices.
   if (page.name === 'columns' && page.choices === null && settings !== undefined) {
-    const { rows, fromMarkdown } = page.table
-    const played = instrumentsFrom(settings)
-    const headerRow = findHeaderRow(rows, fromMarkdown)
-    const choices = { columns: chooseColumns(rows, played, headerRow), headerRow, played }
+    // Once for each table, so a later change in Settings never undoes the person's choices.
+    const choices = firstChoices(page.table, instrumentsFrom(settings))
     setHistory(pageChanged(history, { ...page, choices }))
+  } else if (page.name === 'columns' && page.choices && isLarge) {
+    // A large screen has the columns on the review. One with edits that was made with other
+    // columns stays, and Continue asks before it is replaced.
+    const ahead = pageForward(history, page)
+    if (ahead) setHistory(ahead)
+    else if (!reviewAhead(history) || !review.isEdited) {
+      const read = reviewOfColumns(page, page.choices)
+      review.start(read.tunes)
+      setHistory(pageOpened(history, read.page, page))
+    }
+  } else if (page.name === 'review' && !isLarge && leftInReviewColumns(page) > 0) {
+    // On a phone only the columns page can give the answers that are missing.
+    setHistory(pageBack(history))
   }
   const choices = page.name === 'columns' ? page.choices : null
-  const canImportColumns =
-    choices !== null &&
-    choices.columns.some(({ target }) => target === 'title') &&
-    !choices.columns.some(({ target }) => target === 'choose_instrument')
+  const canImportColumns = choices !== null && leftInColumns(choices) === 0
 
   const changeChoices = (change: (choices: ColumnChoices, table: FoundTable) => ColumnChoices) => {
-    setHistory((current) => {
-      const shown = currentPage(current)
-      if (shown.name !== 'columns' || !shown.choices) return current
-      return pageChanged(current, { ...shown, choices: change(shown.choices, shown.table) })
+    const shown = columnsOf(page)
+    if (!shown?.choices || review.pending) return
+    const choices = change(shown.choices, shown.table)
+    if (areSameChoices(choices, shown.choices)) return
+    if (page.name === 'columns') {
+      // The columns that the review ahead was made with, when the person chose them again.
+      const made = reviewAhead(history)?.columns
+      const isMade = made?.table === shown.table && made.choices
+      const again = isMade && areSameChoices(isMade, choices) ? made : null
+      setHistory((current) => pageChanged(current, again ?? { ...shown, choices }))
+      return
+    }
+    void replaceReview(() => {
+      const read = reviewOfColumns({ ...shown, choices }, choices)
+      review.restart(read.tunes)
+      setHistory((current) => reviewReplaced(current, read.page))
     })
   }
 
@@ -243,7 +279,9 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const receive = (source: ImportSource, basis: Basis, found: FoundData) => {
     if (found.kind === 'tunes') {
       review.start(found.tunes, found.listName)
-      move((current) => pageOpened(current, { name: 'review', source }, basis))
+      move((current) =>
+        pageOpened(current, { name: 'review', source, columns: null, tableRows: [] }, basis),
+      )
       return
     }
     if (found.kind === 'table') {
@@ -263,7 +301,12 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }
 
   const back = () => {
-    if (!review.pending) move(pageBack)
+    if (review.pending) return
+    move((current) => {
+      const before = pageBack(current)
+      // A large screen shows the columns on the review, so Back leads to where they came from.
+      return isLarge && currentPage(before).name === 'columns' ? pageBack(before) : before
+    })
   }
 
   const hasFound = history.visits.some((visit) => HOLDS_FOUND.has(visit.page.name))
@@ -456,14 +499,15 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     canImportColumns,
     importColumns: () => {
       if (page.name !== 'columns' || !choices || !canImportColumns || goForward(page)) return
-      const { rows, date1904, otherTunes } = page.table
-      const { columns, headerRow, played } = choices
       void replaceReview(() => {
-        const tunes = tunesFromTable(rows, columns, headerRow, { played, date1904 })
-        receive(page.source, page, { kind: 'tunes', tunes: [...tunes, ...otherTunes] })
+        const read = reviewOfColumns(page, choices)
+        review.start(read.tunes)
+        move((current) => pageOpened(current, read.page, page))
       })
     },
     review,
+    leftToChoose: review.leftToChoose + leftInReviewColumns(page),
+    canAdd: review.canAdd && leftInReviewColumns(page) === 0,
     editTune: (row) => move((current) => pageOpened(current, { name: 'edit', row })),
     openSetForAll: () => move((current) => pageOpened(current, { name: 'set_for_all' })),
     hasData,

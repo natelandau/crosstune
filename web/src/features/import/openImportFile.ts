@@ -13,9 +13,10 @@ import {
 } from './importCopy'
 import type { FoundData } from './importPages'
 import { ImportReadError, type ReadFailure } from './importReadError'
-import { readPastedText } from './readPastedText'
+import { readPastedText, tableFound } from './readPastedText'
 import { readTextFile, textSourceOf } from './readTextFile'
 import { ReaderLoadError } from './table/loadReader'
+import { readRows } from './table/cells'
 import { openWorkbook } from './table/openWorkbook'
 import { parseDelimited } from './table/parseDelimited'
 
@@ -80,15 +81,14 @@ export function refusalOf(files: readonly File[]): string | null {
 async function readFile(file: File): Promise<FoundData> {
   if (isWorkbookName(file.name)) {
     const workbook = await openWorkbook(new Uint8Array(await file.arrayBuffer()))
+    // The slow part of opening a tab, done while the person sees that the file is being read.
+    for (const { rows } of workbook.tabs) readRows(rows)
     return { kind: 'workbook', workbook, title: file.name.replace(/\.xlsx$/i, '') }
   }
   const text = await readTextFile(file)
   if (textSourceOf(file.name) === 'paste') return readPastedText(text)
   const rows = parseDelimited(text, 'file')
-  return {
-    kind: 'table',
-    table: { rows, fromMarkdown: false, date1904: false, otherTunes: [] },
-  }
+  return tableFound({ rows, fromMarkdown: false, date1904: false, otherTunes: [] })
 }
 
 function hasNoTunes(found: FoundData): boolean {

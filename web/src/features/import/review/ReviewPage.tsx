@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ButtonContext } from 'react-aria-components'
 import { useStampedDensity } from '../../../platform/density'
 import { useFrame } from '../../../platform/frame'
@@ -10,10 +10,16 @@ import { useLatest } from '../../../ui/useLatest'
 import { TITLE_FIELD } from '../../tune/tuneFormCopy'
 import { TITLE_REQUIRED } from '../../tune/tuneFormValues'
 import type { FoundTune } from '../foundTune'
+import { ColumnNamesSwitch } from '../ColumnNamesSwitch'
 import {
+  CHECK_THE_COLUMNS,
+  CHOOSE_TITLE_COLUMN,
   CLICK_TO_CHANGE,
+  columnReason,
+  COLUMNS_HELP_URL,
   HARD_TO_READ_NOTE,
   hardToReadHeader,
+  HELP_WITH_COLUMNS,
   IMPORT_HELP_URL,
   NO_TUNES_FOUND,
   notImportedNote,
@@ -28,19 +34,27 @@ import {
   WHAT_CAN_I_PASTE,
 } from '../importCopy'
 import { ImportHelp } from '../ImportHelp'
+import type { ColumnChoices, ColumnsPageData, FoundTable } from '../importPages'
 import { OPENER, openerMark } from '../openerMark'
+import type { TableRow } from '../table/cells'
+import type { ColumnTarget } from '../table/targets'
+import { useShownColumns } from '../useShownColumns'
+import { withoutColumnValues } from './columnText'
 import {
   FoundTuneRow,
   FoundTuneTableHeader,
   FoundTuneTableRow,
   ROW_KEY,
+  SheetRow,
   type FoundTuneActions,
 } from './FoundTuneRow'
 import { ReviewContext } from './ReviewContext'
-import { needsTitle, type ReviewRow } from './reviewModel'
+import { IMPORT_LIMIT, needsTitle, type ReviewRow } from './reviewModel'
 import { accessibleNames, nameOf } from './rowNames'
 import { SameNameQuestions } from './SameNameQuestions'
 import { SetForAllPage } from './SetForAllPage'
+import { SheetColumnsHeader } from './SheetColumnsHeader'
+import { narrowestTable, tuneColumn, type TuneColumn } from './tuneColumns'
 import { foundDetails, otherDetails, shortKeyText } from './tuneDetails'
 import { TuningQuestion } from './TuningQuestion'
 import { answeredTuning } from './tunings'
@@ -54,18 +68,27 @@ const NO_BUTTON_PROPS = {}
 export function ReviewPage({
   review,
   isPasted,
+  columnsPage,
+  tableRows,
+  onChangeColumn,
+  onHasColumnNames,
   onEdit,
   onSetForAll,
-}: {
+}: SheetActions & {
   review: ReviewSession
   /** True for a pasted list, whose rules a help page explains. */
   isPasted: boolean
+  /** The columns that the tunes were read with, or null for tunes that no table gave. */
+  columnsPage: ColumnsPageData | null
+  /** The table's row of each tune. */
+  tableRows: readonly TableRow[]
   /** Open the page of one row, on a phone. */
   onEdit: (row: string) => void
   onSetForAll: () => void
 }) {
   const { rows, dropped } = review
   const isPhone = useFrame() === 'phone'
+  const isTouch = useStampedDensity() === 'touch'
   const showsHelp =
     isPasted && (rows.length === 0 || dropped > 0 || rows.some((row) => row.shortened))
 
@@ -95,14 +118,40 @@ export function ReviewPage({
     [latest],
   )
 
-  const List = isPhone ? PhoneReview : LargeReview
+  // A phone has the columns on a page of their own.
+  const choices = isPhone ? null : (columnsPage?.choices ?? null)
+  const waitsForTitles =
+    choices !== null && !choices.columns.some(({ target }) => target === 'title')
   return (
     <ReviewContext value={review}>
       <div ref={content}>
         {dropped > 0 && <p className="t-secondary text-secondary px-4 pt-4">{OVER_LIMIT_NOTE}</p>}
-        {rows.length === 0 && <p className="t-body px-4 pt-4">{NO_TUNES_FOUND}</p>}
+        {rows.length === 0 && !waitsForTitles && (
+          <p className="t-body px-4 pt-4">{NO_TUNES_FOUND}</p>
+        )}
         {showsHelp && <ImportHelp label={WHAT_CAN_I_PASTE} href={IMPORT_HELP_URL} />}
-        {rows.length > 0 && <List review={review} actions={actions} onSetForAll={onSetForAll} />}
+        {columnsPage && choices && (
+          <SheetReview
+            review={review}
+            actions={actions}
+            table={columnsPage.table}
+            choices={choices}
+            tableRows={tableRows}
+            onChangeColumn={onChangeColumn}
+            onHasColumnNames={onHasColumnNames}
+          />
+        )}
+        {rows.length > 0 && isPhone && (
+          <PhoneReview review={review} actions={actions} onSetForAll={onSetForAll} />
+        )}
+        {rows.length > 0 && !isPhone && !choices && (
+          <LargeReview
+            review={review}
+            actions={actions}
+            note={isTouch ? TAP_TO_CHANGE : CLICK_TO_CHANGE}
+            header={<FoundTuneTableHeader />}
+          />
+        )}
       </div>
     </ReviewContext>
   )
@@ -111,7 +160,12 @@ export function ReviewPage({
 interface ListProps {
   review: ReviewSession
   actions: FoundTuneActions
-  onSetForAll: () => void
+}
+
+/** How the person changes what the columns of a table are imported as. */
+interface SheetActions {
+  onChangeColumn: (column: number, target: ColumnTarget) => void
+  onHasColumnNames: (hasColumnNames: boolean) => void
 }
 
 /** Find what each row shows: the names of its controls, its own values, and its notes. */
@@ -143,7 +197,7 @@ function notesOf(row: ReviewRow, notImported: readonly string[], saysHardToRead:
   ].join(' · ')
 }
 
-function PhoneReview({ review, actions, onSetForAll }: ListProps) {
+function PhoneReview({ review, actions, onSetForAll }: ListProps & { onSetForAll: () => void }) {
   const { rows, questions, played, defaultStatus } = review
   const { names, nameOfRow, ownTune, notes } = useRowTexts(review)
   const asking = new Set(questions.map(({ row }) => row))
@@ -200,11 +254,94 @@ function PhoneReview({ review, actions, onSetForAll }: ListProps) {
   )
 }
 
-function LargeReview({ review, actions }: ListProps) {
+/** The review of a table: its columns, to check and change, over its tunes. */
+function SheetReview({
+  review,
+  actions,
+  table,
+  choices,
+  tableRows,
+  onChangeColumn,
+  onHasColumnNames,
+}: ListProps &
+  SheetActions & {
+    table: FoundTable
+    choices: ColumnChoices
+    tableRows: readonly TableRow[]
+  }) {
+  const { columns: shown, rows } = useShownColumns(table, choices)
+  const columns = useMemo(
+    () => shown.map(({ name, choice }) => tuneColumn(choice.target, name)),
+    [shown],
+  )
+  const otherRows = useMemo(() => rows.slice(0, IMPORT_LIMIT), [rows])
+  const hasTitle = columns.some(({ target }) => target === 'title')
+  const id = useId()
+  const reasonId = (column: number) => `${id}-${column}`
+  return (
+    <LargeReview
+      review={review}
+      actions={actions}
+      note={hasTitle ? CHECK_THE_COLUMNS : CHOOSE_TITLE_COLUMN}
+      header={
+        <SheetColumnsHeader
+          shown={shown}
+          columns={columns}
+          reasonId={reasonId}
+          onChange={onChangeColumn}
+        />
+      }
+      sheet={{ columns, tableRows, otherRows }}
+    >
+      {shown.map(
+        ({ name, reason }, index) =>
+          reason && (
+            <p key={index} id={reasonId(index)} className="t-secondary px-4 pt-2 wrap-anywhere">
+              {columnReason(name, reason)}
+            </p>
+          ),
+      )}
+      <ColumnNamesSwitch isSelected={choices.headerRow !== null} onChange={onHasColumnNames} />
+      <ImportHelp label={HELP_WITH_COLUMNS} href={COLUMNS_HELP_URL} />
+    </LargeReview>
+  )
+}
+
+/** What a table adds to the list of its tunes. */
+interface SheetLayout {
+  columns: readonly TuneColumn[]
+  /** The table's row of each tune. */
+  tableRows: readonly TableRow[]
+  /** The rows to show while none of them gives a tune. */
+  otherRows: readonly TableRow[]
+}
+
+function LargeReview({
+  review,
+  actions,
+  note,
+  header,
+  sheet,
+  children,
+}: ListProps & {
+  /** What to do with the tunes, under how many there are. */
+  note: string
+  header: ReactNode
+  sheet?: SheetLayout
+  /** Shows between the note and the tunes. */
+  children?: ReactNode
+}) {
   const { rows, questions, tunings, turnsOn, played, defaultStatus } = review
   const { names, nameOfRow, ownTune, notes } = useRowTexts(review)
-  const isTouch = useStampedDensity() === 'touch'
   const isWide = useFrame() === 'wide'
+  const columns = sheet?.columns
+  const targets = useMemo(() => new Set(columns?.map(({ target }) => target)), [columns])
+  /** What the row's columns do not show. */
+  const detailsOf = (tune: FoundTune) => {
+    if (!sheet) return otherDetails(tune, played)
+    const others = withoutColumnValues(tune, targets)
+    return foundDetails(others, played, others.status)
+  }
   const hasQuestions =
     questions.length > 0 ||
     tunings.waiting.length > 0 ||
@@ -230,36 +367,65 @@ function LargeReview({ review, actions }: ListProps) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-3 px-4 pt-4">
           <div className="min-w-0 flex-1">
-            <p className="t-body font-semibold">{tunesFoundText(rows.length)}</p>
-            <p className="t-body text-secondary">{isTouch ? TAP_TO_CHANGE : CLICK_TO_CHANGE}</p>
+            {rows.length > 0 && (
+              <p className="t-body font-semibold">{tunesFoundText(rows.length)}</p>
+            )}
+            <p className="t-body text-secondary">{note}</p>
           </div>
-          <SetForAllButton review={review} />
+          {rows.length > 0 && <SetForAllButton review={review} />}
         </div>
+        {children}
         <ButtonContext value={NO_BUTTON_PROPS}>
-          <Group>
-            <FoundTuneTableHeader />
-            {rows.map((row, index) => {
-              const tune = ownTune(row)
-              const name = nameOfRow(row)
-              return (
-                <FoundTuneTableRow
-                  key={row.key}
-                  row={row}
-                  name={name}
-                  titleLabel={
-                    name === nameOf(row) ? TITLE_FIELD : repeatedTuneName(TITLE_FIELD, index + 1)
-                  }
-                  keyText={shortKeyText(tune)}
-                  status={tune.status ?? defaultStatus}
-                  details={otherDetails(tune, played)}
-                  notes={notes(row, tune, true)}
-                  actions={actions}
-                />
-              )
-            })}
-          </Group>
+          <TableScroller columnCount={columns?.length ?? null}>
+            <Group>
+              {header}
+              {rows.map((row, index) => {
+                const tune = ownTune(row)
+                const name = nameOfRow(row)
+                return (
+                  <FoundTuneTableRow
+                    key={row.key}
+                    row={row}
+                    name={name}
+                    titleLabel={
+                      name === nameOf(row) ? TITLE_FIELD : repeatedTuneName(TITLE_FIELD, index + 1)
+                    }
+                    keyText={shortKeyText(tune)}
+                    status={tune.status ?? defaultStatus}
+                    details={detailsOf(tune)}
+                    notes={notes(row, tune, true)}
+                    actions={actions}
+                    columns={columns}
+                    tableRow={sheet?.tableRows[index]}
+                  />
+                )
+              })}
+              {sheet &&
+                rows.length === 0 &&
+                sheet.otherRows.map((tableRow) => (
+                  <SheetRow key={tableRow.index} tableRow={tableRow} columns={sheet.columns} />
+                ))}
+            </Group>
+          </TableScroller>
         </ButtonContext>
       </div>
+    </div>
+  )
+}
+
+/** Lets the table of a sheet scroll sideways on its own, as its columns cannot wrap. */
+function TableScroller({
+  columnCount,
+  children,
+}: {
+  /** Null for the columns that always fit. */
+  columnCount: number | null
+  children: ReactNode
+}) {
+  if (columnCount === null) return children
+  return (
+    <div className="overflow-x-auto">
+      <div style={{ minWidth: narrowestTable(columnCount) }}>{children}</div>
     </div>
   )
 }

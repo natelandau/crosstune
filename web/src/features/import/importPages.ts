@@ -1,5 +1,6 @@
 import type { FoundTune } from './foundTune'
 import type { Instrument } from '../../api/vocabulary'
+import type { TableRow } from './table/cells'
 import type { ColumnChoice } from './table/columns'
 import type { Workbook } from './table/workbook'
 
@@ -23,6 +24,26 @@ export interface ColumnChoices {
   headerRow: number | null
   /** The instruments that were on in Settings as the columns were chosen. */
   played: ReadonlySet<Instrument>
+  /** The columns whose values were all found to name their instrument. */
+  namedTuningColumns: ReadonlySet<number>
+}
+
+/** The columns of a found table, and the only place that holds what they are imported as. */
+export interface ColumnsPageData {
+  name: 'columns'
+  source: ImportSource
+  table: FoundTable
+  /** Null until the instruments in Settings have been read. */
+  choices: ColumnChoices | null
+}
+
+export interface ReviewPageData {
+  name: 'review'
+  source: ImportSource
+  /** The columns that the tunes were read with, or null for tunes that no table gave. */
+  columns: ColumnsPageData | null
+  /** The table's row of each tune, in the order of the tunes. */
+  tableRows: readonly TableRow[]
 }
 
 /** What a source page found. A workbook leads to its tabs, a table to its columns. */
@@ -46,14 +67,8 @@ export type ImportPage =
   | { name: 'source' | 'photos' | 'paste' | 'link' | 'sheets' | 'file' | 'reading' }
   | { name: 'permission'; kind: 'photos' | 'text' }
   | { name: 'tab'; source: ImportSource; workbook: Workbook; title: string }
-  | {
-      name: 'columns'
-      source: ImportSource
-      table: FoundTable
-      /** Null until the instruments in Settings have been read. */
-      choices: ColumnChoices | null
-    }
-  | { name: 'review'; source: ImportSource }
+  | ColumnsPageData
+  | ReviewPageData
   | { name: 'edit'; row: string }
   | { name: 'set_for_all' }
   | { name: 'done'; added: number; merged: number }
@@ -95,6 +110,27 @@ export function pageBack(history: PageHistory): PageHistory {
  */
 export function pageChanged({ visits, at }: PageHistory, page: ImportPage): PageHistory {
   return { visits: visits.map((visit, index) => (index === at ? { ...visit, page } : visit)), at }
+}
+
+/** Put a review of the same table, with other columns, in place of the current review. */
+export function reviewReplaced(history: PageHistory, page: ReviewPageData): PageHistory {
+  const { visits, at } = history
+  const { columns } = page
+  return {
+    at,
+    visits: visits.map((visit, index) => {
+      if (index === at) return { page, basis: columns }
+      return index === at - 1 && columns && visit.page.name === 'columns'
+        ? { ...visit, page: columns }
+        : visit
+    }),
+  }
+}
+
+/** The review that Back left ahead of the current page, or null when there is none. */
+export function reviewAhead({ visits, at }: PageHistory): ReviewPageData | null {
+  const ahead = visits[at + 1]?.page
+  return ahead?.name === 'review' ? ahead : null
 }
 
 /** Pages that only lead on, so Back from the next page passes them. */

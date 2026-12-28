@@ -656,6 +656,16 @@ describe('the review', () => {
     await expect.element(row('Sally Goodin')).toBeVisible()
   })
 
+  it('a typed list name is work that a new file asks about', async () => {
+    await mount()
+    await review(['Cluck Old Hen'])
+    await chooseList(NEW_IMPORT_LIST, () =>
+      dialog().getByRole('textbox', { name: LIST_NAME_LABEL }).fill('Tuesday'),
+    )
+    await drop([csvFile()])
+    await expect.element(discardQuestion()).toBeVisible()
+  })
+
   it('asks before another tab replaces an edited review', async () => {
     await mount()
     const tab = (index: number) => button(`Tab ${index}`)
@@ -731,11 +741,10 @@ describe('the review', () => {
     },
   )
 
-  it('keeps a typed list that was not the one added', async () => {
+  it('keeps a typed list when a dropped text file is imported', async () => {
     await mount()
     await paste(['Red Haired Boy'])
-    await drop([csvFile()])
-    await button(CONTINUE).click()
+    await drop([new File(['Cluck Old Hen'], 'tunes.txt')])
     await button(addTunesLabel(1)).click()
     await button(IMPORT_ANOTHER_LIST).click()
     await source(PASTE).click()

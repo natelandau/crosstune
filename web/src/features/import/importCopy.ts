@@ -111,7 +111,7 @@ export function linksLookedUpText(done: number, total: number): string {
 }
 
 export function tabsText(title: string, n: number): string {
-  return `“${title}” has ${formatCount(n)} tabs.`
+  return `"${title}" has ${formatCount(n)} tabs.`
 }
 export const TABS_NOTE = 'Import one now, and the others after.'
 export function rowsText(n: number): string {
@@ -123,12 +123,19 @@ export function columnsFoundText(tunes: number, columns: number): string {
   return `Crosstune found ${countTunes(tunes)} in ${counted}.`
 }
 export const COLUMNS_NOTE = 'Change any column that looks wrong.'
+/** On a large screen, where the columns are over the tunes. */
+export const CHECK_THE_COLUMNS = 'Check that each column goes to the right place.'
 export const YOUR_COLUMNS = 'Your Columns'
 export const FIRST_ROW_IS_COLUMN_NAMES = 'First Row Is Column Names'
 export const COLUMN_GOES_TO = 'Column goes to'
 export const CHOOSE_TITLE_COLUMN = 'Choose the column that has the titles.'
 /** Stands for a name that a column does not have, by its place counted from 1. */
 export const unnamedColumn = (place: number) => `Column ${place}`
+/** Tells a column from others with the same name. */
+export const repeatedColumnName = (name: string, place: number) =>
+  `${name}, ${unnamedColumn(place)}`
+/** Why a column waits, where the reason is not beside it. */
+export const columnReason = (name: string, reason: string) => `${name}: ${reason}`
 /** Names the button that changes what a column is imported as. */
 export const columnButtonName = (name: string, target: string) => `${name}: ${target}`
 /** The groups of a column's menu, when its tuning has no instrument in its name. */

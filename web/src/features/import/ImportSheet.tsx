@@ -21,6 +21,7 @@ import {
   GOOGLE_SHEETS,
   IMPORT_ANOTHER_LIST,
   IMPORT_TUNES,
+  LOOKING_UP_LINKS,
   PASTE,
   PHOTOS,
   PLAYLIST_LINK,
@@ -77,6 +78,12 @@ function titleOf(page: ImportPage): string {
   }
 }
 
+/** What a screen reader hears as the page takes the focus: what it does now, or its title. */
+function spokenNameOf({ page, lookup }: ImportSession): string {
+  if (page.name === 'done') return importDoneTitle(page.added, page.merged)
+  return page.name === 'reading' && lookup ? LOOKING_UP_LINKS : titleOf(page)
+}
+
 // The pages between these are wide too, so the sheet keeps its size from one to the next.
 const WIDE_PAGES: ReadonlySet<ImportPage['name']> = new Set([
   'paste',
@@ -113,7 +120,7 @@ function primaryOf(session: ImportSession): SheetPrimary | undefined {
       return {
         label: writeTunesLabel(review.addCount, review.mergeCount),
         onPress: review.add,
-        isDisabled: primaryDisabled(review.canAdd, review.pending),
+        isDisabled: primaryDisabled(session.canAdd, review.pending),
       }
     case 'edit':
     case 'set_for_all':
@@ -177,12 +184,12 @@ export function ImportSheet({
           onPress: (track) => (isFreshPress() ? primary.onPress(track) : undefined),
         }
       }
-      accessory={page.name === 'review' && <LeftToChoose count={review.leftToChoose} />}
+      accessory={page.name === 'review' && <LeftToChoose count={session.leftToChoose} />}
       onClosed={onClosed}
     >
       <PageContent
         key={page.name}
-        name={page.name === 'done' ? importDoneTitle(page.added, page.merged) : titleOf(page)}
+        name={spokenNameOf(session)}
         isDropTarget={session.isDraggingFiles}
         page={page}
         visits={visits}
@@ -313,6 +320,10 @@ function CurrentPage({ session }: { session: ImportSession }) {
         <ReviewPage
           review={session.review}
           isPasted={page.source === 'paste'}
+          columnsPage={page.columns}
+          tableRows={page.tableRows}
+          onChangeColumn={session.changeColumn}
+          onHasColumnNames={session.setHasColumnNames}
           onEdit={session.editTune}
           onSetForAll={session.openSetForAll}
         />

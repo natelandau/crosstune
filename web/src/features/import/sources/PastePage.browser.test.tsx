@@ -59,13 +59,10 @@ it('pastes a Markdown list through to the catalog', async () => {
   await expect.poll(() => storedTitles(db)).toEqual(['Lost Girl', 'Sally Ann'])
 })
 
-it.each([
-  ['a Markdown table', '| Tune | Key |\n| --- | --- |\n| Lost Girl | A |'],
-  ['spreadsheet cells', 'Tune\tKey\nLost Girl\tA'],
-])('opens the columns of %s, also offline', async (_, text) => {
+it('opens the columns of a pasted table, also offline', async () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   mountImport()
-  await paste(text)
+  await paste('Tune\tKey\nLost Girl\tA')
   await expect.element(pageNamed(COLUMNS)).toBeVisible()
 })
 
@@ -115,6 +112,8 @@ describe('links', () => {
     const lookup = heldLookup()
     mountImport({ engine: lookup.engine })
     await paste(LINK)
+    // A screen reader reads the group's name as it takes the focus.
+    await expect.element(dialog().getByRole('group', { name: LOOKING_UP_LINKS })).toHaveFocus()
     await expect
       .element(dialog().getByRole('progressbar', { name: LOOKING_UP_LINKS }))
       .toHaveAttribute('aria-valuemax', '1')

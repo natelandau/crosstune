@@ -206,16 +206,35 @@ export function changeColumnTarget(
   })
 }
 
-/**
- * Read each row into a tune, with what each column was chosen to hold. No title, no tunes. The
- * instruments `played` settle which banjo a tuning such as `Banjo: capo 2` is for.
- */
+/** A tune and the row that it was read from. */
+export interface RowTune {
+  row: TableRow
+  tune: FoundTune
+}
+
+interface TableOptions {
+  /** Settles which banjo a tuning such as `Banjo: capo 2` is for. */
+  played: ReadonlySet<Instrument>
+  date1904: boolean
+}
+
+/** Read each row into a tune, with what each column was chosen to hold. No title, no tunes. */
 export function tunesFromTable(
   rows: Rows,
   choices: readonly ColumnChoice[],
   headerRow: number | null,
-  { played, date1904 }: { played: ReadonlySet<Instrument>; date1904: boolean },
+  options: TableOptions,
 ): FoundTune[] {
+  return rowTunesFromTable(rows, choices, headerRow, options).map(({ tune }) => tune)
+}
+
+/** Read the tunes of a table, each with its row, to show the row's other values beside it. */
+export function rowTunesFromTable(
+  rows: Rows,
+  choices: readonly ColumnChoice[],
+  headerRow: number | null,
+  options: TableOptions,
+): RowTune[] {
   if (!choices.some(({ target }) => target === 'title')) return []
   const tuneRows = rowsBelowNames(readRows(rows), headerRow)
   const columns = choices.flatMap(({ target }, index): ImportedColumn[] =>
@@ -229,9 +248,10 @@ export function tunesFromTable(
         ]
       : [],
   )
-  return tuneRows.flatMap(
-    ({ index }) => readRowTune(rows[index] ?? [], columns, { played, date1904 }) ?? [],
-  )
+  return tuneRows.flatMap((row) => {
+    const tune = readRowTune(rows[row.index] ?? [], columns, options)
+    return tune ? { row, tune } : []
+  })
 }
 
 function dateOrderOf(rows: readonly TableRow[], column: number) {

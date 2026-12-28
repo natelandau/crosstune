@@ -12,6 +12,7 @@ import {
   editTuneName,
   FIRST_ROW_IS_COLUMN_NAMES,
   leftToChooseText,
+  repeatedColumnName,
   tuningLabel,
   unnamedColumn,
 } from './importCopy'
@@ -33,6 +34,9 @@ async function change(name: string, from: ColumnTarget, to: string) {
     .getByRole('menuitemradio', { name: to, exact: true })
     .click()
 }
+
+const toggleColumnNames = () =>
+  dialog().getByRole('switch', { name: FIRST_ROW_IS_COLUMN_NAMES }).click({ force: true })
 
 it("Continue waits for the tuning column's instrument", async () => {
   const { db } = mountImport()
@@ -63,7 +67,7 @@ it('the switch for the names changes no target', async () => {
   const { db } = mountImport()
   await dropCsv('Tune,Extra', 'Lost Girl,x')
   await change('Extra', 'dont_import', COLUMN_TARGET_LABELS.notes)
-  await dialog().getByRole('switch', { name: FIRST_ROW_IS_COLUMN_NAMES }).click({ force: true })
+  await toggleColumnNames()
   await expect.element(column(unnamedColumn(2), 'notes')).toBeVisible()
   await button(CONTINUE).click()
   await button(addTunesLabel(2)).click()
@@ -83,6 +87,36 @@ it('asks before a changed column replaces an edited review', async () => {
   await button(CONTINUE).click()
   await importSheet.discardReview()
   await expect.element(button(editTuneName('Sally Ann'))).toBeVisible()
+})
+
+it('keeps an edited review while the columns end as they were', async () => {
+  mountImport()
+  await dropCsv('Tune,Other', 'Lost Girl,Sally Ann')
+  await button(CONTINUE).click()
+  await retitle('Lost Girl', 'Edited')
+  await button(BACK).click()
+  await change('Tune', 'title', TITLE_FIELD)
+  await toggleColumnNames()
+  await expect.element(column(unnamedColumn(1), 'title')).toBeVisible()
+  await toggleColumnNames()
+  await button(CONTINUE).click()
+  await expect.element(button(editTuneName('Edited'))).toBeVisible()
+})
+
+it('offers Tunings again after another choice, also with no column names', async () => {
+  mountImport()
+  await dropCsv('Tune,Tunings', 'Lost Girl,Violin: AEAE')
+  await toggleColumnNames()
+  await change(unnamedColumn(2), 'tunings', COLUMN_TARGET_LABELS.notes)
+  await change(unnamedColumn(2), 'notes', COLUMN_TARGET_LABELS.tunings)
+  await expect.element(column(unnamedColumn(2), 'tunings')).toBeVisible()
+})
+
+it('columns with one name have buttons with different names', async () => {
+  mountImport()
+  await dropCsv('Tune,Extra,Extra', 'Lost Girl,x,y')
+  await expect.element(column(repeatedColumnName('Extra', 2), 'dont_import')).toBeVisible()
+  await expect.element(column(repeatedColumnName('Extra', 3), 'dont_import')).toBeVisible()
 })
 
 it('keeps its place when a column changes', async () => {

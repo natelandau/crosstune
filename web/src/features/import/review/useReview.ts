@@ -48,6 +48,8 @@ export const NEW_LIST = '\u0000new'
 export interface ReviewSession {
   /** Start over with the tunes that a source found. */
   start: (tunes: readonly FoundTune[], listName?: string) => void
+  /** Start over with the tunes of the same source, read in another way. */
+  restart: (tunes: readonly FoundTune[]) => void
   reset: () => void
   /** True once the person changed or answered something, so a new start would lose it. */
   isEdited: boolean
@@ -181,17 +183,19 @@ export function useReview(
     [rowsToWrite, defaultStatus, played],
   )
 
-  const reportDue = useRef(false)
+  // Counts the reviews, so each is reported once.
+  const [reviewNumber, setReviewNumber] = useState(0)
+  const reportedNumber = useRef(0)
   useEffect(() => {
-    if (!reportDue.current || !names) return
-    reportDue.current = false
+    if (reportedNumber.current === reviewNumber || !names) return
+    reportedNumber.current = reviewNumber
     analytics.send('import_reviewed', {
       reader: 'plain',
       count_bucket: countBucket(rows.length),
       duplicate_bucket: countBucket(names.questions.length),
       has_warnings: rows.some((row) => row.shortened),
     })
-  }, [names, rows, analytics])
+  }, [names, rows, analytics, reviewNumber])
 
   const statuses = new Set(rows.map(({ tune }) => tune.status ?? defaultStatus))
   const [firstStatus = defaultStatus] = statuses
@@ -287,9 +291,10 @@ export function useReview(
 
   return {
     start: (tunes, name) => {
-      reportDue.current = true
+      setReviewNumber((current) => current + 1)
       fill(tunes, name)
     },
+    restart: (tunes) => fill(tunes),
     reset: () => fill([]),
     isEdited,
     rows,

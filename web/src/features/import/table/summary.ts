@@ -1,4 +1,6 @@
-import { cellAt, isEmptyCell, readRows, type TableRow } from './cells'
+import type { Instrument } from '../../../api/vocabulary'
+import { tuningOfInstrument } from '../list/tunings'
+import { cellAt, isEmptyCell, readCell, readRows, type TableRow } from './cells'
 import type { ColumnChoice } from './columns'
 import { rowsBelowNames } from './columnNames'
 import { namesInstruments } from './namedTunings'
@@ -24,7 +26,7 @@ export interface TableSummary {
   rows: readonly TableRow[]
 }
 
-/** Read what a page shows of a table. Keep the result: this reads every row. */
+/** Read what a page shows of a table. Keep the result: this goes through every row. */
 export function summarizeTable(
   rows: readonly string[][],
   headerRow: number | null,
@@ -58,9 +60,44 @@ function sampleOf(text: string): string {
   return isShort ? text : `${characters.slice(0, SAMPLE_CHARACTERS).join('').trimEnd()}…`
 }
 
-/** Count the rows that give a tune, or every row while no column holds the titles. */
-export function countTuneRows(rows: readonly TableRow[], columns: readonly ColumnChoice[]): number {
-  if (!columns.some(({ target }) => target === 'title')) return rows.length
-  const imported = columns.flatMap(({ target }, index) => (isImported(target) ? index : []))
-  return rows.filter((row) => imported.some((column) => !isEmptyCell(cellAt(row, column)))).length
+/**
+ * Count the rows that give a tune, or every row while no column holds the titles. A title that is
+ * only a number, such as `1.`, gives none.
+ */
+export function countTuneRows(
+  table: readonly (readonly string[])[],
+  rows: readonly TableRow[],
+  columns: readonly ColumnChoice[],
+): number {
+  const title = columns.findIndex(({ target }) => target === 'title')
+  if (title < 0) return rows.length
+  const others = columns.flatMap(({ target }, index) =>
+    isImported(target) && index !== title ? index : [],
+  )
+  return rows.filter(
+    (row) =>
+      others.some((column) => !isEmptyCell(cellAt(row, column))) ||
+      !isEmptyCell(readCell(table[row.index]?.[title] ?? '', 'title')),
+  ).length
+}
+
+/** The text of every value of a column. */
+export function columnTexts(rows: readonly TableRow[], column: number): string[] {
+  return rows.flatMap((row) => {
+    const cell = cellAt(row, column)
+    return isEmptyCell(cell) ? [] : cell.text
+  })
+}
+
+/** Whether there are several instruments and each has every one of the tunings. */
+export function haveSameTunings(
+  tunings: readonly string[],
+  instruments: readonly Instrument[],
+): boolean {
+  return (
+    instruments.length > 1 &&
+    [...new Set(tunings)].every((tuning) =>
+      instruments.every((instrument) => tuningOfInstrument(tuning, instrument) !== null),
+    )
+  )
 }

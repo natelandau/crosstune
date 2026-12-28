@@ -6,21 +6,24 @@ import { NOT_SET } from '../../../ui/fieldCopy'
 import { Checkbox } from '../../../ui/form/Checkbox'
 import { TextField } from '../../../ui/form/TextField'
 import { IconButton } from '../../../ui/IconButton'
-import { KEY, spokenKey } from '../../../ui/keyName'
+import { spokenKey } from '../../../ui/keyName'
 import { Menu, type MenuEntry } from '../../../ui/Menu'
 import { PressableRow } from '../../../ui/PressableRow'
 import { StatusGlyph } from '../../../ui/StatusGlyph'
 import { TAP_AREA } from '../../../ui/tapArea'
 import { choices } from '../../tune/menuChoices'
-import { STATUS_HEADER, TITLE_FIELD } from '../../tune/tuneFormCopy'
 import type { FoundTune } from '../foundTune'
 import { editTuneName, includeLabel, keyOfTune, moreDetailsName, statusOfTune } from '../importCopy'
 import { OPENER, openerMark } from '../openerMark'
+import type { TableRow } from '../table/cells'
+import { isImported, targetLabel } from '../table/targets'
+import { columnText, writtenText } from './columnText'
 import { FoundTuneFields } from './EditFoundTunePage'
 import { PhotoCrop } from './PhotoCrop'
 import { useReviewContext } from './ReviewContext'
 import type { ReviewRow } from './reviewModel'
 import { nameOf } from './rowNames'
+import { TUNE_COLUMNS, type TuneColumn } from './tuneColumns'
 
 /** What a row does, with handlers that stay the same from render to render. */
 export interface FoundTuneActions {
@@ -77,10 +80,8 @@ export const FoundTuneRow = memo(function FoundTuneRow({
   )
 })
 
-// The header and every row share these, so the columns line up.
-const KEY_COLUMN = 'w-26 shrink-0'
-const STATUS_COLUMN = 'w-32 shrink-0'
-const MORE_COLUMN = 'flex w-11 shrink-0 justify-center'
+/** The width of the button that opens a row's other fields, for every header and row. */
+export const MORE_COLUMN = 'flex w-11 shrink-0 justify-center'
 
 /** The column names over `FoundTuneTableRow`s, whose controls name themselves. */
 export function FoundTuneTableHeader() {
@@ -90,11 +91,46 @@ export function FoundTuneTableHeader() {
       className="t-secondary text-secondary flex min-h-(--size-regular) items-center gap-1 ps-1 pe-1"
     >
       <span className="w-(--target) shrink-0" />
-      <span className="min-w-0 flex-1">{TITLE_FIELD}</span>
-      <span className={`${KEY_COLUMN} px-2`}>{KEY}</span>
-      <span className={`${STATUS_COLUMN} px-2`}>{STATUS_HEADER}</span>
+      {TUNE_COLUMNS.map(({ target, width }) => (
+        <span key={target} className={target === 'title' ? width : `${width} px-2`}>
+          {targetLabel(target)}
+        </span>
+      ))}
       <span className={MORE_COLUMN} />
     </div>
+  )
+}
+
+/** A row of a table that gives no tune yet, to see its values while the columns are chosen. */
+export const SheetRow = memo(function SheetRow({
+  tableRow,
+  columns,
+}: {
+  tableRow: TableRow
+  columns: readonly TuneColumn[]
+}) {
+  return (
+    <div className="flex min-h-(--target) items-center gap-1 ps-1 pe-1">
+      <span className="w-(--target) shrink-0" />
+      {columns.map((column, index) => (
+        <ValueText key={index} column={column} text={writtenText(tableRow, index)} />
+      ))}
+      <span className={MORE_COLUMN} />
+    </div>
+  )
+})
+
+/** A value that a row only shows. */
+function ValueText({ column, text }: { column: TuneColumn; text: string }) {
+  const { name, target, width } = column
+  const tone = isImported(target) ? '' : 'text-secondary'
+  return (
+    <span className={`px-2 py-1 ${width}`}>
+      <span className={`t-body line-clamp-3 wrap-anywhere ${tone}`}>
+        {text && name && <span className="sr-only">{`${name}: `}</span>}
+        {text}
+      </span>
+    </span>
   )
 }
 
@@ -108,6 +144,8 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
   details,
   notes,
   actions,
+  columns = TUNE_COLUMNS,
+  tableRow,
 }: {
   row: ReviewRow
   /** What its controls call it. */
@@ -121,9 +159,74 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
   details: string
   notes: string
   actions: FoundTuneActions
+  columns?: readonly TuneColumn[]
+  /** The row of the imported table that the tune came from, with a cell for each column. */
+  tableRow?: TableRow
 }) {
   const [isOpen, setOpen] = useState(false)
   const { tune, key } = row
+
+  const drawValue = (column: TuneColumn, index: number) => {
+    const { target, width } = column
+    switch (target) {
+      case 'title':
+        return (
+          <div key={index} className={width}>
+            {/* The field has its own inset, so its text starts where its header does. */}
+            <div className={index === 0 ? '-ms-4' : '-mx-2'}>
+              <TextField
+                standalone
+                label={titleLabel}
+                value={tune.title}
+                maxLength={TUNE_LIMITS.title}
+                onChange={(title) => actions.change(key, { title })}
+              />
+            </div>
+          </div>
+        )
+      case 'key':
+        return (
+          <ValueMenu
+            key={index}
+            name={keyOfTune(name)}
+            className={width}
+            items={() =>
+              choices(tune.key ?? '', ALL_KEYS, (value) =>
+                actions.change(key, { key: value || null }),
+              ).map((item) => ({ ...item, accessibleName: spokenKey(item.label) }))
+            }
+          >
+            <span className={`truncate ${keyText ? '' : 'text-secondary'}`}>
+              {keyText ?? NOT_SET}
+            </span>
+          </ValueMenu>
+        )
+      case 'status':
+        return (
+          <ValueMenu
+            key={index}
+            name={statusOfTune(name)}
+            className={width}
+            items={() =>
+              choices(
+                status,
+                STATUSES,
+                (value) => {
+                  if (value) actions.change(key, { status: value })
+                },
+                { label: (value) => STATUS_LABELS[value], withNone: false },
+              )
+            }
+          >
+            <StatusGlyph status={status} labelled />
+          </ValueMenu>
+        )
+      default:
+        return (
+          <ValueText key={index} column={column} text={columnText(target, tune, tableRow, index)} />
+        )
+    }
+  }
   return (
     <div {...{ [ROW_KEY]: key }}>
       <div className="flex items-center gap-1 ps-1 pe-1">
@@ -132,44 +235,7 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
           isSelected={row.included}
           onChange={(included) => actions.setIncluded(key, included)}
         />
-        <div className="-ms-4 min-w-0 flex-1">
-          <TextField
-            standalone
-            label={titleLabel}
-            value={tune.title}
-            maxLength={TUNE_LIMITS.title}
-            onChange={(title) => actions.change(key, { title })}
-          />
-        </div>
-        <ValueMenu
-          name={keyOfTune(name)}
-          className={KEY_COLUMN}
-          items={() =>
-            choices(tune.key ?? '', ALL_KEYS, (value) =>
-              actions.change(key, { key: value || null }),
-            ).map((item) => ({ ...item, accessibleName: spokenKey(item.label) }))
-          }
-        >
-          <span className={`truncate ${keyText ? '' : 'text-secondary'}`}>
-            {keyText ?? NOT_SET}
-          </span>
-        </ValueMenu>
-        <ValueMenu
-          name={statusOfTune(name)}
-          className={STATUS_COLUMN}
-          items={() =>
-            choices(
-              status,
-              STATUSES,
-              (value) => {
-                if (value) actions.change(key, { status: value })
-              },
-              { label: (value) => STATUS_LABELS[value], withNone: false },
-            )
-          }
-        >
-          <StatusGlyph status={status} labelled />
-        </ValueMenu>
+        {columns.map(drawValue)}
         <span className={MORE_COLUMN}>
           <IconButton
             icon={isOpen ? ChevronUp : ChevronDown}
