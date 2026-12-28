@@ -168,6 +168,8 @@ struct FoundTitleField: View {
             .contentMask()
             .textEntry(.name)
             .characterLimit(Vocabulary.Limits.Tune.title, text: title)
+            // Under its heading in a right-to-left layout too, whatever script the title is in.
+            .multilineTextAlignment(strategy: .layoutBased)
             .accessibilityLabel(shown.accessibleName.titleField)
             .focused($isFocused)
             .onChange(of: isFocused) {

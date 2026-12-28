@@ -188,6 +188,17 @@ private struct SidewaysOffset: Equatable {
     }
 }
 
+extension GeometryProxy {
+    /// How far this content of a sideways scroll view is scrolled. A frame starts at the left in every
+    /// layout, but a scroll view starts at the leading edge, as the shared offset and a drawn offset do.
+    fileprivate func scrolledSideways(_ direction: LayoutDirection) -> CGFloat {
+        let space = NamedCoordinateSpace.scrollView(axis: .horizontal)
+        let frame = frame(in: space)
+        guard direction == .rightToLeft, let room = bounds(of: space) else { return -frame.minX }
+        return frame.maxX - room.width
+    }
+}
+
 /// A sideways scroll view whose content is drawn at the offset that its table shares.
 private struct SharedSidewaysScroll<Content: View>: View {
     private let placement: TableColumnsPlacement
@@ -195,6 +206,7 @@ private struct SharedSidewaysScroll<Content: View>: View {
     private let showsBar: Bool
     private let content: Content
 
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var id = UUID()
     @State private var position = ScrollPosition()
     /// Where this scroll view itself is.
@@ -222,8 +234,8 @@ private struct SharedSidewaysScroll<Content: View>: View {
         ScrollView(.horizontal) {
             content
                 .padding(Self.focusRingRoom)
-                .visualEffect { content, geometry in
-                    content.offset(x: -geometry.frame(in: .scrollView(axis: .horizontal)).minX - shared)
+                .visualEffect { [layoutDirection] content, geometry in
+                    content.offset(x: geometry.scrolledSideways(layoutDirection) - shared)
                 }
         }
         .scrollIndicators(showsBar && layout.end > 0 ? .automatic : .never)

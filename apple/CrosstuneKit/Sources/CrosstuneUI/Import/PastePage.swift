@@ -38,6 +38,8 @@ struct PastePage: View {
                     TextEditor(text: $model.text)
                         .contentMask()
                         .textEntry(.prose)
+                        // Text starts where the placeholder does, whatever script it is in.
+                        .multilineTextAlignment(strategy: .layoutBased)
                         .focused($isTextFocused)
                         .frame(minHeight: 200)
                         .accessibilityLabel(ImportCopy.pasteLabel)
