@@ -12,9 +12,11 @@ private let maxJSONBytes = 256_000
 
 extension URLSession {
     /// A session for looking up pasted links. It keeps no cache, cookies, or credentials, so a
-    /// lookup carries nothing from one site to another and leaves nothing behind.
+    /// lookup carries nothing from one site to another and leaves nothing behind. A request gives up
+    /// after five seconds with no data.
     public static let linkLookup: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 5
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
@@ -28,19 +30,20 @@ extension URLSession {
 /// whichever looked it up.
 public struct LinkLookup: Sendable {
     private let session: URLSession
-    private let timeout: Duration
+    private let limit: Duration
     private let clock: any Clock<Duration>
 
     /// - Parameters:
-    ///   - timeout: How long one request may wait for each answer; the whole lookup gives up
-    ///     after three times this.
-    ///   - clock: Times the whole lookup's deadline. A test passes a clock it moves by hand.
+    ///   - session: Sends the request. It also sets how long the request may wait for data, which is
+    ///     always real time.
+    ///   - limit: How long the whole lookup may take.
+    ///   - clock: Times `limit`. A test passes a clock it moves by hand.
     public init(
-        session: URLSession = .linkLookup, timeout: Duration = .seconds(5),
+        session: URLSession = .linkLookup, limit: Duration = .seconds(15),
         clock: any Clock<Duration> = ContinuousClock()
     ) {
         self.session = session
-        self.timeout = timeout
+        self.limit = limit
         self.clock = clock
     }
 
@@ -67,7 +70,7 @@ public struct LinkLookup: Sendable {
         let link = unresolvedLink(raw)
         guard let request = metadataRequest(for: link) else { return link }
         do {
-            let body = try await withDeadline(timeout * 3, on: clock) { try await fetch(request) }
+            let body = try await withDeadline(limit, on: clock) { try await fetch(request) }
             return try readMetadata(link, body: body)
         } catch let failure as LookupFailure where failure.isAboutTheLink {
             return link
@@ -75,7 +78,7 @@ public struct LinkLookup: Sendable {
     }
 
     private func fetch(_ request: MetadataRequest) async throws -> MetadataBody {
-        var urlRequest = URLRequest(url: try address(request), timeoutInterval: timeout.seconds)
+        var urlRequest = URLRequest(url: try address(request))
         if request.kind == .html { urlRequest.setValue("text/html", forHTTPHeaderField: "Accept") }
         let (bytes, response) = try await session.bytes(for: urlRequest)
         if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
