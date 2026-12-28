@@ -13,6 +13,7 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
         case trickle
         /// Sends `body` in chunks, one at a time, until all are sent or the lookup stops reading.
         case page(Data)
+        case status(Int)
         /// Sends `head`, then filler in chunks, and never finishes, so a lookup ends only by
         /// stopping its read.
         case endlessPage(head: Data)
@@ -64,6 +65,12 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
             else { return }
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             send(body, from: 0)
+        case .status(let status):
+            guard let url = request.url,
+                let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
+            else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
         case .endlessPage(let head):
             guard let url = request.url,
                 let response = HTTPURLResponse(
@@ -185,6 +192,21 @@ struct LinkLookupTests {
 
         #expect(link == unresolvedLink(raw))
         #expect(link.url == "https://unreachable.example/a?b=1")
+    }
+
+    /// An import stops asking a service that does not work, and only such a one.
+    @Test(arguments: [
+        (StubLinkSite.Answer.status(404), true), (.status(401), true), (.status(429), false), (.status(503), false),
+        (.failure, false),
+    ])
+    func tellsALinkWithNoTitleFromAServiceThatDoesNotWork(answer: StubLinkSite.Answer, isAnswer: Bool) async {
+        let host = "\(UUID().uuidString.lowercased()).example"
+        let raw = "https://\(host)/tune"
+        let lookup = LinkLookup(session: StubLinkSite.session(host: host, answer: answer))
+
+        let link = try? await lookup.lookUp(raw)
+
+        #expect(link == (isAnswer ? unresolvedLink(raw) : nil))
     }
 
     @Test(arguments: [

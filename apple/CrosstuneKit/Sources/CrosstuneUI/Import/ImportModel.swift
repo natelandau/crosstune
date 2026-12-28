@@ -15,6 +15,10 @@ public final class ImportModel {
     public var text = ""
     /// Whether the rules likely read the last list badly, so a reader that knows more should try.
     private(set) var listNeedsAI = false
+    /// The link to a playlist that the person gave, for the page that reads it.
+    private(set) var playlist = ""
+    /// How far the lookup of a list's links has come, while it runs.
+    private(set) var linkProgress: LinkLookupProgress?
     /// The opened file while the person chooses one of its tabs.
     private(set) var workbook: FoundWorkbook?
     /// The table that the review is made from, with the choices of its columns. The page of the
@@ -67,6 +71,8 @@ public final class ImportModel {
     var readFile: @Sendable (URL) async throws -> Data = { try ImportFile.read($0) }
     /// Reads a text into tunes, off the main actor. A test can hold a read open.
     var readList: @Sendable (String) async throws -> ListRead = { try ListReader.read($0) }
+    /// Asks a link's service for its title, on this device. A test gives its own answers.
+    var lookUpLink: @Sendable (String) async throws -> ResolvedLink = { try await LinkLookup().lookUp($0) }
 
     private var hasReportedOpening = false
     /// Whether a tab of ``workbook`` was imported, so closing loses nothing of the person's.
@@ -208,13 +214,14 @@ public final class ImportModel {
         cancelRead = nil
         isReading = false
         pendingChoices = nil
+        linkProgress = nil
     }
 
     // MARK: Closing
 
     /// Whether closing would lose something that the person gave.
     public var hasSomethingToLose: Bool {
-        hasText || review != nil || columns != nil || (workbook != nil && !hasImportedTab)
+        hasText || !playlist.isEmpty || review != nil || columns != nil || (workbook != nil && !hasImportedTab)
     }
 
     /// Closes the sheet, after a question when there is something to lose.
@@ -225,6 +232,9 @@ public final class ImportModel {
             model.isClosed = true
         }
     }
+
+    /// Stops a read once the sheet is gone, however it closed.
+    public func sheetDidClose() { stopReading() }
 
     /// Answers the discard question with Discard. `isStrayPress` as in ``add(isStrayPress:)``.
     public func discard(isStrayPress: Bool = false) {
@@ -327,6 +337,13 @@ public final class ImportModel {
         let text = text
         let basis = ImportBasis.text(text)
         guard !history.isNext(from: basis) else { return await goForward() }
+        guard playlistLink(in: text) == nil else {
+            replaceReview { model in
+                model.playlist = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                model.changePage { $0.open(.link, from: basis) }
+            }
+            return
+        }
         let (store, readList) = (store, readList)
         let result = await read(for: startReading()) {
             let opening = try await ReviewSession.Opening.read(from: store)
@@ -355,18 +372,53 @@ public final class ImportModel {
     }
 
     /// Goes on with what a source gave: a list to the review, a table to its columns, and a file
-    /// with several tabs to those.
+    /// with several tabs to those. The links of a list that name its tunes are looked up first.
     private func open(_ found: FoundData, opening: ReviewSession.Opening, from basis: ImportBasis?) {
         switch found {
         case .list(let read, let needsAI):
             listNeedsAI = needsAI
-            openReview(makeReview(of: read, opening: opening), from: basis)
+            let linkCount = isOfflineNow() ? 0 : linksToLookUp(read.tunes).count
+            if linkCount > 0 {
+                changePage { $0.open(.reading) }
+                let page = startReading()
+                linkProgress = LinkLookupProgress(done: 0, total: linkCount)
+                Task { await lookUpLinks(of: read, for: page, from: basis) }
+            } else {
+                openReview(makeReview(of: read, opening: opening), from: basis)
+            }
         case .table(let table): openColumns(table, opening: opening, from: basis)
         case .workbook(let workbook):
             self.workbook = workbook
             hasImportedTab = false
             changePage { $0.open(.tab, from: basis) }
         }
+    }
+
+    /// Names the tunes that hold only links, then opens the review. A link that could not be looked up
+    /// leaves its tune with no title, which the review asks for.
+    private func lookUpLinks(of list: ListRead, for page: Int, from basis: ImportBasis?) async {
+        let (store, lookUpLink) = (store, lookUpLink)
+        let showProgress: @Sendable (LinkLookupProgress) async -> Void = { [weak self] progress in
+            await self?.showLinkProgress(progress, for: page)
+        }
+        let result = await read(for: page) {
+            let named = await resolveLinks(list.tunes, lookUp: lookUpLink, onProgress: showProgress)
+            try Task.checkCancellation()
+            return (
+                ListRead(tunes: named, lineCount: list.lineCount), try await ReviewSession.Opening.read(from: store)
+            )
+        }
+        switch result {
+        case nil: return
+        case .failure(let error): report(error)
+        case .success(let (named, opening)):
+            openReview(makeReview(of: named, opening: opening), from: basis)
+        }
+    }
+
+    private func showLinkProgress(_ progress: LinkLookupProgress, for page: Int) {
+        guard page == pageChanges else { return }
+        linkProgress = progress
     }
 
     private func makeReview(
@@ -426,12 +478,15 @@ public final class ImportModel {
         guard let columns else { return }
         guard !history.isNext(from: .columns(columns.choices)) else { return await goForward() }
         guard let opening = await readOpening(for: startReading()) else { return }
-        replaceReview { $0.openReviewOfColumns(opening: opening) }
+        askDiscard(when: review?.hasWorkOnRows == true) { $0.openReviewOfColumns(opening: opening) }
     }
 
     private func openReviewOfColumns(opening: ReviewSession.Opening) {
         guard let columns else { return }
-        openReview(makeReview(of: columns, opening: opening), from: .columns(columns.choices))
+        let next = makeReview(of: columns, opening: opening)
+        // A review that is still ahead is of the same table.
+        if let review { next.continueWork(of: review) }
+        openReview(next, from: .columns(columns.choices))
     }
 
     private func makeReview(of table: ReadTable, opening: ReviewSession.Opening) -> ReviewSession {
@@ -445,7 +500,7 @@ public final class ImportModel {
         guard showsColumnsOnReview, page == .columns, let columns else { return }
         if history.isNext(from: .columns(columns.choices)) {
             changePage { $0.goForward() }
-        } else if review?.isEdited != true {
+        } else if review?.hasWorkOnRows != true {
             openReviewOfColumns(opening: opening)
         }
     }
@@ -606,8 +661,9 @@ public final class ImportModel {
         defer { isAdding = false }
         do {
             let result = try await review.add()
-            // A list that the person typed and did not import stays.
+            // A list or a link that the person gave and did not import stays.
             if history.contains(.paste) { text = "" }
+            if history.contains(.link) { playlist = "" }
             if history.contains(.tab) { hasImportedTab = true }
             changePage { $0 = ImportPageHistory(from: .done(added: result.added, merged: result.merged)) }
         } catch CommandError.importTargetsGone(let rows) {

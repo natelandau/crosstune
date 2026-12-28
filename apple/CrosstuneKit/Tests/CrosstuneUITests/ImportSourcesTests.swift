@@ -107,6 +107,95 @@ struct ImportSourcesTests {
         #expect(model.listNeedsAI == needsAI)
     }
 
+    // MARK: Links
+
+    private nonisolated static let trackLink = "https://tracks.example/a"
+
+    /// A model that shows its lookup of ``trackLink``, which waits until the test yields to
+    /// `answer`.
+    private func lookingUp(
+        isOffline: Bool = false
+    ) async throws -> (model: ImportModel, answer: AsyncStream<Void>.Continuation) {
+        try await seed()
+        let model = ImportModel(
+            store: store, analytics: .noop, entry: .settings, isOffline: { isOffline }, hasImportService: { true })
+        let (answers, answer) = AsyncStream.makeStream(of: Void.self)
+        model.lookUpLink = { url in
+            for await _ in answers { break }
+            try Task.checkCancellation()
+            return ResolvedLink(
+                provider: "other", url: url, title: "Sally Ann - Ann", trackTitle: "Sally Ann", performer: "Ann")
+        }
+        model.choose(.paste)
+        model.text = Self.trackLink
+        await model.continueToNextPage()
+        return (model, answer)
+    }
+
+    @Test func aPastedLinkIsNamedBeforeTheReview() async throws {
+        let (model, answer) = try await lookingUp()
+        #expect(model.page == .reading)
+        #expect(model.linkProgress == LinkLookupProgress(done: 0, total: 1))
+        answer.yield()
+        try await eventually { model.page == .review }
+        #expect(model.review?.rows.map(\.tune.title) == ["Sally Ann"])
+        #expect(model.review?.rows.map(\.tune.performer) == ["Ann"])
+        #expect(model.review?.rows.first?.tune.links == [FoundLink(url: Self.trackLink, title: "Sally Ann - Ann")])
+
+        // Back passes the lookup, and Continue does not look the links up again.
+        let review = model.review
+        model.back()
+        #expect(model.page == .paste)
+        await model.continueToNextPage()
+        #expect(model.page == .review)
+        #expect(model.review === review)
+    }
+
+    @Test func leavingTheLookupStopsIt() async throws {
+        let (model, answer) = try await lookingUp()
+        model.back()
+        #expect(model.page == .paste)
+        #expect(model.isReading == false)
+        answer.yield()
+        #expect(try await poll(timeout: .milliseconds(200)) { model.page != .paste } == false)
+        // Continue starts again.
+        await model.continueToNextPage()
+        #expect(model.page == .reading)
+        model.back()
+
+        // The page of a file has no Continue to a lookup that has stopped.
+        model.readFile = { _ in Data(Self.trackLink.utf8) }
+        model.lookUpLink = { url in
+            // Ends only when it is cancelled.
+            try await Task.sleep(for: .seconds(3600))
+            return unresolvedLink(url)
+        }
+        model.openFiles([root.url.appending(path: "links.txt")])
+        try await eventually { model.page == .reading }
+        model.back()
+        #expect(model.page == .file)
+        #expect(model.showsContinue == false)
+    }
+
+    @Test func aLinkWithNoNameWaitsForATitle() async throws {
+        let (model, _) = try await lookingUp(isOffline: true)
+        #expect(model.page == .review)
+        #expect(model.review?.rows.map(\.tune.title) == [""])
+        #expect(model.hasTunesToAdd == false)
+    }
+
+    @Test(arguments: [
+        "https://music.apple.com/us/playlist/jam/pl.abc123", " https://open.spotify.com/playlist/37i9dQZF1DX\n",
+    ])
+    func aPastedPlaylistOpensThePageOfPlaylists(text: String) async throws {
+        let model = try await pasted(text, isWide: false)
+        #expect(model.page == .link)
+        #expect(model.playlist == text.trimmingCharacters(in: .whitespacesAndNewlines))
+        model.back()
+        model.text = ""
+        #expect(model.hasSomethingToLose)
+    }
+
     // MARK: Columns
 
     @Test("Continue waits for the tuning column's instrument", arguments: [false, true])
@@ -183,14 +272,21 @@ struct ImportSourcesTests {
         #expect(review.list == (work == .list ? .new(name: "Fall jam") : .none))
     }
 
-    @Test func aListLostBeforeAColumnChangeIsStillSaid() async throws {
-        let model = try await pasted(Self.keyTable, isWide: true)
+    @Test(arguments: [false, true])
+    func aListLostBeforeAColumnChangeIsStillSaid(isWide: Bool) async throws {
+        let model = try await pasted(Self.keyTable, isWide: isWide)
+        if !isWide { await model.continueToNextPage() }
         let list = try await store.write { writer in try writer.createList("Chosen", at: noon) }
         let earlier = try #require(model.review)
         earlier.refresh(try await ReviewSession.Opening.read(from: store))
         earlier.listKey = .existing(list)
         try await store.write { writer in try writer.deleteList(list, at: noon) }
+        earlier.refresh(try await ReviewSession.Opening.read(from: store))
+        if !isWide { model.back() }
         await model.setTarget(.dontImport, forColumn: 1)?.value
+        if !isWide { await model.continueToNextPage() }
+        #expect(model.page == .review)
+        #expect(model.review !== earlier)
 
         model.readyMainButton(after: model.mainButtonWait)
         await #expect(throws: CommandError.listNotFound) { try await model.add() }

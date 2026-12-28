@@ -47,15 +47,29 @@ public struct LinkLookup: Sendable {
     /// The link `raw` names, with what its service says about it. Never fails: a lookup that
     /// cannot finish gives the link untitled, which a later sync titles.
     public func resolve(_ raw: String) async -> ResolvedLink {
+        do {
+            return try await lookUp(raw)
+        } catch is CancellationError {
+            return unresolvedLink(raw)
+        } catch {
+            let link = unresolvedLink(raw)
+            let host = metadataRequest(for: link)?.url.host() ?? "?"
+            logger.info("Lookup of a link on \(host, privacy: .public) failed: \(error)")
+            return link
+        }
+    }
+
+    /// Looks a link up like ``resolve(_:)``, for a caller that must know whether its service works.
+    /// A service that knows nothing of the link has answered, and gives it untitled.
+    ///
+    /// - Throws: When the service cannot be reached, or does not answer as it should.
+    public func lookUp(_ raw: String) async throws -> ResolvedLink {
         let link = unresolvedLink(raw)
         guard let request = metadataRequest(for: link) else { return link }
         do {
             let body = try await withDeadline(timeout * 3, on: clock) { try await fetch(request) }
             return try readMetadata(link, body: body)
-        } catch is CancellationError {
-            return link
-        } catch {
-            logger.info("Lookup of a link on \(request.url.host() ?? "?", privacy: .public) failed: \(error)")
+        } catch let failure as LookupFailure where failure.isAboutTheLink {
             return link
         }
     }
@@ -65,7 +79,9 @@ public struct LinkLookup: Sendable {
         if request.kind == .html { urlRequest.setValue("text/html", forHTTPHeaderField: "Accept") }
         let (bytes, response) = try await session.bytes(for: urlRequest)
         if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
-            throw LookupFailure(description: "status \(status), expected 2xx")
+            // Too many requests, or an answer that took too long, says nothing about the link itself.
+            let isAboutTheLink = (400..<500).contains(status) && ![408, 425, 429].contains(status)
+            throw LookupFailure(description: "status \(status), expected 2xx", isAboutTheLink: isAboutTheLink)
         }
         let cap = request.kind == .html ? maxPageBytes : maxJSONBytes
         var data = Data()
@@ -103,6 +119,8 @@ public struct LinkLookup: Sendable {
 
 private struct LookupFailure: Error, CustomStringConvertible {
     let description: String
+    /// Whether the service works and refused this link alone, such as one to a deleted video.
+    var isAboutTheLink = false
 }
 
 private let queryUnreserved = CharacterSet(

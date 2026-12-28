@@ -121,8 +121,12 @@ struct ImportPageHistory: Equatable, Sendable {
         index = min(index + 1, visits.count - 1)
     }
 
+    /// Goes back one page. A page that only leads on does not stay ahead, since what it did has
+    /// stopped.
     mutating func goBack() {
-        index = max(index - 1, 0)
+        guard index > 0 else { return }
+        if visits[index].page.isPassing { visits.removeSubrange(index...) }
+        index -= 1
     }
 
     /// Goes back to the last visit of `page`, or nowhere when there is none.

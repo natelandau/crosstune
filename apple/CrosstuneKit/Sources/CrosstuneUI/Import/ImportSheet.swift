@@ -257,7 +257,7 @@ struct ImportFailure: ViewModifier {
     private var pageColor: Color {
         #if os(iOS)
             switch model.page {
-            case .source, .paste, .file, .tab, .columns, .review, .editTune, .setForAll:
+            case .source, .paste, .file, .tab, .columns, .reading, .review, .editTune, .setForAll:
                 Palette.groupedBackground
             default: Palette.pageBackground
             }
@@ -292,7 +292,8 @@ private struct ImportPageContent: View {
             DonePage(added: added, merged: merged, close: model.requestClose) {
                 model.importAnotherList(isStrayPress: returnKey.isStrayPress)
             }
-        case .permission, .photos, .link, .sheets, .reading:
+        case .reading: ReadingPage(model: model)
+        case .permission, .photos, .link, .sheets:
             // Keeps the page filled, so its title and a drop still have a place.
             Color.clear
         }
@@ -352,6 +353,7 @@ private struct ImportLifecycle: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .onDisappear(perform: model.sheetDidClose)
             .task(id: hasRoomForColumns) { await model.setShowsColumnsOnReview(hasRoomForColumns) }
             .task(id: model.mainButtonWait) {
                 let wait = model.mainButtonWait

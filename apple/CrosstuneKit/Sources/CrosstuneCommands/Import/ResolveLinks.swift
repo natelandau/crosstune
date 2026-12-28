@@ -1,0 +1,138 @@
+import CrosstuneVocabulary
+import Foundation
+
+/// How many of an import's links have been looked up.
+public struct LinkLookupProgress: Equatable, Sendable {
+    public let done: Int
+    public let total: Int
+
+    public init(done: Int, total: Int) {
+        self.done = done
+        self.total = total
+    }
+}
+
+/// How many lookups run at once.
+private let lookupsAtOnce = 5
+/// A service that fails for this many links in a row is likely down, so the rest of its links are
+/// not looked up.
+private let mostFailuresInARow = 10
+/// How long the lookups go on when no service answers. There is no limit while any does.
+private let longestSilence = Duration.seconds(30)
+
+/// The different links that could name a tune: those with no title, of the tunes with no title that
+/// one import can add.
+public func linksToLookUp(_ tunes: [FoundTune]) -> [String] {
+    var seen: Set<String> = []
+    return tunes.prefix(importTuneLimit)
+        .filter { $0.title.isEmpty }
+        .flatMap(\.links)
+        .filter { $0.title == nil && $0.url.unicodeScalars.count <= Vocabulary.Limits.Link.url }
+        .map(\.url)
+        .filter { seen.insert($0).inserted }
+}
+
+/// Names each tune that has no title by its first link that a service knows, and gives the links
+/// their titles. A title that the person wrote is never replaced, and a tune whose links have no
+/// name keeps none.
+///
+/// Cancelling the task ends the lookups early, with the names found by then.
+///
+/// - Parameters:
+///   - clock: Times the end of the lookups when no service answers. A test passes a clock it moves by
+///     hand.
+///   - lookUp: Looks one link up, and throws only when its service does not work.
+public func resolveLinks<C: Clock>(
+    _ tunes: [FoundTune], clock: C = ContinuousClock(),
+    lookUp: @escaping @Sendable (String) async throws -> ResolvedLink,
+    onProgress: @Sendable (LinkLookupProgress) async -> Void
+) async -> [FoundTune] where C.Duration == Duration {
+    let links = await lookUpLinks(linksToLookUp(tunes), clock: clock, lookUp: lookUp, onProgress: onProgress)
+    return tunes.map { tune in
+        guard tune.title.isEmpty else { return tune }
+        var named = tune
+        let known = tune.links.compactMap { links[$0.url] }
+        if let link = known.first(where: { nameOfTrack($0) != nil }) {
+            named.title = cleanTrackTitle(nameOfTrack(link) ?? "")
+            named.performer = tune.performer ?? textOf(link.performer)
+        }
+        named.links = tune.links.map { FoundLink(url: $0.url, title: $0.title ?? textOf(links[$0.url]?.title)) }
+        return named
+    }
+}
+
+private func nameOfTrack(_ link: ResolvedLink) -> String? { textOf(link.trackTitle) ?? textOf(link.title) }
+
+/// The text of a name, or nil when there is none.
+private func textOf(_ name: String?) -> String? {
+    guard let name else { return nil }
+    let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    return text.isEmpty ? nil : text
+}
+
+private enum LookupEvent: Sendable {
+    /// `link` is nil when the service did not work.
+    case ended(url: String, service: String, link: ResolvedLink?)
+    case waited
+}
+
+private func lookUpLinks<C: Clock>(
+    _ urls: [String], clock: C, lookUp: @escaping @Sendable (String) async throws -> ResolvedLink,
+    onProgress: @Sendable (LinkLookupProgress) async -> Void
+) async -> [String: ResolvedLink] where C.Duration == Duration {
+    guard !urls.isEmpty else { return [:] }
+    var links: [String: ResolvedLink] = [:]
+    var waiting = urls[...]
+    var running = 0
+    var done = 0
+    var failuresInARow: [String: Int] = [:]
+    var lastAnswer = clock.now
+
+    await withTaskGroup(of: LookupEvent.self) { group in
+        func waitForAnswer(until end: C.Instant) {
+            group.addTask {
+                // A sleep that is cancelled ends with the lookups.
+                try? await clock.sleep(until: end, tolerance: nil)
+                return .waited
+            }
+        }
+        waitForAnswer(until: lastAnswer.advanced(by: longestSilence))
+
+        lookups: while true {
+            while running < lookupsAtOnce, let url = waiting.popFirst() {
+                let service = service(of: url)
+                guard failuresInARow[service, default: 0] < mostFailuresInARow else {
+                    done += 1
+                    continue
+                }
+                running += 1
+                group.addTask { .ended(url: url, service: service, link: try? await lookUp(url)) }
+            }
+            await onProgress(LinkLookupProgress(done: done, total: urls.count))
+            guard running > 0, let event = await group.next(), !Task.isCancelled else { break }
+            switch event {
+            case .ended(let url, let service, let link):
+                running -= 1
+                done += 1
+                if let link {
+                    links[url] = link
+                    failuresInARow[service] = 0
+                    lastAnswer = clock.now
+                } else {
+                    failuresInARow[service, default: 0] += 1
+                }
+            case .waited:
+                let end = lastAnswer.advanced(by: longestSilence)
+                guard clock.now < end else { break lookups }
+                waitForAnswer(until: end)
+            }
+        }
+        group.cancelAll()
+    }
+    return links
+}
+
+/// The site that a lookup of `url` asks.
+private func service(of url: String) -> String {
+    metadataRequest(for: unresolvedLink(url))?.url.host()?.lowercased() ?? ""
+}

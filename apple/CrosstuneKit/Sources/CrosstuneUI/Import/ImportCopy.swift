@@ -63,6 +63,11 @@ public enum ImportCopy {
     ]
     static let fileTip = "From Numbers or another app, export your list as Excel or CSV first."
 
+    static let lookingUpLinks = "Looking up links"
+    static func linksLookedUp(_ done: Int, of total: Int) -> String {
+        "\(groupedThousands(done)) of \(groupedThousands(total)) \(total == 1 ? "link" : "links")"
+    }
+
     static let tabsNote = "Import one now, and the others after."
     static let columnsNote = "Change any column that looks wrong."
     /// Over the tunes, where the columns are their headings.
