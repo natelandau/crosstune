@@ -61,9 +61,14 @@ public struct ImportSheet: View {
         // The account can change while the sheet is open, and this sheet's catalog, answer about AI, and
         // photos belong to the one it opened for.
         let isAccountOpen: @MainActor () -> Bool = { [session, store] in session?.store?.userID == store.userID }
+        let syncAnswers: @Sendable () async -> Bool = { [session] in
+            guard let engine = await session?.syncEngine else { return false }
+            return await engine.pullFromNow()
+        }
         let model = ImportModel(
             store: store, analytics: analytics, entry: entry, googleClientID: googleClientID,
             isOffline: { [session] in session?.isOffline ?? true }, isAccountOpen: isAccountOpen,
+            syncAnswers: store.isDevice ? nil : syncAnswers,
             importService: { [session] in isAccountOpen() ? session?.importService : nil })
         self.model = model
         model.didOpen()

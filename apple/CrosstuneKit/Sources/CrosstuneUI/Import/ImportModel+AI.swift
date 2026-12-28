@@ -67,7 +67,7 @@ extension ImportModel {
             analytics.send(.aiReadingAnswered(kind: permission.readingKind, allowed: true))
             switch purpose {
             case .choosePhotos(let picker, let dropped): showPhotos(with: picker, adding: dropped)
-            case .readPhotos(let onlyWaiting): readPhotos(onlyWaiting: onlyWaiting)
+            case .readPhotos(let onlyWaiting): readPhotos(onlyWaiting: onlyWaiting, afterAllow: true)
             case .readText(let untidy):
                 declinedTexts.remove(DeclinedTextKey(untidy.text))
                 readWithAI(untidy)
@@ -261,7 +261,10 @@ extension ImportModel {
             // Not once the person left the photos, whose source is then not the chosen one.
             if page == .photos || showsPhotoReading { reportReadFailure(.unreadableFile) }
         }
-        if showsPhotoReading { photos.readWaitingPages(photos.isRunning ? photoRun : newPhotoRun()) }
+        if showsPhotoReading {
+            photos.readWaitingPages(
+                photos.isRunning ? photoRun(checkedBy: answerCheck(for: .photos)) : newPhotoRun())
+        }
     }
 
     /// Why some photos were left out, or nil when the page says it already. The page of a read does not
@@ -398,16 +401,23 @@ extension ImportModel {
     }
 
     /// Opens the page of the read, and sends the photos with no answer. `onlyWaiting` leaves out the ones
-    /// that failed, as the API can have counted those reads.
-    private func readPhotos(onlyWaiting: Bool = false) {
+    /// that failed, as the API can have counted those reads. `afterAllow` says that the press is itself
+    /// the newest answer, so no sync comes before the first photo.
+    private func readPhotos(onlyWaiting: Bool = false, afterAllow: Bool = false) {
         openReading(of: .photos)
-        if onlyWaiting { photos.readWaitingPages(newPhotoRun()) } else { photos.read(newPhotoRun()) }
+        let run = newPhotoRun(afterAllow: afterAllow)
+        if onlyWaiting { photos.readWaitingPages(run) } else { photos.read(run) }
+    }
+
+    /// The check of one press that can send photos or texts by the stored answer.
+    private func answerCheck(for kind: AIReadKind) -> AnswerCheck {
+        AnswerCheck(kind, in: store, sync: syncAnswers, sleep: sleep)
     }
 
     /// A run that the person started, whose failures are reported again.
-    private func newPhotoRun() -> PhotoPages.Run {
+    private func newPhotoRun(afterAllow: Bool = false) -> PhotoPages.Run {
         reportedPhotoFailures = []
-        return photoRun
+        return photoRun(checkedBy: afterAllow ? AnswerCheck(.photos, in: store, sync: nil) : answerCheck(for: .photos))
     }
 
     private func reportPhotoFailure(_ reason: ImportReadFailure) {
@@ -415,11 +425,11 @@ extension ImportModel {
         reportReadFailure(reason)
     }
 
-    private var photoRun: PhotoPages.Run {
-        let (store, page) = (store, pageChanges)
+    private func photoRun(checkedBy check: AnswerCheck) -> PhotoPages.Run {
+        let page = pageChanges
         return PhotoPages.Run(
             service: importService,
-            isAllowed: { await AIPermission.isGiven(for: .photos, in: store) },
+            check: check,
             readsLeft: canReadsLeftChange ? nil : reads.photosLeft,
             limit: reads.freeReadsLeft == nil ? .monthlyLimit : .freeLimit,
             didFailPage: { [weak self] error in
@@ -474,14 +484,26 @@ extension ImportModel {
     // MARK: Reading a text
 
     /// Waits for the number of reads left when `text` could be sent, and gives whether the person has
-    /// allowed AI to read texts. Nil when the person left the page.
+    /// allowed AI to read texts, on any device. Nil when the person left the page.
     func prepareToRead(_ text: String) async -> Bool? {
-        let canBeSent = !isSent(TextKey(text)) && text.utf8.count <= Self.longestText && !isOfflineNow()
-        let service = canBeSent ? importService() : nil
-        let (reads, store, wait, isOutdated) = (reads, store, Self.allowanceWait, isPlanNewerThanReads)
+        let key = TextKey(text)
+        let isShortEnough = text.utf8.count <= Self.longestText
+        let service = isShortEnough && !isOfflineNow() ? importService() : nil
+        let askedService = isSent(key) ? nil : service
+        let (reads, wait, isOutdated) = (reads, Self.allowanceWait, isPlanNewerThanReads)
+        // Without an account, or when a stored yes can send this text. Every other text asks anyway.
+        let isFreePlan = hasPremium == false || (reads.allowance?.limit != nil && !isOutdated)
+        let canSendByYes =
+            service != nil && textAnswers[key] == nil && !isFreePlan
+            && !declinedTexts.contains(DeclinedTextKey(text))
+        let check = syncAnswers == nil || canSendByYes ? answerCheck(for: .text) : nil
         let result = await read(for: startReading()) {
-            if let service { _ = await reads.allowance(within: wait, from: service, isOutdated: isOutdated) }
-            return await AIPermission.isGiven(for: .text, in: store)
+            // Both at once, so the person waits for the longer one only.
+            async let isAllowed = check?.isAllowed() ?? false
+            if let askedService {
+                _ = await reads.allowance(within: wait, from: askedService, isOutdated: isOutdated)
+            }
+            return await isAllowed
         }
         return result.map { (try? $0.get()) == true }
     }

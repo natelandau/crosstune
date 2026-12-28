@@ -146,6 +146,11 @@ public final class ImportModel {
         try await GoogleSheets(clientID: $0, signIn: $1)?.pick()
     }
     let parser = ImportParser.shared
+    /// Syncs the account, and says whether the server's answers of now are stored here. Nil without an
+    /// account, whose answers are on this device alone.
+    let syncAnswers: (@Sendable () async -> Bool)?
+    /// Waits out the time that a press gives the sync. A test ends it by hand.
+    var sleep: Sleeper = liveSleeper
     /// Asks a link's service for its title, on this device. A test gives its own answers.
     var lookUpLink: @Sendable (String) async throws -> ResolvedLink = { try await LinkLookup().lookUp($0) }
 
@@ -166,8 +171,10 @@ public final class ImportModel {
     public init(
         store: CrosstuneStore, analytics: AnalyticsClient, entry: ImportEntry, googleClientID: String? = nil,
         isOffline: @escaping @MainActor () -> Bool, isAccountOpen: @escaping @MainActor () -> Bool = { true },
+        syncAnswers: (@Sendable () async -> Bool)? = nil,
         importService: @escaping @MainActor () -> (any ImportService)?
     ) {
+        self.syncAnswers = syncAnswers
         self.store = store
         self.analytics = analytics
         self.entry = entry

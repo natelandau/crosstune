@@ -29,6 +29,13 @@ public final class SyncEngine {
     /// whether the run stored fresh storage usage.
     @ObservationIgnored public var onSynced: (@MainActor (_ storedUsage: Bool) -> Void)?
 
+    /// A caller of ``pullFromNow()``.
+    private struct PullWaiter {
+        /// The pulls that had begun at the call.
+        let earlierPulls: Int
+        let end: AsyncStream<Bool>.Continuation
+    }
+
     private let store: CrosstuneStore
     private let api: any SyncAPI
     private let uploads: any RecordingUploadTransport
@@ -63,6 +70,9 @@ public final class SyncEngine {
     /// Held while a run is in flight and the app is not active, so the system does not suspend
     /// the app mid-run.
     @ObservationIgnored private var backgroundHold: (any BackgroundTimeHold)?
+    /// How many pulls have begun.
+    @ObservationIgnored private var pullsBegun = 0
+    @ObservationIgnored private var pullWaiters: [UUID: PullWaiter] = [:]
     /// How many callers have waited on a download or peaks fetch already in flight.
     @ObservationIgnored private(set) var joinedFetches = 0
 
@@ -182,6 +192,25 @@ public final class SyncEngine {
     /// flight. Returns when that run is done; a failure shows in ``status``.
     public func sync() async {
         await syncLoop.trigger()
+    }
+
+    /// Syncs, and says whether a pull that began after this call has ended, so the store holds what the
+    /// server had at the call. A pull that already runs does not count. False when the sync fails, and
+    /// when the calling task is cancelled, which leaves the sync to finish.
+    public func pullFromNow() async -> Bool {
+        let earlierPulls = pullsBegun
+        let (ends, end) = AsyncStream.makeStream(of: Bool.self)
+        let id = UUID()
+        pullWaiters[id] = PullWaiter(earlierPulls: earlierPulls, end: end)
+        defer { pullWaiters[id] = nil }
+        // The caller waits for the pull alone, and not for the rest of the run.
+        Task {
+            await sync()
+            end.yield(false)
+            end.finish()
+        }
+        for await hasPulled in ends { return hasPulled && !Task.isCancelled }
+        return false
     }
 
     /// Pulls every history row the server stored since the last events pull, page by page, each
@@ -562,9 +591,12 @@ public final class SyncEngine {
     }
 
     private func pull() async throws {
+        pullsBegun += 1
+        let number = pullsBegun
         try await pullPages(from: .pullCursor, fetch: api.pull(since:)) { writer, page in
             try writer.applyPullPage(rows: page.rows.map { ($0.table, $0.row) }, nextSince: page.nextSince)
         }
+        for waiter in pullWaiters.values where number > waiter.earlierPulls { waiter.end.yield(true) }
     }
 
     private func pullEventPages() async throws {

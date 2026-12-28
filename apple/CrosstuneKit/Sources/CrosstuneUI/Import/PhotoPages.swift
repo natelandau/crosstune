@@ -24,8 +24,8 @@ final class PhotoPages {
     /// What a run needs from the import.
     struct Run {
         let service: @MainActor () -> (any ImportService)?
-        /// Asked right before every send.
-        let isAllowed: @Sendable () async -> Bool
+        /// The answer about AI for the last press that sends pages of this run.
+        fileprivate(set) var check: AnswerCheck
         /// How many pages can still be read, or nil when that is not known.
         let readsLeft: Int?
         /// The limit that the pages after ``readsLeft`` meet.
@@ -175,9 +175,11 @@ final class PhotoPages {
     }
 
     /// Sends the pages that wait, and not the ones that failed. A run that sends pages takes them
-    /// itself.
+    /// itself, and every page that it sends from now on is checked for this press.
     func readWaitingPages(_ run: Run) {
-        if self.run == nil { start(run) } else { sendWaitingPages() }
+        guard self.run != nil else { return start(run) }
+        self.run?.check = run.check
+        sendWaitingPages()
     }
 
     /// Sends one page that failed once more, with the pages that wait.
@@ -198,7 +200,10 @@ final class PhotoPages {
 
     /// Stops the run, and does not say that it ended. No page goes out from now on. The ones that are
     /// out are paid for, so they finish and keep their answer.
-    func stopReading() { run = nil }
+    func stopReading() {
+        run?.check.cancel()
+        run = nil
+    }
 
     /// Says why the pages that wait are not sent, when no run tries to.
     func skipWaitingPages(because stop: Stop) { self.stop = stop }
@@ -236,9 +241,14 @@ final class PhotoPages {
     /// Whether a page can go out now: a run wants it, nothing has stopped that run, and the person
     /// still allows it.
     private func canSend(with service: any ImportService) async -> Bool {
+        var checked: AnswerCheck?
+        var isAllowed = false
+        // A newer press can come while the answer of an earlier one is awaited, and only its own counts.
+        while let check = run?.check, check !== checked, stop == nil {
+            checked = check
+            isAllowed = await check.isAllowed()
+        }
         guard let run, stop == nil else { return false }
-        let isAllowed = await run.isAllowed()
-        guard let run = self.run, stop == nil else { return false }
         // The account can have changed since this service was asked to read.
         let current = run.service()
         if current == nil { stop = .noService } else if !isAllowed { stop = .notAllowed }
