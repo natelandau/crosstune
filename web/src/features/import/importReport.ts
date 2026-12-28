@@ -1,4 +1,4 @@
-import type { ImportReader, ImportReadFailure } from '../../usage/events'
+import type { ImportReader, ImportReadFailure, ImportSource } from '../../usage/events'
 import type { FoundTune } from './foundTune'
 import type { SheetStop } from './google/googleSheets'
 import { ImportReadError, NoTunesError } from './importReadError'
@@ -59,6 +59,28 @@ export function failureOfAI(outcome: AITextOutcome | AIReadResult): ImportReadFa
     case 'failed':
       return outcome.cause ?? 'other'
   }
+}
+
+/** A list in text that AI gave no tunes for, as the rules then read it. */
+interface ListByRules {
+  source: ImportSource
+  hasTunes: boolean
+  /** Whether the person turned AI off on this device. */
+  isTurnedOff: boolean
+  /** True for an answer that AI gave to an earlier read of the same text. */
+  isKnownAnswer: boolean
+}
+
+/**
+ * Name the one reason why a list was not read, for analytics, or null when nothing failed. What
+ * kept AI from it comes before a file with no tunes.
+ */
+export function failureOfList(
+  outcome: AITextOutcome,
+  { source, hasTunes, isTurnedOff, isKnownAnswer }: ListByRules,
+): ImportReadFailure | null {
+  const failure = isTurnedOff || isKnownAnswer ? null : failureOfAI(outcome)
+  return failure ?? (source === 'file' && !hasTunes ? 'unreadable_file' : null)
 }
 
 /** Name why a playlist was not read to its end, for analytics, or null when it was. */

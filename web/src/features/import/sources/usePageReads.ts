@@ -143,7 +143,7 @@ export function usePageReads(): PageReads {
         image_base64 = await base64Of(image.blob)
       } catch (error) {
         if (!(error instanceof DOMException)) throw error
-        return { kind: 'failed' }
+        return { kind: 'failed', cause: 'unreadable_file' }
       }
       return readWithAI({ image_base64 }, { send: engine.readTunes, isAllowed, signal })
     }

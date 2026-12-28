@@ -54,7 +54,7 @@ export type SheetFailure = 'refused' | 'blocked' | 'too_large' | 'no_tunes' | 'u
 export type SheetAccess = { kind: 'given'; token: string } | SheetStop
 export type SheetPick = { kind: 'picked'; id: string } | SheetStop
 export type SheetRead = { kind: 'read'; workbook: Workbook; title: string } | SheetStop
-/** Why there is no sheet. `cause` is set when a request took longer than the app waits. */
+/** Why there is no sheet. `cause` is set when Google was too slow for the app or for itself. */
 export type SheetStop =
   | { kind: Exclude<SheetFailure, 'unavailable'> | 'cancelled' }
   | { kind: 'unavailable'; cause?: 'timed_out' }
@@ -286,12 +286,16 @@ export async function readSheet(
     if (signal.aborted) return { kind: 'cancelled' }
     if (error instanceof ImportReadError) return { kind: 'too_large' }
     if (error instanceof SheetsRequestError) {
-      if (error.isTimedOut) return { kind: 'unavailable', cause: 'timed_out' }
+      if (error.isTimedOut || error.status === GATEWAY_TIMEOUT) {
+        return { kind: 'unavailable', cause: 'timed_out' }
+      }
       return { kind: NO_ACCESS_STATUSES.has(error.status) ? 'refused' : 'unavailable' }
     }
     throw error
   }
 }
+
+const GATEWAY_TIMEOUT = 504
 
 /** 404 is how Google answers for a sheet that the access does not cover. */
 const NO_ACCESS_STATUSES: ReadonlySet<number | null> = new Set([401, 403, 404])

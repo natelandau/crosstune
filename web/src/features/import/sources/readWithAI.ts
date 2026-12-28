@@ -9,8 +9,14 @@ const MOST_WAITS = 3
 const DEFAULT_WAIT_SECONDS = 5
 const LONGEST_WAIT_SECONDS = 60
 
-/** An AI read that has ended. `not_allowed` was not sent, or not sent again. */
-export type AIReadResult = Exclude<AIReadOutcome, { kind: 'wait' }> | { kind: 'not_allowed' }
+/**
+ * An AI read that has ended. `not_allowed` was not sent, or not sent again, and neither was one
+ * that failed with the cause `unreadable_file`: the browser could not read the photo.
+ */
+export type AIReadResult =
+  | Exclude<AIReadOutcome, { kind: 'wait' }>
+  | { kind: 'failed'; cause: 'unreadable_file' }
+  | { kind: 'not_allowed' }
 
 /** Whether AI answered, so the read is spent, also when the answer gave nothing. */
 export function isAnswered(result: AIReadResult | undefined): boolean {

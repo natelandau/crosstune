@@ -133,7 +133,7 @@ describe('readSheet', () => {
     expect(await readSheet('id', 'a-token', stop.signal)).toEqual({ kind: 'cancelled' })
   })
 
-  it.each<[string, FakeTab[], number | undefined, string]>([
+  it.each<[string, FakeTab[], number | undefined, string, string?]>([
     ['no text', [{ title: 'Tunes', values: [[' ', '-']] }], undefined, 'no_tunes'],
     [
       'a text that is too long',
@@ -146,7 +146,8 @@ describe('readSheet', () => {
     ['a sheet that Google does not show', [], 404, 'refused'],
     ['too many requests', [], 429, 'unavailable'],
     ['a server error', [], 500, 'unavailable'],
-  ])('%s gives the reason', async (_, tabs, status, kind) => {
-    expect(await read(tabs, status).result).toEqual({ kind })
+    ['a server that was too slow', [], 504, 'unavailable', 'timed_out'],
+  ])('%s gives the reason', async (_, tabs, status, kind, cause) => {
+    expect(await read(tabs, status).result).toEqual({ kind, cause })
   })
 })

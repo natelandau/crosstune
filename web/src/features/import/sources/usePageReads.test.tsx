@@ -1,0 +1,31 @@
+import { act, renderHook } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import { openTestDb } from '../../../test/db'
+import { dataProviders, fakeEngine } from '../../../test/providers'
+import { usePageReads } from './usePageReads'
+
+it('sends no photo whose bytes the browser cannot read, and says so', async () => {
+  vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
+    this.dispatchEvent(new ProgressEvent('error'))
+  })
+  const readTunes = vi.fn()
+  const { result } = renderHook(() => usePageReads(), {
+    wrapper: dataProviders({ db: openTestDb(), engine: fakeEngine({ readTunes }) }),
+  })
+  const image = { blob: new Blob(['x']), width: 3, height: 4, url: '', previewUrl: '' }
+  const given = await act(
+    () =>
+      new Promise((resolve) => {
+        result.current.start([{ id: 1, image }], {
+          isAllowed: async () => true,
+          onSend: () => () => {},
+          onPageEnd: (_, given) => resolve(given),
+          onIdle: () => {},
+          onSettled: () => {},
+          onNotAllowed: () => {},
+        })
+      }),
+  )
+  expect(given).toEqual({ kind: 'failed', cause: 'unreadable_file' })
+  expect(readTunes).not.toHaveBeenCalled()
+})

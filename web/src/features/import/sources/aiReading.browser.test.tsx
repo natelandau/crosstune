@@ -215,6 +215,7 @@ describe('what an import reports', () => {
     // The rules find no tune either, which is no second failure.
     ['nobody could read', { kind: 'failed' }, '~ '.repeat(50), [{ reason: 'other' }]],
     ['the person kept from AI', null, UNTIDY, NOTHING_FAILED],
+    ['has no tunes and was kept from AI', null, '~ '.repeat(50), [{ reason: 'unreadable_file' }]],
   ])('a text file that %s, once at most', async (_, answer, text, failures) => {
     const reads = heldReads()
     const { sent } = mountReporting(reads.engine)
@@ -226,6 +227,74 @@ describe('what an import reports', () => {
     expect(sent('import_read_failed')).toMatchObject(failures)
     expect(sent('import_read_failed')).toHaveLength(failures.length)
     expect(sent('ai_reading_answered')).toEqual([{ kind: 'text', allowed: answer !== null }])
+  })
+
+  it('one review for photos, also when they are reviewed again after another source', async () => {
+    const reads = heldReads()
+    const { sent } = mountReporting(reads.engine, await dbThatAllows('photos'))
+    await source(CHOOSE_PHOTOS).click()
+    await choose(await photo('a.jpg'))
+    await button(CONTINUE).click()
+    await reads.answer(0, found('Lost Girl'))
+    await expect.element(button(addTunesLabel(1))).toBeEnabled()
+    await button(BACK).click()
+    await button(BACK).click()
+    await paste('Sally Ann')
+    await expect.element(button(addTunesLabel(1))).toBeEnabled()
+    await button(BACK).click()
+    await button(BACK).click()
+    await source(CHOOSE_PHOTOS).click()
+    await button(CONTINUE).click()
+    await button(addTunesLabel(1)).click()
+    await expect
+      .poll(() => sent('import_completed'))
+      .toMatchObject([{ import_source: 'photo', reader: 'ai' }])
+    expect(sent('import_reviewed')).toMatchObject([
+      { import_source: 'photo' },
+      { import_source: 'paste' },
+    ])
+  })
+
+  it('one failure for a list that AI refused, also when it is read again', async () => {
+    const reads = heldReads()
+    const { sent } = mountReporting(reads.engine)
+    await paste(UNTIDY)
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(0, { kind: 'unusable', isRefused: true })
+    await expect.element(pageNamed(REVIEW)).toBeVisible()
+    await button(BACK).click()
+    await button(BACK).click()
+    await source(PLAYLIST_LINK).click()
+    await button(BACK).click()
+    await importSheet.openPaste()
+    await button(CONTINUE).click()
+    await expect.element(pageNamed(REVIEW)).toBeVisible()
+    expect(reads.sent).toHaveLength(1)
+    expect(sent('import_read_failed')).toEqual([{ import_source: 'paste', reason: 'refused' }])
+  })
+
+  it.each([
+    ['nothing for a photo that cannot be opened after Back', true],
+    ['a photo that cannot be opened', false],
+  ])('%s', async (_, isLeft) => {
+    let failToOpen: (error: Error) => void = () => {}
+    vi.spyOn(window, 'createImageBitmap').mockReturnValue(
+      new Promise((_, reject) => (failToOpen = reject)),
+    )
+    const { sent } = mountReporting(heldReads().engine, await dbThatAllows('photos'))
+    await source(CHOOSE_PHOTOS).click()
+    await choose(new File(['x'], 'a.jpg', { type: 'image/jpeg' }))
+    await expect.element(removeButton(0)).toBeVisible()
+    if (isLeft) {
+      await button(BACK).click()
+      await expect.element(source(CHOOSE_PHOTOS)).toBeVisible()
+    }
+    failToOpen(new DOMException('', 'InvalidStateError'))
+    await expect
+      .element(dialog().getByRole('alert'))
+      .toHaveTextContent(unreadableFilesMessage(['a.jpg']))
+    const failure = { import_source: 'photo', reason: 'unreadable_file' }
+    expect(sent('import_read_failed')).toEqual(isLeft ? NOTHING_FAILED : [failure])
   })
 
   it('photos dropped offline, and a file of another kind', async () => {
@@ -251,8 +320,12 @@ describe('what an import reports', () => {
     await button(addTunesLabel(1)).click()
     await button(IMPORT_ANOTHER_LIST).click()
     await drop(new File(['Sally Ann'], 'tunes.txt'))
+    await button(addTunesLabel(1)).click()
+    await expect.element(button(IMPORT_ANOTHER_LIST)).toBeVisible()
+    // A file that is dropped after the import begins a new one too.
+    await drop(new File(['Forked Deer'], 'tunes.txt'))
     await expect.element(pageNamed(REVIEW)).toBeVisible()
-    const sources = ['paste', 'playlist', 'file', 'file']
+    const sources = ['paste', 'playlist', 'file', 'file', 'file']
     expect(chosen()).toEqual(sources.map((import_source) => ({ import_source })))
   })
 })

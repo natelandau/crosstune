@@ -7,6 +7,7 @@ import { ImportReadError, NoTunesError } from './importReadError'
 import {
   failureOfAI,
   failureOfDeviceRead,
+  failureOfList,
   failureOfPlaylist,
   failureOfSheet,
   readerOfList,
@@ -59,6 +60,7 @@ describe('the reason of a read that failed', () => {
     ['no connection', { kind: 'offline' }, 'offline'],
     ['a connection that was lost', { kind: 'failed', cause: 'offline' }, 'offline'],
     ['a time limit', { kind: 'failed', cause: 'timed_out' }, 'timed_out'],
+    ['a photo with no bytes', { kind: 'failed', cause: 'unreadable_file' }, 'unreadable_file'],
     ['any other failure', { kind: 'failed' }, 'other'],
     ['no yes', { kind: 'not_allowed' }, null],
     ['Not Now', 'not_now', null],
@@ -70,6 +72,26 @@ describe('the reason of a read that failed', () => {
     ['a list with the reads not known', 'reads_unknown', 'other'],
   ])('by AI: %s', (_, outcome, reason) => {
     expect(failureOfAI(outcome)).toBe(reason)
+  })
+
+  const file = { source: 'file', hasTunes: true, isTurnedOff: false, isKnownAnswer: false } as const
+  const empty = { ...file, hasTunes: false }
+  const refused = { kind: 'unusable', isRefused: true } as const
+  it.each<[string, ...Parameters<typeof failureOfList>, ImportReadFailure | null]>([
+    ['that AI refused', refused, file, 'refused'],
+    ['that AI refused before', refused, { ...file, isKnownAnswer: true }, null],
+    ['with AI turned off', 'offline', { ...file, isTurnedOff: true }, null],
+    ['that AI refused, with no tunes', refused, empty, 'refused'],
+    ['with no tunes, after Not Now', 'not_now', empty, 'unreadable_file'],
+    [
+      'with no tunes and AI turned off',
+      'offline',
+      { ...empty, isTurnedOff: true },
+      'unreadable_file',
+    ],
+    ['with no tunes that was pasted', 'not_now', { ...empty, source: 'paste' }, null],
+  ])('of a list %s', (_, outcome, list, reason) => {
+    expect(failureOfList(outcome, list)).toBe(reason)
   })
 
   it.each<[string, Pick<PlaylistRead, 'stop' | 'cause'>, ImportReadFailure | null]>([

@@ -62,25 +62,31 @@ export interface ReviewOrigin {
   source: ImportSource
   reader: ImportReader
   /**
-   * The table or the tunes that one read gave. The review of a read is reported once, also when
-   * its tunes are made again with other columns.
+   * The table or the answer that one read gave. Its review is reported once in an import, also
+   * when the tunes are made again with other columns or after another source.
    */
   read: object
 }
 
 /** The tunes that fill a review. */
-interface ReviewFill {
-  /** Different for each fill, also one with the same tunes. */
-  number: number
+interface FilledReview {
+  origin: ReviewOrigin
   rows: ReviewRow[]
   dropped: number
 }
 
+interface ReviewFill {
+  /** Different for each fill, also one with the same tunes. */
+  number: number
+  /** Null for an empty review, so no row is ever without its origin. */
+  filled: FilledReview | null
+}
+
+const NO_ROWS: ReviewRow[] = []
+
 export interface ReviewSession {
-  /** Start over with the tunes that a source found. */
+  /** Start over with the tunes that a source found, or the same ones read in another way. */
   start: (tunes: readonly FoundTune[], origin: ReviewOrigin, options?: StartOptions) => void
-  /** Start over with the tunes of the same source, read in another way. */
-  restart: (tunes: readonly FoundTune[], unreadCount: number) => void
   reset: () => void
   /** True once the person changed or answered something, so a new start would lose it. */
   isEdited: boolean
@@ -171,9 +177,14 @@ export function useReview(
   const activeLists = useActiveLists()
 
   const [catalog, setCatalog] = useState<CatalogEntry[] | undefined>(undefined)
-  const [{ rows, dropped }, setFill] = useState<ReviewFill>({ number: 0, rows: [], dropped: 0 })
+  const [{ filled }, setFill] = useState<ReviewFill>({ number: 0, filled: null })
+  const origin = filled?.origin
+  const rows = filled?.rows ?? NO_ROWS
   const setRows = (change: (current: ReviewRow[]) => ReviewRow[]) =>
-    setFill((current) => ({ ...current, rows: change(current.rows) }))
+    setFill(({ number, filled }) => ({
+      number,
+      filled: filled && { ...filled, rows: change(filled.rows) },
+    }))
   const [answers, setAnswers] = useState<Answers>(new Map())
   // The rows that lost their merge as its tune was deleted, until the person knows.
   const [goneRows, setGoneRows] = useState<readonly string[]>([])
@@ -233,11 +244,11 @@ export function useReview(
     [rowsToWrite, defaultStatus, played],
   )
 
-  const [origin, setOrigin] = useState<ReviewOrigin | null>(null)
-  const reportedRead = useRef<object | null>(null)
+  /** The reads of this import whose review was reported. */
+  const reportedReads = useRef(new WeakSet<object>())
   useEffect(() => {
-    if (!origin || reportedRead.current === origin.read || !names || !isSettled) return
-    reportedRead.current = origin.read
+    if (!origin || reportedReads.current.has(origin.read) || !names || !isSettled) return
+    reportedReads.current.add(origin.read)
     analytics.send('import_reviewed', {
       import_source: origin.source,
       reader: origin.reader,
@@ -265,15 +276,7 @@ export function useReview(
     setIsListGone(false)
   }
 
-  const fill = (
-    tunes: readonly FoundTune[],
-    { listName: name = importListName(new Date()), unreadCount = 0 }: StartOptions = {},
-  ) => {
-    setFill((current) => {
-      const number = current.number + 1
-      const built = buildRows(tunes, number)
-      return { number, rows: built.rows, dropped: built.dropped + unreadCount }
-    })
+  const clearAnswers = (name = importListName(new Date())) => {
     setAnswers(new Map())
     setGoneRows([])
     setTuningAnswer(null)
@@ -284,9 +287,22 @@ export function useReview(
     clear()
   }
 
+  const start = (
+    tunes: readonly FoundTune[],
+    origin: ReviewOrigin,
+    { listName, unreadCount = 0 }: StartOptions = {},
+  ) => {
+    setFill((current) => {
+      const number = current.number + 1
+      const { rows, dropped } = buildRows(tunes, number)
+      return { number, filled: { origin, rows, dropped: dropped + unreadCount } }
+    })
+    clearAnswers(listName)
+  }
+
   const reset = () => {
-    setOrigin(null)
-    fill([])
+    setFill(({ number }) => ({ number, filled: null }))
+    clearAnswers()
   }
 
   /** Make a handler that also records that the person changed the review. */
@@ -335,7 +351,7 @@ export function useReview(
     return { kind: 'existing', listId: listKey }
   }
 
-  const write = async () => {
+  const write = async ({ source, reader }: ReviewOrigin) => {
     const untold = rows.flatMap(({ key, included }) =>
       included && goneRows.includes(key) ? key : [],
     )
@@ -376,23 +392,23 @@ export function useReview(
     } else if (result.listId) {
       analytics.send('tunes_added_to_list', { list_id: result.listId, count_bucket: listed })
     }
-    if (origin) {
-      analytics.send('import_completed', {
-        import_source: origin.source,
-        reader: origin.reader,
-        count_bucket: countBucket(result.added),
-        merged_bucket: countBucket(result.merged),
-        skipped_bucket: countBucket(rows.filter((row) => !row.included).length),
-        list: list.kind,
-      })
-    }
+    analytics.send('import_completed', {
+      import_source: source,
+      reader,
+      count_bucket: countBucket(result.added),
+      merged_bucket: countBucket(result.merged),
+      skipped_bucket: countBucket(rows.filter((row) => !row.included).length),
+      list: list.kind,
+    })
+    // The next import can use an answer of this one again, and its review is a new one.
+    reportedReads.current = new WeakSet()
     reset()
     onAdded(result)
   }
 
   const add = () => {
-    if (!canAdd) return undefined
-    const work = attempt(write)
+    if (!canAdd || !origin) return undefined
+    const work = attempt(() => write(origin))
     work.catch((failure: unknown) => {
       // The question that now shows on the row says what to do. The work still fails, so its
       // button does not show that the tunes were added.
@@ -402,15 +418,11 @@ export function useReview(
   }
 
   return {
-    start: (tunes, origin, options) => {
-      setOrigin(origin)
-      fill(tunes, options)
-    },
-    restart: (tunes, unreadCount) => fill(tunes, { unreadCount }),
+    start,
     reset,
     isEdited,
     rows,
-    dropped,
+    dropped: filled?.dropped ?? 0,
     changeTune: edit(changeTune),
     setIncluded: edit((key, included) => changeRow(key, (row) => ({ ...row, included }))),
     renameLearnedFrom: (from, to) =>

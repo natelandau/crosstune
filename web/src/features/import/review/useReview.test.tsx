@@ -363,7 +363,8 @@ it('does not keep an answer when the title is edited', async () => {
 
 it('takes no late change to a tune that the review no longer has', async () => {
   const { review, firstRow } = await reviewOf(openTestDb(), ['Lost Girl'])
-  act(() => review.current.restart([foundTune('Sally Ann')], 0))
+  const tunes = [foundTune('Sally Ann')]
+  act(() => review.current.start(tunes, { source: 'paste', reader: 'plain', read: tunes }))
   act(() => review.current.changeTune(firstRow, { title: 'Edited' }))
   expect(review.current.rows.map(({ tune }) => tune.title)).toEqual(['Sally Ann'])
 })

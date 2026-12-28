@@ -57,6 +57,11 @@ export interface FoundTunes {
   tunes: FoundTune[]
   /** What read them, for analytics. */
   reader: ImportReader
+  /**
+   * The answer that the tunes were made from, for analytics: the same object when it is used
+   * again. Without one, the tunes themselves are what was read.
+   */
+  answer?: object
   /** The service of the playlist that the tunes are the tracks of. */
   playlistService?: PlaylistService
   /** The name for a new list, such as the playlist's. */

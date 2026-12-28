@@ -74,6 +74,7 @@ import {
   failureOfAI,
   failureOfBlock,
   failureOfDeviceRead,
+  failureOfList,
   failureOfPlaylist,
   failureOfSheet,
 } from './importReport'
@@ -91,7 +92,7 @@ import { photosBlockText } from './sources/photosBlockText'
 import { gaveTunes, isRead, photoSteps, type PhotoSteps } from './sources/photoSteps'
 import { isSpotifyLink, playlistServiceOf } from './sources/playlistLink'
 import { readPlaylist, type PlaylistRead } from './sources/readPlaylist'
-import { foundOnPage } from './sources/readWithAI'
+import { foundOnPage, type AIReadResult } from './sources/readWithAI'
 import { linksToLookUp, resolveLinks, type LookupProgress } from './sources/resolveLinks'
 import {
   freeReadsLeft,
@@ -361,10 +362,21 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     reported?.add(reason)
     reportFailure('photo', reason)
   }
+  /** Whether the person is still at the photos that they gave last. */
+  const isAtPhotos = useRef(false)
   const photoPages = usePhotoPages((names) => {
     refuse(unreadableFilesMessage(names))
-    reportFailure('photo', 'unreadable_file')
+    if (isAtPhotos.current) reportFailure('photo', 'unreadable_file')
   })
+  /** The answers that the last review of the photos was made of. */
+  const photoAnswers = useRef<readonly AIReadResult[]>([])
+  /** Give the same object for the photos until one more page gives tunes. */
+  const answerOfPhotos = (answers: readonly AIReadResult[]) => {
+    const last = photoAnswers.current
+    const isSame = answers.length === last.length && answers.every((one) => last.includes(one))
+    if (!isSame) photoAnswers.current = answers
+    return photoAnswers.current
+  }
   const pageReads = usePageReads()
   const { stop: stopPageReads } = pageReads
   /** The pages whose tunes the last review of the photos was made with. */
@@ -413,6 +425,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       setPlaylistLink('')
     }
     clearFileErrors()
+    // What the person chooses next begins another import.
+    lastSource.current = null
     setHistory(historyFrom({ name: 'done', added, merged }))
   })
   const reset = () => {
@@ -522,7 +536,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
         return
       }
       const read = reviewOfColumns({ ...shown, choices }, choices)
-      review.restart(read.tunes, read.unreadCount)
+      review.start(read.tunes, originOfColumns(shown), { unreadCount: read.unreadCount })
       setHistory((current) => reviewReplaced(current, read.page))
     })
   }
@@ -533,9 +547,9 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const receive = (source: ImportSource, basis: Basis, found: FoundData) => {
     if (found.kind === 'tunes') {
-      const { tunes, reader, playlistService, listName, unreadCount } = found
+      const { tunes, reader, answer, playlistService, listName, unreadCount } = found
       const { isReadWithoutAI, unansweredList } = found
-      review.start(tunes, { source, reader, read: tunes }, { listName, unreadCount })
+      review.start(tunes, { source, reader, read: answer ?? tunes }, { listName, unreadCount })
       const opened = {
         name: 'review',
         source,
@@ -565,6 +579,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const back = () => {
     if (review.pending || googleSheets.isAwayNow()) return
+    isAtPhotos.current = false
     const isPhotoReview = page.name === 'review' && page.source === 'photo'
     const hasPageToRead = !photoPages.pages.every(isRead(pageReads.results))
     move((current) => {
@@ -665,10 +680,18 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const openBeforeRead = ({ isTriedAgain }: TextForAI, opened: ImportPage) =>
     move((current) => (isTriedAgain ? passingPageOpened : pageOpened)(current, opened))
 
-  /** Go on with a list that AI gave no tunes for. */
-  const goOnByRules = (list: TextForAI, outcome: AITextOutcome, isTurnedOff: boolean) => {
-    // A person who turned AI off knows that it reads nothing.
-    if (!isTurnedOff) reportFailure(list.source, failureOfAI(outcome))
+  /**
+   * Go on with a list that AI gave no tunes for. `isKnownAnswer` is true when AI gave the answer to
+   * an earlier read of the text.
+   */
+  const goOnByRules = (
+    list: TextForAI,
+    outcome: AITextOutcome,
+    { isTurnedOff, isKnownAnswer = false }: { isTurnedOff: boolean; isKnownAnswer?: boolean },
+  ) => {
+    const { source } = list
+    const hasTunes = list.found.tunes.length > 0
+    reportFailure(source, failureOfList(outcome, { source, hasTunes, isTurnedOff, isKnownAnswer }))
     const found = foundByRules(list, outcome, isTurnedOff)
     if (list.isTriedAgain) move((current) => unansweredReviewOpened(current, found))
     else goOn(list.source, list.basis, found)
@@ -679,9 +702,13 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const { source, basis, text } = list
     openBeforeRead(list, { name: 'reading', what: 'text' })
     const isAbandoned = abandonedTest()
+    let isKnownAnswer = true
     const result = await textRead.read(text, {
       isAllowed: () => isAllowed('text'),
-      onSend: () => allowance.startRead('text'),
+      onSend: () => {
+        isKnownAnswer = false
+        return allowance.startRead('text')
+      },
       onIdle: allowance.refresh,
     })
     const isTurnedOff = await isAITurnedOff()
@@ -690,14 +717,14 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       openBeforeRead(list, { name: 'permission', kind: 'text', list })
       return
     }
-    const tunes = result.kind === 'ok' ? result.tunes.map((tune) => foundOnPage(tune, null)) : []
-    if (tunes.length === 0) {
-      goOnByRules(list, result, isTurnedOff)
+    if (result.kind !== 'ok' || result.tunes.length === 0) {
+      goOnByRules(list, result, { isTurnedOff, isKnownAnswer })
       return
     }
+    const tunes = result.tunes.map((tune) => foundOnPage(tune, null))
     // Edits can still be there, as the new try began with them in place.
     if (list.isTriedAgain) review.reset()
-    goOn(source, basis, { kind: 'tunes', tunes, reader: 'ai' })
+    goOn(source, basis, { kind: 'tunes', tunes, reader: 'ai', answer: result })
   }
 
   /** How a list in text is read further: by AI, after a question or not, or why it is not. */
@@ -752,7 +779,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (reader === 'ai') void readTextWithAI(list)
     else if (reader === 'question') {
       openBeforeRead(list, { name: 'permission', kind: 'text', list })
-    } else goOnByRules(list, reader, isTurnedOff)
+    } else goOnByRules(list, reader, { isTurnedOff })
   }
 
   /**
@@ -839,8 +866,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     })
     // Edits can still be there, as the read that replaces them began with them in place.
     if (review.isEdited) review.reset()
-    setReviewedPages(new Set(photos.filter(gaveTunes(results)).map(({ id }) => id)))
-    goOn('photo', photos, { kind: 'tunes', tunes, reader: 'ai' })
+    const reviewed = photos.filter(gaveTunes(results)).map(({ id }) => id)
+    setReviewedPages(new Set(reviewed))
+    const answer = answerOfPhotos(reviewed.flatMap((id) => results.get(id) ?? []))
+    goOn('photo', photos, { kind: 'tunes', tunes, reader: 'ai', answer })
   }
 
   /** Return to the review of these photos, with its edits, unless a page gave tunes since. */
@@ -928,6 +957,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   /** Read a file. With the review of a text file at hand, ask about its edits once it is needed. */
   const readFile = (file: File) => {
     reportSource('file')
+    isAtPhotos.current = false
     const returned = textFileReturned(history)
     const returnToStart = () => move(() => passingPageLeft(history))
     move(() => returned ?? sourcePageOpened(START, 'file'))
@@ -1149,12 +1179,14 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const notice = added.length < files.length ? leftOutText(added.length) : null
     if (page.name === 'photos') {
       clearFileErrors()
+      isAtPhotos.current = true
       photoPages.add(added)
       if (notice !== null) refuse(notice)
       return
     }
     void replaceColumns(() => {
       reportSource('photo')
+      isAtPhotos.current = true
       void openPhotos(() => START, notice)
       photoPages.add(added)
     })
@@ -1189,6 +1221,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       const isAhead = history.visits[history.at + 1]?.page.name === name
       const step = () => {
         reportSource(SOURCE_OF_PAGE[name])
+        isAtPhotos.current = name === 'photos'
         if (name === 'photos') void openPhotos((current) => current)
         else move((current) => sourcePageOpened(current, name))
       }
@@ -1258,7 +1291,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     refuseAI: () => {
       if (page.name !== 'permission') return
       analytics.send('ai_reading_answered', { kind: page.kind, allowed: false })
-      if (page.kind === 'text') goOnByRules(page.list, 'not_now', false)
+      if (page.kind === 'text') goOnByRules(page.list, 'not_now', { isTurnedOff: false })
       else if (steps.hasReadTunes) {
         // The pages that were read need no yes, so the person goes on with them.
         move((current) => sourcePageOpened(current, 'photos'))
@@ -1303,10 +1336,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     hasData,
     error: review.error ?? refusal?.reason ?? fileAction.error,
     refusalId: refusal?.id ?? 0,
-    restart: () => {
-      lastSource.current = null
-      move(() => START)
-    },
+    restart: () => move(() => START),
     cancel: () => void cancel(),
     dismiss: () => {
       if (hasData && history.at > 0) back()

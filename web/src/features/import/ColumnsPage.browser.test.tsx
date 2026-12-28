@@ -14,6 +14,7 @@ import {
   DISCARD_IMPORT_TITLE,
   editTuneName,
   FIRST_ROW_IS_COLUMN_NAMES,
+  IMPORT_ANOTHER_LIST,
   leftToChooseText,
   repeatedColumnName,
   tuningLabel,
@@ -186,6 +187,24 @@ it.each<{
   await leave()
   await importSheet.discardReview()
   await expect.element(next()).toBeVisible()
+})
+
+it('reports the review and the import after a changed column replaced an edited review', async () => {
+  await page.viewport(...WIDE)
+  const analytics = recordingAnalytics()
+  mountImport({ analytics })
+  await dropCsv('Tune,Tuning', 'Lost Girl,AEAE')
+  await dialog().getByRole('textbox', { name: TITLE_FIELD, exact: true }).fill('Edited')
+  await change('Tuning', 'choose_instrument', tuningLabel('violin'))
+  await importSheet.discardReview()
+  await button(addTunesLabel(1)).click()
+  await expect.element(button(IMPORT_ANOTHER_LIST)).toBeVisible()
+  const read = { import_source: 'file', reader: 'table', count_bucket: '1-9' }
+  const [, , ...sends] = analytics.sends()
+  expect(sends).toMatchObject([
+    { name: 'import_reviewed', props: read },
+    { name: 'import_completed', props: read },
+  ])
 })
 
 it('asks nothing for columns that nobody changed', async () => {
