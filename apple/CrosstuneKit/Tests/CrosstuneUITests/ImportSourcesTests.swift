@@ -14,10 +14,10 @@ import Testing
 @MainActor
 struct ImportSourcesTests {
     private static let tuningTable = "Title\tTuning\nSally Ann\tGDAE\nCluck Old Hen\t"
-    private static let keyTable = "Title\tKey\tExtra\nSally Ann\tA\tFrom Bob\nCluck Old Hen\tD\tFrom Ann"
+    static let keyTable = "Title\tKey\tExtra\nSally Ann\tA\tFrom Bob\nCluck Old Hen\tD\tFrom Ann"
 
-    private let root = TemporaryRoot()
-    private let store: CrosstuneStore
+    let root = TemporaryRoot()
+    let store: CrosstuneStore
 
     init() throws {
         store = try root.open()
@@ -34,7 +34,7 @@ struct ImportSourcesTests {
     }
 
     /// A model in a window that shows the columns on the review, or on a page of their own.
-    private func opened(isWide: Bool, analytics: AnalyticsClient = .noop) async throws -> ImportModel {
+    func opened(isWide: Bool, analytics: AnalyticsClient = .noop) async throws -> ImportModel {
         try await seed()
         let model = ImportModel(
             store: store, analytics: analytics, entry: .settings, isOffline: { false }, hasImportService: { true })
@@ -43,7 +43,7 @@ struct ImportSourcesTests {
     }
 
     /// A model after Continue on the pasted `text`.
-    private func pasted(
+    func pasted(
         _ text: String, isWide: Bool, analytics: AnalyticsClient = .noop
     ) async throws -> ImportModel {
         let model = try await opened(isWide: isWide, analytics: analytics)
@@ -54,7 +54,7 @@ struct ImportSourcesTests {
     }
 
     /// Opens a file of `fixtures/import/workbooks`.
-    private func open(_ workbook: String, in model: ImportModel) async throws {
+    func open(_ workbook: String, in model: ImportModel) async throws {
         model.openFiles([SharedCases.root.appending(path: "import/workbooks/\(workbook)")])
         try await eventually { !model.isReading }
     }

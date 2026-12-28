@@ -116,10 +116,10 @@ func isWithoutValue(_ text: some Sequence<Unicode.Scalar>) -> Bool {
 /// The lines of a text, split on `\r\n`, `\r`, and `\n`. The null character, which the server cannot
 /// store, becomes U+FFFD.
 func importLines(of text: String) -> [ScalarText] {
-    let scalars = text.unicodeScalars.map { $0 == "\0" ? "\u{FFFD}" : $0 }
+    let scalars = text.unicodeScalars.untilCancelled().map { $0 == "\0" ? "\u{FFFD}" : $0 }
     var lines: [ScalarText] = []
     var start = 0
-    for (index, scalar) in scalars.enumerated() where scalar == "\r" || scalar == "\n" {
+    for (index, scalar) in scalars.enumerated().untilCancelled() where scalar == "\r" || scalar == "\n" {
         if scalar == "\n", index > 0, scalars[index - 1] == "\r" {
             start = index + 1
             continue

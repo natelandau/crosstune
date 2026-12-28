@@ -111,7 +111,9 @@ private struct AttributeCount {
 
     mutating func staysInLimits(_ xml: UnsafeRawBufferPointer) -> Bool {
         var index = 0
-        while let start = xml[index...].firstIndex(of: UInt8(ascii: "<")) {
+        var check = CancellationCheck()
+        // The parser stops at once after a cancel, so the rest need not be counted
+        while !check.isCancelled(), let start = xml[index...].firstIndex(of: UInt8(ascii: "<")) {
             let content = xml[(start + 1)...]
             let isTag = content.first != UInt8(ascii: "!") && content.first != UInt8(ascii: "?")
             if !isTag, let marks = Self.textMarks.first(where: { content.starts(with: $0.start) }) {
@@ -179,6 +181,7 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
     private let reader: any WorkbookPartReader
     /// The local names.
     private var openElements: [String] = []
+    private var check = CancellationCheck()
     private var prefixes = PrefixesInForce()
     /// The prefixes that each open element declares, and whether each is for relationships.
     private var declaredPrefixes: [[TextKey: Bool]] = []
@@ -218,6 +221,8 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
         prefixes.add(declared)
         declaredPrefixes.append(declared)
         forward(parser) { () throws(WorkbookError) in
+            // Any error ends the parser, and the caller drops this one
+            guard !check.isCancelled() else { throw .notAWorkbook }
             guard openElements.count < XMLLimits.depth else { throw .tooLarge }
             try reader.startElement(
                 WorkbookElement(

@@ -80,7 +80,10 @@ public struct LinkLookup: Sendable {
         let (bytes, response) = try await session.bytes(for: urlRequest)
         if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
             // Too many requests, or an answer that took too long, says nothing about the link itself.
-            let isAboutTheLink = (400..<500).contains(status) && ![408, 425, 429].contains(status)
+            // Apple's lookup answers 403 to too many requests.
+            let isAppleLimit = status == 403 && request.url.host() == itunesLookupHost
+            let isAboutTheLink =
+                (400..<500).contains(status) && ![408, 425, 429].contains(status) && !isAppleLimit
             throw LookupFailure(description: "status \(status), expected 2xx", isAboutTheLink: isAboutTheLink)
         }
         let cap = request.kind == .html ? maxPageBytes : maxJSONBytes

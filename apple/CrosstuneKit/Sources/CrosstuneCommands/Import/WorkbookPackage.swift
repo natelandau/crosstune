@@ -51,6 +51,7 @@ struct WorkbookPackage {
             _ = try archive.extract(entry, bufferSize: Self.chunkSize, skipCRC32: true) { chunk in
                 unpackedBytes += chunk.count
                 guard unpackedBytes <= Self.byteLimit else { throw WorkbookError.tooLarge }
+                try Task.checkCancellation()
                 part.append(chunk)
             }
         } catch let error as WorkbookError {

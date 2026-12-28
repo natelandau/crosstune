@@ -43,7 +43,7 @@ extension ImportTable {
         let reader = rowReader(of: rows, with: choices, date1904: date1904)
         var tunes: [RowTune] = []
         var unreadRows = rows[...]
-        while let reader, tunes.count < limit, let row = unreadRows.popFirst() {
+        while let reader, tunes.count < limit, !Task.isCancelled, let row = unreadRows.popFirst() {
             if let tune = reader.tune(row: row) { tunes.append(RowTune(row: row, tune: tune)) }
         }
         return TableReading(
@@ -53,7 +53,8 @@ extension ImportTable {
                     fittingInstruments: choices.fittingInstruments[column] ?? [])
             },
             tunes: tunes,
-            tuneCount: reader.map { reader in tunes.count + unreadRows.count(where: reader.givesTune) } ?? rows.count,
+            tuneCount: reader.map { reader in tunes.count + unreadRows.untilCancelled().count(where: reader.givesTune) }
+                ?? rows.count,
             firstRows: Array(rows.prefix(limit)))
     }
 
@@ -65,7 +66,7 @@ extension ImportTable {
             samples: values[column].prefix(Self.sampleCount).map { Self.sample($0.shownText) },
             nameTheirInstruments: values.nameTheirInstruments(in: column),
             instrumentsWithEveryTuning: LooseTuningQuestion(
-                tunings: values[column].map(\.text), instruments: fittingInstruments
+                tunings: values[column].untilCancelled().map(\.text), instruments: fittingInstruments
             ).instrumentsWithEveryTuning)
     }
 
@@ -99,15 +100,15 @@ extension LooseTuningQuestion {
     fileprivate init(tunings: [String], instruments: [String]) {
         var counts: [TextKey: Int] = [:]
         if instruments.count > 1 {
-            for tuning in tunings { counts[TextKey(tuning), default: 0] += 1 }
+            for tuning in tunings.untilCancelled() { counts[TextKey(tuning), default: 0] += 1 }
         }
         self.init(
             tuneCount: tunings.count,
             instruments: instruments.map { instrument in
-                let having = counts.filter { suggestedTuning($0.key.text, for: instrument) != nil }
+                let having = counts.untilCancelled().filter { suggestedTuning($0.key.text, for: instrument) != nil }
                 return InstrumentTunings(
-                    instrument: instrument, tunings: having.keys.map(\.text),
-                    tuneCount: having.values.reduce(0, +))
+                    instrument: instrument, tunings: having.map(\.key.text),
+                    tuneCount: having.reduce(0) { $0 + $1.value })
             })
     }
 }

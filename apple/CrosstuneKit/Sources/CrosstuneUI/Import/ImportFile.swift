@@ -1,6 +1,7 @@
 import CrosstuneCommands
 import Foundation
 import UniformTypeIdentifiers
+import os
 
 /// Reads a file of tunes that the person dropped or picked. Photos have a limit of their own.
 enum ImportFile {
@@ -57,24 +58,40 @@ enum ImportFile {
         return data
     }
 
+    /// Asks for a file that is outside the app's sandbox, as every file from the picker is.
+    struct Access: Sendable {
+        /// Gives false for a file that needs no access, which must then not be closed.
+        var open: @Sendable (URL) -> Bool = { $0.startAccessingSecurityScopedResource() }
+        var close: @Sendable (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
+    }
+
     /// Reads what the file holds with ``FoundData``.
     ///
     /// - Throws: ``ReadError``, or `CancellationError` once the task is cancelled.
     static func found(
-        in url: URL, played: Set<String>, readFile: (URL) async throws -> Data,
-        readList: (String) async throws -> ListRead
+        in url: URL, played: Set<String>, access: Access = Access(), parser: ImportParser,
+        readFile: (URL) async throws -> Data, readList: (String) async throws -> ListRead
     ) async throws -> FoundData {
-        // A file from the picker is outside the app's sandbox until access is asked for.
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
-            let data = try await readFile(url)
-            try Task.checkCancellation()
-            return try await FoundData.inFile(data, at: url, played: played, readList: readList)
+            let data = try await bytes(of: url, access: access, readFile: readFile)
+            return try await FoundData.inFile(data, at: url, played: played, parser: parser, readList: readList)
         } catch let error as CancellationError {
             throw error
         } catch {
+            // Its own description can hold the file's name.
+            let kind = error as NSError
+            logger.warning("A file could not be read: \(kind.domain, privacy: .public) \(kind.code)")
             throw ReadError(error)
         }
     }
+
+    private static func bytes(
+        of url: URL, access: Access, readFile: (URL) async throws -> Data
+    ) async throws -> Data {
+        let isOpen = access.open(url)
+        defer { if isOpen { access.close(url) } }
+        return try await readFile(url)
+    }
+
+    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 }

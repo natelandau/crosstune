@@ -67,7 +67,8 @@ private let oembedEndpoints = [
     "spotify": "https://open.spotify.com/oembed",
     "soundcloud": "https://soundcloud.com/oembed",
 ]
-private let itunesLookup = "https://itunes.apple.com/lookup"
+let itunesLookupHost = "itunes.apple.com"
+private let itunesLookup = "https://\(itunesLookupHost)/lookup"
 
 /// A pasted link with nothing fetched: its service, item ID, and stored form.
 public func unresolvedLink(_ raw: String) -> ResolvedLink {

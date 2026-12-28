@@ -1,5 +1,8 @@
 import CrosstuneVocabulary
 import Foundation
+import os
+
+private let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "link-lookup")
 
 /// How many of an import's links have been looked up.
 public struct LinkLookupProgress: Equatable, Sendable {
@@ -106,7 +109,14 @@ private func lookUpLinks<C: Clock>(
                     continue
                 }
                 running += 1
-                group.addTask { .ended(url: url, service: service, link: try? await lookUp(url)) }
+                group.addTask {
+                    do {
+                        return .ended(url: url, service: service, link: try await lookUp(url))
+                    } catch {
+                        logFailure(error)
+                        return .ended(url: url, service: service, link: nil)
+                    }
+                }
             }
             await onProgress(LinkLookupProgress(done: done, total: urls.count))
             guard running > 0, let event = await group.next(), !Task.isCancelled else { break }
@@ -130,6 +140,14 @@ private func lookUpLinks<C: Clock>(
         group.cancelAll()
     }
     return links
+}
+
+/// Logs only the kind of the failure, since its own description can hold the link.
+private func logFailure(_ error: any Error) {
+    // The lookups that a cancel ends say nothing about their services.
+    guard !Task.isCancelled else { return }
+    let kind = error as NSError
+    logger.info("The lookup of a pasted link failed: \(kind.domain, privacy: .public) \(kind.code)")
 }
 
 /// The site that a lookup of `url` asks.

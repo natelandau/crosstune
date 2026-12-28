@@ -24,6 +24,8 @@ public final class ImportModel {
     /// The table that the review is made from, with the choices of its columns. The page of the
     /// columns and the review both show it, so a window that changes size keeps the choices.
     private(set) var columns: ReadTable?
+    /// The choices that the opened table came with, before the person changed any.
+    private var firstChoices: ColumnChoices?
     /// The choices that ``columns`` gets once the table is read again.
     private var pendingChoices: ColumnChoices?
     /// Whether the window is large enough to choose the columns over the tunes of the review.
@@ -70,7 +72,8 @@ public final class ImportModel {
     /// Reads a file's bytes, off the main actor. A test can hold a read open.
     var readFile: @Sendable (URL) async throws -> Data = { try ImportFile.read($0) }
     /// Reads a text into tunes, off the main actor. A test can hold a read open.
-    var readList: @Sendable (String) async throws -> ListRead = { try ListReader.read($0) }
+    var readList: @Sendable (String) async throws -> ListRead
+    private let parser: ImportParser
     /// Asks a link's service for its title, on this device. A test gives its own answers.
     var lookUpLink: @Sendable (String) async throws -> ResolvedLink = { try await LinkLookup().lookUp($0) }
 
@@ -97,6 +100,9 @@ public final class ImportModel {
         self.entry = entry
         isOfflineNow = isOffline
         self.hasImportService = hasImportService
+        let parser = ImportParser()
+        self.parser = parser
+        readList = { text in try await parser.run { try ListReader.read(text) } }
     }
 
     /// Reports the opening, once.
@@ -144,12 +150,15 @@ public final class ImportModel {
         if history.next == source.page {
             changePage { $0.goForward() }
         } else {
-            replaceReview { $0.changePage { $0.open(source.page) } }
+            replaceImport { $0.changePage { $0.open(source.page) } }
         }
     }
 
+    /// Goes back one page.
+    ///
+    /// Not while a changed column is read, which would lose the change.
     public func back() {
-        guard !isAdding else { return }
+        guard !isAdding, pendingChoices == nil else { return }
         changePage { [showsColumnsOnReview] history in
             history.goBack()
             // The review shows them, so Back leads to where they came from.
@@ -255,9 +264,13 @@ public final class ImportModel {
         confirmsDiscard = true
     }
 
-    /// Runs a step that replaces the review, after a question when the person changed it.
-    private func replaceReview(_ step: @escaping @MainActor (ImportModel) -> Void) {
-        askDiscard(when: review?.isEdited == true, then: step)
+    /// Whether the person changed the review, or chose any column of the opened table.
+    private var hasEdits: Bool { review?.isEdited == true || (columns != nil && columnChoices != firstChoices) }
+
+    /// Runs a step that replaces the opened table and the review, after a question when the person
+    /// changed one of them. Every such step goes through here.
+    private func replaceImport(_ step: @escaping @MainActor (ImportModel) -> Void) {
+        askDiscard(when: hasEdits, then: step)
     }
 
     // MARK: Main button
@@ -338,23 +351,29 @@ public final class ImportModel {
         let basis = ImportBasis.text(text)
         guard !history.isNext(from: basis) else { return await goForward() }
         guard playlistLink(in: text) == nil else {
-            replaceReview { model in
+            replaceImport { model in
                 model.playlist = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 model.changePage { $0.open(.link, from: basis) }
             }
             return
         }
-        let (store, readList) = (store, readList)
+        let (store, parser, readList) = (store, parser, readList)
         let result = await read(for: startReading()) {
             let opening = try await ReviewSession.Opening.read(from: store)
-            return (try await FoundData.inText(text, played: opening.played, readList: readList), opening)
+            let found = try await FoundData.inText(
+                text, played: opening.played, parser: parser, readList: readList)
+            return (found, opening)
         }
         switch result {
         case nil: return
         case .failure(ImportTextError.tooLarge): failure = ImportCopy.pasteTooLarge
         case .failure(let error): report(error)
         case .success(let (found, opening)):
-            replaceReview { $0.open(found, opening: opening, from: basis) }
+            replaceImport { model in
+                // This text took the place of the link.
+                model.playlist = ""
+                model.open(found, opening: opening, from: basis)
+            }
         }
     }
 
@@ -444,16 +463,16 @@ public final class ImportModel {
         guard page == .tab, !tab.isBlank, !isReading, !confirmsDiscard else { return }
         let basis = ImportBasis.tab(tab.id)
         guard !history.isNext(from: basis) else { return await goForward() }
-        let store = store
+        let (store, parser) = (store, parser)
         let result = await read(for: startReading()) {
             let opening = try await ReviewSession.Opening.read(from: store)
-            return (ReadTable(tab.found, played: opening.played), opening)
+            return (try await parser.run { ReadTable(tab.found, played: opening.played) }, opening)
         }
         switch result {
         case nil: return
         case .failure(let error): report(error)
         case .success(let (table, opening)):
-            replaceReview { $0.openColumns(table, opening: opening, from: basis) }
+            replaceImport { $0.openColumns(table, opening: opening, from: basis) }
         }
     }
 
@@ -462,6 +481,7 @@ public final class ImportModel {
     private func openColumns(_ table: ReadTable, opening: ReviewSession.Opening, from basis: ImportBasis?) {
         changePage { $0.open(.columns, from: basis) }
         columns = table
+        firstChoices = table.choices
         showColumnsOnReview(opening: opening)
     }
 
@@ -517,10 +537,16 @@ public final class ImportModel {
             guard page == .columns, !isReading, let opening = await readOpening(for: startReading()) else { return }
             review?.refresh(opening)
             showColumnsOnReview(opening: opening)
-        } else if columnsLeftToChoose > 0, page == .review || page.isReviewDetail {
-            // Only the page of the columns can give the missing answers.
-            changePage { $0.goBack(to: .columns) }
+        } else {
+            goBackToWaitingColumn()
         }
+    }
+
+    /// Leaves the review for the page of the columns when one of them waits. In a window that does not
+    /// show them on the review, only that page can give the answer.
+    private func goBackToWaitingColumn() {
+        guard !showsColumnsOnReview, columnsLeftToChoose > 0, page == .review || page.isReviewDetail else { return }
+        changePage { $0.goBack(to: .columns) }
     }
 
     /// Gives a column another target, and reads the tunes again.
@@ -546,20 +572,23 @@ public final class ImportModel {
         let choices = changed
         guard choices != current else { return nil }
         stopReading()
+        // Add is ready again once no read runs, and the press on the menu must not reach it.
+        holdMainButton()
         guard choices != columns.choices else { return nil }
 
         let page = startReading()
         pendingChoices = choices
-        let (store, found) = (store, columns.found)
+        let (store, parser, found) = (store, parser, columns.found)
         let task = Task {
             let result = await read(for: page) {
-                let table = ReadTable(found, choices: choices)
+                let table = try await parser.run { ReadTable(found, choices: choices) }
                 return (table, try await ReviewSession.Opening.read(from: store))
             }
             switch result {
             case nil: return
             case .failure(let error):
                 pendingChoices = nil
+                holdMainButton()
                 report(error)
             case .success(let (table, opening)):
                 let losesWork = self.page == .review && review?.hasWorkOnRows == true
@@ -574,13 +603,14 @@ public final class ImportModel {
         pendingChoices = nil
         columns = table
         holdMainButton()
-        // The window can have become narrow while the question showed.
         guard page == .review, let earlier = review else { return }
         let review = makeReview(of: table, opening: opening)
         review.continueWork(of: earlier)
         self.review = review
         history.remakeCurrent(from: .columns(table.choices))
         reportReviewed()
+        // The window can have become narrow while the question showed.
+        goBackToWaitingColumn()
     }
 
     // MARK: Files
@@ -598,9 +628,9 @@ public final class ImportModel {
                 failure = sourcesNote
                 return
             }
-            replaceReview { $0.startOver(at: .photos) }
+            replaceImport { $0.startOver(at: .photos) }
         case .file(let url):
-            replaceReview { model in
+            replaceImport { model in
                 model.startOver(at: .file)
                 let page = model.startReading()
                 Task { await model.readFile(at: url, for: page) }
@@ -610,11 +640,11 @@ public final class ImportModel {
 
     /// Reads the file and opens the page for what it holds.
     private func readFile(at url: URL, for page: Int) async {
-        let (store, readFile, readList) = (store, readFile, readList)
+        let (store, parser, readFile, readList) = (store, parser, readFile, readList)
         let result = await read(for: page) {
             let opening = try await ReviewSession.Opening.read(from: store)
             let found = try await ImportFile.found(
-                in: url, played: opening.played, readFile: readFile, readList: readList)
+                in: url, played: opening.played, parser: parser, readFile: readFile, readList: readList)
             return (found, opening)
         }
         switch result {

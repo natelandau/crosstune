@@ -92,7 +92,7 @@ func fittingInstrument(among possible: [String], played: Set<String>, tunings: S
 /// The instruments that have every known tuning.
 func fittingInstruments(among possible: [String], tunings: Set<TextKey>) -> [String] {
     var fitting = possible
-    for tuning in tunings where !fitting.isEmpty {
+    for tuning in tunings.untilCancelled() where !fitting.isEmpty {
         let having = possible.filter { suggestedTuning(tuning.text, for: $0) != nil }
         if !having.isEmpty { fitting.removeAll { !having.contains($0) } }
     }

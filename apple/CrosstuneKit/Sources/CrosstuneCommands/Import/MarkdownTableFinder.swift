@@ -16,12 +16,14 @@ func markdownTables(in lines: [MarkdownLine]) throws(ImportTextError) -> [FoundM
     let rows = blocks.joined()
     // The package uses a few hundred bytes for each cell, the empty ones at the end of a row included
     guard rows.reduce(0, { $0 + ($1.canBeDivider ? 0 : $1.cellCount) }) <= 1_000_000,
-        blocks.reduce(0, { $0 + missingCellCount(in: $1) }) <= 500_000,
-        !rows.contains(where: hasTooLongCell)
+        blocks.untilCancelled().reduce(0, { $0 + missingCellCount(in: $1) }) <= 500_000,
+        !rows.untilCancelled().contains(where: hasTooLongCell)
     else { throw .tooLarge }
 
     var tables: [FoundMarkdownTable] = []
-    for block in document(of: lines[...]).children {
+    // The package cannot be stopped once it has begun
+    guard !Task.isCancelled else { return tables }
+    for block in document(of: lines[...]).children.untilCancelled() {
         if let table = block as? Table {
             if let found = foundTable(table, in: lines[...]) { tables.append(found) }
         } else if block is Paragraph, let start = block.range.map({ $0.lowerBound.line - 1 }),
@@ -94,7 +96,7 @@ extension FoundMarkdownTable {
         let names = Array(table.head.cells)
         var rows = [cellTexts(names, in: lines[lines.startIndex])]
         var wideRows: [Int: [Int]] = [:]
-        for (index, (row, line)) in zip(table.body.rows, bodyLines).enumerated() {
+        for (index, (row, line)) in zip(table.body.rows, bodyLines).enumerated().untilCancelled() {
             // The standard leaves out the cells past the last name
             if line.cellCount > names.count { wideRows[line.cellCount, default: []].append(index) }
             rows.append(cellTexts(row.cells, in: line))
@@ -107,7 +109,7 @@ extension FoundMarkdownTable {
             ]
             let wide = document(of: outlines + wideLines.map(\.outline)).child(at: 0) as? Table
             let wideRows = wide.map { Array($0.body.rows) } ?? []
-            for (place, (index, line)) in zip(indexes, wideLines).enumerated() {
+            for (place, (index, line)) in zip(indexes, wideLines).enumerated().untilCancelled() {
                 rows[index + 1] =
                     wideRows.indices.contains(place)
                     ? cellTexts(wideRows[place].cells, in: line) : line.cells.map(cellText)

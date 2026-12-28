@@ -18,11 +18,13 @@ public struct ImportTable: Sendable {
     let foundHeaderRow: Int?
 
     /// `isMarkdown` says that the first row holds the column names, as the standard for a Markdown
-    /// table has it.
+    /// table has it. A task that is cancelled gets a part of the table, so check for that.
     public init(rows: [[String]], isMarkdown: Bool = false) {
-        self.rows = rows.map { row in row.contains(where: hasExportMark) ? row.map(withoutExportMark) : row }
-        cells = self.rows.map { row in
-            let cells = row.map { TableCell($0) }
+        self.rows = rows.untilCancelled().map { row in
+            row.contains(where: hasExportMark) ? row.map(withoutExportMark) : row
+        }
+        cells = self.rows.untilCancelled().map { row in
+            let cells = row.untilCancelled().map { TableCell($0) }
             return Array(cells[..<((cells.lastIndex { !$0.isEmpty } ?? -1) + 1)])
         }
         columnCount = cells.lazy.map(\.count).max() ?? 0
@@ -40,7 +42,7 @@ public struct ImportTable: Sendable {
         let header = cells[headerRow]
         let foldedHeader = header.map { FoldedText($0.text) }
         let canRepeat = header.count { !$0.isEmpty } >= 2
-        return cells.indices.dropFirst(headerRow + 1).filter { row in
+        return cells.indices.dropFirst(headerRow + 1).untilCancelled().filter { row in
             guard !cells[row].isEmpty else { return false }
             let repeatsHeader =
                 canRepeat && cells[row].count == header.count
@@ -63,7 +65,7 @@ struct ColumnValues {
     init(table: ImportTable, rows: [Int]) {
         self.table = table
         var rowsByColumn: [[Int]] = Array(repeating: [], count: table.columnCount)
-        for row in rows {
+        for row in rows.untilCancelled() {
             for (column, cell) in table.cells[row].enumerated() where !cell.isEmpty { rowsByColumn[column].append(row) }
         }
         self.rows = rowsByColumn
@@ -78,7 +80,7 @@ struct ColumnValues {
 
     /// Whether more than half of the column's values match. A column with no values never does.
     func moreThanHalf(of column: Int, where matches: (TableCell) -> Bool) -> Bool {
-        2 * self[column].count(where: matches) > rows[column].count
+        2 * self[column].untilCancelled().count(where: matches) > rows[column].count
     }
 }
 

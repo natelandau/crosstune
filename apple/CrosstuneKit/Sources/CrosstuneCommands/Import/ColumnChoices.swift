@@ -83,7 +83,7 @@ extension ImportTable {
         for (column, meaning) in nameMeanings.enumerated() {
             if let meaning { draft.give(meaning, to: column) }
         }
-        for column in names.indices where draft.isOpen(column) {
+        for column in names.indices where draft.isOpen(column) && !Task.isCancelled {
             let hasName = headers[column].unicodeScalars.contains(where: \.isLetterOrNumber)
             if let meaning = meaning(of: column, name: names[column], hasName: hasName, values: values) {
                 draft.give(meaning, to: column)
@@ -127,7 +127,7 @@ extension ImportTable {
                 !values.moreThanHalf(
                     of: column, where: { WrittenKey(Array($0.text.unicodeScalars)[...], letterCase: .any) != nil })
             else { continue }
-            let count = Set(values[column].map { FoldedText($0.text) }).count
+            let count = Set(values[column].untilCancelled().map { FoldedText($0.text) }).count
             if count > best?.count ?? 0 { best = (column, count) }
         }
         return best?.column
@@ -177,7 +177,7 @@ private struct ColumnDraft {
                 draft.targets[column] = .tunings
                 continue
             }
-            let tunings = Set(values[column].map { TextKey($0.text) })
+            let tunings = Set(values[column].untilCancelled().map { TextKey($0.text) })
             if tunings.isEmpty {
                 draft.targets[column] = .dontImport
                 continue

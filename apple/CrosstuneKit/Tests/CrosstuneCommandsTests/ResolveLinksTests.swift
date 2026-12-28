@@ -3,6 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 
+@Suite(.timeLimit(.minutes(1)))
 struct ResolveLinksTests {
     private struct ServiceDown: Error {}
 
@@ -70,6 +71,22 @@ struct ResolveLinksTests {
         #expect(resolved.count { $0.title == "T" } == 501)
         #expect(progress.withLock(\.first) == LinkLookupProgress(done: 0, total: 500))
         #expect(progress.withLock(\.last) == LinkLookupProgress(done: 500, total: 500))
+    }
+
+    @Test func atMostFiveLookupsRunAtOnce() async {
+        let running = Mutex((now: 0, most: 0))
+        _ = await resolveLinks((0..<30).map { tune("", "https://a.example/\($0)") }) { url in
+            running.withLock { count in
+                count.now += 1
+                count.most = max(count.most, count.now)
+            }
+            // Gives every other lookup the time to start.
+            for _ in 0..<100 { await Task.yield() }
+            running.withLock { $0.now -= 1 }
+            return link(url, title: "T")
+        } onProgress: { _ in
+        }
+        #expect((2...5).contains(running.withLock(\.most)))
     }
 
     @Test func aServiceThatFailsTenTimesInARowIsSkipped() async {

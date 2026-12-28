@@ -42,7 +42,7 @@ extension ListRead {
         else { throw .tooLarge }
         var headings = HeadingsInForce()
 
-        for source in sources {
+        for source in sources.untilCancelled() {
             let line = ListLine(source)
             if let heading = ListHeading(line.text[...]) {
                 headings.add(heading)

@@ -21,7 +21,7 @@ public struct MarkdownTable: Equatable, Sendable {
         // A table ends a list, so a heading gives nothing to the tunes below the next table
         var others = ListRead(tunes: [], lineCount: 0)
         var nextLine = 0
-        for table in tables {
+        for table in tables.untilCancelled() {
             try joined.add(table.rows)
             try others.add(Self.text(of: lines[nextLine..<table.lines.lowerBound]))
             nextLine = table.lines.upperBound
@@ -73,7 +73,7 @@ private struct JoinedTable {
         }
         guard !size.isTooLarge else { throw .tooLarge }
 
-        for row in added.dropFirst() {
+        for row in added.dropFirst().untilCancelled() {
             let texts = zip(row, places).filter { !$0.0.isEmpty }
             let length = (texts.lazy.map(\.1).max() ?? -1) + 1
             for (text, _) in texts { size.addText(text) }

@@ -16,7 +16,7 @@ struct MarkdownLine {
     /// The lines of a text, without those that would stop the package from finding a table.
     static func lines(of text: String) -> [MarkdownLine] {
         var lines: [MarkdownLine] = []
-        for written in importLines(of: text).map({ $0.trimmedSpaces() }) where !isLeftOut(written) {
+        for written in importLines(of: text).map({ $0.trimmedSpaces() }).untilCancelled() where !isLeftOut(written) {
             let line = MarkdownLine(written)
             // Without an empty line between, a list line above a table hides the table
             if let last = lines.last, !last.written.isEmpty, !written.isEmpty, (last.row == nil) != (line.row == nil) {

@@ -7,7 +7,7 @@ public func needsAI(_ text: String, read: ListRead) -> Bool {
 
     var longLines = 0
     var linesOfTitles = 0
-    for source in ListReader.linesWithText(of: text) {
+    for source in ListReader.linesWithText(of: text).untilCancelled() {
         let line = ListLine(source)
         if line.text.count > 80 { longLines += 1 }
         if line.pieces().contains(where: hasThreeTitlesBetweenCommas) { linesOfTitles += 1 }

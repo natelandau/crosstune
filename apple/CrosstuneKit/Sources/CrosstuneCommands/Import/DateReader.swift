@@ -10,7 +10,7 @@ enum DayOrder {
     /// are none.
     init?(onlyOneIn texts: some Sequence<String>) {
         var only: DayOrder?
-        for text in texts {
+        for text in texts.untilCancelled() {
             guard let order = NumericDate(Array(text.unicodeScalars)[...])?.onlyOrder else { continue }
             if let only, only != order { return nil }
             only = order

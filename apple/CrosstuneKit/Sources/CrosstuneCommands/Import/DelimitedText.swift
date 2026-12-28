@@ -26,7 +26,7 @@ public enum DelimitedText {
         guard cutter.wideRowCount(tab) != nil, cutter.hasRow(separator: tab, withTwo: isFilled) else { return nil }
         let rows = try cutter.rows(separator: tab)
         // A list can have headings, and a sheet can have one above its column names
-        if rows.contains(where: isHeading) {
+        if rows.untilCancelled().contains(where: isHeading) {
             guard let headerRow = ImportTable(rows: rows).foundHeaderRow, rows[headerRow].count(where: isFilled) >= 2
             else { return nil }
         }
@@ -145,8 +145,9 @@ private struct CellCutter {
     private func cells(separator: UInt8?) -> some Sequence<Cell> {
         var index = 0
         var hasCellAtEnd = false
+        var check = CancellationCheck()
         return AnyIterator {
-            guard index < bytes.count || hasCellAtEnd else { return nil }
+            guard index < bytes.count || hasCellAtEnd, !check.isCancelled() else { return nil }
             hasCellAtEnd = false
             var cell = quotedCell(at: index, separator: separator) ?? plainCell(at: index, separator: separator)
             index = cell.end

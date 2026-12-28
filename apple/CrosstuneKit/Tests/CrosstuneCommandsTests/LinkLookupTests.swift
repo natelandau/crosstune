@@ -196,12 +196,18 @@ struct LinkLookupTests {
 
     /// An import stops asking a service that does not work, and only such a one.
     @Test(arguments: [
-        (StubLinkSite.Answer.status(404), true), (.status(401), true), (.status(429), false), (.status(503), false),
-        (.failure, false),
+        ("status404.example", StubLinkSite.Answer.status(404), true), ("status401.example", .status(401), true),
+        ("status403.example", .status(403), true), ("status429.example", .status(429), false),
+        ("status503.example", .status(503), false), ("failure.example", .failure, false),
+        // Apple's lookup says so when it gets too many requests.
+        ("itunes.apple.com", .status(403), false),
     ])
-    func tellsALinkWithNoTitleFromAServiceThatDoesNotWork(answer: StubLinkSite.Answer, isAnswer: Bool) async {
-        let host = "\(UUID().uuidString.lowercased()).example"
-        let raw = "https://\(host)/tune"
+    func tellsALinkWithNoTitleFromAServiceThatDoesNotWork(
+        host: String, answer: StubLinkSite.Answer, isAnswer: Bool
+    ) async {
+        let raw =
+            host == "itunes.apple.com"
+            ? "https://music.apple.com/us/song/the-silver-spear/1440833090" : "https://\(host)/tune"
         let lookup = LinkLookup(session: StubLinkSite.session(host: host, answer: answer))
 
         let link = try? await lookup.lookUp(raw)

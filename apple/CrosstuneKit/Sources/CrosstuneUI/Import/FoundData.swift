@@ -12,42 +12,50 @@ enum FoundData: Sendable {
     /// Reads a pasted text or a text file: as a Markdown table, then as the cells of a spreadsheet,
     /// then as a list. A table with nothing in it, such as a line of dashes, is a list too.
     ///
-    /// - Throws: ``ImportTextError/tooLarge`` when the text holds too much.
+    /// - Throws: ``ImportTextError/tooLarge`` when the text holds too much, or `CancellationError`.
     static func inText(
-        _ text: String, played: Set<String>, readList: (String) async throws -> ListRead
+        _ text: String, played: Set<String>, parser: ImportParser, readList: (String) async throws -> ListRead
     ) async throws -> FoundData {
+        if let table = try await parser.run({ try table(inText: text, played: played) }) { return .table(table) }
+        let read = try await readList(text)
+        return try await parser.run { .list(read, needsAI: needsAI(text, read: read)) }
+    }
+
+    private static func table(inText text: String, played: Set<String>) throws -> ReadTable? {
         if let markdown = try MarkdownTable(text) {
             let found = FoundTable(
                 table: ImportTable(rows: markdown.rows, isMarkdown: true), otherTunes: markdown.otherTunes)
-            if !found.isBlank { return .table(ReadTable(found, played: played)) }
+            if !found.isBlank { return ReadTable(found, played: played) }
         }
-        try Task.checkCancellation()
-        if let rows = try DelimitedText.rows(inPaste: text) {
-            let found = FoundTable(table: ImportTable(rows: rows))
-            if !found.isBlank { return .table(ReadTable(found, played: played)) }
-        }
-        try Task.checkCancellation()
-        let read = try await readList(text)
-        return .list(read, needsAI: needsAI(text, read: read))
+        guard let rows = try DelimitedText.rows(inPaste: text) else { return nil }
+        let found = FoundTable(table: ImportTable(rows: rows))
+        return found.isBlank ? nil : ReadTable(found, played: played)
     }
 
     /// Reads the bytes of a file, by the kind that its name gives.
     static func inFile(
-        _ data: Data, at url: URL, played: Set<String>, readList: (String) async throws -> ListRead
+        _ data: Data, at url: URL, played: Set<String>, parser: ImportParser,
+        readList: (String) async throws -> ListRead
     ) async throws -> FoundData {
         switch url.pathExtension.lowercased() {
         case "xlsx":
-            let workbook = FoundWorkbook(
-                try Workbook.read(data), name: url.deletingPathExtension().lastPathComponent)
-            let tabs = workbook.tabs.filter { !$0.isBlank }
-            guard let first = tabs.first else { throw ImportFile.ReadError.noTunes }
-            return tabs.count == 1 ? .table(ReadTable(first.found, played: played)) : .workbook(workbook)
+            return try await parser.run {
+                let workbook = FoundWorkbook(
+                    try Workbook.read(data), name: url.deletingPathExtension().lastPathComponent)
+                let tabs = workbook.tabs.filter { !$0.isBlank }
+                guard let first = tabs.first else { throw ImportFile.ReadError.noTunes }
+                return tabs.count == 1 ? .table(ReadTable(first.found, played: played)) : .workbook(workbook)
+            }
         case "csv", "tsv":
-            let found = FoundTable(table: ImportTable(rows: try DelimitedText.rows(inFile: ImportText.decode(data))))
-            guard !found.isBlank else { throw ImportFile.ReadError.noTunes }
-            return .table(ReadTable(found, played: played))
+            return try await parser.run {
+                let rows = try DelimitedText.rows(inFile: ImportText.decode(data))
+                let found = FoundTable(table: ImportTable(rows: rows))
+                guard !found.isBlank else { throw ImportFile.ReadError.noTunes }
+                return .table(ReadTable(found, played: played))
+            }
         default:
-            let found = try await inText(ImportText.decode(data), played: played, readList: readList)
+            let text = try await parser.run { ImportText.decode(data) }
+            let found = try await inText(text, played: played, parser: parser, readList: readList)
             if case .list(let read, _) = found, read.tunes.isEmpty { throw ImportFile.ReadError.noTunes }
             return found
         }
