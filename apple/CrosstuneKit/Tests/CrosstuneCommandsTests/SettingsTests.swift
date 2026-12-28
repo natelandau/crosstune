@@ -614,4 +614,46 @@ struct SearchableProvidersTests {
             #expect(data.keys.contains(otherKey) == false)
         }
     }
+
+    enum Answer: Sendable {
+        /// The switch in Settings on this device.
+        case switchedTo(Bool)
+        /// An answer to the question before a send.
+        case answered(AIReadKind, Bool)
+        /// The row of another device.
+        case pulled(Bool)
+    }
+
+    /// Only the switch of this device can turn it off, and any yes ends that. The synced answer alone
+    /// cannot tell a no from a person who was never asked.
+    @Test(
+        arguments: [
+            ([], nil), ([.pulled(false)], nil), ([.answered(.text, false)], nil), ([.switchedTo(false)], true),
+            ([.switchedTo(false), .switchedTo(true)], false), ([.switchedTo(false), .answered(.text, true)], false),
+            ([.switchedTo(false), .answered(.photos, true)], false), ([.switchedTo(false), .pulled(true)], false),
+            ([.switchedTo(false), .pulled(false)], true), ([.pulled(true), .switchedTo(false)], true),
+        ] as [([Answer], Bool?)])
+    func whetherItWasTurnedOffOnThisDevice(answers: [Answer], isTurnedOff: Bool?) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let id = settingsID(clerkUserID: "user_1")
+        for (step, answer) in answers.enumerated() {
+            let time = later(Int64(step))
+            try await store.write { writer in
+                switch answer {
+                case .switchedTo(let isOn): try writer.setAIAllowed(clerkUserID: "user_1", allowed: isOn, at: time)
+                case .answered(let kind, let allowed):
+                    try writer.setAIAllowed(clerkUserID: "user_1", kind: kind, allowed: allowed, at: time)
+                case .pulled(let allowed):
+                    let row: JSONObject = [
+                        "id": .string(id), "created_at": .string(noon.iso), "updated_at": .string(time.iso),
+                        "server_seq": .integer(Int64(step + 1)), "instruments": .array([]),
+                        Self.photos: .bool(allowed), Self.text: .bool(allowed),
+                    ]
+                    try writer.applyPullPage(rows: [(.userSettings, row)], nextSince: Int64(step + 1))
+                }
+            }
+        }
+        #expect(try await store.meta(.aiReadingTurnedOff, as: Bool.self) == isTurnedOff)
+    }
 }

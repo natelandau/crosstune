@@ -13,6 +13,7 @@
 
         var body: some View {
             MacFormScroll {
+                NotReadByAINote(review: review)
                 QuestionsAndTunesLayout(hasQuestions: review.hasQuestions, spacing: MacForm.sectionGap) {
                     questions
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -40,6 +40,8 @@ public final class ReviewSession {
         let recordingCounts: [String: Int]
         /// The types that the catalog uses, most used first.
         let tuneTypes: [String]
+        /// See ``MetaKey/aiReadingTurnedOff``.
+        let isAIReadingTurnedOff: Bool
 
         nonisolated static func read(_ db: Database, userID: String) throws -> Self {
             let settings = try UserSettings.fetchOne(db, key: settingsID(clerkUserID: userID))
@@ -58,7 +60,8 @@ public final class ReviewSession {
                 catalogTunes: catalogTunes, catalog: CatalogNames(catalogTunes),
                 linkURLs: Dictionary(grouping: links, by: \.tuneID).mapValues { $0.map(\.url) },
                 recordingCounts: Dictionary(recordings.compactMap(\.tuneID).map { ($0, 1) }, uniquingKeysWith: +),
-                tuneTypes: TuneSuggestions.catalogTypes(tunes))
+                tuneTypes: TuneSuggestions.catalogTypes(tunes),
+                isAIReadingTurnedOff: try MetaKey.aiReadingTurnedOff.value(in: db) ?? false)
         }
 
         /// Reads it off the main actor, in a read of its own.
@@ -79,6 +82,7 @@ public final class ReviewSession {
             one.newTuneStatus == other.newTuneStatus && one.played == other.played && one.lists == other.lists
                 && one.catalogTunes == other.catalogTunes && one.linkURLs == other.linkURLs
                 && one.recordingCounts == other.recordingCounts && one.tuneTypes == other.tuneTypes
+                && one.isAIReadingTurnedOff == other.isAIReadingTurnedOff
         }
     }
 
@@ -279,6 +283,9 @@ public final class ReviewSession {
             && (rows.isEmpty || dropped > 0 || rows.contains(where: \.shortened)
                 || (rows.count == 1 && lineCount > Self.longSingleRowLines))
     }
+
+    /// Whether the list would have gone to AI and did not get an answer, by nothing that the person chose.
+    var lacksAIReading: Bool { untidyText?.notReadByAI?.failure != nil && !opening.isAIReadingTurnedOff }
 
     // MARK: What Add waits for
 

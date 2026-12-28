@@ -250,14 +250,17 @@ extension StoreWriter {
         case .photos: try writeSettings(id: id, existing: existing, aiPhotosAllowed: allowed, at: time)
         case .text: try writeSettings(id: id, existing: existing, aiTextAllowed: allowed, at: time)
         }
+        // The switch in Settings is on for a yes to either kind.
+        if allowed { try setMeta(.aiReadingTurnedOff, to: false) }
     }
 
-    /// Stores one answer for photos and for texts.
+    /// Stores one answer for photos and for texts, which the switch in Settings gives.
     public func setAIAllowed(clerkUserID: String, allowed: Bool, at time: Timestamp = .now) throws {
         let id = settingsID(clerkUserID: clerkUserID)
         try writeSettings(
             id: id, existing: UserSettings.fetchOne(db, key: id), aiPhotosAllowed: allowed, aiTextAllowed: allowed,
             at: time)
+        try setMeta(.aiReadingTurnedOff, to: !allowed)
     }
 }
 

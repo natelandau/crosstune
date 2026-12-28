@@ -111,6 +111,7 @@ private let tuneNotYoursReason = "tune_id does not reference one of your tunes"
     try await device.write { writer in
         try writer.setMeta(.placesToName, to: [place])
         try writer.setMeta(.keepOffline, to: true)
+        try writer.setMeta(.aiReadingTurnedOff, to: true)
         try writer.setMeta(.listShowArchived, to: true)
     }
     try await account.setMeta(.listShowArchived, to: false)
@@ -159,6 +160,7 @@ private let tuneNotYoursReason = "tune_id does not reference one of your tunes"
     #expect(try await device.meta(.deviceCatalogBoundUser, as: String.self) == accountID)
     #expect(try await account.read { db in try StoreWriter.placesToName(in: db) } == [place])
     #expect(try await account.meta(.keepOffline, as: Bool.self) == true)
+    #expect(try await account.meta(.aiReadingTurnedOff, as: Bool.self) == true)
     #expect(try await account.meta(.listShowArchived, as: Bool.self) == false)
     #expect(try await CatalogCopy.isSettled(device: device, account: account) == false)
 }

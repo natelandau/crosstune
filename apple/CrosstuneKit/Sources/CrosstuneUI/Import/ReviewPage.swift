@@ -35,6 +35,17 @@ extension ReviewSession {
     }
 }
 
+/// Says at the top of the review that the tunes of a list need a closer look.
+struct NotReadByAINote: View {
+    let review: ReviewSession
+
+    var body: some View {
+        if review.lacksAIReading, !review.rows.isEmpty {
+            ImportNoteSection(ImportNote(text: ImportCopy.notReadByAI))
+        }
+    }
+}
+
 /// What to know about the whole import, over its tunes.
 struct ReviewNotes: View {
     let review: ReviewSession
@@ -82,6 +93,7 @@ struct ReviewNotes: View {
                 // The tunes are in this form wherever the questions are, so a field in use keeps its
                 // focus and its text.
                 GroupedForm {
+                    NotReadByAINote(review: review)
                     if !placesQuestionsBeside { questions }
                     tunes
                 }

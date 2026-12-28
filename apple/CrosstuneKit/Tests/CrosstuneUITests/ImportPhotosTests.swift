@@ -524,6 +524,8 @@ struct ImportPhotosTests {
     func continueOnTheSameTextTriesAIAgainWhenNoAnswerCame(reason: UnreadList) async throws {
         let service = FakeImportService(limit: 3, isAllowanceKnown: reason != .unknownAllowance)
         let model = try await reviewingUnreadList(reason, service)
+        // The person's own choice needs no note.
+        #expect(model.review?.lacksAIReading == (reason != .notNow))
         let (found, sentBefore) = (titles(model), service.sentTexts.count)
         #expect(try await service.allowance().used == (reason.usesRead ? 1 : 0))
         model.back()
@@ -535,10 +537,55 @@ struct ImportPhotosTests {
             await press({ await model.allowAI() }, in: model)
             try await eventually { model.page == .review }
             #expect(titles(model) == ["Read with AI"])
+            #expect(model.review?.lacksAIReading == false)
         } else {
             #expect(model.page == .review)
             #expect(titles(model) == found)
+            #expect(model.review?.lacksAIReading == (reason != .notNow))
         }
+    }
+
+    enum SettingOfAI: CaseIterable { case neverAsked, syncedNo, turnedOff, turnedOffAndAllowedSince }
+
+    /// Turned off is a choice, so the review needs no note. It changes nothing about the question.
+    @Test(arguments: SettingOfAI.allCases)
+    func turnedOffDecidesTheNoteAndNothingElse(setting: SettingOfAI) async throws {
+        let (service, connection) = (FakeImportService(limit: 3), Connection())
+        try await seed()
+        let userID = store.userID
+        try await store.write { writer in
+            switch setting {
+            case .neverAsked: break
+            // As it is stored when it comes from another device.
+            case .syncedNo: try writer.setAIAllowed(clerkUserID: userID, kind: .text, allowed: false)
+            case .turnedOff: try writer.setAIAllowed(clerkUserID: userID, allowed: false)
+            case .turnedOffAndAllowedSince:
+                try writer.setAIAllowed(clerkUserID: userID, allowed: false)
+                try writer.setAIAllowed(clerkUserID: userID, allowed: true)
+            }
+        }
+        let model = await opened(service, connection: connection)
+        connection.isOffline = true
+        model.choose(.paste)
+        model.text = Self.untidyList
+        await model.pressContinue()
+        #expect(model.page == .review)
+        #expect(model.review?.lacksAIReading == (setting != .turnedOff))
+
+        connection.isOffline = false
+        model.back()
+        await model.pressContinue()
+        #expect(isAskingAboutAI(model))
+        #expect(service.sentTexts.isEmpty)
+    }
+
+    @Test func aListThatNeedsNoAIHasNoNote() async throws {
+        try await seed()
+        let model = await opened(FakeImportService())
+        model.choose(.paste)
+        model.text = "Sally Ann\nCluck Old Hen"
+        await model.pressContinue()
+        #expect(model.review?.lacksAIReading == false)
     }
 
     enum AnswerToDiscard: CaseIterable { case cancel, discard, notAsked }

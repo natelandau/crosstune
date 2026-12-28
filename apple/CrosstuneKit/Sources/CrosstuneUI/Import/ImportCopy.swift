@@ -85,6 +85,8 @@ public enum ImportCopy {
     static let allowAndContinue = "Allow and Continue"
     static let notNow = "Not Now"
 
+    static let notReadByAI = "AI didn't read this list. Check the tunes before you add them."
+
     static func freePlanReads(_ limit: Int) -> String {
         "The free plan includes \(limit == 1 ? "1 AI read" : "\(groupedThousands(limit)) AI reads"). Each photo or list uses one."
     }

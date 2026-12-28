@@ -126,7 +126,18 @@ extension StoreWriter {
         case .recordings: return try decoded(Recording.self)
         case .scans: return try decoded(ScanRecord.self)
         case .recordingLoops: return try decoded(RecordingLoop.self)
-        case .userSettings: return try decoded(UserSettings.self)
+        case .userSettings:
+            let record = try UserSettings(wire: row)
+            return (
+                record.id, record.updatedAt,
+                {
+                    try record.upsertKeepingSticky(db)
+                    // The person allowed it on another device.
+                    if record.aiPhotosAllowed == true || record.aiTextAllowed == true {
+                        try Meta.set(db, .aiReadingTurnedOff, to: false)
+                    }
+                }
+            )
         case .entitlements: return try decoded(Entitlement.self)
         case .playEvents: return try decodedEvent(PlayEvent.self)
         case .practiceSessions: return try decodedEvent(PracticeSession.self)

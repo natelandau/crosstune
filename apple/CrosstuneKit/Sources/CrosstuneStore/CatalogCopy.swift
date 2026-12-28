@@ -55,7 +55,9 @@ public enum CatalogCopy {
     }
 
     /// The device catalog's meta values that carry over to an account that has none of its own.
-    private static let copiedPreferences: [MetaKey] = [.keepOffline, .catalogFilters, .listShowArchived]
+    private static let copiedPreferences: [MetaKey] = [
+        .keepOffline, .catalogFilters, .listShowArchived, .aiReadingTurnedOff,
+    ]
 
     /// Copies every row and file of the device catalog into the account's store, queued for sync
     /// with its own ID and `updated_at`. Call when a person with tunes on the device signs in,

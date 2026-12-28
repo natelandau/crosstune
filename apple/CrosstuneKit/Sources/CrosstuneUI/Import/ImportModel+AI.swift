@@ -538,7 +538,7 @@ extension ImportModel {
         }
         let result = UntidyTextResult(
             key: untidy.key, notReadByAI: declinedTexts.contains(untidy.key) ? .declined : reason)
-        if let failure = result.notReadByAI?.failure { reportReadFailure(failure) }
+        if let failure = result.notReadByAI?.failure, !opening.isAIReadingTurnedOff { reportReadFailure(failure) }
         open(untidy.list, by: untidy.list.reader, untidyText: result, opening: opening, from: untidy.basis)
     }
 
