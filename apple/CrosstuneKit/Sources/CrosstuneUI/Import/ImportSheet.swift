@@ -331,28 +331,31 @@ private struct DiscardQuestion: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(macOS)
-            asking(over: content)
+            content
+                .coversShell(model.confirmsDiscard)
+                .confirmationDialog(
+                    ImportCopy.discardTitle, isPresented: $model.confirmsDiscard, titleVisibility: .visible
+                ) {
+                    discardButton
+                } message: {
+                    Text(ImportCopy.discardMessage)
+                }
         #else
-            // The dialog points at the view that carries it, so this one lies where Cancel and Back are.
-            content.overlay(alignment: .topLeading) {
-                asking(over: Color.clear.frame(width: 60, height: 52))
-                    .allowsHitTesting(false)
-            }
+            content
+                .coversShell(model.confirmsDiscard)
+                .alert(ImportCopy.discardTitle, isPresented: $model.confirmsDiscard) {
+                    discardButton
+                    Button(TuneFormSheet.cancel, role: .cancel) {}
+                } message: {
+                    Text(ImportCopy.discardMessage)
+                }
         #endif
     }
 
-    private func asking(over anchor: some View) -> some View {
-        anchor
-            .coversShell(model.confirmsDiscard)
-            .confirmationDialog(
-                ImportCopy.discardTitle, isPresented: $model.confirmsDiscard, titleVisibility: .visible
-            ) {
-                Button(RecordSheetModel.discard, role: .destructive) {
-                    model.discard(isStrayPress: returnKey.isStrayPress)
-                }
-            } message: {
-                Text(ImportCopy.discardMessage)
-            }
+    private var discardButton: some View {
+        Button(RecordSheetModel.discard, role: .destructive) {
+            model.discard(isStrayPress: returnKey.isStrayPress)
+        }
     }
 }
 
