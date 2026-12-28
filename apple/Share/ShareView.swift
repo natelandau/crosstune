@@ -65,7 +65,10 @@ struct ShareView: View {
         if case .link = model.state {
             ToolbarItem(placement: .confirmationAction) {
                 Button(action: saveLink) {
-                    Text(ShareText.save).foregroundStyle(Palette.onAccentFill)
+                    // The system draws a disabled glass prominent button as plain glass, with no accent
+                    // under the label.
+                    Text(ShareText.save)
+                        .foregroundStyle(model.choice == nil ? Palette.textSecondary : Palette.onAccentFill)
                 }
                 .fontWeight(.semibold)
                 .buttonStyle(.glassProminent)
