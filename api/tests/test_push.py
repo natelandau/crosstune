@@ -2007,6 +2007,49 @@ async def test_push_without_ai_permissions_keeps_them(client, auth_headers) -> N
     assert [(r["ai_photos_allowed"], r["ai_text_allowed"]) for r in stored] == [(True, True)]
 
 
+@pytest.mark.parametrize(
+    ("older", "expected"),
+    [
+        ({"ai_photos_allowed": False}, (False, True)),
+        ({"ai_photos_allowed": False, "ai_text_allowed": False}, (False, False)),
+        ({}, (True, True)),
+    ],
+    ids=["one refused", "both refused", "neither answered"],
+)
+async def test_an_older_push_still_takes_back_ai_permissions(
+    client, auth_headers, older: dict[str, bool], expected: tuple[bool, bool]
+) -> None:
+    headers = auth_headers("user_a")
+    id_ = USER_A_SETTINGS
+    await push(
+        client,
+        headers,
+        change("user_settings", id_, T0, ai_photos_allowed=True, ai_text_allowed=True),
+        change("user_settings", id_, T2, audio_quality="high"),
+    )
+    since = (await pull(client, headers))["next_since"]
+
+    older_push = change("user_settings", id_, T1, audio_quality="low", **older)
+    results = await push(client, headers, older_push)
+
+    assert results[0]["status"] == "stale"
+    answered = results[0]["row"]
+    assert (answered["ai_photos_allowed"], answered["ai_text_allowed"]) == expected
+    # The newer change of the other setting stays, and the other devices pull the refusal.
+    assert answered["audio_quality"] == "high"
+    pulled = [r["row"] for r in (await pull(client, headers, since=since))["rows"]]
+    answers = [(row["ai_photos_allowed"], row["ai_text_allowed"]) for row in pulled]
+    assert answers == ([expected] if older else [])
+
+
+async def test_an_older_yes_never_restores_ai_permissions(client, auth_headers) -> None:
+    headers = auth_headers("user_a")
+    id_ = USER_A_SETTINGS
+    await push(client, headers, change("user_settings", id_, T1, ai_photos_allowed=False))
+    results = await push(client, headers, change("user_settings", id_, T0, ai_photos_allowed=True))
+    assert (results[0]["status"], results[0]["row"]["ai_photos_allowed"]) == ("stale", False)
+
+
 async def test_push_user_tune_pin_round_trips(client, auth_headers) -> None:
     headers = auth_headers("user_a")
     tune_id, us_id, rec_id = uid(), uid(), uid()

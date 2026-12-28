@@ -1564,6 +1564,9 @@ def settings_id(clerk_user_id: str) -> uuid.UUID:
     return uuid.uuid5(SETTINGS_NAMESPACE, clerk_user_id)
 
 
+_AI_PERMISSIONS = ("ai_photos_allowed", "ai_text_allowed")
+
+
 class UserSettingsRules(RowRules):
     """Holds a settings row to its account's derived id and keeps stored values a push omits."""
 
@@ -1582,11 +1585,7 @@ class UserSettingsRules(RowRules):
         if self.change.id != settings_id(clerk_user_id):
             return "id is not this account's settings id"
         pushed = self.change.data or {}
-        omitted = [
-            column
-            for column in ("tuner_a4_hz", "ai_photos_allowed", "ai_text_allowed")
-            if column not in pushed
-        ]
+        omitted = [column for column in ("tuner_a4_hz", *_AI_PERMISSIONS) if column not in pushed]
         if not omitted:
             return None
         stored = (
@@ -1599,6 +1598,29 @@ class UserSettingsRules(RowRules):
         if stored is not None:
             _keep_stored(data, stored, omitted)
         return None
+
+    async def stale(self, row: UserSettings, data: dict[str, Any]) -> None:
+        """Take back each permission to use AI that a push older than the stored row refuses.
+
+        The newest row wins whole, so a later change of any other setting would otherwise undo
+        a refusal made offline. A client sends a permission only when the person answered. A
+        refusal older than a newer yes wins too: asking once more is better than sending what
+        a person refused.
+        """
+        pushed = self.change.data or {}
+        refused = [
+            column
+            for column in _AI_PERMISSIONS
+            if column in pushed and not data[column] and getattr(row, column)
+        ]
+        if not refused:
+            return
+        for column in refused:
+            setattr(row, column, False)
+        bump_server_seq(row)
+        # The result is serialized from this row, and server_seq is still a SQL expression.
+        await self.session.flush()
+        await self.session.refresh(row)
 
 
 RULES: dict[TableName, type[RowRules]] = {
