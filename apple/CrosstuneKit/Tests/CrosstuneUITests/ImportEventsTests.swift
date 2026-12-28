@@ -37,7 +37,7 @@ struct ImportEventsTests {
         store = try root.open()
     }
 
-    private final class Connection {
+    @MainActor private final class Connection {
         var isOffline = false
         /// False once the session changed to another account.
         var hasService = true
@@ -156,11 +156,43 @@ struct ImportEventsTests {
         #expect(chosenSources.count == 3)
     }
 
+    /// The playlist has a page of its own, and Continue on another text comes back to the pasted one.
+    @Test func aPlaylistLinkInPasteChoosesThePlaylist() async throws {
+        let model = try await opened()
+        await paste(Self.playlist, in: model)
+        #expect(chosenSources == [.string("paste"), .string("playlist")])
+        for _ in 1...2 {
+            model.back()
+            await model.pressContinue()
+            #expect(model.page == .link)
+        }
+        #expect(chosenSources.count == 2)
+
+        model.back()
+        model.text = "Sally Ann"
+        await model.pressContinue()
+        #expect(chosenSources == [.string("paste"), .string("playlist"), .string("paste")])
+        #expect(model.page == .review)
+    }
+
+    @Test(arguments: [false, true])
+    func aSourceIsChosenOnlyOnceTheImportIsLetGo(discards: Bool) async throws {
+        let model = try await opened()
+        await paste("Sally Ann", in: model)
+        model.review?.setTitle("Edited", row: try #require(model.review?.rows.first?.key))
+        model.back()
+        model.back()
+        model.choose(.file)
+        #expect(model.confirmsDiscard)
+        if discards { model.discard() } else { model.confirmsDiscard = false }
+        #expect(chosenSources == [.string("paste")] + (discards ? [.string("file")] : []))
+    }
+
     // MARK: The reader
 
     enum Reading: CaseIterable {
-        case list, links, table, textWithAI, textWithNoAnswer, textFile, tableFile, sheet, playlist, pastedPlaylist
-        case photo
+        case list, links, table, textWithAI, textWithNoAnswer, textFile, linksFile, tableFile, sheet, playlist
+        case pastedPlaylist, photo
 
         var expected: [String] {
             switch self {
@@ -170,10 +202,10 @@ struct ImportEventsTests {
             case .textWithAI: ["paste", "ai"]
             case .textWithNoAnswer: ["paste", "plain"]
             case .textFile: ["file", "plain"]
+            case .linksFile: ["file", "links"]
             case .tableFile: ["file", "table"]
             case .sheet: ["google_sheets", "table"]
-            case .playlist: ["playlist", "playlist"]
-            case .pastedPlaylist: ["paste", "playlist"]
+            case .playlist, .pastedPlaylist: ["playlist", "playlist"]
             case .photo: ["photo", "ai"]
             }
         }
@@ -189,6 +221,7 @@ struct ImportEventsTests {
             await paste(Self.untidyList, in: model)
             await press({ await model.allowAI() }, in: model)
         case .textFile: try await openFile("tunes.txt", "Sally Ann\nLost Girl", in: model)
+        case .linksFile: try await openFile("tunes.txt", Self.trackLink, in: model)
         case .tableFile: try await openFile("tunes.tsv", Self.table, in: model)
         case .sheet:
             model.choose(.googleSheets)
@@ -282,20 +315,120 @@ struct ImportEventsTests {
         #expect(failures == [[.string("google_sheets"), .string(reason)]])
     }
 
-    /// A page that failed says so itself, and a limit stops the pages after it.
-    @Test(arguments: [
-        (ImportFailure.refused, "refused"), (.timedOut, "timed_out"), (.unreadable, "other"), (.offline, "offline"),
-        (.freeLimit, "free_limit"), (.dailyLimit, "daily_limit"), (.monthlyLimit, "monthly_limit"),
-        (.notConfigured, "not_configured"),
-    ])
-    func aPhotoThatCannotBeReadIsReported(failure: ImportFailure, reason: String) async throws {
+    /// What AI gave, and the reason that is reported. A page that failed says so itself, and a limit stops
+    /// the pages after it.
+    private nonisolated static let answersOfAI: [(FakeImportService.Answer, String)] = [
+        (.failure(.refused), "refused"), (.failure(.timedOut), "timed_out"), (.failure(.unreadable), "other"),
+        (.failure(.offline), "offline"), (.failure(.freeLimit), "free_limit"),
+        (.failure(.dailyLimit), "daily_limit"), (.failure(.monthlyLimit), "monthly_limit"),
+        (.failure(.notConfigured), "not_configured"), (.failure(.other), "other"), (.tunes([]), "unreadable_file"),
+    ]
+
+    @Test(arguments: answersOfAI)
+    func aPhotoThatCannotBeReadIsReported(answer: FakeImportService.Answer, reason: String) async throws {
         let service = FakeImportService()
-        service.answer(page: 1, .failure(failure))
+        service.answer(page: 1, answer)
         let model = try await opened(service)
         try await addPhotos([Self.photo], in: model)
         await model.pressContinue()
         try await eventually { !model.photos.isReading }
         #expect(failures == [[.string("photo"), .string(reason)]])
+    }
+
+    /// The review shows what the rules of the device found, and it is one failure.
+    @Test(arguments: answersOfAI, [false, true])
+    func aListThatAIGaveNoTunesForIsReportedOnce(
+        given: (answer: FakeImportService.Answer, reason: String), isFile: Bool
+    ) async throws {
+        let service = FakeImportService()
+        service.answerText(given.answer)
+        let model = try await opened(service)
+        if isFile {
+            try await openFile("tunes.txt", Self.untidyList, in: model)
+        } else {
+            await paste(Self.untidyList, in: model)
+        }
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { model.page == .review }
+        #expect(failures == [[.string(isFile ? "file" : "paste"), .string(given.reason)]])
+
+        // The same review again is no new read.
+        model.back()
+        #expect(failures.count == 1)
+    }
+
+    enum UnsentList: CaseIterable {
+        case offline, noService, unknownAllowance, noReadsLeft, tooLong, notNow, turnedOff
+
+        /// Nil when the person chose this, so nothing failed.
+        var reason: String? {
+            switch self {
+            case .offline: "offline"
+            case .noService, .unknownAllowance: "other"
+            case .noReadsLeft: "free_limit"
+            case .tooLong: "unreadable_file"
+            case .notNow, .turnedOff: nil
+            }
+        }
+    }
+
+    @Test(arguments: UnsentList.allCases)
+    func aListThatCannotGoToAIIsReportedOnce(_ list: UnsentList) async throws {
+        let service = FakeImportService(
+            used: list == .noReadsLeft ? 3 : 0, limit: 3, isAllowanceKnown: list != .unknownAllowance)
+        let connection = Connection()
+        let model = try await opened(service, connection: connection)
+        connection.isOffline = list == .offline
+        connection.hasService = list != .noService
+        // Each line is long too, as a list of short ones needs no AI.
+        let more = (1...800).map {
+            "\nand one more tune that we played there once and that nobody could name, which is number \($0)"
+        }.joined()
+        if list == .turnedOff { service.holdBeforeSend(FakeImportService.text) }
+        await paste(Self.untidyList + (list == .tooLong ? more : ""), in: model)
+        switch list {
+        case .notNow: model.declineAI()
+        case .turnedOff:
+            await press({ await model.allowAI() }, in: model)
+            try await eventually { service.askedPages.count == 1 }
+            try await Commands(store: store).setAIAllowed(clerkUserID: store.userID, kind: .text, allowed: false)
+            service.release(FakeImportService.text)
+        case .offline, .noService, .unknownAllowance, .noReadsLeft, .tooLong: break
+        }
+        try await eventually { model.page == .review }
+        #expect(failures == (list.reason.map { [[.string("paste"), .string($0)]] } ?? []))
+
+        model.back()
+        await model.pressContinue()
+        if list != .unknownAllowance { #expect(model.page == .review) }
+        #expect(failures.count == (list.reason == nil ? 0 : 1))
+    }
+
+    /// Without a network a request can fail in other ways first, also after the API answered.
+    @Test func aReadThatLosesTheConnectionIsReportedAsOffline() async throws {
+        let (service, connection) = (FakeImportService(), Connection())
+        service.answer(page: 1, .failure(.unreadable))
+        service.hold(1)
+        let model = try await opened(service, connection: connection)
+        try await addPhotos([Self.photo], in: model)
+        await model.pressContinue()
+        try await eventually { service.sentPages == [1] }
+        connection.isOffline = true
+        service.release(1)
+        try await eventually { !model.photos.isReading }
+        connection.isOffline = false
+
+        await model.pressBackToSource()
+        for error in [GoogleSheetsError.other, .timedOut] {
+            model.pickSheet = { _, _ in
+                await MainActor.run { connection.isOffline = true }
+                throw error
+            }
+            model.choose(.googleSheets)
+            await chooseSheet(in: model)
+            connection.isOffline = false
+        }
+        #expect(failures == ["photo", "google_sheets", "google_sheets"].map { [.string($0), .string("offline")] })
     }
 
     /// Five photos that fail together are one failure to the person. Try Again is a new read.
@@ -362,20 +495,65 @@ struct ImportEventsTests {
         // Each of these can be read, only not together.
         model.openFiles(["a.csv", "b.csv"].map { root.url.appending(path: $0) })
         #expect(model.failure == ImportCopy.oneFileOnly)
-        #expect(failures.count == 2)
+        #expect(failures == Array(repeating: [.string("file"), .string("unreadable_file")], count: 3))
+    }
+
+    enum PhotosDrop: CaseIterable {
+        case offline, noService, noReadsLeft, dayIsOver, dayIsOverOnPhotos
+
+        var reason: String {
+            switch self {
+            case .offline: "offline"
+            case .noService: "other"
+            case .noReadsLeft: "free_limit"
+            case .dayIsOver, .dayIsOverOnPhotos: "daily_limit"
+            }
+        }
+    }
+
+    @Test(arguments: PhotosDrop.allCases)
+    func droppedPhotosThatCannotBeTakenAreReported(_ drop: PhotosDrop) async throws {
+        let (service, connection) = (FakeImportService(used: drop == .noReadsLeft ? 3 : 0, limit: 3), Connection())
+        let model = try await opened(service, connection: connection)
+        connection.isOffline = drop == .offline
+        connection.hasService = drop != .noService
+        if drop.reason == "daily_limit" { model.reads.meet(.dailyLimit, reading: .photos) }
+        if drop == .dayIsOverOnPhotos {
+            model.reads.forgetLastingLimitOnPhotos()
+            try await addPhotos([Self.photo], in: model)
+            model.reads.meet(.dailyLimit, reading: .photos)
+        }
+        model.openFiles([root.url.appending(path: "page.jpg")])
+        #expect(failures == [[.string("photo"), .string(drop.reason)]])
+        #expect(chosenSources.count == (drop == .dayIsOverOnPhotos ? 1 : 0))
+    }
+
+    /// Continue is off for these, and Return on a keyboard is still a try.
+    @Test(arguments: [("Sally Ann", 1), ("https://example.com/list", 1), ("", 0)])
+    func aLinkThatIsNoPlaylistIsReported(link: String, count: Int) async throws {
+        let service = FakeImportService()
+        let model = try await opened(service)
+        model.choose(.playlistLink)
+        model.playlist = link
+        await model.pressContinue()
+        #expect(model.page == .link)
+        #expect(failures == Array(repeating: [.string("playlist"), .string("other")], count: count))
+        #expect(service.playlistRequests.isEmpty)
     }
 
     @Test func aTextThatIsTooLargeIsReported() async throws {
         let model = try await opened()
         model.readList = { _ in throw ImportTextError.tooLarge }
         await paste("Sally Ann", in: model)
-        #expect(failures == [[.string("paste"), .string("other")]])
+        #expect(failures == [[.string("paste"), .string("unreadable_file")]])
     }
 
     /// The person sees no failure in any of these.
     @Test func leavingAReadReportsNoFailure() async throws {
         let service = FakeImportService()
         service.answerText(.failure(.timedOut))
+        service.answer(page: 1, .failure(.timedOut))
+        service.hold(FakeImportService.text, 1)
         let model = try await opened(service)
         model.pickSheet = { _, _ in nil }
         model.choose(.googleSheets)
@@ -390,10 +568,32 @@ struct ImportEventsTests {
         service.releasePlaylist()
         model.back()
 
-        // The review shows what the device found.
         await paste(Self.untidyList, in: model)
         await press({ await model.allowAI() }, in: model)
-        try await eventually { model.page == .review }
+        try await eventually { service.sentTexts.count == 1 }
+        model.back()
+        service.release(FakeImportService.text)
+        try await eventually { model.textReads.isEmpty }
+
+        await model.pressBackToSource()
+        try await addPhotos([Self.photo], in: model)
+        await model.pressContinue()
+        try await eventually { service.sentPages == [1] }
+        model.back()
+        service.release(1)
+        try await eventually { !model.photos.isReading }
+
+        // A photo that is still opened belongs to the page that the person left.
+        let (opening, open) = AsyncStream.makeStream(of: Void.self)
+        model.addPhotos([
+            ChosenPhoto(name: "Broken") {
+                for await _ in opening {}
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        ])
+        model.back()
+        open.finish()
+        try await eventually { !model.photos.isPreparing && model.failure != nil }
         #expect(failures.isEmpty)
     }
 

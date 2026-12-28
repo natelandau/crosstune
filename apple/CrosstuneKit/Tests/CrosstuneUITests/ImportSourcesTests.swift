@@ -465,6 +465,20 @@ struct ImportSourcesTests {
         #expect(reports() == 1)
     }
 
+    /// A narrow window makes the review again after Back and another choice.
+    @Test func aReviewWithOtherColumnsIsNotReportedAgain() async throws {
+        let sink = RecordingAnalyticsSink()
+        let model = try await pasted("Title\tNotes\nSally Ann\tFrom Bob", isWide: false, analytics: sink.client)
+        #expect(model.page == .columns)
+        await model.pressContinue()
+        let first = try #require(model.review?.id)
+        model.back()
+        await model.setTarget(.dontImport, forColumn: 1)?.value
+        await model.pressContinue()
+        #expect(model.review?.id != first)
+        #expect(sink.captures.count { $0.name == "import_reviewed" } == 1)
+    }
+
     @Test func aTuneCanGetAKeyAndAStatusThatItsTableDoesNotHave() async throws {
         let model = try await pasted("Title\tNotes\nSally Ann\tFrom Bob\nLost Girl\tFrom Ann", isWide: true)
         #expect(model.columnChoices?.targets == [.title, .notes])

@@ -218,7 +218,16 @@ extension ImportModel {
             openPhotos(adding: .init(photos: taken.map { .file($0) }, leftOutCount: leftOutCount), asFirstPage: true)
         } else {
             failure = sourcesNote
+            return reportReadFailure(reasonAICannotBeReached(limit: reads.limitOnPhotos) ?? .other, of: .photo)
         }
+        // None of them had room.
+        if let limit = reads.limitOnPhotos { reportReadFailure(ImportReadFailure(limit), of: .photo) }
+    }
+
+    /// Why nothing can be sent to AI now, or nil when it can.
+    private func reasonAICannotBeReached(limit: ImportFailure?) -> ImportReadFailure? {
+        if isOfflineNow() { return .offline }
+        return importService() == nil ? .other : limit.map { ImportReadFailure($0) }
     }
 
     /// Adds photos that the person chose, as many as there is room for, and says why when some are left
@@ -236,7 +245,8 @@ extension ImportModel {
             // Both can be true of the same photos, and this one often comes at once.
             let stillShown = failure == note ? note : nil
             failure = [ScanCopy.unreadable(unreadable), stillShown].compactMap(\.self).joined(separator: " ")
-            reportReadFailure(.unreadableFile)
+            // Not once the person left the photos, whose source is then not the chosen one.
+            if page == .photos || showsPhotoReading { reportReadFailure(.unreadableFile) }
         }
         if showsPhotoReading { photos.readWaitingPages(photos.isRunning ? photoRun : newPhotoRun()) }
     }
@@ -387,7 +397,10 @@ extension ImportModel {
             isAllowed: { await AIPermission.isGiven(for: .photos, in: store) },
             readsLeft: canReadsLeftChange ? nil : reads.photosLeft,
             limit: reads.freeReadsLeft == nil ? .monthlyLimit : .freeLimit,
-            didFailPage: { [weak self] error in self?.reportPhotoFailure(ImportReadFailure(error)) },
+            didFailPage: { [weak self] error in
+                guard let self else { return }
+                reportPhotoFailure(readFailure(error))
+            },
             didEnd: { [weak self] in
                 guard let self else { return }
                 // Continue shows now, under a press that was not meant for it.
@@ -456,8 +469,8 @@ extension ImportModel {
     func reader(of text: String, isAllowed: Bool) -> TextReader {
         guard !isSent(TextKey(text)) else { return .ai }
         guard text.utf8.count <= Self.longestText else { return .device(.tooLong) }
-        guard !isOfflineNow(), importService() != nil, let allowance = reads.allowance, reads.limitOnText == nil
-        else { return .device(.noAnswer) }
+        if let reason = reasonAICannotBeReached(limit: reads.limitOnText) { return .device(.noAnswer(reason)) }
+        guard let allowance = reads.allowance else { return .device(.noAnswer(.other)) }
         return allowance.limit == nil && hasPremium != false && isAllowed ? .ai : .askFirst
     }
 
@@ -484,16 +497,23 @@ extension ImportModel {
         }
         let (page, sent) = (startReading(), textReads[key])
         Task {
-            guard await read(for: page, { await sent?.value }) != nil else { return }
-            await openReviewWithAnswer(to: untidy)
+            guard case .success(let failure)? = await read(for: page, { await sent?.value }) else { return }
+            await openReviewWithAnswer(
+                to: untidy, orBecause: failure ?? reasonAICannotBeReached(limit: nil) ?? .other)
         }
     }
 
     /// Opens the review of what AI found in the text, or of what the device found when AI gave no tunes.
-    private func openReviewWithAnswer(to untidy: AIPermission.UntidyText) async {
-        let answer = textAnswers[untidy.key]
-        guard let tunes = answer?.tunes, !tunes.isEmpty else {
-            return await openDeviceReading(of: untidy, because: answer == nil ? .noAnswer : .foundNoTunes)
+    /// `failure` says why there is no answer.
+    private func openReviewWithAnswer(
+        to untidy: AIPermission.UntidyText, orBecause failure: ImportReadFailure = .other
+    ) async {
+        guard let answer = textAnswers[untidy.key] else {
+            return await openDeviceReading(of: untidy, because: .noAnswer(failure))
+        }
+        let tunes = answer.tunes
+        guard !tunes.isEmpty else {
+            return await openDeviceReading(of: untidy, because: .foundNoTunes(answer.failure))
         }
         guard let opening = await readOpening(for: startReading()) else { return }
         open(
@@ -518,11 +538,16 @@ extension ImportModel {
         }
         let result = UntidyTextResult(
             key: untidy.key, notReadByAI: declinedTexts.contains(untidy.key) ? .declined : reason)
+        if let failure = result.notReadByAI?.failure { reportReadFailure(failure) }
         open(untidy.list, by: untidy.list.reader, untidyText: result, opening: opening, from: untidy.basis)
     }
 
-    /// Sends one text, and keeps the answer when the read counts.
-    private func sendText(_ text: String, _ key: TextKey, with service: any ImportService) async {
+    /// Sends one text, and keeps the answer when the read counts. Gives why no answer came, or nil when
+    /// one did.
+    private func sendText(
+        _ text: String, _ key: TextKey, with service: any ImportService
+    ) async -> ImportReadFailure? {
+        var reason: ImportReadFailure?
         do {
             let tunes = try await service.readText(text) { await self.canSendText(key, with: service) }.tunes
             reads.readDidEnd(.text, isUsed: true)
@@ -535,17 +560,23 @@ extension ImportModel {
             if let failure { reads.meet(failure, reading: .text) }
             let kind = error as NSError
             Self.logger.warning("A text could not be read with AI: \(kind.domain, privacy: .public) \(kind.code)")
-            if failure?.usesRead == true { textAnswers[key] = TextAnswer(tunes: []) }
+            if failure?.usesRead == true {
+                textAnswers[key] = TextAnswer(tunes: [], failure: readFailure(error))
+            } else {
+                reason = readFailure(error)
+            }
         }
         textReads[key] = nil
         reads.startLoad(from: importService())
+        return reason
     }
 
     /// Asks how many reads are left, as a cancelled read can be given back. Its place in
-    /// ``textReads`` can belong to a newer read of the same text.
-    private func textReadWasCancelled() {
-        guard !isClosed else { return }
-        reads.startLoad(from: importService())
+    /// ``textReads`` can belong to a newer read of the same text. Gives no reason, as no page waits for
+    /// one.
+    private func textReadWasCancelled() -> ImportReadFailure? {
+        if !isClosed { reads.startLoad(from: importService()) }
+        return nil
     }
 
     /// Whether the text can go out now: the page on show waits for it, and the person still allows it.

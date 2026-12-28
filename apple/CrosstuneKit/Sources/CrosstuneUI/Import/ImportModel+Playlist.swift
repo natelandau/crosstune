@@ -25,6 +25,13 @@ extension ImportModel {
         }
     }
 
+    /// Reports a try to go on with a text that is no link to a playlist. ``playlistNote`` says so on the
+    /// page already.
+    func reportRefusedPlaylist() {
+        guard playlistNote == ImportCopy.pastePlaylistLink else { return }
+        reportReadFailure(.other)
+    }
+
     /// Reads the playlist and opens its review. The same link as the last time opens the review that
     /// Back left, and one whose read stopped goes on from there.
     func continueFromLink() async {
@@ -125,7 +132,7 @@ extension ImportModel {
 
     private func playlistReadStopped(_ error: any Error) {
         logFailure(error)
-        reportReadFailure(ImportReadFailure(error))
+        reportReadFailure(readFailure(error))
         let failure = error as? ImportFailure
         // Tunes that were read stay in reach, also when the playlist became private since.
         guard failure != .privatePlaylist || playlistRead?.tunes.isEmpty == false else {

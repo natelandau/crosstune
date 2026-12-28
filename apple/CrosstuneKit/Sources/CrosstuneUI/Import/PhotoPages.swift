@@ -30,7 +30,7 @@ final class PhotoPages {
         let readsLeft: Int?
         /// The limit that the pages after ``readsLeft`` meet.
         let limit: ImportFailure
-        /// Called for each page that could not be read, while the run goes on.
+        /// Called for each page that could not be read or has no tunes, while the run goes on.
         let didFailPage: @MainActor (any Error) -> Void
         let didEnd: @MainActor () -> Void
     }
@@ -248,6 +248,7 @@ final class PhotoPages {
                 defer { didAsk() }
                 return await self.canSend(with: service)
             }
+            if result.tunes.isEmpty { self.run?.didFailPage(ImportFile.ReadError.noTunes) }
             finish(id, .read(result.tunes), isUsed: true)
         } catch {
             let failure = error as? ImportFailure

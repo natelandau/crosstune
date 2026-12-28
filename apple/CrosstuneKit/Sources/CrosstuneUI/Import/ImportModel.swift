@@ -13,13 +13,13 @@ import os
 public final class ImportModel {
     private(set) var history = ImportPageHistory()
     /// Where the person chose to import from, for the reports. A playlist's link that they pasted as a
-    /// text is still a pasted text.
+    /// text chooses the playlist.
     @ObservationIgnored var chosenSource: ImportSourceKind?
     /// The pasted text.
     public var text = ""
     /// The texts that AI reads now. A read that was sent finishes also after Back, since it is paid
-    /// for.
-    @ObservationIgnored var textReads: [TextKey: Task<Void, Never>] = [:]
+    /// for. Each gives why no answer came, or nil when one did.
+    @ObservationIgnored var textReads: [TextKey: Task<ImportReadFailure?, Never>] = [:]
     /// What AI found in each text of this import, in memory only and until the sheet closes, so no text
     /// is paid for twice.
     @ObservationIgnored var textAnswers: [TextKey: TextAnswer] = [:]
@@ -519,7 +519,12 @@ public final class ImportModel {
     /// Goes on to the next page. It does nothing until ``canContinue`` is true. `isStrayPress` as in
     /// ``add(isStrayPress:)``.
     public func continueToNextPage(isStrayPress: Bool = false) async {
-        guard takesMainButtonPress(isStray: isStrayPress), canContinue else { return }
+        guard takesMainButtonPress(isStray: isStrayPress) else { return }
+        guard canContinue else {
+            // Return on a keyboard presses it also while it is off.
+            if page == .link { reportRefusedPlaylist() }
+            return
+        }
         askOnceMoreForPremium()
         switch page {
         case .paste: await continueFromPaste()
@@ -538,10 +543,12 @@ public final class ImportModel {
         let text = text
         let basis = ImportBasis.text(text)
         guard !history.isNext(from: basis) || review?.untidyText?.canTryAgain == true else {
+            chooseSource(history.next == .link ? .playlist : .paste)
             return await goForward()
         }
         guard playlistLink(in: text) == nil else {
             replaceImport { model in
+                model.chooseSource(.playlist)
                 model.playlist = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 model.changePage { $0.open(.link, from: basis) }
             }
@@ -556,13 +563,15 @@ public final class ImportModel {
         }
         switch result {
         case nil: return
-        case .failure(let error as ImportTextError):
-            failure = ImportCopy.pasteTooLarge
-            reportReadFailure(ImportReadFailure(error))
-        case .failure(let error): readFailed(error)
+        case .failure(let error):
+            chooseSource(.paste)
+            logFailure(error)
+            failure = error is ImportTextError ? ImportCopy.pasteTooLarge : failureMessage(error)
+            reportReadFailure(readFailure(error))
         case .success(let (found, opening)):
             await openText(found, opening: opening, from: basis) { model in
                 // This text took the place of the link.
+                model.chooseSource(.paste)
                 model.playlist = ""
                 model.playlistRead = nil
             }
@@ -858,7 +867,9 @@ public final class ImportModel {
     public func openFiles(_ urls: [URL]) {
         guard canOpenFiles, !urls.isEmpty else { return }
         switch OpenedFiles(urls) {
-        case .tooMany: failure = ImportCopy.oneFileOnly
+        case .tooMany:
+            failure = ImportCopy.oneFileOnly
+            reportReadFailure(.unreadableFile, of: .file)
         case .unknownKind(let fileExtension):
             failure = ImportCopy.unknownFileKind(fileExtension: fileExtension)
             reportReadFailure(.unreadableFile, of: .file)

@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneCommands
 
 /// Tells the texts that AI can be asked to read apart. Texts with the same lines share one answer, as
@@ -23,19 +24,30 @@ struct TextKey: Hashable, Sendable {
 /// The tunes that AI found in a text. None when the read was paid for and gave no tunes.
 struct TextAnswer {
     let tunes: [FoundTune]
+    /// What is reported when there are no tunes.
+    var failure = ImportReadFailure.unreadableFile
     /// Whether the person added them, so closing the import loses nothing.
     var isImported = false
 }
 
 /// Why AI gave no tunes for a list that the device likely read badly.
-enum TextNotReadByAI: Sendable {
+enum TextNotReadByAI: Equatable, Sendable {
     /// The person chose Not Now for this list, or turned AI off before it was sent.
     case declined
     case tooLong
     /// AI answered, and the answer is paid for.
-    case foundNoTunes
+    case foundNoTunes(ImportReadFailure)
     /// No answer came: a limit, no connection, or a service that failed.
-    case noAnswer
+    case noAnswer(ImportReadFailure)
+
+    /// What is reported. Nil for the person's own choice.
+    var failure: ImportReadFailure? {
+        switch self {
+        case .declined: nil
+        case .tooLong: .unreadableFile
+        case .foundNoTunes(let failure), .noAnswer(let failure): failure
+        }
+    }
 }
 
 /// What became of a list that the device likely read badly.
@@ -45,5 +57,5 @@ struct UntidyTextResult {
     let notReadByAI: TextNotReadByAI?
 
     /// Whether AI may read the same list later.
-    var canTryAgain: Bool { notReadByAI == .noAnswer }
+    var canTryAgain: Bool { if case .noAnswer = notReadByAI { true } else { false } }
 }

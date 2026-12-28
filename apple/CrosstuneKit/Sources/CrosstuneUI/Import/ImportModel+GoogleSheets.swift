@@ -42,7 +42,7 @@ extension ImportModel {
         case .failure(let error):
             logFailure(error)
             failure = sheetFailureMessage(error)
-            reportReadFailure(error is ImportTextError ? .unreadableFile : ImportReadFailure(error))
+            reportReadFailure(readFailure(error))
         }
     }
 

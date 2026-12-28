@@ -501,7 +501,10 @@ struct ImportPhotosTests {
         model.choose(.paste)
         model.text = Self.untidyList
         if reason == .tooLong {
-            model.text += (1...1200).map { "\nand one more tune that we played there once, number \($0)" }.joined()
+            // Each line is long too, as a list of short ones needs no AI.
+            model.text += (1...800).map {
+                "\nand one more tune that we played there once and that nobody could name, which is number \($0)"
+            }.joined()
         }
         await model.pressContinue()
         if isAskingAboutAI(model) {
