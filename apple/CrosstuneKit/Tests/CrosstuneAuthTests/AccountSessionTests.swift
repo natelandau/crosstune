@@ -1610,6 +1610,33 @@ private final class RegionTransport: ClientTransport {
         #expect(folderExists(try deviceFolder()))
     }
 
+    /// The screens of a catalog start again only for another person. The same one could lose a recording.
+    @Test func onlyAnotherAccountChangesTheIdentityOfTheScreens() async throws {
+        let session = launch()
+        func signIn(_ userID: String?) {
+            account.user = userID.map { ClerkAccountUser(id: $0, createdAt: .distantPast) }
+            session.clerkUserChanged()
+            session.phaseChanged()
+        }
+        session.start()
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+        signIn("user_a")
+        try await eventually { session.store?.userID == "user_a" }
+        #expect(session.accountChangeCount == 0)
+
+        // As on a return to the app, and after the session ended.
+        session.phaseChanged()
+        signIn(nil)
+        try await eventually { session.store?.userID != "user_a" }
+        signIn("user_a")
+        try await eventually { session.store?.userID == "user_a" }
+        #expect(session.accountChangeCount == 0)
+
+        signIn("user_b")
+        try await eventually { session.store?.userID == "user_b" }
+        #expect(session.accountChangeCount == 1)
+    }
+
     @Test func newerDeviceCatalogAsksForAnUpdate() async throws {
         let written = try root.open(CrosstuneStore.deviceStoreID)
         try await written.write { writer in try writer.put(Tune(title: "Cluck Old Hen")) }

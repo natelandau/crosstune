@@ -558,7 +558,7 @@ struct ImportConnectedSourcesTests {
         #expect(model.photos.pages.isEmpty)
         picker.release()
         await choice.value
-        #expect(model.page == .sheets)
+        #expect(model.page == (changesAccount ? .source : .sheets))
     }
 
     /// A window that shows no catalog, as Settings on the Mac, stays when the account changes.
@@ -578,7 +578,56 @@ struct ImportConnectedSourcesTests {
         #expect(model.isClosed)
         picker.release()
         await choice.value
-        #expect(model.page == .sheets)
+        #expect(model.page == .source)
+    }
+
+    /// The text that the first person gave is on its way, and the review is of another one.
+    @Test(arguments: [false, true], [false, true])
+    func nothingOfTheFirstPersonStaysOnceTheAccountChanged(isSent: Bool, closesItself: Bool) async throws {
+        let (service, connection) = (FakeImportService(limit: nil), Connection())
+        service.answerText(.tunes(["Lost Girl"]))
+        if isSent {
+            service.hold(FakeImportService.text)
+        } else {
+            service.holdBeforeSend(FakeImportService.text)
+        }
+        let model = try await opened(service, connection: connection)
+        await model.loadAllowance()
+        model.photos.add([Self.photo]) { _ in }
+        try await eventually { !model.photos.isPreparing }
+        let untidyList = (1...5).map {
+            "so the tune that we did in week \($0) was Sally Ann in A and also that other one from Bob, you know it"
+        }.joined(separator: "\n")
+        model.choose(.paste)
+        model.text = untidyList
+        await model.pressContinue()
+        #expect(model.page == .permission(.text))
+        model.readyMainButton(after: model.mainButtonWait)
+        await model.allowAI()
+        try await eventually { service.askedPages.count == 1 }
+        model.back()
+        model.text = "Sally Ann"
+        await model.pressContinue()
+        #expect(model.page == .review)
+        model.playlist = Self.link
+        model.declinedTexts = [DeclinedTextKey("Cluck Old Hen")]
+        let sentTexts = service.sentTexts
+        let textRead = try #require(model.textReads.values.first)
+
+        connection.hasService = false
+        if closesItself { model.closeIfAccountClosed() } else { model.sheetDidClose(platformCoversSheets: true) }
+        service.release(FakeImportService.text)
+        _ = await textRead.value
+
+        #expect(model.page == .source)
+        #expect(model.review == nil)
+        #expect(model.text.isEmpty)
+        #expect(model.playlist.isEmpty)
+        #expect(model.photos.pages.isEmpty)
+        #expect(model.declinedTexts.isEmpty)
+        #expect(model.textAnswers.isEmpty)
+        #expect(model.hasSomethingToLose == false)
+        #expect(service.sentTexts == sentTexts)
     }
 
     /// A covered sheet has disappeared already, so nothing tells that it is gone.

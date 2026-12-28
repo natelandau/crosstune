@@ -104,6 +104,14 @@ public final class AccountSession {
     /// The open catalog: the signed-in user's, or the device catalog without an account. Nil while
     /// neither is open, or when it failed to open.
     public private(set) var store: CrosstuneStore?
+    /// The ID of the last store that opened. It stays while none is open.
+    @ObservationIgnored private var lastOpenedUserID: String?
+    /// How many times the catalog of an account gave way to another catalog. The screens of a catalog take
+    /// it as their identity, so none of them can keep what the person of the account before gave.
+    ///
+    /// The same account that opens again leaves it, and so does an account that takes the place of the
+    /// device catalog: both belong to the same person.
+    public private(set) var accountChangeCount = 0
     /// Why the store did not open.
     public private(set) var storeFailure: StoreFailure?
 
@@ -1920,6 +1928,10 @@ public final class AccountSession {
     }
 
     private func adopt(_ opened: CrosstuneStore) {
+        if let last = lastOpenedUserID, last != CrosstuneStore.deviceStoreID, last != opened.userID {
+            accountChangeCount += 1
+        }
+        lastOpenedUserID = opened.userID
         store = opened
         // Before anything for this store can buy, as the plan for it is made once it shows.
         identifyPurchasesIfDecided()

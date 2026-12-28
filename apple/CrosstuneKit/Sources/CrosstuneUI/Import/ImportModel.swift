@@ -420,10 +420,26 @@ public final class ImportModel {
     }
 
     private func close() {
+        letGo()
+        isClosed = true
+    }
+
+    /// Stops a read, and lets the photos and the texts that were sent go. When the account is no longer
+    /// open, everything else goes too, so nothing that its person gave can reach the next one.
+    private func letGo() {
         stopReading()
         photos.clear()
         dropTextReads()
-        isClosed = true
+        guard !isAccountOpen() else { return }
+        stepAfterDiscard = nil
+        stepAfterKeeping = nil
+        confirmsDiscard = false
+        text = ""
+        playlist = ""
+        playlistRead = nil
+        openedList = nil
+        firstChoices = nil
+        changePage { $0 = ImportPageHistory() }
     }
 
     /// Whether the camera, the photo library, or Google's window can cover the sheet now. A sheet that
@@ -436,9 +452,7 @@ public final class ImportModel {
     /// `platformCoversSheets` says whether another window can cover a whole sheet on this platform.
     func sheetDidClose(platformCoversSheets: Bool) {
         if platformCoversSheets, canBeCovered, isAccountOpen() { return }
-        stopReading()
-        photos.clear()
-        dropTextReads()
+        letGo()
     }
 
     /// Answers the discard question with Discard. `isStrayPress` as in ``add(isStrayPress:)``.
