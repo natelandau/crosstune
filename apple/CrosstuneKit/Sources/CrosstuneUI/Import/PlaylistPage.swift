@@ -61,7 +61,9 @@ struct PlaylistPage: View {
                 Text(ImportCopy.whereToFindTheLink)
                     .fontWeight(.semibold)
                     .accessibilityAddTraits(.isHeader)
-                ForEach(ImportCopy.whereToFindTheLinkOf, id: \.self) { Text($0) }
+                ForEach(ImportCopy.whereToFindTheLinkOf, id: \.service) { service, step in
+                    Text("\(Text(service).fontWeight(.semibold)) \(step)")
+                }
             }
             .font(PageStyle.body)
             .foregroundStyle(.textPrimary)
@@ -87,8 +89,6 @@ struct PlaylistPage: View {
             .characterLimit(Vocabulary.Limits.Link.url, text: $model.playlist)
             .autocorrectionDisabled()
             .focused($isLinkFocused)
-            .onChange(of: model.playlistNote) { _, note in
-                if let note { AccessibilityNotification.Announcement(note).post() }
-            }
+            .announces(model.playlistNote)
     }
 }

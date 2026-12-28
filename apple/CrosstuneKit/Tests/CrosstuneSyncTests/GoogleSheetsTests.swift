@@ -20,7 +20,8 @@ struct GoogleSheetsTests {
             #"{"access_token": "secret", "refresh_token": "kept", "scope": "\#(GoogleSheetsTests.scope)"}"#)
         var sheet = StubGoogle.Answer.json(
             #"{"properties": {"title": "Jam"}, "sheets": [{"properties": {"title": "Fall", "sheetType": "GRID"}}]}"#)
-        var values = StubGoogle.Answer.json(#"{"valueRanges": [{"values": [["Sally Ann"]]}]}"#)
+        var values = StubGoogle.Answer.json(
+            #"{"valueRanges": [{"range": "Fall!A1:Z1000", "values": [["Sally Ann"]]}]}"#)
     }
 
     private let id = UUID().uuidString
@@ -82,6 +83,10 @@ struct GoogleSheetsTests {
         #expect(asked["scope"] == Self.scope)
         #expect(asked["redirect_uri"] == "\(Self.scheme):/oauth2redirect")
         #expect(asked["code_challenge_method"] == "S256")
+        // Google then asks for one sheet on the page where the person allows the access.
+        #expect(asked["prompt"] == "consent")
+        #expect(asked["trigger_onepick"] == "true")
+        #expect(asked["mimetypes"] == "application/vnd.google-apps.spreadsheet")
         let token = try #require(sent.first)
         #expect(token.method == "POST")
         // A plus sign in a form is a space.
@@ -94,7 +99,18 @@ struct GoogleSheetsTests {
             .replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
         #expect(asked["code_challenge"] == challenge)
         #expect(sent.dropFirst().allSatisfy { $0.headers["Authorization"] == "Bearer secret" })
+        #expect(sent.dropFirst().allSatisfy { Self.parameters(of: $0.url)["prettyPrint"] == "false" })
         #expect(sent.count == 3)
+    }
+
+    @Test func theSessionKeepsNothingAndEnds() {
+        let configuration = URLSession.googleSheets.configuration
+        #expect(configuration.urlCache == nil)
+        #expect(configuration.httpCookieStorage == nil)
+        #expect(configuration.httpShouldSetCookies == false)
+        #expect(configuration.urlCredentialStorage == nil)
+        // The system's own limit is a week.
+        #expect(configuration.timeoutIntervalForResource <= 600)
     }
 
     @Test func eachSignInHasItsOwnSecrets() async throws {
@@ -167,7 +183,7 @@ struct GoogleSheetsTests {
         var answers = Answers()
         answers.values = .json(
             #"""
-            {"valueRanges": [{"values": [
+            {"valueRanges": [{"range": "Fall!A1:Z1000", "values": [
                 [], ["Title", "BPM", "Learned", "Known"], ["", " "], ["Lost\r\nGirl", 0.30000000000000004, 45292, true],
                 ["#N/A", 120.0, 1e20, false, "", null], ["", -2.5]
             ]}]}
@@ -184,7 +200,8 @@ struct GoogleSheetsTests {
         #expect(values["dateTimeRenderOption"] == "SERIAL_NUMBER")
     }
 
-    @Test func onlyVisibleTabsWithCellsAreRead() async throws {
+    @Test(arguments: [false, true])
+    func onlyVisibleTabsWithCellsAreRead(leavesOutEmptyTab: Bool) async throws {
         var answers = Answers()
         answers.sheet = .json(
             #"""
@@ -195,7 +212,14 @@ struct GoogleSheetsTests {
                 {"properties": {"title": "Empty", "sheetType": "GRID"}}
             ]}
             """#)
-        answers.values = .json(#"{"valueRanges": [{"values": [["Sally Ann"]]}, {}]}"#)
+        // The empty tab has no values, or no part at all.
+        answers.values = .json(
+            #"""
+            {"valueRanges": [
+                {"range": "'Pete''s & Jo''s/1+1'!A1:Z1000", "values": [["Sally Ann"]]}\#(
+                    leavesOutEmptyTab ? "" : #", {"range": "Empty!A1:Z1000"}"#)
+            ]}
+            """#)
         let sheet = try await sheets(answers, signIn: Self.chosen).pick()
         #expect(
             sheet?.workbook.tabs == [
@@ -221,7 +245,7 @@ struct GoogleSheetsTests {
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let ranges = query.filter { $0.name == "ranges" }.compactMap(\.value)
             if ranges.isEmpty { return first.sheet }
-            let values = ranges.map { #"{"values": [["\#($0)"]]}"# }
+            let values = ranges.map { #"{"range": "\#($0)!A1:Z1000", "values": [["\#($0)"]]}"# }
             return .json(#"{"valueRanges": [\#(values.joined(separator: ","))]}"#)
         }
         let sheets = try #require(
@@ -241,8 +265,10 @@ struct GoogleSheetsTests {
         let manyCells = Array(repeating: row, count: 4_001)
         let longCell = String(repeating: "a", count: 50_001)
         for values in [
-            StubGoogle.Answer.json(#"{"valueRanges": [{"values": [\#(manyCells.joined(separator: ","))]}]}"#),
-            .json(#"{"valueRanges": [{"values": [["\#(longCell)"]]}]}"#), .bytes(20_000_001),
+            StubGoogle.Answer.json(
+                #"{"valueRanges": [{"range": "Fall!A1:Z1", "values": [\#(manyCells.joined(separator: ","))]}]}"#),
+            .json(#"{"valueRanges": [{"range": "Fall!A1:Z1", "values": [["\#(longCell)"]]}]}"#),
+            .bytes(5_000_001),
         ] {
             var answers = Answers()
             answers.values = values
@@ -256,9 +282,11 @@ struct GoogleSheetsTests {
         (.failure(.cannotConnectToHost), .other), (.json("{}", status: 403), .other), (.json("[]"), .other),
         // The token must reach no other address.
         (.redirect(to: "https://other.example/"), .other),
+        // The cells of a tab that nobody asked for.
+        (.json(#"{"valueRanges": [{"range": "Spring!A1:Z1000", "values": [["Sally Ann"]]}]}"#), .other),
     ]
 
-    @Test(arguments: 0..<6)
+    @Test(arguments: 0..<7)
     func aReadThatFailsSaysWhy(index: Int) async throws {
         let (answer, failure) = Self.failures[index]
         var answers = Answers()

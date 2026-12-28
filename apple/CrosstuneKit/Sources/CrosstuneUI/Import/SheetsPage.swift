@@ -20,15 +20,12 @@ struct SheetsPage: View {
     #if os(macOS)
         var body: some View {
             MacSourceLayout(intro: ImportCopy.sheetsIntro, guide: .sheets) {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(spacing: 12) {
                     if let note = model.sheetsNote {
                         ImportNote(text: note)
                     }
-                    Text(ImportCopy.sheetsNoteLarge)
-                        .font(MacStyle.body)
-                        .foregroundStyle(Palette.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    googleButton
+                    choice
+                        .frame(maxHeight: .infinity)
                 }
             }
         }
@@ -48,23 +45,31 @@ struct SheetsPage: View {
         }
 
         private var compactPage: some View {
-            GroupedForm {
-                if let note = model.sheetsNote {
-                    ImportNoteSection(ImportNote(text: note))
-                }
-                Section {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(ImportCopy.sheetsHeading)
-                            .font(PageStyle.sectionHeading)
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(ImportCopy.sheetsNotes, id: \.self) { Text($0) }
+            ScrollView {
+                VStack(spacing: 12) {
+                    if let note = model.sheetsNote {
+                        ImportNote(text: note)
+                            .multilineTextAlignment(.leading)
                     }
-                    .foregroundStyle(.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 4)
+                    ImportSourceIcon(symbol: ImportSourceIcon.googleSheets, isLarge: true)
+                        .padding(.vertical, 12)
+                    Text(ImportCopy.sheetsHeading)
+                        .font(PageStyle.sectionHeading)
+                        .foregroundStyle(.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(ImportCopy.sheetsNotes, id: \.self) { Text($0) }
                     ImportHelp(label: ImportCopy.helpWithSheets, destination: ImportCopy.sheetsHelpURL)
                 }
+                .font(PageStyle.body)
+                .foregroundStyle(.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .padding(PageStyle.pageMargin)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(.center, for: .alignment)
+            .background(Palette.groupedBackground)
         }
 
         private var regularPage: some View {
@@ -79,12 +84,8 @@ struct SheetsPage: View {
                     ImportNoteSection(ImportNote(text: note))
                 }
                 Section {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(ImportCopy.sheetsNoteLarge)
-                            .fixedSize(horizontal: false, vertical: true)
-                        googleButton
-                    }
-                    .padding(.vertical, 4)
+                    choice
+                        .padding(.vertical, 12)
                 }
                 Section {
                     HowItWorks(guide: .sheets)
@@ -93,9 +94,25 @@ struct SheetsPage: View {
         }
     #endif
 
+    /// What the button leads to, over the button, in a large window.
+    private var choice: some View {
+        VStack(spacing: 16) {
+            ImportSourceIcon(symbol: ImportSourceIcon.googleSheets, isLarge: true)
+            Text(ImportCopy.sheetsNoteLarge)
+                .font(PageStyle.body)
+                .foregroundStyle(.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            googleButton
+        }
+        .frame(maxWidth: 340)
+        .frame(maxWidth: .infinity)
+    }
+
     private var googleButton: some View {
         GoogleButton(label: ImportCopy.continueWithGoogle, isRunning: model.isReading, action: chooseSheet)
             .disabled(model.isReading || !model.canChoose(.googleSheets))
+            .announces(model.sheetsNote)
     }
 
     private func chooseSheet() {

@@ -37,10 +37,13 @@ public struct GoogleSheets: Sendable {
 
     private static let scope = "https://www.googleapis.com/auth/drive.file"
     private static let clientIDEnd = ".apps.googleusercontent.com"
-    /// More than the largest sheet that the limits on cells and characters let through needs.
+    /// For all answers about one sheet. A text of many bytes a character can reach it before the limit on
+    /// characters.
     private static let byteLimit = 20_000_000
+    /// For one answer, which is decoded whole before the limits on cells and characters can stop it.
+    private static let byteLimitOfAnswer = 5_000_000
     /// How many tabs one request reads. Google lets a person make only so many requests a minute.
-    private static let tabsPerRequest = 10
+    private static let tabsPerRequest = 5
 
     private let clientID: String
     private let session: URLSession
@@ -174,6 +177,9 @@ public struct GoogleSheets: Sendable {
 
     // MARK: Cells
 
+    /// Leaves out the spaces and line breaks that Google puts around each cell, which count as bytes.
+    private static let compactAnswer = ("prettyPrint", "false")
+
     private struct SheetAnswer: Decodable {
         struct Properties: Decodable { let title: String }
         struct Tab: Decodable {
@@ -189,16 +195,30 @@ public struct GoogleSheets: Sendable {
     }
 
     private struct ValuesAnswer: Decodable {
-        struct Range: Decodable { let values: [[SheetCell]]? }
-        let valueRanges: [Range]
+        struct Range: Decodable {
+            /// The name of the tab and its cells, such as `'Fall Jam'!A1:Z1000`.
+            let range: String
+            let values: [[SheetCell]]?
+
+            /// The name of the tab, without the quotes that Google puts around some.
+            var tab: String {
+                // A name can hold the mark too, and the cells after it cannot.
+                let name = range.lastIndex(of: "!").map { range[..<$0] } ?? range[...]
+                guard name.count >= 2, name.hasPrefix("'"), name.hasSuffix("'") else { return String(name) }
+                return String(name.dropFirst().dropLast()).replacing("''", with: "'")
+            }
+        }
+        let valueRanges: [Range]?
     }
 
     private func read(_ file: String, token: String) async throws -> GoogleSheet {
         let base = "https://sheets.googleapis.com/v4/spreadsheets/\(file)"
         var bytesLeft = Self.byteLimit
         let sheet: SheetAnswer = try await answer(
-            to: address(base, [("fields", "properties.title,sheets.properties(title,sheetType,hidden)")]), token: token,
-            bytesLeft: &bytesLeft)
+            to: address(
+                base,
+                [("fields", "properties.title,sheets.properties(title,sheetType,hidden)"), Self.compactAnswer]),
+            token: token, bytesLeft: &bytesLeft)
         // A tab with only a chart has no cells.
         let tabs = sheet.sheets.map(\.properties).filter { $0.sheetType == "GRID" && $0.hidden != true }
 
@@ -211,12 +231,17 @@ public struct GoogleSheets: Sendable {
                     "\(base)/values:batchGet",
                     ranges + [
                         ("valueRenderOption", "UNFORMATTED_VALUE"), ("dateTimeRenderOption", "SERIAL_NUMBER"),
-                        ("fields", "valueRanges.values"),
+                        ("fields", "valueRanges(range,values)"), Self.compactAnswer,
                     ]),
                 token: token, bytesLeft: &bytesLeft)
-            guard answer.valueRanges.count == group.count else { throw GoogleSheetsError.other }
-            for (tab, range) in zip(group, answer.valueRanges) {
-                try builder.addTab(name: tab.title, rows: (range.values ?? []).map { $0.map(\.cell) })
+            // A tab with no cells can have no part here. A part of no known tab means that a name was
+            // misread, and the cells of a tab would be missing.
+            let parts = Dictionary((answer.valueRanges ?? []).map { ($0.tab, $0.values ?? []) }) { first, _ in first }
+            guard parts.keys.allSatisfy({ name in group.contains { $0.title == name } }) else {
+                throw GoogleSheetsError.other
+            }
+            for tab in group {
+                try builder.addTab(name: tab.title, rows: (parts[tab.title] ?? []).map { $0.map(\.cell) })
             }
         }
         return GoogleSheet(name: sheet.properties.title, workbook: builder.workbook)
@@ -238,9 +263,10 @@ public struct GoogleSheets: Sendable {
         guard let status = (response as? HTTPURLResponse)?.statusCode, status == 200 else {
             throw GoogleSheetsError.other
         }
+        let limit = min(bytesLeft, Self.byteLimitOfAnswer)
         var body = Data()
         for try await byte in bytes {
-            guard body.count < bytesLeft else { throw GoogleSheetsError.tooLarge }
+            guard body.count < limit else { throw GoogleSheetsError.tooLarge }
             body.append(byte)
         }
         bytesLeft -= body.count
@@ -266,13 +292,15 @@ public struct GoogleSheets: Sendable {
 
 extension URLSession {
     /// A session for Google. It keeps no cache, cookies, or credentials, so nothing of a sheet or of the
-    /// sign-in stays on the device.
+    /// sign-in stays on the device. Each request has a limit on its whole time, since a slow answer that
+    /// never pauses does not reach the limit on the wait for more of it.
     public static let googleSheets: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForResource = 120
         return URLSession(configuration: configuration)
     }()
 }

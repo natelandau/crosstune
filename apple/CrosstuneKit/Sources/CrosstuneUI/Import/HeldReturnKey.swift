@@ -47,11 +47,22 @@ final class HeldReturnKey {
     #if os(macOS)
         /// Whether the press being handled now was not meant for the main button. Read it before any
         /// `await`.
-        var isStrayPress: Bool {
-            guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
+        var isStrayPress: Bool { isStrayPress(on: nil) }
+
+        /// ``isStrayPress`` for the main button of `page`, which can be what Return means in the text
+        /// field of that page.
+        func isStrayPress(on page: ImportPage?) -> Bool {
+            guard let event = NSApp.currentEvent else { return false }
+            return Self.isStray(event, focused: event.window?.firstResponder, on: page)
+        }
+
+        static func isStray(_ event: NSEvent, focused: NSResponder?, on page: ImportPage?) -> Bool {
+            guard event.type == .keyDown else { return false }
             if event.isARepeat { return true }
-            let focused = event.window?.firstResponder as? NSTextView
-            return focused?.isEditable == true
+            guard let text = focused as? NSTextView, text.isEditable else { return false }
+            // The field editor is the text view of a one-line field, which has no line break to type.
+            // Only the page of a link is done once its field is.
+            return !(text.isFieldEditor && page == .link)
         }
 
         /// The Mac asks the key event itself.

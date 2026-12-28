@@ -15,13 +15,7 @@ struct PlaylistReadingPage: View {
             } else {
                 ReviewSection {
                     HStack(spacing: 12) {
-                        ProgressView()
-                            .controlSize(.small)
-                            .accessibilityHidden(true)
-                        Text(ImportCopy.readingYourList)
-                            .font(PageStyle.body.weight(.semibold))
-                            .foregroundStyle(.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        SourceReadProgress(label: ImportCopy.readingYourPlaylist)
                         Spacer(minLength: 0)
                         if let count = model.playlistRead?.tunes.count, count > 0 {
                             Text(CatalogSearch.tunes(count))
@@ -36,9 +30,7 @@ struct PlaylistReadingPage: View {
                 }
             }
         }
-        .onChange(of: model.playlistStopNote) { _, note in
-            if let note { AccessibilityNotification.Announcement(note).post() }
-        }
+        .announces(model.playlistStopNote)
     }
 
     private func tryAgain() {

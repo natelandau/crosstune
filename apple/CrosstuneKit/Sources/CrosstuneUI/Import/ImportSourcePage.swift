@@ -104,7 +104,7 @@ private struct ImportSourceChoice: Identifiable {
         source: .photos, symbol: "photo", label: ImportCopy.choosePhotos, detail: ImportCopy.choosePhotosDetail,
         picker: .library)
     private static let googleSheets = Self(
-        source: .googleSheets, symbol: "tablecells", label: ImportCopy.googleSheets,
+        source: .googleSheets, symbol: ImportSourceIcon.googleSheets, label: ImportCopy.googleSheets,
         detail: ImportCopy.googleSheetsDetail)
     private static let pasteSymbol = "list.clipboard"
     private static let linkSymbol = "link"
@@ -139,19 +139,29 @@ private struct ImportSourceRow: View {
     private func choose() { model.choose(choice.source, with: choice.picker) }
 }
 
-/// A source's glyph on a tinted tile, which grows with the text beside it.
-private struct ImportSourceIcon: View {
-    let symbol: String
+/// A source's glyph on a tinted tile, which grows with the text around it.
+struct ImportSourceIcon: View {
+    nonisolated static let googleSheets = "tablecells"
+
+    private let symbol: String
+    private let isLarge: Bool
 
     @Environment(\.colorScheme) private var scheme
-    @ScaledMetric private var size: CGFloat = 40
+    @ScaledMetric private var size: CGFloat
+
+    /// A large one stands over the text of a source's own page, and the others in a row.
+    init(symbol: String, isLarge: Bool = false) {
+        self.symbol = symbol
+        self.isLarge = isLarge
+        _size = ScaledMetric(wrappedValue: isLarge ? 72 : 40)
+    }
 
     var body: some View {
         Image(systemName: symbol)
-            .font(PageStyle.body)
+            .font(isLarge ? .system(size: size / 2) : PageStyle.body)
             .foregroundStyle(Palette.accent)
             .frame(width: size, height: size)
-            .background(Palette.tint(scheme), in: .rect(cornerRadius: 10))
+            .background(Palette.tint(scheme), in: .rect(cornerRadius: size / 4))
             .accessibilityHidden(true)
     }
 }

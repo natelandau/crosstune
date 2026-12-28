@@ -46,7 +46,7 @@ extension ImportModel {
         while let playlist = playlistRead, !playlist.isComplete {
             // The account can change between two parts.
             guard let service = importService() else {
-                playlistStopNote = ImportCopy.photosAndLinksUnavailable
+                playlistStopNote = playlistStopMessage(ImportFailure.notConfigured)
                 reportReadFailure(.other)
                 return
             }
@@ -56,7 +56,12 @@ extension ImportModel {
             switch result {
             case nil: return
             case .failure(let error): return playlistReadStopped(error)
-            case .success(let part): playlistRead?.add(part)
+            case .success(let part):
+                do {
+                    try playlistRead?.add(part)
+                } catch {
+                    return playlistReadStopped(error)
+                }
             }
         }
         guard let opening = await readOpening(for: startReading()), let playlist = playlistRead,
@@ -74,15 +79,22 @@ extension ImportModel {
     private func playlistReadStopped(_ error: any Error) {
         logFailure(error)
         reportReadFailure(ImportReadFailure(error))
-        switch error as? ImportFailure {
-        case .privatePlaylist:
+        guard error as? ImportFailure != .privatePlaylist else {
             // The person can only change the link, or share the playlist and read it from its start.
             playlistRead = nil
             changePage { $0.goBack() }
             failure = ImportCopy.privatePlaylist
-        case .offline: playlistStopNote = ImportCopy.offline
-        case .notConfigured: playlistStopNote = ImportCopy.photosAndLinksUnavailable
-        default: playlistStopNote = failureMessage(error)
+            return
+        }
+        playlistStopNote = playlistStopMessage(error)
+    }
+
+    /// What the page says over Try Again, for every reason that a playlist stops before its end.
+    private func playlistStopMessage(_ error: any Error) -> String {
+        switch error as? ImportFailure {
+        case .offline: ImportCopy.offline
+        case .notConfigured: ImportCopy.photosAndLinksUnavailable
+        default: failureMessage(error)
         }
     }
 }

@@ -155,8 +155,9 @@ public enum ImportCopy {
         "Crosstune can't open this playlist. Make sure it is shared or public, then try again."
     static let whereToFindTheLink = "Where to find the link"
     static let whereToFindTheLinkOf = [
-        "Apple Music: Share the playlist, then copy its link.",
-        "TIDAL: Make the playlist public, then copy its link.", "Spotify: Coming soon.",
+        (service: "Apple Music:", step: "Share the playlist, then copy its link."),
+        (service: "TIDAL:", step: "Make the playlist public, then copy its link."),
+        (service: "Spotify:", step: "Coming soon."),
     ]
     static let playlistSteps = [
         "Copy the playlist's link.\nApple Music: share the playlist first.\nTIDAL: make the playlist public first.",
@@ -188,6 +189,7 @@ public enum ImportCopy {
     // For a screen reader, on the progress view of what is read.
     static let readingFile = "Reading the file"
     static let readingText = "Reading the text"
+    static let readingYourPlaylist = "Reading your playlist"
     static let lookingUpLinks = "Looking up links"
     static func linksLookedUp(_ done: Int, of total: Int) -> String {
         "\(groupedThousands(done)) of \(groupedThousands(total)) \(total == 1 ? "link" : "links")"

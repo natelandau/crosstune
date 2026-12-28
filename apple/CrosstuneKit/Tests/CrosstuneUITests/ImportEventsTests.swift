@@ -254,6 +254,19 @@ struct ImportEventsTests {
         #expect(failures == [[.string("playlist"), .string(reason)]])
     }
 
+    /// Three parts with no tracks, and a part that leads back to itself.
+    @Test(arguments: [["1", "2", "3"], ["1", "1"]])
+    func aPlaylistThatStopsInTheMiddleIsReported(positions: [String]) async throws {
+        let service = FakeImportService()
+        service.answerPlaylist(
+            positions.map { .success(PlaylistPart(name: nil, tunes: [], nextPosition: $0)) }
+                + [.success(PlaylistPart(name: nil, tunes: [FoundTune(title: "Too Early")], nextPosition: nil))])
+        let model = try await opened(service)
+        await readPlaylist(in: model)
+        try await eventually { model.playlistStopNote != nil || model.review != nil }
+        #expect(failures == [[.string("playlist"), .string("other")]])
+    }
+
     @Test(arguments: [
         (GoogleSheetsError.offline, "offline"), (.timedOut, "timed_out"), (.refused, "refused"),
         (.tooLarge, "other"), (.other, "other"),
@@ -304,6 +317,22 @@ struct ImportEventsTests {
             failures == [
                 [.string("photo"), .string("unreadable_file")], [.string("file"), .string("unreadable_file")],
             ])
+    }
+
+    /// Neither opens the page of files, so the source is the file and not the one that was chosen.
+    @Test func aFileThatIsNotTakenIsReported() async throws {
+        let model = try await opened()
+        model.choose(.paste)
+        model.openFiles([root.url.appending(path: "tunes.pdf")])
+        model.filePickerFailed(CocoaError(.fileReadNoPermission))
+        #expect(model.failure != nil)
+        #expect(failures == Array(repeating: [.string("file"), .string("unreadable_file")], count: 2))
+        #expect(chosenSources == [.string("paste")])
+
+        // Each of these can be read, only not together.
+        model.openFiles(["a.csv", "b.csv"].map { root.url.appending(path: $0) })
+        #expect(model.failure == ImportCopy.oneFileOnly)
+        #expect(failures.count == 2)
     }
 
     @Test func aTextThatIsTooLargeIsReported() async throws {

@@ -1,3 +1,4 @@
+import CoreGraphics
 import CrosstuneAnalytics
 import CrosstuneStore
 import CrosstuneSync
@@ -95,10 +96,10 @@ struct ImportConnectedSourcesTests {
     }
 
     @Test(arguments: [
-        ([nil, "Old Time Jam", "Another"], "Old Time Jam"), ([" Fall Jam \n", nil], "Fall Jam"),
-        ([nil, " "], ImportCopy.listName(on: .now)),
+        ([nil, "Old Time Jam", "Another"], "Old Time Jam"), ([" Fall Jam \n", nil], "Fall Jam"), ([nil, " "], nil),
     ])
-    func aNewListTakesTheFirstNameOfThePlaylist(names: [String?], expected: String) async throws {
+    func aNewListTakesTheFirstNameOfThePlaylist(names: [String?], expected: String?) async throws {
+        let nameBefore = ImportCopy.listName(on: .now)
         let service = FakeImportService()
         service.answerPlaylist(
             names.enumerated().map { index, name in
@@ -106,21 +107,83 @@ struct ImportConnectedSourcesTests {
             })
         let model = try await reading(service)
         try await eventually { model.page == .review }
-        #expect(model.review?.listName == expected)
-        #expect(model.review?.isEdited == false)
+        // The day can change during the test.
+        let expectedNames = expected.map { [$0] } ?? [nameBefore, ImportCopy.listName(on: .now)]
+        let review = try #require(model.review)
+        #expect(expectedNames.contains(review.listName))
+        #expect(review.isEdited == false)
     }
 
-    @Test func threeEmptyPartsInARowEndThePlaylist() async throws {
+    @Test func threeEmptyPartsInARowStopThePlaylist() async throws {
         let service = FakeImportService()
         service.answerPlaylist([
             Self.part(["Sally Ann"], next: "1"), Self.part([], next: "2"), Self.part([], next: "3"),
             Self.part(["Lost Girl"], next: "4"), Self.part([], next: "5"), Self.part([], next: "6"),
-            Self.part([], next: "7"), Self.part(["Not Read"]),
+            Self.part([], next: "7"), Self.part(["Too Early"]),
+        ])
+        let model = try await reading(service)
+        try await eventually { model.playlistStopNote != nil || model.review != nil }
+        #expect(model.playlistStopNote != nil)
+        #expect(model.review == nil)
+        #expect(service.playlistRequests.count == 7)
+
+        // Two more are no reason to stop: the count starts again.
+        service.answerPlaylist([Self.part([], next: "8"), Self.part([], next: "9"), Self.part(["Sandy Boys"])])
+        model.retryPlaylist()
+        try await eventually { model.page == .review }
+        #expect(positions(service).suffix(3) == ["7", "8", "9"])
+        #expect(titles(model) == ["Sally Ann", "Lost Girl", "Sandy Boys"])
+    }
+
+    @Test func aThirdEmptyPartThatIsTheLastEndsThePlaylist() async throws {
+        let service = FakeImportService()
+        service.answerPlaylist([
+            Self.part(["Sally Ann"], next: "1"), Self.part([], next: "2"), Self.part([], next: "3"), Self.part([]),
         ])
         let model = try await reading(service)
         try await eventually { model.page == .review }
-        #expect(service.playlistRequests.count == 7)
-        #expect(titles(model) == ["Sally Ann", "Lost Girl"])
+        #expect(titles(model) == ["Sally Ann"])
+    }
+
+    /// The second case comes back to a position from before the last one.
+    @Test(arguments: [["a", "a"], ["a", "b", "a"]])
+    func aPositionThatComesAgainStopsThePlaylist(positions: [String]) async throws {
+        let service = FakeImportService()
+        service.answerPlaylist(
+            positions.enumerated().map { Self.part(["Tune \($0)"], next: $1) } + [Self.part(["Too Early"])])
+        let model = try await reading(service)
+        try await eventually { model.playlistStopNote != nil || model.review != nil }
+        #expect(model.playlistStopNote != nil)
+        #expect(service.playlistRequests.count == positions.count)
+
+        // The last part is read again, so its tunes are not in the review twice.
+        let last = "Tune \(positions.count - 1)"
+        service.answerPlaylist([Self.part([last])])
+        model.retryPlaylist()
+        try await eventually { model.page == .review }
+        #expect(titles(model) == positions.indices.map { "Tune \($0)" })
+    }
+
+    @Test(arguments: [
+        (["Sally Ann", "Sally Ann", "Sally Ann"], ImportCopy.tracksWithSameName(3)),
+        (["Sally Ann", "Sally Ann", "Lost Girl", "Lost Girl"], ImportCopy.sameNameInList(2)),
+    ])
+    func aPlaylistSaysHowManyTracksShareItsOneRepeatedName(tracks: [String], reason: String) async throws {
+        let service = FakeImportService()
+        service.answerPlaylist([Self.part(tracks)])
+        let model = try await reading(service)
+        try await eventually { model.page == .review }
+        let review = try #require(model.review)
+        #expect(review.sameNameReasons(for: review.questions) == [reason])
+    }
+
+    @Test func aPastedListCountsItsTunesAndNoTracks() async throws {
+        let model = try await opened()
+        model.choose(.paste)
+        model.text = "Sally Ann\nSally Ann\nSally Ann"
+        await model.pressContinue()
+        let review = try #require(model.review)
+        #expect(review.sameNameReasons(for: review.questions) == [ImportCopy.sameNameInList(2)])
     }
 
     /// Two of these hold exactly as many as one import adds, and one of those goes on after them.
@@ -378,6 +441,34 @@ struct ImportConnectedSourcesTests {
         #expect(model.isClosed == isClosing)
         #expect(model.columns == nil)
         #expect(model.failure == nil)
+    }
+
+    /// Google's window can cover the whole sheet, which then only disappears.
+    @Test func googlesWindowOverTheSheetStopsNothing() async throws {
+        let picker = GooglePicker()
+        picker.answer(.success(Self.sheet(["Fall": Self.tunesTab])))
+        picker.hold()
+        let model = try await onSheets(picker)
+        model.photos.add([Self.photo]) { _ in }
+        try await eventually { !model.photos.isPreparing }
+        let choice = Task { await chooseSheet(in: model) }
+        try await eventually { picker.pickCount == 1 }
+        model.sheetDidClose()
+        #expect(model.isReading)
+        #expect(model.photos.pages.count == 1)
+        picker.release()
+        await choice.value
+        #expect(model.page == .columns)
+
+        model.sheetDidClose()
+        #expect(model.photos.pages.isEmpty)
+    }
+
+    private static let photo = ChosenPhoto(name: "Photo") {
+        let context = CGContext(
+            data: nil, width: 40, height: 60, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        return try PageImage.make(from: context.makeImage()!)
     }
 
     private static let sheetFailures: [(Result<GoogleSheet?, any Error>, String)] = [

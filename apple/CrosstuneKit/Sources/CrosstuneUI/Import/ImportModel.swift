@@ -362,11 +362,16 @@ public final class ImportModel {
         isClosed = true
     }
 
-    /// Stops a read and lets the photos go once the sheet is gone, however it closed.
+    /// Whether the camera, the photo library, or Google's window can cover the sheet now. A sheet that
+    /// is covered whole disappears as one that closed does. Only the choice of a Google Sheet reads on
+    /// its page.
+    var canBeCovered: Bool { requestedPicker != nil || (page == .sheets && isReading) }
+
+    /// Stops a read and lets the photos go once the sheet is gone, however it closed. A sheet that is
+    /// only covered loses nothing.
     public func sheetDidClose() {
+        guard !canBeCovered else { return }
         stopReading()
-        // The camera can cover the sheet, which is then not gone.
-        guard requestedPicker == nil else { return }
         photos.clear()
         dropTextReads()
     }
@@ -797,7 +802,10 @@ public final class ImportModel {
     public func openFiles(_ urls: [URL]) {
         guard canOpenFiles, !urls.isEmpty else { return }
         switch OpenedFiles(urls) {
-        case .refused(let reason): failure = reason
+        case .tooMany: failure = ImportCopy.oneFileOnly
+        case .unknownKind(let fileExtension):
+            failure = ImportCopy.unknownFileKind(fileExtension: fileExtension)
+            reportReadFailure(.unreadableFile, of: .file)
         case .photos: takeDroppedPhotos(urls)
         case .file(let url):
             // It would stop the pages that are read.

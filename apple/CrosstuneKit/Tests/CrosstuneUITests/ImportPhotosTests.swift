@@ -1354,6 +1354,24 @@ struct ImportPhotosTests {
         #expect(model.photos.pages.isEmpty)
     }
 
+    /// The camera covers the whole sheet, which then only disappears.
+    @Test func theCameraOverTheSheetStopsNothing() async throws {
+        let service = FakeImportService()
+        service.hold(1)
+        try await seed(photos: true)
+        let model = try await holding(1, service)
+        await model.pressContinue()
+        model.requestedPicker = .camera
+        model.sheetDidClose()
+        #expect(model.photos.isRunning)
+        #expect(model.photos.pages.count == 1)
+
+        model.requestedPicker = nil
+        model.sheetDidClose()
+        #expect(model.photos.isRunning == false)
+        #expect(model.photos.pages.isEmpty)
+    }
+
     @Test func photosThatWereImportedAreGone() async throws {
         try await seed(photos: true)
         let model = try await holding(1, FakeImportService())

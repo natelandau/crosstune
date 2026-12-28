@@ -5,17 +5,19 @@ enum OpenedFiles: Equatable {
     case photos([URL])
     /// An Excel, CSV, TSV, or text file.
     case file(URL)
-    /// Files that no page takes, with the reason to show.
-    case refused(String)
+    /// Files of which one is of a kind that no page takes, with its extension when that can be shown.
+    case unknownKind(fileExtension: String?)
+    /// Files that are not all photos, where only one at a time can be read.
+    case tooMany
 
     init(_ urls: [URL]) {
         let kinds = urls.map(Kind.init)
         if let unknown = zip(urls, kinds).first(where: { $1 == nil })?.0 {
-            self = .refused(ImportCopy.unknownFileKind(fileExtension: Self.fileExtension(of: unknown)))
+            self = .unknownKind(fileExtension: Self.fileExtension(of: unknown))
         } else if kinds.allSatisfy({ $0 == .photo }) {
             self = .photos(urls)
         } else if urls.count > 1 {
-            self = .refused(ImportCopy.oneFileOnly)
+            self = .tooMany
         } else {
             self = .file(urls[0])
         }

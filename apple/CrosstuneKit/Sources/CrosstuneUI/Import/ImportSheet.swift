@@ -172,7 +172,7 @@ private struct ImportContent: View {
         ) -> MacSheetAction {
             .init(label, isEnabled: isEnabled) {
                 // Only the press itself can tell, so this comes before any wait.
-                let isStrayPress = returnKey.isStrayPress
+                let isStrayPress = returnKey.isStrayPress(on: model.page)
                 Task { await press(isStrayPress) }
             }
         }
@@ -451,7 +451,9 @@ private struct ImportLifecycle: ViewModifier {
                 // A swipe that is refused asks what Cancel asks.
                 .background { RefusedDismissalWatch(onRefusal: model.requestClose) }
             #endif
-            .interactiveDismissDisabled(model.hasSomethingToLose || model.isAdding)
+            // A sheet that can be covered does not take its disappearance for a close, so a swipe must
+            // close it as Cancel does.
+            .interactiveDismissDisabled(model.hasSomethingToLose || model.isAdding || model.canBeCovered)
             .onChange(of: model.isClosed) { dismiss() }
             .coversShell(isPickingFile)
             .fileImporter(
@@ -460,7 +462,7 @@ private struct ImportLifecycle: ViewModifier {
             ) { result in
                 switch result {
                 case .success(let urls): model.openFiles(urls)
-                case .failure(let error): model.report(error)
+                case .failure(let error): model.filePickerFailed(error)
                 }
             }
             .modifier(PhotoPickers(model: model))

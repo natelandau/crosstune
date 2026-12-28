@@ -15,6 +15,8 @@ struct PlaylistRead {
     /// Whether no more parts are needed.
     private(set) var isComplete = false
     private var emptyPartsInARow = 0
+    /// Every position that a part gave. One that comes again would lead around for ever.
+    private var positions: Set<String> = []
 
     init(link: String) {
         self.link = link
@@ -23,13 +25,22 @@ struct PlaylistRead {
     /// Whether the playlist goes on after the most tunes that one import holds.
     var goesOnPastLimit: Bool { nextPosition != nil && tunes.count >= importTuneLimit }
 
-    mutating func add(_ part: PlaylistPart) {
+    /// Adds the part at ``nextPosition``. Reading on after an error asks for the position that is next
+    /// then.
+    ///
+    /// - Throws: `ImportFailure.other` for a part that leads back to a position from before, which adds
+    ///   nothing, and for one empty part too many with more to come.
+    mutating func add(_ part: PlaylistPart) throws(ImportFailure) {
+        if let next = part.nextPosition, !positions.insert(next).inserted { throw .other }
         name = name ?? part.name?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank
         tunes += part.tunes
         nextPosition = part.nextPosition
+        isComplete = nextPosition == nil || tunes.count >= importTuneLimit
         emptyPartsInARow = part.tunes.isEmpty ? emptyPartsInARow + 1 : 0
-        isComplete =
-            nextPosition == nil || tunes.count >= importTuneLimit || emptyPartsInARow == Self.mostEmptyPartsInARow
+        guard isComplete || emptyPartsInARow < Self.mostEmptyPartsInARow else {
+            emptyPartsInARow = 0
+            throw .other
+        }
     }
 }
 

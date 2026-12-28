@@ -14,15 +14,22 @@ extension ImportModel {
 
     /// Reports a read that failed in front of the person. A read that they left, or whose failure they
     /// do not see, is not reported.
-    func reportReadFailure(_ reason: ImportReadFailure) {
-        guard let chosenSource else { return }
-        analytics.send(.importReadFailed(source: chosenSource, reason: reason))
+    /// `source` is for a source whose page did not open, so it is not the chosen one.
+    func reportReadFailure(_ reason: ImportReadFailure, of source: ImportSourceKind? = nil) {
+        guard let source = source ?? chosenSource else { return }
+        analytics.send(.importReadFailed(source: source, reason: reason))
     }
 
     /// Shows and reports why the source could not be read.
     func readFailed(_ error: any Error) {
         report(error)
         reportReadFailure(ImportReadFailure(error))
+    }
+
+    /// Shows and reports why the file picker gave no file.
+    func filePickerFailed(_ error: any Error) {
+        report(error)
+        reportReadFailure(.unreadableFile, of: .file)
     }
 }
 

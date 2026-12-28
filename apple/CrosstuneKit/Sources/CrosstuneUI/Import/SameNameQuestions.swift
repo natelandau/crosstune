@@ -14,7 +14,7 @@ struct SameNameQuestions: View {
         if !questions.isEmpty {
             let places = review.rowPlaces
             ReviewSection {
-                ReviewQuestion(reasons: reasons(questions), question: ImportCopy.sameNameQuestion)
+                ReviewQuestion(reasons: review.sameNameReasons(for: questions), question: ImportCopy.sameNameQuestion)
                 ImportHelp(label: ImportCopy.howMergingWorks, destination: ImportCopy.mergeHelpURL)
             }
             ReviewRowsSection(
@@ -50,24 +50,6 @@ struct SameNameQuestions: View {
         .buttonStyle(.tinted)
     }
 
-    private func reasons(_ questions: [SameNameQuestion]) -> [String] {
-        let inList = questions.filter { question in
-            question.candidates.allSatisfy { if case .list = $0 { true } else { false } }
-        }
-        let inCatalog = questions.count - inList.count
-        return [
-            inCatalog > 0 ? ImportCopy.sameNameInCatalog(inCatalog) : nil,
-            inList.isEmpty ? nil : reason(inList: inList),
-        ].compactMap(\.self)
-    }
-
-    private func reason(inList questions: [SameNameQuestion]) -> String {
-        // Each later track with a name asks about the first one that has it.
-        let isOneName = Set(questions.map { $0.candidates.first?.id }).count == 1
-        return review.playlistService != nil && isOneName
-            ? ImportCopy.tracksWithSameName(questions.count + 1) : ImportCopy.sameNameInList(questions.count)
-    }
-
     /// Answers, then tells VoiceOver what the answer does, which shows away from the button.
     private func answer(_ answer: SameNameAnswer, row: String) {
         review.answer(answer, row: row)
@@ -75,6 +57,27 @@ struct SameNameQuestions: View {
             let entry = review.sameNameEntry(question, places: review.rowPlaces), let note = entry.note
         else { return }
         AccessibilityNotification.Announcement("\(entry.name): \(note)").post()
+    }
+}
+
+extension ReviewSession {
+    /// Says how many of the rows share a name with a catalog tune, and how many only with each other.
+    func sameNameReasons(for questions: [SameNameQuestion]) -> [String] {
+        let inList = questions.filter { question in
+            question.candidates.allSatisfy { if case .list = $0 { true } else { false } }
+        }
+        let inCatalog = questions.count - inList.count
+        return [
+            inCatalog > 0 ? ImportCopy.sameNameInCatalog(inCatalog) : nil,
+            inList.isEmpty ? nil : sameNameReason(inList: inList),
+        ].compactMap(\.self)
+    }
+
+    private func sameNameReason(inList questions: [SameNameQuestion]) -> String {
+        // Each later track with a name asks about the first one that has it.
+        let isOneName = Set(questions.map { $0.candidates.first?.id }).count == 1
+        return playlistService != nil && isOneName
+            ? ImportCopy.tracksWithSameName(questions.count + 1) : ImportCopy.sameNameInList(questions.count)
     }
 }
 

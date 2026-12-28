@@ -46,6 +46,16 @@ extension ImportNote {
     }
 }
 
+extension View {
+    /// Tells a screen reader of a note that comes while the page shows. Put it on a view that stays
+    /// when the note comes and goes.
+    func announces(_ note: String?) -> some View {
+        onChange(of: note) { _, note in
+            if let note { AccessibilityNotification.Announcement(note).post() }
+        }
+    }
+}
+
 /// An ``ImportNote`` as a group of its own in a form of the import.
 struct ImportNoteSection: View {
     let note: ImportNote

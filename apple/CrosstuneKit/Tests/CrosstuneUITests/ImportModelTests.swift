@@ -9,6 +9,10 @@ import Testing
 @testable import CrosstuneCommands
 @testable import CrosstuneUI
 
+#if os(macOS)
+    import AppKit
+#endif
+
 @MainActor
 struct ImportModelTests {
     private let root = TemporaryRoot()
@@ -406,6 +410,30 @@ struct ImportModelTests {
         await following.value
         #expect(returnKey.isHeld == false)
     }
+
+    #if os(macOS)
+        enum Focus { case nothing, field, textEditor }
+
+        @Test(
+            arguments: [
+                (.link, .field, false, false), (.link, .field, true, true), (.link, .nothing, false, false),
+                (.reading, .nothing, true, true), (.paste, .textEditor, false, true),
+                (.review, .field, false, true), (nil, .field, false, true),
+            ] as [(ImportPage?, Focus, Bool, Bool)])
+        func returnInTheFieldOfAPlaylistsLinkPressesContinue(
+            page: ImportPage?, focus: Focus, isRepeat: Bool, isStray: Bool
+        ) throws {
+            let press = try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                    characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: isRepeat, keyCode: 36))
+            // A field that has the focus types in a text view too.
+            let text = NSTextView()
+            text.isFieldEditor = focus == .field
+            #expect(
+                HeldReturnKey.isStray(press, focused: focus == .nothing ? nil : text, on: page) == isStray)
+        }
+    #endif
 
     // MARK: Paste to Add
 
@@ -830,10 +858,10 @@ struct ImportModelTests {
         (["tunes.tsv"], .file),
         (["tunes.xlsx"], .file),
         (["page.heic", "page.JPG"], .photos),
-        (["a.csv", "b.csv"], .refused(ImportCopy.oneFileOnly)),
-        (["page.jpg", "a.txt"], .refused(ImportCopy.oneFileOnly)),
-        (["a.txt", "b.pdf"], .refused(ImportCopy.unknownFileKind(fileExtension: "pdf"))),
-        (["tunes"], .refused(ImportCopy.unknownFileKind(fileExtension: nil))),
+        (["a.csv", "b.csv"], .tooMany),
+        (["page.jpg", "a.txt"], .tooMany),
+        (["a.txt", "b.pdf"], .unknownKind("pdf")),
+        (["tunes"], .unknownKind(nil)),
     ]
 
     @Test(arguments: pagesOfFiles)
@@ -902,15 +930,16 @@ struct ImportModelTests {
 extension OpenedFiles {
     /// The page alone, without the files.
     enum Page: Equatable, Sendable {
-        case photos, file
-        case refused(String)
+        case photos, file, tooMany
+        case unknownKind(String?)
     }
 
     fileprivate var page: Page {
         switch self {
         case .photos: .photos
         case .file: .file
-        case .refused(let reason): .refused(reason)
+        case .tooMany: .tooMany
+        case .unknownKind(let fileExtension): .unknownKind(fileExtension)
         }
     }
 }
