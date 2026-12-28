@@ -40,8 +40,9 @@ public struct GoogleSheets: Sendable {
     /// For all answers about one sheet. A text of many bytes a character can reach it before the limit on
     /// characters.
     private static let byteLimit = 20_000_000
-    /// For one answer, which is decoded whole before the limits on cells and characters can stop it.
-    private static let byteLimitOfAnswer = 5_000_000
+    /// For the answer about several tabs, which is decoded whole before the limits on cells and characters
+    /// can stop it. Tabs that are larger together are read one at a time.
+    private static let byteLimitOfGroup = 5_000_000
     /// How many tabs one request reads. Google lets a person make only so many requests a minute.
     private static let tabsPerRequest = 5
 
@@ -220,50 +221,63 @@ public struct GoogleSheets: Sendable {
                 [("fields", "properties.title,sheets.properties(title,sheetType,hidden)"), Self.compactAnswer]),
             token: token, bytesLeft: &bytesLeft)
         // A tab with only a chart has no cells.
-        let tabs = sheet.sheets.map(\.properties).filter { $0.sheetType == "GRID" && $0.hidden != true }
+        let tabs = sheet.sheets.map(\.properties).filter { $0.sheetType == "GRID" && $0.hidden != true }.map(\.title)
 
         var builder = WorkbookBuilder()
         for start in stride(from: 0, to: tabs.count, by: Self.tabsPerRequest) {
-            let group = tabs[start..<min(start + Self.tabsPerRequest, tabs.count)]
-            let ranges = group.map { ("ranges", "'\($0.title.replacing("'", with: "''"))'") }
-            let answer: ValuesAnswer = try await answer(
-                to: address(
-                    "\(base)/values:batchGet",
-                    ranges + [
-                        ("valueRenderOption", "UNFORMATTED_VALUE"), ("dateTimeRenderOption", "SERIAL_NUMBER"),
-                        ("fields", "valueRanges(range,values)"), Self.compactAnswer,
-                    ]),
-                token: token, bytesLeft: &bytesLeft)
-            // A tab with no cells can have no part here. A part of no known tab means that a name was
-            // misread, and the cells of a tab would be missing.
-            let parts = Dictionary((answer.valueRanges ?? []).map { ($0.tab, $0.values ?? []) }) { first, _ in first }
-            guard parts.keys.allSatisfy({ name in group.contains { $0.title == name } }) else {
-                throw GoogleSheetsError.other
-            }
-            for tab in group {
-                try builder.addTab(name: tab.title, rows: (parts[tab.title] ?? []).map { $0.map(\.cell) })
+            let group = Array(tabs[start..<min(start + Self.tabsPerRequest, tabs.count)])
+            do {
+                let cells = try await cells(of: group, at: base, token: token, bytesLeft: &bytesLeft)
+                for tab in group { try builder.addTab(name: tab, rows: cells[tab] ?? []) }
+            } catch GoogleSheetsError.tooLarge where group.count > 1 {
+                for tab in group {
+                    let cells = try await cells(of: [tab], at: base, token: token, bytesLeft: &bytesLeft)
+                    try builder.addTab(name: tab, rows: cells[tab] ?? [])
+                }
             }
         }
         return GoogleSheet(name: sheet.properties.title, workbook: builder.workbook)
     }
 
+    /// Reads tabs in one request, and gives the rows of each by its name.
+    private func cells(
+        of tabs: [String], at base: String, token: String, bytesLeft: inout Int
+    ) async throws -> [String: [[WorkbookBuilder.Cell]]] {
+        let ranges = tabs.map { ("ranges", "'\($0.replacing("'", with: "''"))'") }
+        let answer: ValuesAnswer = try await answer(
+            to: address(
+                "\(base)/values:batchGet",
+                ranges + [
+                    ("valueRenderOption", "UNFORMATTED_VALUE"), ("dateTimeRenderOption", "SERIAL_NUMBER"),
+                    ("fields", "valueRanges(range,values)"), Self.compactAnswer,
+                ]),
+            token: token, limit: tabs.count > 1 ? Self.byteLimitOfGroup : Self.byteLimit, bytesLeft: &bytesLeft)
+        // A tab with no cells can have no part here. A part of no known tab means that a name was misread,
+        // and the cells of a tab would be missing.
+        let parts = (answer.valueRanges ?? []).map { ($0.tab, ($0.values ?? []).map { $0.map(\.cell) }) }
+        guard parts.allSatisfy({ tabs.contains($0.0) }) else { throw GoogleSheetsError.other }
+        return Dictionary(parts) { first, _ in first }
+    }
+
     private func answer<Answer: Decodable>(
-        to address: URL, token: String, bytesLeft: inout Int
+        to address: URL, token: String, limit: Int = byteLimit, bytesLeft: inout Int
     ) async throws -> Answer {
         var request = URLRequest(url: address)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        return try JSONDecoder().decode(Answer.self, from: try await body(of: request, bytesLeft: &bytesLeft))
+        let body = try await body(of: request, limit: limit, bytesLeft: &bytesLeft)
+        return try JSONDecoder().decode(Answer.self, from: body)
     }
 
     // MARK: Requests
 
-    /// Sends a request to the address that it names and no other, and takes at most `bytesLeft` bytes.
-    private func body(of request: URLRequest, bytesLeft: inout Int) async throws -> Data {
+    /// Sends a request to the address that it names and no other. Takes at most `limit` bytes, and no more
+    /// than `bytesLeft`.
+    private func body(of request: URLRequest, limit: Int = byteLimit, bytesLeft: inout Int) async throws -> Data {
         let (bytes, response) = try await session.bytes(for: request, delegate: RefusedRedirects())
         guard let status = (response as? HTTPURLResponse)?.statusCode, status == 200 else {
             throw GoogleSheetsError.other
         }
-        let limit = min(bytesLeft, Self.byteLimitOfAnswer)
+        let limit = min(limit, bytesLeft)
         var body = Data()
         for try await byte in bytes {
             guard body.count < limit else { throw GoogleSheetsError.tooLarge }

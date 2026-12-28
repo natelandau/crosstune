@@ -209,6 +209,7 @@ struct GoogleSheetsTests {
                 {"properties": {"title": "Chart", "sheetType": "OBJECT"}},
                 {"properties": {"title": "Old", "sheetType": "GRID", "hidden": true}},
                 {"properties": {"title": "Pete's & Jo's/1+1", "sheetType": "GRID"}},
+                {"properties": {"title": "A1", "sheetType": "GRID"}},
                 {"properties": {"title": "Empty", "sheetType": "GRID"}}
             ]}
             """#)
@@ -216,19 +217,22 @@ struct GoogleSheetsTests {
         answers.values = .json(
             #"""
             {"valueRanges": [
-                {"range": "'Pete''s & Jo''s/1+1'!A1:Z1000", "values": [["Sally Ann"]]}\#(
+                {"range": "'Pete''s & Jo''s/1+1'!A1:Z1000", "values": [["Sally Ann"]]},
+                {"range": "'A1'!A1:Z1000", "values": [["Lost Girl"]]}\#(
                     leavesOutEmptyTab ? "" : #", {"range": "Empty!A1:Z1000"}"#)
             ]}
             """#)
         let sheet = try await sheets(answers, signIn: Self.chosen).pick()
         #expect(
             sheet?.workbook.tabs == [
-                Workbook.Tab(name: "Pete's & Jo's/1+1", rows: [["Sally Ann"]]), Workbook.Tab(name: "Empty", rows: []),
+                Workbook.Tab(name: "Pete's & Jo's/1+1", rows: [["Sally Ann"]]),
+                Workbook.Tab(name: "A1", rows: [["Lost Girl"]]), Workbook.Tab(name: "Empty", rows: []),
             ])
         let request = try #require(sent.last)
         let query = try #require(URLComponents(url: request.url, resolvingAgainstBaseURL: false))
         #expect(
-            query.queryItems?.filter { $0.name == "ranges" }.map(\.value) == ["'Pete''s & Jo''s/1+1'", "'Empty'"])
+            query.queryItems?.filter { $0.name == "ranges" }.map(\.value)
+                == ["'Pete''s & Jo''s/1+1'", "'A1'", "'Empty'"])
         // A server reads a plus sign in a query as a space.
         #expect(query.percentEncodedQuery?.contains("+") == false)
     }
@@ -258,6 +262,37 @@ struct GoogleSheetsTests {
         #expect(sent.count < 8)
     }
 
+    /// Fall alone is larger than what a group of tabs can hold.
+    @Test func aLargeTabRefusesNoOther() async throws {
+        var answers = Answers()
+        answers.sheet = .json(
+            #"""
+            {"properties": {"title": "Jam"}, "sheets": [
+                {"properties": {"title": "Fall", "sheetType": "GRID"}},
+                {"properties": {"title": "Spring", "sheetType": "GRID"}}
+            ]}
+            """#)
+        let (first, id) = (answers, id)
+        let session = StubGoogle.session(id: id) { url in
+            if url.host() == "oauth2.googleapis.com" { return first.token }
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let ranges = query.filter { $0.name == "ranges" }.compactMap(\.value)
+            if ranges.isEmpty { return first.sheet }
+            let values = ranges.map { #"{"range": "\#($0)!A1:Z1000", "values": [["\#($0)"]]}"# }
+            let space = ranges.contains("'Fall'") ? String(repeating: " ", count: 5_000_001) : ""
+            return .json(#"{"valueRanges": [\#(values.joined(separator: ","))]\#(space)}"#)
+        }
+        let sheets = try #require(
+            GoogleSheets(clientID: Self.clientID, session: session) { page, scheme in
+                try Self.callback(scheme, Self.chosen(Self.parameters(of: page)))
+            })
+        let sheet = try await sheets.pick()
+        #expect(
+            sheet?.workbook.tabs == [
+                Workbook.Tab(name: "Fall", rows: [["'Fall'"]]), Workbook.Tab(name: "Spring", rows: [["'Spring'"]]),
+            ])
+    }
+
     // MARK: Failures
 
     @Test func aSheetOverALimitIsRefused() async throws {
@@ -268,7 +303,7 @@ struct GoogleSheetsTests {
             StubGoogle.Answer.json(
                 #"{"valueRanges": [{"range": "Fall!A1:Z1", "values": [\#(manyCells.joined(separator: ","))]}]}"#),
             .json(#"{"valueRanges": [{"range": "Fall!A1:Z1", "values": [["\#(longCell)"]]}]}"#),
-            .bytes(5_000_001),
+            .bytes(20_000_001),
         ] {
             var answers = Answers()
             answers.values = values

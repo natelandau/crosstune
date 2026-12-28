@@ -44,7 +44,8 @@ struct ImportConnectedSourcesTests {
         }
         return ImportModel(
             store: store, analytics: .noop, entry: .settings, googleClientID: googleClientID,
-            isOffline: { connection.isOffline }, importService: { connection.hasService ? service : nil })
+            isOffline: { connection.isOffline }, isAccountOpen: { connection.hasService },
+            importService: { connection.hasService ? service : nil })
     }
 
     // MARK: Playlists
@@ -453,15 +454,58 @@ struct ImportConnectedSourcesTests {
         try await eventually { !model.photos.isPreparing }
         let choice = Task { await chooseSheet(in: model) }
         try await eventually { picker.pickCount == 1 }
-        model.sheetDidClose()
+        model.sheetDidClose(platformCoversSheets: true)
         #expect(model.isReading)
         #expect(model.photos.pages.count == 1)
         picker.release()
         await choice.value
         #expect(model.page == .columns)
 
-        model.sheetDidClose()
+        model.sheetDidClose(platformCoversSheets: true)
         #expect(model.photos.pages.isEmpty)
+    }
+
+    /// Nothing covers a whole sheet on the Mac, and the sheet of a changed account is gone everywhere.
+    @Test(arguments: [(false, false), (true, true)])
+    func aSheetThatIsGoneUnderGooglesWindowStopsTheRead(
+        platformCoversSheets: Bool, changesAccount: Bool
+    ) async throws {
+        let picker = GooglePicker()
+        picker.answer(.success(Self.sheet(["Fall": Self.tunesTab])))
+        picker.hold()
+        let connection = Connection()
+        let model = try await onSheets(picker, connection: connection)
+        model.photos.add([Self.photo]) { _ in }
+        try await eventually { !model.photos.isPreparing }
+        let choice = Task { await chooseSheet(in: model) }
+        try await eventually { picker.pickCount == 1 }
+        connection.hasService = !changesAccount
+        model.sheetDidClose(platformCoversSheets: platformCoversSheets)
+        #expect(model.isReading == false)
+        #expect(model.photos.pages.isEmpty)
+        picker.release()
+        await choice.value
+        #expect(model.page == .sheets)
+    }
+
+    /// A covered sheet has disappeared already, so nothing tells that it is gone.
+    @Test func aSheetChosenAfterTheAccountChangedIsNotRead() async throws {
+        let connection = Connection()
+        let model = try await onSheets(GooglePicker(), connection: connection)
+        let readCount = Mutex(0)
+        model.pickSheet = { _, signIn in
+            _ = try await signIn(URL(filePath: "/"), "")
+            try Task.checkCancellation()
+            readCount.withLock { $0 += 1 }
+            return nil
+        }
+        await model.chooseGoogleSheet { page, _ in
+            connection.hasService = false
+            return page
+        }
+        #expect(readCount.withLock { $0 } == 0)
+        #expect(model.isReading == false)
+        #expect(model.failure == nil)
     }
 
     private static let photo = ChosenPhoto(name: "Photo") {

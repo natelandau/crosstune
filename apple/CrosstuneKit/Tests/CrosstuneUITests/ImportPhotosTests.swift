@@ -1349,7 +1349,7 @@ struct ImportPhotosTests {
         #expect(model.photos.pages.isEmpty == false)
         model.discard()
         #expect(model.isClosed)
-        model.sheetDidClose()
+        model.sheetDidClose(platformCoversSheets: true)
         await model.photos.preparing?.value
         #expect(model.photos.pages.isEmpty)
     }
@@ -1362,12 +1362,12 @@ struct ImportPhotosTests {
         let model = try await holding(1, service)
         await model.pressContinue()
         model.requestedPicker = .camera
-        model.sheetDidClose()
+        model.sheetDidClose(platformCoversSheets: true)
         #expect(model.photos.isRunning)
         #expect(model.photos.pages.count == 1)
 
         model.requestedPicker = nil
-        model.sheetDidClose()
+        model.sheetDidClose(platformCoversSheets: true)
         #expect(model.photos.isRunning == false)
         #expect(model.photos.pages.isEmpty)
     }

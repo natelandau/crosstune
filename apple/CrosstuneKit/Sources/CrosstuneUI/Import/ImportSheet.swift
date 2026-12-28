@@ -55,14 +55,13 @@ public struct ImportSheet: View {
 
     private func makeModel() async {
         guard model == nil, let store else { return }
+        // The account can change while the sheet is open, and this sheet's catalog, answer about AI, and
+        // photos belong to the one it opened for.
+        let isAccountOpen: @MainActor () -> Bool = { [session, store] in session?.store?.userID == store.userID }
         let model = ImportModel(
             store: store, analytics: analytics, entry: entry, googleClientID: googleClientID,
-            isOffline: { [session] in session?.isOffline ?? true },
-            importService: { [session, store] in
-                // The account can change while the sheet is open, and this sheet's catalog, answer about
-                // AI, and photos belong to the one it opened for.
-                session?.store?.userID == store.userID ? session?.importService : nil
-            })
+            isOffline: { [session] in session?.isOffline ?? true }, isAccountOpen: isAccountOpen,
+            importService: { [session] in isAccountOpen() ? session?.importService : nil })
         self.model = model
         model.reportOpening()
     }
@@ -469,7 +468,12 @@ private struct ImportLifecycle: ViewModifier {
     }
 
     private func sheetDidClose() {
-        model.sheetDidClose()
+        #if os(macOS)
+            // Google's page has a window of its own, and there is no camera.
+            model.sheetDidClose(platformCoversSheets: false)
+        #else
+            model.sheetDidClose(platformCoversSheets: true)
+        #endif
         // The plans can only show once this sheet is gone.
         if model.opensPlanAfterClose { premium?.present(.aiReads, for: .viewPlan) }
     }

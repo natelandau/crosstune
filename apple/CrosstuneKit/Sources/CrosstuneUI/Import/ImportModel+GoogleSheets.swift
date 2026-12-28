@@ -20,8 +20,15 @@ extension ImportModel {
         guard page == .sheets, canChoose(.googleSheets), !isReading, takesMainButtonPress(isStray: isStrayPress)
         else { return }
         let (store, parser, pickSheet, clientID) = (store, parser, pickSheet, googleClientID)
+        let signInForAccount: GoogleSheets.SignIn = { page, scheme in
+            let callback = try await signIn(page, scheme)
+            // The window can have covered the sheet, which then does not disappear again when its account
+            // closes. This cancels the read.
+            if !self.isAccountOpen() { self.sheetDidClose(platformCoversSheets: true) }
+            return callback
+        }
         let result = await read(for: startReading()) { () -> (FoundData, ReviewSession.Opening)? in
-            guard let sheet = try await pickSheet(clientID, signIn) else { return nil }
+            guard let sheet = try await pickSheet(clientID, signInForAccount) else { return nil }
             let opening = try await ReviewSession.Opening.read(from: store)
             let found = try await parser.run {
                 try FoundData.inWorkbook(sheet.workbook, name: sheet.name, played: opening.played)

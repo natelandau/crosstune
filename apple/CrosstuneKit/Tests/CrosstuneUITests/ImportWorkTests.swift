@@ -215,7 +215,7 @@ extension ImportSourcesTests {
         var received = events.makeAsyncIterator()
         #expect(await received.next() == "started")
         let start = ContinuousClock.now
-        if isClosing { model.sheetDidClose() } else { model.back() }
+        if isClosing { model.sheetDidClose(platformCoversSheets: true) } else { model.back() }
         #expect(await received.next() == "ended")
         // The lookups end by themselves after 30 seconds with no answer.
         #expect(ContinuousClock.now - start < .seconds(25))

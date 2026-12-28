@@ -107,6 +107,8 @@ public final class ImportModel {
     let isOfflineNow: @MainActor () -> Bool
     /// Nil when nothing can be read through the API, such as while the account loads.
     let importService: @MainActor () -> (any ImportService)?
+    /// Whether the account that this import opened for is still the one that is open.
+    let isAccountOpen: @MainActor () -> Bool
     /// Reads a file's bytes, off the main actor. A test can hold a read open.
     var readFile: @Sendable (URL) async throws -> Data = { try ImportFile.read($0) }
     /// Reads a text into tunes, off the main actor. A test can hold a read open.
@@ -139,7 +141,7 @@ public final class ImportModel {
 
     public init(
         store: CrosstuneStore, analytics: AnalyticsClient, entry: ImportEntry, googleClientID: String? = nil,
-        isOffline: @escaping @MainActor () -> Bool,
+        isOffline: @escaping @MainActor () -> Bool, isAccountOpen: @escaping @MainActor () -> Bool = { true },
         importService: @escaping @MainActor () -> (any ImportService)?
     ) {
         self.store = store
@@ -147,6 +149,7 @@ public final class ImportModel {
         self.entry = entry
         self.googleClientID = googleClientID
         isOfflineNow = isOffline
+        self.isAccountOpen = isAccountOpen
         self.importService = importService
         // The API counts a page as soon as it is sent.
         reads.didLoad = { [weak self] in
@@ -368,9 +371,10 @@ public final class ImportModel {
     var canBeCovered: Bool { requestedPicker != nil || (page == .sheets && isReading) }
 
     /// Stops a read and lets the photos go once the sheet is gone, however it closed. A sheet that is
-    /// only covered loses nothing.
-    public func sheetDidClose() {
-        guard !canBeCovered else { return }
+    /// only covered loses nothing, unless its account is no longer open: its sheet is then gone too.
+    /// `platformCoversSheets` says whether another window can cover a whole sheet on this platform.
+    func sheetDidClose(platformCoversSheets: Bool) {
+        if platformCoversSheets, canBeCovered, isAccountOpen() { return }
         stopReading()
         photos.clear()
         dropTextReads()
