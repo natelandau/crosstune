@@ -125,16 +125,16 @@ function queuedNos({ table, data, answered_at }: OutboxEntry): AIPermission[] {
 }
 
 /**
- * Whether the local settings row is a later version than the server's row in a push result. Another
- * tab can pull a newer row before this one has its result.
+ * Whether a settings row from the server is an older version than the live local one. Another tab
+ * can store a newer row before this one stores its page or push result. A local row that never came
+ * from the server has `server_seq` 0, so no row is older.
  */
-async function isOlderSettingsResult(
+async function isOlderSettingsRow(
   db: CrosstuneDb,
-  result: Extract<ChangeResult, { table: 'user_settings' }>,
+  server: Pick<LocalUserSettings, 'id' | 'server_seq'>,
 ): Promise<boolean> {
-  if (!result.row) return false
-  const stored = await db.user_settings.get(result.row.id)
-  return stored !== undefined && result.row.server_seq < stored.server_seq
+  const stored = await db.user_settings.get(server.id)
+  return !!stored && !stored.deleted_at && server.server_seq < stored.server_seq
 }
 
 /**
@@ -143,7 +143,7 @@ async function isOlderSettingsResult(
  * queued no stays. A queued yes stays over the server's no only when `isNoKnown` says that this
  * device had that no already, as the person did not know any other. The answers and the
  * `server_seq` change together: the server takes a yes from a device whose `server_seq` covers its
- * latest no.
+ * latest no. Call it only with a row that `isOlderSettingsRow` lets through.
  */
 async function storeServerAnswers(
   db: CrosstuneDb,
@@ -151,8 +151,6 @@ async function storeServerAnswers(
   queued: OutboxEntry,
   isNoKnown: boolean,
 ): Promise<void> {
-  const stored = await db.user_settings.get(server.id)
-  if (!stored || server.server_seq < stored.server_seq) return
   const waiting = AI_ANSWERS.filter((answer) => queued.answered_at?.[answer])
   const kept = isNoKnown ? waiting : queuedNos(queued)
   const taken = AI_ANSWERS.filter((answer) => answer in server && !kept.includes(answer))
@@ -304,7 +302,9 @@ export async function applyPushResults(
           if (result.row && queued) {
             const server = toLocalRow(result.row) as LocalUserSettings
             const isNoKnown = result.table === 'user_settings' && result.saw_latest_row === true
-            await storeServerAnswers(db, server, queued, isNoKnown)
+            if (!(await isOlderSettingsRow(db, server))) {
+              await storeServerAnswers(db, server, queued, isNoKnown)
+            }
           }
         }
         continue
@@ -320,7 +320,11 @@ export async function applyPushResults(
         continue
       }
       // No await for the other tables: a transaction ends during a long run of awaits that read nothing.
-      if (result.table === 'user_settings' && (await isOlderSettingsResult(db, result))) {
+      if (
+        result.table === 'user_settings' &&
+        result.row &&
+        (await isOlderSettingsRow(db, result.row))
+      ) {
         settledSeqs.push(entry.seq!)
         settled++
         continue
@@ -358,7 +362,8 @@ export async function applyPushResults(
 /**
  * Store one page of the main pull and advance the pull cursor past it, together. A pulled row
  * overwrites the local one unless a newer local write is queued for it. Even then, a settings row
- * gives its AI answers (see `storeServerAnswers`). A queued upsert it overwrites leaves the
+ * gives its AI answers (see `storeServerAnswers`), and one that is older than the local row is left
+ * out (see `isOlderSettingsRow`). A queued upsert it overwrites leaves the
  * outbox, since the pull carries what that upsert would have pushed, but not one that turns AI
  * off. A queued delete, or a queued upsert that names rows in `cascaded`, always stays queued for the
  * server to judge: it carries rows tombstoned locally that only the server's answer to it
@@ -381,6 +386,7 @@ export async function applyPullPage(
     const supersededSeqs: number[] = []
     const supersededHolds: string[] = []
     for (const pulled of rows) {
+      if (pulled.table === 'user_settings' && (await isOlderSettingsRow(db, pulled.row))) continue
       const key = rowKey(pulled.table, pulled.row.id)
       const entry = pending.get(key)
       if (entry && compareTimestamps(entry.updated_at, pulled.row.updated_at) > 0) {

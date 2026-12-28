@@ -62,10 +62,12 @@ function setup({ local, server }: { local: Answers | null; server: Answers | nul
     next_since: Math.max(since, row?.server_seq ?? 0),
     has_more: false,
   })
-  const pullInOtherTab = async () => {
+  /** Fetch a page as another tab does, and return the step that stores it. */
+  const fetchInOtherTab = () => {
     const { rows, next_since } = page(0)
-    await applyPullPage(db, rows, next_since)
+    return () => applyPullPage(db, rows, next_since)
   }
+  const pullInOtherTab = () => fetchInOtherTab()()
   const nextMoment = () => vi.setSystemTime(Date.now() + 1000)
   const take = (change: Change): ChangeResult => {
     if (!row) {
@@ -129,6 +131,7 @@ function setup({ local, server }: { local: Answers | null; server: Answers | nul
       const stored = row ?? userSettingsRow(ID, { server_seq: 0 })
       row = { ...stored, ...given, updated_at, server_seq: stored.server_seq + 1 }
     },
+    fetchInOtherTab,
     pullInOtherTab,
     /** Another tab pulls as soon as this one has read the changes of its next push. */
     pullInOtherTabDuringRead: async () => {
@@ -499,6 +502,17 @@ it.each([
   expect(device.fake.pushes.flat().map(({ data }) => data)).toMatchObject([pushed])
   expect(await device.stored()).toEqual([answers(true), answers(true)])
   expect(await pendingFor(device.db(), 'user_settings', ID)).toBeUndefined()
+})
+
+it('a page that another tab fetched before a no was pushed does not turn AI on', async () => {
+  const device = setup({ local: answers(true), server: answers(true) })
+  await device.start()
+  const storeOldPage = device.fetchInOtherTab()
+  await device.answer(false)
+  await device.sync()
+  await storeOldPage()
+  // Checked before the next pull, which would bring the no again.
+  expect(await device.stored()).toEqual([answers(false), answers(false)])
 })
 
 it('a row of another table keeps its server_seq while a newer change waits', async () => {
