@@ -21,17 +21,15 @@ struct TextKey: Hashable, Sendable {
     }
 }
 
-/// Tells whether the person declined this list before, however its white space is written. Only for that
+/// Tells whether the person declined this list before, whatever white space it has now. Only for that
 /// question: a kept answer belongs to its ``TextKey``, as white space can change what a list says.
 struct DeclinedTextKey: Hashable {
-    private let words: [Substring.UnicodeScalarView]
+    private let textWithoutSpaces: String
 
-    init(_ text: String) { words = Substring(text).unicodeScalars.split { $0.properties.isWhitespace } }
-
-    static func == (a: Self, b: Self) -> Bool { a.words.elementsEqual(b.words) { $0.elementsEqual($1) } }
-
-    func hash(into hasher: inout Hasher) {
-        for word in words { hasher.combine(String(word)) }
+    init(_ text: String) {
+        var scalars = String.UnicodeScalarView()
+        scalars.append(contentsOf: text.unicodeScalars.lazy.filter { !$0.properties.isWhitespace })
+        textWithoutSpaces = String(scalars)
     }
 }
 

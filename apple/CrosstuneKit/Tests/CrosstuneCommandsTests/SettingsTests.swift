@@ -615,6 +615,46 @@ struct SearchableProvidersTests {
         }
     }
 
+    /// The server keeps its own answer for a missing key, so a yes that it can have must be followed by a no.
+    @Test(arguments: [nil, false, true] as [Bool?], [false, true])
+    func aWithdrawnYesIsNeverLeftToSync(earlier: Bool?, isSent: Bool) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        if let earlier {
+            try await store.write { writer in
+                try writer.setAIAllowed(clerkUserID: "user_1", allowed: earlier, at: later(0))
+            }
+        }
+
+        let yes = try await commands.allowAI(clerkUserID: "user_1", kind: .text, at: later(1))
+        let sent = try await store.pendingChanges(limit: 10)
+        #expect(sent.last?.data?[Self.text] == .bool(true))
+        try await commands.withdrawAIYes(yes, clerkUserID: "user_1", at: later(2))
+        if isSent {
+            // The server's answer to the yes comes after it was taken back.
+            let id = settingsID(clerkUserID: "user_1")
+            var stored = try #require(sent.last?.data)
+            stored["id"] = .string(id)
+            stored["updated_at"] = .string(later(1).iso)
+            stored["server_seq"] = .integer(1)
+            try await store.writeDroppingFiles { [stored] writer in
+                _ = try writer.applyPushResults(
+                    sent: sent, results: [PushResult(table: .userSettings, id: id, status: .applied, row: stored)],
+                    at: later(3))
+            }
+        }
+
+        let isAllowed = earlier == true
+        let row = try await store.read { db in
+            try UserSettings.fetchOne(db, key: settingsID(clerkUserID: "user_1"))
+        }
+        #expect(storedAIAllowed(row, kind: .text) == isAllowed)
+        // An older yes is what was sent already.
+        if !(isAllowed && isSent) { #expect(try await queued(store)[Self.text] == .bool(isAllowed)) }
+        #expect((try await store.meta(.aiReadingTurnedOff, as: Bool.self) ?? false) == (earlier == false))
+    }
+
     enum Answer: Sendable {
         /// The switch in Settings on this device.
         case switchedTo(Bool)

@@ -743,7 +743,9 @@ struct ImportPhotosTests {
         await press({ try? await model.add() }, in: model)
         await press({ model.importAnotherList() }, in: model)
         #expect(model.page == .source)
-        let sameList = "\n" + Self.untidyList.replacing(" ", with: "  ").replacing("\n", with: " \n\n")
+        let sameList =
+            "\n" + Self.untidyList.replacing(", ", with: ",").replacing(" ", with: "  ").replacing("\n", with: " \n\n")
+        #expect(sameList.contains(/,\S/))
         service.answerText(.failure(.timedOut))
         try await give(sameList)
         try await eventually { isAskingAboutAI(model) || model.page == .review }
@@ -767,7 +769,6 @@ struct ImportPhotosTests {
     func notNowRightAfterAllowWins(kind: AIReadKind, isStored: Bool) async throws {
         let service = FakeImportService(limit: nil)
         try await seed()
-        // Not Now leaves the switch in Settings as it was, or no answer when there was none.
         let isTurnedOff = kind == .photos
         if isTurnedOff {
             let userID = store.userID
@@ -812,7 +813,7 @@ struct ImportPhotosTests {
         try await eventually { model.page == (kind == .photos ? .source : .review) }
         #expect(model.requestedPicker == nil)
         #expect(service.askedPages.isEmpty)
-        #expect(try await answer(kind) == (isTurnedOff ? false : nil))
+        #expect(try await answer(kind) == false)
         #expect(
             try await store.read { db in try MetaKey.aiReadingTurnedOff.value(in: db) ?? false } == isTurnedOff)
     }
