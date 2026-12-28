@@ -154,10 +154,18 @@ async function storeServerAnswers(
   const waiting = AI_ANSWERS.filter((answer) => queued.answered_at?.[answer])
   const kept = isNoKnown ? waiting : queuedNos(queued)
   const taken = AI_ANSWERS.filter((answer) => answer in server && !kept.includes(answer))
-  await db.user_settings.update(server.id, {
-    ...Object.fromEntries(taken.map((answer) => [answer, server[answer]])),
-    server_seq: server.server_seq,
-  })
+  await db.user_settings
+    .where('id')
+    .equals(server.id)
+    .modify((row) => {
+      for (const answer of taken) row[answer] = server[answer]
+      row.server_seq = server.server_seq
+      // The next write is stamped after this time. The server refuses a yes older than its row, which
+      // a device with its clock ahead can have written.
+      if (compareTimestamps(server.updated_at, row.updated_at) > 0) {
+        row.updated_at = server.updated_at
+      }
+    })
   await dropAnswers(db, queued, taken)
   if (taken.some((answer) => server[answer] === true)) await setAITurnedOff(db, false)
 }

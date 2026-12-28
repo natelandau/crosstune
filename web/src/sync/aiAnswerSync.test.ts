@@ -124,10 +124,10 @@ function setup({ local, server }: { local: Answers | null; server: Answers | nul
       nextMoment()
       return setAllAIAllowed(db, USER, false)
     },
-    /** Another device gives an answer, which the server has at once. */
-    answerElsewhere: async (given: Answers) => {
+    /** Another device, with its clock ahead by `aheadMs`, gives an answer. The server has it at once. */
+    answerElsewhere: async (given: Answers, aheadMs = 0) => {
       nextMoment()
-      const updated_at = new Date().toISOString()
+      const updated_at = new Date(Date.now() + aheadMs).toISOString()
       const stored = row ?? userSettingsRow(ID, { server_seq: 0 })
       row = { ...stored, ...given, updated_at, server_seq: stored.server_seq + 1 }
     },
@@ -383,6 +383,22 @@ it.each<{
       (d) => d.pullInOtherTabDuringRead(),
     ],
     expected: answers(false),
+  },
+  {
+    name: 'a yes counts after a no from a device with its clock ahead came with a refused push',
+    local: answers(false),
+    server: answers(false),
+    steps: [
+      (d) => d.answerElsewhere(answers(false), 3 * 60_000),
+      (d) => d.changeTuner(),
+      (d) => d.duringPush(() => d.changeTuner()),
+      async (d) => {
+        d.pull.mockRejectedValueOnce(new NetworkError(new TypeError('Failed to fetch')))
+        await d.sync()
+      },
+      (d) => d.answer(true),
+    ],
+    expected: answers(true),
   },
   {
     name: 'a yes that the server did not take is off here too',
