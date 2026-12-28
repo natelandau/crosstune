@@ -54,6 +54,8 @@ final class PhotoPages {
     private var pageCount = 0
     /// The photos that have no page image yet.
     @ObservationIgnored private var originals: [PhotoPage.ID: ChosenPhoto] = [:]
+    /// The pages that stay from an import that is done, for the tunes that they can still give.
+    @ObservationIgnored private var keptPages: Set<PhotoPage.ID> = []
     private(set) var preparing: Task<Void, Never>?
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
@@ -125,15 +127,21 @@ final class PhotoPages {
         keepOnly([])
     }
 
-    /// Lets the other photos go. A page to keep can still be out, and then gets its answer.
+    /// Lets the other photos go. A page to keep can still be out, and then gets its answer. It goes too
+    /// when that holds no tunes, unless ``useKeptPages()`` was called before.
     func keepOnly(_ kept: Set<PhotoPage.ID>) {
         stopReading()
+        keptPages = kept
         preparing?.cancel()
         originals = [:]
         decoder = PhotoDecoder()
         pages.removeAll { !kept.contains($0.id) }
         stop = nil
     }
+
+    /// Makes the pages that ``keepOnly(_:)`` kept photos of the import that goes on now, so each one
+    /// stays and says what became of it.
+    func useKeptPages() { keptPages = [] }
 
     // MARK: Reading
 
@@ -248,6 +256,7 @@ final class PhotoPages {
     private func finish(_ id: PhotoPage.ID, _ reading: PhotoPage.Reading) {
         if let index = pages.firstIndex(where: { $0.id == id }), !pages[index].isRead {
             pages[index].reading = reading
+            if keptPages.contains(id), pages[index].tunes?.isEmpty != false { pages.remove(at: index) }
         }
         guard !isRunning else { return sendWaitingPages() }
         if !isReading { didFinishWithoutRun?() }

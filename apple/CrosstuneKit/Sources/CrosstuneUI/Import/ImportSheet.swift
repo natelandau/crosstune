@@ -129,7 +129,6 @@ private struct ImportContent: View {
             } content: {
                 ImportPageContent(model: model, returnKey: returnKey, pickFile: pickFile)
             }
-            .modifier(DiscardQuestion(model: model, returnKey: returnKey))
             .modifier(ImportLifecycle(model: model, returnKey: returnKey, isPickingFile: $isPickingFile))
         }
 
@@ -183,7 +182,7 @@ private struct ImportContent: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .navigationDestination(for: ImportPage.self) { page in
                         if let review = model.review {
-                            ReviewDetailPage(page: page, review: review, model: model, returnKey: returnKey)
+                            ReviewDetailPage(page: page, review: review, model: model)
                         }
                     }
             }
@@ -209,17 +208,12 @@ private struct ImportContent: View {
                 .toolbar {
                     if !isDone {
                         ToolbarItem(placement: .cancellationAction) {
-                            Group {
-                                if model.canGoBack {
-                                    Button(ImportCopy.back, systemImage: "chevron.backward", action: model.back)
-                                        .disabled(model.isAdding)
-                                } else {
-                                    Button(TuneFormSheet.cancel, action: model.requestClose)
-                                }
+                            if model.canGoBack {
+                                Button(ImportCopy.back, systemImage: "chevron.backward", action: model.back)
+                                    .disabled(model.isAdding)
+                            } else {
+                                Button(TuneFormSheet.cancel, action: model.requestClose)
                             }
-                            .modifier(
-                                DiscardQuestion(
-                                    model: model, returnKey: returnKey, isOnShow: !model.page.isReviewDetail))
                         }
                     }
                     if model.showsContinue || rootPage == .review {
@@ -329,24 +323,31 @@ private struct ImportPageContent: View {
     }
 }
 
-/// Asks before the import is lost.
-struct DiscardQuestion: ViewModifier {
-    let model: ImportModel
+/// Asks before the import is lost, whatever page shows.
+///
+/// Put it on the whole sheet. A page or a button that goes away takes its dialog with it, and the
+/// model would wait for an answer that nobody can give.
+private struct DiscardQuestion: ViewModifier {
+    @Bindable var model: ImportModel
     let returnKey: HeldReturnKey
-    /// Whether the page that carries the question is the one on top, so only that one asks.
-    var isOnShow = true
 
     func body(content: Content) -> some View {
-        content
-            .coversShell(isOnShow && model.confirmsDiscard)
+        #if os(macOS)
+            asking(over: content)
+        #else
+            // The dialog points at the view that carries it, so this one lies where Cancel and Back are.
+            content.overlay(alignment: .topLeading) {
+                asking(over: Color.clear.frame(width: 60, height: 52))
+                    .allowsHitTesting(false)
+            }
+        #endif
+    }
+
+    private func asking(over anchor: some View) -> some View {
+        anchor
+            .coversShell(model.confirmsDiscard)
             .confirmationDialog(
-                ImportCopy.discardTitle,
-                isPresented: Binding {
-                    isOnShow && model.confirmsDiscard
-                } set: { isAsking in
-                    if isOnShow { model.confirmsDiscard = isAsking }
-                },
-                titleVisibility: .visible
+                ImportCopy.discardTitle, isPresented: $model.confirmsDiscard, titleVisibility: .visible
             ) {
                 Button(RecordSheetModel.discard, role: .destructive) {
                     model.discard(isStrayPress: returnKey.isStrayPress)
@@ -372,8 +373,8 @@ extension ImportPage {
 }
 
 /// What the import sheet does around its pages on every platform: the wait before the main button
-/// takes a press, changes of the catalog, spoken failures, dropped files, closing, and the file
-/// picker.
+/// takes a press, changes of the catalog, spoken failures, dropped files, closing, the question
+/// before the import is lost, and the file picker.
 private struct ImportLifecycle: ViewModifier {
     let model: ImportModel
     let returnKey: HeldReturnKey
@@ -397,6 +398,7 @@ private struct ImportLifecycle: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .modifier(DiscardQuestion(model: model, returnKey: returnKey))
             .onDisappear(perform: sheetDidClose)
             // The account can still load as the sheet opens.
             .task(id: model.importService() != nil) { await model.loadAllowance() }

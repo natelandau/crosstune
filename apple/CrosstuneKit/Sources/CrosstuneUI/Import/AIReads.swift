@@ -42,6 +42,15 @@ final class AIReads {
         return perMonth == 0 ? .notConfigured : .monthlyLimit
     }
 
+    /// The limit on photos that new numbers cannot lift, or nil when there is none.
+    var lastingLimitOnPhotos: ImportFailure? {
+        metLimits[.photos].flatMap { Self.isShownByAllowance($0) ? nil : $0 }
+    }
+
+    private static func isShownByAllowance(_ limit: ImportFailure) -> Bool {
+        limit == .freeLimit || limit == .monthlyLimit
+    }
+
     /// Why no text can be read now, or nil when one can.
     var limitOnText: ImportFailure? { metLimits[.text] ?? limitOnFreeReads }
 
@@ -78,7 +87,7 @@ final class AIReads {
         allowance = found
         guard found != nil else { return }
         // The new numbers say these themselves, also once the person has Premium.
-        metLimits = metLimits.filter { $0.value != .freeLimit && $0.value != .monthlyLimit }
+        metLimits = metLimits.filter { !Self.isShownByAllowance($0.value) }
         didLoad?()
     }
 

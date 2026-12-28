@@ -174,6 +174,7 @@ extension ImportModel {
     /// Reads the photos that have no answer, or opens the review of the ones that were read. A review
     /// of the same photos that the person changed stays, and the photos with no answer show before it.
     func continueFromPhotos() async {
+        photos.useKeptPages()
         if !photos.isAllRead, hasEdits, case .photos(photos.pages.map(\.id), _)? = history.nextBasis {
             return showPhotosBeforeReview()
         }
@@ -208,8 +209,13 @@ extension ImportModel {
     private var stopOnPhotos: PhotoPages.Stop? {
         if isOfflineNow() { return .failure(.offline) }
         if importService() == nil { return .noService }
-        return reads.limitOnPhotos.map(PhotoPages.Stop.failure)
+        let limit = canReadsLeftChange ? reads.lastingLimitOnPhotos : reads.limitOnPhotos
+        return limit.map(PhotoPages.Stop.failure)
     }
+
+    /// Whether the number of reads left can still change: a new one is on its way, or a read that is
+    /// out can be given back. Such a number stops nothing, and the API refuses what is too many.
+    private var canReadsLeftChange: Bool { reads.isLoading || photos.isReading || !textReads.isEmpty }
 
     /// Shows the photos with no answer before the review that the person changed. The ones that Back
     /// kept from being sent go out now.
@@ -273,10 +279,7 @@ extension ImportModel {
         return PhotoPages.Run(
             service: importService,
             isAllowed: { await AIPermission.isGiven(for: .photos, in: store) },
-            // A number that can still change stops nothing, and a page that is out can give its read
-            // back. The API refuses what is too many.
-            readsLeft: reads.isLoading || photos.isReading
-                ? nil : reads.photosLeft.map { max(0, $0 - uncounted) },
+            readsLeft: canReadsLeftChange ? nil : reads.photosLeft.map { max(0, $0 - uncounted) },
             limit: reads.freeReadsLeft == nil ? .monthlyLimit : .freeLimit,
             didEnd: { [weak self] in
                 // Continue shows now, under a press that was not meant for it.
@@ -375,10 +378,10 @@ extension ImportModel {
     private func sendText(_ text: String, with service: any ImportService) async {
         do {
             let tunes = try await service.readText(text) { await self.canSendText(text, with: service) }.tunes
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return textReadWasCancelled() }
             textAnswers[text] = tunes
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return textReadWasCancelled() }
             let failure = error as? ImportFailure
             if let failure { reads.meet(failure, reading: .text) }
             let kind = error as NSError
@@ -386,6 +389,13 @@ extension ImportModel {
             if failure == .refused || failure == .unreadable { textAnswers[text] = [] }
         }
         textReads[text] = nil
+        reads.startLoad(from: importService())
+    }
+
+    /// Asks how many reads are left, as a cancelled read can be given back. Its place in
+    /// ``textReads`` can belong to a newer read of the same text.
+    private func textReadWasCancelled() {
+        guard !isClosed else { return }
         reads.startLoad(from: importService())
     }
 

@@ -117,6 +117,23 @@ struct PresentationClaimTests {
         #expect(prompt < openSheets && prompt < recordCover)
     }
 
+    /// Any page of the import can be closed or replaced, and the model waits for the answer. So the
+    /// question belongs to the whole sheet: on a page or a button, it would show nowhere once
+    /// another page is on screen.
+    @Test func everyPageOfTheImportCanAskBeforeItIsLost() throws {
+        let sources = try Self.readSources().map { (name: $0.name, text: SourceScan.withoutComments($0.text)) }
+        let places = sources.filter { $0.text.contains("DiscardQuestion(") }.map(\.name)
+        #expect(places == ["ImportSheet.swift"])
+
+        let sheet = try #require(sources.first { $0.name == "ImportSheet.swift" }).text
+        #expect(sheet.ranges(of: "DiscardQuestion(").count == 1)
+        let lifecycle = try #require(sheet.firstRange(of: "struct ImportLifecycle: ViewModifier "))
+        #expect(SourceScan.call(in: sheet, opening: lifecycle.upperBound).contains("DiscardQuestion("))
+        for platform in [SourceScan.iOSCompiled(sheet), SourceScan.macCompiled(sheet)] {
+            #expect(platform.ranges(of: ".modifier(ImportLifecycle(").count == 1)
+        }
+    }
+
     /// The naming sheet opens over the location editor, so a rename that hid it from the scan
     /// fails here rather than passing quietly.
     @Test func theNameLocationSheetIsChecked() throws {

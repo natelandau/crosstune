@@ -353,9 +353,8 @@ struct ImportPhotosTests {
         await press({ await model.allowAI() }, in: model)
         try await eventually { service.askedPages.count == 1 }
         model.back()
-        let loads = service.allowanceRequests
         service.release(FakeImportService.text)
-        try await eventually { service.allowanceRequests > loads }
+        try await eventually { model.textReads.isEmpty }
         #expect(service.sentTexts.isEmpty)
         await model.pressContinue()
         #expect(model.page == .permission(.text))
@@ -376,6 +375,13 @@ struct ImportPhotosTests {
         model.text = Self.untidyList
         await model.pressContinue()
         #expect(model.page == .permission(.text))
+    }
+
+    /// Without an account the device gives back a read that was cancelled.
+    @Test func theFreeReadsLeftAreRightAfterATextIsCleared() async throws {
+        let model = try await leftWhileReadingAText(FakeImportService(limit: 3, hasAccount: false))
+        model.text = ""
+        try await eventually { model.reads.freeReadsLeft == 3 }
     }
 
     @Test func closingCancelsTheReadOfAText() async throws {
@@ -729,27 +735,55 @@ struct ImportPhotosTests {
         #expect(service.sentPages == [1])
     }
 
+    /// Why the number of reads left can still change.
+    enum OldNumber: CaseIterable { case aPageIsOut, aNewNumberIsOnItsWay, aTextIsOut }
+
     /// The number of before still holds the read that was given back.
-    @Test func aReadThatWasGivenBackIsUsedAgain() async throws {
-        let service = FakeImportService(limit: 3)
-        service.hold(1, 2)
+    @Test(arguments: OldNumber.allCases)
+    func aReadThatWasGivenBackIsUsedAgain(reason: OldNumber) async throws {
+        let count = reason == .aPageIsOut ? 3 : 1
+        let service = FakeImportService(limit: count)
+        service.hold(1, 2, FakeImportService.text)
         service.answer(page: 1, .failure(.timedOut))
+        service.answerText(.failure(.timedOut))
         try await seed(photos: true)
-        let model = try await holding(3, service)
-        await model.pressContinue()
-        try await eventually { service.sentPages.count == 2 }
-        model.back()
-        try await eventually { model.reads.freeReadsLeft == 1 }
-        service.release(1)
-        try await eventually { model.photos.pages.first?.hasFailed == true }
+        let model = try await holding(count, service)
+        if reason == .aTextIsOut {
+            model.back()
+            model.choose(.paste)
+            model.text = Self.untidyList
+            await model.pressContinue()
+            await press({ await model.allowAI() }, in: model)
+            try await eventually { service.sentTexts.count == 1 }
+            model.back()
+            model.back()
+            try await eventually { model.reads.freeReadsLeft == 0 && model.reads.isLoading == false }
+            model.choose(.photos)
+            try await eventually { model.page == .photos }
+            service.holdBeforeSend(1)
+        } else {
+            await model.pressContinue()
+            try await eventually { service.sentPages.count == min(count, 2) }
+            model.back()
+            try await eventually { model.reads.freeReadsLeft == (reason == .aPageIsOut ? 1 : 0) }
+            if reason == .aNewNumberIsOnItsWay { service.holdAllowance() }
+            service.release(1)
+            try await eventually { model.photos.pages.first?.hasFailed == true }
+        }
 
         service.answer(page: 1, .tunes(["Found at last"]))
         await model.pressContinue()
-        service.release(2)
+        #expect(model.page == .reading)
+        if reason == .aTextIsOut {
+            service.release(FakeImportService.text)
+            try await eventually { model.textReads.isEmpty }
+        }
+        service.release(1, 2)
         try await eventually { model.photos.isReading == false }
         #expect(model.photos.stop == nil)
         try await eventually { model.page == .review }
-        #expect(titles(model)?.count == 3)
+        #expect(titles(model)?.count == count)
+        service.releaseAllowance()
     }
 
     /// The import holds the photos and the answer of the account that it opened for.
@@ -1234,6 +1268,44 @@ struct ImportPhotosTests {
         model.requestClose()
         #expect(model.confirmsDiscard)
         #expect(model.isClosed == false)
+    }
+
+    @Test(arguments: [.tunes([]), .failure(.refused)] as [FakeImportService.Answer])
+    func aPageThatAddKeptGoesWhenItHasNoTunes(answer: FakeImportService.Answer) async throws {
+        let service = FakeImportService()
+        for page in 2...3 { service.answer(page: page, answer) }
+        let model = try await reviewingDuringARead(service)
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(model.photos.pages.count == 2)
+
+        service.release(2, 3)
+        try await eventually { model.photos.isReading == false }
+        #expect(model.photos.pages.isEmpty)
+        model.requestClose()
+        #expect(model.confirmsDiscard == false)
+        #expect(model.isClosed)
+    }
+
+    /// The person waits for the page again, so they see what became of it and can try again.
+    @Test func aPageThatAddKeptStaysOnceTheNextImportReadsIt() async throws {
+        let service = FakeImportService()
+        for page in 2...3 { service.answer(page: page, .failure(.refused)) }
+        let model = try await reviewingDuringARead(service)
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        try await allow(.photos, true)
+        model.readyMainButton(after: model.mainButtonWait)
+        model.importAnotherList()
+        model.choose(.photos)
+        try await eventually { model.page == .photos }
+        await model.pressContinue()
+        #expect(model.page == .reading)
+
+        service.release(2, 3)
+        try await eventually { model.photos.isReading == false }
+        #expect(model.photos.pages.map(\.hasFailed) == [true, true])
+        #expect(model.page == .reading)
     }
 
     @Test func aReviewThatOpensDuringAReadLeadsBackToIt() async throws {

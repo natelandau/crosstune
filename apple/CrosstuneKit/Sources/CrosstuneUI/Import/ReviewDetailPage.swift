@@ -8,7 +8,6 @@
         let page: ImportPage
         let review: ReviewSession
         let model: ImportModel
-        let returnKey: HeldReturnKey
 
         var body: some View {
             content
@@ -18,9 +17,6 @@
                 .toolbar {
                     ConfirmToolbarItem {
                         Button(RecordSheetModel.done, action: model.closeReviewDetail)
-                            .modifier(
-                                DiscardQuestion(
-                                    model: model, returnKey: returnKey, isOnShow: model.page.isReviewDetail))
                     }
                 }
         }
