@@ -16,40 +16,66 @@ function decodeXml(bytes: Uint8Array): string {
   }
 }
 
-interface XmlText {
-  /** The XML with no comments or instructions, because Safari hangs on millions of them. */
-  xml: string
-  /** The same with no CDATA, so each `<` starts a tag. */
-  tags: string
-}
-
-const CLOSINGS: Readonly<Record<string, string>> = {
-  '<!--': '-->',
-  '<![CDATA[': ']]>',
-  '<?': '?>',
-}
+const COMMENT = '<!--'
+const CDATA = '<![CDATA['
 const NOT_A_TAG = /<!--|<!\[CDATA\[|<\?(?!xml[\s?])/g
 
-function withoutComments(text: string): XmlText {
-  const xml: string[] = []
-  const tags: string[] = []
+/** The part of an XML text that a comment, a CDATA section, or an instruction takes up. */
+interface Section {
+  contentStart: number
+  contentEnd: number
+  end: number
+}
+
+function sectionAt(text: string, start: number, opening: string): Section {
+  const closing = opening === COMMENT ? '-->' : opening === CDATA ? ']]>' : '?>'
+  const contentStart = start + opening.length
+  const contentEnd = text.indexOf(closing, contentStart)
+  if (contentEnd < 0) throw new ImportReadError('workbook', 'not_a_workbook')
+  return { contentStart, contentEnd, end: contentEnd + closing.length }
+}
+
+function escapeText(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+/**
+ * Escape the last character of a text where it would join with the text after it: XML does not
+ * allow `]]>` in text, and a parser reads `\r\n` as one line break.
+ */
+function escapeEnd(text: string): string {
+  if (text.endsWith(']')) return `${text.slice(0, -1)}&#93;`
+  if (text.endsWith('\r')) return `${text.slice(0, -1)}&#10;`
+  return text
+}
+
+/**
+ * Leave out the comments and the instructions, and write each CDATA section as ordinary text,
+ * because Safari hangs on many of them. The text of every element stays the same, and each `<` that
+ * is left starts a tag.
+ */
+function withoutComments(text: string): string {
+  const kept: string[] = []
   let from = 0
+  let isInTag = false
+  let isInReference = false
   NOT_A_TAG.lastIndex = 0
   for (let match = NOT_A_TAG.exec(text); match; match = NOT_A_TAG.exec(text)) {
     const [opening] = match
-    const closing = CLOSINGS[opening] ?? ''
-    const close = text.indexOf(closing, match.index + opening.length)
-    if (close < 0) throw new ImportReadError('workbook', 'not_a_workbook')
-    const end = close + closing.length
+    const { contentStart, contentEnd, end } = sectionAt(text, match.index, opening)
     const before = text.slice(from, match.index)
-    xml.push(before)
-    tags.push(before)
-    if (opening === '<![CDATA[') xml.push(text.slice(match.index, end))
+    if (/[<>]/.test(before)) isInTag = before.lastIndexOf('<') > before.lastIndexOf('>')
+    if (/[&;]/.test(before)) isInReference = before.lastIndexOf('&') > before.lastIndexOf(';')
+    // XML allows none of the three inside a tag or a reference. The halves around it would join into
+    // something new, such as another comment.
+    if (isInTag || isInReference) throw new ImportReadError('workbook', 'not_a_workbook')
+    kept.push(escapeEnd(before))
+    if (opening === CDATA) kept.push(escapeEnd(escapeText(text.slice(contentStart, contentEnd))))
     from = end
     NOT_A_TAG.lastIndex = end
   }
-  const rest = text.slice(from)
-  return { xml: xml.join('') + rest, tags: tags.join('') + rest }
+  kept.push(text.slice(from))
+  return kept.join('')
 }
 
 // Safari takes the square of this number to parse an element. Excel writes fewer than 100.
@@ -113,20 +139,17 @@ function refuseManyNamespaces(xml: string): void {
 }
 
 /**
- * Parse a part of a workbook, and return its root element. `check` can refuse its tags before
- * they are parsed.
+ * Parse a part of a workbook, and return its root element. `check` can refuse its text before
+ * it is parsed.
  */
-export function parseXml(bytes: Uint8Array, check?: (tags: string) => void): Element {
+export function parseXml(bytes: Uint8Array, check?: (xml: string) => void): Element {
   const text = decodeXml(bytes)
-  const { xml, tags } = withoutComments(text)
-  // An entity in a DOCTYPE can unpack to more than the memory holds. Leaving out a comment can join
-  // the two halves of one.
-  if (text.includes('<!DOCTYPE') || xml.includes('<!DOCTYPE')) {
-    throw new ImportReadError('workbook', 'not_a_workbook')
-  }
-  refuseManyAttributes(tags)
-  refuseManyNamespaces(tags)
-  check?.(tags)
+  // An entity in a DOCTYPE can unpack to more than the memory holds.
+  if (text.includes('<!DOCTYPE')) throw new ImportReadError('workbook', 'not_a_workbook')
+  const xml = withoutComments(text)
+  refuseManyAttributes(xml)
+  refuseManyNamespaces(xml)
+  check?.(xml)
   const document = new DOMParser().parseFromString(xml, 'application/xml')
   if (document.getElementsByTagNameNS('*', 'parsererror').length > 0) {
     throw new ImportReadError('workbook', 'not_a_workbook')

@@ -35,6 +35,10 @@ test.each([
   ['str', ' Lost Girl ', ' Lost Girl '],
   ['str', 'Lost_x0000_Girl', 'Lost\uFFFDGirl'],
   ['str', 'Lost <!-- <v> --><![CDATA[<!-- Girl]]>', 'Lost <!-- Girl'],
+  ['str', 'Lost <!-- a -- b -->Girl', 'Lost Girl'],
+  ['str', 'Lost <?a?>Girl', 'Lost Girl'],
+  ['str', 'Lost\r<?a?>\nGirl', 'Lost\n\nGirl'],
+  ['str', '<![CDATA[Lost &amp; <b>]]]]><![CDATA[>Girl]]>', 'Lost &amp; <b>]]>Girl'],
 ])('a cell of the kind %s with the value "%s" holds "%s"', (kind, value, text) => {
   const rows = `<row><c t="${kind}"><v>${value}</v></c><c><v>1</v></c></row>`
   const workbook = workbookOf({ rows, sharedStrings: '<si><t>Lost Girl</t></si>' })
@@ -116,11 +120,24 @@ test('refuses a workbook part with a name that no real file has', () => {
   )
 })
 
-test('refuses a DOCTYPE that a comment cuts in two', () => {
-  const doctype = '<!DOC<!-- -->TYPE worksheet [<!ENTITY a "Lost Girl">]>'
-  const parts = unzipSync(workbookOf({ rows: '<row><c t="str"><v>&a;</v></c></row>' }))
-  parts['xl/tab.xml'] = strToU8(doctype + strFromU8(parts['xl/tab.xml'] ?? new Uint8Array()))
-  expect(() => readWorkbook(zipSync(parts))).toThrow(
+test.each([
+  ['a comment', '<!<?a?>---->'],
+  ['a comment around another comment', '<<!-- -->!---->'],
+  ['a comment in three pieces', '<<?a?>!<?a?>---->'],
+  ['a comment with a piece in CDATA', '<<![CDATA[!--]]>-->'],
+  ['a DOCTYPE', '<!DOC<!-- -->TYPE a>'],
+  ['a reference', '&am<?a?>p;'],
+])('refuses a workbook in which the halves of %s would join', (_, halves) => {
+  const rows = `<row><c t="str"><v>Lost Girl${halves}</v></c></row>`
+  expect(() => readWorkbook(workbookOf({ rows }))).toThrow(
     new ImportReadError('workbook', 'not_a_workbook'),
   )
+})
+
+test('opens a workbook with a CDATA section in every cell, without parsing one', () => {
+  const parse = vi.spyOn(DOMParser.prototype, 'parseFromString')
+  const row = '<row><c t="str"><v><![CDATA[Lost Girl]]></v></c></row>'
+  const { tabs } = readWorkbook(workbookOf({ rows: row.repeat(100) }))
+  expect(tabs[0]?.rows).toEqual(Array.from({ length: 100 }, () => ['Lost Girl']))
+  expect(parse.mock.calls.some(([xml]) => String(xml).includes('<![CDATA['))).toBe(false)
 })
