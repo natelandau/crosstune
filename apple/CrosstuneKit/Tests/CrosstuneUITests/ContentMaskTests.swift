@@ -72,6 +72,12 @@ struct ContentMaskTests {
         "Links/FindRecordingsSheet.swift", "RecordingPage/Location/LocationEditor.swift",
     ]
 
+    /// Menus whose items name the musician's lists, which ship unmasked: a mask doubles the height
+    /// of a menu item. Replay must stay off while any is listed. Each marker names the items.
+    static let unmaskedMenuItems: [(file: String, marker: String)] = [
+        ("Import/SetForAllPage.swift", "ForEach([.none, .new]")
+    ]
+
     struct Site: Equatable {
         let line: Int
         let view: String
@@ -325,6 +331,13 @@ struct ContentMaskTests {
             let masks = Self.masks(of: marker, in: text)
             #expect(masks.isEmpty == false, "\(file) no longer has \(marker)")
             #expect(masks.allSatisfy { $0 }, "\(file): add .contentMask() to every \(marker)")
+        }
+    }
+
+    @Test func everyListedMenuItemIsStillUnmasked() throws {
+        for (file, marker) in Self.unmaskedMenuItems {
+            let text = try SourceScan.text(at: SourceScan.url(of: file))
+            #expect(Self.masks(of: marker, in: text) == [false], "\(file): take \(marker) off the list")
         }
     }
 

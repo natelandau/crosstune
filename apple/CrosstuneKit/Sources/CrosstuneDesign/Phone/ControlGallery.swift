@@ -664,15 +664,17 @@
                         items: { Toggle("Filtered", isOn: $isOn) },
                         label: { Text("Add Detail…").foregroundStyle(Palette.accent).padding(.vertical, 8) })
                 }
-                GalleryItem(heading: "Switch") {
-                    HStack(spacing: 16) {
-                        Toggle("On", isOn: $isOn)
-                        Toggle("Off", isOn: $isOff)
-                        Toggle("Disabled", isOn: .constant(true)).disabled(true)
+                #if os(iOS)
+                    GalleryItem(heading: "Switch") {
+                        HStack(spacing: 16) {
+                            Toggle("On", isOn: $isOn)
+                            Toggle("Off", isOn: $isOff)
+                            Toggle("Disabled", isOn: .constant(true)).disabled(true)
+                        }
+                        .labelsHidden()
+                        .toggleStyle(.accentSwitch)
                     }
-                    .labelsHidden()
-                    .toggleStyle(.accentSwitch)
-                }
+                #endif
                 GalleryItem(heading: "Selection mark: SelectionMark") {
                     VStack(spacing: 0) {
                         ForEach(0..<3, id: \.self) { index in

@@ -209,7 +209,7 @@ struct KeyChoices: View {
         }
     }
 
-    // With no content mask, which would double the height of the item.
+    // Not masked: the keys are the app's own words, and a mask doubles the height of a menu item.
     private func choice(_ key: String, keyLabel: String, current: String) -> some View {
         Toggle(
             keyLabel,

@@ -28,6 +28,8 @@ struct ColumnTargetChoices: View {
                     model.setTarget(target, forColumn: column.id)
                 })
         }
+        // The menu inherits the switch style of a Mac form card, and a menu disables a switch.
+        .toggleStyle(.automatic)
     }
 }
 
