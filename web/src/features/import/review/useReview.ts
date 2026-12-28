@@ -29,6 +29,7 @@ import {
   keepBothForAll,
   mergeAll,
   reviewSameNames,
+  rowsOfGoneTunes,
   type Answer,
   type Answers,
   type Question,
@@ -161,6 +162,8 @@ export function useReview(
   const setRows = (change: (current: ReviewRow[]) => ReviewRow[]) =>
     setFill((current) => ({ ...current, rows: change(current.rows) }))
   const [answers, setAnswers] = useState<Answers>(new Map())
+  // The rows that lost their merge as its tune was deleted, until the person knows.
+  const [goneRows, setGoneRows] = useState<readonly string[]>([])
   const [tuningAnswer, setTuningAnswer] = useState<TuningAnswer | null>(null)
   const [changedInstruments, setChangedInstruments] = useState<ChangedInstruments>(new Map())
   const [listKey, setListKey] = useState<ImportListKey>(null)
@@ -182,6 +185,8 @@ export function useReview(
     setCatalog(latestCatalog)
     if (names && latestCatalog) {
       setAnswers(answersForCatalog(rows, latestCatalog, answers, names.questions))
+      const gone = rowsOfGoneTunes(names.questions, latestCatalog)
+      if (gone.length > 0) setGoneRows([...goneRows, ...gone])
     }
   } else if (names) {
     // Stores only the answers in use after every change to the rows, the catalog, or the answers.
@@ -244,6 +249,7 @@ export function useReview(
       return { number, rows: built.rows, dropped: built.dropped + unreadCount }
     })
     setAnswers(new Map())
+    setGoneRows([])
     setTuningAnswer(null)
     setChangedInstruments(new Map())
     setListKey(null)
@@ -266,6 +272,15 @@ export function useReview(
   const forget = (keys: readonly string[]) =>
     setAnswers((current) => new Map([...current].filter(([row]) => !keys.includes(row))))
 
+  /** Take rows whose person knows that the tune is gone, or chose again, off the ones to tell. */
+  const settleGone = (keys: readonly string[]) =>
+    setGoneRows((current) => current.filter((row) => !keys.includes(row)))
+
+  const answerAll = (next: Answers) => {
+    setAnswers(next)
+    settleGone([...next.keys()])
+  }
+
   const changeTune = (key: string, changes: Partial<FoundTune>) => {
     if (changes.title === undefined) {
       changeRow(key, (row) => ({ ...row, tune: { ...row.tune, ...changes } }))
@@ -279,6 +294,7 @@ export function useReview(
       shortened: false,
     }))
     forget([key])
+    settleGone([key])
   }
 
   const listChoice = (): ImportListChoice => {
@@ -289,6 +305,13 @@ export function useReview(
   }
 
   const write = async () => {
+    const untold = rows.flatMap(({ key, included }) =>
+      included && goneRows.includes(key) ? key : [],
+    )
+    if (untold.length > 0) {
+      settleGone(untold)
+      throw new Error(MERGE_TUNE_GONE)
+    }
     const list = listChoice()
     let result: ImportResult
     try {
@@ -356,12 +379,15 @@ export function useReview(
         }),
       ),
     questions: names?.questions ?? [],
-    answer: edit((row, answer) => setAnswers((current) => new Map(current).set(row, answer))),
+    answer: edit((row, answer) => {
+      setAnswers((current) => new Map(current).set(row, answer))
+      settleGone([row])
+    }),
     mergeAll: edit(() => {
-      if (catalog) setAnswers(mergeAll(rows, catalog, answers))
+      if (catalog) answerAll(mergeAll(rows, catalog, answers))
     }),
     keepBothForAll: edit(() => {
-      if (catalog) setAnswers(keepBothForAll(rows, catalog, answers))
+      if (catalog) answerAll(keepBothForAll(rows, catalog, answers))
     }),
     played,
     tunings: settled,

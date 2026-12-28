@@ -23,9 +23,20 @@ import { sameNameTest } from './review/sameName'
 export type ImportListChoice =
   { kind: 'none' } | { kind: 'new'; name: string } | { kind: 'existing'; listId: string }
 
-/** One checked row of the review. `row` is its key, which an error that needs an answer gives back. */
+/**
+ * One checked row of the review. `row` is its key, which an error that needs an answer gives
+ * back.
+ */
 export type PlannedTune =
-  | { row: string; kind: 'new'; tune: TuneInput; userTune: UserTuneInput; links: LinkInput[] }
+  | {
+      row: string
+      kind: 'new'
+      /** The titles that the row's question is about, which can be fewer than the tune has. */
+      ownTitles: readonly string[]
+      tune: TuneInput
+      userTune: UserTuneInput
+      links: LinkInput[]
+    }
   /** `links` is what the merge adds. The links in `found` are not read. */
   | { row: string; kind: 'merge'; userTuneId: string; found: FoundTune; links: LinkInput[] }
 
@@ -86,9 +97,7 @@ async function findUnansweredRows(
   const unknown = await Promise.all(unknownIds.map((id) => liveEntry(db, id)))
   const hasSameName = sameNameTest(unknown.flatMap((entry) => (entry ? entry.tune : [])))
   return tunes.flatMap((planned) =>
-    planned.kind === 'new' && hasSameName(planned.tune.title, planned.tune.alternate_titles ?? [])
-      ? planned.row
-      : [],
+    planned.kind === 'new' && hasSameName(planned.ownTitles) ? planned.row : [],
   )
 }
 

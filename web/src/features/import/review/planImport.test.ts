@@ -10,6 +10,7 @@ const row = (key: string, tune: FoundTune, fields: Partial<RowToWrite> = {}): Ro
   included: true,
   shortened: false,
   mergeInto: null,
+  ownTitles: [tune.title],
   ...fields,
 })
 
@@ -35,6 +36,7 @@ it('writes every value of a new tune', () => {
     {
       row: '0',
       kind: 'new',
+      ownTitles: ['Sally Ann'],
       tune: {
         title: 'Sally Ann',
         alternate_titles: ['Sally'],

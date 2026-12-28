@@ -48,6 +48,7 @@ const newTune = (
 ): PlannedTune => ({
   row: title,
   kind: 'new',
+  ownTitles: [title],
   tune: { composer_names: [], ...tune, title },
   userTune: { learned_from_names: [], status: 'want_to_learn', ...userTune },
   links,

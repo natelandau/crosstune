@@ -77,6 +77,7 @@ test('a second merge into one tune adds only what the first left empty', () => {
     included: true,
     shortened: false,
     mergeInto,
+    ownTitles: ['Lost Girl'],
   })
   const changes = mergeChanges(
     [

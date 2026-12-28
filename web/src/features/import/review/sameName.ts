@@ -39,13 +39,12 @@ function foldedNames(titles: readonly string[]): Set<string> {
   return names
 }
 
-/** Make the test for whether a tune shares a name with one of `tunes`, as the questions compare. */
+/** Make the test for whether one of `tunes` has one of the titles, as the questions compare. */
 export function sameNameTest(
   tunes: readonly CatalogEntry['tune'][],
-): (title: string, alternateTitles: readonly string[]) => boolean {
+): (titles: readonly string[]) => boolean {
   const known = foldedNames(tunes.flatMap((tune) => [tune.title, ...tune.alternate_titles]))
-  return (title, alternateTitles) =>
-    [...foldedNames([title, ...alternateTitles])].some((name) => known.has(name))
+  return (titles) => [...foldedNames(titles)].some((name) => known.has(name))
 }
 
 /** The details that tell two rows apart, in a fixed order, null for each one with no value. */
@@ -91,9 +90,12 @@ class TargetsByName {
     }
   }
 
-  /** Every target with one of the names that the details do not tell apart, in order. */
-  matching(names: Iterable<string>, details: Details): Target[] {
-    const found = new Set<Target>()
+  /**
+   * Every target with one of the names that the details do not tell apart, in order. `chosen`
+   * is one of them whatever its name.
+   */
+  matching(names: Iterable<string>, details: Details, chosen: Target | undefined): Target[] {
+    const found = new Set<Target>(chosen ? [chosen] : [])
     for (const name of names) {
       for (const target of this.targets.get(name) ?? []) {
         if (target.details === null || !toldApart(target.details, details)) found.add(target)
@@ -108,23 +110,28 @@ interface NamedTarget {
   names: ReadonlySet<string>
 }
 
-const catalogTargets = new WeakMap<readonly CatalogEntry[], NamedTarget[]>()
+/** The targets of a catalog by the id that an answer names, in catalog order. */
+type CatalogTargets = ReadonlyMap<string, NamedTarget>
+
+const catalogTargets = new WeakMap<readonly CatalogEntry[], CatalogTargets>()
 
 /** Fold the names of a catalog once, as every change to the review compares with all of them. */
-function targetsOfCatalog(catalog: readonly CatalogEntry[]): NamedTarget[] {
+function targetsOfCatalog(catalog: readonly CatalogEntry[]): CatalogTargets {
   const known = catalogTargets.get(catalog)
   if (known) return known
-  const targets = catalog.map((entry, order): NamedTarget => {
+  const targets = new Map<string, NamedTarget>()
+  catalog.forEach((entry, order) => {
+    const id = candidateId('catalog', entry.userTune.id)
     const candidate: Candidate = {
-      id: candidateId('catalog', entry.userTune.id),
+      id,
       from: 'catalog',
       archived: Boolean(entry.userTune.archived_at),
       tune: entry,
     }
-    return {
+    targets.set(id, {
       target: { order, candidate, details: null },
       names: foldedNames([entry.tune.title, ...entry.tune.alternate_titles]),
-    }
+    })
   })
   catalogTargets.set(catalog, targets)
   return targets
@@ -149,10 +156,12 @@ export interface SameNameReview {
 function reviewNames(
   rows: readonly ReviewRow[],
   catalog: readonly CatalogEntry[],
-  chooseAnswer: ChooseAnswer,
+  answers: Answers,
+  chooseAnswer: ChooseAnswer = (row) => answers.get(row) ?? null,
 ): SameNameReview {
+  const ofCatalog = targetsOfCatalog(catalog)
   const targets = new TargetsByName()
-  for (const { target, names } of targetsOfCatalog(catalog)) targets.add(target, names)
+  for (const { target, names } of ofCatalog.values()) targets.add(target, names)
 
   const questions: Question[] = []
   // By key, so a row that another merges into is replaced in its own place.
@@ -166,9 +175,13 @@ function reviewNames(
 
   rows.forEach((row, index) => {
     if (!row.included) return
-    const names = foldedNames([row.tune.title, ...row.tune.alternateTitles])
+    const ownTitles = [row.tune.title, ...row.tune.alternateTitles]
+    const names = foldedNames(ownTitles)
     const details = detailsOf(row.tune)
-    const matches = targets.matching(names, details)
+    const given = answers.get(row.key)
+    // The person chose the tune, not its name, so a sync that renames it changes nothing.
+    const chosenTune = given?.kind === 'merge' ? ofCatalog.get(given.with)?.target : undefined
+    const matches = targets.matching(names, details, chosenTune)
     const candidates = matches.map(({ candidate }) => candidate)
 
     let mergeTarget: Target | undefined
@@ -184,11 +197,16 @@ function reviewNames(
     if (mergeTarget?.candidate.from === 'list') {
       const earlier = mergeTarget.candidate.tune
       const merged = { ...earlier, tune: mergeFoundTunes(earlier.tune, row.tune) }
-      rowsToWrite.set(merged.key, { ...merged, mergeInto: null })
+      rowsToWrite.set(merged.key, {
+        ...merged,
+        mergeInto: null,
+        ownTitles: rowsToWrite.get(merged.key)?.ownTitles ?? ownTitles,
+      })
       mergeTarget.candidate = listCandidate(merged)
       mergeTarget.details = detailsOf(merged.tune)
     } else {
-      rowsToWrite.set(row.key, { ...row, mergeInto: mergeTarget?.candidate.tune ?? null })
+      const mergeInto = mergeTarget?.candidate.tune ?? null
+      rowsToWrite.set(row.key, { ...row, mergeInto, ownTitles })
     }
     targets.add(
       mergeTarget ?? { order: catalog.length + index, candidate: listCandidate(row), details },
@@ -211,7 +229,20 @@ export function reviewSameNames(
   catalog: readonly CatalogEntry[],
   answers: Answers,
 ): SameNameReview {
-  return reviewNames(rows, catalog, (row) => answers.get(row) ?? null)
+  return reviewNames(rows, catalog, answers)
+}
+
+/** The rows whose answer merges them into a catalog tune that `catalog` no longer has. */
+export function rowsOfGoneTunes(
+  asked: readonly Question[],
+  catalog: readonly CatalogEntry[],
+): string[] {
+  const ofCatalog = targetsOfCatalog(catalog)
+  return asked.flatMap(({ row, candidates, answer }) => {
+    if (answer?.kind !== 'merge' || ofCatalog.has(answer.with)) return []
+    const chosen = candidates.find(({ id }) => id === answer.with)
+    return chosen?.from === 'catalog' ? row : []
+  })
 }
 
 /**
@@ -263,7 +294,7 @@ export function mergeAll(
   catalog: readonly CatalogEntry[],
   answers: Answers,
 ): Map<string, Answer> {
-  const { questions } = reviewNames(rows, catalog, (row, candidates) => {
+  const { questions } = reviewNames(rows, catalog, answers, (row, candidates) => {
     const [only, second] = candidates
     return only && !second ? { kind: 'merge', with: only.id } : (answers.get(row) ?? null)
   })
@@ -276,5 +307,8 @@ export function keepBothForAll(
   catalog: readonly CatalogEntry[],
   answers: Answers,
 ): Map<string, Answer> {
-  return withAnswers(answers, reviewNames(rows, catalog, () => ({ kind: 'keepBoth' })).questions)
+  return withAnswers(
+    answers,
+    reviewNames(rows, catalog, answers, () => ({ kind: 'keepBoth' })).questions,
+  )
 }

@@ -22,6 +22,8 @@ export const needsTitle = ({ included, tune }: ReviewRow) => included && tune.ti
 export interface RowToWrite extends ReviewRow {
   /** The catalog tune that the person chose to merge it into, or null to add a new tune. */
   mergeInto: CatalogEntry | null
+  /** The titles that its question is about, without those of the rows merged into it. */
+  ownTitles: readonly string[]
 }
 
 /** True for a value that a merge can fill: none, a text of whitespace, or an empty list. */

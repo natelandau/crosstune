@@ -29,10 +29,14 @@ export function tuningsMapOf(tune: FoundTune): TuningsMap {
 const linksToSave = ({ links }: FoundTune): LinkInput[] =>
   links.map(({ url, title }) => ({ url, title, ...detectProvider(url) }))
 
-function newTune({ key: row, tune }: RowToWrite, defaultStatus: TuneStatus): PlannedTune {
+function newTune(
+  { key: row, tune, ownTitles }: RowToWrite,
+  defaultStatus: TuneStatus,
+): PlannedTune {
   return {
     row,
     kind: 'new',
+    ownTitles,
     tune: {
       title: tune.title,
       alternate_titles: tune.alternateTitles,
