@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { FoundTune } from '../foundTune'
-import { chooseColumns, findHeaderRow, tunesFromTable } from './columns'
+import { chooseColumns, countRowsBelowNames, findHeaderRow, tunesFromTable } from './columns'
 
 function readTunes(rows: string[][]): FoundTune[] {
   const headerRow = findHeaderRow(rows, false)
@@ -40,6 +40,14 @@ describe('tunesFromTable', () => {
     ])
     expect(tune?.source).toBe('1. **Lost Girl**\t5\tG')
   })
+})
+
+test.each([
+  { table: 'with column names', names: [['Tune', 'Key']] },
+  { table: 'with no column names', names: [] },
+])('a table $table counts only its tunes', ({ names }) => {
+  const rows = [...names, ['Lost Girl', 'G'], [], ['Lost John', 'A']]
+  expect(countRowsBelowNames(rows, false)).toBe(2)
 })
 
 test('a tuning column that must be chosen lists the instruments with all of its tunings', () => {

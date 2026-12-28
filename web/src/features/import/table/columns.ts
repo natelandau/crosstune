@@ -89,6 +89,14 @@ export function changeHeaderRow(
   return findHeaderRow(rows, fromMarkdown) ?? readRows(rows)[0]?.index ?? null
 }
 
+/**
+ * Count the rows of a table under its column names, before the person changes which row holds them.
+ * Keep the result: this goes through every row.
+ */
+export function countRowsBelowNames(rows: Rows, fromMarkdown: boolean): number {
+  return rowsBelowNames(readRows(rows), findHeaderRow(rows, fromMarkdown)).length
+}
+
 /** Whether a value fits each target that values alone can show, the first match first. */
 const VALUE_TESTS: readonly {
   target: 'links' | 'tuning' | 'status' | 'modes' | 'time_signature'

@@ -3,7 +3,7 @@ import { Group } from '../../ui/form/Group'
 import { PressableRow } from '../../ui/PressableRow'
 import { isBlankTable } from './blankTable'
 import { rowsText, tabsText, TABS_NOTE } from './importCopy'
-import { readRows } from './table/cells'
+import { countRowsBelowNames } from './table/columns'
 import type { Workbook } from './table/workbook'
 
 /** Asks which tab of a workbook to import. */
@@ -20,7 +20,7 @@ export function TabPage({
     () =>
       workbook.tabs.map(({ name, rows }) => ({
         name,
-        rowCount: readRows(rows).length,
+        rowCount: countRowsBelowNames(rows, false),
         isBlank: isBlankTable(rows),
       })),
     [workbook],
