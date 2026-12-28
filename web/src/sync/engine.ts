@@ -344,8 +344,8 @@ export function createSyncEngine({
   }
 
   let pullsStarted = 0
-  /** The number of the last pull whose every page is stored. */
-  let lastStoredPull = 0
+  /** The callers that wait for a pull whose number is over `after`. */
+  const pullWaiters = new Set<{ after: number; end: (isStored: boolean) => void }>()
   async function pull(): Promise<void> {
     const number = ++pullsStarted
     await pullPages(
@@ -354,7 +354,8 @@ export function createSyncEngine({
       (page) => applyPullPage(db, page.rows, page.next_since, page.has_more),
     )
     // A stopped engine drops the page that lands.
-    if (!stopped) lastStoredPull = number
+    if (stopped) return
+    for (const { after, end } of pullWaiters) if (number > after) end(true)
   }
 
   /** The held rows as a push started now would judge them. */
@@ -428,6 +429,7 @@ export function createSyncEngine({
     cancelUploadWake()
     syncing.cancelRetry()
     transfers.cancelRetry()
+    for (const { end } of pullWaiters) end(false)
   }
 
   /** Rethrows every failure, first stopping and telling listeners, once, of a deleted account. */
@@ -537,11 +539,20 @@ export function createSyncEngine({
 
   return {
     sync: syncing.trigger,
-    async pullLatest(): Promise<boolean> {
-      const before = pullsStarted
-      await syncing.trigger()
-      return lastStoredPull > before
-    },
+    pullLatest: () =>
+      new Promise<boolean>((resolve) => {
+        const waiter = {
+          after: pullsStarted,
+          end: (isStored: boolean) => {
+            pullWaiters.delete(waiter)
+            resolve(isStored)
+          },
+        }
+        pullWaiters.add(waiter)
+        const endWithout = () => waiter.end(false)
+        // The sync loop reports its own failures.
+        syncing.trigger().then(endWithout, endWithout)
+      }),
     status: syncing.status,
     lastSyncedAt: () => syncedAt,
     syncRunsStarted: syncing.runsStarted,

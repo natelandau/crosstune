@@ -424,6 +424,33 @@ describe('createSyncEngine', () => {
       expect(await engine.pullLatest()).toBe(false)
     })
 
+    it('ends as the pull is stored, before the account is read', async () => {
+      const engine = setup()
+      const { me } = fake.api
+      let readAccount = () => {}
+      vi.spyOn(fake.api, 'me').mockImplementation(
+        () => new Promise((resolve) => (readAccount = () => resolve(me()))),
+      )
+      fake.queuePull(page('a', 10))
+      const run = engine.sync()
+      expect(await engine.pullLatest()).toBe(true)
+      expect(await stored()).toEqual(['a'])
+      expect(engine.syncRunsEnded()).toBe(0)
+      engine.stop()
+      await expect.poll(() => vi.mocked(fake.api.me).mock.calls.length).toBe(1)
+      readAccount()
+      await run
+    })
+
+    it('ends when the engine stops, also during a fetch that gives no answer', async () => {
+      const engine = setup()
+      const pull = vi.spyOn(fake.api, 'pull').mockReturnValue(new Promise(() => {}))
+      const latest = engine.pullLatest()
+      await expect.poll(() => pull.mock.calls.length).toBe(1)
+      engine.stop()
+      expect(await latest).toBe(false)
+    })
+
     it('does not count a pull that began before the call', async () => {
       const engine = setup()
       const pull = vi.spyOn(fake.api, 'pull')

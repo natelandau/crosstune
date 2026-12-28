@@ -106,8 +106,9 @@ export type WithdrawOutcome =
 export interface SyncEngine {
   sync(): Promise<void>
   /**
-   * Sync as `sync` does, and tell whether a pull that began after this call is stored. False when
-   * the run failed or the engine is stopped. Set a time limit, as a slow server can hold it.
+   * Sync as `sync` does, and tell whether a pull that began after this call is stored. True as soon
+   * as it is, while the rest of the run goes on. False when the run failed or the engine is
+   * stopped. Set a time limit, as a slow server can hold it.
    */
   pullLatest(): Promise<boolean>
   status(): SyncStatus
