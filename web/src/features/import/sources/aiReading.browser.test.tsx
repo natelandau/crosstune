@@ -11,7 +11,7 @@ import { openTestDb } from '../../../test/db'
 import { importSheet, mountImport, storedTitles } from '../../../test/importSheet'
 import { testSession } from '../../../test/providers'
 import { entitlementRow } from '../../../test/rows'
-import { BACK, CANCEL, CONTINUE, DONE } from '../../../ui/confirmCopy'
+import { BACK, CANCEL, CONTINUE } from '../../../ui/confirmCopy'
 import type { EventName } from '../../../usage/events'
 import { recordingAnalytics } from '../../../usage/testing'
 import { usePremiumSheet } from '../../plan/PremiumSheetProvider'
@@ -1101,38 +1101,50 @@ describe('photos', () => {
     await expect.element(button(CONTINUE)).toBeEnabled()
   })
 
-  it('shows the line of a tune that is hard to read', async () => {
-    const reads = heldReads()
-    mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
-    await source(CHOOSE_PHOTOS).click()
-    await choose(await photo('a.jpg'), await photo('b.jpg'))
-    await button(CONTINUE).click()
-    const position = { left: 0.1, top: 0.2, right: 0.9, bottom: 0.3 }
-    await reads.answer(0, { kind: 'failed' })
-    await reads.answer(1, {
-      kind: 'ok',
-      tunes: [tune('Elzics Farewll', { hard_to_read: true, position }), tune('Sally Ann')],
+  describe('after a page that failed and a page with a tune that is hard to read', () => {
+    beforeEach(async () => {
+      const reads = heldReads()
+      mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
+      await source(CHOOSE_PHOTOS).click()
+      await choose(await photo('a.jpg'), await photo('b.jpg'))
+      await button(CONTINUE).click()
+      const position = { left: 0.1, top: 0.2, right: 0.9, bottom: 0.3 }
+      await reads.answer(0, { kind: 'failed' })
+      await reads.answer(1, {
+        kind: 'ok',
+        tunes: [tune('Elzics Farewll', { hard_to_read: true, position }), tune('Sally Ann')],
+      })
+      await button(CONTINUE).click()
+      await expect.element(button(editTuneName('Elzics Farewll'))).toBeVisible()
     })
-    await button(CONTINUE).click()
-    const edit = button(editTuneName('Elzics Farewll'))
-    const line = dialog().getByRole('img', { name: LINE_AS_WRITTEN })
-    await edit.click()
-    await expect.element(line).toBeVisible()
-    // The photo of the tune is still the same one after a page before it is removed.
-    await button(DONE).click()
-    await button(BACK).click()
-    await button(BACK).click()
-    await removeButton(0).click()
-    await button(CONTINUE).click()
-    await edit.click()
-    await expect.element(line).toBeVisible()
-    // The bar counts only the pages that are left.
-    await button(DONE).click()
-    await button(BACK).click()
-    await choose(await photo('c.jpg'))
-    await button(CONTINUE).click()
-    const bar = dialog().getByRole('progressbar', { name: readingPageText(2, 2) })
-    await expect.element(bar).toHaveAttribute('aria-valuenow', '1')
+
+    const removeFailedPage = async () => {
+      await button(BACK).click()
+      await button(BACK).click()
+      await removeButton(0).click()
+    }
+    it.each([
+      ['', async () => {}],
+      [
+        ', also once the page before it is removed',
+        async () => {
+          await removeFailedPage()
+          await button(CONTINUE).click()
+        },
+      ],
+    ])('shows the line of the tune%s', async (_, change) => {
+      await change()
+      await button(editTuneName('Elzics Farewll')).click()
+      await expect.element(dialog().getByRole('img', { name: LINE_AS_WRITTEN })).toBeVisible()
+    })
+
+    it('the bar counts only the pages that are left', async () => {
+      await removeFailedPage()
+      await choose(await photo('c.jpg'))
+      await button(CONTINUE).click()
+      const bar = dialog().getByRole('progressbar', { name: readingPageText(2, 2) })
+      await expect.element(bar).toHaveAttribute('aria-valuenow', '1')
+    })
   })
 
   it('a large screen keeps the page beside the tunes', async () => {

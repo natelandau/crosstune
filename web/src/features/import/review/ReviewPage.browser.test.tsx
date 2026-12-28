@@ -128,6 +128,7 @@ describe.each(FRAMES)('on a %s screen', (_, width, height) => {
     await review(db, ['Lost Girl AEAE', 'Sally Ann GDGD'])
     await expect.element(left(1)).toBeVisible()
     await expect.element(button(NO_TUNINGS)).toBeVisible()
+    await expect.element(button(writeTunesLabel(2, 0))).toBeDisabled()
     await choose()
     await button(writeTunesLabel(2, 0)).click()
     await expect
@@ -194,6 +195,7 @@ it('an unchecked row asks nothing', async () => {
   await catalogTune(db, 'Lost Girl')
   await review(db, ['Lost Girl', 'Red Haired Boy'])
   await expect.element(dialog().getByText(KEEP_BOTH, { exact: true })).toBeVisible()
+  await expect.element(button(writeTunesLabel(1, 0))).toBeDisabled()
   ;(include('Lost Girl').element() as HTMLElement).focus()
   await userEvent.keyboard(' ')
   await expect.element(dialog().getByText(KEEP_BOTH, { exact: true })).not.toBeInTheDocument()

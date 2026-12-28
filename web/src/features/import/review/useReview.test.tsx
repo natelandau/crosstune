@@ -392,6 +392,30 @@ it.each<[string, Partial<ReviewOrigin>, 'added' | 'closed' | null, number]>([
   expect(reviewed).toHaveLength(count)
 })
 
+it('stores a name that was changed everywhere on each tune learned from the person', async () => {
+  const db = openTestDb()
+  const from = (title: string, ...names: string[]) => foundTune(title, { learnedFromNames: names })
+  const { review } = await reviewOf(db, [
+    from('Lost Girl', 'Bruce'),
+    from('Sally Ann', 'Rayna', 'bruce'),
+    from('Angeline', 'Rayna'),
+  ])
+  act(() => review.current.renameLearnedFrom('Bruce', 'Bruce Molsky'))
+  await act(async () => {
+    await review.current.add()
+  })
+  const titles = new Map((await db.tunes.toArray()).map(({ id, title }) => [id, title]))
+  const stored = (await db.user_tunes.toArray()).map((row) => [
+    titles.get(row.tune_id),
+    row.learned_from_names,
+  ])
+  expect(Object.fromEntries(stored)).toEqual({
+    'Lost Girl': ['Bruce Molsky'],
+    'Sally Ann': ['Rayna', 'Bruce Molsky'],
+    Angeline: ['Rayna'],
+  })
+})
+
 it('takes no late change to a tune that the review no longer has', async () => {
   const { review, firstRow } = await reviewOf(openTestDb(), ['Lost Girl'])
   const tunes = [foundTune('Sally Ann')]

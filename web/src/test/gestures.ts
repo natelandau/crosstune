@@ -52,8 +52,9 @@ export function fire(
   )
 }
 
-// One browser frame, so a press and its lift never land in the same frame.
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+/** Wait for one browser frame, so a press and its lift never land in the same frame. */
+export const nextFrame = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
 /**
  * Resolves once Motion's own frame loop has run. Motion moves a drag only in its frames, and

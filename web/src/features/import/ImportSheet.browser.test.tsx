@@ -7,6 +7,7 @@ import { createTune } from '../../commands/tunes'
 import { setNewTuneGenre, setNewTuneStatus } from '../../commands/settings'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
+import { nextFrame } from '../../test/gestures'
 import { pressBackdrop } from '../../test/pressPage'
 import { dataProviders, testSession } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
@@ -47,10 +48,12 @@ import {
   unknownFileKind,
 } from './importCopy'
 import { ImportSheet } from './ImportSheet'
+import { openImportFile } from './openImportFile'
 import { IMPORT_LIMIT } from './review/reviewModel'
 import { ReaderLoadError } from './table/loadReader'
 import { openWorkbook } from './table/openWorkbook'
 
+vi.mock('./openImportFile', { spy: true })
 vi.mock('./table/openWorkbook', { spy: true })
 
 beforeEach(() => page.viewport(390, 844))
@@ -84,13 +87,8 @@ async function toggle(title: string) {
   await page.elementLocator(include(title).element().closest('label')!).click()
 }
 
-async function mount({
-  catalog = [] as string[],
-  density = 'pointer' as 'pointer' | 'touch',
-  strict = false,
-} = {}) {
+async function mount({ density = 'pointer' as 'pointer' | 'touch', strict = false } = {}) {
   const db = openTestDb()
-  for (const [index, title] of catalog.entries()) await putTune(db, index, title)
   return { db, ...render(db, density, strict) }
 }
 
@@ -338,8 +336,10 @@ describe('closing', () => {
     await button(CANCEL).click()
     await expect.element(discardQuestion()).toBeVisible()
     release()
-    // Long enough for the read to end and the page to change, if it did not wait.
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await vi.mocked(openImportFile).mock.results.at(-1)?.value
+    // The page would change with the next frame, if it did not wait.
+    await nextFrame()
+    await nextFrame()
     // The question hides the sheet behind it from the accessibility tree.
     const columnsPage = () => document.querySelector(`[role=group][aria-label=${COLUMNS}]`)
     expect(columnsPage()).toBeNull()
@@ -448,24 +448,6 @@ describe('the review', () => {
     await expect.element(button(CONTINUE)).toBeDisabled()
     await pasteField().fill('Cluck Old Hen')
     await expect.element(button(CONTINUE)).toBeEnabled()
-  })
-
-  it('Add waits while a checked row shares a name with a catalog tune', async () => {
-    const { db } = await mount({ catalog: ["Soldier's Joy"] })
-    await review(["Soldier's Joy", 'Cluck Old Hen'])
-    await expect.element(dialog().getByText(leftToChooseText(1))).toBeVisible()
-    await expect.element(button(addTunesLabel(1))).toBeDisabled()
-    await toggle("Soldier's Joy")
-    await expect.element(dialog().getByText(leftToChooseText(1))).not.toBeInTheDocument()
-    await button(addTunesLabel(1)).click()
-    await expect.poll(() => titles(db)).toEqual(['Cluck Old Hen', "Soldier's Joy"])
-  })
-
-  it('Add waits while a tuning names no instrument', async () => {
-    await mount()
-    await review(['Cluck Old Hen AEAE'])
-    await expect.element(dialog().getByText(leftToChooseText(1))).toBeVisible()
-    await expect.element(button(addTunesLabel(1))).toBeDisabled()
   })
 
   it('Add waits until a checked row has a title or is unchecked', async () => {
