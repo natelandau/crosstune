@@ -9,9 +9,11 @@ import {
   USER_SETTINGS_RANGES,
 } from '../api/vocabulary'
 import { setAITurnedOff } from '../db/meta'
+import { dropAnswers, pendingFor } from '../db/outbox'
 import { storedAudioQualityValue } from '../db/recordings'
 import type { CrosstuneDb } from '../db/schema'
 import {
+  AI_ANSWERS,
   AI_PERMISSIONS,
   isInstrument,
   storedInstruments,
@@ -60,9 +62,7 @@ async function writeSettings(
   },
 ): Promise<void> {
   const at = now()
-  await putRow(db, 'user_settings', {
-    // Also carries the AI answers. One the row lacks stays out of the push, since a default would
-    // replace an answer given on another device.
+  const row = {
     ...existing,
     ...patch.ai,
     id,
@@ -78,7 +78,9 @@ async function writeSettings(
       patch.new_tune_genre === undefined ? storedNewTuneGenre(existing) : patch.new_tune_genre,
     new_tune_status: patch.new_tune_status ?? storedNewTuneStatusValue(existing),
     tuner_a4_hz: patch.tuner_a4_hz ?? storedTunerA4Hz(existing),
-  })
+  }
+  const answered = AI_ANSWERS.filter((answer) => patch.ai?.[answer] !== undefined)
+  await putRow(db, 'user_settings', row, { answered })
 }
 
 export async function setInstruments(
@@ -187,7 +189,8 @@ export async function toggleSearchProvider(
 }
 
 /**
- * Stores the answer to whether AI may read one kind. Writes nothing when it is stored already.
+ * Stores the answer to whether AI may read one kind. An answer that is stored already is written
+ * again, as the server can hold another one.
  *
  * @param wasTurnedOff - For a no that takes back a yes: whether the person had turned AI off on
  *   this device before that yes, which cleared the mark.
@@ -204,11 +207,24 @@ export async function setAIAllowed(
   const write = async () => {
     if (allowed) await setAITurnedOff(db, false)
     else if (wasTurnedOff) await setAITurnedOff(db, true)
-    const existing = await db.user_settings.get(id)
-    if (existing && !existing.deleted_at && existing[permission] === allowed) return
-    await writeSettings(db, id, existing, { ai: { [permission]: allowed } })
+    await writeSettings(db, id, await db.user_settings.get(id), { ai: { [permission]: allowed } })
   }
   await writeTx(db, write, [db.meta])
+}
+
+/**
+ * Leaves an answer that is not pushed yet out of the next push, for a person who takes back a yes
+ * when the row held one before it too. The server's answer then replaces the stored one.
+ */
+export async function withdrawAIAnswer(
+  db: CrosstuneDb,
+  clerkUserId: string,
+  kind: AIReadKind,
+): Promise<void> {
+  await writeTx(db, async () => {
+    const pending = await pendingFor(db, 'user_settings', settingsId(clerkUserId))
+    if (pending) await dropAnswers(db, pending, [AI_PERMISSIONS[kind]])
+  })
 }
 
 /** Stores the answer of the switch in Settings, for everything that AI may read. */

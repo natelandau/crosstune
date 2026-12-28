@@ -1,0 +1,399 @@
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { NetworkError } from '../api/client'
+import type { Change, ChangeResult, PullRow } from '../api/types'
+import {
+  setAIAllowed,
+  setAllAIAllowed,
+  setTunerA4Hz,
+  settingsId,
+  withdrawAIAnswer,
+} from '../commands/settings'
+import { pendingFor } from '../db/outbox'
+import { CrosstuneDb } from '../db/schema'
+import { putRow, recordingTx } from '../commands/write'
+import { AI_ANSWERS, type AIPermission, type AIReadKind } from '../db/types'
+import { openTestDb } from '../test/db'
+import { createFakeApi, serverRecording } from '../test/fakeApi'
+import { recordingRow, userSettingsRow } from '../test/rows'
+import { noopAnalytics } from '../usage/client'
+import { applyPullPage } from './apply'
+import { createSyncEngine } from './engine'
+
+const USER = 'user_1'
+const ID = settingsId(USER)
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-09-12T10:00:00.000Z'))
+})
+afterEach(() => vi.useRealTimers())
+
+type Answers = Partial<Record<AIPermission, boolean>>
+const answers = (photos: boolean, text = false): Answers => ({
+  ai_photos_allowed: photos,
+  ai_text_allowed: text,
+})
+
+/** A device, and a server that takes the answers of a push by the rules of the API. */
+function setup({ local, server }: { local: Answers | null; server: Answers }) {
+  let db = openTestDb()
+  const fake = createFakeApi()
+  let row = userSettingsRow(ID, server)
+  const during: (() => Promise<unknown>)[] = []
+
+  const onServer = (): PullRow => ({
+    table: 'user_settings',
+    row: { ...row, user_id: 'server-user' } as Extract<PullRow, { table: 'user_settings' }>['row'],
+  })
+  const nextMoment = () => vi.setSystemTime(Date.now() + 1000)
+  const take = (change: Change): ChangeResult => {
+    const isNewer = change.updated_at > row.updated_at
+    const hasSeenRow = (change.base_server_seq ?? 0) >= row.server_seq
+    const counts = (answer: AIPermission) => {
+      const pushed = change.data?.[answer]
+      return pushed === false || (pushed === true && isNewer && hasSeenRow)
+    }
+    const given = Object.fromEntries(
+      AI_ANSWERS.map((answer) => [answer, counts(answer) ? change.data?.[answer] : row[answer]]),
+    )
+    const isTurnedOff = AI_ANSWERS.some((answer) => row[answer] && !given[answer])
+    if (isNewer) row = { ...row, ...change.data, updated_at: change.updated_at }
+    row = { ...row, ...given }
+    if (isNewer || isTurnedOff) row.server_seq += 1
+    const status = isNewer || change.updated_at === row.updated_at ? 'applied' : 'stale'
+    return { ...onServer(), id: change.id, status } as ChangeResult
+  }
+  fake.respondToPush(async (changes) => {
+    const results = changes.map(take)
+    for (const step of during.splice(0)) await step()
+    return results
+  })
+  const pull = vi.spyOn(fake.api, 'pull')
+  pull.mockImplementation(async () => ({
+    rows: [onServer()],
+    next_since: row.server_seq,
+    has_more: false,
+  }))
+
+  const device = {
+    pull,
+    fake,
+    db: () => db,
+    start: async () => {
+      if (local) await db.user_settings.put(userSettingsRow(ID, local))
+    },
+    changeTuner: () => {
+      nextMoment()
+      return setTunerA4Hz(db, USER, 442)
+    },
+    answer: (allowed: boolean, kind: AIReadKind = 'photos') => {
+      nextMoment()
+      return setAIAllowed(db, USER, kind, allowed)
+    },
+    takeBack: () => withdrawAIAnswer(db, USER, 'photos'),
+    turnOff: () => {
+      nextMoment()
+      return setAllAIAllowed(db, USER, false)
+    },
+    /** Another device gives an answer, which the server has at once. */
+    answerElsewhere: async (given: Answers) => {
+      nextMoment()
+      const updated_at = new Date().toISOString()
+      row = { ...row, ...given, updated_at, server_seq: row.server_seq + 1 }
+    },
+    /** Run the step once the server has the next push, before the device has its answer. */
+    duringPush: async (step: () => Promise<unknown>) => void during.push(step),
+    /** Run the step once the server has the next pull, before the device has its answer. */
+    duringPull: async (step: () => Promise<unknown>) => {
+      pull.mockImplementationOnce(async () => {
+        const page = { rows: [onServer()], next_since: row.server_seq, has_more: false }
+        await step()
+        return page
+      })
+    },
+    sync: async () => {
+      const engine = createSyncEngine({
+        analytics: noopAnalytics,
+        db,
+        api: fake.api,
+        isOnline: () => true,
+      })
+      onTestFinished(() => engine.stop())
+      await engine.sync()
+      engine.stop()
+    },
+    reload: async () => {
+      const { name } = db
+      db.close()
+      db = new CrosstuneDb(name)
+    },
+    /** What the server and the device hold. */
+    stored: async () => {
+      const held = await db.user_settings.get(ID)
+      return [row, held].map((one) => answers(!!one?.ai_photos_allowed, !!one?.ai_text_allowed))
+    },
+  }
+  return device
+}
+type Device = ReturnType<typeof setup>
+
+it.each<{
+  name: string
+  local: Answers | null
+  server: Answers
+  steps: ((device: Device) => Promise<unknown>)[]
+  expected: Answers
+}>([
+  {
+    name: 'another setting brings no old yes back',
+    local: answers(true, true),
+    server: answers(false, false),
+    steps: [(d) => d.changeTuner()],
+    expected: answers(false, false),
+  },
+  {
+    name: 'a first settings row takes the answers that the server has',
+    local: null,
+    server: answers(true, false),
+    steps: [(d) => d.changeTuner()],
+    expected: answers(true, false),
+  },
+  {
+    name: 'an answer to one question leaves the other one out',
+    local: answers(false, true),
+    server: answers(false, false),
+    steps: [(d) => d.answer(true)],
+    expected: answers(true, false),
+  },
+  {
+    name: 'a change of another setting keeps an answer that waits',
+    local: answers(false),
+    server: answers(false),
+    steps: [(d) => d.answer(true), (d) => d.changeTuner()],
+    expected: answers(true),
+  },
+  {
+    name: 'a yes counts when this device holds one already',
+    local: answers(true),
+    server: answers(false),
+    steps: [(d) => d.answer(true)],
+    expected: answers(true),
+  },
+  {
+    name: 'a no counts when this device holds one already',
+    local: answers(false),
+    server: answers(true),
+    steps: [(d) => d.answer(false)],
+    expected: answers(false),
+  },
+  {
+    name: 'the switch counts when it is off on this device already',
+    local: answers(false, false),
+    server: answers(true, true),
+    steps: [(d) => d.turnOff()],
+    expected: answers(false, false),
+  },
+  {
+    name: 'a yes that is taken back before a push is not sent',
+    local: answers(true),
+    server: answers(false),
+    steps: [(d) => d.answer(true), (d) => d.takeBack()],
+    expected: answers(false),
+  },
+  {
+    name: 'an answer is sent after a reload',
+    local: answers(false),
+    server: answers(false),
+    steps: [(d) => d.answer(true), (d) => d.reload(), (d) => d.changeTuner()],
+    expected: answers(true),
+  },
+  {
+    name: 'an answer is sent again after a push with no answer',
+    local: answers(false),
+    server: answers(false),
+    steps: [
+      (d) => d.answer(true),
+      async ({ fake, sync }) => {
+        fake.fail(new NetworkError(new TypeError('Failed to fetch')))
+        await sync()
+        fake.fail(null)
+      },
+      (d) => d.changeTuner(),
+    ],
+    expected: answers(true),
+  },
+  {
+    name: 'a setting changed during a push does not send its answer again',
+    local: answers(true),
+    server: answers(true),
+    steps: [
+      (d) => d.answer(false),
+      (d) =>
+        d.duringPush(async () => {
+          await d.answerElsewhere(answers(true))
+          await d.changeTuner()
+        }),
+      (d) => d.sync(),
+    ],
+    expected: answers(true),
+  },
+  {
+    name: 'an older answer that the server refused is not sent again',
+    local: answers(false),
+    server: answers(false),
+    steps: [
+      (d) => d.answer(true),
+      (d) => d.answerElsewhere(answers(false)),
+      (d) => d.duringPush(() => d.changeTuner()),
+      (d) => d.sync(),
+    ],
+    expected: answers(false),
+  },
+  {
+    name: 'the same answer given again during a push is sent',
+    local: answers(true),
+    server: answers(true),
+    steps: [
+      (d) => d.answer(false),
+      (d) =>
+        d.duringPush(async () => {
+          await d.answerElsewhere(answers(true))
+          await d.answer(false)
+        }),
+      (d) => d.sync(),
+    ],
+    expected: answers(false),
+  },
+  {
+    name: 'a yes to text during the push of a yes to photos leaves both on',
+    local: answers(false),
+    server: answers(false),
+    steps: [
+      (d) => d.answer(true),
+      (d) => d.duringPush(() => d.answer(true, 'text')),
+      (d) => d.sync(),
+    ],
+    expected: answers(true, true),
+  },
+  {
+    name: 'a yes during the pull after another yes leaves both on',
+    local: answers(false),
+    server: answers(false),
+    steps: [
+      (d) => d.answer(true),
+      (d) => d.duringPull(() => d.answer(true, 'text')),
+      (d) => d.sync(),
+    ],
+    expected: answers(true, true),
+  },
+  {
+    name: 'a yes during the push of another setting is kept',
+    local: answers(false),
+    server: answers(false),
+    steps: [(d) => d.changeTuner(), (d) => d.duringPush(() => d.answer(true)), (d) => d.sync()],
+    expected: answers(true),
+  },
+  {
+    name: 'a yes that the server did not take is off here too',
+    local: answers(false),
+    server: answers(false),
+    steps: [(d) => d.answerElsewhere(answers(false)), (d) => d.answer(true)],
+    expected: answers(false),
+  },
+  {
+    name: 'a yes counts after another setting waited while the row of another device came',
+    local: answers(true),
+    server: answers(true),
+    steps: [
+      (d) => d.answerElsewhere(answers(false)),
+      (d) => d.duringPull(() => d.changeTuner()),
+      (d) => d.sync(),
+      (d) => d.answer(true),
+    ],
+    expected: answers(true),
+  },
+  {
+    name: 'a no given while a newer row is pulled turns AI off',
+    local: answers(true),
+    server: answers(true),
+    steps: [
+      (d) =>
+        d.duringPull(async () => {
+          await d.answer(false)
+          await d.answerElsewhere(answers(true))
+        }),
+      (d) => d.sync(),
+    ],
+    expected: answers(false),
+  },
+  {
+    name: 'an older change of another setting turns no newer yes off',
+    local: answers(false),
+    server: answers(false),
+    steps: [(d) => d.changeTuner(), (d) => d.answerElsewhere(answers(true))],
+    expected: answers(true),
+  },
+  {
+    name: 'an older no turns a newer yes off',
+    local: answers(true),
+    server: answers(true),
+    steps: [(d) => d.answer(false), (d) => d.answerElsewhere(answers(true))],
+    expected: answers(false),
+  },
+])('$name', async ({ local, server, steps, expected }) => {
+  const device = setup({ local, server })
+  await device.start()
+  for (const step of steps) await step(device)
+  await device.sync()
+  expect(await device.stored()).toEqual([expected, expected])
+  expect(await pendingFor(device.db(), 'user_settings', ID)).toBeUndefined()
+})
+
+describe.each([
+  { when: 'older than the waiting change', updated_at: '2026-09-12T09:00:00.000Z' },
+  { when: 'newer than the waiting change', updated_at: '2026-09-12T11:00:00.000Z' },
+])('a pulled row that is $when', ({ updated_at }) => {
+  it.each<{ waits: boolean | null; pulled: boolean; after: boolean; pushed: false | undefined }>([
+    { waits: null, pulled: true, after: true, pushed: undefined },
+    { waits: null, pulled: false, after: false, pushed: undefined },
+    { waits: false, pulled: true, after: false, pushed: false },
+    { waits: false, pulled: false, after: false, pushed: false },
+    { waits: true, pulled: true, after: true, pushed: undefined },
+    { waits: true, pulled: false, after: false, pushed: undefined },
+  ])('waits: $waits, pulled: $pulled', async ({ waits, pulled, after, pushed }) => {
+    const db = openTestDb()
+    await db.user_settings.put(userSettingsRow(ID, answers(!pulled)))
+    await setTunerA4Hz(db, USER, 442)
+    if (waits !== null) await setAIAllowed(db, USER, 'photos', waits)
+    const server = { ...userSettingsRow(ID, answers(pulled)), updated_at, server_seq: 9 }
+    const row = { ...server, user_id: 'server-user' }
+    await applyPullPage(db, [{ table: 'user_settings', row } as PullRow], 9)
+    const held = await db.user_settings.get(ID)
+    expect(held).toMatchObject({ ...answers(after), server_seq: 9 })
+    const queued = await pendingFor(db, 'user_settings', ID)
+    expect(queued?.data?.ai_photos_allowed).toBe(pushed)
+  })
+})
+
+it('a row of another table keeps its server_seq while a newer change waits', async () => {
+  const db = openTestDb()
+  const recording = recordingRow('recording-1', { server_seq: 1 })
+  await recordingTx(db, () => putRow(db, 'recordings', recording))
+  const updated_at = '2025-12-31T00:00:00.000Z'
+  const row = serverRecording({ id: recording.id, updated_at, server_seq: 9 })
+  await applyPullPage(db, [{ table: 'recordings', row }], 9)
+  expect((await db.recordings.get(recording.id))?.server_seq).toBe(1)
+})
+
+it('takes the answers that come back with a refused push while a change waits', async () => {
+  const device = setup({ local: answers(true, false), server: answers(true, false) })
+  await device.start()
+  await device.changeTuner()
+  await device.answerElsewhere(answers(false, true))
+  await device.duringPush(() => device.changeTuner())
+  device.pull.mockRejectedValueOnce(new NetworkError(new TypeError('Failed to fetch')))
+  await device.sync()
+  expect(await pendingFor(device.db(), 'user_settings', ID)).toBeDefined()
+  const [, held] = await device.stored()
+  expect(held).toEqual(answers(false, true))
+})

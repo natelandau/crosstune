@@ -222,18 +222,6 @@ describe('writeSettings', () => {
       future_field: 'kept',
     })
   })
-
-  it.each([
-    { answers: {} },
-    { answers: { ai_photos_allowed: true } },
-    { answers: { ai_photos_allowed: false, ai_text_allowed: true } },
-  ])('pushes only the AI answers the row holds: $answers', async ({ answers }) => {
-    await putStoredRow(answers)
-    await setInstruments(db, 'user_1', ['violin'])
-    const data = (await pendingFor(db, 'user_settings', settingsId('user_1')))?.data ?? {}
-    const pushed = Object.entries(data).filter(([field]) => field.startsWith('ai_'))
-    expect(Object.fromEntries(pushed)).toEqual(answers)
-  })
 })
 
 describe('the AI answers', () => {
@@ -252,12 +240,6 @@ describe('the AI answers', () => {
     expect(await pushedAnswers()).toEqual({ ai_photos_allowed: true })
   })
 
-  it('setAIAllowed queues nothing for an answer that is stored', async () => {
-    await putStoredRow({ ai_text_allowed: true })
-    await setAIAllowed(db, 'user_1', 'text', true)
-    expect(await pendingFor(db, 'user_settings', settingsId('user_1'))).toBeUndefined()
-  })
-
   it.each([true, false])('setAllAIAllowed writes both answers: %s', async (allowed) => {
     await putStoredRow({ ai_photos_allowed: true })
     await setAllAIAllowed(db, 'user_1', allowed)
@@ -266,6 +248,8 @@ describe('the AI answers', () => {
 
   it('keeps on this device that the person turned AI off, until any yes', async () => {
     const pullAnswer = async (allowed: boolean, updated_at: string) => {
+      // The answer here was pushed before, as one that waits is not replaced.
+      await db.outbox.clear()
       const row = await db.user_settings.get(settingsId('user_1'))
       const answers = { ai_photos_allowed: false, ai_text_allowed: allowed }
       const pulled = { ...row, ...answers, updated_at, user_id: 'user_1' }

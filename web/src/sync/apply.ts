@@ -9,15 +9,17 @@ import {
   setPullCursor,
 } from '../db/meta'
 import { isFirstPullPending, markFirstPull } from '../db/firstPull'
-import { dependentRecordingId, pendingByRow } from '../db/outbox'
+import { dependentRecordingId, dropAnswers, pendingByRow } from '../db/outbox'
 import { eventTables, rowsTable, syncTables, type CrosstuneDb } from '../db/schema'
 import {
+  AI_ANSWERS,
   isAIAllowed,
   isEventTable,
   isFileTable,
   isSyncTable,
   rowKey,
   stripOwnership,
+  type AIPermission,
   type LocalRow,
   type LocalUserSettings,
   type OutboxEntry,
@@ -114,6 +116,39 @@ async function clearAITurnedOffAfterYes(
   const rows = (stores.get('user_settings') ?? []) as readonly LocalUserSettings[]
   const holdsYes = rows.some((row) => isAIAllowed(row, 'photos') || isAIAllowed(row, 'text'))
   if (holdsYes) await setAITurnedOff(db, false)
+}
+
+/** The AI answers that a queued settings change turns off. */
+function queuedNos({ table, data, answered_at }: OutboxEntry): AIPermission[] {
+  if (table !== 'user_settings') return []
+  return AI_ANSWERS.filter((answer) => answered_at?.[answer] && data?.[answer] === false)
+}
+
+/**
+ * Give the stored settings row the AI answers of a row from the server, while a queued change keeps
+ * the rest of it. A no from another device must stop AI here at once, not after the next push. A
+ * queued no stays. So does a queued yes, but not when `isUnseen` says that this device never held
+ * the server's row, as the person did not know its answer. The row takes the `server_seq` too, or
+ * the server would refuse the next yes.
+ */
+async function storeServerAnswers(
+  db: CrosstuneDb,
+  server: LocalUserSettings,
+  queued: OutboxEntry,
+  isUnseen: boolean,
+): Promise<void> {
+  const nos = queuedNos(queued)
+  const kept = isUnseen ? nos : AI_ANSWERS.filter((answer) => queued.answered_at?.[answer])
+  const taken = AI_ANSWERS.filter((answer) => answer in server && !kept.includes(answer))
+  await db.user_settings
+    .where('id')
+    .equals(server.id)
+    .modify((row) => {
+      for (const answer of taken) row[answer] = server[answer]
+      row.server_seq = Math.max(row.server_seq, server.server_seq)
+    })
+  await dropAnswers(db, queued, taken)
+  if (taken.some((answer) => server[answer] === true)) await setAITurnedOff(db, false)
 }
 
 /** Whether the server refused a recording's or scan's upsert for the plan, which then waits in the
@@ -240,6 +275,20 @@ export async function applyPushResults(
             seenVersions.push({ table: entry.table, id: entry.row_id, serverSeq })
           }
         }
+        if (entry.table === 'user_settings' && current && result.status !== 'invalid') {
+          // An answer given again since has another time, and still waits.
+          const judged = AI_ANSWERS.filter(
+            (answer) =>
+              entry.answered_at?.[answer] !== undefined &&
+              entry.answered_at[answer] === current.answered_at?.[answer],
+          )
+          await dropAnswers(db, current, judged)
+          const queued = await db.outbox.get(entry.seq!)
+          if (result.row && queued) {
+            const server = toLocalRow(result.row) as LocalUserSettings
+            await storeServerAnswers(db, server, queued, !storedAsSent(entry, result))
+          }
+        }
         continue
       }
       if (isUpsertRefusedForPlan(entry, result)) {
@@ -284,9 +333,10 @@ export async function applyPushResults(
 
 /**
  * Store one page of the main pull and advance the pull cursor past it, together. A pulled row
- * overwrites the local one unless a newer local write is queued for it. A queued upsert it
- * overwrites leaves the outbox, since the pull carries what that upsert would have pushed. A
- * queued delete, or a queued upsert that names rows in `cascaded`, always stays queued for the
+ * overwrites the local one unless a newer local write is queued for it. Even then, a settings row
+ * gives its AI answers (see `storeServerAnswers`). A queued upsert it overwrites leaves the
+ * outbox, since the pull carries what that upsert would have pushed, but not one that turns AI
+ * off. A queued delete, or a queued upsert that names rows in `cascaded`, always stays queued for the
  * server to judge: it carries rows tombstoned locally that only the server's answer to it
  * restores. While a queued edit brings back a tune the pull deletes, the tune's rows stay live
  * (see `rowKeptForRevival`), and the hold is stored with the page, or released once no such
@@ -309,8 +359,20 @@ export async function applyPullPage(
     for (const pulled of rows) {
       const key = rowKey(pulled.table, pulled.row.id)
       const entry = pending.get(key)
-      if (entry && compareTimestamps(entry.updated_at, pulled.row.updated_at) > 0) continue
-      const local = toLocalRow(pulled.row)
+      if (entry && compareTimestamps(entry.updated_at, pulled.row.updated_at) > 0) {
+        // The one exception to a newer queued change, see `storeServerAnswers`.
+        if (pulled.table === 'user_settings') {
+          const server = toLocalRow(pulled.row) as LocalUserSettings
+          const seenSeq = (await db.user_settings.get(server.id))?.server_seq ?? 0
+          await storeServerAnswers(db, server, entry, server.server_seq > seenSeq)
+        }
+        continue
+      }
+      const nos = entry ? queuedNos(entry) : []
+      const local = toLocalRow({
+        ...pulled.row,
+        ...Object.fromEntries(nos.map((answer) => [answer, false])),
+      })
       const row = readsForRevival(holds, pulled)
         ? await rowKeptForRevival(db, holds, pulled, local)
         : local
@@ -318,6 +380,12 @@ export async function applyPullPage(
       const stored = stores.get(pulled.table) ?? []
       stored.push(row)
       stores.set(pulled.table, stored)
+      if (entry && nos.length > 0) {
+        // The server takes a no from an older push too, so it still has to go out.
+        const others = AI_ANSWERS.filter((answer) => !nos.includes(answer))
+        await dropAnswers(db, entry, others)
+        continue
+      }
       if (entry?.seq !== undefined && entry.op !== 'delete' && !entry.cascaded?.length) {
         supersededSeqs.push(entry.seq)
         if (isFileTable(pulled.table)) supersededHolds.push(row.id)

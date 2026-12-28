@@ -16,6 +16,7 @@ import {
   scanFile,
   scanRow,
   scanViewRow,
+  userSettingsRow,
   userTuneRow,
 } from '../test/rows'
 import { transfersSettled } from '../test/transfers'
@@ -25,6 +26,7 @@ import {
   getKeepOffline,
   getMeta,
   getPullCursor,
+  META_AI_TURNED_OFF,
   META_KEEP_OFFLINE,
   META_PULL_CURSOR,
   META_SCAN_INVERT,
@@ -124,7 +126,7 @@ describe('schema', () => {
     expect(db.tables.map((t) => t.name)).toEqual(
       expect.arrayContaining(['recordings', 'recording_files', 'recording_chunks']),
     )
-    expect(db.verno).toBe(29)
+    expect(db.verno).toBe(30)
   })
 
   const CURRENT_STORES = [
@@ -196,7 +198,7 @@ describe('schema', () => {
     const upgraded = new CrosstuneDb(name)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(29)
+      expect(upgraded.verno).toBe(30)
       expect(Array.from(upgraded.backendDB().objectStoreNames).sort()).toEqual(CURRENT_STORES)
       const kept = ['meta', 'recording_files', 'recording_chunks']
       for (const table of upgraded.tables) {
@@ -301,7 +303,7 @@ describe('schema', () => {
       ])
       expect(await getPullCursor(opened)).toBe(0)
       expect(await opened.recording_loops.count()).toBe(0)
-      expect(opened.verno).toBe(29)
+      expect(opened.verno).toBe(30)
     } finally {
       await opened.delete()
     }
@@ -1299,6 +1301,84 @@ describe('schema', () => {
     }
   })
 
+  it.each([
+    { isTurnedOff: false, photos: true, text: false, kept: { ai_photos_allowed: true } },
+    {
+      isTurnedOff: true,
+      photos: false,
+      text: false,
+      kept: { ai_photos_allowed: false, ai_text_allowed: false },
+    },
+  ])(
+    'version 30 keeps the queued yeses, and a no only when AI was turned off: $isTurnedOff',
+    async ({ isTurnedOff, photos, text, kept }) => {
+      const name = `crosstune-test-${crypto.randomUUID()}`
+      const v29 = new Dexie(name)
+      v29.version(29).stores({
+        tunes: 'id, title',
+        user_tunes: 'id, tune_id',
+        recording_links: 'id, tune_id',
+        lists: 'id',
+        list_items: 'id, list_id, user_tune_id',
+        user_settings: 'id',
+        recordings: 'id, tune_id, state, split_from_id, deleted_at',
+        recording_loops: 'id, recording_id',
+        scans: 'id, tune_id, state',
+        scan_files: 'id, origin, error',
+        recording_files: 'id, local_state',
+        recording_chunks: '[recording_id+idx], recording_id',
+        play_events: 'id, started_at',
+        practice_sessions: 'id, started_at',
+        status_changes: 'id, changed_at',
+        scan_views: 'id, started_at',
+        entitlements: 'id',
+        places: 'id',
+        outbox: '++seq, &[table+row_id]',
+        meta: 'key',
+      })
+      const row = userSettingsRow('settings-1', {
+        ai_photos_allowed: photos,
+        ai_text_allowed: text,
+      })
+      await v29.table('user_settings').put(row)
+      await v29.table('outbox').add({
+        table: 'user_settings',
+        row_id: row.id,
+        op: 'upsert',
+        updated_at: row.updated_at,
+        data: toChangeData(row, 'user_settings'),
+      })
+      if (isTurnedOff) await v29.table('meta').put({ key: META_AI_TURNED_OFF, value: true })
+      v29.close()
+
+      const upgraded = new CrosstuneDb(name)
+      try {
+        const data = { ...toChangeData(row, 'user_settings') }
+        delete data.ai_photos_allowed
+        delete data.ai_text_allowed
+        expect((await pendingFor(upgraded, 'user_settings', row.id))?.data).toEqual({
+          ...data,
+          ...kept,
+        })
+        // A later change of another setting keeps what waits.
+        await enqueue(upgraded, {
+          table: 'user_settings',
+          row_id: row.id,
+          op: 'upsert',
+          updated_at: '2026-09-12T10:00:00.000Z',
+          data: { ...toChangeData(row, 'user_settings'), tuner_a4_hz: 442 },
+        })
+        expect((await pendingFor(upgraded, 'user_settings', row.id))?.data).toEqual({
+          ...data,
+          ...kept,
+          tuner_a4_hz: 442,
+        })
+      } finally {
+        await upgraded.delete()
+      }
+    },
+  )
+
   it('version 12 splits a recording date into when it was added and when it was played', async () => {
     const name = `crosstune-test-${crypto.randomUUID()}`
     const v11 = new Dexie(name)
@@ -1792,7 +1872,7 @@ describe('schema', () => {
   it('refuses to open a database a newer client wrote and leaves its rows', async () => {
     const name = `crosstune-test-${crypto.randomUUID()}`
     const newer = new Dexie(name)
-    newer.version(30).stores({ tunes: 'id, title', pieces: 'id', meta: 'key' })
+    newer.version(31).stores({ tunes: 'id, title', pieces: 'id', meta: 'key' })
     await newer.table('tunes').put({ id: tune.id, title: tune.title })
     await newer.table('meta').put({ key: META_PULL_CURSOR, value: 42 })
     newer.close()
@@ -1808,7 +1888,7 @@ describe('schema', () => {
     const survivor = new Dexie(name)
     try {
       await survivor.open()
-      expect(survivor.verno).toBe(30)
+      expect(survivor.verno).toBe(31)
       expect(await survivor.table('tunes').count()).toBe(1)
       expect(await survivor.table('meta').get(META_PULL_CURSOR)).toEqual({
         key: META_PULL_CURSOR,

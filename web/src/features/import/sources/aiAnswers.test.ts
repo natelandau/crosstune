@@ -53,6 +53,7 @@ function openImport(before: StoredPermission) {
     storeYes: () => write(ALLOWED),
     storeNo: (_, wasTurnedOff) =>
       write({ isAllowed: false, isTurnedOff: wasTurnedOff || stored.isTurnedOff }),
+    withdrawYes: () => writes.wait(),
   }
   const answers = createAIAnswers()
   const saves: Promise<unknown>[] = []

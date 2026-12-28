@@ -22,6 +22,8 @@ export interface YesStore {
 export interface NoStore {
   /** `wasTurnedOff` is whether the yes that the no takes back cleared that AI was turned off. */
   storeNo: (kind: AIReadKind, wasTurnedOff: boolean) => Promise<void>
+  /** Do not send the last yes to other devices, when the store held a yes before it too. */
+  withdrawYes: (kind: AIReadKind) => Promise<void>
 }
 
 /** A yes that nothing was read with yet, so a no to the same question takes it back. */
@@ -79,13 +81,14 @@ export function createAIAnswers(): AIAnswers {
     const count = answerCount
     return () => count === answerCount
   }
-  const takeBack = (kind: AIReadKind, { storeNo }: NoStore): Promise<void> => {
+  const takeBack = (kind: AIReadKind, store: NoStore): Promise<void> => {
     const openYes = openYeses.get(kind)
     if (!openYes) return Promise.resolve()
     return writeNext(async () => {
       if (!openYes.isTakenBack) return
       const { before, isStored } = openYes
-      if (isStored && before && !before.isAllowed) await storeNo(kind, before.isTurnedOff)
+      if (isStored && before?.isAllowed) await store.withdrawYes(kind)
+      else if (isStored && before) await store.storeNo(kind, before.isTurnedOff)
       openYes.isStored = false
       // A yes can have come during the write, to this entry or to a new one of the same kind.
       if (openYes.isTakenBack && openYeses.get(kind) === openYes) openYeses.delete(kind)

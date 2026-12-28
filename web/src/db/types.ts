@@ -143,6 +143,9 @@ export const AI_PERMISSIONS: Readonly<Record<AIReadKind, AIPermission>> = {
   text: 'ai_text_allowed',
 }
 
+/** The settings fields that hold an answer about AI. */
+export const AI_ANSWERS: readonly AIPermission[] = Object.values(AI_PERMISSIONS)
+
 /** Whether the person allowed AI to read this kind. A missing row or answer means no. */
 export function isAIAllowed(row: LocalUserSettings | null | undefined, kind: AIReadKind): boolean {
   return !!row && !row.deleted_at && row[AI_PERMISSIONS[kind]] === true
@@ -267,6 +270,10 @@ export interface OutboxEntry {
    * edit: it never brings a tune back, and a refusal of it is no lost edit. Sent as `resent`.
    * Any later write of the row replaces the entry and drops it. */
   resend?: boolean
+  /** On a settings upsert, when the person gave each AI answer in `data`, as the `updated_at` of
+   * that write. `data` holds no other answer: a push of an old one would replace an answer given
+   * on another device, and the server lets a no win even from an older push. */
+  answered_at?: Partial<Record<AIPermission, string>>
 }
 
 export interface MetaEntry {

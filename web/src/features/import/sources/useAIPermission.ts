@@ -1,7 +1,7 @@
 import Dexie from 'dexie'
 import { useRef } from 'react'
 import { useAuthSession } from '../../../auth/AuthContext'
-import { setAIAllowed, settingsId } from '../../../commands/settings'
+import { setAIAllowed, settingsId, withdrawAIAnswer } from '../../../commands/settings'
 import { useDb } from '../../../db/DbProvider'
 import { getAITurnedOff } from '../../../db/meta'
 import { isAIAllowed, type AIReadKind } from '../../../db/types'
@@ -89,6 +89,7 @@ export function useAIPermission(): AIPermission {
   }
   const noStore: NoStore = {
     storeNo: (kind, wasTurnedOff) => setAIAllowed(db, userId, kind, false, { wasTurnedOff }),
+    withdrawYes: (kind) => withdrawAIAnswer(db, userId, kind),
   }
   const pullInTime = async () => {
     let timer: ReturnType<typeof setTimeout> | undefined

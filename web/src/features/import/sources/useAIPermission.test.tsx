@@ -1,6 +1,7 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { setAIAllowed } from '../../../commands/settings'
+import { setAIAllowed, settingsId } from '../../../commands/settings'
+import { pendingFor } from '../../../db/outbox'
 import { openTestDb } from '../../../test/db'
 import { dataProviders, fakeEngine, testSession } from '../../../test/providers'
 import type { AIQuestion } from './aiAnswers'
@@ -19,6 +20,21 @@ async function setup(pullLatest: () => Promise<boolean>) {
   })
   return result.current
 }
+
+it('a no after a yes that the device held before leaves nothing of it to send', async () => {
+  const db = openTestDb()
+  const id = settingsId(testSession.userId)
+  await setAIAllowed(db, testSession.userId, 'text', true)
+  await db.outbox.clear()
+  const { result } = renderHook(() => useAIPermission(), {
+    wrapper: dataProviders({ db, engine: fakeEngine() }),
+  })
+  const sent = async () => (await pendingFor(db, 'user_settings', id))?.data?.ai_text_allowed
+  await result.current.allow(LIST).saved
+  expect(await sent()).toBe(true)
+  await result.current.refuse(LIST).saved
+  expect(await sent()).toBeUndefined()
+})
 
 type Answer = (permission: AIPermission) => Promise<void>
 const allow = (question: AIQuestion): Answer => {

@@ -2,7 +2,13 @@ import type { Table } from 'dexie'
 import { v7 as uuidv7 } from 'uuid'
 import { addCascaded, enqueue, pendingFor } from '../db/outbox'
 import { rowsTable, syncTables, type CrosstuneDb } from '../db/schema'
-import { toChangeData, type LocalRows, type RowRef, type SyncTableName } from '../db/types'
+import {
+  toChangeData,
+  type AIPermission,
+  type LocalRows,
+  type RowRef,
+  type SyncTableName,
+} from '../db/types'
 
 export function now(): string {
   return new Date().toISOString()
@@ -67,12 +73,14 @@ export function nextUpdatedAt(stored: string | undefined, requested: string): st
  *
  * @param options.resend - True to mark the upsert as a revival's re-send of a row the musician
  *   did not change.
+ * @param options.answered - The AI answers of a settings row that the person gives with this write.
+ *   The push leaves out every other one.
  */
 export async function putRow<T extends SyncTableName>(
   db: CrosstuneDb,
   table: T,
   row: LocalRows[T],
-  { resend = false }: { resend?: boolean } = {},
+  { resend = false, answered = [] }: { resend?: boolean; answered?: readonly AIPermission[] } = {},
 ): Promise<string> {
   const rows = rowsTable(db, table)
   const stored = await rows.get(row.id)
@@ -85,6 +93,9 @@ export async function putRow<T extends SyncTableName>(
     updated_at: stamped.updated_at,
     data: toChangeData(stamped, table),
     ...(resend && { resend: true }),
+    ...(answered.length > 0 && {
+      answered_at: Object.fromEntries(answered.map((answer) => [answer, stamped.updated_at])),
+    }),
   })
   return stamped.updated_at
 }

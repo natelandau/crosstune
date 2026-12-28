@@ -13,7 +13,7 @@ const META_DOWNLOADS_HELD_FOR_SPACE = 'downloads_held_for_space'
 /** The filters the Recordings tab shows its recordings by. */
 export const META_RECORDINGS_FILTERS = 'recordings_filters'
 export const META_SCAN_INVERT = 'scan_invert'
-const META_AI_TURNED_OFF = 'ai_turned_off'
+export const META_AI_TURNED_OFF = 'ai_turned_off'
 /** Recordings and scans the server refused for the plan. Their changes wait in the outbox: a scan's
  * for the next push, a recording's until there is room or the account is Premium. */
 export const META_LOCAL_ONLY_ROWS = 'premium_holds'

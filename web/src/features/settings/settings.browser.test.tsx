@@ -529,14 +529,15 @@ it('keeps a yes from the switch when an older one was not taken back', async () 
   ).saved
   const storeNo = vi.fn(async () => {})
   storeNo.mockRejectedValueOnce(new Error('The disk is full.'))
-  await expect(answers.refuse({ kind: 'photos' }, { storeNo }).saved).rejects.toThrow()
+  const store = { storeNo, withdrawYes: async () => {} }
+  await expect(answers.refuse({ kind: 'photos' }, store).saved).rejects.toThrow()
   storeNo.mockClear()
 
   const reading = page.getByRole('switch', { name: READ_LISTS_WITH_AI })
   await page.elementLocator(reading.element().closest('label')!).click()
   await expect.element(reading).toBeChecked()
   await expect.poll(() => answers.isTakenBack('photos')).toBe(false)
-  await answers.startImport({ storeNo })
+  await answers.startImport(store)
   expect(storeNo).not.toHaveBeenCalled()
 })
 

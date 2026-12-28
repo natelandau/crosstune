@@ -6,6 +6,8 @@ import { compareCreation } from '../sync/timestamps'
 import { getLocalOnlyRows } from './meta'
 import type { CrosstuneDb } from './schema'
 import {
+  AI_ANSWERS,
+  type AIPermission,
   isEventTable,
   isFileTable,
   rowKey,
@@ -49,7 +51,7 @@ async function queueOver(
   entry: Omit<OutboxEntry, 'seq'>,
   existing: OutboxEntry | undefined,
 ): Promise<void> {
-  const { cascaded: added = [], ...change } = entry
+  const { cascaded: added = [], ...change } = withGivenAnswers(entry, existing)
   const cascaded = mergeCascaded(entry, existing?.cascaded ?? [], added)
   // A cascading table's delete always carries `cascaded`, even an empty list, since the server
   // reads a list as every row the device deleted and a missing one as a client that names none.
@@ -62,6 +64,39 @@ async function queueOver(
   } else {
     await db.outbox.add(queued)
   }
+}
+
+/**
+ * Leave every AI answer out of a settings change, but the ones that this write or the change it
+ * replaces gave.
+ */
+function withGivenAnswers(
+  entry: Omit<OutboxEntry, 'seq'>,
+  existing: OutboxEntry | undefined,
+): Omit<OutboxEntry, 'seq'> {
+  if (entry.table !== 'user_settings' || !entry.data) return entry
+  const answered = { ...existing?.answered_at, ...entry.answered_at }
+  const data = { ...entry.data }
+  for (const answer of AI_ANSWERS) if (!answered[answer]) delete data[answer]
+  return { ...entry, data, answered_at: answered }
+}
+
+/**
+ * Take AI answers out of a queued settings change, so no push sends them. Call with the row's
+ * queued change, read in the caller's transaction.
+ */
+export async function dropAnswers(
+  db: CrosstuneDb,
+  pending: OutboxEntry,
+  dropped: readonly AIPermission[],
+): Promise<void> {
+  const data = { ...pending.data }
+  const answered = { ...pending.answered_at }
+  for (const answer of dropped) {
+    delete data[answer]
+    delete answered[answer]
+  }
+  await db.outbox.put({ ...pending, data, answered_at: answered })
 }
 
 /** The refs of both lists without duplicates, earlier ones first, cut to `MAX_CASCADED_ROWS`,
