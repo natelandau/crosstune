@@ -57,7 +57,10 @@ extension StoreWriter {
                 stored.setAIAnswer(answer.field, to: answer.isYes)
             }
             stored.serverSeq = server.serverSeq
-            try stored.update(db, columns: taken + [.serverSeq])
+            // The clock of another device can be ahead. The next change here is stamped after this time, so
+            // the server does not take it for one made before its row. The change that waits keeps its time.
+            stored.updatedAt = max(stored.updatedAt, server.updatedAt)
+            try stored.update(db, columns: taken + [.serverSeq, .updatedAt])
             try leaveOutOfPush(settled, of: UserSettings.self, id: server.id)
             isSettled = false
         }

@@ -1425,6 +1425,25 @@ struct ImportPhotosTests {
         }
     }
 
+    /// The sync that Discard cancels still says that it is done, and the yes is stored here.
+    @Test(arguments: [ReadingPress.continueOnPhotos, .continueOnText])
+    func nothingIsSentAfterADiscardDuringTheSync(press: ReadingPress) async throws {
+        let (service, syncs) = (FakeImportService(limit: nil), Syncs())
+        let (model, makePress) = try await ready(for: press, service, syncs)
+        syncs.end = .isHeld
+        try await makePress()
+        try await eventually { syncs.count == 1 }
+
+        model.requestClose()
+        #expect(model.confirmsDiscard)
+        model.discard()
+        #expect(model.isClosed)
+        // Time for a wrong send.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(service.sentPages.count + service.sentTexts.count == 0)
+        #expect(syncs.count == 1)
+    }
+
     /// The question about edits can stay open for long, so only the press on Discard starts the read.
     @Test(arguments: [Syncs.End.keepsTheYes, .bringsANo, .fails])
     func aReadThatReplacesEditsSyncsAfterDiscard(end: Syncs.End) async throws {

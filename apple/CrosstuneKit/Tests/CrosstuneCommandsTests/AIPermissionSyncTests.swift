@@ -231,6 +231,27 @@ private struct SettingsPush {
         #expect(server.allowed == [false, false])
     }
 
+    /// The clock of the other device is ahead, so its no has a later time than the yes that answers it.
+    @Test func aYesOverANoFromAClockAheadCounts() async throws {
+        var server = SettingsServer()
+        server.answerElsewhere(photos: false, text: true, at: noon)
+        try await pull(server)
+        try await changeAnotherSetting(at: 1)
+        let push = try await leaving()
+        try await changeAnotherSetting("standard", at: 2)
+        server.answerElsewhere(photos: false, text: false, at: later(50))
+        try await settle(push, with: &server)
+        #expect(try await allowedHere() == [false, false])
+        // The change that waits keeps the time when the person made it.
+        #expect(try await leaving().entry.updatedAt == later(2))
+
+        try await allow(.text, true, at: 3)
+        try await sync(&server)
+        #expect(server.allowed == [false, true])
+        #expect(try await allowedHere() == [false, true])
+        #expect(try await store.pendingChangeCount() == 0)
+    }
+
     /// The person is asked once more, instead of a yes that may be older than a no.
     @Test func aNoFromAServerThatDoesNotSayWhatWasSeenEndsTheYes() async throws {
         var server = SettingsServer()
