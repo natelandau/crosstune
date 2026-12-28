@@ -90,7 +90,11 @@ struct AccountOfferRow: View {
     @Environment(\.store) private var store
     @Environment(\.diagnostics) private var diagnostics
     @State private var model: AccountOfferModel?
-    @State private var showsSignUp = false
+    #if os(macOS)
+        @State private var showsSignUp = false
+    #else
+        @Environment(\.openShellSheet) private var openShellSheet
+    #endif
 
     var body: some View {
         content
@@ -103,7 +107,11 @@ struct AccountOfferRow: View {
                 model = made
                 await made.shown()
             }
-            .sheet(isPresented: $showsSignUp, onDismiss: { answered(.create) }, content: { SignInSheet(mode: .signUp) })
+            #if os(macOS)
+                .sheet(
+                    isPresented: $showsSignUp, onDismiss: { answered(.create) },
+                    content: { SignInSheet(mode: .signUp) })
+            #endif
     }
 
     private var content: some View {
@@ -129,7 +137,11 @@ struct AccountOfferRow: View {
 
     private func create() {
         model?.answered(.create)
-        showsSignUp = true
+        #if os(macOS)
+            showsSignUp = true
+        #else
+            openShellSheet?(.signIn(.signUp)) { answered(.create) }
+        #endif
     }
 
     private func decline() {

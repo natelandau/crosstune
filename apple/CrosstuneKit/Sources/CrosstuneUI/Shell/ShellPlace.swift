@@ -75,6 +75,9 @@ final class ShellPlace {
     /// The ``ShellPresentedSheet`` that is open, and what presents it. Its host never changes while it
     /// shows, since a sheet that moves is a new sheet and loses what was typed in it.
     private var presented: (sheet: ShellPresentedSheet, host: ShellSheetHost)?
+    /// What the view that opened the ``ShellPresentedSheet`` does once it closes. A change of the
+    /// window can make that view again, so it cannot wait for this itself.
+    @ObservationIgnored private var onPresentedSheetClosed: (() -> Void)?
     /// What becomes of the Settings sheet once the ``ShellPresentedSheet`` closes.
     private enum SettingsSheetChange {
         /// The window narrowed on the Settings tab under the other sheet, and can present only one.
@@ -323,14 +326,27 @@ final class ShellPlace {
         guard !shown else { return }
         catalogReplacesSettings = false
         // The sheet over Settings goes with it.
-        if presented?.host == .settingsSheet { presented = nil }
+        if presented?.host == .settingsSheet {
+            presented = nil
+            reportPresentedSheetClosed()
+        }
         changeAfterPresentedSheet = nil
     }
 
     /// Opens a sheet of the shell over what the window shows: the Settings sheet while that is
     /// up, else the window itself.
-    func openSheet(_ sheet: ShellPresentedSheet) {
+    ///
+    /// - Parameter onClosed: Runs once the sheet has closed.
+    func openSheet(_ sheet: ShellPresentedSheet, onClosed: @escaping () -> Void = {}) {
         presented = (sheet, settingsSheetShown ? .settingsSheet : .window)
+        onPresentedSheetClosed = onClosed
+    }
+
+    /// Tells what opened the ``ShellPresentedSheet`` that it closed, once.
+    private func reportPresentedSheetClosed() {
+        let onClosed = onPresentedSheetClosed
+        onPresentedSheetClosed = nil
+        onClosed?()
     }
 
     /// The open ``ShellPresentedSheet``, for the host that presents it.
@@ -345,6 +361,7 @@ final class ShellPlace {
     /// Puts Settings where the window's size wants it, or closes it when the person went elsewhere,
     /// once the ``ShellPresentedSheet`` that held it back has gone.
     func presentedSheetClosed() {
+        reportPresentedSheetClosed()
         let change = changeAfterPresentedSheet
         changeAfterPresentedSheet = nil
         switch change {

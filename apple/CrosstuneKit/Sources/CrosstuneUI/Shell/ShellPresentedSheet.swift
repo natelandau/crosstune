@@ -25,8 +25,9 @@ struct ShellSheetOpener: Equatable {
         self.place = place
     }
 
-    @MainActor func callAsFunction(_ sheet: ShellPresentedSheet) {
-        place.openSheet(sheet)
+    /// - Parameter onClosed: Runs once the sheet has closed, also when the view that opened it is gone.
+    @MainActor func callAsFunction(_ sheet: ShellPresentedSheet, onClosed: @escaping () -> Void = {}) {
+        place.openSheet(sheet, onClosed: onClosed)
     }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {

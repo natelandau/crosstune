@@ -205,19 +205,29 @@ struct AccountOfferSheets: ViewModifier {
     @Binding var offer: AccountOffer?
 
     @State private var opensSignUp = false
-    @State private var showsSignUp = false
+    #if os(macOS)
+        @State private var showsSignUp = false
+    #else
+        @Environment(\.openShellSheet) private var openShellSheet
+    #endif
 
     func body(content: Content) -> some View {
         content
-            .sheet(
-                item: $offer,
-                onDismiss: {
-                    showsSignUp = opensSignUp
-                    opensSignUp = false
-                }
-            ) { offer in
+            .sheet(item: $offer, onDismiss: offerClosed) { offer in
                 AccountOfferSheet(accountOffer: offer) { opensSignUp = true }
             }
-            .sheet(isPresented: $showsSignUp) { SignInSheet(mode: .signUp) }
+            #if os(macOS)
+                .sheet(isPresented: $showsSignUp) { SignInSheet(mode: .signUp) }
+            #endif
+    }
+
+    private func offerClosed() {
+        guard opensSignUp else { return }
+        opensSignUp = false
+        #if os(macOS)
+            showsSignUp = true
+        #else
+            openShellSheet?(.signIn(.signUp))
+        #endif
     }
 }

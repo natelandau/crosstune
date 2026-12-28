@@ -1259,6 +1259,30 @@ struct ShellPlaceTests {
         #expect(place.presentedSheet(from: .settingsSheet).wrappedValue == nil)
     }
 
+    /// A turn can make the row that opened the sheet again, so the shell keeps what the row waits for.
+    @Test(arguments: [false, true])
+    func theOpenerOfASheetHearsOnceThatItClosed(closesWithSettings: Bool) {
+        let place = ShellPlace()
+        place.restore(tab: .catalog, compact: true)
+        if closesWithSettings { place.showSettings() }
+        var closedCount = 0
+        ShellSheetOpener(place: place)(.signIn(.signUp)) { closedCount += 1 }
+        place.widened()
+        place.narrowed()
+        #expect(closedCount == 0)
+
+        if closesWithSettings {
+            place.settingsSheetChanged(shown: false)
+        } else {
+            place.presentedSheet(from: .window).wrappedValue = nil
+        }
+        place.presentedSheetClosed()
+        place.openSheet(.exportData)
+        place.presentedSheet(from: .window).wrappedValue = nil
+        place.presentedSheetClosed()
+        #expect(closedCount == 1)
+    }
+
     @Test func theMacSidebarShowsTheTunerRow() {
         let place = ShellPlace()
         place.showSidebarRoot(.tuner)

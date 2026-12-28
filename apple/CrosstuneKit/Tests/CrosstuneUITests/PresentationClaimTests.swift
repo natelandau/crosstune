@@ -127,9 +127,7 @@ struct PresentationClaimTests {
         #expect(try files(calling: "DeleteAccountSheet") == ["ShellPresentedSheet.swift"])
         // The offer after a purchase covers the window from the shell's own body.
         #expect(
-            try files(calling: "SignInSheet") == [
-                "ShellPresentedSheet.swift", "AfterPurchaseOffer.swift", "AccountOffer.swift", "AccountOfferRow.swift",
-            ])
+            try files(calling: "SignInSheet") == ["ShellPresentedSheet.swift", "AfterPurchaseOffer.swift"])
         let presenter = ".modifier(ShellPresentedSheets(place: place, host: .window))"
         // With no opener, a button that opens one of these sheets does nothing and gives no error.
         let opener = ".environment(\\.openShellSheet, ShellSheetOpener(place: place))"
