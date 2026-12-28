@@ -45,12 +45,8 @@ final class PhotoPages {
     private var run: Run?
     /// The reads left for the pages that the run has not sent.
     private var readsLeft: Int?
-    /// Tells a send of a run that was stopped from the ones of the run after it.
-    private var runCount = 0
     private var sends: [Int: Task<Void, Never>] = [:]
     private var sendCount = 0
-    /// Whether the run waits for the sends of the one before it, whose answers can still come.
-    private var waitsForEarlierSends = false
     /// Ends once the last send has asked for the stored answer, or is over.
     private var lastTurn: AsyncStream<Void>?
     private var pageCount = 0
@@ -59,7 +55,12 @@ final class PhotoPages {
     private(set) var preparing: Task<Void, Never>?
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
-    var isReading: Bool { run != nil }
+    /// Whether a run sends pages.
+    var isRunning: Bool { run != nil }
+    /// Whether an answer can still come, also for a page of a run that was stopped.
+    var isReading: Bool { isRunning || pages.contains(where: \.isSending) }
+    /// Whether a page has no answer, and none can come before it is sent.
+    var hasPagesToSend: Bool { pages.contains { $0.isWaiting || $0.hasFailed } }
     var isPreparing: Bool { pages.contains { $0.image == nil } }
     var isAllRead: Bool { pages.allSatisfy(\.isRead) }
 
@@ -73,6 +74,8 @@ final class PhotoPages {
             }
         }
     }
+
+    var pagesWithTunes: [PhotoPage.ID] { pages.filter { $0.tunes?.isEmpty == false }.map(\.id) }
 
     // MARK: Choosing
 
@@ -117,6 +120,7 @@ final class PhotoPages {
     /// Lets every photo go, with what was read from it.
     func clear() {
         stopReading()
+        for send in sends.values { send.cancel() }
         preparing?.cancel()
         originals = [:]
         decoder = PhotoDecoder()
@@ -139,62 +143,51 @@ final class PhotoPages {
         if self.run == nil { start(run) } else { sendWaitingPages() }
     }
 
-    /// Sends one page that failed once more, with the pages that wait.
+    /// Sends one page that has no answer once more, with the pages that wait.
     func retry(_ id: PhotoPage.ID, _ run: Run) {
-        guard let index = pages.firstIndex(where: { $0.id == id }), pages[index].hasFailed else { return }
-        pages[index].reading = .waiting
+        guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
+        if pages[index].hasFailed { pages[index].reading = .waiting }
+        guard pages[index].isWaiting else { return }
         readWaitingPages(run)
     }
 
-    /// Starts a run once no send of an earlier one is left, since a page can still get its answer from
-    /// that one.
+    /// Starts a run. The pages that an earlier run sent take part in it.
     private func start(_ run: Run) {
-        stopReading()
         stop = nil
         self.run = run
         readsLeft = run.readsLeft
-        guard !sends.isEmpty else { return sendWaitingPages() }
-        waitsForEarlierSends = true
-        let runCount = runCount
-        Task {
-            await finishSends()
-            guard runCount == self.runCount else { return }
-            waitsForEarlierSends = false
-            sendWaitingPages()
-        }
+        sendWaitingPages()
     }
 
-    /// Stops the run, and does not say that it ended. A page whose answer still comes keeps it.
-    func stopReading() {
-        runCount += 1
-        run = nil
-        waitsForEarlierSends = false
-        for send in sends.values { send.cancel() }
-        for index in pages.indices where pages[index].isSending { pages[index].reading = .waiting }
-    }
+    /// Stops the run, and does not say that it ended. No page goes out from now on. The ones that are
+    /// out are paid for, so they finish and keep their answer.
+    func stopReading() { run = nil }
 
-    /// Waits until no send runs, also of a run that was stopped.
+    /// Says why the pages that wait are not sent, when no run tries to.
+    func skipWaitingPages(because stop: Stop) { self.stop = stop }
+
+    /// Waits until no send is left, also of a run that was stopped.
     func finishSends() async {
-        for send in sends.values { await send.value }
+        while let send = sends.values.first { await send.value }
     }
 
     private func sendWaitingPages() {
-        guard let run, !waitsForEarlierSends else { return }
+        guard let run else { return }
         while stop == nil, readsLeft != 0, pages.count(where: \.isSending) < Self.mostSending,
             let index = pages.firstIndex(where: \.isWaiting), let image = pages[index].image
         {
             pages[index].reading = .sending
             readsLeft = readsLeft.map { $0 - 1 }
             sendCount += 1
-            let (send, id, runCount, earlierTurn) = (sendCount, pages[index].id, runCount, lastTurn)
+            let (send, id, earlierTurn) = (sendCount, pages[index].id, lastTurn)
             let (turn, endTurn) = AsyncStream.makeStream(of: Void.self)
             lastTurn = turn
             sends[send] = Task {
                 // One after the other, so the pages are sent in order.
                 if let earlierTurn { for await _ in earlierTurn {} }
-                await self.send(image, of: id, number: index + 1, in: run, runCount) {
+                await self.send(image, of: id, number: index + 1) {
                     defer { endTurn.finish() }
-                    return await run.isAllowed()
+                    return await self.canSend()
                 }
                 endTurn.finish()
                 sends[send] = nil
@@ -210,29 +203,35 @@ final class PhotoPages {
         run.didEnd()
     }
 
+    /// Whether a page can go out now: a run wants it, nothing has stopped that run, and the person
+    /// still allows it.
+    private func canSend() async -> Bool {
+        guard let run, stop == nil else { return false }
+        let isAllowed = await run.isAllowed()
+        guard self.run != nil, stop == nil else { return false }
+        if !isAllowed { stop = .notAllowed }
+        return isAllowed
+    }
+
     private func send(
-        _ image: PageImage, of id: PhotoPage.ID, number: Int, in run: Run, _ runCount: Int,
-        isAllowed: @escaping @Sendable () async -> Bool
+        _ image: PageImage, of id: PhotoPage.ID, number: Int, isAllowed: @escaping @Sendable () async -> Bool
     ) async {
-        guard runCount == self.runCount else { return }
-        let service = run.service()
-        if stop == nil, service == nil { stop = .noService }
-        guard stop == nil, let service else {
-            finish(id, .waiting)
-            return
+        guard let run, stop == nil else { return finish(id, .waiting) }
+        guard let service = run.service() else {
+            stop = .noService
+            return finish(id, .waiting)
         }
         do {
             let result = try await service.readPhoto(image.jpeg, page: number, isAllowed: isAllowed)
-            // The person paid for this answer, so it stays also when the run was stopped.
             finish(id, .read(result.tunes))
         } catch {
-            guard runCount == self.runCount else { return }
+            // The person let the photos go, which cancels their sends.
+            guard pages.contains(where: { $0.id == id }) else { return }
             // The API may have counted it, and then refuses the page after the last read itself.
             readsLeft = readsLeft.map { $0 + 1 }
             switch error as? ImportFailure {
-            case .notAllowed:
-                if stop == nil { stop = .notAllowed }
-                finish(id, .waiting)
+            // Either the stop says why, or the run was stopped. The next run sends the page.
+            case .notAllowed: finish(id, .waiting)
             case .freeLimit, .dailyLimit, .monthlyLimit, .notConfigured, .offline:
                 if stop == nil { stop = (error as? ImportFailure).map(Stop.failure) }
                 finish(id, .waiting)

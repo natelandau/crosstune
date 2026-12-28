@@ -20,12 +20,7 @@ extension ImportModel {
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
     /// Asks how many reads are left. Call it when the sheet opens, since it also wakes the API.
-    func loadAllowance() async {
-        // A read that was stopped can still count until it is over.
-        await photos.finishSends()
-        let read = Set(photos.pages.filter(\.isRead).map(\.id))
-        if await reads.load(from: importService()) { countedPages = read }
-    }
+    func loadAllowance() async { await reads.load(from: importService()) }
 
     // MARK: Permission
 
@@ -57,7 +52,7 @@ extension ImportModel {
         guard case .permission = page, let purpose = permissionPurpose, !isReading, !confirmsDiscard else { return }
         switch purpose {
         case .readText(let untidy): Task { await openReview(ofText: untidy, read: untidy.list) }
-        case .readPhotos where !photos.tunes.isEmpty: Task { await openPhotoReview() }
+        case .readPhotos where !photos.tunes.isEmpty: Task { await goOnToPhotoReview() }
         case .choosePhotos where history.previous == .photos: changePage { $0.goBack() }
         case .readPhotos, .choosePhotos: changePage { $0 = ImportPageHistory() }
         }
@@ -176,23 +171,33 @@ extension ImportModel {
 
     // MARK: Reading photos
 
-    /// Reads the photos that wait, or opens the review of the ones that were read. With the same photos
-    /// as the last time, the review that Back left opens again with the person's changes.
+    /// Reads the photos that have no answer, or opens the review of the ones that were read. A review
+    /// of the same photos that the person changed stays, and the photos with no answer show before it.
     func continueFromPhotos() async {
-        guard !history.isNext(from: .photos(in: photos)) else { return await goForward() }
+        if !photos.isAllRead, hasEdits, case .photos(photos.pages.map(\.id), _)? = history.nextBasis {
+            return showPhotosBeforeReview()
+        }
         guard !photos.isAllRead else {
+            guard !history.isNext(from: .photos(in: photos)) else { return await goForward() }
             // The page of the read says which photos have no tunes.
             guard !photos.tunes.isEmpty else { return replaceImport { $0.openReading(of: .photos) } }
             return await openPhotoReview()
         }
-        if isOfflineNow() || importService() == nil || reads.limitOnPhotos != nil {
-            guard photos.tunes.isEmpty else { return await openPhotoReview() }
+        // The answer of a photo that is out comes whatever stops the others.
+        if !photos.isReading, let stop = stopOnPhotos {
+            guard photos.tunes.isEmpty else {
+                photos.skipWaitingPages(because: stop)
+                return await openPhotoReview()
+            }
             // The page shows a limit already.
             if photosNote == nil { failure = sourcesNote }
             return
         }
-        let store = store
-        let result = await read(for: startReading()) { await AIPermission.isGiven(for: .photos, in: store) }
+        let (store, hasPagesToSend) = (store, photos.hasPagesToSend)
+        let result = await read(for: startReading()) {
+            guard hasPagesToSend else { return true }
+            return await AIPermission.isGiven(for: .photos, in: store)
+        }
         guard let result else { return }
         let isGiven = (try? result.get()) == true
         replaceImport { model in
@@ -200,10 +205,37 @@ extension ImportModel {
         }
     }
 
+    /// Why no photo can be sent now, or nil when one can.
+    private var stopOnPhotos: PhotoPages.Stop? {
+        if isOfflineNow() { return .failure(.offline) }
+        if importService() == nil { return .noService }
+        return reads.limitOnPhotos.map(PhotoPages.Stop.failure)
+    }
+
+    /// Shows the photos with no answer before the review that the person changed. The ones that Back
+    /// kept from being sent go out now.
+    private func showPhotosBeforeReview() {
+        openReadingBeforeReview()
+        let isInterrupted = photos.stop == nil || photos.stop == .notAllowed
+        if photos.isReading || (isInterrupted && photos.pages.contains(where: \.isWaiting)) {
+            photos.readWaitingPages(photoRun)
+        }
+    }
+
+    /// Opens the review of the tunes that were found. The one that Back left stays when it has them all.
+    func goOnToPhotoReview() async {
+        if case .photos(_, photos.pagesWithTunes)? = history.nextBasis { return await goForward() }
+        await openPhotoReview()
+    }
+
     /// Whether the read stopped for a reason that can be over, so the same photos can be sent again.
     var canRetryPhotos: Bool {
         guard showsPhotoReading, !photos.isReading else { return false }
-        return photos.stop == .failure(.offline) || photos.stop == .noService
+        switch photos.stop {
+        case .noService, .failure(.offline): return true
+        case .failure: return reads.limitOnPhotos == nil
+        case .notAllowed, nil: return false
+        }
     }
 
     /// Sends every photo that was not read again.
@@ -212,7 +244,7 @@ extension ImportModel {
         photos.read(photoRun)
     }
 
-    /// Sends a page that failed once more.
+    /// Sends a page that has no answer once more.
     func retryPage(_ id: PhotoPage.ID) {
         guard showsPhotoReading else { return }
         photos.retry(id, photoRun)
@@ -225,11 +257,12 @@ extension ImportModel {
 
     private var photoRun: PhotoPages.Run {
         let (store, page) = (store, pageChanges)
-        let uncounted = photos.pages.count { $0.isRead && !countedPages.contains($0.id) }
+        let uncounted = photos.pages.count { ($0.isRead || $0.isSending) && !countedPages.contains($0.id) }
         return PhotoPages.Run(
             service: importService,
             isAllowed: { await AIPermission.isGiven(for: .photos, in: store) },
-            readsLeft: reads.photosLeft.map { max(0, $0 - uncounted) },
+            // A number that is about to change stops nothing. The API refuses what is too many.
+            readsLeft: reads.isLoading ? nil : reads.photosLeft.map { max(0, $0 - uncounted) },
             limit: reads.freeReadsLeft == nil ? .monthlyLimit : .freeLimit,
             didEnd: { [weak self] in
                 // Continue shows now, under a press that was not meant for it.
@@ -239,7 +272,8 @@ extension ImportModel {
     }
 
     /// Goes on once no more pages are sent. A page with no tunes, or one that was not read, keeps the
-    /// person where it says so.
+    /// person where it says so. So does a review that the person changed, since going on would ask
+    /// about it with no press.
     private func photosWereRead(on page: Int) async {
         if case .failure(let failure) = photos.stop { reads.meet(failure, reading: .photos) }
         Task { await loadAllowance() }
@@ -248,8 +282,8 @@ extension ImportModel {
         guard page == pageChanges, !photos.isReading else { return }
         if photos.stop == .notAllowed {
             ask(.photos, for: .readPhotos)
-        } else if photos.pages.allSatisfy({ $0.tunes?.isEmpty == false }) {
-            await openPhotoReview()
+        } else if !hasEdits, photos.pages.allSatisfy({ $0.tunes?.isEmpty == false }) {
+            await goOnToPhotoReview()
         }
     }
 
@@ -329,5 +363,7 @@ extension ImportModel {
 }
 
 extension ImportBasis {
-    @MainActor static func photos(in photos: PhotoPages) -> ImportBasis { .photos(photos.pages.map(\.id)) }
+    @MainActor static func photos(in photos: PhotoPages) -> ImportBasis {
+        .photos(given: photos.pages.map(\.id), withTunes: photos.pagesWithTunes)
+    }
 }

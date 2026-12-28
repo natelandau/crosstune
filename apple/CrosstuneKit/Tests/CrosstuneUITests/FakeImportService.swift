@@ -20,7 +20,6 @@ final class FakeImportService: ImportService {
         var textAnswer = Answer.tunes(["Read with AI"])
         var held: Set<Int> = []
         var heldBeforeSend: Set<Int> = []
-        var answersAfterCancel = false
         var askedPages: [Int] = []
         var sentPages: [Int] = []
         var sentPhotos: [Data] = []
@@ -57,8 +56,6 @@ final class FakeImportService: ImportService {
             $0.heldBeforeSend.subtract(pages)
         }
     }
-    /// Lets a read that was sent give its answer also after the app cancelled it.
-    func answerAfterCancel() { state.withLock { $0.answersAfterCancel = true } }
     func holdAllowance() { state.withLock { $0.isAllowanceHeld = true } }
     func releaseAllowance() { state.withLock { $0.isAllowanceHeld = false } }
     func makeAllowanceKnown() { state.withLock { $0.isAllowanceKnown = true } }
@@ -72,6 +69,8 @@ final class FakeImportService: ImportService {
     var sentPages: [Int] { state.withLock(\.sentPages) }
     var sentPhotos: [Data] { state.withLock(\.sentPhotos) }
     var sentTexts: [String] { state.withLock(\.sentTexts) }
+    /// The reads that were sent, and have no answer and were not cancelled.
+    var running: Int { state.withLock(\.running) }
     var mostRunning: Int { state.withLock(\.mostRunning) }
 
     // MARK: ImportService
@@ -125,13 +124,7 @@ final class FakeImportService: ImportService {
         }
         if isOverLimit { throw ImportFailure.freeLimit }
         defer { state.withLock { $0.running -= 1 } }
-        while state.withLock({ $0.held.contains(page) }) {
-            if state.withLock(\.answersAfterCancel) {
-                await Task.detached { try? await Task.sleep(for: .milliseconds(2)) }.value
-            } else {
-                try await Task.sleep(for: .milliseconds(2))
-            }
-        }
+        while state.withLock({ $0.held.contains(page) }) { try await Task.sleep(for: .milliseconds(2)) }
         switch answer {
         case .failure(let failure): throw failure
         case .tunes(let titles):

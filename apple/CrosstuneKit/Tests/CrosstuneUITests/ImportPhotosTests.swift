@@ -539,28 +539,115 @@ struct ImportPhotosTests {
 
     /// The person can press Back and Continue before a page that was sent has its answer, and can
     /// pay for each send.
-    @Test(arguments: [true, false])
-    func aPageIsNotSentAgainWhileItsAnswerCanStillCome(answerComes: Bool) async throws {
+    @Test(arguments: [false, true])
+    func aPageIsNotSentAgainWhileItsAnswerCanStillCome(isRefused: Bool) async throws {
         let service = FakeImportService()
-        service.answerAfterCancel()
-        service.hold(1)
-        service.answer(page: 1, answerComes ? .tunes(["First"]) : .failure(.timedOut))
+        service.hold(1, 2)
+        if isRefused { service.answer(page: 1, .failure(.refused)) }
         try await seed(photos: true)
-        let model = try await holding(2, service)
+        let model = try await holding(4, service)
         await model.pressContinue()
-        try await eventually { service.sentPages.contains(1) && model.photos.pages.last?.isRead == true }
-        service.answer(page: 1, .tunes(["Second"]))
+        try await eventually { service.sentPages.count == 2 }
 
         model.back()
         await model.pressContinue()
         #expect(model.page == .reading)
         #expect(model.photos.isReading)
-        // The page is not on its way a second time.
-        #expect(model.photos.pages.first?.isWaiting == true)
+        #expect(model.photos.pages.first?.isSending == true)
+        // The pages that wait do not wait for every page of before.
+        service.release(2)
+        try await eventually { service.sentPages.sorted() == [1, 2, 3, 4] }
+        #expect(service.running >= 1)
+
+        service.release(1)
+        try await eventually { model.photos.isReading == false }
+        if isRefused {
+            #expect(model.page == .reading)
+            #expect(model.photos.pages.first?.hasFailed == true)
+        } else {
+            try await eventually { model.page == .review }
+            #expect(titles(model) == (1...4).map { "Tune of page \($0)" })
+        }
+        #expect(service.sentPages.count == 4)
+    }
+
+    @Test(arguments: [false, true])
+    func aPageThatWaitsForABusyAPIStaysAfterBack(continuesAtOnce: Bool) async throws {
+        let service = FakeImportService()
+        service.holdBeforeSend(1)
+        try await seed(photos: true)
+        let model = try await holding(1, service)
+        await model.pressContinue()
+        try await eventually { service.askedPages == [1] }
+
+        model.back()
+        if !continuesAtOnce {
+            service.release(1)
+            await model.photos.finishSends()
+            #expect(service.sentPages.isEmpty)
+            #expect(model.photos.pages.first?.isWaiting == true)
+        }
+        await model.pressContinue()
+        #expect(model.page == .reading)
         service.release(1)
         try await eventually { model.page == .review }
-        #expect(titles(model) == [answerComes ? "First" : "Second", "Tune of page 2"])
-        #expect(service.sentPages.count { $0 == 1 } == (answerComes ? 1 : 2))
+        #expect(service.sentPages == [1])
+    }
+
+    /// The API counts a read as soon as it is sent.
+    @Test func continueLeadsToTheLastFreeReadThatIsOut() async throws {
+        let service = FakeImportService(limit: 1)
+        service.hold(1)
+        try await seed(photos: true)
+        let model = try await holding(1, service)
+        await model.pressContinue()
+        try await eventually { service.sentPages == [1] }
+        model.back()
+        try await eventually { model.reads.freeReadsLeft == 0 }
+
+        await model.pressContinue()
+        #expect(model.page == .reading)
+        service.release(1)
+        try await eventually { model.page == .review }
+        #expect(service.sentPages == [1])
+    }
+
+    @Test func aPageThatIsOutIsCountedOnce() async throws {
+        let service = FakeImportService(limit: 3)
+        service.hold(1, 2)
+        try await seed(photos: true)
+        let model = try await holding(3, service)
+        await model.pressContinue()
+        try await eventually { service.sentPages.count == 2 }
+        model.back()
+        try await eventually { model.reads.freeReadsLeft == 1 }
+        #expect(model.freeReadsToUse == 1)
+
+        await model.pressContinue()
+        service.release(1, 2)
+        try await eventually { model.page == .review }
+        #expect(titles(model)?.count == 3)
+        #expect(service.sentPages.count == 3)
+    }
+
+    /// The question about a text can be the first to learn how many reads are left.
+    @Test func aPhotoThatWasReadIsNotCountedAgainAfterAText() async throws {
+        let service = FakeImportService(limit: 3, isAllowanceKnown: false)
+        try await seed(photos: true)
+        let model = try await holding(1, service)
+        await model.pressContinue()
+        try await eventually { model.page == .review && service.allowanceRequests == 2 }
+        await model.loadAllowance()
+        service.makeAllowanceKnown()
+
+        model.back()
+        model.back()
+        model.choose(.paste)
+        model.text = Self.untidyList
+        await model.continueFromPaste()
+        #expect(model.page == .permission(.text))
+        #expect(model.reads.freeReadsLeft == 2)
+        #expect(model.photosToCount == 0)
     }
 
     @Test func theTunesReadBeforeALimitReachTheReview() async throws {
@@ -615,24 +702,52 @@ struct ImportPhotosTests {
         let left = try await service.allowance()
         try await eventually { model.reads.freeReadsLeft == 10 - left.used }
         #expect(left.used >= 2)
+
+        guard way == .whileItReads else { return }
+        // The number is asked for again once the last answer is there.
+        service.use(3)
+        service.release(2)
+        try await eventually { model.reads.freeReadsLeft == 3 }
     }
 
-    @Test func leavingStopsTheReadAndKeepsWhatWasRead() async throws {
+    /// A page that was sent is paid for, so its answer is kept.
+    @Test(arguments: [false, true])
+    func backLetsThePagesThatWereSentFinish(isRefused: Bool) async throws {
         let service = FakeImportService()
         service.hold(2, 3)
+        if isRefused { service.answer(page: 2, .failure(.refused)) }
         try await seed(photos: true)
         let model = try await holding(4, service)
         await model.pressContinue()
         try await eventually { service.sentPages.count == 3 }
 
         model.back()
-        #expect(model.photos.isReading == false)
         service.release(2, 3)
         await model.photos.finishSends()
-        #expect(service.askedPages.count == 3)
-        #expect(model.review == nil)
-        #expect(model.photos.pages.first?.isRead == true)
-        #expect(model.photos.pages.last?.isWaiting == true)
+        #expect(service.askedPages == [1, 2, 3])
+        #expect(model.page == .photos)
+        #expect(model.photos.pages.map(\.isRead) == [true, !isRefused, true, false])
+        #expect(model.photos.pages.map(\.hasFailed) == [false, isRefused, false, false])
+
+        // Continue tries a page that failed again, and no other.
+        service.answer(page: 2, .tunes(["Tune of page 2"]))
+        await model.pressContinue()
+        try await eventually { model.page == .review }
+        #expect(titles(model) == (1...4).map { "Tune of page \($0)" })
+        #expect(service.sentPages.sorted() == (isRefused ? [1, 2, 2, 3, 4] : [1, 2, 3, 4]))
+    }
+
+    @Test func closingCancelsThePagesThatWereSent() async throws {
+        let service = FakeImportService()
+        service.hold(1)
+        try await seed(photos: true)
+        let model = try await holding(1, service)
+        await model.pressContinue()
+        try await eventually { service.running == 1 }
+        model.requestClose()
+        model.discard()
+        #expect(model.isClosed)
+        try await eventually { service.running == 0 }
     }
 
     // MARK: Choosing photos
@@ -710,6 +825,12 @@ struct ImportPhotosTests {
         #expect(model.page == .permission(.photos))
         #expect(model.isReading == false)
 
+        // Back would drop them.
+        model.back()
+        #expect(model.confirmsDiscard)
+        #expect(model.page == .permission(.photos))
+        model.confirmsDiscard = false
+
         await press({ await model.allowAI() }, in: model)
         #expect(model.page == .photos)
         try await eventually { model.photos.isPreparing == false }
@@ -758,25 +879,149 @@ struct ImportPhotosTests {
         #expect(service.sentPages == [1, 2])
     }
 
-    @Test(arguments: [false, true])
-    func editsStayInReachWhenAPageWasNotRead(addsAPhoto: Bool) async throws {
-        let service = FakeImportService()
+    /// A model on the review of two photos, of which the second one failed.
+    private func reviewingAfterAFailure(_ service: FakeImportService, isEdited: Bool) async throws -> ImportModel {
         service.answer(page: 2, .failure(.refused))
         try await seed(photos: true)
         let model = try await holding(2, service)
         await model.pressContinue()
         try await eventually { model.photos.isReading == false }
         await model.pressContinue()
-        let row = try #require(model.review?.rows.first?.key)
-        model.review?.setTitle("Edited", row: row)
+        #expect(model.page == .review)
+        if isEdited { model.review?.setTitle("Edited", row: try #require(model.review?.rows.first?.key)) }
+        return model
+    }
+
+    @Test(arguments: [false, true])
+    func editsStayInReachWhenAPageWasNotRead(addsAPhoto: Bool) async throws {
+        let service = FakeImportService()
+        let model = try await reviewingAfterAFailure(service, isEdited: true)
+        // Back leads to the page that says what was not read.
         model.back()
+        #expect(model.page == .reading)
+        model.back()
+        #expect(model.page == .photos)
         if addsAPhoto { try await add(photos(1, from: 3), to: model) }
         await model.pressContinue()
-
         #expect(model.confirmsDiscard == addsAPhoto)
-        #expect(model.page == (addsAPhoto ? .photos : .review))
+        #expect(model.page == (addsAPhoto ? .photos : .reading))
+        if !addsAPhoto {
+            await model.pressContinue()
+            #expect(model.page == .review)
+        }
         #expect(titles(model) == ["Edited"])
         #expect(service.sentPages.sorted() == [1, 2])
+    }
+
+    @Test func continueReadsThePageThatFailedAfterAReview() async throws {
+        let service = FakeImportService()
+        let model = try await reviewingAfterAFailure(service, isEdited: false)
+        model.back()
+        #expect(model.page == .reading)
+        model.back()
+        service.answer(page: 2, .tunes(["Found at last"]))
+        await model.pressContinue()
+        try await eventually { model.page == .review }
+        #expect(titles(model) == ["Tune of page 1", "Found at last"])
+
+        // Every page has its answer now.
+        model.back()
+        #expect(model.page == .photos)
+    }
+
+    @Test(arguments: [false, true])
+    func aPageCanBeReadAgainBesideAnEditedReview(findsTunes: Bool) async throws {
+        let service = FakeImportService()
+        let model = try await reviewingAfterAFailure(service, isEdited: true)
+        model.back()
+        service.answer(page: 2, .tunes(findsTunes ? ["Found at last"] : []))
+        service.hold(2)
+        try retryPage(2, in: model)
+        try await eventually { service.sentPages.count == 3 }
+        // Leaving the read and going on leads back to it.
+        model.back()
+        #expect(model.page == .photos)
+        await model.pressContinue()
+        #expect(model.page == .reading)
+        #expect(model.photos.isReading)
+        service.release(2)
+        try await eventually { model.photos.isReading == false }
+        #expect(model.page == .reading)
+
+        await model.pressContinue()
+        #expect(model.confirmsDiscard == findsTunes)
+        if findsTunes {
+            #expect(titles(model) == ["Edited"])
+            model.discard()
+            try await eventually { model.page == .review }
+            #expect(titles(model) == ["Tune of page 1", "Found at last"])
+        } else {
+            #expect(model.page == .review)
+            #expect(titles(model) == ["Edited"])
+        }
+        #expect(service.sentPages.count == 3)
+    }
+
+    @Test func theQuestionAboutAIKeepsAnEditedReview() async throws {
+        let service = FakeImportService()
+        let model = try await reviewingAfterAFailure(service, isEdited: true)
+        try await allow(.photos, false)
+        model.back()
+        try retryPage(2, in: model)
+        try await eventually { model.page == .permission(.photos) }
+        model.declineAI()
+        try await eventually { model.page == .review }
+        #expect(titles(model) == ["Edited"])
+        #expect(model.confirmsDiscard == false)
+        #expect(service.sentPages.count == 2)
+    }
+
+    @Test func aPhotoAddedOfflineIsReadOnceTheConnectionIsBack() async throws {
+        let connection = Connection()
+        let service = FakeImportService()
+        try await seed(photos: true)
+        let model = try await holding(1, service, connection: connection)
+        await model.pressContinue()
+        try await eventually { model.page == .review }
+        model.back()
+        connection.isOffline = true
+        try await add(photos(1, from: 2), to: model)
+        await model.pressContinue()
+        #expect(titles(model) == ["Tune of page 1"])
+
+        // The page says why the photo was not read.
+        model.back()
+        #expect(model.page == .reading)
+        #expect(model.canRetryPhotos)
+        model.back()
+        connection.isOffline = false
+        await model.pressContinue()
+        try await eventually { titles(model) == ["Tune of page 1", "Tune of page 2"] }
+        #expect(service.sentPages == [1, 2])
+    }
+
+    @Test func aReviewThatOpensDuringAReadLeadsBackToIt() async throws {
+        let service = FakeImportService()
+        service.hold(2, 3)
+        try await seed(photos: true)
+        let model = try await holding(4, service)
+        await model.pressContinue()
+        try await eventually { service.sentPages.count == 3 && model.photos.tunes.count == 1 }
+        model.back()
+        try await allow(.photos, false)
+        await model.pressContinue()
+        #expect(model.page == .permission(.photos))
+        model.declineAI()
+        try await eventually { model.page == .review }
+
+        model.back()
+        #expect(model.page == .reading)
+        #expect(model.photos.isReading)
+        service.release(2, 3)
+        try await eventually { model.photos.isReading == false }
+        #expect(model.page == .reading)
+        await model.pressContinue()
+        #expect(titles(model) == (1...3).map { "Tune of page \($0)" })
     }
 
     @Test func aReadThatEndsWaitsForTheDiscardQuestion() async throws {

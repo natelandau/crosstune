@@ -75,9 +75,9 @@ public enum ImportPage: Hashable, Sendable {
 /// again, with the person's edits.
 enum ImportBasis: Equatable, Sendable {
     case text(String)
-    /// Every photo that the person had given, also the ones that were not read. Another try at those
-    /// opens the page of the read, which takes the place of the page after the photos.
-    case photos([PhotoPage.ID])
+    /// Every photo that the person had given, and the ones among them that had tunes. The others can
+    /// still be read.
+    case photos(given: [PhotoPage.ID], withTunes: [PhotoPage.ID])
     /// The tab of the opened file, by its place.
     case tab(Int)
     /// The columns of the opened table.
@@ -105,32 +105,51 @@ struct ImportPageHistory: Equatable, Sendable {
     /// The page that Back left, when there is one.
     var next: ImportPage? { visits.indices.contains(index + 1) ? visits[index + 1].page : nil }
 
+    /// What the next page was made from, when there is one that says so.
+    var nextBasis: ImportBasis? { visits.indices.contains(index + 1) ? visits[index + 1].basis : nil }
+
     func contains(_ page: ImportPage) -> Bool { visits.contains { $0.page == page } }
 
     /// Whether the next page, whichever it is, was made from `basis`.
-    func isNext(from basis: ImportBasis) -> Bool {
-        visits.indices.contains(index + 1) && visits[index + 1].basis == basis
-    }
+    func isNext(from basis: ImportBasis) -> Bool { nextBasis == basis }
 
     /// Says that the page that shows was made again from other data.
     mutating func remakeCurrent(from basis: ImportBasis) { visits[index].basis = basis }
 
-    /// Opens a new page in place of any page ahead.
+    /// Opens a new page in place of any page ahead. When one page that only leads on follows another,
+    /// the pages ahead stay.
     mutating func open(_ page: ImportPage, from basis: ImportBasis? = nil) {
+        if page.isPassing, current.isPassing {
+            visits[index] = Visit(page: page, basis: basis)
+            return
+        }
         visits = visits[...index].filter { !$0.page.isPassing } + [Visit(page: page, basis: basis)]
         index = visits.count - 1
     }
 
-    /// Opens the page ahead again. Check ``next`` or ``isNext(from:)`` first.
+    /// Opens a page that only leads on, and keeps the pages ahead.
+    mutating func openBeforeNext(_ page: ImportPage) {
+        index += 1
+        visits.insert(Visit(page: page, basis: nil), at: index)
+    }
+
+    /// Goes back to a page that only leads on, and keeps the page that shows ahead.
+    mutating func goBack(toNew page: ImportPage) {
+        visits.insert(Visit(page: page, basis: nil), at: index)
+    }
+
+    /// Opens the page ahead again. Check ``next`` or ``isNext(from:)`` first. A page that only leads
+    /// on does not stay behind.
     mutating func goForward() {
-        index = min(index + 1, visits.count - 1)
+        guard next != nil else { return }
+        if current.isPassing { visits.remove(at: index) } else { index += 1 }
     }
 
     /// Goes back one page. A page that only leads on does not stay ahead, since what it did has
     /// stopped.
     mutating func goBack() {
         guard index > 0 else { return }
-        if visits[index].page.isPassing { visits.removeSubrange(index...) }
+        if current.isPassing { visits.remove(at: index) }
         index -= 1
     }
 

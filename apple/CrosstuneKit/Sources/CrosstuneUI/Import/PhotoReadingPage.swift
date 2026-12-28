@@ -19,6 +19,13 @@ struct PhotoReadingPage: View {
 
     private var photos: PhotoPages { model.photos }
 
+    /// Why the page gave no tunes. A page that Back kept from being sent counts as one that was not
+    /// read, unless the note says why it waits.
+    private func problem(of page: PhotoPage) -> String? {
+        if page.isWaiting, !photos.isReading, model.photoReadingNote == nil { return ImportCopy.pageFailed }
+        return page.problem
+    }
+
     private func retry(_ page: PhotoPage) {
         retriedPage = page.id
         model.retryPage(page.id)
@@ -49,7 +56,7 @@ struct PhotoReadingPage: View {
                 }
             }
             ForEach(photos.pages.enumerated(), id: \.element.id) { index, page in
-                if let problem = page.problem {
+                if let problem = problem(of: page) {
                     ReviewSection(ImportCopy.page(index + 1)) {
                         PhotoProblem(
                             page: page, number: index + 1, problem: problem, focusedStatus: $focusedStatus
@@ -150,7 +157,7 @@ private struct PhotoProblem: View {
                     .foregroundStyle(.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityFocused(focusedStatus, equals: .problem(page.id))
-                if page.hasFailed {
+                if !page.isRead {
                     Button(ImportCopy.tryAgain, action: retry)
                         .buttonStyle(.tinted)
                         .accessibilityLabel(ImportCopy.tryAgain(page: number))

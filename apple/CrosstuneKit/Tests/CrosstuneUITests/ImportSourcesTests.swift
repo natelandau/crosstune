@@ -5,6 +5,7 @@ import CrosstuneTestSupport
 import CrosstuneVocabulary
 import Foundation
 import GRDB
+import Synchronization
 import Testing
 
 @testable import CrosstuneCommands
@@ -152,25 +153,35 @@ struct ImportSourcesTests {
         #expect(model.review === review)
     }
 
-    @Test func leavingTheLookupStopsIt() async throws {
-        let (model, answer) = try await lookingUp()
-        model.back()
-        #expect(model.page == .paste)
-        #expect(model.isReading == false)
-        answer.yield()
-        #expect(try await poll(timeout: .milliseconds(200)) { model.page != .paste } == false)
-        // Continue starts again.
-        await model.pressContinue()
-        #expect(model.page == .reading)
-        model.back()
+    private final class RunningLookups: Sendable {
+        let count = Mutex(0)
+    }
 
-        // The page of a file has no Continue to a lookup that has stopped.
-        model.readFile = { _ in Data(Self.trackLink.utf8) }
+    @Test func leavingTheLookupStopsIt() async throws {
+        let lookups = RunningLookups()
+        let model = try await opened(isWide: false)
         model.lookUpLink = { url in
+            lookups.count.withLock { $0 += 1 }
+            defer { lookups.count.withLock { $0 -= 1 } }
             // Ends only when it is cancelled.
             try await Task.sleep(for: .seconds(3600))
             return unresolvedLink(url)
         }
+        model.choose(.paste)
+        model.text = Self.trackLink
+        // Continue starts again after Back.
+        for _ in 1...2 {
+            await model.pressContinue()
+            try await eventually { lookups.count.withLock { $0 } == 1 }
+            #expect(model.page == .reading)
+            model.back()
+            #expect(model.isReading == false)
+            try await eventually { lookups.count.withLock { $0 } == 0 }
+            #expect(model.page == .paste)
+        }
+
+        // The page of a file has no Continue to a lookup that has stopped.
+        model.readFile = { _ in Data(Self.trackLink.utf8) }
         model.openFiles([root.url.appending(path: "links.txt")])
         try await eventually { model.page == .reading }
         model.back()

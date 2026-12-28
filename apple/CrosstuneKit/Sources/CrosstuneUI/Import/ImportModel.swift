@@ -122,6 +122,11 @@ public final class ImportModel {
         self.entry = entry
         isOfflineNow = isOffline
         self.importService = importService
+        // The API counts a page as soon as it is sent.
+        reads.didLoad = { [weak self] in
+            guard let self else { return }
+            countedPages = Set(photos.pages.filter { $0.isRead || $0.isSending }.map(\.id))
+        }
     }
 
     /// Reports the opening, once.
@@ -184,10 +189,18 @@ public final class ImportModel {
     }
 
     /// Goes back one page, and stops a read that runs. A changed column that is still read would lose
-    /// its change, so then a question comes first.
+    /// its change, and dropped photos that wait for an answer would be lost, so then a question comes
+    /// first.
+    ///
+    /// From the review of photos of which some have no answer, it leads to the page that shows those.
     public func back() {
         guard !isAdding else { return }
-        askDiscard(when: pendingChoices != nil) { model in
+        askDiscard(when: pendingChoices != nil || !photosBehindQuestion.isEmpty) { model in
+            if model.page == .review, model.history.previous == .photos, !model.photos.isAllRead {
+                model.readingKind = .photos
+                model.changePage { $0.goBack(toNew: .reading) }
+                return
+            }
             model.changePage { [showsColumnsOnReview = model.showsColumnsOnReview] history in
                 history.goBack()
                 // The review shows them, so Back leads to where they came from.
@@ -255,10 +268,23 @@ public final class ImportModel {
         changePage { $0.open(.reading) }
     }
 
+    /// Opens the page that shows the photos with no answer, and keeps the review ahead.
+    func openReadingBeforeReview() {
+        readingKind = .photos
+        changePage { $0.openBeforeNext(.reading) }
+    }
+
+    /// Stops what the page that shows reads. Photos that were sent finish.
     private func stopReading() {
         // A read that was sent can still count.
         if photos.isReading || (page == .reading && readingKind == .text && isReading) {
             Task { await loadAllowance() }
+        }
+        if photos.isReading {
+            Task {
+                await photos.finishSends()
+                await loadAllowance()
+            }
         }
         photos.stopReading()
         pageChanges += 1
@@ -325,7 +351,7 @@ public final class ImportModel {
     }
 
     /// Whether the person changed the review, or chose any column of the opened table.
-    private var hasEdits: Bool { review?.isEdited == true || (columns != nil && columnChoices != firstChoices) }
+    var hasEdits: Bool { review?.isEdited == true || (columns != nil && columnChoices != firstChoices) }
 
     /// Runs a step that replaces the opened table and the review, after a question when the person
     /// changed one of them. Every such step goes through here.
@@ -420,7 +446,7 @@ public final class ImportModel {
         case .paste: await continueFromPaste()
         case .columns: await continueFromColumns()
         case .photos: await continueFromPhotos()
-        case .reading: await openPhotoReview()
+        case .reading: await goOnToPhotoReview()
         default: await goForward()
         }
     }
@@ -720,7 +746,7 @@ public final class ImportModel {
         case .photos: takeDroppedPhotos(urls)
         case .file(let url):
             // It would stop the pages that are read.
-            guard !photos.isReading else { return }
+            guard !photos.isRunning else { return }
             replaceImport { model in
                 model.startOver(at: .file)
                 let page = model.startReading()

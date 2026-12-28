@@ -14,8 +14,13 @@ final class AIReads {
     private var metLimits: [AIReadKind: ImportFailure] = [:]
     private var loadCount = 0
     /// The last load, until it ends.
-    private var loading: Task<Bool, Never>?
+    private var loading: Task<Void, Never>?
+    /// Called when new numbers have come, whoever asked for them.
+    @ObservationIgnored var didLoad: (() -> Void)?
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
+
+    /// Whether newer numbers are on their way.
+    var isLoading: Bool { loading != nil }
 
     /// The free reads left. Nil with Premium, and while the number is not known.
     var freeReadsLeft: Int? {
@@ -47,11 +52,10 @@ final class AIReads {
     }
 
     /// Asks the API again. The first answer can take a while, since it wakes the API. A failure
-    /// leaves the numbers unknown. Gives whether the numbers are now the ones of this answer.
-    @discardableResult
-    func load(from service: (any ImportService)?) async -> Bool { await startLoad(from: service).value }
+    /// leaves the numbers unknown.
+    func load(from service: (any ImportService)?) async { await startLoad(from: service).value }
 
-    private func startLoad(from service: (any ImportService)?) -> Task<Bool, Never> {
+    private func startLoad(from service: (any ImportService)?) -> Task<Void, Never> {
         loadCount += 1
         let load = loadCount
         let task = Task { await finish(load, from: service) }
@@ -59,7 +63,7 @@ final class AIReads {
         return task
     }
 
-    private func finish(_ load: Int, from service: (any ImportService)?) async -> Bool {
+    private func finish(_ load: Int, from service: (any ImportService)?) async {
         var found: ReadAllowance?
         do {
             found = try await service?.allowance()
@@ -68,13 +72,13 @@ final class AIReads {
             Self.logger.warning(
                 "The AI reads left are not known: \(kind.domain, privacy: .public) \(kind.code)")
         }
-        guard load == loadCount else { return false }
+        guard load == loadCount else { return }
         loading = nil
         allowance = found
-        guard found != nil else { return false }
+        guard found != nil else { return }
         // The new numbers say these themselves, also once the person has Premium.
         metLimits = metLimits.filter { $0.value != .freeLimit && $0.value != .monthlyLimit }
-        return true
+        didLoad?()
     }
 
     /// Gives the allowance. When it is not known, waits for the answer that is on its way, or asks for
