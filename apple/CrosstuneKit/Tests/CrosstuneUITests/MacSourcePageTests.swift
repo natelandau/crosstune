@@ -49,8 +49,9 @@
                     Text(verbatim: "Name")
                     Text(verbatim: "Help")
                 }
+                MacSettingsSwitchRow("Setting", help: "More", isOn: .constant(true))
             }
-            #expect(try await spokenLabels(of: page, upTo: "Name") == ["Name, Help"])
+            #expect(try await spokenLabels(of: page, upTo: "Setting") == ["Name, Help", "Setting, More"])
         }
 
         @Test func whatThePersonGivesIsReadBeforeTheWholeGuide() async throws {

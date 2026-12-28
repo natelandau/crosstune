@@ -56,9 +56,8 @@ struct ImportExportSections: View {
                 }
                 .tint(Palette.accent)
                 if let model {
-                    MacSettingsRow(Self.readListsWithAI, help: Self.readListsWithAIHelp) {
-                        MacSettingsSwitch(Self.readListsWithAI, isOn: readsListsWithAI(model))
-                    }
+                    MacSettingsSwitchRow(
+                        Self.readListsWithAI, help: Self.readListsWithAIHelp, isOn: readsListsWithAI(model))
                 }
                 MacSettingsRow(ExportDataSheet.title, help: Self.exportHelp) {
                     exportButton(MacSettingsButton(Self.exportMac, action: showExport))

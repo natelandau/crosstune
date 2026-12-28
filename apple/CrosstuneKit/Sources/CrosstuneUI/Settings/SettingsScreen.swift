@@ -508,10 +508,9 @@ public struct SettingsScreen: View {
                 SettingsModel.instruments, subtitle: SettingsModel.instrumentsHelp, failure: model.instrumentsFailure
             ) {
                 ForEach(Vocabulary.instruments, id: \.self) { instrument in
-                    let label = InstrumentsChoices.label(instrument)
-                    MacSettingsRow(label) {
-                        MacSettingsSwitch(label, isOn: InstrumentsChoices.binding(instrument, model: model))
-                    }
+                    MacSettingsSwitchRow(
+                        InstrumentsChoices.label(instrument),
+                        isOn: InstrumentsChoices.binding(instrument, model: model))
                 }
             }
         }
@@ -598,11 +597,9 @@ public struct SettingsScreen: View {
 
         private func macDownloads(_ model: SettingsModel) -> some View {
             MacFormSection(Self.downloads, failure: model.keepOfflineFailure ?? model.removeDownloadsFailure) {
-                MacSettingsRow(SettingsModel.keepOffline, help: SettingsModel.keepOfflineHelp) {
-                    MacSettingsSwitch(
-                        SettingsModel.keepOffline,
-                        isOn: Binding(get: { model.keepsOffline }, set: { model.setKeepsOffline($0) }))
-                }
+                MacSettingsSwitchRow(
+                    SettingsModel.keepOffline, help: SettingsModel.keepOfflineHelp,
+                    isOn: Binding(get: { model.keepsOffline }, set: { model.setKeepsOffline($0) }))
                 MacSettingsRow(
                     SettingsModel.localAudioText(model.localAudioBytes), help: SettingsModel.removeDownloadsHelp
                 ) {
@@ -667,9 +664,9 @@ public struct SettingsScreen: View {
                 if let version {
                     MacSettingsRow(Self.aboutLine(version: version)) { EmptyView() }
                 }
-                MacSettingsRow(UsageData.title, help: UsageData.help) {
-                    MacSettingsSwitch(UsageData.title, isOn: UsageData.toggle($sharesUsageData, analytics: analytics))
-                }
+                MacSettingsSwitchRow(
+                    UsageData.title, help: UsageData.help,
+                    isOn: UsageData.toggle($sharesUsageData, analytics: analytics))
             }
         }
     }
