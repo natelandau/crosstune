@@ -57,6 +57,8 @@ export interface AIAnswers {
   startImport: (store: NoStore) => Promise<void>
   /** Run the write of the switch in Settings after the older answers, and let it replace them. */
   replaceAll: (write: () => Promise<void>) => Promise<void>
+  /** Ends once the store follows every answer given so far. A write that failed does not reject. */
+  written: () => Promise<unknown>
 }
 
 /** Hold the person's answers to the questions about AI in an import. */
@@ -158,6 +160,7 @@ export function createAIAnswers(): AIAnswers {
           if (openYes.waitingWrites === 0) openYeses.delete(kind)
         }
       }),
+    written: () => lastWrite,
   }
 }
 

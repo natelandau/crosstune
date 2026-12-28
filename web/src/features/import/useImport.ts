@@ -319,10 +319,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const isAllowed = async (kind: AIReadKind) => {
     // The write that takes a yes back can still run, or fail, and can begin during the read.
     if (aiAnswers.isTakenBack(kind)) return false
+    // The off of the switch in Settings can still wait for an older answer.
+    await aiAnswers.written()
     return (await isStoredYes(kind)) && !aiAnswers.isTakenBack(kind)
   }
-  /** Whether the person turned AI off on this device. Only for what the review says. */
-  const isAITurnedOff = async () => {
+  const isStoredOff = async () => {
     try {
       return await getAITurnedOff(db)
     } catch (error) {
@@ -330,10 +331,19 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       throw error
     }
   }
+  /**
+   * Whether the person turned AI off on this device. Only for what the review says, and for which
+   * failures are reported.
+   */
+  const isAITurnedOff = async () => {
+    await aiAnswers.written()
+    return isStoredOff()
+  }
   const yesStore: YesStore = {
+    // Runs among the writes, so it must not wait for them.
     read: async (kind) => ({
       isAllowed: await isStoredYes(kind),
-      isTurnedOff: await isAITurnedOff(),
+      isTurnedOff: await isStoredOff(),
     }),
     storeYes: (kind) => setAIAllowed(db, userId, kind, true),
   }

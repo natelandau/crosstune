@@ -53,6 +53,7 @@ import {
   removePageName,
   retryPageName,
 } from '../importCopy'
+import { aiAnswersFor } from './aiAnswers'
 
 vi.mock('../../plan/PremiumSheetProvider', { spy: true })
 
@@ -1309,6 +1310,25 @@ describe('a list in text that needs AI', () => {
     await expect.poll(() => mayRead(db, 'text')).toBe(true)
     // What a read would ask of the database first is answered before this.
     for (let time = 0; time < 5; time += 1) await db.user_settings.count()
+    expect(reads.sent).toEqual([])
+  })
+
+  it('sends nothing once AI is turned off, also while an older Allow is saved', async () => {
+    const reads = heldReads(PREMIUM)
+    const db = await dbThatAllows('text')
+    const answers = aiAnswersFor(db)
+    let release = () => {}
+    // Held outside the database, as a held transaction would hold the reads of the check too.
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const read = async () => ({ isAllowed: false, isTurnedOff: false })
+    answers.allow({ kind: 'photos' }, { read, storeYes: () => held })
+    void answers.replaceAll(() => setAllAIAllowed(db, testSession.userId, false))
+    mountImport({ db, engine: reads.engine })
+    await paste(UNTIDY)
+    // What the check would ask of the database is answered before this.
+    for (let time = 0; time < 5; time += 1) await db.user_settings.count()
+    release()
+    await expect.element(question(READ_TEXT_QUESTION)).toBeVisible()
     expect(reads.sent).toEqual([])
   })
 
