@@ -13,6 +13,8 @@ final class AIReads {
     /// The limits that a read met, which the allowance does not always show.
     private var metLimits: [AIReadKind: ImportFailure] = [:]
     private var loadCount = 0
+    /// The last load, until it ends.
+    private var loading: Task<Bool, Never>?
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
     /// The free reads left. Nil with Premium, and while the number is not known.
@@ -45,10 +47,19 @@ final class AIReads {
     }
 
     /// Asks the API again. The first answer can take a while, since it wakes the API. A failure
-    /// leaves the numbers unknown.
-    func load(from service: (any ImportService)?) async {
+    /// leaves the numbers unknown. Gives whether the numbers are now the ones of this answer.
+    @discardableResult
+    func load(from service: (any ImportService)?) async -> Bool { await startLoad(from: service).value }
+
+    private func startLoad(from service: (any ImportService)?) -> Task<Bool, Never> {
         loadCount += 1
         let load = loadCount
+        let task = Task { await finish(load, from: service) }
+        loading = task
+        return task
+    }
+
+    private func finish(_ load: Int, from service: (any ImportService)?) async -> Bool {
         var found: ReadAllowance?
         do {
             found = try await service?.allowance()
@@ -57,25 +68,34 @@ final class AIReads {
             Self.logger.warning(
                 "The AI reads left are not known: \(kind.domain, privacy: .public) \(kind.code)")
         }
-        guard load == loadCount else { return }
+        guard load == loadCount else { return false }
+        loading = nil
         allowance = found
-        guard found != nil else { return }
+        guard found != nil else { return false }
         // The new numbers say these themselves, also once the person has Premium.
         metLimits = metLimits.filter { $0.value != .freeLimit && $0.value != .monthlyLimit }
+        return true
     }
 
-    /// Gives the allowance, and asks for it first when it is not known. Nil when no answer came
-    /// `within` the time.
+    /// Gives the allowance. When it is not known, waits for the answer that is on its way, or asks for
+    /// one. Nil when none came `within` the time, and then the answer is still used once it comes.
     func allowance(within time: Duration, from service: any ImportService) async -> ReadAllowance? {
         if let allowance { return allowance }
-        let load = Task { await self.load(from: service) }
+        if loading == nil { _ = startLoad(from: service) }
+        let (end, endWait) = AsyncStream.makeStream(of: Void.self)
+        let answer = Task {
+            // A newer load takes the place of an older one.
+            while let loading { _ = await loading.value }
+            endWait.finish()
+        }
         let timer = Task {
             // Cancelled once the answer is there.
-            guard (try? await Task.sleep(for: time)) != nil else { return }
-            load.cancel()
+            try? await Task.sleep(for: time)
+            endWait.finish()
         }
-        await load.value
+        for await _ in end {}
         timer.cancel()
+        answer.cancel()
         return allowance
     }
 
@@ -84,7 +104,7 @@ final class AIReads {
         switch failure {
         case .freeLimit, .notConfigured: metLimits = [.photos: failure, .text: failure]
         case .dailyLimit, .monthlyLimit: metLimits[kind] = failure
-        case .offline, .refused, .timedOut, .privatePlaylist, .other: break
+        case .offline, .notAllowed, .refused, .timedOut, .privatePlaylist, .other: break
         }
     }
 }

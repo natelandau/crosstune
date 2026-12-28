@@ -2,12 +2,33 @@ import CrosstuneCommands
 import CrosstuneDesign
 import SwiftUI
 
+/// What a screen reader goes to after Try Again, whose button goes away with the press.
+private enum FocusedStatus: Hashable {
+    case progress
+    case problem(PhotoPage.ID)
+}
+
 /// Shows AI reading the photos: the page that is read, the tunes that were found so far, and each
 /// page that gave none.
 struct PhotoReadingPage: View {
     let model: ImportModel
 
+    /// The page of the last Try Again, until its new read ends.
+    @State private var retriedPage: PhotoPage.ID?
+    @AccessibilityFocusState private var focusedStatus: FocusedStatus?
+
     private var photos: PhotoPages { model.photos }
+
+    private func retry(_ page: PhotoPage) {
+        retriedPage = page.id
+        model.retryPage(page.id)
+        focus(.progress)
+    }
+
+    /// The row is on screen only after this update.
+    private func focus(_ status: FocusedStatus) {
+        Task { focusedStatus = status }
+    }
 
     var body: some View {
         ImportForm {
@@ -23,12 +44,18 @@ struct PhotoReadingPage: View {
                 #endif
             }
             if photos.isReading {
-                ReviewSection { PhotoReadingProgress(photos: photos) }
+                ReviewSection {
+                    PhotoReadingProgress(photos: photos, focusedStatus: $focusedStatus)
+                }
             }
             ForEach(photos.pages.enumerated(), id: \.element.id) { index, page in
                 if let problem = page.problem {
                     ReviewSection(ImportCopy.page(index + 1)) {
-                        PhotoProblem(page: page, number: index + 1, problem: problem, model: model)
+                        PhotoProblem(
+                            page: page, number: index + 1, problem: problem, focusedStatus: $focusedStatus
+                        ) {
+                            retry(page)
+                        }
                     }
                 }
             }
@@ -42,8 +69,12 @@ struct PhotoReadingPage: View {
         }
         .onChange(of: photos.isReading) { _, isReading in
             // The review opens by itself when nothing went wrong.
-            guard !isReading,
-                let problem = model.photoReadingNote ?? photos.pages.lazy.compactMap(\.problem).first
+            guard !isReading else { return }
+            let retried = photos.pages.first { $0.id == retriedPage }
+            retriedPage = nil
+            // The focus reads the problem out.
+            if let retried, retried.problem != nil { return focus(.problem(retried.id)) }
+            guard let problem = model.photoReadingNote ?? photos.pages.lazy.compactMap(\.problem).first
             else { return }
             AccessibilityNotification.Announcement(problem).post()
         }
@@ -61,6 +92,7 @@ extension PhotoPage {
 /// The page that is read now, and how many of all pages are done.
 private struct PhotoReadingProgress: View {
     let photos: PhotoPages
+    let focusedStatus: AccessibilityFocusState<FocusedStatus?>.Binding
 
     @ScaledMetric private var photoHeight: CGFloat = 200
 
@@ -86,6 +118,7 @@ private struct PhotoReadingProgress: View {
                 }
             }
             .accessibilityElement(children: .combine)
+            .accessibilityFocused(focusedStatus, equals: .progress)
             CountedProgressView(
                 text: nil,
                 progress: CountedProgress(done: photos.pages.count { !$0.isWaiting && !$0.isSending }, total: total)
@@ -101,7 +134,8 @@ private struct PhotoProblem: View {
     let page: PhotoPage
     let number: Int
     let problem: String
-    let model: ImportModel
+    let focusedStatus: AccessibilityFocusState<FocusedStatus?>.Binding
+    let retry: () -> Void
 
     @ScaledMetric private var photoWidth: CGFloat = 60
 
@@ -115,6 +149,7 @@ private struct PhotoProblem: View {
                     .font(PageStyle.body)
                     .foregroundStyle(.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityFocused(focusedStatus, equals: .problem(page.id))
                 if page.hasFailed {
                     Button(ImportCopy.tryAgain, action: retry)
                         .buttonStyle(.tinted)
@@ -125,8 +160,6 @@ private struct PhotoProblem: View {
         }
         .padding(.vertical, 4)
     }
-
-    private func retry() { model.retryPage(page.id) }
 }
 
 /// A tune that was read, before the person can change it.

@@ -109,12 +109,12 @@ struct ImportPhotosTests {
 
     // MARK: Permission
 
-    @Test(arguments: [nil, false])
-    func thePersonAllowsPhotosBeforeAnyPickerShows(earlier: Bool?) async throws {
+    @Test(arguments: [nil, false], [PhotoPicker.library, .camera])
+    func thePersonAllowsPhotosBeforeAnyPickerShows(earlier: Bool?, picker: PhotoPicker) async throws {
         let service = FakeImportService()
         try await seed(photos: earlier, text: true)
         let model = await opened(service)
-        model.choose(.photos, with: .library)
+        model.choose(.photos, with: picker)
         try await eventually { model.page == .permission(.photos) }
         #expect(model.requestedPicker == nil)
 
@@ -123,16 +123,38 @@ struct ImportPhotosTests {
         #expect(model.requestedPicker == nil)
         #expect(try await answer(.photos) == earlier)
 
-        model.choose(.photos, with: .library)
+        model.choose(.photos, with: picker)
         try await eventually { model.page == .permission(.photos) }
         // A press meant for the page before does nothing.
         await model.allowAI()
         #expect(model.page == .permission(.photos))
         await press({ await model.allowAI() }, in: model)
         #expect(model.page == .photos)
-        #expect(model.requestedPicker == .library)
+        #expect(model.requestedPicker == picker)
         #expect(try await answer(.photos) == true)
         #expect(service.sentPages.isEmpty)
+    }
+
+    /// The person can add more photos long after they allowed the first ones.
+    @Test func aPickerOnThePageOfThePhotosAsksOnceAIIsTurnedOff() async throws {
+        try await seed(photos: true)
+        let model = try await holding(1, FakeImportService())
+        try await allow(.photos, false)
+        model.requestPicker(.library)
+        try await eventually { model.page == .permission(.photos) }
+        #expect(model.requestedPicker == nil)
+
+        model.declineAI()
+        #expect(model.page == .photos)
+        #expect(model.photos.pages.count == 1)
+
+        model.requestPicker(.library)
+        try await eventually { model.page == .permission(.photos) }
+        await press({ await model.allowAI() }, in: model)
+        #expect(model.page == .photos)
+        #expect(model.requestedPicker == .library)
+        model.back()
+        #expect(model.page == .source)
     }
 
     @Test func aStoredYesOpensThePickerAtOnce() async throws {
@@ -254,7 +276,7 @@ struct ImportPhotosTests {
         service.hold(1, 2)
         try await seed(photos: true)
         let model = try await holding(4, service)
-        await model.continueToNextPage()
+        await model.pressContinue()
         try await eventually { service.sentPages.count == 2 }
 
         try await allow(.photos, false)
@@ -275,7 +297,7 @@ struct ImportPhotosTests {
         service.answer(page: 1, .failure(.timedOut))
         try await seed(photos: true)
         let model = try await holding(2, service)
-        await model.continueToNextPage()
+        await model.pressContinue()
         try await eventually { model.photos.isReading == false }
         #expect(model.page == .reading)
 
@@ -290,6 +312,116 @@ struct ImportPhotosTests {
         #expect(titles(model) == ["Tune of page 2"])
     }
 
+    /// Where a photo is when the person turns reading with AI off.
+    enum PhotoToSend: CaseIterable { case chosen, dropped, addedWhilePagesAreRead, waitingForABusyAPI }
+
+    @Test(arguments: PhotoToSend.allCases)
+    func aPhotoIsNotSentOnceAIIsTurnedOff(photo: PhotoToSend) async throws {
+        let service = FakeImportService()
+        try await seed(photos: true)
+        let model = try await holding(1, service)
+        switch photo {
+        case .chosen, .dropped:
+            if photo == .dropped {
+                model.openFiles([try photoFile("page.jpg")])
+                try await eventually { model.photos.isPreparing == false }
+                #expect(model.photos.pages.count == 2)
+            }
+            try await allow(.photos, false)
+            await model.pressContinue()
+        case .addedWhilePagesAreRead:
+            service.hold(1)
+            await model.pressContinue()
+            try await eventually { service.sentPages == [1] }
+            try await allow(.photos, false)
+            try await add(photos(1, from: 2), to: model)
+            service.release(1)
+        case .waitingForABusyAPI:
+            service.holdBeforeSend(1)
+            await model.pressContinue()
+            try await eventually { service.askedPages == [1] }
+            try await allow(.photos, false)
+            service.release(1)
+        }
+
+        try await eventually { model.page == .permission(.photos) }
+        #expect(service.sentPages == (photo == .addedWhilePagesAreRead ? [1] : []))
+        #expect(model.photos.pages.last?.isWaiting == true)
+    }
+
+    @Test func aTextIsNotSentOnceAIIsTurnedOffAfterAllow() async throws {
+        let service = FakeImportService()
+        service.holdBeforeSend(FakeImportService.text)
+        try await seed()
+        let model = await opened(service)
+        model.choose(.paste)
+        model.text = Self.untidyList
+        await model.continueFromPaste()
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { service.askedPages == [FakeImportService.text] }
+        try await allow(.text, false)
+        service.release(FakeImportService.text)
+
+        try await eventually { model.page == .review }
+        #expect(service.sentTexts.isEmpty)
+        #expect(titles(model)?.isEmpty == false)
+    }
+
+    /// Return allows AI, and the same press or a second one must not send the photos that dropped in.
+    @Test func aPressMeantForAllowSendsNoPhoto() async throws {
+        let service = FakeImportService()
+        try await seed()
+        let model = await opened(service)
+        model.openFiles([try photoFile("page.jpg")])
+        try await eventually { model.page == .permission(.photos) }
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { model.isReadyToContinue }
+
+        await model.continueToNextPage()
+        #expect(model.page == .photos)
+        model.readyMainButton(after: model.mainButtonWait)
+        await model.continueToNextPage(isStrayPress: true)
+        #expect(model.page == .photos)
+        #expect(service.askedPages.isEmpty)
+        await model.continueToNextPage()
+        try await eventually { model.page == .review }
+    }
+
+    // MARK: The reads left
+
+    /// The first answer can take longer than a pasted text waits for it.
+    @Test func anAllowanceThatComesLateIsStillUsed() async throws {
+        let service = FakeImportService(used: 1, limit: 3)
+        service.holdAllowance()
+        let reads = AIReads()
+        let opening = Task { await reads.load(from: service) }
+        try await eventually { service.allowanceRequests == 1 }
+
+        #expect(await reads.allowance(within: .milliseconds(20), from: service) == nil)
+        async let waited = reads.allowance(within: .seconds(30), from: service)
+        service.releaseAllowance()
+        #expect(await waited?.used == 1)
+        _ = await opening.value
+        #expect(reads.freeReadsLeft == 2)
+        #expect(service.allowanceRequests == 1)
+    }
+
+    /// The person can choose photos before the number of reads left is known.
+    @Test func noMorePhotosAreNamedOrSentThanReadsAreLeft() async throws {
+        let service = FakeImportService(limit: 2, isAllowanceKnown: false)
+        try await seed(photos: true)
+        let model = try await holding(3, service)
+        service.makeAllowanceKnown()
+        await model.loadAllowance()
+        #expect(model.freeReadsToUse == 2)
+
+        await model.pressContinue()
+        try await eventually { model.photos.isReading == false }
+        #expect(service.askedPages.sorted() == [1, 2])
+        #expect(model.photos.stop == .failure(.freeLimit))
+        #expect(model.photos.tunes.count == 2)
+    }
+
     // MARK: Reading
 
     @Test func pagesAreReadInOrderTwoAtATime() async throws {
@@ -297,7 +429,7 @@ struct ImportPhotosTests {
         service.hold(1)
         try await seed(photos: true)
         let model = try await holding(5, service)
-        await model.continueToNextPage()
+        await model.pressContinue()
         // The tunes of a page show while another is still read.
         try await eventually { model.photos.tunes.count == 4 }
         #expect(model.page == .reading)
@@ -318,7 +450,7 @@ struct ImportPhotosTests {
         service.hold(1, 2)
         try await seed(photos: true)
         let model = try await holding(2, service)
-        await model.continueToNextPage()
+        await model.pressContinue()
         try await eventually { service.sentPages.count == 2 }
 
         try await add(photos(1, from: 3), to: model)
@@ -335,19 +467,19 @@ struct ImportPhotosTests {
         service.answer(page: 2, .tunes([]))
         try await seed(photos: true)
         let model = try await holding(2, service)
-        await model.continueToNextPage()
+        await model.pressContinue()
         try await eventually { model.photos.isReading == false }
         // A page without tunes keeps the person here, to see it.
         #expect(model.page == .reading)
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(titles(model) == ["Tune of page 1"])
 
         model.back()
         #expect(model.page == .photos)
         try await add(photos(1, from: 3), to: model)
-        await model.continueToNextPage()
+        await model.pressContinue()
         try await eventually { model.photos.isReading == false && model.page == .reading }
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(titles(model) == ["Tune of page 1", "Tune of page 3"])
         #expect(service.sentPages == [1, 2, 3])
     }
@@ -357,16 +489,78 @@ struct ImportPhotosTests {
         service.answer(page: 2, .failure(.refused))
         try await seed(photos: true)
         let model = try await holding(3, service)
-        await model.continueToNextPage()
+        await model.pressContinue()
         try await eventually { model.photos.isReading == false }
         #expect(model.page == .reading)
         #expect(model.showsContinue)
 
+        // A page that joins now does not pay for the one that failed.
+        try await add(photos(1, from: 4), to: model)
+        try await eventually { model.photos.pages.last?.isRead == true && model.photos.isReading == false }
+        #expect(service.sentPages == [1, 2, 3, 4])
+        #expect(model.photos.pages.dropFirst().first?.hasFailed == true)
+
         service.answer(page: 2, .tunes(["Found at last"]))
         try retryPage(2, in: model)
         try await eventually { model.page == .review }
-        #expect(titles(model) == ["Tune of page 1", "Found at last", "Tune of page 3"])
-        #expect(service.sentPages == [1, 2, 3, 2])
+        #expect(titles(model) == ["Tune of page 1", "Found at last", "Tune of page 3", "Tune of page 4"])
+        #expect(service.sentPages == [1, 2, 3, 4, 2])
+    }
+
+    /// Continue comes with the end of the read, under a press that was not meant for it.
+    @Test func continueWaitsOnceThePagesAreRead() async throws {
+        let service = FakeImportService()
+        service.hold(1)
+        service.answer(page: 2, .failure(.refused))
+        try await seed(photos: true)
+        let model = try await holding(2, service)
+        await model.pressContinue()
+        model.readyMainButton(after: model.mainButtonWait)
+        service.release(1)
+        try await eventually { model.showsContinue }
+        await model.continueToNextPage()
+        #expect(model.page == .reading)
+    }
+
+    @Test func photosAreSentAgainOnceTheConnectionIsBack() async throws {
+        let service = FakeImportService()
+        for page in 1...2 { service.answer(page: page, .failure(.offline)) }
+        try await seed(photos: true)
+        let model = try await holding(2, service)
+        await model.pressContinue()
+        try await eventually { model.photos.isReading == false }
+        #expect(model.canRetryPhotos)
+
+        for page in 1...2 { service.answer(page: page, .tunes(["Tune of page \(page)"])) }
+        model.retryPhotos()
+        try await eventually { model.page == .review }
+        #expect(titles(model) == ["Tune of page 1", "Tune of page 2"])
+    }
+
+    /// The person can press Back and Continue before a page that was sent has its answer, and can
+    /// pay for each send.
+    @Test(arguments: [true, false])
+    func aPageIsNotSentAgainWhileItsAnswerCanStillCome(answerComes: Bool) async throws {
+        let service = FakeImportService()
+        service.answerAfterCancel()
+        service.hold(1)
+        service.answer(page: 1, answerComes ? .tunes(["First"]) : .failure(.timedOut))
+        try await seed(photos: true)
+        let model = try await holding(2, service)
+        await model.pressContinue()
+        try await eventually { service.sentPages.contains(1) && model.photos.pages.last?.isRead == true }
+        service.answer(page: 1, .tunes(["Second"]))
+
+        model.back()
+        await model.pressContinue()
+        #expect(model.page == .reading)
+        #expect(model.photos.isReading)
+        // The page is not on its way a second time.
+        #expect(model.photos.pages.first?.isWaiting == true)
+        service.release(1)
+        try await eventually { model.page == .review }
+        #expect(titles(model) == [answerComes ? "First" : "Second", "Tune of page 2"])
+        #expect(service.sentPages.count { $0 == 1 } == (answerComes ? 1 : 2))
     }
 
     @Test func theTunesReadBeforeALimitReachTheReview() async throws {
@@ -375,12 +569,12 @@ struct ImportPhotosTests {
         let model = try await holding(5, service)
         // Another device used two of the reads after this one asked how many are left.
         service.use(2)
-        await model.continueToNextPage()
+        await model.pressContinue()
         try await eventually { model.photos.isReading == false }
 
         #expect(model.page == .reading)
         #expect(model.reads.limitOnPhotos == .freeLimit)
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(model.page == .review)
         #expect(titles(model) == ["Tune of page 1", "Tune of page 2", "Tune of page 3"])
         #expect(model.photos.pages.map(\.isRead) == [true, true, true, false, false])
@@ -392,7 +586,7 @@ struct ImportPhotosTests {
         for page in 1...6 { service.answer(page: page, .failure(limit)) }
         try await seed(photos: true)
         let model = try await holding(6, service)
-        await model.continueToNextPage()
+        await model.pressContinue()
         try await eventually { model.photos.isReading == false }
 
         #expect(service.sentPages.count <= 2)
@@ -410,7 +604,7 @@ struct ImportPhotosTests {
         try await seed(photos: true)
         let model = try await holding(4, service)
         #expect(model.reads.freeReadsLeft == 10)
-        await model.continueToNextPage()
+        await model.pressContinue()
         switch way {
         case .whileItReads: try await eventually { service.sentPages == [1, 2, 3, 4] }
         case .afterItStoppedEarly: try await eventually { model.photos.isReading == false }
@@ -428,14 +622,15 @@ struct ImportPhotosTests {
         service.hold(2, 3)
         try await seed(photos: true)
         let model = try await holding(4, service)
-        await model.continueToNextPage()
+        await model.pressContinue()
         try await eventually { service.sentPages.count == 3 }
 
         model.back()
         #expect(model.photos.isReading == false)
         service.release(2, 3)
-        #expect(
-            try await poll(timeout: .milliseconds(200)) { service.sentPages.count > 3 || model.review != nil } == false)
+        await model.photos.finishSends()
+        #expect(service.askedPages.count == 3)
+        #expect(model.review == nil)
         #expect(model.photos.pages.first?.isRead == true)
         #expect(model.photos.pages.last?.isWaiting == true)
     }
@@ -450,7 +645,36 @@ struct ImportPhotosTests {
 
         #expect(model.photos.pages.count == 2)
         #expect(model.failure == ScanCopy.unreadable(["Photo 2"]))
-        #expect(model.canContinue)
+        #expect(model.isReadyToContinue)
+    }
+
+    private final class Original: Sendable {}
+
+    private func photo(from original: Original) -> ChosenPhoto {
+        ChosenPhoto(name: "Photo 1") {
+            defer { _ = original }
+            return try PageImage.make(from: Self.image(gray: 1))
+        }
+    }
+
+    /// An original can be far larger than its page, and a person can give many at once.
+    @Test func anOriginalIsLetGoOnceItsPageIsReady() async throws {
+        try await seed(photos: true)
+        let model = try await holding(0, FakeImportService())
+        let (next, startNext) = AsyncStream.makeStream(of: Void.self)
+        let waiting = ChosenPhoto(name: "Photo 2") {
+            for await _ in next {}
+            return try PageImage.make(from: Self.image(gray: 2))
+        }
+        var original: Original? = Original()
+        weak let kept = original
+        model.addPhotos([photo(from: try #require(original)), waiting])
+        original = nil
+
+        try await eventually { model.photos.pages.first?.image != nil && kept == nil }
+        #expect(model.photos.isPreparing)
+        startNext.finish()
+        try await eventually { model.photos.isPreparing == false }
     }
 
     @Test(arguments: [(limit: 2, held: 2), (limit: nil, held: 20)] as [(limit: Int?, held: Int)])
@@ -461,22 +685,35 @@ struct ImportPhotosTests {
         #expect(model.photos.pages.count == held)
         #expect(model.roomForPhotos == 0)
         model.requestPicker(.library)
+        // It asks for nothing, not even the stored answer.
+        #expect(model.isReading == false)
         #expect(model.requestedPicker == nil)
     }
 
-    @Test func droppedPhotosWaitForTheAnswer() async throws {
-        let file = root.url.appending(path: "page.jpg")
+    private func photoFile(_ name: String) throws -> URL {
+        let file = root.url.appending(path: name)
         try PageImage.make(from: Self.image(gray: 9)).jpeg.write(to: file)
+        return file
+    }
+
+    @Test func droppedPhotosWaitForTheAnswer() async throws {
+        let (first, second) = (try photoFile("first.jpg"), try photoFile("second.jpg"))
         try await seed()
         let model = await opened(FakeImportService())
-        model.openFiles([file])
+        model.openFiles([first])
         try await eventually { model.page == .permission(.photos) }
         #expect(model.photos.pages.isEmpty)
+        #expect(model.hasSomethingToLose)
+
+        // More photos join the ones that wait, and the question stays.
+        model.openFiles([second])
+        #expect(model.page == .permission(.photos))
+        #expect(model.isReading == false)
 
         await press({ await model.allowAI() }, in: model)
         #expect(model.page == .photos)
         try await eventually { model.photos.isPreparing == false }
-        #expect(model.photos.pages.count == 1)
+        #expect(model.photos.pages.count == 2)
         #expect(model.photos.pages.first?.image?.width == 40)
     }
 
@@ -490,7 +727,7 @@ struct ImportPhotosTests {
         #expect(model.canChoose(.photos))
         model.choose(.photos)
         try await eventually { model.page == .photos }
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(model.page == .photos)
         #expect(model.failure == ImportCopy.offline)
         #expect(service.sentPages.isEmpty)
@@ -502,17 +739,17 @@ struct ImportPhotosTests {
         let service = FakeImportService()
         try await seed(photos: true)
         let model = try await holding(1, service)
-        await model.continueToNextPage()
+        await model.pressContinue()
         try await eventually { model.page == .review }
         let row = try #require(model.review?.rows.first?.key)
         model.review?.setTitle("Edited", row: row)
         model.back()
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(titles(model) == ["Edited"])
 
         model.back()
         try await add(photos(1, from: 2), to: model)
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(model.confirmsDiscard)
         #expect(service.sentPages == [1])
         model.discard()
@@ -521,12 +758,33 @@ struct ImportPhotosTests {
         #expect(service.sentPages == [1, 2])
     }
 
+    @Test(arguments: [false, true])
+    func editsStayInReachWhenAPageWasNotRead(addsAPhoto: Bool) async throws {
+        let service = FakeImportService()
+        service.answer(page: 2, .failure(.refused))
+        try await seed(photos: true)
+        let model = try await holding(2, service)
+        await model.pressContinue()
+        try await eventually { model.photos.isReading == false }
+        await model.pressContinue()
+        let row = try #require(model.review?.rows.first?.key)
+        model.review?.setTitle("Edited", row: row)
+        model.back()
+        if addsAPhoto { try await add(photos(1, from: 3), to: model) }
+        await model.pressContinue()
+
+        #expect(model.confirmsDiscard == addsAPhoto)
+        #expect(model.page == (addsAPhoto ? .photos : .review))
+        #expect(titles(model) == ["Edited"])
+        #expect(service.sentPages.sorted() == [1, 2])
+    }
+
     @Test func aReadThatEndsWaitsForTheDiscardQuestion() async throws {
         let service = FakeImportService()
         service.hold(1)
         try await seed(photos: true)
         let model = try await holding(1, service)
-        await model.continueToNextPage()
+        await model.pressContinue()
         model.requestClose()
         #expect(model.confirmsDiscard)
         service.release(1)
@@ -547,14 +805,14 @@ struct ImportPhotosTests {
         model.discard()
         #expect(model.isClosed)
         model.sheetDidClose()
+        await model.photos.preparing?.value
         #expect(model.photos.pages.isEmpty)
-        #expect(try await poll(timeout: .milliseconds(200)) { !model.photos.pages.isEmpty } == false)
     }
 
     @Test func photosThatWereImportedAreGone() async throws {
         try await seed(photos: true)
         let model = try await holding(1, FakeImportService())
-        await model.continueToNextPage()
+        await model.pressContinue()
         try await eventually { model.page == .review }
         model.readyMainButton(after: model.mainButtonWait)
         try await model.add()

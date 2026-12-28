@@ -75,7 +75,8 @@ public enum ImportPage: Hashable, Sendable {
 /// again, with the person's edits.
 enum ImportBasis: Equatable, Sendable {
     case text(String)
-    /// The photos that were read.
+    /// Every photo that the person had given, also the ones that were not read. Another try at those
+    /// opens the page of the read, which takes the place of the page after the photos.
     case photos([PhotoPage.ID])
     /// The tab of the opened file, by its place.
     case tab(Int)
@@ -99,6 +100,8 @@ struct ImportPageHistory: Equatable, Sendable {
 
     var current: ImportPage { visits[index].page }
     var canGoBack: Bool { index > 0 }
+    /// The page that Back leads to, when there is one.
+    var previous: ImportPage? { index > 0 ? visits[index - 1].page : nil }
     /// The page that Back left, when there is one.
     var next: ImportPage? { visits.indices.contains(index + 1) ? visits[index + 1].page : nil }
 

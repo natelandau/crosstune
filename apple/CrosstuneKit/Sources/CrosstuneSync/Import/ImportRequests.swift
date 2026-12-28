@@ -26,7 +26,7 @@ struct ImportRequests: Sendable {
     let isOffline: @Sendable @MainActor () -> Bool
     let sleep: @Sendable (Duration) async throws -> Void
 
-    /// As ``send(_:_:)``, for a request that uses no read counted on the device.
+    /// As ``send(_:isAllowed:_:)``, for a request that uses no read counted on the device.
     func result<Body>(
         _ route: Route, _ request: @Sendable () async throws -> ImportAnswer<Body>
     ) async throws -> Body {
@@ -38,9 +38,10 @@ struct ImportRequests: Sendable {
     }
 
     /// Sends `request` until it gives an answer other than `wait`. Nothing else sends it again,
-    /// because each read can use a free one.
+    /// because each read can use a free one. `isAllowed` is asked before each send, and a no fails the
+    /// request with ``ImportFailure/notAllowed``.
     func send<Body>(
-        _ route: Route, _ request: @Sendable () async throws -> ImportAnswer<Body>
+        _ route: Route, isAllowed: SendCheck.Question? = nil, _ request: @Sendable () async throws -> ImportAnswer<Body>
     ) async throws(FailedImportRequest) -> Body {
         if await isOffline() { throw FailedImportRequest(error: ImportFailure.offline) }
         var waits = 0
@@ -48,7 +49,7 @@ struct ImportRequests: Sendable {
             let answer: ImportAnswer<Body>
             do {
                 try Task.checkCancellation()
-                answer = try await request()
+                answer = try await SendCheck.asking(isAllowed) { try await request() }
             } catch {
                 throw await failedRequest(route, error)
             }
@@ -104,8 +105,11 @@ struct ImportRequests: Sendable {
         let wasAnswered = route == .read && status == 200
         if Task.isCancelled { return FailedImportRequest(error: CancellationError(), wasAnswered: wasAnswered) }
 
+        let cause = clientError?.underlyingError ?? error
         let failure: ImportFailure
-        if let urlError = (clientError?.underlyingError ?? error) as? URLError {
+        if cause is SendCheck.Refused {
+            failure = .notAllowed
+        } else if let urlError = cause as? URLError {
             // A lost network often shows first as a lost connection
             let hasNoNetwork = await isOffline()
             failure =

@@ -39,12 +39,14 @@ public actor AccountImportAPI: ImportService {
         return try await loadAllowance()
     }
 
-    public func readPhoto(_ jpeg: Data, page: Int) async throws -> ReadResult {
-        try await read(.init(imageBase64: jpeg.base64EncodedString()), page: page)
+    public func readPhoto(
+        _ jpeg: Data, page: Int, isAllowed: @escaping SendCheck.Question
+    ) async throws -> ReadResult {
+        try await read(.init(imageBase64: jpeg.base64EncodedString()), page: page, isAllowed: isAllowed)
     }
 
-    public func readText(_ text: String) async throws -> ReadResult {
-        try await read(.init(text: text))
+    public func readText(_ text: String, isAllowed: @escaping SendCheck.Question) async throws -> ReadResult {
+        try await read(.init(text: text), isAllowed: isAllowed)
     }
 
     public func playlist(_ link: String, position: String?) async throws -> PlaylistPart {
@@ -124,12 +126,16 @@ public actor AccountImportAPI: ImportService {
             })
     }
 
-    private func read(_ body: Components.Schemas.ReadRequest, page: Int? = nil) async throws -> ReadResult {
+    private func read(
+        _ body: Components.Schemas.ReadRequest, page: Int? = nil, isAllowed: @escaping SendCheck.Question
+    ) async throws -> ReadResult {
         try await sendDeviceReads()
         let response: Components.Schemas.ReadResponse
         runningReads += 1
         do {
-            response = try await requests.send(.read) { [readClient] in try await readClient.importRead(body) }
+            response = try await requests.send(.read, isAllowed: isAllowed) { [readClient] in
+                try await readClient.importRead(body)
+            }
             runningReads -= 1
         } catch {
             runningReads -= 1
@@ -177,12 +183,14 @@ public actor PublicImportAPI: ImportService {
         deviceReads.allowance(limits: try await loadLimits(), isPremium: await isPremium())
     }
 
-    public func readPhoto(_ jpeg: Data, page: Int) async throws -> ReadResult {
-        try await read(.photo, .init(imageBase64: jpeg.base64EncodedString()), page: page)
+    public func readPhoto(
+        _ jpeg: Data, page: Int, isAllowed: @escaping SendCheck.Question
+    ) async throws -> ReadResult {
+        try await read(.photo, .init(imageBase64: jpeg.base64EncodedString()), page: page, isAllowed: isAllowed)
     }
 
-    public func readText(_ text: String) async throws -> ReadResult {
-        try await read(.text, .init(text: text))
+    public func readText(_ text: String, isAllowed: @escaping SendCheck.Question) async throws -> ReadResult {
+        try await read(.text, .init(text: text), isAllowed: isAllowed)
     }
 
     public func playlist(_ link: String, position: String?) async throws -> PlaylistPart {
@@ -193,14 +201,15 @@ public actor PublicImportAPI: ImportService {
     }
 
     private func read(
-        _ kind: DeviceReadCount.Kind, _ body: Components.Schemas.ReadRequest, page: Int? = nil
+        _ kind: DeviceReadCount.Kind, _ body: Components.Schemas.ReadRequest, page: Int? = nil,
+        isAllowed: @escaping SendCheck.Question
     ) async throws -> ReadResult {
         // With no limits to check, nothing is sent: the read could be past the free ones
         let known = if let limits { limits } else { try await loadLimits() }
         let isPremium = await isPremium()
         let running = try deviceReads.start(kind, limits: known, isPremium: isPremium)
         do {
-            let response = try await requests.send(.read) { [readClient, installID] in
+            let response = try await requests.send(.read, isAllowed: isAllowed) { [readClient, installID] in
                 try await readClient.publicImportRead(body, installID: installID())
             }
             deviceReads.finish(running, wasAnswered: true)

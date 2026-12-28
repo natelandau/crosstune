@@ -1,3 +1,4 @@
+import CrosstuneAPI
 import CrosstuneCommands
 import Foundation
 
@@ -9,9 +10,13 @@ public protocol ImportService: Sendable {
     /// How many AI reads the person has used and may use.
     func allowance() async throws -> ReadAllowance
     /// Reads one photo page with AI. `page` is the number that each tune on it gets.
-    func readPhoto(_ jpeg: Data, page: Int) async throws -> ReadResult
-    /// Reads one pasted text with AI.
-    func readText(_ text: String) async throws -> ReadResult
+    ///
+    /// `isAllowed` says whether the person still lets the app send it to AI. It is asked as the last
+    /// step before every send, also after a wait for a busy API. A no throws
+    /// ``ImportFailure/notAllowed``, and uses no read.
+    func readPhoto(_ jpeg: Data, page: Int, isAllowed: @escaping SendCheck.Question) async throws -> ReadResult
+    /// Reads one pasted text with AI. `isAllowed` as in ``readPhoto(_:page:isAllowed:)``.
+    func readText(_ text: String, isAllowed: @escaping SendCheck.Question) async throws -> ReadResult
     /// Reads one part of the playlist that `link` opens. Give no `position` for the first part, and
     /// then the ``PlaylistPart/nextPosition`` of the part before.
     func playlist(_ link: String, position: String?) async throws -> PlaylistPart
@@ -71,6 +76,8 @@ public struct PlaylistPart: Equatable, Sendable {
 public enum ImportFailure: Error, Equatable, Sendable {
     /// The device has no network, or the API no longer accepts this build of the app.
     case offline
+    /// The person does not let the app send it to AI, or no longer does. Nothing was sent.
+    case notAllowed
     /// The AI declined to read it.
     case refused
     case timedOut

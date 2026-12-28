@@ -483,7 +483,7 @@ public struct SettingsScreen: View {
                 if sections.contains(.storage) { macStorage(model) }
             }
             if sections.contains(.importExport) {
-                ImportExportSections(model: model)
+                ImportExportSections(model: model?.isLoaded == true ? model : nil)
             }
             if sections.contains(.plan) {
                 PlanSection(

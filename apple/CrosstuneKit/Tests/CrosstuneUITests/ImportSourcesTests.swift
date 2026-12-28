@@ -50,7 +50,7 @@ struct ImportSourcesTests {
         let model = try await opened(isWide: isWide, analytics: analytics)
         model.choose(.paste)
         model.text = text
-        await model.continueToNextPage()
+        await model.pressContinue()
         return model
     }
 
@@ -83,7 +83,7 @@ struct ImportSourcesTests {
             Red Haired Boy
             """, isWide: false)
         #expect(model.page == .columns)
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(model.page == .review)
         try await add(model)
 
@@ -129,7 +129,7 @@ struct ImportSourcesTests {
         }
         model.choose(.paste)
         model.text = Self.trackLink
-        await model.continueToNextPage()
+        await model.pressContinue()
         return (model, answer)
     }
 
@@ -147,7 +147,7 @@ struct ImportSourcesTests {
         let review = model.review
         model.back()
         #expect(model.page == .paste)
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(model.page == .review)
         #expect(model.review === review)
     }
@@ -160,7 +160,7 @@ struct ImportSourcesTests {
         answer.yield()
         #expect(try await poll(timeout: .milliseconds(200)) { model.page != .paste } == false)
         // Continue starts again.
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(model.page == .reading)
         model.back()
 
@@ -206,12 +206,12 @@ struct ImportSourcesTests {
         #expect(model.leftToChoose == 1)
         #expect(model.isReadyToContinue == false)
         #expect(model.hasTunesToAdd == false)
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(model.page == (isWide ? .review : .columns))
 
         await model.setTarget(.tuning(instrument: "mandolin"), forColumn: 1)?.value
         #expect(model.leftToChoose == 0)
-        if !isWide { await model.continueToNextPage() }
+        if !isWide { await model.pressContinue() }
         #expect(model.page == .review)
         try await add(model)
         let tunings = try await storedTunes().map { tuningEntry($0.tunings, instrument: "mandolin").tuning }
@@ -276,7 +276,7 @@ struct ImportSourcesTests {
     @Test(arguments: [false, true])
     func aListLostBeforeAColumnChangeIsStillSaid(isWide: Bool) async throws {
         let model = try await pasted(Self.keyTable, isWide: isWide)
-        if !isWide { await model.continueToNextPage() }
+        if !isWide { await model.pressContinue() }
         let list = try await store.write { writer in try writer.createList("Chosen", at: noon) }
         let earlier = try #require(model.review)
         earlier.refresh(try await ReviewSession.Opening.read(from: store))
@@ -285,7 +285,7 @@ struct ImportSourcesTests {
         earlier.refresh(try await ReviewSession.Opening.read(from: store))
         if !isWide { model.back() }
         await model.setTarget(.dontImport, forColumn: 1)?.value
-        if !isWide { await model.continueToNextPage() }
+        if !isWide { await model.pressContinue() }
         #expect(model.page == .review)
         #expect(model.review !== earlier)
 
@@ -358,7 +358,7 @@ struct ImportSourcesTests {
         let wide = try await pasted(Self.keyTable, isWide: true)
         wide.back()
         #expect(wide.page == .paste)
-        await wide.continueToNextPage()
+        await wide.pressContinue()
         #expect(wide.page == .review)
     }
 
@@ -397,8 +397,8 @@ struct ImportSourcesTests {
         // Back leads to the page of the file, which can go forward again.
         model.back()
         #expect(model.page == .file)
-        #expect(model.canContinue)
-        await model.continueToNextPage()
+        #expect(model.isReadyToContinue)
+        await model.pressContinue()
         #expect(model.page == .columns)
     }
 

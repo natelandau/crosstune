@@ -54,6 +54,7 @@ private final class FakeImportServer: ClientTransport {
         var answers: [Answer]
         var sent: [(request: HTTPRequest, body: JSONValue)] = []
         var whileAnswering: (@Sendable () async -> Void)?
+        var whileGivingAllowance: (@Sendable () async -> Void)?
     }
 
     private let state: Mutex<State>
@@ -72,10 +73,18 @@ private final class FakeImportServer: ClientTransport {
         state.withLock { $0.whileAnswering = work }
     }
 
+    /// Runs `work` while each request for the allowance waits for its answer.
+    func whileGivingAllowance(_ work: @escaping @Sendable () async -> Void) {
+        state.withLock { $0.whileGivingAllowance = work }
+    }
+
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
-        guard let body else { return try respond(allowance) }
+        guard let body else {
+            await state.withLock(\.whileGivingAllowance)?()
+            return try respond(allowance)
+        }
         let json = try await JSONDecoder().decode(JSONValue.self, from: Data(collecting: body, upTo: 1_000_000))
         let (answer, work) = state.withLock { state in
             state.sent.append((request, json))
@@ -98,12 +107,40 @@ private final class FakeImportServer: ClientTransport {
 /// Keeps the waits it is asked for, and returns at once.
 private final class RecordedSleep: Sendable {
     private let state = Mutex<[Duration]>([])
+    private let whileWaiting = Mutex<(@Sendable () -> Void)?>(nil)
     var waits: [Duration] { state.withLock { $0 } }
-    func sleep(_ duration: Duration) async throws { state.withLock { $0.append(duration) } }
+    /// Runs `work` during each wait.
+    func whileWaiting(_ work: @escaping @Sendable () -> Void) { whileWaiting.withLock { $0 = work } }
+    func sleep(_ duration: Duration) async throws {
+        state.withLock { $0.append(duration) }
+        whileWaiting.withLock { $0 }?()
+    }
 }
 
 private struct OneUserTokens: TokenProvider {
-    func token(refresh: Bool) async throws -> String? { sessionToken("user_a") }
+    var whileFetching: @Sendable () -> Void = {}
+
+    func token(refresh: Bool) async throws -> String? {
+        whileFetching()
+        return sessionToken("user_a")
+    }
+}
+
+/// The stored answer about AI, which the person can change at any time.
+private final class StoredAnswer: Sendable {
+    private let isYes = Mutex(true)
+    func set(_ isYes: Bool) { self.isYes.withLock { $0 = isYes } }
+    func isAllowed() async -> Bool { isYes.withLock { $0 } }
+}
+
+extension ImportService {
+    fileprivate func readPhoto(_ jpeg: Data, page: Int) async throws -> ReadResult {
+        try await readPhoto(jpeg, page: page, isAllowed: { true })
+    }
+
+    fileprivate func readText(_ text: String) async throws -> ReadResult {
+        try await readText(text, isAllowed: { true })
+    }
 }
 
 private let photo = Data([0xFF, 0xD8, 0xFF])
@@ -128,9 +165,11 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
             sleep: sleep.sleep)
     }
 
-    private func withAccount(_ server: FakeImportServer, reads: DeviceReadCount? = nil) -> AccountImportAPI {
+    private func withAccount(
+        _ server: FakeImportServer, reads: DeviceReadCount? = nil, tokens: OneUserTokens = OneUserTokens()
+    ) -> AccountImportAPI {
         let client = Client.crosstune(
-            origin: URL(string: "https://api.example.test")!, userID: "user_a", tokens: OneUserTokens(),
+            origin: URL(string: "https://api.example.test")!, userID: "user_a", tokens: tokens,
             clientVersion: "9.9", onUnauthorized: {}, onAccountDeleted: {}, sendsOnce: true, transport: server)
         return AccountImportAPI(
             client: client, readClient: client, userID: "user_a", deviceReads: reads ?? deviceReads(),
@@ -400,6 +439,67 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
 
         await #expect(throws: CancellationError.self) { try await read.value }
         #expect(reads.used == 0)
+    }
+
+    // MARK: The person's answer about AI
+
+    enum Sent: CaseIterable { case photo, text }
+
+    private func read(_ sent: Sent, with service: any ImportService, _ answer: StoredAnswer) async throws {
+        switch sent {
+        case .photo: _ = try await service.readPhoto(photo, page: 1, isAllowed: answer.isAllowed)
+        case .text: _ = try await service.readText("Cluck Old Hen", isAllowed: answer.isAllowed)
+        }
+    }
+
+    /// A busy answer uses no read, and neither does the send that then does not happen.
+    @Test(arguments: Sent.allCases, [false, true])
+    func nothingIsSentAgainOnceAIIsTurnedOffDuringTheWait(sent: Sent, hasAccount: Bool) async throws {
+        let reads = deviceReads()
+        let answer = StoredAnswer()
+        let server = FakeImportServer(allowance: .allowance(limit: 1), .limit("wait"), .read(used: 1, limit: 1))
+        let service: any ImportService =
+            hasAccount ? withAccount(server, reads: reads) : withoutAccount(server, reads: reads)
+        sleep.whileWaiting { answer.set(false) }
+
+        await #expect(throws: ImportFailure.notAllowed) { try await read(sent, with: service, answer) }
+        #expect(server.sent.count == 1)
+        #expect(reads.used == 0)
+
+        // The one free read is still there.
+        answer.set(true)
+        try await read(sent, with: service, answer)
+        #expect(server.sent.count == 2)
+        #expect(reads.used == 1)
+    }
+
+    /// The requests that a read can wait for before it goes out.
+    enum EarlierRequest: CaseIterable { case deviceCount, sessionToken, limits }
+
+    @Test(arguments: EarlierRequest.allCases)
+    func nothingIsSentOnceAIIsTurnedOffDuringAnEarlierRequest(earlier: EarlierRequest) async throws {
+        let reads = deviceReads()
+        let answer = StoredAnswer()
+        let service: any ImportService
+        let server: FakeImportServer
+        switch earlier {
+        case .deviceCount:
+            _ = try await withoutAccount(FakeImportServer(.read()), reads: reads).readPhoto(photo, page: 1)
+            server = FakeImportServer(.allowance(used: 1), .read())
+            server.whileAnswering { answer.set(false) }
+            service = withAccount(server, reads: reads)
+        case .sessionToken:
+            server = FakeImportServer(.read())
+            service = withAccount(server, reads: reads, tokens: OneUserTokens { answer.set(false) })
+        case .limits:
+            server = FakeImportServer(.read())
+            server.whileGivingAllowance { answer.set(false) }
+            service = withoutAccount(server, reads: reads)
+        }
+
+        await #expect(throws: ImportFailure.notAllowed) { try await read(.photo, with: service, answer) }
+
+        #expect(server.sent.contains { $0.request.method == .post } == false)
     }
 
     // MARK: Waiting

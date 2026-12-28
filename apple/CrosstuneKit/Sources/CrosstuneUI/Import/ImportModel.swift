@@ -210,7 +210,7 @@ public final class ImportModel {
     /// What the person gave to a source and did not import stays. `isStrayPress` as in
     /// ``add(isStrayPress:)``.
     public func importAnotherList(isStrayPress: Bool = false) {
-        guard !isStrayPress, isMainButtonReady, !isAdding else { return }
+        guard takesMainButtonPress(isStray: isStrayPress), !isAdding else { return }
         let hasTabs = workbook != nil
         changePage {
             $0 = ImportPageHistory()
@@ -273,8 +273,8 @@ public final class ImportModel {
 
     /// Whether closing would lose something that the person gave.
     public var hasSomethingToLose: Bool {
-        hasText || !playlist.isEmpty || !photos.pages.isEmpty || review != nil || columns != nil
-            || (workbook != nil && !hasImportedTab)
+        hasText || !playlist.isEmpty || !photos.pages.isEmpty || !photosBehindQuestion.isEmpty || review != nil
+            || columns != nil || (workbook != nil && !hasImportedTab)
     }
 
     /// Closes the sheet, after a question when there is something to lose.
@@ -335,10 +335,14 @@ public final class ImportModel {
 
     // MARK: Main button
 
-    private func holdMainButton() {
+    func holdMainButton() {
         isMainButtonReady = false
         mainButtonWait += 1
     }
+
+    /// Whether a press is meant for the main button of the page that shows. Every main button asks this
+    /// first. `isStray` as in ``add(isStrayPress:)``.
+    func takesMainButtonPress(isStray: Bool = false) -> Bool { !isStray && isMainButtonReady && !confirmsDiscard }
 
     /// Lets the main button take presses. Call it once the page has shown long enough that a press
     /// is meant for it, with the ``mainButtonWait`` that has ended.
@@ -406,11 +410,12 @@ public final class ImportModel {
         }
     }
 
-    public var canContinue: Bool { isReadyToContinue && !isReading }
+    public var canContinue: Bool { isReadyToContinue && !isReading && takesMainButtonPress() }
 
-    /// Goes on to the next page. It does nothing until ``canContinue`` is true.
-    public func continueToNextPage() async {
-        guard canContinue else { return }
+    /// Goes on to the next page. It does nothing until ``canContinue`` is true. `isStrayPress` as in
+    /// ``add(isStrayPress:)``.
+    public func continueToNextPage(isStrayPress: Bool = false) async {
+        guard takesMainButtonPress(isStray: isStrayPress), canContinue else { return }
         switch page {
         case .paste: await continueFromPaste()
         case .columns: await continueFromColumns()
@@ -423,7 +428,7 @@ public final class ImportModel {
     /// Reads the text and opens the page for what it holds. The same text as the last time opens the
     /// page that Back left, with the person's changes.
     public func continueFromPaste() async {
-        guard page == .paste, canContinue else { return }
+        guard page == .paste, isReadyToContinue, !isReading else { return }
         let text = text
         let basis = ImportBasis.text(text)
         guard !history.isNext(from: basis) else { return await goForward() }
@@ -759,7 +764,7 @@ public final class ImportModel {
     var leftToChoose: Int { (review?.leftToChoose ?? 0) + columnsLeftToChoose }
 
     /// Not while a changed column is read, since the tunes on screen are then the ones before it.
-    public var canAdd: Bool { hasTunesToAdd && isMainButtonReady && !isAdding && !isReading && !confirmsDiscard }
+    public var canAdd: Bool { hasTunesToAdd && takesMainButtonPress() && !isAdding && !isReading }
 
     public var addLabel: String {
         ImportCopy.writeTunes(added: review?.addCount ?? 0, merged: review?.mergeCount ?? 0)
@@ -771,7 +776,7 @@ public final class ImportModel {
     /// `isStrayPress` says that the press was not meant for this button, such as a key held down since
     /// before the page or the question showed.
     public func add(isStrayPress: Bool = false) async throws {
-        guard !isStrayPress, canAdd, let review else { return }
+        guard takesMainButtonPress(isStray: isStrayPress), canAdd, let review else { return }
         isAdding = true
         failure = nil
         defer { isAdding = false }

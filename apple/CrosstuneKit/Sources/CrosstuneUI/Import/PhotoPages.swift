@@ -24,8 +24,12 @@ final class PhotoPages {
     /// What a run needs from the import.
     struct Run {
         let service: @MainActor () -> (any ImportService)?
-        /// Asked before every send.
-        let isAllowed: @MainActor () async -> Bool
+        /// Asked right before every send.
+        let isAllowed: @Sendable () async -> Bool
+        /// How many pages can still be read, or nil when that is not known.
+        let readsLeft: Int?
+        /// The limit that the pages after ``readsLeft`` meet.
+        let limit: ImportFailure
         let didEnd: @MainActor () -> Void
     }
 
@@ -39,14 +43,20 @@ final class PhotoPages {
     /// Why the last run did not send every page.
     private(set) var stop: Stop?
     private var run: Run?
+    /// The reads left for the pages that the run has not sent.
+    private var readsLeft: Int?
     /// Tells a send of a run that was stopped from the ones of the run after it.
     private var runCount = 0
     private var sends: [Int: Task<Void, Never>] = [:]
     private var sendCount = 0
-    /// The last look at the stored answer.
-    private var lastCheck: Task<Bool, Never>?
+    /// Whether the run waits for the sends of the one before it, whose answers can still come.
+    private var waitsForEarlierSends = false
+    /// Ends once the last send has asked for the stored answer, or is over.
+    private var lastTurn: AsyncStream<Void>?
     private var pageCount = 0
-    private var preparing: Task<Void, Never>?
+    /// The photos that have no page image yet.
+    @ObservationIgnored private var originals: [PhotoPage.ID: ChosenPhoto] = [:]
+    private(set) var preparing: Task<Void, Never>?
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
     var isReading: Bool { run != nil }
@@ -66,20 +76,22 @@ final class PhotoPages {
 
     // MARK: Choosing
 
-    /// Adds photos after the ones there are, and prepares them one at a time, as each can be large.
-    /// `didPrepare` gets the names of the ones that could not be opened, which are left out.
+    /// Adds photos after the ones there are, and prepares them one at a time, as each can be large. An
+    /// original is let go once its page is ready. `didPrepare` gets the names of the ones that could
+    /// not be opened, which are left out.
     func add(_ photos: [ChosenPhoto], didPrepare: @escaping @MainActor ([String]) -> Void) {
         let added = photos.map { photo in
             pageCount += 1
-            return (id: pageCount, photo: photo)
+            originals[pageCount] = photo
+            return pageCount
         }
-        pages += added.map { PhotoPage(id: $0.id) }
+        pages += added.map { PhotoPage(id: $0) }
         let earlier = preparing
         preparing = Task { [weak self] in
             await earlier?.value
             var unreadable: [String] = []
-            for (id, photo) in added {
-                guard let self, pages.contains(where: { $0.id == id }) else { return }
+            for id in added {
+                guard let self, let photo = originals.removeValue(forKey: id) else { return }
                 let result = await Task.detached(priority: .userInitiated, operation: photo.load).result
                 if !show(result, on: id) { unreadable.append(photo.name) }
                 sendWaitingPages()
@@ -106,6 +118,7 @@ final class PhotoPages {
     func clear() {
         stopReading()
         preparing?.cancel()
+        originals = [:]
         decoder = PhotoDecoder()
         pages = []
         stop = nil
@@ -116,28 +129,46 @@ final class PhotoPages {
     /// Sends the pages that were not read, in order and two at a time. A page added meanwhile joins
     /// them.
     func read(_ run: Run) {
-        stopReading()
-        stop = nil
-        self.run = run
         for index in pages.indices where pages[index].hasFailed { pages[index].reading = .waiting }
-        sendWaitingPages()
+        start(run)
+    }
+
+    /// Sends the pages that wait, and not the ones that failed. A run that sends pages takes them
+    /// itself.
+    func readWaitingPages(_ run: Run) {
+        if self.run == nil { start(run) } else { sendWaitingPages() }
     }
 
     /// Sends one page that failed once more, with the pages that wait.
     func retry(_ id: PhotoPage.ID, _ run: Run) {
         guard let index = pages.firstIndex(where: { $0.id == id }), pages[index].hasFailed else { return }
         pages[index].reading = .waiting
-        if self.run == nil {
-            stop = nil
-            self.run = run
+        readWaitingPages(run)
+    }
+
+    /// Starts a run once no send of an earlier one is left, since a page can still get its answer from
+    /// that one.
+    private func start(_ run: Run) {
+        stopReading()
+        stop = nil
+        self.run = run
+        readsLeft = run.readsLeft
+        guard !sends.isEmpty else { return sendWaitingPages() }
+        waitsForEarlierSends = true
+        let runCount = runCount
+        Task {
+            await finishSends()
+            guard runCount == self.runCount else { return }
+            waitsForEarlierSends = false
+            sendWaitingPages()
         }
-        sendWaitingPages()
     }
 
     /// Stops the run, and does not say that it ended. A page whose answer still comes keeps it.
     func stopReading() {
         runCount += 1
         run = nil
+        waitsForEarlierSends = false
         for send in sends.values { send.cancel() }
         for index in pages.indices where pages[index].isSending { pages[index].reading = .waiting }
     }
@@ -148,23 +179,30 @@ final class PhotoPages {
     }
 
     private func sendWaitingPages() {
-        guard let run else { return }
-        while stop == nil, pages.count(where: \.isSending) < Self.mostSending,
+        guard let run, !waitsForEarlierSends else { return }
+        while stop == nil, readsLeft != 0, pages.count(where: \.isSending) < Self.mostSending,
             let index = pages.firstIndex(where: \.isWaiting), let image = pages[index].image
         {
             pages[index].reading = .sending
+            readsLeft = readsLeft.map { $0 - 1 }
             sendCount += 1
-            let (send, id, runCount, earlier) = (sendCount, pages[index].id, runCount, lastCheck)
-            // One after the other, so the pages are sent in order.
-            let check = Task {
-                _ = await earlier?.value
-                return await run.isAllowed()
-            }
-            lastCheck = check
+            let (send, id, runCount, earlierTurn) = (sendCount, pages[index].id, runCount, lastTurn)
+            let (turn, endTurn) = AsyncStream.makeStream(of: Void.self)
+            lastTurn = turn
             sends[send] = Task {
-                await self.send(image, of: id, number: index + 1, in: run, runCount, isAllowed: check)
+                // One after the other, so the pages are sent in order.
+                if let earlierTurn { for await _ in earlierTurn {} }
+                await self.send(image, of: id, number: index + 1, in: run, runCount) {
+                    defer { endTurn.finish() }
+                    return await run.isAllowed()
+                }
+                endTurn.finish()
                 sends[send] = nil
             }
+        }
+        // A page that is sent now can give its read back.
+        if stop == nil, readsLeft == 0, pages.contains(where: \.isWaiting), !pages.contains(where: \.isSending) {
+            stop = .failure(run.limit)
         }
         let isDone = stop != nil || !pages.contains(where: \.isWaiting)
         guard isDone, !pages.contains(where: \.isSending) else { return }
@@ -174,11 +212,9 @@ final class PhotoPages {
 
     private func send(
         _ image: PageImage, of id: PhotoPage.ID, number: Int, in run: Run, _ runCount: Int,
-        isAllowed check: Task<Bool, Never>
+        isAllowed: @escaping @Sendable () async -> Bool
     ) async {
-        let isAllowed = await check.value
         guard runCount == self.runCount else { return }
-        if stop == nil, !isAllowed { stop = .notAllowed }
         let service = run.service()
         if stop == nil, service == nil { stop = .noService }
         guard stop == nil, let service else {
@@ -186,12 +222,17 @@ final class PhotoPages {
             return
         }
         do {
-            let result = try await service.readPhoto(image.jpeg, page: number)
+            let result = try await service.readPhoto(image.jpeg, page: number, isAllowed: isAllowed)
             // The person paid for this answer, so it stays also when the run was stopped.
             finish(id, .read(result.tunes))
         } catch {
             guard runCount == self.runCount else { return }
+            // The API may have counted it, and then refuses the page after the last read itself.
+            readsLeft = readsLeft.map { $0 + 1 }
             switch error as? ImportFailure {
+            case .notAllowed:
+                if stop == nil { stop = .notAllowed }
+                finish(id, .waiting)
             case .freeLimit, .dailyLimit, .monthlyLimit, .notConfigured, .offline:
                 if stop == nil { stop = (error as? ImportFailure).map(Stop.failure) }
                 finish(id, .waiting)

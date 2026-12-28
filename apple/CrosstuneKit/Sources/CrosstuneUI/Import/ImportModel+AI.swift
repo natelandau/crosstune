@@ -24,8 +24,7 @@ extension ImportModel {
         // A read that was stopped can still count until it is over.
         await photos.finishSends()
         let read = Set(photos.pages.filter(\.isRead).map(\.id))
-        await reads.load(from: importService())
-        countedPages = read
+        if await reads.load(from: importService()) { countedPages = read }
     }
 
     // MARK: Permission
@@ -33,8 +32,8 @@ extension ImportModel {
     /// Stores a yes, and goes on with what the page asked for. `isStrayPress` as in
     /// ``add(isStrayPress:)``.
     func allowAI(isStrayPress: Bool = false) async {
-        guard case .permission(let permission) = page, let purpose = permissionPurpose, !isStrayPress,
-            isMainButtonReady, !isReading, !confirmsDiscard
+        guard takesMainButtonPress(isStray: isStrayPress), case .permission(let permission) = page,
+            let purpose = permissionPurpose, !isReading
         else { return }
         let kind = permission == .photos ? AIReadKind.photos : .text
         let store = store
@@ -59,8 +58,14 @@ extension ImportModel {
         switch purpose {
         case .readText(let untidy): Task { await openReview(ofText: untidy, read: untidy.list) }
         case .readPhotos where !photos.tunes.isEmpty: Task { await openPhotoReview() }
+        case .choosePhotos where history.previous == .photos: changePage { $0.goBack() }
         case .readPhotos, .choosePhotos: changePage { $0 = ImportPageHistory() }
         }
+    }
+
+    /// The dropped photos that wait for the answer about AI.
+    var photosBehindQuestion: [ChosenPhoto] {
+        if case .choosePhotos(_, let dropped) = permissionPurpose { dropped } else { [] }
     }
 
     private func ask(_ permission: ImportPage.Permission, for purpose: AIPermission.Purpose) {
@@ -83,6 +88,9 @@ extension ImportModel {
     /// The photos that will use a read, or did since the reads left were asked for.
     var photosToCount: Int { photos.pages.count { !countedPages.contains($0.id) } }
 
+    /// The free reads that the photos use, never more than there are left.
+    var freeReadsToUse: Int { min(photosToCount, reads.freeReadsLeft ?? photosToCount) }
+
     /// Whether the page of a read shows the photos.
     var showsPhotoReading: Bool { page == .reading && readingKind == .photos }
 
@@ -98,7 +106,7 @@ extension ImportModel {
             let isGiven = (try? result.get()) == true || (picker == nil && dropped.isEmpty && !photos.tunes.isEmpty)
             if isGiven, !asFirstPage, history.next == .photos {
                 changePage { $0.goForward() }
-                requestPicker(picker)
+                showPicker(picker)
                 return
             }
             replaceImport { model in
@@ -113,28 +121,44 @@ extension ImportModel {
     }
 
     private func showPhotos(with picker: PhotoPicker?, adding dropped: [ChosenPhoto]) {
-        changePage { $0.open(.photos) }
-        requestPicker(picker)
+        changePage { if $0.previous == .photos { $0.goBack() } else { $0.open(.photos) } }
+        showPicker(picker)
         addPhotos(dropped)
     }
 
-    /// Shows the camera or the photo library on the page of the photos, while there is room for more.
-    func requestPicker(_ picker: PhotoPicker?) {
-        guard page == .photos, !isReading, roomForPhotos > 0 else { return }
+    private func showPicker(_ picker: PhotoPicker?) {
+        guard page == .photos, roomForPhotos > 0 else { return }
         requestedPicker = picker
     }
 
-    /// Takes dropped photos: with the others where they show, else on the page of the photos.
-    func takeDroppedPhotos(_ urls: [URL]) {
-        guard page == .photos || showsPhotoReading else {
-            guard canChoose(.photos) else {
-                failure = sourcesNote
-                return
-            }
-            openPhotos(adding: urls.map { .file($0) }, asFirstPage: true)
-            return
+    /// Shows the camera or the photo library on the page of the photos, while there is room for more.
+    /// Asks about AI first when the person has turned it off since.
+    func requestPicker(_ picker: PhotoPicker) {
+        guard page == .photos, !isReading, !confirmsDiscard, roomForPhotos > 0 else { return }
+        let page = startReading()
+        let store = store
+        Task {
+            let result = await read(for: page) { await AIPermission.isGiven(for: .photos, in: store) }
+            guard let result else { return }
+            guard (try? result.get()) != true else { return showPicker(picker) }
+            replaceImport { $0.ask(.photos, for: .choosePhotos(picker, dropped: [])) }
         }
-        addPhotos(urls.map { .file($0) })
+    }
+
+    /// Takes dropped photos: with the others where they show or wait, else on the page of the photos.
+    ///
+    /// A file is opened as it is taken, so files past the room for photos are left out first.
+    func takeDroppedPhotos(_ urls: [URL]) {
+        if page == .photos || showsPhotoReading {
+            addPhotos(urls.prefix(roomForPhotos).map { .file($0) })
+        } else if case .choosePhotos(let picker, let dropped) = permissionPurpose {
+            let more = urls.prefix(max(0, roomForPhotos - dropped.count))
+            permissionPurpose = .choosePhotos(picker, dropped: dropped + more.map { .file($0) })
+        } else if canChoose(.photos) {
+            openPhotos(adding: urls.prefix(roomForPhotos).map { .file($0) }, asFirstPage: true)
+        } else {
+            failure = sourcesNote
+        }
     }
 
     /// Adds photos that the person chose, as many as there is room for. On the page that shows the
@@ -147,24 +171,22 @@ extension ImportModel {
             guard let self, !unreadable.isEmpty, !isClosed else { return }
             failure = ScanCopy.unreadable(unreadable)
         }
-        if showsPhotoReading, !photos.isReading { photos.read(photoRun) }
+        if showsPhotoReading { photos.readWaitingPages(photoRun) }
     }
 
     // MARK: Reading photos
 
-    /// Reads the photos that wait, or opens the review of the ones that were read.
+    /// Reads the photos that wait, or opens the review of the ones that were read. With the same photos
+    /// as the last time, the review that Back left opens again with the person's changes.
     func continueFromPhotos() async {
-        let basis = ImportBasis.photos(readPhotos: photos)
+        guard !history.isNext(from: .photos(in: photos)) else { return await goForward() }
         guard !photos.isAllRead else {
-            if history.isNext(from: basis) { return await goForward() }
             // The page of the read says which photos have no tunes.
             guard !photos.tunes.isEmpty else { return replaceImport { $0.openReading(of: .photos) } }
             return await openPhotoReview()
         }
         if isOfflineNow() || importService() == nil || reads.limitOnPhotos != nil {
-            guard photos.tunes.isEmpty else {
-                return history.isNext(from: basis) ? await goForward() : await openPhotoReview()
-            }
+            guard photos.tunes.isEmpty else { return await openPhotoReview() }
             // The page shows a limit already.
             if photosNote == nil { failure = sourcesNote }
             return
@@ -176,6 +198,18 @@ extension ImportModel {
         replaceImport { model in
             if isGiven { model.readPhotos() } else { model.ask(.photos, for: .readPhotos) }
         }
+    }
+
+    /// Whether the read stopped for a reason that can be over, so the same photos can be sent again.
+    var canRetryPhotos: Bool {
+        guard showsPhotoReading, !photos.isReading else { return false }
+        return photos.stop == .failure(.offline) || photos.stop == .noService
+    }
+
+    /// Sends every photo that was not read again.
+    func retryPhotos() {
+        guard canRetryPhotos else { return }
+        photos.read(photoRun)
     }
 
     /// Sends a page that failed once more.
@@ -191,10 +225,17 @@ extension ImportModel {
 
     private var photoRun: PhotoPages.Run {
         let (store, page) = (store, pageChanges)
+        let uncounted = photos.pages.count { $0.isRead && !countedPages.contains($0.id) }
         return PhotoPages.Run(
             service: importService,
             isAllowed: { await AIPermission.isGiven(for: .photos, in: store) },
-            didEnd: { [weak self] in Task { await self?.photosWereRead(on: page) } })
+            readsLeft: reads.photosLeft.map { max(0, $0 - uncounted) },
+            limit: reads.freeReadsLeft == nil ? .monthlyLimit : .freeLimit,
+            didEnd: { [weak self] in
+                // Continue shows now, under a press that was not meant for it.
+                self?.holdMainButton()
+                Task { await self?.photosWereRead(on: page) }
+            })
     }
 
     /// Goes on once no more pages are sent. A page with no tunes, or one that was not read, keeps the
@@ -218,7 +259,7 @@ extension ImportModel {
         replaceImport { model in
             let list = ListRead(tunes: model.photos.tunes, lineCount: 0)
             model.openReview(
-                model.makeReview(of: list, opening: opening), from: .photos(readPhotos: model.photos))
+                model.makeReview(of: list, opening: opening), from: .photos(in: model.photos))
         }
     }
 
@@ -260,8 +301,10 @@ extension ImportModel {
         let (service, store) = (importService(), store)
         Task {
             let result = await read(for: page) { () -> [FoundTune] in
-                guard let service, await AIPermission.isGiven(for: .text, in: store) else { return [] }
-                return try await service.readText(untidy.text).tunes
+                guard let service else { return [] }
+                return try await service.readText(untidy.text) {
+                    await AIPermission.isGiven(for: .text, in: store)
+                }.tunes
             }
             guard let result else { return }
             Task { await loadAllowance() }
@@ -286,7 +329,5 @@ extension ImportModel {
 }
 
 extension ImportBasis {
-    @MainActor static func photos(readPhotos photos: PhotoPages) -> ImportBasis {
-        .photos(photos.pages.filter(\.isRead).map(\.id))
-    }
+    @MainActor static func photos(in photos: PhotoPages) -> ImportBasis { .photos(photos.pages.map(\.id)) }
 }

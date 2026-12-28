@@ -63,7 +63,7 @@ extension ImportSourcesTests {
             model.back()
             model.text =
                 replacement == .playlist ? "https://music.apple.com/us/playlist/jam/pl.abc123" : "Red Haired Boy"
-            await model.continueToNextPage()
+            await model.pressContinue()
         case .anotherTab:
             model.back()
             await model.chooseTab(try #require(model.workbook?.tabs[1]))
@@ -83,7 +83,7 @@ extension ImportSourcesTests {
         let model = try await pasted("https://music.apple.com/us/playlist/jam/pl.abc123", isWide: false)
         model.back()
         model.text = "Sally Ann"
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(model.page == .review)
         #expect(model.playlist.isEmpty)
     }
@@ -91,7 +91,7 @@ extension ImportSourcesTests {
     /// Continue makes a new review from changed columns.
     @Test func continueAsksBeforeItReplacesAnEditedReview() async throws {
         let model = try await pasted(Self.keyTable, isWide: false)
-        await model.continueToNextPage()
+        await model.pressContinue()
         let earlier = try #require(model.review)
         earlier.setTitle("Edited", row: "row-0")
         model.back()
@@ -102,7 +102,7 @@ extension ImportSourcesTests {
         #expect(model.page == .columns)
         #expect(model.review === earlier)
 
-        await model.continueToNextPage()
+        await model.pressContinue()
         #expect(model.confirmsDiscard)
         #expect(model.review === earlier)
         model.discard()

@@ -66,7 +66,7 @@ extension Client {
                 // Outside the retries, so only the answer after the last retry is reported.
                 ServerErrorMiddleware(onServerError: onServerError),
                 gatewayRetry,
-            ]
+            ] + (sendsOnce ? [SendCheckMiddleware()] : [])
         )
     }
 
@@ -107,7 +107,7 @@ extension Client {
                 PublicClientMiddleware(
                     version: ClientVersionHeaders(clientVersion: clientVersion, onUpdateRequired: onUpdateRequired)),
                 gatewayRetry,
-            ])
+            ] + (sendsOnce ? [SendCheckMiddleware()] : []))
     }
 }
 

@@ -57,7 +57,11 @@ public struct ImportSheet: View {
         let model = ImportModel(
             store: store, analytics: analytics, entry: entry,
             isOffline: { [session] in session?.isOffline ?? true },
-            importService: { [session] in session?.importService })
+            importService: { [session, store] in
+                // The account can change while the sheet is open, and this sheet's catalog, answer about
+                // AI, and photos belong to the one it opened for.
+                session?.store?.userID == store.userID ? session?.importService : nil
+            })
         self.model = model
         model.reportOpening()
     }
@@ -140,27 +144,36 @@ private struct ImportContent: View {
         private var macPrimary: MacSheetAction? {
             switch model.page {
             case _ where model.showsContinue:
-                .init(ImportCopy.continueAction, isEnabled: model.canContinue) {
-                    Task { await model.continueToNextPage() }
+                mainButton(ImportCopy.continueAction, isEnabled: model.canContinue) { isStrayPress in
+                    await model.continueToNextPage(isStrayPress: isStrayPress)
                 }
             case .review:
-                .init(model.addLabel, isEnabled: model.canAdd) {
-                    let isStrayPress = returnKey.isStrayPress
+                mainButton(model.addLabel, isEnabled: model.canAdd) { isStrayPress in
                     // The sheet shows the failure.
-                    Task { try? await model.add(isStrayPress: isStrayPress) }
+                    try? await model.add(isStrayPress: isStrayPress)
                 }
             case .permission:
-                .init(
+                mainButton(
                     ImportCopy.allowAndContinue, isEnabled: model.isMainButtonReady && !model.isReading
-                ) {
-                    let isStrayPress = returnKey.isStrayPress
-                    Task { await model.allowAI(isStrayPress: isStrayPress) }
+                ) { isStrayPress in
+                    await model.allowAI(isStrayPress: isStrayPress)
                 }
             case .done:
-                .init(ImportCopy.importAnotherList, isEnabled: model.isMainButtonReady) {
-                    model.importAnotherList(isStrayPress: returnKey.isStrayPress)
+                mainButton(ImportCopy.importAnotherList, isEnabled: model.isMainButtonReady) { isStrayPress in
+                    model.importAnotherList(isStrayPress: isStrayPress)
                 }
             default: nil
+            }
+        }
+
+        /// The button that Return presses. `press` gets whether the press was not meant for it.
+        private func mainButton(
+            _ label: String, isEnabled: Bool, press: @escaping @MainActor (_ isStrayPress: Bool) async -> Void
+        ) -> MacSheetAction {
+            .init(label, isEnabled: isEnabled) {
+                // Only the press itself can tell, so this comes before any wait.
+                let isStrayPress = returnKey.isStrayPress
+                Task { await press(isStrayPress) }
             }
         }
     #else
@@ -212,7 +225,9 @@ private struct ImportContent: View {
                     if model.showsContinue || rootPage == .review {
                         ConfirmToolbarItem {
                             if model.showsContinue {
-                                AsyncButton(closesOnSuccess: true, action: model.continueToNextPage) {
+                                AsyncButton(closesOnSuccess: true) {
+                                    await model.continueToNextPage(isStrayPress: returnKey.isStrayPress)
+                                } label: {
                                     Text(ImportCopy.continueAction)
                                 }
                                 // A new page is a new button, with no spinner or check of the last one.

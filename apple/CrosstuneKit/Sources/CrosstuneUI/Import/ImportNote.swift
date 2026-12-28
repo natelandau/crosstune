@@ -23,6 +23,10 @@ struct ImportNote: View {
                     Button(ImportCopy.getPremium, action: model.requestPremium)
                         .buttonStyle(.tinted)
                 }
+                if model.canRetryPhotos {
+                    Button(ImportCopy.tryAgain, action: model.retryPhotos)
+                        .buttonStyle(.tinted)
+                }
             }
         }
         .padding(PageStyle.startCardPadding)

@@ -374,7 +374,7 @@
             model.choose(.paste)
             let rows = titles.map { "\($0)\tA\tKnown\tOld-Time\tReel\tA note" }
             model.text = (["Title\tKey\tStatus\tGenre\tType\tNotes"] + rows).joined(separator: "\n")
-            await model.continueToNextPage()
+            await model.pressContinue()
             let review = try #require(model.review)
 
             let window = hiddenWindow(

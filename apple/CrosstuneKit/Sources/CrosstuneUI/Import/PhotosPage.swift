@@ -93,7 +93,7 @@ private struct PhotosAdvice: View {
         VStack(alignment: .platformAdvice, spacing: 2) {
             Text(advice)
             if let left = model.reads.freeReadsLeft, left > 0 {
-                Text(ImportCopy.freeReadsLeft(left, uses: model.photosToCount))
+                Text(ImportCopy.freeReadsLeft(left, uses: model.freeReadsToUse))
             }
         }
         #if os(macOS)

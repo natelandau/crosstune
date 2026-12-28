@@ -54,7 +54,7 @@ public enum ImportCopy {
                 "You've reached this month's limit for reading photos. You can read more from \(dayInUTC($0)), or paste your list."
             } ?? photosUnavailable
         case .notConfigured: photosUnavailable
-        case .offline, .refused, .timedOut, .privatePlaylist, .other: nil
+        case .offline, .notAllowed, .refused, .timedOut, .privatePlaylist, .other: nil
         }
     }
 
