@@ -35,7 +35,7 @@ struct SameNameQuestions: View {
                             .font(PageStyle.body.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    SameNameAnswers(entry: entry) { answer($0, row: entry.id) }
+                    SameNameAnswers(entry: entry) { answer($0, row: entry.row.key) }
                         .equatable()
                 }
             }

@@ -22,102 +22,117 @@
             // The columns fit only while no question stands beside them.
             let page = try await openReview(of: ["Sally An", "Forked Deer"], width: 1160, in: store)
             defer { page.close() }
-
-            try await eventually { titleField("Sally An", in: page.host) != nil }
-            let field = try #require(titleField("Sally An", in: page.host))
+            let field = try await titleField("Sally An", on: page)
             try startTyping(in: field)
+            let columns = try #require(page.lines.first)
+            let width = columns.frame.width
 
             try type("n", in: page.window)
-            try await eventually { page.review.hasQuestions }
-            try await waitForLayout(of: page.host)
+            try await eventually { columns.frame.width < width - 1 }
             #expect(field.window === page.window)
             #expect(field.currentEditor() != nil)
 
             try type("ie", in: page.window)
-            try await eventually { !page.review.hasQuestions }
-            try await waitForLayout(of: page.host)
+            try await eventually { abs(columns.frame.width - width) < 1 }
             #expect(field.currentEditor() != nil)
             #expect(page.review.rows.map(\.tune.title) == ["Sally Annie", "Forked Deer"])
         }
 
-        /// The row that the person types in, and how far down the page is.
+        /// The row that the person types in.
         struct TypingPlace: CustomTestStringConvertible {
             let testDescription: String
+            let tuneCount: Int
             let row: Int
-            var offset: CGFloat = 0
-            var title = "Sally An"
+            /// How far the row is from the top of the window, where the page can scroll so far.
+            var distance: CGFloat = 1000
 
             static let all = [
-                TypingPlace(testDescription: "page at its top", row: 0),
-                // Nothing over the row is out of view, so there is nothing to scroll to.
-                TypingPlace(testDescription: "row under its question", row: 0, title: "Sally Ann"),
-                TypingPlace(testDescription: "row at the upper edge", row: 20, offset: 900),
-                TypingPlace(testDescription: "row at the lower edge", row: 33, offset: 900),
+                TypingPlace(testDescription: "4 tunes, first row", tuneCount: 4, row: 0),
+                TypingPlace(testDescription: "4 tunes, second row", tuneCount: 4, row: 1),
+                TypingPlace(testDescription: "4 tunes, last row", tuneCount: 4, row: 3),
+                TypingPlace(testDescription: "40 tunes, page at its top", tuneCount: 40, row: 0),
+                TypingPlace(testDescription: "40 tunes, row at the upper edge", tuneCount: 40, row: 20, distance: 30),
+                TypingPlace(testDescription: "40 tunes, row at the lower edge", tuneCount: 40, row: 25, distance: 560),
+                TypingPlace(testDescription: "40 tunes, page at its end", tuneCount: 40, row: 39, distance: 0),
             ]
         }
 
-        /// In a narrow sheet the questions stand over the tunes, so each one that comes or goes
-        /// changes how far down the row is in the content.
+        /// In a narrow sheet the questions stand over the tunes, so each one that comes or goes moves
+        /// the row in the content.
         @Test(arguments: TypingPlace.all)
-        func aQuestionOverTheTunesLeavesTheRowWhereItIs(place: TypingPlace) async throws {
+        func aQuestionOverTheTunesLeavesTheRowInViewAndInUse(place: TypingPlace) async throws {
             let store = try root.open()
             defer { #expect(throws: Never.self) { try store.close() } }
-            var titles = (1...40).map { "Tune \($0)" }
-            titles[place.row] = place.title
+            var titles = (1...place.tuneCount).map { "Tune \($0)" }
+            titles[place.row] = "Sally An"
             let page = try await openReview(of: titles, width: 900, in: store)
             defer { page.close() }
-            try await waitForLayout(of: page.host)
-            let scrollView = try #require(scrollViews(in: page.host).first)
-            if place.offset > 0 {
-                scroll(scrollView, to: CGPoint(x: 0, y: place.offset))
-                try await waitForLayout(of: page.host)
+            let (scrollView, content) = (page.scrollView, try #require(page.scrollView.documentView))
+            try await eventually {
+                let field = titleField("Sally An", in: page.host)
+                // A row far down is not made yet. About the height of a row for each one over it.
+                let top = field.map { $0.convert($0.bounds, to: content).minY } ?? CGFloat(place.row * 37 + 200)
+                let end = content.frame.height - scrollView.contentView.bounds.height
+                let offset = max(min(top - place.distance, end), 0)
+                let isThere = abs(scrollView.contentView.bounds.minY - offset) < 1
+                if !isThere { scroll(scrollView, to: CGPoint(x: 0, y: offset)) }
+                return isThere && field.map(isInView) == true
             }
 
-            let field = try #require(titleField(place.title, in: page.host))
-            #expect(!field.visibleRect.isEmpty)
+            let field = try #require(titleField("Sally An", in: page.host))
             try startTyping(in: field)
-            let top = field.convert(field.bounds, to: nil).maxY
-            func expectSamePlace() async throws {
-                try await waitForLayout(of: page.host)
-                #expect(field.window === page.window)
-                #expect(field.currentEditor() != nil)
-                #expect(abs(field.convert(field.bounds, to: nil).maxY - top) < 1)
-            }
+            let topInWindow = field.convert(field.bounds, to: nil).maxY
+            func topInContent() -> CGFloat { field.convert(field.bounds, to: content).minY }
+            let topWithNoQuestion = topInContent()
 
-            if place.title == "Sally An" {
-                try type("n", in: page.window)
-                try await eventually { page.review.hasQuestions }
-                try await expectSamePlace()
-            }
-            try type("ie", in: page.window)
-            try await eventually { !page.review.hasQuestions }
-            try await expectSamePlace()
-            #expect(page.review.rows[place.row].tune.title == "Sally Annie")
-
-            if place.title == "Sally Ann" {
-                // The space that the question left goes with the person's next scroll.
-                for name in [NSScrollView.willStartLiveScrollNotification, NSScrollView.didEndLiveScrollNotification] {
-                    NotificationCenter.default.post(name: name, object: scrollView)
-                    try await waitForLayout(of: page.host)
+            func expectInUse(isAsked: Bool, title: String) async throws {
+                #expect(page.review.hasQuestions == isAsked)
+                // With no question the tunes start at the top. Lower rows of a long list cannot say so,
+                // since a lazy stack guesses the heights over them.
+                if place.row < 4 {
+                    try await eventually {
+                        let distance = topInContent() - topWithNoQuestion
+                        return isAsked ? distance > 100 : abs(distance) < 1
+                    }
                 }
-                #expect(field.convert(field.bounds, to: nil).maxY > top + 1)
+                try await eventually { field.currentEditor() != nil && field.window === page.window }
+                try await eventually { isInView(field) }
+                if place.tuneCount == 40 {
+                    try await eventually { abs(field.convert(field.bounds, to: nil).maxY - topInWindow) < 1 }
+                }
+                let visible = scrollView.contentView.bounds
+                #expect(visible.minY >= 0 && visible.maxY <= max(content.frame.height, visible.height))
+                #expect(field.stringValue == title)
+                #expect(page.review.rows[place.row].tune.title == title)
             }
+
+            try type("n", in: page.window)
+            try await expectInUse(isAsked: true, title: "Sally Ann")
+            try type("ie", in: page.window)
+            try await expectInUse(isAsked: false, title: "Sally Annie")
+            for _ in 0..<2 { try #require(page.window.firstResponder as? NSTextView).deleteBackward(nil) }
+            try await expectInUse(isAsked: true, title: "Sally Ann")
         }
 
         /// An answer shows what it does under its question, which makes the questions higher.
-        @Test func anAnswerLeavesTheQuestionsWhereTheyAre() async throws {
+        @Test func anAnswerLeavesItsQuestionWhereItIs() async throws {
             let store = try root.open()
             defer { #expect(throws: Never.self) { try store.close() } }
-            let page = try await openReview(of: ["Sally Ann"] + (1...40).map { "Tune \($0)" }, width: 900, in: store)
+            let page = try await openReview(
+                of: ["Sally Ann", "Forked Deer", "Forked Deer", "Lost Girl"], width: 900, in: store)
             defer { page.close() }
-            try await waitForLayout(of: page.host)
-            let field = try #require(titleField("Sally Ann", in: page.host))
-            let top = field.convert(field.bounds, to: nil).maxY
+            let content = try #require(page.scrollView.documentView)
+            let field = try await titleField("Sally Ann", on: page)
+            func top() -> CGFloat { field.convert(field.bounds, to: content).minY }
+            #expect(page.review.questions.count == 2)
+            let topUnderTwo = top()
+            page.review.setTitle("Sally Annie", row: page.review.rows[0].key)
+            try await eventually { top() < topUnderTwo - 1 }
 
-            page.review.answer(.keepBoth, row: try #require(page.review.rows.first).key)
-            try await waitForLayout(of: page.host)
-            #expect(field.convert(field.bounds, to: nil).maxY < top - 1)
-            #expect(scrollViews(in: page.host).first?.contentView.bounds.minY == 0)
+            let (topUnderOne, offset) = (top(), page.scrollView.contentView.bounds.minY)
+            page.review.answer(.keepBoth, row: page.review.rows[2].key)
+            try await eventually { top() > topUnderOne + 1 }
+            #expect(page.scrollView.contentView.bounds.minY == offset)
         }
 
         /// The wheel of an older mouse moves a scroll view with no phase. Line 0 is the headings.
@@ -127,29 +142,20 @@
             defer { #expect(throws: Never.self) { try store.close() } }
             let page = try await openReview(of: (1...40).map { "Tune \($0)" }, width: 700, in: store)
             defer { page.close() }
-            func lines() -> [NSScrollView] {
-                scrollViews(in: page.host).dropFirst().filter { !$0.visibleRect.isEmpty }.sorted {
-                    $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY
-                }
-            }
             /// The offsets of the lines that are on screen, with no doubles.
-            func offsets() -> Set<CGFloat> { Set(lines().map { $0.contentView.bounds.minX.rounded() }) }
-            try await eventually { offsets() == [0] }
-            try await waitForLayout(of: page.host)
+            func offsets() -> Set<CGFloat> { Set(page.lines.map { $0.contentView.bounds.minX.rounded() }) }
+            _ = try await titleField("Tune 1", on: page)
 
-            let scrolled = lines()[line]
+            let scrolled = page.lines[line]
             for offset in [60, 25] as [CGFloat] {
                 scroll(scrolled, to: CGPoint(x: offset, y: 0))
                 try await eventually { offsets() == [offset] }
-                try await waitForLayout(of: page.host)
-                #expect(offsets() == [offset])
             }
 
             // A line that comes on screen starts at 0 and follows the others, which is no scroll.
-            let pageScrollView = try #require(scrollViews(in: page.host).first)
-            for offset in [1200, 0] as [CGFloat] {
-                scroll(pageScrollView, to: CGPoint(x: 0, y: offset))
-                try await waitForLayout(of: page.host)
+            for (offset, title) in [(1200, "Tune 35"), (0, "Tune 1")] as [(CGFloat, String)] {
+                scroll(page.scrollView, to: CGPoint(x: 0, y: offset))
+                try await eventually { titleField(title, in: page.host)?.visibleRect.isEmpty == false }
                 try await eventually { offsets() == [25] }
             }
             // A window where every column fits puts each line at its start, which is no scroll.
@@ -161,12 +167,21 @@
 
         // MARK: The page
 
-        private struct Page {
+        @MainActor private struct Page {
             let review: ReviewSession
             let window: NSWindow
             let host: NSView
+            /// The scroll view of the whole page.
+            let scrollView: NSScrollView
 
-            @MainActor func close() {
+            /// The sideways scroll views on the screen, from the top: the headings, then the rows.
+            var lines: [NSScrollView] {
+                scrollViews(in: scrollView).dropFirst().filter { !$0.visibleRect.isEmpty }.sorted {
+                    $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY
+                }
+            }
+
+            func close() {
                 window.contentView = nil
                 window.close()
             }
@@ -192,7 +207,10 @@
             host.sizingOptions = []
             window.contentView = host
             window.orderFrontRegardless()
-            return Page(review: review, window: window, host: host)
+            try await eventually { !scrollViews(in: host).isEmpty }
+            // The bars of a trackpad take no width, so the page keeps its width when it starts to scroll.
+            scrollViews(in: host)[0].scrollerStyle = .overlay
+            return Page(review: review, window: window, host: host, scrollView: scrollViews(in: host)[0])
         }
 
         private func startTyping(in field: NSTextField) throws {
@@ -212,21 +230,32 @@
             scrollView.reflectScrolledClipView(scrollView.contentView)
         }
 
-        /// SwiftUI puts a change on screen after the current turn of the main actor.
-        private func waitForLayout(of view: NSView) async throws {
-            try await Task.sleep(for: .milliseconds(100))
-            view.layoutSubtreeIfNeeded()
+        /// Whether the whole height of a field is on the screen.
+        private func isInView(_ field: NSTextField) -> Bool {
+            !field.isHiddenOrHasHiddenAncestor && field.visibleRect.height >= field.bounds.height
+        }
+
+        /// Waits for the field of a title, in a page whose layout no longer changes.
+        private func titleField(_ title: String, on page: Page) async throws -> NSTextField {
+            var last: CGRect?
+            try await eventually {
+                page.host.layoutSubtreeIfNeeded()
+                let place = titleField(title, in: page.host).map { $0.convert($0.bounds, to: nil) }
+                defer { last = place }
+                return place != nil && place == last
+            }
+            return try #require(titleField(title, in: page.host))
         }
 
         private func titleField(_ title: String, in view: NSView) -> NSTextField? {
             if let field = view as? NSTextField, field.isEditable, field.stringValue == title { return field }
             return view.subviews.lazy.compactMap { titleField(title, in: $0) }.first
         }
+    }
 
-        /// Every scroll view, an outer one before the ones in it.
-        private func scrollViews(in view: NSView) -> [NSScrollView] {
-            let inside = view.subviews.flatMap(scrollViews)
-            return if let scrollView = view as? NSScrollView { [scrollView] + inside } else { inside }
-        }
+    /// Every scroll view, an outer one before the ones in it.
+    @MainActor private func scrollViews(in view: NSView) -> [NSScrollView] {
+        let inside = view.subviews.flatMap(scrollViews)
+        return if let scrollView = view as? NSScrollView { [scrollView] + inside } else { inside }
     }
 #endif

@@ -80,13 +80,9 @@ struct ReviewNotes: View {
                     tunes
                 }
                 .environment(place)
-                .safeAreaPadding(.top, place.freeSpace)
-                .onScrollPhaseChange { _, phase in
-                    if phase == .idle { place.removeFreeSpace() }
-                }
-                .onChange(of: place.changeCount) { place.putBack() }
+                .onChange(of: place.changeCount) { place.follow() }
                 .onChange(of: review.id, initial: true) {
-                    review.onWillChange = { [place] change in place.reviewWillChange(change) }
+                    review.onWillChange = { [place] isAnswer in place.reviewWillChange(isAnswer: isAnswer) }
                 }
                 if placesQuestionsBeside {
                     GroupedForm { questions }

@@ -94,16 +94,6 @@ public final class ReviewSession {
         case choicesGone(Opening)
     }
 
-    /// What changes in the review.
-    enum Change: Equatable {
-        /// The person changes the tune in the row with this key.
-        case tune(row: String)
-        /// The person answers a question.
-        case answer
-        /// The catalog, Settings, or a name in many rows changes.
-        case other
-    }
-
     /// Many lines that give one tune are likely a list in a shape the reader could not split.
     private static let longSingleRowLines = 20
 
@@ -133,8 +123,9 @@ public final class ReviewSession {
     let suggestedListName: String
     /// Runs when the last thing that Add waited for is settled.
     @ObservationIgnored var onReadyToAdd: () -> Void = {}
-    /// Runs at each change, before the page shows it, for a page that keeps the person's place.
-    @ObservationIgnored var onWillChange: (Change) -> Void = { _ in }
+    /// Runs at each change, before the page shows it, for a page that keeps the person's place. It
+    /// takes whether the change is an answer to a question.
+    @ObservationIgnored var onWillChange: (_ isAnswer: Bool) -> Void = { _ in }
 
     /// What the review read from the store last.
     private var opening: Opening
@@ -182,8 +173,8 @@ public final class ReviewSession {
 
     /// Works out the review again after the person changed a row or an answer. Call it after every
     /// such change.
-    private func update(_ change: Change) {
-        onWillChange(change)
+    private func update(isAnswer: Bool = false) {
+        onWillChange(isAnswer)
         let wasReady = isReadyToAdd
         show(ReviewOutcome(rows: rows, answers: answers, opening: opening))
         // A new answer settles what became of the row.
@@ -207,7 +198,7 @@ public final class ReviewSession {
     /// The person's edits stay, and so do the answers that still fit.
     private func take(_ opening: Opening) {
         guard opening != self.opening else { return }
-        onWillChange(.other)
+        onWillChange(false)
         let wasReady = isReadyToAdd
         lostMerges.merge(outcome.goneMergeTargets(in: opening)) { _, new in new }
         // A tune that came back is offered again.
@@ -317,7 +308,7 @@ public final class ReviewSession {
             answers.sameNames[key] = nil
             lostMerges[key] = nil
         }
-        update(.tune(row: key))
+        update()
     }
 
     public func setTitle(_ title: String, row key: String) {
@@ -327,7 +318,7 @@ public final class ReviewSession {
     public func setIncluded(_ included: Bool, row key: String) {
         guard let index = rows.firstIndex(where: { $0.key == key }), rows[index].included != included else { return }
         rows[index].included = included
-        update(.tune(row: key))
+        update()
     }
 
     /// Carries a person's new name into every row, since the rows hold the name too.
@@ -335,7 +326,7 @@ public final class ReviewSession {
         for index in rows.indices {
             rows[index].tune.learnedFromNames = rename.applied(to: rows[index].tune.learnedFromNames)
         }
-        update(.other)
+        update()
     }
 
     /// The values that Add leaves out of a row. A merge can leave out a tuning that the row alone
@@ -356,19 +347,19 @@ public final class ReviewSession {
             lostMerges[key] = id
         }
         answers.sameNames[key] = answer
-        update(.answer)
+        update(isAnswer: true)
     }
 
     /// Merges every row that has one match. A row with several stays open.
     func mergeAll() {
         answers.sameNames = mergeAllAnswers(rows: rows, catalog: opening.catalog, answers: answers.sameNames)
-        update(.answer)
+        update(isAnswer: true)
     }
 
     func keepBothForAll() {
         // For every row, since a merge that ends can bring a question back.
         answers.sameNames = Dictionary(uniqueKeysWithValues: rows.map { ($0.key, .keepBoth) })
-        update(.answer)
+        update(isAnswer: true)
     }
 
     /// What the merge of a row into a catalog tune writes, or nil when the row does not merge.
@@ -411,13 +402,13 @@ public final class ReviewSession {
 
     func answerTunings(_ answer: LooseTuningAnswer) {
         answers.looseTunings = answer
-        update(.answer)
+        update(isAnswer: true)
     }
 
     /// Sends the tunings that went to `assumed` with no question somewhere else.
     func changeInstrument(_ assumed: String, to answer: LooseTuningAnswer) {
         answers.changedInstruments[assumed] = answer == .instrument(assumed) ? nil : answer
-        update(.answer)
+        update(isAnswer: true)
     }
 
     /// Sets one instrument's tuning and capo on a row, and keeps where an answer placed its other
@@ -448,7 +439,7 @@ public final class ReviewSession {
 
     func setStatusForAll(_ status: String) {
         for index in rows.indices { rows[index].tune.status = status }
-        update(.other)
+        update()
     }
 
     public var lists: [ListOption] { opening.lists }

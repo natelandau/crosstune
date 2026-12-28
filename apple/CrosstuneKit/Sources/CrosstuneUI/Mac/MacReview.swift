@@ -10,35 +10,32 @@
         let model: ImportModel
 
         @State private var placement = TableColumnsPlacement()
-        @State private var place = TunesPlace()
+        @State private var tuneRows = TuneRowAnchors()
 
         var body: some View {
-            MacFormScroll {
-                QuestionsAndTunesLayout(
-                    hasQuestions: review.hasQuestions, tunesTop: place.tunesTop, spacing: MacForm.sectionGap
-                ) {
-                    questions
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityElement(children: .contain)
-                        // Add waits for them, so a screen reader comes to them first.
-                        .accessibilitySortPriority(1)
-                    tunes
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    TunesScrollViewReader(place: place)
-                        .onGeometryChange(for: CGSize.self, of: \.size) { needed in
-                            place.questionsChanged(needed: needed)
-                        }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+            ScrollViewReader { proxy in
+                MacFormScroll {
+                    QuestionsAndTunesLayout(hasQuestions: review.hasQuestions, spacing: MacForm.sectionGap) {
+                        questions
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityElement(children: .contain)
+                            // Add waits for them, so a screen reader comes to them first.
+                            .accessibilitySortPriority(1)
+                            .onGeometryChange(for: CGSize.self, of: \.size) { before, size in
+                                // A new width is a new size of the sheet, not a change of the review.
+                                guard before.width == size.width, let held = tuneRows.held else { return }
+                                proxy.scrollTo(held.id, anchor: held.anchor)
+                            }
+                        tunes
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .contain)
                 }
-                .accessibilityElement(children: .contain)
             }
-            .scrollPosition($place.scroll)
-            .onScrollPhaseChange { _, phase in
-                if phase == .idle { place.removeFreeSpace() }
-            }
+            .onScrollTargetVisibilityChange(idType: String.self) { tuneRows.inView = $0 }
+            .modifier(ResumesTypingAfterHiding())
             .onChange(of: review.id, initial: true) {
-                review.onWillChange = { [place] change in place.reviewWillChange(change) }
+                review.onWillChange = { [tuneRows] isAnswer in tuneRows.reviewWillChange(isAnswer: isAnswer) }
             }
         }
 
@@ -90,6 +87,8 @@
                 .id(review.id)
             } heading: {
                 MacFoundTuneHeading(table: table, model: model)
+            } onMove: { row, anchor in
+                tuneRows.anchors[row] = anchor
             }
         }
 
@@ -108,6 +107,71 @@
         }
     }
 
+    /// Where the rows of the tunes are on the page, so a question that comes or goes over them leaves
+    /// them there. A row and not an offset, since a lazy stack only guesses the heights over a row.
+    @MainActor
+    private final class TuneRowAnchors {
+        /// How far down the page each row is, from 0 at the top to 1 at the end, by its key.
+        var anchors: [String: CGFloat] = [:]
+        /// The keys of the rows on the screen. A row that the stack hides keeps its last anchor.
+        var inView: [String] = []
+        /// The first row in view before the last change, or nil when the page stays where it is.
+        private(set) var held: (id: String, anchor: UnitPoint)?
+
+        /// Call it before the page shows a change of the review. The person who answers works in the
+        /// questions, so an answer leaves the page where it is.
+        func reviewWillChange(isAnswer: Bool) {
+            held = nil
+            guard !isAnswer else { return }
+            let rows = inView.compactMap { row in anchors[row].map { (id: row, y: $0) } }
+            held = rows.filter { 0...1 ~= $0.y }.min { $0.y < $1.y }.map { ($0.id, UnitPoint(x: 0, y: $0.y)) }
+        }
+    }
+
+    /// Gives a field its insertion point back when a lazy stack hid it for one layout. The stack does
+    /// that to a row that is out of view between a change of the content and the scroll after it, and
+    /// AppKit ends the typing in a field that is hidden.
+    private struct ResumesTypingAfterHiding: ViewModifier {
+        private final class Typing {
+            weak var field: NSTextField?
+            var selection = NSRange()
+        }
+
+        @State private var typing = Typing()
+
+        func body(content: Content) -> some View {
+            content
+                .onReceive(NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)) {
+                    // AppKit moves the insertion point to the start before it ends the typing.
+                    guard let editor = $0.object as? NSTextView, let field = editor.delegate as? NSTextField,
+                        !field.isHiddenOrHasHiddenAncestor
+                    else { return }
+                    typing.field = field
+                    typing.selection = editor.selectedRange()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSControl.textDidEndEditingNotification)) {
+                    guard let field = $0.object as? NSTextField, field === typing.field,
+                        field.isHiddenOrHasHiddenAncestor
+                    else { return }
+                    let selection = typing.selection
+                    // The run loop does this before it takes the next key, which a task may not.
+                    RunLoop.main.perform {
+                        MainActor.assumeIsolated { resume(field, at: selection) }
+                    }
+                }
+        }
+
+        private func resume(_ field: NSTextField, at selection: NSRange) {
+            guard let window = field.window else { return }
+            // Shows the row again, now that the page scrolled to it.
+            window.contentView?.layoutSubtreeIfNeeded()
+            guard !field.isHiddenOrHasHiddenAncestor, window.firstResponder === window,
+                window.makeFirstResponder(field)
+            else { return }
+            field.currentEditor()?.selectedRange = selection
+        }
+    }
+
     /// Rows in the look of a form card, under a heading row. A form card draws all of its rows at
     /// once, which is slow for hundreds of tunes.
     struct MacLazyCard<Item: Identifiable, Row: View, Heading: View>: View {
@@ -115,15 +179,18 @@
         private let dividesHeading: Bool
         private let row: (Item) -> Row
         private let heading: Heading
+        private let onMove: (Item.ID, CGFloat) -> Void
 
+        /// `onMove` takes the anchor that a scroll to a row needs to leave the row where it is.
         init(
             _ items: [Item], dividesHeading: Bool = false, @ViewBuilder row: @escaping (Item) -> Row,
-            @ViewBuilder heading: () -> Heading
+            @ViewBuilder heading: () -> Heading, onMove: @escaping (Item.ID, CGFloat) -> Void = { _, _ in }
         ) {
             self.items = items
             self.dividesHeading = dividesHeading
             self.row = row
             self.heading = heading()
+            self.onMove = onMove
         }
 
         var body: some View {
@@ -141,8 +208,16 @@
                         row(item)
                             .padding(MacForm.rowPadding)
                     }
+                    .onGeometryChange(for: CGFloat?.self) { geometry in
+                        geometry.bounds(of: .scrollView(axis: .vertical)).map { page in
+                            -page.minY / (page.height - geometry.size.height)
+                        }
+                    } action: { anchor in
+                        if let anchor { onMove(item.id, anchor) }
+                    }
                 }
             }
+            .scrollTargetLayout()
             .padding(MacForm.cardPadding)
             .background(Palette.surface, in: .rect(cornerRadius: MacForm.cardRadius))
             .macSurfaceContainer()
