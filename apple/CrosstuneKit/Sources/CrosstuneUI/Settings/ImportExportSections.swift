@@ -37,7 +37,7 @@ struct ImportExportSections: View {
 
     @Environment(\.store) private var store
     #if os(macOS)
-        // The Settings window has no layout that changes, so its rows present their own sheets.
+        // The Settings window has no layout that changes, so this view presents its own sheets.
         @Environment(\.analytics) private var analytics
         @Environment(\.diagnostics) private var diagnostics
         @Environment(AccountSession.self) private var session: AccountSession?
@@ -63,6 +63,17 @@ struct ImportExportSections: View {
                 MacSettingsRow(ExportDataSheet.title, help: Self.exportHelp) {
                     exportButton(MacSettingsButton(Self.exportMac, action: showExport))
                 }
+            }
+            // On the card and never on a row. Allowing AI in the import changes the card's rows, and
+            // the sheet of a row that is made again loses the import.
+            .sheet(isPresented: $showsImport) {
+                ImportSheet(entry: .settings)
+            }
+            .sheet(isPresented: $showsExport) {
+                ExportDataSheet(
+                    store: store, engine: session?.syncEngine,
+                    isOffline: { [session] in session?.isOffline ?? true },
+                    analytics: analytics, diagnostics: diagnostics)
             }
         #else
             Section {
@@ -95,11 +106,6 @@ struct ImportExportSections: View {
     private func importButton(_ button: some View) -> some View {
         button
             .disabled(store == nil)
-            #if os(macOS)
-                .sheet(isPresented: $showsImport) {
-                    ImportSheet(entry: .settings)
-                }
-            #endif
             #if DEBUG
                 .opensForSample(.importTunes, when: store != nil, showImport)
             #endif
@@ -108,14 +114,6 @@ struct ImportExportSections: View {
     private func exportButton(_ button: some View) -> some View {
         button
             .disabled(store == nil)
-            #if os(macOS)
-                .sheet(isPresented: $showsExport) {
-                    ExportDataSheet(
-                        store: store, engine: session?.syncEngine,
-                        isOffline: { [session] in session?.isOffline ?? true },
-                        analytics: analytics, diagnostics: diagnostics)
-                }
-            #endif
             #if DEBUG
                 .opensForSample(.export, when: store != nil, showExport)
             #endif

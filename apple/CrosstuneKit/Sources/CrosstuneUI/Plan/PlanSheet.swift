@@ -404,17 +404,7 @@ struct PlanMark: View {
     }
 }
 
-/// Where the shell presents a sheet from. A window already showing a sheet cannot present another,
-/// so over a compact window's Settings sheet only that sheet's content can.
-enum ShellSheetHost {
-    case window
-    case settingsSheet
-
-    /// Whether this host is the one that presents.
-    func presents(settingsSheetShown: Bool) -> Bool {
-        self == (settingsSheetShown ? .settingsSheet : .window)
-    }
-
+extension ShellSheetHost {
     /// The presenter's showing, for the host that presents: the other shows nothing, and its sheet
     /// leaving does not close the one that moved.
     @MainActor

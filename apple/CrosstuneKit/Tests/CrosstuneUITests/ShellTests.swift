@@ -1213,6 +1213,28 @@ struct ShellPlaceTests {
         #expect(place.settingsSheetShown == false)
     }
 
+    /// A widget or a notification can lead elsewhere while the import lies over Settings.
+    @Test(arguments: [false, true], [false, true])
+    func goingElsewhereClosesSettingsOnlyAfterTheImportOverIt(widensBefore: Bool, widensAfter: Bool) {
+        let place = ShellPlace()
+        // Widening writes this path, which is no step of the person.
+        place.tabPaths[.catalog] = PagePath(tune: "tune-1")
+        ImportStart.settingsSheet.open(in: place)
+
+        if widensBefore { place.widened() }
+        place.tabList = "list-1"
+        place.tab = .lists
+        if widensAfter { place.widened() }
+        #expect(place.importExportSheet(from: .settingsSheet).wrappedValue != nil)
+        #expect(place.settingsSheetShown)
+
+        place.importExportSheet(from: .settingsSheet).wrappedValue = nil
+        place.importExportClosed()
+        #expect(place.settingsSheetShown == false)
+        #expect(place.tab == .lists)
+        #expect(place.tabList == "list-1")
+    }
+
     /// Settings that closes takes the sheet over it down, which must not come back with it.
     @Test func closingSettingsClosesTheImportOverIt() {
         let place = ShellPlace()

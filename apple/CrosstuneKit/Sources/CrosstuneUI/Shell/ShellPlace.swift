@@ -64,7 +64,7 @@ final class ShellPlace {
 
     /// Whether the window is compact, where Settings is a sheet rather than a tab. The shell picks
     /// its layout from this rather than the size class, so ``widened()`` runs before the compact
-    /// shell and its sheet are torn down.
+    /// shell is torn down.
     var isCompact = false
     /// Whether the window is an iPhone's held sideways, the only window with a compact height.
     var isSideways = false
@@ -75,9 +75,14 @@ final class ShellPlace {
     /// The import or export sheet that is open, and what presents it. Its host never changes while it
     /// shows, since a sheet that moves is a new sheet and loses what was typed in it.
     private var importExport: (sheet: ImportExportSheet, host: ShellSheetHost)?
-    /// Whether Settings opens as a sheet once the import or export sheet closes, as the window
-    /// narrowed on the Settings tab under it. The window can present only one of the two.
-    @ObservationIgnored private var settingsSheetWaits = false
+    /// What becomes of the Settings sheet once the import or export sheet closes.
+    private enum SettingsSheetChange {
+        /// The window narrowed on the Settings tab under the other sheet, and can present only one.
+        case opens
+        /// The person went elsewhere, such as from a widget, while the other sheet lay over Settings.
+        case closes
+    }
+    @ObservationIgnored private var changeAfterImportExport: SettingsSheetChange?
     /// Whether the catalog replaces a saved Settings tab, which a compact window lacks,
     /// until the musician closes the Settings sheet or the window widens.
     private(set) var catalogReplacesSettings = false
@@ -261,9 +266,16 @@ final class ShellPlace {
     /// tab path, and choosing its tab keeps the sheet. The sheet keeps its pages, so it reopens
     /// where it was left. Does nothing with no sheet up, which keeps a restored Settings tab saved
     /// as the scene's.
+    ///
+    /// An import or export over the sheet would be lost with it, so then the sheet closes after that.
     private func closeSettingsSheet() {
-        settingsSheetWaits = false
-        if settingsSheetShown { settingsSheetChanged(shown: false) }
+        changeAfterImportExport = nil
+        guard settingsSheetShown else { return }
+        if importExport?.host == .settingsSheet {
+            changeAfterImportExport = .closes
+        } else {
+            settingsSheetChanged(shown: false)
+        }
     }
 
     /// Whether a tab's screen opens tunes: the catalog, the recordings, and an open list.
@@ -281,7 +293,7 @@ final class ShellPlace {
         if isCompact {
             settingsPage = page
             settingsPath = NavigationPath([page])
-            settingsSheetShown = true
+            showSettings()
         } else {
             showTabRoot(.settings)
             settingsPage = page
@@ -291,12 +303,12 @@ final class ShellPlace {
 
     /// Opens the Settings sheet over a compact window where it was left.
     func showSettings() {
+        changeAfterImportExport = nil
         settingsSheetShown = true
     }
 
-    /// Takes the sheet's own show or dismiss. The compact shell outlasts ``widened()``, so a
-    /// dismissal that arrives once the window is no longer compact is the sheet's teardown, not a
-    /// close.
+    /// Takes the sheet's own show or dismiss. ``widened()`` takes the sheet down itself, so a
+    /// dismissal that arrives once the window is no longer compact is no close by the person.
     func settingsSheetChanged(shown: Bool) {
         guard shown || isCompact else { return }
         settingsSheetShown = shown
@@ -304,6 +316,7 @@ final class ShellPlace {
         catalogReplacesSettings = false
         // The sheet over Settings goes with it.
         if importExport?.host == .settingsSheet { importExport = nil }
+        changeAfterImportExport = nil
     }
 
     /// Opens the import or export sheet over what the window shows: the Settings sheet while that is
@@ -321,13 +334,18 @@ final class ShellPlace {
         }
     }
 
-    /// Puts Settings where the window's size wants it, once the import or export sheet that held it
-    /// back has gone.
+    /// Puts Settings where the window's size wants it, or closes it when the person went elsewhere,
+    /// once the import or export sheet that held it back has gone.
     func importExportClosed() {
-        if isCompact, settingsSheetWaits {
-            settingsSheetWaits = false
-            settingsSheetShown = true
-        } else if !isCompact, settingsSheetShown {
+        let change = changeAfterImportExport
+        changeAfterImportExport = nil
+        switch change {
+        case .opens: settingsSheetShown = true
+        case .closes:
+            settingsSheetShown = false
+            catalogReplacesSettings = false
+        case nil:
+            guard !isCompact, settingsSheetShown else { return }
             settingsSheetShown = false
             tab = .settings
         }
@@ -367,7 +385,7 @@ final class ShellPlace {
         if tab == .settings {
             catalogReplacesSettings = true
             tab = .catalog
-            if importExport?.host == .window { settingsSheetWaits = true } else { settingsSheetShown = true }
+            if importExport?.host == .window { changeAfterImportExport = .opens } else { showSettings() }
         }
     }
 
@@ -379,13 +397,14 @@ final class ShellPlace {
         shownPage?.handOver()
     }
 
-    /// Moves Settings from the sheet to its tab as the window widens, since the sheet belongs to
-    /// the compact shell. Carries the page on show to the regular shell.
+    /// Moves Settings from the sheet to its tab as the window widens, since only a compact window
+    /// shows it as a sheet. Carries the page on show to the regular shell.
     ///
     /// An import or export over that sheet keeps it up until ``importExportClosed()``.
     func widened() {
-        let returnsToSettings = settingsSheetWaits
-        settingsSheetWaits = false
+        // The writes to the tabs' paths below are not the person going elsewhere.
+        let change = changeAfterImportExport
+        defer { changeAfterImportExport = change == .closes ? .closes : nil }
         carry()
         knowsSize = true
         isCompact = false
@@ -394,7 +413,7 @@ final class ShellPlace {
             tabPaths[destination]?.pageTune = nil
         }
         catalogReplacesSettings = false
-        if returnsToSettings { tab = .settings }
+        if change == .opens { tab = .settings }
         guard settingsSheetShown, importExport?.host != .settingsSheet else { return }
         settingsSheetShown = false
         tab = .settings

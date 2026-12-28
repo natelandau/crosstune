@@ -106,6 +106,45 @@ struct PresentationClaimTests {
         #expect(host.contains("host: .settingsSheet, place: place"))
     }
 
+    /// A turn or a resize can make a layout, a page, or a row again, and a sheet that one of those
+    /// presents is lost with what the person typed in it. So these belong to the shell's own body.
+    @Test func theShellPresentsTheSheetsThatHoldTypedWork() throws {
+        let sources = try Self.readSources().map { source in
+            (
+                name: source.name,
+                text: SourceScan.iOSCompiled(SourceScan.withoutPreviews(SourceScan.withoutComments(source.text)))
+            )
+        }
+        func files(calling view: String) throws -> Set<String> {
+            let call = try Regex("\\b\(view)\\(")
+            return Set(sources.filter { $0.text.contains(call) }.map(\.name))
+        }
+        #expect(try files(calling: "ImportSheet") == ["ImportExportSheet.swift"])
+        // The export that the Plan sheet offers opens over the page of a recording.
+        #expect(
+            try files(calling: "ExportDataSheet") == ["ImportExportSheet.swift", "RecordingExportSheet.swift"])
+        #expect(try files(calling: "SettingsSheet") == ["SettingsSheetPresentation.swift"])
+
+        let shell = try #require(sources.first { $0.name == "AppShell.swift" }).text
+        let body = try #require(shell.firstRange(of: "var body: some View "))
+        let shellBody = SourceScan.call(in: shell, opening: body.upperBound)
+        #expect(shellBody.contains(".modifier(SettingsSheetPresentation(place: place))"))
+        #expect(shellBody.contains(".modifier(ImportExportSheets(place: place, host: .window))"))
+        let settings = try #require(sources.first { $0.name == "SettingsSheet.swift" }).text
+        #expect(settings.contains(".modifier(ImportExportSheets(place: place, host: .settingsSheet))"))
+    }
+
+    /// Allowing AI in an import changes a row beside the one that opened it.
+    @Test func noRowOfTheSettingsWindowPresentsTheImport() throws {
+        let source = try #require(try Self.readSources().first { $0.name == "ImportExportSections.swift" })
+        let chars = Array(SourceScan.macCompiled(SourceScan.withoutComments(source.text)))
+        let text = String(chars)
+        let card = try #require(text.firstRange(of: "MacFormSection("))
+        let open = text.distance(from: text.startIndex, to: card.upperBound) - 1
+        let onCard = SourceScan.modifiers(in: chars, after: SourceScan.matching(chars, from: open))
+        #expect(onCard.count { $0 == "sheet" } == text.ranges(of: ".sheet(").count)
+    }
+
     /// The update prompt's cover reads the shell's covers from the environment, so it sits inside
     /// the shell, above the lines that supply them; outside it the cover would claim nothing.
     @Test func theUpdatePromptCoversTheShellFromInsideIt() throws {
