@@ -26,6 +26,8 @@ struct TextAnswer {
     let tunes: [FoundTune]
     /// What is reported when there are no tunes.
     var failure = ImportReadFailure.unreadableFile
+    /// Whether ``failure`` was reported. The person can come back to a kept answer, which reads nothing.
+    var isFailureReported = false
     /// Whether the person added them, so closing the import loses nothing.
     var isImported = false
 }

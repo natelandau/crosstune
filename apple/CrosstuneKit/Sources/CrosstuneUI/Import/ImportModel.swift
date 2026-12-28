@@ -74,6 +74,8 @@ public final class ImportModel {
     @ObservationIgnored var canAskOnceMore = false
     /// Why photos could not be read, since the person last sent some. Each reason is reported once.
     @ObservationIgnored var reportedPhotoFailures: Set<ImportReadFailure> = []
+    /// The photos whose tunes were reviewed together, for each review that was reported.
+    @ObservationIgnored private var reviewedPhotos: Set<[PhotoPage.ID]> = []
     /// The camera or the photo library, while it shows or should show.
     var requestedPicker: PhotoPicker?
     /// What the page that asks about AI goes on with.
@@ -314,9 +316,16 @@ public final class ImportModel {
 
     var isDone: Bool { if case .done = page { true } else { false } }
 
-    /// Reports the review once it shows and no column is left to choose.
+    /// Reports the review once it shows and no column is left to choose. Photos can lead to a new review
+    /// of the same tunes, which is not reported again.
     private func reportReviewed() {
-        if page == .review, columnsLeftToChoose == 0 { review?.reportReviewed() }
+        guard page == .review, columnsLeftToChoose == 0 else { return }
+        if case .photos(_, let withTunes)? = history.currentBasis,
+            !reviewedPhotos.insert(withTunes).inserted
+        {
+            return
+        }
+        review?.reportReviewed()
     }
 
     /// Opens a source's page as the first choice of the import, whatever page shows.

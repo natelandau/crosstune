@@ -271,6 +271,60 @@ struct ImportEventsTests {
         #expect(completed["skipped_bucket"] == .string(Bucket.count(0)))
     }
 
+    /// A changed column makes the review again in place, while it shows.
+    @Test func aReviewThatIsMadeAgainInPlaceIsReportedOnce() async throws {
+        let model = try await opened()
+        await model.setShowsColumnsOnReview(true)
+        await paste(Self.table, in: model)
+        #expect(model.page == .review)
+        model.review?.setTitle("Edited", row: try #require(model.review?.rows.first?.key))
+        await model.setTarget(.dontImport, forColumn: 1)?.value
+        #expect(model.confirmsDiscard)
+        model.discard()
+        #expect(model.review?.isEdited == false)
+        await press({ try? await model.add() }, in: model)
+        #expect(events("import_reviewed").count == 1)
+        #expect(events("import_completed").count == 1)
+    }
+
+    enum WayBackToPhotos: CaseIterable { case offline, afterAnotherSource, withNewAnswer }
+
+    /// The same answers are the same review to the person, whatever they did in between.
+    @Test(arguments: WayBackToPhotos.allCases)
+    func theSamePhotoAnswersAreReviewedOnce(way: WayBackToPhotos) async throws {
+        let (service, connection) = (FakeImportService(), Connection())
+        service.answer(page: 2, .failure(.refused))
+        let model = try await opened(service, connection: connection)
+        try await addPhotos([Self.photo, Self.photo], in: model)
+        await model.pressContinue()
+        try await eventually { !model.photos.isReading }
+        await model.pressContinue()
+        #expect(model.page == .review)
+        model.back()
+        model.back()
+        #expect(model.page == .photos)
+
+        switch way {
+        case .offline:
+            connection.isOffline = true
+            await model.pressContinue()
+        case .afterAnotherSource:
+            await model.pressBackToSource()
+            await paste("Sally Ann", in: model)
+            await model.pressBackToSource()
+            model.choose(.photos)
+            try await eventually { model.page == .photos }
+            connection.isOffline = true
+            await model.pressContinue()
+        case .withNewAnswer:
+            service.answer(page: 2, .tunes(["Lost Girl"]))
+            await model.pressContinue()
+        }
+        try await eventually { model.page == .review }
+        let reviewedPhotos = events("import_reviewed").count { $0["import_source"] == .string("photo") }
+        #expect(reviewedPhotos == (way == .withNewAnswer ? 2 : 1))
+    }
+
     // MARK: Failures
 
     @Test(arguments: [
@@ -355,6 +409,35 @@ struct ImportEventsTests {
         // The same review again is no new read.
         model.back()
         #expect(failures.count == 1)
+    }
+
+    /// Its answer is kept, so nothing is read when the person comes back to it. One that comes after Back
+    /// is reported once it shows.
+    @Test(arguments: [FakeImportService.Answer.failure(.refused), .failure(.unreadable), .tunes([])], [false, true])
+    func aKeptAnswerWithNoTunesIsReportedOnce(answer: FakeImportService.Answer, comesAfterBack: Bool) async throws {
+        let service = FakeImportService()
+        service.answerText(answer)
+        if comesAfterBack { service.hold(FakeImportService.text) }
+        let model = try await opened(service)
+        await paste(Self.untidyList, in: model)
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { service.sentTexts.count == 1 }
+        if comesAfterBack {
+            model.back()
+            service.release(FakeImportService.text)
+            try await eventually { model.textReads.isEmpty }
+            #expect(failures.isEmpty)
+        } else {
+            try await eventually { model.page == .review }
+        }
+
+        for text in ["Sally Ann", Self.untidyList, "Lost Girl", Self.untidyList] {
+            await model.pressBackToSource()
+            await paste(text, in: model)
+            try await eventually { model.page == .review }
+        }
+        #expect(failures.count == 1)
+        #expect(service.sentTexts.count == 1)
     }
 
     enum UnsentList: CaseIterable {
@@ -495,12 +578,13 @@ struct ImportEventsTests {
         let broken = ChosenPhoto(name: "Broken") { throw CocoaError(.fileReadCorruptFile) }
         try await addPhotos([broken], in: model)
         try await eventually { model.failure != nil }
+        // Its bytes are gone by the time it is read.
+        model.openFiles([root.url.appending(path: "gone.jpg")])
+        try await eventually { failures.count == 2 }
         model.back()
         try await openFile("tunes.txt", "\n \n", in: model)
         #expect(
-            failures == [
-                [.string("photo"), .string("unreadable_file")], [.string("file"), .string("unreadable_file")],
-            ])
+            failures == ["photo", "photo", "file"].map { [.string($0), .string("unreadable_file")] })
     }
 
     /// Neither opens the page of files, so the source is the file and not the one that was chosen.
