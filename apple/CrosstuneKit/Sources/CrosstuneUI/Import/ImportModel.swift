@@ -76,12 +76,19 @@ public final class ImportModel {
     @ObservationIgnored var reportedPhotoFailures: Set<ImportReadFailure> = []
     /// The photos whose tunes were reviewed together, for each review that was reported.
     @ObservationIgnored private var reviewedPhotos: Set<[PhotoPage.ID]> = []
-    /// The texts whose review was reported since the last import.
-    @ObservationIgnored private var reviewedTexts: Set<ReviewedText> = []
+    /// The lists whose review was reported since the last import.
+    @ObservationIgnored private var reviewedLists: Set<ReviewedList> = []
 
-    /// What makes two reviews of a text the same one to the person.
-    private struct ReviewedText: Hashable {
-        let text: TextKey
+    /// What makes two reviews of a text or a table the same one to the person.
+    private struct ReviewedList: Hashable {
+        enum Content: Hashable {
+            case text(TextKey)
+            /// A hash of the cells, so no large sheet is kept only for the reports. Two tabs of a file are
+            /// two lists, also when they hold the same.
+            case table(tab: Int?, cellsHash: Int)
+        }
+
+        let content: Content
         let source: ImportSourceKind
         let reader: ImportReader
     }
@@ -316,21 +323,32 @@ public final class ImportModel {
 
     var isDone: Bool { if case .done = page { true } else { false } }
 
-    /// Reports the review once it shows and no column is left to choose. Photos and a text can lead to a
-    /// new review of the same tunes, which is not reported again.
+    /// Reports the review once it shows and no column is left to choose. Photos, a text, and a table can
+    /// lead to a new review of the same tunes, which is not reported again.
     private func reportReviewed() {
         guard page == .review, columnsLeftToChoose == 0, let review else { return }
-        var text = review.untidyText?.key
-        switch history.currentBasis {
-        case .photos(_, let withTunes): guard reviewedPhotos.insert(withTunes).inserted else { return }
-        case .text(let pasted): text = TextKey(pasted)
-        default: break
+        if case .photos(_, let withTunes) = history.currentBasis {
+            guard reviewedPhotos.insert(withTunes).inserted else { return }
         }
-        if let text {
-            let reviewed = ReviewedText(text: text, source: review.source, reader: review.reader)
-            guard reviewedTexts.insert(reviewed).inserted else { return }
+        if let content = reviewedContent(of: review) {
+            let reviewed = ReviewedList(content: content, source: review.source, reader: review.reader)
+            guard reviewedLists.insert(reviewed).inserted else { return }
         }
         review.reportReviewed()
+    }
+
+    /// The text or the table that the review on show was made from, or nil when it came from neither.
+    private func reviewedContent(of review: ReviewSession) -> ReviewedList.Content? {
+        if let columns {
+            var tab: Int?
+            if case .tab(let id) = history.basis(of: .columns) { tab = id }
+            var hasher = Hasher()
+            hasher.combine(columns.found.table.rows)
+            hasher.combine(columns.found.otherTunes.map(\.title))
+            return .table(tab: tab, cellsHash: hasher.finalize())
+        }
+        if case .text(let pasted) = history.currentBasis { return .text(TextKey(pasted)) }
+        return review.untidyText.map { .text($0.key) }
     }
 
     /// Opens a source's page as the first choice of the import, whatever page shows.
@@ -965,7 +983,7 @@ public final class ImportModel {
             // Only what this import added goes. The next one can read the other photos.
             if history.contains(.photos) { photos.keepOnly(pagesNotInReview) }
             if let key = review.untidyText?.key { textAnswers[key]?.isImported = true }
-            reviewedTexts = []
+            reviewedLists = []
             changePage { $0 = ImportPageHistory(from: .done(added: result.added, merged: result.merged)) }
         } catch CommandError.importTargetsGone(let rows) {
             Self.logger.warning("The import failed: the tunes that \(rows.count) rows merge into are gone")

@@ -340,13 +340,14 @@ struct ImportEventsTests {
     }
 
     enum WayBackToAList: CaseIterable {
-        case notNow, timesOutAgain, afterAnotherList, readByAI, asFile, afterAdd
+        case notNow, timesOutAgain, afterAnotherList, afterAnotherTable, readByAI, asFile, afterAdd
 
-        /// How many reviews the person saw, with the one of another list.
+        /// How many reviews the person saw, with the ones of other lists.
         var reviewCount: Int {
             switch self {
             case .notNow, .timesOutAgain: 1
             case .afterAnotherList, .readByAI, .asFile, .afterAdd: 2
+            case .afterAnotherTable: 3
             }
         }
     }
@@ -381,6 +382,13 @@ struct ImportEventsTests {
                 await model.pressBackToSource()
                 await paste(text, in: model)
             }
+        case .afterAnotherTable:
+            for text in [Self.table, "Title\tKey\nAngeline the Baker\tD\nLost Girl\tG", Self.table] {
+                await model.pressBackToSource()
+                await paste(text, in: model)
+                await model.pressContinue()
+                #expect(model.page == .review)
+            }
         case .readByAI:
             connection.isOffline = false
             model.back()
@@ -395,6 +403,36 @@ struct ImportEventsTests {
         }
         try await eventually { model.page == .review }
         #expect(events("import_reviewed").count == way.reviewCount)
+    }
+
+    /// Each tab is a review of its own, and other columns make no new one.
+    @Test(arguments: [false, true])
+    func eachTabIsReviewedOnce(isSheet: Bool) async throws {
+        let model = try await opened()
+        if isSheet {
+            let rows = [["Title", "Key"], ["Sally Ann", "A"]]
+            let tabs = ["Fall", "Spring"].map { Workbook.Tab(name: $0, rows: rows) }
+            let sheet = GoogleSheet(name: "Jam", workbook: Workbook(tabs: tabs, date1904: false))
+            model.pickSheet = { _, _ in sheet }
+            model.choose(.googleSheets)
+            await chooseSheet(in: model)
+        } else {
+            model.openFiles([SharedCases.root.appending(path: "import/workbooks/two-tabs.xlsx")])
+        }
+        try await eventually { model.page == .tab }
+        for index in [0, 1, 0] {
+            while model.page != .tab { model.back() }
+            await model.chooseTab(try #require(model.workbook?.tabs[index]))
+            await model.pressContinue()
+            #expect(model.page == .review)
+        }
+        #expect(events("import_reviewed").count == 2)
+
+        model.back()
+        await model.setTarget(.dontImport, forColumn: 1)?.value
+        await model.pressContinue()
+        #expect(model.page == .review)
+        #expect(events("import_reviewed").count == 2)
     }
 
     // MARK: Failures
@@ -727,6 +765,36 @@ struct ImportEventsTests {
         model.readList = { _ in throw ImportTextError.tooLarge }
         await paste("Sally Ann", in: model)
         #expect(failures == [[.string("paste"), .string("unreadable_file")]])
+    }
+
+    /// The read of a photo or a text goes on after Back, and the one of a playlist starts again.
+    @Test(arguments: [ImportSource.photos, .paste, .playlistLink])
+    func aReadThatThePersonCameBackToIsReportedOnce(source: ImportSource) async throws {
+        let service = FakeImportService()
+        service.answer(page: 1, .failure(.timedOut))
+        service.answerText(.failure(.timedOut))
+        service.answerPlaylist([.failure(.timedOut), .failure(.timedOut)])
+        service.hold(FakeImportService.text, 1)
+        service.holdPlaylist()
+        let model = try await opened(service)
+        switch source {
+        case .photos:
+            try await addPhotos([Self.photo], in: model)
+            await model.pressContinue()
+        case .paste:
+            await paste(Self.untidyList, in: model)
+            await press({ await model.allowAI() }, in: model)
+        default: await readPlaylist(in: model)
+        }
+        try await eventually { service.sentPages.count + service.sentTexts.count + service.playlistRequests.count == 1 }
+        model.back()
+        #expect(model.page == source.page)
+        await model.pressContinue()
+        #expect(model.page == .reading)
+        service.release(FakeImportService.text, 1)
+        service.releasePlaylist()
+        try await eventually { !failures.isEmpty && !model.isReading && !model.photos.isReading }
+        #expect(failures == [[.string(source.kind.rawValue), .string("timed_out")]])
     }
 
     /// The person sees no failure in any of these.

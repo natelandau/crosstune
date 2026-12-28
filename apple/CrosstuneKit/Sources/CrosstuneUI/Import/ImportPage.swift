@@ -113,6 +113,9 @@ struct ImportPageHistory: Equatable, Sendable {
     /// What the next page was made from, when there is one that says so.
     var nextBasis: ImportBasis? { visits.indices.contains(index + 1) ? visits[index + 1].basis : nil }
 
+    /// What the last visit of `page` was made from, when there is one that says so.
+    func basis(of page: ImportPage) -> ImportBasis? { visits.last { $0.page == page }?.basis }
+
     func contains(_ page: ImportPage) -> Bool { visits.contains { $0.page == page } }
 
     /// Whether the next page, whichever it is, was made from `basis`.
