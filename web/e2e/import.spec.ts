@@ -126,8 +126,10 @@ async function addReviewedTunes(page: Page, titles: string[]): Promise<void> {
     ).toBeChecked()
   }
   // A sync ends clean even when the API refuses a row, so only its answer shows that it stored them.
+  // An error answer has no results, and the app sends the rows again.
   const pushed = page.waitForResponse(
     (response) =>
+      response.ok() &&
       new URL(response.url()).pathname === '/v1/sync/push' &&
       (response.request().postData() ?? '').includes(titles[0]!),
   )
@@ -144,10 +146,13 @@ async function addReviewedTunes(page: Page, titles: string[]): Promise<void> {
   await expectNoOverlay(page)
 
   const { results } = (await (await pushed).json()) as PushResponse
-  expect(
-    results.filter(({ table }) => table === 'tunes').map(({ status }) => status),
-    'what the API did with each tune',
-  ).toEqual(titles.map(() => 'applied'))
+  // The tune, and its entry in the catalog. Other devices show a tune only with both.
+  for (const name of ['tunes', 'user_tunes'] as const) {
+    expect(
+      results.filter(({ table }) => table === name).map(({ status }) => status),
+      `what the API did with the rows of ${name}`,
+    ).toEqual(titles.map(() => 'applied'))
+  }
 
   await expect(page.getByRole('grid', { name: TUNE_LIST }).getByRole('row')).toHaveCount(
     titles.length,

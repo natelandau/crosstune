@@ -144,7 +144,15 @@ export async function createThrowawayUser(): Promise<{ id: string; emailAddress:
     await waitForClerkLookup(user.id, emailAddress)
   } catch (error) {
     // The caller never learns the ID, so no one else can remove the user.
-    await removeClerkUser(user.id)
+    try {
+      await removeClerkUser(user.id)
+    } catch (removalError) {
+      throw new AggregateError(
+        [error, removalError],
+        `Clerk never found the throwaway user ${user.id}, and it could not be removed`,
+        { cause: removalError },
+      )
+    }
     throw error
   }
   return { id: user.id, emailAddress }
