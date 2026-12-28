@@ -100,7 +100,10 @@ struct ReviewNotes: View {
                 .environment(place)
                 .onChange(of: place.changeCount) { place.follow() }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                    place.showRowInUse()
+                    place.keyboardDidShow()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                    place.keyboardWillHide()
                 }
                 .onChange(of: review.id, initial: true) {
                     review.onWillChange = { [place] change in place.reviewWillChange(change) }

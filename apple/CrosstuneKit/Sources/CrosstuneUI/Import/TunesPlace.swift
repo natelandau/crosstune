@@ -19,20 +19,38 @@
         @ObservationIgnored private var rowInUse: String?
         /// Whether the change is what the person types in ``rowInUse``.
         @ObservationIgnored private var isTyping = false
+        @ObservationIgnored private var isKeyboardShown = false
+        /// Whether a title took the focus while there was no keyboard yet.
+        @ObservationIgnored private var waitsForKeyboard = false
 
         fileprivate func add(_ marker: TuneRowMarker.MarkerView) { markers.add(marker) }
 
-        /// Scrolls the row that the person types in above the keyboard. Call it when a title takes the
-        /// focus and when the keyboard shows: the system scrolls to a field that wraps only once its
-        /// text changes.
-        func showRowInUse() {
+        /// Brings the row of a title that takes the focus above the keyboard, once the keyboard is there.
+        /// The system scrolls to a field that wraps only once its text changes.
+        func titleTookFocus() {
+            if isKeyboardShown { showRowInUse() } else { waitsForKeyboard = true }
+        }
+
+        func keyboardDidShow() {
+            isKeyboardShown = true
+            // The keyboard also shows again after a change of its height, a rotation, or a return to the
+            // app, when the person can be reading elsewhere.
+            guard waitsForKeyboard else { return }
+            waitsForKeyboard = false
+            showRowInUse()
+        }
+
+        func keyboardWillHide() { isKeyboardShown = false }
+
+        private func showRowInUse() {
             guard let scrollView, !scrollView.isTracking,
                 let row = markers.allObjects.first(where: \.isRowInUse)?.edgesInView
             else { return }
             let distance = distanceIntoView(from: row.top, to: row.bottom, in: scrollView)
             guard distance > 0 else { return }
             scrollView.setContentOffset(
-                CGPoint(x: scrollView.contentOffset.x, y: scrollView.contentOffset.y + distance), animated: true)
+                CGPoint(x: scrollView.contentOffset.x, y: scrollView.contentOffset.y + distance),
+                animated: !UIAccessibility.isReduceMotionEnabled)
         }
 
         /// Call it before the page shows a change of the review. An answer leaves the page where it is.

@@ -177,8 +177,7 @@ struct FoundTitleField: View {
             .focused($isFocused)
             .onChange(of: isFocused) {
                 #if os(iOS)
-                    // The keyboard can be there already, from another title.
-                    if isFocused { tunesPlace?.showRowInUse() }
+                    if isFocused { tunesPlace?.titleTookFocus() }
                 #endif
                 if isFocused { photoPlace?.show(shown.row.tune) }
             }
