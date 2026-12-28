@@ -371,7 +371,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   /** The answers that the last review of the photos was made of. */
   const photoAnswers = useRef<readonly AIReadResult[]>([])
   /** Give the same object for the photos until one more page gives tunes. */
-  const answerOfPhotos = (answers: readonly AIReadResult[]) => {
+  const readKeyOfPhotos = (answers: readonly AIReadResult[]) => {
     const last = photoAnswers.current
     const isSame = answers.length === last.length && answers.every((one) => last.includes(one))
     if (!isSame) photoAnswers.current = answers
@@ -547,9 +547,9 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const receive = (source: ImportSource, basis: Basis, found: FoundData) => {
     if (found.kind === 'tunes') {
-      const { tunes, reader, answer, playlistService, listName, unreadCount } = found
+      const { tunes, reader, readKey = tunes, playlistService, listName, unreadCount } = found
       const { isReadWithoutAI, unansweredList } = found
-      review.start(tunes, { source, reader, read: answer ?? tunes }, { listName, unreadCount })
+      review.start(tunes, { source, reader, readKey }, { listName, unreadCount })
       const opened = {
         name: 'review',
         source,
@@ -724,7 +724,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const tunes = result.tunes.map((tune) => foundOnPage(tune, null))
     // Edits can still be there, as the new try began with them in place.
     if (list.isTriedAgain) review.reset()
-    goOn(source, basis, { kind: 'tunes', tunes, reader: 'ai', answer: result })
+    goOn(source, basis, { kind: 'tunes', tunes, reader: 'ai', readKey: basis })
   }
 
   /** How a list in text is read further: by AI, after a question or not, or why it is not. */
@@ -870,8 +870,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (review.isEdited) review.reset()
     const reviewed = photos.filter(gaveTunes(results)).map(({ id }) => id)
     setReviewedPages(new Set(reviewed))
-    const answer = answerOfPhotos(reviewed.flatMap((id) => results.get(id) ?? []))
-    goOn('photo', photos, { kind: 'tunes', tunes, reader: 'ai', answer })
+    const readKey = readKeyOfPhotos(reviewed.flatMap((id) => results.get(id) ?? []))
+    goOn('photo', photos, { kind: 'tunes', tunes, reader: 'ai', readKey })
   }
 
   /** Return to the review of these photos, with its edits, unless a page gave tunes since. */
@@ -1370,7 +1370,7 @@ function foundByRules(list: TextForAI, outcome: AITextOutcome, isTurnedOff: bool
 }
 
 function originOfColumns({ source, table }: ColumnsPageData): ReviewOrigin {
-  return { source, reader: 'table', read: table }
+  return { source, reader: 'table', readKey: table.readKey ?? table }
 }
 
 function textForAIOf(found: FoundData): string | undefined {

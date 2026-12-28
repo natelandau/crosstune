@@ -6,8 +6,16 @@ import type { TableRow } from './table/cells'
 import type { ColumnChoice } from './table/columns'
 import type { Workbook } from './table/workbook'
 
+/**
+ * What tells one read of a source from another, so analytics counts each once: the key of a text,
+ * which is the same each time it is read, or the object that any other source gave.
+ */
+export type ReadKey = string | object
+
 /** Rows and columns that a source gave, before the person checks the columns. */
 export interface FoundTable {
+  /** Without one, the table itself is the key. */
+  readKey?: ReadKey
   rows: string[][]
   fromMarkdown: boolean
   /** True when its dates count days from 1904, as in some workbooks. */
@@ -57,11 +65,8 @@ export interface FoundTunes {
   tunes: FoundTune[]
   /** What read them, for analytics. */
   reader: ImportReader
-  /**
-   * The answer that the tunes were made from, for analytics: the same object when it is used
-   * again. Without one, the tunes themselves are what was read.
-   */
-  answer?: object
+  /** Without one, the tunes themselves are the key. */
+  readKey?: ReadKey
   /** The service of the playlist that the tunes are the tracks of. */
   playlistService?: PlaylistService
   /** The name for a new list, such as the playlist's. */

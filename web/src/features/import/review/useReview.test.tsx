@@ -5,11 +5,12 @@ import { createTune, deleteTune, updateTune } from '../../../commands/tunes'
 import type { CrosstuneDb } from '../../../db/schema'
 import { openTestDb } from '../../../test/db'
 import { dataProviders } from '../../../test/providers'
+import { recordingAnalytics } from '../../../usage/testing'
 import { foundTune, type FoundTune } from '../foundTune'
 import { CHOSEN_LIST_GONE, MERGE_TUNE_GONE } from '../importCopy'
 import * as importing from '../importTunes'
 import { candidateId } from './sameName'
-import { NEW_LIST, useReview, type ReviewSession } from './useReview'
+import { NEW_LIST, useReview, type ReviewOrigin, type ReviewSession } from './useReview'
 
 const catalogTune = (db: CrosstuneDb, title: string) =>
   createTune(db, { title, composer_names: [] }, { status: 'known', learned_from_names: [] })
@@ -20,7 +21,7 @@ async function reviewOf(db: CrosstuneDb, found: (string | FoundTune)[]) {
   const { result } = renderHook(() => useReview(true, true, onAdded), {
     wrapper: dataProviders({ db }),
   })
-  act(() => result.current.start(tunes, { source: 'paste', reader: 'plain', read: tunes }))
+  act(() => result.current.start(tunes, { source: 'paste', reader: 'plain', readKey: tunes }))
   await waitFor(() => expect(result.current.rowsToWrite).toHaveLength(tunes.length))
   const firstRow = result.current.rows[0]!.key
   return { review: result, onAdded, firstRow }
@@ -361,10 +362,40 @@ it('does not keep an answer when the title is edited', async () => {
   expect(review.current.leftToChoose).toBe(1)
 })
 
+it.each<[string, Partial<ReviewOrigin>, 'added' | 'closed' | null, number]>([
+  ['the same text', {}, null, 1],
+  ['the same text from another source', { source: 'file' }, null, 2],
+  ['the same text read in another way', { reader: 'ai' }, null, 2],
+  ['the same text after its tunes were added', {}, 'added', 2],
+  ['the same text after the import was closed', {}, 'closed', 2],
+])('reports a review once for each read: %s', async (_, change, end, count) => {
+  const analytics = recordingAnalytics()
+  const { result, rerender } = renderHook(
+    (isActive: boolean) => useReview(isActive, true, () => {}),
+    { wrapper: dataProviders({ db: openTestDb(), analytics }), initialProps: true },
+  )
+  const origin: ReviewOrigin = { source: 'paste', reader: 'plain', readKey: 'text' }
+  // Two titles, so the second start asks nothing about a tune that the first one added.
+  const startWith = async (title: string, from: ReviewOrigin) => {
+    act(() => result.current.start([foundTune(title)], from))
+    await waitFor(() => expect(result.current.canAdd).toBe(true))
+  }
+  await startWith('Lost Girl', origin)
+  if (end === 'added') await act(async () => result.current.add())
+  if (end === 'closed') {
+    act(() => result.current.reset())
+    rerender(false)
+    rerender(true)
+  }
+  await startWith('Sally Ann', { ...origin, ...change })
+  const reviewed = analytics.sends().filter(({ name }) => name === 'import_reviewed')
+  expect(reviewed).toHaveLength(count)
+})
+
 it('takes no late change to a tune that the review no longer has', async () => {
   const { review, firstRow } = await reviewOf(openTestDb(), ['Lost Girl'])
   const tunes = [foundTune('Sally Ann')]
-  act(() => review.current.start(tunes, { source: 'paste', reader: 'plain', read: tunes }))
+  act(() => review.current.start(tunes, { source: 'paste', reader: 'plain', readKey: tunes }))
   act(() => review.current.changeTune(firstRow, { title: 'Edited' }))
   expect(review.current.rows.map(({ tune }) => tune.title)).toEqual(['Sally Ann'])
 })

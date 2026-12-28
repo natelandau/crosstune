@@ -14,6 +14,7 @@ import { useCatalog } from '../../catalog/useCatalog'
 import { useActiveLists } from '../../lists/useLists'
 import { useSettingsRow } from '../../settings/useSettingsRow'
 import type { FoundTune } from '../foundTune'
+import type { ReadKey } from '../importPages'
 import { CHOSEN_LIST_GONE, importListName, MERGE_TUNE_GONE } from '../importCopy'
 import {
   importTunes,
@@ -61,11 +62,12 @@ interface StartOptions {
 export interface ReviewOrigin {
   source: ImportSource
   reader: ImportReader
-  /**
-   * The table or the answer that one read gave. Its review is reported once in an import, also
-   * when the tunes are made again with other columns or after another source.
-   */
-  read: object
+  readKey: ReadKey
+}
+
+/** A review of the same read is reported once until its tunes are added. */
+function reportKeyOf({ source, reader, readKey }: ReviewOrigin): ReadKey {
+  return typeof readKey === 'string' ? JSON.stringify([source, reader, readKey]) : readKey
 }
 
 /** The tunes that fill a review. */
@@ -244,11 +246,14 @@ export function useReview(
     [rowsToWrite, defaultStatus, played],
   )
 
-  /** The reads of this import whose review was reported. */
-  const reportedReads = useRef(new WeakSet<object>())
+  /** The reads whose review was reported, until tunes are added or the import closes. */
+  const reportedReads = useRef(new Set<ReadKey>())
   useEffect(() => {
-    if (!origin || reportedReads.current.has(origin.read) || !names || !isSettled) return
-    reportedReads.current.add(origin.read)
+    if (!isActive) reportedReads.current.clear()
+    if (!isActive || !origin || !names || !isSettled) return
+    const key = reportKeyOf(origin)
+    if (reportedReads.current.has(key)) return
+    reportedReads.current.add(key)
     analytics.send('import_reviewed', {
       import_source: origin.source,
       reader: origin.reader,
@@ -256,7 +261,7 @@ export function useReview(
       duplicate_bucket: countBucket(names.questions.length),
       has_warnings: rows.some((row) => row.shortened),
     })
-  }, [names, rows, analytics, origin, isSettled])
+  }, [isActive, names, rows, analytics, origin, isSettled])
 
   const statuses = new Set(rows.map(({ tune }) => tune.status ?? defaultStatus))
   const [firstStatus = defaultStatus] = statuses
@@ -400,8 +405,8 @@ export function useReview(
       skipped_bucket: countBucket(rows.filter((row) => !row.included).length),
       list: list.kind,
     })
-    // The next import can use an answer of this one again, and its review is a new one.
-    reportedReads.current = new WeakSet()
+    // The next import can read the same text again, and its review is a new one.
+    reportedReads.current.clear()
     reset()
     onAdded(result)
   }

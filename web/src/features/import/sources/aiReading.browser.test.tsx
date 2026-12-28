@@ -255,6 +255,62 @@ describe('what an import reports', () => {
     ])
   })
 
+  type Reads = ReturnType<typeof heldReads>
+  const timeOut = async (reads: Reads, index: number) => {
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(index, { kind: 'failed', cause: 'timed_out' })
+  }
+  it.each<{
+    name: string
+    isOffline?: boolean
+    first: (reads: Reads) => Promise<void>
+    second: (reads: Reads) => Promise<void>
+    readers: string[]
+  }>([
+    {
+      name: 'the rules, offline and after Not Now',
+      isOffline: true,
+      first: async () => {},
+      second: () => button(NOT_NOW).click(),
+      readers: ['plain'],
+    },
+    {
+      name: 'the rules, after AI was too slow twice',
+      first: (reads) => timeOut(reads, 0),
+      second: (reads) => timeOut(reads, 1),
+      readers: ['plain'],
+    },
+    {
+      name: 'the rules, then AI',
+      first: () => button(NOT_NOW).click(),
+      second: async (reads) => {
+        await button(ALLOW_AND_CONTINUE).click()
+        await reads.answer(0, found('Lost Girl'))
+      },
+      readers: ['plain', 'ai'],
+    },
+  ])('one review for each way that a list was read: $name', async (options) => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(!options.isOffline)
+    const reads = heldReads()
+    const { sent } = mountReporting(reads.engine)
+    await paste(UNTIDY)
+    await options.first(reads)
+    await expect.element(button(addTunesLabel(1))).toBeEnabled()
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    await button(BACK).click()
+    await button(BACK).click()
+    // Another source ends the review, so the list is read again.
+    await source(PLAYLIST_LINK).click()
+    await button(BACK).click()
+    await importSheet.openPaste()
+    await button(CONTINUE).click()
+    await options.second(reads)
+    await button(addTunesLabel(1)).click()
+    await expect.poll(() => sent('import_completed')).toHaveLength(1)
+    expect(sent('import_reviewed')).toMatchObject(options.readers.map((reader) => ({ reader })))
+  })
+
   it('one failure for a list that AI refused, also when it is read again', async () => {
     const reads = heldReads()
     const { sent } = mountReporting(reads.engine)

@@ -19,6 +19,7 @@ import { ReaderLoadError } from './table/loadReader'
 import { readRows } from './table/cells'
 import { openWorkbook } from './table/openWorkbook'
 import { parseDelimited } from './table/parseDelimited'
+import { textKey } from './textKey'
 
 /** What the file picker offers for a file import. */
 export const IMPORT_FILE_TYPES = '.xlsx,.csv,.tsv,.txt'
@@ -91,7 +92,8 @@ async function readFile(file: File, signal?: AbortSignal): Promise<FoundData> {
   signal?.throwIfAborted()
   if (textSourceOf(file.name) === 'paste') return readPastedText(text)
   const rows = parseDelimited(text, 'file')
-  return tableFound({ rows, fromMarkdown: false, date1904: false, otherTunes: [] })
+  const readKey = textKey(text)
+  return tableFound({ rows, readKey, fromMarkdown: false, date1904: false, otherTunes: [] })
 }
 
 function hasNoTunes(found: FoundData): boolean {
