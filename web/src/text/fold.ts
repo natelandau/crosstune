@@ -1,3 +1,5 @@
+const COMBINING_MARKS = /\p{Mn}/gu
+
 /**
  * The one rule every client uses to decide that two pieces of text are the same, ignoring case,
  * accents, and outer whitespace. It never reads the reader's locale, so every device and the
@@ -8,12 +10,16 @@
  * Ordering is a separate question: lists still sort with a locale collator.
  */
 export function foldText(text: string): string {
-  return text
-    .trim()
-    .normalize('NFD')
-    .replace(/\p{Mn}/gu, '')
-    .toLowerCase()
-    .replaceAll('\u03c2', '\u03c3')
+  return (
+    text
+      .trim()
+      // Normalizing sorts a run of marks, which takes the square of its length.
+      .replace(COMBINING_MARKS, '')
+      .normalize('NFD')
+      .replace(COMBINING_MARKS, '')
+      .toLowerCase()
+      .replaceAll('\u03c2', '\u03c3')
+  )
 }
 
 /** True when two values fold to the same key. */
