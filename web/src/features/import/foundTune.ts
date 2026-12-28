@@ -30,7 +30,7 @@ export interface FoundTune {
   performer: string | null
   links: FoundLink[]
   hardToRead: boolean
-  /** The photo page the tune is on, and where on it. */
+  /** The id of the photo page the tune is on, and where on it. */
   page: number | null
   position: PagePosition | null
   /** The text the tune was read from, as it was written. */

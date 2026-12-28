@@ -25,6 +25,7 @@ import {
   DISCARD_IMPORT_TITLE,
   IMPORT_OFFLINE,
   PASTE_NOT_LOADED,
+  photosLeftOutText,
 } from './importCopy'
 import {
   currentPage,
@@ -50,6 +51,7 @@ import {
   type ImportSource,
   type PageHistory,
   type SourcePageName,
+  type TextForAI,
 } from './importPages'
 import { ImportReadError } from './importReadError'
 import { isPhoto, openImportFile, readErrorMessage, refusalOf } from './openImportFile'
@@ -87,6 +89,9 @@ export interface PhotoSession {
   /** How many more pages the person can add. */
   room: number
   canContinue: boolean
+  /** Whether a page can be removed: not one that was read or is being read, as its read is spent. */
+  canRemove: (page: PhotoPage) => boolean
+  remove: (page: PhotoPage) => void
   /** Read the pages, or go to the review of those that were read when none can be read. */
   read: () => Promise<void> | undefined
   /** Read one page again, after a question when its tunes would replace edits. */
@@ -505,38 +510,49 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     } else receive(source, basis, found)
   }
 
-  /** Read a pasted list with AI, which the person allowed. The rules' tunes stand in for none. */
-  const readTextWithAI = async (pasted: string, found: FoundTunes) => {
+  /** Read a list in text with AI, which the person allowed. */
+  const readTextWithAI = async (list: TextForAI) => {
+    const { source, basis, text, found } = list
     move((current) => pageOpened(current, { name: 'reading', what: 'text' }))
     const isAbandoned = abandonedTest()
-    const result = await textRead.read(pasted, {
+    const result = await textRead.read(text, {
       isAllowed: () => isAllowed('text'),
       onIdle: allowance.refresh,
     })
     if (await isAbandoned()) return
     if (result.kind === 'not_allowed') {
-      move((current) => pageOpened(current, permissionPage(pasted, found)))
+      move((current) => pageOpened(current, { name: 'permission', kind: 'text', list }))
       return
     }
     const tunes = result.kind === 'ok' ? result.tunes.map((tune) => foundOnPage(tune, null)) : []
-    goOn('paste', pasted, tunes.length > 0 ? { kind: 'tunes', tunes } : found)
+    goOn(source, basis, tunes.length > 0 ? { kind: 'tunes', tunes } : found)
   }
 
-  /** How a pasted list goes on: read by AI, after the question about AI, or as the rules read it. */
-  const readerOf = async (
-    pasted: string,
-    found: FoundData,
-  ): Promise<'rules' | 'question' | 'ai'> => {
+  /** How a list in text is read further. */
+  const readerOf = async (found: FoundData): Promise<TextReader> => {
+    const text = textForAIOf(found)
+    if (text === undefined) return 'rules'
     // Before the limits, as this read can have been the last free one.
-    if (textRead.hasRead(pasted)) return 'ai'
-    if (found.kind !== 'tunes' || !found.needsAI || !online) return 'rules'
-    if (new TextEncoder().encode(pasted).length > MAX_AI_TEXT_BYTES) return 'rules'
+    if (textRead.hasRead(text)) return 'ai'
+    if (!online || new TextEncoder().encode(text).length > MAX_AI_TEXT_BYTES) return 'rules'
     const known = await allowance.latest()
     if (!known) return 'rules'
     const freeReads = freeReadsLeft(known)
     if (freeReads === 0) return 'rules'
     // Each free read is one of a few, so the person decides about every list.
     return freeReads === null && (await isAllowed('text')) ? 'ai' : 'question'
+  }
+
+  /** Go on with what a pasted text or a file held, with the reader that `readerOf` gave. */
+  const goOnWith = (reader: TextReader, source: ImportSource, basis: Basis, found: FoundData) => {
+    const text = textForAIOf(found)
+    if (reader === 'rules' || found.kind !== 'tunes' || text === undefined) {
+      goOn(source, basis, found)
+      return
+    }
+    const list = { source, basis, text, found }
+    if (reader === 'ai') void readTextWithAI(list)
+    else move((current) => pageOpened(current, { name: 'permission', kind: 'text', list }))
   }
 
   /** Ask about photos, before the page for them. What the import holds stays ahead. */
@@ -548,13 +564,20 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       ),
     )
 
-  /** Open the photos page, after the question about AI when the answer is not a yes. */
-  const openPhotos = async (from: (current: PageHistory) => PageHistory) => {
+  /**
+   * Open the photos page, after the question about AI when the answer is not a yes. `notice` says
+   * there why some photos were left out.
+   */
+  const openPhotos = async (
+    from: (current: PageHistory) => PageHistory,
+    notice: string | null = null,
+  ) => {
     const isAbandoned = abandonedTest()
     const allowed = await isAllowed('photos')
     if (await isAbandoned()) return
     if (allowed) move((current) => sourcePageOpened(from(current), 'photos'))
     else askForPhotos()
+    if (notice !== null) refuse(notice)
   }
 
   const { pages: photos } = photoPages
@@ -579,9 +602,9 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   /** Go to the review with the tunes of the pages that were read, in the order of the pages. */
   const reviewPhotos = (results: PageResults) => {
-    const tunes = photos.flatMap(({ id }, index) => {
+    const tunes = photos.flatMap(({ id }) => {
       const result = results.get(id)
-      return result?.kind === 'ok' ? result.tunes.map((tune) => foundOnPage(tune, index)) : []
+      return result?.kind === 'ok' ? result.tunes.map((tune) => foundOnPage(tune, id)) : []
     })
     // Edits can still be there, as the read that replaces them began with them in place.
     if (review.isEdited) review.reset()
@@ -673,9 +696,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
         setRefusal(null)
         throw error
       }
+      const reader = await readerOf(found)
       if (await isAbandoned()) return
       // Files refused during the read had no other page to say so.
-      keepRefusal(() => goOn('file', file, found))
+      keepRefusal(() => goOnWith(reader, 'file', file, found))
     })
     setFileRead(read)
   }
@@ -700,16 +724,22 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       } catch (error) {
         failure = error
       }
-      const reader = found && (await readerOf(text, found))
+      const reader = found ? await readerOf(found) : 'rules'
       if ((await isAbandoned()) || textRef.current !== text) return
       // Read before the question, so a text that is refused never costs the person their edits.
       if (!found) throw pasteError(failure)
-      void replaceColumns(() => {
-        if (found.kind !== 'tunes' || reader === 'rules') goOn('paste', text, found)
-        else if (reader === 'ai') void readTextWithAI(text, found)
-        else move((current) => pageOpened(current, permissionPage(text, found)))
-      })
+      void replaceColumns(() => goOnWith(reader, 'paste', text, found))
     })
+  }
+
+  /** Why photos past the first `added` were left out. Null for none or one, which has no text. */
+  const leftOutText = (added: number) => {
+    if (added < 2) return null
+    if (pagesLeft === null || room === MOST_PAGES - photos.length) {
+      return photosLeftOutText(added, { kind: 'import', most: MOST_PAGES })
+    }
+    const isFree = allowance.allowance && freeReadsLeft(allowance.allowance) !== null
+    return photosLeftOutText(added, { kind: isFree ? 'free' : 'month', left: pagesLeft })
   }
 
   const openFiles = (files: File[]) => {
@@ -733,13 +763,15 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       return
     }
     const added = files.slice(0, room)
+    const notice = added.length < files.length ? leftOutText(added.length) : null
     if (page.name === 'photos') {
       clearFileErrors()
       photoPages.add(added)
+      if (notice !== null) refuse(notice)
       return
     }
     void replaceColumns(() => {
-      void openPhotos(() => START)
+      void openPhotos(() => START, notice)
       photoPages.add(added)
     })
   }
@@ -758,8 +790,9 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     return fileAction.attempt(async () => {
       await setAIAllowed(db, userId, page.kind, true)
       if (await isAbandoned()) return
-      if (page.kind === 'photos') move((current) => sourcePageOpened(current, 'photos'))
-      else void readTextWithAI(page.text, page.found)
+      if (page.kind === 'text') void readTextWithAI(page.list)
+      // Photos can have been left out before the question.
+      else keepRefusal(() => move((current) => sourcePageOpened(current, 'photos')))
     })
   }
 
@@ -799,6 +832,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       room,
       canContinue:
         photoPages.isReady && (uses === 0 || allowance.photosBlock === null || hasReadTunes),
+      canRemove: (photo) => !isRead(results)(photo) && !pageReads.underWay.has(photo.id),
+      remove: ({ id }) => {
+        clearFileErrors()
+        photoPages.remove(id)
+      },
       read: readPhotos,
       retry: (photo) => void readPhotoAgain(photo),
       canReview: placeRead === null && hasReadTunes,
@@ -808,7 +846,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     refuseAI: () => {
       if (page.name !== 'permission') return
       if (page.kind === 'photos') back()
-      else goOn('paste', page.text, page.found)
+      else goOn(page.list.source, page.list.basis, page.list.found)
     },
     getPremium: () => void cancel(true),
     wantsPremium,
@@ -879,8 +917,11 @@ function gaveTunes(results: PageResults): (page: PhotoPage) => boolean {
   }
 }
 
-function permissionPage(text: string, found: FoundTunes): ImportPage {
-  return { name: 'permission', kind: 'text', text, found }
+/** Who reads a list in text: the rules on this device, or AI, with a question first or without. */
+type TextReader = 'rules' | 'question' | 'ai'
+
+function textForAIOf(found: FoundData): string | undefined {
+  return found.kind === 'tunes' ? found.textForAI : undefined
 }
 
 function tableOfTab(rows: string[][], date1904: boolean): FoundTable {

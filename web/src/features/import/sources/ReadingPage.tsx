@@ -16,14 +16,15 @@ export function ReadingPage({ progress }: { progress: LookupProgress | null }) {
   )
 }
 
-/** Shows that AI reads a pasted list, whose read has no steps to count. */
+/** Shows that AI reads a list in text, whose read has no steps to count. */
 export function ReadingTextPage() {
   return (
-    <div role="status" aria-label={READING_LIST} className="grid place-items-center pt-16">
+    <div className="flex flex-col items-center gap-4 px-4 pt-16 text-center">
       <LoaderCircle
         className="text-secondary size-6 animate-spin motion-reduce:animate-none"
         aria-hidden
       />
+      <p className="t-body font-semibold">{READING_LIST}</p>
     </div>
   )
 }

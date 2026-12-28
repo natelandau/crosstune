@@ -1,7 +1,8 @@
-import { LoaderCircle, Plus } from 'lucide-react'
+import { LoaderCircle, Plus, X } from 'lucide-react'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { useFrame } from '../../../platform/frame'
 import { Button } from '../../../ui/Button'
+import { IconButton } from '../../../ui/IconButton'
 import { restoreFocusIfLost } from '../../../ui/paneFocus'
 import {
   ADD_EVERY_PAGE,
@@ -18,6 +19,7 @@ import {
   photoPageName,
   PHOTOS_HELP_URL,
   PHOTOS_INTRO,
+  removePageName,
   TAKE_PHOTO,
 } from '../importCopy'
 import { ImportHelp } from '../ImportHelp'
@@ -74,7 +76,7 @@ export function PhotosPage({
     return (
       <>
         {blockNote}
-        <PageGrid pages={pages} />
+        <PageGrid photos={photos} />
         <div className="flex flex-col items-center gap-3 px-4 pt-6 text-center">
           {pages.length === 0 ? (
             <>
@@ -124,6 +126,7 @@ export function PhotosPage({
         </p>
         <Button
           variant="secondary"
+          ref={addButton}
           label={CHOOSE_PHOTOS_BUTTON}
           aria-disabled={isFull}
           onPress={() => library.current?.click()}
@@ -131,22 +134,38 @@ export function PhotosPage({
         {getPremium}
         {pickers}
       </div>
-      <PageGrid pages={pages} />
+      <PageGrid photos={photos} />
     </SourceLayout>
   )
 }
 
-/** The pages in their order, each with its number. */
-function PageGrid({ pages }: { pages: readonly PhotoPage[] }) {
+/** The pages in their order, each with its number and, while its read is not spent, its removal. */
+function PageGrid({ photos }: { photos: PhotoSession }) {
+  const { pages, canRemove, remove } = photos
+  const removeButtons = useRef(new Map<number, HTMLButtonElement>())
+  /** The page whose button takes the focus once the removed page is gone. */
+  const focusNext = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (focusNext.current === null) return
+    removeButtons.current.get(focusNext.current)?.focus({ preventScroll: true })
+    focusNext.current = null
+  }, [pages])
+
+  const removeAt = (index: number, page: PhotoPage) => {
+    const next = pages.slice(index + 1).find(canRemove) ?? pages.slice(0, index).findLast(canRemove)
+    focusNext.current = next?.id ?? null
+    remove(page)
+  }
+
   if (pages.length === 0) return null
   return (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(8.5rem,40%),1fr))] gap-4 px-4 pt-4">
-      {pages.map(({ id, image }, index) => (
-        <li key={id} className="flex min-w-0 flex-col gap-1.5 text-center">
+      {pages.map((page, index) => (
+        <li key={page.id} className="relative flex min-w-0 flex-col gap-1.5 text-center">
           <span className="bg-surface grid aspect-3/4 place-items-center overflow-hidden rounded-(--radius)">
-            {image ? (
+            {page.image ? (
               <img
-                src={image.previewUrl}
+                src={page.image.previewUrl}
                 alt={photoPageName(index)}
                 decoding="async"
                 className="size-full object-contain"
@@ -159,6 +178,20 @@ function PageGrid({ pages }: { pages: readonly PhotoPage[] }) {
             )}
           </span>
           <span className="t-secondary text-secondary">{photoPageName(index)}</span>
+          {canRemove(page) && (
+            <span className="absolute end-1 top-1">
+              <IconButton
+                ref={(button) => {
+                  if (button) removeButtons.current.set(page.id, button)
+                  else removeButtons.current.delete(page.id)
+                }}
+                icon={X}
+                variant="neutral"
+                label={removePageName(index)}
+                onPress={() => removeAt(index, page)}
+              />
+            </span>
+          )}
         </li>
       ))}
     </ul>

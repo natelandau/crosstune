@@ -31,6 +31,7 @@ export interface PhotoPages {
   /** True once every page can be sent. */
   isReady: boolean
   add: (files: readonly File[]) => void
+  remove: (id: number) => void
   clear: () => void
 }
 
@@ -118,6 +119,7 @@ export function usePhotoPages(onUnreadable: (names: string[]) => void): PhotoPag
       setPages((current) => [...current, ...added.map(({ id }) => ({ id, image: null }))])
       preparing.current = preparing.current.then(() => prepare(added))
     },
+    remove: (removed) => setPages((current) => current.filter(({ id }) => id !== removed)),
     clear: () => setPages([]),
   }
 }

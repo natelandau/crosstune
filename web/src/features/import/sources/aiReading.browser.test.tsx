@@ -8,7 +8,7 @@ import type { AIReadOutcome, SyncEngine } from '../../../sync/types'
 import { openTestDb } from '../../../test/db'
 import { importSheet, mountImport, storedTitles } from '../../../test/importSheet'
 import { testSession } from '../../../test/providers'
-import { BACK, CANCEL, CONTINUE } from '../../../ui/confirmCopy'
+import { BACK, CANCEL, CONTINUE, DONE } from '../../../ui/confirmCopy'
 import { usePremiumSheet } from '../../plan/PremiumSheetProvider'
 import { TRY_AGAIN } from '../../recordings/export/exportCopy'
 import { unreadableFilesMessage } from '../../scans/scanCopy'
@@ -18,6 +18,7 @@ import {
   CHOOSE_PHOTOS,
   DAY_LIMIT_REACHED,
   DISCARD_IMPORT_TITLE,
+  FILE,
   GET_PREMIUM,
   IMPORT_OFFLINE,
   IMPORT_TUNES,
@@ -37,7 +38,9 @@ import {
   freeReadsText,
   freeReadsUsedText,
   photoPageName,
+  photosLeftOutText,
   readingPageText,
+  removePageName,
   retryPageName,
 } from '../importCopy'
 
@@ -111,17 +114,24 @@ async function dbThatAllows(...kinds: AIReadKind[]): Promise<CrosstuneDb> {
   return db
 }
 
-async function photo(name: string): Promise<File> {
-  const canvas = new OffscreenCanvas(60, 80)
+/** A photo whose width tells it from the others once it is sent. */
+async function photo(name: string, width = 60): Promise<File> {
+  const canvas = new OffscreenCanvas(width, 80)
   canvas.getContext('2d')!.fillRect(0, 0, 60, 40)
   return new File([await canvas.convertToBlob({ type: 'image/jpeg' })], name, {
     type: 'image/jpeg',
   })
 }
 
+async function widthOf({ image_base64 }: ReadRequest): Promise<number> {
+  const response = await fetch(`data:image/jpeg;base64,${image_base64}`)
+  return (await createImageBitmap(await response.blob())).width
+}
+
 const source = (title: string) => dialog().getByRole('button', { name: new RegExp(`^${title} `) })
 const question = (name: string) => dialog().getByRole('heading', { name })
 const pageImage = (index: number) => dialog().getByRole('img', { name: photoPageName(index) })
+const removeButton = (index: number) => button(removePageName(index))
 
 /** Gives photos to the picker of the photos page. */
 async function choose(...files: File[]) {
@@ -235,6 +245,60 @@ describe('photos', () => {
     expect(onClosed).toHaveBeenCalledTimes(1)
   })
 
+  it('a removed photo is not sent, and the others are numbered again', async () => {
+    const reads = heldReads()
+    mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
+    await source(CHOOSE_PHOTOS).click()
+    const chooseThree = async () =>
+      choose(await photo('a.jpg', 50), await photo('b.jpg', 60), await photo('c.jpg', 70))
+    await chooseThree()
+    await expect.element(pageImage(2)).toBeVisible()
+    await expect.element(button(ADD_PAGE)).toHaveAttribute('aria-disabled', 'true')
+
+    // The focus goes to the next photo, then to the one before, then to the way to choose others.
+    await removeButton(1).click()
+    await expect.element(removeButton(1)).toHaveFocus()
+    await expect.element(removeButton(2)).not.toBeInTheDocument()
+    await expect.element(dialog().getByText(freeReadsText(3, 2), { exact: true })).toBeVisible()
+    await expect.element(button(ADD_PAGE)).not.toHaveAttribute('aria-disabled')
+    await removeButton(1).click()
+    await expect.element(removeButton(0)).toHaveFocus()
+    await removeButton(0).click()
+    await expect.element(button(CHOOSE_PHOTOS)).toHaveFocus()
+
+    await chooseThree()
+    await removeButton(1).click()
+    await button(CONTINUE).click()
+    await reads.answer(0, found('Lost Girl'))
+    await reads.answer(1, found('Sally Ann'))
+    await expect.element(pageNamed(REVIEW)).toBeVisible()
+    expect(await Promise.all(reads.sent.map(({ request }) => widthOf(request)))).toEqual([50, 70])
+  })
+
+  it.each([
+    ['the free reads', FREE, 4, photosLeftOutText(3, { kind: 'free', left: 3 })],
+    ['one import', PREMIUM, 21, photosLeftOutText(20, { kind: 'import', most: 20 })],
+    [
+      'the month',
+      { ...PREMIUM, photo_pages_this_month: 95 },
+      6,
+      photosLeftOutText(5, { kind: 'month', left: 5 }),
+    ],
+  ])('says that some photos were left out by the limit of %s', async (_, allowance, n, text) => {
+    const reads = heldReads(allowance)
+    mountImport({ engine: reads.engine })
+    await expect.element(source(CHOOSE_PHOTOS)).toBeVisible()
+    await expect.poll(() => reads.engine.readAllowance.mock.calls.length).toBeGreaterThan(0)
+    await queueSettled()
+    const one = await photo('a.jpg')
+    await drop(...Array.from({ length: n }, () => one))
+    await button(ALLOW_AND_CONTINUE).click()
+    await expect.element(pageNamed(PHOTOS)).toBeVisible()
+    // An alert that is taken away stays for a moment while it fades.
+    await queueSettled()
+    await expect.element(dialog().getByRole('alert')).toHaveTextContent(text)
+  })
+
   it('with no free reads left the photo rows are off and Premium is offered', async () => {
     mountImport({ engine: heldReads({ ...FREE, used: 3 }).engine })
     await expect.element(dialog().getByText(freeReadsUsedText(3))).toBeVisible()
@@ -280,7 +344,7 @@ describe('photos', () => {
     mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
     await source(CHOOSE_PHOTOS).click()
     const names = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg']
-    await choose(...(await Promise.all(names.map(photo))))
+    await choose(...(await Promise.all(names.map((name) => photo(name)))))
     await button(CONTINUE).click()
     await reads.answer(0, found('Lost Girl'))
     await expect.poll(() => reads.sent.length).toBe(3)
@@ -378,6 +442,10 @@ describe('photos', () => {
     await reads.answer(0, found('Lost Girl'))
     await queueSettled()
     expect(reads.sent.map(({ signal }) => signal.aborted)).toEqual([false, false])
+    // The reads of the first two are spent, so only the third can be removed.
+    await expect.element(removeButton(2)).toBeVisible()
+    await expect.element(removeButton(0)).not.toBeInTheDocument()
+    await expect.element(removeButton(1)).not.toBeInTheDocument()
 
     // The second page is still being read, so only the third one is sent.
     await button(CONTINUE).click()
@@ -501,15 +569,27 @@ describe('photos', () => {
     const reads = heldReads()
     mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
     await source(CHOOSE_PHOTOS).click()
-    await choose(await photo('a.jpg'))
+    await choose(await photo('a.jpg'), await photo('b.jpg'))
     await button(CONTINUE).click()
     const position = { left: 0.1, top: 0.2, right: 0.9, bottom: 0.3 }
-    await reads.answer(0, {
+    await reads.answer(0, { kind: 'failed' })
+    await reads.answer(1, {
       kind: 'ok',
       tunes: [tune('Elzics Farewll', { hard_to_read: true, position }), tune('Sally Ann')],
     })
-    await button(editTuneName('Elzics Farewll')).click()
-    await expect.element(dialog().getByRole('img', { name: LINE_AS_WRITTEN })).toBeVisible()
+    await button(CONTINUE).click()
+    const edit = button(editTuneName('Elzics Farewll'))
+    const line = dialog().getByRole('img', { name: LINE_AS_WRITTEN })
+    await edit.click()
+    await expect.element(line).toBeVisible()
+    // The photo of the tune is still the same one after a page before it is removed.
+    await button(DONE).click()
+    await button(BACK).click()
+    await button(BACK).click()
+    await removeButton(0).click()
+    await button(CONTINUE).click()
+    await edit.click()
+    await expect.element(line).toBeVisible()
   })
 
   it('a large screen keeps the page beside the tunes', async () => {
@@ -529,7 +609,19 @@ describe('photos', () => {
   })
 })
 
-describe('a pasted list that needs AI', () => {
+describe('a list in text that needs AI', () => {
+  it('a text file asks and goes to AI as a pasted list does', async () => {
+    const reads = heldReads()
+    mountImport({ engine: reads.engine })
+    await drop(new File([UNTIDY], 'tunes.txt'))
+    await expect.element(question(READ_TEXT_QUESTION)).toBeVisible()
+    expect(reads.sent).toEqual([])
+    await button(ALLOW_AND_CONTINUE).click()
+    await reads.answer(0, found('Lost Girl'))
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+    expect(reads.sent.map(({ request }) => request)).toEqual([{ text: UNTIDY }])
+  })
+
   it('a yes to photos does not cover text', async () => {
     const reads = heldReads(PREMIUM)
     mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
@@ -574,16 +666,19 @@ describe('a pasted list that needs AI', () => {
     expect(reads.sent).toHaveLength(1)
   })
 
-  it('Not Now reads the list on the device', async () => {
+  it.each([
+    ['a pasted list', PASTE, () => paste(UNTIDY)],
+    ['a text file', FILE, () => drop(new File([UNTIDY], 'tunes.txt'))],
+  ])('Not Now reads the list on the device: %s', async (_, sourceName, give) => {
     const reads = heldReads()
     mountImport({ engine: reads.engine })
-    await paste(UNTIDY)
+    await give()
     await button(NOT_NOW).click()
     await expect.element(pageNamed(REVIEW)).toBeVisible()
     expect(reads.sent).toEqual([])
     // Back passes the page that only led on.
     await button(BACK).click()
-    await expect.element(pasteField()).toHaveValue(UNTIDY)
+    await expect.element(pageNamed(sourceName)).toBeVisible()
   })
 
   it.each<[string, AIReadOutcome]>([

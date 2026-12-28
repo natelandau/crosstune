@@ -51,14 +51,14 @@ export const READ_PHOTOS_REASON =
   "AI can read handwriting, so you don't have to type your tunes. To do this, Crosstune sends your photos to Anthropic, an AI company."
 export const PHOTOS_KEPT_NOTE =
   "Only the photos you choose are sent. Crosstune doesn't keep them. Anthropic normally deletes them within 30 days, and doesn't use them to train AI."
-/** The question of the page that asks before a pasted list is read by AI. */
+/** The question of the page that asks before a list in text is read by AI. */
 export const READ_TEXT_QUESTION = 'Read this list with AI?'
 export const READ_TEXT_REASON =
-  "Crosstune can't read this list on its own. AI can find the tunes in it. To do this, Crosstune sends the text you pasted to Anthropic, an AI company."
+  "Crosstune can't read this list on its own. AI can find the tunes in it. To do this, Crosstune sends the text of your list to Anthropic, an AI company."
 export const TEXT_KEPT_NOTE =
   "Crosstune doesn't keep it. Anthropic normally deletes it within 30 days, and doesn't use it to train AI."
 export function freePlanReadsText(limit: number): string {
-  return `The free plan includes ${countReads(limit)}. Each photo or pasted list uses one.`
+  return `The free plan includes ${countReads(limit)}. Each photo or list uses one.`
 }
 export const UNDER_18_NOTE = 'If you are under 18, ask a parent or guardian first.'
 export const ALLOW_AND_CONTINUE = 'Allow and Continue'
@@ -78,6 +78,22 @@ export function freeReadsText(left: number, uses: number): string {
   const has = `You have ${countReads(left, 'free AI')} left.`
   return uses === 0 ? has : `${has} This uses ${formatCount(uses)}.`
 }
+/** Says that not every chosen photo was added, and which limit left the others out. */
+export function photosLeftOutText(
+  added: number,
+  limit: { kind: 'free' | 'month'; left: number } | { kind: 'import'; most: number },
+): string {
+  const first = `Only the first ${formatCount(added)} photos were added.`
+  switch (limit.kind) {
+    case 'free':
+      return `${first} You have ${countReads(limit.left, 'free AI')} left.`
+    case 'month':
+      return `${first} You can read ${formatCount(limit.left)} more this month.`
+    case 'import':
+      return `${first} One import can have up to ${formatCount(limit.most)}.`
+  }
+}
+export const removePageName = (index: number) => `Remove page ${formatCount(index + 1)}`
 export const PHOTO_STEPS = [
   'Take a clear photo of each page, or a screenshot of your notes.',
   'Add all the pages here.',
@@ -108,8 +124,8 @@ export const PAGE_FAILED = "Crosstune couldn't read this page. Try again, or tak
 export const NO_TUNES_ON_PAGE = 'No tunes found on this page.'
 /** Tells the button of one page from those of the others. */
 export const retryPageName = (action: string, page: string) => `${action}, ${page}`
-/** Names the page that shows while AI reads a pasted list, for a screen reader. */
-export const READING_LIST = 'Reading your list'
+/** Shows while AI reads a list in text. */
+export const READING_LIST = 'Reading your list…'
 /** Names the part of a photo that a tune was read from. */
 export const LINE_AS_WRITTEN = 'The line as written'
 export const PREVIOUS_PAGE = 'Previous Page'

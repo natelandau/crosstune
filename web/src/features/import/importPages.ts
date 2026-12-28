@@ -52,8 +52,17 @@ export interface FoundTunes {
   tunes: FoundTune[]
   /** The name for a new list, such as the playlist's. */
   listName?: string
-  /** True for a list whose text the rules cannot read well enough on their own. */
-  needsAI?: boolean
+  /** The text of a list that the rules cannot read well enough on their own. */
+  textForAI?: string
+}
+
+/** A list for AI to read, with where it came from and what the rules read. */
+export interface TextForAI {
+  source: ImportSource
+  basis: Basis
+  text: string
+  /** For a person who does not allow AI, or a read that gives nothing. */
+  found: FoundTunes
 }
 
 /** What a source page found. A workbook leads to its tabs, a table to its columns. */
@@ -70,13 +79,7 @@ export type ImportPage =
   | { name: 'source' | 'photos' | 'paste' | 'link' | 'sheets' | 'file' }
   | { name: 'reading'; what: 'links' | 'photos' | 'text' }
   | { name: 'permission'; kind: 'photos' }
-  | {
-      name: 'permission'
-      kind: 'text'
-      text: string
-      /** What the rules read, for a person who does not allow AI. */
-      found: FoundTunes
-    }
+  | { name: 'permission'; kind: 'text'; list: TextForAI }
   | { name: 'tab'; source: ImportSource; workbook: Workbook; title: string }
   | ColumnsPageData
   | ReviewPageData

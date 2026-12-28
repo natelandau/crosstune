@@ -41,6 +41,8 @@ interface Run {
 export interface PageReads {
   /** A page that still waits, is being read, or was not sent has none. */
   results: PageResults
+  /** The ids of the pages that are being read, also after the person left the reads. */
+  underWay: ReadonlySet<number>
   /** True while the person waits for a page. */
   isReading: boolean
   /**
@@ -86,7 +88,9 @@ export function usePageReads(): PageReads {
   const [isReading, setIsReading] = useState(false)
   /** What `results` shows, for the reads that end before it is drawn. */
   const answers = useRef(new Map<number, AIReadResult>())
-  const underWay = useRef(new Map<number, Promise<AIReadResult>>())
+  const reads = useRef(new Map<number, Promise<AIReadResult>>())
+  /** The pages of `reads`, for the screen. */
+  const [underWay, setUnderWay] = useState<ReadonlySet<number>>(new Set())
   const stopper = useRef<AbortController | null>(null)
   const run = useRef<Run | null>(null)
 
@@ -99,7 +103,8 @@ export function usePageReads(): PageReads {
     leave()
     stopper.current?.abort()
     stopper.current = null
-    underWay.current.clear()
+    reads.current.clear()
+    setUnderWay(new Set())
     answers.current.clear()
   }, [leave])
 
@@ -132,13 +137,14 @@ export function usePageReads(): PageReads {
     const readPage = async (page: PhotoPage): Promise<AIReadResult> => {
       const result = await sendPage(page)
       if (signal.aborted) return result
-      underWay.current.delete(page.id)
+      reads.current.delete(page.id)
+      setUnderWay(new Set(reads.current.keys()))
       // A page that was not sent stays without a result.
       if (result.kind !== 'not_allowed') {
         give(page.id, result)
         onResult(result)
       }
-      if (underWay.current.size === 0) onIdle()
+      if (reads.current.size === 0) onIdle()
       return result
     }
 
@@ -148,8 +154,9 @@ export function usePageReads(): PageReads {
     const send = async (page: PhotoPage): Promise<AIReadResult> => {
       if (blocked) return blocked
       if (isLeft) return { kind: 'failed' }
-      const read = underWay.current.get(page.id) ?? readPage(page)
-      underWay.current.set(page.id, read)
+      const read = reads.current.get(page.id) ?? readPage(page)
+      reads.current.set(page.id, read)
+      setUnderWay(new Set(reads.current.keys()))
       const result = await read
       if (STOPS_WAITING_PAGES.has(result.kind)) blocked = result
       return result
@@ -160,7 +167,7 @@ export function usePageReads(): PageReads {
     }
     showAnswers()
     setIsReading(true)
-    const reads = readPages(
+    const queue = readPages(
       pages.filter(({ id }) => !answers.current.has(id)),
       send,
       ({ id }, result) => {
@@ -186,13 +193,14 @@ export function usePageReads(): PageReads {
         answers.current.delete(page.id)
         showAnswers()
         setIsReading(true)
-        reads.retry(page)
+        queue.retry(page)
       },
     }
   }
 
   return {
     results,
+    underWay,
     isReading,
     start,
     hasRun: () => run.current !== null,

@@ -29,5 +29,9 @@ export async function readPastedText(text: string): Promise<FoundData> {
     return tableFound({ rows, fromMarkdown: false, date1904: false, otherTunes: [] })
   }
   const read = readList(text)
-  return { kind: 'tunes', tunes: read.tunes, needsAI: needsAI(text, read) }
+  return {
+    kind: 'tunes',
+    tunes: read.tunes,
+    textForAI: needsAI(text, read) ? text : undefined,
+  }
 }

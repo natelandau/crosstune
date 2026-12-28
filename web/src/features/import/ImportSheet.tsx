@@ -64,7 +64,8 @@ function titleOf(page: ImportPage): string {
     case 'done':
       return IMPORT_TUNES
     case 'permission':
-      return page.kind === 'photos' ? PHOTOS : PASTE
+      if (page.kind === 'photos') return PHOTOS
+      return page.list.source === 'file' ? FILE : PASTE
     case 'photos':
       return PHOTOS
     case 'paste':
@@ -337,8 +338,8 @@ function CurrentPage({ session }: { session: ImportSession }) {
   const { page, photos } = session
   // The same function while the photos stay, as a new one would draw every row again.
   const drawCrop = useCallback(
-    (index: number, position: PagePosition) => {
-      const image = photos.pages[index]?.image
+    (pageId: number, position: PagePosition) => {
+      const image = photos.pages.find(({ id }) => id === pageId)?.image
       return image ? <LineCrop image={image} position={position} /> : null
     },
     [photos.pages],
