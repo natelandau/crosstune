@@ -1,5 +1,7 @@
 import type { CrosstuneDb } from './schema'
-import { FILE_TABLES } from './types'
+import { FILE_TABLES, type AIPermission } from './types'
+
+type AIAnswers = Partial<Record<AIPermission, boolean>>
 
 export const META_PULL_CURSOR = 'pull_cursor'
 const META_EVENTS_CURSOR = 'events_cursor'
@@ -14,6 +16,7 @@ const META_DOWNLOADS_HELD_FOR_SPACE = 'downloads_held_for_space'
 export const META_RECORDINGS_FILTERS = 'recordings_filters'
 export const META_SCAN_INVERT = 'scan_invert'
 const META_AI_TURNED_OFF = 'ai_turned_off'
+const META_SERVER_AI_ANSWERS = 'server_ai_answers'
 /** Recordings and scans the server refused for the plan. Their changes wait in the outbox: a scan's
  * for the next push, a recording's until there is room or the account is Premium. */
 export const META_LOCAL_ONLY_ROWS = 'premium_holds'
@@ -117,6 +120,20 @@ export function getAITurnedOff(db: CrosstuneDb): Promise<boolean> {
 
 export function setAITurnedOff(db: CrosstuneDb, isOff: boolean): Promise<void> {
   return setMeta(db, META_AI_TURNED_OFF, isOff)
+}
+
+/**
+ * The AI answers of the newest settings row this device has from the server. The local row cannot
+ * tell them, as it holds an answer that still waits. An answer that is missing is not known.
+ */
+export function getServerAIAnswers(db: CrosstuneDb): Promise<AIAnswers> {
+  return getMeta<AIAnswers>(db, META_SERVER_AI_ANSWERS, {})
+}
+
+/** Keeps the AI answers of a settings row from the server. Call it with every such row stored. */
+export function setServerAIAnswers(db: CrosstuneDb, server: AIAnswers): Promise<void> {
+  const { ai_photos_allowed, ai_text_allowed } = server
+  return setMeta(db, META_SERVER_AI_ANSWERS, { ai_photos_allowed, ai_text_allowed })
 }
 
 /** Whether this device shows scans as light ink on dark paper. */

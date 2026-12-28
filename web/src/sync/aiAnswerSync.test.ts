@@ -11,7 +11,13 @@ import {
 import { pendingFor } from '../db/outbox'
 import { CrosstuneDb } from '../db/schema'
 import { putRow, recordingTx } from '../commands/write'
-import { AI_ANSWERS, toChangeData, type AIPermission, type AIReadKind } from '../db/types'
+import {
+  AI_ANSWERS,
+  toChangeData,
+  type AIPermission,
+  type AIReadKind,
+  type LocalUserSettings,
+} from '../db/types'
 import { openTestDb } from '../test/db'
 import { createFakeApi, serverRecording } from '../test/fakeApi'
 import { recordingRow, userSettingsRow } from '../test/rows'
@@ -34,34 +40,51 @@ const answers = (photos: boolean, text = false): Answers => ({
   ai_text_allowed: text,
 })
 
-/** A device, and a server that takes the answers of a push by the rules of the API. */
-function setup({ local, server }: { local: Answers | null; server: Answers }) {
+const pulledSettings = (row: LocalUserSettings): PullRow => ({
+  table: 'user_settings',
+  row: { ...row, user_id: 'server-user' } as Extract<PullRow, { table: 'user_settings' }>['row'],
+})
+
+/**
+ * A device, and a server that takes the answers of a push by the rules of the API. The device
+ * pulled `local` from the server earlier. Null means that this side has no settings row yet.
+ */
+function setup({ local, server }: { local: Answers | null; server: Answers | null }) {
   let db = openTestDb()
   const fake = createFakeApi()
-  let row = userSettingsRow(ID, server)
+  let row = server && userSettingsRow(ID, server)
   const during: (() => Promise<unknown>)[] = []
 
-  const onServer = (): PullRow => ({
-    table: 'user_settings',
-    row: { ...row, user_id: 'server-user' } as Extract<PullRow, { table: 'user_settings' }>['row'],
-  })
+  const onServer = () => (row ? [pulledSettings(row)] : [])
+  const page = () => ({ rows: onServer(), next_since: row?.server_seq ?? 0, has_more: false })
   const nextMoment = () => vi.setSystemTime(Date.now() + 1000)
   const take = (change: Change): ChangeResult => {
-    const isNewer = change.updated_at > row.updated_at
-    const hasSeenRow = (change.base_server_seq ?? 0) >= row.server_seq
+    if (!row) {
+      row = userSettingsRow(ID, { ...change.data, updated_at: change.updated_at })
+      return { ...pulledSettings(row), id: change.id, status: 'applied' } as ChangeResult
+    }
+    const stored = row
+    const isNewer = change.updated_at > stored.updated_at
+    const hasSeenRow = (change.base_server_seq ?? 0) >= stored.server_seq
     const counts = (answer: AIPermission) => {
       const pushed = change.data?.[answer]
       return pushed === false || (pushed === true && isNewer && hasSeenRow)
     }
     const given = Object.fromEntries(
-      AI_ANSWERS.map((answer) => [answer, counts(answer) ? change.data?.[answer] : row[answer]]),
+      AI_ANSWERS.map((answer) => [answer, counts(answer) ? change.data?.[answer] : stored[answer]]),
     )
-    const isTurnedOff = AI_ANSWERS.some((answer) => row[answer] && !given[answer])
-    if (isNewer) row = { ...row, ...change.data, updated_at: change.updated_at }
-    row = { ...row, ...given }
-    if (isNewer || isTurnedOff) row.server_seq += 1
+    const isTurnedOff = AI_ANSWERS.some((answer) => stored[answer] && !given[answer])
+    // The server keeps the earliest creation of the row that every device makes under one ID.
+    const created_at = [stored.created_at, String(change.data?.created_at)].sort()[0]!
+    row = {
+      ...stored,
+      ...(isNewer && { ...change.data, updated_at: change.updated_at }),
+      ...given,
+      created_at,
+      server_seq: stored.server_seq + (isNewer || isTurnedOff ? 1 : 0),
+    }
     const status = isNewer || change.updated_at === row.updated_at ? 'applied' : 'stale'
-    return { ...onServer(), id: change.id, status } as ChangeResult
+    return { ...pulledSettings(row), id: change.id, status } as ChangeResult
   }
   fake.respondToPush(async (changes) => {
     const results = changes.map(take)
@@ -69,18 +92,14 @@ function setup({ local, server }: { local: Answers | null; server: Answers }) {
     return results
   })
   const pull = vi.spyOn(fake.api, 'pull')
-  pull.mockImplementation(async () => ({
-    rows: [onServer()],
-    next_since: row.server_seq,
-    has_more: false,
-  }))
+  pull.mockImplementation(async () => page())
 
   const device = {
     pull,
     fake,
     db: () => db,
     start: async () => {
-      if (local) await db.user_settings.put(userSettingsRow(ID, local))
+      if (local) await applyPullPage(db, [pulledSettings(userSettingsRow(ID, local))], 1)
     },
     changeTuner: () => {
       nextMoment()
@@ -99,16 +118,17 @@ function setup({ local, server }: { local: Answers | null; server: Answers }) {
     answerElsewhere: async (given: Answers) => {
       nextMoment()
       const updated_at = new Date().toISOString()
-      row = { ...row, ...given, updated_at, server_seq: row.server_seq + 1 }
+      const stored = row ?? userSettingsRow(ID, { created_at: updated_at, server_seq: 0 })
+      row = { ...stored, ...given, updated_at, server_seq: stored.server_seq + 1 }
     },
     /** Run the step once the server has the next push, before the device has its answer. */
     duringPush: async (step: () => Promise<unknown>) => void during.push(step),
     /** Run the step once the server has the next pull, before the device has its answer. */
     duringPull: async (step: () => Promise<unknown>) => {
       pull.mockImplementationOnce(async () => {
-        const page = { rows: [onServer()], next_since: row.server_seq, has_more: false }
+        const pulled = page()
         await step()
-        return page
+        return pulled
       })
     },
     sync: async () => {
@@ -140,7 +160,7 @@ type Device = ReturnType<typeof setup>
 it.each<{
   name: string
   local: Answers | null
-  server: Answers
+  server: Answers | null
   steps: ((device: Device) => Promise<unknown>)[]
   expected: Answers
 }>([
@@ -294,6 +314,38 @@ it.each<{
     expected: answers(true),
   },
   {
+    name: 'a no from another device drops a yes given during the push of another setting',
+    local: answers(true),
+    server: answers(true),
+    steps: [
+      (d) => d.answerElsewhere(answers(false)),
+      (d) => d.changeTuner(),
+      (d) => d.duringPush(() => d.answer(true)),
+      (d) => d.sync(),
+    ],
+    expected: answers(false),
+  },
+  {
+    name: 'a yes during the push that makes the first settings row is kept',
+    local: null,
+    server: null,
+    steps: [(d) => d.changeTuner(), (d) => d.duringPush(() => d.answer(true)), (d) => d.sync()],
+    expected: answers(true),
+  },
+  {
+    name: 'a no in the first settings row of another device drops a yes given during a push',
+    local: null,
+    server: null,
+    steps: [
+      (d) => d.changeTuner(),
+      (d) => d.answerElsewhere(answers(false)),
+      (d) => d.changeTuner(),
+      (d) => d.duringPush(() => d.answer(true)),
+      (d) => d.sync(),
+    ],
+    expected: answers(false),
+  },
+  {
     name: 'a yes that the server did not take is off here too',
     local: answers(false),
     server: answers(false),
@@ -397,6 +449,16 @@ it.each([
   expect(device.fake.pushes.flat().map(({ data }) => data)).toMatchObject([pushed])
   expect(await device.stored()).toEqual([answers(true), answers(true)])
   expect(await pendingFor(device.db(), 'user_settings', ID)).toBeUndefined()
+})
+
+it('drops a yes given during a push when no answer from the server is known', async () => {
+  const device = setup({ local: null, server: answers(false) })
+  await device.db().user_settings.put(userSettingsRow(ID, answers(false)))
+  await device.changeTuner()
+  await device.duringPush(() => device.answer(true))
+  await device.sync()
+  await device.sync()
+  expect(await device.stored()).toEqual([answers(false), answers(false)])
 })
 
 it('a row of another table keeps its server_seq while a newer change waits', async () => {
