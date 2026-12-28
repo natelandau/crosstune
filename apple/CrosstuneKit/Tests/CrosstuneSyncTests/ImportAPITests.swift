@@ -225,6 +225,27 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
         #expect(server.sent.count == 1)
     }
 
+    /// The API counts a read as it starts, and the allowance of the device means the same. What is
+    /// stored, and sent to an account, holds only the reads that ended.
+    @Test(arguments: [false, true])
+    func theAllowanceCountsAReadUnderWay(isPremium: Bool) async throws {
+        let reads = deviceReads()
+        let server = FakeImportServer(.readFailure(504, "timed_out"))
+        let service = withoutAccount(server, reads: reads, isPremium: isPremium)
+        server.whileAnswering {
+            let allowance = try? await service.allowance()
+            #expect(allowance?.used == (isPremium ? 0 : 1))
+            #expect(allowance?.photoPagesThisMonth == 1)
+            #expect(reads.used == 0)
+            #expect(reads.unsentReads(for: "user_a") == nil)
+        }
+
+        await #expect(throws: ImportFailure.timedOut) { try await service.readPhoto(photo, page: 1) }
+        let after = try await service.allowance()
+        #expect(after.used == 0)
+        #expect(after.photoPagesThisMonth == 0)
+    }
+
     @Test func aReadWithNoLimitsToCheckIsNotSent() async {
         let server = FakeImportServer(allowance: .problem(500), .read())
 

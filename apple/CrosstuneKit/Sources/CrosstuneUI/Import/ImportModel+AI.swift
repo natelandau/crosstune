@@ -178,10 +178,9 @@ extension ImportModel {
             return showPhotosBeforeReview()
         }
         guard !photos.isAllRead else {
-            guard !history.isNext(from: .photos(in: photos)) else { return await goForward() }
             // The page of the read says which photos have no tunes.
             guard !photos.tunes.isEmpty else { return replaceImport { $0.openReading(of: .photos) } }
-            return await openPhotoReview()
+            return await goOnToPhotoReview()
         }
         // The answer of a photo that is out comes whatever stops the others.
         if !photos.isReading, let stop = stopOnPhotos {
@@ -224,8 +223,15 @@ extension ImportModel {
 
     /// Opens the review of the tunes that were found. The one that Back left stays when it has them all.
     func goOnToPhotoReview() async {
-        if case .photos(_, photos.pagesWithTunes)? = history.nextBasis { return await goForward() }
-        await openPhotoReview()
+        guard case .photos(_, photos.pagesWithTunes)? = history.nextBasis else { return await openPhotoReview() }
+        await goForward(from: .photos(in: photos))
+    }
+
+    /// The pages whose answer is still out, or came with tunes that the review on show does not hold.
+    var pagesNotInReview: Set<PhotoPage.ID> {
+        var reviewed: [PhotoPage.ID] = []
+        if case .photos(_, let withTunes)? = history.currentBasis { reviewed = withTunes }
+        return Set(photos.pages.filter(\.isSending).map(\.id) + photos.pagesWithTunes).subtracting(reviewed)
     }
 
     /// Whether the read stopped for a reason that can be over, so the same photos can be sent again.
@@ -244,7 +250,13 @@ extension ImportModel {
         photos.read(photoRun)
     }
 
-    /// Sends a page that has no answer once more.
+    /// Sends the photos that no run sends now. Nothing went wrong with them.
+    func sendWaitingPhotos() {
+        guard showsPhotoReading else { return }
+        photos.readWaitingPages(photoRun)
+    }
+
+    /// Sends a page that failed once more.
     func retryPage(_ id: PhotoPage.ID) {
         guard showsPhotoReading else { return }
         photos.retry(id, photoRun)
@@ -257,12 +269,14 @@ extension ImportModel {
 
     private var photoRun: PhotoPages.Run {
         let (store, page) = (store, pageChanges)
-        let uncounted = photos.pages.count { ($0.isRead || $0.isSending) && !countedPages.contains($0.id) }
+        let uncounted = photos.pages.count { $0.isRead && !countedPages.contains($0.id) }
         return PhotoPages.Run(
             service: importService,
             isAllowed: { await AIPermission.isGiven(for: .photos, in: store) },
-            // A number that is about to change stops nothing. The API refuses what is too many.
-            readsLeft: reads.isLoading ? nil : reads.photosLeft.map { max(0, $0 - uncounted) },
+            // A number that can still change stops nothing, and a page that is out can give its read
+            // back. The API refuses what is too many.
+            readsLeft: reads.isLoading || photos.isReading
+                ? nil : reads.photosLeft.map { max(0, $0 - uncounted) },
             limit: reads.freeReadsLeft == nil ? .monthlyLimit : .freeLimit,
             didEnd: { [weak self] in
                 // Continue shows now, under a press that was not meant for it.
@@ -276,7 +290,7 @@ extension ImportModel {
     /// about it with no press.
     private func photosWereRead(on page: Int) async {
         if case .failure(let failure) = photos.stop { reads.meet(failure, reading: .photos) }
-        Task { await loadAllowance() }
+        reads.startLoad(from: importService())
         await waitForDiscardAnswer()
         // A page that was added can have started a new run.
         guard page == pageChanges, !photos.isReading else { return }
@@ -337,11 +351,13 @@ extension ImportModel {
             let result = await read(for: page) { () -> [FoundTune] in
                 guard let service else { return [] }
                 return try await service.readText(untidy.text) {
-                    await AIPermission.isGiven(for: .text, in: store)
+                    guard await AIPermission.isGiven(for: .text, in: store) else { return false }
+                    // The account can have changed since this service was asked to read.
+                    return await self.importService() === service
                 }.tunes
             }
             guard let result else { return }
-            Task { await loadAllowance() }
+            reads.startLoad(from: importService())
             var list = untidy.list
             switch result {
             case .success(let tunes):

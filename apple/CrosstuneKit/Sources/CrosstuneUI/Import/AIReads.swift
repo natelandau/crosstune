@@ -55,7 +55,8 @@ final class AIReads {
     /// leaves the numbers unknown.
     func load(from service: (any ImportService)?) async { await startLoad(from: service).value }
 
-    private func startLoad(from service: (any ImportService)?) -> Task<Void, Never> {
+    @discardableResult
+    func startLoad(from service: (any ImportService)?) -> Task<Void, Never> {
         loadCount += 1
         let load = loadCount
         let task = Task { await finish(load, from: service) }
@@ -85,7 +86,7 @@ final class AIReads {
     /// one. Nil when none came `within` the time, and then the answer is still used once it comes.
     func allowance(within time: Duration, from service: any ImportService) async -> ReadAllowance? {
         if let allowance { return allowance }
-        if loading == nil { _ = startLoad(from: service) }
+        if loading == nil { startLoad(from: service) }
         let (end, endWait) = AsyncStream.makeStream(of: Void.self)
         let answer = Task {
             // A newer load takes the place of an older one.

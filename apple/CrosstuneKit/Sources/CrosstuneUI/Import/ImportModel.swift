@@ -127,6 +127,12 @@ public final class ImportModel {
             guard let self else { return }
             countedPages = Set(photos.pages.filter { $0.isRead || $0.isSending }.map(\.id))
         }
+        photos.didFinishWithoutRun = { [weak self] in
+            guard let self else { return }
+            reads.startLoad(from: self.importService())
+            // Continue shows now, under a press that was not meant for it.
+            if showsPhotoReading { holdMainButton() }
+        }
     }
 
     /// Reports the opening, once.
@@ -210,12 +216,15 @@ public final class ImportModel {
     }
 
     /// Opens the page that Back left, with the person's edits, and checks its names against the
-    /// catalog again.
-    func goForward() async {
+    /// catalog again. `basis` is what the page could be made from now with no change.
+    func goForward(from basis: ImportBasis? = nil) async {
         guard history.next != nil else { return }
         guard let opening = await readOpening(for: startReading()) else { return }
         review?.refresh(opening)
-        changePage { $0.goForward() }
+        changePage {
+            $0.goForward()
+            if let basis { $0.remakeCurrent(from: basis) }
+        }
         showColumnsOnReview(opening: opening)
     }
 
@@ -278,13 +287,7 @@ public final class ImportModel {
     private func stopReading() {
         // A read that was sent can still count.
         if photos.isReading || (page == .reading && readingKind == .text && isReading) {
-            Task { await loadAllowance() }
-        }
-        if photos.isReading {
-            Task {
-                await photos.finishSends()
-                await loadAllowance()
-            }
+            reads.startLoad(from: importService())
         }
         photos.stopReading()
         pageChanges += 1
@@ -354,9 +357,10 @@ public final class ImportModel {
     var hasEdits: Bool { review?.isEdited == true || (columns != nil && columnChoices != firstChoices) }
 
     /// Runs a step that replaces the opened table and the review, after a question when the person
-    /// changed one of them. Every such step goes through here.
+    /// changed one of them, or when dropped photos still wait for an answer. Every such step goes
+    /// through here.
     func replaceImport(_ step: @escaping @MainActor (ImportModel) -> Void) {
-        askDiscard(when: hasEdits, then: step)
+        askDiscard(when: hasEdits || !photosBehindQuestion.isEmpty, then: step)
     }
 
     // MARK: Main button
@@ -811,7 +815,8 @@ public final class ImportModel {
             // A list or a link that the person gave and did not import stays.
             if history.contains(.paste) { text = "" }
             if history.contains(.link) { playlist = "" }
-            if history.contains(.photos) { photos.clear() }
+            // The person paid for a page that is out, and for tunes that came after the review opened.
+            if history.contains(.photos) { photos.keepOnly(pagesNotInReview) }
             if history.contains(.tab) { hasImportedTab = true }
             changePage { $0 = ImportPageHistory(from: .done(added: result.added, merged: result.merged)) }
         } catch CommandError.importTargetsGone(let rows) {

@@ -32,12 +32,15 @@ final class FakeImportService: ImportService {
     static let text = 0
 
     private let state: Mutex<State>
+    private let hasAccount: Bool
 
     /// - Parameters:
     ///   - limit: The free reads in total. Nil for Premium.
     ///   - isAllowanceKnown: False keeps a pasted text on the device, with no question.
-    init(used: Int = 0, limit: Int? = 100, isAllowanceKnown: Bool = true) {
+    ///   - hasAccount: Whether the API counts a read as it is sent, or the device as it starts.
+    init(used: Int = 0, limit: Int? = 100, isAllowanceKnown: Bool = true, hasAccount: Bool = true) {
         state = Mutex(State(used: used, limit: limit, isAllowanceKnown: isAllowanceKnown))
+        self.hasAccount = hasAccount
     }
 
     // MARK: What the test sets
@@ -86,43 +89,64 @@ final class FakeImportService: ImportService {
     func readPhoto(
         _ jpeg: Data, page: Int, isAllowed: @escaping @Sendable () async -> Bool
     ) async throws -> ReadResult {
-        try await waitToSend(page, isAllowed: isAllowed)
-        let answer = state.withLock { state in
+        try await read(page, isAllowed: isAllowed) { state in
             state.sentPages.append(page)
             state.sentPhotos.append(jpeg)
             return state.photoAnswers[page] ?? .tunes(["Tune of page \(page)"])
         }
-        return try await read(page, answer: answer)
     }
 
     func readText(_ text: String, isAllowed: @escaping @Sendable () async -> Bool) async throws -> ReadResult {
-        try await waitToSend(Self.text, isAllowed: isAllowed)
-        let answer = state.withLock { state in
+        try await read(Self.text, isAllowed: isAllowed) { state in
             state.sentTexts.append(text)
             return state.textAnswer
         }
-        return try await read(Self.text, answer: answer)
     }
 
     func playlist(_ link: String, position: String?) async throws -> PlaylistPart { throw ImportFailure.other }
 
-    private func waitToSend(_ page: Int, isAllowed: @Sendable () async -> Bool) async throws {
+    /// `send` records what was sent, and gives its answer.
+    private func read(
+        _ page: Int, isAllowed: @Sendable () async -> Bool, send: @Sendable (inout State) -> Answer
+    ) async throws -> ReadResult {
         state.withLock { $0.askedPages.append(page) }
-        while state.withLock({ $0.heldBeforeSend.contains(page) }) { try await Task.sleep(for: .milliseconds(2)) }
-        guard await isAllowed() else { throw ImportFailure.notAllowed }
-        try Task.checkCancellation()
+        var isCounted = false
+        if !hasAccount {
+            try count()
+            isCounted = true
+        }
+        do {
+            while state.withLock({ $0.heldBeforeSend.contains(page) }) { try await Task.sleep(for: .milliseconds(2)) }
+            guard await isAllowed() else { throw ImportFailure.notAllowed }
+            try Task.checkCancellation()
+            let answer = state.withLock { send(&$0) }
+            if !isCounted {
+                try count()
+                isCounted = true
+            }
+            return try await result(page, answer)
+        } catch {
+            // The API does not learn that the app cancelled a read, and the device does.
+            let failure = error as? ImportFailure
+            if isCounted, failure != .refused, failure != nil || !hasAccount { state.withLock { $0.used -= 1 } }
+            throw error
+        }
     }
 
-    /// A read counts once it was sent, also when the person then left.
-    private func read(_ page: Int, answer: Answer) async throws -> ReadResult {
+    private func count() throws {
         let isOverLimit = state.withLock { state in
             if let limit = state.limit, state.used >= limit { return true }
-            if case .tunes = answer { state.used += 1 }
-            state.running += 1
-            state.mostRunning = max(state.mostRunning, state.running)
+            state.used += 1
             return false
         }
         if isOverLimit { throw ImportFailure.freeLimit }
+    }
+
+    private func result(_ page: Int, _ answer: Answer) async throws -> ReadResult {
+        state.withLock {
+            $0.running += 1
+            $0.mostRunning = max($0.mostRunning, $0.running)
+        }
         defer { state.withLock { $0.running -= 1 } }
         while state.withLock({ $0.held.contains(page) }) { try await Task.sleep(for: .milliseconds(2)) }
         switch answer {

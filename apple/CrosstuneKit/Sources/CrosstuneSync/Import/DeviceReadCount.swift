@@ -41,15 +41,19 @@ public final class DeviceReadCount: Sendable {
         self.now = now
     }
 
-    /// The free reads used on this device.
+    /// The free reads used on this device, without the ones under way.
     public var used: Int { defaults.integer(forKey: Key.used) }
 
-    /// `limits` with this device's own counts, and only the limits of the person's plan.
+    /// `limits` with this device's own counts, and only the limits of the person's plan. The reads
+    /// under way are in the counts, as they are in the ones of an account.
     func allowance(limits: ReadAllowance, isPremium: Bool) -> ReadAllowance {
-        ReadAllowance(
-            used: used, limit: isPremium ? nil : limits.limit, photoPagesThisMonth: photoPages(in: currentMonth),
-            photoPagesPerMonth: isPremium ? limits.photoPagesPerMonth : nil,
-            monthResetsOn: isPremium ? limits.monthResetsOn : nil)
+        running.withLock { running in
+            ReadAllowance(
+                used: used + running.freeReads, limit: isPremium ? nil : limits.limit,
+                photoPagesThisMonth: photoPages(in: currentMonth) + running.photoPages,
+                photoPagesPerMonth: isPremium ? limits.photoPagesPerMonth : nil,
+                monthResetsOn: isPremium ? limits.monthResetsOn : nil)
+        }
     }
 
     /// Takes a place for one read in `limits`, which hold the limits of both plans.

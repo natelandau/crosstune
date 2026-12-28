@@ -19,11 +19,14 @@ struct PhotoReadingPage: View {
 
     private var photos: PhotoPages { model.photos }
 
-    /// Why the page gave no tunes. A page that Back kept from being sent counts as one that was not
-    /// read, unless the note says why it waits.
-    private func problem(of page: PhotoPage) -> String? {
-        if page.isWaiting, !photos.isReading, model.photoReadingNote == nil { return ImportCopy.pageFailed }
-        return page.problem
+    /// The pages that Back kept from being sent. A note says why other pages wait.
+    private var hasUnsentPages: Bool {
+        !photos.isReading && model.photoReadingNote == nil && photos.pages.contains(where: \.isWaiting)
+    }
+
+    private func sendWaitingPhotos() {
+        model.sendWaitingPhotos()
+        focus(.progress)
     }
 
     private func retry(_ page: PhotoPage) {
@@ -56,7 +59,7 @@ struct PhotoReadingPage: View {
                 }
             }
             ForEach(photos.pages.enumerated(), id: \.element.id) { index, page in
-                if let problem = problem(of: page) {
+                if let problem = page.problem {
                     ReviewSection(ImportCopy.page(index + 1)) {
                         PhotoProblem(
                             page: page, number: index + 1, problem: problem, focusedStatus: $focusedStatus
@@ -64,6 +67,24 @@ struct PhotoReadingPage: View {
                             retry(page)
                         }
                     }
+                }
+            }
+            if hasUnsentPages {
+                ReviewSection {
+                    ForEach(photos.pages.enumerated(), id: \.element.id) { index, page in
+                        if page.isWaiting {
+                            HStack(alignment: .top, spacing: 12) {
+                                PhotoThumbnail(page: page)
+                                Text(ImportCopy.page(index + 1))
+                                    .font(PageStyle.body)
+                                    .foregroundStyle(.textPrimary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    Button(ImportCopy.tryAgain, action: sendWaitingPhotos)
+                        .buttonStyle(.tinted)
                 }
             }
             if !photos.tunes.isEmpty {
@@ -136,6 +157,19 @@ private struct PhotoReadingProgress: View {
     }
 }
 
+/// The photo of a page, in the row that names it.
+private struct PhotoThumbnail: View {
+    let page: PhotoPage
+
+    @ScaledMetric private var width: CGFloat = 60
+
+    var body: some View {
+        PhotoPreview(page: page)
+            .frame(width: width, height: width * 4 / 3)
+            .accessibilityHidden(true)
+    }
+}
+
 /// A page with no tunes, and the way to read it again when it failed.
 private struct PhotoProblem: View {
     let page: PhotoPage
@@ -144,20 +178,16 @@ private struct PhotoProblem: View {
     let focusedStatus: AccessibilityFocusState<FocusedStatus?>.Binding
     let retry: () -> Void
 
-    @ScaledMetric private var photoWidth: CGFloat = 60
-
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            PhotoPreview(page: page)
-                .frame(width: photoWidth, height: photoWidth * 4 / 3)
-                .accessibilityHidden(true)
+            PhotoThumbnail(page: page)
             VStack(alignment: .leading, spacing: 8) {
                 Text(problem)
                     .font(PageStyle.body)
                     .foregroundStyle(.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityFocused(focusedStatus, equals: .problem(page.id))
-                if !page.isRead {
+                if page.hasFailed {
                     Button(ImportCopy.tryAgain, action: retry)
                         .buttonStyle(.tinted)
                         .accessibilityLabel(ImportCopy.tryAgain(page: number))

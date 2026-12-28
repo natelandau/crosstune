@@ -6,8 +6,9 @@ import Foundation
 ///
 /// Each function throws an ``ImportFailure``, or `CancellationError` when its task is cancelled.
 /// No other error leaves it, so nothing a person sent can reach a log through one.
-public protocol ImportService: Sendable {
-    /// How many AI reads the person has used and may use.
+public protocol ImportService: AnyObject, Sendable {
+    /// How many AI reads the person has used and may use. A read under way counts as used, and is
+    /// given back when the AI does not answer.
     func allowance() async throws -> ReadAllowance
     /// Reads one photo page with AI. `page` is the number that each tune on it gets.
     ///

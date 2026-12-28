@@ -105,6 +105,7 @@ struct ImportPageHistory: Equatable, Sendable {
     /// The page that Back left, when there is one.
     var next: ImportPage? { visits.indices.contains(index + 1) ? visits[index + 1].page : nil }
 
+    var currentBasis: ImportBasis? { visits[index].basis }
     /// What the next page was made from, when there is one that says so.
     var nextBasis: ImportBasis? { visits.indices.contains(index + 1) ? visits[index + 1].basis : nil }
 
