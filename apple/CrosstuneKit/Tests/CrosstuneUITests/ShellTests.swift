@@ -1176,6 +1176,8 @@ struct ShellPlaceTests {
 
     @Test func settingsMovesToItsTabOnceTheImportOverItCloses() {
         let place = ShellPlace()
+        // Widening writes this path, which is no step of the person.
+        place.tabPaths[.catalog] = PagePath(tune: "tune-1")
         ImportStart.settingsSheet.open(in: place)
         place.widened()
 
@@ -1213,6 +1215,18 @@ struct ShellPlaceTests {
         #expect(place.settingsSheetShown == false)
     }
 
+    /// A widget can lead to the list that is open under Settings.
+    @Test func openingTheListThatIsOpenClosesSettings() {
+        let place = ShellPlace()
+        place.restore(tab: .lists, compact: true)
+        place.openList("list-1")
+        place.showSettings()
+
+        place.openList("list-1")
+        #expect(place.settingsSheetShown == false)
+        #expect(place.tabList == "list-1")
+    }
+
     /// A widget or a notification can lead elsewhere while the import lies over Settings.
     @Test(arguments: [false, true], [false, true])
     func goingElsewhereClosesSettingsOnlyAfterTheImportOverIt(widensBefore: Bool, widensAfter: Bool) {
@@ -1222,8 +1236,7 @@ struct ShellPlaceTests {
         ImportStart.settingsSheet.open(in: place)
 
         if widensBefore { place.widened() }
-        place.tabList = "list-1"
-        place.tab = .lists
+        place.openList("list-1")
         if widensAfter { place.widened() }
         #expect(place.presentedSheet(from: .settingsSheet).wrappedValue != nil)
         #expect(place.settingsSheetShown)

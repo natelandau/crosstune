@@ -139,7 +139,13 @@ struct PresentationClaimTests {
 
     /// Allowing AI in an import changes a row beside the one that opened it.
     @Test func noRowOfTheSettingsWindowPresentsTheImport() throws {
-        let source = try #require(try Self.readSources().first { $0.name == "ImportExportSections.swift" })
+        let sources = try Self.readSources()
+        let presenters = sources.filter {
+            SourceScan.macCompiled(SourceScan.withoutComments($0.text)).contains(/\bImportSheet\(/)
+        }
+        #expect(Set(presenters.map(\.name)) == ["ImportExportSections.swift", "CatalogScreen.swift"])
+
+        let source = try #require(sources.first { $0.name == "ImportExportSections.swift" })
         let chars = Array(SourceScan.macCompiled(SourceScan.withoutComments(source.text)))
         let text = String(chars)
         let card = try #require(text.firstRange(of: "MacFormSection("))

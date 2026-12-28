@@ -424,8 +424,7 @@ extension AppShell: WidgetShellActions {
     func openList(id: String) {
         player.isExpanded = false
         #if os(iOS)
-            place.tabList = id
-            place.tab = .lists
+            place.openList(id)
         #else
             place.sidebar = .list(id: id)
         #endif

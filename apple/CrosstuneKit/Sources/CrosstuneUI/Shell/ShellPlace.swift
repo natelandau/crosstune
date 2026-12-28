@@ -122,6 +122,14 @@ final class ShellPlace {
         tab = destination
     }
 
+    /// Opens list `id` in the iPhone and iPad tabs, from outside the Lists tab.
+    func openList(_ id: String) {
+        tabList = id
+        tab = .lists
+        // The list can be the one that is open already.
+        closeSettingsSheet()
+    }
+
     /// Opens a tune from outside any tab's own screens: in the Mac detail column, beside the
     /// catalog where the tuner fills it, and on iPhone and iPad in the tab on show where that tab
     /// shows tunes, else in the catalog's.
