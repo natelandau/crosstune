@@ -107,9 +107,10 @@ spelling, and punctuation stay.
 
 ### Read the lines
 
-First replace each U+0000 with U+FFFD, because the server cannot store
-U+0000. This is so for every text, for every CSV, TSV, and text file, and for
-the text of every workbook cell and tab name, before any other rule.
+First replace each U+0000, and each surrogate with no partner, with U+FFFD,
+because the server cannot store them. This is so for every text, for every
+CSV, TSV, and text file, and for the text of every workbook cell and tab
+name, before any other rule.
 
 1. Split the text on `\r\n`, `\r`, and `\n`. Trim each line and skip a
    blank one. Count every other line in `lineCount`.
@@ -1247,10 +1248,13 @@ A separator **fits** when more than half of the rows that it gives have two
 or more cells. Leave out the rows whose cells hold only whitespace. More than
 half means that two times the number is greater than the number of rows.
 
-- **File**: try the tab, `;`, and `,`. Of those that fit, take the one that
-  gives the most rows with two or more cells. When several give the same
-  number, take the first in this order. When none fits, each row has one
-  cell: cut the text by the same rules with no separator.
+- **File**: try the tab, `;`, and `,`. If one or more of those that fit cut
+  the first row with text into two or more cells, keep only these. A quoted
+  note can hold many `;` and line breaks, but the names of the columns
+  seldom do. Then take the one that gives the most rows with two or more
+  cells. When several give the same number, take the first in this order.
+  When none fits, each row has one cell: cut the text by the same rules with
+  no separator.
 - **Paste**: only the tab can be the separator, because a list can hold
   commas. Cells copied from a spreadsheet have tabs between them, also
   beside empty cells. A cell is **filled** when it holds more than whitespace
@@ -1399,8 +1403,9 @@ directly in it, or a `t` in an `r` directly in it. So rich text gives its
 plain text. The text in `rPh`, a reading aid for Japanese, is left out.
 
 In a `t`, and in a `v` of the kind `str`, `_xHHHH_` with four hexadecimal
-digits is the character with that number. Then each `\r\n` and `\r` becomes
-`\n`.
+digits is the UTF-16 code unit with that number. Two of them can make one
+character, such as an emoji. A surrogate with no partner becomes U+FFFD,
+because the server refuses it. Then each `\r\n` and `\r` becomes `\n`.
 
 **Numbers.** A person sees the number, not how the file stores it. Read `v`
 as a 64-bit floating point number and round it to 15 significant digits,

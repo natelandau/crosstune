@@ -225,11 +225,12 @@ def _tabs_and_strings() -> dict[str, bytes]:
         "<si><t>From Rachel_x000D_\nSlow &amp; steady_x0021_</t></si>"
         '<si><t>東京</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh></si>'
         '<si><t xml:space="preserve"> Learn soon </t></si>'
+        "<si><t>Old_xD83D_Hen</t></si><si><t>Soon _xD83D__xDE00_</t></si>"
     )
     shared_rows = "".join(
         f'<row r="{number}"><c r="A{number}" t="s"><v>{first}</v></c>'
         f'<c r="B{number}" t="s"><v>{second}</v></c></row>'
-        for number, (first, second) in enumerate([(0, 1), (2, 3), (4, 5)], start=1)
+        for number, (first, second) in enumerate([(0, 1), (2, 3), (4, 5), (6, 7)], start=1)
     )
     other_names = {
         "_rels/.rels": _relationships(

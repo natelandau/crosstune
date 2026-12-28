@@ -28,6 +28,22 @@
     "expected": [["Tune", "AKA"], ["Lost Girl", "One; Two"], ["Lost John", "Three; Four"]]
   },
   {
+    "name": "commas-with-semicolons-and-line-breaks-in-quotes",
+    "from": "file",
+    "text": "Tune,Notes\nLost Girl,\"One; two\nthree; four\nfive; six\"\nLost John,\"Seven; eight\nnine; ten\"\n",
+    "expected": [
+      ["Tune", "Notes"],
+      ["Lost Girl", "One; two\nthree; four\nfive; six"],
+      ["Lost John", "Seven; eight\nnine; ten"]
+    ]
+  },
+  {
+    "name": "title-line-above-semicolons",
+    "from": "file",
+    "text": "My tunes\nTune;Key\nLost Girl;G\n",
+    "expected": [["My tunes"], ["Tune", "Key"], ["Lost Girl", "G"]]
+  },
+  {
     "name": "same-number-takes-the-first-separator",
     "from": "file",
     "text": "a;b,c\nd;e,f\n",
