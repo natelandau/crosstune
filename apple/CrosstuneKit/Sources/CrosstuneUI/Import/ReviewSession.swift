@@ -107,7 +107,11 @@ public final class ReviewSession {
     public let dropped: Int
     public var listKey = ListKey.none {
         // A new choice settles what became of a deleted list.
-        didSet { hasLostList = false }
+        didSet {
+            hasLostList = false
+            // A menu that was open before a deletion can still give the deleted list.
+            dropDeletedList()
+        }
     }
     public var listName: String
     /// The name that a new list gets when the person gives none.
@@ -185,12 +189,16 @@ public final class ReviewSession {
             lostMerges = lostMerges.filter { !catalogIDs.contains($0.value) }
         }
         self.opening = opening
-        if opening.lacksList(listKey) {
-            listKey = .none
-            hasLostList = true
-        }
+        dropDeletedList()
         show(outcome.followingCatalog(opening, rows: rows))
         if !wasReady, isReadyToAdd { onReadyToAdd() }
+    }
+
+    /// Keeps the chosen list one that exists. Call it after every change of the choice or the lists.
+    private func dropDeletedList() {
+        guard opening.lacksList(listKey) else { return }
+        listKey = .none
+        hasLostList = true
     }
 
     /// Keeps the review up to date with the catalog and Settings until the task is cancelled. Call it
@@ -302,6 +310,10 @@ public final class ReviewSession {
     var questions: [SameNameQuestion] { outcome.questions }
 
     func answer(_ answer: SameNameAnswer, row key: String) {
+        // A menu that was open before a deletion can still give the deleted tune.
+        if case .merge(let id) = answer, !opening.catalogTuneIDs.contains(id), !rows.contains(where: { $0.key == id }) {
+            lostMerges[key] = id
+        }
         answers.sameNames[key] = answer
         update()
     }

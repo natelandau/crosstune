@@ -496,7 +496,11 @@ struct ImportModelTests {
     }
 
     /// How the review learns that the tune of a chosen merge was deleted.
-    enum TargetDeletion: CaseIterable { case onlyMatch, uncheckedThenChecked, behindThePastePage, foundByTheWrite }
+    enum TargetDeletion: CaseIterable {
+        case onlyMatch, uncheckedThenChecked, behindThePastePage, foundByTheWrite
+        /// A menu that was open before the deletion still offers the tune.
+        case chosenAfterIt
+    }
 
     @Test(arguments: TargetDeletion.allCases)
     func theFirstPressAfterAMergeTargetIsDeletedOnlySaysSo(deletion: TargetDeletion) async throws {
@@ -504,7 +508,7 @@ struct ImportModelTests {
         let model = await reviewing("Soldier's Joy")
         let review = try #require(model.review)
         let target = try #require(try await storedTunes().first)
-        review.answer(.merge(with: target.userTune.id), row: "row-0")
+        if deletion != .chosenAfterIt { review.answer(.merge(with: target.userTune.id), row: "row-0") }
         model.readyMainButton(after: model.mainButtonWait)
 
         if deletion == .behindThePastePage { model.back() }
@@ -516,6 +520,8 @@ struct ImportModelTests {
             #expect(model.canAdd)
         case .behindThePastePage:
             await model.continueFromPaste()
+        case .chosenAfterIt:
+            review.answer(.merge(with: target.userTune.id), row: "row-0")
         case .uncheckedThenChecked:
             review.setIncluded(false, row: "row-0")
             review.setIncluded(true, row: "row-0")
@@ -618,6 +624,8 @@ struct ImportModelTests {
     enum ListChange: CaseIterable {
         case deleted, foundByTheWrite, deletedWithAMergeTune, bothFoundByTheWrite
         case thenAnotherList, thenANewList
+        /// A menu that was open before the deletion still offers the list.
+        case thenTheDeletedList
         case renamed
 
         var isSeenBeforeAdd: Bool { self != .foundByTheWrite && self != .bothFoundByTheWrite }
@@ -626,7 +634,7 @@ struct ImportModelTests {
         /// What each press of Add says before one adds the tunes.
         var said: [String] {
             switch self {
-            case .deleted, .foundByTheWrite: [ImportCopy.listGone]
+            case .deleted, .foundByTheWrite, .thenTheDeletedList: [ImportCopy.listGone]
             case .deletedWithAMergeTune, .bothFoundByTheWrite: [ImportCopy.mergeTuneGone, ImportCopy.listGone]
             case .thenAnotherList, .thenANewList, .renamed: []
             }
@@ -668,6 +676,7 @@ struct ImportModelTests {
         if change.isSeenBeforeAdd { review.refresh(try await opening()) }
         switch change {
         case .thenAnotherList: review.listKey = .existing(other)
+        case .thenTheDeletedList: review.listKey = .existing(chosen)
         case .thenANewList:
             review.listKey = .new
             review.listName = "New"
