@@ -1486,18 +1486,22 @@ the third asks about both. When the second is merged into the first, the
 third asks only about the first.
 
 A `keepBoth` answer stays while the row has a question. The client removes
-an answer in two cases, so that the person is asked again:
+an answer in three cases, so that the person is asked again:
 
 - The person edits the title of the row. Any answer is removed.
+- The person unchecks the row. Any answer is removed, so a row that is
+  checked again is like one with no answer yet.
 - A catalog tune becomes a candidate after the person answered, for example
   because a sync brought it. A `keepBoth` answer is removed, because it says
   nothing about a tune that the person did not see. A `merge` answer stays,
   because it names its tune.
 
-When the catalog tune of a `merge` answer is deleted during the review, the
-row has lost its answer and can become a new tune. So the first press of Add
-after that writes nothing and says that the tune is gone. The next press adds
-the tunes, if no question is open.
+When the catalog tune of a `merge` answer is deleted while its row is
+checked, the row has lost its answer and can become a new tune. So the first
+press of Add after that writes nothing and says that the tune is gone. The
+next press adds the tunes, if no question is open. A new answer or an edited
+title for the row settles it, and nothing is said. While the row is
+unchecked, nothing is said either.
 
 ### Merge All
 
