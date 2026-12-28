@@ -74,12 +74,12 @@ describe('the reason of a read that failed', () => {
     expect(failureOfAI(outcome)).toBe(reason)
   })
 
-  const file = { source: 'file', hasTunes: true, isTurnedOff: false, isKnownAnswer: false } as const
+  const file = { source: 'file', hasTunes: true, isTurnedOff: false, isReported: false } as const
   const empty = { ...file, hasTunes: false }
   const refused = { kind: 'unusable', isRefused: true } as const
   it.each<[string, ...Parameters<typeof failureOfList>, ImportReadFailure | null]>([
     ['that AI refused', refused, file, 'refused'],
-    ['that AI refused before', refused, { ...file, isKnownAnswer: true }, null],
+    ['whose refusal was reported', refused, { ...file, isReported: true }, null],
     ['with AI turned off', 'offline', { ...file, isTurnedOff: true }, null],
     ['that AI refused, with no tunes', refused, empty, 'refused'],
     ['with no tunes, after Not Now', 'not_now', empty, 'unreadable_file'],

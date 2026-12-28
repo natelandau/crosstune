@@ -3,6 +3,7 @@ import { beforeEach, expect, it } from 'vitest'
 import { importSheet, mountImport, storedTitles } from '../../test/importSheet'
 import { workbookOf } from '../../test/workbookFile'
 import { BACK, CANCEL, CONTINUE } from '../../ui/confirmCopy'
+import type { ImportSource } from '../../usage/events'
 import { recordingAnalytics } from '../../usage/testing'
 import { TITLE_FIELD } from '../tune/tuneFormCopy'
 import {
@@ -71,25 +72,54 @@ it('reports one review, also after Back, a change of a column, and Continue', as
   expect(reviewed).toMatchObject([{ props: { import_source: 'file', reader: 'table' } }])
 })
 
-it('reports one review for a pasted table that is pasted again', async () => {
+const TABLE = 'Tune\tOther\nLost Girl\tx'
+const pasteTable = async (text: string) => {
+  await importSheet.pasteField().fill(text)
+  await button(CONTINUE).click()
+}
+
+it.each<{
+  name: string
+  import_source: ImportSource
+  open: () => Promise<void>
+  openAnother: () => Promise<void>
+  openAgain: () => Promise<void>
+}>([
+  {
+    name: 'a pasted table',
+    import_source: 'paste',
+    open: () => importSheet.paste(TABLE),
+    openAnother: () => pasteTable('Name\tOther\nSally Ann\tx'),
+    openAgain: () => pasteTable(TABLE),
+  },
+  {
+    name: 'a tab of a workbook',
+    import_source: 'file',
+    open: async () => {
+      await dropTwoTabs()
+      await button('Tab 0').click()
+    },
+    openAnother: () => button('Tab 1').click(),
+    openAgain: () => button('Tab 0').click(),
+  },
+])('reports one review for $name that is opened again after another', async (options) => {
+  const { import_source, open, openAnother, openAgain } = options
   const analytics = recordingAnalytics()
   mountImport({ analytics })
-  const table = 'Tune\tExtra\nLost Girl\tx'
-  await importSheet.paste(table)
+  await open()
   await button(CONTINUE).click()
   await expect.element(button(addTunesLabel(1))).toBeEnabled()
   await button(BACK).click()
-  for (const text of ['Name\tExtra\nSally Ann\tx', table]) {
+  for (const openNext of [openAnother, openAgain]) {
     await button(BACK).click()
-    await importSheet.pasteField().fill(text)
-    await button(CONTINUE).click()
-    await expect.element(column('Extra', 'dont_import')).toBeVisible()
+    await openNext()
+    await expect.element(column('Other', 'dont_import')).toBeVisible()
   }
   await button(CONTINUE).click()
   await button(addTunesLabel(1)).click()
   await expect.element(button(IMPORT_ANOTHER_LIST)).toBeVisible()
   const reviewed = analytics.sends().filter(({ name }) => name === 'import_reviewed')
-  expect(reviewed).toMatchObject([{ props: { import_source: 'paste', reader: 'table' } }])
+  expect(reviewed).toMatchObject([{ props: { import_source, reader: 'table' } }])
 })
 
 it('Continue waits for a column of titles', async () => {

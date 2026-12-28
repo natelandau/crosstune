@@ -111,6 +111,7 @@ import { useTextRead } from './sources/useTextRead'
 import { changeColumnTarget, changeHeaderRow } from './table/columns'
 import { ReaderLoadError } from './table/loadReader'
 import type { ColumnTarget } from './table/targets'
+import type { Workbook } from './table/workbook'
 import { textKey } from './textKey'
 
 /** The photo pages of an import, and the AI reads of them. */
@@ -382,6 +383,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   /** The pages whose tunes the last review of the photos was made with. */
   const [reviewedPages, setReviewedPages] = useState<ReadonlySet<number>>(new Set())
   const textRead = useTextRead()
+  /** How often the person pressed Not Now. */
+  const aiRefusals = useRef(0)
+  /** The answers of AI to a list whose failure was reported. */
+  const reportedAnswers = useRef(new WeakSet<AIReadResult>())
   const { stop: stopTextRead } = textRead
   const [fileRead, setFileRead] = useState<Promise<void> | null>(null)
   const page = currentPage(history)
@@ -566,7 +571,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     }
     const { workbook, title } = found
     const [only, second] = workbook.tabs
-    if (only && !second) openColumns(source, basis, tableOfTab(only.rows, workbook.date1904))
+    if (only && !second) openColumns(source, basis, tableOfTab(only, workbook))
     else move((current) => pageOpened(current, { name: 'tab', source, workbook, title }, basis))
   }
 
@@ -680,18 +685,18 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const openBeforeRead = ({ isTriedAgain }: TextForAI, opened: ImportPage) =>
     move((current) => (isTriedAgain ? passingPageOpened : pageOpened)(current, opened))
 
-  /**
-   * Go on with a list that AI gave no tunes for. `isKnownAnswer` is true when AI gave the answer to
-   * an earlier read of the text.
-   */
+  /** Go on with a list that AI gave no tunes for. */
   const goOnByRules = (
     list: TextForAI,
     outcome: AITextOutcome,
-    { isTurnedOff, isKnownAnswer = false }: { isTurnedOff: boolean; isKnownAnswer?: boolean },
+    { isTurnedOff }: { isTurnedOff: boolean },
   ) => {
     const { source } = list
     const hasTunes = list.found.tunes.length > 0
-    reportFailure(source, failureOfList(outcome, { source, hasTunes, isTurnedOff, isKnownAnswer }))
+    // The same answer comes again when the text is read again.
+    const isReported = typeof outcome === 'object' && reportedAnswers.current.has(outcome)
+    if (typeof outcome === 'object') reportedAnswers.current.add(outcome)
+    reportFailure(source, failureOfList(outcome, { source, hasTunes, isTurnedOff, isReported }))
     const found = foundByRules(list, outcome, isTurnedOff)
     if (list.isTriedAgain) move((current) => unansweredReviewOpened(current, found))
     else goOn(list.source, list.basis, found)
@@ -702,13 +707,9 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const { source, basis, text } = list
     openBeforeRead(list, { name: 'reading', what: 'text' })
     const isAbandoned = abandonedTest()
-    let isKnownAnswer = true
     const result = await textRead.read(text, {
       isAllowed: () => isAllowed('text'),
-      onSend: () => {
-        isKnownAnswer = false
-        return allowance.startRead('text')
-      },
+      onSend: () => allowance.startRead('text'),
       onIdle: allowance.refresh,
     })
     const isTurnedOff = await isAITurnedOff()
@@ -718,7 +719,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       return
     }
     if (result.kind !== 'ok' || result.tunes.length === 0) {
-      goOnByRules(list, result, { isTurnedOff, isKnownAnswer })
+      goOnByRules(list, result, { isTurnedOff })
       return
     }
     const tunes = result.tunes.map((tune) => foundOnPage(tune, null))
@@ -1204,13 +1205,23 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const allowAI = () => {
     if (page.name !== 'permission') return undefined
+    const { kind } = page
     const isAbandoned = abandonedTest()
+    const refusalsBefore = aiRefusals.current
     return fileAction.attempt(async () => {
-      await setAIAllowed(db, userId, page.kind, true)
-      if (page.kind === 'text') textRead.answerQuestion(page.list.text, true)
-      analytics.send('ai_reading_answered', { kind: page.kind, allowed: true })
-      if (await isAbandoned()) return
-      if (page.kind === 'text') void readTextWithAI(page.list)
+      const wasAllowed = await isAllowed(kind)
+      await setAIAllowed(db, userId, kind, true)
+      if (await isAbandoned()) {
+        // Not Now can be pressed while the yes is stored, and the later press wins.
+        const isRefused = aiRefusals.current !== refusalsBefore
+        if (isRefused && !wasAllowed) await setAIAllowed(db, userId, kind, false)
+        return
+      }
+      analytics.send('ai_reading_answered', { kind, allowed: true })
+      if (page.kind === 'text') {
+        textRead.answerQuestion(page.list.text, true)
+        void readTextWithAI(page.list)
+      }
       // Photos can have been left out before the question.
       else keepRefusal(() => move((current) => sourcePageOpened(current, 'photos')))
     })
@@ -1293,6 +1304,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     allowAI,
     refuseAI: () => {
       if (page.name !== 'permission') return
+      aiRefusals.current += 1
       analytics.send('ai_reading_answered', { kind: page.kind, allowed: false })
       if (page.kind === 'text') {
         textRead.answerQuestion(page.list.text, false)
@@ -1312,7 +1324,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       const tab = page.name === 'tab' ? page.workbook.tabs[index] : undefined
       if (page.name !== 'tab' || !tab || goForward(tab)) return
       const { source, workbook } = page
-      void replaceColumns(() => openColumns(source, tab, tableOfTab(tab.rows, workbook.date1904)))
+      void replaceColumns(() => openColumns(source, tab, tableOfTab(tab, workbook)))
     },
     changeColumn: (column, target) =>
       changeChoices((current) => ({
@@ -1377,8 +1389,9 @@ function textForAIOf(found: FoundData): string | undefined {
   return found.kind === 'tunes' ? found.textForAI : undefined
 }
 
-function tableOfTab(rows: string[][], date1904: boolean): FoundTable {
-  return { rows, fromMarkdown: false, date1904, otherTunes: [] }
+/** Make the table of a tab. The tab is the key of its read, as each choice of it makes a table. */
+function tableOfTab(tab: Workbook['tabs'][number], { date1904 }: Workbook): FoundTable {
+  return { rows: tab.rows, readKey: tab, fromMarkdown: false, date1904, otherTunes: [] }
 }
 
 /** The error of a paste that was not read, with a message for the person when one is known. */

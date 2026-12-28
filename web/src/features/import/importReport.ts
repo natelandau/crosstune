@@ -67,8 +67,8 @@ interface ListByRules {
   hasTunes: boolean
   /** Whether the person turned AI off on this device. */
   isTurnedOff: boolean
-  /** True for an answer that AI gave to an earlier read of the same text. */
-  isKnownAnswer: boolean
+  /** Whether the failure of this same read was reported before. */
+  isReported: boolean
 }
 
 /**
@@ -77,9 +77,9 @@ interface ListByRules {
  */
 export function failureOfList(
   outcome: AITextOutcome,
-  { source, hasTunes, isTurnedOff, isKnownAnswer }: ListByRules,
+  { source, hasTunes, isTurnedOff, isReported }: ListByRules,
 ): ImportReadFailure | null {
-  const failure = isTurnedOff || isKnownAnswer ? null : failureOfAI(outcome)
+  const failure = isTurnedOff || isReported ? null : failureOfAI(outcome)
   return failure ?? (source === 'file' && !hasTunes ? 'unreadable_file' : null)
 }
 

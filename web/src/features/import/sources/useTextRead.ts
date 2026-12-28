@@ -25,6 +25,14 @@ export interface TextRead {
   stop: () => void
 }
 
+/**
+ * What tells one list from another for the person's no. Every run of white space counts as one
+ * space, so a list with other spaces or line ends is not sent as if it were a new one.
+ */
+function keptKey(text: string): string {
+  return text.trim().replace(/\s+/g, ' ')
+}
+
 /** Read lists in text with AI. A read goes on when the person leaves its page, as it can count. */
 export function useTextRead(): TextRead {
   const engine = useSyncEngine()
@@ -44,10 +52,10 @@ export function useTextRead(): TextRead {
   return {
     hasRead: (text) => answers.current.has(textKey(text)),
     answerQuestion: (text, isAllowed) => {
-      if (isAllowed) keptKeys.current.delete(textKey(text))
-      else keptKeys.current.add(textKey(text))
+      if (isAllowed) keptKeys.current.delete(keptKey(text))
+      else keptKeys.current.add(keptKey(text))
     },
-    isKeptFromAI: (text) => keptKeys.current.has(textKey(text)),
+    isKeptFromAI: (text) => keptKeys.current.has(keptKey(text)),
     read: async (text, { isAllowed, onSend, onIdle }) => {
       const key = textKey(text)
       const known = answers.current.get(key)

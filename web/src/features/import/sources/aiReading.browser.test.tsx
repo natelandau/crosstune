@@ -141,6 +141,14 @@ const question = (name: string) => dialog().getByRole('heading', { name })
 const pageImage = (index: number) => dialog().getByRole('img', { name: photoPageName(index) })
 const removeButton = (index: number) => button(removePageName(index))
 
+/** Presses both in one step, so Not Now comes before the yes is stored. */
+async function allowThenNotNow() {
+  const [allow, notNow] = [button(ALLOW_AND_CONTINUE), button(NOT_NOW)]
+  await expect.element(allow).toBeEnabled()
+  const buttons = [allow, notNow].map((one) => one.element())
+  for (const element of buttons) element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+}
+
 /** Gives photos to the picker of the photos page. */
 async function choose(...files: File[]) {
   const picker = () => document.querySelector<HTMLInputElement>('input[type="file"][multiple]')
@@ -311,11 +319,20 @@ describe('what an import reports', () => {
     expect(sent('import_reviewed')).toMatchObject(options.readers.map((reader) => ({ reader })))
   })
 
-  it('one failure for a list that AI refused, also when it is read again', async () => {
+  it.each([
+    ['', false],
+    [', and that the person left and came back to', true],
+  ])('one failure for a list that AI refused, also when it is read again%s', async (_, isLeft) => {
     const reads = heldReads()
     const { sent } = mountReporting(reads.engine)
     await paste(UNTIDY)
     await button(ALLOW_AND_CONTINUE).click()
+    if (isLeft) {
+      await expect.poll(() => reads.sent).toHaveLength(1)
+      await button(BACK).click()
+      await button(CONTINUE).click()
+      await expect.element(pageNamed(IMPORT_TUNES)).toBeVisible()
+    }
     await reads.answer(0, { kind: 'unusable', isRefused: true })
     await expect.element(pageNamed(REVIEW)).toBeVisible()
     await button(BACK).click()
@@ -428,19 +445,24 @@ describe('photos', () => {
   })
 
   it.each([
-    ['before any answer', false],
-    ['with AI turned off in Settings', true],
-  ])('photos ask %s, and Not Now sends nothing', async (_, isTurnedOff) => {
+    ['before any answer', false, () => button(NOT_NOW).click()],
+    ['with AI turned off in Settings', true, () => button(NOT_NOW).click()],
+    ['until a yes that stays', false, allowThenNotNow],
+  ])('photos ask %s, and Not Now sends nothing', async (_, isTurnedOff, decline) => {
     const reads = heldReads()
     const db = openTestDb()
     if (isTurnedOff) await setAllAIAllowed(db, testSession.userId, false)
-    mountImport({ db, engine: reads.engine })
+    const analytics = recordingAnalytics()
+    mountImport({ db, engine: reads.engine, analytics })
     await source(CHOOSE_PHOTOS).click()
-    await button(NOT_NOW).click()
-    await expect.element(source(CHOOSE_PHOTOS)).toBeVisible()
+    await decline()
+    await source(CHOOSE_PHOTOS).click()
+    await expect.element(question(READ_PHOTOS_QUESTION)).toBeVisible()
     const row = await db.user_settings.get(settingsId(testSession.userId))
     expect(isAIAllowed(row, 'photos')).toBe(false)
     expect(reads.sent).toEqual([])
+    const answers = analytics.sends().filter(({ name }) => name === 'ai_reading_answered')
+    expect(answers).toMatchObject([{ props: { kind: 'photos', allowed: false } }])
   })
 
   it('dropped photos ask first and are kept', async () => {
@@ -1137,32 +1159,39 @@ describe('a list in text that needs AI', () => {
     expect(reads.sent).toHaveLength(1)
   })
 
-  it.each(LISTS)(
+  const pressNotNow = () => button(NOT_NOW).click()
+  const OTHER_SPACES = ' Cluck Old  Hen, Sally Ann, Lost Girl'
+  it.each([
+    ['a pasted list', paste, pasteAgain, pressNotNow, UNTIDY],
+    ['a text file', dropText, dropText, pressNotNow, UNTIDY],
+    ['a list with other white space', paste, pasteAgain, pressNotNow, OTHER_SPACES],
+    ['Not Now right after Allow', paste, pasteAgain, allowThenNotNow, UNTIDY],
+  ])(
     'asks again for a list that got Not Now, also after a yes to another one: %s',
-    async (_, give, again) => {
+    async (_, give, again, decline, declined) => {
       const reads = heldReads(PREMIUM)
       mountImport({ engine: reads.engine })
       const allowed = `${UNTIDY}, Forked Deer`
       const sentTexts = () => reads.sent.map(({ request }) => request.text)
       await give(UNTIDY)
-      await button(NOT_NOW).click()
+      await decline()
       await expect.element(pageNamed(REVIEW)).toBeVisible()
       await again(allowed)
       await button(ALLOW_AND_CONTINUE).click()
       await reads.answer(0, found('Forked Deer'))
       await expect.element(button(editTuneName('Forked Deer'))).toBeVisible()
 
-      await again(UNTIDY)
+      await again(declined)
       await expect.element(question(READ_TEXT_QUESTION)).toBeVisible()
       expect(sentTexts()).toEqual([allowed])
       await button(ALLOW_AND_CONTINUE).click()
       await reads.answer(1, { kind: 'failed' })
       await expect.element(dialog().getByText(NOT_READ_BY_AI)).toBeVisible()
-      expect(sentTexts()).toEqual([allowed, UNTIDY])
+      expect(sentTexts()).toEqual([allowed, declined])
 
       // The yes to this list holds, so it is sent again with no question.
-      await again(UNTIDY)
-      await expect.poll(sentTexts).toEqual([allowed, UNTIDY, UNTIDY])
+      await again(declined)
+      await expect.poll(sentTexts).toEqual([allowed, declined, declined])
     },
   )
 
