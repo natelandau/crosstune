@@ -25,6 +25,9 @@ public enum MetaKey: String, Sendable {
     /// since. The synced answer cannot say so, as it is no for a person who was never asked too. It only
     /// decides what an import says about a list, never whether something is sent or asked.
     case aiReadingTurnedOff = "ai_reading_turned_off"
+    /// The server's answers about AI that this device saw last, by wire name. The settings row cannot say
+    /// so while an answer given here waits.
+    case serverAIAnswers = "server_ai_answers"
     /// When the last sync run finished.
     case lastSyncedAt = "last_synced_at"
     /// The recordings and scans whose upsert the server refused with ``premiumRequiredReason``. Their

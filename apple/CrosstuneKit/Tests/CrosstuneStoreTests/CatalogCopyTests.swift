@@ -245,22 +245,29 @@ private let tuneNotYoursReason = "tune_id does not reference one of your tunes"
 }
 
 /// An answer about AI that the person gave without an account goes to the account, and one they never
-/// gave does not.
-@Test(.timeLimit(.minutes(1))) func copySendsOnlyTheAnswersAboutAIGivenOnThisDevice() async throws {
+/// gave does not. Before the first pull, an account with its own answer looks like one with none, so a
+/// yes stays behind.
+@Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
+func copySendsOnlyTheAnswersAboutAIGivenOnThisDevice(isAllowed: Bool, hasPulled: Bool) async throws {
     let root = TemporaryRoot()
     let device = try root.open(CrosstuneStore.deviceStoreID)
     let account = try root.open(accountID)
     let settings = UserSettings(
-        id: UserSettings.rowID(clerkUserID: CrosstuneStore.deviceStoreID), createdAt: noon, aiPhotosAllowed: false)
+        id: UserSettings.rowID(clerkUserID: CrosstuneStore.deviceStoreID), createdAt: noon,
+        aiPhotosAllowed: isAllowed)
     try await device.write { writer in
         try writer.put(settings, changed: ["ai_photos_allowed"], at: noon)
     }
+    if hasPulled { try await account.write { writer in try writer.applyPullPage(rows: [], nextSince: 0) } }
 
     try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
 
     let data = try #require(try await account.pendingChanges(limit: 1).first?.data)
-    #expect(data["ai_photos_allowed"] == .bool(false))
+    let isCopied = hasPulled || !isAllowed
+    #expect(data["ai_photos_allowed"] == (isCopied ? .bool(isAllowed) : nil))
     #expect(data.keys.contains("ai_text_allowed") == false)
+    let stored = try await account.read { db in try UserSettings.fetchAll(db) }
+    #expect(stored.map(\.aiPhotosAllowed) == [isCopied ? isAllowed : nil])
 }
 
 @Test(.timeLimit(.minutes(1))) func overLimitRecordingsStayOnTheDevice() async throws {

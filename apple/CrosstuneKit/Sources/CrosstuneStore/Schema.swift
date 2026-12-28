@@ -699,13 +699,6 @@ enum Schema {
                         UPDATE user_settings SET extra = json_remove(extra, '$.\(column)')
                         WHERE json_type(extra, '$.\(column)') IS NOT NULL
                         """)
-                // No build before this one could ask, so a queued answer is only an echo of a pulled
-                // one, and could replace a newer no.
-                try db.execute(
-                    sql: """
-                        UPDATE outbox SET data = json_remove(data, '$.\(column)')
-                        WHERE table_name = 'user_settings' AND json_type(data, '$.\(column)') IS NOT NULL
-                        """)
             }
         }
         return migrator

@@ -126,18 +126,7 @@ extension StoreWriter {
         case .recordings: return try decoded(Recording.self)
         case .scans: return try decoded(ScanRecord.self)
         case .recordingLoops: return try decoded(RecordingLoop.self)
-        case .userSettings:
-            let record = try UserSettings(wire: row)
-            return (
-                record.id, record.updatedAt,
-                {
-                    try record.upsertKeepingSticky(db)
-                    // The person allowed it on another device.
-                    if record.aiPhotosAllowed == true || record.aiTextAllowed == true {
-                        try Meta.set(db, .aiReadingTurnedOff, to: false)
-                    }
-                }
-            )
+        case .userSettings: return try decoded(UserSettings.self)
         case .entitlements: return try decoded(Entitlement.self)
         case .playEvents: return try decodedEvent(PlayEvent.self)
         case .practiceSessions: return try decodedEvent(PracticeSession.self)
@@ -229,6 +218,11 @@ extension StoreWriter {
                     let kept = RevivalKeptRow(
                         table: entry.tableName, id: entry.rowID, keptUpdatedAt: stored.updatedAt, pulled: row)
                     keptFiled[tuneID, default: []].append(kept)
+                } else if entry.tableName == .userSettings {
+                    // A no that the server does not have yet stays queued.
+                    let isSettled = try applySettings(
+                        row, isWaitingChangeOlder: true, answering: (entry, result.status))
+                    if !isSettled { return }
                 } else {
                     try decodeWireRow(table: entry.tableName, row).save()
                 }
@@ -248,10 +242,11 @@ extension StoreWriter {
                 current?.seq == entry.seq && current?.updatedAt == entry.updatedAt
                 && Set(current?.cascaded ?? []) == Set(entry.cascaded ?? [])
             guard unchanged else {
-                if entry.tableName == .userSettings, result.status != .invalid, let row = result.row {
-                    try takeAIAnswers(from: row, answering: entry)
+                if entry.tableName != .userSettings {
+                    try advanceServerSeqIfStoredAsSent(entry, result)
+                } else if result.status != .invalid, let row = result.row {
+                    _ = try applySettings(row, isWaitingChangeOlder: false, answering: (entry, result.status))
                 }
-                try advanceServerSeqIfStoredAsSent(entry, result)
                 continue
             }
 
@@ -327,34 +322,6 @@ extension StoreWriter {
             arguments: [serverSeq, entry.rowID, serverSeq])
     }
 
-    /// Takes the answers about AI from the server's settings row while a newer change of the row
-    /// waits here. That change holds only the answers the person gave here since, so any other one
-    /// is the server's to say. Without this, a no from another device stays unknown here.
-    ///
-    /// - Parameter sent: The pushed change that the row answers. An answer it carried is settled, so
-    ///   the change that waits no longer holds it unless the person gave another one meanwhile.
-    private func takeAIAnswers(from wire: JSONObject, answering sent: OutboxEntry? = nil) throws {
-        let server = try UserSettings(wire: wire)
-        // A pull during the push may already have brought a newer version.
-        guard var stored = try UserSettings.fetchOne(db, key: server.id), server.serverSeq >= stored.serverSeq
-        else { return }
-        if let sentAnswers = sent?.data {
-            let waiting = try Outbox.entry(db, table: .userSettings, rowID: server.id)?.data
-            let settled = UserSettings.pushedOnlyWhenChanged.filter { field in
-                sentAnswers[field] != nil && waiting?[field] == sentAnswers[field]
-            }
-            try leaveOutOfPush(settled, of: UserSettings.self, id: server.id)
-        }
-        let waiting = try waitingChanges(of: UserSettings.self, id: server.id)
-        let taken = UserSettings.aiAnswers.filter { !waiting.contains($0.rawValue) && wire[$0.rawValue] != nil }
-        if taken.contains(.aiPhotosAllowed) { stored.aiPhotosAllowed = server.aiPhotosAllowed }
-        if taken.contains(.aiTextAllowed) { stored.aiTextAllowed = server.aiTextAllowed }
-        try stored.update(db, columns: taken)
-        if taken.contains(where: { wire[$0.rawValue] == .bool(true) }) {
-            try Meta.set(db, .aiReadingTurnedOff, to: false)
-        }
-    }
-
     /// Whether the server's copy of a field holds the value sent. The server writes timestamps
     /// with more digits and may write a whole number as a decimal, so those compare by value.
     static func sameStoredValue(_ sent: JSONValue, _ stored: JSONValue) -> Bool {
@@ -377,9 +344,9 @@ extension StoreWriter {
 
     /// Applies one page of pulled rows: a row with no newer local write pending overwrites the
     /// local one with the server's (no re-enqueue, no re-stamping), and the cursor advances to
-    /// `nextSince` regardless. A settings row with one still gives its answers about AI (see
-    /// ``takeAIAnswers(from:answering:)``). A pending upsert it overwrites is dropped, since the pull carries
-    /// what that upsert would have pushed. A pending delete, or a pending upsert that names rows
+    /// `nextSince` regardless. A settings row keeps to its own rules for the answers about AI (see
+    /// ``applySettings(_:isWaitingChangeOlder:answering:)``). A pending upsert it overwrites is dropped, since
+    /// the pull carries what that upsert would have pushed. A pending delete, or a pending upsert that names rows
     /// in `cascaded`, always stays queued for the server to judge: it carries rows tombstoned
     /// locally that only the server's answer to it restores. While a queued edit brings back a
     /// tune the pull deletes, the tune's rows stay live (see ``heldTuneIDsForPull(_:pending:holds:)``),
@@ -395,10 +362,13 @@ extension StoreWriter {
         for (table, wire) in rows {
             var pulled = try decodeWireRow(table: table, wire)
             let key = RowKey(table: table, id: pulled.id)
-            if let entry = pending[key], entry.updatedAt > pulled.updatedAt {
-                if table == .userSettings { try takeAIAnswers(from: wire) }
+            let isSkipped = pending[key].map { $0.updatedAt > pulled.updatedAt } ?? false
+            if table == .userSettings {
+                let isSettled = try applySettings(wire, isWaitingChangeOlder: !isSkipped)
+                if isSettled, let seq = pending[key]?.seq { supersededSeqs.append(seq) }
                 continue
             }
+            if isSkipped { continue }
             if !held.isEmpty,
                 let kept = try rowKeptForRevival(
                     table, id: pulled.id, wire, pulledUpdatedAt: pulled.updatedAt, held: held)

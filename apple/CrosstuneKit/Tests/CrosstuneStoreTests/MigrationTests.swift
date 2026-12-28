@@ -1803,18 +1803,8 @@ private let v16Schema = """
                     ('s-3', ?, ?, 4, 'high', '[]', '{"ai_photos_allowed":"yes"}')
                 """,
             arguments: StatementArguments(Array(repeating: time, count: 6)))
-        try db.execute(
-            sql: """
-                INSERT INTO outbox (table_name, row_id, op, updated_at, data) VALUES
-                    ('user_settings', 's-1', 'upsert', ?, '{"instruments":["violin"]}'),
-                    ('user_settings', 's-2', 'upsert', ?,
-                        '{"ai_photos_allowed":true,"ai_text_allowed":false,"instruments":[],"theme":"dark"}'),
-                    ('user_settings', 's-3', 'delete', ?, NULL)
-                """,
-            arguments: [time, time, time])
         try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('pull_cursor', '40')")
     }
-    let outbox = "SELECT data FROM outbox ORDER BY seq"
 
     try Schema.migrator.migrate(queue, upTo: "v34")
 
@@ -1824,10 +1814,6 @@ private let v16Schema = """
         #expect(settings.map(\.aiTextAllowed) == [nil, false, nil])
         #expect(settings.map(\.instruments) == [["violin"], [], []])
         #expect(settings.map(\.extra) == [[:], ["theme": .string("dark")], [:]])
-        // No earlier build could ask, so a queued answer is one that this device only pulled.
-        #expect(
-            try Optional<String>.fetchAll(db, sql: outbox)
-                == [#"{"instruments":["violin"]}"#, #"{"instruments":[],"theme":"dark"}"#, nil])
         #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == "40")
     }
 }

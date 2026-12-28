@@ -643,28 +643,29 @@ struct SearchableProvidersTests {
         #expect(try await answers(store) == [true, true])
     }
 
-    /// The change that waits holds only what the person changed here, so the rest comes from the server.
+    /// A no of another device counts here at once, also when the row waits with a newer change. A yes
+    /// that waits from before does not go out: the person gave it without knowing the no.
     @Test(arguments: [false, true])
-    func aPulledAnswerReplacesTheOneHereWhileAnotherChangeWaits(hasNewAnswer: Bool) async throws {
+    func aPulledNoReplacesTheYesHereWhileAnotherChangeWaits(yesWaits: Bool) async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         let commands = Commands(store: store)
         try await pull(wire(photos: true, text: true, at: noon, serverSeq: 1), into: store)
         try await commands.setAudioQuality(clerkUserID: "user_1", quality: "low", at: later(5))
-        if hasNewAnswer {
+        if yesWaits {
             try await commands.setAIAllowed(clerkUserID: "user_1", kind: .text, allowed: true, at: later(6))
         }
 
         try await pull(wire(photos: false, text: false, at: later(2), serverSeq: 2), into: store)
 
-        #expect(try await answers(store) == [false, hasNewAnswer])
+        #expect(try await answers(store) == [false, false])
         let row = try await store.read { db in
             try UserSettings.fetchOne(db, key: settingsID(clerkUserID: "user_1"))
         }
         #expect(row?.audioQuality == "low")
         let data = try await queued(store)
         #expect(data["audio_quality"] == .string("low"))
-        #expect(data[Self.text] == (hasNewAnswer ? .bool(true) : nil))
+        #expect(data.keys.contains(Self.text) == false)
     }
 
     /// The person allowed it on another device, so Settings here no longer says that it is off here.
@@ -717,6 +718,17 @@ struct SearchableProvidersTests {
             of: sent, .applied, with: wire(photos: false, text: true, at: later(1), serverSeq: 1), in: store)
         #expect(try await answers(store)[1] == false)
         #expect(try await queued(store)[Self.text] == .bool(false))
+    }
+
+    /// The server takes every no as an answer of the person, also from a push that is out of date.
+    @Test func theFirstSettingsRowHoldsNoAnswerThatNobodyGave() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await Commands(store: store).setInstruments(clerkUserID: "user_1", instruments: ["violin"], at: later(1))
+        let data = try await queued(store)
+        #expect(data["instruments"] == .array([.string("violin")]))
+        #expect(data.keys.contains(Self.photos) == false)
+        #expect(data.keys.contains(Self.text) == false)
     }
 
     /// The answer of this device can be older than one that another device gave since.
@@ -851,7 +863,10 @@ struct SearchableProvidersTests {
         arguments: [
             ([], nil), ([.pulled(false)], nil), ([.answered(.text, false)], nil), ([.switchedTo(false)], true),
             ([.switchedTo(false), .switchedTo(true)], false), ([.switchedTo(false), .answered(.text, true)], false),
-            ([.switchedTo(false), .answered(.photos, true)], false), ([.switchedTo(false), .pulled(true)], false),
+            ([.switchedTo(false), .answered(.photos, true)], false),
+            // The no still waits for a push, so it is newer to the account than the pulled yes.
+            ([.switchedTo(false), .pulled(true)], true),
+            ([.switchedTo(false), .pulled(false), .pulled(true)], false),
             ([.switchedTo(false), .pulled(false)], true), ([.pulled(true), .switchedTo(false)], true),
         ] as [([Answer], Bool?)])
     func whetherItWasTurnedOffOnThisDevice(answers: [Answer], isTurnedOff: Bool?) async throws {

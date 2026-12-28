@@ -341,6 +341,12 @@ extension CatalogCopy {
                 try CopiedRow(deviceID: settings.id, table: .userSettings, accountID: accountSettingsID)
                     .insert(writer.db)
                 settings.id = accountSettingsID
+                // Before the first pull, an account with its own settings looks like one with none, and its
+                // no wins over a yes of this device.
+                if try MetaKey.pullCursor.value(in: writer.db, as: Int64.self) == nil {
+                    if settings.aiPhotosAllowed == true { settings.aiPhotosAllowed = nil }
+                    if settings.aiTextAllowed == true { settings.aiTextAllowed = nil }
+                }
                 // The device catalog is never pushed, so its queued change holds every answer that the
                 // person gave in it.
                 try writer.put(settings, changed: Set(queued.keys), at: settings.updatedAt)
