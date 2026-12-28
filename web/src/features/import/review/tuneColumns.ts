@@ -31,5 +31,5 @@ export function tuneColumn(target: ColumnTarget, name: string): TuneColumn {
 
 /** The narrowest width at which every column can be read. Below it the table scrolls sideways. */
 export function narrowestTable(columnCount: number): string {
-  return `${columnCount * 7.5 + 13}rem`
+  return `${columnCount * 7 + 12}rem`
 }

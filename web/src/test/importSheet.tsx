@@ -13,6 +13,7 @@ import {
 import { TITLE_FIELD } from '../features/tune/tuneFormCopy'
 import type { SyncEngine } from '../sync/types'
 import { CONTINUE, DONE } from '../ui/confirmCopy'
+import type { AnalyticsClient } from '../usage/client'
 import { openTestDb } from './db'
 import { dataProviders, fakeEngine } from './providers'
 import { renderWithProviders, type AxesOptions } from './render'
@@ -62,9 +63,15 @@ export function mountImport({
   db = openTestDb(),
   engine,
   axes,
-}: { db?: CrosstuneDb; engine?: Partial<SyncEngine>; axes?: AxesOptions } = {}) {
+  analytics,
+}: {
+  db?: CrosstuneDb
+  engine?: Partial<SyncEngine>
+  axes?: AxesOptions
+  analytics?: AnalyticsClient
+} = {}) {
   const onClosed = vi.fn()
-  const Data = dataProviders({ db, engine: fakeEngine(engine) })
+  const Data = dataProviders({ db, engine: fakeEngine(engine), analytics })
   const { unmount } = renderWithProviders(
     <Data>
       <ImportSheet open entry="settings" onClosed={onClosed} />

@@ -6,7 +6,7 @@ import { buildRows, IMPORT_LIMIT } from './reviewModel'
 describe('buildRows', () => {
   test('keeps the first tunes up to the limit and counts the rest', () => {
     const tunes = Array.from({ length: IMPORT_LIMIT + 2 }, (_, i) => foundTune(`Tune ${i}`))
-    const { rows, dropped } = buildRows(tunes)
+    const { rows, dropped } = buildRows(tunes, 1)
     expect(rows.map((row) => row.tune.title)).toEqual(
       tunes.slice(0, IMPORT_LIMIT).map((tune) => tune.title),
     )
@@ -15,7 +15,7 @@ describe('buildRows', () => {
   })
 
   test('keeps every tune that shares a title, each one checked', () => {
-    const { rows } = buildRows([foundTune('Sally Ann'), foundTune('Sally Ann')])
+    const { rows } = buildRows([foundTune('Sally Ann'), foundTune('Sally Ann')], 1)
     expect(rows.map((row) => [row.tune.title, row.included])).toEqual([
       ['Sally Ann', true],
       ['Sally Ann', true],
@@ -27,7 +27,7 @@ describe('buildRows', () => {
     ['at the limit', '\u{1d11e}'.repeat(TUNE_LIMITS.title), false],
     ['over the limit', '\u{1d11e}'.repeat(TUNE_LIMITS.title + 1), true],
   ])('cuts a title %s by code points', (_, title, shortened) => {
-    const [row] = buildRows([foundTune(title)]).rows
+    const [row] = buildRows([foundTune(title)], 1).rows
     expect(row).toMatchObject({
       tune: { title: '\u{1d11e}'.repeat(TUNE_LIMITS.title) },
       shortened,

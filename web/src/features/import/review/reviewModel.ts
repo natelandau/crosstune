@@ -40,13 +40,19 @@ export function cutTitle(title: string): string {
 /**
  * Turn found tunes into the rows of a review, all of them checked, and count the tunes past the
  * import limit in `dropped`. Tunes that share a title each keep their own row.
+ *
+ * @param fillNumber - Different each time a review gets new tunes. It is part of every key, so
+ *   nothing that a row of the tunes before still shows or writes reaches a new row.
  */
-export function buildRows(tunes: readonly FoundTune[]): { rows: ReviewRow[]; dropped: number } {
+export function buildRows(
+  tunes: readonly FoundTune[],
+  fillNumber: number,
+): { rows: ReviewRow[]; dropped: number } {
   const rows = tunes.slice(0, IMPORT_LIMIT).map((tune, index): ReviewRow => {
     const title = cutTitle(tune.title)
     const shortened = title !== tune.title
     return {
-      key: String(index),
+      key: `${fillNumber}-${index}`,
       tune: shortened ? { ...tune, title } : tune,
       included: true,
       shortened,

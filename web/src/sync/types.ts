@@ -24,7 +24,8 @@ export type SearchOutcome =
 export type LinkNames = Pick<ResolveResponse, 'title' | 'track_title' | 'performer'>
 
 /**
- * What a lookup of several links gave: the names of each link in the order sent. `waitSeconds` is null for a limit that a short wait does not end.
+ * What a lookup of several links gave: the names of each link in the order sent. `waitSeconds` is
+ * null for a limit that a short wait does not end.
  */
 export type LinksOutcome =
   | { kind: 'ok'; links: LinkNames[] }

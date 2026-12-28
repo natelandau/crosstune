@@ -112,13 +112,22 @@ export function pageChanged({ visits, at }: PageHistory, page: ImportPage): Page
   return { visits: visits.map((visit, index) => (index === at ? { ...visit, page } : visit)), at }
 }
 
-/** Put a review of the same table, with other columns, in place of the current review. */
+/** Put a changed copy of the current page in its place, and leave out the pages ahead. */
+export function lastPageChanged(history: PageHistory, page: ImportPage): PageHistory {
+  const { visits, at } = pageChanged(history, page)
+  return { visits: visits.slice(0, at + 1), at }
+}
+
+/**
+ * Put a review of the same table, with other columns, in place of the current review and the
+ * pages ahead, which show its tunes.
+ */
 export function reviewReplaced(history: PageHistory, page: ReviewPageData): PageHistory {
   const { visits, at } = history
   const { columns } = page
   return {
     at,
-    visits: visits.map((visit, index) => {
+    visits: visits.slice(0, at + 1).map((visit, index) => {
       if (index === at) return { page, basis: columns }
       return index === at - 1 && columns && visit.page.name === 'columns'
         ? { ...visit, page: columns }

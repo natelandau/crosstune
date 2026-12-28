@@ -3,6 +3,7 @@ import { TUNE_LIMITS, type Instrument, type Mode } from '../../../api/vocabulary
 import { ALL_KEYS, GENRES } from '../../../constants'
 import { tuningInstruments } from '../../../domain/instruments'
 import { NOT_SET } from '../../../ui/fieldCopy'
+import { FIELD_LABEL, FIELD_ROW } from '../../../ui/form/FieldRow'
 import { Group } from '../../../ui/form/Group'
 import { Picker } from '../../../ui/form/Picker'
 import { StatusSegmentedControl } from '../../../ui/form/StatusSegmentedControl'
@@ -29,8 +30,13 @@ import type { ReviewRow } from './reviewModel'
 import { answeredTuning, tuningChanges, type AnsweredTuning } from './tunings'
 import type { ReviewSession } from './useReview'
 
+interface FieldProps {
+  row: ReviewRow
+  review: ReviewSession
+}
+
 /** A row's fields as a page of its own. Each change applies at once. */
-export function EditFoundTunePage({ row, review }: { row: ReviewRow; review: ReviewSession }) {
+export function EditFoundTunePage({ row, review }: FieldProps) {
   const { tune, key } = row
   return (
     <>
@@ -53,16 +59,37 @@ export function EditFoundTunePage({ row, review }: { row: ReviewRow; review: Rev
         />
       </Group>
       <Group>
-        <Picker
-          label={KEY}
-          value={tune.key}
-          options={ALL_KEYS.map((id) => ({ id, label: id, accessibleName: spokenKey(id) }))}
-          emptyLabel={NOT_SET}
-          onChange={(value) => review.changeTune(key, { key: value })}
-        />
+        <KeyField row={row} review={review} />
         <FoundTuneFields row={row} review={review} />
       </Group>
     </>
+  )
+}
+
+/** The status of a found tune as a row, for a table that has no column for it. */
+export function StatusField({ row, review }: FieldProps) {
+  return (
+    <div className={`${FIELD_ROW} flex-wrap justify-between gap-y-2 py-2`}>
+      <span className={FIELD_LABEL}>{STATUS_HEADER}</span>
+      <StatusSegmentedControl
+        label={STATUS_HEADER}
+        value={row.tune.status ?? review.defaultStatus}
+        onChange={(status) => review.changeTune(row.key, { status })}
+      />
+    </div>
+  )
+}
+
+/** The key of a found tune as a row. */
+export function KeyField({ row, review }: FieldProps) {
+  return (
+    <Picker
+      label={KEY}
+      value={row.tune.key}
+      options={ALL_KEYS.map((id) => ({ id, label: id, accessibleName: spokenKey(id) }))}
+      emptyLabel={NOT_SET}
+      onChange={(key) => review.changeTune(row.key, { key })}
+    />
   )
 }
 
@@ -111,7 +138,7 @@ function useTuningFields(answered: AnsweredTuning, played: ReadonlySet<Instrumen
  * The rows for Mode, Genre, Type, Tuning, and Learned From of a found tune, inside a group's
  * card. They show and change the row's own values, not what merged into it.
  */
-export function FoundTuneFields({ row, review }: { row: ReviewRow; review: ReviewSession }) {
+export function FoundTuneFields({ row, review }: FieldProps) {
   const { played } = review
   const { tune } = row
   const catalog = useCatalog()

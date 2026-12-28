@@ -2,7 +2,10 @@ import type { Instrument } from '../../api/vocabulary'
 import type { FoundTune } from './foundTune'
 import type { ColumnChoices, ColumnsPageData, FoundTable, ReviewPageData } from './importPages'
 import { IMPORT_LIMIT } from './review/reviewModel'
+import { readRows } from './table/cells'
+import { rowsBelowNames } from './table/columnNames'
 import { chooseColumns, findHeaderRow, rowTunesFromTable } from './table/columns'
+import { countTuneRows } from './table/summary'
 
 /** Choose what each column of a found table is imported as, before the person changes any. */
 export function firstChoices(
@@ -32,21 +35,35 @@ export function leftInColumns({ columns }: ColumnChoices): number {
   return waiting + (columns.some(({ target }) => target === 'title') ? 0 : 1)
 }
 
+/** The tunes of a table, for the review to start with. */
+export interface TableReview {
+  /** Empty while no column holds the titles, also when tunes were beside the table. */
+  tunes: FoundTune[]
+  /** How many more tunes the table holds past the import limit, which were not read. */
+  unreadCount: number
+  page: ReviewPageData
+}
+
 /** Read the tunes of a table with the columns as they are now, and the page that reviews them. */
 export function reviewOfColumns(
   columnsPage: ColumnsPageData,
   { columns, headerRow, played }: ColumnChoices,
-): { tunes: FoundTune[]; page: ReviewPageData } {
+): TableReview {
   const { source, table } = columnsPage
-  const { date1904, otherTunes } = table
-  const read = rowTunesFromTable(table.rows, columns, headerRow, { played, date1904 })
+  const { rows, date1904, otherTunes } = table
+  const read = rowTunesFromTable(rows, columns, headerRow, { played, date1904 }, IMPORT_LIMIT)
+  const hasTitle = columns.some(({ target }) => target === 'title')
+  const isFull = read.length === IMPORT_LIMIT
   return {
-    tunes: [...read.map(({ tune }) => tune), ...otherTunes],
+    tunes: hasTitle ? [...read.map(({ tune }) => tune), ...otherTunes] : [],
+    unreadCount: isFull
+      ? countTuneRows(rows, rowsBelowNames(readRows(rows), headerRow), columns) - read.length
+      : 0,
     page: {
       name: 'review',
       source,
       columns: columnsPage,
-      tableRows: read.slice(0, IMPORT_LIMIT).map(({ row }) => row),
+      tableRows: read.map(({ row }) => row),
     },
   }
 }

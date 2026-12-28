@@ -45,11 +45,26 @@ export type ImportListKey = string | null
 // No list id can be it: ids are UUIDs, which never hold a NUL.
 export const NEW_LIST = '\u0000new'
 
+interface StartOptions {
+  /** The name for a new list, in place of one with the date. */
+  listName?: string
+  /** How many more tunes the source holds past the import limit, which were not read. */
+  unreadCount?: number
+}
+
+/** The tunes that fill a review. */
+interface ReviewFill {
+  /** Different for each fill, also one with the same tunes. */
+  number: number
+  rows: ReviewRow[]
+  dropped: number
+}
+
 export interface ReviewSession {
   /** Start over with the tunes that a source found. */
-  start: (tunes: readonly FoundTune[], listName?: string) => void
+  start: (tunes: readonly FoundTune[], options?: StartOptions) => void
   /** Start over with the tunes of the same source, read in another way. */
-  restart: (tunes: readonly FoundTune[]) => void
+  restart: (tunes: readonly FoundTune[], unreadCount: number) => void
   reset: () => void
   /** True once the person changed or answered something, so a new start would lose it. */
   isEdited: boolean
@@ -122,10 +137,13 @@ const NO_TUNINGS: SettledTunings<RowToWrite> = {
  * the write. Nothing merges, and Add does nothing, until every question has an answer.
  *
  * @param isActive - False while the import is closed, which pauses the reads.
+ * @param isSettled - False while the way the tunes are read still waits for a choice, which holds
+ *   the report of the review.
  * @param onAdded - Called when the write is done and the review is empty again.
  */
 export function useReview(
   isActive: boolean,
+  isSettled: boolean,
   onAdded: (result: ImportResult) => void,
 ): ReviewSession {
   const db = useDb()
@@ -137,8 +155,9 @@ export function useReview(
   const activeLists = useActiveLists()
 
   const [catalog, setCatalog] = useState<CatalogEntry[] | undefined>(undefined)
-  const [rows, setRows] = useState<ReviewRow[]>([])
-  const [dropped, setDropped] = useState(0)
+  const [{ rows, dropped }, setFill] = useState<ReviewFill>({ number: 0, rows: [], dropped: 0 })
+  const setRows = (change: (current: ReviewRow[]) => ReviewRow[]) =>
+    setFill((current) => ({ ...current, rows: change(current.rows) }))
   const [answers, setAnswers] = useState<Answers>(new Map())
   const [tuningAnswer, setTuningAnswer] = useState<TuningAnswer | null>(null)
   const [changedInstruments, setChangedInstruments] = useState<ChangedInstruments>(new Map())
@@ -187,7 +206,7 @@ export function useReview(
   const [reviewNumber, setReviewNumber] = useState(0)
   const reportedNumber = useRef(0)
   useEffect(() => {
-    if (reportedNumber.current === reviewNumber || !names) return
+    if (reportedNumber.current === reviewNumber || !names || !isSettled) return
     reportedNumber.current = reviewNumber
     analytics.send('import_reviewed', {
       reader: 'plain',
@@ -195,7 +214,7 @@ export function useReview(
       duplicate_bucket: countBucket(names.questions.length),
       has_warnings: rows.some((row) => row.shortened),
     })
-  }, [names, rows, analytics, reviewNumber])
+  }, [names, rows, analytics, reviewNumber, isSettled])
 
   const statuses = new Set(rows.map(({ tune }) => tune.status ?? defaultStatus))
   const [firstStatus = defaultStatus] = statuses
@@ -210,10 +229,15 @@ export function useReview(
   const answered = rowsToWrite.filter((row) => !openRows.has(row.key))
   const canAdd = leftToChoose === 0 && rowsToWrite.length > 0 && !pending
 
-  const fill = (tunes: readonly FoundTune[], name = importListName(new Date())) => {
-    const built = buildRows(tunes)
-    setRows(built.rows)
-    setDropped(built.dropped)
+  const fill = (
+    tunes: readonly FoundTune[],
+    { listName: name = importListName(new Date()), unreadCount = 0 }: StartOptions = {},
+  ) => {
+    setFill((current) => {
+      const number = current.number + 1
+      const built = buildRows(tunes, number)
+      return { number, rows: built.rows, dropped: built.dropped + unreadCount }
+    })
     setAnswers(new Map())
     setTuningAnswer(null)
     setChangedInstruments(new Map())
@@ -290,11 +314,11 @@ export function useReview(
   }
 
   return {
-    start: (tunes, name) => {
+    start: (tunes, options) => {
       setReviewNumber((current) => current + 1)
-      fill(tunes, name)
+      fill(tunes, options)
     },
-    restart: (tunes) => fill(tunes),
+    restart: (tunes, unreadCount) => fill(tunes, { unreadCount }),
     reset: () => fill([]),
     isEdited,
     rows,

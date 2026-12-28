@@ -17,6 +17,7 @@ import { DISCARD_IMPORT_MESSAGE, DISCARD_IMPORT_TITLE, PASTE_NOT_LOADED } from '
 import {
   currentPage,
   historyFrom,
+  lastPageChanged,
   pageBack,
   pageChanged,
   pageForward,
@@ -158,6 +159,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const refusals = useRef(0)
   const [fileRead, setFileRead] = useState<Promise<void> | null>(null)
   const page = currentPage(history)
+  const pageRef = useLatest(page)
 
   const clearFileErrors = () => {
     setRefusal(null)
@@ -171,7 +173,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     setLookup(null)
     clearFileErrors()
   }
-  const review = useReview(active, ({ added, merged }) => {
+  const isReviewSettled = page.name === 'review' && leftInReviewColumns(page) === 0
+  const review = useReview(active, isReviewSettled, ({ added, merged }) => {
     // Only what was added: a list given to another source is still to import.
     if (page.name === 'review' && page.source === 'paste') setText('')
     if (page.name === 'review' && page.source === 'photo') setPhotos([])
@@ -242,7 +245,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (ahead) setHistory(ahead)
     else if (!reviewAhead(history) || !review.isEdited) {
       const read = reviewOfColumns(page, page.choices)
-      review.start(read.tunes)
+      review.start(read.tunes, { unreadCount: read.unreadCount })
       setHistory(pageOpened(history, read.page, page))
     }
   } else if (page.name === 'review' && !isLarge && leftInReviewColumns(page) > 0) {
@@ -266,8 +269,13 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       return
     }
     void replaceReview(() => {
+      // A window made small during the question can show the columns page in place of the review.
+      if (pageRef.current.name === 'columns') {
+        setHistory((current) => lastPageChanged(current, { ...shown, choices }))
+        return
+      }
       const read = reviewOfColumns({ ...shown, choices }, choices)
-      review.restart(read.tunes)
+      review.restart(read.tunes, read.unreadCount)
       setHistory((current) => reviewReplaced(current, read.page))
     })
   }
@@ -278,7 +286,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
 
   const receive = (source: ImportSource, basis: Basis, found: FoundData) => {
     if (found.kind === 'tunes') {
-      review.start(found.tunes, found.listName)
+      review.start(found.tunes, { listName: found.listName })
       move((current) =>
         pageOpened(current, { name: 'review', source, columns: null, tableRows: [] }, basis),
       )
@@ -501,7 +509,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       if (page.name !== 'columns' || !choices || !canImportColumns || goForward(page)) return
       void replaceReview(() => {
         const read = reviewOfColumns(page, choices)
-        review.start(read.tunes)
+        review.start(read.tunes, { unreadCount: read.unreadCount })
         move((current) => pageOpened(current, read.page, page))
       })
     },

@@ -16,9 +16,9 @@ import type { FoundTune } from '../foundTune'
 import { editTuneName, includeLabel, keyOfTune, moreDetailsName, statusOfTune } from '../importCopy'
 import { OPENER, openerMark } from '../openerMark'
 import type { TableRow } from '../table/cells'
-import { isImported, targetLabel } from '../table/targets'
+import { isImported, targetLabel, type ColumnTarget } from '../table/targets'
 import { columnText, writtenText } from './columnText'
-import { FoundTuneFields } from './EditFoundTunePage'
+import { FoundTuneFields, KeyField, StatusField } from './EditFoundTunePage'
 import { PhotoCrop } from './PhotoCrop'
 import { useReviewContext } from './ReviewContext'
 import type { ReviewRow } from './reviewModel'
@@ -256,15 +256,24 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
       </div>
       {isOpen && (
         <div className="group-rows ms-(--target) mb-2 flex flex-col">
-          <OpenFields row={row} />
+          <OpenFields row={row} columns={columns} />
         </div>
       )}
     </div>
   )
 })
 
-function OpenFields({ row }: { row: ReviewRow }) {
-  return <FoundTuneFields row={row} review={useReviewContext()} />
+/** The fields of an open row, with those of its own columns that the table does not have. */
+function OpenFields({ row, columns }: { row: ReviewRow; columns: readonly TuneColumn[] }) {
+  const review = useReviewContext()
+  const hasColumn = (wanted: ColumnTarget) => columns.some(({ target }) => target === wanted)
+  return (
+    <>
+      {!hasColumn('status') && <StatusField row={row} review={review} />}
+      {!hasColumn('key') && <KeyField row={row} review={review} />}
+      <FoundTuneFields row={row} review={review} />
+    </>
+  )
 }
 
 /** A value of a table that a press changes, from a menu. */

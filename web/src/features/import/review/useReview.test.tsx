@@ -15,19 +15,22 @@ const catalogTune = (db: CrosstuneDb, title: string) =>
 
 async function reviewOf(db: CrosstuneDb, titles: string[]) {
   const onAdded = vi.fn()
-  const { result } = renderHook(() => useReview(true, onAdded), { wrapper: dataProviders({ db }) })
+  const { result } = renderHook(() => useReview(true, true, onAdded), {
+    wrapper: dataProviders({ db }),
+  })
   act(() => result.current.start(titles.map((title) => foundTune(title))))
   await waitFor(() => expect(result.current.rowsToWrite).toHaveLength(titles.length))
-  return { review: result, onAdded }
+  const firstRow = result.current.rows[0]!.key
+  return { review: result, onAdded, firstRow }
 }
 
 it('asks again after a tune to merge into was deleted, and writes nothing', async () => {
   const db = openTestDb()
   const first = await catalogTune(db, 'Lost Girl')
   await catalogTune(db, 'Lost Girl')
-  const { review, onAdded } = await reviewOf(db, ['Lost Girl', 'Sally Ann'])
+  const { review, onAdded, firstRow } = await reviewOf(db, ['Lost Girl', 'Sally Ann'])
   act(() =>
-    review.current.answer('0', {
+    review.current.answer(firstRow, {
       kind: 'merge',
       with: candidateId('catalog', first.userTuneId),
     }),
@@ -52,20 +55,27 @@ it('asks again after a tune to merge into was deleted, and writes nothing', asyn
 it('does not use an answer again after its question went away', async () => {
   const db = openTestDb()
   await catalogTune(db, 'Lost Girl')
-  const { review } = await reviewOf(db, ['Lost Girl'])
+  const { review, firstRow } = await reviewOf(db, ['Lost Girl'])
   act(() => review.current.mergeAll())
   expect(review.current.leftToChoose).toBe(0)
-  act(() => review.current.setIncluded('0', false))
-  act(() => review.current.setIncluded('0', true))
+  act(() => review.current.setIncluded(firstRow, false))
+  act(() => review.current.setIncluded(firstRow, true))
   expect(review.current.leftToChoose).toBe(1)
 })
 
 it('does not keep an answer when the title is edited', async () => {
   const db = openTestDb()
   await catalogTune(db, 'Lost Girl')
-  const { review } = await reviewOf(db, ['Lost Girl'])
+  const { review, firstRow } = await reviewOf(db, ['Lost Girl'])
   act(() => review.current.keepBothForAll())
   expect(review.current.leftToChoose).toBe(0)
-  act(() => review.current.changeTune('0', { title: 'lost girl' }))
+  act(() => review.current.changeTune(firstRow, { title: 'lost girl' }))
   expect(review.current.leftToChoose).toBe(1)
+})
+
+it('takes no late change to a tune that the review no longer has', async () => {
+  const { review, firstRow } = await reviewOf(openTestDb(), ['Lost Girl'])
+  act(() => review.current.restart([foundTune('Sally Ann')], 0))
+  act(() => review.current.changeTune(firstRow, { title: 'Edited' }))
+  expect(review.current.rows.map(({ tune }) => tune.title)).toEqual(['Sally Ann'])
 })

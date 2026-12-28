@@ -228,12 +228,16 @@ export function tunesFromTable(
   return rowTunesFromTable(rows, choices, headerRow, options).map(({ tune }) => tune)
 }
 
-/** Read the tunes of a table, each with its row, to show the row's other values beside it. */
+/**
+ * Read the tunes of a table, each with its row, to show the row's other values beside it. With a
+ * `limit`, the rows after that many tunes are not read, which is slow for a large table.
+ */
 export function rowTunesFromTable(
   rows: Rows,
   choices: readonly ColumnChoice[],
   headerRow: number | null,
   options: TableOptions,
+  limit = Infinity,
 ): RowTune[] {
   if (!choices.some(({ target }) => target === 'title')) return []
   const tuneRows = rowsBelowNames(readRows(rows), headerRow)
@@ -248,10 +252,13 @@ export function rowTunesFromTable(
         ]
       : [],
   )
-  return tuneRows.flatMap((row) => {
+  const read: RowTune[] = []
+  for (const row of tuneRows) {
+    if (read.length === limit) break
     const tune = readRowTune(rows[row.index] ?? [], columns, options)
-    return tune ? { row, tune } : []
-  })
+    if (tune) read.push({ row, tune })
+  }
+  return read
 }
 
 function dateOrderOf(rows: readonly TableRow[], column: number) {
