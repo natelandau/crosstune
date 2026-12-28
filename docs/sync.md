@@ -11,8 +11,8 @@ keeps serving older clients. The rest of the system: `architecture.md`.
     that reports `applied`, so a replay is safe. The client stamps each
     write to a row strictly after the last.
   - `stale`: the stored row wins: it is newer, or a parent the change
-    names is deleted. The response carries it, and the client overwrites
-    its copy, whatever the timestamps.
+    names is deleted. The response carries it. The client never judges it
+    by timestamp.
   - `invalid`: only that change is refused. The client drops it and
     reports to Sentry.
 - A row with an unknown field, or with a required field missing, is
