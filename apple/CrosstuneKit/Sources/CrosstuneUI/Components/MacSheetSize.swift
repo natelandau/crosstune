@@ -11,6 +11,9 @@ struct MacSheetSize {
     var idealHeight: CGFloat?
     /// The tallest a fitted sheet grows, nil for a sheet sized by its minimum and ideal.
     var maxHeight: CGFloat?
+    /// Opens the sheet at its ideal width and lets the person drag its edges. The system opens any
+    /// other sheet at its least width and fixes its size.
+    var isResizable = false
 
     var isFitted: Bool { maxHeight != nil }
 
@@ -66,7 +69,8 @@ struct MacSheetSize {
             let room = window ?? least
             return MacSheetSize(
                 minWidth: least.width, idealWidth: min(max(room.width - margin, least.width), 1160),
-                minHeight: least.height, idealHeight: min(max(room.height - margin, least.height), 680))
+                minHeight: least.height, idealHeight: min(max(room.height - margin, least.height), 680),
+                isResizable: true)
         }
     }
 #endif
@@ -81,9 +85,10 @@ extension View {
                         .frame(maxHeight: maxHeight)
                         .presentationSizing(.fitted)
                 } else {
-                    frame(
+                    let sized = frame(
                         minWidth: size.minWidth, idealWidth: size.idealWidth, minHeight: size.minHeight,
                         idealHeight: size.idealHeight)
+                    if size.isResizable { sized.presentationSizing(.fitted) } else { sized }
                 }
             }
         #else
