@@ -97,6 +97,9 @@ public struct AppShell: View {
                     place.isSideways = heightClass == .compact
                     if next == .compact { place.narrowed() } else if next == .regular { place.widened() }
                 }
+                .modifier(SettingsSheetPresentation(place: place))
+                .modifier(ImportExportSheets(place: place, host: .window))
+                .environment(\.openImportExport, ImportExportOpener(place: place))
             #endif
             .modifier(NewTuneCommand(open: openNewTune))
             .modifier(ListSheets())

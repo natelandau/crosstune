@@ -28,8 +28,8 @@ enum TabSlot: Hashable {
 #if os(iOS)
 
     /// The iPhone frame: four tabs, Record in its own circle at the bar's trailing end, and the
-    /// player in the bar's bottom accessory while something is loaded. Settings is a sheet from
-    /// the account button at the trailing end of each tab's title row.
+    /// player in the bar's bottom accessory while something is loaded. The account button at the
+    /// trailing end of each tab's title row opens Settings, a sheet that ``AppShell`` presents.
     struct PhoneShell: View {
         let player: PlayerModel
         let stage: EmbedStage
@@ -69,23 +69,12 @@ enum TabSlot: Hashable {
             .onChange(of: recordingsShown) {
                 place.tab = .recordings
             }
-            .sheet(isPresented: settingsSheetShown) {
-                SettingsSheet(place: place)
-            }
             .offersRecordPulse(recordPulse, enabled: recordIsEnabled)
             .tabBarMinimizeBehavior(.never)
             .modifier(PlayerAccessory(player: player, stage: stage))
         }
 
         private var recordIsEnabled: Bool { TabSlot.recordIsEnabled(cover: recordCover) }
-
-        private var settingsSheetShown: Binding<Bool> {
-            Binding {
-                place.settingsSheetShown
-            } set: {
-                place.settingsSheetChanged(shown: $0)
-            }
-        }
 
         private func destinationTab(_ destination: Destination) -> some TabContent<TabSlot> {
             Tab(destination.title, systemImage: destination.systemImage, value: TabSlot.destination(destination)) {

@@ -1145,6 +1145,85 @@ struct ShellPlaceTests {
         #expect(place.settingsPage == .stats)
     }
 
+    /// Where a window is as its import opens.
+    enum ImportStart: CaseIterable {
+        case settingsTab, settingsSheet, emptyCatalog
+
+        var host: ShellSheetHost { self == .settingsSheet ? .settingsSheet : .window }
+
+        @MainActor func open(in place: ShellPlace) {
+            place.restore(tab: .catalog, compact: self == .settingsSheet)
+            if self != .emptyCatalog { place.showSettingsPage(.category(.importExport)) }
+            place.openImportExport(.importTunes(self == .emptyCatalog ? .emptyCatalog : .settings))
+        }
+    }
+
+    /// A sheet that changes its presenter, or whose presenter leaves, is a new sheet, and what was
+    /// typed in the old one is gone.
+    @Test(arguments: ImportStart.allCases)
+    func aChangeOfTheWindowsSizeKeepsTheOpenImport(_ start: ImportStart) {
+        let place = ShellPlace()
+        start.open(in: place)
+        let sheet = place.importExportSheet(from: start.host).wrappedValue
+        #expect(sheet != nil)
+
+        for change in [place.narrowed, place.widened, place.narrowed] {
+            change()
+            #expect(place.importExportSheet(from: start.host).wrappedValue == sheet)
+            #expect(place.settingsSheetShown == (start == .settingsSheet))
+        }
+    }
+
+    @Test func settingsMovesToItsTabOnceTheImportOverItCloses() {
+        let place = ShellPlace()
+        ImportStart.settingsSheet.open(in: place)
+        place.widened()
+
+        place.importExportSheet(from: .settingsSheet).wrappedValue = nil
+        place.importExportClosed()
+
+        #expect(place.settingsSheetShown == false)
+        #expect(place.tab == .settings)
+        #expect(place.settingsPage == .category(.importExport))
+    }
+
+    @Test func settingsMovesToItsSheetOnceTheImportOverItCloses() {
+        let place = ShellPlace()
+        ImportStart.settingsTab.open(in: place)
+        place.narrowed()
+
+        place.importExportSheet(from: .window).wrappedValue = nil
+        place.importExportClosed()
+
+        #expect(place.settingsSheetShown)
+        #expect(place.settingsPath == NavigationPath([SettingsPage.category(.importExport)]))
+        #expect(place.tabToSave(saved: .settings) == .settings)
+    }
+
+    @Test func aWindowThatIsWideAgainKeepsTheSettingsTabUnderTheImport() {
+        let place = ShellPlace()
+        ImportStart.settingsTab.open(in: place)
+        place.narrowed()
+        place.widened()
+
+        place.importExportSheet(from: .window).wrappedValue = nil
+        place.importExportClosed()
+
+        #expect(place.tab == .settings)
+        #expect(place.settingsSheetShown == false)
+    }
+
+    /// Settings that closes takes the sheet over it down, which must not come back with it.
+    @Test func closingSettingsClosesTheImportOverIt() {
+        let place = ShellPlace()
+        ImportStart.settingsSheet.open(in: place)
+
+        place.settingsSheetChanged(shown: false)
+        place.showSettings()
+
+        #expect(place.importExportSheet(from: .settingsSheet).wrappedValue == nil)
+    }
+
     @Test func theMacSidebarShowsTheTunerRow() {
         let place = ShellPlace()
         place.showSidebarRoot(.tuner)

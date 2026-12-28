@@ -72,6 +72,12 @@ final class ShellPlace {
     private(set) var knowsSize = false
     /// Whether the Settings sheet is up over a compact window.
     var settingsSheetShown = false
+    /// The import or export sheet that is open, and what presents it. Its host never changes while it
+    /// shows, since a sheet that moves is a new sheet and loses what was typed in it.
+    private var importExport: (sheet: ImportExportSheet, host: ShellSheetHost)?
+    /// Whether Settings opens as a sheet once the import or export sheet closes, as the window
+    /// narrowed on the Settings tab under it. The window can present only one of the two.
+    @ObservationIgnored private var settingsSheetWaits = false
     /// Whether the catalog replaces a saved Settings tab, which a compact window lacks,
     /// until the musician closes the Settings sheet or the window widens.
     private(set) var catalogReplacesSettings = false
@@ -256,6 +262,7 @@ final class ShellPlace {
     /// where it was left. Does nothing with no sheet up, which keeps a restored Settings tab saved
     /// as the scene's.
     private func closeSettingsSheet() {
+        settingsSheetWaits = false
         if settingsSheetShown { settingsSheetChanged(shown: false) }
     }
 
@@ -293,7 +300,37 @@ final class ShellPlace {
     func settingsSheetChanged(shown: Bool) {
         guard shown || isCompact else { return }
         settingsSheetShown = shown
-        if !shown { catalogReplacesSettings = false }
+        guard !shown else { return }
+        catalogReplacesSettings = false
+        // The sheet over Settings goes with it.
+        if importExport?.host == .settingsSheet { importExport = nil }
+    }
+
+    /// Opens the import or export sheet over what the window shows: the Settings sheet while that is
+    /// up, else the window itself.
+    func openImportExport(_ sheet: ImportExportSheet) {
+        importExport = (sheet, settingsSheetShown ? .settingsSheet : .window)
+    }
+
+    /// The open import or export sheet, for the host that presents it.
+    func importExportSheet(from host: ShellSheetHost) -> Binding<ImportExportSheet?> {
+        Binding { [self] in
+            importExport?.host == host ? importExport?.sheet : nil
+        } set: { [self] sheet in
+            if sheet == nil, importExport?.host == host { importExport = nil }
+        }
+    }
+
+    /// Puts Settings where the window's size wants it, once the import or export sheet that held it
+    /// back has gone.
+    func importExportClosed() {
+        if isCompact, settingsSheetWaits {
+            settingsSheetWaits = false
+            settingsSheetShown = true
+        } else if !isCompact, settingsSheetShown {
+            settingsSheetShown = false
+            tab = .settings
+        }
     }
 
     /// The tab to save as the scene's, given the one saved now: a saved Settings while the catalog
@@ -330,7 +367,7 @@ final class ShellPlace {
         if tab == .settings {
             catalogReplacesSettings = true
             tab = .catalog
-            settingsSheetShown = true
+            if importExport?.host == .window { settingsSheetWaits = true } else { settingsSheetShown = true }
         }
     }
 
@@ -344,7 +381,11 @@ final class ShellPlace {
 
     /// Moves Settings from the sheet to its tab as the window widens, since the sheet belongs to
     /// the compact shell. Carries the page on show to the regular shell.
+    ///
+    /// An import or export over that sheet keeps it up until ``importExportClosed()``.
     func widened() {
+        let returnsToSettings = settingsSheetWaits
+        settingsSheetWaits = false
         carry()
         knowsSize = true
         isCompact = false
@@ -353,10 +394,10 @@ final class ShellPlace {
             tabPaths[destination]?.pageTune = nil
         }
         catalogReplacesSettings = false
-        if settingsSheetShown {
-            settingsSheetShown = false
-            tab = .settings
-        }
+        if returnsToSettings { tab = .settings }
+        guard settingsSheetShown, importExport?.host != .settingsSheet else { return }
+        settingsSheetShown = false
+        tab = .settings
     }
 
     /// Shows `destination`'s row in the Mac sidebar. The Lists root and Settings, which the Mac

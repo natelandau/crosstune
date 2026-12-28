@@ -404,9 +404,9 @@ struct PlanMark: View {
     }
 }
 
-/// Where a Plan sheet is presented from. A window already showing a sheet cannot present another,
+/// Where the shell presents a sheet from. A window already showing a sheet cannot present another,
 /// so over a compact window's Settings sheet only that sheet's content can.
-enum PlanSheetHost {
+enum ShellSheetHost {
     case window
     case settingsSheet
 
@@ -434,7 +434,7 @@ struct PlanSheets: ViewModifier {
     let presenter: PremiumPresenter?
     /// Nil in a build that offers no purchase.
     let purchase: PurchaseModel?
-    var host = PlanSheetHost.window
+    var host = ShellSheetHost.window
     /// The shell's place, nil in a window that shows no Settings sheet.
     var place: ShellPlace?
 
