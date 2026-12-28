@@ -22,6 +22,7 @@ import { useAction } from '../../../ui/useAction'
 import { useAnalytics } from '../../../usage/AnalyticsProvider'
 import { ImportSheet } from '../../import/ImportSheet'
 import { IMPORT_HELP_URL, IMPORT_TUNES } from '../../import/importCopy'
+import { aiAnswersFor } from '../../import/sources/aiAnswers'
 import { ExportSheet } from './ExportSheet'
 
 /** Bringing tunes in and taking them out, and whether AI may read what is brought in. */
@@ -71,7 +72,10 @@ function AIReadingGroup() {
   const { attempt, error } = useAction()
   const change = (allowed: boolean) =>
     void attempt(
-      () => setAllAIAllowed(db, userId, allowed),
+      async () => {
+        await setAllAIAllowed(db, userId, allowed)
+        aiAnswersFor(db).dropYeses()
+      },
       () => analytics.send('setting_changed', { setting: 'read_lists_with_ai', value: allowed }),
     )
   return (

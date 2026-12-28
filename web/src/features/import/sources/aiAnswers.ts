@@ -53,6 +53,8 @@ export interface AIAnswers {
   isTakenBack: (kind: AIReadKind) => boolean
   /** Forget the answers of the last import, but take back a yes whose no was not saved. */
   startImport: (store: NoStore) => Promise<void>
+  /** Call it once the switch in Settings is saved, so no older answer changes what it stored. */
+  dropYeses: () => void
 }
 
 /** Hold the person's answers to the questions about AI in an import. */
@@ -81,8 +83,8 @@ export function createAIAnswers(): AIAnswers {
       const { before, isStored } = openYes
       if (isStored && before && !before.isAllowed) await storeNo(kind, before.isTurnedOff)
       openYes.isStored = false
-      // A yes can have come during the write.
-      if (openYes.isTakenBack) openYeses.delete(kind)
+      // A yes can have come during the write, to this entry or to a new one of the same kind.
+      if (openYes.isTakenBack && openYeses.get(kind) === openYes) openYeses.delete(kind)
     })
   }
 
@@ -131,8 +133,21 @@ export function createAIAnswers(): AIAnswers {
     },
     startImport: async (store) => {
       keptLists.clear()
-      for (const [kind, { isTakenBack }] of openYeses) if (!isTakenBack) openYeses.delete(kind)
-      await Promise.all([...openYeses.keys()].map((kind) => takeBack(kind, store)))
+      // A yes that is not stored yet stays open, as a no can still come before its write ends.
+      const saves: Promise<void>[] = []
+      for (const [kind, { isTakenBack, isStored }] of openYeses) {
+        if (isTakenBack) saves.push(takeBack(kind, store))
+        else if (isStored) openYeses.delete(kind)
+      }
+      await Promise.all(saves)
+    },
+    dropYeses: () => {
+      // A write that still waits reads these, and must change nothing.
+      for (const openYes of openYeses.values()) {
+        openYes.isTakenBack = true
+        openYes.isStored = false
+      }
+      openYeses.clear()
     },
   }
 }

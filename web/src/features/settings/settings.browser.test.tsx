@@ -67,6 +67,7 @@ import { fakeLocationPermissionForTest } from '../../test/fakeLocationPermission
 import { dataProviders, testSession } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
 import { IMPORT_HELP_URL, IMPORT_TUNES } from '../import/importCopy'
+import { aiAnswersFor } from '../import/sources/aiAnswers'
 import { EXPORT_ACTION, EXPORT_DATA, EXPORT_TITLE } from './export/exportCopy'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { destination } from '../../layout/destinations'
@@ -517,6 +518,26 @@ it('one switch shows either AI answer, changes both, and reports it', async () =
         props: { setting: 'read_lists_with_ai', value },
       })),
     )
+})
+
+it('keeps a yes from the switch when an older one was not taken back', async () => {
+  const { db } = await mount('/settings/import-export', WIDE)
+  const answers = aiAnswersFor(db)
+  await answers.allow(
+    { kind: 'photos' },
+    { read: async () => ({ isAllowed: false, isTurnedOff: false }), storeYes: async () => {} },
+  ).saved
+  const storeNo = vi.fn(async () => {})
+  storeNo.mockRejectedValueOnce(new Error('The disk is full.'))
+  await expect(answers.refuse({ kind: 'photos' }, { storeNo }).saved).rejects.toThrow()
+  storeNo.mockClear()
+
+  const reading = page.getByRole('switch', { name: READ_LISTS_WITH_AI })
+  await page.elementLocator(reading.element().closest('label')!).click()
+  await expect.element(reading).toBeChecked()
+  await expect.poll(() => answers.isTakenBack('photos')).toBe(false)
+  await answers.startImport({ storeNo })
+  expect(storeNo).not.toHaveBeenCalled()
 })
 
 it('opens import from the import and export page', async () => {

@@ -18,14 +18,27 @@ const LIST: AIQuestion = { kind: 'text', text: 'Lost Girl, Sally Ann' }
 const SAME_LIST: AIQuestion = { kind: 'text', text: ' Lost Girl,\nSally  Ann' }
 const OTHER_LIST: AIQuestion = { kind: 'text', text: 'Forked Deer' }
 
-/** The answers of one import, over a store whose writes can be held or fail. */
+/** Holds all that waits for it, from `hold` to `release`. */
+function createHold() {
+  let release = () => {}
+  let held = Promise.resolve()
+  return {
+    wait: () => held,
+    hold: () => {
+      held = new Promise((resolve) => (release = resolve))
+    },
+    release: () => release(),
+  }
+}
+
+/** The answers of one import, over a store whose reads and writes can be held, or a write fail. */
 function openImport(before: StoredPermission) {
   let stored = before
   let isFailing = false
-  let release = () => {}
-  let held = Promise.resolve()
+  const reads = createHold()
+  const writes = createHold()
   const write = async (next: StoredPermission) => {
-    await held
+    await writes.wait()
     if (isFailing) {
       isFailing = false
       throw new Error(FULL_DISK)
@@ -33,15 +46,18 @@ function openImport(before: StoredPermission) {
     stored = next
   }
   const store: YesStore & NoStore = {
-    read: async () => stored,
+    read: async () => {
+      await reads.wait()
+      return stored
+    },
     storeYes: () => write(ALLOWED),
     storeNo: (_, wasTurnedOff) =>
       write({ isAllowed: false, isTurnedOff: wasTurnedOff || stored.isTurnedOff }),
   }
   const answers = createAIAnswers()
-  const writes: Promise<unknown>[] = []
+  const saves: Promise<unknown>[] = []
   const noted = (given: GivenAnswer) => {
-    writes.push(given.saved.catch((error: unknown) => error))
+    saves.push(given.saved.catch((error: unknown) => error))
     return given
   }
   return {
@@ -50,10 +66,10 @@ function openImport(before: StoredPermission) {
     stored: () => stored,
     allow: (question: AIQuestion) => noted(answers.allow(question, store)),
     refuse: (question: AIQuestion) => noted(answers.refuse(question, store)),
-    hold: () => {
-      held = new Promise((resolve) => (release = resolve))
-    },
-    release: () => release(),
+    hold: writes.hold,
+    release: writes.release,
+    holdReads: reads.hold,
+    releaseReads: reads.release,
     failNextWrite: () => {
       isFailing = true
     },
@@ -61,7 +77,7 @@ function openImport(before: StoredPermission) {
     changeElsewhere: (next: StoredPermission) => {
       stored = next
     },
-    allWritten: () => Promise.all(writes),
+    allWritten: () => Promise.all(saves),
   }
 }
 type Import = ReturnType<typeof openImport>
@@ -158,6 +174,47 @@ it.each<[string, StoredPermission, ((current: Import) => unknown)[], StoredPermi
     NEVER_ASKED,
     [yes(LIST), turnOffElsewhere, yes(OTHER_LIST)],
     ALLOWED,
+  ],
+  [
+    'three of each, with the third yes before the second no is saved',
+    NEVER_ASKED,
+    [
+      yes(PHOTOS),
+      ({ hold }) => hold(),
+      no(PHOTOS),
+      ({ holdReads }) => holdReads(),
+      yes(PHOTOS),
+      no(PHOTOS),
+      ({ release }) => release(),
+      yes(PHOTOS),
+      ({ releaseReads }) => releaseReads(),
+      no(PHOTOS),
+    ],
+    NEVER_ASKED,
+  ],
+  [
+    'a no in the next import, before the yes is saved',
+    NEVER_ASKED,
+    [
+      ({ hold }) => hold(),
+      yes(LIST),
+      ({ answers, store }) => answers.startImport(store),
+      no(LIST),
+      ({ release }) => release(),
+    ],
+    NEVER_ASKED,
+  ],
+  [
+    'the switch in Settings, before the yes is saved',
+    NEVER_ASKED,
+    [
+      ({ holdReads }) => holdReads(),
+      yes(LIST),
+      turnOffElsewhere,
+      ({ answers }) => answers.dropYeses(),
+      ({ releaseReads }) => releaseReads(),
+    ],
+    TURNED_OFF,
   ],
 ])('a no beats an older yes: %s', async (_, before, steps, expected) => {
   const current = openImport(before)
