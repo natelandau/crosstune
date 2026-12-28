@@ -73,8 +73,8 @@ struct WorkbookTunesTests {
     @Test(arguments: tuneWorkbooks)
     fileprivate func readsTheTunesOfAWorkbook(_ workbook: TuneWorkbook) throws {
         let read = try Workbook.read(workbook.file())
-        let table = ImportTable(rows: try #require(read.tabs.first).rows)
-        let choices = table.chooseColumns(played: workbook.played)
-        #expect(table.tunes(with: choices, date1904: read.date1904) == workbook.tunes)
+        let table = try ImportTable(rows: try #require(read.tabs.first).rows)
+        let choices = try table.chooseColumns(played: workbook.played)
+        #expect(try table.tunes(with: choices, date1904: read.date1904) == workbook.tunes)
     }
 }

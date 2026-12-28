@@ -23,10 +23,10 @@ struct ResolveLinksTests {
     }
 
     @Test("resolveLinks keeps the written title")
-    func resolveLinksKeepsTheWrittenTitle() async {
+    func resolveLinksKeepsTheWrittenTitle() async throws {
         let requested = Requested()
         let tunes = [tune("Written", "https://a.example/1"), tune("", "https://a.example/2")]
-        let resolved = await resolveLinks(tunes) { url in
+        let resolved = try await resolveLinks(tunes) { url in
             requested.add(url)
             return link(url, title: "Looked Up")
         } onProgress: { _ in
@@ -36,7 +36,7 @@ struct ResolveLinksTests {
         #expect(requested.urls == ["https://a.example/2"])
     }
 
-    @Test func aTuneTakesTheNameAndPerformerOfItsFirstKnownLink() async {
+    @Test func aTuneTakesTheNameAndPerformerOfItsFirstKnownLink() async throws {
         let answers = [
             "https://a.example/none": link("a", title: nil),
             "https://a.example/track": link(
@@ -47,7 +47,7 @@ struct ResolveLinksTests {
             tune("", "https://a.example/none", "https://a.example/track"), tune("", "https://a.example/page"),
             tune("", "https://a.example/none"),
         ]
-        let resolved = await resolveLinks(tunes) {
+        let resolved = try await resolveLinks(tunes) {
             answers[$0] ?? link($0, title: nil)
         } onProgress: { _ in
         }
@@ -57,12 +57,12 @@ struct ResolveLinksTests {
     }
 
     /// Every tune still goes to the review, which says how many it left out.
-    @Test func looksUpOnlyTheTunesThatOneImportAdds() async {
+    @Test func looksUpOnlyTheTunesThatOneImportAdds() async throws {
         let tunes = (0..<502).map { tune("", "https://a.example/\($0)") } + [tune("", "https://a.example/0")]
         #expect(linksToLookUp(tunes).count == 500)
         #expect(linksToLookUp([tunes[0], tunes[0]]).count == 1)
         let progress = Mutex<[LinkLookupProgress]>([])
-        let resolved = await resolveLinks(tunes) {
+        let resolved = try await resolveLinks(tunes) {
             link($0, title: "T")
         } onProgress: { step in
             progress.withLock { $0.append(step) }
@@ -73,9 +73,9 @@ struct ResolveLinksTests {
         #expect(progress.withLock(\.last) == LinkLookupProgress(done: 500, total: 500))
     }
 
-    @Test func atMostFiveLookupsRunAtOnce() async {
+    @Test func atMostFiveLookupsRunAtOnce() async throws {
         let running = Mutex((now: 0, most: 0))
-        _ = await resolveLinks((0..<30).map { tune("", "https://a.example/\($0)") }) { url in
+        _ = try await resolveLinks((0..<30).map { tune("", "https://a.example/\($0)") }) { url in
             running.withLock { count in
                 count.now += 1
                 count.most = max(count.most, count.now)
@@ -89,12 +89,12 @@ struct ResolveLinksTests {
         #expect((2...5).contains(running.withLock(\.most)))
     }
 
-    @Test func aServiceThatFailsTenTimesInARowIsSkipped() async {
+    @Test func aServiceThatFailsTenTimesInARowIsSkipped() async throws {
         let requested = Requested()
         let tunes =
             (0..<60).map { tune("", "https://down.example/\($0)") }
             + (0..<12).map { tune("", "https://up.example/\($0)") }
-        let resolved = await resolveLinks(tunes) { url in
+        let resolved = try await resolveLinks(tunes) { url in
             requested.add(url)
             if url.contains("down") { throw ServiceDown() }
             return link(url, title: "T")
@@ -106,9 +106,9 @@ struct ResolveLinksTests {
     }
 
     /// A link that a service knows nothing about is no failure of the service.
-    @Test func linksWithNoTitleDoNotStopTheirService() async {
+    @Test func linksWithNoTitleDoNotStopTheirService() async throws {
         let requested = Requested()
-        _ = await resolveLinks((0..<30).map { tune("", "https://up.example/\($0)") }) { url in
+        _ = try await resolveLinks((0..<30).map { tune("", "https://up.example/\($0)") }) { url in
             requested.add(url)
             return link(url, title: nil)
         } onProgress: { _ in
@@ -116,7 +116,27 @@ struct ResolveLinksTests {
         #expect(requested.urls.count == 30)
     }
 
-    @Test func theLookupsEndAfterThirtySecondsWithNoAnswer() async {
+    /// The lookups that ended by then are a part of the result, which nothing may use.
+    @Test(arguments: [0, 1, 7])
+    func aCancelDuringTheLookupsThrows(afterLookups count: Int) async {
+        let (started, start) = AsyncStream.makeStream(of: Void.self)
+        let tunes = (0..<12).map { tune("", "https://a.example/\($0)") }
+        let lookups = Task {
+            try await resolveLinks(tunes) { url in
+                if tunes[..<count].contains(where: { $0.links.first?.url == url }) { return link(url, title: "T") }
+                start.yield()
+                // Ends only when it is cancelled.
+                try await Task.sleep(for: .seconds(3600))
+                return link(url, title: "T")
+            } onProgress: { _ in
+            }
+        }
+        for await _ in started { break }
+        lookups.cancel()
+        await #expect(throws: CancellationError.self) { try await lookups.value }
+    }
+
+    @Test func theLookupsEndAfterThirtySecondsWithNoAnswer() async throws {
         let clock = ManualClock()
         var deadlines = clock.deadlines.makeAsyncIterator()
         let (answers, answer) = AsyncStream.makeStream(of: Void.self)
@@ -142,6 +162,6 @@ struct ResolveLinksTests {
         clock.advance(by: .seconds(10))
         #expect(await deadlines.next()?.offset == .seconds(50))
         clock.advance(by: .seconds(20))
-        #expect(await resolved.map(\.title) == ["T", ""])
+        #expect(try await resolved.map(\.title) == ["T", ""])
     }
 }

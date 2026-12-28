@@ -126,23 +126,25 @@ enum NameEvidence {
 
 /// What each column's name means beside the others, or nil for a name that is not known here.
 /// `hasMostly` says whether more than half of a column's values are of a kind.
-func meanings(of names: [ColumnName?], hasMostly: (Int, NameEvidence) -> Bool) -> [ColumnMeaning?] {
+func meanings(of names: [ColumnName?], hasMostly: (Int, NameEvidence) throws -> Bool) throws -> [ColumnMeaning?] {
     let hasCertainTitle = names.contains(.target(.title))
     let hasSong = names.contains(.song)
-    func trackIsTitle(_ column: Int) -> Bool { !hasCertainTitle && !hasSong && hasMostly(column, .words) }
-    let hasTrackTitle = names.indices.contains { names[$0] == .track && trackIsTitle($0) }
+    func trackIsTitle(_ column: Int) throws -> Bool {
+        try !hasCertainTitle && !hasSong && hasMostly(column, .words)
+    }
+    let hasTrackTitle = try names.indices.contains { try names[$0] == .track && trackIsTitle($0) }
 
-    return names.enumerated().map { column, name in
+    return try names.enumerated().map { column, name in
         switch name {
         case nil: nil
         case .target(let target): .target(target)
         case .song: hasCertainTitle ? nil : .target(.title)
-        case .track: trackIsTitle(column) ? .target(.title) : nil
+        case .track: try trackIsTitle(column) ? .target(.title) : nil
         case .name: hasCertainTitle || hasSong || hasTrackTitle ? nil : .target(.title)
-        case .source: .target(hasMostly(column, .onlyLinks) ? .links : .learnedFromNames)
+        case .source: .target(try hasMostly(column, .onlyLinks) ? .links : .learnedFromNames)
         case .tuning(let instruments): .tuning(instruments: instruments)
         case .instrument(let instruments):
-            hasMostly(column, .tuning(instruments: instruments)) ? .tuning(instruments: instruments) : nil
+            try hasMostly(column, .tuning(instruments: instruments)) ? .tuning(instruments: instruments) : nil
         }
     }
 }

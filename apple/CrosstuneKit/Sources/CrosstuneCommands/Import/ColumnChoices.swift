@@ -71,29 +71,31 @@ public struct ColumnChoices: Equatable, Sendable {
 extension ImportTable {
     /// Chooses what each column gives from its name, and then from its values. `played` holds the
     /// musician's instruments, which settle a tuning column that names none.
-    public func chooseColumns(played: Set<String>) -> ColumnChoices {
-        let values = ColumnValues(table: self, rows: valueRows(below: foundHeaderRow))
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    public func chooseColumns(played: Set<String>) throws -> ColumnChoices {
+        let values = try ColumnValues(table: self, rows: valueRows(below: foundHeaderRow))
         let headers = (0..<columnCount).map { column in foundHeaderRow.map { cell($0, column).text } ?? "" }
         let names = headers.map { ColumnName($0) }
 
         var draft = ColumnDraft(count: columnCount)
-        let nameMeanings = meanings(of: names) { column, evidence in
-            values.moreThanHalf(of: column, where: evidence.fits)
+        let nameMeanings = try meanings(of: names) { column, evidence in
+            try values.moreThanHalf(of: column, where: evidence.fits)
         }
         for (column, meaning) in nameMeanings.enumerated() {
             if let meaning { draft.give(meaning, to: column) }
         }
-        for column in names.indices where draft.isOpen(column) && !Task.isCancelled {
+        for column in names.indices where draft.isOpen(column) {
             let hasName = headers[column].unicodeScalars.contains(where: \.isLetterOrNumber)
-            if let meaning = meaning(of: column, name: names[column], hasName: hasName, values: values) {
+            if let meaning = try meaning(of: column, name: names[column], hasName: hasName, values: values) {
                 draft.give(meaning, to: column)
             }
         }
         if !draft.isTaken(.title) {
             let open = names.indices.filter { draft.isOpen($0) && names[$0] != .track }
-            if let title = titleColumn(among: open, values: values) { draft.give(.target(.title), to: title) }
+            if let title = try titleColumn(among: open, values: values) { draft.give(.target(.title), to: title) }
         }
-        let settled = draft.settled(played: played, values: values)
+        let settled = try draft.settled(played: played, values: values)
         return ColumnChoices(
             targets: settled.targets, headerRow: foundHeaderRow, played: played,
             fittingInstruments: settled.fittingInstruments)
@@ -102,32 +104,37 @@ extension ImportTable {
     /// What more than half of the column's values are.
     private func meaning(
         of column: Int, name: ColumnName?, hasName: Bool, values: ColumnValues
-    ) -> ColumnMeaning? {
-        func fits(_ matches: (ScalarText) -> Bool) -> Bool {
-            values.moreThanHalf(of: column) { matches(Array($0.text.unicodeScalars)[...]) }
+    ) throws -> ColumnMeaning? {
+        func fits(_ matches: (ScalarText) -> Bool) throws -> Bool {
+            try values.moreThanHalf(of: column) { matches(Array($0.text.unicodeScalars)[...]) }
         }
-        if values.moreThanHalf(of: column, where: \.isOnlyLinks) { return .target(.links) }
+        if try values.moreThanHalf(of: column, where: \.isOnlyLinks) { return .target(.links) }
         // An instrument alone is a tuning column by its own instruments only
         var isInstrument = false
         if case .instrument = name { isInstrument = true }
-        if !isInstrument, fits(isTuningInLetters) { return .tuning(instruments: Vocabulary.instruments) }
-        if fits({ WrittenStatus.status($0, isMarked: true) != nil }) { return .target(.status) }
-        if fits({ writtenModes($0) != nil }) { return .target(.modes) }
-        if fits({ writtenTimeSignature($0) != nil }) { return .target(.timeSignature) }
+        if !isInstrument, try fits(isTuningInLetters) { return .tuning(instruments: Vocabulary.instruments) }
+        if try fits({ WrittenStatus.status($0, isMarked: true) != nil }) { return .target(.status) }
+        if try fits({ writtenModes($0) != nil }) { return .target(.modes) }
+        if try fits({ writtenTimeSignature($0) != nil }) { return .target(.timeSignature) }
         // Last, and only with no name: a column such as `Section` holds A and B too
-        if !hasName, fits({ WrittenKey($0, letterCase: .any) != nil }) { return .target(.key) }
+        if !hasName, try fits({ WrittenKey($0, letterCase: .any) != nil }) { return .target(.key) }
         return nil
     }
 
     /// The column with the most different texts, of those that hold words and not keys.
-    private func titleColumn(among columns: [Int], values: ColumnValues) -> Int? {
+    private func titleColumn(among columns: [Int], values: ColumnValues) throws -> Int? {
+        var check = CancellationCheck()
         var best: (column: Int, count: Int)?
         for column in columns {
-            guard values.moreThanHalf(of: column, where: { $0.text.unicodeScalars.contains(where: \.isLetter) }),
-                !values.moreThanHalf(
+            guard try values.moreThanHalf(of: column, where: { $0.text.unicodeScalars.contains(where: \.isLetter) }),
+                try !values.moreThanHalf(
                     of: column, where: { WrittenKey(Array($0.text.unicodeScalars)[...], letterCase: .any) != nil })
             else { continue }
-            let count = Set(values[column].untilCancelled().map { FoldedText($0.text) }).count
+            let texts = try values[column].map { cell in
+                try check.step()
+                return FoldedText(cell.text)
+            }
+            let count = Set(texts).count
             if count > best?.count ?? 0 { best = (column, count) }
         }
         return best?.column
@@ -169,20 +176,20 @@ private struct ColumnDraft {
     /// the instruments that fit each of those columns.
     func settled(
         played: Set<String>, values: ColumnValues
-    ) -> (targets: [ColumnTarget], fittingInstruments: [Int: [String]]) {
+    ) throws -> (targets: [ColumnTarget], fittingInstruments: [Int: [String]]) {
         var draft = self
         var fittingInstruments: [Int: [String]] = [:]
         for (column, possible) in possibleInstruments.sorted(by: { $0.key < $1.key }) {
-            if values.nameTheirInstruments(in: column) {
+            if try values.nameTheirInstruments(in: column) {
                 draft.targets[column] = .tunings
                 continue
             }
-            let tunings = Set(values[column].untilCancelled().map { TextKey($0.text) })
+            let tunings = Set(values[column].map { TextKey($0.text) })
             if tunings.isEmpty {
                 draft.targets[column] = .dontImport
                 continue
             }
-            let fitting = CrosstuneCommands.fittingInstruments(among: possible, tunings: tunings)
+            let fitting = try CrosstuneCommands.fittingInstruments(among: possible, tunings: tunings)
             fittingInstruments[column] = fitting
             if let instrument = onlyInstrument(of: fitting, played: played) {
                 draft.give(.tuning(instrument: instrument), to: column, whenTaken: .chooseInstrument)

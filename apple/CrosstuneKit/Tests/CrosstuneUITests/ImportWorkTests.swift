@@ -135,14 +135,35 @@ extension ImportSourcesTests {
         #expect(model.canAdd)
     }
 
-    @Test func backDuringTheReadOfAChangedColumnKeepsTheChange() async throws {
+    /// A way out of the page while a changed column is read.
+    enum WayOut: CaseIterable {
+        case back, close
+    }
+
+    /// The read can take seconds, and its end would keep the change.
+    @Test(arguments: WayOut.allCases, [false, true])
+    func leavingDuringTheReadOfAChangedColumnAsksFirst(wayOut: WayOut, isLeaving: Bool) async throws {
         let model = try await pasted(Self.keyTable, isWide: false)
         let read = model.setTarget(.dontImport, forColumn: 1)
-        model.back()
+        switch wayOut {
+        case .back: model.back()
+        case .close: model.requestClose()
+        }
+        #expect(model.confirmsDiscard)
+        #expect(model.page == .columns)
+
+        if isLeaving { model.discard() } else { model.confirmsDiscard = false }
+        #expect(model.isReading != isLeaving)
         await read?.value
-        #expect(model.columnChoices?.targets[1] == .dontImport)
-        model.back()
-        #expect(model.page == .paste)
+        #expect(model.isClosed == (isLeaving && wayOut == .close))
+        #expect(model.page == (isLeaving && wayOut == .back ? .paste : .columns))
+        if !isLeaving { #expect(model.columns?.choices.targets[1] == .dontImport) }
+
+        // With no read of a changed column, nothing is lost and nothing is asked.
+        if !isLeaving, wayOut == .back {
+            model.back()
+            #expect(model.page == .paste)
+        }
     }
 
     @Test func aWindowThatGetsNarrowDuringTheQuestionStillLeadsToAColumnThatWaits() async throws {
@@ -201,9 +222,9 @@ extension ImportSourcesTests {
 
     private struct Refused: Error {}
 
-    /// A reader that a cancel stopped gives a part of its result, or an error about the file.
+    /// The last part of a read can end with a result, or with an error about the file, after a cancel.
     @Test(arguments: [false, true])
-    func aCancelledReadGivesNeitherAPartNorAnErrorOfTheFile(throwsError: Bool) async {
+    func aCancelledReadGivesNeitherAResultNorAnErrorOfTheFile(throwsError: Bool) async {
         await #expect(throws: CancellationError.self) {
             try await Task {
                 try await ImportParser().run {

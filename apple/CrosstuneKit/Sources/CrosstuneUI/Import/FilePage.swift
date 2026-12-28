@@ -72,16 +72,18 @@ private struct ChooseFileButton: View {
         HStack(spacing: 12) {
             Button(ImportCopy.chooseFileButton, action: pickFile)
                 .disabled(!model.canOpenFiles)
-            if model.isReading { FileReadProgress() }
+            if model.isReading { SourceReadProgress(label: ImportCopy.readingFile) }
         }
     }
 }
 
-/// Shows that a file or one of its tabs is read, with no measure of how far that is.
-struct FileReadProgress: View {
+/// Shows that a file, one of its tabs, or a text is read, with no measure of how far that is.
+struct SourceReadProgress: View {
+    let label: String
+
     var body: some View {
         ProgressView()
             .controlSize(.small)
-            .accessibilityLabel(ImportCopy.readingFile)
+            .accessibilityLabel(label)
     }
 }

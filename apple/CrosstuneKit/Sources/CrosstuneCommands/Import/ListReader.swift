@@ -19,8 +19,8 @@ public struct ListRead: Equatable, Sendable {
 /// follows too.
 public enum ListReader {
     /// - Throws: ``ImportTextError/tooLarge`` when there are too many lines or tunes, or a line is too
-    ///   long.
-    public static func read(_ text: String) throws(ImportTextError) -> ListRead {
+    ///   long. `CancellationError` once the task is cancelled.
+    public static func read(_ text: String) throws -> ListRead {
         var read = ListRead(tunes: [], lineCount: 0)
         try read.add(text)
         return read
@@ -34,15 +34,17 @@ public enum ListReader {
 
 extension ListRead {
     /// Reads the next part of a list. The headings of the earlier parts are not in force in it.
-    mutating func add(_ text: String) throws(ImportTextError) {
+    mutating func add(_ text: String) throws {
         let sources = ListReader.linesWithText(of: text)
         lineCount += sources.count
         guard lineCount <= Self.lineLimit,
             sources.allSatisfy({ $0.utf16Count <= TableSize.characterLimitOfCell })
-        else { throw .tooLarge }
+        else { throw ImportTextError.tooLarge }
         var headings = HeadingsInForce()
 
-        for source in sources.untilCancelled() {
+        var check = CancellationCheck()
+        for source in sources {
+            try check.step()
             let line = ListLine(source)
             if let heading = ListHeading(line.text[...]) {
                 headings.add(heading)
@@ -58,7 +60,7 @@ extension ListRead {
                         looseTuning: tune.values.tuning, status: headings.status, links: line.links(of: tune),
                         source: writtenLine))
             }
-            guard tunes.count <= Self.tuneLimit else { throw .tooLarge }
+            guard tunes.count <= Self.tuneLimit else { throw ImportTextError.tooLarge }
         }
     }
 }

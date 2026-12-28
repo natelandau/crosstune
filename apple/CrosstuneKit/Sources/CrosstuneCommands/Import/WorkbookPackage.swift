@@ -20,16 +20,19 @@ struct WorkbookPackage {
     }
 
     /// Unpacks the parts with these comparable names, each one once, in the order of the zip file.
-    mutating func unpack(
-        _ names: Set<TextKey>, _ read: (_ name: TextKey, _ part: Data) throws(WorkbookError) -> Void
-    ) throws(WorkbookError) {
-        guard names.allSatisfy({ $0.text.utf8.count <= ZipDirectory.nameLimit }) else { throw .tooLarge }
+    ///
+    /// - Throws: ``WorkbookError``, what `read` throws, or `CancellationError` once the task is
+    ///   cancelled.
+    mutating func unpack(_ names: Set<TextKey>, _ read: (_ name: TextKey, _ part: Data) throws -> Void) throws {
+        guard names.allSatisfy({ $0.text.utf8.count <= ZipDirectory.nameLimit }) else {
+            throw WorkbookError.tooLarge
+        }
         let found = directory.found(names)
         let archive: Archive
         do {
             archive = try Archive(data: directory.file(with: found), accessMode: .read)
         } catch {
-            throw .notAWorkbook
+            throw WorkbookError.notAWorkbook
         }
         var unpackedCount = 0
         for (name, entry) in zip(found, archive) {
@@ -37,33 +40,35 @@ struct WorkbookPackage {
             unpackedCount += 1
         }
         // A part that is missing, or whose header the archive cannot read
-        guard unpackedCount == names.count else { throw .notAWorkbook }
+        guard unpackedCount == names.count else { throw WorkbookError.notAWorkbook }
     }
 
-    mutating func unpack(_ name: TextKey, with reader: some WorkbookPartReader) throws(WorkbookError) {
-        try unpack([name]) { _, part throws(WorkbookError) in try parse(part, with: reader) }
+    mutating func unpack(_ name: TextKey, with reader: some WorkbookPartReader) throws {
+        try unpack([name]) { _, part in try parse(part, with: reader) }
     }
 
-    private mutating func bytes(of entry: Entry, in archive: Archive) throws(WorkbookError) -> Data {
+    private mutating func bytes(of entry: Entry, in archive: Archive) throws -> Data {
         var part = Data()
         do {
             // The checksum is not compared, so a file opens here when it opens in the web client
             _ = try archive.extract(entry, bufferSize: Self.chunkSize, skipCRC32: true) { chunk in
                 unpackedBytes += chunk.count
                 guard unpackedBytes <= Self.byteLimit else { throw WorkbookError.tooLarge }
-                try Task.checkCancellation()
+                try CancellationCheck.checkNow()
                 part.append(chunk)
             }
         } catch let error as WorkbookError {
             throw error
+        } catch let error as CancellationError {
+            throw error
         } catch {
-            throw .notAWorkbook
+            throw WorkbookError.notAWorkbook
         }
         return part
     }
 
     /// The relationships of a part, or of the whole package for an empty name.
-    mutating func relationships(of name: TextKey) throws(WorkbookError) -> [WorkbookRelationship] {
+    mutating func relationships(of name: TextKey) throws -> [WorkbookRelationship] {
         var folder = name.text.unicodeScalars.split(separator: "/", omittingEmptySubsequences: false)
             .map { String($0) }
         let file = folder.popLast() ?? ""

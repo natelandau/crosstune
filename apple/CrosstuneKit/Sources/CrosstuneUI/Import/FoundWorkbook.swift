@@ -18,10 +18,12 @@ struct FoundWorkbook: Sendable {
     let tabs: [Tab]
 
     /// Cleans the cells of every tab, which is slow for a large file.
-    init(_ workbook: Workbook, name: String) {
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    init(_ workbook: Workbook, name: String) throws {
         self.name = name
-        tabs = workbook.tabs.enumerated().map { index, tab in
-            let found = FoundTable(table: ImportTable(rows: tab.rows), date1904: workbook.date1904)
+        tabs = try workbook.tabs.enumerated().map { index, tab in
+            let found = FoundTable(table: try ImportTable(rows: tab.rows), date1904: workbook.date1904)
             return Tab(
                 id: index, name: tab.name, found: found, rowCount: found.table.filledRowCount,
                 isBlank: found.isBlank)

@@ -35,38 +35,46 @@ extension ImportTable {
     /// actor. Reading a tune is the slow part, so the ones past `limit` are only counted.
     ///
     /// `date1904` as for ``tunes(with:date1904:)``.
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
     public func read(
         with choices: ColumnChoices, date1904: Bool = false, limit: Int = importTuneLimit
-    ) -> TableReading {
-        let rows = valueRows(below: choices.headerRow)
-        let values = ColumnValues(table: self, rows: rows)
-        let reader = rowReader(of: rows, with: choices, date1904: date1904)
+    ) throws -> TableReading {
+        let rows = try valueRows(below: choices.headerRow)
+        let values = try ColumnValues(table: self, rows: rows)
+        let reader = try rowReader(of: rows, with: choices, date1904: date1904)
+        var check = CancellationCheck()
         var tunes: [RowTune] = []
-        var unreadRows = rows[...]
-        while let reader, tunes.count < limit, !Task.isCancelled, let row = unreadRows.popFirst() {
-            if let tune = reader.tune(row: row) { tunes.append(RowTune(row: row, tune: tune)) }
+        var tuneCount = reader == nil ? rows.count : 0
+        if let reader {
+            for row in rows {
+                try check.step()
+                if tunes.count == limit {
+                    if reader.givesTune(row: row) { tuneCount += 1 }
+                } else if let tune = reader.tune(row: row) {
+                    tunes.append(RowTune(row: row, tune: tune))
+                    tuneCount += 1
+                }
+            }
         }
         return TableReading(
-            columns: choices.targets.indices.map { column in
-                summary(
+            columns: try choices.targets.indices.map { column in
+                try summary(
                     of: column, headerRow: choices.headerRow, values: values,
                     fittingInstruments: choices.fittingInstruments[column] ?? [])
             },
-            tunes: tunes,
-            tuneCount: reader.map { reader in tunes.count + unreadRows.untilCancelled().count(where: reader.givesTune) }
-                ?? rows.count,
-            firstRows: Array(rows.prefix(limit)))
+            tunes: tunes, tuneCount: tuneCount, firstRows: Array(rows.prefix(limit)))
     }
 
     private func summary(
         of column: Int, headerRow: Int?, values: ColumnValues, fittingInstruments: [String]
-    ) -> ColumnSummary {
-        ColumnSummary(
+    ) throws -> ColumnSummary {
+        try ColumnSummary(
             name: headerRow.map { cell($0, column).text } ?? "",
             samples: values[column].prefix(Self.sampleCount).map { Self.sample($0.shownText) },
             nameTheirInstruments: values.nameTheirInstruments(in: column),
             instrumentsWithEveryTuning: LooseTuningQuestion(
-                tunings: values[column].untilCancelled().map(\.text), instruments: fittingInstruments
+                tunings: values[column].map(\.text), instruments: fittingInstruments
             ).instrumentsWithEveryTuning)
     }
 
@@ -96,16 +104,25 @@ extension TableCell {
 }
 
 extension LooseTuningQuestion {
-    /// Counts for each of the instruments how many of the tunings it has.
-    fileprivate init(tunings: [String], instruments: [String]) {
+    /// Counts for each of the instruments how many of the tunings of a column it has.
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    fileprivate init(tunings: [String], instruments: [String]) throws {
+        var check = CancellationCheck()
         var counts: [TextKey: Int] = [:]
         if instruments.count > 1 {
-            for tuning in tunings.untilCancelled() { counts[TextKey(tuning), default: 0] += 1 }
+            for tuning in tunings {
+                try check.step()
+                counts[TextKey(tuning), default: 0] += 1
+            }
         }
         self.init(
             tuneCount: tunings.count,
-            instruments: instruments.map { instrument in
-                let having = counts.untilCancelled().filter { suggestedTuning($0.key.text, for: instrument) != nil }
+            instruments: try instruments.map { instrument in
+                let having = try counts.filter { tuning, _ in
+                    try check.step()
+                    return suggestedTuning(tuning.text, for: instrument) != nil
+                }
                 return InstrumentTunings(
                     instrument: instrument, tunings: having.map(\.key.text),
                     tuneCount: having.reduce(0) { $0 + $1.value })

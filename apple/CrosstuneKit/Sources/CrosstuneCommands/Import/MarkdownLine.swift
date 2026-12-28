@@ -14,9 +14,14 @@ struct MarkdownLine {
     let outline: [UInt8]
 
     /// The lines of a text, without those that would stop the package from finding a table.
-    static func lines(of text: String) -> [MarkdownLine] {
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    static func lines(of text: String) throws -> [MarkdownLine] {
         var lines: [MarkdownLine] = []
-        for written in importLines(of: text).map({ $0.trimmedSpaces() }).untilCancelled() where !isLeftOut(written) {
+        var check = CancellationCheck()
+        for written in importLines(of: text).lazy.map({ $0.trimmedSpaces() }) {
+            try check.step()
+            guard !isLeftOut(written) else { continue }
             let line = MarkdownLine(written)
             // Without an empty line between, a list line above a table hides the table
             if let last = lines.last, !last.written.isEmpty, !written.isEmpty, (last.row == nil) != (line.row == nil) {

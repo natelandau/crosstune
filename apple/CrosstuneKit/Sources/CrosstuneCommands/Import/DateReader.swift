@@ -8,9 +8,13 @@ enum DayOrder {
 
     /// The order that every date readable in one order only has, or nil when they differ or there
     /// are none.
-    init?(onlyOneIn texts: some Sequence<String>) {
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    init?(onlyOneIn texts: some Sequence<String>) throws {
         var only: DayOrder?
-        for text in texts.untilCancelled() {
+        var check = CancellationCheck()
+        for text in texts {
+            try check.step()
             guard let order = NumericDate(Array(text.unicodeScalars)[...])?.onlyOrder else { continue }
             if let only, only != order { return nil }
             only = order

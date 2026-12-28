@@ -69,8 +69,8 @@ struct ColumnsTests {
         let rows = try #require(fixture.rows ?? markdown??.rows)
         #expect(markdown??.otherTunes.map(\.withoutSource) == expected.otherTunes?.map(\.foundTune))
 
-        let table = ImportTable(rows: rows, isMarkdown: fixture.text != nil)
-        var choices = table.chooseColumns(played: Set(fixture.instruments))
+        let table = try ImportTable(rows: rows, isMarkdown: fixture.text != nil)
+        var choices = try table.chooseColumns(played: Set(fixture.instruments))
         for change in fixture.changes ?? [] {
             if let isColumnNames = change.columnNames {
                 choices.setFirstRowIsColumnNames(isColumnNames, in: table)
@@ -83,10 +83,10 @@ struct ColumnsTests {
         #expect(choices.headerRow == expected.headerRow)
         #expect(choices.targets == (try expected.targets.map { try ColumnTarget(sharedName: $0) }))
         #expect(
-            table.tunes(with: choices, date1904: fixture.date1904 ?? false) == expected.tunes.map(\.foundTune))
+            try table.tunes(with: choices, date1904: fixture.date1904 ?? false) == expected.tunes.map(\.foundTune))
         // The tunes past the limit are counted by a rule of its own, which must agree with the reader.
         if choices.hasTitle {
-            #expect(table.read(with: choices, limit: 0).tuneCount == expected.tunes.count)
+            #expect(try table.read(with: choices, limit: 0).tuneCount == expected.tunes.count)
         }
     }
 
@@ -113,9 +113,9 @@ struct LongRunOfMarksTests {
 
     /// Folding or comparing such a text again and again takes minutes.
     @Test(.timeLimit(.minutes(1)), arguments: ["Banjo", "Other"])
-    func readsAColumn(_ name: String) {
-        let table = ImportTable(rows: [["Title", name]] + Array(repeating: ["Lost Girl", marks], count: 10))
-        #expect(table.tunes(with: table.chooseColumns(played: [])).count == 10)
+    func readsAColumn(_ name: String) throws {
+        let table = try ImportTable(rows: [["Title", name]] + Array(repeating: ["Lost Girl", marks], count: 10))
+        #expect(try table.tunes(with: table.chooseColumns(played: [])).count == 10)
     }
 
     @Test(.timeLimit(.minutes(1))) func readsAList() throws {

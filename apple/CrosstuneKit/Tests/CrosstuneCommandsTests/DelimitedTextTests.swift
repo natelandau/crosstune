@@ -35,8 +35,8 @@ struct DelimitedTextTests {
     /// The file is the one that the export tests expect, so what the app writes can come back.
     @Test func readsTheTuningsOfAnExport() throws {
         let rows = try DelimitedText.rows(inFile: ImportText.decode(importFile("../export/tunes.csv")))
-        let table = ImportTable(rows: rows)
-        let tunes = table.tunes(with: table.chooseColumns(played: []))
+        let table = try ImportTable(rows: rows)
+        let tunes = try table.tunes(with: table.chooseColumns(played: []))
         #expect(
             tunes.map(\.tunings) == [
                 [:], ["violin": "Cross A (AEAE)", "guitar": "Standard (EADGBE)", "mandolin": "Standard (GDAE)"],

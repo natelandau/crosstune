@@ -59,6 +59,33 @@ struct ReviewSessionTests {
         review.rows.map { review.tuningChoices.settle($0.tune).tune.tunings[instrument] }
     }
 
+    /// A window that changes size again cancels the task that builds or refreshes the review.
+    @Test func aCancelledTaskGivesTheSameReview() async throws {
+        try await play(["violin", "mandolin"])
+        let first = try await store.read { db in try ReviewSession.Opening.read(db, userID: store.userID) }
+        try await addToCatalog("Cluck Old Hen")
+        let second = try await store.read { db in try ReviewSession.Opening.read(db, userID: store.userID) }
+
+        func build(isCancelled: Bool) async -> ReviewSession {
+            await Task {
+                if isCancelled { withUnsafeCurrentTask { $0?.cancel() } }
+                let review = ReviewSession(
+                    ListRead(tunes: [FoundTune(title: "Lost Girl", looseTuning: "GDAE")], lineCount: 1),
+                    opening: first, store: store, analytics: .noop)
+                review.answerTunings(.instrument("mandolin"))
+                review.refresh(second)
+                return review
+            }.value
+        }
+        let expected = await build(isCancelled: false)
+        let review = await build(isCancelled: true)
+        #expect(expected.tuningQuestion != nil)
+        #expect(review.tuningQuestion == expected.tuningQuestion)
+        #expect(review.answers == expected.answers)
+        #expect(review.outcome.rowsToWrite.map(\.tune) == expected.outcome.rowsToWrite.map(\.tune))
+        #expect(review.leftToChoose == expected.leftToChoose)
+    }
+
     // MARK: Same names
 
     @Test("Add waits for every answer, then merges and adds")

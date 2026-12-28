@@ -11,9 +11,9 @@ public struct MarkdownTable: Equatable, Sendable {
     /// Reads a pasted text, or gives nil when it has no table.
     ///
     /// - Throws: ``ImportTextError/tooLarge`` when the tables have too many cells or too much text, or
-    ///   when a line outside them is too long.
-    public init?(_ text: String) throws(ImportTextError) {
-        let lines = MarkdownLine.lines(of: text)
+    ///   when a line outside them is too long. `CancellationError` once the task is cancelled.
+    public init?(_ text: String) throws {
+        let lines = try MarkdownLine.lines(of: text)
         let tables = try markdownTables(in: lines)
         guard !tables.isEmpty else { return nil }
 
@@ -21,7 +21,7 @@ public struct MarkdownTable: Equatable, Sendable {
         // A table ends a list, so a heading gives nothing to the tunes below the next table
         var others = ListRead(tunes: [], lineCount: 0)
         var nextLine = 0
-        for table in tables.untilCancelled() {
+        for table in tables {
             try joined.add(table.rows)
             try others.add(Self.text(of: lines[nextLine..<table.lines.lowerBound]))
             nextLine = table.lines.upperBound
@@ -54,10 +54,12 @@ private struct JoinedTable {
     private var repeatedCellCount = 0
 
     /// Adds a table, whose first row holds its names.
-    mutating func add(_ added: [[String]]) throws(ImportTextError) {
+    mutating func add(_ added: [[String]]) throws {
         let width = added.lazy.map(\.count).max() ?? 0
         let addedNames = added[0] + Array(repeating: "", count: width - added[0].count)
-        for name in addedNames where name.utf16.count > TableSize.characterLimitOfCell { throw .tooLarge }
+        for name in addedNames where name.utf16.count > TableSize.characterLimitOfCell {
+            throw ImportTextError.tooLarge
+        }
 
         let texts = addedNames.map { TableCell($0).text }
         let places = try places(for: added, names: texts)
@@ -71,14 +73,16 @@ private struct JoinedTable {
             size.addCells(rows[0].count - countedNames)
             countedNames = rows[0].count
         }
-        guard !size.isTooLarge else { throw .tooLarge }
+        guard !size.isTooLarge else { throw ImportTextError.tooLarge }
 
-        for row in added.dropFirst().untilCancelled() {
+        var check = CancellationCheck()
+        for row in added.dropFirst() {
+            try check.step()
             let texts = zip(row, places).filter { !$0.0.isEmpty }
             let length = (texts.lazy.map(\.1).max() ?? -1) + 1
             for (text, _) in texts { size.addText(text) }
             size.addCells(length)
-            guard !size.isTooLarge else { throw .tooLarge }
+            guard !size.isTooLarge else { throw ImportTextError.tooLarge }
             var joinedRow = Array(repeating: "", count: length)
             for (text, place) in texts { joinedRow[place] = text }
             rows.append(joinedRow)
@@ -88,18 +92,18 @@ private struct JoinedTable {
 
     /// The place of each added column: the first column left with its name, or else with its meaning,
     /// or else a new one at the end. `names` are the cleaned names of the added table.
-    private mutating func places(for added: [[String]], names addedNames: [String]) throws(ImportTextError) -> [Int] {
+    private mutating func places(for added: [[String]], names addedNames: [String]) throws -> [Int] {
         // Taking a column copies them all
         try countRepeated(names.count)
         var left = columnsByName
         var places = addedNames.map { name in left.takeFirst(ColumnName.comparable(name)) }
 
-        let addedMeanings = meaningsOfNames(addedNames.map { ColumnName($0) }, in: added)
+        let addedMeanings = try meaningsOfNames(addedNames.map { ColumnName($0) }, in: added)
         if zip(places, addedMeanings).contains(where: { $0 == nil && $1 != nil }) {
             if names.contains(.track) { try countRepeated(rows.count + cellCount) }
             let taken = Set(places.compactMap(\.self))
             var leftByMeaning: [ColumnMeaning: ArraySlice<Int>] = [:]
-            for (place, meaning) in meaningsOfNames(names, in: rows).enumerated() where !taken.contains(place) {
+            for (place, meaning) in try meaningsOfNames(names, in: rows).enumerated() where !taken.contains(place) {
                 if let meaning { leftByMeaning[meaning, default: []].append(place) }
             }
             for (index, meaning) in addedMeanings.enumerated() where places[index] == nil {
@@ -127,14 +131,14 @@ extension Dictionary where Value == ArraySlice<Int> {
 
 /// What the names of a table mean when it is joined to another. Only the numbers of tracks need the
 /// values here: an instrument alone is no name, and `source` is always a person.
-private func meaningsOfNames(_ names: [ColumnName?], in rows: [[String]]) -> [ColumnMeaning?] {
+private func meaningsOfNames(_ names: [ColumnName?], in rows: [[String]]) throws -> [ColumnMeaning?] {
     var values: ColumnValues?
-    return meanings(of: names) { column, evidence in
+    return try meanings(of: names) { column, evidence in
         guard case .words = evidence else { return false }
         if values == nil {
-            let table = ImportTable(rows: rows, isMarkdown: true)
-            values = ColumnValues(table: table, rows: table.valueRows(below: 0))
+            let table = try ImportTable(rows: rows, isMarkdown: true)
+            values = try ColumnValues(table: table, rows: table.valueRows(below: 0))
         }
-        return values?.moreThanHalf(of: column, where: evidence.fits) ?? false
+        return try values?.moreThanHalf(of: column, where: evidence.fits) ?? false
     }
 }

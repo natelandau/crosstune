@@ -44,14 +44,16 @@ extension Workbook {
     /// the bytes, cells, and text are counted while they are read, and never taken from the file.
     ///
     /// - Throws: ``WorkbookError`` when the file is not a workbook that can be read, or is too large.
-    public static func read(_ data: Data) throws(WorkbookError) -> Workbook {
+    ///   `CancellationError` once the task is cancelled.
+    public static func read(_ data: Data) throws -> Workbook {
         if data.starts(with: compoundFileStart) {
-            throw data.range(of: encryptedPackageName) == nil ? .notAWorkbook : .passwordProtected
+            throw data.range(of: encryptedPackageName) == nil
+                ? WorkbookError.notAWorkbook : WorkbookError.passwordProtected
         }
         var package = try WorkbookPackage(data)
         let packageRelationships = try package.relationships(of: "")
         guard let workbookRelationship = packageRelationships.first(where: { $0.isType("officeDocument") }) else {
-            throw .notAWorkbook
+            throw WorkbookError.notAWorkbook
         }
         let workbookName = workbookRelationship.partName()
         let index = WorkbookIndexReader()
@@ -64,13 +66,13 @@ extension Workbook {
         var partNamesByID: [TextKey: TextKey] = [:]
         for sheet in index.sheets where !sheet.isHidden {
             let id = TextKey(sheet.relationshipID)
-            guard let relationship = relationshipsByID[id] else { throw .notAWorkbook }
+            guard let relationship = relationshipsByID[id] else { throw WorkbookError.notAWorkbook }
             guard relationship.isType("worksheet") else { continue }
             let part = partNamesByID[id] ?? relationship.partName()
             partNamesByID[id] = part
             sheets.append((sheet.name, part))
         }
-        guard !sheets.isEmpty else { throw .notAWorkbook }
+        guard !sheets.isEmpty else { throw WorkbookError.notAWorkbook }
 
         let strings = SharedStringsReader()
         if let relationship = relationships.first(where: { $0.isType("sharedStrings") }) {
@@ -80,7 +82,7 @@ extension Workbook {
         let tabCounts = Dictionary(sheets.map { ($0.part, 1) }, uniquingKeysWith: +)
         var size = TableSize()
         var rowsByPart: [TextKey: [[String]]] = [:]
-        try package.unpack(Set(tabCounts.keys)) { name, part throws(WorkbookError) in
+        try package.unpack(Set(tabCounts.keys)) { name, part in
             let reader = SheetReader(sharedStrings: strings.strings, tabCount: tabCounts[name] ?? 1, size: size)
             try parse(part, with: reader)
             size = reader.size

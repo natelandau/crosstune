@@ -72,8 +72,10 @@ public final class ImportModel {
     /// Reads a file's bytes, off the main actor. A test can hold a read open.
     var readFile: @Sendable (URL) async throws -> Data = { try ImportFile.read($0) }
     /// Reads a text into tunes, off the main actor. A test can hold a read open.
-    var readList: @Sendable (String) async throws -> ListRead
-    private let parser: ImportParser
+    var readList: @Sendable (String) async throws -> ListRead = { text in
+        try await ImportParser.shared.run { try ListReader.read(text) }
+    }
+    private let parser = ImportParser.shared
     /// Asks a link's service for its title, on this device. A test gives its own answers.
     var lookUpLink: @Sendable (String) async throws -> ResolvedLink = { try await LinkLookup().lookUp($0) }
 
@@ -100,9 +102,6 @@ public final class ImportModel {
         self.entry = entry
         isOfflineNow = isOffline
         self.hasImportService = hasImportService
-        let parser = ImportParser()
-        self.parser = parser
-        readList = { text in try await parser.run { try ListReader.read(text) } }
     }
 
     /// Reports the opening, once.
@@ -154,15 +153,16 @@ public final class ImportModel {
         }
     }
 
-    /// Goes back one page.
-    ///
-    /// Not while a changed column is read, which would lose the change.
+    /// Goes back one page, and stops a read that runs. A changed column that is still read would lose
+    /// its change, so then a question comes first.
     public func back() {
-        guard !isAdding, pendingChoices == nil else { return }
-        changePage { [showsColumnsOnReview] history in
-            history.goBack()
-            // The review shows them, so Back leads to where they came from.
-            if showsColumnsOnReview, history.current == .columns { history.goBack() }
+        guard !isAdding else { return }
+        askDiscard(when: pendingChoices != nil) { model in
+            model.changePage { [showsColumnsOnReview = model.showsColumnsOnReview] history in
+                history.goBack()
+                // The review shows them, so Back leads to where they came from.
+                if showsColumnsOnReview, history.current == .columns { history.goBack() }
+            }
         }
     }
 
@@ -421,8 +421,7 @@ public final class ImportModel {
             await self?.showLinkProgress(progress, for: page)
         }
         let result = await read(for: page) {
-            let named = await resolveLinks(list.tunes, lookUp: lookUpLink, onProgress: showProgress)
-            try Task.checkCancellation()
+            let named = try await resolveLinks(list.tunes, lookUp: lookUpLink, onProgress: showProgress)
             return (
                 ListRead(tunes: named, lineCount: list.lineCount), try await ReviewSession.Opening.read(from: store)
             )
@@ -466,7 +465,7 @@ public final class ImportModel {
         let (store, parser) = (store, parser)
         let result = await read(for: startReading()) {
             let opening = try await ReviewSession.Opening.read(from: store)
-            return (try await parser.run { ReadTable(tab.found, played: opening.played) }, opening)
+            return (try await parser.run { try ReadTable(tab.found, played: opening.played) }, opening)
         }
         switch result {
         case nil: return
@@ -581,7 +580,7 @@ public final class ImportModel {
         let (store, parser, found) = (store, parser, columns.found)
         let task = Task {
             let result = await read(for: page) {
-                let table = try await parser.run { ReadTable(found, choices: choices) }
+                let table = try await parser.run { try ReadTable(found, choices: choices) }
                 return (table, try await ReviewSession.Opening.read(from: store))
             }
             switch result {

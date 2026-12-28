@@ -18,13 +18,20 @@ public struct ImportTable: Sendable {
     let foundHeaderRow: Int?
 
     /// `isMarkdown` says that the first row holds the column names, as the standard for a Markdown
-    /// table has it. A task that is cancelled gets a part of the table, so check for that.
-    public init(rows: [[String]], isMarkdown: Bool = false) {
-        self.rows = rows.untilCancelled().map { row in
-            row.contains(where: hasExportMark) ? row.map(withoutExportMark) : row
+    /// table has it.
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    public init(rows: [[String]], isMarkdown: Bool = false) throws {
+        var check = CancellationCheck()
+        self.rows = try rows.map { row in
+            try check.step()
+            return row.contains(where: hasExportMark) ? row.map(withoutExportMark) : row
         }
-        cells = self.rows.untilCancelled().map { row in
-            let cells = row.untilCancelled().map { TableCell($0) }
+        cells = try self.rows.map { row in
+            let cells = try row.map { written in
+                try check.step()
+                return TableCell(written)
+            }
             return Array(cells[..<((cells.lastIndex { !$0.isEmpty } ?? -1) + 1)])
         }
         columnCount = cells.lazy.map(\.count).max() ?? 0
@@ -37,12 +44,16 @@ public struct ImportTable: Sendable {
 
     /// The rows that give values and tunes: those with a value below `headerRow`, without the ones
     /// that repeat the names, as a long sheet can do on every page.
-    func valueRows(below headerRow: Int?) -> [Int] {
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    func valueRows(below headerRow: Int?) throws -> [Int] {
         guard let headerRow else { return cells.indices.filter { !cells[$0].isEmpty } }
         let header = cells[headerRow]
         let foldedHeader = header.map { FoldedText($0.text) }
         let canRepeat = header.count { !$0.isEmpty } >= 2
-        return cells.indices.dropFirst(headerRow + 1).untilCancelled().filter { row in
+        var check = CancellationCheck()
+        return try cells.indices.dropFirst(headerRow + 1).filter { row in
+            try check.step()
             guard !cells[row].isEmpty else { return false }
             let repeatsHeader =
                 canRepeat && cells[row].count == header.count
@@ -56,16 +67,19 @@ public struct ImportTable: Sendable {
     }
 }
 
-/// The cells that count when a column is judged by what it holds: those with a value.
+/// The cells that count when a column is judged by what it holds: those with a value. Going through
+/// them throws `CancellationError` once the task is cancelled.
 struct ColumnValues {
     private let table: ImportTable
     /// The rows that have a value, for each column.
     private let rows: [[Int]]
 
-    init(table: ImportTable, rows: [Int]) {
+    init(table: ImportTable, rows: [Int]) throws {
         self.table = table
         var rowsByColumn: [[Int]] = Array(repeating: [], count: table.columnCount)
-        for row in rows.untilCancelled() {
+        var check = CancellationCheck()
+        for row in rows {
+            try check.step()
             for (column, cell) in table.cells[row].enumerated() where !cell.isEmpty { rowsByColumn[column].append(row) }
         }
         self.rows = rowsByColumn
@@ -74,13 +88,23 @@ struct ColumnValues {
     subscript(column: Int) -> some Collection<TableCell> { rows[column].lazy.map { table.cells[$0][column] } }
 
     /// Whether the column has values and each of them says which instruments its tunings are for.
-    func nameTheirInstruments(in column: Int) -> Bool {
-        !rows[column].isEmpty && rows[column].allSatisfy { tuningParts(in: table.rows[$0][column]) != nil }
+    func nameTheirInstruments(in column: Int) throws -> Bool {
+        var check = CancellationCheck()
+        return try !rows[column].isEmpty
+            && rows[column].allSatisfy { row in
+                try check.step()
+                return tuningParts(in: table.rows[row][column]) != nil
+            }
     }
 
     /// Whether more than half of the column's values match. A column with no values never does.
-    func moreThanHalf(of column: Int, where matches: (TableCell) -> Bool) -> Bool {
-        2 * self[column].untilCancelled().count(where: matches) > rows[column].count
+    func moreThanHalf(of column: Int, where matches: (TableCell) -> Bool) throws -> Bool {
+        var check = CancellationCheck()
+        let matchCount = try self[column].count { cell in
+            try check.step()
+            return matches(cell)
+        }
+        return 2 * matchCount > rows[column].count
     }
 }
 

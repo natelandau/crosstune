@@ -10,27 +10,39 @@ struct FoundMarkdownTable {
 }
 
 /// The tables that stand on their own in the text, not in a list or a quote.
-func markdownTables(in lines: [MarkdownLine]) throws(ImportTextError) -> [FoundMarkdownTable] {
+///
+/// - Throws: ``ImportTextError/tooLarge``, or `CancellationError` once the task is cancelled.
+func markdownTables(in lines: [MarkdownLine]) throws -> [FoundMarkdownTable] {
     guard lines.contains(where: \.canBeDivider) else { return [] }
     let blocks = lines.split { $0.row == nil }.filter { $0.dropFirst().contains(where: \.canBeDivider) }
     let rows = blocks.joined()
+    var check = CancellationCheck()
     // The package uses a few hundred bytes for each cell, the empty ones at the end of a row included
-    guard rows.reduce(0, { $0 + ($1.canBeDivider ? 0 : $1.cellCount) }) <= 1_000_000,
-        blocks.untilCancelled().reduce(0, { $0 + missingCellCount(in: $1) }) <= 500_000,
-        !rows.untilCancelled().contains(where: hasTooLongCell)
-    else { throw .tooLarge }
+    guard rows.reduce(0, { $0 + ($1.canBeDivider ? 0 : $1.cellCount) }) <= 1_000_000 else {
+        throw ImportTextError.tooLarge
+    }
+    let missingCellCount = try blocks.reduce(0) { count, block in
+        try check.step()
+        return count + missingCells(in: block)
+    }
+    let hasTooLongCells = try rows.contains { row in
+        try check.step()
+        return hasTooLongCell(row)
+    }
+    guard missingCellCount <= 500_000, !hasTooLongCells else { throw ImportTextError.tooLarge }
 
     var tables: [FoundMarkdownTable] = []
     // The package cannot be stopped once it has begun
-    guard !Task.isCancelled else { return tables }
-    for block in document(of: lines[...]).children.untilCancelled() {
+    try CancellationCheck.checkNow()
+    for block in document(of: lines[...]).children {
+        try check.step()
         if let table = block as? Table {
-            if let found = foundTable(table, in: lines[...]) { tables.append(found) }
+            if let found = try foundTable(table, in: lines[...]) { tables.append(found) }
         } else if block is Paragraph, let start = block.range.map({ $0.lowerBound.line - 1 }),
             lines.indices.contains(start), lines[start].row != nil
         {
             let end = lines[start...].firstIndex { $0.row == nil } ?? lines.endIndex
-            if let found = laterTable(in: lines[start..<end]) { tables.append(found) }
+            if let found = try laterTable(in: lines[start..<end]) { tables.append(found) }
         }
     }
     return tables
@@ -38,7 +50,7 @@ func markdownTables(in lines: [MarkdownLine]) throws(ImportTextError) -> [FoundM
 
 /// How many cells the rows of the table in a block have fewer than its line of names. The package adds
 /// them, and ends a table where it has added 524,288.
-private func missingCellCount(in block: ArraySlice<MarkdownLine>) -> Int {
+private func missingCells(in block: ArraySlice<MarkdownLine>) -> Int {
     guard let divider = firstDivider(in: block) else { return 0 }
     let nameCount = block[divider].cellCount
     return block[(divider + 1)...].reduce(0) { $0 + max(0, nameCount - $1.cellCount) }
@@ -55,22 +67,22 @@ private func firstDivider(in block: ArraySlice<MarkdownLine>) -> Int? {
 
 /// The first table in a block of lines where the package stopped at a line that only looks like a
 /// divider.
-private func laterTable(in block: ArraySlice<MarkdownLine>) -> FoundMarkdownTable? {
-    firstDivider(in: block).flatMap { tableAtStart(of: block[($0 - 1)...]) }
+private func laterTable(in block: ArraySlice<MarkdownLine>) throws -> FoundMarkdownTable? {
+    try firstDivider(in: block).flatMap { try tableAtStart(of: block[($0 - 1)...]) }
 }
 
-private func tableAtStart(of lines: ArraySlice<MarkdownLine>) -> FoundMarkdownTable? {
-    (document(of: lines).child(at: 0) as? Table).flatMap { foundTable($0, in: lines) }
+private func tableAtStart(of lines: ArraySlice<MarkdownLine>) throws -> FoundMarkdownTable? {
+    try (document(of: lines).child(at: 0) as? Table).flatMap { try foundTable($0, in: lines) }
 }
 
 /// Reads a table of the package. `lines` are the ones that it read.
-private func foundTable(_ table: Table, in lines: ArraySlice<MarkdownLine>) -> FoundMarkdownTable? {
+private func foundTable(_ table: Table, in lines: ArraySlice<MarkdownLine>) throws -> FoundMarkdownTable? {
     // With text directly above a table, only the table's last line has its true place
     guard let end = table.range.map({ lines.startIndex + $0.upperBound.line }) else { return nil }
     let start = end - table.body.childCount - 2
     guard start >= lines.startIndex, end <= lines.endIndex else { return nil }
-    if start > lines.startIndex, lines[start - 1].row != nil { return tableAtStart(of: lines[start..<end]) }
-    return FoundMarkdownTable(table, in: lines[start..<end])
+    if start > lines.startIndex, lines[start - 1].row != nil { return try tableAtStart(of: lines[start..<end]) }
+    return try FoundMarkdownTable(table, in: lines[start..<end])
 }
 
 private func hasTooLongCell(_ line: MarkdownLine) -> Bool {
@@ -91,12 +103,14 @@ private func document(of lines: [[UInt8]]) -> Document {
 
 extension FoundMarkdownTable {
     /// `lines` are the names, the divider, and the rows.
-    fileprivate init(_ table: Table, in lines: ArraySlice<MarkdownLine>) {
+    fileprivate init(_ table: Table, in lines: ArraySlice<MarkdownLine>) throws {
         let bodyLines = lines.dropFirst(2)
         let names = Array(table.head.cells)
         var rows = [cellTexts(names, in: lines[lines.startIndex])]
         var wideRows: [Int: [Int]] = [:]
-        for (index, (row, line)) in zip(table.body.rows, bodyLines).enumerated().untilCancelled() {
+        var check = CancellationCheck()
+        for (index, (row, line)) in zip(table.body.rows, bodyLines).enumerated() {
+            try check.step()
             // The standard leaves out the cells past the last name
             if line.cellCount > names.count { wideRows[line.cellCount, default: []].append(index) }
             rows.append(cellTexts(row.cells, in: line))
@@ -109,7 +123,8 @@ extension FoundMarkdownTable {
             ]
             let wide = document(of: outlines + wideLines.map(\.outline)).child(at: 0) as? Table
             let wideRows = wide.map { Array($0.body.rows) } ?? []
-            for (place, (index, line)) in zip(indexes, wideLines).enumerated().untilCancelled() {
+            for (place, (index, line)) in zip(indexes, wideLines).enumerated() {
+                try check.step()
                 rows[index + 1] =
                     wideRows.indices.contains(place)
                     ? cellTexts(wideRows[place].cells, in: line) : line.cells.map(cellText)

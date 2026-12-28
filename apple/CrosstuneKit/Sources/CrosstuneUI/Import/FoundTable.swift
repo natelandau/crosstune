@@ -19,16 +19,20 @@ struct ReadTable: Sendable {
     let reading: TableReading
 
     /// Reads the table. It goes through every row, so make one off the main actor.
-    init(_ found: FoundTable, choices: ColumnChoices) {
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    init(_ found: FoundTable, choices: ColumnChoices) throws {
         self.found = found
         self.choices = choices
-        reading = found.table.read(with: choices, date1904: found.date1904)
+        reading = try found.table.read(with: choices, date1904: found.date1904)
     }
 
     /// Reads the table with the columns that its names and values suggest. `played` holds the
     /// musician's instruments.
-    init(_ found: FoundTable, played: Set<String>) {
-        self.init(found, choices: found.table.chooseColumns(played: played))
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    init(_ found: FoundTable, played: Set<String>) throws {
+        try self.init(found, choices: found.table.chooseColumns(played: played))
     }
 
     /// How many tunes the table and the text beside it give, also past the most that one import adds.

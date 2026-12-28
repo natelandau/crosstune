@@ -18,18 +18,18 @@ enum FoundData: Sendable {
     ) async throws -> FoundData {
         if let table = try await parser.run({ try table(inText: text, played: played) }) { return .table(table) }
         let read = try await readList(text)
-        return try await parser.run { .list(read, needsAI: needsAI(text, read: read)) }
+        return try await parser.run { .list(read, needsAI: try needsAI(text, read: read)) }
     }
 
     private static func table(inText text: String, played: Set<String>) throws -> ReadTable? {
         if let markdown = try MarkdownTable(text) {
             let found = FoundTable(
-                table: ImportTable(rows: markdown.rows, isMarkdown: true), otherTunes: markdown.otherTunes)
-            if !found.isBlank { return ReadTable(found, played: played) }
+                table: try ImportTable(rows: markdown.rows, isMarkdown: true), otherTunes: markdown.otherTunes)
+            if !found.isBlank { return try ReadTable(found, played: played) }
         }
         guard let rows = try DelimitedText.rows(inPaste: text) else { return nil }
-        let found = FoundTable(table: ImportTable(rows: rows))
-        return found.isBlank ? nil : ReadTable(found, played: played)
+        let found = FoundTable(table: try ImportTable(rows: rows))
+        return found.isBlank ? nil : try ReadTable(found, played: played)
     }
 
     /// Reads the bytes of a file, by the kind that its name gives.
@@ -40,18 +40,18 @@ enum FoundData: Sendable {
         switch url.pathExtension.lowercased() {
         case "xlsx":
             return try await parser.run {
-                let workbook = FoundWorkbook(
-                    try Workbook.read(data), name: url.deletingPathExtension().lastPathComponent)
+                let workbook = try FoundWorkbook(
+                    Workbook.read(data), name: url.deletingPathExtension().lastPathComponent)
                 let tabs = workbook.tabs.filter { !$0.isBlank }
                 guard let first = tabs.first else { throw ImportFile.ReadError.noTunes }
-                return tabs.count == 1 ? .table(ReadTable(first.found, played: played)) : .workbook(workbook)
+                return tabs.count == 1 ? .table(try ReadTable(first.found, played: played)) : .workbook(workbook)
             }
         case "csv", "tsv":
             return try await parser.run {
                 let rows = try DelimitedText.rows(inFile: ImportText.decode(data))
-                let found = FoundTable(table: ImportTable(rows: rows))
+                let found = FoundTable(table: try ImportTable(rows: rows))
                 guard !found.isBlank else { throw ImportFile.ReadError.noTunes }
-                return .table(ReadTable(found, played: played))
+                return .table(try ReadTable(found, played: played))
             }
         default:
             let text = try await parser.run { ImportText.decode(data) }

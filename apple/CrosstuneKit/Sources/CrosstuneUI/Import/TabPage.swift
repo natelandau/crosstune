@@ -15,7 +15,7 @@ struct TabPage: View {
                             question: ImportCopy.tabsNote
                         )
                         .contentMask()
-                        if model.isReading { FileReadProgress() }
+                        if model.isReading { SourceReadProgress(label: ImportCopy.readingFile) }
                     }
                 }
                 ReviewSection {

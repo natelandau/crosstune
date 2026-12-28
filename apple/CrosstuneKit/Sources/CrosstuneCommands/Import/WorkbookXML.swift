@@ -63,12 +63,14 @@ private enum XMLLimits {
 }
 
 /// Parses a part and gives its elements to the reader.
-func parse(_ part: Data, with reader: some WorkbookPartReader) throws(WorkbookError) {
+///
+/// - Throws: ``WorkbookError``, or `CancellationError` once the task is cancelled.
+func parse(_ part: Data, with reader: some WorkbookPartReader) throws {
     let xml = try plainXML(part)
     // An entity that a document type declares can fill the memory
-    guard xml.range(of: Data("<!DOCTYPE".utf8)) == nil else { throw .notAWorkbook }
+    guard xml.range(of: Data("<!DOCTYPE".utf8)) == nil else { throw WorkbookError.notAWorkbook }
     var attributes = AttributeCount()
-    guard xml.withUnsafeBytes({ attributes.staysInLimits($0) }) else { throw .tooLarge }
+    guard try xml.withUnsafeBytes({ try attributes.staysInLimits($0) }) else { throw WorkbookError.tooLarge }
 
     let delegate = WorkbookPartDelegate(reader)
     let parser = XMLParser(data: xml)
@@ -79,7 +81,7 @@ func parse(_ part: Data, with reader: some WorkbookPartReader) throws(WorkbookEr
     parser.externalEntityResolvingPolicy = .never
     let isWellFormed = parser.parse()
     if let error = delegate.error { throw error }
-    guard isWellFormed else { throw .notAWorkbook }
+    guard isWellFormed else { throw WorkbookError.notAWorkbook }
 }
 
 /// The part in UTF-8, under a declaration that says so. A declaration of the part itself can name
@@ -109,11 +111,11 @@ private struct AttributeCount {
 
     private var namespacesInPart = 0
 
-    mutating func staysInLimits(_ xml: UnsafeRawBufferPointer) -> Bool {
+    mutating func staysInLimits(_ xml: UnsafeRawBufferPointer) throws -> Bool {
         var index = 0
         var check = CancellationCheck()
-        // The parser stops at once after a cancel, so the rest need not be counted
-        while !check.isCancelled(), let start = xml[index...].firstIndex(of: UInt8(ascii: "<")) {
+        while let start = xml[index...].firstIndex(of: UInt8(ascii: "<")) {
+            try check.step()
             let content = xml[(start + 1)...]
             let isTag = content.first != UInt8(ascii: "!") && content.first != UInt8(ascii: "?")
             if !isTag, let marks = Self.textMarks.first(where: { content.starts(with: $0.start) }) {
@@ -177,7 +179,8 @@ private struct AttributeCount {
 }
 
 private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
-    private(set) var error: WorkbookError?
+    /// A ``WorkbookError``, or the `CancellationError` of a cancelled task.
+    private(set) var error: (any Error)?
     private let reader: any WorkbookPartReader
     /// The local names.
     private var openElements: [String] = []
@@ -188,7 +191,7 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
 
     init(_ reader: any WorkbookPartReader) { self.reader = reader }
 
-    private func forward(_ parser: XMLParser, _ step: () throws(WorkbookError) -> Void) {
+    private func forward(_ parser: XMLParser, _ step: () throws -> Void) {
         guard error == nil else { return }
         do {
             try step()
@@ -199,7 +202,7 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
     }
 
     private func refuse(_ parser: XMLParser) {
-        forward(parser) { () throws(WorkbookError) in throw .notAWorkbook }
+        forward(parser) { throw WorkbookError.notAWorkbook }
     }
 
     func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
@@ -220,10 +223,9 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
         let declared = Self.prefixes(declaredIn: attributes)
         prefixes.add(declared)
         declaredPrefixes.append(declared)
-        forward(parser) { () throws(WorkbookError) in
-            // Any error ends the parser, and the caller drops this one
-            guard !check.isCancelled() else { throw .notAWorkbook }
-            guard openElements.count < XMLLimits.depth else { throw .tooLarge }
+        forward(parser) {
+            try check.step()
+            guard openElements.count < XMLLimits.depth else { throw WorkbookError.tooLarge }
             try reader.startElement(
                 WorkbookElement(
                     name: name, attributes: attributes, parents: openElements, prefixes: prefixes))
@@ -257,7 +259,7 @@ private final class WorkbookPartDelegate: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
         let name = openElements.removeLast()
         prefixes.remove(declaredPrefixes.removeLast())
-        forward(parser) { () throws(WorkbookError) in
+        forward(parser) {
             try reader.endElement(name, parents: openElements)
         }
     }

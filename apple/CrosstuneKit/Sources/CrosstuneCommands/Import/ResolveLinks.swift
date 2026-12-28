@@ -39,18 +39,17 @@ public func linksToLookUp(_ tunes: [FoundTune]) -> [String] {
 /// their titles. A title that the person wrote is never replaced, and a tune whose links have no
 /// name keeps none.
 ///
-/// Cancelling the task ends the lookups early, with the names found by then.
-///
 /// - Parameters:
 ///   - clock: Times the end of the lookups when no service answers. A test passes a clock it moves by
 ///     hand.
 ///   - lookUp: Looks one link up, and throws only when its service does not work.
+/// - Throws: `CancellationError` once the task is cancelled.
 public func resolveLinks<C: Clock>(
     _ tunes: [FoundTune], clock: C = ContinuousClock(),
     lookUp: @escaping @Sendable (String) async throws -> ResolvedLink,
     onProgress: @Sendable (LinkLookupProgress) async -> Void
-) async -> [FoundTune] where C.Duration == Duration {
-    let links = await lookUpLinks(linksToLookUp(tunes), clock: clock, lookUp: lookUp, onProgress: onProgress)
+) async throws -> [FoundTune] where C.Duration == Duration {
+    let links = try await lookUpLinks(linksToLookUp(tunes), clock: clock, lookUp: lookUp, onProgress: onProgress)
     return tunes.map { tune in
         guard tune.title.isEmpty else { return tune }
         var named = tune
@@ -82,7 +81,7 @@ private enum LookupEvent: Sendable {
 private func lookUpLinks<C: Clock>(
     _ urls: [String], clock: C, lookUp: @escaping @Sendable (String) async throws -> ResolvedLink,
     onProgress: @Sendable (LinkLookupProgress) async -> Void
-) async -> [String: ResolvedLink] where C.Duration == Duration {
+) async throws -> [String: ResolvedLink] where C.Duration == Duration {
     guard !urls.isEmpty else { return [:] }
     var links: [String: ResolvedLink] = [:]
     var waiting = urls[...]
@@ -139,6 +138,7 @@ private func lookUpLinks<C: Clock>(
         }
         group.cancelAll()
     }
+    try Task.checkCancellation()
     return links
 }
 

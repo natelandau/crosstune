@@ -30,8 +30,11 @@ struct TuningPart {
         let (tuningText, writtenCapo) = Self.splitCapo(rest)
         let tuning = String(scalars: tuningText)
         guard
-            let instrument = fittingInstrument(
-                among: instruments, played: played, tunings: tuning.isEmpty ? [] : [TextKey(tuning)])
+            let instrument = instruments.count == 1
+                ? instruments[0]
+                : onlyInstrument(
+                    of: tuning.isEmpty ? instruments : keptInstruments(of: instruments, among: instruments, tuning),
+                    played: played)
         else { return nil }
 
         var value = Value(instrument: instrument)
@@ -83,20 +86,23 @@ func usableTuning(_ text: String, for instrument: String) -> String? {
     return text.unicodeScalars.count <= Vocabulary.Limits.Tune.tuning ? text : nil
 }
 
-/// The one instrument that has every known tuning, of those the musician plays, or else of all.
-func fittingInstrument(among possible: [String], played: Set<String>, tunings: Set<TextKey>) -> String? {
-    if possible.count == 1 { return possible[0] }
-    return onlyInstrument(of: fittingInstruments(among: possible, tunings: tunings), played: played)
-}
-
-/// The instruments that have every known tuning.
-func fittingInstruments(among possible: [String], tunings: Set<TextKey>) -> [String] {
+/// The instruments that have every known tuning of a column.
+///
+/// - Throws: `CancellationError` once the task is cancelled.
+func fittingInstruments(among possible: [String], tunings: Set<TextKey>) throws -> [String] {
+    var check = CancellationCheck()
     var fitting = possible
-    for tuning in tunings.untilCancelled() where !fitting.isEmpty {
-        let having = possible.filter { suggestedTuning(tuning.text, for: $0) != nil }
-        if !having.isEmpty { fitting.removeAll { !having.contains($0) } }
+    for tuning in tunings where !fitting.isEmpty {
+        try check.step()
+        fitting = keptInstruments(of: fitting, among: possible, tuning.text)
     }
     return fitting
+}
+
+/// The instruments of `fitting` that have the tuning, or all of them when none of `possible` has it.
+private func keptInstruments(of fitting: [String], among possible: [String], _ tuning: String) -> [String] {
+    let having = possible.filter { suggestedTuning(tuning, for: $0) != nil }
+    return having.isEmpty ? fitting : fitting.filter(having.contains)
 }
 
 /// The one instrument left of those the musician plays, or else of all.

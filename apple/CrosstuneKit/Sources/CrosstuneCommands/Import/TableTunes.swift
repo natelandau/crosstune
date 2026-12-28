@@ -6,20 +6,23 @@ extension ImportTable {
     /// none.
     ///
     /// `date1904` is ``Workbook/date1904`` for the tab of an Excel file, and false for other tables.
-    public func tunes(with choices: ColumnChoices, date1904: Bool = false) -> [FoundTune] {
-        let rows = valueRows(below: choices.headerRow)
-        return rowReader(of: rows, with: choices, date1904: date1904).map { rows.compactMap($0.tune) } ?? []
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    public func tunes(with choices: ColumnChoices, date1904: Bool = false) throws -> [FoundTune] {
+        try read(with: choices, date1904: date1904, limit: .max).tunes.map(\.tune)
     }
 
     /// Settles what every row needs to know about the columns, or gives nil with no column for the
     /// title.
-    func rowReader(of rows: [Int], with choices: ColumnChoices, date1904: Bool) -> RowReader? {
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    func rowReader(of rows: [Int], with choices: ColumnChoices, date1904: Bool) throws -> RowReader? {
         guard let titleColumn = choices.targets.firstIndex(of: .title) else { return nil }
         let dateColumn = choices.targets.firstIndex(of: .learnedOn)
         let dates = dateColumn.map { column in rows.lazy.map { cell($0, column).text } }
-        return RowReader(
+        return try RowReader(
             table: self, targets: choices.targets, titleColumn: titleColumn,
-            dates: DateReader(dayOrder: dates.flatMap { DayOrder(onlyOneIn: $0) }, date1904: date1904),
+            dates: DateReader(dayOrder: dates.flatMap { try DayOrder(onlyOneIn: $0) }, date1904: date1904),
             played: choices.played)
     }
 }

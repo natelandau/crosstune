@@ -20,6 +20,12 @@ struct PastePage: View {
                 .frame(maxHeight: .infinity)
                 // The text being read stays the one on screen.
                 .disabled(model.isReading)
+                .overlay(alignment: .bottomTrailing) {
+                    if model.isReading {
+                        SourceReadProgress(label: ImportCopy.readingText)
+                            .padding(12)
+                    }
+                }
             }
             .onAppear { isTextFocused = true }
         }
