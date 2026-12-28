@@ -200,40 +200,56 @@ interface LineRange {
 }
 
 /**
- * The first line of the innermost block that can go on after the end of a part, or null. `end` is
- * the number of lines in the part. After them comes one more line of plain text.
+ * Find the innermost block that can go on after the end of a part, or null. `end` is the number of
+ * lines in the part. After them comes one more line of plain text.
  */
-function openBlockStart(children: readonly Block[], end: number): number | null {
+function findOpenBlock(children: readonly Block[], end: number, isInQuote = false): Block | null {
   const last = children.at(-1)
   if (!last?.position) return null
-  if (last.type === 'blockquote') return openBlockStart(last.children, end)
+  if (last.type === 'blockquote') return findOpenBlock(last.children, end, true)
   const before = children.at(-2)
+  if (last.position.start.line <= end) return lastItem(last)
   // A line in a quote can be indented, and then it goes on with the last item of a list before it.
-  const isOpen = last.position.start.line <= end
-  const block = isOpen ? last : before?.type === 'list' ? before : null
-  const start = block?.type === 'list' ? block.children.at(-1)?.position : block?.position
-  return start ? start.start.line - 1 : null
+  return isInQuote && before?.type === 'list' ? lastItem(before) : null
+}
+
+function lastItem(block: Block): Block {
+  return block.type === 'list' ? (block.children.at(-1) ?? block) : block
+}
+
+/** A line that opens the same kind of block again, short because every later part starts with it. */
+function shortenOpening(line: string, { type, position }: Block): string {
+  if (line.length <= BLOCK_CHARACTERS_AT_ONCE) return line
+  const quote = line.startsWith('>') ? '> ' : ''
+  const start = (position?.start.column ?? 1) - 1
+  const text = line.slice(start, start + BLOCK_CHARACTERS_AT_ONCE)
+  if (type === 'code') return quote + text
+  // A tag cut short is no HTML. Any whole tag goes on to the next empty line.
+  if (type === 'html') return quote + (OPENS_LONG_BLOCK.test(text) ? text : '<b>')
+  return quote + (type === 'listItem' ? '- x' : 'x')
 }
 
 /** Find the blocks of code and HTML at the top level of a text. */
 function findBlocks(lines: readonly string[]): LineRange[] {
   const blocks: LineRange[] = []
   // The first line of a block that is still open opens it again in the next part.
-  let opening: number | null = null
+  let opening: { place: number; text: string } | null = null
   let next = 0
   while (next < lines.length) {
-    const places: number[] = opening === null ? [] : [opening]
+    const places: number[] = opening ? [opening.place] : []
+    const part: string[] = opening ? [opening.text] : []
     let characters = 0
     // An empty line can end a block, so a part never ends with one.
     while (
       next < lines.length &&
       (characters < BLOCK_CHARACTERS_AT_ONCE || lines[next - 1] === '')
     ) {
-      characters += (lines[next]?.length ?? 0) + 1
+      const line = lines[next] ?? ''
+      characters += line.length + 1
       places.push(next)
+      part.push(line)
       next += 1
     }
-    const part = places.map((place) => lines[place])
     if (next < lines.length) part.push(part.at(-1)?.startsWith('>') ? '> x' : 'x')
     const { children } = fromMarkdown(part.join('\n'), {
       extensions: [gfmTable(), WITHOUT_MARKS],
@@ -246,8 +262,12 @@ function findBlocks(lines: readonly string[]): LineRange[] {
       const firstLine = places[position.start.line - 1] ?? 0
       blocks.push({ firstLine, lastLine: (places[position.end.line] ?? next) - 1 })
     }
-    const start = openBlockStart(children, places.length)
-    opening = start === null ? null : (places[start] ?? null)
+    const block = findOpenBlock(children, places.length)
+    const start = (block?.position?.start.line ?? 1) - 1
+    opening = block && {
+      place: places[start] ?? 0,
+      text: shortenOpening(part[start] ?? '', block),
+    }
   }
   return blocks
 }
