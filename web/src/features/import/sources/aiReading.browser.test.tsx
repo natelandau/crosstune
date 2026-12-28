@@ -8,6 +8,7 @@ import type { CrosstuneDb } from '../../../db/schema'
 import { isAIAllowed, type AIReadKind } from '../../../db/types'
 import type { AIReadOutcome, SyncEngine } from '../../../sync/types'
 import { openTestDb } from '../../../test/db'
+import { nextFrame } from '../../../test/gestures'
 import { importSheet, mountImport, storedTitles } from '../../../test/importSheet'
 import { testSession } from '../../../test/providers'
 import { entitlementRow } from '../../../test/rows'
@@ -118,6 +119,14 @@ function heldReads(allowance: ReadAllowance | null = FREE) {
       answers[index]!(outcome)
     },
   }
+}
+
+type Reads = ReturnType<typeof heldReads>
+
+/** Ends once a read could have gone out after `held` ended, with frames to spare for its steps. */
+async function timeToSend({ engine }: Reads, ...held: Promise<unknown>[]) {
+  await Promise.all([...held, ...engine.readAllowance.mock.results.map(({ value }) => value)])
+  for (let frame = 0; frame < 5; frame += 1) await nextFrame()
 }
 
 async function dbThatAllows(...kinds: AIReadKind[]): Promise<CrosstuneDb> {
@@ -296,7 +305,6 @@ describe('what an import reports', () => {
     ])
   })
 
-  type Reads = ReturnType<typeof heldReads>
   const timeOut = async (reads: Reads, index: number) => {
     await button(ALLOW_AND_CONTINUE).click()
     await reads.answer(index, { kind: 'failed', cause: 'timed_out' })
@@ -555,22 +563,20 @@ describe('the answers of other devices', () => {
   ])('sends nothing after %s while they are fetched', async (_, kind, leave) => {
     const reads = heldReads(PREMIUM)
     const db = await dbThatAllows(kind)
-    const ends: ((isStored: boolean) => void)[] = []
-    // Only the press of Continue waits, not the way to it.
-    let isHeld = false
-    const pullLatest = () =>
-      isHeld ? new Promise<boolean>((resolve) => ends.push(resolve)) : Promise.resolve(true)
+    let end = () => {}
+    const held = new Promise<boolean>((resolve) => (end = () => resolve(true)))
+    const pullLatest = vi.fn(async () => true)
     mountImport({ db, engine: { ...reads.engine, pullLatest } })
     await READY[kind]()
-    isHeld = true
+    // Only the press of Continue waits, not the way to it.
+    pullLatest.mockClear().mockReturnValueOnce(held)
     await button(CONTINUE).click()
-    await expect.poll(() => ends.length).toBe(1)
+    await expect.poll(() => pullLatest.mock.calls.length).toBe(1)
     const shown = kind === 'text' ? READING_LIST : readingPageText(1, 1)
     await expect.element(dialog().getByRole('group', { name: shown })).toBeVisible()
     await leave()
-    ends[0]!(true)
-    // What a read would ask of the database first is answered before this.
-    for (let time = 0; time < 5; time += 1) await db.user_settings.count()
+    end()
+    await timeToSend(reads, held)
     expect(reads.sent).toEqual([])
     if (leave === goBack) await expect.element(button(CONTINUE)).toBeEnabled()
   })
@@ -583,23 +589,19 @@ describe('the answers of other devices', () => {
   ])('fetched behind the question about closing, %s', async (_, kind, isKept) => {
     const reads = heldReads(PREMIUM)
     const db = await dbThatAllows(kind)
-    let end: (() => void) | null = null
-    let isHeld = false
-    const pullLatest = () => {
-      if (!isHeld) return Promise.resolve(true)
-      isHeld = false
-      return new Promise<boolean>((resolve) => (end = () => resolve(true)))
-    }
+    let end = () => {}
+    const held = new Promise<boolean>((resolve) => (end = () => resolve(true)))
+    const pullLatest = vi.fn(async () => true)
     mountImport({ db, engine: { ...reads.engine, pullLatest } })
     await READY[kind]()
-    isHeld = true
+    pullLatest.mockClear().mockReturnValueOnce(held)
     await button(CONTINUE).click()
-    await expect.poll(() => end).not.toBeNull()
+    await expect.poll(() => pullLatest.mock.calls.length).toBe(1)
     await button(CANCEL).click()
     const closing = page.getByRole('alertdialog', { name: DISCARD_IMPORT_TITLE })
     await expect.element(closing).toBeVisible()
-    end!()
-    for (let time = 0; time < 5; time += 1) await db.user_settings.count()
+    end()
+    await timeToSend(reads, held)
     expect(reads.sent).toEqual([])
     if (isKept) {
       await userEvent.keyboard('{Escape}')
@@ -608,7 +610,7 @@ describe('the answers of other devices', () => {
     } else {
       await importSheet.discardReview()
       await expect.element(closing).not.toBeInTheDocument()
-      for (let time = 0; time < 5; time += 1) await db.user_settings.count()
+      await timeToSend(reads)
       expect(reads.sent).toEqual([])
     }
   })
@@ -1580,8 +1582,7 @@ describe('a list in text that needs AI', () => {
     unmount()
     release()
     await expect.poll(() => mayRead(db, 'text')).toBe(true)
-    // What a read would ask of the database first is answered before this.
-    for (let time = 0; time < 5; time += 1) await db.user_settings.count()
+    await timeToSend(reads, aiAnswersFor(db).written())
     expect(reads.sent).toEqual([])
   })
 
@@ -1597,8 +1598,8 @@ describe('a list in text that needs AI', () => {
     void answers.replaceAll(() => setAllAIAllowed(db, testSession.userId, false))
     mountImport({ db, engine: reads.engine })
     await paste(UNTIDY)
-    // What the check would ask of the database is answered before this.
-    for (let time = 0; time < 5; time += 1) await db.user_settings.count()
+    await timeToSend(reads)
+    expect(reads.sent).toEqual([])
     release()
     await expect.element(question(READ_TEXT_QUESTION)).toBeVisible()
     expect(reads.sent).toEqual([])

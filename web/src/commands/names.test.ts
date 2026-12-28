@@ -68,15 +68,19 @@ describe('renameName', () => {
     },
   )
 
-  it.each([
-    ['', 0],
-    ['  ', 0],
-    ['Bruce Molsky, Rayna Gellert', 2],
-  ])('refuses to rename to %j and writes nothing', async (to, count) => {
-    await db.recordings.put(recordingRow('rec-1', { players: 'Bruce', player_names: ['Bruce'] }))
-    await expect(renameName(db, 'Bruce', to)).rejects.toThrow(new RegExp(`got ${count}$`))
-    expect((await db.recordings.get('rec-1'))?.player_names).toEqual(['Bruce'])
-    expect(await pendingFor(db, 'recordings', 'rec-1')).toBeUndefined()
+  it.each(['', '  ', 'Bruce Molsky, Rayna Gellert'])(
+    'refuses to rename to %j and writes nothing',
+    async (to) => {
+      await db.recordings.put(recordingRow('rec-1', { players: 'Bruce', player_names: ['Bruce'] }))
+      await expect(renameName(db, 'Bruce', to)).rejects.toThrow()
+      expect((await db.recordings.get('rec-1'))?.player_names).toEqual(['Bruce'])
+      expect(await pendingFor(db, 'recordings', 'rec-1')).toBeUndefined()
+    },
+  )
+
+  it('leaves the typed names out of the error, which can be reported', async () => {
+    const renamed = renameName(db, 'Bruce', 'Bruce Molsky, Rayna Gellert')
+    await expect(renamed).rejects.toThrow(/^(?!.*(Bruce|Molsky|Rayna|Gellert))/s)
   })
 })
 
