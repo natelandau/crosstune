@@ -130,12 +130,22 @@ final class PhotoPages {
         }
     }
 
+    /// The photo whose button takes the place of the one of `id` once that photo is let go. Nil when there
+    /// is none, and when `id` is gone already.
+    func removablePage(nextTo id: PhotoPage.ID) -> PhotoPage.ID? {
+        guard let index = pages.firstIndex(where: { $0.id == id }) else { return nil }
+        let next = pages[(index + 1)...].first(where: \.canBeRemoved) ?? pages[..<index].last(where: \.canBeRemoved)
+        return next?.id
+    }
+
     /// Lets one photo go, unless ``PhotoPage/canBeRemoved`` says no. Gives the number that the page had,
     /// since the pages after it get other ones.
     func remove(_ id: PhotoPage.ID) -> Int? {
         guard let index = pages.firstIndex(where: { $0.id == id }), pages[index].canBeRemoved else { return nil }
         originals[id] = nil
         pages.remove(at: index)
+        // Nothing is left that it stopped.
+        if !hasPagesToSend { stop = nil }
         return index + 1
     }
 

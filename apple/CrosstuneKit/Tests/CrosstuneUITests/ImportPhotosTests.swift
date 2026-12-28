@@ -20,6 +20,12 @@ struct ImportPhotosTests {
         Angeline the Baker was the last one before the break and it went well, more of that please
         after the break it was mostly waltzes, I only remember that one of them was Tombigbee Waltz
         """
+    /// Longer than the API takes. Each line is long too, as a list of short ones needs no AI.
+    nonisolated private static let tooLongList =
+        untidyList
+        + (1...800).map {
+            "\nand one more tune that we played there once and that nobody could name, which is number \($0)"
+        }.joined()
 
     private let root = TemporaryRoot()
     private let store: CrosstuneStore
@@ -227,10 +233,7 @@ struct ImportPhotosTests {
         try await seed(text: true)
         let model = await opened(reason == .noService ? nil : service, connection: connection)
         model.choose(.paste)
-        model.text = Self.untidyList
-        if reason == .tooLong {
-            model.text += String(repeating: "\nand one more tune that we played there once", count: 1200)
-        }
+        model.text = reason == .tooLong ? Self.tooLongList : Self.untidyList
         await model.continueFromPaste()
 
         #expect(model.page == .review)
@@ -499,13 +502,7 @@ struct ImportPhotosTests {
         try await seed()
         let model = await opened(service, connection: connection)
         model.choose(.paste)
-        model.text = Self.untidyList
-        if reason == .tooLong {
-            // Each line is long too, as a list of short ones needs no AI.
-            model.text += (1...800).map {
-                "\nand one more tune that we played there once and that nobody could name, which is number \($0)"
-            }.joined()
-        }
+        model.text = reason == .tooLong ? Self.tooLongList : Self.untidyList
         await model.pressContinue()
         if isAskingAboutAI(model) {
             if reason == .notNow { model.declineAI() } else { await press({ await model.allowAI() }, in: model) }
@@ -713,6 +710,41 @@ struct ImportPhotosTests {
         #expect(service.sentTexts == [other])
     }
 
+    /// With Premium the first yes holds, but not for a list that the person did not want to send.
+    @Test(arguments: [false, true])
+    func aDeclinedTextAsksAgainBeforeItIsSent(isFile: Bool) async throws {
+        let service = FakeImportService(limit: nil)
+        try await seed()
+        let model = await opened(service)
+        func give(_ text: String) async throws {
+            if isFile { return try await open(text, asFileIn: model) }
+            if model.page == .review { model.back() } else { model.choose(.paste) }
+            model.text = text
+            await model.pressContinue()
+        }
+        try await give(Self.untidyList)
+        try await eventually { isAskingAboutAI(model) }
+        model.declineAI()
+        try await eventually { model.page == .review }
+        let other = Self.untidyList + "\nand one more that I forgot the name of, but it was in the key of G"
+        try await give(other)
+        try await eventually { isAskingAboutAI(model) }
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { model.page == .review }
+
+        service.answerText(.failure(.timedOut))
+        try await give(Self.untidyList)
+        try await eventually { isAskingAboutAI(model) || model.page == .review }
+        #expect(isAskingAboutAI(model))
+        #expect(service.sentTexts == [other])
+
+        // The new yes holds, also when no answer came.
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { model.page == .review }
+        try await give(Self.untidyList)
+        try await eventually { service.sentTexts == [other, Self.untidyList, Self.untidyList] }
+    }
+
     // MARK: Premium during the import
 
     /// A model with no free reads left, on the review of what the device found in a list.
@@ -773,10 +805,12 @@ struct ImportPhotosTests {
         #expect(service.allowanceRequests == 2)
     }
 
-    /// Nothing says when the limit of a day is over, and the API refuses the next text at no cost.
-    @Test func theLimitOfADayStopsOneTextOnly() async throws {
+    /// Nothing says when such a limit is over, and the API refuses the next text at no cost.
+    @Test(arguments: [UnreadList.dailyLimit, .notConfigured])
+    func aLimitThatATextMeetsStopsThatTextOnly(limit: UnreadList) async throws {
         let service = FakeImportService(limit: 3)
-        let model = try await reviewingUnreadList(.dailyLimit, service)
+        let model = try await reviewingUnreadList(limit, service)
+        #expect(model.canChoose(.photos))
         try await open(Self.longHeading, asFileIn: model)
         #expect(isAskingAboutAI(model))
     }
@@ -828,10 +862,13 @@ struct ImportPhotosTests {
         try await eventually { service.running == 0 }
     }
 
-    /// The person can turn reading with AI off on another device while the app waits.
-    @Test func theAnswerIsCheckedBeforeEverySend() async throws {
+    /// The person can turn reading with AI off on another device while the app waits. A new yes is for the
+    /// photos that wait, and not for one that was refused, which would use one more read.
+    @Test(arguments: [false, true])
+    func theAnswerIsCheckedBeforeEverySend(isFirstRefused: Bool) async throws {
         let service = FakeImportService()
         service.hold(1, 2)
+        if isFirstRefused { service.answer(page: 1, .failure(.refused)) }
         try await seed(photos: true)
         let model = try await holding(4, service)
         await model.pressContinue()
@@ -843,7 +880,7 @@ struct ImportPhotosTests {
         try await eventually { model.photos.isReading == false && model.reads.isLoading == false }
         #expect(model.page == .reading)
         #expect(service.sentPages == [1, 2])
-        #expect(model.photos.tunes.map(\.title) == ["Tune of page 1", "Tune of page 2"])
+        #expect(model.photos.tunes.map(\.page) == (isFirstRefused ? [2] : [1, 2]))
         #expect(model.isReadyToContinue)
 
         // The others wait for a new yes.
@@ -851,9 +888,13 @@ struct ImportPhotosTests {
         try await eventually { model.page == .permission(.photos) }
         #expect(service.sentPages == [1, 2])
         await press({ await model.allowAI() }, in: model)
-        try await eventually { model.page == .review }
+        try await eventually { model.photos.pages.suffix(2).allSatisfy(\.isRead) && model.photos.isReading == false }
         #expect(service.sentPages.sorted() == [1, 2, 3, 4])
-        #expect(titles(model) == (1...4).map { "Tune of page \($0)" })
+        #expect(model.photos.pages.first?.hasFailed == isFirstRefused)
+        if !isFirstRefused {
+            try await eventually { model.page == .review }
+            #expect(titles(model) == (1...4).map { "Tune of page \($0)" })
+        }
     }
 
     @Test func aSecondSendOfAPageChecksTheAnswerToo() async throws {
@@ -1310,10 +1351,10 @@ struct ImportPhotosTests {
         // Another device used two of the reads after this one asked how many are left.
         service.use(2)
         await model.pressContinue()
-        try await eventually { model.photos.isReading == false }
+        // The limit is noted only after the last answer.
+        try await eventually { !model.photos.isReading && model.reads.limitOnPhotos == .freeLimit }
 
         #expect(model.page == .reading)
-        #expect(model.reads.limitOnPhotos == .freeLimit)
         await model.pressContinue()
         #expect(model.page == .review)
         #expect(titles(model) == ["Tune of page 1", "Tune of page 2", "Tune of page 3"])
@@ -1628,6 +1669,33 @@ struct ImportPhotosTests {
         #expect(model.failure == ImportCopy.photosLeftOut(added: added, limit: .freeReads(left: 3)))
     }
 
+    enum LimitDuringARead: CaseIterable { case lastReadIsOut, lastReadIsUsed, limitOnThePage }
+
+    /// The page of a read says which limit leaves dropped photos out, once.
+    @Test(arguments: LimitDuringARead.allCases)
+    func photosDroppedOnThePageOfAReadAreNotLostWithNoWord(limit: LimitDuringARead) async throws {
+        let service = FakeImportService(limit: 1)
+        service.hold(1)
+        // The page stays, as no review opens.
+        service.answer(page: 1, .failure(limit == .limitOnThePage ? .dailyLimit : .refused))
+        try await seed(photos: true)
+        let model = try await holding(1, service)
+        await model.pressContinue()
+        try await eventually { service.sentPages == [1] }
+        if limit != .lastReadIsOut {
+            service.release(1)
+            // The limit is noted only after the last answer.
+            try await eventually {
+                !model.photos.isReading && !model.reads.isLoading && model.photosNote != nil
+            }
+        }
+        #expect((model.photoReadingNote != nil) == (limit == .limitOnThePage))
+        model.openFiles([try photoFile("page.jpg")])
+        #expect(model.photos.pages.count == 1)
+        let note = try #require(model.photosNote)
+        #expect(model.failure == (limit == .limitOnThePage ? nil : note))
+    }
+
     /// The two messages are about different photos.
     @Test func aPhotoThatCannotBeOpenedDoesNotHideThatOthersWereLeftOut() async throws {
         try await seed(photos: true)
@@ -1700,17 +1768,39 @@ struct ImportPhotosTests {
         try await eventually { model.photos.isAllRead }
     }
 
-    /// The API alone knows when the limit of a day is over, and it takes a photo to ask.
-    @Test func removingTheLastUnreadPhotoEndsTheLimitOfADay() async throws {
-        let service = FakeImportService()
-        service.answer(page: 1, .failure(.dailyLimit))
+    /// The buttons on screen can be of the photos before the last press.
+    @Test func aSecondPressForARemovedPhotoDoesNothing() async throws {
         try await seed(photos: true)
-        let model = try await holding(1, service)
+        let model = try await holding(3, FakeImportService())
+        let ids = model.photos.pages.map(\.id)
+        #expect(ids.map(model.photos.removablePage(nextTo:)) == [ids[1], ids[2], ids[1]])
+        #expect(model.removePhoto(ids[2]))
+        #expect(model.photos.removablePage(nextTo: ids[2]) == nil)
+        #expect(model.removePhoto(ids[2]) == false)
+        #expect(model.photos.pages.map(\.id) == [ids[0], ids[1]])
+    }
+
+    /// The API alone knows when the limit of a day is over, and it takes a photo to ask.
+    @Test(arguments: [false, true])
+    func removingTheLastUnreadPhotoEndsTheLimitOfADay(leavesAPhotoWithNoTunes: Bool) async throws {
+        let service = FakeImportService()
+        let last = leavesAPhotoWithNoTunes ? 2 : 1
+        service.answer(page: 1, .tunes([]))
+        service.answer(page: last, .failure(.dailyLimit))
+        try await seed(photos: true)
+        let model = try await holding(last, service)
         await model.pressContinue()
         try await eventually { model.canRetryPhotos }
         model.back()
-        try removePhoto(1, in: model)
+        try removePhoto(last, in: model)
         #expect(model.roomForPhotos > 0)
+        if leavesAPhotoWithNoTunes {
+            await model.pressContinue()
+            #expect(model.page == .reading)
+            #expect(model.photoReadingNote == nil)
+            #expect(model.canRetryPhotos == false)
+            model.back()
+        }
         model.back()
         #expect(model.page == .source)
         #expect(model.canChoose(.photos))

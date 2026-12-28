@@ -55,9 +55,7 @@ public enum CatalogCopy {
     }
 
     /// The device catalog's meta values that carry over to an account that has none of its own.
-    private static let copiedPreferences: [MetaKey] = [
-        .keepOffline, .catalogFilters, .listShowArchived, .aiReadingTurnedOff,
-    ]
+    private static let copiedPreferences: [MetaKey] = [.keepOffline, .catalogFilters, .listShowArchived]
 
     /// Copies every row and file of the device catalog into the account's store, queued for sync
     /// with its own ID and `updated_at`. Call when a person with tunes on the device signs in,
@@ -325,10 +323,11 @@ extension CatalogCopy {
         /// preferences, unless the account has its own.
         func copySettings(accountUserID: String) async throws {
             let deviceSettingsID = UserSettings.rowID(clerkUserID: CrosstuneStore.deviceStoreID)
-            let (settings, preferences) = try await device.read { db in
+            let (settings, preferences, aiReadingTurnedOff) = try await device.read { db in
                 (
                     try UserSettings.fetchOne(db, key: deviceSettingsID),
-                    try CatalogCopy.copiedPreferences.compactMap { key in try Meta.text(db, key).map { (key, $0) } }
+                    try CatalogCopy.copiedPreferences.compactMap { key in try Meta.text(db, key).map { (key, $0) } },
+                    try Meta.text(db, .aiReadingTurnedOff)
                 )
             }
             let accountSettingsID = UserSettings.rowID(clerkUserID: accountUserID)
@@ -342,6 +341,11 @@ extension CatalogCopy {
                     .insert(writer.db)
                 settings.id = accountSettingsID
                 try writer.put(settings, at: settings.updatedAt)
+                // It explains the answers about AI in these settings, and an account with its own can have
+                // allowed AI.
+                if let aiReadingTurnedOff {
+                    try Meta.setTextIfAbsent(writer.db, .aiReadingTurnedOff, to: aiReadingTurnedOff)
+                }
             }
             try afterEachTable(.userSettings)
         }

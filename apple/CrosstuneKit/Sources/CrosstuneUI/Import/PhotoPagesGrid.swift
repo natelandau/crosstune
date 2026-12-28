@@ -25,7 +25,7 @@ struct PhotoPagesGrid: View {
                 .accessibilityElement(children: .combine)
                 .overlay(alignment: .topTrailing) {
                     if page.canBeRemoved {
-                        Button(ImportCopy.removePage(index + 1), systemImage: "xmark") { remove(page, at: index) }
+                        Button(ImportCopy.removePage(index + 1), systemImage: "xmark") { remove(page.id) }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.icon(.circled))
                             // The photo under it can have any color.
@@ -37,12 +37,12 @@ struct PhotoPagesGrid: View {
         }
     }
 
-    private func remove(_ page: PhotoPage, at index: Int) {
-        let next =
-            pages[(index + 1)...].first(where: \.canBeRemoved) ?? pages[..<index].last(where: \.canBeRemoved)
-        model.removePhoto(page.id)
+    /// The photos can have changed since the button was drawn, so only the ID says which one it is.
+    private func remove(_ id: PhotoPage.ID) {
+        let next = model.photos.removablePage(nextTo: id)
+        guard model.removePhoto(id) else { return }
         // The button that was pressed is gone only after this update.
-        Task { focusedPage = next?.id }
+        Task { focusedPage = next }
     }
 }
 

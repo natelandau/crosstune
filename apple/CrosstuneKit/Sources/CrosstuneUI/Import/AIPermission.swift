@@ -9,8 +9,8 @@ enum AIPermission {
     enum Purpose {
         /// Shows the page of the photos, with the ones that were dropped, and the picker.
         case choosePhotos(PhotoPicker?, dropped: DroppedPhotos)
-        /// Sends the photos that wait.
-        case readPhotos
+        /// Sends the photos that wait, and also the ones that failed unless `onlyWaiting`.
+        case readPhotos(onlyWaiting: Bool)
         case readText(UntidyText)
     }
 

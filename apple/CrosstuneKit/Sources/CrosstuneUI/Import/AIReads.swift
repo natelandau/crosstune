@@ -180,8 +180,7 @@ final class AIReads {
         switch failure {
         case .freeLimit: metLimits = [.photos: failure, .text: failure]
         case .monthlyLimit: metLimits[kind] = failure
-        case .notConfigured: metLimits[.photos] = failure
-        case .dailyLimit: if kind == .photos { metLimits[kind] = failure }
+        case .dailyLimit, .notConfigured: if kind == .photos { metLimits[kind] = failure }
         case .offline, .notAllowed, .refused, .unreadable, .timedOut, .privatePlaylist, .other: break
         }
     }

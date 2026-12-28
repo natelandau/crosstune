@@ -235,10 +235,12 @@ private let tuneNotYoursReason = "tune_id does not reference one of your tunes"
     let accountSettings = UserSettings(
         id: UserSettings.rowID(clerkUserID: accountID), createdAt: noon, serverSeq: 3, tunerA4Hz: 440)
     try await account.write { writer in try accountSettings.insert(writer.db) }
+    try await device.setMeta(.aiReadingTurnedOff, to: true)
 
     try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
 
     #expect(try await account.read { db in try UserSettings.fetchAll(db) } == [accountSettings])
+    #expect(try await account.meta(.aiReadingTurnedOff, as: Bool.self) == nil)
     #expect(try await outboxRowIDs(account).contains(accountSettings.id) == false)
 }
 

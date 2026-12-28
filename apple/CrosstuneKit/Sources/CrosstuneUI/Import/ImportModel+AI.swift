@@ -65,7 +65,7 @@ extension ImportModel {
             analytics.send(.aiReadingAnswered(kind: permission.readingKind, allowed: true))
             switch purpose {
             case .choosePhotos(let picker, let dropped): showPhotos(with: picker, adding: dropped)
-            case .readPhotos: readPhotos()
+            case .readPhotos(let onlyWaiting): readPhotos(onlyWaiting: onlyWaiting)
             case .readText(let untidy):
                 declinedTexts.remove(untidy.key)
                 readWithAI(untidy)
@@ -235,8 +235,7 @@ extension ImportModel {
     func addPhotos(_ chosen: [ChosenPhoto], leftOut leftOutCount: Int = 0) {
         let taken = Array(chosen.prefix(roomForPhotos))
         let isAnyLeftOut = leftOutCount > 0 || taken.count < chosen.count
-        let note =
-            isAnyLeftOut ? limitOnMorePhotos.map { ImportCopy.photosLeftOut(added: taken.count, limit: $0) } : nil
+        let note = isAnyLeftOut ? noteOnPhotosLeftOut(added: taken.count) : nil
         guard !taken.isEmpty || note != nil, !isAdding, !isClosed else { return }
         failure = note
         guard !taken.isEmpty else { return }
@@ -251,14 +250,23 @@ extension ImportModel {
         if showsPhotoReading { photos.readWaitingPages(photos.isRunning ? photoRun : newPhotoRun()) }
     }
 
+    /// Why some photos were left out, or nil when the page says it already. The page of a read does not
+    /// show ``photosNote``, only what stopped that read.
+    private func noteOnPhotosLeftOut(added: Int) -> String? {
+        if let limitOnMorePhotos { return ImportCopy.photosLeftOut(added: added, limit: limitOnMorePhotos) }
+        return showsPhotoReading && photoReadingNote == nil ? photosNote : nil
+    }
+
     /// Lets a photo go before AI reads it. The others are numbered again, also in the review that Back
-    /// left.
-    func removePhoto(_ id: PhotoPage.ID) {
-        guard page == .photos, !isReading, !confirmsDiscard, let number = photos.remove(id) else { return }
+    /// left. Gives false when it stays, or is gone already.
+    @discardableResult
+    func removePhoto(_ id: PhotoPage.ID) -> Bool {
+        guard page == .photos, !isReading, !confirmsDiscard, let number = photos.remove(id) else { return false }
         failure = nil
         review?.photoWasRemoved(number: number)
         // With no photo left to try, nothing else could show that such a limit is over.
         if !photos.hasPagesToSend { reads.forgetLastingLimitOnPhotos() }
+        return true
     }
 
     // MARK: Reading photos
@@ -301,7 +309,7 @@ extension ImportModel {
             if isGiven {
                 model.readPhotos()
             } else if model.photos.tunes.isEmpty {
-                model.ask(.photos, for: .readPhotos)
+                model.ask(.photos, for: .readPhotos(onlyWaiting: false))
             } else {
                 // The question comes once the person sends the others.
                 model.photos.skipWaitingPages(because: .notAllowed)
@@ -374,9 +382,11 @@ extension ImportModel {
         photos.retry(id, newPhotoRun())
     }
 
-    private func readPhotos() {
+    /// Opens the page of the read, and sends the photos with no answer. `onlyWaiting` leaves out the ones
+    /// that failed, as the API can have counted those reads.
+    private func readPhotos(onlyWaiting: Bool = false) {
         openReading(of: .photos)
-        photos.read(newPhotoRun())
+        if onlyWaiting { photos.readWaitingPages(newPhotoRun()) } else { photos.read(newPhotoRun()) }
     }
 
     /// A run that the person started, whose failures are reported again.
@@ -420,7 +430,7 @@ extension ImportModel {
         // A page that was added can have started a new run.
         guard page == pageChanges, !photos.isReading else { return }
         if photos.stop == .notAllowed {
-            if !photos.hasReadInLastRun { ask(.photos, for: .readPhotos) }
+            if !photos.hasReadInLastRun { ask(.photos, for: .readPhotos(onlyWaiting: true)) }
         } else if !hasEdits, photos.pages.allSatisfy({ $0.tunes?.isEmpty == false }) {
             await goOnToPhotoReview()
         }
@@ -464,14 +474,17 @@ extension ImportModel {
     /// Says what reads a list that the device likely read badly. Call it right before the list is read,
     /// and never keep the result: a read that is out can fail while a question shows.
     ///
-    /// Free reads are few, so each send asks. With Premium the first yes holds, which `isAllowed` says.
-    /// A text that was sent already needs no question, since nothing more goes out for it.
+    /// Free reads are few, so each send asks. With Premium the first yes holds, which `isAllowed` says,
+    /// but not for a text that the person declined. A text that was sent already needs no question, since
+    /// nothing more goes out for it.
     func reader(of text: String, isAllowed: Bool) -> TextReader {
-        guard !isSent(TextKey(text)) else { return .ai }
+        let key = TextKey(text)
+        guard !isSent(key) else { return .ai }
         guard text.utf8.count <= Self.longestText else { return .device(.tooLong) }
         if let reason = reasonAICannotBeReached(limit: reads.limitOnText) { return .device(.noAnswer(reason)) }
         guard let allowance = reads.allowance else { return .device(.noAnswer(.other)) }
-        return allowance.limit == nil && hasPremium != false && isAllowed ? .ai : .askFirst
+        let isYesHeld = allowance.limit == nil && hasPremium != false && !declinedTexts.contains(key)
+        return isAllowed && isYesHeld ? .ai : .askFirst
     }
 
     /// Whether AI has read this text, or reads it now.
