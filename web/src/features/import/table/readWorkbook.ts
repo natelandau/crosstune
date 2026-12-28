@@ -22,6 +22,8 @@ const RELATIONSHIP_NAMESPACES = [
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
   'http://purl.oclc.org/ooxml/officeDocument/relationships',
 ]
+// Windows allows 260 characters for a whole path. Every target is joined to the folder of this name.
+const LONGEST_WORKBOOK_PART_NAME = 260
 const HIDDEN_STATES: ReadonlySet<string | null> = new Set(['hidden', 'veryHidden'])
 
 interface Relationship {
@@ -107,6 +109,9 @@ export function readWorkbook(bytes: Uint8Array): Workbook {
     type.endsWith('/officeDocument'),
   )?.part
   if (workbookPart === undefined) throw new ImportReadError('workbook', 'not_a_workbook')
+  if (workbookPart.length > LONGEST_WORKBOOK_PART_NAME) {
+    throw new ImportReadError('workbook', 'too_large')
+  }
   const workbook = parseXml(parts.read(workbookPart))
   if (workbook.localName !== 'workbook') throw new ImportReadError('workbook', 'not_a_workbook')
 

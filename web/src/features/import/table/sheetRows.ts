@@ -118,25 +118,10 @@ export interface SheetRows {
   characterCount: number
 }
 
-/** The text of each cell of a row that has any, by its column. */
-function readFilledCells(row: Element, sharedStrings: readonly string[]): Map<number, string> {
-  const filled = new Map<number, string>()
-  let column = -1
-  for (let cell = row.firstElementChild; cell; cell = cell.nextElementSibling) {
-    if (cell.localName !== 'c') continue
-    column = columnOf(cell.getAttribute('r')) ?? column + 1
-    if (column >= MOST_COLUMNS) continue
-    const text = readCellText(cell, sharedStrings)
-    if (text.trim() === '') continue
-    refuseLongText(text, 'workbook')
-    filled.set(column, text)
-  }
-  return filled
-}
-
 /**
- * Read the rows of a tab that hold any text, each up to its last cell with text. Each row is
- * counted before it is built, so a file with too many cells never fills the memory.
+ * Read the rows of a tab that hold any text, each up to its last cell with text. Each cell is
+ * counted when it is read, with the empty cells before it, so a file with too many never fills the
+ * memory. Several cells can name one place: the last one stays, and each one counts.
  */
 export function readSheetRows(
   root: Element,
@@ -144,18 +129,35 @@ export function readSheetRows(
   counter: CellCounter,
 ): SheetRows {
   const sheet: SheetRows = { rows: [], cellCount: 0, characterCount: 0 }
+  const count = (cells: number, characters: number) => {
+    counter.add(cells, characters)
+    sheet.cellCount += cells
+    sheet.characterCount += characters
+  }
+
+  const readRow = (row: Element): string[] => {
+    const texts: string[] = []
+    let column = -1
+    for (let cell = row.firstElementChild; cell; cell = cell.nextElementSibling) {
+      if (cell.localName !== 'c') continue
+      column = columnOf(cell.getAttribute('r')) ?? column + 1
+      if (column >= MOST_COLUMNS) continue
+      const text = readCellText(cell, sharedStrings)
+      if (text.trim() === '') continue
+      refuseLongText(text, 'workbook')
+      const isReplaced = (texts[column] ?? '') !== ''
+      count(isReplaced ? 1 : Math.max(0, column + 1 - texts.length), text.length)
+      while (texts.length < column) texts.push('')
+      texts[column] = text
+    }
+    return texts
+  }
+
   const sheetData = childNamed(root, 'sheetData')
   for (let row = sheetData?.firstElementChild; row; row = row.nextElementSibling) {
     if (row.localName !== 'row') continue
-    const filled = readFilledCells(row, sharedStrings)
-    if (filled.size === 0) continue
-    const length = Math.max(...filled.keys()) + 1
-    let characters = 0
-    for (const text of filled.values()) characters += text.length
-    counter.add(length, characters)
-    sheet.cellCount += length
-    sheet.characterCount += characters
-    sheet.rows.push(Array.from({ length }, (_, column) => filled.get(column) ?? ''))
+    const texts = readRow(row)
+    if (texts.length > 0) sheet.rows.push(texts)
   }
   return sheet
 }

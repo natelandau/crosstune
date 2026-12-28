@@ -58,6 +58,10 @@ it('reads as many cells as the limit allows', () => {
   expect(file(wideRow.repeat(10))).toHaveLength(10)
 })
 
+it('reads as many characters as the limit allows', () => {
+  expect(file(`${longText}\n`.repeat(rowsOfLongText))).toHaveLength(rowsOfLongText)
+})
+
 it.each<[string, Reader, string, unknown]>([
   ['a file', file, `${longText},b`, [[longText, 'b']]],
   ['pasted cells', paste, `${longText}\tb`, [[longText, 'b']]],

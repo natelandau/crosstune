@@ -1,3 +1,4 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { expect, test, vi } from 'vitest'
 import { workbookOf } from '../../../test/workbookFile'
 import { ImportReadError } from '../importReadError'
@@ -33,6 +34,7 @@ test.each([
   ['d', ' 2019-05-01 ', '2019-05-01'],
   ['str', ' Lost Girl ', ' Lost Girl '],
   ['str', 'Lost_x0000_Girl', 'Lost\uFFFDGirl'],
+  ['str', 'Lost <!-- <v> --><![CDATA[<!-- Girl]]>', 'Lost <!-- Girl'],
 ])('a cell of the kind %s with the value "%s" holds "%s"', (kind, value, text) => {
   const rows = `<row><c t="${kind}"><v>${value}</v></c><c><v>1</v></c></row>`
   const workbook = workbookOf({ rows, sharedStrings: '<si><t>Lost Girl</t></si>' })
@@ -65,4 +67,60 @@ test.each([
 test('opens a workbook whose every row declares its namespaces', () => {
   const row = '<row xmlns:a="a" xmlns:b="b"><c><v>7</v></c></row>'
   expect(readWorkbook(workbookOf({ rows: row.repeat(2_000) })).tabs[0]?.rows).toHaveLength(2_000)
+})
+
+const longString = `<si><t>${'a'.repeat(50_000)}</t></si>`
+// The most rows of 256 cells that stay under the limit, which leaves room for 64 cells.
+const wideRows = '<row><c r="IV1"><v>7</v></c></row>'.repeat(3_906)
+const cellsInOnePlace = (count: number) => `<row>${'<c r="A1"><v>7</v></c>'.repeat(count)}</row>`
+const longCells = (count: number, place: string) =>
+  `<row>${`<c r="${place}" t="s"><v>0</v></c>`.repeat(count)}</row>`
+
+test.each([
+  ['cells', { rows: wideRows + cellsInOnePlace(65) }],
+  ['characters', { rows: longCells(401, 'A1'), sharedStrings: longString }],
+])('counts the %s of every cell that names one place', (_, parts) => {
+  expect(() => readWorkbook(workbookOf(parts))).toThrow(
+    new ImportReadError('workbook', 'too_large'),
+  )
+})
+
+test.each([
+  ['as many cells in one place as the limit allows', wideRows + cellsInOnePlace(64), 3_907],
+  ['cells past column IV', longCells(401, 'IW1'), 0],
+  ['cells with only a style', wideRows + '<row><c r="A1" s="1"/></row>'.repeat(65), 3_906],
+])('opens a workbook with %s', (_, rows, count) => {
+  const workbook = readWorkbook(workbookOf({ rows, sharedStrings: longString }))
+  expect(workbook.tabs[0]?.rows).toHaveLength(count)
+})
+
+const svg = `<svg${declarations(5, 'a')}>`
+
+test.each([
+  ['escaped', svg.replace('<', '&lt;')],
+  ['in CDATA', `<![CDATA[${svg}]]>`],
+])('does not count the namespaces in the text of a cell: %s', (_, text) => {
+  const sharedStrings = `<si><t>${text}</t></si>`.repeat(400)
+  const rows = '<row><c t="s"><v>399</v></c></row>'
+  expect(readWorkbook(workbookOf({ rows, sharedStrings })).tabs[0]?.rows).toEqual([[svg]])
+})
+
+test('refuses a workbook part with a name that no real file has', () => {
+  const folder = 'a/'.repeat(500)
+  const parts = Object.entries(unzipSync(workbookOf({ rows: '' }))).map(([name, bytes]) => [
+    name.replace('xl/', folder),
+    strToU8(strFromU8(bytes).replace('xl/', folder)),
+  ])
+  expect(() => readWorkbook(zipSync(Object.fromEntries(parts)))).toThrow(
+    new ImportReadError('workbook', 'too_large'),
+  )
+})
+
+test('refuses a DOCTYPE that a comment cuts in two', () => {
+  const doctype = '<!DOC<!-- -->TYPE worksheet [<!ENTITY a "Lost Girl">]>'
+  const parts = unzipSync(workbookOf({ rows: '<row><c t="str"><v>&a;</v></c></row>' }))
+  parts['xl/tab.xml'] = strToU8(doctype + strFromU8(parts['xl/tab.xml'] ?? new Uint8Array()))
+  expect(() => readWorkbook(zipSync(parts))).toThrow(
+    new ImportReadError('workbook', 'not_a_workbook'),
+  )
 })

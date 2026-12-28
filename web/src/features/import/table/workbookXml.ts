@@ -16,20 +16,68 @@ function decodeXml(bytes: Uint8Array): string {
   }
 }
 
+interface XmlText {
+  /** The XML with no comments or instructions, because Safari hangs on millions of them. */
+  xml: string
+  /** The same with no CDATA, so each `<` starts a tag. */
+  tags: string
+}
+
+const CLOSINGS: Readonly<Record<string, string>> = {
+  '<!--': '-->',
+  '<![CDATA[': ']]>',
+  '<?': '?>',
+}
+const NOT_A_TAG = /<!--|<!\[CDATA\[|<\?(?!xml[\s?])/g
+
+function withoutComments(text: string): XmlText {
+  const xml: string[] = []
+  const tags: string[] = []
+  let from = 0
+  NOT_A_TAG.lastIndex = 0
+  for (let match = NOT_A_TAG.exec(text); match; match = NOT_A_TAG.exec(text)) {
+    const [opening] = match
+    const closing = CLOSINGS[opening] ?? ''
+    const close = text.indexOf(closing, match.index + opening.length)
+    if (close < 0) throw new ImportReadError('workbook', 'not_a_workbook')
+    const end = close + closing.length
+    const before = text.slice(from, match.index)
+    xml.push(before)
+    tags.push(before)
+    if (opening === '<![CDATA[') xml.push(text.slice(match.index, end))
+    from = end
+    NOT_A_TAG.lastIndex = end
+  }
+  const rest = text.slice(from)
+  return { xml: xml.join('') + rest, tags: tags.join('') + rest }
+}
+
 // Safari takes the square of this number to parse an element. Excel writes fewer than 100.
 const MOST_ATTRIBUTES = 256
 const SHORTEST_ATTRIBUTE = ' a=""'.length
 
-const TAG_NAME = /<[^\s<>/]+/y
-const ATTRIBUTE = /\s+[^\s=<>"'/]+\s*=\s*(?:"[^"]*"|'[^']*')/y
+// Safari looks through every namespace in scope for each name, and nested elements add theirs. Some
+// programs write one or two on every element, so only an element with more counts.
+const MOST_NAMESPACES = 1_000
+const USUAL_NAMESPACES_OF_ELEMENT = 2
 
-function countAttributes(xml: string, tagStart: number): number {
+const TAG_NAME = /<[^\s<>/]+/y
+const ATTRIBUTE = /\s+([^\s=<>"'/]+)\s*=\s*(?:"[^"]*"|'[^']*')/y
+const NAMESPACE = /\sxmlns[:=]/g
+const NAMESPACE_NAME = /^xmlns(?::|$)/
+
+/** The names of the attributes in a start tag, up to one more than the limit. */
+function attributeNames(xml: string, tagStart: number): string[] {
   TAG_NAME.lastIndex = tagStart
-  if (!TAG_NAME.test(xml)) return 0
+  if (!TAG_NAME.test(xml)) return []
   ATTRIBUTE.lastIndex = TAG_NAME.lastIndex
-  let count = 0
-  while (count <= MOST_ATTRIBUTES && ATTRIBUTE.test(xml)) count += 1
-  return count
+  const names: string[] = []
+  while (names.length <= MOST_ATTRIBUTES) {
+    const name = ATTRIBUTE.exec(xml)?.[1]
+    if (name === undefined) break
+    names.push(name)
+  }
+  return names
 }
 
 function refuseManyAttributes(xml: string): void {
@@ -39,7 +87,7 @@ function refuseManyAttributes(xml: string): void {
     const length = (next < 0 ? xml.length : next) - start
     if (
       length > MOST_ATTRIBUTES * SHORTEST_ATTRIBUTE &&
-      countAttributes(xml, start) > MOST_ATTRIBUTES
+      attributeNames(xml, start).length > MOST_ATTRIBUTES
     ) {
       throw new ImportReadError('workbook', 'too_large')
     }
@@ -47,38 +95,39 @@ function refuseManyAttributes(xml: string): void {
   }
 }
 
-// Safari looks through every namespace in scope for each name, and nested elements add theirs. Some
-// programs write one or two on every element, so only an element with more counts.
-const MOST_NAMESPACES = 1_000
-const USUAL_NAMESPACES_OF_ELEMENT = 2
-const NAMESPACE = /\sxmlns[:=]/g
-
 function refuseManyNamespaces(xml: string): void {
-  let tagStart = -1
-  let ofElement = 0
   let total = 0
-  for (const { index } of xml.matchAll(NAMESPACE)) {
-    const start = xml.lastIndexOf('<', index)
-    if (start !== tagStart) ofElement = 0
-    tagStart = start
-    ofElement += 1
-    if (ofElement > USUAL_NAMESPACES_OF_ELEMENT) total += 1
+  NAMESPACE.lastIndex = 0
+  for (;;) {
+    const match = NAMESPACE.exec(xml)
+    if (!match) return
+    const names = attributeNames(xml, xml.lastIndexOf('<', match.index))
+    const namespaces = names.filter((name) => NAMESPACE_NAME.test(name)).length
+    total += Math.max(0, namespaces - USUAL_NAMESPACES_OF_ELEMENT)
     if (total > MOST_NAMESPACES) throw new ImportReadError('workbook', 'too_large')
+    // The text after the tag can hold the same words, so go on at the next tag.
+    const next = xml.indexOf('<', match.index)
+    if (next < 0) return
+    NAMESPACE.lastIndex = next
   }
 }
 
 /**
- * Parse a part of a workbook, and return its root element. `check` can refuse the text before it
- * is parsed.
+ * Parse a part of a workbook, and return its root element. `check` can refuse its tags before
+ * they are parsed.
  */
-export function parseXml(bytes: Uint8Array, check?: (xml: string) => void): Element {
+export function parseXml(bytes: Uint8Array, check?: (tags: string) => void): Element {
   const text = decodeXml(bytes)
-  // An entity in a DOCTYPE can unpack to more than the memory holds.
-  if (text.includes('<!DOCTYPE')) throw new ImportReadError('workbook', 'not_a_workbook')
-  refuseManyAttributes(text)
-  refuseManyNamespaces(text)
-  check?.(text)
-  const document = new DOMParser().parseFromString(text, 'application/xml')
+  const { xml, tags } = withoutComments(text)
+  // An entity in a DOCTYPE can unpack to more than the memory holds. Leaving out a comment can join
+  // the two halves of one.
+  if (text.includes('<!DOCTYPE') || xml.includes('<!DOCTYPE')) {
+    throw new ImportReadError('workbook', 'not_a_workbook')
+  }
+  refuseManyAttributes(tags)
+  refuseManyNamespaces(tags)
+  check?.(tags)
+  const document = new DOMParser().parseFromString(xml, 'application/xml')
   if (document.getElementsByTagNameNS('*', 'parsererror').length > 0) {
     throw new ImportReadError('workbook', 'not_a_workbook')
   }
