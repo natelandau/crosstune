@@ -8,9 +8,12 @@ extension ImportModel {
     /// The link as it is sent.
     var playlistAddress: String { playlist.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// Why the playlist cannot be read now. Nil when it can, and while the text is no link to one.
+    /// Why the playlist cannot be read now. Nil when it can, and while there is no text.
     var playlistNote: String? {
-        playlistLink(in: playlist) == .spotify ? ImportCopy.spotifyComingSoon : connectionNote
+        let link = playlistLink(in: playlist)
+        if link == .spotify { return ImportCopy.spotifyComingSoon }
+        if let connectionNote { return connectionNote }
+        return link == nil && !playlistAddress.isEmpty ? ImportCopy.pastePlaylistLink : nil
     }
 
     /// A playlist that was read in part can show its tunes with no connection.
@@ -93,9 +96,12 @@ extension ImportModel {
 
     /// What the page says over Try Again, for every reason that a playlist stops before its end.
     private func playlistStopMessage(_ error: any Error) -> String {
-        switch error as? ImportFailure {
+        // With tunes read, that some are missing matters more than the reason.
+        guard playlistRead?.tunes.isEmpty != false else { return ImportCopy.playlistPartlyRead }
+        return switch error as? ImportFailure {
         case .offline: ImportCopy.offline
         case .notConfigured: ImportCopy.photosAndLinksUnavailable
+        case .timedOut: ImportCopy.musicServiceTimedOut
         default: failureMessage(error)
         }
     }

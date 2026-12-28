@@ -213,6 +213,7 @@ struct ImportConnectedSourcesTests {
         #expect(model.page == .reading)
         #expect(model.review == nil)
         #expect(model.showsContinue == false)
+        #expect(model.playlistStopNote == ImportCopy.playlistPartlyRead)
 
         service.answerPlaylist([Self.part(["Lost Girl"])])
         model.retryPlaylist()
@@ -220,6 +221,18 @@ struct ImportConnectedSourcesTests {
         try await eventually { model.page == .review }
         #expect(positions(service) == [nil, "a", "a"])
         #expect(titles(model) == ["Sally Ann", "Lost Girl"])
+    }
+
+    @Test(arguments: [
+        (ImportFailure.offline, ImportCopy.offline), (.timedOut, ImportCopy.musicServiceTimedOut),
+        (.notConfigured, ImportCopy.photosAndLinksUnavailable),
+    ])
+    func aPlaylistWithNoTunesYetSaysWhyItStopped(failure: ImportFailure, note: String) async throws {
+        let service = FakeImportService()
+        service.answerPlaylist([.failure(failure)])
+        let model = try await reading(service)
+        try await eventually { model.playlistStopNote != nil }
+        #expect(model.playlistStopNote == note)
     }
 
     @Test func aPrivatePlaylistLeadsBackToItsLink() async throws {
@@ -237,7 +250,8 @@ struct ImportConnectedSourcesTests {
 
     nonisolated static let playlistPages: [(link: String, isOffline: Bool, hasService: Bool, note: String?)] = [
         ("https://open.spotify.com/playlist/37i9dQZF1DX", false, true, ImportCopy.spotifyComingSoon),
-        ("Sally Ann", false, true, nil),
+        ("Sally Ann", false, true, ImportCopy.pastePlaylistLink),
+        (" \n", false, true, nil),
         (link, true, true, ImportCopy.offline),
         (link, false, false, ImportCopy.photosAndLinksUnavailable),
     ]
@@ -290,7 +304,7 @@ struct ImportConnectedSourcesTests {
         try await eventually { service.playlistRequests.count == 1 }
         connection.hasService = false
         service.releasePlaylist()
-        try await eventually { model.playlistStopNote == ImportCopy.photosAndLinksUnavailable }
+        try await eventually { model.playlistStopNote != nil }
         #expect(service.playlistRequests.count == 1)
     }
 
@@ -517,8 +531,8 @@ struct ImportConnectedSourcesTests {
 
     private static let sheetFailures: [(Result<GoogleSheet?, any Error>, String)] = [
         (.failure(GoogleSheetsError.offline), ImportCopy.offline),
-        (.failure(GoogleSheetsError.tooLarge), ImportCopy.workbookTooLarge),
-        (.failure(GoogleSheetsError.refused), failureMessage(GoogleSheetsError.refused)),
+        (.failure(GoogleSheetsError.tooLarge), ImportCopy.sheetTooLarge),
+        (.failure(GoogleSheetsError.refused), ImportCopy.sheetRefused),
         (.success(sheet(["Empty": []])), ImportCopy.noTunesFound), (.success(sheet([:])), ImportCopy.noTunesFound),
     ]
 

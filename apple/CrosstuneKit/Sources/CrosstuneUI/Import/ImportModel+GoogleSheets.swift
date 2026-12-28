@@ -50,7 +50,8 @@ extension ImportModel {
     private func sheetFailureMessage(_ error: any Error) -> String {
         switch error {
         case GoogleSheetsError.offline: ImportCopy.offline
-        case GoogleSheetsError.tooLarge, ImportTextError.tooLarge: ImportCopy.workbookTooLarge
+        case GoogleSheetsError.refused: ImportCopy.sheetRefused
+        case GoogleSheetsError.tooLarge, ImportTextError.tooLarge: ImportCopy.sheetTooLarge
         case ImportFile.ReadError.noTunes: ImportCopy.noTunesFound
         default: failureMessage(error)
         }

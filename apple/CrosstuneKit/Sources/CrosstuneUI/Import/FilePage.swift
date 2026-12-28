@@ -80,10 +80,25 @@ private struct ChooseFileButton: View {
 /// Shows that a file, one of its tabs, or a text is read, with no measure of how far that is.
 struct SourceReadProgress: View {
     let label: String
+    /// Whether the label is on screen too, for a read that fills a page of its own.
+    var showsLabel = false
 
     var body: some View {
-        ProgressView()
-            .controlSize(.small)
-            .accessibilityLabel(label)
+        if showsLabel {
+            HStack(spacing: 12) {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityHidden(true)
+                Text(label)
+                    .font(PageStyle.body)
+                    .foregroundStyle(.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            ProgressView()
+                .controlSize(.small)
+                .accessibilityLabel(label)
+        }
     }
 }

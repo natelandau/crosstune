@@ -15,7 +15,7 @@ struct PlaylistReadingPage: View {
             } else {
                 ReviewSection {
                     HStack(spacing: 12) {
-                        SourceReadProgress(label: ImportCopy.readingYourPlaylist)
+                        SourceReadProgress(label: ImportCopy.readingYourPlaylist, showsLabel: true)
                         Spacer(minLength: 0)
                         if let count = model.playlistRead?.tunes.count, count > 0 {
                             Text(CatalogSearch.tunes(count))

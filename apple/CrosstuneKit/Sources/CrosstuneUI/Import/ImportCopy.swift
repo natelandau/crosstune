@@ -118,7 +118,7 @@ public enum ImportCopy {
     static let tryAgain = RecordingExportText.tryAgain
     // For a screen reader.
     static func tryAgain(page number: Int) -> String { "\(tryAgain), \(page(number))" }
-    static let readingYourList = "Reading your list"
+    static let readingYourList = "Reading your list…"
     static let lineAsWritten = "The line as written"
     static let previousPage = "Previous Page"
     static let nextPage = "Next Page"
@@ -153,6 +153,10 @@ public enum ImportCopy {
     static let spotifyComingSoon = "Spotify playlists are coming soon. Apple Music and TIDAL links work now."
     static let privatePlaylist =
         "Crosstune can't open this playlist. Make sure it is shared or public, then try again."
+    static let pastePlaylistLink = "Paste a link to an Apple Music or TIDAL playlist."
+    static let readingYourPlaylist = "Reading your playlist…"
+    static let playlistPartlyRead = "Only part of this playlist was read. Try again to read the rest."
+    static let musicServiceTimedOut = "The music service took too long. Try again."
     static let whereToFindTheLink = "Where to find the link"
     static let whereToFindTheLinkOf = [
         (service: "Apple Music:", step: "Share the playlist, then copy its link."),
@@ -183,13 +187,15 @@ public enum ImportCopy {
         "Check that each column goes to the right place, then add your tunes.",
     ]
     static let sheetsTip = "Your columns can have any names and be in any order."
+    static let sheetRefused = "Google didn't give access to the sheet. Try again and allow access."
+    static let sheetTooLarge =
+        "This sheet has too much in it to import. Split it into smaller sheets, then try again."
     static let helpWithSheets = "Help with Google Sheets"
     static let sheetsHelpURL = URL(string: "\(helpURL.absoluteString)/google-sheets")!
 
     // For a screen reader, on the progress view of what is read.
     static let readingFile = "Reading the file"
     static let readingText = "Reading the text"
-    static let readingYourPlaylist = "Reading your playlist"
     static let lookingUpLinks = "Looking up links"
     static func linksLookedUp(_ done: Int, of total: Int) -> String {
         "\(groupedThousands(done)) of \(groupedThousands(total)) \(total == 1 ? "link" : "links")"

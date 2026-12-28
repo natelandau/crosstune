@@ -12,7 +12,8 @@ struct ReadingPage: View {
         case .photos: PhotoReadingPage(model: model)
         case .playlist: PlaylistReadingPage(model: model)
         case .text:
-            SourceReadProgress(label: ImportCopy.readingYourList)
+            SourceReadProgress(label: ImportCopy.readingYourList, showsLabel: true)
+                .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
