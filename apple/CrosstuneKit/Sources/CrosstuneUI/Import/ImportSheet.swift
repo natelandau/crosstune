@@ -24,11 +24,14 @@ public struct ImportSheet: View {
     @State private var model: ImportModel?
     #if os(macOS)
         /// Set once, as every page of the sheet has one size and the person can drag its edges.
-        @State private var macSize = MacSheetSize.importing(over: NSApp?.keyWindow?.frame.size)
+        @State private var macSize: MacSheetSize
     #endif
 
     public init(entry: ImportEntry) {
         self.entry = entry
+        #if os(macOS)
+            _macSize = State(initialValue: .importing(from: entry, over: NSApp?.keyWindow))
+        #endif
     }
 
     public var body: some View {

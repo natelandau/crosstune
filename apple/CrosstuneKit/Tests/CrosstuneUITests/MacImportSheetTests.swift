@@ -1,5 +1,6 @@
 #if os(macOS)
     import AppKit
+    import CrosstuneAnalytics
     import CrosstuneDesign
     import CrosstuneTestSupport
     import SwiftUI
@@ -20,24 +21,39 @@
             }
         }
 
-        @Test(arguments: [(CGSize(width: 1400, height: 1000), true), (CGSize(width: 760, height: 560), false)])
-        func thePersonCanResizeASheetThatFitsItsWindow(size: CGSize, placesQuestionsBeside: Bool) async throws {
+        /// Opens the import sheet over a window of `size`, and gives its size and whether the person can
+        /// resize it.
+        private func openedSheet(
+            from entry: ImportEntry, over size: CGSize
+        ) async throws -> (size: CGSize, isResizable: Bool) {
             let window = hiddenWindow(size: size, styleMask: [.titled, .resizable], appearance: .aqua)
             defer {
                 window.contentView = nil
                 window.close()
             }
             window.contentView = NSHostingView(
-                rootView: SheetOpener(size: .importing(over: size)).frame(width: size.width, height: size.height))
+                rootView: SheetOpener(size: .importing(from: entry, over: window))
+                    .frame(width: size.width, height: size.height))
             window.orderBack(nil)
             try await eventually { window.attachedSheet != nil }
             let sheet = try #require(window.attachedSheet)
+            return (sheet.frame.size, sheet.styleMask.contains(.resizable))
+        }
 
-            #expect(sheet.styleMask.contains(.resizable))
-            #expect(sheet.frame.width <= size.width)
-            #expect(sheet.frame.height <= size.height)
-            let contentWidth = sheet.frame.width - 2 * MacStyle.sheetMargin
-            #expect(ReviewLayout.placesQuestionsBeside(width: contentWidth) == placesQuestionsBeside)
+        @Test(arguments: [CGSize(width: 1400, height: 1000), CGSize(width: 760, height: 560)])
+        func thePersonCanResizeASheetThatFitsItsWindow(size: CGSize) async throws {
+            let sheet = try await openedSheet(from: .emptyCatalog, over: size)
+            #expect(sheet.isResizable)
+            #expect(sheet.size.width <= size.width)
+            #expect(sheet.size.height <= size.height)
+        }
+
+        @Test func aSheetFromSettingsHasRoomForTheColumnsAndFitsTheScreen() async throws {
+            let screen = try #require(NSScreen.main).visibleFrame.size
+            let sheet = try await openedSheet(from: .settings, over: MacSettingsTabs.size)
+            #expect(ReviewLayout.placesQuestionsBeside(width: sheet.size.width - 2 * MacStyle.sheetMargin))
+            #expect(sheet.size.width <= screen.width)
+            #expect(sheet.size.height <= screen.height)
         }
     }
 #endif

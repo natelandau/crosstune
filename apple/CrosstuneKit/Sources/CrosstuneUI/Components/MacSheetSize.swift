@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import SwiftUI
 
 /// How big a sheet opens on the Mac, where a sheet sizes to its frame rather than the screen.
@@ -59,14 +60,17 @@ struct MacSheetSize {
         /// The tallest a sheet over the Settings window may be, a little short of the window.
         private static var settingsTallest: CGFloat { MacSettingsTabs.size.height - 10 }
 
-        /// The import sheet over a window of size `window`: as large as the window has room for, up
-        /// to a size that holds the columns of a table beside the questions. The person can drag it
-        /// to another size.
-        static func importing(over window: CGSize?) -> MacSheetSize {
+        /// The import sheet over `window`: as large as the window has room for, up to a size that
+        /// holds the columns of a table beside the questions. The person can drag it to another size.
+        ///
+        /// The Settings window is too small for the columns, so a sheet from there takes its room
+        /// from the screen.
+        @MainActor static func importing(from entry: ImportEntry, over window: NSWindow?) -> MacSheetSize {
             let least = CGSize(width: 720, height: 440)
-            // Leaves some of the window in view around the sheet.
+            // Leaves some of the window or the screen in view around the sheet.
             let margin: CGFloat = 80
-            let room = window ?? least
+            let screen = window?.screen ?? NSScreen.main
+            let room = (entry == .settings ? screen?.visibleFrame.size : window?.frame.size) ?? least
             return MacSheetSize(
                 minWidth: least.width, idealWidth: min(max(room.width - margin, least.width), 1160),
                 minHeight: least.height, idealHeight: min(max(room.height - margin, least.height), 680),
