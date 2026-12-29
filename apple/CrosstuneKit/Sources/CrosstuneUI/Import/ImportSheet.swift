@@ -144,7 +144,7 @@ struct ImportContent: View {
 
         /// Back sits where Cancel does, so Escape goes back one page and then asks to close.
         private var macCancel: MacSheetAction {
-            if case .done = model.page { return .cancel(RecordSheetModel.done, action: model.requestClose) }
+            if model.isDone { return .cancel(RecordSheetModel.done, action: model.requestClose) }
             return model.canGoBack
                 ? .cancel(ImportCopy.back, isEnabled: !model.isAdding, action: model.back)
                 : .cancel(TuneFormSheet.cancel, action: model.requestClose)
@@ -216,7 +216,7 @@ struct ImportContent: View {
             ImportPageContent(model: model, returnKey: returnKey, pickFile: pickFile)
                 .navigationTitle(rootPage.title)
                 .toolbar {
-                    if !isDone {
+                    if !model.isDone {
                         ToolbarItem(placement: .cancellationAction) {
                             if model.canGoBack {
                                 Button(ImportCopy.back, systemImage: "chevron.backward", action: model.back)
@@ -248,10 +248,6 @@ struct ImportContent: View {
                         }
                     }
                 }
-        }
-
-        private var isDone: Bool {
-            if case .done = model.page { true } else { false }
         }
     #endif
 
