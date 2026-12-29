@@ -414,8 +414,10 @@ public enum ImportCopy {
         n == 1 ? "1 tune in this list has a tuning." : "\(CatalogSearch.tunes(n)) in this list have a tuning."
     }
 
-    static func changeInstrument(_ instrument: String, played: Set<String>) -> String {
-        "\(change) \(Vocabulary.instrumentName(instrument, played: played))"
+    /// For a screen reader: the Change button and what is chosen now.
+    static func changeInstrument(_ chosen: LooseTuningAnswer?, played: Set<String>) -> String {
+        guard case .instrument(let instrument) = chosen else { return "\(change), \(dontImportTunings)" }
+        return "\(change) \(Vocabulary.instrumentName(instrument, played: played))"
     }
 
     /// How many rows share a name with a tune of the catalog.

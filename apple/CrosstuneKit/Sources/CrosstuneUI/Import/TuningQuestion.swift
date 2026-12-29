@@ -130,7 +130,7 @@ private struct AssumedInstruments: View {
                         }
                     }
                     .textButtonMenuAppearance()
-                    .accessibilityLabel(ImportCopy.changeInstrument(one.instrument, played: review.played))
+                    .accessibilityLabel(ImportCopy.changeInstrument(chosen, played: review.played))
                 } label: {
                     InstrumentLabel(name: review.name(of: chosen), tunings: one.tunings)
                 }
