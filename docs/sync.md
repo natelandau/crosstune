@@ -196,7 +196,9 @@ keeps serving older clients. The rest of the system: `architecture.md`.
 
 - `CROSSTUNE_APPLE_MIN_VERSION` is the lowest Apple version the API serves.
   A request below it gets 426 `urn:crosstune:update-required`.
-- The web is always current and has no lowest version.
+- The web has no lowest version. It loads a new version as soon as
+  nothing open holds the reload, so the API keeps serving the version
+  before it.
 - The API keeps each account's last-seen version per platform. Raise
   `CROSSTUNE_APPLE_MIN_VERSION` only after the last-seen versions show no
   active account below it.
