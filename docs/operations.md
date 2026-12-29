@@ -384,6 +384,13 @@ fails there at random.
   Dependabot's `packageManager` PRs included, changes `PNPM_VERSION` in
   that Worker's build variables in the same change. The Worker reads Node
   from the module's `.node-version`.
+- After a change to the Apple packages: `just apple::acknowledgements`,
+  and commit the list with it.
+- Code, a font, or icons that reach the browser outside the module list
+  (CSS, build-time drawing, inside another package's file): add an entry
+  to `web/licenses/webLicenses.ts` or `site/licenses.ts`.
+- After an update of `@revenuecat/purchases-js`: compare its imports with
+  its entries there.
 
 ## App Store captures
 
