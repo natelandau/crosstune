@@ -51,15 +51,21 @@ struct PlanComparison: View {
 
     /// The card's edge above the tab, so the tab's rounded top reads as a tab.
     private static let tabInset: CGFloat = 8
+    private static let titleInset: CGFloat = 12
+    private static let titleSpacing: CGFloat = 10
+    private static let titleFont = Font.platform(.subheadline, mac: .body)
     /// The tab's outline, which the tint band behind it shares so no corner shows past it.
     private static let tabShape = UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Grows with the text, so a value keeps one line at large sizes.
-    @ScaledMetric(relativeTo: .subheadline) private var columnWidth: CGFloat = 84
+    @ScaledMetric(relativeTo: .subheadline) private var fullColumnWidth: CGFloat = 84
     @ScaledMetric(relativeTo: .subheadline) private var tileSide: CGFloat = 26
-    /// The Premium column as laid out, which the tint band behind it matches.
+    @State private var tableWidth: CGFloat?
+    /// The width of the widest word in a feature's title.
+    @State private var widestWord: CGFloat = 0
+    /// The Premium column as laid out at the accessibility text sizes, where its words set its width.
     @State private var premiumWidth: CGFloat?
 
     var body: some View {
@@ -73,10 +79,35 @@ struct PlanComparison: View {
         .background(alignment: .trailing) {
             premiumTint
                 .clipShape(Self.tabShape)
-                .frame(width: premiumWidth ?? columnWidth)
+                .frame(width: bandWidth)
                 .padding(.top, Self.tabInset)
         }
+        .background { titleWords }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { tableWidth = $0 }
         .planCard()
+    }
+
+    /// Narrower than the full width only where a title would break in the middle of a word.
+    private var columnWidth: CGFloat {
+        guard let tableWidth, !dynamicTypeSize.isAccessibilitySize else { return fullColumnWidth }
+        let titleWidth = Self.titleInset + tileSide + Self.titleSpacing + widestWord.rounded(.up)
+        return min(fullColumnWidth, max(0, (tableWidth - titleWidth) / 2))
+    }
+
+    /// The width of the tint behind the Premium column. Taken from `columnWidth` where that depends on
+    /// a measurement, since SwiftUI can drop a measurement that follows from another one.
+    private var bandWidth: CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? premiumWidth ?? columnWidth : columnWidth
+    }
+
+    /// Every word of the titles on a line of its own, to measure the widest.
+    private var titleWords: some View {
+        let titles = PlanSheet.comparison(recordingLimit: recordingLimit).map(\.title)
+        return Text(titles.joined(separator: " ").replacing(" ", with: "\n"))
+            .font(Self.titleFont)
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { widestWord = $0 }
+            .hidden()
     }
 
     private var premiumTint: Color {
@@ -118,7 +149,7 @@ struct PlanComparison: View {
             VStack(spacing: 0) {
                 featureTitle(feature)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, Self.titleInset)
                     .padding(.vertical, 8)
                     // Covers the Premium band, so the title reads on the card's own fill.
                     .background(Palette.groupedSurface)
@@ -133,7 +164,7 @@ struct PlanComparison: View {
             HStack(spacing: 0) {
                 featureTitle(feature)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 12)
+                    .padding(.leading, Self.titleInset)
                     .padding(.vertical, 8)
                 cells(feature)
             }
@@ -143,10 +174,10 @@ struct PlanComparison: View {
     }
 
     private func featureTitle(_ feature: PlanSheet.Feature) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Self.titleSpacing) {
             FeatureTile(symbol: feature.symbol, side: tileSide, font: .platform(.footnote).weight(.semibold))
             Text(feature.title)
-                .font(.platform(.subheadline, mac: .body))
+                .font(Self.titleFont)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
