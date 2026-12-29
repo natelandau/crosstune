@@ -10,17 +10,26 @@ private let maxPageBytes = 512_000
 /// The largest answer a JSON lookup accepts; a larger one is not the service's.
 private let maxJSONBytes = 256_000
 
+extension URLSessionConfiguration {
+    /// Keeps no cache, cookies, or credentials, on the device or in memory. Each call gives a new one
+    /// to change.
+    package static var withoutStorage: URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        return configuration
+    }
+}
+
 extension URLSession {
     /// A session for looking up pasted links. It keeps no cache, cookies, or credentials, so a
     /// lookup carries nothing from one site to another and leaves nothing behind. A request gives up
     /// after five seconds with no data.
     public static let linkLookup: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
+        let configuration = URLSessionConfiguration.withoutStorage
         configuration.timeoutIntervalForRequest = 5
-        configuration.urlCache = nil
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.urlCredentialStorage = nil
         return URLSession(configuration: configuration)
     }()
 }
@@ -113,7 +122,6 @@ public struct LinkLookup: Sendable {
             components.scheme?.lowercased() == "https"
         else { throw LookupFailure(description: "address \(request.url) is not https") }
         if !request.params.isEmpty {
-            // Encoded by hand: URLComponents leaves "+" as is, which a server reads as a space.
             components.percentEncodedQuery = request.params.sorted { $0.key < $1.key }
                 .map { "\(queryEncoded($0.key))=\(queryEncoded($0.value))" }
                 .joined(separator: "&")
@@ -132,7 +140,9 @@ private struct LookupFailure: Error, CustomStringConvertible {
 private let queryUnreserved = CharacterSet(
     charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
 
-private func queryEncoded(_ text: String) -> String {
+/// The text as a name or a value of a query. URLComponents leaves "+" as is, which a server reads as a
+/// space.
+package func queryEncoded(_ text: String) -> String {
     text.addingPercentEncoding(withAllowedCharacters: queryUnreserved) ?? text
 }
 

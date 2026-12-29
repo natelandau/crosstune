@@ -300,13 +300,8 @@ public struct GoogleSheets: Sendable {
     }
 
     private static func encoded(_ parameters: [(String, String)]) -> String {
-        // Encoded by hand: URLComponents leaves "+" as is, which a server reads as a space.
-        parameters.map { "\($0.0)=\($0.1.addingPercentEncoding(withAllowedCharacters: unreserved) ?? "")" }
-            .joined(separator: "&")
+        parameters.map { "\($0.0)=\(queryEncoded($0.1))" }.joined(separator: "&")
     }
-
-    private static let unreserved = CharacterSet(
-        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
 }
 
 extension URLSession {
@@ -314,11 +309,7 @@ extension URLSession {
     /// sign-in stays on the device. Each request has a limit on its whole time, since a slow answer that
     /// never pauses does not reach the limit on the wait for more of it.
     public static let googleSheets: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.urlCredentialStorage = nil
+        let configuration = URLSessionConfiguration.withoutStorage
         configuration.timeoutIntervalForResource = 120
         return URLSession(configuration: configuration)
     }()
