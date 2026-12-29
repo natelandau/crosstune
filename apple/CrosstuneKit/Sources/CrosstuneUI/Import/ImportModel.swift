@@ -160,6 +160,9 @@ public final class ImportModel {
     /// Asks a link's service for its title, on this device. A test gives its own answers.
     var lookUpLink: @Sendable (String) async throws -> ResolvedLink = { try await LinkLookup().lookUp($0) }
 
+    /// What services answered for the links of this import, also for a link that they do not know. In
+    /// memory only and until the sheet closes, so no link that got an answer is asked for twice.
+    @ObservationIgnored private var answeredLinks: [String: ResolvedLink] = [:]
     private var hasReportedOpening = false
     /// Reads the table again after a change of its columns.
     private var columnsRead: Task<Void, Never>?
@@ -310,10 +313,23 @@ public final class ImportModel {
     }
 
     /// Opens the page that Back left, with the person's edits, and checks its names against the
-    /// catalog again. `basis` is what the page could be made from now with no change.
+    /// catalog again. `basis` is what the page could be made from now with no change. Before a review it
+    /// looks up the links that got no answer, such as those of a list that was read offline.
     func goForward(from basis: ImportBasis? = nil) async {
-        guard history.next != nil else { return }
-        guard let opening = await readOpening(for: startReading()) else { return }
+        guard let next = history.next else { return }
+        let opening: ReviewSession.Opening
+        let untitled = next == .review && review?.takesNamesOfLinks == true ? review?.rows.map(\.tune) ?? [] : []
+        if hasLinksToLookUp(of: untitled) {
+            showReading(of: .links) { $0.openBeforeNext(.reading) }
+            guard let result = await lookUpLinks(of: untitled, for: startLookup(of: untitled)) else { return }
+            review?.nameUntitledTunes(result.0)
+            opening = result.1
+        } else {
+            guard let result = await readOpening(for: startReading()) else { return }
+            // A lookup that the person left can have got some answers.
+            review?.nameUntitledTunes(nameByLinks(untitled, answeredLinks))
+            opening = result
+        }
         review?.refresh(opening)
         changePage {
             $0.goForward()
@@ -445,6 +461,7 @@ public final class ImportModel {
         photos.clear()
         dropTextReads()
         sentReads.drop()
+        answeredLinks = [:]
         guard !isAccountOpen() else { return }
         stepAfterDiscard = nil
         stepAfterKeeping = nil
@@ -724,44 +741,71 @@ public final class ImportModel {
         }
     }
 
-    /// Opens the review of a list, after its links are looked up.
+    /// Opens the review of a list, after its links are looked up. A link that could not be looked up
+    /// leaves its tune with no title, which the review asks for.
     func open(
         _ list: ListRead, by reader: ImportReader, untidyText: UntidyTextResult? = nil,
         opening: ReviewSession.Opening, from basis: ImportBasis?
     ) {
-        let linkCount = isOfflineNow() ? 0 : linksToLookUp(list.tunes).count
-        guard linkCount > 0 else {
-            return openReview(
-                makeReview(of: list, by: reader, untidyText: untidyText, opening: opening), from: basis)
+        let openNamed = { [self] (tunes: [FoundTune], opening: ReviewSession.Opening) in
+            let named = ListRead(tunes: tunes, lineCount: list.lineCount)
+            openReview(makeReview(of: named, by: reader, untidyText: untidyText, opening: opening), from: basis)
+        }
+        guard hasLinksToLookUp(of: list.tunes) else {
+            return openNamed(nameByLinks(list.tunes, answeredLinks), opening)
         }
         openReading(of: .links)
-        let page = startReading()
-        linkProgress = LinkLookupProgress(done: 0, total: linkCount)
-        Task { await lookUpLinks(of: list, by: reader, untidyText: untidyText, for: page, from: basis) }
+        let page = startLookup(of: list.tunes)
+        Task {
+            guard let (tunes, opening) = await lookUpLinks(of: list.tunes, for: page) else { return }
+            openNamed(tunes, opening)
+        }
     }
 
-    /// Names the tunes that hold only links, then opens the review. A link that could not be looked up
-    /// leaves its tune with no title, which the review asks for.
+    /// Whether a lookup can still name some of the tunes now.
+    private func hasLinksToLookUp(of tunes: [FoundTune]) -> Bool {
+        !isOfflineNow() && !linksToLookUp(tunes, answered: answeredLinks).isEmpty
+    }
+
+    /// Shows how many links there are to look up, and names the page as ``startReading()`` does.
+    private func startLookup(of tunes: [FoundTune]) -> Int {
+        linkProgress = LinkLookupProgress(done: 0, total: linksToLookUp(tunes, answered: answeredLinks).count)
+        return startReading()
+    }
+
+    /// Names the tunes that hold only links, and reads what their review needs from the store. Gives nil
+    /// when the person left the page or that read failed.
     private func lookUpLinks(
-        of list: ListRead, by reader: ImportReader, untidyText: UntidyTextResult?, for page: Int,
-        from basis: ImportBasis?
-    ) async {
-        let (store, lookUpLink) = (store, lookUpLink)
+        of tunes: [FoundTune], for page: Int
+    ) async -> ([FoundTune], ReviewSession.Opening)? {
+        let (store, lookUpLink, answeredLinks) = (store, lookUpLink, answeredLinks)
         let showProgress: @Sendable (LinkLookupProgress) async -> Void = { [weak self] progress in
             await self?.showLinkProgress(progress, for: page)
         }
+        let lookUp: @Sendable (String) async throws -> ResolvedLink = { [weak self] url in
+            let link = try await lookUpLink(url)
+            await self?.keepAnswer(link, for: url)
+            return link
+        }
         let result = await read(for: page) {
-            let named = try await resolveLinks(list.tunes, lookUp: lookUpLink, onProgress: showProgress)
-            return (
-                ListRead(tunes: named, lineCount: list.lineCount), try await ReviewSession.Opening.read(from: store)
-            )
+            let named = try await resolveLinks(
+                tunes, answered: answeredLinks, lookUp: lookUp, onProgress: showProgress)
+            return (named, try await ReviewSession.Opening.read(from: store))
         }
         switch result {
-        case nil: return
-        case .failure(let error): readFailed(error)
-        case .success(let (named, opening)):
-            openReview(makeReview(of: named, by: reader, untidyText: untidyText, opening: opening), from: basis)
+        case nil: return nil
+        case .failure(let error):
+            readFailed(error)
+            return nil
+        case .success(let named): return named
         }
+    }
+
+    /// Keeps an answer also when the person leaves the lookup before its end. One that comes after that
+    /// can belong to an import that is over.
+    private func keepAnswer(_ link: ResolvedLink, for url: String) {
+        guard !Task.isCancelled else { return }
+        answeredLinks[url] = link
     }
 
     private func showLinkProgress(_ progress: LinkLookupProgress, for page: Int) {

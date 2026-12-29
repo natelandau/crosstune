@@ -938,6 +938,22 @@ struct ImportModelTests {
         #expect(OpenedFiles(names.map { .url(URL(filePath: "/\($0)")) }).page == opened)
     }
 
+    /// The photos lead to their review over the page of their read, which the lookup of links replaces.
+    @Test(arguments: [false, true])
+    func aLookupBeforeAReviewLeavesNoPageBehind(comesFromReading: Bool) {
+        var history = ImportPageHistory()
+        history.open(.photos)
+        history.open(.review)
+        history.goBack()
+        if comesFromReading { history.openBeforeNext(.reading) }
+        history.openBeforeNext(.reading)
+        #expect(history.next == .review)
+        #expect(history.previous == .photos)
+        history.goForward()
+        #expect(history.current == .review)
+        #expect(history.previous == .photos)
+    }
+
     /// What another app gives when the person drags something out of it.
     enum DraggedThing: CaseIterable { case photo, imageFile, textFile, link }
 

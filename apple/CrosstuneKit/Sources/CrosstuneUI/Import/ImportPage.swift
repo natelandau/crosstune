@@ -140,7 +140,7 @@ struct ImportPageHistory: Equatable, Sendable {
 
     /// Opens a page that only leads on, and keeps the pages ahead.
     mutating func openBeforeNext(_ page: ImportPage) {
-        index += 1
+        if current.isPassing { visits.remove(at: index) } else { index += 1 }
         visits.insert(Visit(page: page, basis: nil), at: index)
     }
 

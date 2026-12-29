@@ -494,9 +494,9 @@ extension ImportModel {
     func openPhotoReview() async {
         guard let opening = await readOpening(for: startReading()) else { return }
         replaceImport { model in
-            let list = ListRead(tunes: model.photos.tunes, lineCount: 0)
-            model.openReview(
-                model.makeReview(of: list, by: .ai, opening: opening), from: .photos(in: model.photos))
+            model.open(
+                ListRead(tunes: model.photos.tunes, lineCount: 0), by: .ai, opening: opening,
+                from: .photos(in: model.photos))
         }
     }
 

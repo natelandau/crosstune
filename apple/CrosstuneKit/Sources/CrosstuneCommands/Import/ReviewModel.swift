@@ -19,6 +19,16 @@ public struct ReviewRow: Equatable, Sendable, Identifiable {
         self.included = included
         self.shortened = shortened
     }
+
+    /// The row with the title, the performer, and the links of `named`, and its own values otherwise.
+    public func named(as named: FoundTune) -> ReviewRow {
+        var tune = tune
+        tune.title = cutToTitleLimit(named.title)
+        tune.performer = named.performer
+        tune.links = named.links
+        let isCut = tune.title.unicodeScalars.count < named.title.unicodeScalars.count
+        return ReviewRow(key: key, tune: tune, included: included, shortened: isCut)
+    }
 }
 
 /// The rows of a review, and how many tunes were past the most that one import adds.

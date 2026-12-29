@@ -196,6 +196,59 @@ struct ImportSourcesTests {
         #expect(model.hasTunesToAdd == false)
     }
 
+    private final class Connection {
+        var isOffline = true
+    }
+
+    /// The last link has a service that does not work, so it can be asked again each time.
+    @Test func continueLooksUpOnlyTheLinksThatGotNoAnswer() async throws {
+        try await seed()
+        let connection = Connection()
+        let model = ImportModel(
+            store: store, analytics: .noop, entry: .settings, isOffline: { connection.isOffline },
+            importService: { nil })
+        let (named, unnamed, down) =
+            ("https://tracks.example/a", "https://tracks.example/b", "https://down.example/c")
+        let asked = Mutex<[String]>([])
+        model.lookUpLink = { url in
+            asked.withLock { $0.append(url) }
+            if url == down { throw URLError(.timedOut) }
+            return ResolvedLink(provider: "other", url: url, title: url == named ? "Sally Ann" : nil)
+        }
+        func titles() -> [String]? { model.review?.rows.map(\.tune.title) }
+        func returnToReview() async throws {
+            model.back()
+            #expect(model.page == .paste)
+            await model.pressContinue()
+            try await eventually { model.page == .review }
+        }
+
+        model.choose(.paste)
+        model.text = [named, unnamed, down].joined(separator: "\n")
+        await model.pressContinue()
+        let review = try #require(model.review)
+        #expect(titles() == ["", "", ""])
+        #expect(review.isEdited == false)
+        try await returnToReview()
+        #expect(asked.withLock { $0 }.isEmpty)
+
+        review.setIncluded(false, row: "row-1")
+        review.change(row: "row-0") { $0.key = "A" }
+        connection.isOffline = false
+        try await returnToReview()
+        #expect(model.review === review)
+        #expect(titles() == ["Sally Ann", "", ""])
+        #expect(review.rows.map(\.included) == [true, false, true])
+        #expect(review.rows.first?.tune.key == "A")
+        #expect(asked.withLock { $0 }.sorted() == [down, named, unnamed])
+
+        // A name that the person took away stays away.
+        review.setTitle("", row: "row-0")
+        try await returnToReview()
+        #expect(titles() == ["", "", ""])
+        #expect(asked.withLock { $0 }.sorted() == [down, down, named, unnamed])
+    }
+
     @Test(arguments: [
         "https://music.apple.com/us/playlist/jam/pl.abc123", " https://open.spotify.com/playlist/37i9dQZF1DX\n",
     ])

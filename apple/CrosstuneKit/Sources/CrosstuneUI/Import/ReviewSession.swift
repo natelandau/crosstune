@@ -264,6 +264,23 @@ public final class ReviewSession {
         take(opening)
     }
 
+    /// Whether links that got no answer can still name its tunes. The tunes of a table and of a playlist
+    /// come with their titles.
+    var takesNamesOfLinks: Bool { reader != .table && playlistService == nil }
+
+    /// Takes the names that a later lookup gave to rows with no title, one tune for each row. Every other
+    /// row, edit, and answer stays, and the names do not count as edits.
+    func nameUntitledTunes(_ tunes: [FoundTune]) {
+        var hasChanged = false
+        for (index, named) in zip(rows.indices, tunes) {
+            guard rows[index].tune.title.isEmpty, named != rows[index].tune else { continue }
+            rows[index] = rows[index].named(as: named)
+            if openedRows[index].tune.title.isEmpty { openedRows[index] = openedRows[index].named(as: named) }
+            hasChanged = true
+        }
+        if hasChanged { update() }
+    }
+
     /// Whether the person changed or answered anything, so a new read would lose their work.
     var isEdited: Bool {
         hasWorkOnRows || listKey != .none || listName != suggestedListName
