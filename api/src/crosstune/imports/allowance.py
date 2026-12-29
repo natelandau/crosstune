@@ -40,6 +40,9 @@ log = logging.getLogger(__name__)
 KEPT_DAYS = 40
 _DAY = timedelta(days=1)
 _ALL_CALLERS = "all"
+# A read holds its slot for 10 to 46 seconds, and the apps wait three times before they give up.
+# They wait for no answer that asks for more than 60 seconds.
+_READ_SLOT_WAIT_SECONDS = 20.0
 _NO_ANSWER = frozenset({ImportReadFailure.TIMED_OUT, ImportReadFailure.UNAVAILABLE})
 
 
@@ -86,10 +89,16 @@ class ReadSlots:
         """
         with (
             concurrency_slot(
-                self._per_caller, caller_id, reason=LimitReason.IMPORT_CALLER_CONCURRENCY
+                self._per_caller,
+                caller_id,
+                reason=LimitReason.IMPORT_CALLER_CONCURRENCY,
+                wait_seconds=_READ_SLOT_WAIT_SECONDS,
             ),
             concurrency_slot(
-                self._together, _ALL_CALLERS, reason=LimitReason.IMPORT_SHARED_CONCURRENCY
+                self._together,
+                _ALL_CALLERS,
+                reason=LimitReason.IMPORT_SHARED_CONCURRENCY,
+                wait_seconds=_READ_SLOT_WAIT_SECONDS,
             ),
         ):
             yield

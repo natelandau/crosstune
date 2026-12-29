@@ -206,7 +206,8 @@ async def test_a_read_past_the_limit_at_once_is_refused_and_not_counted(
 
     assert refused.status_code == 429
     assert refused.json()["limit"] == "wait"
-    assert int(refused.headers["Retry-After"]) >= 1
+    # Even a fast read holds its slot for 10 seconds, and the apps wait only a few times.
+    assert int(refused.headers["Retry-After"]) >= 10
     assert (await client.post(url, json=PHOTO, headers=refused_caller)).status_code == 200
     counted = await verify_session.scalar(
         select(ImportUse.count).where(ImportUse.scope == ImportUseScope.EVERYONE.value)

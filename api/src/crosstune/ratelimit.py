@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
     from crosstune.errors import LimitReason
 
-# How long a request refused for a slot is asked to wait. The work that holds one takes seconds.
+# How long a request refused for a slot is asked to wait, unless the slot's work takes longer.
 _SLOT_WAIT_SECONDS = 5.0
 
 
@@ -187,15 +187,26 @@ class ConcurrencyLimiter:
 
 @contextmanager
 def concurrency_slot(
-    limiter: ConcurrencyLimiter, key: Hashable, *, reason: LimitReason
+    limiter: ConcurrencyLimiter,
+    key: Hashable,
+    *,
+    reason: LimitReason,
+    wait_seconds: float = _SLOT_WAIT_SECONDS,
 ) -> Generator[None]:
     """Hold one of `key`'s slots for slow work, and free it on every way out.
+
+    Args:
+        limiter: Counts the slots.
+        key: Who takes the slot, such as a user id.
+        reason: Why a request that finds no free slot is refused.
+        wait_seconds: How long a refused request is asked to wait. Fit it to how long the work
+            holds a slot, as a client tries again only a few times.
 
     Raises:
         TooManyRequestsError: When `key` already has as many in flight as it may.
     """
     if not limiter.try_acquire(key):
-        raise TooManyRequestsError(_SLOT_WAIT_SECONDS, reason=reason)
+        raise TooManyRequestsError(wait_seconds, reason=reason)
     try:
         yield
     finally:
