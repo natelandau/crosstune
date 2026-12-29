@@ -7,8 +7,8 @@ public struct Workbook: Equatable, Sendable {
     /// One visible sheet of the file.
     public struct Tab: Equatable, Sendable {
         public let name: String
-        /// The text of each cell. A number that Excel shows as a date is `YYYY-MM-DD`. A row ends at its last cell with text, and a row with none is left
-        /// out.
+        /// The text of each cell. A number that Excel shows as a date is `YYYY-MM-DD`. A row ends at
+        /// its last cell with text, and a row with none is left out.
         public let rows: [[String]]
 
         public init(name: String, rows: [[String]]) {
