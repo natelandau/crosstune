@@ -97,6 +97,22 @@ struct ColumnValues {
             }
     }
 
+    /// The instruments when there are several and each has every tuning of the column. Empty otherwise.
+    func instrumentsWithEveryTuning(in column: Int, among instruments: [String]) throws -> [String] {
+        guard instruments.count > 1 else { return [] }
+        var check = CancellationCheck()
+        let tunings = try Set(
+            self[column].map { cell in
+                try check.step()
+                return TextKey(cell.text)
+            })
+        let haveEveryTuning = try tunings.allSatisfy { tuning in
+            try check.step()
+            return instruments.allSatisfy { suggestedTuning(tuning.text, for: $0) != nil }
+        }
+        return haveEveryTuning ? instruments : []
+    }
+
     /// Whether more than half of the column's values match. A column with no values never does.
     func moreThanHalf(of column: Int, where matches: (TableCell) -> Bool) throws -> Bool {
         var check = CancellationCheck()

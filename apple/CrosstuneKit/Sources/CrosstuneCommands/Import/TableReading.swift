@@ -73,9 +73,7 @@ extension ImportTable {
             name: headerRow.map { cell($0, column).text } ?? "",
             samples: values[column].prefix(Self.sampleCount).map { Self.sample($0.shownText) },
             nameTheirInstruments: values.nameTheirInstruments(in: column),
-            instrumentsWithEveryTuning: LooseTuningQuestion(
-                tunings: values[column].map(\.text), instruments: fittingInstruments
-            ).instrumentsWithEveryTuning)
+            instrumentsWithEveryTuning: values.instrumentsWithEveryTuning(in: column, among: fittingInstruments))
     }
 
     private static let sampleCount = 3
@@ -98,31 +96,4 @@ extension ImportTable {
 
 extension TableCell {
     fileprivate var shownText: String { text.isEmpty ? addresses.joined(separator: " ") : text }
-}
-
-extension LooseTuningQuestion {
-    /// Counts for each of the instruments how many of the tunings of a column it has.
-    ///
-    /// - Throws: `CancellationError` once the task is cancelled.
-    fileprivate init(tunings: [String], instruments: [String]) throws {
-        var check = CancellationCheck()
-        var counts: [TextKey: Int] = [:]
-        if instruments.count > 1 {
-            for tuning in tunings {
-                try check.step()
-                counts[TextKey(tuning), default: 0] += 1
-            }
-        }
-        self.init(
-            tuneCount: tunings.count,
-            instruments: try instruments.map { instrument in
-                let having = try counts.filter { tuning, _ in
-                    try check.step()
-                    return suggestedTuning(tuning.text, for: instrument) != nil
-                }
-                return InstrumentTunings(
-                    instrument: instrument, tunings: having.map(\.key.text),
-                    tuneCount: having.reduce(0) { $0 + $1.value })
-            })
-    }
 }
