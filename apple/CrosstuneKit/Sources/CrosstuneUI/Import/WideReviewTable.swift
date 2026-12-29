@@ -44,7 +44,7 @@
             let keys = Set(review.rows.map { FoundTuneCell.keyValue(of: $0.tune) })
             let statuses = StatusField.segments.map(\.label)
             return FoundTuneColumns.Widths(
-                key: min(keyWidth, MenuValueLabel.width(ofWidest: keys, traits: traits)),
+                key: min(keyWidth, max(minimumTapTarget, MenuValueLabel.width(ofWidest: keys, traits: traits))),
                 status: min(statusWidth, MenuValueLabel.width(ofWidest: statuses, traits: traits)))
         }
     }

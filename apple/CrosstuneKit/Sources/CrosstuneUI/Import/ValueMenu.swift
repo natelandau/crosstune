@@ -65,7 +65,8 @@ struct MenuValueLabel: View {
             let text = values.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
             let arrows = UIImage(
                 systemName: Self.arrows, withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small))
-            return (text + spacing + (arrows?.size.width ?? font.pointSize)).rounded(.up)
+            // One point more, as SwiftUI can draw a text a little wider than UIKit measures it.
+            return (text + spacing + (arrows?.size.width ?? font.pointSize)).rounded(.up) + 1
         }
     #endif
 }
