@@ -151,6 +151,16 @@ struct ReviewSessionTests {
         #expect(review.questionsHardToReadFirst.map(\.row) == ["row-1", "row-3", "row-0", "row-2"])
     }
 
+    @Test func onlyARowThatIsHardToReadShowsItsPartOfThePhoto() async throws {
+        let review = try await review([
+            FoundTune(title: "Lost Gurl", hardToRead: true, page: 2), FoundTune(title: "Sally Ann", page: 2),
+        ])
+        #expect(review.rows.map { review.shownTune($0).lineToCheck?.page } == [2, nil])
+        // The person can still compare the title that they typed.
+        review.setTitle("Lost Girl", row: "row-0")
+        #expect(review.rows.map { review.shownTune($0).lineToCheck?.page } == [2, nil])
+    }
+
     @Test("an edited title is asked about again")
     func anEditedTitleIsAskedAboutAgain() async throws {
         let joy = try await addToCatalog("Soldier's Joy")
