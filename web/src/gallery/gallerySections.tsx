@@ -36,6 +36,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { IconButton } from '../ui/IconButton'
 import { InBar } from '../ui/inBar'
 import { Menu } from '../ui/Menu'
+import { OutsideLink } from '../ui/OutsideLink'
 import { PageDots } from '../ui/PageDots'
 import { PLACEHOLDER_KINDS } from '../ui/emptyStateEntrance'
 import { PressableList, PressableOption, PressableRow } from '../ui/PressableRow'
@@ -531,6 +532,14 @@ export function NavigationSection({
         purpose="A row that opens a page or a sheet, picks an item from a list, or opens another site."
       >
         <PressableRowDemo />
+      </ControlSection>
+      <ControlSection
+        control={components.OutsideLink!}
+        purpose="A link on a line of its own that opens a page outside the app in a new tab."
+      >
+        <Demo label="Default">
+          <OutsideLink href="https://example.com">Example page</OutsideLink>
+        </Demo>
       </ControlSection>
     </section>
   )

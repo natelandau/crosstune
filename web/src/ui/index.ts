@@ -3,6 +3,7 @@ import { Button } from './Button'
 import { Capsule } from './Capsule'
 import { IconButton } from './IconButton'
 import { Menu } from './Menu'
+import { OutsideLink } from './OutsideLink'
 import { PageDots } from './PageDots'
 import { PressableRow } from './PressableRow'
 import { RangeHandles } from './RangeHandles'
@@ -30,6 +31,7 @@ export const CONTROLS = [
   Tabs,
   PageDots,
   PressableRow,
+  OutsideLink,
   SegmentedChoice,
   Capsule,
   Badge,
