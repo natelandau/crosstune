@@ -29,6 +29,14 @@ function holdsTitlesInARow(text: string): boolean {
   return titles.length >= TITLES_IN_A_ROW
 }
 
+/**
+ * True when a line can be long or hold titles in a row once it is read. A read never makes a line
+ * longer or adds a comma, so any other line needs none, which saves time on a long list.
+ */
+function canBeHardToRead(source: string): boolean {
+  return source.length > LONG_LINE_CHARACTERS || source.split(',').length >= TITLES_IN_A_ROW
+}
+
 /** True when the rules cannot read the list well, so AI reads it better. */
 export function needsAI(text: string, read: ListRead): boolean {
   if (read.lineCount > LONG_LIST_LINES && read.tunes.length === 1) return true
@@ -36,6 +44,7 @@ export function needsAI(text: string, read: ListRead): boolean {
   let longLines = 0
   let linesOfTitles = 0
   for (const source of listLines(text)) {
+    if (!canBeHardToRead(source)) continue
     const line = readListLine(source)
     if (Array.from(line.text).length > LONG_LINE_CHARACTERS) longLines += 1
     const pieces = cutIntoPieces(line.characters)
