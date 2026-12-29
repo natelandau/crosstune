@@ -311,6 +311,8 @@ export const NEW_IMPORT_LIST = 'New List'
 
 export const SHORTENED_NOTE = `Shortened to ${TUNE_LIMITS.title} characters`
 export const OVER_LIMIT_NOTE = `Only the first ${IMPORT_LIMIT} tunes are shown. Import the rest separately.`
+/** A playlist is always read from its first track. */
+export const PLAYLIST_OVER_LIMIT_NOTE = `Only the first ${IMPORT_LIMIT} tunes are shown. To import the rest, put them in another playlist.`
 
 export const WHAT_CAN_I_PASTE = 'What can I paste?'
 export const IMPORT_HELP_URL = `${SITE_URL}/help/import`

@@ -10,7 +10,7 @@ import {
   continueWithTunesLabel,
   IMPORT_ANOTHER_LIST,
   NOT_A_PLAYLIST_LINK,
-  OVER_LIMIT_NOTE,
+  PLAYLIST_OVER_LIMIT_NOTE,
   PHOTOS_AND_PLAYLISTS_UNAVAILABLE,
   PLAYLIST_LINK,
   PLAYLIST_NOT_OPEN,
@@ -123,7 +123,7 @@ it('says that a playlist holds more than one import can', async () => {
   mountImport({ engine })
   await read()
   await expect.element(pageNamed(REVIEW)).toBeVisible()
-  await expect.element(dialog().getByText(OVER_LIMIT_NOTE)).toBeVisible()
+  await expect.element(dialog().getByText(PLAYLIST_OVER_LIMIT_NOTE)).toBeVisible()
 })
 
 describe('a read that stops in the middle', () => {

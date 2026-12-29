@@ -24,6 +24,7 @@ import {
   NO_TUNES_FOUND,
   notImportedNote,
   OVER_LIMIT_NOTE,
+  PLAYLIST_OVER_LIMIT_NOTE,
   repeatedTuneName,
   SET_FOR_ALL,
   SET_FOR_ALL_BUTTON,
@@ -134,7 +135,11 @@ export function ReviewPage({
   return (
     <ReviewContext value={review}>
       <div ref={content}>
-        {dropped > 0 && <p className="t-secondary text-secondary px-4 pt-4">{OVER_LIMIT_NOTE}</p>}
+        {dropped > 0 && (
+          <p className="t-secondary text-secondary px-4 pt-4">
+            {playlistService ? PLAYLIST_OVER_LIMIT_NOTE : OVER_LIMIT_NOTE}
+          </p>
+        )}
         {rows.length === 0 && !waitsForTitles && (
           <p className="t-body px-4 pt-4">{NO_TUNES_FOUND}</p>
         )}
