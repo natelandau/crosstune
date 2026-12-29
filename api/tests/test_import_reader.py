@@ -587,6 +587,53 @@ class _PartsServer:
         return _streamed(_answer(_tunes(*(TEXT_FIELDS | {"title": title} for title in titles))))
 
 
+# With addresses of this length, parts start between a title and its link in every list below.
+LINKED_TITLES = {
+    f"Tune {number:04}": f"https://example.com/{'x' * 24}{number:04}" for number in range(200)
+}
+LINKED_LISTS = {
+    "lines": "\n".join(f"{title}\n{url}" for title, url in LINKED_TITLES.items()),
+    "links-first": "\n".join(f"{url}\n{title}" for title, url in LINKED_TITLES.items()),
+    "one-line": " ".join(f"{title} {url}" for title, url in LINKED_TITLES.items()),
+}
+
+
+@pytest.mark.parametrize("heading", ["", "My list\n", "My list\ncamp\n"])
+@pytest.mark.parametrize("pasted", LINKED_LISTS.values(), ids=LINKED_LISTS)
+async def test_each_tune_of_a_long_text_gets_its_own_link(pasted: str, heading: str) -> None:
+    server = _PartsServer()
+    server.release.set()
+
+    tunes = await _reader(server.respond).read_text(heading + pasted)
+
+    assert len(server.asked) > 2
+    assert {tune.title: tune.url for tune in tunes} == LINKED_TITLES
+    assert [tune.not_imported for tune in tunes] == [[]] * len(LINKED_TITLES)
+
+
+@pytest.mark.parametrize("empty_part", ["Tune 0000", "Tune 0100", "Tune 0199"])
+@pytest.mark.parametrize("pasted", LINKED_LISTS.values(), ids=LINKED_LISTS)
+async def test_the_links_of_a_part_with_no_tunes_go_to_no_other_tune(
+    pasted: str, empty_part: str
+) -> None:
+    server = _PartsServer()
+    server.release.set()
+
+    async def respond(request: httpx2.Request) -> httpx2.Response:
+        if empty_part in _pasted(request):
+            return _streamed(_answer(_tunes()))
+        return await server.respond(request)
+
+    tunes = await _reader(respond).read_text(pasted)
+
+    assert 0 < len(tunes) < len(LINKED_TITLES)
+    assert [tune.title for tune in tunes if tune.url not in {None, LINKED_TITLES[tune.title]}] == []
+    # No link of the text is lost with no sign.
+    shown = {tune.url for tune in tunes}
+    shown |= {note.removeprefix("Link ") for tune in tunes for note in tune.not_imported}
+    assert shown >= set(LINKED_TITLES.values())
+
+
 async def test_a_long_text_is_read_in_parts_with_a_limit_at_once_and_one_log(caplog) -> None:
     server = _PartsServer()
     reader = _reader(server.respond)

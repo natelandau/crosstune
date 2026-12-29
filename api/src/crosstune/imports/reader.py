@@ -64,15 +64,10 @@ class _ReadSettings:
 
 @dataclass(frozen=True, slots=True)
 class _Request:
-    """One request to Claude: its instructions, and the photo or text to read.
-
-    `text` is the part of the pasted text that it holds, which gives the tunes their links. It is
-    empty for a photo.
-    """
+    """One request to Claude: its instructions, and the photo or text to read."""
 
     system: str
     content: list[ImageBlockParam | TextBlockParam]
-    text: str = ""
 
 
 class ReadFailedError(Exception):
@@ -188,7 +183,7 @@ class ClaudeTuneReader:
         Raises:
             ReadFailedError: Claude gave no usable answer.
         """
-        return await self._read(
+        tunes = await self._read(
             read_settings=_ReadSettings(
                 model=self._settings.import_text_model,
                 effort=self._settings.import_text_effort,
@@ -198,11 +193,12 @@ class ClaudeTuneReader:
                 _Request(
                     system=TEXT_PART_SYSTEM if part.headings else TEXT_SYSTEM,
                     content=[{"type": "text", "text": text_request(part.text, part.headings)}],
-                    text=part.text,
                 )
                 for part in split_text(text)
             ],
         )
+        # On the whole text, since a part can start between a title and its link.
+        return add_links(tunes, text)
 
     async def _read(
         self, *, read_settings: _ReadSettings, requests: list[_Request]
@@ -257,9 +253,7 @@ class ClaudeTuneReader:
             async with turns:
                 message = await self._ask(read_settings=read_settings, request=request)
             messages.append(message)
-            return add_links(
-                _found_tunes(message, answer_type=read_settings.answer_type), request.text
-            )
+            return _found_tunes(message, answer_type=read_settings.answer_type)
 
         failure: BaseException
         try:
