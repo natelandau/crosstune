@@ -229,6 +229,27 @@ extension ImportSourcesTests {
         }
     }
 
+    /// The access to a dropped file can end while the person reads the question.
+    @Test func aDroppedFileIsReadBeforeTheQuestion() async throws {
+        let file = root.url.appending(path: "tunes.txt")
+        try Data("Red Haired Boy".utf8).write(to: file)
+        let model = try await pasted("Sally Ann", isWide: false)
+        model.review?.setTitle("Edited", row: "row-0")
+        let isRead = Mutex(false)
+        model.readFile = { url in
+            defer { isRead.withLock { $0 = true } }
+            return try ImportFile.read(url)
+        }
+        model.openFiles([file])
+        #expect(model.confirmsDiscard)
+        try await eventually { isRead.withLock { $0 } }
+        try FileManager.default.removeItem(at: file)
+
+        model.discard()
+        try await eventually { model.page == .review }
+        #expect(model.review?.rows.map(\.tune.title) == ["Red Haired Boy"])
+    }
+
     /// Access to a file from the picker is a limited resource.
     @Test(arguments: [(true, true), (true, false), (false, true)])
     func accessToAFileIsClosedOnce(isGiven: Bool, isReadable: Bool) async throws {
@@ -240,15 +261,12 @@ extension ImportSourcesTests {
         } close: { _ in
             calls.withLock { $0.append("close") }
         }
-        _ = try? await ImportFile.found(
-            in: root.url.appending(path: "tunes.txt"), played: [], access: access, parser: ImportParser()
-        ) { @Sendable _ in
+        let bytes = ImportFile.bytes(of: root.url.appending(path: "tunes.txt"), access: access) { _ in
             calls.withLock { $0.append("read") }
             if !isReadable { throw Refused() }
             return Data("Sally Ann".utf8)
-        } readList: { @Sendable text in
-            try ListReader.read(text)
         }
+        _ = await bytes.result
         #expect(calls.withLock { $0 } == ["open", "read"] + (isGiven ? ["close"] : []))
     }
 }

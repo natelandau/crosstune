@@ -960,23 +960,30 @@ public final class ImportModel {
         case .file(let url):
             // It would stop the pages that are read.
             guard !photos.isRunning else { return }
+            let bytes = ImportFile.bytes(of: url, readFile: readFile)
             replaceImport { model in
                 model.chooseSource(.file)
                 model.startOver(at: .file)
                 let page = model.startReading()
-                Task { await model.readFile(at: url, for: page) }
+                Task { await model.readFile(bytes, of: url, for: page) }
+            } otherwise: { _ in
+                bytes.cancel()
             }
         }
     }
 
-    /// Reads the file and opens the page for what it holds.
-    private func readFile(at url: URL, for page: Int) async {
-        let (store, parser, readFile, readList) = (store, parser, readFile, readList)
+    /// Opens the page for what the file holds, once its bytes are read.
+    private func readFile(_ bytes: Task<Data, any Error>, of url: URL, for page: Int) async {
+        let (store, parser, readList) = (store, parser, readList)
         let result = await read(for: page) {
-            let opening = try await ReviewSession.Opening.read(from: store)
-            let (found, identity) = try await ImportFile.found(
-                in: url, played: opening.played, parser: parser, readFile: readFile, readList: readList)
-            return (found, identity, opening)
+            try await withTaskCancellationHandler {
+                let opening = try await ReviewSession.Opening.read(from: store)
+                let (found, identity) = try await ImportFile.found(
+                    in: bytes, of: url, played: opening.played, parser: parser, readList: readList)
+                return (found, identity, opening)
+            } onCancel: {
+                bytes.cancel()
+            }
         }
         switch result {
         case nil: return

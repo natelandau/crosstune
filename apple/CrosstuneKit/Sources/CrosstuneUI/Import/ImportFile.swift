@@ -75,12 +75,12 @@ enum ImportFile {
     ///
     /// - Throws: ``ReadError``, or `CancellationError` once the task is cancelled.
     static func found(
-        in url: URL, played: Set<String>, access: Access = Access(), parser: ImportParser,
-        readFile: (URL) async throws -> Data, readList: (String) async throws -> ListRead
+        in bytes: Task<Data, any Error>, of url: URL, played: Set<String>, parser: ImportParser,
+        readList: (String) async throws -> ListRead
     ) async throws -> (FoundData, ListIdentity) {
         do {
-            let data = try await bytes(of: url, access: access, readFile: readFile)
-            return try await FoundData.inFile(data, at: url, played: played, parser: parser, readList: readList)
+            return try await FoundData.inFile(
+                try await bytes.value, at: url, played: played, parser: parser, readList: readList)
         } catch let error as CancellationError {
             throw error
         } catch {
@@ -89,11 +89,15 @@ enum ImportFile {
         }
     }
 
-    private static func bytes(
-        of url: URL, access: Access, readFile: (URL) async throws -> Data
-    ) async throws -> Data {
-        let isOpen = access.open(url)
-        defer { if isOpen { access.close(url) } }
-        return try await readFile(url)
+    /// Starts to read the file's bytes into memory at once, since the access to a dropped file can end
+    /// while the person reads a question. Cancel the task when nothing needs the bytes any more.
+    static func bytes(
+        of url: URL, access: Access = Access(), readFile: @escaping @Sendable (URL) async throws -> Data
+    ) -> Task<Data, any Error> {
+        Task.detached {
+            let isOpen = access.open(url)
+            defer { if isOpen { access.close(url) } }
+            return try await readFile(url)
+        }
     }
 }
