@@ -12,6 +12,7 @@ import { createTune } from '../../commands/tunes'
 import { DbContext } from '../../db/DbProvider'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalEntitlement, LocalRecording } from '../../db/types'
+import { reloadOnceFree } from '../../platform/pageReload'
 import { openTestDb } from '../../test/db'
 import { planSheet } from '../../test/planSheet'
 import { fakeMediaForTest } from '../../test/fakeMedia'
@@ -684,6 +685,22 @@ it('subscribe waits for the sheet to close before purchasing', async () => {
     name: 'purchase_started',
     props: { period: 'monthly', action: 'import_audio' },
   })
+})
+
+it('a reload for a new version waits until the sheet and its checkout have ended', async () => {
+  let end = (_: 'cancelled') => {}
+  const purchase = vi.fn(() => new Promise<'cancelled'>((resolve) => (end = resolve)))
+  const reload = vi.fn()
+  await openPaywall({ store: fakeStore({ purchase }) })
+  await expect.element(planSheet()).toBeVisible()
+  reloadOnceFree(reload)
+  expect(reload).not.toHaveBeenCalled()
+  await planSheet().getByRole('button', { name: SUBSCRIBE }).click()
+  await expect.poll(() => purchase.mock.calls.length).toBe(1)
+  await expect.element(planSheet()).not.toBeInTheDocument()
+  expect(reload).not.toHaveBeenCalled()
+  end('cancelled')
+  await expect.poll(() => reload.mock.calls.length).toBe(1)
 })
 
 it('completed purchase refreshes, syncs, and shows the toast', async () => {

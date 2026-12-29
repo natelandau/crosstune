@@ -109,12 +109,14 @@ function render(db: CrosstuneDb, density: 'pointer' | 'touch' = 'pointer', stric
   )
   const opened = strict ? <StrictMode>{sheet(true)}</StrictMode> : sheet(true)
   const { rerender } = renderWithProviders(opened, { density })
+  /** Takes the closed sheet away, as a screen does in `onClosed`. */
+  const leave = () => rerender(sheet(false))
   /** Opens the sheet again after it closed. */
   const reopen = () => {
-    rerender(sheet(false))
+    leave()
     rerender(sheet(true))
   }
-  return { analytics, onClosed, reopen }
+  return { analytics, onClosed, leave, reopen }
 }
 
 /** Drops a file whose bytes arrive only when the returned function is called. */
@@ -417,12 +419,15 @@ describe('closing', () => {
 
   it('a reload for a new version waits until the import closes, then comes with no question', async () => {
     const asked = vi.fn()
-    await mount()
+    const { onClosed, leave } = await mount()
     await paste(['Cluck Old Hen'])
     reloadOnceFree(() => asked(asksBeforeLeaving()))
-    expect(asked).not.toHaveBeenCalled()
     await button(CANCEL).click()
     await discardQuestion().getByRole('button', { name: DISCARD }).click()
+    await expect.poll(() => onClosed.mock.calls.length).toBe(1)
+    // The Plan sheet can open in the step in which the screen takes the import away.
+    expect(asked).not.toHaveBeenCalled()
+    leave()
     await expect.poll(() => asked.mock.calls).toEqual([[false]])
   })
 

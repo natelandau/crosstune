@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { usePlanOrUnknown } from '../../billing/usePlan'
 import { useDb } from '../../db/DbProvider'
+import { holdPageReload } from '../../platform/pageReload'
 import { useOnline } from '../../sync/SyncProvider'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { PremiumAction, PremiumReason, PurchasePeriod } from '../../usage/events'
@@ -79,6 +80,9 @@ export function PremiumSheetProvider({ children }: { children: ReactNode }) {
     subject: PremiumSubject | null
     open: boolean
   }>({ reason: null, action: null, subject: null, open: false })
+  // The reason stays until the sheet has left, and the step that clears it starts the checkout.
+  const isSheetHere = shown.reason !== null
+  useEffect(() => (isSheetHere ? holdPageReload() : undefined), [isSheetHere])
   const afterClose = useRef<AfterClose | null>(null)
   const recordingExport = useRecordingExportSheet()
   const online = useOnline()
@@ -98,8 +102,13 @@ export function PremiumSheetProvider({ children }: { children: ReactNode }) {
   const buy = useCallback(
     async ({ period, action }: Checkout) => {
       const buyer = dbRef.current
-      const completed = await purchaseRef.current.start(period, action)
-      if (completed && dbRef.current === buyer) setSettled(true)
+      const release = holdPageReload()
+      try {
+        const completed = await purchaseRef.current.start(period, action)
+        if (completed && dbRef.current === buyer) setSettled(true)
+      } finally {
+        release()
+      }
     },
     [purchaseRef, dbRef],
   )

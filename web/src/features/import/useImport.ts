@@ -442,8 +442,9 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     }
   }, [open, entry, analytics, beginImport, engine, attemptFileAction, permissionRef])
 
-  // A reload would lose the import. The page says itself that a reader did not load.
-  useEffect(() => (active ? holdPageReload() : undefined), [active])
+  // A reload would lose the import. The page says itself that a reader did not load. Held until the
+  // closed sheet is taken away, which is the step that opens the Plan sheet after Get Premium.
+  useEffect(() => (open ? holdPageReload() : undefined), [open])
 
   // Counts the moves, so what is read after the person went elsewhere is ignored.
   const moves = useRef(0)
