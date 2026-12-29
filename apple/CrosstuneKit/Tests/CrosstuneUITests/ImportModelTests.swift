@@ -496,9 +496,13 @@ struct ImportModelTests {
         #expect(model.page == .done(added: 2, merged: 0))
     }
 
-    @Test func aLinkThatCannotBeStoredIsLeftOutAndShown() async throws {
+    /// The second is too long only once its characters are escaped.
+    @Test(arguments: [
+        "https://example.com/" + String(repeating: "a", count: Vocabulary.Limits.Link.url),
+        "https://example.com/?q=" + String(repeating: "東", count: Vocabulary.Limits.Link.url / 2),
+    ])
+    func aLinkThatCannotBeStoredIsLeftOutAndShown(tooLong: String) async throws {
         try await seed()
-        let tooLong = "https://example.com/" + String(repeating: "a", count: Vocabulary.Limits.Link.url)
         let good = "https://example.com/a"
         let opening = try await store.read { db in try ReviewSession.Opening.read(db, userID: store.userID) }
         let tune = FoundTune(title: "A", links: [FoundLink(url: tooLong), FoundLink(url: good)])

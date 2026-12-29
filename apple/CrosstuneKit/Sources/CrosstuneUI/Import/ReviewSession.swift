@@ -592,10 +592,15 @@ public final class ReviewSession {
     /// Moves each link that the API would refuse to what was not imported, so the person sees it.
     private static func withoutRefusedLinks(_ tune: FoundTune) -> FoundTune {
         var kept = tune
-        kept.links = tune.links.filter { WebLink.isStorable($0.url) }
-        kept.notImported += tune.links.filter { !WebLink.isStorable($0.url) }
+        kept.links = tune.links.filter { isStorable($0) }
+        kept.notImported += tune.links.filter { !isStorable($0) }
             .map { "\(ColumnTarget.links.label) \($0.url)" }
         return kept
+    }
+
+    /// Checks the address as it is stored, which escaped characters can make longer.
+    private static func isStorable(_ link: FoundLink) -> Bool {
+        WebLink.isStorable(link.url) && WebLink.isStorable(unresolvedLink(link.url).url)
     }
 
     private func planned(_ row: ReviewOutcome.RowToWrite) -> PlannedTune {
