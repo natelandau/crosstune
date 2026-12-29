@@ -216,16 +216,13 @@ async def _read_apple_music(
         if field(playlist_entry, "type") == "songs"
         for data in [field(playlist_entry, "attributes")]
     ]
+    tracks = _tracks_with_a_title(tracks, body, provider=ref.provider, video_type="music-videos")
     next_position = _next_offset(body, start_position)
     name = None
     if start_position is None:
         body = await service.get_details(url, {})
         name = _playlist_name(next(iter(items(field(body, "data"))), None))
-    return PlaylistResponse(
-        name=name,
-        tracks=[track for track in tracks if track is not None],
-        next_position=next_position,
-    )
+    return PlaylistResponse(name=name, tracks=tracks, next_position=next_position)
 
 
 def _next_offset(body: object, start_position: str | None) -> str | None:
@@ -271,16 +268,13 @@ async def _read_tidal(
         if field(playlist_entry, "type") == "tracks"
         and (track_id := text(field(playlist_entry, "id")))
     ]
+    tracks = _tracks_with_a_title(tracks, body, provider=ref.provider, video_type="videos")
     next_position = _next_cursor(body, start_position)
     name = None
     if start_position is None:
         body = await service.get_details(url, country)
         name = _playlist_name(field(body, "data"))
-    return PlaylistResponse(
-        name=name,
-        tracks=[track for track in tracks if track is not None],
-        next_position=next_position,
-    )
+    return PlaylistResponse(name=name, tracks=tracks, next_position=next_position)
 
 
 def _next_cursor(body: object, start_position: str | None) -> str | None:
@@ -309,6 +303,23 @@ def _entries(body: object, *, provider: Provider) -> list[object]:
     if not isinstance(data, list):
         raise _unreadable(provider)
     return data
+
+
+def _tracks_with_a_title(
+    tracks: list[FoundTune | None], body: object, *, provider: Provider, video_type: str
+) -> list[FoundTune]:
+    """Keep the tracks that have a title.
+
+    Raises:
+        PlaylistReadError: `body` has entries, but no track with a title and no video, so the
+            service changed its format. An empty answer would hide that.
+    """
+    has_video = any(
+        field(playlist_entry, "type") == video_type for playlist_entry in items(field(body, "data"))
+    )
+    if field(body, "data") and not any(tracks) and not has_video:
+        raise _unreadable(provider)
+    return [track for track in tracks if track is not None]
 
 
 def _found_tune(

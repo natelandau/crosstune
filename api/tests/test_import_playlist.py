@@ -313,6 +313,65 @@ async def test_a_part_with_only_videos_leads_to_the_next(services, post) -> None
     assert (part["tracks"], part["next_position"]) == ([], CURSOR)
 
 
+@pytest.mark.parametrize(
+    ("provider", "body", "status"),
+    [
+        pytest.param("apple_music", {"data": []}, 200, id="apple-empty"),
+        pytest.param(
+            "apple_music",
+            {"data": [{**_song(1, "Sally Ann"), "type": "music-videos"}]},
+            200,
+            id="apple-only-videos",
+        ),
+        pytest.param(
+            "apple_music",
+            {"data": [{**_song(1, "Sally Ann"), "type": "tracks"}]},
+            502,
+            id="apple-unknown-type",
+        ),
+        pytest.param(
+            "apple_music",
+            {"data": [{"id": "1", "type": "songs", "attributes": {"title": "Sally Ann"}}]},
+            502,
+            id="apple-no-title",
+        ),
+        pytest.param("tidal", {"data": []}, 200, id="tidal-empty"),
+        pytest.param(
+            "tidal", {"data": [{"id": "1", "type": "videos"}]}, 200, id="tidal-only-videos"
+        ),
+        pytest.param(
+            "tidal",
+            {
+                "data": [{"id": "1", "type": "songs"}],
+                "included": [{"id": "1", "type": "songs", "attributes": {"title": "Sally Ann"}}],
+            },
+            502,
+            id="tidal-unknown-type",
+        ),
+        pytest.param(
+            "tidal",
+            {
+                "data": [{"id": "1", "type": "tracks"}],
+                "included": [{"id": "1", "type": "tracks", "attributes": {"name": "Sally Ann"}}],
+            },
+            502,
+            id="tidal-no-title",
+        ),
+    ],
+)
+async def test_a_part_where_nothing_is_known_is_502(
+    services, post, caplog, provider, body, status
+) -> None:
+    services.answer_tracks(provider, _json(body))
+
+    response = await post(LINKS[provider])
+
+    assert response.status_code == status
+    logged = [r for r in caplog.records if r.name == "crosstune.imports.playlists"]
+    assert len(logged) == (status == 502)
+    assert "Sally" not in " ".join(str(vars(r)) for r in logged)
+
+
 @pytest.mark.parametrize("provider", LINKS)
 @pytest.mark.parametrize(
     ("answer", "name"),
