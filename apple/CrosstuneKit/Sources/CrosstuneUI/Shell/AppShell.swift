@@ -60,6 +60,7 @@ public struct AppShell: View {
         /// Compact on an iPhone held sideways and nowhere else.
         @Environment(\.verticalSizeClass) private var heightClass
         @SceneStorage("shell.tab") private var savedTab: Destination = .catalog
+        @State private var windowSize = CGSize.zero
     #endif
 
     /// - Parameters:
@@ -227,6 +228,16 @@ public struct AppShell: View {
                 // The shell's own layout rather than the size class, which turns a frame before it.
                 .environment(\.windowIsRegular, !place.showsCompactShell(windowIsCompact: sizeClass == .compact))
                 .environment(\.phoneIsSideways, heightClass == .compact)
+                .environment(\.windowSize, windowSize)
+                .onGeometryChange(for: CGSize.self) { geometry in
+                    // With the safe area, so the keyboard does not change it.
+                    let insets = geometry.safeAreaInsets
+                    return CGSize(
+                        width: geometry.size.width + insets.leading + insets.trailing,
+                        height: geometry.size.height + insets.top + insets.bottom)
+                } action: {
+                    windowSize = $0
+                }
                 .onAppear { place.restore(tab: savedTab, compact: sizeClass == .compact) }
                 .onChange(of: place.tabToSave(saved: savedTab)) { _, next in savedTab = next }
             #endif

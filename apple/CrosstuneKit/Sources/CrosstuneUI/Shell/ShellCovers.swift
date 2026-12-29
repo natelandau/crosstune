@@ -35,6 +35,11 @@ extension EnvironmentValues {
     /// Whether the shell's window is regular width. A sheet's own environment carries the
     /// presentation's size class rather than the window's, so the shell hands the window's down.
     @Entry var windowIsRegular = false
+    #if os(iOS)
+        /// The size of the shell's window, which a sheet over it cannot measure. Supplied by the shell;
+        /// zero outside it.
+        @Entry var windowSize = CGSize.zero
+    #endif
 }
 
 extension View {
@@ -289,24 +294,25 @@ enum MenuCommandAvailability {
     private struct ShellSheetSizing: ViewModifier {
         let size: ShellSheetSize
 
-        @Environment(\.windowIsRegular) private var windowIsRegular
+        @Environment(\.windowSize) private var windowSize
 
-        // One sizing that switches, rather than two branches, so a resize across the size
-        // classes keeps the sheet's content and what was typed in it.
+        // The same sizing in every window. One that changes with the size class reaches a sheet too
+        // late when the window widens, and a second branch would lose what was typed in the sheet.
         func body(content: Content) -> some View {
-            content.presentationSizing(WindowPresentationSizing(regularSize: windowIsRegular ? size : nil))
+            content.presentationSizing(WindowPresentationSizing(size: size, windowSize: windowSize))
         }
     }
 
     private struct WindowPresentationSizing: PresentationSizing {
-        /// Nil in a compact window.
-        let regularSize: ShellSheetSize?
+        let size: ShellSheetSize
+        /// Not read. The system asks an open sheet for its size again only when its sizing is another
+        /// value, not when the window turns or changes its size.
+        let windowSize: CGSize
 
         func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
-            switch regularSize {
+            switch size {
             case .form: FormPresentationSizing.form.proposedSize(for: root, context: context)
             case .page: PagePresentationSizing.page.proposedSize(for: root, context: context)
-            case nil: AutomaticPresentationSizing.automatic.proposedSize(for: root, context: context)
             }
         }
     }
