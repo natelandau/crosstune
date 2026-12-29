@@ -32,6 +32,8 @@ struct ReviewOutcome {
     /// later one, unseen.
     let answers: ReviewAnswers
     let rowsToWrite: [RowToWrite]
+    /// The values that Add leaves out of each of ``rowsToWrite``, by the key of the row.
+    let notImported: [String: [String]]
     /// What each merge into the catalog adds, after the merges before it.
     let mergeChanges: [String: MergeChange]
     /// The rows that merge into a row whose link is another one.
@@ -68,6 +70,7 @@ struct ReviewOutcome {
             played: played, answer: used.looseTunings, changedInstruments: used.changedInstruments)
         for index in merged.indices { merged[index].tune = choices.settle(merged[index].tune).tune }
         rowsToWrite = merged
+        notImported = Dictionary(uniqueKeysWithValues: merged.map { ($0.key, $0.tune.notImported) })
 
         mergeChanges = Self.mergeChanges(merged, linkURLs: linkURLs)
         let open = Set(questions.filter { $0.answer == nil }.map(\.row))

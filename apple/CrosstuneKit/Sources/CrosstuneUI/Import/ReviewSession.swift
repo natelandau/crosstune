@@ -377,8 +377,7 @@ public final class ReviewSession {
     /// The values that Add leaves out of a row. A merge can leave out a tuning that the row alone
     /// would keep.
     func notImported(_ row: ReviewRow) -> [String] {
-        outcome.rowsToWrite.first { $0.key == row.key }?.tune.notImported
-            ?? tuningChoices.settle(row.tune).tune.notImported
+        outcome.notImported[row.key] ?? tuningChoices.settle(row.tune).tune.notImported
     }
 
     // MARK: Same names
