@@ -3,7 +3,7 @@ import Foundation
 /// Files that were dropped or picked, sorted to the page that takes them.
 enum OpenedFiles: Equatable {
     case photos([URL])
-    /// An Excel, CSV, TSV, or text file.
+    /// A file of an ``ImportFileKind``.
     case file(URL)
     /// Files of which one is of a kind that no page takes, with its extension when that can be shown.
     case unknownKind(fileExtension: String?)
@@ -29,7 +29,7 @@ enum OpenedFiles: Equatable {
         init?(_ url: URL) {
             switch OpenedFiles.fileExtension(of: url) {
             case "jpg", "jpeg", "png", "webp", "heic", "heif": self = .photo
-            case "xlsx", "csv", "tsv", "txt": self = .file
+            case _ where ImportFileKind(url) != nil: self = .file
             default: return nil
             }
         }

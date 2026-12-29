@@ -60,25 +60,26 @@ enum FoundData: Sendable {
     }
 
     /// Reads the bytes of a file, by the kind that its name gives, and tells the file apart from others.
+    /// A file of no known kind is read as text.
     static func inFile(
         _ data: Data, at url: URL, played: Set<String>, parser: ImportParser,
         readList: (String) async throws -> ListRead
     ) async throws -> (FoundData, ListIdentity) {
-        switch url.pathExtension.lowercased() {
-        case "xlsx":
+        switch ImportFileKind(url) {
+        case .xlsx:
             let found = try await parser.run {
                 try inWorkbook(
                     Workbook.read(data), name: url.deletingPathExtension().lastPathComponent, played: played)
             }
             return (found, .newWorkbook())
-        case "csv", "tsv":
+        case .csv, .tsv:
             return try await parser.run {
                 let text = ImportText.decode(data)
                 let found = FoundTable(table: try ImportTable(rows: try DelimitedText.rows(inFile: text)))
                 guard !found.isBlank else { throw ImportFile.ReadError.noTunes }
                 return (.table(try ReadTable(found, played: played)), .text(TextKey(text)))
             }
-        default:
+        case .txt, nil:
             let text = try await parser.run { ImportText.decode(data) }
             let found = try await inText(text, played: played, parser: parser, readList: readList)
             // AI can find tunes where the rules found none.

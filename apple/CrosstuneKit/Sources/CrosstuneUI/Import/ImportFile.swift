@@ -1,14 +1,20 @@
 import CrosstuneCommands
 import Foundation
 import UniformTypeIdentifiers
-import os
+
+/// The kinds of file that can hold tunes, by the extension of the file's name.
+enum ImportFileKind: String, CaseIterable {
+    case xlsx, csv, tsv, txt
+
+    init?(_ url: URL) { self.init(rawValue: url.pathExtension.lowercased()) }
+}
 
 /// Reads a file of tunes that the person dropped or picked. Photos have a limit of their own.
 enum ImportFile {
     static let maximumBytes = 10_000_000
 
     /// What the file picker offers.
-    static let contentTypes = ["xlsx", "csv", "tsv", "txt"].compactMap { UTType(filenameExtension: $0) }
+    static let contentTypes = ImportFileKind.allCases.compactMap { UTType(filenameExtension: $0.rawValue) }
 
     /// Why a file was refused. No case holds anything from the file.
     enum ReadError: LocalizedError, Equatable {
