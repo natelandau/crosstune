@@ -463,6 +463,12 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const moves = useRef(0)
   /** Stops the lookup of links, or the read of a file, a playlist, or a sheet, that runs now. */
   const requestStop = useRef<AbortController | null>(null)
+  /** Make the signal for a request that starts now, which leaving its page aborts. */
+  const startRequest = () => {
+    const stop = new AbortController()
+    requestStop.current = stop
+    return stop.signal
+  }
   const leavePage = () => {
     moves.current += 1
     requestStop.current?.abort()
@@ -687,12 +693,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const lookUpLinks = async (source: ImportSource, basis: Basis, found: FoundTunes) => {
     move((current) => pageOpened(current, { name: 'reading', what: 'links' }))
     const isAbandoned = abandonedTest()
-    const stop = new AbortController()
-    requestStop.current = stop
+    const signal = startRequest()
     const tunes = await resolveLinks(found.tunes, engine.resolveLinks, {
-      signal: stop.signal,
+      signal,
       onProgress: (progress) => {
-        if (!stop.signal.aborted) setLookup(progress)
+        if (!signal.aborted) setLookup(progress)
       },
     })
     if (await isAbandoned()) return
@@ -1010,12 +1015,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const returnToStart = () => move(() => passingPageLeft(history))
     move(() => returned ?? sourcePageOpened(START, 'file'))
     const isAbandoned = abandonedTest()
-    const stop = new AbortController()
-    requestStop.current = stop
+    const signal = startRequest()
     const read = fileAction.attempt(async () => {
       let found: FoundData
       try {
-        found = await openImportFile(file, stop.signal)
+        found = await openImportFile(file, signal)
       } catch (error) {
         // A person who has gone to another page no longer waits for this file.
         if (await isAbandoned()) return
@@ -1122,14 +1126,13 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     move((current) => passingPageOpened(current, { name: 'reading', what: 'playlist' }))
     setPlaylistCount(from?.tunes.length ?? 0)
     const isAbandoned = abandonedTest()
-    const stop = new AbortController()
-    requestStop.current = stop
+    const signal = startRequest()
     const read = await readPlaylist(link, {
       send: engine.readPlaylist,
-      signal: stop.signal,
+      signal,
       from,
       onProgress: (count) => {
-        if (!stop.signal.aborted) setPlaylistCount(count)
+        if (!signal.aborted) setPlaylistCount(count)
       },
     })
     if (await isAbandoned()) return
@@ -1167,12 +1170,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     clearFileErrors()
     // A person who returned with Google's window still open chooses again, and only that counts.
     requestStop.current?.abort()
-    const stop = new AbortController()
-    requestStop.current = stop
+    const signal = startRequest()
     const isAbandoned = abandonedTest()
     void fileAction.attempt(async () => {
-      const result = await googleSheets.choose(stop.signal, isAbandoned)
-      if ((await isAbandoned()) || stop.signal.aborted) return
+      const result = await googleSheets.choose(signal, isAbandoned)
+      if ((await isAbandoned()) || signal.aborted) return
       if (result.kind === 'read') {
         const { workbook, title } = result
         const found: FoundData = { kind: 'workbook', workbook, title }
