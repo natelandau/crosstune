@@ -1,5 +1,4 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ButtonContext } from 'react-aria-components'
 import { useStampedDensity } from '../../../platform/density'
 import { useFrame } from '../../../platform/frame'
 import { Button } from '../../../ui/Button'
@@ -66,10 +65,6 @@ import { foundDetails, otherDetails, shortKeyText } from './tuneDetails'
 import { TuningQuestion } from './TuningQuestion'
 import { answeredTuning } from './tunings'
 import type { ReviewSession } from './useReview'
-
-// The sheet's dialog gives its buttons a new context each time it draws, which would draw every
-// button of a long list again for each typed letter. None of them is the dialog's own.
-const NO_BUTTON_PROPS = {}
 
 /** Where a source's tunes are checked, before Add writes them. */
 export function ReviewPage({
@@ -435,41 +430,39 @@ function LargeReview({
           {rows.length > 0 && <SetForAllButton review={review} />}
         </div>
         {children}
-        <ButtonContext value={NO_BUTTON_PROPS}>
-          <TableScroller columnCount={columns?.length ?? null}>
-            <Group>
-              {header}
-              {rows.map((row, index) => {
-                const tune = ownTune(row)
-                const name = nameOfRow(row)
-                return (
-                  <FoundTuneTableRow
-                    key={row.key}
-                    row={row}
-                    name={name}
-                    titleLabel={
-                      name === nameOf(row)
-                        ? TITLE_FIELD
-                        : repeatedTuneName(TITLE_FIELD, index + 1, nameOfPlace)
-                    }
-                    keyText={shortKeyText(tune)}
-                    status={tune.status ?? defaultStatus}
-                    details={detailsOf(tune)}
-                    notes={notes(row, tune, true)}
-                    actions={actions}
-                    columns={columns}
-                    tableRow={sheet?.tableRows[index]}
-                  />
-                )
-              })}
-              {sheet &&
-                rows.length === 0 &&
-                sheet.otherRows.map((tableRow) => (
-                  <SheetRow key={tableRow.index} tableRow={tableRow} columns={sheet.columns} />
-                ))}
-            </Group>
-          </TableScroller>
-        </ButtonContext>
+        <TableScroller columnCount={columns?.length ?? null}>
+          <Group>
+            {header}
+            {rows.map((row, index) => {
+              const tune = ownTune(row)
+              const name = nameOfRow(row)
+              return (
+                <FoundTuneTableRow
+                  key={row.key}
+                  row={row}
+                  name={name}
+                  titleLabel={
+                    name === nameOf(row)
+                      ? TITLE_FIELD
+                      : repeatedTuneName(TITLE_FIELD, index + 1, nameOfPlace)
+                  }
+                  keyText={shortKeyText(tune)}
+                  status={tune.status ?? defaultStatus}
+                  details={detailsOf(tune)}
+                  notes={notes(row, tune, true)}
+                  actions={actions}
+                  columns={columns}
+                  tableRow={sheet?.tableRows[index]}
+                />
+              )
+            })}
+            {sheet &&
+              rows.length === 0 &&
+              sheet.otherRows.map((tableRow) => (
+                <SheetRow key={tableRow.index} tableRow={tableRow} columns={sheet.columns} />
+              ))}
+          </Group>
+        </TableScroller>
       </div>
     </div>
   )
