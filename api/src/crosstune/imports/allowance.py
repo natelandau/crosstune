@@ -19,7 +19,7 @@ from sqlalchemy.dialects.postgresql import insert
 from crosstune.daily_use import next_day_start, report_high_use
 from crosstune.db.base import utc_now
 from crosstune.db.locks import lock_timeout, lock_user
-from crosstune.errors import LimitReason
+from crosstune.errors import ImportReadError, LimitReason
 from crosstune.imports.schemas import ReadAllowance
 from crosstune.models import ImportTotal, ImportUse
 from crosstune.ratelimit import ConcurrencyLimiter, RateLimiter, concurrency_slot
@@ -305,6 +305,16 @@ def _refuse_install(wait_seconds: float | None) -> None:
         raise _RefusedError(LimitReason.IMPORT_INSTALL_DAILY, wait=timedelta(seconds=wait_seconds))
 
 
+def _is_turned_off(*, caller: Caller, limits: ReadLimits) -> bool:
+    """Whether a limit that every caller of this kind falls under is 0.
+
+    No wait helps then, so the read is not refused as one past a limit is.
+    """
+    if limits.everyone == 0:
+        return True
+    return isinstance(caller, InstallCaller) and 0 in (limits.per_install, limits.without_account)
+
+
 async def reserve(
     session: AsyncSession,
     *,
@@ -332,7 +342,12 @@ async def reserve(
 
     Returns:
         Refusal | None: None when the read is counted, else what refused it.
+
+    Raises:
+        ImportReadError: A limit of 0 turns this reading off for every caller of this kind.
     """
+    if _is_turned_off(caller=caller, limits=limits):
+        raise ImportReadError(ImportReadFailure.NOT_CONFIGURED)
     if isinstance(caller, AccountCaller):
         # The month is a sum of rows, so no single row's lock keeps two reads from passing it.
         await lock_user(session, caller.user_id, wait_seconds=lock_wait_seconds)
@@ -342,9 +357,6 @@ async def reserve(
             if isinstance(caller, AccountCaller):
                 await _count_for_account(session, caller=caller, kind=kind, limits=limits, now=now)
             else:
-                # A limiter with a limit of 0 refuses nothing.
-                if limits.per_install == 0:
-                    _refuse_install((next_day_start(now) - now).total_seconds())
                 _refuse_install(caller.limiters[kind].wait(caller.install_id))
                 count = await _count_day(
                     session,

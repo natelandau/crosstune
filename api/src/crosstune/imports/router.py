@@ -113,6 +113,7 @@ async def _count_read(
 
     Raises:
         TooManyRequestsError: A limit refused the read. Nothing is counted.
+        ImportReadError: A limit of 0 turns this reading off.
         AccountDeletedError: The account was deleted meanwhile.
     """
     kind = ImportReadKind.TEXT if body.image_base64 is None else ImportReadKind.PHOTO

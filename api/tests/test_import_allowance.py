@@ -309,25 +309,14 @@ async def test_everyone_limit_refuses_all_callers(sessionmaker, verify_session) 
         (replace(LIMITS, free_total=0), "free", LimitReason.IMPORT_FREE_TOTAL),
         (replace(LIMITS, per_account=0), "premium", LimitReason.IMPORT_ACCOUNT_DAILY),
         (replace(LIMITS, per_account_month=0), "premium", LimitReason.IMPORT_ACCOUNT_MONTHLY),
-        (replace(LIMITS, per_install=0), "install", LimitReason.IMPORT_INSTALL_DAILY),
-        (
-            replace(LIMITS, without_account=0),
-            "install",
-            LimitReason.IMPORT_WITHOUT_ACCOUNT_DAILY,
-        ),
-        (replace(LIMITS, everyone=0), "free", LimitReason.IMPORT_DAILY),
     ],
 )
-async def test_zero_turns_reading_off(
+async def test_an_account_limit_of_zero_allows_no_read(
     sessionmaker, verify_session, limits: ReadLimits, refused: str, reason: LimitReason
 ) -> None:
-    callers: dict[str, Caller] = {
-        "free": await _account(verify_session),
-        "premium": await _account(verify_session, premium=True),
-        "install": _install(limit=limits.per_install),
-    }
+    caller = await _account(verify_session, premium=refused == "premium")
 
-    refusal = await _reserve(sessionmaker, callers[refused], limits=limits)
+    refusal = await _reserve(sessionmaker, caller, limits=limits)
 
     assert refusal is not None
     assert refusal.reason is reason

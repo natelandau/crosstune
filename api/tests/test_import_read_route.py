@@ -162,19 +162,48 @@ async def test_without_a_key_answers_503(client, auth_headers, url) -> None:
 async def test_each_limit_says_which_one_it_is(
     app: FastAPI, client, auth_headers, premium_headers, setting, caller, limit
 ) -> None:
-    _set_limits(app, **{setting: 0})
+    _set_limits(app, **{setting: 1})
     if caller == "install":
         url, headers = PUBLIC_READ_URL, install_headers()
     else:
         url = READ_URL
         headers = await premium_headers("user_a") if caller == "premium" else auth_headers("user_a")
+    assert (await client.post(url, json=PHOTO, headers=headers)).status_code == 200
 
     response = await client.post(url, json=PHOTO, headers=headers)
 
     assert response.status_code == 429
     assert response.json()["limit"] == limit
     assert int(response.headers["Retry-After"]) >= 1
-    assert app.state.tune_reader.read == []
+    assert len(app.state.tune_reader.read) == 1
+
+
+@pytest.mark.parametrize(
+    ("setting", "url", "body"),
+    [
+        ("import_photo_pages_per_day", READ_URL, PHOTO),
+        ("import_photo_pages_per_day", PUBLIC_READ_URL, PHOTO),
+        ("import_photo_pages_without_account_per_day", PUBLIC_READ_URL, PHOTO),
+        ("import_photo_pages_per_install_per_day", PUBLIC_READ_URL, PHOTO),
+        ("import_texts_per_day", READ_URL, TEXT),
+        ("import_texts_per_day", PUBLIC_READ_URL, TEXT),
+        ("import_texts_without_account_per_day", PUBLIC_READ_URL, TEXT),
+        ("import_texts_per_install_per_day", PUBLIC_READ_URL, TEXT),
+    ],
+)
+async def test_reading_turned_off_by_a_limit_of_zero_answers_as_without_a_key(
+    app: FastAPI, client, auth_headers, tune_reader, setting, url, body
+) -> None:
+    # With no free reads either, the answer still says that reading is off, not that they are used.
+    _set_limits(app, **{setting: 0, "import_free_reads": 0})
+    headers = auth_headers("user_a")
+
+    response = await client.post(url, json=body, headers={**headers, **install_headers()})
+
+    assert response.status_code == 503
+    assert response.json()["read_failure"] == "not_configured"
+    assert tune_reader.read == []
+    assert await _used(client, headers) == 0
 
 
 @pytest.mark.parametrize("same_caller", [True, False], ids=["one-caller", "all-together"])
