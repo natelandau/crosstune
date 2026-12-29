@@ -30,6 +30,9 @@
             private var isRestoring = false
             private var typingAtChange: Typing?
 
+            /// The app's key window. A test gives its own, as the app is never in front there.
+            var keyWindow: @MainActor () -> NSWindow? = { NSApplication.shared.keyWindow }
+
             /// Call it before the page shows a change.
             fileprivate func keepTunesInPlace() {
                 // A layout can come between two changes, and the places after it are not the person's.
@@ -70,12 +73,24 @@
                     guard scroll(scrollView, toRestore: places) else { break }
                 }
                 // AppKit ends the typing in a row that the stack hides between the change and the scroll, and
-                // leaves the focus to the window. Anything else that has the focus is the person's choice, and
-                // focus in a window that is not key can end the typing in the one that is.
-                guard let typing, window.isKeyWindow, typing.field.window === window,
-                    window.firstResponder === window, window.makeFirstResponder(typing.field)
+                // leaves the focus to the window. Anything else that has the focus is the person's choice.
+                guard let typing, !isTextInUseInAnotherWindow, typing.field.window === window,
+                    window.firstResponder === window, window.makeFirstResponder(typing.field),
+                    let editor = typing.field.currentEditor()
                 else { return }
-                typing.field.currentEditor()?.selectedRange = typing.selection
+                // The title can have become shorter since.
+                let length = (editor.string as NSString).length
+                let start = min(typing.selection.location, length)
+                editor.selectedRange = NSRange(
+                    location: start, length: min(typing.selection.length, length - start))
+            }
+
+            /// Whether the person works in a text of another window. Text fields of different windows can
+            /// share one field editor, so focus here could end the typing there. While another app is in
+            /// front, no window is key.
+            private var isTextInUseInAnotherWindow: Bool {
+                guard let keyWindow = keyWindow(), keyWindow !== window else { return false }
+                return keyWindow.firstResponder is NSTextView
             }
 
             private func typing() -> Typing? {

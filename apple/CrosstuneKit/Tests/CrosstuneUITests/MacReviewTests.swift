@@ -127,27 +127,47 @@
             // Another device adds a tune while a part of the title is selected.
             let selection = NSRange(location: 2, length: 3)
             field.currentEditor()?.selectedRange = selection
-            _ = try await Commands(store: store).createTune(
-                TuneInput(title: "Tune 1"), userTune: UserTuneInput(status: "known"), at: noon)
+            // Enough questions to push the row off the page.
+            for title in titles.prefix(8) {
+                _ = try await Commands(store: store).createTune(
+                    TuneInput(title: title), userTune: UserTuneInput(status: "known"), at: noon)
+            }
             let opening = try await ReviewSession.Opening.read(from: store)
             page.review.refresh(opening)
             page.host.layoutSubtreeIfNeeded()
+            try #require(field.currentEditor() == nil)
             try await waitForLayout(of: page)
             #expect(field.currentEditor()?.selectedRange == selection)
         }
 
-        enum NextFocus: CaseIterable {
-            case anotherField, anotherWindow
+        /// What has the focus when a row whose typing ended is back in its place.
+        enum Focus: CaseIterable {
+            case thisWindow, anotherField, fieldInAnotherWindow, anotherWindow, anotherApp
+
+            var isElsewhere: Bool { self == .anotherField || self == .fieldInAnotherWindow }
         }
 
-        @Test(arguments: NextFocus.allCases)
-        func aRowBackInItsPlaceTakesNoFocusThatThePersonMoved(to next: NextFocus) async throws {
+        @Test(arguments: Focus.allCases)
+        func aRowBackInItsPlaceTakesNoFocusFromAFieldInUse(focus: Focus) async throws {
             let store = try root.open()
             defer { #expect(throws: Never.self) { try store.close() } }
             var titles = (1...40).map { "Tune \($0)" }
             titles[20] = "Sally An"
-            let page = try await openReview(of: titles, width: 900, isKey: next == .anotherField, in: store)
+            let page = try await openReview(of: titles, width: 900, in: store)
             defer { page.close() }
+            let other = hiddenWindow(
+                size: CGSize(width: 200, height: 100), styleMask: [.titled], appearance: .aqua)
+            defer { other.close() }
+            let otherField = NSTextField(string: "Lost Girl")
+            other.contentView = otherField
+            let tunes = try #require(tunesBackground(in: page.host))
+            tunes.keyWindow = {
+                switch focus {
+                case .thisWindow, .anotherField: page.window
+                case .fieldInAnotherWindow, .anotherWindow: other
+                case .anotherApp: nil
+                }
+            }
             let field = try await scrollToField("Sally An", distance: 30, on: page)
             let below = try await titleField("Tune 26", on: page)
             try startTyping(in: field)
@@ -155,10 +175,15 @@
             try type("n", in: page.window)
             page.host.layoutSubtreeIfNeeded()
             try #require(field.currentEditor() == nil)
-            if next == .anotherField { #expect(page.window.makeFirstResponder(below)) }
+            switch focus {
+            case .anotherField: #expect(page.window.makeFirstResponder(below))
+            case .fieldInAnotherWindow: #expect(other.makeFirstResponder(otherField))
+            case .thisWindow, .anotherWindow, .anotherApp: break
+            }
             trackEvents()
-            #expect(field.currentEditor() == nil)
-            #expect((below.currentEditor() != nil) == (next == .anotherField))
+            #expect((field.currentEditor() == nil) == focus.isElsewhere)
+            #expect((below.currentEditor() != nil) == (focus == .anotherField))
+            #expect((otherField.currentEditor() != nil) == (focus == .fieldInAnotherWindow))
         }
 
         /// Two rows of one name: the question is about the later one and names the earlier one.
@@ -420,7 +445,7 @@
         /// Opens the review of a table with a tune for each title, beside a catalog with "Sally Ann".
         private func openReview(
             of titles: [String], width: CGFloat, height: CGFloat = 600, scrollBars: NSScroller.Style = .overlay,
-            isKey: Bool = true, in store: CrosstuneStore
+            in store: CrosstuneStore
         ) async throws -> Page {
             _ = try await Commands(store: store).createTune(
                 TuneInput(title: "Sally Ann"), userTune: UserTuneInput(status: "known"), at: noon)
@@ -434,7 +459,7 @@
             let review = try #require(model.review)
 
             let window = hiddenWindow(
-                size: CGSize(width: width, height: height), styleMask: [.titled], appearance: .aqua, reportsKey: isKey)
+                size: CGSize(width: width, height: height), styleMask: [.titled], appearance: .aqua, reportsKey: true)
             let host = NSHostingView(
                 rootView: MacReview(review: review, model: model).modifier(ShowsImportFailure(model: model))
                     .environment(\.store, store))
@@ -519,6 +544,10 @@
                 return place != nil && place == last
             }
             return try #require(titleField(title, in: page.host))
+        }
+
+        private func tunesBackground(in view: NSView) -> MacTunesInPlace.TunesBackground? {
+            (view as? MacTunesInPlace.TunesBackground) ?? view.subviews.lazy.compactMap(tunesBackground).first
         }
 
         private func titleField(_ title: String, in view: NSView) -> NSTextField? {
