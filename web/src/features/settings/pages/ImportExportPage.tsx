@@ -20,18 +20,19 @@ import { Group } from '../../../ui/form/Group'
 import { Switch } from '../../../ui/form/Switch'
 import { useAction } from '../../../ui/useAction'
 import { useAnalytics } from '../../../usage/AnalyticsProvider'
-import { ImportSheet } from '../../import/ImportSheet'
 import { IMPORT_HELP_URL, IMPORT_TUNES } from '../../import/importCopy'
 import { aiAnswersFor } from '../../import/sources/aiAnswers'
+import { useImportSheet } from '../../import/useImportSheet'
 import { ExportSheet } from './ExportSheet'
 
 /** Bringing tunes in and taking them out, and whether AI may read what is brought in. */
 export function ImportExportPage() {
-  const [importing, setImporting] = useState(false)
+  const tuneImport = useImportSheet('settings', true)
+  const { attempt, error } = useAction()
   const [exporting, setExporting] = useState(false)
   return (
     <>
-      <Group header={IMPORT_HEADER}>
+      <Group header={IMPORT_HEADER} error={error ?? undefined}>
         <ButtonRow
           description={
             <>
@@ -47,7 +48,11 @@ export function ImportExportPage() {
               </a>
             </>
           }
-          button={{ label: IMPORT_TUNES, onPress: () => setImporting(true) }}
+          button={{
+            label: IMPORT_TUNES,
+            onPress: () => attempt(tuneImport.open),
+            showDone: false,
+          }}
         />
       </Group>
       <AIReadingGroup />
@@ -57,7 +62,7 @@ export function ImportExportPage() {
           button={{ label: EXPORT_DATA, onPress: () => setExporting(true) }}
         />
       </Group>
-      <ImportSheet open={importing} entry="settings" onClosed={() => setImporting(false)} />
+      {tuneImport.sheet}
       <ExportSheet open={exporting} onClosed={() => setExporting(false)} />
     </>
   )
