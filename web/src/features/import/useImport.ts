@@ -518,6 +518,13 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     setHistory(change)
   }
 
+  /** Start the review of the tunes that the columns give, and return the page that shows it. */
+  const startTableReview = (columnsPage: ColumnsPageData, choices: ColumnChoices) => {
+    const { tunes, unreadCount, page } = reviewOfColumns(columnsPage, choices)
+    review.start(tunes, originOfColumns(columnsPage), { unreadCount })
+    return page
+  }
+
   if (page.name === 'columns' && page.choices === null && settings !== undefined) {
     // Once for each table, so a later change in Settings never undoes the person's choices.
     const choices = firstChoices(page.table, instrumentsFrom(settings))
@@ -528,9 +535,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const ahead = pageForward(history, page)
     if (ahead) setHistory(ahead)
     else if (!reviewAhead(history) || !review.isEdited) {
-      const read = reviewOfColumns(page, page.choices)
-      review.start(read.tunes, originOfColumns(page), { unreadCount: read.unreadCount })
-      setHistory(pageOpened(history, read.page, page))
+      setHistory(pageOpened(history, startTableReview(page, page.choices), page))
     }
   } else if (page.name === 'review' && !isLarge && leftInReviewColumns(page) > 0) {
     // On a phone only the columns page can give the answers that are missing.
@@ -558,9 +563,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
         setHistory((current) => lastPageChanged(current, { ...shown, choices }))
         return
       }
-      const read = reviewOfColumns({ ...shown, choices }, choices)
-      review.start(read.tunes, originOfColumns(shown), { unreadCount: read.unreadCount })
-      setHistory((current) => reviewReplaced(current, read.page))
+      const reviewPage = startTableReview({ ...shown, choices }, choices)
+      setHistory((current) => reviewReplaced(current, reviewPage))
     })
   }
 
@@ -1392,9 +1396,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     importColumns: () => {
       if (page.name !== 'columns' || !choices || !canImportColumns || goForward(page)) return
       void replaceReview(() => {
-        const read = reviewOfColumns(page, choices)
-        review.start(read.tunes, originOfColumns(page), { unreadCount: read.unreadCount })
-        move((current) => pageOpened(current, read.page, page))
+        const reviewPage = startTableReview(page, choices)
+        move((current) => pageOpened(current, reviewPage, page))
       })
     },
     review,
