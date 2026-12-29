@@ -108,6 +108,7 @@ import { MOST_PAGES, usePhotoPages, type PhotoPage } from './sources/usePhotoPag
 import { useTextRead } from './sources/useTextRead'
 import { changeColumnTarget, changeHeaderRow } from './table/columns'
 import { ReaderLoadError } from './table/loadReader'
+import { preloadReaders } from './table/preloadReaders'
 import type { ColumnTarget } from './table/targets'
 import type { Workbook } from './table/workbook'
 import { textKey } from './textKey'
@@ -438,6 +439,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       void attemptFileAction(() => permissionRef.current.startImport())
       // So the answers of other devices are here before the first press that needs them.
       void engine.sync()
+      void preloadReaders()
       analytics.send('import_started', { entry })
     }
   }, [open, entry, analytics, beginImport, engine, attemptFileAction, permissionRef])

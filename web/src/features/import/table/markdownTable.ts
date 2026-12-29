@@ -15,13 +15,16 @@ export function canBeDivider(line: string): boolean {
   return DIVIDER_CHARACTERS.test(line) && line.includes('-') && /[|:]/.test(line)
 }
 
+/** Load the Markdown parser. Throws a `ReaderLoadError` when it does not load. */
+export const loadMarkdownReader = () => loadReader(() => import('./parseMarkdownTable'))
+
 /**
- * Read the Markdown tables of a text as one table, or return null when it holds none. The
- * Markdown parser loads with the first text that can hold a table. Throws a `ReaderLoadError` when
+ * Read the Markdown tables of a text as one table, or return null when it holds none. Only a text
+ * that can hold a table waits for the Markdown parser to load. Throws a `ReaderLoadError` when
  * it does not load, and an `ImportReadError` for a text that is too large.
  */
 export async function readMarkdownTable(text: string): Promise<MarkdownTable | null> {
   if (!text.match(/[^\r\n]+/g)?.some(canBeDivider)) return null
-  const { parseMarkdownTable } = await loadReader(() => import('./parseMarkdownTable'))
+  const { parseMarkdownTable } = await loadMarkdownReader()
   return parseMarkdownTable(text)
 }

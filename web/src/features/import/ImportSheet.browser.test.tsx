@@ -52,9 +52,11 @@ import { ImportSheet } from './ImportSheet'
 import { openImportFile } from './openImportFile'
 import { IMPORT_LIMIT } from './review/reviewModel'
 import { ReaderLoadError } from './table/loadReader'
-import { openWorkbook } from './table/openWorkbook'
+import { loadMarkdownReader } from './table/markdownTable'
+import { loadWorkbookReader, openWorkbook } from './table/openWorkbook'
 
 vi.mock('./openImportFile', { spy: true })
+vi.mock('./table/markdownTable', { spy: true })
 vi.mock('./table/openWorkbook', { spy: true })
 
 beforeEach(() => page.viewport(390, 844))
@@ -288,6 +290,18 @@ describe('files', () => {
     await expect.element(dialog().getByText(unknownFileKind('pdf'))).toBeVisible()
     await button(CONTINUE).click()
     await expect.element(dialog().getByText(unknownFileKind('pdf'))).not.toBeInTheDocument()
+  })
+
+  it('loads the readers as it opens, and says nothing when that fails', async () => {
+    const failure = new ReaderLoadError(new TypeError())
+    vi.mocked(loadWorkbookReader).mockRejectedValueOnce(failure)
+    vi.mocked(loadMarkdownReader).mockRejectedValueOnce(failure)
+    await mount()
+    await expect.poll(() => vi.mocked(loadWorkbookReader).mock.calls.length).toBe(1)
+    await expect.poll(() => vi.mocked(loadMarkdownReader).mock.calls.length).toBe(1)
+    expect(dialog().getByRole('alert').query()).toBeNull()
+    await drop([excelFile()])
+    await expect.element(pageNamed(COLUMNS)).toBeVisible()
   })
 
   it('a file reader that does not load leaves the import open', async () => {

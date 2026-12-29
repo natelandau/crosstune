@@ -1,4 +1,5 @@
 import type { PostHogConfig } from 'posthog-js'
+import { whenIdle } from '../platform/whenIdle'
 import { WEB_POSTHOG_CONFIG } from './config'
 import type { EventName, EventProps, PersonProperties, Screen } from './events'
 import { readSuperPropertyEnv, webSuperProperties } from './superProperties'
@@ -120,18 +121,8 @@ export interface AnalyticsOptions {
   fetchRegion?: () => Promise<{ consent_required: boolean | null }>
 }
 
-// Analytics is never worth competing with the page's own work.
-function whenIdle(): Promise<void> {
-  return new Promise((resolve) => {
-    if (typeof requestIdleCallback === 'function') {
-      requestIdleCallback(() => resolve(), { timeout: 3000 })
-    } else {
-      setTimeout(resolve, 1)
-    }
-  })
-}
-
 async function loadPostHog(): Promise<PostHogLike> {
+  // Analytics is never worth competing with the page's own work.
   await whenIdle()
   const { default: posthog } = await import('posthog-js/dist/module.no-external')
   // `init`'s config type is the SDK's own; every other method is checked against PostHogLike.
