@@ -8,7 +8,6 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react'
-import type { ReadAllowance } from '../../api/types'
 import type { AIReadKind } from '../../db/types'
 import { FeatureIcon } from '../../ui/FeatureIcon'
 import { ROW_BOX } from '../../ui/RowList'
@@ -26,6 +25,7 @@ import {
   TEXT_KEPT_NOTE,
   UNDER_18_NOTE,
 } from './importCopy'
+import type { Allowance } from './sources/useAllowance'
 
 interface PermissionTexts {
   icon: LucideIcon
@@ -79,26 +79,25 @@ function FactRow({
 export function PermissionPage({
   kind,
   allowance,
+  awaitsFreeLimit,
 }: {
   kind: AIReadKind
-  allowance: ReadAllowance | null
-}) {
+} & Pick<Allowance, 'allowance' | 'awaitsFreeLimit'>) {
   const { icon, question, reason, kept, deleted } = TEXTS[kind]
   const limit = allowance?.limit
   return (
     <div className="t-body max-w-permission mx-auto my-auto flex w-full flex-col gap-3">
-      {/* In rem, so the room it asks for grows with the text. Narrow text takes more lines. */}
-      <div className="mb-1 [@container_(height<27rem)]:hidden [@container_(width<30rem)_and_(height<36rem)]:hidden">
+      <div className="short-permission:hidden mb-1">
         <FeatureIcon icon={icon} size="extra-large" />
       </div>
       <h3 className="t-screen-title">{question}</h3>
       <p className="t-heading leading-snug font-normal text-pretty">{reason}</p>
-      <ul className={`${ROW_BOX} bg-surface my-1`}>
+      <ul className={`${ROW_BOX} my-1`}>
         <FactRow icon={Lock} text={kept} />
         <FactRow icon={Clock} text={deleted} />
-        {/* Until the number is known, a hidden row keeps its place, so nothing moves as it comes. */}
-        {(limit || !allowance) && (
-          <FactRow icon={Ticket} text={freePlanReadsText(limit ?? 0)} isHidden={!allowance} />
+        {/* While the number can still come, a hidden row keeps its place, so nothing moves then. */}
+        {(limit || awaitsFreeLimit) && (
+          <FactRow icon={Ticket} text={freePlanReadsText(limit ?? 0)} isHidden={!limit} />
         )}
         <FactRow icon={Users} text={UNDER_18_NOTE} />
       </ul>

@@ -1,6 +1,7 @@
 import { act, fireEvent, renderHook, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { ReadAllowance } from '../../../api/types'
+import type { CrosstuneDb } from '../../../db/schema'
 import type { AIReadKind } from '../../../db/types'
 import type { SyncEngine } from '../../../sync/types'
 import { openTestDb } from '../../../test/db'
@@ -51,6 +52,28 @@ it('reads the allowance again when the last read failed', async () => {
   await act(async () => {
     await expect(result.current.latest()).resolves.toEqual(FREE)
   })
+})
+
+function goOffline() {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  window.dispatchEvent(new Event('offline'))
+}
+
+it.each<[string, (db: CrosstuneDb, fail: () => Promise<void>) => unknown]>([
+  ['offline', goOffline],
+  ['once a request got no answer', (_, fail) => fail()],
+  [
+    'for a person known to have Premium',
+    (db) => db.entitlements.put(entitlementRow({ premium_source: 'comp' })),
+  ],
+])('awaits the limit of the free plan, but not %s', async (_, change) => {
+  const held = heldAnswer()
+  const { result, db } = await openWith(held.answer, new Promise<Answer>(() => {}))
+  expect(result.current.awaitsFreeLimit).toBe(true)
+  await act(async () => {
+    await change(db, () => held.give(null))
+  })
+  await waitFor(() => expect(result.current.awaitsFreeLimit).toBe(false))
 })
 
 it.each<[AIReadKind, AIReadResult, { used: number; pages: number }]>([

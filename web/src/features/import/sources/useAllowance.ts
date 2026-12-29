@@ -20,6 +20,11 @@ export interface Allowance {
   /** Why photos cannot be read now, or null when they can be, or when nothing says so yet. */
   photosBlock: ReadingBlock | null
   /**
+   * True while the free plan's number of reads can still come. False for a person known to have
+   * Premium, offline, and once the last request got no answer.
+   */
+  awaitsFreeLimit: boolean
+  /**
    * Resolves with the allowance once it has been read, again when the last read failed. Null when
    * it is not known.
    */
@@ -92,6 +97,8 @@ export function useAllowance(isActive: boolean): Allowance {
   const underWay = useRef(new Set<SentRead>())
   /** An object, so a limit that comes again is not taken for the one before. */
   const [noted, setNoted] = useState<{ block: ReadingBlock } | null>(null)
+  /** Whether the last request ended with no answer. A new one keeps it until an answer comes. */
+  const [isUnanswered, setIsUnanswered] = useState(false)
   const { given } = known
   const allowance = allowanceOf(known)
   const notedRef = useLatest(noted)
@@ -120,6 +127,7 @@ export function useAllowance(isActive: boolean): Allowance {
     reading.current = read
     void read.then((answer) => {
       requests.current.ended = Math.max(requests.current.ended, request)
+      if (request === requests.current.last) setIsUnanswered(answer === null)
       // An answer to an earlier request can have been given before a read was. With no answer,
       // the last known allowance is still the best one.
       if (!answer || request < requests.current.used) return
@@ -164,6 +172,7 @@ export function useAllowance(isActive: boolean): Allowance {
   if (wasActive !== isActive) {
     setWasActive(isActive)
     setNoted(null)
+    setIsUnanswered(false)
   }
 
   // The free reads that ended say nothing about a plan that came since.
@@ -171,6 +180,7 @@ export function useAllowance(isActive: boolean): Allowance {
   return {
     allowance,
     photosBlock: (isNoteOver ? null : noted?.block) ?? blockOf(allowance),
+    awaitsFreeLimit: allowance === null && !isPremium && online && !isUnanswered,
     latest: async () => {
       // One failed read must not keep AI off for the rest of the import.
       const read = reading.current.then((answer) => answer ?? refresh()).then(() => askWhenLate())

@@ -102,6 +102,7 @@ import {
   freeReadsLeft,
   photoPagesLeft,
   useAllowance,
+  type Allowance,
   type ReadingBlock,
 } from './sources/useAllowance'
 import {
@@ -121,7 +122,10 @@ import { textKey } from './textKey'
 import { useImportReports } from './useImportReports'
 
 /** The photo pages of an import, and the AI reads of them. */
-export interface PhotoSession extends Pick<PhotoSteps, 'uses' | 'room' | 'canRemove' | 'canRetry'> {
+export interface PhotoSession
+  extends
+    Pick<PhotoSteps, 'uses' | 'room' | 'canRemove' | 'canRetry'>,
+    Pick<Allowance, 'awaitsFreeLimit'> {
   pages: readonly PhotoPage[]
   results: PageResults
   /** The place of the page that is being read, or null while nothing is read. */
@@ -1387,6 +1391,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       placeRead: placeRead ?? placeChecked,
       allowance: allowance.allowance,
       block: allowance.photosBlock,
+      awaitsFreeLimit: allowance.awaitsFreeLimit,
       uses: steps.uses,
       room: steps.room,
       canContinue: steps.next !== null,

@@ -426,7 +426,13 @@ function contentOf(page: ImportPage, session: ImportSession): ReactNode {
         />
       )
     case 'permission':
-      return <PermissionPage kind={page.kind} allowance={session.photos.allowance} />
+      return (
+        <PermissionPage
+          kind={page.kind}
+          allowance={session.photos.allowance}
+          awaitsFreeLimit={session.photos.awaitsFreeLimit}
+        />
+      )
     case 'photos':
       return (
         <PhotosPage
