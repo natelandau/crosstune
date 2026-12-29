@@ -83,6 +83,10 @@ public enum ImportFailure: Error, Equatable, Sendable {
     case refused
     /// The AI answered, and its answer was lost or cannot be used. The read counts.
     case unreadable
+    /// No answer came from the API: it could not be reached, the connection was lost, or the time ran out
+    /// on the device.
+    case noResponse(isTimeout: Bool)
+    /// The API answered that the AI or the music service took too long.
     case timedOut
     /// The API has no key for the AI or for the music service.
     case notConfigured

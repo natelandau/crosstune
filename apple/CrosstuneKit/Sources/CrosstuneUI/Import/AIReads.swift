@@ -181,7 +181,7 @@ final class AIReads {
         case .freeLimit: metLimits = [.photos: failure, .text: failure]
         case .monthlyLimit: metLimits[kind] = failure
         case .dailyLimit, .notConfigured: if kind == .photos { metLimits[kind] = failure }
-        case .offline, .notAllowed, .refused, .unreadable, .timedOut, .privatePlaylist, .other: break
+        case .offline, .notAllowed, .refused, .unreadable, .noResponse, .timedOut, .privatePlaylist, .other: break
         }
     }
 }
@@ -191,8 +191,8 @@ extension ImportFailure {
     var usesRead: Bool {
         switch self {
         case .refused, .unreadable: true
-        case .freeLimit, .dailyLimit, .monthlyLimit, .notConfigured, .notAllowed, .offline, .timedOut,
-            .privatePlaylist, .other:
+        case .freeLimit, .dailyLimit, .monthlyLimit, .notConfigured, .notAllowed, .offline, .noResponse,
+            .timedOut, .privatePlaylist, .other:
             false
         }
     }

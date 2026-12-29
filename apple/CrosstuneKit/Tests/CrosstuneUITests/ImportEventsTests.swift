@@ -510,6 +510,7 @@ struct ImportEventsTests {
         (.failure(.offline), "offline"), (.failure(.freeLimit), "free_limit"),
         (.failure(.dailyLimit), "daily_limit"), (.failure(.monthlyLimit), "monthly_limit"),
         (.failure(.notConfigured), "not_configured"), (.failure(.other), "other"), (.tunes([]), "unreadable_file"),
+        (.failure(.noResponse(isTimeout: true)), "timed_out"), (.failure(.noResponse(isTimeout: false)), "other"),
     ]
 
     @Test(arguments: answersOfAI)

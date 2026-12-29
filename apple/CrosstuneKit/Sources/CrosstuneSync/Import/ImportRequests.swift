@@ -120,6 +120,8 @@ struct ImportRequests: Sendable {
                 switch urlError.code {
                 case .notConnectedToInternet, .dataNotAllowed: .offline
                 case _ where hasNoNetwork: .offline
+                case let code where status == nil: .noResponse(isTimeout: code == .timedOut)
+                // The API answered, and its answer was lost
                 case .timedOut: .timedOut
                 default: .other
                 }

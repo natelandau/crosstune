@@ -16,6 +16,8 @@ private struct Answer: Sendable {
     var body = "{}"
     var retryAfter: String?
     var error: (any Error & Sendable)?
+    /// Comes in place of the body, once the status is there.
+    var bodyError: URLError?
 
     static func problem(_ status: Int, _ members: String = "", retryAfter: String? = nil) -> Answer {
         let body = #"{"title": "x", "status": \#(status), "detail": "x"\#(members.isEmpty ? "" : ", \(members)")}"#
@@ -100,6 +102,10 @@ private final class FakeImportServer: ClientTransport {
         var response = HTTPResponse(status: .init(code: answer.status))
         response.headerFields[.contentType] = answer.status == 200 ? "application/json" : "application/problem+json"
         response.headerFields[.retryAfter] = answer.retryAfter
+        if let error = answer.bodyError {
+            let lost = AsyncThrowingStream<ArraySlice<UInt8>, any Error> { $0.finish(throwing: error) }
+            return (response, HTTPBody(lost, length: .unknown))
+        }
         return (response, HTTPBody(answer.body))
     }
 }
@@ -414,9 +420,13 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
         (.problem(429, retryAfter: "1"), .other),
         (Answer(status: 502, body: "<html>"), .other),
         (Answer(status: 413), .other),
-        (Answer(error: URLError(.timedOut)), .timedOut),
+        (Answer(error: URLError(.timedOut)), .noResponse(isTimeout: true)),
         (Answer(error: URLError(.notConnectedToInternet)), .offline),
-        (Answer(error: URLError(.cannotConnectToHost)), .other),
+        (Answer(error: URLError(.cannotConnectToHost)), .noResponse(isTimeout: false)),
+        (Answer(error: URLError(.networkConnectionLost)), .noResponse(isTimeout: false)),
+        (Answer(status: 502, bodyError: URLError(.networkConnectionLost)), .other),
+        (Answer(status: 504, bodyError: URLError(.timedOut)), .timedOut),
+        (Answer(bodyError: URLError(.networkConnectionLost)), .unreadable),
     ])
     private func aFailedReadSaysWhyAndIsNotSentAgain(answer: Answer, failure: ImportFailure) async {
         let (accountServer, publicServer) = (FakeImportServer(answer, .read()), FakeImportServer(answer, .read()))

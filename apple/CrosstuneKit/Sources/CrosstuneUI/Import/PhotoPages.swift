@@ -288,7 +288,8 @@ final class PhotoPages {
                 log(error, "A photo could not be read")
                 // Nil once the person left the page that shows the read.
                 self.run?.didFailPage(error)
-                finish(id, .failed, isUsed: failure?.usesRead == true)
+                let hasNoResponse = if case .noResponse = failure { true } else { false }
+                finish(id, .failed(hasNoResponse: hasNoResponse), isUsed: failure?.usesRead == true)
             }
         }
     }

@@ -54,7 +54,7 @@ public enum ImportCopy {
                 "You've reached this month's limit for reading photos. You can read more from \(dayInUTC($0)), or paste your list."
             } ?? photosUnavailable
         case .notConfigured: photosUnavailable
-        case .offline, .notAllowed, .refused, .unreadable, .timedOut, .privatePlaylist, .other: nil
+        case .offline, .notAllowed, .refused, .unreadable, .noResponse, .timedOut, .privatePlaylist, .other: nil
         }
     }
 
@@ -134,6 +134,7 @@ public enum ImportCopy {
     static func page(_ number: Int, of total: Int) -> String { "Page \(number) of \(total)" }
     static func readingPage(_ number: Int, of total: Int) -> String { "Reading page \(number) of \(total)" }
     static let pageFailed = "Crosstune couldn't read this page. Try again, or take a clearer photo."
+    static let pageNoConnection = "Crosstune couldn't read this page. Check your connection, then try again."
     static let noTunesOnPage = "No tunes found on this page."
     static let tryAgain = RecordingExportText.tryAgain
     // For a screen reader.

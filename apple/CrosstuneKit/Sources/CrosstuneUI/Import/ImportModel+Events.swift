@@ -77,7 +77,8 @@ extension ImportReadFailure {
                 .offline
             case ImportFailure.offline, GoogleSheetsError.offline: .offline
             case ImportFailure.refused, GoogleSheetsError.refused: .refused
-            case ImportFailure.timedOut, GoogleSheetsError.timedOut: .timedOut
+            case ImportFailure.timedOut, ImportFailure.noResponse(isTimeout: true), GoogleSheetsError.timedOut:
+                .timedOut
             case ImportFailure.notConfigured: .notConfigured
             case ImportFailure.freeLimit: .freeLimit
             case ImportFailure.dailyLimit: .dailyLimit

@@ -103,9 +103,12 @@ struct PhotoReadingPage: View {
 
 extension PhotoPage {
     /// Why the page gave no tunes, once that is known.
-    fileprivate var problem: String? {
-        if hasFailed { return ImportCopy.pageFailed }
-        return tunes?.isEmpty == true ? ImportCopy.noTunesOnPage : nil
+    var problem: String? {
+        switch reading {
+        case .waiting, .sending: nil
+        case .failed(let hasNoResponse): hasNoResponse ? ImportCopy.pageNoConnection : ImportCopy.pageFailed
+        case .read(let tunes): tunes.isEmpty ? ImportCopy.noTunesOnPage : nil
+        }
     }
 }
 

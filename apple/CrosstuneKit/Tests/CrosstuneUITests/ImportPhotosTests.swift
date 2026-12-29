@@ -1702,6 +1702,23 @@ struct ImportPhotosTests {
         #expect(service.sentPages == [1, 2, 3])
     }
 
+    @Test(
+        arguments: [
+            (.failure(.noResponse(isTimeout: true)), ImportCopy.pageNoConnection),
+            (.failure(.noResponse(isTimeout: false)), ImportCopy.pageNoConnection),
+            (.failure(.timedOut), ImportCopy.pageFailed), (.failure(.unreadable), ImportCopy.pageFailed),
+            (.failure(.other), ImportCopy.pageFailed), (.tunes([]), ImportCopy.noTunesOnPage),
+        ] as [(FakeImportService.Answer, String)])
+    func aPageSaysWhyItGaveNoTunes(answer: FakeImportService.Answer, problem: String) async throws {
+        let service = FakeImportService()
+        service.answer(page: 1, answer)
+        try await seed(photos: true)
+        let model = try await holding(1, service)
+        await model.pressContinue()
+        try await eventually { model.photos.isReading == false }
+        #expect(model.photos.pages.map(\.problem) == [problem])
+    }
+
     @Test func tryAgainSendsOnlyThePageThatFailed() async throws {
         let service = FakeImportService()
         service.answer(page: 2, .failure(.refused))

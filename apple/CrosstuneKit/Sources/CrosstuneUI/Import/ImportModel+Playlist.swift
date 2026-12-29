@@ -158,7 +158,7 @@ extension ImportModel {
         case nil: ImportCopy.photosAndLinksUnavailable
         case .offline: ImportCopy.offline
         case .notConfigured: ImportCopy.playlistsUnavailable
-        case .timedOut: ImportCopy.musicServiceTimedOut
+        case .timedOut, .noResponse(isTimeout: true): ImportCopy.musicServiceTimedOut
         default: ImportCopy.playlistNotRead
         }
     }

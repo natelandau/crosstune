@@ -332,6 +332,8 @@ struct ImportConnectedSourcesTests {
     @Test(arguments: [
         (ImportFailure.offline, ImportCopy.offline), (.timedOut, ImportCopy.musicServiceTimedOut),
         (.notConfigured, ImportCopy.playlistsUnavailable), (.other, ImportCopy.playlistNotRead),
+        (.noResponse(isTimeout: true), ImportCopy.musicServiceTimedOut),
+        (.noResponse(isTimeout: false), ImportCopy.playlistNotRead),
     ])
     func aPlaylistWithNoTunesYetSaysWhyItStopped(failure: ImportFailure, note: String) async throws {
         let service = FakeImportService()

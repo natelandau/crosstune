@@ -3,7 +3,9 @@ import CrosstuneCommands
 /// One photo of a list, and what AI found on it.
 struct PhotoPage: Identifiable, Sendable {
     enum Reading: Sendable {
-        case waiting, sending, failed
+        case waiting, sending
+        /// `hasNoResponse` says whether the API could not be reached, so the photo is not the cause.
+        case failed(hasNoResponse: Bool)
         /// The tunes can be none.
         case read([FoundTune])
     }
