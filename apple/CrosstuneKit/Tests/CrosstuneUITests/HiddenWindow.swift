@@ -41,7 +41,17 @@
     }
 
     private final class KeyReportingWindow: HiddenWindow {
+        var reportsKey = true
         override var canBecomeKey: Bool { true }
-        override var isKeyWindow: Bool { true }
+        override var isKeyWindow: Bool { reportsKey }
+    }
+
+    /// Makes a window that ``hiddenWindow(size:styleMask:appearance:reportsKey:)`` gave with
+    /// `reportsKey` tell its views that it is the key window, or that it no longer is.
+    @MainActor
+    func reportKey(_ isKey: Bool, of window: NSWindow) {
+        (window as? KeyReportingWindow)?.reportsKey = isKey
+        NotificationCenter.default.post(
+            name: isKey ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification, object: window)
     }
 #endif

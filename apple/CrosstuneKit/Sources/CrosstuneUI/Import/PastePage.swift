@@ -27,7 +27,7 @@ struct PastePage: View {
                     }
                 }
             }
-            .onAppear { isTextFocused = true }
+            .opensInField($isTextFocused)
         }
     #else
         @Environment(\.windowIsRegular) private var windowIsRegular
@@ -69,7 +69,7 @@ struct PastePage: View {
                     }
                 }
             }
-            .onAppear { isTextFocused = true }
+            .opensInField($isTextFocused)
         }
     #endif
 }

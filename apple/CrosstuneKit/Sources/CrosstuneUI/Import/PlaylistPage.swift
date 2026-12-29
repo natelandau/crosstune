@@ -25,7 +25,7 @@ struct PlaylistPage: View {
                     }
                 }
             }
-            .onAppear { isLinkFocused = true }
+            .opensInField($isLinkFocused)
         }
     #else
         @Environment(\.windowIsRegular) private var windowIsRegular
@@ -53,7 +53,7 @@ struct PlaylistPage: View {
                     }
                 }
             }
-            .onAppear { isLinkFocused = true }
+            .opensInField($isLinkFocused)
         }
 
         private var whereToFindTheLink: some View {

@@ -247,6 +247,7 @@
                 "saved places come first when there are any"
             ),
             ("Lyrics/LyricsReader.swift", "(reading: title", "the reader shows no field"),
+            ("Import/ImportSheet.swift", "opensInField ?", "only some pages, in files of their own, open in a field"),
         ]
 
         /// Shared views that draw a field, so a sheet that shows one through a shared row still
@@ -274,7 +275,7 @@
                     let allowed = Self.opensElsewhere.contains { $0.file == path && call.contains($0.call) }
                     if showsField && !allowed {
                         #expect(call.contains("openingFocus: .firstField"), "\(path) shows a field: \(call.prefix(60))")
-                    } else if !showsField {
+                    } else if !showsField && !allowed {
                         #expect(call.contains("openingFocus:") == false, "\(path) shows no field: \(call.prefix(60))")
                     }
                     checked += 1

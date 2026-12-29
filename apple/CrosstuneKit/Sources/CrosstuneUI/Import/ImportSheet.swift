@@ -100,7 +100,8 @@ public struct ImportSheet: View {
     #endif
 }
 
-private struct ImportContent: View {
+/// The pages of the import, once the sheet has a store.
+struct ImportContent: View {
     let model: ImportModel
 
     @State private var isPickingFile = false
@@ -114,7 +115,8 @@ private struct ImportContent: View {
         var body: some View {
             MacSheet(
                 title: model.page.title, subtitle: model.page == .source ? ImportCopy.sourceIntro : nil,
-                size: size, cancel: macCancel, primary: macPrimary
+                size: size, cancel: macCancel, primary: macPrimary,
+                openingFocus: model.page.opensInField ? .firstField : .anchor
             ) {
                 if model.page == .source {
                     ImportHelp(label: ImportCopy.helpWithImporting, destination: ImportCopy.helpURL)

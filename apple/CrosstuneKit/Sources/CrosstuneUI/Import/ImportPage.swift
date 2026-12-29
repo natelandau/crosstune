@@ -54,6 +54,9 @@ public enum ImportPage: Hashable, Sendable {
     case setForAll
     case done(added: Int, merged: Int)
 
+    /// Whether the person starts the page by giving a text in its one field.
+    var opensInField: Bool { self == .paste || self == .link }
+
     /// Whether the page opens over the review, which stays as it was under it.
     var isReviewDetail: Bool {
         switch self {
