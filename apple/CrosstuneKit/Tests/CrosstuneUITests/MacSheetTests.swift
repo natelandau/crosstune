@@ -256,8 +256,8 @@
 
         /// A sheet opens with focus in its first text field when it shows one, and otherwise on an
         /// anchor that draws nothing. Every Mac sheet call in a file that shows a field opens on
-        /// it unless listed above with its reason, and no other call names an opening focus. No
-        /// button, a purchase included, ever opens holding focus.
+        /// it unless listed above with its reason, and no other call names an opening focus unless
+        /// listed above. No button, a purchase included, ever opens holding focus.
         @Test func sheetOpensOnAFieldOrNothing() throws {
             let files = try SourceScan.files().map { file in
                 (

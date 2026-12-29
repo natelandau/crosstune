@@ -58,6 +58,14 @@
 
             /// Whether a text field of the page has the focus.
             var isTyping: Bool { window.firstResponder is NSTextView }
+
+            /// Whether the window itself has the focus, or the sheet's focus stop, which is one point
+            /// in size. Every control is larger.
+            var hasNothingToPressInFocus: Bool {
+                if window.firstResponder === window { return true }
+                guard let view = window.firstResponder as? NSView else { return false }
+                return view.frame.width <= 1 && view.frame.height <= 1
+            }
         }
 
         /// Opens the pages of the import in a window that says it is the key one.
@@ -102,7 +110,7 @@
             defer { opened.window.close() }
             for _ in 0..<2 {
                 try await waitForFocus(in: opened.window)
-                #expect(opened.isTyping == false)
+                #expect(opened.hasNothingToPressInFocus)
                 opened.model.choose(source)
                 try await eventually { opened.isTyping }
                 try pressEscape(in: opened.window)
@@ -110,7 +118,7 @@
             }
             opened.model.choose(.file)
             try await waitForFocus(in: opened.window)
-            #expect(opened.isTyping == false)
+            #expect(opened.hasNothingToPressInFocus)
         }
 
         /// The person goes to another window while the playlist is read, and then comes back.
