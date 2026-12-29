@@ -8,10 +8,12 @@ func sheetXML(rows: String) -> String { "<worksheet><sheetData>\(rows)</sheetDat
 /// The bytes of a workbook with this part as the sheet of its one tab, `Tunes`, or of each of several
 /// tabs. `isDeflated` says that the bytes of the sheet are already compressed. `sharedStrings` holds
 /// the `si` elements, and `moreRelationships` is added to the relationships of the workbook part.
-/// `workbook` takes the place of the XML with the tabs. `moreEntries` are names of empty parts.
+/// `workbook` takes the place of the XML with the tabs. `moreEntries` are names of empty parts, and
+/// `styles` is the XML of the part with the formats of the cells.
 func workbookFile(
     sheet: Data, isDeflated: Bool = false, sharedStrings: String = "", tabCount: Int = 1, folder: String = "xl",
-    sheetName: String = "sheet.xml", moreRelationships: String = "", workbook: String? = nil, moreEntries: [String] = []
+    sheetName: String = "sheet.xml", moreRelationships: String = "", workbook: String? = nil,
+    moreEntries: [String] = [], styles: String? = nil
 ) -> Data {
     let types = relationshipsNamespace
     func relationships(_ targets: KeyValuePairs<String, String>, more: String = "") -> Data {
@@ -32,7 +34,8 @@ func workbookFile(
                 bytes: relationships(["worksheet": sheetName, "sharedStrings": "strings.xml"], more: moreRelationships)),
             ZipPart(name: "\(folder)/strings.xml", bytes: Data("<sst>\(sharedStrings)</sst>".utf8)),
             ZipPart(name: "\(folder)/\(sheetName)", bytes: sheet, isDeflated: isDeflated),
-        ] + moreEntries.map { ZipPart(name: $0, bytes: Data()) })
+        ] + moreEntries.map { ZipPart(name: $0, bytes: Data()) }
+            + [styles].compactMap(\.self).map { ZipPart(name: "\(folder)/styles.xml", bytes: Data($0.utf8)) })
 }
 
 private struct ZipPart {

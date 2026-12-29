@@ -82,6 +82,9 @@ final class SheetReader: WorkbookPartReader {
     private(set) var size: TableSize
 
     private let sharedStrings: [String]
+    /// The numbers of the styles that show a date.
+    private let dateStyles: Set<Int>
+    private let dates: DateReader
     /// How many tabs name the part. Its cells count once for each.
     private let tabCount: Int
 
@@ -96,14 +99,17 @@ final class SheetReader: WorkbookPartReader {
     private struct Cell {
         let column: Int
         let kind: String
+        let style: Int?
         var value = ""
         var isInValue = false
         var string = RichText()
     }
 
     /// `size` is the size of the parts before this one.
-    init(sharedStrings: [String], tabCount: Int, size: TableSize) {
+    init(sharedStrings: [String], dateStyles: Set<Int>, date1904: Bool, tabCount: Int, size: TableSize) {
         self.sharedStrings = sharedStrings
+        self.dateStyles = dateStyles
+        dates = DateReader(dayOrder: nil, date1904: date1904)
         self.tabCount = tabCount
         self.size = size
     }
@@ -116,7 +122,9 @@ final class SheetReader: WorkbookPartReader {
         case "c" where isInRow && element.parents.last == "row":
             let column = element.attributes["r"].flatMap(Self.column) ?? nextColumn
             nextColumn = min(column, Self.columnLimit) + 1
-            cell = Cell(column: column, kind: element.attributes["t"] ?? "n")
+            cell = Cell(
+                column: column, kind: element.attributes["t"] ?? "n",
+                style: element.attributes["s"].flatMap { Int($0) })
         case "v" where element.parents.last == "c":
             cell?.isInValue = true
         default:
@@ -167,7 +175,10 @@ final class SheetReader: WorkbookPartReader {
     private func text(of cell: Cell) throws(WorkbookError) -> String {
         let trimmed = trimmedText(cell.value)
         switch cell.kind {
-        case "n": return displayedNumber(trimmed)
+        case "n":
+            let number = displayedNumber(trimmed)
+            guard let style = cell.style, dateStyles.contains(style) else { return number }
+            return dates.date(Array(number.unicodeScalars)[...]) ?? number
         case "s":
             if trimmed.isEmpty { return "" }
             guard trimmed.unicodeScalars.allSatisfy(\.isASCIIDigit), let number = Int(trimmed),

@@ -120,6 +120,57 @@ struct WorkbookTests {
         #expect(try Workbook.read(data).tabs.map(\.rows) == [[]])
     }
 
+    /// `styles` as the part with the formats has them, each used by one cell with the same number.
+    private func workbook(number: String, formats: [String], custom: String = "", isFrom1904: Bool = false) -> Data {
+        let cells = formats.indices.map { "<c s='\($0)'><v>\(number)</v></c>" }.joined()
+        let used = formats.map { "<xf numFmtId='\($0)'/>" }.joined()
+        let types = relationshipsNamespace
+        return workbookFile(
+            sheet: Data(sheetXML(rows: "<row>\(cells)</row>").utf8),
+            moreRelationships: "<Relationship Id='c' Type='\(types)/styles' Target='styles.xml'/>",
+            workbook: "<workbook xmlns:r='\(types)'><workbookPr date1904='\(isFrom1904 ? 1 : 0)'/>"
+                + "<sheets><sheet name='Tunes' r:id='a'/></sheets></workbook>",
+            styles: """
+                <styleSheet><numFmts>\(custom)</numFmts><cellStyleXfs><xf numFmtId='14'/></cellStyleXfs>
+                <cellXfs>\(used)</cellXfs><dxfs><dxf><numFmt numFmtId='200' formatCode='yyyy'/></dxf></dxfs></styleSheet>
+                """)
+    }
+
+    @Test func givesADateWhereExcelShowsOne() throws {
+        let custom = """
+            <numFmt numFmtId='164' formatCode='[$-409]d\\-mmm\\-yy;@'/>
+            <numFmt numFmtId='165' formatCode='0.0 "days"'/>
+            <numFmt numFmtId='166' formatCode='[Red]0.0'/>
+            <numFmt numFmtId='167' formatCode='YYYY\\-MM\\-DD'/>
+            """
+        // The last three are a time, a format that no part has, and General.
+        let data = workbook(
+            number: "44960.5", formats: ["14", "22", "164", "167", "165", "166", "200", "20", "0"], custom: custom)
+        let date = "2023-02-03"
+        let number = "44960.5"
+        #expect(
+            try Workbook.read(data).tabs.map(\.rows)
+                == [[[date, date, date, date, number, number, number, number, number]]])
+    }
+
+    @Test(arguments: [
+        (number: "43586", isFrom1904: true, text: "2023-05-02"), (number: "2019", isFrom1904: false, text: "2019"),
+    ])
+    func readsTheNumberOfADateCellAsADateColumnDoes(number: String, isFrom1904: Bool, text: String) throws {
+        let data = workbook(number: number, formats: ["14"], isFrom1904: isFrom1904)
+        #expect(try Workbook.read(data).tabs.map(\.rows) == [[[text]]])
+    }
+
+    /// The formats only change how a number shows.
+    @Test(arguments: [String?.none, "<styleSheet>"])
+    func opensAWorkbookWhosePartWithFormatsCannotBeRead(styles: String?) throws {
+        let data = workbookFile(
+            sheet: Data(sheetXML(rows: "<row><c s='0'><v>1</v></c></row>").utf8),
+            moreRelationships: "<Relationship Id='c' Type='\(relationshipsNamespace)/styles' Target='styles.xml'/>",
+            styles: styles)
+        #expect(try Workbook.read(data).tabs.map(\.rows) == [[["1"]]])
+    }
+
     @Test(arguments: [
         (
             "a text with very many quotes", String(repeating: "'\"", count: 10_000),

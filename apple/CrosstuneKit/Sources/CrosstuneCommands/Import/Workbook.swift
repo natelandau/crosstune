@@ -7,7 +7,7 @@ public struct Workbook: Equatable, Sendable {
     /// One visible sheet of the file.
     public struct Tab: Equatable, Sendable {
         public let name: String
-        /// The text of each cell. A row ends at its last cell with text, and a row with none is left
+        /// The text of each cell. A number that Excel shows as a date is `YYYY-MM-DD`. A row ends at its last cell with text, and a row with none is left
         /// out.
         public let rows: [[String]]
 
@@ -79,11 +79,23 @@ extension Workbook {
             try package.unpack(relationship.partName(), with: strings)
         }
 
+        let styles = WorkbookStylesReader()
+        if let relationship = relationships.first(where: { $0.isType("styles") }) {
+            do {
+                try package.unpack(relationship.partName(), with: styles)
+            } catch WorkbookError.notAWorkbook {
+                // The cells can be read without it, and a date is then a number.
+            }
+        }
+        let dateStyles = styles.dateStyles
+
         let tabCounts = Dictionary(sheets.map { ($0.part, 1) }, uniquingKeysWith: +)
         var size = TableSize()
         var rowsByPart: [TextKey: [[String]]] = [:]
         try package.unpack(Set(tabCounts.keys)) { name, part in
-            let reader = SheetReader(sharedStrings: strings.strings, tabCount: tabCounts[name] ?? 1, size: size)
+            let reader = SheetReader(
+                sharedStrings: strings.strings, dateStyles: dateStyles, date1904: index.date1904,
+                tabCount: tabCounts[name] ?? 1, size: size)
             try parse(part, with: reader)
             size = reader.size
             rowsByPart[name] = reader.rows
