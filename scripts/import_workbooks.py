@@ -103,13 +103,18 @@ def _relationships(entries: list[tuple[str, str, str]]) -> bytes:
 
 
 def _workbook_parts(
-    tabs: list[_Tab], *, shared_strings: str | None = None, date1904: bool = False
+    tabs: list[_Tab],
+    *,
+    shared_strings: str | None = None,
+    styles: str | None = None,
+    date1904: bool = False,
 ) -> dict[str, bytes]:
     """Return the parts of a workbook by name, in the order they are written.
 
     Args:
         tabs: The tabs, in order.
         shared_strings: The XML of the `si` elements. Defaults to no shared strings part.
+        styles: The XML of the part with the number formats. Defaults to no such part.
         date1904: Whether days count from 1904. Defaults to False.
 
     Returns:
@@ -141,6 +146,9 @@ def _workbook_parts(
         parts["xl/sharedStrings.xml"] = (
             f'{_XML}<sst xmlns="{_MAIN}">{shared_strings}</sst>'.encode()
         )
+    if styles is not None:
+        relationships.append(("rIdStyles", f"{_RELATIONSHIPS}/styles", "styles.xml"))
+        parts["xl/styles.xml"] = styles.encode()
     parts["xl/_rels/workbook.xml.rels"] = _relationships(relationships)
     for tab, target in zip(tabs, targets, strict=True):
         name = target.removeprefix("/") if target.startswith("/") else f"xl/{target}"
@@ -174,6 +182,7 @@ def _zip(
 def _workbook(
     *tabs: _Tab,
     shared_strings: str | None = None,
+    styles: str | None = None,
     date1904: bool = False,
     compression: int = zipfile.ZIP_DEFLATED,
     as_stream: bool = False,
@@ -182,7 +191,9 @@ def _workbook(
 
     The arguments are those of `_workbook_parts` and `_zip`.
     """
-    parts = _workbook_parts(list(tabs), shared_strings=shared_strings, date1904=date1904)
+    parts = _workbook_parts(
+        list(tabs), shared_strings=shared_strings, styles=styles, date1904=date1904
+    )
     return _zip(parts, compression=compression, as_stream=as_stream)
 
 
@@ -357,6 +368,49 @@ def _cells() -> dict[str, bytes]:
     }
 
 
+def _date_formats() -> dict[str, bytes]:
+    """Make the files about the number formats that show a date."""
+    own_formats = {
+        "164": "[$-409]d\\-mmm\\-yy;@",
+        "165": "YYYY\\-MM\\-DD",
+        "166": '0.0 "days"',
+        "167": "[Red]0.0\\d_y*d",
+        "168": "h:mm:ss",
+        "169": "mmmm",
+    }
+    formats = "".join(
+        f'<numFmt numFmtId="{number}" formatCode="{escape(data=code, entities={'"': "&quot;"})}"/>'
+        for number, code in own_formats.items()
+    )
+    # Dates, then a time, General, a format that no part has, and the workbook's own that are none.
+    built_in = ["14", "17", "22", "27", "36", "50", "58", "164", "165"]
+    not_dates = ["18", "0", "200", "166", "167", "168", "169"]
+    used = "".join(f'<xf numFmtId="{number}"/>' for number in built_in + not_dates)
+    styles = (
+        f'{_XML}<styleSheet xmlns="{_MAIN}"><numFmts>{formats}</numFmts>'
+        '<cellStyleXfs><xf numFmtId="14"/></cellStyleXfs>'
+        f"<cellXfs>{used}</cellXfs>"
+        '<dxfs><dxf><numFmt numFmtId="200" formatCode="yyyy"/></dxf></dxfs></styleSheet>'
+    )
+    date_cells = "".join(f'<c s="{style}"><v>44960.5</v></c>' for style in range(len(built_in)))
+    number_cells = "".join(
+        f'<c s="{style}"><v>44960.5</v></c>'
+        for style in range(len(built_in), len(built_in) + len(not_dates))
+    )
+    # No style, a style that no part has, a year, a day after 2099, and a text.
+    others = (
+        '<c><v>44960.5</v></c><c s="99"><v>44960.5</v></c><c s="0"><v>2019</v></c>'
+        '<c s="0"><v>99999</v></c><c s="0" t="str"><v>44960</v></c>'
+    )
+    rows = f"<row>{date_cells}</row><row>{number_cells}</row><row>{others}</row>"
+    one_date = _Tab(name="Tunes", rows='<row><c s="0"><v>43586</v></c></row>')
+    return {
+        "date-formats.xlsx": _workbook(_Tab(name="Tunes", rows=rows), styles=styles),
+        "date-formats-1904.xlsx": _workbook(one_date, styles=styles, date1904=True),
+        "broken-formats.xlsx": _workbook(one_date, styles="<styleSheet>"),
+    }
+
+
 def _many_cells() -> dict[str, bytes]:
     """Make small files that name a very large number of cells."""
     ten_cells = f"<row>{'<c><v>1</v></c>' * 10}</row>"
@@ -441,7 +495,7 @@ def workbook_files() -> dict[str, bytes]:
     Returns:
         dict[str, bytes]: The bytes of each file by name.
     """
-    return _tabs_and_strings() | _cells() | _many_cells() | _refused()
+    return _tabs_and_strings() | _cells() | _date_formats() | _many_cells() | _refused()
 
 
 def main(argv: list[str]) -> int:

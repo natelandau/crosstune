@@ -1,32 +1,16 @@
 import { INSTRUMENTS, type Instrument } from '../../../api/vocabulary'
 import { tuningDisplay } from '../../../domain/instruments'
-import { formatLearnedOn } from '../../tune/attributeRows'
 import type { FoundTune } from '../foundTune'
 import { cellAt, type TableRow } from '../table/cells'
-import { readDayCount } from '../table/dates'
 import { instrumentOfTarget, tuningTarget, type ColumnTarget } from '../table/targets'
 import { tuningsMapOf } from './planImport'
 
 const ALL_INSTRUMENTS: ReadonlySet<Instrument> = new Set(INSTRUMENTS)
 
-/**
- * What to show for a value of a column that holds `target`. A spreadsheet stores a date as a count
- * of days, which reads as the app shows dates. Any other value stays as it was written.
- */
-export function shownValue(text: string, target: ColumnTarget, date1904: boolean): string {
-  const date = target === 'learned_on' ? readDayCount(text, date1904) : null
-  return date ? formatLearnedOn(date) : text
-}
-
-/** What a cell shows under a column, with its addresses only when it holds no text. */
-export function cellText(
-  target: ColumnTarget,
-  row: TableRow,
-  column: number,
-  date1904: boolean,
-): string {
+/** The value of a cell as it was written, with its addresses only when it holds no text. */
+export function writtenText(row: TableRow, column: number): string {
   const { text, urls } = cellAt(row, column)
-  return shownValue(text || urls.join(' '), target, date1904)
+  return text || urls.join(' ')
 }
 
 /**
@@ -38,7 +22,6 @@ export function columnText(
   tune: FoundTune,
   row: TableRow | undefined,
   column: number,
-  date1904: boolean,
 ): string {
   const instrument = instrumentOfTarget(target)
   if (instrument) return tuningDisplay(instrument, tuningsMapOf(tune)) ?? ''
@@ -58,7 +41,7 @@ export function columnText(
     case 'learned_from_names':
       return tune.learnedFromNames.join(', ')
     default:
-      return row ? cellText(target, row, column, date1904) : ''
+      return row ? writtenText(row, column) : ''
   }
 }
 

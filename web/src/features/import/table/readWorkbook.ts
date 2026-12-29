@@ -3,8 +3,10 @@ import {
   readSharedStrings,
   readSheetRows,
   refuseManySharedStrings,
+  type CellSettings,
   type SheetRows,
 } from './sheetRows'
+import { findDateStyles } from './dateStyles'
 import { ImportReadError } from '../importReadError'
 import type { Workbook } from './workbook'
 import { childNamed, childrenNamed, parseXml } from './workbookXml'
@@ -91,6 +93,16 @@ function findTabs(workbook: Element, relationships: readonly Relationship[]) {
   })
 }
 
+function readDateStyles(parts: ZipParts, part: string): ReadonlySet<string> {
+  try {
+    return findDateStyles(parseXml(parts.read(part)))
+  } catch (error) {
+    // The cells can be read without this part, and a date is then a number.
+    if (error instanceof ImportReadError && error.reason === 'not_a_workbook') return new Set()
+    throw error
+  }
+}
+
 /**
  * Read an Excel file into its tabs of cells. Call it through `openWorkbook`, which loads this
  * module only when there is a file to read. Throws an `ImportReadError` for any file that is not a
@@ -129,6 +141,14 @@ export function readWorkbook(bytes: Uint8Array): Workbook {
       ? []
       : readSharedStrings(parseXml(parts.read(stringsPart), refuseManySharedStrings))
 
+  const stylesPart = relationships.find(({ type }) => type.endsWith('/styles'))?.part
+  const date1904 = childNamed(workbook, 'workbookPr')?.getAttribute('date1904') ?? ''
+  const settings: CellSettings = {
+    sharedStrings,
+    dateStyles: stylesPart === undefined ? new Set() : readDateStyles(parts, stylesPart),
+    date1904: date1904 === '1' || date1904 === 'true',
+  }
+
   const counter = new CellCounter('workbook')
   const sheets = new Map<string, SheetRows>()
   /** Read a part once. Tabs that name the same part share its rows, and each counts them. */
@@ -139,14 +159,13 @@ export function readWorkbook(bytes: Uint8Array): Workbook {
       counter.add(known.cellCount, known.characterCount)
       return known.rows
     }
-    const sheet = readSheetRows(parseXml(parts.read(part)), sharedStrings, counter)
+    const sheet = readSheetRows(parseXml(parts.read(part)), settings, counter)
     sheets.set(key, sheet)
     return sheet.rows
   }
 
-  const date1904 = childNamed(workbook, 'workbookPr')?.getAttribute('date1904') ?? ''
   return {
     tabs: tabs.map(({ name, part }) => ({ name, rows: readRowsOf(part) })),
-    date1904: date1904 === '1' || date1904 === 'true',
+    date1904: settings.date1904,
   }
 }

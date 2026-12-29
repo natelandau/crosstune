@@ -5,7 +5,6 @@ import { workbookOf } from '../../test/workbookFile'
 import { BACK, CANCEL, CONTINUE } from '../../ui/confirmCopy'
 import type { ImportSource } from '../../usage/events'
 import { recordingAnalytics } from '../../usage/testing'
-import { formatLearnedOn } from '../tune/attributeRows'
 import { TITLE_FIELD } from '../tune/tuneFormCopy'
 import {
   addTunesLabel,
@@ -173,28 +172,6 @@ const dropTwoTabs = () =>
       'tunes.xlsx',
     ),
   )
-
-it.each<[string, readonly [number, number]]>([
-  ['phone', PHONE],
-  ['large', WIDE],
-])('shows an Excel date as a date only in the column of dates: %s', async (_, frame) => {
-  await page.viewport(...frame)
-  mountImport()
-  const name = (text: string) => `<c t="str"><v>${text}</v></c>`
-  const days = '<c><v>44960</v></c>'
-  const rows = `<row>${name('Tune')}${name('Learned On')}${name('Plays')}</row><row>${name('Lost Girl')}${days}${days}</row>`
-  await drop(new File([workbookOf({ rows })], 'tunes.xlsx'))
-  const date = dialog().getByText(new RegExp(formatLearnedOn('2023-02-03')))
-  await expect.element(column('Learned On', 'learned_on')).toBeVisible()
-  await expect.element(date).toBeVisible()
-  await expect.element(dialog().getByText(/44960/)).toBeVisible()
-  if (frame === PHONE) return
-  // Also while no column holds the titles, when the table's own rows show.
-  await change('Tune', 'title', COLUMN_TARGET_LABELS.dont_import)
-  await expect.element(dialog().getByText(CHOOSE_TITLE_COLUMN)).toBeVisible()
-  await expect.element(date).toBeVisible()
-})
-
 const changeOther = () => change('Other', 'dont_import', COLUMN_TARGET_LABELS.notes)
 const dropAnother = () => dropCsv('Name', 'Forked Deer')
 

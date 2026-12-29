@@ -74,6 +74,43 @@
     }
   },
   {
+    "name": "date-formats",
+    "file": "date-formats.xlsx",
+    "expected": {
+      "tabs": [
+        {
+          "name": "Tunes",
+          "rows": [
+            [
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03"
+            ],
+            ["44960.5", "44960.5", "44960.5", "44960.5", "44960.5", "44960.5", "44960.5"],
+            ["44960.5", "44960.5", "2019", "99999", "44960"]
+          ]
+        }
+      ],
+      "date1904": false
+    }
+  },
+  {
+    "name": "date-formats-1904",
+    "file": "date-formats-1904.xlsx",
+    "expected": {"tabs": [{"name": "Tunes", "rows": [["2023-05-02"]]}], "date1904": true}
+  },
+  {
+    "name": "broken-formats",
+    "file": "broken-formats.xlsx",
+    "expected": {"tabs": [{"name": "Tunes", "rows": [["43586"]]}], "date1904": false}
+  },
+  {
     "name": "empty-first-row",
     "file": "empty-first-row.xlsx",
     "expected": {

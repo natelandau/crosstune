@@ -2,6 +2,7 @@ import { ImportReadError } from '../importReadError'
 import { childNamed, childrenNamed } from './workbookXml'
 import { MOST_CELLS, MOST_COLUMNS, refuseLongText, type CellCounter } from '../readLimits'
 import { replaceUnstorableCharacters } from '../replaceUnstorableCharacters'
+import { readDate } from './dates'
 import { numberText } from './numberText'
 import { lowerAscii } from '../list/characters'
 
@@ -74,9 +75,20 @@ function columnOf(reference: string | null): number | null {
   return column - 1
 }
 
-function readNumber(written: string): string {
+/** What the cells of a workbook need to be read as Excel shows them. */
+export interface CellSettings {
+  sharedStrings: readonly string[]
+  /** The numbers of the styles that show a date. */
+  dateStyles: ReadonlySet<string>
+  /** True when the workbook counts the days of its dates from 1904. */
+  date1904: boolean
+}
+
+function readNumber(written: string, style: string | null, settings: CellSettings): string {
   const value = NUMBER.test(written) ? Number(written) : NaN
-  return Number.isFinite(value) ? numberText(value) : written
+  const text = Number.isFinite(value) ? numberText(value) : written
+  if (style === null || !settings.dateStyles.has(style)) return text
+  return readDate(text, null, settings.date1904) ?? text
 }
 
 function readSharedString(written: string, sharedStrings: readonly string[]): string {
@@ -85,7 +97,7 @@ function readSharedString(written: string, sharedStrings: readonly string[]): st
   return text
 }
 
-function readCellText(cell: Element, sharedStrings: readonly string[]): string {
+function readCellText(cell: Element, settings: CellSettings): string {
   const kind = cell.getAttribute('t') ?? 'n'
   if (kind === 'inlineStr') {
     const string = childNamed(cell, 'is')
@@ -98,9 +110,9 @@ function readCellText(cell: Element, sharedStrings: readonly string[]): string {
   if (written === '') return ''
   switch (kind) {
     case 'n':
-      return readNumber(written)
+      return readNumber(written, cell.getAttribute('s'), settings)
     case 's':
-      return readSharedString(written, sharedStrings)
+      return readSharedString(written, settings.sharedStrings)
     case 'b':
       return TRUTH_TEXTS.get(lowerAscii(written)) ?? ''
     case 'd':
@@ -124,7 +136,7 @@ export interface SheetRows {
  */
 export function readSheetRows(
   root: Element,
-  sharedStrings: readonly string[],
+  settings: CellSettings,
   counter: CellCounter,
 ): SheetRows {
   const sheet: SheetRows = { rows: [], cellCount: 0, characterCount: 0 }
@@ -141,7 +153,7 @@ export function readSheetRows(
       if (cell.localName !== 'c') continue
       column = columnOf(cell.getAttribute('r')) ?? column + 1
       if (column >= MOST_COLUMNS) continue
-      const text = readCellText(cell, sharedStrings)
+      const text = readCellText(cell, settings)
       if (text.trim() === '') continue
       refuseLongText(text, 'workbook')
       const isReplaced = (texts[column] ?? '') !== ''

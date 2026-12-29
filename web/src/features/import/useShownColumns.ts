@@ -8,7 +8,6 @@ import {
   unnamedColumn,
 } from './importCopy'
 import type { ColumnChoices, FoundTable } from './importPages'
-import { shownValue } from './review/columnText'
 import type { TableRow } from './table/cells'
 import type { ColumnChoice } from './table/columns'
 import { columnTexts, haveSameTunings, summarizeTable } from './table/summary'
@@ -52,7 +51,7 @@ export function useShownColumns(
           isRepeated ? repeatedColumnName(name, index + 1) : name,
           targetLabel(target),
         ),
-        samples: samples.map((text) => shownValue(text, target, table.date1904)),
+        samples,
         choice,
         reason:
           target === 'choose_instrument'
@@ -62,7 +61,7 @@ export function useShownColumns(
           hasNamedTunings || namedTuningColumns.has(index) || target === 'tunings',
       }
     })
-  }, [table, summary, columns, namedTuningColumns, played])
+  }, [summary, columns, namedTuningColumns, played])
   return { columns: shown, rows: summary.rows }
 }
 

@@ -1267,6 +1267,10 @@ the relationships belong to, and it can hold `..`. Compare only the end of a
    not unpacked.
 5. The relationship whose `Type` ends with `/sharedStrings` names the shared
    strings. A workbook can have none.
+6. The relationship whose `Type` ends with `/styles` names the styles part,
+   which holds the formats of the cells. A workbook can have none. When the
+   part is missing or cannot be read, the workbook still opens, with no
+   format for any cell.
 
 A workbook with no tab left gives `not_a_workbook`. A tab with no values
 stays, with no rows.
@@ -1346,9 +1350,27 @@ half away from zero. Round the exact value of that floating point number,
 not the digits in the file. Write all of its digits, with a `.` only when
 there is a part after it, no zeros at the end of that part, and never an
 exponent. So `5.0` gives `5`, `0.30000000000000004` gives `0.3`, and
-`1E-3` gives `0.001`. Zero is `0`, with no sign. The cell's number format is
-not used, so a date gives its number of days. A `v` that is not a number
+`1E-3` gives `0.001`. Zero is `0`, with no sign. A `v` that is not a number
 stays as written.
+
+**Dates.** A cell that Excel shows as a date gives `YYYY-MM-DD`. Only a cell
+with no `t`, or of the kind `n`, can be one. Its text, as "Numbers" gives it,
+must be a number of days, as "Dates" in `columns.json` says. Its format must
+also show a date:
+
+1. The attribute `s` of the cell is the place of an `xf` in `cellXfs`, in the
+   styles part. The first is 0. A cell with no `s`, or with one that is not
+   there, has no format.
+2. The `numFmtId` of that `xf` names the format. The formats `14` to `17`,
+   `22`, `27` to `31`, `34` to `36`, `50` to `54`, `57`, and `58` show a date
+   in every workbook.
+3. A `numFmt` in `numFmts` with that `numFmtId` shows a date when its
+   `formatCode` has a `d` or a `y`, in any case. Leave out the text between
+   two `"`, the text from `[` to `]`, and the one character after each `\`,
+   `_`, or `*`. A format with only a month is not a date, because `m` is also
+   the letter of a minute.
+
+Any other number stays a number. This is so for a time, too.
 
 ## same-name.json
 
