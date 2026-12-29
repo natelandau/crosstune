@@ -2392,6 +2392,30 @@ struct ImportPhotosTests {
         #expect(model.isReadyToContinue)
     }
 
+    /// The system draws the part of a photo that a broken download left, on gray.
+    @Test func onlyHalfOfAPhotoIsNotSent() async throws {
+        try await seed(photos: true)
+        let model = await opened(FakeImportService())
+        let context = try #require(
+            CGContext(
+                data: nil, width: 600, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        for line in 0..<80 {
+            context.setFillColor(gray: Double(line % 7) / 7, alpha: 1)
+            context.fill([CGRect(x: line * 5, y: line * 10, width: 200, height: 10)])
+        }
+        let whole = try PageImage.make(from: try #require(context.makeImage())).jpeg
+        let (cut, page) = (root.url.appending(path: "cut.jpg"), root.url.appending(path: "page.jpg"))
+        try whole.prefix(whole.count / 2).write(to: cut)
+        // Some cameras put more after the photo.
+        try (whole + Data(count: 100)).write(to: page)
+
+        model.openFiles([cut, page])
+        try await eventually { model.page == .photos && model.photos.isPreparing == false }
+        #expect(model.photos.pages.count == 1)
+        #expect(model.failure == ScanCopy.unreadable(["cut.jpg"]))
+    }
+
     private final class Original: Sendable {}
 
     private func photo(from original: Original) -> ChosenPhoto {

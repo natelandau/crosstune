@@ -27,9 +27,11 @@ struct PageImage: Sendable {
 
     /// Prepares the photo of a file. It takes a moment, so call it off the main actor.
     ///
-    /// - Throws: ``PreparedScan/Error`` when the data holds no image.
+    /// - Throws: ``PreparedScan/Error`` when the data holds no image, or only the first part of a JPEG.
     static func make(from data: Data) throws -> PageImage {
-        try PageImage(PreparedScan.make(from: data, within: .aiRead))
+        // The system would draw the missing part gray, and reading it would use one of the person's reads.
+        guard !data.isJPEGWithNoEnd else { throw PreparedScan.Error.undecodable }
+        return try PageImage(PreparedScan.make(from: data, within: .aiRead))
     }
 
     /// Prepares a page of the document camera, off the main actor as ``make(from:)-(Data)``.
@@ -49,5 +51,23 @@ struct PageImage: Sendable {
             kCGImageSourceShouldCacheImmediately: true,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+}
+
+extension Data {
+    /// Whether the data starts as a JPEG and stops before the marker that ends its image.
+    fileprivate var isJPEGWithNoEnd: Bool {
+        guard starts(with: [0xFF, 0xD8]) else { return false }
+        // The segments before the image can hold a small copy of it, with an end of its own.
+        var segment = startIndex + 2
+        while segment + 3 < endIndex {
+            guard self[segment] == 0xFF else { return false }
+            switch self[segment + 1] {
+            case 0xFF: segment += 1
+            case 0xDA: return range(of: Data([0xFF, 0xD9]), in: segment..<endIndex) == nil
+            default: segment += 2 + Int(self[segment + 2]) << 8 + Int(self[segment + 3])
+            }
+        }
+        return true
     }
 }
