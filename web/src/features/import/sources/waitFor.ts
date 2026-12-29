@@ -20,6 +20,19 @@ export function waitFor(ms: number, ...signals: AbortSignal[]): Promise<void> {
   })
 }
 
+/** Give what `work` resolves with, or `fallback` when it takes longer than `ms`. */
+export async function withinTime<T, F>(work: Promise<T>, ms: number, fallback: F): Promise<T | F> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeUp = new Promise<F>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms)
+  })
+  try {
+    return await Promise.race([work, timeUp])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
  * Wait until a busy server can be asked again, or until a signal aborts. Gives false, with no
  * wait, when the request is to be given up: after too many waits, or for a wait that is too long.

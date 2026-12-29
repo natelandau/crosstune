@@ -6,6 +6,7 @@ import { useOnline, useSyncEngine } from '../../../sync/SyncProvider'
 import type { ReadLimit } from '../../../sync/types'
 import { useLatest } from '../../../ui/useLatest'
 import { isAnswered, type AIReadResult } from './readWithAI'
+import { withinTime } from './waitFor'
 
 /** Why AI cannot read photos now: a limit that is reached, or reading that is off. */
 export type ReadingBlock = ReadLimit | 'unavailable'
@@ -173,10 +174,7 @@ export function useAllowance(isActive: boolean): Allowance {
     latest: async () => {
       // One failed read must not keep AI off for the rest of the import.
       const read = reading.current.then((answer) => answer ?? refresh()).then(() => askWhenLate())
-      const timeUp = new Promise<null>((resolve) => {
-        setTimeout(() => resolve(null), LONGEST_WAIT_MS)
-      })
-      await Promise.race([read, timeUp])
+      await withinTime(read, LONGEST_WAIT_MS, null)
       return allowanceOf(knownRef.current)
     },
     refresh: () => void refresh(),

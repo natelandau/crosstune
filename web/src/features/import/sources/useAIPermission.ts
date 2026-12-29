@@ -14,6 +14,7 @@ import {
   type NoStore,
   type YesStore,
 } from './aiAnswers'
+import { withinTime } from './waitFor'
 
 /** The longest that a press waits for the answers that other devices gave. */
 export const LONGEST_SYNC_WAIT_MS = 5000
@@ -91,17 +92,6 @@ export function useAIPermission(): AIPermission {
     storeNo: (kind, wasTurnedOff) => setAIAllowed(db, userId, kind, false, { wasTurnedOff }),
     withdrawYes: (kind) => withdrawAIAnswer(db, userId, kind),
   }
-  const pullInTime = async () => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const timeUp = new Promise<boolean>((resolve) => {
-      timer = setTimeout(() => resolve(false), LONGEST_SYNC_WAIT_MS)
-    })
-    try {
-      return await Promise.race([engine.pullLatest(), timeUp])
-    } finally {
-      clearTimeout(timer)
-    }
-  }
 
   return {
     isAllowed,
@@ -109,7 +99,7 @@ export function useAIPermission(): AIPermission {
       const key = keyOfQuestion(question)
       // A no leaves an older yes in the store when the question came only for want of a sync.
       if (givenHere.current.get(key) === false) return false
-      const isPulled = await pullInTime()
+      const isPulled = await withinTime(engine.pullLatest(), LONGEST_SYNC_WAIT_MS, false)
       return (isPulled || givenHere.current.get(key) === true) && (await isAllowed(question.kind))
     },
     isTurnedOff: async () => {
