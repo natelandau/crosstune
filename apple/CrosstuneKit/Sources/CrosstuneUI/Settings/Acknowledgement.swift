@@ -22,7 +22,7 @@ struct Acknowledgement: Decodable, Hashable, Identifiable {
         do {
             return try load()
         } catch {
-            preconditionFailure("Expected a readable Acknowledgements.json in the app's resources: \(error)")
+            preconditionFailure("Expected a readable Acknowledgements.json in the app's resources")
         }
     }()
 

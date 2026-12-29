@@ -47,6 +47,8 @@ struct ContentMaskTests {
         "membership.value",
         // The location editor's list names: Nearby, Saved locations, Recent locations.
         "list.title",
+        // An open source package in the app.
+        "package.name",
         // The account offer's own words.
         "accountOffer.title",
     ]
