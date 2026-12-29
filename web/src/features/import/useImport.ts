@@ -10,7 +10,7 @@ import { holdMissingFileReload } from '../../platform/missingFileReload'
 import type { ReadAllowance } from '../../api/types'
 import { useOnline, useSyncEngine } from '../../sync/SyncProvider'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
-import type { ImportEntry, ImportReadFailure, ImportSource } from '../../usage/events'
+import type { ImportEntry, ImportSource } from '../../usage/events'
 import { DISCARD } from '../capture/recordCopy'
 import { allowPopups, unavailableNow } from '../links/findRecordingsCopy'
 import { unreadableFilesMessage } from '../scans/scanCopy'
@@ -69,7 +69,6 @@ import {
   failureOfAI,
   failureOfBlock,
   failureOfDeviceRead,
-  failureOfList,
   failureOfPlaylist,
   failureOfSheet,
 } from './importReport'
@@ -110,6 +109,7 @@ import { ReaderLoadError } from './table/loadReader'
 import type { ColumnTarget } from './table/targets'
 import type { Workbook } from './table/workbook'
 import { textKey } from './textKey'
+import { useImportReports } from './useImportReports'
 
 /** The photo pages of an import, and the AI reads of them. */
 export interface PhotoSession extends Pick<PhotoSteps, 'uses' | 'room' | 'canRemove' | 'canRetry'> {
@@ -336,28 +336,14 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     refusals.current += 1
     setRefusal({ reason, id: refusals.current })
   }
-  const reportFailure = (source: ImportSource, reason: ImportReadFailure | null) => {
-    if (reason !== null) analytics.send('import_read_failed', { import_source: source, reason })
-  }
-  const lastSource = useRef<ImportSource | null>(null)
-  /** Report the source that the person chose, unless it is the one of their last choice. */
-  const reportSource = (source: ImportSource) => {
-    if (lastSource.current === source) return
-    lastSource.current = source
-    analytics.send('import_source_chosen', { import_source: source })
-  }
-  /** The reasons reported for the read that each photo was last part of, by the page's id. */
-  const photoFailures = useRef(new Map<number, Set<ImportReadFailure>>())
-  const newPhotoRead = (pages: readonly PhotoPage[]) => {
-    const reported = new Set<ImportReadFailure>()
-    for (const { id } of pages) photoFailures.current.set(id, reported)
-  }
-  const reportPhotoFailure = ({ id }: PhotoPage, reason: ImportReadFailure | null) => {
-    const reported = photoFailures.current.get(id)
-    if (reason === null || reported?.has(reason)) return
-    reported?.add(reason)
-    reportFailure('photo', reason)
-  }
+  const {
+    beginImport,
+    reportSource,
+    reportFailure,
+    reportListFailure,
+    newPhotoRead,
+    reportPhotoFailure,
+  } = useImportReports()
   /** Whether the person is still at the photos that they gave last. */
   const isAtPhotos = useRef(false)
   const photoPages = usePhotoPages((names) => {
@@ -378,8 +364,6 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   /** The pages whose tunes the last review of the photos was made with. */
   const [reviewedPages, setReviewedPages] = useState<ReadonlySet<number>>(new Set())
   const textRead = useTextRead()
-  /** The answers of AI to a list whose failure was reported. */
-  const reportedAnswers = useRef(new WeakSet<AIReadResult>())
   const { stop: stopTextRead } = textRead
   const [fileRead, setFileRead] = useState<Promise<void> | null>(null)
   const page = currentPage(history)
@@ -424,7 +408,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     }
     clearFileErrors()
     // What the person chooses next begins another import.
-    lastSource.current = null
+    beginImport()
     setHistory(historyFrom({ name: 'done', added, merged }))
   })
   const reset = () => {
@@ -448,13 +432,13 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     if (!open) reported.current = false
     else if (!reported.current) {
       reported.current = true
-      lastSource.current = null
+      beginImport()
       void attemptFileAction(() => permissionRef.current.startImport())
       // So the answers of other devices are here before the first press that needs them.
       void engine.sync()
       analytics.send('import_started', { entry })
     }
-  }, [open, entry, analytics, engine, attemptFileAction, permissionRef])
+  }, [open, entry, analytics, beginImport, engine, attemptFileAction, permissionRef])
 
   // A reload would lose the import. The page says itself that a reader did not load.
   useEffect(() => (active ? holdMissingFileReload() : undefined), [active])
@@ -730,12 +714,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     outcome: AITextOutcome,
     { isTurnedOff }: { isTurnedOff: boolean },
   ) => {
-    const { source } = list
     const hasTunes = list.found.tunes.length > 0
-    // The same answer comes again when the text is read again.
-    const isReported = typeof outcome === 'object' && reportedAnswers.current.has(outcome)
-    if (typeof outcome === 'object') reportedAnswers.current.add(outcome)
-    reportFailure(source, failureOfList(outcome, { source, hasTunes, isTurnedOff, isReported }))
+    reportListFailure(outcome, { source: list.source, hasTunes, isTurnedOff })
     const found = foundByRules(list, outcome, isTurnedOff)
     if (list.isTriedAgain) move((current) => unansweredReviewOpened(current, found))
     else goOn(list.source, list.basis, found)
