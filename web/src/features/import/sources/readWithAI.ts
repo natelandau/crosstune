@@ -2,12 +2,7 @@ import type { AIFoundTune, ReadRequest } from '../../../api/types'
 import type { AIReadOutcome, SyncEngine } from '../../../sync/types'
 import { foundTune, type FoundTune } from '../foundTune'
 import { readCell } from '../table/cells'
-import { waitFor } from './waitFor'
-
-/** The most waits for a busy server before a read counts as failed. */
-const MOST_WAITS = 3
-const DEFAULT_WAIT_SECONDS = 5
-const LONGEST_WAIT_SECONDS = 60
+import { waitForServer } from './waitFor'
 
 /**
  * An AI read that has ended. `not_allowed` was not sent, or not sent again, and neither was one
@@ -46,16 +41,12 @@ export async function readWithAI(
     refusal: AbortSignal
   },
 ): Promise<AIReadResult> {
-  let waits = 0
-  while (!signal.aborted) {
+  for (let waits = 0; !signal.aborted; waits += 1) {
     if (!(await isAllowed()) || refusal.aborted) return { kind: 'not_allowed' }
     if (signal.aborted) break
     const outcome = await send(request, signal)
     if (outcome.kind !== 'wait') return outcome
-    const seconds = outcome.waitSeconds ?? DEFAULT_WAIT_SECONDS
-    if (waits === MOST_WAITS || seconds > LONGEST_WAIT_SECONDS) break
-    waits += 1
-    await waitFor(seconds * 1000, signal, refusal)
+    if (!(await waitForServer(waits, outcome.waitSeconds, signal, refusal))) break
   }
   return { kind: 'failed' }
 }

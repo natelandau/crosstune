@@ -3,12 +3,7 @@ import type { FailedReadCause, PlaylistOutcome, SyncEngine } from '../../../sync
 import { foundTune, type FoundTune } from '../foundTune'
 import { IMPORT_LIMIT } from '../review/reviewModel'
 import { cleanTrackTitle } from '../trackTitle'
-import { waitFor } from './waitFor'
-
-/** The most waits for one part before the read stops. */
-const MOST_WAITS = 3
-const DEFAULT_WAIT_SECONDS = 5
-const LONGEST_WAIT_SECONDS = 60
+import { waitForServer } from './waitFor'
 
 /** A service can hold back tracks part after part, and then the read would never end. */
 const MOST_EMPTY_PARTS = 3
@@ -80,9 +75,7 @@ async function readPart(
   for (let waits = 0; !signal.aborted; waits += 1) {
     const outcome = await send(url, position, signal)
     if (outcome.kind !== 'wait') return outcome
-    const seconds = outcome.waitSeconds ?? DEFAULT_WAIT_SECONDS
-    if (waits === MOST_WAITS || seconds > LONGEST_WAIT_SECONDS) break
-    await waitFor(seconds * 1000, signal)
+    if (!(await waitForServer(waits, outcome.waitSeconds, signal))) break
   }
   return { kind: 'failed' }
 }
