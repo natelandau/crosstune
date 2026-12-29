@@ -24,6 +24,23 @@ struct PhotoReadingPage: View {
         !photos.isReading && model.photoReadingNote == nil && photos.pages.contains(where: \.isWaiting)
     }
 
+    /// Each page that gave no tunes, with its number.
+    private var pagesWithProblem: [(number: Int, page: PhotoPage, problem: String)] {
+        photos.pages.enumerated().compactMap { index, page in page.problem.map { (index + 1, page, $0) } }
+    }
+
+    private var waitingPages: [(number: Int, page: PhotoPage)] {
+        photos.pages.enumerated().filter(\.element.isWaiting).map { ($0.offset + 1, $0.element) }
+    }
+
+    private var readTunes: [ReadTune] {
+        photos.pages.flatMap { page in
+            (page.tunes ?? []).enumerated().map { place, tune in
+                ReadTune(id: .init(page: page.id, place: place), tune: tune)
+            }
+        }
+    }
+
     private func sendWaitingPhotos() {
         model.sendWaitingPhotos()
         focus(.progress)
@@ -50,40 +67,33 @@ struct PhotoReadingPage: View {
                     PhotoReadingProgress(photos: photos, focusedStatus: $focusedStatus)
                 }
             }
-            ForEach(photos.pages.enumerated(), id: \.element.id) { index, page in
-                if let problem = page.problem {
-                    ReviewSection(ImportCopy.page(index + 1)) {
-                        PhotoProblem(
-                            page: page, number: index + 1, problem: problem, focusedStatus: $focusedStatus
-                        ) {
-                            retry(page)
-                        }
+            ForEach(pagesWithProblem, id: \.page.id) { number, page, problem in
+                ReviewSection(ImportCopy.page(number)) {
+                    PhotoProblem(page: page, number: number, problem: problem, focusedStatus: $focusedStatus) {
+                        retry(page)
                     }
                 }
             }
             if hasUnsentPages {
                 ReviewSection {
-                    ForEach(photos.pages.enumerated(), id: \.element.id) { index, page in
-                        if page.isWaiting {
-                            HStack(alignment: .top, spacing: 12) {
-                                PhotoThumbnail(page: page)
-                                Text(ImportCopy.page(index + 1))
-                                    .font(PageStyle.body)
-                                    .foregroundStyle(.textPrimary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .padding(.vertical, 4)
+                    ForEach(waitingPages, id: \.page.id) { number, page in
+                        HStack(alignment: .top, spacing: 12) {
+                            PhotoThumbnail(page: page)
+                            Text(ImportCopy.page(number))
+                                .font(PageStyle.body)
+                                .foregroundStyle(.textPrimary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .padding(.vertical, 4)
                     }
                     Button(ImportCopy.tryAgain, action: sendWaitingPhotos)
                         .buttonStyle(.tinted)
                 }
             }
-            if !photos.tunes.isEmpty {
-                ReviewSection(photos.isReading ? nil : ImportCopy.tunesHeader(photos.tunes.count)) {
-                    ForEach(photos.tunes.enumerated(), id: \.offset) { _, tune in
-                        ReadTuneRow(tune: tune)
-                    }
+            let tunes = readTunes
+            if !tunes.isEmpty {
+                ReviewSection(photos.isReading ? nil : ImportCopy.tunesHeader(tunes.count)) {
+                    ForEach(tunes) { ReadTuneRow(tune: $0.tune) }
                 }
             }
         }
@@ -122,6 +132,7 @@ private struct PhotoReadingProgress: View {
     var body: some View {
         let index = photos.pages.firstIndex(where: \.isSending) ?? photos.pages.firstIndex(where: \.isWaiting) ?? 0
         let total = photos.pages.count
+        let tuneCount = photos.pages.reduce(0) { $0 + ($1.tunes?.count ?? 0) }
         VStack(alignment: .leading, spacing: 12) {
             if photos.pages.indices.contains(index) {
                 PhotoPreview(page: photos.pages[index])
@@ -133,8 +144,8 @@ private struct PhotoReadingProgress: View {
                     .font(PageStyle.body.weight(.semibold))
                     .foregroundStyle(.textPrimary)
                 Spacer(minLength: 12)
-                if !photos.tunes.isEmpty {
-                    Text(CatalogSearch.tunes(photos.tunes.count))
+                if tuneCount > 0 {
+                    Text(CatalogSearch.tunes(tuneCount))
                         .font(PageStyle.secondary)
                         .foregroundStyle(.textSecondary)
                         .monospacedDigit()
@@ -192,6 +203,18 @@ private struct PhotoProblem: View {
         }
         .padding(.vertical, 4)
     }
+}
+
+/// A tune of one page. Its ID stays the same when an earlier page gives its tunes later.
+private struct ReadTune: Identifiable {
+    struct ID: Hashable {
+        let page: PhotoPage.ID
+        /// Which tune of the page it is.
+        let place: Int
+    }
+
+    let id: ID
+    let tune: FoundTune
 }
 
 /// A tune that was read, before the person can change it.
