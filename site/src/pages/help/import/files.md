@@ -11,7 +11,7 @@ Excel and CSV files both work. Crosstune can open a song list that is an Excel f
 
 1. [Start an import](/help/import#start-an-import), then choose **Choose File**. On a larger screen, choose **File**.
 2. Choose the file with your tunes.
-3. If an Excel file has several tabs, choose one, then choose **Continue**. You can import the other tabs after this one.
+3. If an Excel file has several tabs, choose one. You can import the other tabs after this one.
 4. If the file has columns, [check the columns](#check-the-columns).
 5. [Check the tunes](/help/import#check-the-tunes) and add them.
 

@@ -56,4 +56,4 @@ The free plan includes 3 AI reads in total. Each photo uses one, also when it ha
 
 When you have none left, you can get Premium to read more photos. You can also [paste a list](/help/import/paste), and Crosstune reads it without AI.
 
-Premium reads up to 100 photos a month, and up to 40 of them in one day. Crosstune also has a daily limit for everyone together, so on any plan, reading photos can stop until the next day. When you reach a limit, **Import Tunes** tells you when you can read more.
+Premium reads up to 100 photos a month, and up to 40 of them in one day. Premium can also use AI to read 20 pasted lists a day. Crosstune also has a daily limit for everyone together, so on any plan, reading photos can stop until the next day. When you reach a limit, **Import Tunes** tells you when you can read more.

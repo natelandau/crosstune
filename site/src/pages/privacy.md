@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-12-27
+Last updated: 2026-12-29
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -65,7 +65,7 @@ When you import tunes, we store the tunes that you add to your catalog. What hap
 
 - Photos of a list, and pasted lists or text files that need AI to read them, go through our server to Anthropic, only if you allow it. Before a photo leaves your device, the app removes its embedded details, such as location and camera data. We do not store the photo or the text. We store what the AI finds only in the tunes that you add. A list can name other people, such as a teacher. See AI providers.
 - The link to a playlist goes to our server, which reads the playlist from Apple Music or TIDAL. We do not store the link to the playlist, or the tracks that you do not add.
-- Your device reads spreadsheets, sheets from Google Sheets, and all other lists. We do not receive the list itself. In the web app, links to tracks in any list go to our server, which looks up their titles. In the iPhone, iPad, and Mac apps, your device looks them up. See Music services and links.
+- Your device reads spreadsheets, sheets from Google Sheets, and all other lists. We do not receive the list itself. In the web app, links to tracks in any list go to our server, which looks up their titles. In the iPhone, iPad, and Mac apps, your device looks up the links of tunes that have no title in a pasted list. Our server looks up any other link that has no title after it syncs. See Music services and links.
 
 We count how many photos and lists AI reads for your account, in total on the Free plan and for each day on every plan, so that we can apply the limits of your plan. The counts do not say what was in them.
 
@@ -134,14 +134,14 @@ When you use these features, the service you use receives what that feature need
 
 - Find Recordings sends your search text from our server to Apple Music, TIDAL, or the Internet Archive. Our server's address is sent, not yours. For other services, the app opens that service's own search page with your search text, and the service sees your device as any visitor.
 - When you import a playlist, the app sends its link to our server. Our server asks Apple Music or TIDAL for the name of the playlist and its tracks. The service sees our server's address, not yours.
-- When you paste a link in the web app, or import a list that has links, our server can fetch the page of each link to read its title and other details, and the site sees our server, not you. In the iPhone, iPad, and Mac apps, your device fetches the page, and the site sees your device's address. If the app finds no title, our server fetches the page later, after the link syncs. Our server may also read the page of a Slippery-Hill link you already saved, to fill in its key and tuning.
+- When you paste a link in the web app, or import a list that has links, our server can fetch the page of each link to read its title and other details, and the site sees our server, not you. In the iPhone, iPad, and Mac apps, your device fetches the page, and the site sees your device's address. If a saved link has no title, our server fetches the page later, after the link syncs. Our server may also read the page of a Slippery-Hill link you already saved, to fill in its key and tuning.
 - When you save audio from a Slippery-Hill link, our server downloads the file from Slippery-Hill into your storage.
 - When a link plays in the app, the player comes from that service, such as YouTube, Spotify, Apple Music, TIDAL, SoundCloud, Bandcamp, or the Internet Archive. It loads from your device, and that service can see your IP address and set its own cookies under its own privacy policy. YouTube players use YouTube's API Services, so [Google's privacy policy](https://policies.google.com/privacy) applies to them.
 - On iPhone, iPad, and Mac, Apple Music plays through your own Apple Account.
 
 ### Google Sheets
 
-When you import from Google Sheets, your device talks to Google directly. The sheet itself and your Google sign-in do not go to our servers or to an AI provider. If the sheet has links to tracks, the web app sends those links to our server, which looks up their titles. The tunes that you add are then saved in your catalog.
+When you import from Google Sheets, your device talks to Google directly. The sheet itself and your Google sign-in do not go to our servers or to an AI provider. If the sheet has links to tracks, our server looks up their titles. The web app sends the links during the import. The iPhone, iPad, and Mac apps send them when your tunes sync. The tunes that you add are then saved in your catalog.
 
 - Crosstune asks Google for one permission: to use the files that you choose for it. It can open only the sheets that you choose, not your other files. Google's permission also covers changes to those sheets, but Crosstune only reads them.
 - Crosstune uses the Google sign-in for that import only and does not keep it. For the next import, you choose Continue with Google again.
