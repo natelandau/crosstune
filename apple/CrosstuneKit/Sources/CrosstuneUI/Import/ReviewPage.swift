@@ -92,17 +92,17 @@ struct ReviewNotes: View {
                     isUnderBar = isUnder
                 }
                 .overlay(alignment: .top) {
-                    // It has no height of its own, and its background fills the safe area above it.
-                    Color.clear
-                        .frame(height: 0)
-                        .background(Palette.groupedSurface.opacity(0.85), ignoresSafeAreaEdges: .top)
-                        .background(.ultraThinMaterial, ignoresSafeAreaEdges: .top)
-                        .overlay(alignment: .bottom) {
-                            Rectangle().fill(Palette.border).frame(height: 1 / displayScale)
-                        }
-                        .opacity(isUnderBar ? 1 : 0)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                    if isUnderBar {
+                        // It has no height of its own, and its background fills the safe area above it.
+                        Color.clear
+                            .frame(height: 0)
+                            .background(Palette.groupedSurface, ignoresSafeAreaEdges: .top)
+                            .overlay(alignment: .bottom) {
+                                Rectangle().fill(Palette.border).frame(height: 1 / displayScale)
+                            }
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 }
         }
     }
