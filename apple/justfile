@@ -65,9 +65,16 @@ _contract-check:
     diff -u CrosstuneKit/Sources/CrosstuneVocabulary/Vocabulary.swift "$out/Vocabulary.swift" || stale=1
     [ "$stale" -eq 0 ] || { echo "the Swift client is stale; run just contract" >&2; exit 1; }
 
+# Runs without the gate: the result also depends on whether this Mac holds the package sources,
+# which gate-cache does not key on.
+[doc("Fail when the list of open source packages is stale")]
+[group('lint')]
+acknowledgements-check:
+    uv run --project .. python scripts/acknowledgements.py check
+
 # Run all linters
 [group('lint')]
-lint: format typos contract-check info-plist
+lint: format typos contract-check info-plist acknowledgements-check
 
 # Fail on unused code in the package, its tests, and the app. Builds both first, so it stays out
 # of `lint` and CI. Settings are in CrosstuneKit/.periphery.yml.
@@ -295,6 +302,11 @@ _generate $out:
 update:
     {{ swift }} package update --package-path CrosstuneKit
     {{ swift }} package update --package-path Tools
+
+# Rewrite the app's list of open source packages
+[group('maintenance')]
+acknowledgements:
+    uv run --project .. python scripts/acknowledgements.py write
 
 # Create .env and Xcode config files if absent
 [group('maintenance')]
