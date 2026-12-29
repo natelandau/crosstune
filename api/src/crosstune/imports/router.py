@@ -5,12 +5,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Annotated
 
 import asyncpg
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.requests import ClientDisconnect
 
@@ -19,7 +21,7 @@ from crosstune.auth.deps import (
     CurrentUser,
 )
 from crosstune.billing.access import access_for
-from crosstune.client_version import require_apple_platform
+from crosstune.client_version import CLIENT_PLATFORM_HEADER, require_apple_platform
 from crosstune.db.base import driver_error, utc_now
 from crosstune.db.locks import lock_user
 from crosstune.db.session import (
@@ -85,6 +87,7 @@ public_router = APIRouter(
 )
 
 InstallId = Annotated[uuid.UUID, Header(alias=INSTALL_ID_HEADER)]
+_UUID = TypeAdapter(uuid.UUID)
 
 # How long the body of one read may take to arrive. The largest photo is 7 MB in base64, so two
 # pages sent together over 1 Mbit/s need 112 seconds.
@@ -125,12 +128,16 @@ class _ReadRoute(APIRoute):
 
         async def answer_in_slot(request: Request) -> Response:
             with self._hold_slot(request):
-                # FastAPI keeps the request it gave until the answer is sent. The body stays on
-                # this copy, so it leaves memory with the slot, however slowly the caller takes
-                # the answer. Error reports filter it by the name `request`.
+                # A copy that this route can clear. Error reports filter it by the name `request`.
                 request = Request(request.scope, request.receive)
-                await _receive_body(request)
-                return await answer(request)
+                try:
+                    await _receive_body(request)
+                    return await answer(request)
+                finally:
+                    # FastAPI and Sentry keep a request until its answer is sent. The body leaves
+                    # memory with the slot, however slowly the caller takes the answer.
+                    for body_attribute in ("_body", "_json"):
+                        vars(request).pop(body_attribute, None)
 
         return answer_in_slot
 
@@ -144,13 +151,32 @@ class _AccountReadRoute(_ReadRoute):
 
 class _InstallReadRoute(_ReadRoute):
     def _hold_slot(self, request: Request) -> AbstractContextManager[None]:
-        install_id: uuid.UUID | None = None
-        # The route refuses a request with no valid ID, but only after it has the body.
-        with suppress(ValueError):
-            install_id = uuid.UUID(request.headers.get(INSTALL_ID_HEADER, ""))
-            # Before the slot, so the line for a refused request also names the install.
-            setattr(request.state, INSTALL_ID_STATE_KEY, str(install_id))
+        # FastAPI makes both checks too, but only after it has the body.
+        require_apple_platform(request.headers.get(CLIENT_PLATFORM_HEADER))
+        install_id = _valid_install_id(request)
+        # Before the slot, so the line for a refused request also names the install.
+        setattr(request.state, INSTALL_ID_STATE_KEY, str(install_id))
         return request.app.state.import_install_read_slots.hold(install_id)
+
+
+def _valid_install_id(request: Request) -> uuid.UUID:
+    """Read the install ID from its header, with the errors that FastAPI gives for the header.
+
+    Raises:
+        RequestValidationError: The header is missing or is not a UUID.
+    """
+    location = ("header", INSTALL_ID_HEADER)
+    text = request.headers.get(INSTALL_ID_HEADER)
+    if text is None:
+        raise RequestValidationError(
+            [{"type": "missing", "loc": location, "msg": "Field required", "input": None}]
+        )
+    try:
+        return _UUID.validate_python(text)
+    except ValidationError as error:
+        raise RequestValidationError(
+            [{**details, "loc": location} for details in error.errors()]
+        ) from None
 
 
 def _configured_reader(request: Request) -> TuneReader:

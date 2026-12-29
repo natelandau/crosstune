@@ -142,6 +142,48 @@ async def test_public_read_needs_an_apple_client_and_install_id(
     assert tune_reader.read == []
 
 
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param({"X-Install-ID": "not-a-uuid"}, id="no-platform"),
+        pytest.param(client_headers("ios", "1.0.0"), id="no-install-id"),
+        pytest.param(install_headers("not-a-uuid"), id="bad-install-id"),
+    ],
+)
+async def test_a_public_read_with_bad_headers_is_refused_before_it_is_received(
+    app: FastAPI, client, headers
+) -> None:
+    received: list[bytes] = []
+
+    async def upload() -> AsyncIterator[bytes]:
+        received.append(b"{")
+        yield b"{"
+
+    _set_slots(app, per_caller=1, together=1)
+    with app.state.import_install_read_slots.hold(None):
+        response = await client.post(PUBLIC_READ_URL, content=upload(), headers={**JSON, **headers})
+
+    # FastAPI checks the same headers for the allowance.
+    allowance = await client.get(PUBLIC_ALLOWANCE_URL, headers=headers)
+    assert (response.status_code, response.json()) == (allowance.status_code, allowance.json())
+    assert received == []
+
+
+@pytest.mark.parametrize("url", [READ_URL, PUBLIC_READ_URL])
+@pytest.mark.usefixtures("tune_reader")
+async def test_a_body_leaves_memory_with_its_slot(client, auth_headers, mocker, url) -> None:
+    # Sentry's integration keeps each request until its answer is sent, as this spy does.
+    kept = mocker.spy(imports_router, "_receive_body")
+
+    response = await client.post(
+        url, json=TEXT, headers={**auth_headers("user_a"), **install_headers()}
+    )
+
+    assert response.status_code == 200, response.text
+    [request] = kept.call_args.args
+    assert "Sally Ann" not in repr(vars(request))
+
+
 @pytest.mark.parametrize("url", [READ_URL, PUBLIC_READ_URL])
 async def test_without_a_key_answers_503(client, auth_headers, url) -> None:
     headers = auth_headers("user_a")
