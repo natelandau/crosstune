@@ -11,17 +11,15 @@ import {
 } from '../web/licenses/licenseFile.ts'
 
 const COMMITTED_FONT = 'src/assets/fonts holds a part of this font, which `just fonts` writes.'
+const IN_POSTHOG = "PostHog ships it inside its own file, as that file's source map shows."
 
 const SITE_LICENSES: readonly HandKeptLicense[] = [
   { name: '@fontsource-variable/geist', reason: COMMITTED_FONT },
   { name: '@fontsource-variable/schibsted-grotesk', reason: COMMITTED_FONT },
   { name: '@fontsource/caveat', reason: COMMITTED_FONT },
   { name: 'lucide', reason: 'The build draws its icons into the pages, not into a script.' },
-  {
-    name: 'fflate',
-    partOf: 'posthog-js',
-    reason: "PostHog ships it inside its own file, as that file's source map shows.",
-  },
+  { name: 'dompurify', partOf: 'posthog-js', reason: IN_POSTHOG },
+  { name: 'fflate', partOf: 'posthog-js', reason: IN_POSTHOG },
   {
     name: 'vite',
     partOf: 'astro',

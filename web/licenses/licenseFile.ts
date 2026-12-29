@@ -13,8 +13,13 @@ export interface CommittedText {
   license: string
   /** The address the text was copied from. */
   source: string
-  /** For an installed package's own text: the only version the text was checked for. */
-  version?: string
+}
+
+/** The version an entry was checked for, so that an update of the package fails the build. */
+export interface CheckedVersion {
+  version: string
+  /** What to compare after an update, as an instruction. */
+  compare: string
 }
 
 /** Code that reaches the browser but that a build's list of modules does not show. */
@@ -22,8 +27,15 @@ export interface HandKeptLicense {
   name: string
   /** Why the entry is needed. */
   reason: string
-  /** The installed package that holds this code or depends on it. */
+  /**
+   * The package that holds this code. The license file leaves the entry out when the build holds
+   * no code of that package.
+   */
   partOf?: string
+  /** The version of code inside another package, when it is known and no source map gives it. */
+  version?: string
+  /** The checked version of the package, or of the package that this code is part of. */
+  checked?: CheckedVersion
   /** Used in place of the installed package's own text. */
   committed?: CommittedText
   /** Drop the package's text from this line on. */
@@ -46,6 +58,11 @@ interface InstalledPackage {
   version: string
   license: string
   folder: string
+}
+
+interface BundledPackage extends InstalledPackage {
+  /** The packages inside its own files, by name, each with its version when that is known. */
+  inner: Map<string, string | undefined>
 }
 
 interface LicenseEntry {
@@ -140,38 +157,97 @@ function textBefore(name: string, text: string, line: string): string {
   return text.slice(0, end).trimEnd()
 }
 
-function handKeptEntry(entry: HandKeptLicense, root: string): LicenseEntry {
-  const { name, partOf, committed, endsBefore } = entry
-  const holder = findInstalled(partOf ?? name, root)
+/** Build the entry for code of `holder`: the package itself, or a part of it when partOf is set. */
+function handKeptEntry(
+  { name, partOf, version, checked, committed, endsBefore, modulePrefix }: HandKeptLicense,
+  holder: InstalledPackage,
+  innerVersion?: string,
+): LicenseEntry {
+  if (checked && checked.version !== holder.version) {
+    throw new Error(
+      `${holder.name} ${holder.version} is installed, but the hand-kept license entry for ${name} ` +
+        `was checked for ${checked.version}: ${checked.compare}, then change its checked version`,
+    )
+  }
+  const installed = committed ? null : partOf ? findInstalled(name, holder.folder) : holder
+  // An installed copy may be newer than the one inside the holder's file, so its version says
+  // nothing about that code. A package that adds helper code to the build adds its own.
+  const partVersion = innerVersion ?? version ?? (modulePrefix ? installed?.version : undefined)
   const heading = partOf
-    ? `${name} (part of ${holder.name} ${holder.version})`
+    ? `${partVersion ? `${name} ${partVersion}` : name} (part of ${holder.name} ${holder.version})`
     : `${name} ${holder.version}`
   if (committed) {
-    if (committed.version && committed.version !== holder.version) {
-      throw new Error(
-        `${name} ${holder.version} is installed, but ${committed.file} was checked for ` +
-          `${committed.version}: compare it with the text of the installed version at ` +
-          `${committed.source}, then change the version of its hand-kept license entry`,
-      )
-    }
     return { name, heading, license: committed.license, texts: [committedText(name, committed)] }
   }
-  const installed = partOf ? findInstalled(name, holder.folder) : holder
-  const texts = packageTexts(installed)
+  const source = installed ?? holder
+  const texts = packageTexts(source)
   return {
     name,
     heading,
-    license: installed.license,
+    license: source.license,
     texts: endsBefore ? texts.map((text) => textBefore(name, text, endsBefore)) : texts,
+  }
+}
+
+/** Build an entry's part of the file: nothing when the build holds no code that it covers. */
+function handKeptEntries(
+  entry: HandKeptLicense,
+  root: string,
+  moduleIds: readonly string[],
+  bundled: readonly BundledPackage[],
+): LicenseEntry[] {
+  const { name, partOf, modulePrefix } = entry
+  if (modulePrefix && !moduleIds.some((id) => id.startsWith(modulePrefix))) return []
+  if (!partOf || modulePrefix) return [handKeptEntry(entry, findInstalled(partOf ?? name, root))]
+  return bundled
+    .filter((holder) => holder.name === partOf)
+    .map((holder) => handKeptEntry(entry, holder, holder.inner.get(name)))
+}
+
+/** Read the packages that a file's source map names, each with the version its folder names. */
+function packagesInSourceMap(file: string): Map<string, string | undefined> {
+  const packages = new Map<string, string | undefined>()
+  if (!existsSync(`${file}.map`)) return packages
+  const { sources } = JSON.parse(readFileSync(`${file}.map`, 'utf8')) as {
+    sources: (string | null)[]
+  }
+  for (const source of sources) {
+    const [, folders, name] =
+      /^(.*(?:^|\/))node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(source ?? '') ?? []
+    if (folders === undefined || !name) continue
+    // pnpm keeps a package in `name@version` or `name/version`, with `+` for the slash of a scope.
+    const version = [name, name.replace('/', '+')]
+      .map((stored) => folders.split(stored).at(-1) ?? '')
+      .map((rest) => /^[@/](\d+\.\d+\.\d+[^/_(]*)/.exec(rest)?.[1])
+      .find(Boolean)
+    packages.set(name, version)
+  }
+  return packages
+}
+
+/** Throw when a package's source maps name a package that no entry covers. */
+function requireInnerEntries(
+  bundled: readonly BundledPackage[],
+  handKept: readonly HandKeptLicense[],
+) {
+  for (const holder of bundled) {
+    for (const [name, version] of holder.inner) {
+      if (handKept.some((entry) => entry.partOf === holder.name && entry.name === name)) continue
+      throw new Error(
+        `${holder.name} ${holder.version} holds the code of ${version ? `${name} ${version}` : name}, ` +
+          `as its source map shows: expected a hand-kept license entry with that name and ` +
+          `partOf '${holder.name}'`,
+      )
+    }
   }
 }
 
 /** The packages in node_modules that the modules come from. */
 function bundledPackages(
-  moduleIds: Iterable<string>,
+  moduleIds: readonly string[],
   handKept: readonly HandKeptLicense[],
-): InstalledPackage[] {
-  const packages = new Map<string, InstalledPackage>()
+): BundledPackage[] {
+  const packages = new Map<string, BundledPackage>()
   for (const id of moduleIds) {
     if (handKept.some(({ modulePrefix }) => modulePrefix && id.startsWith(modulePrefix))) continue
     const file = id.replace(/^\0/, '').replace(/\?.*$/, '')
@@ -183,7 +259,12 @@ function bundledPackages(
     }
     if (!file.includes('/node_modules/')) continue
     const found = packageOfModule(file)
-    packages.set(`${found.name} ${found.version}`, found)
+    const key = `${found.name} ${found.version}`
+    const bundled = packages.get(key) ?? { ...found, inner: new Map() }
+    packages.set(key, bundled)
+    for (const [name, version] of packagesInSourceMap(file)) {
+      if (name !== found.name) bundled.inner.set(name, version)
+    }
   }
   return [...packages.values()]
 }
@@ -192,11 +273,14 @@ const sameWords = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** Build the license file. Throw when a package or a license text it needs is missing. */
 export function licenseText({ title, root, moduleIds, handKept }: LicenseTextOptions): string {
+  const ids = [...moduleIds]
+  const bundled = bundledPackages(ids, handKept)
+  requireInnerEntries(bundled, handKept)
   const entries = new Map<string, LicenseEntry>()
-  for (const entry of handKept.map((kept) => handKeptEntry(kept, root))) {
+  for (const entry of handKept.flatMap((kept) => handKeptEntries(kept, root, ids, bundled))) {
     entries.set(entry.heading, entry)
   }
-  for (const found of bundledPackages(moduleIds, handKept)) {
+  for (const found of bundled) {
     const heading = `${found.name} ${found.version}`
     if (entries.has(heading)) continue
     entries.set(heading, {
