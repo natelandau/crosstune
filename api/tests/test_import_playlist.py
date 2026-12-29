@@ -316,6 +316,15 @@ async def test_a_part_with_only_videos_leads_to_the_next(services, post) -> None
 @pytest.mark.parametrize(
     ("provider", "body", "status"),
     [
+        pytest.param(
+            "apple_music", {"data": [{"id": "1", "type": "songs"}]}, 200, id="apple-removed-track"
+        ),
+        pytest.param(
+            "tidal",
+            {"data": [{"id": "1", "type": "tracks"}], "included": []},
+            200,
+            id="tidal-removed-track",
+        ),
         pytest.param("apple_music", {"data": []}, 200, id="apple-empty"),
         pytest.param(
             "apple_music",

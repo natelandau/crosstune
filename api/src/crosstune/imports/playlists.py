@@ -216,7 +216,16 @@ async def _read_apple_music(
         if field(playlist_entry, "type") == "songs"
         for data in [field(playlist_entry, "attributes")]
     ]
-    tracks = _tracks_with_a_title(tracks, body, provider=ref.provider, video_type="music-videos")
+    has_details = any(
+        field(playlist_entry, "attributes") for playlist_entry in items(field(body, "data"))
+    )
+    tracks = _tracks_with_a_title(
+        tracks,
+        body,
+        provider=ref.provider,
+        video_type="music-videos",
+        has_details=has_details,
+    )
     next_position = _next_offset(body, start_position)
     name = None
     if start_position is None:
@@ -268,7 +277,15 @@ async def _read_tidal(
         if field(playlist_entry, "type") == "tracks"
         and (track_id := text(field(playlist_entry, "id")))
     ]
-    tracks = _tracks_with_a_title(tracks, body, provider=ref.provider, video_type="videos")
+    # By ID alone, so details under a new type still count as details.
+    has_details = any(
+        field(resource, "attributes") and field(resource, "id") == field(playlist_entry, "id")
+        for playlist_entry in items(field(body, "data"))
+        for resource in included
+    )
+    tracks = _tracks_with_a_title(
+        tracks, body, provider=ref.provider, video_type="videos", has_details=has_details
+    )
     next_position = _next_cursor(body, start_position)
     name = None
     if start_position is None:
@@ -306,18 +323,26 @@ def _entries(body: object, *, provider: Provider) -> list[object]:
 
 
 def _tracks_with_a_title(
-    tracks: list[FoundTune | None], body: object, *, provider: Provider, video_type: str
+    tracks: list[FoundTune | None],
+    body: object,
+    *,
+    provider: Provider,
+    video_type: str,
+    has_details: bool,
 ) -> list[FoundTune]:
     """Keep the tracks that have a title.
 
+    `has_details` is whether the service describes any entry. A track that it removed stays in
+    the playlist with no details.
+
     Raises:
-        PlaylistReadError: `body` has entries, but no track with a title and no video, so the
-            service changed its format. An empty answer would hide that.
+        PlaylistReadError: The service describes entries, but none is a track with a title or a
+            video, so it changed its format. An empty answer would hide that.
     """
     has_video = any(
         field(playlist_entry, "type") == video_type for playlist_entry in items(field(body, "data"))
     )
-    if field(body, "data") and not any(tracks) and not has_video:
+    if has_details and not any(tracks) and not has_video:
         raise _unreadable(provider)
     return [track for track in tracks if track is not None]
 
