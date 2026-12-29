@@ -90,7 +90,13 @@ import { gaveTunes, isRead, photoSteps, type PhotoSteps } from './sources/photoS
 import { isSpotifyLink, playlistServiceOf } from './sources/playlistLink'
 import { readPlaylist, type PlaylistRead } from './sources/readPlaylist'
 import { foundOnPage, type AIReadResult } from './sources/readWithAI'
-import { linksToLookUp, resolveLinks, type LookupProgress } from './sources/resolveLinks'
+import {
+  linksToLookUp,
+  nameByLinks,
+  resolveLinks,
+  type AnsweredLinks,
+  type LookupProgress,
+} from './sources/resolveLinks'
 import { useAIPermission } from './sources/useAIPermission'
 import {
   freeReadsLeft,
@@ -452,6 +458,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   const moves = useRef(0)
   /** Stops the lookup of links, or the read of a file, a playlist, or a sheet, that runs now. */
   const requestStop = useRef<AbortController | null>(null)
+  // Kept for the whole import, so going back and on again asks for no link twice.
+  const answeredLinks = useRef<AnsweredLinks>(new Map())
   /** Make the signal for a request that starts now, which leaving its page aborts. */
   const startRequest = () => {
     const stop = new AbortController()
@@ -494,6 +502,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     leavePage()
     stopPageReads()
     stopTextRead()
+    answeredLinks.current = new Map()
     reset()
   })
 
@@ -703,6 +712,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const signal = startRequest()
     const named = await resolveLinks(tunes, engine.resolveLinks, {
       signal,
+      answered: answeredLinks.current,
       onProgress: (progress) => {
         if (!signal.aborted) setLookup(progress)
       },
@@ -717,7 +727,9 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
    */
   const openReviewAhead = (change: (current: PageHistory) => PageHistory) => {
     const tunes = review.rows.map(({ tune }) => tune)
-    if (!onlineRef.current || linksToLookUp(tunes).length === 0) {
+    if (!onlineRef.current || linksToLookUp(tunes, answeredLinks.current).length === 0) {
+      // A lookup that the person left can have got some answers.
+      review.nameUntitledTunes(nameByLinks(tunes, answeredLinks.current))
       move(change)
       return
     }
@@ -734,11 +746,14 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       refuse(NO_TUNES_IN_FILE)
       return
     }
-    if (found.kind === 'tunes' && online && linksToLookUp(found.tunes).length > 0) {
-      void lookUpLinks(found.tunes, pageOpened, (tunes) =>
-        receive(source, basis, { ...found, tunes }),
-      )
-    } else receive(source, basis, found)
+    if (found.kind !== 'tunes') {
+      receive(source, basis, found)
+      return
+    }
+    const receiveNamed = (tunes: FoundTune[]) => receive(source, basis, { ...found, tunes })
+    if (online && linksToLookUp(found.tunes, answeredLinks.current).length > 0) {
+      void lookUpLinks(found.tunes, pageOpened, receiveNamed)
+    } else receiveNamed(nameByLinks(found.tunes, answeredLinks.current))
   }
 
   /** Open a page that leads on to the read of a list. */

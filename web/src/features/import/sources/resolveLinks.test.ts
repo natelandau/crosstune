@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LinksOutcome } from '../../../sync/types'
 import { foundTune, type FoundTune } from '../foundTune'
 import { IMPORT_LIMIT } from '../review/reviewModel'
-import { LINKS_PER_REQUEST, linksToLookUp, resolveLinks, type LookUpLinks } from './resolveLinks'
+import {
+  LINKS_PER_REQUEST,
+  linksToLookUp,
+  resolveLinks,
+  type AnsweredLinks,
+  type LookUpLinks,
+} from './resolveLinks'
 
 const url = (n: number) => `https://youtu.be/${n}`
 const linked = (title: string, ...urls: string[]) =>
@@ -24,10 +30,16 @@ const named = (urls: string[]): LinksOutcome => ({
   links: urls.map((link) => names(`Title of ${link}`)),
 })
 
-function resolve(tunes: FoundTune[], lookUp: LookUpLinks, signal = new AbortController().signal) {
+function resolve(
+  tunes: FoundTune[],
+  lookUp: LookUpLinks,
+  signal = new AbortController().signal,
+  answered: AnsweredLinks = new Map(),
+) {
   const progress: number[] = []
   const done = resolveLinks(tunes, lookUp, {
     signal,
+    answered,
     onProgress: ({ done: count }) => progress.push(count),
   })
   return { done, progress }
@@ -89,6 +101,24 @@ describe('resolveLinks', () => {
     const resolved = await resolve(bare(LINKS_PER_REQUEST + 1), lookUp).done
     expect(resolved[0]).toMatchObject({ title: '', links: [{ title: null }] })
     expect(resolved.at(-1)?.title).toBe(`Title of ${url(LINKS_PER_REQUEST)}`)
+  })
+
+  it('asks again only for links with no answer, and keeps the names it has', async () => {
+    const answered: AnsweredLinks = new Map()
+    const { signal } = new AbortController()
+    const lookUp = vi
+      .fn<LookUpLinks>(async (urls) => named(urls))
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        links: bare(LINKS_PER_REQUEST).map((_, index) => names(index === 0 ? null : 'Sally Ann')),
+      })
+      .mockResolvedValueOnce({ kind: 'offline' })
+    const tunes = bare(LINKS_PER_REQUEST + 1)
+    await resolve(tunes, lookUp, signal, answered).done
+    lookUp.mockClear()
+    const again = await resolve(tunes, lookUp, signal, answered).done
+    expect(lookUp.mock.calls.map(([urls]) => urls)).toEqual([[url(LINKS_PER_REQUEST)]])
+    expect(titlesOf(again).slice(0, 2)).toEqual(['', 'Sally Ann'])
   })
 
   it.each<[string, LinksOutcome[], number]>([

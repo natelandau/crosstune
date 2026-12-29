@@ -22,33 +22,61 @@ export interface LookupProgress {
   total: number
 }
 
+/** What the services answered for each link of one import, with no names for a link they do not know. */
+export type AnsweredLinks = Map<string, LinkNames>
+
 /**
- * List each different link that has no title, of the tunes with no title that the review shows. A
- * link that is too long would refuse its whole set.
+ * List each different link that has no title and no answer yet, of the tunes with no title that the
+ * review shows. A link that is too long would refuse its whole set.
  */
-export function linksToLookUp(tunes: readonly FoundTune[]): string[] {
+export function linksToLookUp(
+  tunes: readonly FoundTune[],
+  answered: ReadonlyMap<string, LinkNames> = new Map(),
+): string[] {
   const urls = tunes
     .slice(0, IMPORT_LIMIT)
     .filter(({ title }) => title === '')
     .flatMap(({ links }) => links.filter(({ title }) => title === null))
     .map(({ url }) => url)
-  return [...new Set(urls)].filter((url) => url.length <= LINK_LIMITS.url)
+  return [...new Set(urls)].filter((url) => url.length <= LINK_LIMITS.url && !answered.has(url))
 }
 
 /**
- * Name each tune with no title by its first link that a service knows, and give the links their
- * titles. A link that could not be looked up keeps no title. Aborting `signal` ends the lookups
- * early.
+ * Look up the links of tunes with no title, add what the services answer to `answered`, and name
+ * the tunes by it. A link that could not be looked up keeps no title and gets no answer. Aborting
+ * `signal` ends the lookups early.
  */
 export async function resolveLinks(
   tunes: readonly FoundTune[],
   lookUp: LookUpLinks,
-  { signal, onProgress }: { signal: AbortSignal; onProgress: (progress: LookupProgress) => void },
+  {
+    signal,
+    answered,
+    onProgress,
+  }: {
+    signal: AbortSignal
+    answered: AnsweredLinks
+    onProgress: (progress: LookupProgress) => void
+  },
 ): Promise<FoundTune[]> {
-  const names = await lookUpNames(linksToLookUp(tunes), lookUp, signal, onProgress)
+  await lookUpNames(linksToLookUp(tunes, answered), lookUp, answered, signal, onProgress)
+  return nameByLinks(tunes, answered)
+}
+
+/**
+ * Name each tune with no title by its first link that a service knows, and give the links their
+ * titles.
+ */
+export function nameByLinks(
+  tunes: readonly FoundTune[],
+  names: ReadonlyMap<string, LinkNames>,
+): FoundTune[] {
   return tunes.map((tune) => {
     if (tune.title !== '') return tune
-    const found = tune.links.flatMap(({ url }) => names.get(url) ?? [])
+    // A link with a title has named its tune already, so the person cleared that name.
+    const found = tune.links.flatMap(({ url, title }) =>
+      title === null ? (names.get(url) ?? []) : [],
+    )
     const named = found.find(({ title, track_title }) => textOf(track_title) ?? textOf(title))
     return {
       ...tune,
@@ -68,10 +96,10 @@ const textOf = (name: string | null | undefined): string | null => name?.trim() 
 async function lookUpNames(
   urls: readonly string[],
   lookUp: LookUpLinks,
+  answered: AnsweredLinks,
   signal: AbortSignal,
   onProgress: (progress: LookupProgress) => void,
-): Promise<Map<string, LinkNames>> {
-  const names = new Map<string, LinkNames>()
+): Promise<void> {
   let failedInARow = 0
   let hasWaited = false
   let done = 0
@@ -92,11 +120,10 @@ async function lookUpNames(
     if (outcome.kind === 'ok') {
       set.forEach((url, index) => {
         const link = outcome.links[index]
-        if (link) names.set(url, link)
+        if (link) answered.set(url, link)
       })
     }
     done += set.length
     onProgress({ done, total: urls.length })
   }
-  return names
 }

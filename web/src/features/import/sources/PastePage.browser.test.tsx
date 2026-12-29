@@ -150,6 +150,25 @@ describe('links', () => {
     expect(resolveLinks.mock.calls.map(([urls]) => urls)).toEqual([[LINK]])
   })
 
+  it('does not look up again a link that the service has no title for', async () => {
+    const resolveLinks = vi.fn<SyncEngine['resolveLinks']>().mockResolvedValue({
+      kind: 'ok',
+      links: [{ title: null, track_title: null, performer: null }],
+    })
+    mountImport({ engine: { resolveLinks } })
+    await paste(LINK)
+    await expect.element(button(editTuneName(LINK))).toBeVisible()
+    await button(BACK).click()
+    await button(CONTINUE).click()
+    await expect.element(button(editTuneName(LINK))).toBeVisible()
+    await button(BACK).click()
+    // A changed list starts a new review, which the answer holds for too.
+    await pasteField().fill(`${LINK}\nSally Ann`)
+    await button(CONTINUE).click()
+    await expect.element(button(editTuneName('Sally Ann'))).toBeVisible()
+    expect(resolveLinks).toHaveBeenCalledTimes(1)
+  })
+
   it('Back stops the lookup and ignores what comes later', async () => {
     const lookup = heldLookup()
     mountImport({ engine: lookup.engine })
