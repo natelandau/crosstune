@@ -31,7 +31,7 @@ import {
 } from './transfers'
 import type {
   AIReadOutcome,
-  FailedReadCause,
+  FailedRead,
   PlaceReverseOutcome,
   LinksOutcome,
   PlaceSearchOutcome,
@@ -75,17 +75,15 @@ export function classifyFailure(error: unknown, isOnline: () => boolean): SyncSt
   return 'error'
 }
 
-/** Say why a read of an import got no answer from the API. */
-function failedRead(
-  error: unknown,
-  isOnline: () => boolean,
-): { kind: 'failed'; cause?: FailedReadCause } {
-  if (!isOnline()) return { kind: 'failed', cause: 'offline' }
-  const cause = error instanceof NetworkError ? error.cause : null
+/** Say why a read of an import failed with no error answer from the API. */
+function failedRead(error: unknown, isOnline: () => boolean): FailedRead {
+  if (!isOnline()) return { kind: 'failed', cause: 'offline', hasNoResponse: true }
+  if (!(error instanceof NetworkError)) return { kind: 'failed' }
+  const { cause } = error
   // WebKit reports a time limit as an AbortError.
   const isTooSlow =
     cause instanceof DOMException && (cause.name === 'TimeoutError' || cause.name === 'AbortError')
-  return isTooSlow ? { kind: 'failed', cause: 'timed_out' } : { kind: 'failed' }
+  return { kind: 'failed', ...(isTooSlow && { cause: 'timed_out' }), hasNoResponse: true }
 }
 
 function reportInvalid({ table, id, reason }: InvalidChange): void {

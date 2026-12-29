@@ -36,6 +36,7 @@ import {
   NOT_NOW,
   NOT_READ_BY_AI,
   PAGE_FAILED,
+  PAGE_NO_CONNECTION,
   PASTE,
   PHOTOS,
   PLAYLIST_LINK,
@@ -869,15 +870,19 @@ describe('photos', () => {
     await expect.element(source(PASTE)).toBeEnabled()
   })
 
-  it('a page that fails can be read again, and the others stay', async () => {
+  it.each<[string, AIReadOutcome, string]>([
+    ['on the server', { kind: 'failed' }, PAGE_FAILED],
+    ['with no response', { kind: 'failed', hasNoResponse: true }, PAGE_NO_CONNECTION],
+    ['while offline', { kind: 'offline' }, PAGE_NO_CONNECTION],
+  ])('a page that fails %s can be read again, and the others stay', async (_, failure, text) => {
     const reads = heldReads()
     mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
     await source(CHOOSE_PHOTOS).click()
     await choose(await photo('a.jpg'), await photo('b.jpg'))
     await button(CONTINUE).click()
-    await reads.answer(0, { kind: 'failed' })
+    await reads.answer(0, failure)
     await reads.answer(1, found('Sally Ann'))
-    await expect.element(dialog().getByText(PAGE_FAILED, { exact: true })).toBeVisible()
+    await expect.element(dialog().getByText(text, { exact: true })).toBeVisible()
     await expect.element(button(CONTINUE)).toBeEnabled()
     await button(retryPageName(TRY_AGAIN, photoPageName(0))).click()
     await expect.poll(() => dialog().element().contains(document.activeElement)).toBe(true)

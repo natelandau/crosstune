@@ -1584,7 +1584,7 @@ describe('createSyncEngine', () => {
       // Online as the request goes out.
       const isOnline = vi.fn(() => isOnlineAfter).mockReturnValueOnce(true)
       const engine = createSyncEngine({ analytics: noopAnalytics, db, api: fake.api, isOnline })
-      await expect(read(engine)).resolves.toEqual({ kind: 'failed', cause })
+      await expect(read(engine)).resolves.toEqual({ kind: 'failed', cause, hasNoResponse: true })
     }
   })
 

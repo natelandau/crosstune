@@ -43,6 +43,14 @@ export type ReadLimit = 'free' | 'day' | 'month'
 /** Why a read of an import failed, where it is known: a time limit, or a connection that was lost. */
 export type FailedReadCause = 'timed_out' | 'offline'
 
+/** A read of an import that failed. */
+export interface FailedRead {
+  kind: 'failed'
+  cause?: FailedReadCause
+  /** Set when no response came from the API: offline, connection lost, or timed out on the device. */
+  hasNoResponse?: true
+}
+
 /**
  * What one AI read gave. After `wait`, the same read can be sent again: `waitSeconds` is null when
  * the server did not say when. `unavailable` is for a server where AI reading is off. `unusable`
@@ -56,7 +64,7 @@ export type AIReadOutcome =
   | { kind: 'limit'; limit: ReadLimit }
   | { kind: 'unavailable' }
   | { kind: 'offline' }
-  | { kind: 'failed'; cause?: FailedReadCause }
+  | FailedRead
 
 /**
  * What one part of a playlist gave. `nextPosition` is where the next part starts, or null for the
@@ -71,7 +79,7 @@ export type PlaylistOutcome =
   | { kind: 'not_found' }
   | { kind: 'unavailable' }
   | { kind: 'offline' }
-  | { kind: 'failed'; cause?: FailedReadCause }
+  | FailedRead
 
 /** Like `SearchOutcome`, plus `unavailable` for a server with no place search configured. */
 export type PlaceSearchOutcome =

@@ -133,6 +133,8 @@ export function readingPageText(page: number, total: number): string {
   return `Reading page ${formatCount(page)} of ${formatCount(total)}`
 }
 export const PAGE_FAILED = "Crosstune couldn't read this page. Try again, or take a clearer photo."
+export const PAGE_NO_CONNECTION =
+  "Crosstune couldn't read this page. Check your connection, then try again."
 export const NO_TUNES_ON_PAGE = 'No tunes found on this page.'
 /** Tells the button of one page from those of the others. */
 export const retryPageName = (action: string, page: string) => `${action}, ${page}`

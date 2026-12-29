@@ -8,6 +8,7 @@ import { TRY_AGAIN } from '../../recordings/export/exportCopy'
 import {
   NO_TUNES_ON_PAGE,
   PAGE_FAILED,
+  PAGE_NO_CONNECTION,
   photoPageName,
   readingPageText,
   retryPageName,
@@ -62,7 +63,8 @@ export function ReadingPhotosPage({
         : [{ page, index, text: NO_TUNES_ON_PAGE, canRetry: false }]
     }
     if (result?.kind === 'failed' || result?.kind === 'offline' || result?.kind === 'unusable') {
-      return [{ page, index, text: PAGE_FAILED, canRetry }]
+      const hasNoResponse = result.kind === 'offline' || 'hasNoResponse' in result
+      return [{ page, index, text: hasNoResponse ? PAGE_NO_CONNECTION : PAGE_FAILED, canRetry }]
     }
     // The bar speaks for the pages that still wait. A limit stopped any other, or it was not sent.
     return result || place === null ? [{ page, index, text: null, canRetry }] : []
