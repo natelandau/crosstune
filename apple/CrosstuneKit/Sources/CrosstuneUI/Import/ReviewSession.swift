@@ -31,8 +31,6 @@ public final class ReviewSession {
         /// The instruments that are on in Settings.
         let played: Set<String>
         let lists: [ListOption]
-        let catalogTunes: [CatalogTune]
-        /// ``catalogTunes`` with their names folded.
         let catalog: CatalogNames
         /// The addresses of each catalog tune's links, by tune ID.
         let linkURLs: [String: [String]]
@@ -67,7 +65,7 @@ public final class ReviewSession {
                 newTuneStatus: NewTuneDefaults(settings).status,
                 played: settings.flatMap { $0.deletedAt == nil ? Set($0.instruments) : nil } ?? [],
                 lists: activeByPosition(try TuneList.fetchAll(db)).map { ListOption(id: $0.id, name: $0.name) },
-                catalogTunes: catalogTunes, catalog: CatalogNames(catalogTunes),
+                catalog: CatalogNames(catalogTunes),
                 linkURLs: Dictionary(grouping: links, by: \.tuneID).mapValues { $0.map(\.url) },
                 recordingCounts: Dictionary(recordedTuneIDs.map { ($0, 1) }, uniquingKeysWith: +),
                 tuneTypes: TuneSuggestions.catalogTypes(tunes),
@@ -79,20 +77,12 @@ public final class ReviewSession {
             try await store.read { db in try read(db, userID: store.userID) }
         }
 
-        nonisolated var catalogTuneIDs: Set<String> { Set(catalogTunes.map(\.id)) }
+        nonisolated var catalogTuneIDs: Set<String> { Set(catalog.tunes.map(\.id)) }
 
         /// Whether `key` names a list that no longer exists.
         nonisolated func lacksList(_ key: ListKey) -> Bool {
             guard case .existing(let id) = key else { return false }
             return !lists.contains { $0.id == id }
-        }
-
-        /// Compares all but `catalog`, which `catalogTunes` alone decides.
-        nonisolated static func == (one: Self, other: Self) -> Bool {
-            one.newTuneStatus == other.newTuneStatus && one.played == other.played && one.lists == other.lists
-                && one.catalogTunes == other.catalogTunes && one.linkURLs == other.linkURLs
-                && one.recordingCounts == other.recordingCounts && one.tuneTypes == other.tuneTypes
-                && one.isAIReadingTurnedOff == other.isAIReadingTurnedOff
         }
     }
 

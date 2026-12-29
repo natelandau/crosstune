@@ -41,15 +41,15 @@ public struct SameNameQuestion: Equatable, Sendable, Identifiable {
 /// The catalog with its names already folded. A review looks for same names again at every edit,
 /// and folding the names of thousands of tunes each time is slow.
 public struct CatalogNames: Sendable {
-    fileprivate let candidates: [SameNameCandidate]
-    /// The tunes with each name, as indexes into `candidates`.
+    public let tunes: [CatalogTune]
+    /// The tunes with each name, as indexes into `tunes`.
     fileprivate let tunesByName: [FoldedText: Set<Int>]
-    /// The place of each tune in `candidates`.
+    /// The place of each tune in `tunes`.
     fileprivate let tunesByID: [String: Int]
 
     /// `tunes` is every tune not deleted, archived ones too.
     public init(_ tunes: [CatalogTune]) {
-        candidates = tunes.map { .catalog($0) }
+        self.tunes = tunes
         tunesByID = Dictionary(tunes.enumerated().map { ($1.id, $0) }) { first, _ in first }
         var tunesByName: [FoldedText: Set<Int>] = [:]
         for (index, entry) in tunes.enumerated() {
@@ -59,6 +59,11 @@ public struct CatalogNames: Sendable {
         }
         self.tunesByName = tunesByName
     }
+}
+
+extension CatalogNames: Equatable {
+    /// Compares the tunes alone, since they decide the rest.
+    public static func == (one: Self, other: Self) -> Bool { one.tunes == other.tunes }
 }
 
 private func foldedNames(title: String, alternateTitles: [String]) -> Set<FoldedText> {
@@ -140,7 +145,9 @@ private struct SameNamePass {
         if case .merge(let id) = answer, let chosen = catalog.tunesByID[id] { catalogIndexes.insert(chosen) }
         let catalogMatches = catalogIndexes.sorted()
         let addedMatches = addedIndexes.sorted().filter { !tunesToAdd[$0].details.differ(from: details) }
-        let candidates = catalogMatches.map { catalog.candidates[$0] } + addedMatches.map { tunesToAdd[$0].candidate }
+        let candidates =
+            catalogMatches.map { SameNameCandidate.catalog(catalog.tunes[$0]) }
+            + addedMatches.map { tunesToAdd[$0].candidate }
 
         var mergedInto: Int?
         if !candidates.isEmpty {
