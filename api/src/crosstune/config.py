@@ -347,11 +347,12 @@ class Settings(DatabaseSettings):
     import_texts_without_account_per_day: NonNegativeInt = 500
     import_texts_per_day: NonNegativeInt = 2000
     # How many reads may run at once. Each keeps its photo in memory for as long as Claude takes,
-    # as the request, the parsed text, and the request to Claude: about 21 MB for the largest.
+    # as the request, the parsed text, and the request to Claude: at most about 40 MB, so the two
+    # limits below together allow 560 MB. Raise neither without room for it on the host.
     # The apps send two pages at a time, so one caller has room for two devices. Anyone can
     # invent an install ID, so installs share fewer than accounts do.
     concurrent_import_reads_per_caller: PositiveInt = 4
-    concurrent_import_reads_with_account: PositiveInt = 16
+    concurrent_import_reads_with_account: PositiveInt = 8
     concurrent_import_reads_without_account: PositiveInt = 6
     import_playlist_reads_per_minute: int = 30
     import_playlist_reads_per_minute_per_install: int = 10
