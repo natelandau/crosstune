@@ -70,17 +70,17 @@ public enum ImportCopy {
 
     // The question before photos are sent to AI, and the one before a text is.
     static let photosQuestion = "Read your list with AI?"
-    static let photosPermission = [photosPermissionReason, photosPermissionPrivacy]
-    private static let photosPermissionReason =
+    static let photosPermissionReason =
         "AI can read handwriting, so you don't have to type your tunes. To do this, Crosstune sends your photos to Anthropic, an AI company."
-    private static let photosPermissionPrivacy =
-        "Only the photos you choose are sent. Crosstune doesn't keep them. Anthropic normally deletes them within 30 days, and doesn't use them to train AI."
+    static let photosNotKept = "Only the photos you choose are sent. Crosstune doesn't keep them."
+    static let photosDeletedByAnthropic =
+        "Anthropic normally deletes them within 30 days, and doesn't use them to train AI."
     static let textQuestion = "Read this list with AI?"
-    static let textPermission = [textPermissionReason, textPermissionPrivacy]
-    private static let textPermissionReason =
+    static let textPermissionReason =
         "Crosstune can't read this list on its own. AI can find the tunes in it. To do this, Crosstune sends the text of your list to Anthropic, an AI company."
-    private static let textPermissionPrivacy =
-        "Crosstune doesn't keep it. Anthropic normally deletes it within 30 days, and doesn't use it to train AI."
+    static let textNotKept = "Crosstune doesn't keep it."
+    static let textDeletedByAnthropic =
+        "Anthropic normally deletes it within 30 days, and doesn't use it to train AI."
     static let under18 = "If you are under 18, ask a parent or guardian first."
     static let allowAndContinue = "Allow and Continue"
     static let notNow = "Not Now"

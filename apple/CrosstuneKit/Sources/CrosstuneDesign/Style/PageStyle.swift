@@ -5,6 +5,8 @@ import SwiftUI
 package enum PageStyle {
     #if os(macOS)
         package static let body = MacStyle.body
+        /// A line under a headline, larger than the details under it.
+        package static let lead = MacStyle.lead
         package static let secondary = MacStyle.secondary
         package static let sectionHeading = MacStyle.sectionHeading
         /// The space above a group's heading in a list of recordings.
@@ -58,6 +60,7 @@ package enum PageStyle {
         package static let propertyButtonPadding = MacChip.Size.standalone.horizontalPadding
     #else
         package static let body = Font.body
+        package static let lead = Font.body
         package static let secondary = Font.subheadline
         package static let sectionHeading = Font.title3.weight(.semibold)
         package static let groupHeadingTop: CGFloat = 0
@@ -113,6 +116,8 @@ package enum PageStyle {
     package static let cardColumnMinWidth: CGFloat = 320
     /// The widest a card that floats over a page's body grows.
     package static let overlayCardMaxWidth: CGFloat = 480
+    /// The widest the text of a page that asks one question grows.
+    package static let questionMaxWidth: CGFloat = 500
     /// The dashed outline of an empty control that offers to add a value, such as a property
     /// button with no value or a dashed add button.
     package static let dashedOutline = StrokeStyle(lineWidth: 1.5, dash: [4, 3])

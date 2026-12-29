@@ -73,37 +73,41 @@ private struct ImportSourceChoice: Identifiable {
         (PhotoPicker.hasCamera ? [takePhoto] : []) + [choosePhotos],
         [googleSheets],
         [
-            Self(source: .paste, symbol: pasteSymbol, label: ImportCopy.paste, detail: ImportCopy.pasteDetail),
+            Self(
+                source: .paste, symbol: ImportSourceIcon.paste, label: ImportCopy.paste, detail: ImportCopy.pasteDetail),
             Self(
                 source: .playlistLink, symbol: linkSymbol, label: ImportCopy.playlistLink,
                 detail: ImportCopy.playlistLinkDetail),
-            Self(source: .file, symbol: fileSymbol, label: ImportCopy.chooseFile, detail: ImportCopy.fileDetail),
+            Self(
+                source: .file, symbol: ImportSourceIcon.file, label: ImportCopy.chooseFile,
+                detail: ImportCopy.fileDetail),
         ],
     ]
 
     /// One group, on the Mac and in a regular window.
     static let large: [Self] = [
-        Self(source: .photos, symbol: "photo", label: ImportCopy.photos, detail: ImportCopy.photosDetail),
+        Self(
+            source: .photos, symbol: ImportSourceIcon.photos, label: ImportCopy.photos, detail: ImportCopy.photosDetail),
         googleSheets,
-        Self(source: .paste, symbol: pasteSymbol, label: ImportCopy.paste, detail: ImportCopy.pasteDetailLarge),
+        Self(
+            source: .paste, symbol: ImportSourceIcon.paste, label: ImportCopy.paste,
+            detail: ImportCopy.pasteDetailLarge),
         Self(
             source: .playlistLink, symbol: linkSymbol, label: ImportCopy.playlistLink,
             detail: ImportCopy.playlistLinkDetailLarge),
-        Self(source: .file, symbol: fileSymbol, label: ImportCopy.file, detail: ImportCopy.fileDetail),
+        Self(source: .file, symbol: ImportSourceIcon.file, label: ImportCopy.file, detail: ImportCopy.fileDetail),
     ]
 
     private static let takePhoto = Self(
         source: .photos, symbol: "camera", label: ImportCopy.takePhoto, detail: ImportCopy.takePhotoDetail,
         picker: .camera)
     private static let choosePhotos = Self(
-        source: .photos, symbol: "photo", label: ImportCopy.choosePhotos, detail: ImportCopy.choosePhotosDetail,
-        picker: .library)
+        source: .photos, symbol: ImportSourceIcon.photos, label: ImportCopy.choosePhotos,
+        detail: ImportCopy.choosePhotosDetail, picker: .library)
     private static let googleSheets = Self(
         source: .googleSheets, symbol: ImportSourceIcon.googleSheets, label: ImportCopy.googleSheets,
         detail: ImportCopy.googleSheetsDetail)
-    private static let pasteSymbol = "list.clipboard"
     private static let linkSymbol = "link"
-    private static let fileSymbol = "doc.text"
 }
 
 private struct ImportSourceRow: View {
@@ -136,7 +140,10 @@ private struct ImportSourceRow: View {
 
 /// A source's glyph on a tinted tile, which grows with the text around it.
 struct ImportSourceIcon: View {
+    nonisolated static let photos = "photo"
     nonisolated static let googleSheets = "tablecells"
+    nonisolated static let paste = "list.clipboard"
+    nonisolated static let file = "doc.text"
 
     private let symbol: String
     private let isLarge: Bool
