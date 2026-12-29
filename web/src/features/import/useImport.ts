@@ -6,7 +6,7 @@ import { useWindowFileDrop } from '../../ui/useFileDrop'
 import { useLatest } from '../../ui/useLatest'
 import { instrumentsFrom } from '../../domain/instruments'
 import { useFrame } from '../../platform/frame'
-import { holdMissingFileReload } from '../../platform/missingFileReload'
+import { holdPageReload } from '../../platform/pageReload'
 import type { ReadAllowance } from '../../api/types'
 import { useOnline, useSyncEngine } from '../../sync/SyncProvider'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
@@ -441,7 +441,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   }, [open, entry, analytics, beginImport, engine, attemptFileAction, permissionRef])
 
   // A reload would lose the import. The page says itself that a reader did not load.
-  useEffect(() => (active ? holdMissingFileReload() : undefined), [active])
+  useEffect(() => (active ? holdPageReload() : undefined), [active])
 
   // Counts the moves, so what is read after the person went elsewhere is ignored.
   const moves = useRef(0)

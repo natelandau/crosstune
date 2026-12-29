@@ -6,6 +6,7 @@ import { activeItems, addToList, createList } from '../../commands/lists'
 import { createTune } from '../../commands/tunes'
 import { setNewTuneGenre, setNewTuneStatus } from '../../commands/settings'
 import type { CrosstuneDb } from '../../db/schema'
+import { reloadOnceFree } from '../../platform/pageReload'
 import { openTestDb } from '../../test/db'
 import { nextFrame } from '../../test/gestures'
 import { pressBackdrop } from '../../test/pressPage'
@@ -405,6 +406,16 @@ describe('closing', () => {
     await end()
     await expect.poll(() => onClosed.mock.calls.length).toBe(1)
     expect(await titles(db)).toEqual(['Cluck Old Hen'])
+  })
+
+  it('a reload for a new version waits until the import closes', async () => {
+    const reload = vi.fn()
+    await mount()
+    await expect.element(source(PASTE)).toBeVisible()
+    reloadOnceFree(reload)
+    expect(reload).not.toHaveBeenCalled()
+    await button(CANCEL).click()
+    await expect.poll(() => reload.mock.calls.length).toBe(1)
   })
 
   it('cancel closes at once with nothing to lose', async () => {

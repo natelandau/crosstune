@@ -26,17 +26,33 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
 })
 
 it('registers the service worker at once, listens for the install prompt, clears staged exports from closed pages, checks kept accounts, and starts error reporting when a DSN is set', async () => {
   vi.stubEnv('VITE_SENTRY_DSN', 'https://key@o1.ingest.sentry.io/1')
   const { startServices } = await import('./startServices')
   startServices()
-  expect(registerSW).toHaveBeenCalledWith({ immediate: true })
+  expect(registerSW).toHaveBeenCalledWith(expect.objectContaining({ immediate: true }))
   expect(startInstallOffer).toHaveBeenCalledOnce()
   expect(sweepExportStaging).toHaveBeenCalledOnce()
   expect(checkKeptAccountsAtLaunch).toHaveBeenCalledOnce()
   expect(init).toHaveBeenCalledOnce()
+})
+
+it('a new version waits for a screen that holds the page, then reloads', async () => {
+  const reload = vi.fn()
+  vi.stubGlobal('location', { ...location, reload })
+  const { startServices } = await import('./startServices')
+  const { holdPageReload } = await import('../platform/pageReload')
+  startServices()
+  const { onNeedReload } = registerSW.mock.lastCall![0]
+  const release = holdPageReload()
+  onNeedReload()
+  expect(reload).not.toHaveBeenCalled()
+  release()
+  await Promise.resolve()
+  expect(reload).toHaveBeenCalledOnce()
 })
 
 it('hands analytics the key only in a production build', async () => {

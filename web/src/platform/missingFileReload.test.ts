@@ -1,9 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import {
-  holdMissingFileReload,
-  MISSING_FILE_RELOAD_GUARD_MS,
-  reloadOnMissingFile,
-} from './missingFileReload'
+import { MISSING_FILE_RELOAD_GUARD_MS, reloadOnMissingFile } from './missingFileReload'
+import { holdPageReload } from './pageReload'
 
 const NOW = 1_000_000
 
@@ -48,12 +45,10 @@ it('remembers the reload, so the reloaded page does not reload again at once', (
   expect(stored.get('crosstune.missingFileReload')).toBe(String(NOW))
 })
 
-it('waits until every screen that holds the reload has let go', () => {
-  const releaseFirst = holdMissingFileReload()
-  const releaseSecond = holdMissingFileReload()
-  releaseFirst()
-  releaseFirst()
-  expect(failLoad({ online: true, lastReload: null }).reload).not.toHaveBeenCalled()
-  releaseSecond()
-  expect(failLoad({ online: true, lastReload: null }).reload).toHaveBeenCalledOnce()
+it('leaves the missing file to a screen that holds the page', async () => {
+  const release = holdPageReload()
+  const { reload } = failLoad({ online: true, lastReload: null })
+  release()
+  await Promise.resolve()
+  expect(reload).not.toHaveBeenCalled()
 })

@@ -6,6 +6,7 @@ import { startAnalytics, type AnalyticsClient } from '../usage/client'
 import { startErrorReporting } from '../errorReporting'
 import { startInstallOffer } from '../platform/installOffer'
 import { reloadOnMissingFile } from '../platform/missingFileReload'
+import { reloadOnceFree } from '../platform/pageReload'
 import { checkKeptAccountsAtLaunch } from '../features/account/keptAccounts'
 import { sweepExportStaging } from '../features/settings/export/staging'
 
@@ -17,11 +18,12 @@ import { sweepExportStaging } from '../features/settings/export/staging'
  */
 export function startServices(): AnalyticsClient {
   startErrorReporting()
+  const reload = () => location.reload()
   reloadOnMissingFile(window, {
     online: () => navigator.onLine,
     now: Date.now,
     storage: sessionStorage,
-    reload: () => location.reload(),
+    reload,
   })
   // Only a production build sends, even when a development `.env` holds the key.
   const key = import.meta.env.PROD ? import.meta.env.VITE_POSTHOG_KEY : undefined
@@ -33,7 +35,11 @@ export function startServices(): AnalyticsClient {
     clientVersion: APP_VERSION,
   })
   const analytics = startAnalytics({ key, fetchRegion: () => api.region() })
-  registerSW({ immediate: true })
+  registerSW({
+    immediate: true,
+    // Runs in every open tab, also when another tab's check found the new version.
+    onNeedReload: () => reloadOnceFree(reload),
+  })
   startInstallOffer()
   void sweepExportStaging()
   void checkKeptAccountsAtLaunch()
