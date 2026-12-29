@@ -35,9 +35,10 @@ const PHOTO_TYPES: ReadonlySet<string> = new Set([
   'image/heif',
 ])
 
-const WORKBOOK_ERRORS: Readonly<Record<ReadFailure, string>> = {
+const READ_ERRORS: Readonly<Record<ReadFailure, string>> = {
   password_protected: FILE_LOCKED,
   not_a_workbook: FILE_NOT_READABLE,
+  not_a_text: FILE_NOT_READABLE,
   too_large: WORKBOOK_TOO_LARGE,
 }
 
@@ -46,8 +47,7 @@ type GivenAs = 'file' | 'paste'
 
 /** Why a file or a pasted text cannot be read, in words for the person. */
 export function readErrorMessage({ source, reason }: ImportReadError, givenAs: GivenAs): string {
-  if (source === 'workbook') return WORKBOOK_ERRORS[reason]
-  // A text has no password and no format, so it can only be too large.
+  if (source === 'workbook' || reason !== 'too_large') return READ_ERRORS[reason]
   return givenAs === 'paste' ? PASTE_TOO_LARGE : TEXT_FILE_TOO_LARGE
 }
 
@@ -79,14 +79,22 @@ export function refusalOf(files: readonly File[]): string | null {
   return files.some(({ size }) => size > MAX_FILE_BYTES) ? fileTooLarge(MAX_FILE_BYTES) : null
 }
 
+const ZIP_START = [0x50, 0x4b, 0x03, 0x04]
+
+/** Whether a file is a ZIP file, as an Excel file is, whatever its name says. */
+async function isZipFile(file: File): Promise<boolean> {
+  const start = new Uint8Array(await file.slice(0, ZIP_START.length).arrayBuffer())
+  return ZIP_START.every((byte, index) => start[index] === byte)
+}
+
 async function readFile(file: File, signal?: AbortSignal): Promise<FoundData> {
-  if (isWorkbookName(file.name)) {
+  if (isWorkbookName(file.name) || (await isZipFile(file))) {
     const bytes = new Uint8Array(await file.arrayBuffer())
     signal?.throwIfAborted()
     const workbook = await openWorkbook(bytes, signal)
     // The slow part of opening a tab, done while the person sees that the file is being read.
     for (const { rows } of workbook.tabs) readRows(rows)
-    return { kind: 'workbook', workbook, title: file.name.replace(/\.xlsx$/i, '') }
+    return { kind: 'workbook', workbook, title: file.name.replace(/\.[a-z]+$/i, '') }
   }
   const text = await readTextFile(file)
   signal?.throwIfAborted()

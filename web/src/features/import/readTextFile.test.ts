@@ -18,9 +18,9 @@ describe('readTextFile', () => {
     expect(await readTextFile(fileOf(bytes))).toBe('A\uFFFD')
   })
 
-  test('replaces a null character', async () => {
-    const bytes = new TextEncoder().encode('Lost\0Girl')
-    expect(await readTextFile(fileOf(bytes))).toBe('Lost\uFFFDGirl')
+  test('replaces a null character of a UTF-16 file', async () => {
+    const bytes = new Uint8Array([0xff, 0xfe, 0x41, 0, 0, 0, 0x42, 0])
+    expect(await readTextFile(fileOf(bytes))).toBe('A\uFFFDB')
   })
 
   test('reads a file with only a byte-order mark as no text', async () => {

@@ -1,3 +1,4 @@
+import { strToU8, zipSync } from 'fflate'
 import { expect, it, vi } from 'vitest'
 import { workbookOf } from '../../test/workbookFile'
 import { csvDocument } from '../settings/export/csv'
@@ -66,6 +67,29 @@ it('says that a file cannot be opened when the browser cannot read it', async ()
   const moved = file('tunes.csv')
   vi.spyOn(moved, 'arrayBuffer').mockRejectedValue(new DOMException('gone', 'NotFoundError'))
   await expect(openImportFile(moved)).rejects.toThrow(FILE_NOT_READABLE)
+})
+
+const PNG_START = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]
+const JPEG_START = [0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]
+const PDF_LINES = '%PDF-1.4\n1 0 obj\nendobj\n'
+
+it.each([
+  ['a PNG photo', 'photo.txt', new Uint8Array(PNG_START)],
+  ['a JPEG photo', 'photo.csv', new Uint8Array(JPEG_START)],
+  ['a PDF file with only text in it', 'tunes.txt', PDF_LINES],
+  ['a ZIP file that is no workbook', 'tunes.csv', zipSync({ 'a.txt': strToU8('Lost Girl') })],
+])('says that %s cannot be opened under the name %s', async (_, name, content) => {
+  await expect(openImportFile(new File([content], name))).rejects.toThrow(FILE_NOT_READABLE)
+})
+
+it('opens an Excel file whose name says CSV', async () => {
+  const rows = '<row><c t="str"><v>Lost Girl</v></c></row>'
+  const renamed = new File([workbookOf({ rows })], 'My Tunes.csv')
+  expect(await openImportFile(renamed)).toMatchObject({
+    kind: 'workbook',
+    title: 'My Tunes',
+    workbook: { tabs: [{ rows: [['Lost Girl']] }] },
+  })
 })
 
 it('unpacks no workbook that the person left while the reader loaded', async () => {

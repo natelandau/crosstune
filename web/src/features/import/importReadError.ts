@@ -1,7 +1,7 @@
 /** What a source that cannot be read is: an Excel file, or any text, pasted or from a file. */
 export type ReadSource = 'workbook' | 'text'
 
-export type ReadFailure = 'password_protected' | 'not_a_workbook' | 'too_large'
+export type ReadFailure = 'password_protected' | 'not_a_workbook' | 'not_a_text' | 'too_large'
 
 /** A source that cannot be read. It never carries the source's name or content. */
 export class ImportReadError extends Error {
