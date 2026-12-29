@@ -10,7 +10,9 @@
     @Suite(
         .serialized,
         .enabled("Buttons take focus only under Keyboard navigation") {
-            await NSApplication.shared.isFullKeyboardAccessEnabled
+            // `await` alone can make the app object off the main thread. Its event tracking mode then
+            // goes to that thread's run loop, for every test of the process.
+            await MainActor.run { NSApplication.shared.isFullKeyboardAccessEnabled }
         }
     )
     struct MacButtonFocusTests {
