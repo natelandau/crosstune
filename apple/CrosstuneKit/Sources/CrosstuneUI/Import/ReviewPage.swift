@@ -105,6 +105,16 @@ struct ReviewNotes: View {
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                     place.keyboardWillHide()
                 }
+                // Both, since a rotation can change the two by the same amount and still move the page.
+                .onScrollGeometryChange(for: [CGFloat].self) {
+                    [$0.containerSize.height, $0.contentInsets.bottom]
+                } action: { _, _ in
+                    place.visibleAreaDidChange()
+                }
+                .onScrollPhaseChange { before, now in
+                    // The page's own scrolls animate, or have no phase.
+                    if now == .idle, before != .animating { place.personDidScroll() }
+                }
                 .onChange(of: review.id, initial: true) {
                     review.onWillChange = { [place] change in place.reviewWillChange(change) }
                 }
