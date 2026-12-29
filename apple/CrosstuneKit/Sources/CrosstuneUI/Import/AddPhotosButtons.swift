@@ -30,11 +30,12 @@ struct AddPageButton: View {
                 } label: {
                     Label(ImportCopy.addPage, systemImage: "plus")
                 }
+                .tintedButtonMenuAppearance()
             } else {
                 Button(ImportCopy.addPage, systemImage: "plus") { model.requestPicker(.library) }
+                    .buttonStyle(.tinted)
             }
         }
-        .buttonStyle(.tinted)
         .disabled(model.roomForPhotos == 0)
     }
 }

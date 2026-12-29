@@ -212,6 +212,17 @@ extension View {
             menuStyle(.button).buttonStyle(LibraryButtonAppearance(kind: .text, oneLine: false))
         #endif
     }
+
+    /// Gives a menu the tinted button's look as a button menu, for the same reason as
+    /// ``textButtonMenuAppearance()``. On the Mac it draws the Mac's Tinted button at the control
+    /// size.
+    package func tintedButtonMenuAppearance() -> some View {
+        #if os(macOS)
+            macMenuAppearance(.secondary)
+        #else
+            menuStyle(.button).buttonStyle(LibraryButtonAppearance(kind: .tinted, oneLine: false))
+        #endif
+    }
 }
 
 private struct TextButtonLeadingAlignment: ViewModifier {

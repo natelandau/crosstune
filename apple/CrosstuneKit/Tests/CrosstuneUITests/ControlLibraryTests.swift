@@ -419,7 +419,7 @@ struct ControlLibraryTests {
     /// A menu takes its look only from a plain button style or a system one, and ignores the
     /// library's primitive styles, so a menu given one draws the system's look. The library's
     /// `…MenuAppearance()` modifiers give a menu its look. Flags a primitive style in a `Menu`'s
-    /// chain, or after a `.menuStyle` in any chain.
+    /// chain, in the chain of a `Group` that holds one, or after a `.menuStyle` in any chain.
     static func menusGivenIgnoredStyles(in files: [ButtonStyleScan.File]) -> [String] {
         var primitive = Set<String>()
         for file in files {
@@ -461,6 +461,13 @@ struct ControlLibraryTests {
                 let end = ButtonStyleScan.closing(match.range.upperBound - 1, in: file)
                 chains.append((match.range.location, ButtonStyleScan.chain(after: end, in: file)))
             }
+            for match in nsMatches(#"(?<![\w.])Group\s*\{"#, in: file.code) {
+                let open = match.range.upperBound - 1
+                let close = ButtonStyleScan.closing(open, in: file)
+                guard !nsMatches(#"(?<![\w.])Menu\s*[({]"#, in: file.text(open..<close)).isEmpty else { continue }
+                let end = ButtonStyleScan.endOfCall(open, in: file)
+                chains.append((match.range.location, ButtonStyleScan.chain(after: end, in: file)))
+            }
             for (start, chain) in chains {
                 let styles = nsMatches(#"\.buttonStyle\(\s*\.?(\w+)"#, in: expanded(chain)).map {
                     (expanded(chain) as NSString).substring(with: $0.range(at: 1))
@@ -489,7 +496,8 @@ struct ControlLibraryTests {
             found.isEmpty,
             """
             A menu ignores the library's primitive button styles. Use `textButtonMenuAppearance()`, \
-            `iconButtonMenuAppearance(_:)`, or `rowLineMenuAppearance()`, or add one for the style.
+            `tintedButtonMenuAppearance()`, `iconButtonMenuAppearance(_:)`, or \
+            `rowLineMenuAppearance()`, or add one for the style.
             \(found.joined(separator: "\n"))
             """)
     }
@@ -520,6 +528,8 @@ struct ControlLibraryTests {
         #expect(flagged(modifier + "Button(x) {}\n.modifier(Look())") == false)
         #expect(flagged("Menu { items } label: { x }\n.buttonStyle(.borderless)") == false)
         #expect(flagged("Button(x) {}\n.buttonStyle(.words)") == false)
+        #expect(flagged("Group {\nMenu { items } label: { x }\n}\n.buttonStyle(.words)"))
+        #expect(flagged("Group {\nButton(x) {}\n}\n.buttonStyle(.words)") == false)
         #expect(flagged("accessory\n.menuStyle(.button)\n.textButtonMenuAppearance()") == false)
     }
 
