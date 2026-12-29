@@ -5,7 +5,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["site/**", "brand/**", ".github/workflows/site.yml", ".github/actions/setup-node/**", "scripts/gate-cache.sh", "scripts/settings.just", "analytics/tracking-plan.json", "web/src/features/plan/planCopy.ts"]
+    paths: ["site/**", "brand/**", ".github/workflows/site.yml", ".github/actions/setup-node/**", "scripts/gate-cache.sh", "scripts/settings.just", "analytics/tracking-plan.json", "web/src/features/plan/planCopy.ts", "web/licenses/licenseFile.ts"]
   workflow_call:
 
 # A push to a pull request cancels that PR's previous run. Every other run, including a
@@ -42,7 +42,7 @@ jobs:
       - id: changes
         uses: ./.github/actions/changes
         with:
-          pattern: '^(site/|brand/|\.github/workflows/site\.yml$|\.github/actions/setup-node/|scripts/(gate-cache\.sh|settings\.just)$|analytics/tracking-plan\.json$|web/src/features/plan/planCopy\.ts$)'
+          pattern: '^(site/|brand/|\.github/workflows/site\.yml$|\.github/actions/setup-node/|scripts/(gate-cache\.sh|settings\.just)$|analytics/tracking-plan\.json$|web/src/features/plan/planCopy\.ts$|web/licenses/licenseFile\.ts$)'
 
   check:
     needs: changes

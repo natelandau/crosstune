@@ -85,6 +85,7 @@ AREAS = {
             "scripts/settings.just",
             "analytics/tracking-plan.json",
             "web/src/features/plan/planCopy.ts",
+            "web/licenses/licenseFile.ts",
         ),
         ci_only=(".github/workflows/site.yml", ".github/actions/setup-node/**"),
     ),
