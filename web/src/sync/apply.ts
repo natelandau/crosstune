@@ -13,7 +13,7 @@ import { dependentRecordingId, dropAnswers, pendingByRow } from '../db/outbox'
 import { eventTables, rowsTable, syncTables, type CrosstuneDb } from '../db/schema'
 import {
   AI_ANSWERS,
-  isAIAllowed,
+  isAnyAIAllowed,
   isEventTable,
   isFileTable,
   isSyncTable,
@@ -114,8 +114,7 @@ async function clearAITurnedOffAfterYes(
   stores: ReadonlyMap<TableName, readonly object[]>,
 ): Promise<void> {
   const rows = (stores.get('user_settings') ?? []) as readonly LocalUserSettings[]
-  const holdsYes = rows.some((row) => isAIAllowed(row, 'photos') || isAIAllowed(row, 'text'))
-  if (holdsYes) await setAITurnedOff(db, false)
+  if (rows.some(isAnyAIAllowed)) await setAITurnedOff(db, false)
 }
 
 /** The AI answers that a queued settings change turns off. */

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useAuthSession } from '../../../auth/AuthContext'
 import { setAllAIAllowed } from '../../../commands/settings'
 import { useDb } from '../../../db/DbProvider'
-import { isAIAllowed } from '../../../db/types'
+import { isAnyAIAllowed } from '../../../db/types'
 import { EXPORT_DATA } from '../export/exportCopy'
 import {
   EXPORT_HEADER,
@@ -77,11 +77,7 @@ function AIReadingGroup() {
     )
   return (
     <Group footer={READ_LISTS_WITH_AI_HELP} error={error ?? undefined}>
-      <Switch
-        label={READ_LISTS_WITH_AI}
-        isSelected={isAIAllowed(settings, 'photos') || isAIAllowed(settings, 'text')}
-        onChange={change}
-      />
+      <Switch label={READ_LISTS_WITH_AI} isSelected={isAnyAIAllowed(settings)} onChange={change} />
     </Group>
   )
 }

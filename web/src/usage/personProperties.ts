@@ -2,7 +2,7 @@ import { storedAudioQualityValue } from '../db/recordings'
 import { getKeepOffline, getStorage } from '../db/meta'
 import type { CrosstuneDb } from '../db/schema'
 import {
-  isAIAllowed,
+  isAnyAIAllowed,
   storedInstruments,
   storedNewTuneGenre,
   storedNewTuneStatusValue,
@@ -59,7 +59,7 @@ export async function readWebSettings(db: CrosstuneDb, userId: string): Promise<
     downloadAll: await getKeepOffline(db),
     newTuneStatus: storedNewTuneStatusValue(row),
     newTuneGenreSet: isFilled(storedNewTuneGenre(row)),
-    readListsWithAI: isAIAllowed(row, 'photos') || isAIAllowed(row, 'text'),
+    readListsWithAI: isAnyAIAllowed(row),
     tunerA4Hz: storedTunerA4Hz(row),
   }
 }

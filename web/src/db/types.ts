@@ -151,6 +151,11 @@ export function isAIAllowed(row: LocalUserSettings | null | undefined, kind: AIR
   return !!row && !row.deleted_at && row[AI_PERMISSIONS[kind]] === true
 }
 
+/** Whether the person allowed AI to read at least one kind. */
+export function isAnyAIAllowed(row: LocalUserSettings | null | undefined): boolean {
+  return !!row && !row.deleted_at && AI_ANSWERS.some((answer) => row[answer] === true)
+}
+
 /** The instruments a settings row holds, or null when there is no usable row. */
 export function storedInstruments(
   row: LocalUserSettings | null | undefined,
