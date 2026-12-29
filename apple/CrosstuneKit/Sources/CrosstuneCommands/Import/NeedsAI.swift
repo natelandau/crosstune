@@ -26,16 +26,7 @@ private func hasThreeTitlesBetweenCommas(_ piece: LinePiece) -> Bool {
 
 private func isTitleBetweenCommas(_ text: ScalarText) -> Bool {
     // A letter, and not a number, so `1952` is no title
-    guard text.contains(where: { $0.isLetterOrNumber && !$0.isNumber }) else { return false }
+    guard text.contains(where: \.isLetter) else { return false }
     return WrittenKey(text, letterCase: .exact) == nil && WrittenTuning(inBrackets: text) == nil
         && !["the", "a", "an"].contains(text.normalizedPhrase())
-}
-
-extension Unicode.Scalar {
-    fileprivate var isNumber: Bool {
-        switch properties.generalCategory {
-        case .decimalNumber, .letterNumber, .otherNumber: true
-        default: false
-        }
-    }
 }
