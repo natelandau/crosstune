@@ -39,6 +39,7 @@ from crosstune.imports.found_values import check_found
 from crosstune.imports.playlists import PlaylistRef, read_playlist
 from crosstune.imports.prompt import TextTune
 from crosstune.imports.reader import ClaudeTuneReader, ReadFailedError
+from crosstune.imports.text_links import add_links
 from crosstune.imports.text_parts import split_text
 from crosstune.jobs.attempt import MAX_ATTEMPTS
 from crosstune.jobs.media import MediaError, Probe, run_media_tool
@@ -660,6 +661,30 @@ def test_an_error_while_checking_a_found_tune_keeps_it_out_of_sentry(
 
     frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.found_values"]
     assert len(frames) == 2
+    assert "privatewords" not in json.dumps([frame["vars"] for frame in frames]).lower()
+
+
+@pytest.mark.parametrize(
+    "patched",
+    ["_without_ending", "_opening_bracket", "_matched", "_only_tune", "_is_beside", "_with_links"],
+)
+def test_an_error_while_adding_links_keeps_the_list_out_of_sentry(
+    live_sentry, mocker, patched: str
+) -> None:
+    mocker.patch(f"crosstune.imports.text_links.{patched}", side_effect=RuntimeError("boom"))
+    raw = TextTune.model_validate({**_UNREAD_TUNE, "title": "privatewords"})
+    text = (
+        "[privatewords](https://privatewords.example) https://privatewords.example\n"
+        "privatewords\nhttps://privatewords.example"
+    )
+    try:
+        add_links([check_found(raw)], text)
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.text_links"]
+    assert frames
     assert "privatewords" not in json.dumps([frame["vars"] for frame in frames]).lower()
 
 

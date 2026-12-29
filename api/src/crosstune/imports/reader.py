@@ -27,6 +27,7 @@ from crosstune.imports.prompt import (
     TextAnswer,
     text_request,
 )
+from crosstune.imports.text_links import add_links
 from crosstune.imports.text_parts import split_text
 from crosstune.reportable import reportable
 from crosstune.vocabulary import ImportReadFailure
@@ -63,10 +64,15 @@ class _ReadSettings:
 
 @dataclass(frozen=True, slots=True)
 class _Request:
-    """One request to Claude: its instructions, and the photo or text to read."""
+    """One request to Claude: its instructions, and the photo or text to read.
+
+    `text` is the part of the pasted text that it holds, which gives the tunes their links. It is
+    empty for a photo.
+    """
 
     system: str
     content: list[ImageBlockParam | TextBlockParam]
+    text: str = ""
 
 
 class ReadFailedError(Exception):
@@ -192,6 +198,7 @@ class ClaudeTuneReader:
                 _Request(
                     system=TEXT_PART_SYSTEM if part.headings else TEXT_SYSTEM,
                     content=[{"type": "text", "text": text_request(part.text, part.headings)}],
+                    text=part.text,
                 )
                 for part in split_text(text)
             ],
@@ -250,7 +257,9 @@ class ClaudeTuneReader:
             async with turns:
                 message = await self._ask(read_settings=read_settings, request=request)
             messages.append(message)
-            return _found_tunes(message, answer_type=read_settings.answer_type)
+            return add_links(
+                _found_tunes(message, answer_type=read_settings.answer_type), request.text
+            )
 
         failure: BaseException
         try:

@@ -17,6 +17,7 @@ from crosstune.config import Settings
 from crosstune.imports.found_values import check_found
 from crosstune.imports.prompt import PhotoTune, TextTune
 from crosstune.imports.reader import ClaudeTuneReader, ReadFailedError, make_tune_reader
+from crosstune.vocabulary import LIMITS
 from tests.helpers import jpeg_base64
 
 if TYPE_CHECKING:
@@ -427,6 +428,134 @@ def test_titles_are_never_changed(written, title) -> None:
     found = check_found(TextTune.model_validate(TEXT_FIELDS | {"title": written}))
 
     assert (found.title if found else None) == title
+
+
+A, B, C = (f"https://example.com/{path}" for path in "abc")
+
+
+@pytest.mark.parametrize(
+    ("pasted", "found"),
+    [
+        pytest.param(
+            f"- [Yew Piney Mountain]({A}) sort of in A?\n- [Cuckoo's Nest]({B})\n- [Cuckoo]({C})",
+            {"Yew Piney Mountain": [A], "Cuckoo's Nest": [B], "Cuckoo": [C]},
+            id="markdown-links",
+        ),
+        pytest.param(
+            '[Lost Girl](https://example.com/lost_(girl) "Lost Girl")',
+            {"Lost Girl": ["https://example.com/lost_(girl)"]},
+            id="brackets-in-the-address-and-a-link-title",
+        ),
+        pytest.param(
+            f"**Lost Girl** in A - {A}.\nLost John (<{B}>), from Bruce",
+            {"Lost Girl": [A], "Lost John": [B]},
+            id="bare-addresses",
+        ),
+        pytest.param(
+            f"[Last Chance / Sandy River Belle]({A})\nLost Girl / Lost John {B}",
+            {"Last Chance": [A], "Sandy River Belle": [A], "Lost Girl": [B], "Lost John": [B]},
+            id="one-link-for-a-medley",
+        ),
+        pytest.param(
+            f"[Lost Girl]({A}) | [Lost John]({B})\nLast Chance {C}, Sally Ann {A}",
+            {"Lost Girl": [A], "Lost John": [B], "Last Chance": [C], "Sally Ann": [A]},
+            id="two-tunes-on-a-line-each-with-its-link",
+        ),
+        pytest.param(
+            f"{A} Lost Girl, {B} Lost John",
+            {"Lost Girl": [A], "Lost John": [B]},
+            id="links-before-their-titles",
+        ),
+        pytest.param(
+            f"[Lost Girl]({A}) and [video]({B}), [Lost John]({C})",
+            {"Lost Girl": [A, B], "Lost John": [C]},
+            id="a-second-link-is-named-as-not-imported",
+        ),
+        pytest.param(
+            f"[Lost Girl]({A}) | [Lost Girl]({B})",
+            {"Lost Girl": [A, B]},
+            id="one-tune-linked-twice",
+        ),
+        pytest.param(
+            f"Lost Girl\n{A}\nLost John\n[video]({B})",
+            {"Lost Girl": [A], "Lost John": [B]},
+            id="links-below-their-titles",
+        ),
+        pytest.param(
+            f"Learning:\n{A}\nLost Girl\n{B}\nLost John",
+            {"Lost Girl": [A], "Lost John": [B]},
+            id="links-above-their-titles",
+        ),
+        pytest.param(
+            f"Lost Girl, Lost John {A}",
+            {"Lost Girl": [None], "Lost John": [None, A]},
+            id="one-link-for-one-of-two-tunes",
+        ),
+        pytest.param(
+            f"Lost Girl {A}, Lost Jon {B}",
+            {"Lost Girl": [A, B], "Lost John": [None]},
+            id="a-title-that-is-not-in-the-text",
+        ),
+        pytest.param(
+            f"Lost Girl\nLost John\n\n{A}",
+            {"Lost Girl": [None], "Lost John": [None, A]},
+            id="a-link-apart-from-every-title",
+        ),
+        pytest.param(
+            f"Lost Girl\nLost John\nSally Ann\n{A}",
+            {"Lost Girl": [None], "Lost John": [None], "Sally Ann": [None, A]},
+            id="one-link-below-a-whole-list",
+        ),
+        pytest.param(
+            f"{A}\nLost Girl\nLost John",
+            {"Lost Girl": [None, A], "Lost John": [None]},
+            id="one-link-above-a-whole-list",
+        ),
+        pytest.param(
+            f"Notes on Lost Girl {A}\nMore on Lost Girl {B}",
+            {"Lost Girl": [None, A, B]},
+            id="a-title-in-two-places",
+        ),
+        pytest.param(
+            f"Like Lost Girl, see {B}\n- [Lost Girl]({A})",
+            {"Lost Girl": [A, B]},
+            id="a-title-that-a-comment-names-too",
+        ),
+        pytest.param(
+            "[Lost Girl](notes.md) javascript:alert(1) www.example.com ftp://example.com",
+            {"Lost Girl": [None]},
+            id="not-web-addresses",
+        ),
+    ],
+)
+async def test_each_tune_gets_its_own_links_from_the_text(pasted, found) -> None:
+    answer = _tunes(*(TEXT_FIELDS | {"title": title} for title in found))
+
+    tunes = await _reader(lambda _: _streamed(_answer(answer))).read_text(pasted)
+
+    # The first is the tune's link. Any other is named, so none is lost with no sign.
+    assert {tune.title: [tune.url, *tune.not_imported] for tune in tunes} == {
+        title: [urls[0], *(f"Link {url}" for url in urls[1:])] for title, urls in found.items()
+    }
+
+
+@pytest.mark.parametrize("length", [LIMITS["recording_links"]["url"], 2049])
+async def test_a_link_too_long_to_store_is_named_as_not_imported(length: int) -> None:
+    address = A.ljust(length, "a")
+
+    [tune] = await _reader(lambda _: _streamed(_answer(FOUND))).read_text(f"Sally Ann {address}")
+
+    is_stored = length == LIMITS["recording_links"]["url"]
+    assert tune.url == (address if is_stored else None)
+    assert [note.startswith(f"Link {A}") for note in tune.not_imported] == [True] * (not is_stored)
+
+
+async def test_an_address_that_only_ai_wrote_is_not_used() -> None:
+    answer = _tunes(TEXT_FIELDS | {"title": f"[Sally Ann]({A})"})
+
+    [tune] = await _reader(lambda _: _streamed(_answer(answer))).read_text("Sally Ann")
+
+    assert (tune.url, tune.not_imported) == (None, [])
 
 
 def _pasted(request: httpx2.Request) -> str:

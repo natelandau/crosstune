@@ -194,6 +194,9 @@ _SCRUBBED_KEYS = frozenset(
         # The parts of a found tune while its values are checked.
         "words",
         "word",
+        "word_indexes",
+        "tunes_by_title",
+        "unclear_urls",
         "lowered",
         "compact",
         "after_name",
