@@ -1819,6 +1819,53 @@ describe('schema', () => {
     }
   })
 
+  it('writes nothing more once a newer client upgrades the open database', async () => {
+    const name = `crosstune-test-${crypto.randomUUID()}`
+    const older = new CrosstuneDb(name)
+    await older.tunes.put(tune)
+    const newer = new Dexie(name)
+    newer.version(older.verno + 1).stores({ tunes: 'id, title' })
+    try {
+      const upgrade = newer.open()
+      await expect.poll(() => older.isOpen()).toBe(false)
+      // Before the upgrade ends, and after it.
+      await expect(older.tunes.put({ ...tune, id: 'late' })).rejects.toThrow(
+        Dexie.DatabaseClosedError,
+      )
+      await upgrade
+      await expect(older.tunes.put({ ...tune, id: 'later' })).rejects.toThrow(
+        Dexie.DatabaseClosedError,
+      )
+      await expect(older.open()).rejects.toThrow(NewerDatabaseError)
+      expect(await newer.table('tunes').toCollection().primaryKeys()).toEqual([tune.id])
+    } finally {
+      older.close()
+      await newer.delete()
+    }
+  })
+
+  it.each<[string, (db: CrosstuneDb) => Promise<unknown>, number]>([
+    ['is deleted', ({ name }) => Dexie.delete(name), 0],
+    [
+      'is changed by the same version',
+      ({ name, verno }) =>
+        new Promise<void>((resolve, reject) => {
+          // Dexie adds one to the native version when it changes a schema in place.
+          const request = indexedDB.open(name, verno * 10 + 1)
+          request.onerror = () => reject(request.error!)
+          request.onsuccess = () => {
+            request.result.close()
+            resolve()
+          }
+        }),
+      1,
+    ],
+  ])('opens again after the open database %s', async (_, change, kept) => {
+    await db.tunes.put(tune)
+    await change(db)
+    expect(await db.tunes.count()).toBe(kept)
+  })
+
   it('does not recreate a database deleted while the newer check is pending', async () => {
     const name = `crosstune-test-${crypto.randomUUID()}`
     const pending = new CrosstuneDb(name)

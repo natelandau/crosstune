@@ -88,4 +88,19 @@ describe('DbProvider with a newer database', () => {
       survivor.close()
     }
   })
+
+  it('shows its fallback once another tab upgrades the open database', async () => {
+    const userId = testUser()
+    render(
+      <DbProvider userId={userId} whenNewer={<p>newer database</p>}>
+        <Probe />
+      </DbProvider>,
+    )
+    expect(await screen.findByText('ok:0')).toBeTruthy()
+
+    await createNewerDatabase(userId)
+
+    expect(await screen.findByText('newer database')).toBeTruthy()
+    expect(screen.queryByTestId('probe')).toBeNull()
+  })
 })

@@ -5,7 +5,10 @@ import { NewerDatabaseError, openDatabase, type CrosstuneDb } from './schema'
 // eslint-disable-next-line react-refresh/only-export-components
 export const DbContext = createContext<CrosstuneDb | null>(null)
 
-/** `whenNewer` replaces the children when a newer build wrote this user's database. */
+/**
+ * `whenNewer` replaces the children when a newer build wrote this user's database, also when
+ * another tab does so while this one is open.
+ */
 export function DbProvider({
   userId,
   whenNewer = null,
@@ -34,8 +37,14 @@ export function DbProvider({
       // Any other failure reaches the queries, which open the database again and reject.
       if (current && error instanceof NewerDatabaseError) setNewerDatabase(db)
     })
+    // At once, so no query of the app runs on the upgraded database.
+    const onVersionChange = (event: IDBVersionChangeEvent) => {
+      if (db.newerVersionOf(event) !== null) setNewerDatabase(db)
+    }
+    db.on('versionchange', onVersionChange)
     return () => {
       current = false
+      db.on('versionchange').unsubscribe(onVersionChange)
     }
   }, [db])
   if (newerDatabase === db) return whenNewer
