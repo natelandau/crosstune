@@ -267,8 +267,8 @@ export class CrosstuneDb extends Dexie {
   constructor(name: string) {
     super(name)
     // Dexie's own handler, which runs after this one, closes the connection, and the next query
-    // opens it again. The check that the first open made would let it write old rows into the
-    // upgraded database, and a new check could run before the upgrade ends.
+    // opens it again. The check of that open could run before the upgrade ends, and would let it
+    // write old rows into the upgraded database.
     this.on('versionchange', (event) => {
       const newerVersion = this.newerVersionOf(event)
       if (newerVersion !== null) this.newerChecked = Promise.resolve(newerVersion)
@@ -640,14 +640,18 @@ export class CrosstuneDb extends Dexie {
   override open() {
     // A failed check must not keep the app from opening its database.
     this.newerChecked ??= newerStoredVersion(this.name, this.verno).catch(() => null)
+    const checked = this.newerChecked
     const closesAtOpen = this.closes
-    return Dexie.Promise.resolve(this.newerChecked).then((newerVersion) => {
+    return Dexie.Promise.resolve(checked).then((newerVersion) => {
       // A close or delete during the check wins, or this open would recreate the database.
       if (this.closes !== closesAtOpen) throw new Dexie.DatabaseClosedError()
       if (newerVersion !== null) {
         this.rejectQueriesForNewerDatabase()
         throw new NewerDatabaseError(this.name, newerVersion, this.verno)
       }
+      // The next open checks again: a connection that the browser closed hears of no upgrade. A
+      // version that `versionchange` recorded since this check stays.
+      if (this.newerChecked === checked) this.newerChecked = undefined
       return super.open()
     })
   }

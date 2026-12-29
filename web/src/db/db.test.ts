@@ -1,4 +1,5 @@
 import Dexie from 'dexie'
+import { forceCloseDatabase } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it } from 'vitest'
 import openapi from '../../../api/openapi.json'
 import { SLIPPERY_HILL_SOURCE_NAME } from '../constants'
@@ -1837,6 +1838,27 @@ describe('schema', () => {
         Dexie.DatabaseClosedError,
       )
       await expect(older.open()).rejects.toThrow(NewerDatabaseError)
+      expect(await newer.table('tunes').toCollection().primaryKeys()).toEqual([tune.id])
+    } finally {
+      older.close()
+      await newer.delete()
+    }
+  })
+
+  it('refuses a database that a newer client upgraded after the browser closed it', async () => {
+    const name = `crosstune-test-${crypto.randomUUID()}`
+    const older = new CrosstuneDb(name)
+    await older.tunes.put(tune)
+    // The browser can close a connection itself, which then hears of no upgrade.
+    // The library's type asks for the class of the connection, not for the connection.
+    forceCloseDatabase(older.backendDB() as unknown as typeof IDBDatabase)
+    const newer = new Dexie(name)
+    newer.version(older.verno + 1).stores({ tunes: 'id, title' })
+    try {
+      await newer.open()
+      await expect(older.tunes.put({ ...tune, id: 'late' })).rejects.toThrow(
+        Dexie.DatabaseClosedError,
+      )
       expect(await newer.table('tunes').toCollection().primaryKeys()).toEqual([tune.id])
     } finally {
       older.close()
