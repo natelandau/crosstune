@@ -318,7 +318,7 @@ public final class ImportModel {
     func goForward(from basis: ImportBasis? = nil) async {
         guard let next = history.next else { return }
         let opening: ReviewSession.Opening
-        let untitled = next == .review && review?.takesNamesOfLinks == true ? review?.rows.map(\.tune) ?? [] : []
+        let untitled = next == .review ? review?.untitledTunes ?? [] : []
         if hasLinksToLookUp(of: untitled) {
             showReading(of: .links) { $0.openBeforeNext(.reading) }
             guard let result = await lookUpLinks(of: untitled, for: startLookup(of: untitled)) else { return }

@@ -209,11 +209,13 @@ struct ImportSourcesTests {
             importService: { nil })
         let (named, unnamed, down) =
             ("https://tracks.example/a", "https://tracks.example/b", "https://down.example/c")
+        let (second, listed) = ("https://tracks.example/d", "https://tracks.example/e")
+        let names = [named: "Sally Ann", second: "Another Name", listed: "Old Joe Clark"]
         let asked = Mutex<[String]>([])
         model.lookUpLink = { url in
             asked.withLock { $0.append(url) }
             if url == down { throw URLError(.timedOut) }
-            return ResolvedLink(provider: "other", url: url, title: url == named ? "Sally Ann" : nil)
+            return ResolvedLink(provider: "other", url: url, title: names[url])
         }
         func titles() -> [String]? { model.review?.rows.map(\.tune.title) }
         func returnToReview() async throws {
@@ -224,29 +226,33 @@ struct ImportSourcesTests {
         }
 
         model.choose(.paste)
-        model.text = [named, unnamed, down].joined(separator: "\n")
+        model.text = Self.trackLink
+        let found = [("", [named, second]), ("", [unnamed]), ("", [down]), ("Old Joe", [listed])]
+            .map { title, urls in FoundTune(title: title, links: urls.map { FoundLink(url: $0) }) }
+        model.readList = { _ in ListRead(tunes: found, lineCount: found.count) }
         await model.pressContinue()
         let review = try #require(model.review)
-        #expect(titles() == ["", "", ""])
+        #expect(titles() == ["", "", "", "Old Joe"])
         #expect(review.isEdited == false)
         try await returnToReview()
         #expect(asked.withLock { $0 }.isEmpty)
 
         review.setIncluded(false, row: "row-1")
         review.change(row: "row-0") { $0.key = "A" }
+        // No link names a tune again whose title the person took away.
+        review.setTitle("", row: "row-3")
         connection.isOffline = false
         try await returnToReview()
         #expect(model.review === review)
-        #expect(titles() == ["Sally Ann", "", ""])
-        #expect(review.rows.map(\.included) == [true, false, true])
+        #expect(titles() == ["Sally Ann", "", "", ""])
+        #expect(review.rows.map(\.included) == [true, false, true, true])
         #expect(review.rows.first?.tune.key == "A")
-        #expect(asked.withLock { $0 }.sorted() == [down, named, unnamed])
+        #expect(asked.withLock { $0 }.sorted() == [down, named, unnamed, second])
 
-        // A name that the person took away stays away.
         review.setTitle("", row: "row-0")
         try await returnToReview()
-        #expect(titles() == ["", "", ""])
-        #expect(asked.withLock { $0 }.sorted() == [down, down, named, unnamed])
+        #expect(titles() == ["", "", "", ""])
+        #expect(asked.withLock { $0 }.sorted() == [down, down, named, unnamed, second])
     }
 
     @Test(arguments: [

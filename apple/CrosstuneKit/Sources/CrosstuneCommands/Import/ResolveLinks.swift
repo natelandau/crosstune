@@ -23,22 +23,16 @@ private let mostFailuresInARow = 10
 /// How long the lookups go on when no service answers. There is no limit while any does.
 private let longestSilence = Duration.seconds(30)
 
-/// The different links that could name a tune and are not in `answered`: those of the tunes with no
-/// title that one import can add.
+/// The different links that could name a tune and are not in `answered`: those with no title, of the
+/// tunes with no title that one import can add.
 public func linksToLookUp(_ tunes: [FoundTune], answered: [String: ResolvedLink] = [:]) -> [String] {
     var seen: Set<String> = []
     return tunes.prefix(importTuneLimit)
-        .filter(takesNameOfLink)
+        .filter { $0.title.isEmpty }
         .flatMap(\.links)
-        .filter { $0.url.unicodeScalars.count <= Vocabulary.Limits.Link.url && answered[$0.url] == nil }
+        .filter { $0.title == nil && $0.url.unicodeScalars.count <= Vocabulary.Limits.Link.url }
         .map(\.url)
-        .filter { seen.insert($0).inserted }
-}
-
-/// Whether the tune has no title and no link has named it. One with a named link lost that name to
-/// the person, who cleared it.
-private func takesNameOfLink(_ tune: FoundTune) -> Bool {
-    tune.title.isEmpty && tune.links.allSatisfy { $0.title == nil }
+        .filter { answered[$0] == nil && seen.insert($0).inserted }
 }
 
 /// Names each tune that has no title by its first link that a service knows, and gives the links
@@ -65,14 +59,14 @@ public func resolveLinks<C: Clock>(
 /// here already.
 public func nameByLinks(_ tunes: [FoundTune], _ links: [String: ResolvedLink]) -> [FoundTune] {
     tunes.map { tune in
-        guard takesNameOfLink(tune) else { return tune }
+        guard tune.title.isEmpty else { return tune }
         var named = tune
         let known = tune.links.compactMap { links[$0.url] }
         if let link = known.first(where: { nameOfTrack($0) != nil }) {
             named.title = cleanTrackTitle(nameOfTrack(link) ?? "")
             named.performer = tune.performer ?? link.performer?.nilIfBlank
         }
-        named.links = tune.links.map { FoundLink(url: $0.url, title: links[$0.url]?.title?.nilIfBlank) }
+        named.links = tune.links.map { FoundLink(url: $0.url, title: $0.title ?? links[$0.url]?.title?.nilIfBlank) }
         return named
     }
 }
