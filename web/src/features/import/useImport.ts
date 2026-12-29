@@ -5,6 +5,7 @@ import { useEndOnClose } from '../../ui/useEndOnClose'
 import { useWindowFileDrop } from '../../ui/useFileDrop'
 import { useLatest } from '../../ui/useLatest'
 import { instrumentsFrom } from '../../domain/instruments'
+import { useBackGuard } from '../../layout/backGuard'
 import { askBeforeLeaving } from '../../platform/askBeforeLeaving'
 import { useFrame } from '../../platform/frame'
 import { holdPageReload } from '../../platform/pageReload'
@@ -1291,6 +1292,11 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     moves.current += 1
     setClosing(true)
   }
+  // The browser's Back would leave the page under the sheet, and the import with it.
+  useBackGuard({
+    holds: (byApp) => asksBeforeLeaving && !byApp,
+    onHeld: () => void cancel(),
+  })
 
   const allowAI = () => {
     if (page.name !== 'permission') return undefined
