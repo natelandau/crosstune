@@ -231,15 +231,15 @@ class ImportReadError(AppError):
 class PlaylistReadError(AppError):
     """The music service did not give a usable answer, so the playlist was not read."""
 
-    def __init__(self, detail: str = "Could not read the playlist") -> None:
-        super().__init__(502, "Bad Gateway", detail)
+    def __init__(self) -> None:
+        super().__init__(502, "Bad Gateway", "Could not read the playlist")
 
 
 class PlaylistTimeoutError(AppError):
     """The music service did not answer in time, so the playlist was not read."""
 
-    def __init__(self, detail: str = "The music service did not answer in time") -> None:
-        super().__init__(504, "Gateway Timeout", detail)
+    def __init__(self) -> None:
+        super().__init__(504, "Gateway Timeout", "The music service did not answer in time")
 
 
 class BillingUnavailableError(AppError):

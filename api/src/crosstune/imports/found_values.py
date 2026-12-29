@@ -17,6 +17,7 @@ from crosstune.vocabulary import (
     MAX_MODES,
     MAX_NAMES,
     TUNING_LENGTH,
+    VIOLIN_TUNINGS,
     Mode,
     TuneStatus,
 )
@@ -50,12 +51,13 @@ _SIGNS = {"#": "#", "♯": "#", "sharp": "#", "b": "b", "♭": "b", "flat": "b"}
 # The tunings the clients suggest, with the names of each. The clients match a tuning to an
 # instrument by these letters.
 _TUNING_NAMES = {
+    # Each violin tuning is published as its name and then its letters, as in `Cross A (AEAE)`.
+    **{
+        letters.removesuffix(")"): (name,)
+        for name, _, letters in (tuning.partition(" (") for tuning in VIOLIN_TUNINGS)
+    },
+    # `Irish` is a name that the published list does not hold.
     "GDAE": ("Standard", "Irish"),
-    "AEAE": ("Cross A",),
-    "GDGD": ("Cross G",),
-    "ADAE": ("High Bass",),
-    "AEAC#": ("Calico",),
-    "DDAD": ("Dead Man",),
     "gDGBD": ("Open G",),
     "gCGBD": ("Standard C",),
     "gCGCD": ("Double C",),

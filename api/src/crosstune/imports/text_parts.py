@@ -32,7 +32,6 @@ _MAX_HEADINGS = 12
 
 _LINE_END = re.compile(r"\r\n|\r|\n")
 _COMMA = re.compile(",")
-_SPACES = re.compile(f"[{WHITESPACE}]+")
 _MARKERS = re.compile(
     rf"(?:(?:[-*•◦▪☐☑✓✔]|[0-9]+[.)]|#[0-9]+|\[[ xX]?\])[{WHITESPACE}]+)+", re.IGNORECASE
 )
@@ -261,7 +260,7 @@ def _next_cut(text: str, lines: list[_Line], *, start: int, target: int) -> int:
         if lines[index - 1].is_blank and not line.is_blank:
             blank_line_cuts.append(cut)
     cuts = blank_line_cuts or line_cuts
-    for separator in (_COMMA, _SPACES):
+    for separator in (_COMMA, WHITESPACE_RUN):
         cuts = cuts or [match.end() for match in separator.finditer(text, low, high)]
     return min(cuts, key=lambda cut: abs(cut - target), default=min(target, high))
 

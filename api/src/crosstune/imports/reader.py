@@ -28,6 +28,7 @@ from crosstune.imports.prompt import (
     text_request,
 )
 from crosstune.imports.text_parts import split_text
+from crosstune.reportable import reportable
 from crosstune.vocabulary import ImportReadFailure
 
 if TYPE_CHECKING:
@@ -48,6 +49,16 @@ _PARTS_AT_ONCE = 6
 # Waiting does not help. The key, the account, or the request must be fixed, except that a photo
 # Claude cannot open gives a 400 too, and one that is too large a 413.
 _SETUP_ERROR_STATUSES = frozenset({400, 401, 402, 403, 404, 413})
+
+
+@reportable
+@dataclass(frozen=True, slots=True)
+class _ReadSettings:
+    """How Claude reads one kind of input. It holds nothing of the person's."""
+
+    model: str
+    effort: ModelEffort
+    answer_type: type[PhotoAnswer | TextAnswer]
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,8 +147,11 @@ class ClaudeTuneReader:
             ReadFailedError: Claude gave no usable answer.
         """
         return await self._read(
-            model=self._settings.import_photo_model,
-            effort=self._settings.import_photo_effort,
+            read_settings=_ReadSettings(
+                model=self._settings.import_photo_model,
+                effort=self._settings.import_photo_effort,
+                answer_type=PhotoAnswer,
+            ),
             requests=[
                 _Request(
                     system=PHOTO_SYSTEM,
@@ -154,7 +168,6 @@ class ClaudeTuneReader:
                     ],
                 )
             ],
-            answer_type=PhotoAnswer,
         )
 
     async def read_text(self, text: str) -> list[FoundTune]:
@@ -170,8 +183,11 @@ class ClaudeTuneReader:
             ReadFailedError: Claude gave no usable answer.
         """
         return await self._read(
-            model=self._settings.import_text_model,
-            effort=self._settings.import_text_effort,
+            read_settings=_ReadSettings(
+                model=self._settings.import_text_model,
+                effort=self._settings.import_text_effort,
+                answer_type=TextAnswer,
+            ),
             requests=[
                 _Request(
                     system=TEXT_PART_SYSTEM if part.headings else TEXT_SYSTEM,
@@ -179,16 +195,10 @@ class ClaudeTuneReader:
                 )
                 for part in split_text(text)
             ],
-            answer_type=TextAnswer,
         )
 
     async def _read(
-        self,
-        *,
-        model: str,
-        effort: ModelEffort,
-        requests: list[_Request],
-        answer_type: type[PhotoAnswer | TextAnswer],
+        self, *, read_settings: _ReadSettings, requests: list[_Request]
     ) -> list[FoundTune]:
         """Send every request as one read, and join the tunes in the order of the requests."""
         started = time.perf_counter()
@@ -200,11 +210,7 @@ class ClaudeTuneReader:
         error_type: str | None = None
         try:
             tunes = await self._read_all(
-                model=model,
-                effort=effort,
-                requests=requests,
-                answer_type=answer_type,
-                messages=messages,
+                read_settings=read_settings, requests=requests, messages=messages
             )
         except ReadFailedError as error:
             http_status = error.http_status
@@ -215,7 +221,7 @@ class ClaudeTuneReader:
             raise
         finally:
             facts = {
-                "model": model,
+                "model": read_settings.model,
                 "duration_ms": round((time.perf_counter() - started) * 1000),
                 "input_tokens": _total(message.usage.input_tokens for message in messages),
                 "output_tokens": _total(message.usage.output_tokens for message in messages),
@@ -236,23 +242,15 @@ class ClaudeTuneReader:
         return tunes
 
     async def _read_all(
-        self,
-        *,
-        model: str,
-        effort: ModelEffort,
-        requests: list[_Request],
-        answer_type: type[PhotoAnswer | TextAnswer],
-        messages: list[Message],
+        self, *, read_settings: _ReadSettings, requests: list[_Request], messages: list[Message]
     ) -> list[FoundTune]:
         turns = asyncio.Semaphore(_PARTS_AT_ONCE)
 
         async def read_one(request: _Request) -> list[FoundTune]:
             async with turns:
-                message = await self._ask(
-                    model=model, effort=effort, request=request, answer_type=answer_type
-                )
+                message = await self._ask(read_settings=read_settings, request=request)
             messages.append(message)
-            return _found_tunes(message, answer_type=answer_type)
+            return _found_tunes(message, answer_type=read_settings.answer_type)
 
         failure: BaseException
         try:
@@ -271,24 +269,17 @@ class ClaudeTuneReader:
         # Outside the handlers, so it holds no reference to the group or the timeout.
         raise failure
 
-    async def _ask(
-        self,
-        *,
-        model: str,
-        effort: ModelEffort,
-        request: _Request,
-        answer_type: type[PhotoAnswer | TextAnswer],
-    ) -> Message:
+    async def _ask(self, *, read_settings: _ReadSettings, request: _Request) -> Message:
         try:
             async with self._client.messages.stream(
-                model=model,
+                model=read_settings.model,
                 max_tokens=_MAX_TOKENS,
                 system=request.system,
                 output_config={
-                    "effort": effort,
+                    "effort": read_settings.effort,
                     "format": {
                         "type": "json_schema",
-                        "schema": anthropic.transform_schema(answer_type),
+                        "schema": anthropic.transform_schema(read_settings.answer_type),
                     },
                 },
                 messages=[{"role": "user", "content": request.content}],
