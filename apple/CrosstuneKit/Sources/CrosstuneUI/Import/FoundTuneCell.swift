@@ -24,7 +24,7 @@ struct FoundTuneCell: View {
         case .key:
             let key = KeyModeText.row(key: shown.row.tune.key, modes: shown.row.tune.modes)
             ValueMenu(
-                label: ImportCopy.key(of: shown.name), value: key?.pill?.shown ?? key?.text ?? TuneFieldLabels.notSet,
+                label: ImportCopy.key(of: shown.name), value: Self.keyValue(of: shown.row.tune),
                 isSet: key != nil, spokenValue: key?.spoken, width: width
             ) {
                 KeyChoices(shown: shown, review: review)
@@ -42,6 +42,12 @@ struct FoundTuneCell: View {
                 text: FoundTuneText.value(of: shown.tune, under: target, written: written), columnName: columnName,
                 isImported: target.isImported, width: width)
         }
+    }
+
+    /// What the menu of a tune's key shows.
+    static func keyValue(of tune: FoundTune) -> String {
+        let key = KeyModeText.row(key: tune.key, modes: tune.modes)
+        return key?.pill?.shown ?? key?.text ?? TuneFieldLabels.notSet
     }
 }
 

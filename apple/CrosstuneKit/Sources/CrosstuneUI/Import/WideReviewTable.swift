@@ -10,19 +10,42 @@
         let pageCount: Int
 
         @Environment(\.dynamicTypeSize) private var typeSize
+        @Environment(\.legibilityWeight) private var legibilityWeight
+        @ScaledMetric private var keyWidth = FoundTuneColumns.key
+        @ScaledMetric private var statusWidth = FoundTuneColumns.status
 
         var body: some View {
+            let widths = widths
             Section {
                 // A row stacks at these sizes, so its values are in no column.
-                if !typeSize.isAccessibilitySize { FoundTuneTableHeading() }
+                if !typeSize.isAccessibilitySize { FoundTuneTableHeading(widths: widths) }
                 ForEach(review.rows) { row in
-                    FoundTuneTableRow(shown: review.shownTune(row), cells: nil, review: review, placement: nil)
-                        .equatable()
+                    FoundTuneTableRow(
+                        shown: review.shownTune(row), cells: nil, widths: widths, review: review, placement: nil
+                    )
+                    .equatable()
                 }
             } header: {
                 ReviewTableHeader(
                     tuneCount: review.rows.count, pageCount: pageCount, note: ImportCopy.tapToChange)
             }
+        }
+
+        /// Larger text leaves a title little room, so the other columns are then no wider than their
+        /// values need.
+        private var widths: FoundTuneColumns.Widths {
+            guard typeSize > .large, !typeSize.isAccessibilitySize else {
+                return FoundTuneColumns.Widths(key: keyWidth, status: statusWidth)
+            }
+            let traits = UITraitCollection { traits in
+                traits.preferredContentSizeCategory = UIContentSizeCategory(typeSize)
+                traits.legibilityWeight = UILegibilityWeight(legibilityWeight)
+            }
+            let keys = Set(review.rows.map { FoundTuneCell.keyValue(of: $0.tune) })
+            let statuses = StatusField.segments.map(\.label)
+            return FoundTuneColumns.Widths(
+                key: min(keyWidth, MenuValueLabel.width(ofWidest: keys, traits: traits)),
+                status: min(statusWidth, MenuValueLabel.width(ofWidest: statuses, traits: traits)))
         }
     }
 
@@ -52,7 +75,7 @@
                 if table.hasTitle {
                     ForEach(review.rows) { row in
                         FoundTuneTableRow(
-                            shown: review.shownTune(row), cells: table.cells(of: row), review: review,
+                            shown: review.shownTune(row), cells: table.cells(of: row), widths: nil, review: review,
                             placement: table.placement
                         )
                         .equatable()
@@ -114,12 +137,17 @@
         static let key: CGFloat = 88
         static let status: CGFloat = 116
         static let spacing: CGFloat = 12
+
+        /// The widths at the person's text size. The title takes the rest.
+        struct Widths: Equatable {
+            let key: CGFloat
+            let status: CGFloat
+        }
     }
 
     /// The names of the columns. VoiceOver leaves them out, since each control has its own name.
     private struct FoundTuneTableHeading: View {
-        @ScaledMetric private var keyWidth = FoundTuneColumns.key
-        @ScaledMetric private var statusWidth = FoundTuneColumns.status
+        let widths: FoundTuneColumns.Widths
 
         var body: some View {
             TableLine {
@@ -127,9 +155,9 @@
                     Text(ColumnTarget.title.label)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text(ColumnTarget.key.label)
-                        .frame(width: keyWidth, alignment: .leading)
+                        .frame(width: widths.key, alignment: .leading)
                     Text(ColumnTarget.status.label)
-                        .frame(width: statusWidth, alignment: .leading)
+                        .frame(width: widths.status, alignment: .leading)
                 }
             }
             .font(PageStyle.secondary)
@@ -143,16 +171,17 @@
         let shown: ShownTune
         /// Nil when the tune came from no table.
         let cells: TableTuneCells?
+        /// Nil when the tune came from a table, which has widths of its own.
+        let widths: FoundTuneColumns.Widths?
         let review: ReviewSession
         let placement: TableColumnsPlacement?
 
         @Environment(\.dynamicTypeSize) private var typeSize
         @Environment(TunesPlace.self) private var tunesPlace: TunesPlace?
-        @ScaledMetric private var keyWidth = FoundTuneColumns.key
-        @ScaledMetric private var statusWidth = FoundTuneColumns.status
 
         nonisolated static func == (before: Self, after: Self) -> Bool {
-            before.shown == after.shown && before.cells == after.cells && before.review === after.review
+            before.shown == after.shown && before.cells == after.cells && before.widths == after.widths
+                && before.review === after.review
         }
 
         var body: some View {
@@ -210,8 +239,8 @@
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: FoundTuneColumns.spacing) {
                     cell(.title, name: ColumnTarget.title.label, width: nil)
-                    cell(.key, name: ColumnTarget.key.label, width: keyWidth)
-                    cell(.status, name: ColumnTarget.status.label, width: statusWidth)
+                    cell(.key, name: ColumnTarget.key.label, width: widths?.key)
+                    cell(.status, name: ColumnTarget.status.label, width: widths?.status)
                 }
             }
         }

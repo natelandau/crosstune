@@ -42,16 +42,30 @@ struct MenuValueLabel: View {
     /// As in ``ValueMenu/isSet``.
     let isSet: Bool
 
+    private static let spacing: CGFloat = 4
+    private static let arrows = "chevron.up.chevron.down"
+
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Self.spacing) {
             Text(value)
                 .foregroundStyle(Palette.color(isSet ? .textPrimary : .textSecondary))
                 .multilineTextAlignment(.leading)
-            Image(systemName: "chevron.up.chevron.down")
+            Image(systemName: Self.arrows)
                 .fontWeight(.regular)
                 .imageScale(.small)
                 .foregroundStyle(Palette.textSecondary)
                 .accessibilityHidden(true)
         }
     }
+
+    #if os(iOS)
+        /// The width that the widest of `values` needs on one line in the body font.
+        static func width(ofWidest values: some Sequence<String>, traits: UITraitCollection) -> CGFloat {
+            let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+            let text = values.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+            let arrows = UIImage(
+                systemName: Self.arrows, withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small))
+            return (text + spacing + (arrows?.size.width ?? font.pointSize)).rounded(.up)
+        }
+    #endif
 }
