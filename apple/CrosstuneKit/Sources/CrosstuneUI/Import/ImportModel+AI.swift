@@ -43,6 +43,24 @@ extension ImportModel {
     /// Whether the person has Premium and the API gave the numbers of the free plan.
     private var isPlanNewerThanReads: Bool { hasPremium == true && reads.allowance?.limit != nil }
 
+    // MARK: Sending
+
+    /// Whether AI reads something or is about to, so the display stays on. A question about losing the
+    /// import can wait for long, and lets the display sleep unless a read is out.
+    var isReadingWithAI: Bool {
+        let isAboutToSend =
+            photos.isRunning || (page == .reading && readingKind == .text && awaitedText != nil)
+        return !sentReads.isEmpty || (isAboutToSend && !confirmsDiscard)
+    }
+
+    /// Returns once no question about losing the import shows and the app is not in the background, and
+    /// says whether it had to wait. Nothing goes out before.
+    private func waitUntilReadyToSend() async -> Bool {
+        let waitedForAnswer = await waitForDiscardAnswer()
+        let waitedForReturn = await sentReads.waitForReturn()
+        return waitedForAnswer || waitedForReturn
+    }
+
     // MARK: Permission
 
     /// Stores a yes, and goes on with what the page asked for. `isStrayPress` as in
@@ -440,7 +458,7 @@ extension ImportModel {
             service: importService,
             check: check,
             // An import that is gone has nothing to send, which the run says itself.
-            waitForQuestion: { [weak self] in await self?.waitForDiscardAnswer() ?? false },
+            waitUntilReady: { [weak self] in await self?.waitUntilReadyToSend() ?? false },
             readsLeft: canReadsLeftChange ? nil : reads.photosLeft,
             limit: reads.freeReadsLeft == nil ? .monthlyLimit : .freeLimit,
             didFailPage: { [weak self] error in
@@ -647,8 +665,12 @@ extension ImportModel {
         _ text: String, _ key: TextKey, with service: any ImportService
     ) async -> ImportReadFailure? {
         var reason: ImportReadFailure?
+        let readID = UUID()
+        defer { sentReads.didEnd(readID) }
         do {
-            let tunes = try await service.readText(text) { await self.canSendText(text, key, with: service) }.tunes
+            let tunes = try await service.readText(text) {
+                await self.sentReads.send(readID) { await self.canSendText(text, key, with: service) }
+            }.tunes
             reads.readDidEnd(.text, isUsed: true)
             guard !Task.isCancelled else { return textReadWasCancelled() }
             textAnswers[key] = TextAnswer(tunes: tunes)
@@ -680,7 +702,7 @@ extension ImportModel {
     /// Whether the text can go out now: the page on show waits for it, and the person still allows it.
     private func canSendText(_ text: String, _ key: TextKey, with service: any ImportService) async -> Bool {
         let isAllowed = await AnswerCheck.isAllowed(
-            byNewest: { textChecks[key] }, waitForQuestion: { await waitForDiscardAnswer() })
+            byNewest: { textChecks[key] }, waitUntilReady: { await waitUntilReadyToSend() })
         guard isAllowed else {
             // The person turned AI off after the press, so they are not asked about this text again.
             if textChecks[key]?.needsQuestion == false, await !AIPermission.isGiven(for: .text, in: store) {

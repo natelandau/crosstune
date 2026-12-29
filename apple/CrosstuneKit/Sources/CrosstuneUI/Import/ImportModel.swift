@@ -69,7 +69,9 @@ public final class ImportModel {
     private(set) var opensPlanAfterClose = false
 
     /// The photos of a list, and what AI found on them.
-    let photos = PhotoPages()
+    let photos: PhotoPages
+    /// The photos and texts that AI reads now.
+    let sentReads = SentReads()
     /// How many AI reads are left.
     let reads = AIReads()
     /// Whether the plan of the open catalog is Premium, or nil while that is not known.
@@ -185,6 +187,7 @@ public final class ImportModel {
         isOfflineNow = isOffline
         self.isAccountOpen = isAccountOpen
         self.importService = importService
+        photos = PhotoPages(sentReads: sentReads)
         photos.didStartRead = { [reads] in reads.readDidStart(.photos) }
         photos.didEndRead = { [reads] isUsed in reads.readDidEnd(.photos, isUsed: isUsed) }
         photos.didFinishWithoutRun = { [weak self] in
@@ -441,6 +444,7 @@ public final class ImportModel {
         stopReading()
         photos.clear()
         dropTextReads()
+        sentReads.drop()
         guard !isAccountOpen() else { return }
         stepAfterDiscard = nil
         stepAfterKeeping = nil

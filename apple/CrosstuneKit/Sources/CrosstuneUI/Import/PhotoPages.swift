@@ -25,8 +25,8 @@ final class PhotoPages {
         let service: @MainActor () -> (any ImportService)?
         /// The answer about AI for the last press that sends pages of this run.
         fileprivate(set) var check: AnswerCheck
-        /// Returns once no question about losing the import shows, and says whether one did.
-        let waitForQuestion: @MainActor () async -> Bool
+        /// Returns once a page may go out, as ``AnswerCheck/isAllowed(byNewest:waitUntilReady:)`` asks.
+        let waitUntilReady: @MainActor () async -> Bool
         /// How many pages can still be read, or nil when that is not known.
         let readsLeft: Int?
         /// The limit that the pages after ``readsLeft`` meet.
@@ -42,6 +42,8 @@ final class PhotoPages {
 
     /// Decodes the pages for the review. It lets the last page go with the pages.
     @ObservationIgnored private(set) var decoder = PhotoDecoder()
+    /// Counts the pages that are out, with the texts of the import.
+    private let sentReads: SentReads
     private(set) var pages: [PhotoPage] = []
     /// Why the last run did not send every page.
     private(set) var stop: Stop?
@@ -65,6 +67,8 @@ final class PhotoPages {
     /// The photos that have no page image yet.
     @ObservationIgnored private var originals: [PhotoPage.ID: ChosenPhoto] = [:]
     private(set) var preparing: Task<Void, Never>?
+
+    init(sentReads: SentReads) { self.sentReads = sentReads }
 
     /// Whether a run sends pages.
     var isRunning: Bool { run != nil }
@@ -242,9 +246,9 @@ final class PhotoPages {
     /// Whether a page can go out now: a run wants it, nothing has stopped that run, and the person
     /// still allows it.
     private func canSend(with service: any ImportService) async -> Bool {
-        guard let waitForQuestion = run?.waitForQuestion else { return false }
+        guard let waitUntilReady = run?.waitUntilReady else { return false }
         let isAllowed = await AnswerCheck.isAllowed(
-            byNewest: { self.stop == nil ? self.run?.check : nil }, waitForQuestion: waitForQuestion)
+            byNewest: { self.stop == nil ? self.run?.check : nil }, waitUntilReady: waitUntilReady)
         guard let run, stop == nil else { return false }
         // The account can have changed since this service was asked to read.
         let current = run.service()
@@ -260,10 +264,12 @@ final class PhotoPages {
             stop = .noService
             return finish(id, .waiting)
         }
+        let readID = UUID()
+        defer { sentReads.didEnd(readID) }
         do {
             let result = try await service.readPhoto(image.jpeg, page: number) {
                 defer { didAsk() }
-                return await self.canSend(with: service)
+                return await self.sentReads.send(readID) { await self.canSend(with: service) }
             }
             if result.tunes.isEmpty { self.run?.didFailPage(ImportFile.ReadError.noTunes) }
             finish(id, .read(result.tunes), isUsed: true)

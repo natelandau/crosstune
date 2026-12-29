@@ -462,7 +462,9 @@ private struct ImportLifecycle: ViewModifier {
                 .endsHeldReturnOnTouch(returnKey)
                 .onChange(of: scenePhase) { _, phase in
                     if phase != .active { returnKey.endHold() }
+                    model.sentReads.appDidMove(toBackground: phase == .background)
                 }
+                .modifier(KeepsScreenAwake(active: model.isReadingWithAI))
                 // A swipe that is refused asks what Cancel asks.
                 .background { RefusedDismissalWatch(onRefusal: model.requestClose) }
             #endif

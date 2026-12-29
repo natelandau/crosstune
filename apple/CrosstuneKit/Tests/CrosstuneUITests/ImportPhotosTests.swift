@@ -2180,6 +2180,90 @@ struct ImportPhotosTests {
         try await eventually { service.running == 0 }
     }
 
+    // MARK: Reading in the background
+
+    /// Counts the background time that an import holds.
+    @MainActor
+    private final class BackgroundTime {
+        private final class Hold: BackgroundTimeHold {
+            private weak var time: BackgroundTime?
+            init(_ time: BackgroundTime) { self.time = time }
+            func end() { time?.held -= 1 }
+        }
+
+        private(set) var held = 0
+        private(set) var taken = 0
+
+        func hold() -> any BackgroundTimeHold {
+            held += 1
+            taken += 1
+            return Hold(self)
+        }
+    }
+
+    /// A page that waits goes by the answer about AI at the time that the app returns.
+    @Test(arguments: [false, true])
+    func inTheBackgroundOnlyPagesThatWereSentAreRead(isTurnedOffMeanwhile: Bool) async throws {
+        let service = FakeImportService()
+        service.hold(1, 2)
+        try await seed(photos: true)
+        let model = try await holding(4, service)
+        let time = BackgroundTime()
+        model.sentReads.holdBackgroundTime = { _ in time.hold() }
+        #expect(model.isReadingWithAI == false)
+        await model.pressContinue()
+        try await eventually { service.running == 2 }
+        #expect(time.held == 1)
+        #expect(model.isReadingWithAI)
+
+        model.sentReads.appDidMove(toBackground: true)
+        service.release(1)
+        try await eventually { service.askedPages == [1, 2, 3] }
+        #expect(time.held == 1)
+        service.release(2)
+        try await eventually { time.held == 0 }
+        #expect(model.photos.pages.map(\.isRead) == [true, true, false, false])
+
+        if isTurnedOffMeanwhile { try await allow(.photos, false) }
+        #expect(service.sentPages == [1, 2])
+        model.sentReads.appDidMove(toBackground: false)
+        try await eventually { model.photos.isReading == false && model.reads.isLoading == false }
+        #expect(service.sentPages == (isTurnedOffMeanwhile ? [1, 2] : [1, 2, 3, 4]))
+        #expect(time.held == 0)
+        #expect(model.isReadingWithAI == false)
+    }
+
+    /// Closing covers sign-out and another account, which close the import too.
+    @Test(arguments: [.photos, .text] as [AIReadKind])
+    func closingEndsTheBackgroundTime(kind: AIReadKind) async throws {
+        let service = FakeImportService()
+        service.hold(1, FakeImportService.text)
+        try await seed(photos: true)
+        let model = kind == .photos ? try await holding(1, service) : await opened(service)
+        let time = BackgroundTime()
+        model.sentReads.holdBackgroundTime = { _ in time.hold() }
+        if kind == .text {
+            model.choose(.paste)
+            model.text = Self.untidyList
+        }
+        await model.pressContinue()
+        if kind == .text { await press({ await model.allowAI() }, in: model) }
+        try await eventually { service.running == 1 }
+        #expect(model.isReadingWithAI)
+
+        // The system can have ended the hold, so each return takes a new one.
+        model.sentReads.appDidMove(toBackground: true)
+        model.sentReads.appDidMove(toBackground: false)
+        #expect(time.taken == 2)
+        #expect(time.held == 1)
+
+        model.sheetDidClose(platformCoversSheets: true)
+        #expect(time.held == 0)
+        #expect(model.isReadingWithAI == false)
+        try await eventually { service.running == 0 }
+        #expect(time.held == 0)
+    }
+
     // MARK: Choosing photos
 
     @Test func aPhotoThatCannotBeOpenedDoesNotStopTheOthers() async throws {

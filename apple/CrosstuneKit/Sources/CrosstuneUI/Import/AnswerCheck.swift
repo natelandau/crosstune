@@ -45,15 +45,15 @@ final class AnswerCheck {
     /// Asks the check of the newest press right before a send, as only that press counts. A press can come
     /// while an earlier one still waits. Nil from `newest` means that nothing may go out any more.
     ///
-    /// - Parameter waitForQuestion: Returns once no question about losing the import shows, and says
-    ///   whether one did. Nothing goes out behind it.
+    /// - Parameter waitUntilReady: Returns once no question about losing the import shows and the app is not
+    ///   in the background, and says whether it had to wait. The answer can have changed in that time.
     static func isAllowed(
-        byNewest newest: () -> AnswerCheck?, waitForQuestion: () async -> Bool
+        byNewest newest: () -> AnswerCheck?, waitUntilReady: () async -> Bool
     ) async -> Bool {
         var checked: AnswerCheck?
         var isAllowed = false
         while let check = newest() {
-            if await waitForQuestion() {
+            if await waitUntilReady() {
                 checked = nil
             } else if check === checked {
                 return isAllowed
