@@ -25,7 +25,7 @@ public actor AccountImportAPI: ImportService {
     public init(
         client: Client, readClient: Client, userID: String, deviceReads: DeviceReadCount,
         isOffline: @escaping @Sendable @MainActor () -> Bool,
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping Sleeper = liveSleeper
     ) {
         self.client = client
         self.readClient = readClient
@@ -169,7 +169,7 @@ public actor PublicImportAPI: ImportService {
     public init(
         client: Client, readClient: Client, installID: @escaping @Sendable () -> String, deviceReads: DeviceReadCount,
         isPremium: @escaping @Sendable () async -> Bool, isOffline: @escaping @Sendable @MainActor () -> Bool,
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping Sleeper = liveSleeper
     ) {
         self.client = client
         self.readClient = readClient

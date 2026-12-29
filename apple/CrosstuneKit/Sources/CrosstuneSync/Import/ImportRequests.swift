@@ -24,7 +24,7 @@ struct ImportRequests: Sendable {
     private static let maxWaits = 3
 
     let isOffline: @Sendable @MainActor () -> Bool
-    let sleep: @Sendable (Duration) async throws -> Void
+    let sleep: Sleeper
 
     /// As ``send(_:isAllowed:_:)``, for a request that uses no read counted on the device.
     func result<Body>(
