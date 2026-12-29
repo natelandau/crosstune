@@ -83,6 +83,11 @@
   --container-auth: 25rem;
 }
 
+/* The width of a page that asks for a permission, as `max-w-permission`. In px, like the page. */
+@theme {
+  --container-permission: 500px;
+}
+
 /* The walkthrough's column: its width, as `max-w-walkthrough`, in px like the page; the least
    height it fills, so the controls sit low on a tall window; and its illustration's height, which
    grows with the window. */

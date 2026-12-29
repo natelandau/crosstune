@@ -1,13 +1,20 @@
 import type { LucideIcon } from 'lucide-react'
 
-/** An icon in a tinted tile, leading a row that describes one feature or one choice. */
-export function FeatureIcon({ icon: Icon, size }: { icon: LucideIcon; size: 'small' | 'large' }) {
+const SIZE = {
+  small: { tile: 'size-7', icon: 'size-4' },
+  large: { tile: 'size-8', icon: 'size-5' },
+  /** Leads a whole page. */
+  'extra-large': { tile: 'size-14', icon: 'size-7' },
+} as const
+
+/** An icon in a tinted tile, leading a row or a page that describes one feature or one choice. */
+export function FeatureIcon({ icon: Icon, size }: { icon: LucideIcon; size: keyof typeof SIZE }) {
   return (
     <span
-      className={`bg-tint text-secondary grid shrink-0 place-items-center rounded-(--radius) ${size === 'small' ? 'size-7' : 'size-8'}`}
+      className={`bg-tint text-secondary grid shrink-0 place-items-center rounded-(--radius) ${SIZE[size].tile}`}
       aria-hidden
     >
-      <Icon className={size === 'small' ? 'size-4' : 'size-5'} />
+      <Icon className={SIZE[size].icon} />
     </span>
   )
 }

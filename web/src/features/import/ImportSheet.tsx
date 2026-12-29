@@ -236,6 +236,7 @@ export function ImportSheet({
       title={titleOf(page)}
       height="full"
       wide={WIDE_PAGES.has(page.name)}
+      fillsHeight={page.name === 'permission'}
       locked={hasData || pending}
       asksOnBack={hasData}
       // The question's two answers fill the footer.
@@ -374,7 +375,9 @@ function PageContent({
       aria-describedby={noteId}
       tabIndex={-1}
       data-pane-focus
-      className={`rounded-(--radius) ${isDropTarget ? 'ring-accent ring-2' : ''}`}
+      className={`rounded-(--radius) ${isDropTarget ? 'ring-accent ring-2' : ''} ${
+        page.name === 'permission' ? 'flex grow flex-col' : ''
+      }`}
     >
       {children}
     </div>

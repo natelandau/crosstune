@@ -30,6 +30,8 @@ export const SHEET = {
   width: 480,
   /** The pointer dialog's width for content that is a table, under the same cap. */
   wideWidth: 1160,
+  /** The pointer dialog's height for content that fills it, capped the same way. */
+  filledHeight: 640,
   gutter: 16,
   /** ms a parent has to close a sheet after a closing release before it goes back up. */
   closeAnswerMs: 150,

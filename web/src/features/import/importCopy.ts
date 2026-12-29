@@ -54,14 +54,16 @@ export const IMPORT_OFFLINE =
 export const READ_PHOTOS_QUESTION = 'Read your list with AI?'
 export const READ_PHOTOS_REASON =
   "AI can read handwriting, so you don't have to type your tunes. To do this, Crosstune sends your photos to Anthropic, an AI company."
-export const PHOTOS_KEPT_NOTE =
-  "Only the photos you choose are sent. Crosstune doesn't keep them. Anthropic normally deletes them within 30 days, and doesn't use them to train AI."
+export const PHOTOS_KEPT_NOTE = "Only the photos you choose are sent. Crosstune doesn't keep them."
+export const PHOTOS_DELETED_NOTE =
+  "Anthropic normally deletes them within 30 days, and doesn't use them to train AI."
 /** The question of the page that asks before a list in text is read by AI. */
 export const READ_TEXT_QUESTION = 'Read this list with AI?'
 export const READ_TEXT_REASON =
   "Crosstune can't read this list on its own. AI can find the tunes in it. To do this, Crosstune sends the text of your list to Anthropic, an AI company."
-export const TEXT_KEPT_NOTE =
-  "Crosstune doesn't keep it. Anthropic normally deletes it within 30 days, and doesn't use it to train AI."
+export const TEXT_KEPT_NOTE = "Crosstune doesn't keep it."
+export const TEXT_DELETED_NOTE =
+  "Anthropic normally deletes it within 30 days, and doesn't use it to train AI."
 export function freePlanReadsText(limit: number): string {
   return `The free plan includes ${countReads(limit)}. Each photo or list uses one.`
 }
