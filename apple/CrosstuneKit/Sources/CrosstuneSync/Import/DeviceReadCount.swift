@@ -99,7 +99,8 @@ public final class DeviceReadCount: Sendable {
     }
 
     /// Records that the API counts at least `used` free reads for an account, which this device then
-    /// has used too. The count of an account never goes down either, so a lower one is an old answer.
+    /// has used too. The API can take back a read that got no answer, so pass only reads that count for
+    /// good. A lower count is then an old answer.
     func accountHas(_ used: Int, userID: String) {
         running.withLock { _ in
             defaults.set(max(self.used, used), forKey: Key.used)

@@ -363,6 +363,7 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
         (Answer.readFailure(502, "refused"), ImportFailure.refused),
         (.readFailure(502, "unreadable"), .unreadable),
         (.limit("free"), .freeLimit),
+        (Answer(body: "not JSON"), .unreadable),
     ])
     private func aFailedReadThatTheAccountCountsStaysUsedAfterSignOut(answer: Answer, failure: ImportFailure) async {
         let reads = deviceReads()

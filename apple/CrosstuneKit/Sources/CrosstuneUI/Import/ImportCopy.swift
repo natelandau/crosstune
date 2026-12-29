@@ -488,6 +488,8 @@ public enum ImportCopy {
         return adds.map { "\($0) Changes nothing else." } ?? "Changes nothing."
     }
 
+    private static let linksLabel = "Links"
+
     /// The name of each value that a merge adds, in the order of the tune form.
     private static func mergedDetails(_ added: FoundTune, played: Set<String>) -> [String] {
         func label(_ label: String, _ isAdded: Bool) -> [String] { isAdded ? [label] : [] }
@@ -512,7 +514,7 @@ public enum ImportCopy {
             label(TuneFieldLabels.learnedFrom, !added.learnedFromNames.isEmpty),
             label(TuneFieldLabels.learnedOn, added.learnedOn != nil),
             label(TuneFieldLabels.notes, added.notes != nil),
-            label(added.links.count == 1 ? LinkSheet.linkHeader : "Links", !added.links.isEmpty),
+            label(added.links.count == 1 ? LinkSheet.linkHeader : linksLabel, !added.links.isEmpty),
         ]
         return groups.flatMap(\.self)
     }

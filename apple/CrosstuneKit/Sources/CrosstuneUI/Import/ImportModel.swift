@@ -320,8 +320,8 @@ public final class ImportModel {
         showColumnsOnReview(opening: opening)
     }
 
-    /// Starts a new import at the first page. A text or photos that the person gave and did not import
-    /// stay. `isStrayPress` as in ``add(isStrayPress:)``.
+    /// Starts a new import at the first page. A text, a link, or photos that the person gave and did not
+    /// import stay. `isStrayPress` as in ``add(isStrayPress:)``.
     public func importAnotherList(isStrayPress: Bool = false) {
         guard takesMainButtonPress(isStray: isStrayPress), !isAdding else { return }
         chosenSource = nil

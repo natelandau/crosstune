@@ -339,7 +339,7 @@ final class ShellPlace {
     /// - Parameter onClosed: Runs once the sheet has closed, and never for a sheet that did not open.
     func openSheet(_ sheet: ShellPresentedSheet, onClosed: @escaping () -> Void = {}) {
         guard presented == nil else { return }
-        presented = (sheet, settingsSheetShown ? .settingsSheet : .window)
+        presented = (sheet, .presenting(settingsSheetShown: settingsSheetShown))
         onPresentedSheetClosed = onClosed
     }
 
