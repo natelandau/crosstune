@@ -1,7 +1,4 @@
-import CrosstuneAnalytics
-import CrosstuneAuth
 import CrosstuneDesign
-import CrosstuneDiagnostics
 import CrosstuneStore
 import SwiftUI
 
@@ -38,11 +35,8 @@ struct ImportExportSections: View {
     @Environment(\.store) private var store
     #if os(macOS)
         // The Settings window has no layout that changes, so this view presents its own sheets.
-        @Environment(\.analytics) private var analytics
-        @Environment(\.diagnostics) private var diagnostics
-        @Environment(AccountSession.self) private var session: AccountSession?
         @State private var showsImport = false
-        @State private var showsExport = false
+        @State private var exporting: ExportSheetItem?
     #else
         @Environment(\.openShellSheet) private var openShellSheet
     #endif
@@ -68,12 +62,7 @@ struct ImportExportSections: View {
             .sheet(isPresented: $showsImport) {
                 ImportSheet(entry: .settings)
             }
-            .sheet(isPresented: $showsExport) {
-                ExportDataSheet(
-                    store: store, engine: session?.syncEngine,
-                    isOffline: { [session] in session?.isOffline ?? true },
-                    analytics: analytics, diagnostics: diagnostics)
-            }
+            .exportSheet($exporting)
         #else
             Section {
                 importButton(Button(ImportCopy.title, action: showImport))
@@ -128,7 +117,7 @@ struct ImportExportSections: View {
 
     private func showExport() {
         #if os(macOS)
-            showsExport = true
+            exporting = .everything
         #else
             openShellSheet?(.exportData)
         #endif
