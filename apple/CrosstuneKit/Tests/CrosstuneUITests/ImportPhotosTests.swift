@@ -1251,10 +1251,13 @@ struct ImportPhotosTests {
 
     /// The syncs that the presses of an import ask for.
     @MainActor final class Syncs {
-        /// `isHeld` waits until the test gives another end.
-        enum End { case keepsTheYes, bringsANo, fails, isTooSlow, isOut, isHeld }
+        /// `isHeld` waits until the test gives another end. `bringsTheNoBeforeAllow` pulls `serverRow` again,
+        /// as the server does not have the newer yes yet.
+        enum End { case keepsTheYes, bringsANo, bringsTheNoBeforeAllow, fails, isTooSlow, isOut, isHeld }
 
         var end = End.keepsTheYes
+        /// The settings row that the server holds.
+        var serverRow: JSONObject = [:]
         private(set) var count = 0
         private(set) var endedCount = 0
 
@@ -1286,6 +1289,12 @@ struct ImportPhotosTests {
                         try writer.setAIAllowed(clerkUserID: store.userID, kind: .text, allowed: false)
                     }
                 }
+                if end == .bringsTheNoBeforeAllow {
+                    let row = await syncs.serverRow
+                    _ = try? await store.write { writer in
+                        try writer.applyPullPage(rows: [(.userSettings, row)], nextSince: 1)
+                    }
+                }
                 return end != .fails
             }, importService: { service })
         model.sleep = { _ in
@@ -1293,6 +1302,18 @@ struct ImportPhotosTests {
         }
         await model.loadAllowance()
         return model
+    }
+
+    /// Stores a no that the server holds, as a sync before the press does.
+    private func pullANo(_ syncs: Syncs) async throws {
+        let row: JSONObject = [
+            "id": .string(settingsID(clerkUserID: store.userID)), "created_at": .string(noon.iso),
+            "updated_at": .string(Timestamp.now.iso), "server_seq": .integer(1), "instruments": .array([]),
+            "ai_photos_allowed": .bool(false), "ai_text_allowed": .bool(false),
+        ]
+        syncs.serverRow = row
+        try await store.write { writer in try writer.applyPullPage(rows: [(.userSettings, row)], nextSince: 1) }
+        #expect(try await answer(.photos) == false)
     }
 
     /// A press that starts a read when the person has allowed AI.
@@ -2235,22 +2256,40 @@ struct ImportPhotosTests {
         #expect(model.isReadingWithAI == false)
     }
 
-    /// The person can have turned AI off on another device while this one was locked.
-    @Test func thePageThatWaitedSyncsAgainOnReturn() async throws {
+    /// The person can have turned AI off on another device while this one was locked. Allow and Continue
+    /// needs no sync, but only until then.
+    @Test(
+        arguments: [
+            (.continueOnPhotos, false, .bringsANo), (.continueOnPhotos, true, .bringsANo),
+            (.continueOnText, true, .bringsANo), (.continueOnPhotos, true, .bringsTheNoBeforeAllow),
+        ] as [(ReadingPress, Bool, Syncs.End)])
+    func whatWaitedSyncsAgainOnReturn(press: ReadingPress, isAfterAllow: Bool, end: Syncs.End) async throws {
         let (service, syncs) = (FakeImportService(limit: nil), Syncs())
         service.hold(1, 2)
-        let (model, makePress) = try await ready(for: .continueOnPhotos, service, syncs)
-        try await add(photos(2, from: 2), to: model)
+        service.tellToWait(FakeImportService.text)
+        let (model, makePress) = try await ready(for: press, service, syncs)
+        if !press.isText { try await add(photos(2, from: 2), to: model) }
+        if isAfterAllow { try await pullANo(syncs) }
         try await makePress()
-        try await eventually { service.sentPages == [1, 2] }
+        if isAfterAllow {
+            try await eventually { isAskingAboutAI(model) }
+            await self.press({ await model.allowAI() }, in: model)
+        }
+        try await eventually {
+            press.isText ? service.waitingPages == [FakeImportService.text] : service.sentPages == [1, 2]
+        }
+        let syncCount = syncs.count
+        #expect(syncCount == (isAfterAllow ? 0 : 1))
+
         model.sentReads.appDidMove(toBackground: true)
-        service.release(1, 2)
-        try await eventually { service.askedPages == [1, 2, 3] && service.running == 0 }
-        syncs.end = .bringsANo
+        service.release(1, 2, FakeImportService.text)
+        if !press.isText { try await eventually { service.askedPages == [1, 2, 3] && service.running == 0 } }
+        syncs.end = end
         model.sentReads.appDidMove(toBackground: false)
-        try await eventually { model.photos.isReading == false }
-        #expect(service.sentPages == [1, 2])
-        #expect(syncs.count == 2)
+        try await eventually { model.photos.isReading == false && model.textReads.isEmpty }
+        #expect(service.sentPages == (press.isText ? [] : end == .bringsANo ? [1, 2] : [1, 2, 3]))
+        #expect(service.sentTexts.isEmpty)
+        #expect(syncs.count == syncCount + 1)
     }
 
     /// The phone can lock during the first sync of a press.

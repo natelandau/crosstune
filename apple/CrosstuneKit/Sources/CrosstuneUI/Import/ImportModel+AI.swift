@@ -434,16 +434,18 @@ extension ImportModel {
         if onlyWaiting { photos.readWaitingPages(run) } else { photos.read(run) }
     }
 
-    /// The check of one press that can send photos or texts by the stored answer.
-    private func answerCheck(for kind: AIReadKind) -> AnswerCheck {
+    /// The check of one press that can send photos or texts by the stored answer. `afterAllow` says that the
+    /// press is itself the newest answer.
+    private func answerCheck(for kind: AIReadKind, afterAllow: Bool = false) -> AnswerCheck {
         AnswerCheck(
-            kind, in: store, sync: syncAnswers, isDeclined: kind == .photos && sendsDeclinedPhoto, sleep: sleep)
+            kind, in: store, sync: syncAnswers, skipsSync: afterAllow,
+            isDeclined: !afterAllow && kind == .photos && sendsDeclinedPhoto, sleep: sleep)
     }
 
     /// A run that the person started, whose failures are reported again.
     private func newPhotoRun(afterAllow: Bool = false) -> PhotoPages.Run {
         reportedPhotoFailures = []
-        return photoRun(checkedBy: afterAllow ? AnswerCheck(.photos, in: store, sync: nil) : answerCheck(for: .photos))
+        return photoRun(checkedBy: answerCheck(for: .photos, afterAllow: afterAllow))
     }
 
     private func reportPhotoFailure(_ reason: ImportReadFailure) {
@@ -596,10 +598,8 @@ extension ImportModel {
         }
         openReading(of: .text)
         awaitedText = key
-        if afterAllow {
-            useCheck(AnswerCheck(.text, in: store, sync: nil), for: key)
-        } else if textReads[key] != nil {
-            useCheck(answerCheck(for: .text), for: key)
+        if afterAllow || textReads[key] != nil {
+            useCheck(answerCheck(for: .text, afterAllow: afterAllow), for: key)
         }
         if textReads[key] == nil, let service = importService() {
             reads.readDidStart(.text)

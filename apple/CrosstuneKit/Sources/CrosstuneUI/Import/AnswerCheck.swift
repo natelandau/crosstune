@@ -25,22 +25,28 @@ final class AnswerCheck {
     /// Changes when a check that is still under way must start again.
     private var restartCount = 0
 
+    /// Whether the checks trust the stored answer without a sync.
+    private var skipsSync: Bool
+
     /// Whether the press must lead to the question about AI, as its sync brought no yes.
-    var needsQuestion: Bool { sync != nil && firstResult == false }
+    var needsQuestion: Bool { sync != nil && !skipsSync && firstResult == false }
 
     /// - Parameters:
     ///   - sync: Syncs the account, and says whether the server's answers of now are stored here. Nil
-    ///     without an account, and for a press that is itself the answer.
+    ///     without an account.
+    ///   - skipsSync: Whether the press is itself the newest answer, which needs no sync until the app
+    ///     returns from the background.
     ///   - isDeclined: Whether the person said Not Now to what the press sends. A stored yes then says
     ///     nothing.
     ///   - sleep: Waits out the time that the sync gets.
     init(
-        _ kind: AIReadKind, in store: CrosstuneStore, sync: (@Sendable () async -> Bool)?, isDeclined: Bool = false,
-        sleep: @escaping Sleeper = liveSleeper
+        _ kind: AIReadKind, in store: CrosstuneStore, sync: (@Sendable () async -> Bool)?, skipsSync: Bool = false,
+        isDeclined: Bool = false, sleep: @escaping Sleeper = liveSleeper
     ) {
         self.kind = kind
         self.store = store
         self.sync = sync
+        self.skipsSync = skipsSync
         self.isDeclined = isDeclined
         self.sleep = sleep
     }
@@ -79,9 +85,10 @@ final class AnswerCheck {
         }
     }
 
-    /// Makes the next check sync again. Call it when the app returns from the background, where a sync
-    /// can fail and an answer from another device does not arrive.
+    /// Makes the next check sync, also after a press that needed no sync. Call it when the app returns from
+    /// the background, where a sync can fail and an answer from another device does not arrive.
     func forgetSync() {
+        skipsSync = false
         syncing?.cancel()
         syncing = nil
         firstResult = nil
@@ -93,7 +100,7 @@ final class AnswerCheck {
         guard !isDeclined, await AIPermission.isGiven(for: kind, in: store) else { return false }
         // The person can have left the page during that read.
         guard !isCancelled, !Task.isCancelled else { return false }
-        guard let sync else { return true }
+        guard let sync, !skipsSync else { return true }
         let syncing = syncing ?? Task { [sleep] in await Self.ends(sync, sleep: sleep) }
         self.syncing = syncing
         let isSynced = await withTaskCancellationHandler {
