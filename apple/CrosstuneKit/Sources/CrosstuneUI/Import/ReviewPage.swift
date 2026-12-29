@@ -64,7 +64,7 @@ struct ReviewNotes: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if review.dropped > 0 {
-                    Text(ImportCopy.overLimitNote)
+                    Text(playlist == nil ? ImportCopy.overLimitNote : ImportCopy.playlistOverLimitNote)
                         .foregroundStyle(.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

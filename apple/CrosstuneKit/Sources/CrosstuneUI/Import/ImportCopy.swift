@@ -263,6 +263,8 @@ public enum ImportCopy {
     public static let shortenedNote = "Shortened to \(Vocabulary.Limits.Tune.title) characters"
     public static let overLimitNote =
         "Only the first \(importTuneLimit) tunes are shown. Import the rest separately."
+    static let playlistOverLimitNote =
+        "Only the first \(importTuneLimit) tunes are shown. To import the rest, put them in another playlist."
 
     public static let editTune = TuneFormSheet.title
     public static let setForAll = "Set for All"
