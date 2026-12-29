@@ -3,12 +3,14 @@ import CrosstuneDesign
 import SwiftUI
 
 /// A list of names as a row of a form, such as the tune form's Composer: the names as capsules,
-/// or Not Set, where one tap opens the same name editor the tune page opens. Each change in the
-/// editor reaches the row at once, so a form saved with the editor still open saves it; closing
+/// or its empty text, where one tap opens the same name editor the tune page opens. Each change in
+/// the editor reaches the row at once, so a form saved with the editor still open saves it; closing
 /// the editor adds a name still typed, and Escape puts back the names it opened on.
 struct NameListFormRow: View {
     let label: String
     @Binding var names: [String]
+    /// What the row says when it shows no name.
+    var emptyText = TuneFieldLabels.notSet
     let editor: NameListEditorModel
     let field: NameListField
     /// Runs with each Change Everywhere, for a form that holds other lists of names to rename.
@@ -19,10 +21,12 @@ struct NameListFormRow: View {
     /// The names the open editor started from, which Escape puts back.
     @State private var opened: [String] = []
 
-    /// The row's accessible name: its label, then every name, or Not Set with none.
-    static func accessibilityLabel(_ label: String, names: [String]) -> String {
+    /// The row's accessible name: its label, then every name, or `emptyText` with none.
+    static func accessibilityLabel(
+        _ label: String, names: [String], emptyText: String = TuneFieldLabels.notSet
+    ) -> String {
         AttributeColumnRow(id: label, label: label, text: nil, names: names)
-            .accessibilityLabel(emptyText: TuneFieldLabels.notSet)
+            .accessibilityLabel(emptyText: emptyText)
     }
 
     var body: some View {
@@ -34,7 +38,7 @@ struct NameListFormRow: View {
                 value
             }
             .formValueButtonStyle()
-            .accessibilityLabel(Self.accessibilityLabel(label, names: names))
+            .accessibilityLabel(Self.accessibilityLabel(label, names: names, emptyText: emptyText))
         } label: {
             // The button carries the name, so VoiceOver reads it once.
             Text(label)
@@ -85,7 +89,7 @@ struct NameListFormRow: View {
 
     @ViewBuilder private var value: some View {
         if names.isEmpty {
-            Text(TuneFieldLabels.notSet)
+            Text(emptyText)
         } else {
             NameChips(names: names, alignment: .trailing)
                 .contentMask()
