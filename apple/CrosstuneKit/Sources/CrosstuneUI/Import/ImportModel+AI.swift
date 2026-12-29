@@ -170,11 +170,8 @@ extension ImportModel {
         asFirstPage: Bool = false
     ) {
         let page = startReading()
-        let store = store
         Task {
-            let result = await read(for: page) { await AIPermission.isGiven(for: .photos, in: store) }
-            guard let result else { return }
-            let isAllowed = (try? result.get()) == true
+            guard let isAllowed = await isPhotoReadingAllowed(for: page) else { return }
             // Photos that were read show without a new yes, since nothing more is sent for them. The
             // picker of their page asks.
             let showsPhotos = isAllowed || (dropped.photos.isEmpty && !photos.tunes.isEmpty)
@@ -213,13 +210,18 @@ extension ImportModel {
     func requestPicker(_ picker: PhotoPicker) {
         guard page == .photos, !isReading, !confirmsDiscard, roomForPhotos > 0 else { return }
         let page = startReading()
-        let store = store
         Task {
-            let result = await read(for: page) { await AIPermission.isGiven(for: .photos, in: store) }
-            guard let result else { return }
-            guard (try? result.get()) != true else { return showPicker(picker) }
+            guard let isAllowed = await isPhotoReadingAllowed(for: page) else { return }
+            guard !isAllowed else { return showPicker(picker) }
             replaceImport { $0.ask(.photos, for: .choosePhotos(picker, dropped: .init())) }
         }
+    }
+
+    /// Whether the person allows AI to read photos, or nil once they left the page of this read.
+    private func isPhotoReadingAllowed(for page: Int) async -> Bool? {
+        let store = store
+        let result = await read(for: page) { await AIPermission.isGiven(for: .photos, in: store) }
+        return result.map { (try? $0.get()) == true }
     }
 
     /// Takes dropped photos: with the others where they show or wait, else on the page of the photos.
