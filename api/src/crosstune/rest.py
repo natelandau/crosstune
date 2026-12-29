@@ -52,15 +52,21 @@ class RateLimitHold:
         """Leave the service alone for the given number of seconds from now."""
         self._until = max(self._until, self._clock() + seconds)
 
-    def hold_if_limited(self, response: httpx2.Response) -> float | None:
+    def hold_if_limited(
+        self, response: httpx2.Response, *, default: float = DEFAULT_WAIT_SECONDS
+    ) -> float | None:
         """Hold the service for the response's Retry-After when it is a 429.
+
+        Args:
+            response: The service's answer.
+            default: The seconds for a missing or unreadable header.
 
         Returns:
             float | None: The seconds held, or None when the response is not a rate limit.
         """
         if response.status_code != httpx2.codes.TOO_MANY_REQUESTS:
             return None
-        seconds = wait_seconds(response.headers.get("Retry-After"))
+        seconds = wait_seconds(response.headers.get("Retry-After"), default=default)
         self.hold(seconds)
         return seconds
 

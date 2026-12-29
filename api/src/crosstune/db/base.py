@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from sqlalchemy import ColumnElement
+    from sqlalchemy.exc import DBAPIError
 
 # One global sequence across every synced table. Clients pull rows with a
 # server_seq above the last one they saw, so the ordering must be total.
@@ -36,6 +37,14 @@ def all_uuid(ids: Iterable[uuid.UUID]) -> ColumnElement[Any]:
     An empty set leaves `!=` true for every row, as no id is excluded.
     """
     return all_(literal(list(ids), ARRAY(Uuid())))
+
+
+def driver_error(exc: DBAPIError) -> BaseException | None:
+    """The driver's own error behind `exc`, for telling one database failure from another.
+
+    The asyncpg dialect wraps the driver's error, so it is the cause of `exc.orig`.
+    """
+    return exc.orig.__cause__ if exc.orig is not None else None
 
 
 def utc_now() -> datetime:

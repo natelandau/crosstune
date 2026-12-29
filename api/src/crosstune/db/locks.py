@@ -11,6 +11,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from crosstune.db.base import driver_error
 from crosstune.errors import UserBusyError
 
 if TYPE_CHECKING:
@@ -119,7 +120,7 @@ async def _busy_on(cause: type[Exception]) -> AsyncGenerator[None]:
     try:
         yield
     except DBAPIError as exc:
-        if isinstance(exc.orig.__cause__ if exc.orig is not None else None, cause):
+        if isinstance(driver_error(exc), cause):
             raise UserBusyError from exc
         raise
 

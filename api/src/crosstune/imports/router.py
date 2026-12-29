@@ -16,7 +16,7 @@ from crosstune.auth.deps import (
 )
 from crosstune.billing.access import access_for
 from crosstune.client_version import require_apple_platform
-from crosstune.db.base import utc_now
+from crosstune.db.base import driver_error, utc_now
 from crosstune.db.locks import lock_user
 from crosstune.db.session import (
     DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
@@ -53,7 +53,7 @@ from crosstune.imports.schemas import (
     ReadResponse,
 )
 from crosstune.links.router import INSTALL_ID_HEADER
-from crosstune.ratelimit import account_slot
+from crosstune.ratelimit import account_slot, hit_own_and_shared
 from crosstune.request_log import INSTALL_ID_STATE_KEY
 from crosstune.vocabulary import ImportReadFailure, ImportReadKind
 
@@ -96,8 +96,7 @@ def _refuse_deleted_account() -> Generator[None]:
     try:
         yield
     except IntegrityError as error:
-        cause = error.orig.__cause__ if error.orig is not None else None
-        if isinstance(cause, asyncpg.exceptions.ForeignKeyViolationError):
+        if isinstance(driver_error(error), asyncpg.exceptions.ForeignKeyViolationError):
             raise AccountDeletedError from None
         raise
 
@@ -246,15 +245,16 @@ def _count_public_playlist_read(request: Request, *, install_id: uuid.UUID) -> N
         TooManyRequestsError: One of them refused the read. Neither counts it.
     """
     state = request.app.state
-    install_limiter = state.import_playlist_install_limiter
-    # Each limit is checked before either counts, so a refusal by one spends neither.
-    wait = install_limiter.wait(install_id)
-    if wait is not None:
-        raise TooManyRequestsError(wait, reason=LimitReason.IMPORT_PLAYLIST)
-    wait = state.import_playlist_public_limiter.hit("public")
-    if wait is not None:
-        raise TooManyRequestsError(wait, reason=LimitReason.IMPORT_PLAYLIST_WITHOUT_ACCOUNT)
-    install_limiter.hit(install_id)
+    refused = hit_own_and_shared(
+        state.import_playlist_install_limiter,
+        install_id,
+        state.import_playlist_public_limiter,
+        own_reason=LimitReason.IMPORT_PLAYLIST,
+        shared_reason=LimitReason.IMPORT_PLAYLIST_WITHOUT_ACCOUNT,
+    )
+    if refused is not None:
+        wait, reason = refused
+        raise TooManyRequestsError(wait, reason=reason)
 
 
 async def _read_playlist(

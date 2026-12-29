@@ -41,7 +41,6 @@ from crosstune.links.search.types import (
     text,
 )
 from crosstune.names import WHITESPACE
-from crosstune.rest import wait_seconds
 from crosstune.vocabulary import LIMITS, PLAYLIST_POSITION_PATTERN, Provider
 
 if TYPE_CHECKING:
@@ -455,11 +454,8 @@ def _service_errors(provider: Provider, *, backoff: Backoff) -> Generator[None]:
     except httpx2.HTTPStatusError as error:
         status = error.response.status_code
         log.warning("playlist read failed", extra={"provider": provider.value, "status": status})
-        if status == httpx2.codes.TOO_MANY_REQUESTS:
-            seconds = wait_seconds(
-                error.response.headers.get("Retry-After"), default=_BUSY_WAIT_SECONDS
-            )
-            backoff.hold(provider, seconds)
+        seconds = backoff.hold_if_limited(provider, error, default=_BUSY_WAIT_SECONDS)
+        if seconds is not None:
             raise TooManyRequestsError(seconds, reason=LimitReason.IMPORT_PLAYLIST_HOLD) from None
         raise PlaylistReadError from None
     # KeyError and TypeError: an answer to the token request with no token in it.

@@ -25,7 +25,7 @@ from crosstune.errors import (
 from crosstune.links.resolve import resolve_link
 from crosstune.links.search import service
 from crosstune.links.search.budget import search_cost
-from crosstune.ratelimit import concurrency_slot
+from crosstune.ratelimit import concurrency_slot, hit_own_and_shared
 from crosstune.request_log import INSTALL_ID_STATE_KEY
 from crosstune.schemas.rows import Tunings
 from crosstune.vocabulary import (
@@ -272,16 +272,14 @@ def _hit_public_limits(
         wait and which limit refused.
     """
     state = request.app.state
-    install_limiter = state.public_search_install_limiter
-    # Each limit is checked before either counts, so a refusal by one spends neither.
-    wait = install_limiter.wait(install_id, cost)
-    if wait is not None:
-        return wait, LimitReason.PUBLIC_SEARCH_INSTALL
-    wait = state.public_search_limiter.hit("public", cost)
-    if wait is not None:
-        return wait, LimitReason.PUBLIC_SEARCH_ALL
-    install_limiter.hit(install_id, cost)
-    return None
+    return hit_own_and_shared(
+        state.public_search_install_limiter,
+        install_id,
+        state.public_search_limiter,
+        own_reason=LimitReason.PUBLIC_SEARCH_INSTALL,
+        shared_reason=LimitReason.PUBLIC_SEARCH_ALL,
+        cost=cost,
+    )
 
 
 @public_router.post(

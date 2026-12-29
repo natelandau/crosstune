@@ -115,6 +115,43 @@ def _prune(hits: deque[float], cutoff: float) -> None:
         hits.popleft()
 
 
+def hit_own_and_shared(
+    own: RateLimiter,
+    key: Hashable,
+    shared: RateLimiter,
+    *,
+    own_reason: LimitReason,
+    shared_reason: LimitReason,
+    cost: int = 1,
+) -> tuple[float, LimitReason] | None:
+    """Count a caller's request against its own limit and the limit all callers share.
+
+    For a route open to callers with no account, where one caller's limit alone does not
+    bound what all of them spend.
+
+    Args:
+        own: The limit for each caller.
+        key: The caller, in `own`.
+        shared: The limit for all callers together.
+        own_reason: Why a request that `own` refuses is refused.
+        shared_reason: Why a request that `shared` refuses is refused.
+        cost: How many hits the request counts as.
+
+    Returns:
+        tuple[float, LimitReason] | None: None when both allow it, otherwise the seconds to
+        wait and which limit refused. A refused request counts against neither.
+    """
+    # Each limit is checked before either counts, so a refusal by one spends neither.
+    wait = own.wait(key, cost)
+    if wait is not None:
+        return wait, own_reason
+    wait = shared.hit("public", cost)
+    if wait is not None:
+        return wait, shared_reason
+    own.hit(key, cost)
+    return None
+
+
 class ConcurrencyLimiter:
     """Allow each key a fixed number of requests in flight at once, counted in process memory.
 
