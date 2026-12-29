@@ -153,6 +153,13 @@ async function drop(files: File[]) {
     .dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }))
 }
 
+/** Whether the browser would ask before it closes or reloads the page now. */
+function asksBeforeLeaving(): boolean {
+  const event = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
 const csvFile = (name = 'tunes.csv') => new File(['Tune,Key\nCluck Old Hen,A'], name)
 const excelFile = (targets?: string[]) =>
   new File(
@@ -408,14 +415,27 @@ describe('closing', () => {
     expect(await titles(db)).toEqual(['Cluck Old Hen'])
   })
 
-  it('a reload for a new version waits until the import closes', async () => {
-    const reload = vi.fn()
+  it('a reload for a new version waits until the import closes, then comes with no question', async () => {
+    const asked = vi.fn()
+    await mount()
+    await paste(['Cluck Old Hen'])
+    reloadOnceFree(() => asked(asksBeforeLeaving()))
+    expect(asked).not.toHaveBeenCalled()
+    await button(CANCEL).click()
+    await discardQuestion().getByRole('button', { name: DISCARD }).click()
+    await expect.poll(() => asked.mock.calls).toEqual([[false]])
+  })
+
+  it('leaving the page asks only while there is something to lose', async () => {
     await mount()
     await expect.element(source(PASTE)).toBeVisible()
-    reloadOnceFree(reload)
-    expect(reload).not.toHaveBeenCalled()
-    await button(CANCEL).click()
-    await expect.poll(() => reload.mock.calls.length).toBe(1)
+    expect(asksBeforeLeaving()).toBe(false)
+    await paste(['Cluck Old Hen'])
+    await expect.poll(asksBeforeLeaving).toBe(true)
+    await button(CONTINUE).click()
+    await button(addTunesLabel(1)).click()
+    await expect.element(button(DONE)).toBeVisible()
+    await expect.poll(asksBeforeLeaving).toBe(false)
   })
 
   it('cancel closes at once with nothing to lose', async () => {

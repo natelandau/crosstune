@@ -5,6 +5,7 @@ import { useEndOnClose } from '../../ui/useEndOnClose'
 import { useWindowFileDrop } from '../../ui/useFileDrop'
 import { useLatest } from '../../ui/useLatest'
 import { instrumentsFrom } from '../../domain/instruments'
+import { askBeforeLeaving } from '../../platform/askBeforeLeaving'
 import { useFrame } from '../../platform/frame'
 import { holdPageReload } from '../../platform/pageReload'
 import type { ReadAllowance } from '../../api/types'
@@ -624,6 +625,8 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     hasList
   // On the last page the import is done, so what is left in a source goes with no question.
   const hasData = page.name !== 'done' && hasSourceData
+  const asksBeforeLeaving = active && hasData
+  useEffect(() => (asksBeforeLeaving ? askBeforeLeaving() : undefined), [asksBeforeLeaving])
 
   // The answer to the question on screen, null when there is none.
   const question = useRef<Promise<boolean> | null>(null)

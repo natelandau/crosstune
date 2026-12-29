@@ -4,6 +4,7 @@ import { pendingByRow } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import { rowKey } from '../db/types'
 import { clamp, MAX_TIMER_MS } from '../math'
+import { askBeforeLeaving } from '../platform/askBeforeLeaving'
 import { isLiveHandoff, pageWouldUpload, readUploads, type RecordingUpload } from './transfers'
 
 interface Evaluation {
@@ -64,26 +65,20 @@ export function startLeaveGuard(
     isOnline = () => navigator.onLine,
   }: { target?: Window; isOnline?: () => boolean } = {},
 ): () => void {
-  let attached = false
+  let stopAsking: (() => void) | null = null
   let stopped = false
   let ticket = 0
   let timer: ReturnType<typeof setTimeout> | null = null
 
-  const onBeforeUnload = (event: BeforeUnloadEvent) => {
-    event.preventDefault()
-    // Legacy browsers only prompt when returnValue is set; empty keeps the browser's own text.
-    event.returnValue = ''
-  }
   // Each evaluation takes a ticket when it starts; only the latest started may set the state,
   // so a slow older answer never overwrites a newer one.
   const run = async () => ({ ticket: ++ticket, result: await evaluate(db, isOnline) })
   const apply = ({ ticket: mine, result }: { ticket: number; result: Evaluation }) => {
     if (stopped || mine !== ticket) return
-    if (result.waiting !== attached) {
-      attached = result.waiting
-      // A listener only while it matters keeps the page eligible for the back/forward cache.
-      if (attached) target.addEventListener('beforeunload', onBeforeUnload)
-      else target.removeEventListener('beforeunload', onBeforeUnload)
+    if (result.waiting) stopAsking ??= askBeforeLeaving(target)
+    else {
+      stopAsking?.()
+      stopAsking = null
     }
     // Expiry is a point in time, not a database change, so nothing else would re-evaluate.
     if (timer) clearTimeout(timer)
@@ -114,6 +109,6 @@ export function startLeaveGuard(
     subscription.unsubscribe()
     target.removeEventListener('online', refresh)
     target.removeEventListener('offline', refresh)
-    target.removeEventListener('beforeunload', onBeforeUnload)
+    stopAsking?.()
   }
 }
