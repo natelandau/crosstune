@@ -5,7 +5,7 @@ import re
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import anyio
@@ -5312,3 +5312,22 @@ async def test_migration_0077_up_and_down(
     assert dropped == 0
     assert left == ["everyone"]
     assert totals == 0
+
+
+async def test_migration_0078_up_and_down(
+    engine: AsyncEngine, database_url: str, truncate_all: None
+) -> None:
+    config = Config("alembic.ini")
+    config.set_main_option(name="sqlalchemy.url", value=database_url)
+    # As the API that runs before the migration writes it, with no count of reads given back.
+    insert = "insert into import_use (scope, kind, day, count) values ('everyone', :kind, :day, 2)"
+    try:
+        await anyio.to_thread.run_sync(command.downgrade, config, "0077")
+        async with engine.begin() as conn:
+            await conn.execute(text(insert), {"kind": "photo", "day": date(2026, 12, 1)})
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+    async with engine.begin() as conn:
+        await conn.execute(text(insert), {"kind": "text", "day": date(2026, 12, 1)})
+        rows = (await conn.execute(text("select count, given_back from import_use"))).all()
+    assert [tuple(row) for row in rows] == [(2, 0), (2, 0)]

@@ -381,6 +381,22 @@ async def test_a_failed_read_says_why(
     assert await _used(client, headers) == used
 
 
+@pytest.mark.parametrize(
+    ("failure", "photo_pages"),
+    [(ImportReadFailure.UNREADABLE, 1), (ImportReadFailure.TIMED_OUT, 0)],
+)
+async def test_a_premium_photo_with_no_answer_is_given_back_to_the_month(
+    client, premium_headers, tune_reader, failure: ImportReadFailure, photo_pages
+) -> None:
+    tune_reader.error = ReadFailedError(failure)
+    headers = await premium_headers("user_a")
+
+    await client.post(READ_URL, json=PHOTO, headers=headers)
+
+    allowance = await client.get(ALLOWANCE_URL, headers=headers)
+    assert allowance.json()["photo_pages_this_month"] == photo_pages
+
+
 @pytest.mark.parametrize("stopped", [True, False], ids=["cancelled", "fault"])
 async def test_a_read_that_never_finished_is_given_back(
     client, auth_headers, tune_reader, stopped

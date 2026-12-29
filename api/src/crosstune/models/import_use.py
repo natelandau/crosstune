@@ -26,7 +26,11 @@ class ImportTotal(Base):
 
 
 class ImportUse(Base):
-    """One day's count of one kind of read, for an account or for a group of callers."""
+    """One day's count of one kind of read, for an account or for a group of callers.
+
+    `given_back` is how many of an account's photos in `count` got no answer. They use a place in
+    the day but not in the month.
+    """
 
     __tablename__ = "import_use"
     __table_args__ = (
@@ -66,3 +70,4 @@ class ImportUse(Base):
     kind: Mapped[str] = mapped_column(String(10), nullable=False)
     day: Mapped[date] = mapped_column(Date, nullable=False)
     count: Mapped[int] = mapped_column(Integer, nullable=False)
+    given_back: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")

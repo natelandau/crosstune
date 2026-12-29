@@ -86,6 +86,23 @@ async def _reserve_at_once(
     return reasons
 
 
+async def _give_back(
+    sessionmaker: async_sessionmaker[AsyncSession], caller: Caller, kind: ImportReadKind = PHOTO
+) -> None:
+    async with sessionmaker() as session, session.begin():
+        await give_back(session, caller=caller, kind=kind, now=NOW)
+
+
+async def _pages_this_month(
+    sessionmaker: async_sessionmaker[AsyncSession], caller: AccountCaller
+) -> int:
+    async with sessionmaker() as session:
+        allowance = await allowance_for(
+            session, user_id=caller.user_id, premium=True, settings=Settings(), now=NOW
+        )
+    return allowance.photo_pages_this_month
+
+
 async def _account(session: AsyncSession, *, premium: bool = False) -> AccountCaller:
     user_id = await add_user(session)
     await session.commit()
@@ -151,8 +168,7 @@ async def test_only_a_read_with_no_answer_is_given_back(
     assert await _reserve(sessionmaker, caller) is None
 
     if got_no_answer(failure):
-        async with sessionmaker() as session, session.begin():
-            await give_back(session, caller=caller)
+        await _give_back(sessionmaker, caller)
 
     # A day's counts keep the read either way.
     assert await _counts(sessionmaker) == {"account": 1, "everyone": 1, "total": used}
@@ -163,10 +179,46 @@ async def test_give_back_never_goes_below_zero(sessionmaker, verify_session) -> 
     assert await _reserve(sessionmaker, caller) is None
 
     for _ in range(2):
-        async with sessionmaker() as session, session.begin():
-            await give_back(session, caller=caller)
+        await _give_back(sessionmaker, caller)
 
     assert await _total(sessionmaker, caller) == 0
+    assert await _pages_this_month(sessionmaker, caller) == 0
+
+
+async def test_photos_with_no_answer_leave_the_month_but_not_the_day(
+    sessionmaker, verify_session
+) -> None:
+    caller = await _account(verify_session, premium=True)
+    limits = replace(LIMITS, per_account=3, per_account_month=2)
+    assert [await _reserve(sessionmaker, caller, limits=limits) for _ in range(2)] == [None] * 2
+    monthly = await _reserve(sessionmaker, caller, limits=limits)
+
+    # Both reads fail at the same time.
+    async with anyio.create_task_group() as group:
+        for _ in range(2):
+            group.start_soon(_give_back, sessionmaker, caller)
+
+    assert monthly is not None
+    assert monthly.reason == LimitReason.IMPORT_ACCOUNT_MONTHLY
+    assert await _pages_this_month(sessionmaker, caller) == 0
+    assert await _reserve(sessionmaker, caller, limits=limits) is None
+    assert await _pages_this_month(sessionmaker, caller) == 1
+    daily = await _reserve(sessionmaker, caller, limits=limits)
+    assert daily is not None
+    assert daily.reason == LimitReason.IMPORT_ACCOUNT_DAILY
+    assert await _counts(sessionmaker) == {"account": 3, "everyone": 3, "total": 0}
+
+
+async def test_a_text_given_back_leaves_the_photos_of_the_month(
+    sessionmaker, verify_session
+) -> None:
+    caller = await _account(verify_session, premium=True)
+    for kind in (PHOTO, TEXT):
+        assert await _reserve(sessionmaker, caller, kind) is None
+
+    await _give_back(sessionmaker, caller, TEXT)
+
+    assert await _pages_this_month(sessionmaker, caller) == 1
 
 
 async def test_premium_has_no_total(sessionmaker, verify_session) -> None:
@@ -174,8 +226,7 @@ async def test_premium_has_no_total(sessionmaker, verify_session) -> None:
     await _set_total(sessionmaker, caller, used=2)
 
     results = [await _reserve(sessionmaker, caller, kind) for kind in (PHOTO, TEXT) * 2]
-    async with sessionmaker() as session, session.begin():
-        await give_back(session, caller=caller)
+    await _give_back(sessionmaker, caller)
 
     assert results == [None] * 4
     # The free read that was left is there again if Premium ends.
@@ -239,8 +290,7 @@ async def test_a_free_account_whose_reads_all_fail_stops_at_its_daily_limit(
     for _ in range(4):
         refusals.append(await _reserve(sessionmaker, caller, limits=limits))
         if refusals[-1] is None:
-            async with sessionmaker() as session, session.begin():
-                await give_back(session, caller=caller)
+            await _give_back(sessionmaker, caller)
 
     refused = Refusal(reason=LimitReason.IMPORT_ACCOUNT_DAILY, retry_after_seconds=30)
     assert refusals == [None, None, refused, refused]

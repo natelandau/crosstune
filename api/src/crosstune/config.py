@@ -336,7 +336,8 @@ class Settings(DatabaseSettings):
     # Claude did not answer is returned to it, and still counts toward the daily limits.
     import_free_reads: NonNegativeInt = 3
     # Daily limits reset at midnight UTC, the month's on the 1st. 0 turns that reading off. The
-    # daily limit of an account is for the free plan and Premium, the monthly one for Premium.
+    # daily limit of an account is for the free plan and Premium, the monthly one for Premium. A
+    # photo that Claude did not answer counts toward the daily limits, not the monthly one.
     import_photo_pages_per_account_per_day: NonNegativeInt = 40
     import_photo_pages_per_premium_account_per_month: NonNegativeInt = 100
     import_photo_pages_per_install_per_day: NonNegativeInt = 40

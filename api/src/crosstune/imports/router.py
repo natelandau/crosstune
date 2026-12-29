@@ -65,6 +65,7 @@ from crosstune.vocabulary import ImportReadFailure, ImportReadKind
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Generator
     from contextlib import AbstractContextManager
+    from datetime import datetime
 
     from fastapi import Response
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -174,6 +175,10 @@ def _refuse_deleted_account() -> Generator[None]:
         raise
 
 
+def _kind(body: ReadRequest) -> ImportReadKind:
+    return ImportReadKind.TEXT if body.image_base64 is None else ImportReadKind.PHOTO
+
+
 async def _count_read(
     request: Request,
     session: AsyncSession,
@@ -181,40 +186,54 @@ async def _count_read(
     caller: Caller,
     body: ReadRequest,
     lock_wait_seconds: float | None = None,
-) -> None:
+) -> datetime:
     """Count a read before it is made, and commit, so the read holds no lock or connection.
+
+    Returns:
+        datetime: When it was counted, which `_read_counted` needs to give the read back.
 
     Raises:
         TooManyRequestsError: A limit refused the read. Nothing is counted.
         ImportReadError: A limit of 0 turns this reading off.
         AccountDeletedError: The account was deleted meanwhile.
     """
-    kind = ImportReadKind.TEXT if body.image_base64 is None else ImportReadKind.PHOTO
+    kind = _kind(body)
+    counted_at = utc_now()
     with _refuse_deleted_account():
         refusal = await reserve(
             session,
             caller=caller,
             kind=kind,
             limits=read_limits(request.app.state.settings, kind=kind),
-            now=utc_now(),
+            now=counted_at,
             lock_wait_seconds=lock_wait_seconds,
         )
     if refusal is not None:
         raise TooManyRequestsError(refusal.retry_after_seconds, reason=refusal.reason)
     await session.commit()
+    return counted_at
 
 
-async def _return_free_read(request: Request, session: AsyncSession, *, caller: Caller) -> None:
-    """Return a free read, logging a failure to do so, so the read's own error still goes out."""
+async def _return_read(
+    request: Request,
+    session: AsyncSession,
+    *,
+    caller: Caller,
+    kind: ImportReadKind,
+    counted_at: datetime,
+) -> None:
+    """Return a read, logging a failure to do so, so the read's own error still goes out."""
     wait_seconds = request.app.state.settings.request_lock_timeout_seconds
     try:
-        await give_back(session, caller=caller, lock_wait_seconds=wait_seconds)
+        await give_back(
+            session, caller=caller, kind=kind, now=counted_at, lock_wait_seconds=wait_seconds
+        )
         await session.commit()
     # SQLAlchemy lets the OSError of a refused connection through as it is.
     except (SQLAlchemyError, OSError, UserBusyError) as error:
         # No exc_info: the chained error is the read's, and may hold the list.
         log.error(  # noqa: TRY400
-            "could not give back a free AI read", extra={"error_type": type(error).__name__}
+            "could not give back an AI read", extra={"error_type": type(error).__name__}
         )
 
 
@@ -225,8 +244,9 @@ async def _read_counted(
     reader: TuneReader,
     caller: Caller,
     body: ReadRequest,
+    counted_at: datetime,
 ) -> list[FoundTune]:
-    """Read the list, and return the free read when Claude gave no answer.
+    """Read the list, and give the read back when Claude gave no answer.
 
     Raises:
         ImportReadError: Claude gave no tunes that can be used.
@@ -238,13 +258,15 @@ async def _read_counted(
         return await reader.read_text(body.text or "")
     except ReadFailedError as error:
         if got_no_answer(error.reason):
-            await _return_free_read(request, session, caller=caller)
+            await _return_read(
+                request, session, caller=caller, kind=_kind(body), counted_at=counted_at
+            )
         raise ImportReadError(error.reason) from None
     except BaseException:
         # A fault of the API's own, or a cancelled request. The day's counts keep the read, which
-        # bounds the cost of a fault that repeats. A killed process never gets here, so its free
-        # reads stay used.
-        await _return_free_read(request, session, caller=caller)
+        # bounds the cost of a fault that repeats. A killed process never gets here, so its reads
+        # stay used.
+        await _return_read(request, session, caller=caller, kind=_kind(body), counted_at=counted_at)
         raise
 
 
@@ -258,14 +280,16 @@ async def read(
     with account_slot(request, user.id):
         access = await access_for(session, user.id, settings)
         caller = AccountCaller(user_id=user.id, premium=access.premium)
-        await _count_read(
+        counted_at = await _count_read(
             request,
             session,
             caller=caller,
             body=body,
             lock_wait_seconds=settings.request_lock_timeout_seconds,
         )
-    tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
+    tunes = await _read_counted(
+        request, session, reader=reader, caller=caller, body=body, counted_at=counted_at
+    )
     return ReadResponse(
         tunes=tunes,
         allowance=await allowance_for(
@@ -377,8 +401,10 @@ async def read_public(
     state = request.app.state
     reader = _configured_reader(request)
     caller = InstallCaller(install_id=install_id, limiters=state.import_install_limiters)
-    await _count_read(request, session, caller=caller, body=body)
-    tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
+    counted_at = await _count_read(request, session, caller=caller, body=body)
+    tunes = await _read_counted(
+        request, session, reader=reader, caller=caller, body=body, counted_at=counted_at
+    )
     return ReadResponse(
         tunes=tunes, allowance=allowance_without_account(state.settings, now=utc_now())
     )

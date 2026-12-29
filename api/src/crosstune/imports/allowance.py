@@ -264,7 +264,7 @@ async def _photo_pages_this_month(
     session: AsyncSession, *, user_id: uuid.UUID, now: datetime
 ) -> int:
     pages = await session.scalar(
-        select(func.coalesce(func.sum(ImportUse.count), 0)).where(
+        select(func.coalesce(func.sum(ImportUse.count - ImportUse.given_back), 0)).where(
             ImportUse.user_id == user_id,
             ImportUse.kind == ImportReadKind.PHOTO.value,
             ImportUse.day >= _month_start(now).date(),
@@ -296,8 +296,8 @@ async def _count_for_account(
         user_id=caller.user_id,
         kind=kind,
         now=now,
-        # On the free plan too. A free read that gets no answer is returned, so without this
-        # limit one account's failing reads could use up everyone's day.
+        # Counts the reads that are given back too. Without this limit, one account's failing
+        # reads could use up everyone's day.
         limit=limits.per_account,
         reason=LimitReason.IMPORT_ACCOUNT_DAILY,
     )
@@ -400,29 +400,50 @@ async def reserve(
 
 
 async def give_back(
-    session: AsyncSession, *, caller: Caller, lock_wait_seconds: float | None = None
+    session: AsyncSession,
+    *,
+    caller: Caller,
+    kind: ImportReadKind,
+    now: datetime,
+    lock_wait_seconds: float | None = None,
 ) -> None:
-    """Return the free read of a caller that Claude gave no answer, as `got_no_answer` tells.
+    """Return the read of an account that Claude gave no answer, as `got_no_answer` tells.
 
-    The day's counts keep the read. Premium has no total to return it to, and an install's
-    device keeps its own.
+    A free read goes back to the free total, and a photo page to the month. The day's limits keep
+    the read, so reads that fail again and again stay within them. An install's device keeps its
+    own total.
 
     Args:
         session: The transaction that returns the read.
         caller: Who asked, as passed to `reserve`.
-        lock_wait_seconds: Seconds to wait for the total's row, which a deletion of the account
+        kind: What was read, as passed to `reserve`.
+        now: The instant passed to `reserve`, which names the day that holds the read.
+        lock_wait_seconds: Seconds to wait for a count's row, which a deletion of the account
             holds, before refusing with UserBusyError, or None to wait as long as it is held.
     """
-    if isinstance(caller, InstallCaller) or caller.premium:
+    if isinstance(caller, InstallCaller):
         return
-    # Without the account's lock, which a sync push can hold for longer than this may wait. The
-    # one statement is safe on its own.
+    # Without the account's lock, which a sync push can hold for longer than this may wait. Each
+    # statement is safe on its own, and takes its row in the order that `reserve` does.
     async with lock_timeout(session, lock_wait_seconds):
-        await session.execute(
-            update(ImportTotal)
-            .where(ImportTotal.user_id == caller.user_id, ImportTotal.count > 0)
-            .values(count=ImportTotal.count - 1)
-        )
+        if not caller.premium:
+            await session.execute(
+                update(ImportTotal)
+                .where(ImportTotal.user_id == caller.user_id, ImportTotal.count > 0)
+                .values(count=ImportTotal.count - 1)
+            )
+        # On the free plan too, since Premium bought later counts the photos of its whole month.
+        if kind == ImportReadKind.PHOTO:
+            await session.execute(
+                update(ImportUse)
+                .where(
+                    ImportUse.user_id == caller.user_id,
+                    ImportUse.kind == kind.value,
+                    ImportUse.day == now.astimezone(UTC).date(),
+                    ImportUse.given_back < ImportUse.count,
+                )
+                .values(given_back=ImportUse.given_back + 1)
+            )
 
 
 async def raise_to(session: AsyncSession, *, user_id: uuid.UUID, used: int) -> None:
