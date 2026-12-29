@@ -87,7 +87,7 @@ extension UserSettings {
         switch field {
         case .aiPhotosAllowed: aiPhotosAllowed = isAllowed
         case .aiTextAllowed: aiTextAllowed = isAllowed
-        default: assertionFailure("expected an answer about AI, got \(field.rawValue)")
+        default: assertionFailure("expected a field that holds an answer about AI")
         }
     }
 }
