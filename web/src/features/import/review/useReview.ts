@@ -25,6 +25,7 @@ import {
   type ImportResult,
 } from '../importTunes'
 import { planImport } from './planImport'
+import { withoutRefusedLinks } from './refusedLinks'
 import { buildRows, cutTitle, needsTitle, type ReviewRow, type RowToWrite } from './reviewModel'
 import {
   answersForCatalog,
@@ -299,7 +300,7 @@ export function useReview(
   ) => {
     setFill((current) => {
       const number = current.number + 1
-      const { rows, dropped } = buildRows(tunes, number)
+      const { rows, dropped } = buildRows(tunes.map(withoutRefusedLinks), number)
       return { number, filled: { origin, rows, dropped: dropped + unreadCount } }
     })
     clearAnswers(listName)
