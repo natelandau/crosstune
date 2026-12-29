@@ -12,10 +12,12 @@
       "readers": [
         "web/src/features/settings/export/buildExport.test.ts",
         "web/src/features/recordings/export/exportName.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/DelimitedTextTests.swift",
         "apple/CrosstuneKit/Tests/CrosstuneExportTests/BuildExportTests.swift",
         "apple/CrosstuneKit/Tests/CrosstuneExportTests/RecordingExportNameTests.swift"
       ],
       "apple_suites": [
+        "CrosstuneCommandsTests/DelimitedTextTests",
         "CrosstuneExportTests/BuildExportTests",
         "CrosstuneExportTests/RecordingExportNameTests"
       ]

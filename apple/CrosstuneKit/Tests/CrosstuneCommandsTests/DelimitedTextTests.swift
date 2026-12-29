@@ -1,4 +1,6 @@
 import CrosstuneCommands
+import CrosstuneTestSupport
+import Foundation
 import Testing
 
 private struct DelimitedCase: Decodable, CustomTestStringConvertible, Sendable {
@@ -34,7 +36,8 @@ struct DelimitedTextTests {
 
     /// The file is the one that the export tests expect, so what the app writes can come back.
     @Test func readsTheTuningsOfAnExport() throws {
-        let rows = try DelimitedText.rows(inFile: ImportText.decode(importFile("../export/tunes.csv")))
+        let file = try Data(contentsOf: SharedCases.root.appending(path: "export/tunes.csv"))
+        let rows = try DelimitedText.rows(inFile: ImportText.decode(file))
         let table = try ImportTable(rows: rows)
         let tunes = try table.tunes(with: table.chooseColumns(played: []))
         #expect(
