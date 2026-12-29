@@ -10,6 +10,8 @@ export interface FoundLink {
 export interface FoundTune {
   /** Empty when the source gave a link and no title. */
   title: string
+  /** True once the source or a link gave it a title, also after the person cleared that title. */
+  hadTitle: boolean
   alternateTitles: string[]
   key: string | null
   modes: Mode[]
@@ -64,6 +66,7 @@ export function foundTune(title: string, fields: Partial<FoundTune> = {}): Found
     position: null,
     source: '',
     notImported: [],
+    hadTitle: title !== '',
     ...fields,
     title,
   }

@@ -25,8 +25,11 @@ export interface LookupProgress {
 /** What the services answered for each link of one import, with no names for a link they do not know. */
 export type AnsweredLinks = Map<string, LinkNames>
 
+/** True for a tune that a link can name. A title that the person cleared stays empty. */
+const isUntitled = ({ title, hadTitle }: FoundTune) => title === '' && !hadTitle
+
 /**
- * List each different link that has no title and no answer yet, of the tunes with no title that the
+ * List each different link that has no title and no answer yet, of the untitled tunes that the
  * review shows. A link that is too long would refuse its whole set.
  */
 export function linksToLookUp(
@@ -35,7 +38,7 @@ export function linksToLookUp(
 ): string[] {
   const urls = tunes
     .slice(0, IMPORT_LIMIT)
-    .filter(({ title }) => title === '')
+    .filter(isUntitled)
     .flatMap(({ links }) => links.filter(({ title }) => title === null))
     .map(({ url }) => url)
   return [...new Set(urls)].filter((url) => url.length <= LINK_LIMITS.url && !answered.has(url))
@@ -64,23 +67,21 @@ export async function resolveLinks(
 }
 
 /**
- * Name each tune with no title by its first link that a service knows, and give the links their
- * titles.
+ * Name each untitled tune by its first link that a service knows, and give the links their titles.
  */
 export function nameByLinks(
   tunes: readonly FoundTune[],
   names: ReadonlyMap<string, LinkNames>,
 ): FoundTune[] {
   return tunes.map((tune) => {
-    if (tune.title !== '') return tune
-    // A link with a title has named its tune already, so the person cleared that name.
-    const found = tune.links.flatMap(({ url, title }) =>
-      title === null ? (names.get(url) ?? []) : [],
-    )
+    if (!isUntitled(tune)) return tune
+    const found = tune.links.flatMap(({ url }) => names.get(url) ?? [])
     const named = found.find(({ title, track_title }) => textOf(track_title) ?? textOf(title))
+    const title = cleanTrackTitle(textOf(named?.track_title) ?? textOf(named?.title) ?? '')
     return {
       ...tune,
-      title: cleanTrackTitle(textOf(named?.track_title) ?? textOf(named?.title) ?? ''),
+      title,
+      hadTitle: title !== '',
       performer: tune.performer ?? textOf(named?.performer),
       links: tune.links.map((link) => ({
         ...link,

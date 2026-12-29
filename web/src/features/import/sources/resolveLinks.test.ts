@@ -5,6 +5,7 @@ import { IMPORT_LIMIT } from '../review/reviewModel'
 import {
   LINKS_PER_REQUEST,
   linksToLookUp,
+  nameByLinks,
   resolveLinks,
   type AnsweredLinks,
   type LookUpLinks,
@@ -13,6 +14,8 @@ import {
 const url = (n: number) => `https://youtu.be/${n}`
 const linked = (title: string, ...urls: string[]) =>
   foundTune(title, { links: urls.map((link) => ({ url: link, title: null })) })
+/** The tune after the person cleared its title in the review. */
+const cleared = (tune?: FoundTune): FoundTune => ({ ...tune!, title: '' })
 /** Tunes with no title and one link each. */
 const bare = (count: number) => Array.from({ length: count }, (_, n) => linked('', url(n)))
 
@@ -49,12 +52,20 @@ const titlesOf = (tunes: readonly FoundTune[]) => tunes.map(({ title }) => title
 afterEach(() => vi.useRealTimers())
 
 describe('resolveLinks', () => {
-  it('keeps the written title', async () => {
-    const tunes = [linked('Lost Girl', url(1)), linked('', url(2))]
+  it.each([
+    ['the written title', linked('Lost Girl', url(1))],
+    ['no title once the written one is cleared', cleared(linked('Lost Girl', url(1)))],
+    [
+      'no title once the one from a link is cleared',
+      cleared(
+        ...nameByLinks([linked('', url(1), url(3))], new Map([[url(1), names('Lost Girl')]])),
+      ),
+    ],
+  ])('keeps %s, and names a tune that had none', async (_, tune) => {
     const lookUp = vi.fn<LookUpLinks>(async (urls) => named(urls))
-    const [written, looked] = await resolve(tunes, lookUp).done
+    const [kept, looked] = await resolve([tune, linked('', url(2))], lookUp).done
     expect(lookUp.mock.calls.map(([urls]) => urls)).toEqual([[url(2)]])
-    expect(written).toEqual(tunes[0])
+    expect(kept).toEqual(tune)
     expect(looked?.title).toBe(`Title of ${url(2)}`)
   })
 
