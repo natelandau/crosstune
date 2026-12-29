@@ -17,6 +17,7 @@ import { allowPopups, unavailableNow } from '../links/findRecordingsCopy'
 import { unreadableFilesMessage } from '../scans/scanCopy'
 import { useSettingsRow } from '../settings/useSettingsRow'
 import { areSameChoices, firstChoices, leftInColumns, reviewOfColumns } from './columnChoices'
+import type { FoundTune } from './foundTune'
 import {
   DISCARD_IMPORT_MESSAGE,
   DISCARD_IMPORT_TITLE,
@@ -585,8 +586,12 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   /** Go to the page ahead, when it was made from `basis`. Ask before reading the same data again. */
   const goForward = (basis?: Basis) => {
     const next = pageForward(history, basis)
-    if (next) move(() => next)
-    return next !== null
+    if (!next) return false
+    const ahead = currentPage(next)
+    // The links of a table are never looked up.
+    if (ahead.name === 'review' && !ahead.columns) openReviewAhead(() => next)
+    else move(() => next)
+    return true
   }
 
   const back = () => {
@@ -681,18 +686,42 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     setRefusal((current) => current ?? refused)
   }
 
-  const lookUpLinks = async (source: ImportSource, basis: Basis, found: FoundTunes) => {
-    move((current) => pageOpened(current, { name: 'reading', what: 'links' }))
+  /**
+   * Look up the links of tunes with no title, then take `step` with the tunes as they are named.
+   * `openPage` opens the page that shows the lookup.
+   */
+  const lookUpLinks = async (
+    tunes: readonly FoundTune[],
+    openPage: typeof pageOpened,
+    step: (tunes: FoundTune[]) => void,
+  ) => {
+    move((current) => openPage(current, { name: 'reading', what: 'links' }))
     const isAbandoned = abandonedTest()
     const signal = startRequest()
-    const tunes = await resolveLinks(found.tunes, engine.resolveLinks, {
+    const named = await resolveLinks(tunes, engine.resolveLinks, {
       signal,
       onProgress: (progress) => {
         if (!signal.aborted) setLookup(progress)
       },
     })
     if (await isAbandoned()) return
-    keepRefusal(() => receive(source, basis, { ...found, tunes }))
+    keepRefusal(() => step(named))
+  }
+
+  /**
+   * Go to the review ahead with `change`. Links that could not be looked up before, such as
+   * offline, are looked up first. The review keeps its edits.
+   */
+  const openReviewAhead = (change: (current: PageHistory) => PageHistory) => {
+    const tunes = review.rows.map(({ tune }) => tune)
+    if (!onlineRef.current || linksToLookUp(tunes).length === 0) {
+      move(change)
+      return
+    }
+    void lookUpLinks(tunes, passingPageOpened, (named) => {
+      review.nameUntitledTunes(named)
+      move(change)
+    })
   }
 
   /** Go on with what a text or a file held. Links with no title are looked up first. */
@@ -703,7 +732,9 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
       return
     }
     if (found.kind === 'tunes' && online && linksToLookUp(found.tunes).length > 0) {
-      void lookUpLinks(source, basis, found)
+      void lookUpLinks(found.tunes, pageOpened, (tunes) =>
+        receive(source, basis, { ...found, tunes }),
+      )
     } else receive(source, basis, found)
   }
 
@@ -720,7 +751,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     const hasTunes = list.found.tunes.length > 0
     reportListFailure(outcome, { source: list.source, hasTunes, isTurnedOff })
     const found = foundByRules(list, outcome, isTurnedOff)
-    if (list.isTriedAgain) move((current) => unansweredReviewOpened(current, found))
+    if (list.isTriedAgain) openReviewAhead((current) => unansweredReviewOpened(current, found))
     else goOn(list.source, list.basis, found)
   }
 
@@ -908,7 +939,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   /** Return to the review of these photos, with its edits, unless a page gave tunes since. */
   const returnToReview = () => {
     if (!steps.canReturnToReview) return false
-    move((current) => pageForward(passingPageLeft(current)) ?? current)
+    openReviewAhead((current) => pageForward(passingPageLeft(current)) ?? current)
     return true
   }
 
@@ -1020,7 +1051,7 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
         if (await isAbandoned()) return
         const unanswered = reviewAhead(returned)?.unansweredList
         if (unanswered) await readListAgain({ ...unanswered, text }, returnToStart)
-        else keepRefusal(() => move(() => same))
+        else keepRefusal(() => openReviewAhead(() => same))
         return
       }
       if (await isAbandoned()) return

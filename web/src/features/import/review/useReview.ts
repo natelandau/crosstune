@@ -26,7 +26,14 @@ import {
 } from '../importTunes'
 import { planImport } from './planImport'
 import { withoutRefusedLinks } from './refusedLinks'
-import { buildRows, cutTitle, needsTitle, type ReviewRow, type RowToWrite } from './reviewModel'
+import {
+  buildRows,
+  cutTitle,
+  needsTitle,
+  withCutTitle,
+  type ReviewRow,
+  type RowToWrite,
+} from './reviewModel'
 import {
   answersForCatalog,
   currentAnswers,
@@ -91,6 +98,11 @@ export interface ReviewSession {
   /** Start over with the tunes that a source found, or the same ones read in another way. */
   start: (tunes: readonly FoundTune[], origin: ReviewOrigin, options?: StartOptions) => void
   reset: () => void
+  /**
+   * Take the tunes that a later lookup named, one for each row, in place of those with no title.
+   * Every other row, edit, and answer stays.
+   */
+  nameUntitledTunes: (tunes: readonly FoundTune[]) => void
   /** True once the person changed or answered something, so a new start would lose it. */
   isEdited: boolean
 
@@ -311,6 +323,14 @@ export function useReview(
     clearAnswers()
   }
 
+  const nameUntitledTunes = (tunes: readonly FoundTune[]) =>
+    setRows((current) =>
+      current.map((row, index) => {
+        const named = tunes[index]
+        return named && row.tune.title === '' ? { ...row, ...withCutTitle(named) } : row
+      }),
+    )
+
   /** Make a handler that also records that the person changed the review. */
   const edit =
     <Args extends unknown[]>(change: (...args: Args) => void) =>
@@ -426,6 +446,7 @@ export function useReview(
   return {
     start,
     reset,
+    nameUntitledTunes,
     isEdited,
     rows,
     dropped: filled?.dropped ?? 0,

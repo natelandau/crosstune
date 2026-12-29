@@ -21,6 +21,7 @@ vi.mock('../table/markdownTable', { spy: true })
 
 const { button, dialog, openPaste, pageNamed, paste, pasteField } = importSheet
 const LINK = 'https://youtu.be/abc'
+const OTHER_LINK = 'https://youtu.be/def'
 const NAMES: LinksOutcome = {
   kind: 'ok',
   links: [{ title: 'Lost Girl (Live)', track_title: null, performer: 'Tommy Jarrell' }],
@@ -132,6 +133,21 @@ describe('links', () => {
     await paste(LINK)
     await expect.element(pageNamed(REVIEW)).toBeVisible()
     expect(resolveLinks).not.toHaveBeenCalled()
+  })
+
+  it('looks up again what could not be looked up offline, and keeps the edits', async () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const resolveLinks = vi.fn<SyncEngine['resolveLinks']>().mockResolvedValue(NAMES)
+    mountImport({ engine: { resolveLinks } })
+    await paste(`${OTHER_LINK}\n${LINK}`)
+    await importSheet.retitle(OTHER_LINK, 'Sally Ann')
+    await button(BACK).click()
+    onLine.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    await button(CONTINUE).click()
+    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
+    await expect.element(button(editTuneName('Sally Ann'))).toBeVisible()
+    expect(resolveLinks.mock.calls.map(([urls]) => urls)).toEqual([[LINK]])
   })
 
   it('Back stops the lookup and ignores what comes later', async () => {

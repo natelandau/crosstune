@@ -39,6 +39,13 @@ export function cutTitle(title: string): string {
   return Array.from(title).slice(0, TUNE_LIMITS.title).join('')
 }
 
+/** Cut the title that a source gave a tune, and tell whether it was too long. */
+export function withCutTitle(tune: FoundTune): Pick<ReviewRow, 'tune' | 'shortened'> {
+  const title = cutTitle(tune.title)
+  const shortened = title !== tune.title
+  return { tune: shortened ? { ...tune, title } : tune, shortened }
+}
+
 /**
  * Turn found tunes into the rows of a review, all of them checked, and count the tunes past the
  * import limit in `dropped`. Tunes that share a title each keep their own row.
@@ -50,15 +57,10 @@ export function buildRows(
   tunes: readonly FoundTune[],
   fillNumber: number,
 ): { rows: ReviewRow[]; dropped: number } {
-  const rows = tunes.slice(0, IMPORT_LIMIT).map((tune, index): ReviewRow => {
-    const title = cutTitle(tune.title)
-    const shortened = title !== tune.title
-    return {
-      key: `${fillNumber}-${index}`,
-      tune: shortened ? { ...tune, title } : tune,
-      included: true,
-      shortened,
-    }
-  })
+  const rows = tunes.slice(0, IMPORT_LIMIT).map((tune, index): ReviewRow => ({
+    key: `${fillNumber}-${index}`,
+    included: true,
+    ...withCutTitle(tune),
+  }))
   return { rows, dropped: tunes.length - rows.length }
 }
