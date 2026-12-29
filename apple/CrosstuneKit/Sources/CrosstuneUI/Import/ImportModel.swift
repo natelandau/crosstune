@@ -170,7 +170,6 @@ public final class ImportModel {
     private var stepAfterKeeping: (() -> Void)?
     /// The reads that ended while the discard question shows.
     private var questionWaiters: [CheckedContinuation<Void, Never>] = []
-    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
     public init(
         store: CrosstuneStore, analytics: AnalyticsClient, entry: ImportEntry, googleClientID: String? = nil,
@@ -993,11 +992,7 @@ public final class ImportModel {
         failure = failureMessage(error)
     }
 
-    /// Logs only the kind of the failure, since its description can hold what the person gave.
-    func logFailure(_ error: any Error) {
-        let kind = error as NSError
-        Self.logger.warning("The import failed: \(kind.domain, privacy: .public) \(kind.code)")
-    }
+    func logFailure(_ error: any Error) { ImportLog.failure("The import failed", error) }
 
     // MARK: Adding
 
@@ -1043,13 +1038,13 @@ public final class ImportModel {
             reviewedLists = []
             changePage { $0 = ImportPageHistory(from: .done(added: result.added, merged: result.merged)) }
         } catch CommandError.importTargetsGone(let rows) {
-            Self.logger.warning("The import failed: the tunes that \(rows.count) rows merge into are gone")
+            ImportLog.logger.warning("The import failed: the tunes that \(rows.count) rows merge into are gone")
             failure = ImportCopy.mergeTuneGone
             // Add can now do something else, such as add a tune in place of the merge.
             holdMainButton()
             throw CommandError.importTargetsGone(rows: rows)
         } catch CommandError.listNotFound {
-            Self.logger.warning("The import failed: the chosen list is gone")
+            ImportLog.logger.warning("The import failed: the chosen list is gone")
             failure = ImportCopy.listGone
             // Add now puts the tunes on no list.
             holdMainButton()

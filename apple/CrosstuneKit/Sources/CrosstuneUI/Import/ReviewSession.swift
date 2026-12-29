@@ -5,7 +5,6 @@ import CrosstuneVocabulary
 import Foundation
 import GRDB
 import Observation
-import os
 
 /// The review of one import: the tunes that a source gave, the person's changes and answers about
 /// them, and where Add puts them.
@@ -255,9 +254,7 @@ public final class ReviewSession {
             for try await opening in openings { storeChanged(opening, followID: followID) }
         } catch is CancellationError {
         } catch {
-            let kind = error as NSError
-            Self.logger.warning(
-                "The review stopped following the store: \(kind.domain, privacy: .public) \(kind.code)")
+            ImportLog.failure("The review stopped following the store", error)
         }
     }
 
@@ -591,8 +588,6 @@ public final class ReviewSession {
         hasLostList = false
         return CommandError.listNotFound
     }
-
-    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
     /// Moves each link that the API would refuse to what was not imported, so the person sees it.
     private static func withoutRefusedLinks(_ tune: FoundTune) -> FoundTune {

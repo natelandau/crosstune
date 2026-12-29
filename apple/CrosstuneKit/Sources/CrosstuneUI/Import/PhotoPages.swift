@@ -2,7 +2,6 @@ import CrosstuneCommands
 import CrosstuneSync
 import Foundation
 import Observation
-import os
 
 /// The photos of one import, in the order that the person gave them, and the run that reads them
 /// with AI.
@@ -66,7 +65,6 @@ final class PhotoPages {
     /// The photos that have no page image yet.
     @ObservationIgnored private var originals: [PhotoPage.ID: ChosenPhoto] = [:]
     private(set) var preparing: Task<Void, Never>?
-    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
     /// Whether a run sends pages.
     var isRunning: Bool { run != nil }
@@ -127,7 +125,7 @@ final class PhotoPages {
             return true
         case .failure(let error):
             pages.remove(at: index)
-            log(error, "A photo could not be opened")
+            ImportLog.failure("A photo could not be opened", error)
             return false
         }
     }
@@ -285,7 +283,7 @@ final class PhotoPages {
                 if stop == nil { stop = failure.map(Stop.failure) }
                 finish(id, .waiting)
             default:
-                log(error, "A photo could not be read")
+                ImportLog.failure("A photo could not be read", error)
                 // Nil once the person left the page that shows the read.
                 self.run?.didFailPage(error)
                 let hasNoResponse = if case .noResponse = failure { true } else { false }
@@ -302,11 +300,5 @@ final class PhotoPages {
         }
         guard !isRunning else { return sendWaitingPages() }
         if !isReading { didFinishWithoutRun?() }
-    }
-
-    /// Logs only the kind of error, since its description can hold a file's name.
-    private func log(_ error: any Error, _ message: StaticString) {
-        let kind = error as NSError
-        Self.logger.warning("\(message, privacy: .public): \(kind.domain, privacy: .public) \(kind.code)")
     }
 }

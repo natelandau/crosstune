@@ -2,7 +2,6 @@ import CrosstuneCommands
 import CrosstuneStore
 import Foundation
 import Synchronization
-import os
 
 /// The answers of one account to whether AI may read its photos and texts.
 ///
@@ -25,7 +24,6 @@ final class AIAnswers: Sendable {
 
     /// By the folder of the store, as the same account can open its store again.
     private static let all = Mutex<[URL: AIAnswers]>([:])
-    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
     private let state = Mutex(State())
 
@@ -90,7 +88,7 @@ final class AIAnswers: Sendable {
         do {
             return try await store.read { db in storedAIAllowed(try UserSettings.fetchOne(db, key: id), kind: kind) }
         } catch {
-            Self.log(error, "The answer about AI could not be read")
+            ImportLog.failure("The answer about AI could not be read", error)
             return false
         }
     }
@@ -100,7 +98,7 @@ final class AIAnswers: Sendable {
         do {
             try await Commands(store: store).withdrawAIYes(yes, clerkUserID: store.userID)
         } catch {
-            Self.log(error, "The yes about AI could not be taken back")
+            ImportLog.failure("The yes about AI could not be taken back", error)
             throw error
         }
         state.withLock { $0.yesToTakeBack = nil }
@@ -120,10 +118,5 @@ final class AIAnswers: Sendable {
             state.lastWrite = Task.detached { _ = await task.result }
             return task
         }
-    }
-
-    private static func log(_ error: any Error, _ message: StaticString) {
-        let kind = error as NSError
-        logger.error("\(message, privacy: .public): \(kind.domain, privacy: .public) \(kind.code)")
     }
 }

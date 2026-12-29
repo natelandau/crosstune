@@ -2,7 +2,6 @@ import CrosstuneCommands
 import CrosstuneSync
 import Foundation
 import Observation
-import os
 
 /// How many AI reads the person has left, and what stops them from reading more.
 @MainActor
@@ -30,7 +29,6 @@ final class AIReads {
     private var loadCount = 0
     /// The last load, until it ends.
     private var loading: Task<Void, Never>?
-    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
     /// Whether newer numbers are on their way.
     var isLoading: Bool { loading != nil }
@@ -132,9 +130,7 @@ final class AIReads {
         do {
             found = try await service?.allowance()
         } catch {
-            let kind = error as NSError
-            Self.logger.warning(
-                "The AI reads left are not known: \(kind.domain, privacy: .public) \(kind.code)")
+            ImportLog.failure("The AI reads left are not known", error)
         }
         guard load == loadCount else { return }
         loading = nil

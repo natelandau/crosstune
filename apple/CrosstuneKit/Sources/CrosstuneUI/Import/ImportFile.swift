@@ -78,9 +78,7 @@ enum ImportFile {
         } catch let error as CancellationError {
             throw error
         } catch {
-            // Its own description can hold the file's name.
-            let kind = error as NSError
-            logger.warning("A file could not be read: \(kind.domain, privacy: .public) \(kind.code)")
+            ImportLog.failure("A file could not be read", error)
             throw ReadError(error)
         }
     }
@@ -92,6 +90,4 @@ enum ImportFile {
         defer { if isOpen { access.close(url) } }
         return try await readFile(url)
     }
-
-    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 }

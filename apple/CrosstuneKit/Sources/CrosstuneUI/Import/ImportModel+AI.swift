@@ -2,7 +2,6 @@ import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneSync
 import Foundation
-import os
 
 /// What reads a pasted list that the device likely read badly.
 enum TextReader {
@@ -18,7 +17,6 @@ extension ImportModel {
     private static let longestText = 50_000
     /// How long a pasted text waits for the number of reads left, which can have to wake the API.
     private static let allowanceWait: Duration = .seconds(5)
-    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "import")
 
     /// Asks how many reads are left. Call it when the sheet opens, since it also wakes the API.
     func loadAllowance() async { await reads.load(from: importService()) }
@@ -657,8 +655,7 @@ extension ImportModel {
             reads.readDidEnd(.text, isUsed: failure?.usesRead == true)
             guard !Task.isCancelled else { return textReadWasCancelled() }
             if let failure { reads.meet(failure, reading: .text) }
-            let kind = error as NSError
-            Self.logger.warning("A text could not be read with AI: \(kind.domain, privacy: .public) \(kind.code)")
+            ImportLog.failure("A text could not be read with AI", error)
             if failure?.usesRead == true {
                 textAnswers[key] = TextAnswer(tunes: [], failure: readFailure(error))
             } else {
