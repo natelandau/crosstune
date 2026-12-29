@@ -72,9 +72,10 @@ private struct WaitingTunings: View {
                     isSet: other != nil
                 ) {
                     ForEach(others, id: \.self) { instrument in
-                        AnswerToggle(
-                            name: review.name(of: .instrument(instrument)), answer: .instrument(instrument),
-                            chosen: answer, onChoose: review.answerTunings)
+                        let choice = LooseTuningAnswer.instrument(instrument)
+                        MenuChoice(review.name(of: choice), isChosen: choice == answer) {
+                            review.answerTunings(choice)
+                        }
                     }
                 }
             }
@@ -118,15 +119,13 @@ private struct AssumedInstruments: View {
                 LabeledContent {
                     Menu(ImportCopy.change) {
                         ForEach(Vocabulary.instruments, id: \.self) { instrument in
-                            AnswerToggle(
-                                name: review.name(of: .instrument(instrument)), answer: .instrument(instrument),
-                                chosen: chosen
-                            ) {
-                                review.changeInstrument(one.instrument, to: $0)
+                            let choice = LooseTuningAnswer.instrument(instrument)
+                            MenuChoice(review.name(of: choice), isChosen: choice == chosen) {
+                                review.changeInstrument(one.instrument, to: choice)
                             }
                         }
-                        AnswerToggle(name: review.name(of: .dontImport), answer: .dontImport, chosen: chosen) {
-                            review.changeInstrument(one.instrument, to: $0)
+                        MenuChoice(review.name(of: .dontImport), isChosen: chosen == .dontImport) {
+                            review.changeInstrument(one.instrument, to: .dontImport)
                         }
                     }
                     .textButtonMenuAppearance()
@@ -166,27 +165,6 @@ private struct InstrumentLabel: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// One answer in a menu. A toggle, so the menu checks the current one.
-private struct AnswerToggle: View {
-    let name: String
-    let answer: LooseTuningAnswer
-    let chosen: LooseTuningAnswer?
-    let onChoose: (LooseTuningAnswer) -> Void
-
-    var body: some View {
-        Toggle(
-            name,
-            isOn: Binding {
-                answer == chosen
-            } set: { _ in
-                onChoose(answer)
-            }
-        )
-        // A menu disables an item with the switch style that a card of the Mac gives its toggles.
-        .toggleStyle(.automatic)
     }
 }
 

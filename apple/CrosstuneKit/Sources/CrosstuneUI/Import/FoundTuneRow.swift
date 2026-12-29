@@ -223,13 +223,9 @@ struct KeyChoices: View {
 
     // Not masked: the keys are the app's own words, and a mask doubles the height of a menu item.
     private func choice(_ key: String, keyLabel: String, current: String) -> some View {
-        Toggle(
-            keyLabel,
-            isOn: Binding {
-                key == current
-            } set: { _ in
-                review.change(row: shown.id) { $0.key = key.isEmpty ? nil : key }
-            })
+        MenuChoice(keyLabel, isChosen: key == current) {
+            review.change(row: shown.id) { $0.key = key.isEmpty ? nil : key }
+        }
     }
 }
 
@@ -239,16 +235,10 @@ struct StatusChoices: View {
     let review: ReviewSession
 
     var body: some View {
-        ForEach(StatusField.segments, id: \.value) { choice($0.value, statusLabel: $0.label) }
-    }
-
-    private func choice(_ status: String, statusLabel: String) -> some View {
-        Toggle(
-            statusLabel,
-            isOn: Binding {
-                StatusField.chosen(shown.status) == status
-            } set: { _ in
+        ForEach(StatusField.segments, id: \.value) { status, label in
+            MenuChoice(label, isChosen: StatusField.chosen(shown.status) == status) {
                 review.change(row: shown.id) { $0.status = status }
-            })
+            }
+        }
     }
 }

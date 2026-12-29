@@ -19,17 +19,10 @@ struct ColumnTargetChoices: View {
 
     private func choices(_ targets: [ColumnTarget]) -> some View {
         ForEach(targets, id: \.self) { target in
-            // A toggle, so the menu checks the current one.
-            Toggle(
-                target.label,
-                isOn: Binding {
-                    target == column.target
-                } set: { _ in
-                    model.setTarget(target, forColumn: column.id)
-                })
+            MenuChoice(target.label, isChosen: target == column.target) {
+                model.setTarget(target, forColumn: column.id)
+            }
         }
-        // The menu inherits the switch style of a Mac form card, and a menu disables a switch.
-        .toggleStyle(.automatic)
     }
 }
 

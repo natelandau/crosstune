@@ -40,13 +40,7 @@ private struct SetForAllFields: View {
         ReviewSection {
             MenuRow(ImportCopy.listLabel, value: label(review.listKey), isSet: review.listKey != .none) {
                 ForEach([.none, .new] + review.lists.map { ReviewSession.ListKey.existing($0.id) }, id: \.self) { key in
-                    Toggle(
-                        label(key),
-                        isOn: Binding {
-                            review.listKey == key
-                        } set: { _ in
-                            review.listKey = key
-                        })
+                    MenuChoice(label(key), isChosen: review.listKey == key) { review.listKey = key }
                 }
             }
             .contentMask()

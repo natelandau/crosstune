@@ -36,6 +36,33 @@ struct ValueMenu<Items: View>: View {
     }
 }
 
+/// One of the values that a menu offers. A toggle, so the menu checks the current one. To choose that
+/// one again also calls `choose`.
+struct MenuChoice: View {
+    let label: String
+    let isChosen: Bool
+    let choose: () -> Void
+
+    init(_ label: String, isChosen: Bool, choose: @escaping () -> Void) {
+        self.label = label
+        self.isChosen = isChosen
+        self.choose = choose
+    }
+
+    var body: some View {
+        Toggle(
+            label,
+            isOn: Binding {
+                isChosen
+            } set: { _ in
+                choose()
+            }
+        )
+        // A menu inherits the switch style of a form around it, and disables an item with that style.
+        .toggleStyle(.automatic)
+    }
+}
+
 /// The current value of a menu, with the arrows that say it is one.
 struct MenuValueLabel: View {
     let value: String
