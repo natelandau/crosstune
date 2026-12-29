@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from typing import TYPE_CHECKING
 
@@ -10,7 +11,9 @@ import pytest
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import ClientDisconnect
 
+from crosstune.body import IMPORT_READ_MAX_BODY_BYTES
 from crosstune.db.locks import lock_user
 from crosstune.errors import (
     ACCOUNT_DELETED_PROBLEM,
@@ -18,6 +21,7 @@ from crosstune.errors import (
     TooManyRequestsError,
     problem_response,
 )
+from crosstune.imports import router as imports_router
 from crosstune.imports.allowance import ReadSlots, install_limiters
 from crosstune.imports.reader import ReadFailedError
 from crosstune.models import ImportUse, User
@@ -32,6 +36,8 @@ from tests.helpers import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
     from fastapi import FastAPI
     from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -43,6 +49,7 @@ PUBLIC_READ_URL = "/v1/public/import/read"
 PUBLIC_ALLOWANCE_URL = "/v1/public/import/allowance"
 PHOTO = {"image_base64": jpeg_base64()}
 TEXT = {"text": "Sally Ann"}
+JSON = {"Content-Type": "application/json"}
 
 
 def _set_limits(app: FastAPI, **limits: float) -> None:
@@ -208,31 +215,49 @@ async def test_reading_turned_off_by_a_limit_of_zero_answers_as_without_a_key(
     assert await verify_session.scalar(select(func.count()).select_from(ImportUse)) == 0
 
 
+def _set_slots(app: FastAPI, *, per_caller: int, together: int) -> None:
+    """Give accounts and installs new slots, so one test covers both routes."""
+    app.state.import_account_read_slots = ReadSlots(per_caller=per_caller, together=together)
+    app.state.import_install_read_slots = ReadSlots(per_caller=per_caller, together=together)
+
+
+async def _counted_reads(session: AsyncSession) -> int | None:
+    return await session.scalar(
+        select(ImportUse.count).where(ImportUse.scope == ImportUseScope.EVERYONE.value)
+    )
+
+
 @pytest.mark.parametrize("same_caller", [True, False], ids=["one-caller", "all-together"])
+@pytest.mark.parametrize("is_uploading", [True, False], ids=["during-upload", "during-read"])
 @pytest.mark.parametrize("url", [READ_URL, PUBLIC_READ_URL])
+@pytest.mark.usefixtures("tune_reader")
 async def test_a_read_past_the_limit_at_once_is_refused_and_not_counted(
-    app: FastAPI, client, auth_headers, verify_session, tune_reader, url, same_caller
+    app: FastAPI, client, auth_headers, verify_session, url, is_uploading, same_caller
 ) -> None:
-    slots = ReadSlots(per_caller=1 if same_caller else 5, together=5 if same_caller else 1)
-    if url == READ_URL:
-        app.state.import_account_read_slots = slots
-        first, second = auth_headers("user_a"), auth_headers("user_b")
-    else:
-        app.state.import_install_read_slots = slots
-        first, second = install_headers(), install_headers()
+    _set_slots(app, per_caller=1 if same_caller else 5, together=5 if same_caller else 1)
+    first = {**auth_headers("user_a"), **install_headers()}
+    second = {**auth_headers("user_b"), **install_headers()}
     refused_caller = first if same_caller else second
-    reading, answered = asyncio.Event(), asyncio.Event()
+    has_slot, may_end = asyncio.Event(), asyncio.Event()
 
-    async def wait_for_answer() -> None:
-        reading.set()
-        await answered.wait()
+    async def wait() -> None:
+        has_slot.set()
+        await may_end.wait()
 
-    tune_reader.on_read = wait_for_answer
-    running = asyncio.create_task(client.post(url, json=PHOTO, headers=first))
+    async def upload() -> AsyncIterator[bytes]:
+        photo = json.dumps(PHOTO).encode()
+        yield photo[:-1]
+        if is_uploading:
+            await wait()
+        yield photo[-1:]
+
+    if not is_uploading:
+        app.state.tune_reader.on_read = wait
+    running = asyncio.create_task(client.post(url, content=upload(), headers={**JSON, **first}))
     async with asyncio.timeout(5):
-        await reading.wait()
+        await has_slot.wait()
         refused = await client.post(url, json=PHOTO, headers=refused_caller)
-        answered.set()
+        may_end.set()
         assert (await running).status_code == 200
 
     assert refused.status_code == 429
@@ -240,10 +265,81 @@ async def test_a_read_past_the_limit_at_once_is_refused_and_not_counted(
     # Even a fast read holds its slot for 10 seconds, and the apps wait only a few times.
     assert int(refused.headers["Retry-After"]) >= 10
     assert (await client.post(url, json=PHOTO, headers=refused_caller)).status_code == 200
-    counted = await verify_session.scalar(
-        select(ImportUse.count).where(ImportUse.scope == ImportUseScope.EVERYONE.value)
-    )
-    assert counted == 2
+    assert await _counted_reads(verify_session) == 2
+
+
+async def _endless_upload() -> AsyncIterator[bytes]:
+    yield b"{"
+    await asyncio.Event().wait()
+
+
+async def _lost_upload() -> AsyncIterator[bytes]:
+    yield b"{"
+    raise ClientDisconnect
+
+
+async def _large_upload() -> AsyncIterator[bytes]:
+    yield b" " * (IMPORT_READ_MAX_BODY_BYTES + 1)
+
+
+@pytest.mark.parametrize("url", [READ_URL, PUBLIC_READ_URL])
+@pytest.mark.parametrize(
+    ("upload", "status"),
+    [
+        pytest.param(_endless_upload, 429, id="too-slow"),
+        pytest.param(_lost_upload, 400, id="disconnected"),
+        pytest.param(_large_upload, 413, id="too-large"),
+    ],
+)
+@pytest.mark.usefixtures("tune_reader")
+async def test_an_upload_that_fails_frees_its_slot_and_is_not_counted(
+    app: FastAPI, client, auth_headers, verify_session, url, upload, status
+) -> None:
+    _set_slots(app, per_caller=1, together=1)
+    headers = {**auth_headers("user_a"), **install_headers()}
+
+    with pytest.MonkeyPatch.context() as patch:
+        if status == 429:
+            patch.setattr(imports_router, "READ_BODY_TIMEOUT_SECONDS", 0.01)
+        async with asyncio.timeout(5):
+            response = await client.post(url, content=upload(), headers={**JSON, **headers})
+
+    assert response.status_code == status
+    # A slow upload answers as a busy API does, which the apps know how to wait for.
+    assert response.json().get("limit") == ("wait" if status == 429 else None)
+    assert app.state.tune_reader.read == []
+    assert await _counted_reads(verify_session) is None
+    assert (await client.post(url, json=PHOTO, headers=headers)).status_code == 200
+
+
+@pytest.mark.parametrize("url", [READ_URL, PUBLIC_READ_URL])
+@pytest.mark.parametrize("is_uploading", [True, False], ids=["during-upload", "during-read"])
+async def test_a_cancelled_request_frees_its_slot(
+    app: FastAPI, client, auth_headers, tune_reader, url, is_uploading
+) -> None:
+    _set_slots(app, per_caller=1, together=1)
+    headers = {**auth_headers("user_a"), **install_headers()}
+    has_slot = asyncio.Event()
+
+    async def wait() -> None:
+        has_slot.set()
+        await asyncio.Event().wait()
+
+    async def upload() -> AsyncIterator[bytes]:
+        if is_uploading:
+            await wait()
+        yield json.dumps(PHOTO).encode()
+
+    tune_reader.on_read = wait
+    request = asyncio.create_task(client.post(url, content=upload(), headers={**JSON, **headers}))
+    async with asyncio.timeout(5):
+        await has_slot.wait()
+    request.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await request
+
+    tune_reader.on_read = None
+    assert (await client.post(url, json=PHOTO, headers=headers)).status_code == 200
 
 
 @pytest.mark.parametrize(

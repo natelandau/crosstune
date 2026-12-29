@@ -346,9 +346,10 @@ class Settings(DatabaseSettings):
     import_texts_per_install_per_day: NonNegativeInt = 20
     import_texts_without_account_per_day: NonNegativeInt = 500
     import_texts_per_day: NonNegativeInt = 2000
-    # How many reads may run at once. Each keeps its photo in memory for as long as Claude takes,
-    # as the request, the parsed text, and the request to Claude: at most about 40 MB, so the two
-    # limits below together allow 560 MB. Raise neither without room for it on the host.
+    # The memory budget of AI reads: 560 MB, for the bodies being received and the reads that run.
+    # A read holds one slot from before its body is received until its answer is ready. It keeps
+    # its photo in memory as the request, the parsed text, and the request to Claude: at most
+    # about 40 MB. The two shared limits below add up to 14 slots.
     # The apps send two pages at a time, so one caller has room for two devices. Anyone can
     # invent an install ID, so installs share fewer than accounts do.
     concurrent_import_reads_per_caller: PositiveInt = 4

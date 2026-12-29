@@ -28,7 +28,7 @@ from crosstune.vocabulary import ImportReadFailure, ImportReadKind, ImportUseSco
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Generator, Mapping
+    from collections.abc import Generator, Hashable, Mapping
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,9 +40,9 @@ log = logging.getLogger(__name__)
 KEPT_DAYS = 40
 _DAY = timedelta(days=1)
 _ALL_CALLERS = "all"
-# A read holds its slot for 10 to 46 seconds, and the apps wait three times before they give up.
-# They wait for no answer that asks for more than 60 seconds.
-_READ_SLOT_WAIT_SECONDS = 20.0
+# A read holds its slot while its body is received, then for 10 to 46 seconds. The apps wait three
+# times before they give up, and for no answer that asks for more than 60 seconds.
+READ_SLOT_WAIT_SECONDS = 20.0
 _NO_ANSWER = frozenset({ImportReadFailure.TIMED_OUT, ImportReadFailure.UNAVAILABLE})
 
 
@@ -70,9 +70,9 @@ type Caller = AccountCaller | InstallCaller
 
 
 class ReadSlots:
-    """How many reads may run at once, for one caller and for all callers of one kind.
+    """How many reads may be received or run at once, for one caller and for all of one kind.
 
-    A running read keeps its photo in memory. Accounts and installs each need slots of their
+    Such a read keeps its photo in memory. Accounts and installs each need slots of their
     own, so an install ID made to equal an account's ID cannot take that account's slots.
     """
 
@@ -81,8 +81,11 @@ class ReadSlots:
         self._together = ConcurrencyLimiter(limit=together)
 
     @contextmanager
-    def hold(self, caller_id: uuid.UUID) -> Generator[None]:
-        """Take a slot for the length of one read. Enter it before the read is counted.
+    def hold(self, caller_id: Hashable) -> Generator[None]:
+        """Take a slot for the length of one read. Enter it before the read's body is received.
+
+        Args:
+            caller_id: Who asks for the read. Every caller with no ID shares None.
 
         Raises:
             TooManyRequestsError: Every slot of the caller, or of all callers, is in use.
@@ -92,13 +95,13 @@ class ReadSlots:
                 self._per_caller,
                 caller_id,
                 reason=LimitReason.IMPORT_CALLER_CONCURRENCY,
-                wait_seconds=_READ_SLOT_WAIT_SECONDS,
+                wait_seconds=READ_SLOT_WAIT_SECONDS,
             ),
             concurrency_slot(
                 self._together,
                 _ALL_CALLERS,
                 reason=LimitReason.IMPORT_SHARED_CONCURRENCY,
-                wait_seconds=_READ_SLOT_WAIT_SECONDS,
+                wait_seconds=READ_SLOT_WAIT_SECONDS,
             ),
         ):
             yield

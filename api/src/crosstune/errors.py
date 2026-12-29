@@ -311,6 +311,7 @@ class LimitReason(StrEnum):
     IMPORT_DAILY = "import_daily"
     IMPORT_CALLER_CONCURRENCY = "import_caller_concurrency"
     IMPORT_SHARED_CONCURRENCY = "import_shared_concurrency"
+    IMPORT_BODY_TIMEOUT = "import_body_timeout"
     IMPORT_PLAYLIST = "import_playlist"
     IMPORT_PLAYLIST_WITHOUT_ACCOUNT = "import_playlist_without_account"
     IMPORT_PLAYLIST_BUDGET = "import_playlist_budget"
@@ -330,6 +331,7 @@ _LIMIT_KINDS: dict[LimitReason, LimitKind] = {
     LimitReason.IMPORT_DAILY: "day",
     LimitReason.IMPORT_CALLER_CONCURRENCY: "wait",
     LimitReason.IMPORT_SHARED_CONCURRENCY: "wait",
+    LimitReason.IMPORT_BODY_TIMEOUT: "wait",
     LimitReason.IMPORT_PLAYLIST: "wait",
     LimitReason.IMPORT_PLAYLIST_WITHOUT_ACCOUNT: "wait",
     LimitReason.IMPORT_PLAYLIST_BUDGET: "wait",

@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import TYPE_CHECKING, Annotated
 
 import asyncpg
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.routing import APIRoute
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from starlette.requests import ClientDisconnect
 
 from crosstune.auth.deps import (
-    CurrentUser,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
+    CLAIMS_STATE_KEY,
+    CurrentUser,
 )
 from crosstune.billing.access import access_for
 from crosstune.client_version import require_apple_platform
@@ -31,6 +35,7 @@ from crosstune.errors import (
     problem_responses,
 )
 from crosstune.imports.allowance import (
+    READ_SLOT_WAIT_SECONDS,
     AccountCaller,
     InstallCaller,
     allowance_for,
@@ -58,8 +63,10 @@ from crosstune.request_log import INSTALL_ID_STATE_KEY
 from crosstune.vocabulary import ImportReadFailure, ImportReadKind
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Coroutine, Generator
+    from contextlib import AbstractContextManager
 
+    from fastapi import Response
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from crosstune.imports.allowance import Caller
@@ -77,6 +84,72 @@ public_router = APIRouter(
 )
 
 InstallId = Annotated[uuid.UUID, Header(alias=INSTALL_ID_HEADER)]
+
+# How long the body of one read may take to arrive. The largest photo is 7 MB in base64, so two
+# pages sent together over 1 Mbit/s need 112 seconds.
+READ_BODY_TIMEOUT_SECONDS = 120.0
+
+
+async def _receive_body(request: Request) -> None:
+    """Receive the whole body, which the request keeps for the route.
+
+    Raises:
+        TooManyRequestsError: The body took too long, so its slot goes to another read.
+        HTTPException: The caller disconnected.
+    """
+    try:
+        async with asyncio.timeout(READ_BODY_TIMEOUT_SECONDS):
+            await request.body()
+    except TimeoutError:
+        raise TooManyRequestsError(
+            READ_SLOT_WAIT_SECONDS, reason=LimitReason.IMPORT_BODY_TIMEOUT
+        ) from None
+    except ClientDisconnect:
+        raise HTTPException(400, "The request ended before its body did") from None
+
+
+class _ReadRoute(APIRoute):
+    """Hold a read's slot from before its body is received until its answer is ready.
+
+    FastAPI receives the body before any dependency runs, so a slot taken in the route itself
+    would not limit how many bodies are in memory.
+    """
+
+    def _hold_slot(self, request: Request) -> AbstractContextManager[None]:
+        raise NotImplementedError
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[object, object, Response]]:
+        """Wrap FastAPI's handler, which receives the body and calls the route."""
+        answer = super().get_route_handler()
+
+        async def answer_in_slot(request: Request) -> Response:
+            with self._hold_slot(request):
+                # FastAPI keeps the request it gave until the answer is sent. The body stays on
+                # this copy, so it leaves memory with the slot, however slowly the caller takes
+                # the answer. Error reports filter it by the name `request`.
+                request = Request(request.scope, request.receive)
+                await _receive_body(request)
+                return await answer(request)
+
+        return answer_in_slot
+
+
+class _AccountReadRoute(_ReadRoute):
+    def _hold_slot(self, request: Request) -> AbstractContextManager[None]:
+        # Missing only on a request with no body, which the route refuses.
+        claims = getattr(request.state, CLAIMS_STATE_KEY, None)
+        return request.app.state.import_account_read_slots.hold(claims["sub"] if claims else None)
+
+
+class _InstallReadRoute(_ReadRoute):
+    def _hold_slot(self, request: Request) -> AbstractContextManager[None]:
+        install_id: uuid.UUID | None = None
+        # The route refuses a request with no valid ID, but only after it has the body.
+        with suppress(ValueError):
+            install_id = uuid.UUID(request.headers.get(INSTALL_ID_HEADER, ""))
+            # Before the slot, so the line for a refused request also names the install.
+            setattr(request.state, INSTALL_ID_STATE_KEY, str(install_id))
+        return request.app.state.import_install_read_slots.hold(install_id)
 
 
 def _configured_reader(request: Request) -> TuneReader:
@@ -175,32 +248,39 @@ async def _read_counted(
         raise
 
 
-@router.post("/read", responses=problem_responses(429, 502, 503, 504))
 async def read(
     body: ReadRequest, request: Request, user: CurrentUser, session: DbSession
 ) -> ReadResponse:
     """Read one photo page or one pasted text with AI."""
     reader = _configured_reader(request)
     settings = request.app.state.settings
-    with request.app.state.import_account_read_slots.hold(user.id):
-        # Around the wait for the lock only. The read can take minutes.
-        with account_slot(request, user.id):
-            access = await access_for(session, user.id, settings)
-            caller = AccountCaller(user_id=user.id, premium=access.premium)
-            await _count_read(
-                request,
-                session,
-                caller=caller,
-                body=body,
-                lock_wait_seconds=settings.request_lock_timeout_seconds,
-            )
-        tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
+    # Around the wait for the lock only. The read can take minutes.
+    with account_slot(request, user.id):
+        access = await access_for(session, user.id, settings)
+        caller = AccountCaller(user_id=user.id, premium=access.premium)
+        await _count_read(
+            request,
+            session,
+            caller=caller,
+            body=body,
+            lock_wait_seconds=settings.request_lock_timeout_seconds,
+        )
+    tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
     return ReadResponse(
         tunes=tunes,
         allowance=await allowance_for(
             session, user_id=caller.user_id, premium=caller.premium, settings=settings
         ),
     )
+
+
+router.add_api_route(
+    "/read",
+    read,
+    methods=["POST"],
+    responses=problem_responses(429, 502, 503, 504),
+    route_class_override=_AccountReadRoute,
+)
 
 
 @router.get("/allowance", responses=problem_responses())
@@ -290,28 +370,30 @@ async def playlist(
     return await _read_playlist(body, request, ref=ref, budget=state.import_playlist_budget)
 
 
-# Each public operation is named as the account one with the public prefix, as the public
-# search is, so the generated Swift clients name them alike.
-@public_router.post(
-    "/read",
-    operation_id="read_v1_public_import_read_post",
-    responses=problem_responses(404, 429, 502, 503, 504),
-)
 async def read_public(
     body: ReadRequest, request: Request, install_id: InstallId, session: DbSession
 ) -> ReadResponse:
     """Read one photo page or one pasted text, for the app used with no account."""
-    # First, so the line for a refused request also names the install.
-    setattr(request.state, INSTALL_ID_STATE_KEY, str(install_id))
     state = request.app.state
     reader = _configured_reader(request)
     caller = InstallCaller(install_id=install_id, limiters=state.import_install_limiters)
-    with state.import_install_read_slots.hold(install_id):
-        await _count_read(request, session, caller=caller, body=body)
-        tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
+    await _count_read(request, session, caller=caller, body=body)
+    tunes = await _read_counted(request, session, reader=reader, caller=caller, body=body)
     return ReadResponse(
         tunes=tunes, allowance=allowance_without_account(state.settings, now=utc_now())
     )
+
+
+# Each public operation is named as the account one with the public prefix, as the public
+# search is, so the generated Swift clients name them alike.
+public_router.add_api_route(
+    "/read",
+    read_public,
+    methods=["POST"],
+    operation_id="read_v1_public_import_read_post",
+    responses=problem_responses(404, 429, 502, 503, 504),
+    route_class_override=_InstallReadRoute,
+)
 
 
 @public_router.get(
