@@ -17,7 +17,7 @@
         let window =
             reportsKey
             ? KeyReportingWindow(contentRect: rect, styleMask: styleMask, backing: .buffered, defer: false)
-            : NSWindow(contentRect: rect, styleMask: styleMask, backing: .buffered, defer: false)
+            : HiddenWindow(contentRect: rect, styleMask: styleMask, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         window.alphaValue = 0
@@ -26,7 +26,23 @@
         return window
     }
 
-    private final class KeyReportingWindow: NSWindow {
+    private class HiddenWindow: NSWindow {
+        private var ownFieldEditor: NSTextView?
+
+        /// SwiftUI's text fields share one field editor in the whole process, so a field that gets
+        /// focus in one window ends the typing in every other. An app has one key window, but suites
+        /// that run at the same time each have their own. This window gives its fields an editor of
+        /// the same class that no other window uses.
+        override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+            guard let field = object as? NSTextField, let shared = field.cell?.fieldEditor(for: field) else {
+                return super.fieldEditor(createFlag, for: object)
+            }
+            if ownFieldEditor == nil, createFlag { ownFieldEditor = type(of: shared).fieldEditor() }
+            return ownFieldEditor
+        }
+    }
+
+    private final class KeyReportingWindow: HiddenWindow {
         override var canBecomeKey: Bool { true }
         override var isKeyWindow: Bool { true }
     }
