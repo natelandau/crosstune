@@ -946,17 +946,20 @@ public final class ImportModel {
     /// Whether files can be taken now: a read, a write, or a question in progress comes first.
     public var canOpenFiles: Bool { !isReading && !isAdding && !confirmsDiscard }
 
-    /// Takes dropped or picked files, and opens the page for their kind.
-    public func openFiles(_ urls: [URL]) {
-        guard canOpenFiles, !urls.isEmpty else { return }
-        switch OpenedFiles(urls) {
+    /// Takes picked files as ``open(_:)`` does.
+    public func openFiles(_ urls: [URL]) { open(urls.map(DroppedItem.url)) }
+
+    /// Takes dropped files and images, and opens the page for their kind.
+    func open(_ items: [DroppedItem]) {
+        guard canOpenFiles, !items.isEmpty else { return }
+        switch OpenedFiles(items) {
         case .tooMany:
             failure = ImportCopy.oneFileOnly
             reportReadFailure(.unreadableFile, of: .file)
         case .unknownKind(let fileExtension):
             failure = ImportCopy.unknownFileKind(fileExtension: fileExtension)
             reportReadFailure(.unreadableFile, of: .file)
-        case .photos: takeDroppedPhotos(urls)
+        case .photos(let items): takeDroppedPhotos(items)
         case .file(let url):
             // It would stop the pages that are read.
             guard !photos.isRunning else { return }

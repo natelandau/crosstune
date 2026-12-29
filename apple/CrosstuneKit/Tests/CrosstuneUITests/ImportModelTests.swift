@@ -935,7 +935,52 @@ struct ImportModelTests {
 
     @Test(arguments: pagesOfFiles)
     func theKindOfFileDecidesThePage(names: [String], opened: OpenedFiles.Page) {
-        #expect(OpenedFiles(names.map { URL(filePath: "/\($0)") }).page == opened)
+        #expect(OpenedFiles(names.map { .url(URL(filePath: "/\($0)")) }).page == opened)
+    }
+
+    /// What another app gives when the person drags something out of it.
+    enum DraggedThing: CaseIterable { case photo, imageFile, textFile, link }
+
+    /// Photos gives an image with no file of its own.
+    @Test(arguments: DraggedThing.allCases)
+    func aDroppedImageIsAPhotoAndAFileStaysAFile(thing: DraggedThing) async throws {
+        let pixels = try #require(
+            CGContext(
+                data: nil, width: 4, height: 6, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?
+                .makeImage())
+        let jpeg = try PageImage.make(from: pixels).jpeg
+        let file = root.url.appending(path: thing == .textFile ? "tunes.txt" : "page.jpg")
+        try jpeg.write(to: file)
+        let provider =
+            switch thing {
+            case .photo: NSItemProvider()
+            case .imageFile, .textFile: NSItemProvider(object: file as NSURL)
+            case .link: NSItemProvider(object: try #require(NSURL(string: "https://tracks.example/a.jpg")))
+            }
+        if thing == .photo || thing == .imageFile {
+            provider.registerDataRepresentation(for: .jpeg) { give in
+                give(jpeg, nil)
+                return nil
+            }
+        }
+        let item = try await withCheckedThrowingContinuation { result in
+            _ = provider.loadTransferable(type: DroppedItem.self) { result.resume(with: $0) }
+        }
+        #expect(item.isOpenable == (thing != .link))
+        switch item {
+        case .image(let photo):
+            #expect(thing == .photo)
+            // The file that it came in is gone by now.
+            #expect(try await photo.load().width == 4)
+        case .url(let url):
+            #expect(thing != .photo)
+            #expect(url.isFileURL == false || url.lastPathComponent == file.lastPathComponent)
+        }
+        guard thing == .photo else { return }
+        #expect(OpenedFiles([item, .url(URL(filePath: "/page.png"))]).page == .photos)
+        #expect(OpenedFiles([item, .url(URL(filePath: "/tunes.csv"))]).page == .tooMany)
+        #expect(OpenedFiles([item, .url(URL(filePath: "/tunes.pdf"))]).page == .unknownKind("pdf"))
     }
 
     @Test func aFileOpensItsPageFromAnyPage() async throws {

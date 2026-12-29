@@ -1,8 +1,8 @@
 import Foundation
 
 /// Files that were dropped or picked, sorted to the page that takes them.
-enum OpenedFiles: Equatable {
-    case photos([URL])
+enum OpenedFiles {
+    case photos([DroppedItem])
     /// A file of an ``ImportFileKind``.
     case file(URL)
     /// Files of which one is of a kind that no page takes, with its extension when that can be shown.
@@ -10,28 +10,21 @@ enum OpenedFiles: Equatable {
     /// Files that are not all photos, where only one at a time can be read.
     case tooMany
 
-    init(_ urls: [URL]) {
-        let kinds = urls.map(Kind.init)
-        if let unknown = zip(urls, kinds).first(where: { $1 == nil })?.0 {
-            self = .unknownKind(fileExtension: Self.fileExtension(of: unknown))
-        } else if kinds.allSatisfy({ $0 == .photo }) {
-            self = .photos(urls)
-        } else if urls.count > 1 {
-            self = .tooMany
-        } else {
-            self = .file(urls[0])
-        }
-    }
-
-    private enum Kind {
-        case photo, file
-
-        init?(_ url: URL) {
-            switch OpenedFiles.fileExtension(of: url) {
-            case "jpg", "jpeg", "png", "webp", "heic", "heif": self = .photo
-            case _ where ImportFileKind(url) != nil: self = .file
-            default: return nil
+    init(_ items: [DroppedItem]) {
+        var files: [URL] = []
+        for case .url(let url) in items {
+            switch Self.fileExtension(of: url) {
+            case "jpg", "jpeg", "png", "webp", "heic", "heif": continue
+            case _ where ImportFileKind(url) != nil: files.append(url)
+            case let unknown:
+                self = .unknownKind(fileExtension: unknown)
+                return
             }
+        }
+        if let file = files.first {
+            self = items.count > 1 ? .tooMany : .file(file)
+        } else {
+            self = .photos(items)
         }
     }
 

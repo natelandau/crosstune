@@ -442,11 +442,10 @@ private struct ImportLifecycle: ViewModifier {
             .onChange(of: model.failureCount) {
                 if let failure = model.failure { AccessibilityNotification.Announcement(failure).post() }
             }
-            .dropDestination(for: URL.self) { urls, _ in
-                // A link dragged from a browser arrives as a URL too, and has no file to open.
-                let files = urls.filter(\.isFileURL)
-                guard model.canOpenFiles, !files.isEmpty else { return false }
-                model.openFiles(files)
+            .dropDestination(for: DroppedItem.self) { items, _ in
+                let items = items.filter(\.isOpenable)
+                guard model.canOpenFiles, !items.isEmpty else { return false }
+                model.open(items)
                 return true
             } isTargeted: { isTargeted in
                 #if os(macOS)

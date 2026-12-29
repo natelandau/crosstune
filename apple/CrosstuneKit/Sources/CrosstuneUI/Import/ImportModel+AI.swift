@@ -227,17 +227,17 @@ extension ImportModel {
     /// Takes dropped photos: with the others where they show or wait, else on the page of the photos.
     ///
     /// A file is opened as it is taken, so files past the room for photos are left out first.
-    func takeDroppedPhotos(_ urls: [URL]) {
-        let taken = urls.prefix(max(0, roomForPhotos - photosBehindQuestion.count))
-        let leftOutCount = urls.count - taken.count
+    func takeDroppedPhotos(_ items: [DroppedItem]) {
+        let taken = items.prefix(max(0, roomForPhotos - photosBehindQuestion.count))
+        let leftOutCount = items.count - taken.count
         if page == .photos || showsPhotoReading {
-            addPhotos(taken.map { .file($0) }, leftOut: leftOutCount)
+            addPhotos(taken.map { $0.photo() }, leftOut: leftOutCount)
         } else if case .choosePhotos(let picker, var dropped) = permissionPurpose {
-            dropped.photos += taken.map { .file($0) }
+            dropped.photos += taken.map { $0.photo() }
             dropped.leftOutCount += leftOutCount
             permissionPurpose = .choosePhotos(picker, dropped: dropped)
         } else if canChoose(.photos) {
-            openPhotos(adding: .init(photos: taken.map { .file($0) }, leftOutCount: leftOutCount), asFirstPage: true)
+            openPhotos(adding: .init(photos: taken.map { $0.photo() }, leftOutCount: leftOutCount), asFirstPage: true)
         } else {
             failure = sourcesNote
             return reportReadFailure(reasonAICannotBeReached(limit: reads.limitOnPhotos) ?? .other, of: .photo)
