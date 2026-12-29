@@ -70,6 +70,8 @@ final class PhotoPages {
 
     init(sentReads: SentReads) { self.sentReads = sentReads }
 
+    /// The answer about AI that the pages still to send go by.
+    var answerCheck: AnswerCheck? { run?.check }
     /// Whether a run sends pages.
     var isRunning: Bool { run != nil }
     /// Whether an answer can still come, also for a page of a run that was stopped.

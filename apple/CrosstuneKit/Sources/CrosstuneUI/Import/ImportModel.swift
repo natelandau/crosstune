@@ -191,6 +191,11 @@ public final class ImportModel {
         self.isAccountOpen = isAccountOpen
         self.importService = importService
         photos = PhotoPages(sentReads: sentReads)
+        sentReads.appWillGoOn = { [weak self] in
+            guard let self else { return }
+            photos.answerCheck?.forgetSync()
+            for check in textChecks.values { check.forgetSync() }
+        }
         photos.didStartRead = { [reads] in reads.readDidStart(.photos) }
         photos.didEndRead = { [reads] isUsed in reads.readDidEnd(.photos, isUsed: isUsed) }
         photos.didFinishWithoutRun = { [weak self] in

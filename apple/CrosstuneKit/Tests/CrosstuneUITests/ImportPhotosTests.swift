@@ -1256,10 +1256,12 @@ struct ImportPhotosTests {
 
         var end = End.keepsTheYes
         private(set) var count = 0
+        private(set) var endedCount = 0
 
         /// Gives nil when the sync is still out, which then ends only once it is cancelled.
         func start() async -> End? {
             count += 1
+            defer { endedCount += 1 }
             while end == .isHeld, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(2)) }
             return [.isTooSlow, .isOut].contains(end) ? nil : end
         }
@@ -2231,6 +2233,41 @@ struct ImportPhotosTests {
         #expect(service.sentPages == (isTurnedOffMeanwhile ? [1, 2] : [1, 2, 3, 4]))
         #expect(time.held == 0)
         #expect(model.isReadingWithAI == false)
+    }
+
+    /// The person can have turned AI off on another device while this one was locked.
+    @Test func thePageThatWaitedSyncsAgainOnReturn() async throws {
+        let (service, syncs) = (FakeImportService(limit: nil), Syncs())
+        service.hold(1, 2)
+        let (model, makePress) = try await ready(for: .continueOnPhotos, service, syncs)
+        try await add(photos(2, from: 2), to: model)
+        try await makePress()
+        try await eventually { service.sentPages == [1, 2] }
+        model.sentReads.appDidMove(toBackground: true)
+        service.release(1, 2)
+        try await eventually { service.askedPages == [1, 2, 3] && service.running == 0 }
+        syncs.end = .bringsANo
+        model.sentReads.appDidMove(toBackground: false)
+        try await eventually { model.photos.isReading == false }
+        #expect(service.sentPages == [1, 2])
+        #expect(syncs.count == 2)
+    }
+
+    /// The phone can lock during the first sync of a press.
+    @Test func aSyncThatFailsInTheBackgroundAsksNothing() async throws {
+        let (service, syncs) = (FakeImportService(limit: nil), Syncs())
+        let (model, makePress) = try await ready(for: .continueOnPhotos, service, syncs)
+        syncs.end = .isHeld
+        try await makePress()
+        try await eventually { syncs.count == 1 }
+        model.sentReads.appDidMove(toBackground: true)
+        syncs.end = .fails
+        try await eventually { syncs.endedCount == 1 }
+        syncs.end = .keepsTheYes
+        model.sentReads.appDidMove(toBackground: false)
+        try await eventually { model.photos.isReading == false }
+        #expect(service.sentPages == [1])
+        #expect(isAskingAboutAI(model) == false)
     }
 
     /// Closing covers sign-out and another account, which close the import too.

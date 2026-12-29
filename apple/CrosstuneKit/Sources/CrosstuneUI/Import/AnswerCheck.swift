@@ -6,7 +6,8 @@ import CrosstuneSync
 ///
 /// The person can have turned AI off on another device, which this one learns only from a sync. So the
 /// first check of a press syncs before it trusts a yes that is stored here, and later checks of the
-/// same press read the stored answer alone.
+/// same press read the stored answer alone. The app can be in the background for long, so the first
+/// check after its return syncs again.
 @MainActor
 final class AnswerCheck {
     /// How long the person waits for the sync before they are asked.
@@ -21,6 +22,8 @@ final class AnswerCheck {
     private var isCancelled = false
     /// Nil until the first check has ended.
     private var firstResult: Bool?
+    /// Changes when a check that is still under way must start again.
+    private var restartCount = 0
 
     /// Whether the press must lead to the question about AI, as its sync brought no yes.
     var needsQuestion: Bool { sync != nil && firstResult == false }
@@ -67,9 +70,22 @@ final class AnswerCheck {
 
     /// Ask right before each send. A sync that fails or takes too long gives no, so the person is asked.
     func isAllowed() async -> Bool {
-        let isAllowed = await isAllowedNow()
-        if firstResult == nil { firstResult = isAllowed }
-        return isAllowed
+        while true {
+            let restartCount = restartCount
+            let isAllowed = await isAllowedNow()
+            guard restartCount == self.restartCount else { continue }
+            if firstResult == nil { firstResult = isAllowed }
+            return isAllowed
+        }
+    }
+
+    /// Makes the next check sync again. Call it when the app returns from the background, where a sync
+    /// can fail and an answer from another device does not arrive.
+    func forgetSync() {
+        syncing?.cancel()
+        syncing = nil
+        firstResult = nil
+        restartCount += 1
     }
 
     private func isAllowedNow() async -> Bool {

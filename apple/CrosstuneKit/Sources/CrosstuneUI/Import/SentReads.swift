@@ -13,6 +13,8 @@ final class SentReads {
     private var ids: Set<UUID> = []
     /// Takes background time from the system. A test counts the holds.
     @ObservationIgnored var holdBackgroundTime: BackgroundTimeHolder = DeviceBackgroundTime.holder
+    /// Runs when the app returns from the background, before anything that waited for it goes on.
+    @ObservationIgnored var appWillGoOn: () -> Void = {}
     @ObservationIgnored private var hold: (any BackgroundTimeHold)?
     @ObservationIgnored private var isInBackground = false
     /// The sends that wait until the app returns.
@@ -53,6 +55,7 @@ final class SentReads {
             endHold()
             hold = holdBackgroundTime("Read an import with AI")
         }
+        appWillGoOn()
         resumeWaiters()
     }
 
