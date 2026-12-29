@@ -64,6 +64,27 @@ enum ImportFile {
         return data
     }
 
+    private static let zipStart: [UInt8] = [0x50, 0x4B, 0x03, 0x04]
+    /// How a PNG, a JPEG, and a PDF start.
+    private static let startsOfOtherFiles: [[UInt8]] = [
+        [0x89, 0x50, 0x4E, 0x47], [0xFF, 0xD8, 0xFF], [0x25, 0x50, 0x44, 0x46, 0x2D],
+    ]
+    private static let startsOfUTF16: [[UInt8]] = [[0xFF, 0xFE], [0xFE, 0xFF]]
+
+    /// Gives the kind to read a file as, since its name can be wrong: a zip file is an Excel file under
+    /// every name. Nil is a text of no known kind.
+    ///
+    /// - Throws: ``ReadError/unreadable`` when the name says that the file holds text and it does not.
+    static func kind(of data: Data, at url: URL) throws(ReadError) -> ImportFileKind? {
+        let named = ImportFileKind(url)
+        if named == .xlsx || data.starts(with: zipStart) { return .xlsx }
+        // Only a text in UTF-16 holds zeros.
+        let canHoldZeros = startsOfUTF16.contains { data.starts(with: $0) }
+        guard !startsOfOtherFiles.contains(where: { data.starts(with: $0) }), canHoldZeros || !data.contains(0)
+        else { throw .unreadable }
+        return named
+    }
+
     /// Asks for a file that is outside the app's sandbox, as every file from the picker is.
     struct Access: Sendable {
         /// Gives false for a file that needs no access, which must then not be closed.

@@ -59,13 +59,13 @@ enum FoundData: Sendable {
         return tabs.count == 1 ? .table(try ReadTable(first.found, played: played)) : .workbook(found)
     }
 
-    /// Reads the bytes of a file, by the kind that its name gives, and tells the file apart from others.
-    /// A file of no known kind is read as text.
+    /// Reads the bytes of a file, by the kind that ``ImportFile/kind(of:at:)`` gives, and tells the file
+    /// apart from others. A file of no known kind is read as text.
     static func inFile(
         _ data: Data, at url: URL, played: Set<String>, parser: ImportParser,
         readList: (String) async throws -> ListRead
     ) async throws -> (FoundData, ListIdentity) {
-        switch ImportFileKind(url) {
+        switch try ImportFile.kind(of: data, at: url) {
         case .xlsx:
             let found = try await parser.run {
                 try inWorkbook(

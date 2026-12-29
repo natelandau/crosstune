@@ -519,6 +519,41 @@ struct ImportSourcesTests {
         #expect(model.canOpenFiles)
     }
 
+    /// Files whose names say that they hold text. A failure is nil for one that opens.
+    nonisolated static let filesNamedAsText: [(name: String, bytes: Data, failure: String?)] = {
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data("tune\nkey".utf8)
+        let utf16 = "Title,Key\nSally Ann,A".data(using: .utf16)
+        return [
+            ("tunes.txt", png, ImportCopy.fileNotReadable),
+            ("tunes.csv", Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data("tune,key".utf8), ImportCopy.fileNotReadable),
+            ("tunes.tsv", Data("%PDF-1.7\ntune\tkey".utf8), ImportCopy.fileNotReadable),
+            ("tunes.txt", Data("PK\u{3}\u{4}tune".utf8), ImportCopy.fileNotReadable),
+            ("tunes.csv", Data("tune,\0key".utf8), ImportCopy.fileNotReadable),
+            ("tunes.csv", utf16 ?? Data(), nil),
+            ("tunes.txt", utf16 ?? Data(), nil),
+        ]
+    }()
+
+    @Test(arguments: filesNamedAsText)
+    func aFileNamedAsTextIsReadOnlyWhenItHoldsText(name: String, bytes: Data, failure: String?) async throws {
+        let model = try await opened(isWide: true)
+        model.readFile = { _ in bytes }
+        model.openFiles([root.url.appending(path: name)])
+        try await eventually { !model.isReading }
+        #expect(model.failure == failure)
+        #expect(model.page == (failure == nil ? .review : .file))
+    }
+
+    @Test(arguments: ["tunes.csv", "tunes.txt"])
+    func anExcelFileOpensUnderAnotherName(name: String) async throws {
+        let model = try await opened(isWide: true)
+        let workbook = SharedCases.root.appending(path: "import/workbooks/inline-strings.xlsx")
+        model.readFile = { _ in try Data(contentsOf: workbook) }
+        model.openFiles([root.url.appending(path: name)])
+        try await eventually { !model.isReading }
+        #expect(model.review?.rows.map(\.tune.title) == ["Lost Girl"])
+    }
+
     @Test(arguments: [("tunes.txt", "\n \n"), ("tunes.csv", "-,-\n,-")])
     func aFileWithNoTunesSaysSo(name: String, content: String) async throws {
         let model = try await opened(isWide: true)
