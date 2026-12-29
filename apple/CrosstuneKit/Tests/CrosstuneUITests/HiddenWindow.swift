@@ -29,10 +29,8 @@
     private class HiddenWindow: NSWindow {
         private var ownFieldEditor: NSTextView?
 
-        /// SwiftUI's text fields share one field editor in the whole process, so a field that gets
-        /// focus in one window ends the typing in every other. An app has one key window, but suites
-        /// that run at the same time each have their own. This window gives its fields an editor of
-        /// the same class that no other window uses.
+        /// SwiftUI's text fields in different windows can share one field editor, so focus in one can
+        /// end the typing in another. Suites run at the same time, so each window here has its own.
         override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
             guard let field = object as? NSTextField, let shared = field.cell?.fieldEditor(for: field) else {
                 return super.fieldEditor(createFlag, for: object)
