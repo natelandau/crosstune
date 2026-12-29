@@ -148,9 +148,9 @@ struct ScanImport: ViewModifier {
                         }, .photoLibrary)
                 }
                 .fullScreenCover(isPresented: shows(.scan)) {
-                    ScanSheet(onFinish: { images in
+                    ScanSheet(onFinish: { pages in
                         onPick(
-                            images.enumerated().map { offset, image in
+                            (0..<pages.count).compactMap(pages.image).enumerated().map { offset, image in
                                 let scanned = ScannedImage(image: image)
                                 return ScanPick(name: ScanImport.scannedPageName(offset)) {
                                     try PreparedScan.make(from: scanned.image)

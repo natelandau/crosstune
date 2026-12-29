@@ -38,9 +38,7 @@ struct PhotoPickers: ViewModifier {
             }
             #if os(iOS)
                 .fullScreenCover(isPresented: shows(.camera)) {
-                    ScanSheet(onFinish: { images in
-                        model.addPhotos(images.enumerated().map { .scanned($1, place: $0) })
-                    })
+                    ScanSheet(onFinish: { model.addPhotos(ChosenPhoto.scanned($0)) })
                 }
             #endif
     }

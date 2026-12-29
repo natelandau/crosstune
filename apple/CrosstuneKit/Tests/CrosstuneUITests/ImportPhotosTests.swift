@@ -2222,6 +2222,20 @@ struct ImportPhotosTests {
         try await eventually { model.photos.isPreparing == false }
     }
 
+    /// Each image of a long scan takes much memory.
+    @Test func onlyTheScannedPagesWithRoomAreMade() async throws {
+        try await seed(photos: true)
+        let model = try await holding(0, FakeImportService(limit: 2))
+        var made: [Int] = []
+        let scan = ScannedPages(count: 5) { place in
+            made.append(place)
+            return Self.image(gray: place)
+        }
+        try await add(ChosenPhoto.scanned(scan), to: model)
+        #expect(made == [0, 1])
+        #expect(model.photos.pages.count == 2)
+    }
+
     @Test(arguments: [(limit: 2, held: 2), (limit: nil, held: 20)] as [(limit: Int?, held: Int)])
     func noMorePhotosAreTakenThanCanBeRead(limit: Int?, held: Int) async throws {
         try await seed(photos: true)

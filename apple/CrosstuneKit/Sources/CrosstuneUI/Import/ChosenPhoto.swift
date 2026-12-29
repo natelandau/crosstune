@@ -19,9 +19,14 @@ struct ChosenPhoto: Sendable {
         return ChosenPhoto(name: url.lastPathComponent) { try PageImage.make(from: try await bytes.value) }
     }
 
-    /// A page from the document camera.
-    static func scanned(_ image: CGImage, place: Int) -> ChosenPhoto {
-        ChosenPhoto(name: ScanImport.scannedPageName(place)) { try PageImage.make(from: image) }
+    /// The pages of the document camera, each made only when it is prepared.
+    @MainActor static func scanned(_ pages: ScannedPages) -> [ChosenPhoto] {
+        (0..<pages.count).map { place in
+            ChosenPhoto(name: ScanImport.scannedPageName(place)) {
+                guard let image = await pages.image(place) else { throw PreparedScan.Error.undecodable }
+                return try PageImage.make(from: image)
+            }
+        }
     }
 }
 
