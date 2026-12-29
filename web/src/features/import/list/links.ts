@@ -1,3 +1,4 @@
+import { appendAll } from './appendAll'
 import { hasLetterOrNumber, isWhitespace, isWordCharacter, lowerAscii } from './characters'
 import { addressCharacter, type LineCharacter, type LineLink } from './lineCharacters'
 import { isMarker } from './markers'
@@ -220,22 +221,17 @@ export function isLabelText(text: string): boolean {
 export function readLinks(line: string): LineCharacter[] {
   const characters = Array.from(line)
   const read: LineCharacter[] = []
-  const append = (added: readonly LineCharacter[]) => {
-    for (const character of added) read.push(character)
-  }
-
   let index = 0
   for (const { start, end, textEnd, url } of findMarkdownLinks(characters)) {
     const isImage = start > index && characters[start - 1] === '!'
-    append(readBareAddresses(characters, index, isImage ? start - 1 : start, null))
+    appendAll(read, readBareAddresses(characters, index, isImage ? start - 1 : start, null))
 
     const link: LineLink = { url, isLabel: false }
     const text = readBareAddresses(characters, start + 1, textEnd, link)
     const words = text.map(({ character, address }) => (address ? ' ' : character)).join('')
-    if (isLabelText(words)) append([addressCharacter({ url, isLabel: true })])
-    else append(text)
+    if (isLabelText(words)) read.push(addressCharacter({ url, isLabel: true }))
+    else appendAll(read, text)
     index = end
   }
-  append(readBareAddresses(characters, index, characters.length, null))
-  return read
+  return appendAll(read, readBareAddresses(characters, index, characters.length, null))
 }
