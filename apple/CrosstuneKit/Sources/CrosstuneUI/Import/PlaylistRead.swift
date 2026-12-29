@@ -1,5 +1,6 @@
 import CrosstuneCommands
 import CrosstuneSync
+import CrosstuneVocabulary
 
 /// What was read of one playlist so far. A read that stopped goes on from here.
 struct PlaylistRead {

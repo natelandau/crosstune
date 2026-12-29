@@ -56,20 +56,15 @@ public func resolveLinks<C: Clock>(
         let known = tune.links.compactMap { links[$0.url] }
         if let link = known.first(where: { nameOfTrack($0) != nil }) {
             named.title = cleanTrackTitle(nameOfTrack(link) ?? "")
-            named.performer = tune.performer ?? textOf(link.performer)
+            named.performer = tune.performer ?? link.performer?.nilIfBlank
         }
-        named.links = tune.links.map { FoundLink(url: $0.url, title: $0.title ?? textOf(links[$0.url]?.title)) }
+        named.links = tune.links.map { FoundLink(url: $0.url, title: $0.title ?? links[$0.url]?.title?.nilIfBlank) }
         return named
     }
 }
 
-private func nameOfTrack(_ link: ResolvedLink) -> String? { textOf(link.trackTitle) ?? textOf(link.title) }
-
-/// The text of a name, or nil when there is none.
-private func textOf(_ name: String?) -> String? {
-    guard let name else { return nil }
-    let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    return text.isEmpty ? nil : text
+private func nameOfTrack(_ link: ResolvedLink) -> String? {
+    link.trackTitle?.nilIfBlank ?? link.title?.nilIfBlank
 }
 
 private enum LookupEvent: Sendable {
