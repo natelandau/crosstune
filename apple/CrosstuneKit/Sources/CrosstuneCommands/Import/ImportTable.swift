@@ -115,12 +115,18 @@ struct ColumnValues {
 
     /// Whether more than half of the column's values match. A column with no values never does.
     func moreThanHalf(of column: Int, where matches: (TableCell) -> Bool) throws -> Bool {
+        let count = rows[column].count
+        var matchCount = 0
+        var otherCount = 0
         var check = CancellationCheck()
-        let matchCount = try self[column].count { cell in
+        for cell in self[column] {
             try check.step()
-            return matches(cell)
+            if matches(cell) { matchCount += 1 } else { otherCount += 1 }
+            // The cells that are left cannot change the answer.
+            if 2 * matchCount > count { return true }
+            if 2 * otherCount >= count { return false }
         }
-        return 2 * matchCount > rows[column].count
+        return false
     }
 }
 
