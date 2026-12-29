@@ -35,3 +35,5 @@ export const APP_STORE_ID = '6817756289'
 export const APP_STORE_URL = `https://apps.apple.com/app/id${APP_STORE_ID}`
 export const DOWNLOAD_ON_APP_STORE = 'Download on the App Store'
 export const APP_STORE = 'App Store'
+/** The footer's link to the licenses of the open source code in the site. */
+export const ACKNOWLEDGEMENTS = 'Acknowledgements'
