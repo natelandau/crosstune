@@ -22,7 +22,10 @@ def test_every_listed_file_exists(folder: str) -> None:
 
 @pytest.mark.parametrize("folder", RULES)
 def test_every_reader_references_its_folder(folder: str) -> None:
-    """A reader names the folder itself or uses a listed helper that does."""
+    """A reader names its folder, directly or through a listed helper.
+
+    A Swift reader can also build the path from the shared fixtures root.
+    """
     readers = {path: (ROOT / path).read_text() for path in RULES[folder]["readers"]}
     helper_names = [
         name
@@ -30,13 +33,15 @@ def test_every_reader_references_its_folder(folder: str) -> None:
         if f"fixtures/{folder}" in text
         for name in [
             Path(path).stem,
-            *re.findall(r"^(?:struct|enum|class) (\w+)", text, re.MULTILINE),
+            *re.findall(r"^(?:struct|enum|class|func) (\w+)", text, re.MULTILINE),
         ]
     ]
     unrelated = [
         path
         for path, text in readers.items()
-        if f"fixtures/{folder}" not in text and not any(name in text for name in helper_names)
+        if f"fixtures/{folder}" not in text
+        and f'SharedCases.root.appending(path: "{folder}/' not in text
+        and not any(name in text for name in helper_names)
     ]
     assert not unrelated, f"{folder}: readers that never reach fixtures/{folder}: {unrelated}"
 
