@@ -1,9 +1,7 @@
-import { useLayoutEffect, useRef } from 'react'
 import { useOnline } from '../../../sync/SyncProvider'
 import { countTunes } from '../../../text/format'
 import { Button } from '../../../ui/Button'
 import { Group } from '../../../ui/form/Group'
-import { restoreFocusIfLost } from '../../../ui/paneFocus'
 import { TRY_AGAIN } from '../../recordings/export/exportCopy'
 import {
   NO_TUNES_ON_PAGE,
@@ -14,6 +12,7 @@ import {
   retryPageName,
 } from '../importCopy'
 import type { PhotoSession } from '../useImport'
+import { useRestoredPageFocus } from '../useRestoredPageFocus'
 import { PhotosBlockNote } from './PhotosBlockNote'
 import { ReadingBar } from './ReadingPage'
 import type { PhotoPage } from './usePhotoPages'
@@ -40,13 +39,7 @@ export function ReadingPhotosPage({
 }) {
   const { pages, results, placeRead: place, canRetry, retry } = photos
   const online = useOnline()
-  const content = useRef<HTMLDivElement>(null)
-  // Try Again leaves the page as it is pressed, with the focus on it.
-  useLayoutEffect(() => {
-    restoreFocusIfLost(() =>
-      content.current?.closest<HTMLElement>('[data-pane-focus]')?.focus({ preventScroll: true }),
-    )
-  }, [results])
+  const content = useRestoredPageFocus(results)
 
   const isStopped = place === null && pages.some(({ id }) => results.get(id)?.kind !== 'ok')
   const image = place === null ? null : pages[place]?.image

@@ -1,9 +1,7 @@
 import { Table } from 'lucide-react'
-import { useLayoutEffect, useRef } from 'react'
 import { useFrame } from '../../../platform/frame'
 import { Button } from '../../../ui/Button'
 import { FeatureIcon } from '../../../ui/FeatureIcon'
-import { restoreFocusIfLost } from '../../../ui/paneFocus'
 import { unavailableNow } from '../../links/findRecordingsCopy'
 import { TRY_AGAIN } from '../../recordings/export/exportCopy'
 import {
@@ -24,6 +22,7 @@ import { ImportHelp } from '../ImportHelp'
 import { ImportNote } from '../ImportNote'
 import { SourceLayout } from '../sources/SourceLayout'
 import type { SheetsSession } from '../useImport'
+import { useRestoredPageFocus } from '../useRestoredPageFocus'
 
 const HELP = { label: HELP_WITH_GOOGLE_SHEETS, href: SHEETS_HELP_URL }
 
@@ -46,13 +45,7 @@ export function ContinueWithGoogle({ sheets }: { sheets: SheetsSession }) {
 
 function ProblemNote({ sheets }: { sheets: SheetsSession }) {
   const { problem, load } = sheets
-  const content = useRef<HTMLDivElement>(null)
-  // Try Again leaves the page as it is pressed, with the focus on it.
-  useLayoutEffect(() => {
-    restoreFocusIfLost(() =>
-      content.current?.closest<HTMLElement>('[data-pane-focus]')?.focus({ preventScroll: true }),
-    )
-  }, [problem])
+  const content = useRestoredPageFocus(problem)
   return (
     <div ref={content}>
       {problem === 'offline' ? (

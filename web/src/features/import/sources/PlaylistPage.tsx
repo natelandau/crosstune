@@ -1,9 +1,7 @@
-import { useLayoutEffect, useRef } from 'react'
 import { useFrame } from '../../../platform/frame'
 import { Button } from '../../../ui/Button'
 import { Group } from '../../../ui/form/Group'
 import { TextField } from '../../../ui/form/TextField'
-import { restoreFocusIfLost } from '../../../ui/paneFocus'
 import { TRY_AGAIN } from '../../recordings/export/exportCopy'
 import {
   continueWithTunesLabel,
@@ -25,6 +23,7 @@ import {
 import { ImportHelp } from '../ImportHelp'
 import { ImportNote } from '../ImportNote'
 import type { PlaylistSession } from '../useImport'
+import { useRestoredPageFocus } from '../useRestoredPageFocus'
 import { ReadingSpinner } from './ReadingPage'
 import { SourceLayout } from './SourceLayout'
 
@@ -103,13 +102,7 @@ export function PlaylistPage({ playlist }: { playlist: PlaylistSession }) {
 /** Shows how far a playlist is read. A read that stopped offers the rest of it, or the part. */
 export function ReadingPlaylistPage({ playlist }: { playlist: PlaylistSession }) {
   const { count, part, readOn, takePart } = playlist
-  const content = useRef<HTMLDivElement>(null)
-  // Try Again leaves the page as it is pressed, with the focus on it.
-  useLayoutEffect(() => {
-    restoreFocusIfLost(() =>
-      content.current?.closest<HTMLElement>('[data-pane-focus]')?.focus({ preventScroll: true }),
-    )
-  }, [part])
+  const content = useRestoredPageFocus(part)
   return (
     <div ref={content}>
       {!part && <ReadingSpinner text={READING_PLAYLIST} count={count} />}
