@@ -11,6 +11,9 @@ paths := "--path site/ --path scripts/gate-cache.sh --path scripts/settings.just
 # The root tooling environment that `uv run --project ..` runs ruff, ty, and typos from
 uv_paths := "--path pyproject.toml --path uv.lock --path .python-version"
 
+# The web app's code that the site's build imports
+shared_paths := "--path web/licenses/licenseFile.ts"
+
 [default]
 _default:
     @just --list site
@@ -28,7 +31,7 @@ format:
 # Type check with astro check
 [group('lint')]
 tsc:
-    {{ gate }} site-tsc {{ paths }} pnpm astro check
+    {{ gate }} site-tsc {{ paths }} {{ shared_paths }} pnpm astro check
 
 # Spell check the site and the brand sources it is built from
 [group('lint')]
@@ -38,7 +41,7 @@ typos:
 # Find unused files, exports, and dependencies with knip
 [group('lint')]
 deadcode:
-    {{ gate }} site-knip {{ paths }} --path .gitignore pnpm knip
+    {{ gate }} site-knip {{ paths }} {{ shared_paths }} --path .gitignore pnpm knip
 
 # Run all linters
 [group('lint')]
@@ -54,7 +57,7 @@ fix:
 [group('test')]
 [arg("args", help="Arguments for vitest")]
 test *args:
-    {{ gate }} site-test {{ paths }} --path brand/ --path analytics/tracking-plan.json --path web/src/features/plan/planCopy.ts --argc "$#" --file .env --tool 'node --version' --junit .cache/junit/site-test just _test "$@"
+    {{ gate }} site-test {{ paths }} {{ shared_paths }} --path brand/ --path analytics/tracking-plan.json --path web/src/features/plan/planCopy.ts --argc "$#" --file .env --tool 'node --version' --junit .cache/junit/site-test just _test "$@"
 
 _test *args:
     pnpm astro build
