@@ -873,17 +873,45 @@ struct ImportModelTests {
             ])
     }
 
-    @Test func anExistingListTakesTheTunes() async throws {
-        try await seed()
-        let listID = try await store.write { writer in try writer.createList("Jam", at: noon) }
+    @Test(arguments: [false, true])
+    func anExistingListTakesTheTunes(isOnListAlready: Bool) async throws {
+        try await seed(titles: ["Cluck Old Hen"])
+        let held = try #require(try await storedTunes().first).userTune.id
+        let listID = try await store.write { writer in
+            let listID = try writer.createList("Jam", at: noon)
+            if isOnListAlready { try writer.addTunesToList(listID: listID, userTuneIDs: [held], at: noon) }
+            return listID
+        }
         let sink = RecordingAnalyticsSink()
         let model = await reviewing("Cluck Old Hen", analytics: sink.client)
+        model.review?.answer(.merge(with: held), row: "row-0")
         model.review?.listKey = .existing(listID)
         model.readyMainButton(after: model.mainButtonWait)
         try await model.add()
 
-        #expect(sink.captures.map(\.name).contains("tunes_added_to_list"))
+        #expect(sink.captures.map(\.name).contains("tunes_added_to_list") == !isOnListAlready)
+        #expect(sink.captures.last?.name == "import_completed")
         #expect(sink.captures.last?.properties["list"] == .string("existing"))
+    }
+
+    @Test func aNewListCountsATuneOfTwoRowsOnce() async throws {
+        try await seed(titles: ["Cluck Old Hen"])
+        let held = try #require(try await storedTunes().first).userTune.id
+        let sink = RecordingAnalyticsSink()
+        // One tune fewer than rows is another bucket.
+        let others = (1...8).map { "Tune \($0)" }
+        let model = await reviewing(
+            (["Cluck Old Hen", "Cluck Old Hen"] + others).joined(separator: "\n"), analytics: sink.client)
+        let review = try #require(model.review)
+        for row in ["row-0", "row-1"] { review.answer(.merge(with: held), row: row) }
+        review.listKey = .new
+        review.listName = "Fall jam"
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+
+        #expect(model.page == .done(added: 8, merged: 2))
+        let created = try #require(sink.captures.first { $0.name == "list_created" })
+        #expect(created.properties["count_bucket"] == .string(Bucket.count(9)))
     }
 
     // MARK: Files

@@ -103,10 +103,11 @@ private func listedUserTuneIDs(_ store: CrosstuneStore, _ listID: String) async 
         try await commands.updateTune(held.tuneID, patch: TunePatch(genre: .value("Old-time")))
         try await commands.removeLink(removedID)
 
-        let result = try await commands.importTunes(plan([first, second]))
+        let result = try await commands.importTunes(plan([first, second], list: .new(name: "Jam")))
 
         #expect(result.userTuneIDs == [held.userTuneID, held.userTuneID])
         #expect(result.merged == 2)
+        #expect(result.addedToList == 1)
         let entry = try await catalogTune(store, held.userTuneID)
         #expect(entry.tune.title == "Cluck Old Hen")
         #expect(entry.tune.genre == "Old-time")
@@ -260,6 +261,7 @@ private func listedUserTuneIDs(_ store: CrosstuneStore, _ listID: String) async 
 
         #expect(result.listID == listID)
         #expect(result.listCreated == false)
+        #expect(result.addedToList == 3)
         let items = try await store.read { db in try ListItem.filter(Column("list_id") == listID).fetchAll(db) }
         // A tune already on the list keeps its place, and no tune is on it twice
         let new = result.userTuneIDs

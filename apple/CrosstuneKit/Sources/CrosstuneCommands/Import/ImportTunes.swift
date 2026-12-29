@@ -45,6 +45,8 @@ public struct ImportResult: Equatable, Sendable {
     /// The list the tunes went on, if any.
     public let listID: String?
     public let listCreated: Bool
+    /// How many tunes the list took, each counted once, without those that were on it already.
+    public let addedToList: Int
 }
 
 extension StoreWriter {
@@ -87,11 +89,11 @@ extension StoreWriter {
             listID = try createList(name, at: time)
             listCreated = true
         }
-        if let listID { try addTunesToList(listID: listID, userTuneIDs: userTuneIDs, at: time) }
+        let addedToList = try listID.map { try addTunesToList(listID: $0, userTuneIDs: userTuneIDs, at: time).added }
         try addInstruments(clerkUserID: plan.clerkUserID, instruments: plan.turnOn, at: time)
         return ImportResult(
             userTuneIDs: userTuneIDs, added: userTuneIDs.count - merged, merged: merged, listID: listID,
-            listCreated: listCreated)
+            listCreated: listCreated, addedToList: addedToList ?? 0)
     }
 
     /// Refuses the import when a row merges into a tune that is deleted or missing.

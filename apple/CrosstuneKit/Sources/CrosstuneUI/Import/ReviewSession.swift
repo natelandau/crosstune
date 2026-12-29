@@ -544,10 +544,12 @@ public final class ReviewSession {
             throw ReviewChanged()
         }
         if let listID = result.listID {
-            let count = result.userTuneIDs.count
-            analytics.send(
-                result.listCreated
-                    ? .listCreated(listID: listID, count: count) : .tunesAddedToList(listID: listID, count: count))
+            let count = result.addedToList
+            if result.listCreated {
+                analytics.send(.listCreated(listID: listID, count: count))
+            } else if count > 0 {
+                analytics.send(.tunesAddedToList(listID: listID, count: count))
+            }
         }
         analytics.send(
             .importCompleted(
