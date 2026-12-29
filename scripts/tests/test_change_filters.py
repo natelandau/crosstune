@@ -97,6 +97,7 @@ AREAS = {
             "apple/scripts/scrub-env.sh",
             "apple/scripts/xcodebuild.sh",
             "apple/scripts/source_packages.py",
+            "apple/scripts/acknowledgements.py",
             "fixtures/**",
             "api/openapi.json",
             "analytics/tracking-plan.json",
@@ -111,7 +112,7 @@ AREAS = {
             "scripts/settings.just",
             ".github/workflows/apple.yml",
         ),
-        ci_only=(".github/workflows/apple.yml",),
+        ci_only=("apple/scripts/acknowledgements.py", ".github/workflows/apple.yml"),
     ),
     "analytics": Area(
         workflow="analytics.yml",

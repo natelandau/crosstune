@@ -252,6 +252,14 @@ repos:
         pass_filenames: false
         files: ^apple/(Config/Info\.plist|scripts/info_plist\.py)$
 
+      - id: apple-acknowledgements
+        groups: [module-lint]
+        name: apple acknowledgements
+        entry: just apple::acknowledgements-check
+        language: system
+        pass_filenames: false
+        files: ^apple/(CrosstuneKit/(Package\.(resolved|swift)|Sources/CrosstuneUI/Resources/Acknowledgements\.json)|scripts/(acknowledgements|source_packages)\.py)$
+
       - id: analytics-check
         groups: [module-lint]
         name: tracking plan

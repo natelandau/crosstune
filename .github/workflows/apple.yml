@@ -5,11 +5,12 @@ on:
   pull_request:
     paths: &paths
       - "apple/**"
-      # The scripts workflow checks the tooling scripts; the Apple jobs run only these three.
+      # The scripts workflow checks the tooling scripts; the Apple jobs run only these four.
       - "!apple/scripts/**"
       - "apple/scripts/scrub-env.sh"
       - "apple/scripts/xcodebuild.sh"
       - "apple/scripts/source_packages.py"
+      - "apple/scripts/acknowledgements.py"
       - "fixtures/**"
       - "api/openapi.json"
       - "analytics/tracking-plan.json"
@@ -102,6 +103,9 @@ jobs:
       # `just test` then reuses the build.
       - run: just build-tests
         timeout-minutes: 20
+      # `just lint` compared only names and versions: the package sources were not here yet.
+      - name: compare the acknowledgements with the package sources
+        run: just acknowledgements-check
       # Saved before the tests run, so a failing test still keeps the fetch for the next run.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         if: ${{ github.ref == 'refs/heads/main' && steps.packages-restore.outputs.cache-hit != 'true' }}
