@@ -561,6 +561,16 @@ private let link = "https://tidal.com/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456
         #expect((1..<7).contains(sleep.waits.count))
     }
 
+    /// A busy music service can ask for many minutes.
+    @Test func aLongWaitEndsTheRequestAtOnce() async {
+        let server = FakeImportServer(.limit("wait", retryAfter: "60"), .limit("wait", retryAfter: "61"), .read())
+
+        await #expect(throws: ImportFailure.other) { try await withAccount(server).playlist(link, position: nil) }
+
+        #expect(sleep.waits == [.seconds(60)])
+        #expect(server.sent.count == 2)
+    }
+
     // MARK: What the API found
 
     @Test func aPhotoGivesTunesOnItsPageAndKeepsValuesItDoesNotKnow() async throws {

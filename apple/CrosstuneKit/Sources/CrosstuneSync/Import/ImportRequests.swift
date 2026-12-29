@@ -22,6 +22,8 @@ struct ImportRequests: Sendable {
 
     /// How many times one request waits for a busy API before it fails.
     private static let maxWaits = 3
+    /// A request that would have to wait longer fails at once, as the person waits for it too.
+    private static let longestWaitSeconds = 60
 
     let isOffline: @Sendable @MainActor () -> Bool
     let sleep: Sleeper
@@ -55,11 +57,12 @@ struct ImportRequests: Sendable {
             }
             switch answer {
             case .ok(let body): return body
-            case .failed(429, let problem, let retryAfter) where problem?.limit == .wait && waits < Self.maxWaits:
+            case .failed(429, let problem, let retryAfter)
+            where problem?.limit == .wait && waits < Self.maxWaits
+                && Self.secondsToWait(retryAfter) <= Self.longestWaitSeconds:
                 waits += 1
-                let seconds = LiveSyncAPI.seconds(retryAfter) ?? SyncEngine.defaultRetryAfterSeconds
                 do {
-                    try await sleep(.seconds(seconds))
+                    try await sleep(.seconds(Self.secondsToWait(retryAfter)))
                 } catch {
                     throw FailedImportRequest(error: CancellationError())
                 }
@@ -69,6 +72,10 @@ struct ImportRequests: Sendable {
                     wasAnswered: ["refused", "unreadable"].contains(problem?.readFailure))
             }
         }
+    }
+
+    private static func secondsToWait(_ retryAfter: String?) -> Int {
+        LiveSyncAPI.seconds(retryAfter) ?? SyncEngine.defaultRetryAfterSeconds
     }
 
     private static func failure(
