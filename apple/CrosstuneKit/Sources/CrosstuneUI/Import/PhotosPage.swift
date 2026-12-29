@@ -12,7 +12,7 @@ struct PhotosPage: View {
                     if let note = model.photosNote {
                         ImportNote(text: note, model: model)
                     }
-                    VStack(spacing: 12) {
+                    MacDropArea {
                         if model.photos.pages.isEmpty {
                             DropAreaSymbol()
                         } else {
@@ -28,13 +28,6 @@ struct PhotosPage: View {
                             .buttonStyle(.macSecondary)
                             .disabled(model.roomForPhotos == 0)
                     }
-                    .multilineTextAlignment(.center)
-                    .padding(16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: PageStyle.surfaceRadius)
-                            .strokeBorder(Palette.borderStrong, style: PageStyle.dashedOutline)
-                    }
                 }
             }
         }
@@ -46,14 +39,7 @@ struct PhotosPage: View {
                 if let note = model.photosNote {
                     ImportNoteSection(ImportNote(text: note, model: model))
                 }
-                if windowIsRegular {
-                    Section {
-                        Text(ImportCopy.photosIntro)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .listRowInsets(.horizontal, 0)
-                            .listRowBackground(Color.clear)
-                    }
-                }
+                if windowIsRegular { SourceIntroSection(ImportCopy.photosIntro) }
                 Section {
                     if !model.photos.pages.isEmpty {
                         PhotoPagesGrid(model: model)
@@ -70,13 +56,7 @@ struct PhotosPage: View {
                     PhotosAdvice(
                         model: model, advice: windowIsRegular ? ImportCopy.addEveryPage : ImportCopy.includeEveryPage)
                 }
-                Section {
-                    if windowIsRegular {
-                        HowItWorks(guide: .photos)
-                    } else {
-                        ImportHelp(label: ImportCopy.helpWithPhotos, destination: ImportCopy.photosHelpURL)
-                    }
-                }
+                SourceHelpSection(guide: .photos)
             }
         }
     #endif

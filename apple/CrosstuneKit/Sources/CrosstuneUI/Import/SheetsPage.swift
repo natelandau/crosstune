@@ -74,12 +74,7 @@ struct SheetsPage: View {
 
         private var regularPage: some View {
             GroupedForm {
-                Section {
-                    Text(ImportCopy.sheetsIntro)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .listRowInsets(.horizontal, 0)
-                        .listRowBackground(Color.clear)
-                }
+                SourceIntroSection(ImportCopy.sheetsIntro)
                 if let note = model.sheetsNote {
                     ImportNoteSection(ImportNote(text: note))
                 }

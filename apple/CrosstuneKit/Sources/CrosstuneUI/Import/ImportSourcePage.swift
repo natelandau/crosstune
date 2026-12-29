@@ -28,12 +28,7 @@ struct ImportSourcePage: View {
 
         var body: some View {
             GroupedForm {
-                Section {
-                    Text(ImportCopy.sourceIntro)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .listRowInsets(.horizontal, 0)
-                        .listRowBackground(Color.clear)
-                }
+                SourceIntroSection(ImportCopy.sourceIntro)
                 if let note = model.sourcesNote {
                     ImportNoteSection(ImportNote(text: note, model: model))
                 }

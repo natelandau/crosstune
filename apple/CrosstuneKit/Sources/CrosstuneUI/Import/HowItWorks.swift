@@ -66,6 +66,22 @@ struct HowItWorks: View {
         }
     }
 
+    /// The outlined area of a source's page that shows where to drop files.
+    struct MacDropArea<Content: View>: View {
+        @ViewBuilder let content: Content
+
+        var body: some View {
+            VStack(spacing: 12) { content }
+                .multilineTextAlignment(.center)
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay {
+                    RoundedRectangle(cornerRadius: PageStyle.surfaceRadius)
+                        .strokeBorder(Palette.borderStrong, style: PageStyle.dashedOutline)
+                }
+        }
+    }
+
     /// A source's page on the Mac: what the person gives, and beside it how the import goes. It fills
     /// the sheet down to its buttons.
     struct MacSourceLayout<Content: View>: View {
@@ -97,6 +113,40 @@ struct HowItWorks: View {
             .padding(.horizontal, MacStyle.sheetMargin)
             .padding(.top, 4)
             .padding(.bottom, MacStyle.sheetMargin)
+        }
+    }
+#else
+    /// What a page of the import is for, on the page's own background over its form.
+    struct SourceIntroSection: View {
+        private let text: String
+
+        init(_ text: String) { self.text = text }
+
+        var body: some View {
+            Section {
+                Text(text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .listRowInsets(.horizontal, 0)
+                    .listRowBackground(Color.clear)
+            }
+        }
+    }
+
+    /// The end of a source's form: how the import goes in a regular window, and only the link to the
+    /// help in a compact one.
+    struct SourceHelpSection: View {
+        let guide: SourceGuide
+
+        @Environment(\.windowIsRegular) private var windowIsRegular
+
+        var body: some View {
+            Section {
+                if windowIsRegular {
+                    HowItWorks(guide: guide)
+                } else {
+                    ImportHelp(label: guide.helpLabel, destination: guide.helpURL)
+                }
+            }
         }
     }
 #endif

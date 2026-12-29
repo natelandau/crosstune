@@ -32,14 +32,7 @@ struct PlaylistPage: View {
 
         var body: some View {
             GroupedForm {
-                if windowIsRegular {
-                    Section {
-                        Text(ImportCopy.playlistLinkDetailLarge)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .listRowInsets(.horizontal, 0)
-                            .listRowBackground(Color.clear)
-                    }
-                }
+                if windowIsRegular { SourceIntroSection(ImportCopy.playlistLinkDetailLarge) }
                 Section(ImportCopy.playlistLink) { field }
                 if let note = model.playlistNote {
                     ImportNoteSection(ImportNote(text: note))

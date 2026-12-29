@@ -61,13 +61,7 @@ struct PastePage: View {
                 } footer: {
                     Text(windowIsRegular ? ImportCopy.pasteIntro : ImportCopy.pasteNote)
                 }
-                Section {
-                    if windowIsRegular {
-                        HowItWorks(guide: .paste)
-                    } else {
-                        ImportHelp(label: ImportCopy.helpWithPasting, destination: ImportCopy.pasteHelpURL)
-                    }
-                }
+                SourceHelpSection(guide: .paste)
             }
             .opensInField($isTextFocused)
         }

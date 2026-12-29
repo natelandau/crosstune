@@ -10,7 +10,7 @@ struct FilePage: View {
     #if os(macOS)
         var body: some View {
             MacSourceLayout(intro: ImportCopy.fileIntro, guide: .file) {
-                VStack(spacing: 12) {
+                MacDropArea {
                     DropAreaSymbol()
                     Text(ImportCopy.dropAFile)
                         .font(MacStyle.body.weight(.semibold))
@@ -21,13 +21,6 @@ struct FilePage: View {
                     ChooseFileButton(model: model, pickFile: pickFile)
                         .buttonStyle(.macSecondary)
                 }
-                .multilineTextAlignment(.center)
-                .padding(16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay {
-                    RoundedRectangle(cornerRadius: PageStyle.surfaceRadius)
-                        .strokeBorder(Palette.borderStrong, style: PageStyle.dashedOutline)
-                }
             }
         }
     #else
@@ -35,14 +28,7 @@ struct FilePage: View {
 
         var body: some View {
             GroupedForm {
-                if windowIsRegular {
-                    Section {
-                        Text(ImportCopy.fileIntro)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .listRowInsets(.horizontal, 0)
-                            .listRowBackground(Color.clear)
-                    }
-                }
+                if windowIsRegular { SourceIntroSection(ImportCopy.fileIntro) }
                 Section {
                     if windowIsRegular {
                         Text(ImportCopy.dropAFile)
@@ -52,13 +38,7 @@ struct FilePage: View {
                 } footer: {
                     Text(ImportCopy.fileKinds)
                 }
-                Section {
-                    if windowIsRegular {
-                        HowItWorks(guide: .file)
-                    } else {
-                        ImportHelp(label: ImportCopy.helpWithFiles, destination: ImportCopy.filesHelpURL)
-                    }
-                }
+                SourceHelpSection(guide: .file)
             }
         }
     #endif
