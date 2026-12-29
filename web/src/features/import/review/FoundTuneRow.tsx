@@ -17,7 +17,7 @@ import { editTuneName, includeLabel, keyOfTune, moreDetailsName, statusOfTune } 
 import { OPENER, openerMark } from '../openerMark'
 import type { TableRow } from '../table/cells'
 import { isImported, targetLabel, type ColumnTarget } from '../table/targets'
-import { columnText, writtenText } from './columnText'
+import { cellText, columnText } from './columnText'
 import { FoundTuneFields, KeyField, StatusField } from './EditFoundTunePage'
 import { PhotoCrop } from './PhotoCrop'
 import { useReviewContext } from './ReviewContext'
@@ -110,15 +110,22 @@ export function FoundTuneTableHeader() {
 export const SheetRow = memo(function SheetRow({
   tableRow,
   columns,
+  date1904,
 }: {
   tableRow: TableRow
   columns: readonly TuneColumn[]
+  /** True when the table counts the days of its dates from 1904. */
+  date1904: boolean
 }) {
   return (
     <div className="flex min-h-(--target) items-center gap-1 ps-1 pe-1">
       <span className="w-(--target) shrink-0" />
       {columns.map((column, index) => (
-        <ValueText key={index} column={column} text={writtenText(tableRow, index)} />
+        <ValueText
+          key={index}
+          column={column}
+          text={cellText(column.target, tableRow, index, date1904)}
+        />
       ))}
       <span className={MORE_COLUMN} />
     </div>
@@ -151,6 +158,7 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
   actions,
   columns = TUNE_COLUMNS,
   tableRow,
+  date1904 = false,
 }: {
   row: ReviewRow
   /** What its controls call it. */
@@ -167,6 +175,8 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
   columns?: readonly TuneColumn[]
   /** The row of the imported table that the tune came from, with a cell for each column. */
   tableRow?: TableRow
+  /** True when that table counts the days of its dates from 1904. */
+  date1904?: boolean
 }) {
   const [isOpen, setOpen] = useState(false)
   const { tune, key } = row
@@ -228,7 +238,11 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
         )
       default:
         return (
-          <ValueText key={index} column={column} text={columnText(target, tune, tableRow, index)} />
+          <ValueText
+            key={index}
+            column={column}
+            text={columnText(target, tune, tableRow, index, date1904)}
+          />
         )
     }
   }

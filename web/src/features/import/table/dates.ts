@@ -77,9 +77,12 @@ export function findDateOrder(texts: readonly string[]): DateOrder | null {
   return orders.size === 1 && order ? order : null
 }
 
-function dateFromDayCount(days: number, date1904: boolean): string | null {
+/** Read a text as the count of days that a spreadsheet stores for a date, `YYYY-MM-DD`. */
+export function readDayCount(text: string, date1904: boolean): string | null {
+  const days = DAY_COUNT.exec(text)?.[1]
+  if (days === undefined) return null
   const start = date1904 ? DAY_ZERO_1904 : DAY_ZERO_1900
-  const date = new Date(start + days * DAY_MS)
+  const date = new Date(start + Number(days) * DAY_MS)
   return isoDate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())
 }
 
@@ -95,8 +98,8 @@ export function readDate(text: string, order: DateOrder | null, date1904: boolea
   const yearFirst = YEAR_FIRST.exec(text)
   if (yearFirst) return isoDate(Number(yearFirst[1]), Number(yearFirst[3]), Number(yearFirst[4]))
 
-  const dayCount = DAY_COUNT.exec(text)
-  if (dayCount) return dateFromDayCount(Number(dayCount[1]), date1904)
+  const fromDayCount = readDayCount(text, date1904)
+  if (fromDayCount) return fromDayCount
 
   const named = (year?: string, monthName?: string, day?: string) => {
     const month = MONTH_NUMBERS.get(lowerAscii(monthName ?? ''))

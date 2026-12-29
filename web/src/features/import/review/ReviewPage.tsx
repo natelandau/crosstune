@@ -339,7 +339,7 @@ function SheetReview({
           onChange={onChangeColumn}
         />
       }
-      sheet={{ columns, tableRows, otherRows }}
+      sheet={{ columns, tableRows, otherRows, date1904: table.date1904 }}
     >
       {shown.map(
         ({ name, reason }, index) =>
@@ -362,6 +362,8 @@ interface SheetLayout {
   tableRows: readonly TableRow[]
   /** The rows to show while none of them gives a tune. */
   otherRows: readonly TableRow[]
+  /** True when the table counts the days of its dates from 1904. */
+  date1904: boolean
 }
 
 function LargeReview({
@@ -458,13 +460,19 @@ function LargeReview({
                   actions={actions}
                   columns={columns}
                   tableRow={sheet?.tableRows[index]}
+                  date1904={sheet?.date1904}
                 />
               )
             })}
             {sheet &&
               rows.length === 0 &&
               sheet.otherRows.map((tableRow) => (
-                <SheetRow key={tableRow.index} tableRow={tableRow} columns={sheet.columns} />
+                <SheetRow
+                  key={tableRow.index}
+                  tableRow={tableRow}
+                  columns={sheet.columns}
+                  date1904={sheet.date1904}
+                />
               ))}
           </Group>
         </TableScroller>
