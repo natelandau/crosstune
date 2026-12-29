@@ -6,7 +6,7 @@ import { storedAudioQuality } from '../../db/recordings'
 import { storedTunerA4Hz } from '../../db/types'
 import { useAppearance } from '../../theme/appearance'
 import { syncedLine } from './lastSynced'
-import { aboutLine, SETTINGS_CATEGORIES } from './settingsCopy'
+import { aboutLine, ACKNOWLEDGEMENTS, SETTINGS_CATEGORIES } from './settingsCopy'
 import { useAccountSettings } from './useAccountSettings'
 import { useInstrumentsSetting } from './useInstrumentsSetting'
 import { useSettingsRow } from './useSettingsRow'
@@ -25,6 +25,7 @@ import { useFrame } from '../../platform/frame'
 import { ColumnTitle } from '../../layout/ColumnTitle'
 import { BackLink, PaneBar } from '../../layout/PaneBar'
 import { SYNC_ATTENTION } from '../../layout/syncAttention'
+import { OutsideLink } from '../../ui/OutsideLink'
 import { Row } from '../../ui/Row'
 import { RowList } from '../../ui/RowList'
 import { StatusSplitBar } from '../../ui/StatusSplitBar'
@@ -33,6 +34,8 @@ import { isPlainClick } from '../../ui/isPlainClick'
 import { isSettingsPage, SETTINGS_PAGES, type SettingsValues } from './settingsPages'
 
 const SETTINGS = destination('settings')
+/** The file that the build writes, which the service worker leaves to the network. */
+const LICENSES_PATH = '/licenses.txt'
 const CATEGORIES = SETTINGS_PAGES.filter((page) => page.id !== 'account')
 
 /**
@@ -120,7 +123,10 @@ export function SettingsRoot() {
         })}
       </RowList>
       <InstallGroup offer={offer} />
-      <p className="t-secondary text-secondary px-4 pt-6 pb-8">{aboutLine(APP_VERSION)}</p>
+      <p className="t-secondary text-secondary px-4 pt-6">{aboutLine(APP_VERSION)}</p>
+      <p className="t-secondary px-4 pt-2 pb-8">
+        <OutsideLink href={LICENSES_PATH}>{ACKNOWLEDGEMENTS}</OutsideLink>
+      </p>
     </>
   )
 }

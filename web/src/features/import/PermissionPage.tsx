@@ -1,17 +1,8 @@
-import {
-  ArrowUpRight,
-  ClipboardList,
-  Clock,
-  Image,
-  Lock,
-  Ticket,
-  Users,
-  type LucideIcon,
-} from 'lucide-react'
+import { ClipboardList, Clock, Image, Lock, Ticket, Users, type LucideIcon } from 'lucide-react'
 import type { AIReadKind } from '../../db/types'
 import { FeatureIcon } from '../../ui/FeatureIcon'
+import { OutsideLink } from '../../ui/OutsideLink'
 import { ROW_BOX } from '../../ui/RowList'
-import { TAP_AREA } from '../../ui/tapArea'
 import { PRIVACY_POLICY, PRIVACY_URL } from '../plan/planCopy'
 import {
   freePlanReadsText,
@@ -102,15 +93,7 @@ export function PermissionPage({
         <FactRow icon={Users} text={UNDER_18_NOTE} />
       </ul>
       <p>
-        <a
-          href={PRIVACY_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`text-accent inline-flex items-center gap-1 ${TAP_AREA}`}
-        >
-          {PRIVACY_POLICY}
-          <ArrowUpRight className="size-4 shrink-0" aria-hidden />
-        </a>
+        <OutsideLink href={PRIVACY_URL}>{PRIVACY_POLICY}</OutsideLink>
       </p>
     </div>
   )

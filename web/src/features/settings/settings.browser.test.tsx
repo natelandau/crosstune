@@ -35,6 +35,7 @@ import {
 } from './settingsPaths'
 import {
   ACCOUNT,
+  ACKNOWLEDGEMENTS,
   a4Label,
   APPEARANCE,
   TUNER_SETTINGS_TITLE,
@@ -138,6 +139,13 @@ it('root lists Tunes, Recordings, Appearance, Tuner, Sync and storage, Import an
   await expect.element(account()).toBeVisible()
   // The phone has no detail column, so nothing takes the place of a page.
   await expect.element(page.getByText(NO_SETTING_SELECTED)).not.toBeInTheDocument()
+})
+
+it('opens the licenses in a new tab', async () => {
+  await mount('/settings')
+  const link = page.getByRole('link', { name: ACKNOWLEDGEMENTS })
+  await expect.element(link).toHaveAttribute('href', '/licenses.txt')
+  await expect.element(link).toHaveAttribute('target', '_blank')
 })
 
 it('pushes a category on the phone, and Back returns to the categories', async () => {

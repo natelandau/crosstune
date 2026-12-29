@@ -75,6 +75,9 @@ export const USAGE_DATA_HELP =
 
 export const aboutLine = (version: string) => `Crosstune ${version}`
 
+/** The link to the licenses of the open source code in the app. */
+export const ACKNOWLEDGEMENTS = 'Acknowledgements'
+
 export const SETTINGS_CATEGORIES = 'Settings categories'
 
 export const SAVED_LOCATIONS_HELP =
