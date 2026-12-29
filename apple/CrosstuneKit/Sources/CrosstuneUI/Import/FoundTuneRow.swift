@@ -187,7 +187,11 @@ struct FoundTitleField: View {
             #endif
             .onChange(of: isFocused) {
                 #if os(iOS)
-                    if isFocused { tunesPlace?.titleTookFocus() }
+                    if isFocused {
+                        tunesPlace?.titleTookFocus(row: shown.id)
+                    } else {
+                        tunesPlace?.titleLostFocus(row: shown.id)
+                    }
                 #endif
                 if isFocused { photoPlace?.show(shown.row.tune) }
             }

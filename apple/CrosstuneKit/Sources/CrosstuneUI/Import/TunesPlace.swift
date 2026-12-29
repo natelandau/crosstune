@@ -20,23 +20,29 @@
         /// Whether the change is what the person types in ``rowInUse``.
         @ObservationIgnored private var isTyping = false
         @ObservationIgnored private var isKeyboardShown = false
-        /// Whether a title took the focus while there was no keyboard yet.
-        @ObservationIgnored private var waitsForKeyboard = false
+        /// The row, by its key, whose title took the focus while there was no keyboard yet.
+        @ObservationIgnored private var rowWaitingForKeyboard: String?
 
         fileprivate func add(_ marker: TuneRowMarker.MarkerView) { markers.add(marker) }
 
         /// Brings the row of a title that takes the focus above the keyboard, once the keyboard is there.
         /// The system scrolls to a field that wraps only once its text changes.
-        func titleTookFocus() {
-            if isKeyboardShown { showRowInUse() } else { waitsForKeyboard = true }
+        func titleTookFocus(row: String) {
+            if isKeyboardShown { showRowInUse() } else { rowWaitingForKeyboard = row }
+        }
+
+        /// A keyboard that opens later is for something else, and must not move the page.
+        func titleLostFocus(row: String) {
+            // The next title can take the focus before this one says that it lost it.
+            if rowWaitingForKeyboard == row { rowWaitingForKeyboard = nil }
         }
 
         func keyboardDidShow() {
             isKeyboardShown = true
             // The keyboard also shows again after a change of its height, a rotation, or a return to the
             // app, when the person can be reading elsewhere.
-            guard waitsForKeyboard else { return }
-            waitsForKeyboard = false
+            guard rowWaitingForKeyboard != nil else { return }
+            rowWaitingForKeyboard = nil
             showRowInUse()
         }
 
