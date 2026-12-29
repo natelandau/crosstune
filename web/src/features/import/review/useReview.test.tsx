@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { createList, deleteList, renameList } from '../../../commands/lists'
+import { addToList, createList, deleteList, renameList } from '../../../commands/lists'
 import { createTune, deleteTune, updateTune } from '../../../commands/tunes'
 import type { CrosstuneDb } from '../../../db/schema'
 import { openTestDb } from '../../../test/db'
@@ -15,11 +15,15 @@ import { NEW_LIST, useReview, type ReviewOrigin, type ReviewSession } from './us
 const catalogTune = (db: CrosstuneDb, title: string) =>
   createTune(db, { title, composer_names: [] }, { status: 'known', learned_from_names: [] })
 
-async function reviewOf(db: CrosstuneDb, found: (string | FoundTune)[]) {
+async function reviewOf(
+  db: CrosstuneDb,
+  found: (string | FoundTune)[],
+  analytics = recordingAnalytics(),
+) {
   const tunes = found.map((one) => (typeof one === 'string' ? foundTune(one) : one))
   const onAdded = vi.fn()
   const { result } = renderHook(() => useReview(true, true, onAdded), {
-    wrapper: dataProviders({ db }),
+    wrapper: dataProviders({ db, analytics }),
   })
   act(() => result.current.start(tunes, { source: 'paste', reader: 'plain', readKey: tunes }))
   await waitFor(() => expect(result.current.rowsToWrite).toHaveLength(tunes.length))
@@ -414,6 +418,25 @@ it('stores a name that was changed everywhere on each tune learned from the pers
     'Sally Ann': ['Rayna', 'Bruce Molsky'],
     Angeline: ['Rayna'],
   })
+})
+
+it('reports no tunes added to a list that already had them all', async () => {
+  const db = openTestDb()
+  const listId = await createList(db, 'Jam')
+  const { userTuneId } = await catalogTune(db, 'Lost Girl')
+  await addToList(db, listId, userTuneId)
+  const analytics = recordingAnalytics()
+  const { review } = await reviewOf(db, ['Lost Girl'], analytics)
+  act(() => {
+    review.current.mergeAll()
+    review.current.setListKey(listId)
+  })
+  await act(async () => {
+    await review.current.add()
+  })
+  const names = analytics.sends().map(({ name }) => name)
+  expect(names).toContain('import_completed')
+  expect(names).not.toContain('tunes_added_to_list')
 })
 
 it('takes no late change to a tune that the review no longer has', async () => {

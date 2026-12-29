@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Instrument } from '../../api/vocabulary'
 import { activeLinksForTune, addLink, removeLink, type LinkInput } from '../../commands/links'
-import { activeItems, addToList, createList } from '../../commands/lists'
+import { activeItems, addToList, createList, removeFromList } from '../../commands/lists'
 import { LIST_NAME_REQUIRED, LIST_NOT_FOUND, NOTHING_TO_IMPORT } from '../../commands/messages'
 import { setInstruments, settingsId } from '../../commands/settings'
 import {
@@ -193,6 +193,41 @@ describe('importTunes', () => {
       unlisted.userTuneId,
       added,
     ])
+  })
+
+  it.each<{
+    name: string
+    onList: boolean | 'removed'
+    list: 'new' | 'existing'
+    rows: number
+    listed: number
+  }>([
+    { name: 'a tune already on the list', onList: true, list: 'existing', rows: 1, listed: 0 },
+    {
+      name: 'a tune removed from the list',
+      onList: 'removed',
+      list: 'existing',
+      rows: 1,
+      listed: 1,
+    },
+    { name: 'two rows merged into one tune', onList: false, list: 'existing', rows: 2, listed: 1 },
+    { name: 'two such rows and a new list', onList: false, list: 'new', rows: 2, listed: 1 },
+  ])('counts the tunes it put on the list: $name', async ({ onList, list, rows, listed }) => {
+    const { userTuneId } = await catalogTune('Lost Girl')
+    const listId = await createList(db, 'Jam')
+    if (onList) {
+      const itemId = await addToList(db, listId, userTuneId)
+      if (onList === 'removed') await removeFromList(db, itemId)
+    }
+    const tunes = Array.from({ length: rows }, (_, index) => merge(`row ${index}`, userTuneId))
+
+    const result = await importTunes(
+      db,
+      plan(tunes, {
+        list: list === 'new' ? { kind: 'new', name: 'Set' } : { kind: 'existing', listId },
+      }),
+    )
+    expect(result.listed).toBe(listed)
   })
 
   it('a deleted merge target writes nothing and names its row', async () => {

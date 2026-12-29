@@ -60,6 +60,8 @@ export interface ImportResult {
   merged: number
   listId: string | null
   listCreated: boolean
+  /** The tunes put on the list, without those already on it. */
+  listed: number
 }
 
 /** A merge names a tune that is no longer in the catalog, so its row needs a new answer. */
@@ -203,7 +205,7 @@ export async function importTunes(db: CrosstuneDb, plan: ImportPlan): Promise<Im
     let listId: string | null = null
     if (plan.list.kind === 'new') listId = await createList(db, plan.list.name)
     else if (plan.list.kind === 'existing') listId = plan.list.listId
-    if (listId !== null) await addTunesToList(db, listId, [...userTuneIds])
+    const listed = listId === null ? 0 : (await addTunesToList(db, listId, [...userTuneIds])).added
     await turnOnInstruments(db, plan.settingsUserId, plan.turnOn)
     return {
       userTuneIds: [...userTuneIds],
@@ -211,6 +213,7 @@ export async function importTunes(db: CrosstuneDb, plan: ImportPlan): Promise<Im
       merged,
       listId,
       listCreated: plan.list.kind === 'new',
+      listed,
     }
   })
 }

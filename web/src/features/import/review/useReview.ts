@@ -391,10 +391,10 @@ export function useReview(
       forget(failure.rows)
       throw new Error(MERGE_TUNE_GONE, { cause: failure })
     }
-    const listed = countBucket(result.userTuneIds.length)
+    const listed = countBucket(result.listed)
     if (result.listId && result.listCreated) {
       analytics.send('list_created', { list_id: result.listId, count_bucket: listed })
-    } else if (result.listId) {
+    } else if (result.listId && result.listed > 0) {
       analytics.send('tunes_added_to_list', { list_id: result.listId, count_bucket: listed })
     }
     analytics.send('import_completed', {
