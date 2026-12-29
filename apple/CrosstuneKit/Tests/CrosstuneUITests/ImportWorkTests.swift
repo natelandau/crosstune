@@ -79,15 +79,6 @@ extension ImportSourcesTests {
         #expect(model.columnChoices != choices)
     }
 
-    @Test func otherTextLetsGoOfAPlaylist() async throws {
-        let model = try await pasted("https://music.apple.com/us/playlist/jam/pl.abc123", isWide: false)
-        model.back()
-        model.text = "Sally Ann"
-        await model.pressContinue()
-        #expect(model.page == .review)
-        #expect(model.playlist.isEmpty)
-    }
-
     /// Continue makes a new review from changed columns.
     @Test func continueAsksBeforeItReplacesAnEditedReview() async throws {
         let model = try await pasted(Self.keyTable, isWide: false)

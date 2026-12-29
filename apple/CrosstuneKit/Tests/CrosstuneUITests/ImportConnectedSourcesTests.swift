@@ -264,6 +264,52 @@ struct ImportConnectedSourcesTests {
         #expect(model.hasSomethingToLose == false)
     }
 
+    @Test(arguments: [false, true])
+    func aPastedListKeepsALinkThatIsStillToImport(isPartRead: Bool) async throws {
+        let model: ImportModel
+        if isPartRead {
+            model = try await stoppedPlaylist(FakeImportService())
+            model.back()
+        } else {
+            model = try await opened()
+            model.choose(.playlistLink)
+            model.playlist = Self.link
+        }
+        model.back()
+        model.choose(.paste)
+        model.text = "Cluck Old Hen"
+        await model.pressContinue()
+        #expect(model.page == .review)
+        #expect(titles(model) == ["Cluck Old Hen"])
+        #expect(model.reviewsPartOfPlaylist == false)
+
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(model.text.isEmpty)
+        #expect(model.playlistAddress == Self.link)
+        #expect(model.playlistRead?.tunes.map(\.title) == (isPartRead ? ["Sally Ann"] : nil))
+    }
+
+    @Test("a pasted link goes with its own playlist only", arguments: [true, false])
+    func aPastedLinkGoesWithItsOwnPlaylistOnly(isSameLink: Bool) async throws {
+        let service = FakeImportService()
+        service.answerPlaylist([Self.part(["Sally Ann"])])
+        let model = try await opened(service)
+        let pasted = isSameLink ? " \(Self.link)\n" : "https://music.apple.com/us/playlist/another/pl.another456"
+        model.choose(.paste)
+        model.text = pasted
+        await model.pressContinue()
+        #expect(model.page == .link)
+        model.playlist = Self.link
+        await model.pressContinue()
+        try await eventually { model.page == .review }
+
+        model.readyMainButton(after: model.mainButtonWait)
+        try await model.add()
+        #expect(model.playlist.isEmpty)
+        #expect(model.text == (isSameLink ? "" : pasted))
+    }
+
     @Test(arguments: [ImportFailure.offline, .timedOut, .notConfigured, .privatePlaylist, .other])
     func aPartOfAPlaylistIsNeverShownAsTheWhole(failure: ImportFailure) async throws {
         let service = FakeImportService()

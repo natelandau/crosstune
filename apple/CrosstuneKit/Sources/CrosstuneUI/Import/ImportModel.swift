@@ -644,10 +644,7 @@ public final class ImportModel {
             reportReadFailure(readFailure(error))
         case .success(let (found, opening)):
             await openText(found, .text(TextKey(text)), opening: opening, from: basis) { model in
-                // This text took the place of the link.
                 model.chooseSource(.paste)
-                model.playlist = ""
-                model.playlistRead = nil
             }
         }
     }
@@ -1032,10 +1029,13 @@ public final class ImportModel {
         do {
             let result = try await review.add()
             // A list or a link that the person gave and did not import stays.
-            if history.contains(.paste) { text = "" }
             if history.contains(.link) {
+                // The link can have come from the text, which still holds it.
+                if text.trimmingCharacters(in: .whitespacesAndNewlines) == playlistAddress { text = "" }
                 playlist = ""
                 playlistRead = nil
+            } else if history.contains(.paste) {
+                text = ""
             }
             // Only what this import added goes. The next one can read the other photos.
             if history.contains(.photos) { photos.keepOnly(pagesNotInReview) }
