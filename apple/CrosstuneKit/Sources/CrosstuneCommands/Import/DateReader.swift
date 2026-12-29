@@ -1,5 +1,4 @@
 import CrosstuneVocabulary
-import Foundation
 
 /// Which of two numbers in a date such as `5/13/2019` is the day.
 enum DayOrder {
@@ -43,7 +42,7 @@ struct DateReader {
     }
 
     /// A number of days, as spreadsheets store a date. The part after the point is the time.
-    private func serialDate(_ text: ScalarText) -> CalendarDate? {
+    private func serialDate(_ text: ScalarText) -> PlainDate? {
         var scanner = DateScanner(text)
         guard let days = scanner.number(digits: 5...5) else { return nil }
         if scanner.take(["."]) != nil {
@@ -51,7 +50,7 @@ struct DateReader {
         } else if !scanner.rest.isEmpty {
             return nil
         }
-        return CalendarDate(daysSince1970: days - (date1904 ? 24_107 : 25_569))
+        return importedDate(PlainDate(daysSinceEpoch: days - (date1904 ? 24_107 : 25_569)))
     }
 }
 
@@ -72,10 +71,10 @@ private struct NumericDate {
         self.year = year
     }
 
-    func date(_ order: DayOrder) -> CalendarDate? {
+    func date(_ order: DayOrder) -> PlainDate? {
         switch order {
-        case .dayFirst: CalendarDate(year: year, month: second, day: first)
-        case .monthFirst: CalendarDate(year: year, month: first, day: second)
+        case .dayFirst: importedDate(PlainDate(year: year, month: second, day: first))
+        case .monthFirst: importedDate(PlainDate(year: year, month: first, day: second))
         }
     }
 
@@ -92,17 +91,17 @@ private struct NumericDate {
 private let dateSigns: [Unicode.Scalar] = ["/", "-", "."]
 
 /// `2019-05-13`, with the same sign twice.
-private func yearFirstDate(_ text: ScalarText) -> CalendarDate? {
+private func yearFirstDate(_ text: ScalarText) -> PlainDate? {
     var scanner = DateScanner(text)
     guard let year = scanner.number(digits: 4...4), let sign = scanner.take(dateSigns),
         let month = scanner.number(digits: 1...2), scanner.take([sign]) != nil,
         let day = scanner.number(digits: 1...2), scanner.rest.isEmpty
     else { return nil }
-    return CalendarDate(year: year, month: month, day: day)
+    return importedDate(PlainDate(year: year, month: month, day: day))
 }
 
 /// `13 May 2019`, `13-May-2019`, or `May 13, 2019`.
-private func namedMonthDate(_ text: ScalarText) -> CalendarDate? {
+private func namedMonthDate(_ text: ScalarText) -> PlainDate? {
     var scanner = DateScanner(text)
     if let day = scanner.number(digits: 1...2) {
         let hasHyphens = scanner.take(["-"]) != nil
@@ -110,14 +109,14 @@ private func namedMonthDate(_ text: ScalarText) -> CalendarDate? {
             hasHyphens ? scanner.take(["-"]) != nil : scanner.takeSpaces(),
             let year = scanner.number(digits: 4...4), scanner.rest.isEmpty
         else { return nil }
-        return CalendarDate(year: year, month: month, day: day)
+        return importedDate(PlainDate(year: year, month: month, day: day))
     }
     guard let month = scanner.month(), scanner.takeSpaces(), let day = scanner.number(digits: 1...2) else { return nil }
     let hasSpaces = scanner.takeSpaces()
     let hasComma = scanner.take([","]) != nil
     if hasComma { _ = scanner.takeSpaces() }
     guard hasSpaces || hasComma, let year = scanner.number(digits: 4...4), scanner.rest.isEmpty else { return nil }
-    return CalendarDate(year: year, month: month, day: day)
+    return importedDate(PlainDate(year: year, month: month, day: day))
 }
 
 /// Takes the pieces of a date from the start of a text.
@@ -166,34 +165,10 @@ private struct DateScanner {
     }
 }
 
-/// A day from 1900 to 2099.
-private struct CalendarDate {
-    private static let calendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return calendar
-    }()
-
-    private let year: Int
-    private let month: Int
-    private let day: Int
-
-    init?(year: Int, month: Int, day: Int) {
-        let isLeapYear = year.isMultiple(of: 4) && (!year.isMultiple(of: 100) || year.isMultiple(of: 400))
-        let monthLengths = [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-        guard (1900...2099).contains(year), (1...12).contains(month), (1...monthLengths[month - 1]).contains(day)
-        else { return nil }
-        self.year = year
-        self.month = month
-        self.day = day
-    }
-
-    init?(daysSince1970 days: Int) {
-        let date = Date(timeIntervalSince1970: TimeInterval(days) * 86_400)
-        let parts = Self.calendar.dateComponents([.year, .month, .day], from: date)
-        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
-        self.init(year: year, month: month, day: day)
-    }
-
-    var text: String { String(format: "%04d-%02d-%02d", year, month, day) }
+/// The date, or nil when it is no real day or is not from 1900 to 2099.
+private func importedDate(_ date: PlainDate) -> PlainDate? {
+    guard (1900...2099).contains(date.year), (1...12).contains(date.month) else { return nil }
+    // A day that its month does not have comes back as a day of another month.
+    let same = PlainDate(daysSinceEpoch: date.daysSinceEpoch)
+    return same.month == date.month && same.day == date.day ? date : nil
 }
