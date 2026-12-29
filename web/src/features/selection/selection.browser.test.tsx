@@ -38,7 +38,6 @@ import { applyPullPage } from '../../sync/apply'
 import { openTestDb } from '../../test/db'
 import { tuneRow, userTuneRow } from '../../test/rows'
 import { DONE } from '../../ui/confirmCopy'
-import { NOT_SET } from '../../ui/fieldCopy'
 import { pressPage } from '../../test/pressPage'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { NAME_LABEL, removeName } from '../names/namesCopy'
@@ -419,7 +418,7 @@ it.each([
     case: 'removes a shown name a sync took off one tune while the editor is open',
     synced: { angeline: ['A', 'B'], cluck: ['C'] },
     added: null,
-    row: NOT_SET,
+    row: MIXED,
     angeline: ['B'],
     cluck: ['C'],
   },

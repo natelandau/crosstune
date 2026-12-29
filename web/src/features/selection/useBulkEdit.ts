@@ -6,6 +6,7 @@ import { useResetOnChange } from '../../ui/useResetOnChange'
 import { byTuningKey, isTuningKey, type TuningKey } from '../../domain/instruments'
 import {
   EDIT_FIELDS,
+  hasNamesLeft,
   isNamesEdit,
   isUnchanged,
   namesRoom,
@@ -89,6 +90,8 @@ export interface BulkEdit {
    * selected tune passes the API's limit.
    */
   namesRoom: (field: NamesField, names: readonly string[], shown?: readonly string[]) => number
+  /** True when a selected tune still has a name of `field` once the edit is applied. */
+  hasNamesLeft: (field: NamesField) => boolean
   touchedCount: number
   /** False until a field is touched, and while a write runs or the sheet is closing. */
   canSave: boolean
@@ -103,8 +106,8 @@ export interface BulkEdit {
 
 /**
  * The tune form's own Details list over many tunes at once. Each row reads the value every
- * selected tune shares, Not set when they are all empty, or Mixed when they disagree; only a
- * row the musician touches is written.
+ * selected tune shares, Not set when they are all empty, or Mixed when they disagree; a names
+ * row reads the shared names when there are any. Only a row the musician touches is written.
  */
 export function useBulkEdit({
   open,
@@ -246,6 +249,10 @@ export function useBulkEdit({
     touchNames,
     renameNames,
     namesRoom: namesRoomFor,
+    hasNamesLeft: (field) => {
+      const edit = touched[field]
+      return hasNamesLeft(entries, field, isNamesEdit(edit) ? edit : undefined)
+    },
     touchedCount,
     canSave: !pending && !closing && touchedCount > 0,
     save,

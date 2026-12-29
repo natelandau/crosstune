@@ -221,9 +221,9 @@ function EditRow({
 }
 
 /**
- * Composer or Learned From as a Details row of the names every selected tune has, with no Mixed,
- * that opens the tune page's name editor: a name added goes on every tune, a name removed comes
- * off every tune, and a name only some hold stays.
+ * Composer or Learned From as a Details row of the names every selected tune has, else Mixed or
+ * Not set, that opens the tune page's name editor: a name added goes on every tune, a name
+ * removed comes off every tune, and a name only some hold stays.
  */
 function NamesRow({ field, bulk }: { field: NamesField; bulk: BulkEdit }) {
   const summary = bulk.summaries[field]
@@ -241,6 +241,7 @@ function NamesRow({ field, bulk }: { field: NamesField; bulk: BulkEdit }) {
     <NamesEditorRow
       field={field}
       names={names}
+      emptyText={bulk.hasNamesLeft(field) ? MIXED : undefined}
       onOpen={() => setShown(shared)}
       roomFor={roomFor}
       onChange={(next) => bulk.touchNames(field, next, shown)}
