@@ -175,12 +175,6 @@ struct FoundTitleField: View {
             .multilineTextAlignment(strategy: .layoutBased)
             .accessibilityLabel(shown.accessibleName.titleField)
             .focused($isFocused)
-            .onChange(of: isFocused) {
-                #if os(iOS)
-                    if isFocused { tunesPlace?.titleTookFocus() }
-                #endif
-                if isFocused { photoPlace?.show(shown.row.tune) }
-            }
             #if os(macOS)
                 .labelsHidden()
                 .textFieldStyle(.macField)
@@ -191,6 +185,12 @@ struct FoundTitleField: View {
                 .onTapGesture { isFocused = true }
                 .keyboardFieldArea()
             #endif
+            .onChange(of: isFocused) {
+                #if os(iOS)
+                    if isFocused { tunesPlace?.titleTookFocus() }
+                #endif
+                if isFocused { photoPlace?.show(shown.row.tune) }
+            }
     }
 
     private static var axis: Axis {
