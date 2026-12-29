@@ -23,15 +23,24 @@
             /// A view of the tunes, and how far it is from the top of the page on the screen.
             private typealias Place = (view: NSView, top: CGFloat)
 
+            /// The field that the person types in, and what is selected in it.
+            private typealias Typing = (field: NSTextField, selection: NSRange)
+
             /// Whether places are noted that the run loop has not restored yet.
             private var isRestoring = false
+            private var typingAtChange: Typing?
 
             /// Call it before the page shows a change.
             fileprivate func keepTunesInPlace() {
                 // A layout can come between two changes, and the places after it are not the person's.
-                guard !isRestoring, let scrollView = enclosingScrollView, let content = scrollView.documentView,
+                guard !isRestoring else {
+                    typingAtChange = typing() ?? typingAtChange
+                    return
+                }
+                guard let scrollView = enclosingScrollView, let content = scrollView.documentView,
                     top(of: self, in: scrollView) < scrollView.contentView.bounds.height
                 else { return }
+                typingAtChange = typing()
                 var places = Self.fields(in: content).map { Place($0, top(of: $0, in: scrollView)) }
                     .filter { $0.top > -$0.view.bounds.height && $0.top < scrollView.contentView.bounds.height }
                 // The field that the person types in goes first.
@@ -49,21 +58,31 @@
             }
 
             private func restore(_ places: [Place]) {
+                // Another window's sheet can lay out this page before the run loop gets here, and the
+                // typing has then ended already.
+                let typing = typing() ?? typingAtChange
                 isRestoring = false
+                typingAtChange = nil
                 guard let window, let scrollView = enclosingScrollView else { return }
-                let editor = window.firstResponder as? NSTextView
-                let typed = editor?.delegate as? NSTextField
-                let selection = editor?.selectedRange()
                 // A scroll shows rows whose heights the stack only guessed, which can move the tunes again.
                 for _ in 0..<5 {
                     window.contentView?.layoutSubtreeIfNeeded()
                     guard scroll(scrollView, toRestore: places) else { break }
                 }
-                // AppKit ends the typing in a row that the stack hides between the change and the scroll.
-                guard let typed, let selection, typed.window === window, window.firstResponder === window,
-                    window.makeFirstResponder(typed)
+                // AppKit ends the typing in a row that the stack hides between the change and the scroll, and
+                // leaves the focus to the window. Anything else that has the focus is the person's choice, and
+                // focus in a window that is not key can end the typing in the one that is.
+                guard let typing, window.isKeyWindow, typing.field.window === window,
+                    window.firstResponder === window, window.makeFirstResponder(typing.field)
                 else { return }
-                typed.currentEditor()?.selectedRange = selection
+                typing.field.currentEditor()?.selectedRange = typing.selection
+            }
+
+            private func typing() -> Typing? {
+                guard let editor = window?.firstResponder as? NSTextView,
+                    let field = editor.delegate as? NSTextField
+                else { return nil }
+                return (field, editor.selectedRange())
             }
 
             /// Scrolls as far as the content allows, and returns whether the page moved.

@@ -105,6 +105,62 @@
             try await expectInUse(isAsked: true, title: "Sally Ann")
         }
 
+        /// Another window that opens a sheet lays out this one too, before the row is back in its place.
+        @Test(arguments: TypingPlace.all.filter { $0.row > 3 })
+        func aLayoutRightAfterAChangeLeavesTheTitleInUse(place: TypingPlace) async throws {
+            let store = try root.open()
+            defer { #expect(throws: Never.self) { try store.close() } }
+            var titles = (1...place.tuneCount).map { "Tune \($0)" }
+            titles[place.row] = "Sally An"
+            let page = try await openReview(of: titles, width: 900, in: store)
+            defer { page.close() }
+            let field = try await scrollToField("Sally An", distance: place.distance, on: page)
+            try startTyping(in: field)
+
+            // The cursor goes on from where the key left it.
+            try type("n", in: page.window)
+            page.host.layoutSubtreeIfNeeded()
+            try #require(field.currentEditor() == nil)
+            try await waitForLayout(of: page)
+            #expect(field.currentEditor()?.selectedRange == NSRange(location: 9, length: 0))
+
+            // Another device adds a tune while a part of the title is selected.
+            let selection = NSRange(location: 2, length: 3)
+            field.currentEditor()?.selectedRange = selection
+            _ = try await Commands(store: store).createTune(
+                TuneInput(title: "Tune 1"), userTune: UserTuneInput(status: "known"), at: noon)
+            let opening = try await ReviewSession.Opening.read(from: store)
+            page.review.refresh(opening)
+            page.host.layoutSubtreeIfNeeded()
+            try await waitForLayout(of: page)
+            #expect(field.currentEditor()?.selectedRange == selection)
+        }
+
+        enum NextFocus: CaseIterable {
+            case anotherField, anotherWindow
+        }
+
+        @Test(arguments: NextFocus.allCases)
+        func aRowBackInItsPlaceTakesNoFocusThatThePersonMoved(to next: NextFocus) async throws {
+            let store = try root.open()
+            defer { #expect(throws: Never.self) { try store.close() } }
+            var titles = (1...40).map { "Tune \($0)" }
+            titles[20] = "Sally An"
+            let page = try await openReview(of: titles, width: 900, isKey: next == .anotherField, in: store)
+            defer { page.close() }
+            let field = try await scrollToField("Sally An", distance: 30, on: page)
+            let below = try await titleField("Tune 26", on: page)
+            try startTyping(in: field)
+
+            try type("n", in: page.window)
+            page.host.layoutSubtreeIfNeeded()
+            try #require(field.currentEditor() == nil)
+            if next == .anotherField { #expect(page.window.makeFirstResponder(below)) }
+            trackEvents()
+            #expect(field.currentEditor() == nil)
+            #expect((below.currentEditor() != nil) == (next == .anotherField))
+        }
+
         /// Two rows of one name: the question is about the later one and names the earlier one.
         @Test(arguments: [19, 21])
         func aQuestionThatNamesARowOnTheScreenLeavesTheRowInPlace(typedRow: Int) async throws {
@@ -364,7 +420,7 @@
         /// Opens the review of a table with a tune for each title, beside a catalog with "Sally Ann".
         private func openReview(
             of titles: [String], width: CGFloat, height: CGFloat = 600, scrollBars: NSScroller.Style = .overlay,
-            in store: CrosstuneStore
+            isKey: Bool = true, in store: CrosstuneStore
         ) async throws -> Page {
             _ = try await Commands(store: store).createTune(
                 TuneInput(title: "Sally Ann"), userTune: UserTuneInput(status: "known"), at: noon)
@@ -378,7 +434,7 @@
             let review = try #require(model.review)
 
             let window = hiddenWindow(
-                size: CGSize(width: width, height: height), styleMask: [.titled], appearance: .aqua, reportsKey: true)
+                size: CGSize(width: width, height: height), styleMask: [.titled], appearance: .aqua, reportsKey: isKey)
             let host = NSHostingView(
                 rootView: MacReview(review: review, model: model).modifier(ShowsImportFailure(model: model))
                     .environment(\.store, store))
