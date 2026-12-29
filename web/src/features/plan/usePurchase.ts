@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { PurchasePeriod } from '../../billing/store'
 import { useStore } from '../../billing/StoreProvider'
+import { holdPageReload } from '../../platform/pageReload'
 import { useSyncEngine } from '../../sync/SyncProvider'
 import { useAlert } from '../../ui/Confirm'
 import { useToast } from '../../ui/Toast'
@@ -44,14 +45,23 @@ export function usePurchase(): Purchase {
           }
           analytics.send('purchase_completed', { period })
           void (async () => {
+            // A reload before the plan arrives would offer Premium to a person who just paid.
+            const release = holdPageReload()
             try {
-              await engine.refreshBilling()
+              try {
+                await engine.refreshBilling()
+              } catch (caught) {
+                // The store's webhook grants the plan too, and a later sync brings it.
+                console.warn('billing: could not refresh after a purchase', caught)
+              }
+              const synced = engine.sync()
+              toast.show(SUBSCRIBED)
+              await synced
             } catch (caught) {
-              // The store's webhook grants the plan too, and a later sync brings it.
-              console.warn('billing: could not refresh after a purchase', caught)
+              console.warn('billing: could not sync after a purchase', caught)
+            } finally {
+              release()
             }
-            void engine.sync()
-            toast.show(SUBSCRIBED)
           })()
           return true
         })()
