@@ -47,8 +47,18 @@ public final class ReviewSession {
             let settings = try UserSettings.fetchOne(db, key: settingsID(clerkUserID: userID))
             let tunes = try Tune.filter(Tune.CodingKeys.deletedAt == nil).fetchAll(db)
             let userTunes = try UserTune.filter(UserTune.CodingKeys.deletedAt == nil).fetchAll(db)
-            let links = try RecordingLink.filter(RecordingLink.CodingKeys.deletedAt == nil).fetchAll(db)
-            let recordings = try Recording.filter(Recording.CodingKeys.deletedAt == nil).fetchAll(db)
+            // Only the columns in use, since a review that follows the store reads them again at each
+            // change of one.
+            let links = try RecordingLink.filter(RecordingLink.CodingKeys.deletedAt == nil)
+                .select(RecordingLink.CodingKeys.tuneID, RecordingLink.CodingKeys.url)
+                .asRequest(of: Row.self).fetchAll(db)
+                .map { row -> (tuneID: String, url: String) in
+                    (row[RecordingLink.CodingKeys.tuneID.rawValue], row[RecordingLink.CodingKeys.url.rawValue])
+                }
+            let recordedTuneIDs =
+                try Recording
+                .filter(Recording.CodingKeys.deletedAt == nil && Recording.CodingKeys.tuneID != nil)
+                .select(Recording.CodingKeys.tuneID, as: String.self).fetchAll(db)
             let userTuneByTune = Dictionary(userTunes.map { ($0.tuneID, $0) }) { first, _ in first }
             let catalogTunes = tunes.compactMap { tune in
                 userTuneByTune[tune.id].map { CatalogTune(tune: tune, userTune: $0) }
@@ -59,7 +69,7 @@ public final class ReviewSession {
                 lists: activeByPosition(try TuneList.fetchAll(db)).map { ListOption(id: $0.id, name: $0.name) },
                 catalogTunes: catalogTunes, catalog: CatalogNames(catalogTunes),
                 linkURLs: Dictionary(grouping: links, by: \.tuneID).mapValues { $0.map(\.url) },
-                recordingCounts: Dictionary(recordings.compactMap(\.tuneID).map { ($0, 1) }, uniquingKeysWith: +),
+                recordingCounts: Dictionary(recordedTuneIDs.map { ($0, 1) }, uniquingKeysWith: +),
                 tuneTypes: TuneSuggestions.catalogTypes(tunes),
                 isAIReadingTurnedOff: try MetaKey.aiReadingTurnedOff.value(in: db) ?? false)
         }
