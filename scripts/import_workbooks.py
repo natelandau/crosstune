@@ -171,6 +171,21 @@ def _zip(
     return bytes(output.data) if isinstance(output, _Stream) else output.getvalue()
 
 
+def _workbook(
+    *tabs: _Tab,
+    shared_strings: str | None = None,
+    date1904: bool = False,
+    compression: int = zipfile.ZIP_DEFLATED,
+    as_stream: bool = False,
+) -> bytes:
+    """Return the zip file of a workbook whose parts need no change.
+
+    The arguments are those of `_workbook_parts` and `_zip`.
+    """
+    parts = _workbook_parts(list(tabs), shared_strings=shared_strings, date1904=date1904)
+    return _zip(parts, compression=compression, as_stream=as_stream)
+
+
 def _compound_file(*stream_names: str) -> bytes:
     """Return the start of an old Office file: a header and a directory that names its streams."""
     header = _COMPOUND_FILE_START.ljust(_SECTOR_BYTES, b"\0")
@@ -249,35 +264,21 @@ def _tabs_and_strings() -> dict[str, bytes]:
         "tabs/One.xml": _sheet(_text_row(1, "Lost Girl", "G")),
     }
     return {
-        "two-tabs.xlsx": _zip(
-            _workbook_parts(
-                [
-                    _Tab(
-                        name="Tunes",
-                        rows=_text_row(1, "Tune", "Key") + _text_row(2, "Cluck Old Hen", "A"),
-                    ),
-                    _Tab(
-                        name="Want to Learn",
-                        rows=_text_row(1, "Forked Deer"),
-                        target="/other/tab.xml",
-                    ),
-                    _Tab(name="Blank"),
-                ]
-            )
+        "two-tabs.xlsx": _workbook(
+            _Tab(
+                name="Tunes",
+                rows=_text_row(1, "Tune", "Key") + _text_row(2, "Cluck Old Hen", "A"),
+            ),
+            _Tab(name="Want to Learn", rows=_text_row(1, "Forked Deer"), target="/other/tab.xml"),
+            _Tab(name="Blank"),
         ),
-        "hidden-and-chart-tabs.xlsx": _zip(
-            _workbook_parts(
-                [
-                    _Tab(name="Hidden", state="hidden", part=b"not read"),
-                    _Tab(name="Very Hidden", state="veryHidden", part=b"not read"),
-                    _Tab(name="Chart", kind="chartsheet", part=b"not read"),
-                    _Tab(name="Tunes", rows=_text_row(1, "Lost Girl")),
-                ]
-            )
+        "hidden-and-chart-tabs.xlsx": _workbook(
+            _Tab(name="Hidden", state="hidden", part=b"not read"),
+            _Tab(name="Very Hidden", state="veryHidden", part=b"not read"),
+            _Tab(name="Chart", kind="chartsheet", part=b"not read"),
+            _Tab(name="Tunes", rows=_text_row(1, "Lost Girl")),
         ),
-        "only-a-chart.xlsx": _zip(
-            _workbook_parts([_Tab(name="Chart", kind="chartsheet", part=b"not read")])
-        ),
+        "only-a-chart.xlsx": _workbook(_Tab(name="Chart", kind="chartsheet", part=b"not read")),
         "other-part-names.xlsx": _zip(other_names),
         "backslash-part-names.xlsx": _zip(
             {
@@ -287,13 +288,12 @@ def _tabs_and_strings() -> dict[str, bytes]:
                 ).items()
             }
         ),
-        "shared-strings.xlsx": _zip(
-            _workbook_parts([_Tab(name="Tunes", rows=shared_rows)], shared_strings=shared),
+        "shared-strings.xlsx": _workbook(
+            _Tab(name="Tunes", rows=shared_rows),
+            shared_strings=shared,
             compression=zipfile.ZIP_STORED,
         ),
-        "inline-strings.xlsx": _zip(
-            _workbook_parts([_Tab(name="Tunes", part=prefixed)]), as_stream=True
-        ),
+        "inline-strings.xlsx": _workbook(_Tab(name="Tunes", part=prefixed), as_stream=True),
     }
 
 
@@ -335,31 +335,25 @@ def _cells() -> dict[str, bytes]:
     )
     strings = "<si><t>Lost Girl</t></si><si><t>G</t></si>"
     return {
-        "shared-string-cells-with-no-number.xlsx": _zip(
-            _workbook_parts([_Tab(name="Tunes", rows=no_string_number)], shared_strings=strings)
+        "shared-string-cells-with-no-number.xlsx": _workbook(
+            _Tab(name="Tunes", rows=no_string_number), shared_strings=strings
         ),
-        "spaces-around-values.xlsx": _zip(
-            _workbook_parts([_Tab(name="Cells", rows=spaces)], shared_strings=strings)
+        "spaces-around-values.xlsx": _workbook(
+            _Tab(name="Cells", rows=spaces), shared_strings=strings
         ),
-        "words-for-true-and-false.xlsx": _zip(
-            _workbook_parts([_Tab(name="Cells", rows=f"<row>{true_or_false}<c><v>7</v></c></row>")])
+        "words-for-true-and-false.xlsx": _workbook(
+            _Tab(name="Cells", rows=f"<row>{true_or_false}<c><v>7</v></c></row>")
         ),
-        "learned-on-date.xlsx": _zip(_workbook_parts([_Tab(name="Tunes", rows=dates)])),
-        "learned-on-date-1904.xlsx": _zip(
-            _workbook_parts([_Tab(name="Tunes", rows=dates)], date1904=True)
-        ),
-        "empty-first-row.xlsx": _zip(_workbook_parts([_Tab(name="Tunes", rows=empty_first_row)])),
-        "numbers.xlsx": _zip(
-            _workbook_parts(
-                [
-                    _Tab(
-                        name="Numbers",
-                        rows="".join(f"<row><c><v>{number}</v></c></row>" for number in numbers),
-                    )
-                ]
+        "learned-on-date.xlsx": _workbook(_Tab(name="Tunes", rows=dates)),
+        "learned-on-date-1904.xlsx": _workbook(_Tab(name="Tunes", rows=dates), date1904=True),
+        "empty-first-row.xlsx": _workbook(_Tab(name="Tunes", rows=empty_first_row)),
+        "numbers.xlsx": _workbook(
+            _Tab(
+                name="Numbers",
+                rows="".join(f"<row><c><v>{number}</v></c></row>" for number in numbers),
             )
         ),
-        "kinds-of-cells.xlsx": _zip(_workbook_parts([_Tab(name="Cells", rows=kinds)])),
+        "kinds-of-cells.xlsx": _workbook(_Tab(name="Cells", rows=kinds)),
     }
 
 
@@ -370,47 +364,35 @@ def _many_cells() -> dict[str, bytes]:
     formatted_row = '<row><c r="A1" s="1"/><c r="IV1" s="1"/></row>'
     long_string = "a" * _LONG_STRING_CHARACTERS
     return {
-        "too-many-cells-in-tabs-of-one-part.xlsx": _zip(
-            _workbook_parts(
-                [
-                    _Tab(
-                        name=f"Tab {number}",
-                        rows=ten_cells * _ROWS_OF_ONE_PART,
-                        target="worksheets/sheet.xml",
-                    )
-                    for number in range(1, _TABS_OF_ONE_PART + 1)
-                ]
+        "too-many-cells-in-tabs-of-one-part.xlsx": _workbook(
+            *(
+                _Tab(
+                    name=f"Tab {number}",
+                    rows=ten_cells * _ROWS_OF_ONE_PART,
+                    target="worksheets/sheet.xml",
+                )
+                for number in range(1, _TABS_OF_ONE_PART + 1)
             )
         ),
-        "too-many-cells-before-far-cells.xlsx": _zip(
-            _workbook_parts([_Tab(name="Tunes", rows=far_cell * _ROWS_WITH_A_FAR_CELL)])
+        "too-many-cells-before-far-cells.xlsx": _workbook(
+            _Tab(name="Tunes", rows=far_cell * _ROWS_WITH_A_FAR_CELL)
         ),
-        "too-much-text-in-one-cell.xlsx": _zip(
-            _workbook_parts(
-                [_Tab(name="Tunes", rows=_text_row(1, "a" * _TOO_LONG_STRING_CHARACTERS))]
-            )
+        "too-much-text-in-one-cell.xlsx": _workbook(
+            _Tab(name="Tunes", rows=_text_row(1, "a" * _TOO_LONG_STRING_CHARACTERS))
         ),
-        "too-much-text-in-shared-strings.xlsx": _zip(
-            _workbook_parts(
-                [
-                    _Tab(
-                        name="Tunes",
-                        rows='<row><c t="s"><v>0</v></c></row>' * _CELLS_WITH_THE_LONG_STRING,
-                    )
-                ],
-                shared_strings=f"<si><t>{long_string}</t></si>",
-            )
+        "too-much-text-in-shared-strings.xlsx": _workbook(
+            _Tab(
+                name="Tunes",
+                rows='<row><c t="s"><v>0</v></c></row>' * _CELLS_WITH_THE_LONG_STRING,
+            ),
+            shared_strings=f"<si><t>{long_string}</t></si>",
         ),
-        "formatted-empty-rows.xlsx": _zip(
-            _workbook_parts(
-                [
-                    _Tab(
-                        name="Tunes",
-                        rows=_text_row(1, "Tune", "Key")
-                        + formatted_row * _FORMATTED_EMPTY_ROWS
-                        + _text_row(2, "Lost Girl", "G"),
-                    )
-                ]
+        "formatted-empty-rows.xlsx": _workbook(
+            _Tab(
+                name="Tunes",
+                rows=_text_row(1, "Tune", "Key")
+                + formatted_row * _FORMATTED_EMPTY_ROWS
+                + _text_row(2, "Lost Girl", "G"),
             )
         ),
     }
@@ -432,24 +414,22 @@ def _refused() -> dict[str, bytes]:
         "other-document.xlsx": _zip(other_document),
         "cut-off.xlsx": _zip(whole, compression=zipfile.ZIP_STORED)[:-40],
         "missing-part.xlsx": _zip(missing_part),
-        "broken-xml.xlsx": _zip(_workbook_parts([_Tab(name="Tunes", part=b"<worksheet>")])),
-        "doctype.xlsx": _zip(_workbook_parts([with_doctype])),
-        "missing-shared-string.xlsx": _zip(
-            _workbook_parts([missing_string], shared_strings="<si><t>Tune</t></si>")
+        "broken-xml.xlsx": _workbook(_Tab(name="Tunes", part=b"<worksheet>")),
+        "doctype.xlsx": _workbook(with_doctype),
+        "missing-shared-string.xlsx": _workbook(
+            missing_string, shared_strings="<si><t>Tune</t></si>"
         ),
         "other-compression.xlsx": _zip(whole, compression=zipfile.ZIP_BZIP2),
         "password-protected.xlsx": _compound_file("EncryptionInfo", "EncryptedPackage"),
         "old-excel-file.xls": _compound_file("Workbook"),
-        "too-large-in-total.xlsx": _zip(
-            _workbook_parts(
-                [
-                    _Tab(name=name, part=_large_sheet(_HALF_TOO_LARGE_BYTES))
-                    for name in ("Tunes", "More Tunes")
-                ]
+        "too-large-in-total.xlsx": _workbook(
+            *(
+                _Tab(name=name, part=_large_sheet(_HALF_TOO_LARGE_BYTES))
+                for name in ("Tunes", "More Tunes")
             )
         ),
         "too-large-with-a-false-size.xlsx": _declare_false_size(
-            _zip(_workbook_parts([_Tab(name="Tunes", part=_large_sheet(_TOO_LARGE_BYTES))])),
+            _workbook(_Tab(name="Tunes", part=_large_sheet(_TOO_LARGE_BYTES))),
             _TOO_LARGE_BYTES,
         ),
     }
