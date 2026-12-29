@@ -955,9 +955,9 @@ struct ImportModelTests {
     }
 
     /// What another app gives when the person drags something out of it.
-    enum DraggedThing: CaseIterable { case photo, imageFile, textFile, link }
+    enum DraggedThing: CaseIterable { case photo, imageOnAPage, imageFile, textFile, link }
 
-    /// Photos gives an image with no file of its own.
+    /// Photos gives an image with no file of its own, and a browser one with its web address.
     @Test(arguments: DraggedThing.allCases)
     func aDroppedImageIsAPhotoAndAFileStaysAFile(thing: DraggedThing) async throws {
         let pixels = try #require(
@@ -972,9 +972,10 @@ struct ImportModelTests {
             switch thing {
             case .photo: NSItemProvider()
             case .imageFile, .textFile: NSItemProvider(object: file as NSURL)
-            case .link: NSItemProvider(object: try #require(NSURL(string: "https://tracks.example/a.jpg")))
+            case .link, .imageOnAPage:
+                NSItemProvider(object: try #require(NSURL(string: "https://tracks.example/a.jpg")))
             }
-        if thing == .photo || thing == .imageFile {
+        if [.photo, .imageOnAPage, .imageFile].contains(thing) {
             provider.registerDataRepresentation(for: .jpeg) { give in
                 give(jpeg, nil)
                 return nil
@@ -986,11 +987,11 @@ struct ImportModelTests {
         #expect(item.isOpenable == (thing != .link))
         switch item {
         case .image(let photo):
-            #expect(thing == .photo)
+            #expect([.photo, .imageOnAPage].contains(thing))
             // The file that it came in is gone by now.
             #expect(try await photo.load().width == 4)
         case .url(let url):
-            #expect(thing != .photo)
+            #expect([.imageFile, .textFile, .link].contains(thing))
             #expect(url.isFileURL == false || url.lastPathComponent == file.lastPathComponent)
         }
         guard thing == .photo else { return }
