@@ -289,6 +289,26 @@ enum MenuCommandAvailability {
         case page
     }
 
+    /// Hands the size of the shell's window down as `windowSize`. A modifier of its own, so a resize
+    /// does not run the shell's whole body at each step.
+    struct WindowSizeSupply: ViewModifier {
+        @State private var windowSize = CGSize.zero
+
+        func body(content: Content) -> some View {
+            content
+                .environment(\.windowSize, windowSize)
+                .onGeometryChange(for: CGSize.self) { geometry in
+                    // With the safe area, so the keyboard does not change it.
+                    let insets = geometry.safeAreaInsets
+                    return CGSize(
+                        width: geometry.size.width + insets.leading + insets.trailing,
+                        height: geometry.size.height + insets.top + insets.bottom)
+                } action: {
+                    windowSize = $0
+                }
+        }
+    }
+
     /// Sizes a sheet in a regular-width window; compact keeps the system's full height. A
     /// full-screen cover ignores the sizing.
     private struct ShellSheetSizing: ViewModifier {
