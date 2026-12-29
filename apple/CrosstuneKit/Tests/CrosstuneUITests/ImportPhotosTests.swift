@@ -2256,38 +2256,60 @@ struct ImportPhotosTests {
         #expect(model.isReadingWithAI == false)
     }
 
+    /// When the app goes to the background and returns.
+    enum TimeOfReturn { case afterContinue, afterAllow, behindTheDiscardQuestionAfterAllow }
+
     /// The person can have turned AI off on another device while this one was locked. Allow and Continue
     /// needs no sync, but only until then.
     @Test(
         arguments: [
-            (.continueOnPhotos, false, .bringsANo), (.continueOnPhotos, true, .bringsANo),
-            (.continueOnText, true, .bringsANo), (.continueOnPhotos, true, .bringsTheNoBeforeAllow),
-        ] as [(ReadingPress, Bool, Syncs.End)])
-    func whatWaitedSyncsAgainOnReturn(press: ReadingPress, isAfterAllow: Bool, end: Syncs.End) async throws {
+            (.continueOnPhotos, .afterContinue, .bringsANo), (.continueOnPhotos, .afterAllow, .bringsANo),
+            (.continueOnText, .afterAllow, .bringsANo), (.continueOnPhotos, .afterAllow, .bringsTheNoBeforeAllow),
+            (.continueOnPhotos, .behindTheDiscardQuestionAfterAllow, .bringsANo),
+        ] as [(ReadingPress, TimeOfReturn, Syncs.End)])
+    func whatWaitedSyncsAgainOnReturn(press: ReadingPress, time: TimeOfReturn, end: Syncs.End) async throws {
         let (service, syncs) = (FakeImportService(limit: nil), Syncs())
-        service.hold(1, 2)
+        let isBehindQuestion = time == .behindTheDiscardQuestionAfterAllow
+        if !isBehindQuestion { service.hold(1, 2) }
         service.tellToWait(FakeImportService.text)
         let (model, makePress) = try await ready(for: press, service, syncs)
         if !press.isText { try await add(photos(2, from: 2), to: model) }
-        if isAfterAllow { try await pullANo(syncs) }
+        if time != .afterContinue { try await pullANo(syncs) }
         try await makePress()
-        if isAfterAllow {
+        if time != .afterContinue {
             try await eventually { isAskingAboutAI(model) }
-            await self.press({ await model.allowAI() }, in: model)
+            model.readyMainButton(after: model.mainButtonWait)
+            let allowing = Task { await model.allowAI() }
+            if isBehindQuestion {
+                while !model.isReading { await Task.yield() }
+                model.requestClose()
+                #expect(model.confirmsDiscard)
+            } else {
+                await allowing.value
+            }
         }
-        try await eventually {
-            press.isText ? service.waitingPages == [FakeImportService.text] : service.sentPages == [1, 2]
+        if !isBehindQuestion {
+            try await eventually {
+                press.isText ? service.waitingPages == [FakeImportService.text] : service.sentPages == [1, 2]
+            }
         }
         let syncCount = syncs.count
-        #expect(syncCount == (isAfterAllow ? 0 : 1))
+        #expect(syncCount == (time == .afterContinue ? 1 : 0))
 
         model.sentReads.appDidMove(toBackground: true)
         service.release(1, 2, FakeImportService.text)
-        if !press.isText { try await eventually { service.askedPages == [1, 2, 3] && service.running == 0 } }
+        if !press.isText, !isBehindQuestion {
+            try await eventually { service.askedPages == [1, 2, 3] && service.running == 0 }
+        }
         syncs.end = end
         model.sentReads.appDidMove(toBackground: false)
+        if isBehindQuestion {
+            model.confirmsDiscard = false
+            try await eventually { service.askedPages.isEmpty == false }
+        }
         try await eventually { model.photos.isReading == false && model.textReads.isEmpty }
-        #expect(service.sentPages == (press.isText ? [] : end == .bringsANo ? [1, 2] : [1, 2, 3]))
+        let sentPages = press.isText || isBehindQuestion ? [] : [1, 2]
+        #expect(service.sentPages == (end == .bringsANo ? sentPages : [1, 2, 3]))
         #expect(service.sentTexts.isEmpty)
         #expect(syncs.count == syncCount + 1)
     }

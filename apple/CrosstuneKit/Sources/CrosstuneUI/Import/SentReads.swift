@@ -17,6 +17,8 @@ final class SentReads {
     @ObservationIgnored var appWillGoOn: () -> Void = {}
     @ObservationIgnored private var hold: (any BackgroundTimeHold)?
     @ObservationIgnored private var isInBackground = false
+    /// How often the app has returned from the background.
+    @ObservationIgnored private(set) var returnCount = 0
     /// The sends that wait until the app returns.
     @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -50,6 +52,7 @@ final class SentReads {
         guard isInBackground != self.isInBackground else { return }
         self.isInBackground = isInBackground
         guard !isInBackground else { return }
+        returnCount += 1
         // The time of the hold can have run out, which ends it for good.
         if hold != nil {
             endHold()

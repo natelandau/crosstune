@@ -69,6 +69,7 @@ extension ImportModel {
             let purpose = permissionPurpose, !isReading
         else { return }
         let kind = permission == .photos ? AIReadKind.photos : .text
+        let returnCount = sentReads.returnCount
         let page = startReading()
         let yes = AIAnswers.of(store).allow(kind, in: store)
         yesBeingStored = yes
@@ -81,12 +82,15 @@ extension ImportModel {
             yesBeingStored = nil
             analytics.send(.aiReadingAnswered(kind: permission.readingKind, allowed: true))
             if kind == .photos { declinedPhotos = [] }
+            // The app can have been in the background while the yes was stored, or behind the question about
+            // losing the import.
+            let skipsSync = returnCount == sentReads.returnCount
             switch purpose {
             case .choosePhotos(let picker, let dropped): showPhotos(with: picker, adding: dropped)
-            case .readPhotos(let onlyWaiting): readPhotos(onlyWaiting: onlyWaiting, afterAllow: true)
+            case .readPhotos(let onlyWaiting): readPhotos(onlyWaiting: onlyWaiting, skipsSync: skipsSync)
             case .readText(let untidy):
                 declinedTexts.remove(DeclinedTextKey(untidy.text))
-                readWithAI(untidy, afterAllow: true)
+                readWithAI(untidy, afterAllow: true, skipsSync: skipsSync)
             }
         }
     }
@@ -426,26 +430,26 @@ extension ImportModel {
     }
 
     /// Opens the page of the read, and sends the photos with no answer. `onlyWaiting` leaves out the ones
-    /// that failed, as the API can have counted those reads. `afterAllow` says that the press is itself
+    /// that failed, as the API can have counted those reads. `skipsSync` says that the press is itself
     /// the newest answer, so no sync comes before the first photo.
-    private func readPhotos(onlyWaiting: Bool = false, afterAllow: Bool = false) {
+    private func readPhotos(onlyWaiting: Bool = false, skipsSync: Bool = false) {
         openReading(of: .photos)
-        let run = newPhotoRun(afterAllow: afterAllow)
+        let run = newPhotoRun(skipsSync: skipsSync)
         if onlyWaiting { photos.readWaitingPages(run) } else { photos.read(run) }
     }
 
-    /// The check of one press that can send photos or texts by the stored answer. `afterAllow` says that the
+    /// The check of one press that can send photos or texts by the stored answer. `skipsSync` says that the
     /// press is itself the newest answer.
-    private func answerCheck(for kind: AIReadKind, afterAllow: Bool = false) -> AnswerCheck {
+    private func answerCheck(for kind: AIReadKind, skipsSync: Bool = false) -> AnswerCheck {
         AnswerCheck(
-            kind, in: store, sync: syncAnswers, skipsSync: afterAllow,
-            isDeclined: !afterAllow && kind == .photos && sendsDeclinedPhoto, sleep: sleep)
+            kind, in: store, sync: syncAnswers, skipsSync: skipsSync,
+            isDeclined: kind == .photos && sendsDeclinedPhoto, sleep: sleep)
     }
 
     /// A run that the person started, whose failures are reported again.
-    private func newPhotoRun(afterAllow: Bool = false) -> PhotoPages.Run {
+    private func newPhotoRun(skipsSync: Bool = false) -> PhotoPages.Run {
         reportedPhotoFailures = []
-        return photoRun(checkedBy: answerCheck(for: .photos, afterAllow: afterAllow))
+        return photoRun(checkedBy: answerCheck(for: .photos, skipsSync: skipsSync))
     }
 
     private func reportPhotoFailure(_ reason: ImportReadFailure) {
@@ -536,7 +540,7 @@ extension ImportModel {
     }
 
     /// Starts the check of a press that can send this text. Nil when the person is asked anyway, and for a
-    /// text that was sent, whose read ``readWithAI(_:afterAllow:)`` joins.
+    /// text that was sent, whose read ``readWithAI(_:afterAllow:skipsSync:)`` joins.
     func checkToRead(_ text: String) -> AnswerCheck? {
         let key = TextKey(text)
         // Without an account the answer is always here at once.
@@ -589,8 +593,8 @@ extension ImportModel {
     ///
     /// A text that was sent before is not sent again: its answer is used, or waited for. It can still wait
     /// for its next try, which then goes by the answer of this press. `afterAllow` says that the press is
-    /// itself the newest answer.
-    func readWithAI(_ untidy: AIPermission.UntidyText, afterAllow: Bool = false) {
+    /// itself an answer, and `skipsSync` that it is still the newest one.
+    func readWithAI(_ untidy: AIPermission.UntidyText, afterAllow: Bool = false, skipsSync: Bool = false) {
         let key = untidy.key
         guard textAnswers[key] == nil else {
             Task { await openReviewWithAnswer(to: untidy) }
@@ -599,7 +603,7 @@ extension ImportModel {
         openReading(of: .text)
         awaitedText = key
         if afterAllow || textReads[key] != nil {
-            useCheck(answerCheck(for: .text, afterAllow: afterAllow), for: key)
+            useCheck(answerCheck(for: .text, skipsSync: skipsSync), for: key)
         }
         if textReads[key] == nil, let service = importService() {
             reads.readDidStart(.text)
