@@ -59,7 +59,7 @@ struct PermissionPage: View {
     }
 
     private var factsCard: some View {
-        AttributesGroup(separatorInset: 0) {
+        AttributesGroup(outlined: true, separatorInset: 0) {
             ForEach(facts, id: \.text) { fact in
                 HStack(spacing: 12) {
                     Image(systemName: fact.symbol)
@@ -74,10 +74,6 @@ struct PermissionPage: View {
             }
         }
         .font(.platform(.callout))
-        .overlay {
-            RoundedRectangle(cornerRadius: PageStyle.attributesCardRadius)
-                .strokeBorder(Palette.border)
-        }
     }
 
     private var symbol: String {
