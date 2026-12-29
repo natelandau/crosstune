@@ -21,6 +21,7 @@ import { unreadableFilesMessage } from '../../scans/scanCopy'
 import {
   ADD_PAGE,
   ALLOW_AND_CONTINUE,
+  CHOOSE_FILE,
   CHOOSE_PHOTOS,
   DAY_LIMIT_REACHED,
   DISCARD_IMPORT_TITLE,
@@ -1180,11 +1181,39 @@ describe('photos', () => {
     expect(reads.sent.map(({ signal }) => signal.aborted)).toEqual([true, true])
   })
 
-  it('names a photo that the browser cannot open and keeps the others', async () => {
-    mountImport({ db: await dbThatAllows('photos'), engine: heldReads().engine })
-    await source(CHOOSE_PHOTOS).click()
+  /** Drops the photos, and opens their page only once one of them could not be opened. */
+  const dropBeforePage = async (files: File[], openPage: () => void) => {
+    await drop(...files)
+    await expect.element(dialog().getByRole('alert')).toBeVisible()
+    openPage()
+  }
+  it.each<[string, (files: File[], openPage: () => void) => Promise<void>]>([
+    [
+      'chosen on the Photos page',
+      async (files, openPage) => {
+        await source(CHOOSE_PHOTOS).click()
+        openPage()
+        await choose(...files)
+      },
+    ],
+    [
+      'given on the File page',
+      async (files, openPage) => {
+        await source(CHOOSE_FILE).click()
+        await expect.element(pageNamed(FILE)).toBeVisible()
+        await dropBeforePage(files, openPage)
+      },
+    ],
+    ['dropped on the first page', dropBeforePage],
+  ])('names a photo that the browser cannot open and keeps the others: %s', async (_, give) => {
+    let openPage = () => {}
+    // The Photos page waits for the answers of other devices.
+    const held = new Promise<boolean>((resolve) => (openPage = () => resolve(true)))
+    const engine = { ...heldReads().engine, pullLatest: () => held }
+    mountImport({ db: await dbThatAllows('photos'), engine })
     const broken = new File(['not a photo'], 'IMG_1.heic', { type: 'image/heic' })
-    await choose(broken, await photo('a.jpg'))
+    await give([broken, await photo('a.jpg')], openPage)
+    await expect.element(pageNamed(PHOTOS)).toBeVisible()
     await expect
       .element(dialog().getByRole('alert'))
       .toHaveTextContent(unreadableFilesMessage(['IMG_1.heic']))

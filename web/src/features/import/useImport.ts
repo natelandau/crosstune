@@ -346,9 +346,10 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   // Why the last files or text were refused. Apart from the read's error, which a new read clears.
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   const refusals = useRef(0)
-  const refuse = (reason: string) => {
+  const refuse = (reason: string, { keepsOther = false } = {}) => {
     refusals.current += 1
-    setRefusal({ reason, id: refusals.current })
+    const next = { reason, id: refusals.current }
+    setRefusal((current) => (keepsOther ? (current ?? next) : next))
   }
   const {
     beginImport,
@@ -511,12 +512,16 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     reset()
   })
 
-  const move = (change: (current: typeof history) => typeof history) => {
+  const move = (
+    change: (current: typeof history) => typeof history,
+    { keepsRefusal = false } = {},
+  ) => {
     leavePage()
     setFileRead(null)
     setLookup(null)
     setPlaylistPart(null)
-    clearFileErrors()
+    if (keepsRefusal) fileAction.clear()
+    else clearFileErrors()
     review.clearError()
     setHistory(change)
   }
@@ -917,14 +922,16 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
   })
 
   /** Ask about photos, before the page for them. What the import holds stays ahead. */
-  const askForPhotos = () => {
+  const askForPhotos = (options?: { keepsRefusal: boolean }) => {
     // A photo that waits for a busy server must not go out behind the question.
     pageReads.refuse()
-    move((current) =>
-      passingPageOpened(
-        { ...passingPageLeft(current), at: 0 },
-        { name: 'permission', kind: 'photos' },
-      ),
+    move(
+      (current) =>
+        passingPageOpened(
+          { ...passingPageLeft(current), at: 0 },
+          { name: 'permission', kind: 'photos' },
+        ),
+      options,
     )
   }
 
@@ -936,13 +943,16 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     from: (current: PageHistory) => PageHistory,
     notice: string | null = null,
   ) => {
+    clearFileErrors()
     const isAbandoned = abandonedTest()
     const isOpen =
       steps.hasReadTunes || (await isAllowedNow({ kind: 'photos' }, { what: 'photos_page' }))
     if (await isAbandoned()) return
-    if (isOpen) move((current) => sourcePageOpened(from(current), 'photos'))
-    else askForPhotos()
-    if (notice !== null) refuse(notice)
+    // A photo given with this press can have been refused during the wait.
+    const options = { keepsRefusal: true }
+    if (isOpen) move((current) => sourcePageOpened(from(current), 'photos'), options)
+    else askForPhotos(options)
+    if (notice !== null) refuse(notice, { keepsOther: true })
   }
 
   /** Go to the review with the tunes of the pages that were read, in the order of the pages. */
