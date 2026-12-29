@@ -77,6 +77,36 @@ struct ReviewNotes: View {
 }
 
 #if os(iOS)
+    /// Draws the background of the navigation bar over a second scrolling column, while its content is
+    /// under the bar. The system draws it over the first scroll view of a page alone, also with a visible
+    /// toolbar background or an empty `safeAreaBar` here.
+    private struct SecondColumnBarBackground: ViewModifier {
+        @Environment(\.displayScale) private var displayScale
+        @State private var isUnderBar = false
+
+        func body(content: Content) -> some View {
+            content
+                .onScrollGeometryChange(for: Bool.self) {
+                    $0.contentOffset.y + $0.contentInsets.top > 0.5
+                } action: { _, isUnder in
+                    isUnderBar = isUnder
+                }
+                .overlay(alignment: .top) {
+                    // It has no height of its own, and its background fills the safe area above it.
+                    Color.clear
+                        .frame(height: 0)
+                        .background(Palette.groupedSurface.opacity(0.85), ignoresSafeAreaEdges: .top)
+                        .background(.ultraThinMaterial, ignoresSafeAreaEdges: .top)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(Palette.border).frame(height: 1 / displayScale)
+                        }
+                        .opacity(isUnderBar ? 1 : 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+        }
+    }
+
     private struct PhoneReview: View {
         let review: ReviewSession
         let model: ImportModel
@@ -121,6 +151,7 @@ struct ReviewNotes: View {
                 if placesQuestionsBeside {
                     GroupedForm { questions }
                         .frame(width: ReviewLayout.questionsWidth)
+                        .modifier(SecondColumnBarBackground())
                         // Add waits for them, so VoiceOver comes to them first.
                         .accessibilitySortPriority(1)
                 }
