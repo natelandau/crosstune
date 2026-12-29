@@ -98,12 +98,8 @@ extension ListLine {
     private func parts(of piece: LinePiece) -> [LinePiece] {
         let slashesInEndings = slashesInBracketedEndings(of: piece)
         let parts = partsBetweenSlashes(piece, scalar: \.character, keeps: slashesInEndings.contains)
-            .compactMap { part -> LinePiece? in
-                guard let first = part.firstIndex(where: { !$0.isSpace }),
-                    let last = part.lastIndex(where: { !$0.isSpace })
-                else { return nil }
-                return part[first...last]
-            }
+            .map { $0.trimmed(where: \.isSpace) }
+            .filter { !$0.isEmpty }
         guard parts.count > 1 else { return parts }
 
         var joined: [LinePiece] = []

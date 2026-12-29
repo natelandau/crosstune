@@ -82,14 +82,16 @@ extension Collection where Element == Unicode.Scalar {
     }
 }
 
-extension BidirectionalCollection where Element == Unicode.Scalar {
-    /// The text without the scalars that match at each end.
-    func trimmed(where matches: (Unicode.Scalar) -> Bool) -> SubSequence {
+extension BidirectionalCollection {
+    /// The collection without the elements that match at each end.
+    func trimmed(where matches: (Element) -> Bool) -> SubSequence {
         guard let first = firstIndex(where: { !matches($0) }), let last = lastIndex(where: { !matches($0) })
         else { return self[endIndex...] }
         return self[first...last]
     }
+}
 
+extension BidirectionalCollection where Element == Unicode.Scalar {
     func trimmedSpaces() -> SubSequence { trimmed(where: isECMAScriptSpace) }
 
     func trimmedEnd(where matches: (Unicode.Scalar) -> Bool) -> SubSequence {

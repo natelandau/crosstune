@@ -54,10 +54,7 @@ struct ListLine {
     }
 
     private static func withoutMarkers(_ untrimmed: [LineElement]) -> [LineElement] {
-        guard let first = untrimmed.firstIndex(where: { !$0.isSpace }),
-            let last = untrimmed.lastIndex(where: { !$0.isSpace })
-        else { return [] }
-        let line = untrimmed[first...last]
+        let line = untrimmed.trimmed(where: \.isSpace)
 
         // An address is no part of a marker, so any character that starts none can stand for it
         let characters = line.map { $0.character ?? "\u{FFFC}" }
