@@ -1,3 +1,4 @@
+import { holdPageReload } from '../../../platform/pageReload'
 import { whenIdle } from '../../../platform/whenIdle'
 import { loadMarkdownReader } from './markdownTable'
 import { loadWorkbookReader } from './openWorkbook'
@@ -12,5 +13,8 @@ import { loadWorkbookReader } from './openWorkbook'
 export async function preloadReaders(): Promise<void> {
   await whenIdle()
   if (!navigator.onLine) return
+  // The import can close first, and a page that nothing holds reloads for a file that did not load.
+  const release = holdPageReload()
   await Promise.allSettled([loadWorkbookReader(), loadMarkdownReader()])
+  release()
 }
