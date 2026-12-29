@@ -12,6 +12,7 @@ import { STATUS_HEADER, TITLE_FIELD, TUNING_HEADER } from '../tune/tuneFormCopy'
 import { NOTES_SECTION } from '../tune/tuneScreenCopy'
 import { IMPORT_LIMIT } from './review/reviewModel'
 import type { MergeChange } from './review/merge'
+import type { TuningAnswer } from './review/tunings'
 import type { PlaylistService } from './sources/playlistLink'
 import type { PlainTarget } from './table/targets'
 
@@ -547,8 +548,9 @@ export const WHICH_INSTRUMENT = 'Which instrument are these tunings for?'
 export const ANOTHER_INSTRUMENT = 'Another Instrument'
 export const NO_TUNINGS = "Don't Import Tunings"
 export const CHANGE = 'Change'
-export const changeInstrumentName = (instrument: Instrument, played: ReadonlySet<Instrument>) =>
-  `Change ${instrumentName(instrument, played)}`
+/** For a screen reader: the Change button and what is chosen now. */
+export const changeInstrumentName = (chosen: TuningAnswer, played: ReadonlySet<Instrument>) =>
+  chosen === 'none' ? `${CHANGE}, ${NO_TUNINGS}` : `${CHANGE} ${instrumentName(chosen, played)}`
 export const TUNING_HAS_NO_INSTRUMENT =
   "Crosstune can't tell which instrument these tunings are for."
 /** Why the page asks, when every choice has every tuning. */

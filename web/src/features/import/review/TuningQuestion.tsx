@@ -131,7 +131,7 @@ function InstrumentsChosen({ review }: { review: ReviewSession }) {
             <Menu
               label={WHICH_INSTRUMENT}
               choiceMode="single"
-              trigger={<Button label={CHANGE} name={changeInstrumentName(instrument, played)} />}
+              trigger={<Button label={CHANGE} name={changeInstrumentName(answer, played)} />}
               items={[...INSTRUMENTS, 'none' as const].map((id) => ({
                 id,
                 label: answerLabel(id),

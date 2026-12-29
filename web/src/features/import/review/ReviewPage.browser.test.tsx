@@ -218,6 +218,7 @@ describe('an open row of the table', () => {
     await expect.element(tuningField('five_string_banjo')).toBeVisible()
     await button(changeInstrumentName('five_string_banjo', new Set())).click()
     await page.getByRole('menuitemradio', { name: INSTRUMENT_LABELS.violin, exact: true }).click()
+    await expect.element(button(changeInstrumentName('violin', new Set()))).toBeVisible()
     await expect.element(tuningField('five_string_banjo')).not.toBeInTheDocument()
     await tuningField('violin').fill('AEAE')
     await userEvent.keyboard('{Tab}')
