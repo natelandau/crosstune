@@ -63,6 +63,48 @@ struct AcknowledgementTests {
                     + "* Neither the name nor the marks may be used to endorse products derived from this software."
             ]
         ),
+        (
+            """
+               3. Grant of Patent License. Subject to the terms and conditions of
+                  Contributor that are necessarily infringed by their Contribution(s) alone
+                  or a Contribution incorporated within the Work constitutes direct
+                  or contributory patent infringement, then any patent licenses
+                  granted to You under this License for that Work shall terminate
+                  as of the date such litigation is filed.
+            """,
+            [
+                "3. Grant of Patent License. Subject to the terms and conditions of Contributor that are necessarily "
+                    + "infringed by their Contribution(s) alone or a Contribution incorporated within the Work "
+                    + "constitutes direct or contributory patent infringement, then any patent licenses granted to You "
+                    + "under this License for that Work shall terminate as of the date such litigation is filed."
+            ]
+        ),
+        (
+            """
+            The files below hold code from other projects, and each keeps the license it had:
+            =====================================================================
+            houdini, by Vicent Marti
+            """,
+            [
+                "The files below hold code from other projects, and each keeps the license it had:\n"
+                    + "=====================================================================\n"
+                    + "houdini, by Vicent Marti"
+            ]
+        ),
+        (
+            """
+            Copyright (c) 2014 - 2020 Apple Inc. and the Swift project authors
+            Licensed under Apache License v2.0 with Runtime Library Exception
+            See https://swift.org/LICENSE.txt for license information
+            SPDX-License-Identifier: Apache-2.0
+            """,
+            [
+                "Copyright (c) 2014 - 2020 Apple Inc. and the Swift project authors\n"
+                    + "Licensed under Apache License v2.0 with Runtime Library Exception\n"
+                    + "See https://swift.org/LICENSE.txt for license information\n"
+                    + "SPDX-License-Identifier: Apache-2.0"
+            ]
+        ),
     ]
 
     /// Lines an author broke to fit a fixed width become one paragraph, and every other line

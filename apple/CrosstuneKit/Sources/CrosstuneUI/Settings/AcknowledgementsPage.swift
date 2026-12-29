@@ -69,9 +69,6 @@ private struct LicenseText: View {
     /// The open source packages in the app beside the chosen one's license, in a sheet over the
     /// Settings window.
     struct AcknowledgementsSheet: View {
-        /// Holds the longest name on one line, also beside a scroll bar that always shows.
-        private static let listWidth: CGFloat = 220
-
         @Environment(\.dismiss) private var dismiss
         @State private var selectedID = Acknowledgement.all.first?.id
 
@@ -83,7 +80,7 @@ private struct LicenseText: View {
             ) {
                 HStack(spacing: 0) {
                     packageList
-                        .frame(width: Self.listWidth)
+                        .frame(width: MacStyle.packageListWidth)
                     Rectangle()
                         .fill(Palette.border)
                         .frame(width: 1)
@@ -111,7 +108,6 @@ private struct LicenseText: View {
                     Text(package.name)
                         .font(MacStyle.body)
                         .lineLimit(1)
-                        .macRowSelected(package.id == selectedID)
                         .listRowSeparator(.hidden)
                         .tag(package.id)
                 }

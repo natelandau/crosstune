@@ -1,6 +1,7 @@
 """Tests for the list of open source packages the app acknowledges."""
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -311,6 +312,32 @@ def test_write_fails_when_a_linked_package_is_not_resolved(checkout):
 
     with pytest.raises(ValueError, match="audio"):
         checkout.write()
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        subprocess.CalledProcessError(returncode=1, cmd=["swift", "package"]),
+        FileNotFoundError(2, "No such file or directory", "swift"),
+    ],
+)
+def test_write_names_the_package_whose_manifest_cannot_be_read(written, error):
+    def read_manifest(package: Path) -> dict[str, object]:
+        if package.name == "audio":
+            raise error
+        return written.read_manifest(package)
+
+    with pytest.raises(ValueError, match=r"audio: .*manifest.*swift"):
+        acknowledgements.write(
+            apple=written.apple, packages=written.packages, read_manifest=read_manifest
+        )
+
+
+def test_write_names_the_package_whose_file_header_is_gone(with_inner_libraries):
+    (with_inner_libraries.packages / "checkouts/audio/Sources/codec.c").unlink()
+
+    with pytest.raises(ValueError, match=r"audio 1\.0\.0: .*Sources/codec\.c"):
+        with_inner_libraries.write()
 
 
 def test_check_passes_on_the_list_that_write_made(written):

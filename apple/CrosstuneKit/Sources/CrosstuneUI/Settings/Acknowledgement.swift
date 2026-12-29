@@ -60,24 +60,29 @@ struct Acknowledgement: Decodable, Hashable, Identifiable {
         let width = lines.map(\.count).max() ?? 0
         var joined = ""
         var previousCount = 0
+        /// Whether the line before only draws a line, such as "=====".
+        var previousIsRule = false
         for line in lines {
             let words = line.trimmingCharacters(in: .whitespaces)
             if joined.isEmpty == false {
                 let firstWord = words.prefix { $0.isWhitespace == false }
-                // The author broke the line before only if this line's first word had no room there.
+                // Authors also break a line early, so one that is nearly full counts as full.
+                let isFull = previousCount + 1 + firstWord.count > width || previousCount * 3 >= width * 2
                 let wraps =
-                    wrapWidths.contains(width) && previousCount + 1 + firstWord.count > width
-                    && startsItem(words) == false
+                    wrapWidths.contains(width) && isFull && previousIsRule == false
+                    && startsOwnLine(words) == false
                 joined += wraps ? " " : "\n"
             }
             joined += words
             previousCount = line.count
+            previousIsRule = words.contains { $0.isLetter || $0.isNumber } == false
         }
         return joined
     }
 
-    /// Whether a line starts a list item, a heading, or a block of code.
-    private static func startsItem(_ line: String) -> Bool {
-        line.prefixMatch(of: /[*\-#`]|\d+\.\s/) != nil
+    /// Whether a line starts a list item, a heading, a drawn line, a block of code, or a
+    /// statement of a short notice, which its author put on a line of its own.
+    private static func startsOwnLine(_ line: String) -> Bool {
+        line.prefixMatch(of: /[*\-#`=]|\d+\.\s|Copyright|Licensed under|See https?:|SPDX-/) != nil
     }
 }

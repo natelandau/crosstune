@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict
@@ -30,7 +31,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 import source_packages
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Generator
 
     # A package's folder to what `swift package dump-package` prints for it
     ManifestReader = Callable[[Path], dict[str, Any]]
@@ -412,7 +413,12 @@ def _read_inner_libraries(*, pin: Pin, package: Path) -> list[str]:
 
 def _acknowledge(*, pin: Pin, manifest: Manifest, package: Path) -> Acknowledgement:
     """Build a shipped package's entry, or fail when it has no license text."""
-    license_text = _read_texts(package=package, pattern=LICENSE_FILE)
+    with _naming(f"{pin.identity} {pin.version}"):
+        license_text = _read_texts(package=package, pattern=LICENSE_FILE)
+        notices = [
+            _read_texts(package=package, pattern=NOTICE_FILE),
+            *_read_inner_libraries(pin=pin, package=package),
+        ]
     if not license_text.strip():
         msg = f"{pin.identity} {pin.version}: expected a license file with text in {package}"
         raise ValueError(msg)
@@ -422,13 +428,25 @@ def _acknowledge(*, pin: Pin, manifest: Manifest, package: Path) -> Acknowledgem
         "version": pin.version,
         "license": license_text,
     }
-    notices = [
-        _read_texts(package=package, pattern=NOTICE_FILE),
-        *_read_inner_libraries(pin=pin, package=package),
-    ]
     if notice := "\n".join(text for text in notices if text):
         entry["notice"] = notice
     return entry
+
+
+@contextmanager
+def _naming(package: str) -> Generator[None]:
+    """Name the package in the error when one of its files, or the tool that reads it, fails."""
+    try:
+        yield
+    except (subprocess.CalledProcessError, FileNotFoundError) as error:
+        msg = f"{package}: {error}"
+        raise ValueError(msg) from error
+
+
+def _read_manifest(*, identity: str, folder: Path, read_manifest: ManifestReader) -> Manifest:
+    """Read a package's manifest, or fail with the package's name."""
+    with _naming(f"{identity}: could not read the manifest"):
+        return parse_manifest(read_manifest(folder))
 
 
 def render(*, apple: Path, packages: Path, read_manifest: ManifestReader = dump_manifest) -> str:
@@ -446,7 +464,10 @@ def render(*, apple: Path, packages: Path, read_manifest: ManifestReader = dump_
     folders = {pin.identity: packages / "checkouts" / pin.folder for pin in pins}
     with ThreadPoolExecutor() as pool:
         kit, *others = pool.map(
-            lambda folder: parse_manifest(read_manifest(folder)), [apple / KIT, *folders.values()]
+            lambda item: _read_manifest(
+                identity=item[0], folder=item[1], read_manifest=read_manifest
+            ),
+            [(KIT, apple / KIT), *folders.items()],
         )
     manifests = dict(zip(folders, others, strict=True))
     in_app = shipped(kit=kit, packages=manifests)
@@ -541,7 +562,8 @@ def main(argv: list[str] | None = None) -> int:
             write(apple=apple, packages=packages)
             return 0
         found = problems(apple=apple, cache=source_packages.CACHE)
-    except ValueError as error:
+    # The last two come from the fetch of the packages, which names what failed.
+    except (ValueError, subprocess.CalledProcessError, FileNotFoundError) as error:
         print(error, file=sys.stderr)
         return 1
     for problem in found:

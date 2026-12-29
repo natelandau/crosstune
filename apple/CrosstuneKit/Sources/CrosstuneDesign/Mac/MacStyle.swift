@@ -77,6 +77,9 @@
         public static let toolButtonWidth: CGFloat = 72
         /// The width of the steps that stand beside what a sheet asks for.
         public static let guideWidth: CGFloat = 260
+        /// The width of the package names beside a license. It holds the longest name on one
+        /// line, also next to a scroll bar that always shows.
+        public static let packageListWidth: CGFloat = 220
         public static let recordPanelWidth: CGFloat = 360
         public static let stopDiameter: CGFloat = 72
         /// The inset around a sheet's content, as Mac sheets lay out.
