@@ -6,7 +6,8 @@ Usage: acknowledgements.py write | check
 `write` starts at the products of CrosstuneKit, which the app, its widgets, and its share
 extension link, and follows the dependencies that each package's manifest declares. A test
 target, a macro, a build plugin, and a dependency for another platform are left out. The list
-is a JSON resource of CrosstuneUI.
+is a JSON resource of CrosstuneUI. A library inside a package is shown with that package, and a
+license file there that no table below names stops the run.
 
 `check` compares the list with the versions in `Package.resolved`. Where the package sources
 are already on this computer, it also makes the list again and compares every name and license
@@ -41,6 +42,12 @@ SHIPPED_PLATFORMS = {"ios", "macos"}
 BUILD_TOOL_TYPES = {"macro", "plugin"}
 LICENSE_FILE = re.compile(r"(licen[cs]e|copying)([-_.].*)?", re.IGNORECASE)
 NOTICE_FILE = re.compile(r"(third[-_]?party[-_]?)?notices?([-_.].*)?", re.IGNORECASE)
+# Wider than the two above, since a library inside a package names its files in its own way
+INNER_LICENSE_FILE = re.compile(r".*(licen[cs]e|copying|copyright|notice|patents).*", re.IGNORECASE)
+SOURCE_SUFFIXES = {".c", ".cpp", ".h", ".hpp", ".js", ".m", ".mm", ".py", ".sh", ".swift"}
+# What a line of a comment starts and ends with in C, Swift, and XML
+COMMENT_START = re.compile(r"\s*(/\*+|\*(?!/)|//+|<!--)? ?")
+COMMENT_END = re.compile(r"\s*(\*/|-->)?\s*$")
 # Words of a package identity that a capital first letter alone would spell wrong
 SPELLINGS = {"cmark": "cmark", "http": "HTTP", "openapi": "OpenAPI", "urlsession": "URLSession"}
 
@@ -79,6 +86,91 @@ class Manifest:
     name: str
     products: dict[str, list[str]]
     targets: dict[str, Target]
+
+
+@dataclass(frozen=True)
+class FileHeader:
+    """The notice of a library in a package that has no license file, only a source file's comment.
+
+    `package_version` is the version whose sources were read to find it. No search finds such a
+    library, so another version needs another look.
+    """
+
+    library: str
+    package_version: str
+    file: str
+    first: str
+    last: str
+
+
+# Each license file of a library inside a package, by package identity, to the library's name
+INNER_LICENSES: dict[str, dict[str, str]] = {
+    "posthog-ios": {
+        "vendor/libwebp/COPYING": "libwebp",
+        "vendor/libwebp/PATENTS": "libwebp",
+        "vendor/PHPLCrashReporter/LICENSE": "PHPLCrashReporter",
+    },
+}
+# Each license file, or folder of them, that belongs to nothing in the app, to the reason
+NOT_IN_APP: dict[str, dict[str, str]] = {
+    "grdb.swift": {"SQLiteCustom/": "the app uses the system's SQLite"},
+    "posthog-ios": {"PostHogExampleAutocapture/": "an example app"},
+    "sentry-cocoa": {"distribution/apple-binaries/LICENSE.md": "a copy of the package's license"},
+}
+FILE_HEADERS: dict[str, tuple[FileHeader, ...]] = {
+    "grdb.swift": (
+        FileHeader(
+            library="Swift",
+            package_version="7.12.1",
+            file="GRDB/Core/Cursor.swift",
+            first="Parts of this file are derived from the Swift.org",
+            last="See https://swift.org/LICENSE.txt",
+        ),
+        FileHeader(
+            library="Swift",
+            package_version="7.12.1",
+            file="GRDB/Record/EncodableRecord.swift",
+            first="This function is part of the Swift.org",
+            last="See https://swift.org/CONTRIBUTORS.txt",
+        ),
+    ),
+    "phonenumberkit": (
+        # The app holds this data as JSON, which has no room for the notice.
+        FileHeader(
+            library="libphonenumber",
+            package_version="5.0.15",
+            file="Sources/PhoneNumberKit/Resources/Original/PhoneNumberMetadata.xml",
+            first="Copyright (C) 2009 The Libphonenumber Authors",
+            last="limitations under the License.",
+        ),
+    ),
+    "posthog-ios": (
+        # The license of PHPLCrashReporter quotes older terms than the copy it holds.
+        FileHeader(
+            library="protobuf-c",
+            package_version="4.5.1",
+            file="vendor/PHPLCrashReporter/Source/protobuf-c.c",
+            first="Copyright (c) 2008-2015, Dave Benson",
+            last="OF THIS SOFTWARE, EVEN IF ADVISED",
+        ),
+        FileHeader(
+            library="Datadog",
+            package_version="4.5.1",
+            file="PostHog/Replay/MethodSwizzler.swift",
+            first="Unless explicitly stated otherwise all files",
+            last="Copyright 2019-Present Datadog",
+        ),
+    ),
+    "sentry-cocoa": (
+        FileHeader(
+            library="LLVM",
+            package_version="9.36.1",
+            file="Sources/Sentry/include/SentryThreadState.hpp",
+            first="Part of the LLVM Project",
+            last="SPDX-License-Identifier",
+        ),
+    ),
+}
 
 
 class PinnedPackage(TypedDict):
@@ -233,6 +325,91 @@ def _read_texts(*, package: Path, pattern: re.Pattern[str]) -> str:
     return "\n".join(path.read_text(encoding="utf-8") for path in files)
 
 
+def _find_inner_licenses(package: Path) -> list[str]:
+    """Find the license files in a package's folders, as paths from its root.
+
+    The whole package is searched, not only the folders of its shipped targets, since a
+    library's license can be in a folder above its sources.
+    """
+    files = (
+        path.relative_to(package)
+        for path in package.rglob("*")
+        if INNER_LICENSE_FILE.fullmatch(path.name)
+        and path.suffix.lower() not in SOURCE_SUFFIXES
+        and path.is_file()
+    )
+    return sorted(
+        file.as_posix()
+        for file in files
+        if len(file.parts) > 1 and not any(part.startswith(".") for part in file.parts)
+    )
+
+
+def _check_inner_licenses(*, pin: Pin, package: Path) -> None:
+    """Fail when a license file inside a package is not listed, or a listed one is gone."""
+    found = _find_inner_licenses(package)
+    listed = [*INNER_LICENSES.get(pin.identity, {}), *NOT_IN_APP.get(pin.identity, {})]
+
+    def covers(entry: str, file: str) -> bool:
+        return file.startswith(entry) if entry.endswith("/") else file == entry
+
+    differences = [
+        f"{pin.identity} {pin.version}: {file} is not listed; add it to INNER_LICENSES to show "
+        "it, or to NOT_IN_APP with a reason"
+        for file in found
+        if not any(covers(entry, file) for entry in listed)
+    ] + [
+        f"{pin.identity} {pin.version}: {entry} is listed and has no license file"
+        for entry in listed
+        if not any(covers(entry, file) for file in found)
+    ]
+    if differences:
+        raise ValueError("\n".join(differences))
+
+
+def _read_header(*, pin: Pin, header: FileHeader, package: Path) -> str:
+    """Read a library's notice out of a source file's comment, without the comment marks."""
+    if header.package_version != pin.version:
+        msg = (
+            f"{pin.identity} {pin.version}: the notice of {header.library} was read at "
+            f"{header.package_version}; look for copyright lines in the new sources, then "
+            "update FILE_HEADERS"
+        )
+        raise ValueError(msg)
+    lines = (package / header.file).read_text(encoding="utf-8").splitlines()
+    start = next((index for index, line in enumerate(lines) if header.first in line), None)
+    end = next(
+        (
+            index
+            for index, line in enumerate(lines)
+            if header.last in line and index >= (start or 0)
+        ),
+        None,
+    )
+    if start is None or end is None:
+        msg = (
+            f"{pin.identity} {pin.version}: expected {header.file} to hold a comment from "
+            f"{header.first!r} to {header.last!r}"
+        )
+        raise ValueError(msg)
+    return "".join(
+        COMMENT_END.sub("", COMMENT_START.sub("", line, count=1), count=1) + "\n"
+        for line in lines[start : end + 1]
+    )
+
+
+def _read_inner_libraries(*, pin: Pin, package: Path) -> list[str]:
+    """Read the texts of the libraries inside a package, each library's name before its own."""
+    _check_inner_licenses(pin=pin, package=package)
+    texts: dict[str, list[str]] = {}
+    for file, library in INNER_LICENSES.get(pin.identity, {}).items():
+        texts.setdefault(library, []).append((package / file).read_text(encoding="utf-8"))
+    for header in FILE_HEADERS.get(pin.identity, ()):
+        text = _read_header(pin=pin, header=header, package=package)
+        texts.setdefault(header.library, []).append(text)
+    return ["\n".join([f"{library}\n", *parts]) for library, parts in texts.items()]
+
+
 def _acknowledge(*, pin: Pin, manifest: Manifest, package: Path) -> Acknowledgement:
     """Build a shipped package's entry, or fail when it has no license text."""
     license_text = _read_texts(package=package, pattern=LICENSE_FILE)
@@ -245,7 +422,11 @@ def _acknowledge(*, pin: Pin, manifest: Manifest, package: Path) -> Acknowledgem
         "version": pin.version,
         "license": license_text,
     }
-    if notice := _read_texts(package=package, pattern=NOTICE_FILE):
+    notices = [
+        _read_texts(package=package, pattern=NOTICE_FILE),
+        *_read_inner_libraries(pin=pin, package=package),
+    ]
+    if notice := "\n".join(text for text in notices if text):
         entry["notice"] = notice
     return entry
 

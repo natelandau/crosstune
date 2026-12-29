@@ -7,7 +7,7 @@ struct Acknowledgement: Decodable, Hashable, Identifiable {
     let identity: String
     let name: String
     private let license: String
-    /// The package's NOTICE file, where it has one.
+    /// The package's NOTICE file, then the name and license of each library inside the package.
     private let notice: String?
 
     var id: String { identity }

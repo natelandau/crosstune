@@ -66,12 +66,14 @@ class Checkout:
         return source_packages.folder(cache=self.cache, apple=self.apple)
 
     def fetch(self, files: dict[str, dict[str, str]]) -> None:
-        """Fill the package folder, each package with its files at its root."""
+        """Fill the package folder, each package with its files by path."""
         for name, contents in files.items():
             root = self.packages / "checkouts" / name
             root.mkdir(parents=True, exist_ok=True)
             for file, text in contents.items():
-                (root / file).write_text(text)
+                path = root / file
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
         (self.packages / source_packages.COMPLETE).touch()
 
     def read_manifest(self, package: Path) -> dict[str, object]:
@@ -147,6 +149,102 @@ def test_write_fails_when_a_package_has_no_license_text(checkout, files):
 
     with pytest.raises(ValueError, match=r"audio.*license"):
         checkout.write()
+
+
+CODEC_SOURCE = """/*
+ * Relocated from upstream.
+ */
+/*
+ * Copyright 2008 Codec authors.
+ *
+ *     * Keep this notice.
+ * Provided as is. */
+int codec;
+"""
+CODEC_HEADER = acknowledgements.FileHeader(
+    library="Codec",
+    package_version="1.0.0",
+    file="Sources/codec.c",
+    first="Copyright 2008",
+    last="Provided as is.",
+)
+INNER_FILES = {
+    "LICENSE": "MIT\n",
+    "NOTICE": "Uses webp\n",
+    "vendor/webp/COPYING": "BSD\n",
+    "vendor/webp/PATENTS": "Grant\n",
+    "Example/art/LICENSE.txt": "CC\n",
+    "Sources/codec.c": CODEC_SOURCE,
+    "Sources/LicenseView.swift": "struct LicenseView {}",
+    ".build/copy/LICENSE": "MIT\n",
+}
+
+
+@pytest.fixture
+def with_inner_libraries(checkout, monkeypatch) -> Checkout:
+    """A checkout whose one package has two shown libraries and one example app."""
+    monkeypatch.setattr(
+        acknowledgements,
+        "INNER_LICENSES",
+        {"audio": {"vendor/webp/COPYING": "webp", "vendor/webp/PATENTS": "webp"}},
+    )
+    monkeypatch.setattr(acknowledgements, "FILE_HEADERS", {"audio": (CODEC_HEADER,)})
+    monkeypatch.setattr(
+        acknowledgements, "NOT_IN_APP", {"audio": {"Example/": "an example app of the package"}}
+    )
+    checkout.app(target("App", product("Audio", "audio")))
+    checkout.manifests["audio"] = manifest("Audio", target("Audio"))
+    checkout.pin("audio")
+    checkout.fetch({"audio": INNER_FILES})
+    return checkout
+
+
+def test_a_library_inside_a_package_is_shown_after_the_notice(with_inner_libraries):
+    (package,) = with_inner_libraries.write()["packages"]
+
+    assert package["license"] == "MIT\n"
+    assert package["notice"] == (
+        "Uses webp\n\n"
+        "webp\n\nBSD\n\nGrant\n\n"
+        "Codec\n\nCopyright 2008 Codec authors.\n\n    * Keep this notice.\nProvided as is.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "file",
+    ["vendor/zip/LICENSE", "Sources/zip/zip-license.md", "vendor/zip/NOTICE.txt", "zip/Copyright"],
+)
+def test_write_fails_on_a_license_inside_a_package_that_is_not_listed(with_inner_libraries, file):
+    with_inner_libraries.fetch({"audio": {file: "Zlib\n"}})
+
+    with pytest.raises(ValueError, match=rf"audio 1\.0\.0: {file} is not listed"):
+        with_inner_libraries.write()
+
+
+@pytest.mark.parametrize("file", ["vendor/webp/COPYING", "Example/art/LICENSE.txt"])
+def test_write_fails_on_a_listed_license_that_is_gone(with_inner_libraries, file):
+    (with_inner_libraries.packages / "checkouts/audio" / file).unlink()
+
+    with pytest.raises(ValueError, match=r"audio 1\.0\.0: .* is listed and has no license file"):
+        with_inner_libraries.write()
+
+
+@pytest.mark.parametrize(
+    ("version", "source", "problem"),
+    [
+        ("1.1.0", CODEC_SOURCE, r"audio 1\.1\.0: .*Codec.* read at 1\.0\.0"),
+        ("1.0.0", "int codec;\n", r"audio 1\.0\.0: .*codec\.c.*Copyright 2008"),
+    ],
+)
+def test_write_fails_when_a_file_header_needs_another_look(
+    with_inner_libraries, version, source, problem
+):
+    with_inner_libraries.pin("audio", version)
+    # The package folder is named for the pins, so a new version has a new one.
+    with_inner_libraries.fetch({"audio": {**INNER_FILES, "Sources/codec.c": source}})
+
+    with pytest.raises(ValueError, match=problem):
+        with_inner_libraries.write()
 
 
 @pytest.mark.parametrize(
