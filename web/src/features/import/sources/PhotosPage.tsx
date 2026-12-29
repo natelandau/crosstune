@@ -1,7 +1,8 @@
 import { LoaderCircle, Plus, X } from 'lucide-react'
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { useFrame } from '../../../platform/frame'
 import { Button } from '../../../ui/Button'
+import { FileInput } from '../../../ui/FileInput'
 import { IconButton } from '../../../ui/IconButton'
 import { restoreFocusIfLost } from '../../../ui/paneFocus'
 import {
@@ -67,8 +68,8 @@ export function PhotosPage({
   const blockNote = <PhotosBlockNote photos={photos} onGetPremium={onGetPremium} />
   const pickers = (
     <>
-      <PhotoInput ref={camera} capture="environment" onFiles={onFiles} />
-      <PhotoInput ref={library} multiple onFiles={onFiles} />
+      <FileInput ref={camera} accept="image/*" capture="environment" onFiles={onFiles} />
+      <FileInput ref={library} accept="image/*" multiple onFiles={onFiles} />
     </>
   )
 
@@ -195,38 +196,5 @@ function PageGrid({ photos }: { photos: PhotoSession }) {
         </li>
       ))}
     </ul>
-  )
-}
-
-/**
- * The browser's own picker, which cannot be styled. It hides behind a button, out of the tab order
- * and the tree, and opens only from a press.
- */
-function PhotoInput({
-  ref,
-  onFiles,
-  ...picker
-}: {
-  ref: RefObject<HTMLInputElement | null>
-  onFiles: (files: File[]) => void
-  multiple?: boolean
-  /** Opens the camera, where there is one. */
-  capture?: 'environment'
-}) {
-  return (
-    <input
-      ref={ref}
-      type="file"
-      accept="image/*"
-      hidden
-      aria-hidden
-      tabIndex={-1}
-      {...picker}
-      onChange={(event) => {
-        const files = [...(event.target.files ?? [])]
-        event.target.value = ''
-        onFiles(files)
-      }}
-    />
   )
 }

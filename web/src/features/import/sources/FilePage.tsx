@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useFrame } from '../../../platform/frame'
 import { Button } from '../../../ui/Button'
+import { FileInput } from '../../../ui/FileInput'
 import {
   CHOOSE_FILE_BUTTON,
   DROP_A_FILE,
@@ -37,21 +38,7 @@ export function FilePage({
         showDone={false}
         onPress={() => picker.current?.click()}
       />
-      {/* The native picker cannot be styled, so it hides behind the button, out of the tab
-          order and the tree, which the button already names. */}
-      <input
-        ref={picker}
-        type="file"
-        accept={IMPORT_FILE_TYPES}
-        hidden
-        aria-hidden
-        tabIndex={-1}
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])]
-          event.target.value = ''
-          onFiles(files)
-        }}
-      />
+      <FileInput ref={picker} accept={IMPORT_FILE_TYPES} onFiles={onFiles} />
     </>
   )
   if (isPhone) {
