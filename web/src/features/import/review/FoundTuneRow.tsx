@@ -35,6 +35,11 @@ export interface FoundTuneActions {
 /** Marks a row's element with its key, to find its checkbox after it went to another group. */
 export const ROW_KEY = 'data-row-key'
 
+/** The line of the photo in a row, only for a tune that the person has to check against it. */
+function RowPhotoCrop({ tune: { hardToRead, page, position } }: { tune: FoundTune }) {
+  return hardToRead ? <PhotoCrop page={page} position={position} /> : null
+}
+
 /** One tune on a phone, which opens on a page of its own. */
 export const FoundTuneRow = memo(function FoundTuneRow({
   row,
@@ -68,7 +73,7 @@ export const FoundTuneRow = memo(function FoundTuneRow({
         onPress={() => actions.edit(row.key)}
       >
         <span className="flex min-w-0 flex-1 flex-col">
-          <PhotoCrop page={row.tune.page} position={row.tune.position} />
+          <RowPhotoCrop tune={row.tune} />
           <span className="t-body wrap-anywhere">{nameOf(row)}</span>
           <span id={detailsId} className="t-secondary text-secondary flex flex-col wrap-anywhere">
             {details && <span>{details}</span>}
@@ -246,7 +251,7 @@ export const FoundTuneTableRow = memo(function FoundTuneTableRow({
         </span>
       </div>
       <div className="ps-[calc(var(--target)+0.5rem)] pe-4">
-        <PhotoCrop page={tune.page} position={tune.position} />
+        <RowPhotoCrop tune={tune} />
         {(details || notes) && (
           <p className="t-secondary text-secondary flex flex-col pb-2 wrap-anywhere">
             {details && <span>{details}</span>}

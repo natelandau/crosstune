@@ -3,6 +3,7 @@ import { page, userEvent } from 'vitest/browser'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AIFoundTune, ReadAllowance, ReadRequest } from '../../../api/types'
 import { setAIAllowed, setAllAIAllowed, settingsId } from '../../../commands/settings'
+import { createTune } from '../../../commands/tunes'
 import { getAITurnedOff } from '../../../db/meta'
 import type { CrosstuneDb } from '../../../db/schema'
 import { isAIAllowed, type AIReadKind } from '../../../db/types'
@@ -12,12 +13,13 @@ import { nextFrame } from '../../../test/gestures'
 import { importSheet, mountImport, storedTitles } from '../../../test/importSheet'
 import { testSession } from '../../../test/providers'
 import { entitlementRow } from '../../../test/rows'
-import { BACK, CANCEL, CONTINUE } from '../../../ui/confirmCopy'
+import { BACK, CANCEL, CONTINUE, DONE } from '../../../ui/confirmCopy'
 import type { EventName } from '../../../usage/events'
 import { recordingAnalytics } from '../../../usage/testing'
 import { usePremiumSheet } from '../../plan/PremiumSheetProvider'
 import { TRY_AGAIN } from '../../recordings/export/exportCopy'
 import { unreadableFilesMessage } from '../../scans/scanCopy'
+import { EDIT_TUNE_TITLE } from '../../tune/tuneFormCopy'
 import {
   ADD_PAGE,
   ALLOW_AND_CONTINUE,
@@ -1232,7 +1234,10 @@ describe('photos', () => {
       await reads.answer(0, { kind: 'failed' })
       await reads.answer(1, {
         kind: 'ok',
-        tunes: [tune('Elzics Farewll', { hard_to_read: true, position }), tune('Sally Ann')],
+        tunes: [
+          tune('Elzics Farewll', { hard_to_read: true, position }),
+          tune('Sally Ann', { position }),
+        ],
       })
       await button(CONTINUE).click()
       await expect.element(button(editTuneName('Elzics Farewll'))).toBeVisible()
@@ -1252,10 +1257,14 @@ describe('photos', () => {
           await button(CONTINUE).click()
         },
       ],
-    ])('shows the line of the tune%s', async (_, change) => {
+    ])('Edit Tune shows the line of every tune%s', async (_, change) => {
       await change()
-      await button(editTuneName('Elzics Farewll')).click()
-      await expect.element(dialog().getByRole('img', { name: LINE_AS_WRITTEN })).toBeVisible()
+      for (const title of ['Elzics Farewll', 'Sally Ann']) {
+        await button(editTuneName(title)).click()
+        await expect.element(pageNamed(EDIT_TUNE_TITLE)).toBeVisible()
+        await expect.element(dialog().getByRole('img', { name: LINE_AS_WRITTEN })).toBeVisible()
+        await button(DONE).click()
+      }
     })
 
     it('the bar counts only the pages that are left', async () => {
@@ -1266,6 +1275,43 @@ describe('photos', () => {
       await expect.element(bar).toHaveAttribute('aria-valuenow', '1')
     })
   })
+
+  it.each([
+    ['phone', 390, 844],
+    ['large', 1280, 900],
+  ])(
+    'the review shows the line of a tune only when it is hard to read: %s',
+    async (_, width, height) => {
+      await page.viewport(width, height)
+      const reads = heldReads()
+      const db = await dbThatAllows('photos')
+      // Two of the tunes share a name with the catalog, so the review asks about them.
+      for (const title of ['Elzics Farewll', 'Sally Ann']) {
+        await createTune(
+          db,
+          { title, composer_names: [] },
+          { status: 'known', learned_from_names: [] },
+        )
+      }
+      mountImport({ db, engine: reads.engine })
+      await source(width < 768 ? CHOOSE_PHOTOS : PHOTOS).click()
+      await choose(await photo('a.jpg'))
+      await button(CONTINUE).click()
+      const position = { left: 0.1, top: 0.2, right: 0.9, bottom: 0.3 }
+      await reads.answer(0, {
+        kind: 'ok',
+        tunes: [
+          tune('Elzics Farewll', { hard_to_read: true, position }),
+          tune('Sally Ann', { position }),
+          tune('Lost Girl', { position }),
+        ],
+      })
+      await expect.element(pageNamed(REVIEW)).toBeVisible()
+      await expect
+        .poll(() => dialog().getByRole('img', { name: LINE_AS_WRITTEN }).elements().length)
+        .toBe(1)
+    },
+  )
 
   it('a large screen keeps the page beside the tunes', async () => {
     await page.viewport(1280, 900)
