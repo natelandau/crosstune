@@ -7,7 +7,7 @@ import logging
 from typing import TYPE_CHECKING
 
 import pytest
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -179,21 +179,22 @@ async def test_each_limit_says_which_one_it_is(
 
 
 @pytest.mark.parametrize(
-    ("setting", "url", "body"),
+    ("setting", "url"),
     [
-        ("import_photo_pages_per_day", READ_URL, PHOTO),
-        ("import_photo_pages_per_day", PUBLIC_READ_URL, PHOTO),
-        ("import_photo_pages_without_account_per_day", PUBLIC_READ_URL, PHOTO),
-        ("import_photo_pages_per_install_per_day", PUBLIC_READ_URL, PHOTO),
-        ("import_texts_per_day", READ_URL, TEXT),
-        ("import_texts_per_day", PUBLIC_READ_URL, TEXT),
-        ("import_texts_without_account_per_day", PUBLIC_READ_URL, TEXT),
-        ("import_texts_per_install_per_day", PUBLIC_READ_URL, TEXT),
+        ("import_photo_pages_per_day", READ_URL),
+        ("import_photo_pages_per_day", PUBLIC_READ_URL),
+        ("import_photo_pages_without_account_per_day", PUBLIC_READ_URL),
+        ("import_photo_pages_per_install_per_day", PUBLIC_READ_URL),
+        ("import_texts_per_day", READ_URL),
+        ("import_texts_per_day", PUBLIC_READ_URL),
+        ("import_texts_without_account_per_day", PUBLIC_READ_URL),
+        ("import_texts_per_install_per_day", PUBLIC_READ_URL),
     ],
 )
 async def test_reading_turned_off_by_a_limit_of_zero_answers_as_without_a_key(
-    app: FastAPI, client, auth_headers, tune_reader, setting, url, body
+    app: FastAPI, client, auth_headers, verify_session, tune_reader, setting, url
 ) -> None:
+    body = PHOTO if "photo" in setting else TEXT
     # With no free reads either, the answer still says that reading is off, not that they are used.
     _set_limits(app, **{setting: 0, "import_free_reads": 0})
     headers = auth_headers("user_a")
@@ -204,6 +205,7 @@ async def test_reading_turned_off_by_a_limit_of_zero_answers_as_without_a_key(
     assert response.json()["read_failure"] == "not_configured"
     assert tune_reader.read == []
     assert await _used(client, headers) == 0
+    assert await verify_session.scalar(select(func.count()).select_from(ImportUse)) == 0
 
 
 @pytest.mark.parametrize("same_caller", [True, False], ids=["one-caller", "all-together"])
