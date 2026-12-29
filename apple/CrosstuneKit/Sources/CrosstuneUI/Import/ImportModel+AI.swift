@@ -48,8 +48,7 @@ extension ImportModel {
     /// Whether AI reads something or is about to, so the display stays on. A question about losing the
     /// import can wait for long, and lets the display sleep unless a read is out.
     var isReadingWithAI: Bool {
-        let isAboutToSend =
-            photos.isRunning || (page == .reading && readingKind == .text && awaitedText != nil)
+        let isAboutToSend = photos.isRunning || (page == .reading && readingKind == .text && isReading)
         return !sentReads.isEmpty || (isAboutToSend && !confirmsDiscard)
     }
 

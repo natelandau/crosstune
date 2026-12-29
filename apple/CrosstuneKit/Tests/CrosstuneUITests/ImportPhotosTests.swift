@@ -2270,6 +2270,23 @@ struct ImportPhotosTests {
         #expect(isAskingAboutAI(model) == false)
     }
 
+    /// The page of the read stays on screen to say why, for as long as the person leaves it.
+    @Test func theDisplayCanSleepOnceTheReviewCannotOpen() async throws {
+        let service = FakeImportService()
+        service.hold(FakeImportService.text)
+        let model = await opened(service)
+        model.choose(.paste)
+        model.text = Self.untidyList
+        await model.pressContinue()
+        await press({ await model.allowAI() }, in: model)
+        try await eventually { service.running == 1 }
+        try store.close()
+        service.release(FakeImportService.text)
+        try await eventually { model.failure != nil }
+        #expect(model.page == .reading)
+        #expect(model.isReadingWithAI == false)
+    }
+
     /// Closing covers sign-out and another account, which close the import too.
     @Test(arguments: [.photos, .text] as [AIReadKind])
     func closingEndsTheBackgroundTime(kind: AIReadKind) async throws {
