@@ -259,9 +259,11 @@ private func planScans(_ input: ExportInput, tunes: [ExportedTune]) -> [(scanID:
 /// whatever the musician plays, so the import can tell them apart.
 private func tuningsText(_ tunings: JSONObject) -> String {
     Vocabulary.instruments
-        .compactMap { tuningDisplay(tunings, instrument: $0, namedFor: Set(Vocabulary.instruments)) }
+        .compactMap { tuningDisplay(tunings, instrument: $0, namedFor: everyInstrument) }
         .joined(separator: "; ")
 }
+
+private let everyInstrument = Set(Vocabulary.instruments)
 
 private func listRows(_ input: ExportInput, tunes: [ExportedTune]) -> [[String]] {
     let titles = Dictionary(tunes.map { ($0.userTune.id, $0.tune.title) }, uniquingKeysWith: { _, last in last })
