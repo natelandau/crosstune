@@ -57,7 +57,7 @@ function SkipSeconds() {
 /** Skip back 15 seconds: a counterclockwise arc around "15". */
 export function SkipBack15Glyph({ className }: GlyphProps): ReactElement {
   return (
-    <svg aria-hidden="true" data-glyph="skip-back-15" viewBox="0 0 24 24" className={className}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
       <SkipArc />
       <SkipSeconds />
     </svg>
@@ -67,7 +67,7 @@ export function SkipBack15Glyph({ className }: GlyphProps): ReactElement {
 /** Skip forward 15 seconds: the back arc mirrored, around an unmirrored "15". */
 export function SkipForward15Glyph({ className }: GlyphProps): ReactElement {
   return (
-    <svg aria-hidden="true" data-glyph="skip-forward-15" viewBox="0 0 24 24" className={className}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
       <g transform="translate(24 0) scale(-1 1)">
         <SkipArc />
       </g>
@@ -90,7 +90,7 @@ function DoubleTriangle() {
 /** Previous tune: two triangles pointing back. */
 export function PreviousTuneGlyph({ className }: GlyphProps): ReactElement {
   return (
-    <svg aria-hidden="true" data-glyph="previous-tune" viewBox="0 0 24 24" className={className}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
       <DoubleTriangle />
     </svg>
   )
@@ -99,7 +99,7 @@ export function PreviousTuneGlyph({ className }: GlyphProps): ReactElement {
 /** Next tune: the previous tune's triangles mirrored, pointing forward. */
 export function NextTuneGlyph({ className }: GlyphProps): ReactElement {
   return (
-    <svg aria-hidden="true" data-glyph="next-tune" viewBox="0 0 24 24" className={className}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={className}>
       <g transform="translate(24 0) scale(-1 1)">
         <DoubleTriangle />
       </g>
@@ -109,7 +109,7 @@ export function NextTuneGlyph({ className }: GlyphProps): ReactElement {
 
 /** Shuffle: two crossing arrows. */
 export function ShuffleGlyph({ className }: GlyphProps): ReactElement {
-  return <Shuffle aria-hidden="true" data-glyph="shuffle" className={className} />
+  return <Shuffle aria-hidden="true" className={className} />
 }
 
 /** Repeat: a loop of arrows, with a 1 when `mode` repeats the one tune. */
@@ -118,7 +118,7 @@ export function RepeatGlyph({
   className,
 }: GlyphProps & { mode: 'off' | 'list' | 'one' }): ReactElement {
   const Icon = mode === 'one' ? Repeat1 : Repeat
-  return <Icon aria-hidden="true" data-glyph={`repeat-${mode}`} className={className} />
+  return <Icon aria-hidden="true" className={className} />
 }
 
 /** Trim's jump to the start handle: an arrow to a line on the left, for a transport edge's `icon`. */

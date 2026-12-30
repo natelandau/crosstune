@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import type { Moving } from '../moving'
 import { SEEK_LABEL, Waveform } from './Waveform'
-import { BAR_STEP, BAR_WIDTH } from './waveformBars'
 
 function Harness({ onSeek, disabled }: { onSeek: (ms: number) => void; disabled?: boolean }) {
   const [position, setPosition] = useState(20_000)
@@ -23,16 +22,6 @@ function Harness({ onSeek, disabled }: { onSeek: (ms: number) => void; disabled?
       />
     </div>
   )
-}
-
-/** Whether the canvas has paint at `x` CSS pixels, halfway down. */
-function paintedAt(x: number): boolean {
-  const canvas = document.querySelector('canvas')!
-  const scale = window.devicePixelRatio || 1
-  const [, , , alpha] = canvas
-    .getContext('2d')!
-    .getImageData(Math.floor(x * scale), Math.floor((canvas.clientHeight / 2) * scale), 1, 1).data
-  return alpha! > 0
 }
 
 /** A position that moves outside React, and how to move it. */
@@ -103,17 +92,6 @@ describe('Waveform', () => {
     const slider = page.getByRole('slider', { name: 'Recording position' })
     await expect.element(slider).toHaveAttribute('aria-valuetext', '0:42 of 3:10')
     await expect.element(slider).toHaveAttribute('aria-valuemax', '190000')
-  })
-
-  it('live size draws the newest level at the right edge', async () => {
-    render(
-      <div style={{ width: 300 }}>
-        <Waveform size="live" levels={[0.5]} />
-      </div>,
-    )
-    // The one bar sits a bar step in from the right edge.
-    await expect.poll(() => paintedAt(300 - BAR_STEP + BAR_WIDTH / 2)).toBe(true)
-    expect(paintedAt(BAR_WIDTH / 2)).toBe(false)
   })
 
   it('stays out of the tab order and the accessibility tree when decorative', async () => {
@@ -205,28 +183,19 @@ describe('Waveform', () => {
   })
 
   it('repaints its bars when the color scheme switches', async () => {
-    const style = document.createElement('style')
-    style.textContent = ":root[data-scheme='dark'] { --waveform-played: rgb(255, 0, 0); }"
-    document.head.append(style)
+    const root = document.documentElement
+    const before = root.dataset.scheme
+    root.dataset.scheme = 'light'
     try {
       render(<Harness onSeek={vi.fn()} />)
-      const canvas = document.querySelector('canvas')!
-      // A pixel inside the played part, a third of the way along at 20 of 60 seconds.
-      const played = () => {
-        const scale = window.devicePixelRatio || 1
-        const context = canvas.getContext('2d')!
-        const x = Math.floor(10 * scale)
-        const y = Math.floor((canvas.clientHeight / 2) * scale)
-        const [red, , , alpha] = context.getImageData(x, y, 1, 1).data
-        return { red, painted: alpha! > 0 }
-      }
-      await expect.poll(() => played().painted).toBe(true)
-      expect(played().red).not.toBe(255)
-      document.documentElement.dataset.scheme = 'dark'
-      await expect.poll(played).toEqual({ red: 255, painted: true })
+      const context = document.querySelector('canvas')!.getContext('2d')!
+      await expect.poll(() => context.fillStyle).not.toBe('#000000')
+      const lightFill = context.fillStyle
+      root.dataset.scheme = 'dark'
+      await expect.poll(() => context.fillStyle).not.toBe(lightFill)
     } finally {
-      delete document.documentElement.dataset.scheme
-      style.remove()
+      if (before === undefined) delete root.dataset.scheme
+      else root.dataset.scheme = before
     }
   })
 

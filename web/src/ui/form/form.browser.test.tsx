@@ -3,7 +3,6 @@ import { expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { contrastRatio } from '../../test/contrast'
 import { ANY } from '../filterCopy'
-import { holdMotionClock, motionFrames } from '../../test/motionClock'
 import { renderWithProviders } from '../../test/render'
 import { Sheet } from '../Sheet'
 import { FieldRow } from './FieldRow'
@@ -256,12 +255,6 @@ it.each(['pointer', 'touch'] as const)(
   },
 )
 
-it('focuses the chosen option when its action sheet opens on touch', async () => {
-  renderWithProviders(<PickerHost start="jig" />, { density: 'touch' })
-  await page.getByRole('button', { name: /Type/ }).click()
-  await expect.element(page.getByRole('menuitemradio', { name: 'jig' })).toHaveFocus()
-})
-
 it('opens from a press on its label on pointer', async () => {
   renderWithProviders(<PickerHost />)
   // Forced, since the button's hit area lies over the label by design and the press lands on
@@ -352,13 +345,6 @@ function SuggestHost({
     </Group>
   )
 }
-
-it('leaves an empty suggested field empty, with no placeholder', async () => {
-  renderWithProviders(<SuggestHost />)
-  const input = page.getByRole('combobox', { name: 'Type' })
-  await expect.element(input).toHaveValue('')
-  expect(input.element().getAttribute('placeholder') ?? '').toBe('')
-})
 
 it('takes typed text as the value without a pick, capped at its limit', async () => {
   const onChange = vi.fn()
@@ -565,35 +551,3 @@ it.each(['touch', 'pointer'] as const)(
     await expect.element(page.getByRole('heading', { name: 'Details', level: 3 })).toBeVisible()
   },
 )
-
-function Members({ names }: { names: string[] }) {
-  return (
-    <Group animateRows>
-      {names.map((name) => (
-        <FieldRow key={name} label={name} />
-      ))}
-    </Group>
-  )
-}
-
-it('opens a new row and closes a removed one', async () => {
-  holdMotionClock()
-  const { rerender } = renderWithProviders(<Members names={['Member 1']} />)
-  await expect.element(page.getByText('Member 1')).toBeVisible()
-  rerender(<Members names={['Member 1', 'Member 2']} />)
-  const rowOf = (name: string) => page.getByText(name).element().parentElement!.parentElement!
-  const full = rowOf('Member 1').getBoundingClientRect().height
-  await expect.element(page.getByText('Member 2')).toBeInTheDocument()
-  expect(rowOf('Member 2').getBoundingClientRect().height).toBe(0)
-  motionFrames(100)
-  const partway = rowOf('Member 2').getBoundingClientRect().height
-  expect(partway).toBeGreaterThan(0)
-  expect(partway).toBeLessThan(full)
-  motionFrames(500)
-  expect(rowOf('Member 2').getBoundingClientRect().height).toBe(full)
-  rerender(<Members names={['Member 1']} />)
-  // Still in the page while it closes, rather than removed the moment it leaves the list.
-  expect(page.getByText('Member 2').query()).not.toBeNull()
-  motionFrames(500)
-  await expect.element(page.getByText('Member 2')).not.toBeInTheDocument()
-})

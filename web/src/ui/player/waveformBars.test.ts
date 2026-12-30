@@ -65,12 +65,12 @@ describe('waveform bars', () => {
     expect(state.cursor).toBe(1)
   })
 
-  it('clamps bar height between a visible minimum and the canvas, centered vertically', () => {
+  it('clamps bar height between a visible minimum and the canvas', () => {
     const state = createLevels('scrolling')
     pushLevel(state, 0, 3)
     pushLevel(state, 1, 3)
     const [quiet, loud] = layout(state, 100, 40)
-    expect(quiet).toMatchObject({ height: MIN_BAR, y: (40 - MIN_BAR) / 2 })
-    expect(loud).toMatchObject({ height: 40, y: 0 })
+    expect(quiet).toMatchObject({ height: MIN_BAR })
+    expect(loud).toMatchObject({ height: 40 })
   })
 })

@@ -73,7 +73,6 @@ export function ToolButton({
       data-ring={ring ? '' : undefined}
     >
       <span
-        data-tool-circle
         className={`grid size-(--size-large) place-items-center rounded-[50%] [&>svg]:size-5.5 ${CIRCLE_TONE[tone]} ${OPEN_CIRCLE} ${OPEN_RING}`}
       >
         {icon}

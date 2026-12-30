@@ -1,5 +1,4 @@
 import { useId, type ReactNode, type Ref } from 'react'
-import { GrowingList } from '../GrowingList'
 import { ErrorLine } from '../ErrorLine'
 import { useSubheadingLevel } from '../headingLevel'
 import { InRow } from '../inRow'
@@ -24,7 +23,6 @@ export function Group({
   errorId,
   plain = false,
   headerRef,
-  animateRows = false,
   children,
 }: {
   /** The section's id, for an address that lands on this group. */
@@ -42,8 +40,6 @@ export function Group({
   plain?: boolean
   /** Makes the header focusable from code, for a step that moves focus to it as it shows. */
   headerRef?: Ref<HTMLHeadingElement>
-  /** Opens a row added by key and closes a removed one, so the rows below never jump. */
-  animateRows?: boolean
   children: ReactNode
 }) {
   const headerId = useId()
@@ -79,14 +75,7 @@ export function Group({
       ) : (
         // The hairlines between rows and the rows' corners are in controls.css.
         <div className={GROUP_CARD}>
-          <InRow.Provider value={true}>
-            {animateRows ? (
-              // The first and last rows keep the card's corners.
-              <GrowingList itemClassName={INHERIT_CORNERS}>{children}</GrowingList>
-            ) : (
-              children
-            )}
-          </InRow.Provider>
+          <InRow.Provider value={true}>{children}</InRow.Provider>
         </div>
       )}
       {error ? (
