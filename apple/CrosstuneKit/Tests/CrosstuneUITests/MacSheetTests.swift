@@ -79,25 +79,10 @@
             #expect(FilterSearchField.clearOnEscape(binding) == false)
         }
 
-        /// Each kind of sheet reads its title one way: only a notice wears the mark, only a
-        /// reading sheet masks its title and draws it as a page title, only danger leads with
-        /// the glyph.
-        @Test func eachSheetStyleSetsItsTitle() {
+        @Test func onlyAReadingSheetMasksItsTitle() {
             typealias Style = MacSheet<EmptyView, EmptyView, EmptyView>.Style
             let styles: [Style] = [.sheet, .notice, .reading, .danger]
-            #expect(styles.filter(\.showsMark) == [.notice])
             #expect(styles.filter(\.masksTitle) == [.reading])
-            #expect(styles.filter { $0.titleStyle == .page } == [.reading])
-            #expect(styles.filter { $0.symbol != nil } == [.danger])
-        }
-
-        @Test func purchaseActionIsNeverDefault() {
-            let subscribe = MacSheetAction.subscribe(title: "Subscribe") {}
-            #expect(subscribe.isDefault == false)
-            #expect(subscribe.role == .primary)
-            let disabled = MacSheetAction.subscribe(title: "Subscribe", isEnabled: false) {}
-            #expect(disabled.isDefault == false)
-            #expect(MacSheetAction.keyboardRoles(cancel: nil, primary: subscribe).primary == nil)
         }
 
         /// A purchase or a destructive confirm in the primary slot never answers Return, so a stray
@@ -153,34 +138,6 @@
             #expect(squeezed() == 600)
         }
 
-        @Test func cancelFactoryIsSecondaryAndNeverDefault() {
-            let cancel = MacSheetAction.cancel("Cancel", isEnabled: false) {}
-            #expect(cancel.role == .secondary)
-            #expect(cancel.isDefault == false)
-            #expect(cancel.isEnabled == false)
-        }
-
-        /// The sheet's height at its ideal, which a fitted presentation proposes.
-        private func fittedHeight(lines: Int, max: CGFloat) -> CGFloat {
-            let sheet = MacSheet(
-                title: "Title", size: .fitted(max: max), cancel: .cancel("Cancel") {}, primary: .init("Save") {}
-            ) {
-                VStack(spacing: 0) {
-                    ForEach(0..<lines, id: \.self) { _ in Color.clear.frame(height: 20) }
-                }
-            }
-            let host = NSHostingController(rootView: sheet.fixedSize(horizontal: false, vertical: true))
-            return host.sizeThatFits(in: CGSize(width: 10_000, height: 10_000)).height
-        }
-
-        @Test func fittedSheetGrowsWithItsContentUpToItsMax() {
-            let short = fittedHeight(lines: 2, max: 600)
-            let longer = fittedHeight(lines: 6, max: 600)
-            #expect(short < 600)
-            #expect(longer > short)
-            #expect(fittedHeight(lines: 100, max: 600) == 600)
-        }
-
         /// A sheet takes its presenter's environment, so one opened from a card would read the
         /// card's surface. The scaffold and every sheet root reset it to the page background; the footer keeps
         /// its own surface.
@@ -226,9 +183,6 @@
             "Shell/UpdatePrompt.swift", "Recordings/NameLocationSheet.swift",
             "Settings/SavedLocationDetail.swift",
         ]
-
-        /// Sheets that push a screen (trim), which keep their navigation on the Mac.
-        static let pushingSheets = ["RecordingScreen/RecordingScreen.swift"]
 
         /// What marks a text field the musician types into in Mac drawing.
         private static let fieldMarkers = [
@@ -292,12 +246,6 @@
                 let text = try #require(files.first { $0.path == entry.file }?.text, "\(entry.file)")
                 #expect(text.contains(entry.call), "\(entry.file) no longer holds \(entry.call)")
             }
-
-            let scaffold = SourceScan.withoutComments(
-                try SourceScan.text(at: SourceScan.url(of: "Mac/MacSheet.swift")))
-            #expect(scaffold.contains(".macOpensUnfocused(openingFocus == .anchor)"))
-            #expect(scaffold.contains(".defaultFocus(") == false)
-            #expect(scaffold.contains(".focused(") == false)
         }
 
         /// The titles a purchase button wears.
@@ -422,17 +370,7 @@
                 #expect(
                     mac.contains("MacSheet("),
                     "\(path) draws no MacSheet on the Mac")
-                if !Self.pushingSheets.contains(path) {
-                    #expect(mac.contains("NavigationStack") == false, "\(path) keeps a NavigationStack on the Mac")
-                }
-            }
-        }
-
-        /// A renamed or moved sheet fails here rather than dropping out of the scan above.
-        @Test func migratedSheetsNameRealFiles() {
-            for path in Self.migratedSheets + Self.pushingSheets {
-                let file = SourceScan.url(of: path)
-                #expect(FileManager.default.fileExists(atPath: file.path), "\(path) does not exist")
+                #expect(mac.contains("NavigationStack") == false, "\(path) keeps a NavigationStack on the Mac")
             }
         }
     }

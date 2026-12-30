@@ -131,8 +131,8 @@ struct MapFramingTests {
         let area = MapFraming.legalLinkArea(in: CGSize(width: 513, height: height), clearOf: edges)
         #expect(area.contains(CGPoint(x: 35, y: markY)))
         #expect(area.contains(CGPoint(x: 84, y: markY)))
-        #expect(!area.contains(CGPoint(x: 35, y: markY - 60)))
-        #expect(!area.contains(CGPoint(x: 200, y: markY)))
+        #expect(area.contains(CGPoint(x: 35, y: markY - 60)) == false)
+        #expect(area.contains(CGPoint(x: 200, y: markY)) == false)
     }
 
     /// With no area shown yet, from a view of a country, and from a street.

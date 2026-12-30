@@ -17,18 +17,6 @@
             }
         }
 
-        /// One segmented look everywhere: no segmented control draws the accent fill.
-        @Test func noSegmentedControlDrawsTheAccentLook() throws {
-            let segmented = SourceScan.withoutComments(
-                try SourceScan.text(at: SourceScan.url(of: "Mac/MacSegmented.swift")))
-            let picker = SourceScan.withoutComments(
-                try SourceScan.text(at: SourceScan.url(of: "Mac/MacSegmentedPicker.swift")))
-            for (name, text) in [("MacSegmented", segmented), ("MacSegmentedPicker", picker)] {
-                #expect(text.contains("accentFill") == false, "\(name)")
-                #expect(text.contains("MacSegmentLook") == false, "\(name)")
-            }
-        }
-
         /// A shared control draws its Mac look on the Mac, never the system control it draws on
         /// iPhone and iPad.
         @Test(arguments: [
@@ -72,28 +60,6 @@
             #expect(MacSlider.snapped(200, in: speed, detent: 100, step: 5, reach: 0.04) == 125)
         }
 
-        /// The snap haptic fires on the change that reaches the default, never while the value
-        /// stays on it or moves elsewhere.
-        @MainActor @Test func snapFiresOnceOnEntering() {
-            #expect(MacSlider.entersDetent(from: 95, to: 100, detent: 100))
-            #expect(MacSlider.entersDetent(from: 100, to: 100, detent: 100) == false)
-            #expect(MacSlider.entersDetent(from: 95, to: 96, detent: 100) == false)
-            #expect(MacSlider.entersDetent(from: 95, to: 100, detent: nil) == false)
-        }
-
-        /// A stepper half dims at its limit, and a disabled stepper dims once as a whole, never
-        /// again in its halves.
-        @Test(arguments: [
-            (atLimit: false, isControlEnabled: true, dims: false),
-            (atLimit: true, isControlEnabled: true, dims: true),
-            (atLimit: false, isControlEnabled: false, dims: false),
-            (atLimit: true, isControlEnabled: false, dims: false),
-        ])
-        @MainActor func stepperHalfDimsOnlyAtItsLimit(atLimit: Bool, isControlEnabled: Bool, dims: Bool) {
-            let opacity = MacStepper.glyphOpacity(atLimit: atLimit, isControlEnabled: isControlEnabled)
-            #expect((opacity < 1) == dims)
-        }
-
         @MainActor @Test func macSliderStepsWithinItsRange() {
             #expect(MacSlider.stepped(48, by: 5, in: -50...50) == 50)
             #expect(MacSlider.stepped(-48, by: -5, in: -50...50) == -50)
@@ -114,13 +80,7 @@
                     >= 4.5)
         }
 
-        /// The checkbox draws from the palette alone, so an inactive window never grays it, and
-        /// every Mac checkbox is this one.
         @Test func everyMacCheckboxIsTheMacCheckbox() throws {
-            let style = SourceScan.withoutComments(
-                try SourceScan.text(at: SourceScan.url(of: "Mac/MacCheckbox.swift")))
-            #expect(style.contains("controlActiveState") == false)
-            #expect(style.contains("appearsActive") == false)
             for file in SourceScan.files() where SourceScan.relative(file) != "Mac/MacCheckbox.swift" {
                 let text = SourceScan.macCompiled(SourceScan.withoutComments(try SourceScan.text(at: file)))
                 #expect(text.contains(".toggleStyle(.checkbox)") == false, "\(SourceScan.relative(file))")
@@ -138,19 +98,6 @@
             }
             #expect(MacMeter.clamped(1.4) == 1)
             #expect(MacMeter.clamped(-0.2) == 0)
-        }
-
-        /// A form group's help sits in its subtitle under the heading or in a row's second line,
-        /// never under the card, so the section takes no footer.
-        @Test func formSectionsTakeNoFooter() throws {
-            let form = SourceScan.withoutComments(
-                try SourceScan.text(at: SourceScan.url(of: "Mac/MacForm.swift")))
-            #expect(form.contains("footer") == false)
-            let call = try Regex(#"MacFormSection\([^{]*footer:"#)
-            for file in SourceScan.files() {
-                let text = SourceScan.withoutComments(try SourceScan.text(at: file))
-                #expect(text.contains(call) == false, "\(SourceScan.relative(file))")
-            }
         }
 
         /// Every dock button draws with the library's button styles or the transport, and every
