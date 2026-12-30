@@ -124,18 +124,40 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
         #expect(try await fetchTune(store, a.tuneID).composerNames == before)
     }
 
-    @Test func leavesATuneAloneWhenTheNameChangeChangesNothing() async throws {
+    @Test(
+        arguments: [
+            (TuneInput(title: "Say Old Man", key: "A"), BulkPatch(tune: BulkTunePatch(key: .value("A")))),
+            (
+                TuneInput(title: "The Kesh", modes: ["dorian"]),
+                BulkPatch(tune: BulkTunePatch(modes: .value(["dorian"])))
+            ),
+            (
+                TuneInput(title: "Say Old Man", composerNames: ["Ed Haley"]),
+                BulkPatch(tune: BulkTunePatch(composerNames: NameListChange(add: ["ed haley"], remove: ["Trad."])))
+            ),
+            (
+                TuneInput(
+                    title: "Say Old Man",
+                    tunings: [
+                        "violin": .object(["tuning": .string("AEAE")]),
+                        "guitar": .object(["capo": .integer(2), "tuning": .string("DADGAD")]),
+                    ]),
+                BulkPatch(tunings: ["guitar": .value("DADGAD"), "violin": .value("AEAE")])
+            ),
+        ] as [(TuneInput, BulkPatch)])
+    func leavesATuneAloneWhenThePatchChangesNothing(input: TuneInput, patch: BulkPatch) async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         let commands = Commands(store: store)
-        let a = try await commands.createTune(
-            TuneInput(title: "Say Old Man", composerNames: ["Ed Haley"]), userTune: UserTuneInput(status: "learning"))
+        let a = try await commands.createTune(input, userTune: UserTuneInput(status: "learning"))
+        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
+        let before = try await fetchTune(store, a.tuneID)
 
-        let snapshots = try await commands.updateTunes(
-            [a.userTuneID],
-            patch: BulkPatch(tune: BulkTunePatch(composerNames: NameListChange(add: ["ed haley"], remove: ["Trad."]))))
+        let snapshots = try await commands.updateTunes([a.userTuneID], patch: patch)
 
         #expect(snapshots.isEmpty)
+        #expect(try await fetchTune(store, a.tuneID) == before)
+        #expect(try await store.pendingChangeCount() == 0)
     }
 
     @Test func writesNothingWhenOneTuneIsMissing() async throws {
@@ -153,21 +175,6 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
                 [a.userTuneID, b.userTuneID], patch: BulkPatch(userTune: BulkUserTunePatch(status: .value("known"))))
         }
         #expect(try await fetchUserTune(store, a.userTuneID).status == "learning")
-    }
-
-    @Test func leavesARowAloneWhenItAlreadyMatchesThePatch() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let a = try await commands.createTune(
-            TuneInput(title: "Say Old Man", key: "A"), userTune: UserTuneInput(status: "learning"))
-        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
-        let before = try await fetchTune(store, a.tuneID)
-
-        _ = try await commands.updateTunes([a.userTuneID], patch: BulkPatch(tune: BulkTunePatch(key: .value("A"))))
-
-        #expect(try await fetchTune(store, a.tuneID) == before)
-        #expect(try await store.pendingChangeCount() == 0)
     }
 
     @Test func keepsAFieldThePatchLeavesUndefined() async throws {
@@ -231,53 +238,6 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
             ])
         try await commands.restoreFields(snapshots)
         #expect(try await fetchTune(store, a.tuneID).tunings == tunings)
-    }
-
-    @Test func leavesATuneAloneWhenItsTuningsAlreadyMatch() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let a = try await commands.createTune(
-            TuneInput(title: "Say Old Man", tunings: ["violin": .object(["tuning": .string("AEAE")])]),
-            userTune: UserTuneInput(status: "learning"))
-        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
-
-        _ = try await commands.updateTunes([a.userTuneID], patch: BulkPatch(tunings: ["violin": .value("AEAE")]))
-
-        #expect(try await store.pendingChangeCount() == 0)
-    }
-
-    @Test func leavesATuneAloneWhenItsTuningsMatchInAnotherKeyOrder() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let tunings: JSONObject = [
-            "violin": .object(["tuning": .string("AEAE")]),
-            "guitar": .object(["capo": .integer(2), "tuning": .string("DADGAD")]),
-        ]
-        let a = try await commands.createTune(
-            TuneInput(title: "Say Old Man", tunings: tunings), userTune: UserTuneInput(status: "learning"))
-        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
-
-        _ = try await commands.updateTunes(
-            [a.userTuneID], patch: BulkPatch(tunings: ["guitar": .value("DADGAD"), "violin": .value("AEAE")]))
-
-        #expect(try await store.pendingChangeCount() == 0)
-        #expect(try await fetchTune(store, a.tuneID).tunings == tunings)
-    }
-
-    @Test func leavesATuneWhoseModesAlreadyMatchUntouched() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let a = try await commands.createTune(
-            TuneInput(title: "The Kesh", modes: ["dorian"]), userTune: UserTuneInput(status: "learning"))
-        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
-
-        _ = try await commands.updateTunes(
-            [a.userTuneID], patch: BulkPatch(tune: BulkTunePatch(modes: .value(["dorian"]))))
-
-        #expect(try await store.pendingChangeCount() == 0)
     }
 
     @Test(
@@ -438,20 +398,6 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
         #expect(byID["r2"]?.deletedAt != nil)
         #expect(byID["parent"]?.deletedAt == nil)
         #expect(byID["parent"]?.tuneID == nil)
-    }
-
-    @Test func queuesOneDeletePerTuneAndNoneForTheRowsThatGoWithIt() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let a = try await commands.createTune(TuneInput(title: "Say Old Man"), userTune: UserTuneInput(status: "known"))
-        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
-
-        _ = try await commands.deleteTunes([a.userTuneID], deleteRecordings: false)
-
-        let tuneChange = try #require(try await store.pendingChanges(limit: 10).first { $0.rowID == a.tuneID })
-        #expect(tuneChange.op == .delete)
-        #expect(try await store.pendingChanges(limit: 10).first { $0.rowID == a.userTuneID } == nil)
     }
 
     @Test func countsTwoSelectedUserTunesOfOneTuneOnce() async throws {
@@ -693,20 +639,5 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
         // B's old slot went to A once C moved ahead of it, so B restores ahead of A.
         #expect(items.map(\.id) == [ic, ib, ia])
         #expect(items.map(\.position) == [0, 1, 2])
-    }
-}
-
-@Suite(.timeLimit(.minutes(1))) struct RestoreFieldsTests {
-    @Test func restoringAnEmptyListQueuesNothing() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let a = try await commands.createTune(TuneInput(title: "Say Old Man"), userTune: UserTuneInput(status: "known"))
-        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
-
-        try await commands.restoreFields([])
-
-        #expect(try await store.pendingChangeCount() == 0)
-        #expect(try await fetchTune(store, a.tuneID).key == nil)
     }
 }

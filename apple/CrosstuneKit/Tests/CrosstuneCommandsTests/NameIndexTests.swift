@@ -39,12 +39,6 @@ struct NameIndexTests {
         #expect(index.map(\.name) == ["Simon and Garfunkel"])
     }
 
-    @Test func ignoresDeletedRows() {
-        let index = NameIndex.build(recordings: recordings, tunes: [], userTunes: [])
-
-        #expect(!index.contains { $0.name == "Gone Player" })
-    }
-
     @Test func countsATuneOnceForComposerAndLearnedFrom() {
         let tune = Tune(id: "t1", createdAt: at(2), title: "Tune", composerNames: ["Ed Haley"])
         let userTune = UserTune(

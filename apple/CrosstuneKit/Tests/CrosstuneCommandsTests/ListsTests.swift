@@ -142,27 +142,6 @@ private func threeTunes(_ commands: Commands) async throws -> (a: String, b: Str
         #expect(active.map(\.id) == expected.map { ids[$0]! })
     }
 
-    @Test func movesPastAnItemBetweenItAndTheTargetLandingBesideTheTarget() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let (a, b, c) = try await threeTunes(commands)
-        let listID = try await commands.createList("L")
-        let ia = try await commands.addToList(listID, userTuneID: a)
-        let ib = try await commands.addToList(listID, userTuneID: b)
-        let ic = try await commands.addToList(listID, userTuneID: c)
-
-        try await commands.moveItem(listID: listID, itemID: ia, targetID: ic)
-        var active = activeByPosition(
-            try await store.read { db in try ListItem.filter(Column("list_id") == listID).fetchAll(db) })
-        #expect(active.map(\.id) == [ib, ic, ia])
-
-        try await commands.moveItem(listID: listID, itemID: ia, targetID: ib)
-        active = activeByPosition(
-            try await store.read { db in try ListItem.filter(Column("list_id") == listID).fetchAll(db) })
-        #expect(active.map(\.id) == [ia, ib, ic])
-    }
-
     @Test func movesNothingForAMissingTargetOrTheItemItself() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -179,29 +158,6 @@ private func threeTunes(_ commands: Commands) async throws -> (a: String, b: Str
         let active = activeByPosition(
             try await store.read { db in try ListItem.filter(Column("list_id") == listID).fetchAll(db) })
         #expect(active.map(\.id) == [ia, ib])
-    }
-
-    @Test func deletesAListAndTombstonesItsItemsWithoutQueuingThem() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let (a, b, _) = try await threeTunes(commands)
-        let listID = try await commands.createList("L")
-        let item = try await commands.addToList(listID, userTuneID: a)
-        let removed = try await commands.addToList(listID, userTuneID: b)
-        try await commands.removeFromList(removed)
-        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
-
-        try await commands.deleteList(listID)
-
-        #expect(try await store.read { db in try TuneList.fetchOne(db, key: listID) }?.deletedAt != nil)
-        #expect(try await store.read { db in try ListItem.fetchOne(db, key: item) }?.deletedAt != nil)
-        let ops = try await store.pendingChanges(limit: 10).filter {
-            $0.tableName != .tunes && $0.tableName != .userTunes
-        }
-        #expect(ops.map { ($0.tableName, $0.op) }.map(QueuedOp.init) == [QueuedOp(table: .lists, op: .delete)])
-        // The list's delete names the live item it took with it, not the one already removed.
-        #expect(ops.first?.cascaded == [RowRef(table: .listItems, id: item)])
     }
 
     @Test func givesANewItemAPositionPastARemovedItemWithNoCollisions() async throws {

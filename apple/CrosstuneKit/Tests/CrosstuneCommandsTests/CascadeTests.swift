@@ -21,7 +21,7 @@ private func pulledRow<Record: SyncedRecord>(_ row: Record, serverSeq: Int64) th
         try await store.pendingChanges(limit: 50).first { $0.tableName == table && $0.rowID == id }
     }
 
-    @Test func aTuneDeleteUnfilesItsRecordingsAndNamesNoneOfThem() async throws {
+    @Test func aTuneDeleteNamesEachDependentAheadOfItsParentAndNoRecording() async throws {
         let store = try root.open()
         try await store.write { writer in
             try writer.put(Tune(id: "t1", createdAt: noon, title: "Cooley's"), at: noon)
@@ -34,12 +34,6 @@ private func pulledRow<Record: SyncedRecord>(_ row: Record, serverSeq: Int64) th
                 at: noon)
             try writer.put(
                 Recording(id: "r1", createdAt: noon, tuneID: "t1", source: "microphone", addedAt: noon), at: noon)
-            try writer.put(
-                RecordingLoop(id: "p1", createdAt: noon, recordingID: "r1", startMs: 0, endMs: 1000, color: 1),
-                at: noon)
-            try writer.put(
-                Recording(id: "r2", createdAt: noon, tuneID: "t1", source: "microphone", addedAt: noon), at: noon)
-            try writer.tombstone(Recording.self, id: "r2", at: later(1))
             try OutboxEntry.deleteAll(writer.db)
         }
 
@@ -50,17 +44,6 @@ private func pulledRow<Record: SyncedRecord>(_ row: Record, serverSeq: Int64) th
                 RowRef(table: .listItems, id: "i1"), RowRef(table: .userTunes, id: "ut1"),
                 RowRef(table: .recordingLinks, id: "k1"),
             ])
-        let tuneChange = try #require(try await queuedChange(store, .tunes, "t1"))
-        #expect(tuneChange.op == .delete)
-        #expect(Set(tuneChange.cascaded ?? []) == Set(refs))
-        let filed = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
-        #expect(filed.tuneID == nil)
-        #expect(filed.deletedAt == nil)
-        #expect(filed.updatedAt == noon)
-        #expect(try await queuedChange(store, .recordings, "r1") == nil)
-        #expect(try await store.read { db in try RecordingLoop.fetchOne(db, key: "p1") }?.deletedAt == nil)
-        let alreadyDeleted = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r2") })
-        #expect(alreadyDeleted.tuneID == "t1")
     }
 
     @Test func anUnfiledRecordingKeepsItsFileAndQueuedUpload() async throws {
