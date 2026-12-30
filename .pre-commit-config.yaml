@@ -141,7 +141,9 @@ repos:
 
       - id: committed-branch
         name: committed (branch)
-        entry: bash -c 'uv run --quiet committed --fixup "$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF"' --
+        # Every commit not on the trunk, so one that --no-verify let through is still found.
+        # ^{commit} resolves an annotated tag, which committed cannot read.
+        entry: bash -c 'uv run --quiet committed --no-wip --no-fixup "origin/HEAD..${PRE_COMMIT_TO_REF:-HEAD}^{commit}"'
         language: system
         stages: [pre-push]
         pass_filenames: false
