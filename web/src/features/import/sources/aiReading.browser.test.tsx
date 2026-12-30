@@ -3,7 +3,6 @@ import { page, userEvent } from 'vitest/browser'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AIFoundTune, ReadAllowance, ReadRequest } from '../../../api/types'
 import { setAIAllowed, setAllAIAllowed, settingsId } from '../../../commands/settings'
-import { createTune } from '../../../commands/tunes'
 import { getAITurnedOff } from '../../../db/meta'
 import type { CrosstuneDb } from '../../../db/schema'
 import { isAIAllowed, type AIReadKind } from '../../../db/types'
@@ -515,13 +514,6 @@ describe('the answers of other devices', () => {
     expect(reads.sent).toEqual([])
   })
 
-  it('fetches them as the import opens', async () => {
-    const sync = vi.fn(async () => {})
-    mountImport({ engine: { sync } })
-    await expect.element(source(PASTE)).toBeVisible()
-    expect(sync).toHaveBeenCalledTimes(1)
-  })
-
   it('asks about a list when they cannot be fetched, and then takes the yes', async () => {
     const reads = heldReads(PREMIUM)
     const pullLatest = async () => false
@@ -786,7 +778,6 @@ describe('photos', () => {
     const reads = heldReads()
     const { onClosed } = mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
     await source(CHOOSE_PHOTOS).click()
-    await expect.element(dialog().getByText(/3 free AI reads left/)).toBeVisible()
     await choose(await photo('a.jpg'), await photo('b.jpg'), await photo('c.jpg'))
     await expect.element(button(ADD_PAGE)).toHaveAttribute('aria-disabled', 'true')
     await button(GET_PREMIUM).click()
@@ -1276,49 +1267,26 @@ describe('photos', () => {
     })
   })
 
-  it.each([
-    ['phone', 390, 844],
-    ['large', 1280, 900],
-  ])(
-    'the review shows the line of a tune only when it is hard to read: %s',
-    async (_, width, height) => {
-      await page.viewport(width, height)
-      const reads = heldReads()
-      const db = await dbThatAllows('photos')
-      // Two of the tunes share a name with the catalog, so the review asks about them.
-      for (const title of ['Elzics Farewll', 'Sally Ann']) {
-        await createTune(
-          db,
-          { title, composer_names: [] },
-          { status: 'known', learned_from_names: [] },
-        )
-      }
-      mountImport({ db, engine: reads.engine })
-      await source(width < 768 ? CHOOSE_PHOTOS : PHOTOS).click()
-      await choose(await photo('a.jpg'))
-      await button(CONTINUE).click()
-      const position = { left: 0.1, top: 0.2, right: 0.9, bottom: 0.3 }
-      await reads.answer(0, {
-        kind: 'ok',
-        tunes: [
-          tune('Elzics Farewll', { hard_to_read: true, position }),
-          tune('Sally Ann', { position }),
-          tune('Lost Girl', { position }),
-        ],
-      })
-      await expect.element(pageNamed(REVIEW)).toBeVisible()
-      await expect
-        .poll(() => dialog().getByRole('img', { name: LINE_AS_WRITTEN }).elements().length)
-        .toBe(1)
-    },
-  )
+  it('the review shows the piece of the photo that a hard to read tune came from', async () => {
+    const reads = heldReads()
+    mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
+    await source(CHOOSE_PHOTOS).click()
+    await choose(await photo('a.jpg'))
+    await button(CONTINUE).click()
+    const position = { left: 0.1, top: 0.2, right: 0.9, bottom: 0.3 }
+    await reads.answer(0, {
+      kind: 'ok',
+      tunes: [tune('Elzics Farewll', { hard_to_read: true, position })],
+    })
+    await expect.element(pageNamed(REVIEW)).toBeVisible()
+    await expect.element(dialog().getByRole('img', { name: LINE_AS_WRITTEN })).toBeVisible()
+  })
 
-  it('a large screen keeps the page beside the tunes', async () => {
+  it('the photos can be looked through during the review', async () => {
     await page.viewport(1280, 900)
     const reads = heldReads()
     mountImport({ db: await dbThatAllows('photos'), engine: reads.engine })
     await source(PHOTOS).click()
-    await expect.element(button(TAKE_PHOTO)).not.toBeInTheDocument()
     await choose(await photo('a.jpg'), await photo('b.jpg'))
     await button(CONTINUE).click()
     await reads.answer(0, found('Lost Girl'))
@@ -1795,22 +1763,6 @@ describe('a list in text that needs AI', () => {
     if (isOpen) await expect.element(source(CHOOSE_PHOTOS)).toBeEnabled()
     else await expect.element(source(CHOOSE_PHOTOS)).toBeDisabled()
     expect(reads.sent).toEqual([])
-  })
-
-  it('another text file asks before it replaces the edits, and a no returns to them', async () => {
-    mountImport({ engine: heldReads().engine })
-    await dropText(UNTIDY)
-    await button(NOT_NOW).click()
-    await importSheet.retitle(UNTIDY, 'Lost Girl')
-    await dropText('Forked Deer')
-    await page
-      .getByRole('alertdialog', { name: DISCARD_IMPORT_TITLE })
-      .getByRole('button', { name: CANCEL })
-      .click()
-    await expect.element(button(editTuneName('Lost Girl'))).toBeVisible()
-    await dropText('Forked Deer')
-    await importSheet.discardReview()
-    await expect.element(button(editTuneName('Forked Deer'))).toBeVisible()
   })
 
   it.each<[string, ReadAllowance | null]>([

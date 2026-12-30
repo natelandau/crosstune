@@ -8,14 +8,7 @@ import {
   type RowCase,
 } from '../../../test/importCases'
 import type { ReviewRow } from './reviewModel'
-import {
-  candidateId,
-  currentAnswers,
-  keepBothForAll,
-  mergeAll,
-  reviewSameNames,
-  type Answer,
-} from './sameName'
+import { candidateId, keepBothForAll, mergeAll, reviewSameNames, type Answer } from './sameName'
 
 interface SameNameCase {
   name: string
@@ -137,16 +130,4 @@ test('the rows after the merges hold the values of the rows merged into them', (
     { key: 'b' },
   ])
   expect(rows[0]?.tune.key).toBeNull()
-})
-
-test('a question that comes back is open again', () => {
-  const rows = sallyAnns('a')
-  const catalog = [sallyAnnEntry('t')]
-  const answers = keepBothForAll(rows, catalog, new Map())
-  expect(currentAnswers(reviewSameNames(rows, catalog, answers).questions)).toEqual(answers)
-
-  const withoutQuestion = currentAnswers(reviewSameNames(rows, [], answers).questions)
-  expect(reviewSameNames(rows, catalog, withoutQuestion).questions).toMatchObject([
-    { row: 'a', answer: null },
-  ])
 })

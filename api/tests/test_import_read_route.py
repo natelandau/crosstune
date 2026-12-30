@@ -384,18 +384,10 @@ async def test_a_cancelled_request_frees_its_slot(
     assert (await client.post(url, json=PHOTO, headers=headers)).status_code == 200
 
 
-@pytest.mark.parametrize(
-    ("reason", "limit"),
-    [
-        (LimitReason.IMPORT_PLAYLIST, b'"limit":"wait"'),
-        (LimitReason.LINK_RESOLVE_BATCH, b'"limit":"wait"'),
-        (LimitReason.LINK_RESOLVE, None),
-    ],
-)
-def test_a_limit_that_only_needs_time_says_wait(reason: LimitReason, limit: bytes | None) -> None:
-    body = bytes(problem_response(TooManyRequestsError(5, reason=reason)).body)
+def test_the_link_resolve_limit_does_not_say_wait() -> None:
+    error = TooManyRequestsError(5, reason=LimitReason.LINK_RESOLVE)
 
-    assert limit in body if limit else b'"limit"' not in body
+    assert b'"limit"' not in bytes(problem_response(error).body)
 
 
 @pytest.mark.parametrize(

@@ -21,7 +21,7 @@ private let lookupsAtOnce = 5
 /// not looked up.
 private let mostFailuresInARow = 10
 /// How long the lookups go on when no service answers. There is no limit while any does.
-private let longestSilence = Duration.seconds(30)
+let longestSilence = Duration.seconds(30)
 
 /// The different links that could name a tune and are not in `answered`: those with no title, of the
 /// tunes with no title that one import can add.

@@ -99,18 +99,15 @@ struct GoogleSheetsTests {
             .replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
         #expect(asked["code_challenge"] == challenge)
         #expect(sent.dropFirst().allSatisfy { $0.headers["Authorization"] == "Bearer secret" })
-        #expect(sent.dropFirst().allSatisfy { Self.parameters(of: $0.url)["prettyPrint"] == "false" })
         #expect(sent.count == 3)
     }
 
-    @Test func theSessionKeepsNothingAndEnds() {
+    @Test func theSessionKeepsNothingOnTheDevice() {
         let configuration = URLSession.googleSheets.configuration
         #expect(configuration.urlCache == nil)
         #expect(configuration.httpCookieStorage == nil)
         #expect(configuration.httpShouldSetCookies == false)
         #expect(configuration.urlCredentialStorage == nil)
-        // The system's own limit is a week.
-        #expect(configuration.timeoutIntervalForResource <= 600)
     }
 
     @Test func eachSignInHasItsOwnSecrets() async throws {

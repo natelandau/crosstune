@@ -29,6 +29,7 @@ import { KEEP_OFFLINE_LABEL } from './recordingCopy'
 import { MUSIC_SERVICES, SEARCHABLE_PROVIDERS } from './searchProviders'
 import {
   LEGACY_SETTINGS_PAGES,
+  LICENSES_PATH,
   SETTINGS_GROUPS,
   settingsGroupPath,
   settingsPagePath,
@@ -144,7 +145,7 @@ it('root lists Tunes, Recordings, Appearance, Tuner, Sync and storage, Import an
 it('opens the licenses in a new tab', async () => {
   await mount('/settings')
   const link = page.getByRole('link', { name: ACKNOWLEDGEMENTS })
-  await expect.element(link).toHaveAttribute('href', '/licenses.txt')
+  await expect.element(link).toHaveAttribute('href', LICENSES_PATH)
   await expect.element(link).toHaveAttribute('target', '_blank')
 })
 

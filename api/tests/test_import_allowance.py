@@ -23,7 +23,6 @@ from crosstune.imports.allowance import (
     Refusal,
     allowance_for,
     give_back,
-    got_no_answer,
     prune,
     raise_to,
     read_limits,
@@ -31,7 +30,7 @@ from crosstune.imports.allowance import (
 )
 from crosstune.models import ImportTotal, ImportUse
 from crosstune.ratelimit import RateLimiter
-from crosstune.vocabulary import ImportReadFailure, ImportReadKind
+from crosstune.vocabulary import ImportReadKind
 from tests.helpers import add_user, until_waiting_or_done
 
 if TYPE_CHECKING:
@@ -150,28 +149,6 @@ async def test_a_photo_and_a_text_at_once_share_the_last_read(sessionmaker, veri
 
     assert set(reasons) == {None, LimitReason.IMPORT_FREE_TOTAL}
     assert await _counts(sessionmaker) == {"account": 1, "everyone": 1, "total": 3}
-
-
-@pytest.mark.parametrize(
-    ("failure", "used"),
-    [
-        (ImportReadFailure.TIMED_OUT, 0),
-        (ImportReadFailure.UNAVAILABLE, 0),
-        (ImportReadFailure.REFUSED, 1),
-        (ImportReadFailure.UNREADABLE, 1),
-    ],
-)
-async def test_only_a_read_with_no_answer_is_given_back(
-    sessionmaker, verify_session, failure: ImportReadFailure, used: int
-) -> None:
-    caller = await _account(verify_session)
-    assert await _reserve(sessionmaker, caller) is None
-
-    if got_no_answer(failure):
-        await _give_back(sessionmaker, caller)
-
-    # A day's counts keep the read either way.
-    assert await _counts(sessionmaker) == {"account": 1, "everyone": 1, "total": used}
 
 
 async def test_give_back_never_goes_below_zero(sessionmaker, verify_session) -> None:

@@ -67,3 +67,6 @@ export const SETTINGS_STATS_PATH = '/settings/stats'
 
 /** A tune opened from the stats page. */
 export const statsTunePath = (tuneId: string) => `${SETTINGS_STATS_PATH}/tunes/${tuneId}`
+
+/** The file that the build writes, which the service worker leaves to the network. */
+export const LICENSES_PATH = '/licenses.txt'

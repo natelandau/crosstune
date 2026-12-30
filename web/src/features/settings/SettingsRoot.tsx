@@ -1,7 +1,7 @@
 import { Fragment, useRef } from 'react'
 import type { Key, Selection } from 'react-aria-components'
 import { Link, useMatch, useNavigate, useParams } from 'react-router'
-import { SETTINGS_STATS_PATH, settingsPagePath } from './settingsPaths'
+import { LICENSES_PATH, SETTINGS_STATS_PATH, settingsPagePath } from './settingsPaths'
 import { storedAudioQuality } from '../../db/recordings'
 import { storedTunerA4Hz } from '../../db/types'
 import { useAppearance } from '../../theme/appearance'
@@ -34,8 +34,6 @@ import { isPlainClick } from '../../ui/isPlainClick'
 import { isSettingsPage, SETTINGS_PAGES, type SettingsValues } from './settingsPages'
 
 const SETTINGS = destination('settings')
-/** The file that the build writes, which the service worker leaves to the network. */
-const LICENSES_PATH = '/licenses.txt'
 const CATEGORIES = SETTINGS_PAGES.filter((page) => page.id !== 'account')
 
 /**

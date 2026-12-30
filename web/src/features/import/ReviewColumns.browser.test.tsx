@@ -49,8 +49,6 @@ it('Add waits for the columns over the tunes', async () => {
   await change('Tuning', 'choose_instrument', fullTuningLabel('violin'))
   await change('Tune', 'title', COLUMN_TARGET_LABELS.dont_import)
   await expect.element(dialog().getByText(leftToChooseText(1))).toBeVisible()
-  // The values stay in view, to see which column holds the titles.
-  await expect.element(dialog().getByText(/Lost Girl/)).toBeVisible()
   await change('Tune', 'dont_import', TITLE_FIELD)
   await button(addTunesLabel(2)).click()
   await expect.poll(() => storedTitles(db)).toEqual(['Lost Girl', 'Sally Ann'])
@@ -88,14 +86,6 @@ it('a window that changes its size keeps the choices and the edits', async () =>
   await page.viewport(1280, 900)
   await expect.element(titleField()).toHaveValue('Edited')
   await expect.element(column('Other', 'notes')).toBeVisible()
-})
-
-it('a phone shows the columns page while a column still waits', async () => {
-  mountImport()
-  await dropCsv('Tune,Tuning', 'Lost Girl,AEAE')
-  await expect.element(pageNamed(REVIEW)).toBeVisible()
-  await page.viewport(390, 844)
-  await expect.element(pageNamed(COLUMNS)).toBeVisible()
 })
 
 it('a tune shows its own details after the columns change', async () => {

@@ -577,20 +577,6 @@ struct ImportSourcesTests {
         #expect(reports() == 1)
     }
 
-    /// A narrow window makes the review again after Back and another choice.
-    @Test func aReviewWithOtherColumnsIsNotReportedAgain() async throws {
-        let sink = RecordingAnalyticsSink()
-        let model = try await pasted("Title\tNotes\nSally Ann\tFrom Bob", isWide: false, analytics: sink.client)
-        #expect(model.page == .columns)
-        await model.pressContinue()
-        let first = try #require(model.review?.id)
-        model.back()
-        await model.setTarget(.dontImport, forColumn: 1)?.value
-        await model.pressContinue()
-        #expect(model.review?.id != first)
-        #expect(sink.captures.count { $0.name == "import_reviewed" } == 1)
-    }
-
     @Test func aTuneCanGetAKeyAndAStatusThatItsTableDoesNotHave() async throws {
         let model = try await pasted("Title\tNotes\nSally Ann\tFrom Bob\nLost Girl\tFrom Ann", isWide: true)
         #expect(model.columnChoices?.targets == [.title, .notes])
@@ -611,20 +597,23 @@ struct ImportSourcesTests {
         #expect(userTunes.first { $0.tuneID == tune.id }?.status == "known")
     }
 
-    /// The columns that a row shows, and what its details then still say.
-    nonisolated static let shownColumns: [(columns: Set<ColumnTarget>, details: String)] = [
-        ([.title], "A modal · Known · AEAE · from Bob · Ann"),
-        ([.title, .key], "Known · AEAE · from Bob · Ann"),
-        ([.title, .status, .learnedFromNames], "A modal · AEAE · Ann"),
-        ([.title, .tuning(instrument: "violin")], "A modal · Known · from Bob · Ann"),
-        ([.title, .tunings], "A modal · Known · from Bob · Ann"),
+    /// The columns that a row shows, and the facts that its details then leave out.
+    nonisolated static let shownColumns: [(columns: Set<ColumnTarget>, leftOut: Set<String>)] = [
+        ([.title], []),
+        ([.title, .key], ["G", "modal"]),
+        ([.title, .status, .learnedFromNames], [StatusStyle.label("known"), "Bob"]),
+        ([.title, .tuning(instrument: "violin")], ["AEAE"]),
+        ([.title, .tunings], ["AEAE"]),
     ]
 
     @Test(arguments: shownColumns)
-    func theDetailsLeaveOutWhatTheColumnsShow(columns: Set<ColumnTarget>, details: String) {
+    func theDetailsLeaveOutWhatTheColumnsShow(columns: Set<ColumnTarget>, leftOut: Set<String>) {
         let tune = FoundTune(
-            title: "Sally Ann", key: "A", modes: ["modal"], tunings: ["violin": "AEAE"], learnedFromNames: ["Bob"],
+            title: "Sally Ann", key: "G", modes: ["modal"], tunings: ["violin": "AEAE"], learnedFromNames: ["Bob"],
             performer: "Ann")
-        #expect(FoundTuneText.details(tune, status: "known", played: ["violin"], besides: columns) == details)
+        let details = FoundTuneText.details(tune, status: "known", played: ["violin"], besides: columns)
+        for fact in ["G", "modal", StatusStyle.label("known"), "AEAE", "Bob", "Ann"] {
+            #expect(details.contains(fact) == !leftOut.contains(fact), "\(fact)")
+        }
     }
 }

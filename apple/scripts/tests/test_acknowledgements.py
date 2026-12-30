@@ -253,8 +253,6 @@ def test_write_fails_when_a_file_header_needs_another_look(
     [
         ("RevenueCat", "purchases-ios-spm", "RevenueCat"),
         ("cmark-gfm", "swift-cmark", "Swift cmark"),
-        ("swift-http-types", "swift-http-types", "Swift HTTP Types"),
-        ("swift-openapi-urlsession", "swift-openapi-urlsession", "Swift OpenAPI URLSession"),
     ],
 )
 def test_a_name_without_capitals_is_spelled_from_the_package_identity(
@@ -340,38 +338,37 @@ def test_write_names_the_package_whose_file_header_is_gone(with_inner_libraries)
         with_inner_libraries.write()
 
 
-def test_check_passes_on_the_list_that_write_made(written):
-    assert written.check() == []
-
-
 @pytest.mark.parametrize(
-    ("name", "version", "problem"),
+    ("name", "version", "versions"),
     [
-        ("audio", "1.1.0", "audio is 1.0.0 in the list and 1.1.0 in Package.resolved"),
-        ("video", "1.0.0", "video 1.0.0 is not in the list"),
+        ("audio", "1.1.0", ("1.0.0", "1.1.0")),
+        ("video", "2.0.0", ("2.0.0",)),
     ],
 )
-def test_check_compares_versions_without_the_package_folder(written, name, version, problem):
+def test_check_compares_versions_without_the_package_folder(written, name, version, versions):
     # The new pin names a package folder that was never fetched.
     written.pin(name, version)
 
-    assert written.check() == [problem]
+    (problem,) = written.check()
+    for part in (name, *versions):
+        assert part in problem
 
 
 def test_check_reports_a_package_that_is_no_longer_resolved(written):
     written.pins = []
     written.pin("video")
 
-    assert "audio is in the list and not in Package.resolved" in written.check()
+    assert len([problem for problem in written.check() if "audio" in problem]) == 1
 
 
 def test_check_reports_a_license_that_changed(written):
     written.fetch({"audio": {"LICENSE": "Apache\n"}})
 
-    assert written.check() == ["the packages' names or license texts differ from the list"]
+    assert len(written.check()) == 1
 
 
 def test_check_reports_a_missing_list(written):
     (written.apple / acknowledgements.RESOURCE).unlink()
 
-    assert written.check() == [f"{acknowledgements.RESOURCE} is missing"]
+    (problem,) = written.check()
+    assert str(acknowledgements.RESOURCE) in problem

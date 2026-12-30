@@ -23,17 +23,17 @@ struct TableReadingTests {
     }
 
     @Test func showsTheNameAndFirstValuesOfEachColumn() throws {
-        let long = String(repeating: "a", count: 81)
         let table = try ImportTable(rows: [
             ["Title", "", "Page", "Tuning"], ["Sally Ann", "", "https://example.com/a", "Violin: AEAE"],
-            ["Lost Girl", long, "", ""], ["Cluck Old Hen", "", "", "Banjo: capo 2"], ["Red Haired Boy", "", "", ""],
+            ["Lost Girl", "From Bob", "", ""], ["Cluck Old Hen", "", "", "Banjo: capo 2"],
+            ["Red Haired Boy", "", "", ""],
         ])
         let columns = try table.read(with: table.chooseColumns(played: [])).columns
         #expect(columns.map(\.name) == ["Title", "", "Page", "Tuning"])
         #expect(
             columns.map(\.samples) == [
-                ["Sally Ann", "Lost Girl", "Cluck Old Hen"], [String(repeating: "a", count: 80) + "…"],
-                ["https://example.com/a"], ["Violin: AEAE", "Banjo: capo 2"],
+                ["Sally Ann", "Lost Girl", "Cluck Old Hen"], ["From Bob"], ["https://example.com/a"],
+                ["Violin: AEAE", "Banjo: capo 2"],
             ])
         #expect(columns.map(\.nameTheirInstruments) == [false, false, false, true])
     }

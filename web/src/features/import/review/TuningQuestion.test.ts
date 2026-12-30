@@ -5,10 +5,10 @@ import { onlyInstrumentText, turnsOnText } from '../importCopy'
 const BANJO: Instrument = 'five_string_banjo'
 
 it.each([
-  { name: 'none', turnedOn: [], says: null },
-  { name: 'one of two', turnedOn: [BANJO], says: turnsOnText([BANJO]) },
-])('names in Settings only the instruments that Add turns on: $name', ({ turnedOn, says }) => {
+  { name: 'none', turnedOn: [], isNamed: false },
+  { name: 'one of two', turnedOn: [BANJO], isNamed: true },
+])('names in Settings only the instruments that Add turns on: $name', ({ turnedOn, isNamed }) => {
   const text = onlyInstrumentText(['violin', BANJO], turnedOn)
-  if (says === null) expect(text).not.toContain('Settings')
-  else expect(text).toContain(says)
+  if (isNamed) expect(text).toContain(turnsOnText([BANJO]))
+  else expect(text).not.toContain(turnsOnText([BANJO]))
 })

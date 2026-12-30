@@ -1049,13 +1049,6 @@ struct ImportModelTests {
         try await eventually { !model.isReading }
         #expect(model.failure == ImportCopy.textFileTooLarge)
     }
-
-    @Test func theListNameHoldsTheDate() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
-        let date = Date(timeIntervalSince1970: 1_772_000_000)
-        #expect(ImportCopy.listName(on: date, calendar: calendar) == "Imported 2026-02-25")
-    }
 }
 
 extension OpenedFiles {

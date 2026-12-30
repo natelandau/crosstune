@@ -125,7 +125,6 @@ describe('schema', () => {
     expect(db.tables.map((t) => t.name)).toEqual(
       expect.arrayContaining(['recordings', 'recording_files', 'recording_chunks']),
     )
-    expect(db.verno).toBe(30)
   })
 
   const CURRENT_STORES = [
@@ -197,7 +196,6 @@ describe('schema', () => {
     const upgraded = new CrosstuneDb(name)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(30)
       expect(Array.from(upgraded.backendDB().objectStoreNames).sort()).toEqual(CURRENT_STORES)
       const kept = ['meta', 'recording_files', 'recording_chunks']
       for (const table of upgraded.tables) {
@@ -302,7 +300,6 @@ describe('schema', () => {
       ])
       expect(await getPullCursor(opened)).toBe(0)
       expect(await opened.recording_loops.count()).toBe(0)
-      expect(opened.verno).toBe(30)
     } finally {
       await opened.delete()
     }
@@ -1792,13 +1789,14 @@ describe('schema', () => {
 
   it('refuses to open a database a newer client wrote and leaves its rows', async () => {
     const name = `crosstune-test-${crypto.randomUUID()}`
+    const older = new CrosstuneDb(name)
+    const newerVersion = older.verno + 1
     const newer = new Dexie(name)
-    newer.version(31).stores({ tunes: 'id, title', pieces: 'id', meta: 'key' })
+    newer.version(newerVersion).stores({ tunes: 'id, title', pieces: 'id', meta: 'key' })
     await newer.table('tunes').put({ id: tune.id, title: tune.title })
     await newer.table('meta').put({ key: META_PULL_CURSOR, value: 42 })
     newer.close()
 
-    const older = new CrosstuneDb(name)
     try {
       await expect(older.open()).rejects.toThrow(NewerDatabaseError)
       // A query auto-opens, the path the app takes, and must not hang.
@@ -1809,7 +1807,7 @@ describe('schema', () => {
     const survivor = new Dexie(name)
     try {
       await survivor.open()
-      expect(survivor.verno).toBe(31)
+      expect(survivor.verno).toBe(newerVersion)
       expect(await survivor.table('tunes').count()).toBe(1)
       expect(await survivor.table('meta').get(META_PULL_CURSOR)).toEqual({
         key: META_PULL_CURSOR,

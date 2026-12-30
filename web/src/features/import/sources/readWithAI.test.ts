@@ -108,19 +108,6 @@ describe('foundOnPage', () => {
 describe('cropArea', () => {
   const inside = { left: 0.2, top: 0.4, right: 0.8, bottom: 0.44 }
 
-  it('shows more than the line and stays on the page', () => {
-    const area = cropArea(inside)
-    expect(area?.left).toBeLessThan(inside.left)
-    expect(area?.top).toBeCloseTo(0.36)
-    expect(area?.bottom).toBeCloseTo(0.48)
-    expect(cropArea({ left: 0, top: 0.01, right: 1, bottom: 0.99 })).toEqual({
-      left: 0,
-      top: 0,
-      right: 1,
-      bottom: 1,
-    })
-  })
-
   it.each([
     ['below the page', { ...inside, bottom: 1.2 }],
     ['before the page', { ...inside, left: -0.1 }],

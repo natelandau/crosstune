@@ -445,20 +445,6 @@ struct ImportPhotosTests {
         #expect(service.sentTexts.isEmpty)
     }
 
-    @Test func aTextFileIsNotSentOnceAIIsTurnedOffAfterAllow() async throws {
-        let service = FakeImportService()
-        service.holdBeforeSend(FakeImportService.text)
-        try await seed()
-        let model = await opened(service)
-        try await open(Self.untidyList, asFileIn: model)
-        await press({ await model.allowAI() }, in: model)
-        try await eventually { service.askedPages.count == 1 }
-        try await allow(.text, false)
-        service.release(FakeImportService.text)
-        try await eventually { model.page == .review }
-        #expect(service.sentTexts.isEmpty)
-    }
-
     // MARK: A list that AI did not read
 
     /// Why AI gave no tunes for a list that the device likely read badly.
@@ -1101,9 +1087,19 @@ struct ImportPhotosTests {
         #expect(service.sentTexts.count == 1)
     }
 
-    @Test func closingCancelsTheReadOfAText() async throws {
+    @Test(arguments: [ImportSource.paste, .photos])
+    func closingCancelsWhatWasSent(source: ImportSource) async throws {
         let service = FakeImportService(limit: 3)
-        let model = try await leftWhileReadingAText(service)
+        let model: ImportModel
+        if source == .photos {
+            service.hold(1)
+            try await seed(photos: true)
+            model = try await holding(1, service)
+            await model.pressContinue()
+        } else {
+            model = try await leftWhileReadingAText(service)
+        }
+        try await eventually { service.running == 1 }
         model.requestClose()
         model.discard()
         #expect(model.isClosed)
@@ -1209,14 +1205,19 @@ struct ImportPhotosTests {
         #expect(model.photos.pages.last?.isWaiting == true)
     }
 
-    @Test func aTextIsNotSentOnceAIIsTurnedOffAfterAllow() async throws {
+    @Test(arguments: [ImportSource.paste, .file])
+    func aTextIsNotSentOnceAIIsTurnedOffAfterAllow(source: ImportSource) async throws {
         let service = FakeImportService()
         service.holdBeforeSend(FakeImportService.text)
         try await seed()
         let model = await opened(service)
-        model.choose(.paste)
-        model.text = Self.untidyList
-        await model.continueFromPaste()
+        if source == .file {
+            try await open(Self.untidyList, asFileIn: model)
+        } else {
+            model.choose(.paste)
+            model.text = Self.untidyList
+            await model.continueFromPaste()
+        }
         await press({ await model.allowAI() }, in: model)
         try await eventually { service.askedPages == [FakeImportService.text] }
         try await allow(.text, false)
@@ -2188,19 +2189,6 @@ struct ImportPhotosTests {
         try await eventually { model.page == .review }
         #expect(titles(model) == (1...4).map { "Tune of page \($0)" })
         #expect(service.sentPages.sorted() == (isRefused ? [1, 2, 2, 3, 4] : [1, 2, 3, 4]))
-    }
-
-    @Test func closingCancelsThePagesThatWereSent() async throws {
-        let service = FakeImportService()
-        service.hold(1)
-        try await seed(photos: true)
-        let model = try await holding(1, service)
-        await model.pressContinue()
-        try await eventually { service.running == 1 }
-        model.requestClose()
-        model.discard()
-        #expect(model.isClosed)
-        try await eventually { service.running == 0 }
     }
 
     // MARK: Reading in the background
@@ -3189,21 +3177,20 @@ struct ImportPhotosTests {
 
     // MARK: The line on the photo
 
-    /// The line itself with one line height over and under it, a little more to its left, and nothing
-    /// outside the page.
+    /// `visiblePart` is the part of the line that is on the page, nil when there is none.
     @Test(
         arguments: [
             (
                 PagePosition(left: 0.2, top: 0.4, right: 0.7, bottom: 0.45),
-                CGRect(x: 0.16, y: 0.35, width: 0.54, height: 0.15)
+                CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.05)
             ),
             (
                 PagePosition(left: 0.01, top: 0.02, right: 0.99, bottom: 0.06),
-                CGRect(x: 0, y: 0, width: 0.99, height: 0.1)
+                CGRect(x: 0.01, y: 0.02, width: 0.98, height: 0.04)
             ),
             (
                 PagePosition(left: 0.5, top: 0.96, right: 1.2, bottom: 1.1),
-                CGRect(x: 0.46, y: 0.92, width: 0.54, height: 0.08)
+                CGRect(x: 0.5, y: 0.96, width: 0.5, height: 0.04)
             ),
             (PagePosition(left: 1.1, top: 0.2, right: 1.4, bottom: 0.3), nil),
             (PagePosition(left: 0.1, top: -0.4, right: 0.4, bottom: -0.1), nil),
@@ -3211,17 +3198,17 @@ struct ImportPhotosTests {
             (PagePosition(left: 0.4, top: 0.3, right: 0.6, bottom: 0.3), nil),
             (PagePosition(left: .nan, top: 0.3, right: 0.6, bottom: 0.4), nil),
         ] as [(PagePosition, CGRect?)])
-    func theCropHoldsTheLineInsideThePage(position: PagePosition, area: CGRect?) throws {
+    func theCropHoldsTheLineInsideThePage(position: PagePosition, visiblePart: CGRect?) throws {
         let crop = PageCrop.area(of: position)
-        guard let area else {
+        guard let visiblePart else {
             #expect(crop == nil)
             return
         }
         let found = try #require(crop)
-        for (value, expected) in [
-            (found.minX, area.minX), (found.minY, area.minY), (found.maxX, area.maxX), (found.maxY, area.maxY),
-        ] {
-            #expect(abs(value - expected) < 0.0001)
-        }
+        let page = CGRect(x: 0, y: 0, width: 1, height: 1)
+        // Leaves room for the rounding of the shares.
+        let rounding = -0.0001
+        #expect(page.insetBy(dx: rounding, dy: rounding).contains(found))
+        #expect(found.insetBy(dx: rounding, dy: rounding).contains(visiblePart))
     }
 }

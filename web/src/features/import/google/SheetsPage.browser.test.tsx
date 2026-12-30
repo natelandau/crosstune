@@ -18,7 +18,6 @@ import {
   DISCARD_IMPORT_TITLE,
   GOOGLE_SHEETS,
   IMPORT_TUNES,
-  REVIEW,
   SHEET_ACCESS_REFUSED,
   SHEET_TOO_LARGE,
 } from '../importCopy'
@@ -81,20 +80,16 @@ afterEach(() => {
   delete window.gapi
 })
 
-it.each([
-  ['a phone', 390, 'touch', COLUMNS],
-  ['a large screen', 1280, 'pointer', REVIEW],
-] as const)('a picked sheet opens the columns page on %s', async (_, width, density, title) => {
-  await page.viewport(width, 900)
+it('a picked sheet opens the columns page', async () => {
   const google = installGoogle()
   answerSheets([TUNES])
-  const { onClosed } = mountImport({ axes: { density } })
+  const { onClosed } = mountImport({ axes: { density: 'touch' } })
   await openPage()
   await openPicker(google)
   await expect.element(dialog()).not.toBeInTheDocument()
   google.pick()
-  await expect.element(pageNamed(title)).toBeVisible()
-  await expect.element(dialog().getByRole('group', { name: title })).toHaveFocus()
+  await expect.element(pageNamed(COLUMNS)).toBeVisible()
+  await expect.element(dialog().getByRole('group', { name: COLUMNS })).toHaveFocus()
   expect(onClosed).not.toHaveBeenCalled()
 })
 

@@ -29,7 +29,6 @@ final class FakeImportService: ImportService {
         var waitingPages: [Int] = []
         var askedPages: [Int] = []
         var sentPages: [Int] = []
-        var sentPhotos: [Data] = []
         var sentTexts: [String] = []
         var playlistAnswers: [Result<PlaylistPart, ImportFailure>] = []
         var isPlaylistHeld = false
@@ -95,7 +94,6 @@ final class FakeImportService: ImportService {
     var waitingPages: [Int] { state.withLock(\.waitingPages) }
     /// The number of each page that was sent, in order.
     var sentPages: [Int] { state.withLock(\.sentPages) }
-    var sentPhotos: [Data] { state.withLock(\.sentPhotos) }
     var sentTexts: [String] { state.withLock(\.sentTexts) }
     /// Each part of a playlist that the app asked for, in order.
     var playlistRequests: [PlaylistRequest] { state.withLock(\.playlistRequests) }
@@ -114,11 +112,10 @@ final class FakeImportService: ImportService {
     }
 
     func readPhoto(
-        _ jpeg: Data, page: Int, isAllowed: @escaping @Sendable () async -> Bool
+        _: Data, page: Int, isAllowed: @escaping @Sendable () async -> Bool
     ) async throws -> ReadResult {
         try await read(page, isAllowed: isAllowed) { state in
             state.sentPages.append(page)
-            state.sentPhotos.append(jpeg)
             return state.photoAnswers[page] ?? .tunes(["Tune of page \(page)"])
         }
     }

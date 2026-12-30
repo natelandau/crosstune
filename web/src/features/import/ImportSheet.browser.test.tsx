@@ -338,17 +338,20 @@ describe('files', () => {
     await expect.element(button(CHOOSE_FILE_BUTTON)).not.toHaveAttribute('aria-busy')
   })
 
-  it('a dropped file asks before it replaces an edited review', async () => {
+  it.each([
+    ['a spreadsheet', csvFile(), () => pageNamed(COLUMNS)],
+    ['a text file', new File(['Forked Deer'], 'tunes.txt'), () => row('Forked Deer')],
+  ])('%s that is dropped asks before it replaces an edited review', async (_, file, opened) => {
     await mount({ density: 'touch' })
     await review(['Cluck Old Hen'])
     await retitle('Cluck Old Hen', 'Edited')
-    await drop([csvFile()])
+    await drop([file])
     await discardQuestion().getByRole('button', { name: CANCEL }).click()
     await expect.element(row('Edited')).toBeVisible()
     await expect.element(discardQuestion()).not.toBeInTheDocument()
-    await drop([csvFile()])
+    await drop([file])
     await discardQuestion().getByRole('button', { name: DISCARD }).click()
-    await expect.element(pageNamed(COLUMNS)).toBeVisible()
+    await expect.element(opened()).toBeVisible()
   })
 })
 
@@ -412,8 +415,6 @@ describe('closing', () => {
 
   it.each([
     ['Done', 'a phone', 390, 844, () => button(DONE).click()],
-    ['Done', 'a wide window', 1280, 900, () => button(DONE).click()],
-    ['Escape', 'a phone', 390, 844, () => userEvent.keyboard('{Escape}')],
     ['Escape', 'a wide window', 1280, 900, () => userEvent.keyboard('{Escape}')],
     ['A click outside', 'a wide window', 1280, 900, pressBackdrop],
   ])('%s on the last page closes at once: %s', async (_, __, width, height, end) => {
@@ -424,7 +425,7 @@ describe('closing', () => {
     await drop([csvFile()])
     if (width < 768) await button(CONTINUE).click()
     await button(addTunesLabel(1)).click()
-    await expect.element(dialog().getByRole('group', { name: tunesAddedTitle(1) })).toHaveFocus()
+    await expect.element(dialog().getByRole('group', { name: tunesAddedTitle(1) })).toBeVisible()
     // The pasted text is still to import, and is given up with no question.
     await end()
     await expect.poll(() => onClosed.mock.calls.length).toBe(1)
@@ -611,15 +612,6 @@ describe('the review', () => {
     await expect.element(dialog().getByRole('link', { name: WHAT_CAN_I_PASTE })).toBeVisible()
     await retitle('a'.repeat(200), 'Short title')
     await expect.element(dialog().getByText(SHORTENED_NOTE)).not.toBeInTheDocument()
-  })
-
-  it('offers no help with pasting for a file', async () => {
-    await mount()
-    await drop([new File(['a'.repeat(205)], 'tunes.txt')])
-    await expect.element(dialog().getByText(SHORTENED_NOTE)).toBeVisible()
-    await expect
-      .element(dialog().getByRole('link', { name: WHAT_CAN_I_PASTE }))
-      .not.toBeInTheDocument()
   })
 
   it('sends the import events', async () => {

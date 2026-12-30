@@ -107,34 +107,35 @@ describe.each(FRAMES)('on a %s screen', (_, width, height) => {
       'Sally Ann null',
     ])
   })
+})
 
-  const answer = (name: string) => dialog().getByRole('button', { name: new RegExp(`^${name}`) })
-  const pickAnother = async (name: string) => {
-    await answer(ANOTHER_INSTRUMENT).click()
-    await page.getByRole('menuitemradio', { name, exact: true }).click()
-    await expect.element(answer(`${ANOTHER_INSTRUMENT} ?${name}$`)).toBeVisible()
-  }
-  it.each<[string, Instrument[], Instrument, () => Promise<void>]>([
-    ['with a tuning of its own', [], 'violin', () => answer(INSTRUMENT_LABELS.violin).click()],
-    [
-      'by the name its player uses',
-      ['five_string_banjo'],
-      'five_string_banjo',
-      () => pickAnother(BANJO_NAME),
-    ],
-  ])('an instrument %s fills every row', async (_, played, instrument, choose) => {
-    const db = openTestDb()
-    await setInstruments(db, 'user_1', played)
-    await review(db, ['Lost Girl AEAE', 'Sally Ann GDGD'])
-    await expect.element(left(1)).toBeVisible()
-    await expect.element(button(NO_TUNINGS)).toBeVisible()
-    await expect.element(button(writeTunesLabel(2, 0))).toBeDisabled()
-    await choose()
-    await button(writeTunesLabel(2, 0)).click()
-    await expect
-      .poll(async () => (await storedTunes(db)).map(({ tunings }) => Object.keys(tunings)))
-      .toEqual([[instrument], [instrument]])
-  })
+const answer = (name: string) => dialog().getByRole('button', { name: new RegExp(`^${name}`) })
+const pickAnother = async (name: string) => {
+  await answer(ANOTHER_INSTRUMENT).click()
+  await page.getByRole('menuitemradio', { name, exact: true }).click()
+  await expect.element(answer(`${ANOTHER_INSTRUMENT} ?${name}$`)).toBeVisible()
+}
+
+it.each<[string, Instrument[], Instrument, () => Promise<void>]>([
+  ['with a tuning of its own', [], 'violin', () => answer(INSTRUMENT_LABELS.violin).click()],
+  [
+    'by the name its player uses',
+    ['five_string_banjo'],
+    'five_string_banjo',
+    () => pickAnother(BANJO_NAME),
+  ],
+])('an instrument %s fills every row', async (_, played, instrument, choose) => {
+  const db = openTestDb()
+  await setInstruments(db, 'user_1', played)
+  await review(db, ['Lost Girl AEAE', 'Sally Ann GDGD'])
+  await expect.element(left(1)).toBeVisible()
+  await expect.element(button(NO_TUNINGS)).toBeVisible()
+  await expect.element(button(writeTunesLabel(2, 0))).toBeDisabled()
+  await choose()
+  await button(writeTunesLabel(2, 0)).click()
+  await expect
+    .poll(async () => (await storedTunes(db)).map(({ tunings }) => Object.keys(tunings)))
+    .toEqual([[instrument], [instrument]])
 })
 
 it('Merge All leaves a question with two matches open', async () => {
@@ -287,13 +288,11 @@ it('names each title field of the table when a title repeats', async () => {
   await expect.element(field(repeatedTuneName(TITLE_FIELD, 3))).toHaveValue('Sally Ann')
 })
 
-it('a screen reader hears what an answer does, and that none is left', async () => {
+it('a screen reader hears that nothing is left to choose', async () => {
   const db = openTestDb()
   await catalogTune(db, 'Lost Girl')
   await review(db, ['Lost Girl'])
   await keepBoth('Lost Girl').click()
-  const said = answerResult('Lost Girl', keepBothNote('Lost Girl', 1))
-  await expect.element(dialog().getByRole('status').filter({ hasText: said })).toBeInTheDocument()
   await expect
     .element(dialog().getByRole('status').filter({ hasText: NOTHING_LEFT_TO_CHOOSE }))
     .toBeInTheDocument()

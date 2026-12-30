@@ -1,7 +1,8 @@
-import CrosstuneCommands
 import Foundation
 import Synchronization
 import Testing
+
+@testable import CrosstuneCommands
 
 @Suite(.timeLimit(.minutes(1)))
 struct ResolveLinksTests {
@@ -136,7 +137,7 @@ struct ResolveLinksTests {
         await #expect(throws: CancellationError.self) { try await lookups.value }
     }
 
-    @Test func theLookupsEndAfterThirtySecondsWithNoAnswer() async throws {
+    @Test func theLookupsEndWhenNoServiceAnswersForTooLong() async throws {
         let clock = ManualClock()
         var deadlines = clock.deadlines.makeAsyncIterator()
         let (answers, answer) = AsyncStream.makeStream(of: Void.self)
@@ -154,14 +155,15 @@ struct ResolveLinksTests {
             count.yield($0.done)
         }
 
-        #expect(await deadlines.next()?.offset == .seconds(30))
-        clock.advance(by: .seconds(20))
+        let timeOfAnswer = longestSilence / 2
+        #expect(await deadlines.next()?.offset == longestSilence)
+        clock.advance(by: timeOfAnswer)
         answer.yield()
         for await done in counted where done == 1 { break }
-        // The answer at 20 seconds moves the end to 50.
-        clock.advance(by: .seconds(10))
-        #expect(await deadlines.next()?.offset == .seconds(50))
-        clock.advance(by: .seconds(20))
+        // The answer moves the end.
+        clock.advance(by: longestSilence - timeOfAnswer)
+        #expect(await deadlines.next()?.offset == timeOfAnswer + longestSilence)
+        clock.advance(by: timeOfAnswer)
         #expect(try await resolved.map(\.title) == ["T", ""])
     }
 }

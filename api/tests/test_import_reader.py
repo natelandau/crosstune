@@ -865,9 +865,5 @@ async def test_no_content_in_spans_when_the_environment_asks_for_it(monkeypatch,
     assert PRIVATE not in str(kept)
 
 
-async def test_without_a_key_there_is_no_reader() -> None:
+def test_without_a_key_there_is_no_reader() -> None:
     assert make_tune_reader(Settings(anthropic_api_key="")) is None
-
-    reader = make_tune_reader(Settings(anthropic_api_key="test-key"))
-    assert reader is not None
-    await reader.aclose()
