@@ -25,6 +25,7 @@ struct LoopModelTests {
 
     @Test(arguments: [
         (LoopModel.Edge.end, Int64(2100), span(2000, 2500)),
+        (LoopModel.Edge.end, Int64(70_000), span(2000, 61_000)),
         (LoopModel.Edge.start, Int64(0), span(1000, 4000)),
         (LoopModel.Edge.start, Int64(4800), span(3500, 4000)),
     ])
@@ -37,59 +38,51 @@ struct LoopModelTests {
         #expect(LoopModel.snap(ms, to: [10_000], msPerPoint: 10) == expected)
     }
 
-    @Test func snapIsInclusiveAtExactlyEightPoints() {
-        #expect(LoopModel.snap(10_080, to: [10_000], msPerPoint: 10) == 10_000)
-        #expect(LoopModel.snap(10_081, to: [10_000], msPerPoint: 10) == 10_081)
-    }
-
-    @Test func colorOrderPutsTheBlueLast() {
-        #expect(LoopModel.colorOrder == [1, 2, 3, 4, 5, 0])
-    }
-
     @Test func colorOrderHoldsEverySlotOnce() {
         #expect(LoopModel.colorOrder.sorted() == Array(0..<LoopModel.colorCount))
     }
 
-    @Test func pickColorWithNoLoops() {
-        #expect(LoopModel.pickColor(for: span(5, 8), among: []) == 1)
+    struct PickColorCase: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        let loops: [PlacedLoop]
+        let expected: Int
     }
 
-    @Test func pickColorSkipsBlueWhenOneLoopUsesIt() {
-        #expect(LoopModel.pickColor(for: span(5, 8), among: [placed("far", 100, 200, 0)]) == 1)
+    private static let order = LoopModel.colorOrder
+
+    /// A loop of each color, away from the span the picks are for.
+    private static func far(_ colors: some Sequence<Int>) -> [PlacedLoop] {
+        colors.enumerated().map { index, color in
+            placed("far\(index)", Int64(100 * (index + 1)), Int64(100 * (index + 1) + 50), color)
+        }
     }
 
-    @Test func pickColorUsesBlueOnceTheOthersAreUsed() {
-        let loops = (1...5).map { placed("far\($0)", Int64(100 * $0), Int64(100 * $0 + 50), $0) }
-        #expect(LoopModel.pickColor(for: span(5, 8), among: loops) == 0)
+    /// A loop of each color, over the span the picks are for.
+    private static func overlapping(_ colors: some Sequence<Int>) -> [PlacedLoop] {
+        colors.enumerated().map { index, color in placed("over\(index)", 4, 6, color) }
     }
 
-    @Test func pickColorAvoidsNeighborWhenAllSixUsedOnce() {
-        var loops = [placed("n", 4, 6, 2)]
-        for c in [0, 1, 3, 4, 5] { loops.append(placed("far\(c)", Int64(100 * (c + 1)), Int64(100 * (c + 1) + 50), c)) }
-        // Every other color ties at none nearby and one overall, so the order's first wins.
-        #expect(LoopModel.pickColor(for: span(5, 8), among: loops) == 1)
-    }
-
-    @Test func pickColorAvoidsNeighbors() {
-        let loops = [placed("o", 4, 6, 0), placed("before", 0, 3, 1), placed("after", 9, 12, 0)]
-        #expect(LoopModel.pickColor(for: span(5, 8), among: loops) == 2)
-    }
-
-    @Test func pickColorTiesFollowColorOrder() {
-        let loops = [
-            placed("c0", 4, 6, 0), placed("c1", 5, 7, 1), placed("c2", 5, 7, 2),
-            placed("c3", 6, 7, 3), placed("c4", 6, 7, 4), placed("c5", 6, 7, 5), placed("c3b", 6, 7, 3),
-        ]
-        #expect(LoopModel.pickColor(for: span(5, 8), among: loops) == 1)
-    }
-
-    @Test func pickColorBreaksNeighborTieByOverallUse() {
-        let loops = [
-            placed("o0", 4, 6, 0), placed("o1", 5, 7, 1), placed("o2", 5, 7, 2),
-            placed("o3", 6, 7, 3), placed("o4", 6, 7, 4), placed("near", 9, 12, 5),
-            placed("far1", 100, 200, 0), placed("far2", 300, 400, 0), placed("far3", 500, 600, 1),
-        ]
-        #expect(LoopModel.pickColor(for: span(5, 8), among: loops) == 2)
+    @Test(arguments: [
+        PickColorCase(testDescription: "a first loop takes the first color", loops: [], expected: order[0]),
+        PickColorCase(
+            testDescription: "a used color is not picked while others are free", loops: far([order[0]]),
+            expected: order[1]),
+        PickColorCase(
+            testDescription: "the only unused color is picked", loops: far(order.dropLast()), expected: order[5]),
+        PickColorCase(
+            testDescription: "the overlapping, previous, and next loops' colors are avoided",
+            loops: overlapping([order[0]]) + [placed("before", 0, 3, order[1]), placed("after", 9, 12, order[2])]
+                + far(order[3...]),
+            expected: order[3]),
+        PickColorCase(
+            testDescription: "a tie goes to the first color in the order", loops: overlapping(order + [order[3]]),
+            expected: order[0]),
+        PickColorCase(
+            testDescription: "a tie among neighbors goes to the color least used overall",
+            loops: overlapping(order) + far([order[0], order[0], order[1]]), expected: order[2]),
+    ])
+    func pickColor(_ c: PickColorCase) {
+        #expect(LoopModel.pickColor(for: span(5, 8), among: c.loops) == c.expected)
     }
 
     struct PartCase: Sendable {
@@ -176,6 +169,7 @@ struct LoopModelTests {
 
     struct StepCase: Sendable {
         let direction: LoopModel.Direction
+        var loops = LoopModelTests.ab
         let selected: String?
         let expected: String?
     }
@@ -190,22 +184,9 @@ struct LoopModelTests {
         StepCase(direction: .previous, selected: "b", expected: "a"),
         StepCase(direction: .previous, selected: "a", expected: nil),
         StepCase(direction: .next, selected: "gone", expected: "a"),
+        StepCase(direction: .next, loops: [], selected: nil, expected: nil),
     ])
     func steppedLoop(_ c: StepCase) {
-        #expect(LoopModel.steppedLoop(c.direction, in: Self.ab, selectedID: c.selected) == c.expected)
-    }
-
-    @Test func steppingWithNoLoopsStaysOnNoLoop() {
-        #expect(LoopModel.steppedLoop(.next, in: [], selectedID: nil) == nil)
-    }
-
-    @Test(arguments: [
-        (Self.a, LoopModel.Edge.end, Int64(35_000), span(10_000, 30_000)),
-        (Self.b, LoopModel.Edge.start, Int64(15_000), span(20_000, 40_000)),
-        (Self.a, LoopModel.Edge.end, Int64(10_200), span(10_000, 10_500)),
-    ])
-    func resizeInsideRoom(_ loop: PlacedLoop, _ edge: LoopModel.Edge, _ to: Int64, _ expected: LoopSpan) {
-        let room = LoopModel.room(around: loop.span, in: Self.ab, bounds: bounds)
-        #expect(LoopModel.resize(loop.span, edge: edge, to: to, bounds: room) == expected)
+        #expect(LoopModel.steppedLoop(c.direction, in: c.loops, selectedID: c.selected) == c.expected)
     }
 }

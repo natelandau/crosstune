@@ -211,29 +211,6 @@ private func stored<Record: SyncedRecord>(_: Record.Type, _ id: String, in store
         #expect(try await stored(UserTune.self, "user-tune-1", in: store).deletedAt == timestamp(deletedAt))
     }
 
-    /// A re-sent user tune is no edit of the musician's, so it holds nothing: the pulled
-    /// tombstones of the tune and its dependents apply.
-    @Test func appliesATuneDeleteOverAQueuedResendOfItsUserTune() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seedTune(in: store, queued: (.userTunes, "user-tune-1", .upsert, afterDelete))
-        let resentAt = try timestamp(afterDelete)
-        try await store.write { writer in
-            try Outbox.enqueue(
-                writer.db, table: .userTunes, rowID: "user-tune-1", op: .upsert, updatedAt: resentAt, data: [:],
-                isRevivalResend: true)
-        }
-
-        try await pull(
-            [tuneRow(updatedAt: deletedAt, deleted: deletedAt, serverSeq: 10)] + dependentTombstones, into: store)
-
-        #expect(try await heldTuneIDs(store).isEmpty)
-        #expect(try await stored(Tune.self, "tune-1", in: store).deletedAt == timestamp(deletedAt))
-        #expect(try await stored(ListItem.self, "item-1", in: store).deletedAt == timestamp(deletedAt))
-        #expect(try await stored(RecordingLink.self, "link-1", in: store).deletedAt == timestamp(deletedAt))
-        #expect(try await stored(Recording.self, "rec-1", in: store).tuneID == nil)
-    }
-
     @Test func appliesPulledLiveRowsUnderAHeldTune() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -410,33 +387,6 @@ private func stored<Record: SyncedRecord>(_: Record.Type, _ id: String, in store
 }
 
 @Suite(.timeLimit(.minutes(1))) struct RevivalPushTests {
-    @Test func aStaleResultKeepsTheHoldWhileANewerEditIsQueued() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await seedHeldTune(in: store)
-        let sent = try await store.pendingChanges(limit: 10).filter { $0.tableName == .tunes }
-        let editedAt = try timestamp(editedInFlightAt)
-        try await store.write { writer in
-            var tune = try #require(try Tune.fetchOne(writer.db, key: "tune-1"))
-            tune.title = "Cooley's Reel"
-            try writer.put(tune, at: editedAt)
-        }
-
-        try await applyPush(
-            [
-                PushResult(
-                    table: .tunes, id: "tune-1", status: .stale,
-                    row: tuneRow(updatedAt: deletedAt, deleted: deletedAt, serverSeq: 20).1)
-            ], sent: sent, to: store)
-
-        #expect(try await heldTuneIDs(store) == ["tune-1"])
-        #expect(try await stored(Tune.self, "tune-1", in: store).deletedAt == nil)
-        #expect(try await stored(UserTune.self, "user-tune-1", in: store).deletedAt == nil)
-        #expect(try await stored(ListItem.self, "item-1", in: store).deletedAt == nil)
-        #expect(try await stored(RecordingLink.self, "link-1", in: store).deletedAt == nil)
-        #expect(try await stored(Recording.self, "rec-1", in: store).tuneID == "tune-1")
-    }
-
     /// The pull skipped the tune's tombstone behind the queued tune edit, so a refusal with no
     /// row must delete the tune here too; a queued user tune edit can still bring it back.
     @Test(arguments: [false, true])

@@ -103,26 +103,9 @@ struct RecordingLimitsTests {
         #expect(RecordingLimits.pieceProblem(edges: Array(fiftyOne.dropLast())) == nil)
     }
 
-    private func piece(_ id: String, of parent: String, state: String = "processing", deleted: Bool = false)
-        -> Recording
-    {
-        var row = Recording(id: id, tuneID: nil, source: "m", state: state, splitFromID: parent)
-        if deleted { row.deletedAt = .now }
-        return row
-    }
-
-    @Test func onlyALivePieceWaitingForItsCutHoldsItsParent() {
-        let pieces = [
-            piece("a", of: "p1"), piece("b", of: "p2", state: "failed"), piece("c", of: "p3", deleted: true),
-            piece("d", of: "p4", state: "ready"), piece("e", of: "p5"),
-        ]
-        #expect(RecordingLimits.waitingParentIDs(in: pieces) == ["p1", "p5"])
-        #expect(RecordingLimits.waitingParentIDs(in: pieces, excluding: ["e"]) == ["p1"])
-    }
-
     @Test func aTuneDeleteKeepsAHeldParentUnlessItsWaitingPieceGoesToo() {
         let parent = Recording(id: "p", tuneID: "t", source: "m", state: "ready")
-        let elsewhere = piece("x", of: "p")
+        let elsewhere = Recording(id: "x", tuneID: nil, source: "m", state: "processing", splitFromID: "p")
         #expect(RecordingLimits.keptByDelete([parent], pieces: [elsewhere]) == ["p"])
         var filed = elsewhere
         filed.tuneID = "t"

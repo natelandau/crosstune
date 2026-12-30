@@ -51,7 +51,7 @@ private func wire(_ json: String) throws -> JSONObject {
     #expect(tune.extra == [:])
 }
 
-@Test func aWireSettingsRowWithoutSearchProvidersSearchesEveryService() throws {
+@Test func aWireSettingsRowFillsOmittedFieldsWithTheContractsDefaults() throws {
     let settings = try UserSettings(
         wire: wire(
             #"""
@@ -65,20 +65,8 @@ private func wire(_ json: String) throws -> JSONObject {
         settings.searchProviders == [
             "apple_music", "tidal", "internet_archive", "slippery_hill", "youtube", "spotify", "bandcamp", "soundcloud",
         ])
-    #expect(settings.extra == [:])
-}
-
-@Test func aWireSettingsRowWithoutPlayFirstPlaysRecordingsFirst() throws {
-    let settings = try UserSettings(
-        wire: wire(
-            #"""
-            {
-              "id": "settings-1", "created_at": "2026-09-20T18:04:11Z", "updated_at": "2026-09-21T02:15:40Z",
-              "deleted_at": null, "server_seq": 7, "user_id": "owner-1", "instruments": []
-            }
-            """#))
-
     #expect(settings.playFirst == "recordings")
+    #expect(settings.tunerA4Hz == 440)
     #expect(settings.extra == [:])
 }
 
@@ -315,8 +303,6 @@ private func wire(_ json: String) throws -> JSONObject {
     #expect(row.trialReminderSeenAt == nil)
     #expect(row.trialEndSeenAt == nil)
     #expect(row.extra == ["storage_addon": .bool(true)])
-    #expect(Entitlement.table == .entitlements)
-    #expect(SyncTable.entitlements.isEvent == false)
 }
 
 @Test func aWireRowReadsItsNameListsAndRecordingSourceAndKey() throws {

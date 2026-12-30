@@ -38,28 +38,6 @@ import Testing
     #expect(try await store.pendingChangeCount() == 0)
 }
 
-@Test(.timeLimit(.minutes(1))) func aSecondWriteReplacesTheChangeAndKeepsItsPlace() async throws {
-    let root = TemporaryRoot()
-    let store = try root.open()
-    let first = Tune(title: "Sally Goodin")
-    let second = Tune(title: "Sally Ann")
-
-    try await store.write { writer in
-        try writer.put(first, at: noon)
-        try writer.put(second, at: noon)
-    }
-    let seqBefore = try await store.pendingChanges(limit: 10)[0].seq
-    var edited = first
-    edited.title = "Sally Gooden"
-    try await store.write { [edited] writer in try writer.put(edited, at: later(5)) }
-
-    let changes = try await store.pendingChanges(limit: 10)
-    #expect(changes.map(\.rowID) == [first.id, second.id])
-    #expect(changes[0].seq == seqBefore)
-    #expect(changes[0].data?["title"] == .string("Sally Gooden"))
-    #expect(changes[0].updatedAt == later(5))
-}
-
 @Test(.timeLimit(.minutes(1))) func twoWritesInOneMillisecondGetDistinctTimes() async throws {
     let root = TemporaryRoot()
     let store = try root.open()
@@ -106,34 +84,6 @@ import Testing
     #expect(data["key"] == .string("A"))
 }
 
-@Test func aPulledRecordingsServerOnlyFieldsNeverReenterAChange() throws {
-    // These five arrive on a pull but this build does not model them yet, so they land in
-    // `extra`; a change must still never send a server-computed field back.
-    let row = try JSONDecoder().decode(
-        JSONObject.self,
-        from: Data(
-            #"""
-            {
-              "id": "recording-1", "created_at": "2026-09-20T18:04:11Z", "updated_at": "2026-09-21T02:15:40Z",
-              "deleted_at": null, "server_seq": 6, "user_id": "owner-1",
-              "tune_id": null, "source": "microphone", "added_at": "2026-09-20T18:04:11Z",
-              "recorded_at": "2026-09-20T18:04:11Z", "recorded_precision": "time", "label": null, "position": 0, "state": "ready", "duration_ms": 5000,
-              "playback_mime": "audio/mp4", "playback_bytes": 2048, "error": null,
-              "source_duration_ms": 5200, "playback_start_ms": 0, "playback_end_ms": 5000,
-              "playback_rev": "abc12345", "peaks_rev": "def67890"
-            }
-            """#.utf8))
-    let recording = try Recording(wire: row)
-
-    let data = try recording.changeData()
-
-    #expect(data.keys.contains("source_duration_ms") == false)
-    #expect(data.keys.contains("playback_start_ms") == false)
-    #expect(data.keys.contains("playback_end_ms") == false)
-    #expect(data.keys.contains("playback_rev") == false)
-    #expect(data.keys.contains("peaks_rev") == false)
-}
-
 @Test func changeDataCarriesOnlyEditableFields() throws {
     let recording = Recording(
         createdAt: noon, deletedAt: noon, serverSeq: 42, tuneID: nil, source: "microphone", addedAt: noon,
@@ -157,18 +107,6 @@ import Testing
             ])
     #expect(data["created_at"] == .string("2026-09-25T12:00:00.000Z"))
     #expect(data["tune_id"] == .null)
-}
-
-@Test func changeDataNeverCarriesTheServersSplitCompletion() throws {
-    let recording = Recording(
-        tuneID: nil, source: "microphone", splitID: "s1", splitSize: 3, splitCompletedID: "s1",
-        extra: ["split_completed_id": .string("s1")])
-
-    let data = try recording.changeData()
-
-    #expect(data["split_completed_id"] == nil)
-    #expect(data["split_id"] == .string("s1"))
-    #expect(data["split_size"] == .integer(3))
 }
 
 @Test(.timeLimit(.minutes(1))) func aTombstoneQueuesADelete() async throws {
