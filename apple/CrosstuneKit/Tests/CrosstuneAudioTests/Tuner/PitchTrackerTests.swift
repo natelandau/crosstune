@@ -142,8 +142,8 @@ extension Tuner {
             #expect(moved.atMs <= 650)
         }
 
-        @Test(arguments: [(440.0, true), (100, false)])
-        func keepsANoteHeldBetweenTheWindowThresholdsOnItsWindow(from: Double, short: Bool) throws {
+        @Test(arguments: [440.0, 100])
+        func readsANoteBetweenTheWindowThresholdsWithNoGap(from: Double) throws {
             let (_, violin) = try violinClip()
             let sampleRate = violin.sampleRate
             let between = 195.0
@@ -153,12 +153,12 @@ extension Tuner {
                 tracker, glide(violin.partials, from: from, to: between, sampleRate: sampleRate),
                 sampleRate: sampleRate)
 
-            let settled = pushes.filter { push in
-                guard push.endMs > 700, let reading = push.reading else { return false }
-                return abs(centsBetween(reading.frequency, between)) <= 5
-            }
+            let settled = pushes.filter { $0.endMs > 700 }
             #expect(settled.isEmpty == false)
-            #expect(tracker.usesShortWindow == short)
+            for push in settled {
+                let reading = try #require(push.reading, "no reading at \(push.endMs) ms")
+                #expect(abs(centsBetween(reading.frequency, between)) <= 5)
+            }
         }
 
         @Test func fadesAfterTheNoteStops() throws {

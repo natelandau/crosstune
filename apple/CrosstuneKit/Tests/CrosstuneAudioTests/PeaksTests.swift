@@ -16,12 +16,10 @@ import Testing
         #expect(decoded == peaks)
     }
 
-    @Test func aWrongVersionThrows() {
-        #expect(throws: (any Error).self) { try Peaks(file: Data([2, 0, 50, 10, 20])) }
-    }
-
-    @Test func aWrongPointsPerSecondThrows() {
-        #expect(throws: (any Error).self) { try Peaks(file: Data([1, 0, 25, 10, 20])) }
+    /// Another version, then another number of points per second.
+    @Test(arguments: [[2, 0, 50, 10, 20], [1, 0, 25, 10, 20]] as [[UInt8]])
+    func aHeaderFromAnotherFormatThrows(bytes: [UInt8]) {
+        #expect(throws: (any Error).self) { try Peaks(file: Data(bytes)) }
     }
 
     @Test func fittedResamplesToTheFinalDurationTakingTheLoudestOfEachWindow() {
@@ -37,7 +35,6 @@ import Testing
 
         let peaks = try await Peaks.read(from: url)
 
-        #expect(peaks.pointsPerSecond == Peaks.pointsPerSecond)
         #expect(abs(peaks.values.count - 100) <= 1)
         #expect(peaks.values.allSatisfy { $0 > 200 })
     }

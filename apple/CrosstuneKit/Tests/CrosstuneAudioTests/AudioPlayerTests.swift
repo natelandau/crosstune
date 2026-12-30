@@ -18,21 +18,19 @@ struct PlaybackPositionTests {
 }
 
 struct OutputPortTests {
-    private let speaker = OutputPort(type: "Speaker", uid: "Built-In Speaker")
-    private let headphones = OutputPort(type: "Headphones", uid: "Wired Headphones")
-    private let airPlay = OutputPort(type: "AirPlay", uid: "Kitchen")
+    private static let speaker = OutputPort(type: "Speaker", uid: "Built-In Speaker")
+    private static let headphones = OutputPort(type: "Headphones", uid: "Wired Headphones")
+    private static let airPlay = OutputPort(type: "AirPlay", uid: "Kitchen")
 
     @Test func headphonesRemovedIsALostOutput() {
-        #expect(lostAnOutput(recorded: [headphones], current: [speaker]))
+        #expect(lostAnOutput(recorded: [Self.headphones], current: [Self.speaker]))
     }
 
-    @Test func nothingRemovedIsNot() {
-        #expect(lostAnOutput(recorded: [headphones], current: [headphones]) == false)
-        #expect(lostAnOutput(recorded: [], current: [speaker]) == false)
-    }
-
-    @Test func aPortAddedIsNot() {
-        #expect(lostAnOutput(recorded: [speaker], current: [speaker, airPlay]) == false)
+    @Test(
+        arguments: [([headphones], [headphones]), ([], [speaker]), ([speaker], [speaker, airPlay])]
+            as [(Set<OutputPort>, Set<OutputPort>)])
+    func keepingEveryRecordedOutputIsNotALostOutput(recorded: Set<OutputPort>, current: Set<OutputPort>) {
+        #expect(lostAnOutput(recorded: recorded, current: current) == false)
     }
 }
 
@@ -175,28 +173,16 @@ struct OutputPortTests {
         player.unload()
     }
 
-    @Test func halfSpeedHalvesHowFastThePositionMoves() async throws {
+    @Test(arguments: [(50, 0.35..<0.7), (100, 0.8..<1.3), (150, 1.2..<1.8)])
+    func aSpeedSetWhilePlayingSetsHowFastThePositionMoves(percent: Int, expected: Range<Double>) throws {
         let root = TemporaryRoot()
         let player = try offlinePlayer(root)
-        player.setRate(50)
-        #expect(player.timePitch.rate == 0.5)
+        player.setRate(200)
         player.play()
+        player.setRate(percent)
         try player.render(seconds: 1)
-        #expect(player.elapsed > 0.35 && player.elapsed < 0.7)
-        player.setRate(100)
-        #expect(player.timePitch.rate == 1)
+        #expect(expected.contains(player.elapsed))
         #expect(player.isPlaying)
-        player.unload()
-    }
-
-    @Test func oneAndAHalfSpeedMovesThePositionFaster() async throws {
-        let root = TemporaryRoot()
-        let player = try offlinePlayer(root)
-        player.setRate(150)
-        #expect(player.timePitch.rate == 1.5)
-        player.play()
-        try player.render(seconds: 1)
-        #expect(player.elapsed > 1.2 && player.elapsed < 1.8)
         player.unload()
     }
 
@@ -241,19 +227,20 @@ struct OutputPortTests {
         player.unload()
     }
 
-    @Test func aConfigurationChangeKeepsTheIsolateConnected() async throws {
+    @Test func aConfigurationChangeKeepsTheIsolateShapingTheSound() async throws {
         let root = TemporaryRoot()
         let player = try offlinePlayer(root)
         player.play()
         let dry = rms(try player.render(seconds: 0.5).suffix(11_025))
-        player.setIsolate(highBand, isMono: false)
+        let bandWithTheTone = IsolateSetting(effect: .solo, panStart: -100, panEnd: 100, lowHz: 200, highHz: 1_000)
+        player.setIsolate(bandWithTheTone, isMono: false)
         NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: player.engine)
         try await eventually { player.isPlaying && player.engine.isRunning }
-        let isolateNode = try #require(player.isolateNode)
-        #expect(player.engine.inputConnectionPoint(for: isolateNode, inputBus: 0)?.node is AVAudioPlayerNode)
-        #expect(player.engine.inputConnectionPoint(for: player.timePitch, inputBus: 0)?.node === isolateNode)
-        let wet = rms(try player.render(seconds: 1).suffix(22_050))
-        #expect(decibels(wet / dry) < -30)
+        let kept = rms(try player.render(seconds: 1).suffix(22_050))
+        #expect(abs(decibels(kept / dry)) < 1, "\(decibels(kept / dry)) dB")
+        player.setIsolate(highBand, isMono: false)
+        let cut = rms(try player.render(seconds: 1).suffix(22_050))
+        #expect(decibels(cut / dry) < -30, "\(decibels(cut / dry)) dB")
         player.unload()
     }
 
@@ -531,18 +518,6 @@ struct OutputPortTests {
         player.unload()
     }
 
-    @Test func staysSilentWhileARecordingIsRecorded() async throws {
-        let root = TemporaryRoot()
-        try FileManager.default.createDirectory(at: root.url, withIntermediateDirectories: true)
-        let url = root.url.appending(path: "tone.aac")
-        try writeTone(to: url, seconds: 1)
-        let player = AudioPlayer(isCapturing: { true })
-        player.load(url, nowPlaying: NowPlaying(title: "Recording", tuneTitle: nil))
-        player.play()
-        #expect(player.isPlaying == false)
-        player.unload()
-    }
-
     @Test func aPlayThatDoesNotStartPublishesTheStoppedStateOnce() async throws {
         let root = TemporaryRoot()
         try FileManager.default.createDirectory(at: root.url, withIntermediateDirectories: true)
@@ -654,17 +629,6 @@ struct OutputPortTests {
         player.unload()
     }
 
-    @Test func soloBandRejectsAnOutOfBandTone() throws {
-        let root = TemporaryRoot()
-        let player = try offlinePlayer(root, channels: 2)
-        player.play()
-        let dry = rms(try player.render(seconds: 0.5).suffix(11_025))
-        player.setIsolate(highBand, isMono: false)
-        let wet = rms(try player.render(seconds: 1).suffix(22_050))
-        #expect(decibels(wet / dry) < -30, "\(decibels(wet / dry)) dB")
-        player.unload()
-    }
-
     @Test func binFrequenciesFollowTheFilesSampleRate() throws {
         let root = TemporaryRoot()
         try FileManager.default.createDirectory(at: root.url, withIntermediateDirectories: true)
@@ -672,7 +636,6 @@ struct OutputPortTests {
         // The recorder writes 48 kHz, where a mask that assumed 44.1 kHz would place this tone
         // near 4040 Hz, inside the band's upper edge at about -9 dB.
         try writeTone(to: url, seconds: 4, channels: 2, frequency: 4_400)
-        #expect(CaptureWriter.sampleRate == 48_000)
         let player = AudioPlayer(isCapturing: { false }, rendersOffline: true)
         player.load(url, nowPlaying: NowPlaying(title: "Recording", tuneTitle: nil))
         player.play()

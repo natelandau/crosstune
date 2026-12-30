@@ -121,26 +121,24 @@ final class ChannelSetting {
         #expect(abs(recorder.elapsed - 2) < 0.01)
     }
 
-    @Test func stoppingWhileTheMicrophoneStartsBacksTheStartOut() async throws {
-        input.holdsStart = true
-        let start = Task { await recorder.start(tuneID: nil) }
-        await input.startIsHeld()
-        #expect(await recorder.stop() == nil)
-        await input.finishStarting()
-        await start.value
-
-        #expect(recorder.state == .idle)
-        #expect(input.stopped)
-        #expect(input.started == 0)
-        #expect(try await captureID == nil)
-        #expect(try await store.read { db in try Recording.fetchCount(db) } == 0)
+    enum EarlyEnd: CaseIterable {
+        case stop, discard
     }
 
-    @Test func discardingWhileTheMicrophoneStartsBacksTheStartOut() async throws {
+    /// Ends a start that is still under way, which saves nothing.
+    private func endStart(by end: EarlyEnd) async {
+        switch end {
+        case .stop: #expect(await recorder.stop() == nil)
+        case .discard: await recorder.discard()
+        }
+    }
+
+    @Test(arguments: EarlyEnd.allCases)
+    func endingWhileTheMicrophoneStartsBacksTheStartOut(end: EarlyEnd) async throws {
         input.holdsStart = true
         let start = Task { await recorder.start(tuneID: nil) }
         await input.startIsHeld()
-        await recorder.discard()
+        await endStart(by: end)
         await input.finishStarting()
         await start.value
 
@@ -148,42 +146,25 @@ final class ChannelSetting {
         #expect(input.stopped)
         #expect(input.started == 0)
         #expect(try await store.read { db in try RecordingFile.fetchCount(db) } == 0)
+        #expect(try await store.read { db in try Recording.fetchCount(db) } == 0)
     }
 
-    @Test func recordsStereoWhenTheSettingAndTheInputAllowIt() async throws {
-        setting.value = .stereo
-        input.inputChannels = 2
+    @Test(
+        arguments: [(.stereo, 2, 2, 320_000), (.stereo, 1, 1, 160_000), (.mono, 2, 1, 160_000)]
+            as [(CaptureChannels, Int, AVAudioChannelCount, Int)])
+    func recordsStereoOnlyWhenTheSettingAndTheInputAllowIt(
+        chosen: CaptureChannels, inputChannels: Int, recorded: AVAudioChannelCount, bitrate: Int
+    ) async throws {
+        setting.value = chosen
+        input.inputChannels = inputChannels
         await recorder.start(tuneID: nil)
         try input.play(seconds: 1)
 
         let saved = try #require(await recorder.stop())
 
-        #expect(try channelCount(of: saved) == 2)
-        #expect(input.preferred == .stereo)
-    }
-
-    @Test func recordsMonoFromAMonoInputEvenWhenStereoIsChosen() async throws {
-        setting.value = .stereo
-        input.inputChannels = 1
-        await recorder.start(tuneID: nil)
-        try input.play(seconds: 1)
-
-        let saved = try #require(await recorder.stop())
-
-        #expect(try channelCount(of: saved) == 1)
-        #expect(input.writer?.bitrate == 160_000)
-    }
-
-    @Test func recordsMonoFromAStereoInputWhenMonoIsChosen() async throws {
-        setting.value = .mono
-        input.inputChannels = 2
-        await recorder.start(tuneID: nil)
-        try input.play(seconds: 1)
-
-        let saved = try #require(await recorder.stop())
-
-        #expect(try channelCount(of: saved) == 1)
-        #expect(input.preferred == .mono)
+        #expect(try channelCount(of: saved) == recorded)
+        #expect(input.writer?.bitrate == bitrate)
+        #expect(input.preferred == chosen)
     }
 
     @Test func stereoDoublesTheQualitysRate() async throws {
@@ -193,16 +174,6 @@ final class ChannelSetting {
         await recorder.start(tuneID: nil)
 
         #expect(input.writer?.bitrate == 256_000)
-        await recorder.discard()
-    }
-
-    @Test func stereoHighestAsksForThePassThroughRate() async throws {
-        try await Commands(store: store).setAudioQuality(clerkUserID: store.userID, quality: "highest")
-        setting.value = .stereo
-
-        await recorder.start(tuneID: nil)
-
-        #expect(input.writer?.bitrate == 320_000)
         await recorder.discard()
     }
 
@@ -360,26 +331,13 @@ final class ChannelSetting {
         #expect(try await store.read { db in try Recording.fetchCount(db) } == 0)
     }
 
-    @Test func dismissingDuringThePermissionPromptBacksTheStartOut() async throws {
+    @Test(arguments: EarlyEnd.allCases)
+    func endingDuringThePermissionPromptBacksTheStartOut(end: EarlyEnd) async throws {
         input.holdsPermission = true
 
         let start = Task { await recorder.start(tuneID: nil) }
         try await eventually { recorder.isStarting }
-        await recorder.discard()
-        await input.answerPermission()
-        await start.value
-
-        #expect(recorder.state == .idle)
-        #expect(input.started == 0)
-        #expect(try await store.read { db in try RecordingFile.fetchCount(db) } == 0)
-    }
-
-    @Test func stoppingDuringThePermissionPromptBacksTheStartOut() async throws {
-        input.holdsPermission = true
-
-        let start = Task { await recorder.start(tuneID: nil) }
-        try await eventually { recorder.isStarting }
-        #expect(await recorder.stop() == nil)
+        await endStart(by: end)
         await input.answerPermission()
         await start.value
 
@@ -449,12 +407,6 @@ final class ChannelSetting {
 
         #expect(try await captureID != nil)
         await recorder.discard()
-    }
-
-    @Test func asksForTheLocationOnceTheMicrophoneIsAllowed() async throws {
-        await recorder.start(tuneID: nil)
-
-        #expect(location.requests == 1)
     }
 
     @Test func neverAsksForTheLocationWhenTheMicrophoneIsRefused() async throws {

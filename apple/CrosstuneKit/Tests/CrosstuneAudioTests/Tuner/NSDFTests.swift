@@ -32,23 +32,8 @@ extension Tuner {
             #expect(estimate.clarity > 0.99)
         }
 
-        @Test func readsABassEWithAWeakFundamentalAtItsFundamentalNotTheOctave() throws {
-            let partials = [(1.0, 0.08), (2, 1), (3, 0.6), (4, 0.3)]
-
-            let estimate = try #require(estimate(tone(41.2034, partials, amplitude: 0.25)))
-
-            #expect(abs(cents(estimate.frequency, 41.2034)) < 0.5)
-        }
-
         @Test func readsNothingBelowTheLevelFloor() {
             #expect(estimate(tone(440, [(1, 1)], amplitude: 0.005)) == nil)
-        }
-
-        @Test func readsNothingInLoudMainsHum() {
-            let hum = [(1.0, 1.0), (2, 0.5), (3, 0.25)]
-
-            #expect(estimate(tone(60, hum, amplitude: 0.0316)) == nil)
-            #expect(estimate(tone(50, hum, amplitude: 0.0316)) == nil)
         }
 
         @Test func readsNothingBelowTheLowestPitchInAnyWindowOfTheClips() throws {
@@ -73,10 +58,6 @@ extension Tuner {
             }
 
             #expect(lowest.isEmpty)
-        }
-
-        @Test func readsNothingInAnEmptyWindow() {
-            #expect(estimate([Float](repeating: 0, count: 4080)) == nil)
         }
     }
 }

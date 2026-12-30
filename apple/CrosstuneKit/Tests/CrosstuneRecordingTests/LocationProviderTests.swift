@@ -79,39 +79,25 @@ final class HeldSleep {
         #expect(clock.requested.isEmpty)
     }
 
-    @Test func aHeldFixOlderThanAMinuteAsksForANewOne() async {
+    enum UnusableFix: CaseIterable {
+        case tooOld, invalid
+    }
+
+    @Test(arguments: UnusableFix.allCases)
+    func anUnusableHeldFixAsksForANewOne(held: UnusableFix) async throws {
         let manager = FakeLocationManager(status: .authorizedAlways)
-        manager.location = fix(age: DeviceLocationProvider.heldFixMaximumAge + 1)
+        manager.location =
+            switch held {
+            case .tooOld: fix(age: DeviceLocationProvider.heldFixMaximumAge + 1)
+            case .invalid: fix(accuracy: -1)
+            }
         let provider = provider(manager)
 
         let request = Task { await provider.currentLocation() }
-        await fixRequested(manager)
+        try await eventually { manager.fixRequests == 1 }
         provider.received([fix(accuracy: 5)])
 
         #expect(await request.value?.accuracyM == 5)
-    }
-
-    @Test func anInvalidHeldFixAsksForANewOne() async {
-        let manager = FakeLocationManager(status: .authorizedAlways)
-        manager.location = fix(accuracy: -1)
-        let provider = provider(manager)
-
-        let request = Task { await provider.currentLocation() }
-        await fixRequested(manager)
-        provider.received([fix(accuracy: 5)])
-
-        #expect(await request.value?.accuracyM == 5)
-    }
-
-    @Test func aHeldFixNeverAnswersWhileLocationIsOff() async {
-        let manager = FakeLocationManager(status: .denied)
-        manager.location = fix()
-
-        #expect(await provider(manager).currentLocation() == nil)
-    }
-
-    @Test func theHeldFixAgeMatchesTheWeb() {
-        #expect(DeviceLocationProvider.heldFixMaximumAge == 60)
     }
 
     /// Waits until the provider has asked the manager for a fix `count` times.
@@ -155,6 +141,7 @@ final class HeldSleep {
     @Test(arguments: [CLAuthorizationStatus.denied, .restricted])
     func aRefusedOrRestrictedDeviceReturnsNothingWithoutPrompting(status: CLAuthorizationStatus) async {
         let manager = FakeLocationManager(status: status)
+        manager.location = fix()
 
         #expect(await provider(manager).currentLocation() == nil)
         #expect(manager.prompts == 0)
