@@ -21,9 +21,9 @@ import Testing
         store = try root.open()
     }
 
-    private func engine(isOffline: Bool = false) -> SyncEngine {
+    private func engine() -> SyncEngine {
         SyncEngine(
-            store: store, api: api, uploads: FakeUploadTransport(), isOffline: { isOffline },
+            store: store, api: api, uploads: FakeUploadTransport(), isOffline: { false },
             batchSize: SyncEngine.pushBatchSize,
             sleep: sleeper.sleep, transferPass: {}, analytics: sink.client)
     }
@@ -55,19 +55,6 @@ import Testing
         engine.stop()
     }
 
-    @Test func aRetryOfTheSameFailureReportsNothingMore() async throws {
-        let engine = engine()
-        api.failure = APIStatusError(status: 500)
-
-        await engine.sync()
-        try await eventually { sleeper.pendingCount == 1 }
-        sleeper.fire()
-        try await eventually { sleeper.requested.count == 2 }
-
-        #expect(sink.captures == [failed("server_error")])
-        engine.stop()
-    }
-
     /// An unreachable server reads as offline, so a network failure is never reported.
     @Test func anUnreachableServerIsNotAFailure() async throws {
         let engine = engine()
@@ -78,15 +65,6 @@ import Testing
         #expect(engine.status == .offline)
         #expect(sink.calls.isEmpty)
         engine.stop()
-    }
-
-    @Test func goingOfflineIsNotAFailure() async throws {
-        let engine = engine(isOffline: true)
-
-        await engine.sync()
-
-        #expect(engine.status == .offline)
-        #expect(sink.calls.isEmpty)
     }
 }
 

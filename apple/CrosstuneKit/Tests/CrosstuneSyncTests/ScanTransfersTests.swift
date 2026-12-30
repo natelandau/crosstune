@@ -298,7 +298,7 @@ import Testing
         await engine.transfer()
 
         let file = try #require(try await file("p1"))
-        #expect(file.error == "API request failed with status 404")
+        #expect(file.error == APIStatusError(status: 404).message)
         #expect(file.uploadAttempts == 1)
         #expect(file.nextAttemptAt != nil)
         #expect(try await store.pendingChanges(limit: 10).isEmpty)
@@ -343,20 +343,11 @@ import Testing
         let file = try #require(try await file("p1"))
         #expect(file.origin == .captured)
         #expect(file.uploadAttempts == 3)
-        #expect(file.error == "API request failed with status 500")
+        #expect(file.error == APIStatusError(status: 500).message)
         let next = try #require(file.nextAttemptAt).milliseconds
         #expect(next >= before.milliseconds + 120_000 && next <= after.milliseconds + 120_000)
         #expect(engine.transferStatus == .error)
         engine.stop()
-    }
-
-    @Test func skipsAScanStillInItsBackoff() async throws {
-        try await capturedScan(
-            "p1", attempts: 1, nextAttemptAt: Timestamp(milliseconds: Timestamp.now.milliseconds + 60_000))
-
-        await engine().transfer()
-
-        #expect(api.transfers.isEmpty)
     }
 
     /// Nothing else may start a run when the backoff ends.

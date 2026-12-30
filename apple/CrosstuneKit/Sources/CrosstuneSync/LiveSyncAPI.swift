@@ -379,6 +379,8 @@ enum WireFormat {
     static func change(_ change: Change) throws -> Components.Schemas.Change {
         Components.Schemas.Change(
             baseServerSeq: change.baseServerSeq.map(Int.init),
+            // An empty list goes out too: the server reads a missing one as a client that names no rows,
+            // and deletes every recording under the tune.
             cascaded: change.cascaded?.map { Components.Schemas.RowRef(id: $0.id, table: $0.table.rawValue) },
             data: try change.data.map {
                 try JSONDecoder().decode(Components.Schemas.Change.DataPayload.self, from: JSONEncoder().encode($0))

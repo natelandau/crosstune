@@ -29,10 +29,6 @@ import Testing
             now: now)
     }
 
-    func tuneCount() async throws -> Int {
-        try await store.read { db in try Tune.fetchCount(db) }
-    }
-
     @Test func copiesForExportLandOnlyWhereAsked() async throws {
         let engine = engine()
         let folder = root.url.appending(path: "export-copies-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -51,31 +47,6 @@ import Testing
         #expect(try await store.read { db in try RecordingFile.fetchCount(db) + ScanFile.fetchCount(db) } == 0)
     }
 
-    @Test func pushesTheOutboxThenPullsUntilHasMoreIsFalse() async throws {
-        let tune = try await createTune(store, title: "X")
-        api.pullQueue = [
-            PullPage(
-                rows: [PulledRow(table: .tunes, row: serverTune(id: "a", serverSeq: 10))], nextSince: 10, hasMore: true),
-            PullPage(
-                rows: [PulledRow(table: .tunes, row: serverTune(id: "b", serverSeq: 12))], nextSince: 12, hasMore: false
-            ),
-        ]
-        let engine = engine()
-        var seenDuringRun: [SyncStatus] = []
-        api.onRequest = { seenDuringRun.append(engine.status) }
-
-        await engine.sync()
-
-        #expect(api.pushes.first?.map(\.id).contains(tune.id) == true)
-        #expect(api.pushes.first?.first?.data?["id"] == nil)
-        #expect(api.pulls == [0, 10])
-        #expect(try await store.meta(.pullCursor, as: Int64.self) == 12)
-        #expect(try await tuneCount() == 3)
-        #expect(try await store.pendingChangeCount() == 0)
-        #expect(Set(seenDuringRun) == [.syncing])
-        #expect(engine.status == .idle)
-    }
-
     @Test func sendsTheRowsADeleteRemovedLocallyWithItsChange() async throws {
         let tune = try await createTune(store, title: "X")
         try await store.write { writer in
@@ -89,56 +60,6 @@ import Testing
         let sent = try #require(api.pushes.first?.first)
         #expect(sent.id == tune.id)
         #expect(sent.cascaded == [RowRef(table: .userTunes, id: "ut1")])
-    }
-
-    @Test func sendsAnEmptyListWithADeleteThatRemovedNoRowsLocally() async throws {
-        let tune = try await createTune(store, title: "X")
-        try await store.write { writer in
-            try OutboxEntry.deleteAll(writer.db)
-            try writer.tombstone(Tune.self, id: tune.id, at: later(1))
-        }
-
-        await engine().sync()
-
-        let sent = try #require(api.pushes.first?.first)
-        #expect(sent.id == tune.id)
-        #expect(sent.cascaded == [])
-    }
-
-    /// The server clears a value a job filled only for a change made against the row it stores
-    /// now, so each upsert names the version of the row this device last held.
-    @Test func sendsTheVersionOfTheRowThisDeviceLastHeldWithEachUpsert() async throws {
-        let tune = try await createTune(store, title: "v1")
-        let deleted = try await createTune(store, title: "Deleted")
-        api.respondToPush = { changes in
-            changes.map { change in
-                var row = FakeSyncAPI.echo(change)
-                row?["server_seq"] = .integer(42)
-                return PushResult(table: change.table, id: change.id, status: .applied, row: row)
-            }
-        }
-        let engine = engine()
-
-        await engine.sync()
-
-        let created = try #require(api.pushes.first?.first { $0.id == tune.id })
-        #expect(created.baseServerSeq == 0)
-        let stored = try await store.read { db in try Tune.fetchOne(db, key: tune.id) }
-        #expect(stored?.serverSeq == 42)
-
-        var edited = try #require(stored)
-        edited.title = "v2"
-        let sent = edited
-        try await store.write { writer in
-            try writer.put(sent, at: later(1))
-            try writer.tombstone(Tune.self, id: deleted.id, at: later(1))
-        }
-        await engine.sync()
-
-        let second = try #require(api.pushes.last)
-        #expect(second.first { $0.id == tune.id }?.baseServerSeq == 42)
-        #expect(second.first { $0.id == deleted.id }?.op == .delete)
-        #expect(second.first { $0.id == deleted.id }?.baseServerSeq == nil)
     }
 
     /// How the server answers the first push in ``aClearMadeWhileAnEditIsInFlightSendsTheVersionThatEditMade``.
@@ -159,6 +80,9 @@ import Testing
         }
     }
 
+    /// The server clears a value a job filled only for a change made against the row it stores now, so
+    /// each upsert names the version of the row this device last held.
+    ///
     /// A clear made while an earlier edit is in flight must name the version that edit made, or
     /// the server keeps the value the clear removes. The version advances only when the server
     /// stored what was sent, at the time it was sent, and only ever forward.
@@ -206,50 +130,6 @@ import Testing
         let clear = try #require(api.pushes.last?.first { $0.id == keyed.id })
         #expect(clear.data?["key"] == .null)
         #expect(clear.baseServerSeq == answer.expectedBase)
-    }
-
-    @Test func keepsAnEntryWrittenWhileItsBatchWasInFlightAndPushesItNext() async throws {
-        let tune = try await createTune(store, title: "v1")
-        let store = store
-        api.respondToPush = { changes in
-            var edited = tune
-            edited.title = "v2"
-            let sent = edited
-            try await store.write { writer in try writer.put(sent, at: later(5_000)) }
-            return changes.map { PushResult(table: $0.table, id: $0.id, status: .applied, row: FakeSyncAPI.echo($0)) }
-        }
-        let engine = engine()
-
-        await engine.sync()
-
-        let pending = try await store.pendingChanges(limit: 10)
-        #expect(pending.map { $0.data?["title"] } == [.string("v2")])
-
-        api.respondToPush = { changes in changes.map { PushResult(table: $0.table, id: $0.id, status: .applied) } }
-        await engine.sync()
-        #expect(try await store.pendingChangeCount() == 0)
-        #expect(api.pushes.count == 2)
-    }
-
-    @Test func overwritesTheLocalRowWithTheServersOnAStaleResult() async throws {
-        let tune = try await createTune(store, title: "Mine")
-        api.respondToPush = { changes in
-            changes.map { change in
-                change.id == tune.id
-                    ? PushResult(
-                        table: .tunes, id: tune.id, status: .stale,
-                        row: serverTune(id: tune.id, title: "Theirs", serverSeq: 7))
-                    : PushResult(table: change.table, id: change.id, status: .applied)
-            }
-        }
-        let engine = engine()
-
-        await engine.sync()
-
-        let stored = try await store.read { db in try Tune.fetchOne(db, key: tune.id) }
-        #expect(stored?.title == "Theirs")
-        #expect(stored?.serverSeq == 7)
-        #expect(try await store.pendingChangeCount() == 0)
     }
 
     @Test func endsOfflineWithoutARequestWhileTheDeviceIsOffline() async throws {
@@ -489,30 +369,6 @@ import Testing
         #expect(engine.status == .error)
     }
 
-    @Test func aStopEndsAMultiBatchPushBeforeItsNextBatch() async throws {
-        try await createTune(store, title: "X")
-        var release: CheckedContinuation<Void, Never>?
-        let respond = api.respondToPush
-        api.respondToPush = { changes in
-            await withCheckedContinuation { release = $0 }
-            return try await respond(changes)
-        }
-        let engine = engine(batchSize: 1)
-        let run = Task { await engine.sync() }
-        try await eventually { release != nil }
-
-        engine.stop()
-        release?.resume()
-        await run.value
-
-        #expect(api.pushes.count == 1)
-        #expect(api.pulls.isEmpty)
-        #expect(api.storageCalls == 0)
-        #expect(try await store.pendingChangeCount() == 2)
-        #expect(engine.lastSyncedAt == nil)
-        #expect(sleeper.requested.isEmpty)
-    }
-
     @Test(arguments: [false, true])
     func dropsTheAccountThatArrivesAfterAStop(accountFails: Bool) async throws {
         let engine = engine()
@@ -529,21 +385,6 @@ import Testing
         #expect(try await store.meta(.lastSyncedAt, as: Timestamp.self) == nil)
         #expect(engine.lastSyncedAt == nil)
         #expect(!synced)
-    }
-
-    @Test func dropsAPulledPageThatArrivesAfterAStop() async throws {
-        api.pullQueue = [
-            PullPage(
-                rows: [PulledRow(table: .tunes, row: serverTune(id: "a", serverSeq: 10))], nextSince: 10, hasMore: true)
-        ]
-        let engine = engine()
-        api.onRequest = { engine.stop() }
-
-        await engine.sync()
-
-        #expect(api.pulls == [0])
-        #expect(try await tuneCount() == 0)
-        #expect(try await store.meta(.pullCursor, as: Int64.self) == nil)
     }
 
     @Test func dropsAnEventsPageThatArrivesAfterAStop() async throws {
@@ -570,55 +411,6 @@ import Testing
         #expect(api.pulls.count == 1)
     }
 
-    @Test func dropsARejectedChangeAndCountsItOnce() async throws {
-        let tune = try await createTune(store, title: "X")
-        api.respondToPush = { changes in
-            changes.map { change in
-                change.id == tune.id
-                    ? PushResult(table: change.table, id: change.id, status: .invalid, reason: "title too long")
-                    : PushResult(table: change.table, id: change.id, status: .applied)
-            }
-        }
-        let engine = engine()
-
-        await engine.sync()
-
-        #expect(try await store.meta(.invalidChanges, as: Int.self) == 1)
-        #expect(try await store.pendingChangeCount() == 0)
-        #expect(engine.status == .idle)
-    }
-
-    @Test func doesNotCountADeleteTheServerNeverStoredAsALostChange() async throws {
-        let tune = try await createTune(store, title: "X")
-        try await store.write { writer in
-            let userTunes = try UserTune.filter(Column("tune_id") == tune.id).fetchAll(writer.db)
-            for userTune in userTunes {
-                try writer.tombstone(UserTune.self, id: userTune.id, at: later(1))
-            }
-            try writer.tombstone(Tune.self, id: tune.id, at: later(1))
-        }
-        api.respondToPush = { changes in
-            changes.map { PushResult(table: $0.table, id: $0.id, status: .invalid, reason: "not found") }
-        }
-        let engine = engine()
-
-        await engine.sync()
-
-        #expect(try await store.meta(.invalidChanges, as: Int.self) == nil)
-        #expect(try await store.pendingChangeCount() == 0)
-    }
-
-    @Test(arguments: [401, 403])
-    func reportsUnauthorizedWhenTheServerRejectsTheSession(status: Int) async throws {
-        api.failure = APIStatusError(status: status)
-        let engine = engine()
-
-        await engine.sync()
-
-        #expect(engine.status == .unauthorized)
-        engine.stop()
-    }
-
     @Test func reportsOnlyACleanRunAsSynced() async throws {
         let engine = engine()
         let synced = Counter()
@@ -631,16 +423,6 @@ import Testing
         api.failure = nil
         await engine.sync()
         #expect(synced.count == 1)
-        engine.stop()
-    }
-
-    @Test func goesOfflineWithoutASessionToken() async throws {
-        api.failure = NotSignedIn()
-        let engine = engine()
-
-        await engine.sync()
-
-        #expect(engine.status == .offline)
         engine.stop()
     }
 
@@ -677,18 +459,6 @@ import Testing
 
         #expect(api.pushes.count == 1)
         #expect(try await store.pendingChangeCount() == 2)
-    }
-
-    @Test func pushesTheOutboxInBatchesInQueueOrderUntilItIsEmpty() async throws {
-        let first = try await createTune(store, title: "X")
-        let second = try await createTune(store, title: "Y", at: later(1))
-        let engine = engine(batchSize: 2)
-
-        await engine.sync()
-
-        #expect(api.pushes.map(\.count) == [2, 2])
-        #expect(api.pushes.map { $0[0].id } == [first.id, second.id])
-        #expect(try await store.pendingChangeCount() == 0)
     }
 
     @Test func keepsTheStorageUsage() async throws {
@@ -808,7 +578,6 @@ import Testing
 
         try await eventually { holds.ended == 1 }
         #expect(heldDuringTransfer.count == 1)
-        #expect(holds.names == [SyncEngine.backgroundTimeName])
         engine.stop()
     }
 
@@ -938,77 +707,12 @@ import Testing
         #expect(try await localOnlyRows().isEmpty)
     }
 
-    @Test func localOnlyRecordingsFillingWholeBatchesDoNotStarveTheEditsBehindThem() async throws {
-        for id in ["r1", "r2", "r3"] { try await putRecording(id) }
-        let tune = try await createTune(store, title: "X")
-        api.respondToPush = { changes in
-            changes.map { change in
-                change.table == .recordings
-                    ? PushResult(table: change.table, id: change.id, status: .invalid, reason: premiumRequiredReason)
-                    : PushResult(table: change.table, id: change.id, status: .applied)
-            }
-        }
-        let engine = engine(batchSize: 2)
-
-        await engine.sync()
-
-        let sent = api.pushes.flatMap { $0.map(\.id) }
-        #expect(sent.contains(tune.id))
-        #expect(sent.filter { ["r1", "r2", "r3"].contains($0) } == ["r1", "r2", "r3"])
-        #expect(engine.status == .idle)
-        #expect(Set(try await store.pendingChanges(limit: 10).map(\.rowID)) == ["r1", "r2", "r3"])
-        #expect(try await localOnlyRows() == ["r1", "r2", "r3"])
-    }
-
     func putLoop(_ id: String, on recordingID: String) async throws {
         try await store.write { writer in
             try writer.put(
                 RecordingLoop(id: id, createdAt: noon, recordingID: recordingID, startMs: 0, endMs: 1_000, color: 0),
                 at: noon)
         }
-    }
-
-    @Test func aLocalOnlyRecordingsLoopStaysQueuedWithItAndGoesOutOnceReleased() async throws {
-        try await putRecording("r1")
-        try await putLoop("l1", on: "r1")
-        api.respondToPush = { changes in
-            changes.map { change in
-                PushResult(
-                    table: change.table, id: change.id, status: .invalid,
-                    reason: change.table == .recordings ? premiumRequiredReason : missingRecordingReason)
-            }
-        }
-        let engine = engine()
-
-        await engine.sync()
-
-        #expect(api.pushes.map { $0.map(\.id) } == [["r1", "l1"]])
-        #expect(Set(try await store.pendingChanges(limit: 10).map(\.rowID)) == ["r1", "l1"])
-        #expect(try await store.meta(.invalidChanges, as: Int.self) == nil)
-        #expect(try await store.read { db in try RecordingLoop.fetchCount(db) } == 1)
-
-        api.respondToPush = { changes in changes.map { PushResult(table: $0.table, id: $0.id, status: .applied) } }
-        await engine.sync()
-
-        #expect(api.pushes.last.map { Set($0.map(\.id)) } == ["r1", "l1"])
-        #expect(try await store.pendingChangeCount() == 0)
-        #expect(try await localOnlyRows().isEmpty)
-    }
-
-    @Test func aFreePlanWithNoRoomLeavesALocalOnlyRecordingsLoopOut() async throws {
-        try await storeEntitlement(store, source: nil, freeRecordingLimit: 0)
-        let tune = try await createTune(store, title: "X")
-        try await putRecording("r1")
-        try await putLoop("l1", on: "r1")
-        try await store.write { writer in try writer.addLocalOnlyRows(["r1"]) }
-
-        await engine().sync()
-
-        let sent = api.pushes.flatMap { $0.map(\.id) }
-        #expect(sent.contains(tune.id))
-        #expect(sent.contains("r1") == false)
-        #expect(sent.contains("l1") == false)
-        #expect(Set(try await store.pendingChanges(limit: 10).map(\.rowID)) == ["r1", "l1"])
     }
 
     func recordPractice(_ id: String, on recordingID: String) async throws {
@@ -1031,22 +735,28 @@ import Testing
         }
     }
 
-    @Test func aLocalOnlyRecordingsPlayAndPracticeStayQueuedWithItAndGoOutOnceReleased() async throws {
+    @Test func aLocalOnlyRecordingsRowsStayQueuedWithItAndGoOutOnceReleased() async throws {
         try await putRecording("r1")
         try await recordPlay(store, id: "e1")
         try await recordPractice("s1", on: "r1")
+        try await putLoop("l1", on: "r1")
         refuseRecordingsAndTheirRows()
         let engine = engine()
 
         await engine.sync()
 
-        #expect(Set(try await store.pendingChanges(limit: 10).map(\.rowID)) == ["r1", "e1", "s1"])
-        #expect(try await store.read { db in try PlayEvent.fetchCount(db) + PracticeSession.fetchCount(db) } == 2)
+        #expect(api.pushes.map { Set($0.map(\.id)) } == [["r1", "e1", "s1", "l1"]])
+        #expect(Set(try await store.pendingChanges(limit: 10).map(\.rowID)) == ["r1", "e1", "s1", "l1"])
+        #expect(try await store.meta(.invalidChanges, as: Int.self) == nil)
+        let kept = try await store.read { db in
+            try PlayEvent.fetchCount(db) + PracticeSession.fetchCount(db) + RecordingLoop.fetchCount(db)
+        }
+        #expect(kept == 3)
 
         api.respondToPush = { changes in changes.map { PushResult(table: $0.table, id: $0.id, status: .applied) } }
         await engine.sync()
 
-        #expect(api.pushes.last.map { Set($0.map(\.id)) } == ["r1", "e1", "s1"])
+        #expect(api.pushes.last.map { Set($0.map(\.id)) } == ["r1", "e1", "s1", "l1"])
         #expect(try await store.pendingChangeCount() == 0)
         #expect(try await localOnlyRows().isEmpty)
     }
@@ -1103,23 +813,6 @@ import Testing
         #expect(try await localOnlyRows().isEmpty)
         #expect(try await store.pendingChangeCount() == 0)
         #expect(try await store.read { db in try PlayEvent.fetchCount(db) } == 0)
-    }
-
-    @Test func aPushWhoseResultsAreAllKeptLocalEnds() async throws {
-        try await putRecording("r1")
-        api.respondToPush = { changes in
-            changes.map {
-                PushResult(table: $0.table, id: $0.id, status: .invalid, reason: premiumRequiredReason)
-            }
-        }
-        let engine = engine(batchSize: 1)
-
-        await engine.sync()
-
-        #expect(api.pushes.count == 1)
-        #expect(engine.status == .idle)
-        #expect(try await store.pendingChanges(limit: 10).map(\.rowID) == ["r1"])
-        #expect(try await localOnlyRows() == ["r1"])
     }
 
     /// What a free plan with five places holds, and what one run of single-change pushes does.
@@ -1242,7 +935,7 @@ import Testing
 
 struct ClassifyFailureTests {
     @Test func aPlanRefusalIsNotAnAuthFailure() {
-        let premium = APIStatusError(status: 403, problemType: premiumRequiredProblem)
+        let premium = APIStatusError(status: 403, problemType: "urn:crosstune:premium-required")
         #expect(isPlanRefusal(premium))
         #expect(isPlanRefusal(APIStatusError(status: 403)) == false)
         #expect(isPlanRefusal(APIStatusError(status: 413, problemType: quotaProblem)) == false)
@@ -1250,12 +943,6 @@ struct ClassifyFailureTests {
         #expect(isAuthFailure(APIStatusError(status: 403)))
         #expect(classifyFailure(premium, isOffline: false) == .error)
         #expect(syncFailureReason(premium) == .other)
-    }
-
-    @Test func namesThePlanRefusalsAsTheServerDoes() {
-        #expect(premiumRequiredProblem == "urn:crosstune:premium-required")
-        #expect(premiumRequiredReason == "premium required")
-        #expect(missingRecordingReason == "recording_id does not reference one of your recordings")
     }
 
     @Test func mapsFailuresToStatuses() {

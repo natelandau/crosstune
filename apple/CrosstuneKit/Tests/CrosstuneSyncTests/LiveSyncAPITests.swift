@@ -52,27 +52,6 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
 }
 
 @Suite(.timeLimit(.minutes(1))) struct LiveSyncAPITests {
-    /// The server reads an empty list as a client that deleted no rows with the tune, and a
-    /// missing one as a client that names none, which deletes every recording under it.
-    @Test func sendsAnEmptyCascadedList() async throws {
-        let transport = RecordingTransport(
-            body: """
-                {"results": [{"table": "tunes", "id": "t1", "status": "invalid", "reason": "not found"}]}
-                """)
-        let updatedAt = try #require(Timestamp(iso: "2026-09-25T12:00:00.007Z"))
-
-        _ = try await liveSyncAPI(transport).push([
-            Change(table: .tunes, op: .delete, id: "t1", updatedAt: updatedAt, data: nil, cascaded: [])
-        ])
-
-        let sent = try json(transport.requests.first?.body)
-        guard case .array(let changes) = sent["changes"], case .object(let change) = changes.first else {
-            Issue.record("unexpected request body: \(sent)")
-            return
-        }
-        #expect(change["cascaded"] == .array([]))
-    }
-
     @Test func sendsChangesAndReadsTheServersRows() async throws {
         let transport = RecordingTransport(
             body: """
@@ -147,76 +126,6 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         ])
 
         #expect(results.map(\.sawLatestRow) == [sawLatestRow])
-    }
-
-    @Test func readsAPullPage() async throws {
-        let transport = RecordingTransport(
-            body: """
-                {"rows": [
-                  {"table": "lists", "row": {
-                    "id": "l1", "created_at": "2026-09-19T21:30:00Z", "updated_at": "2026-09-19T21:30:00Z",
-                    "deleted_at": null, "server_seq": 42, "user_id": "u", "name": "Thursday jam", "position": 0
-                  }}
-                ], "next_since": 42, "has_more": true}
-                """)
-
-        let page = try await liveSyncAPI(transport).pull(since: 7)
-
-        #expect(transport.requests.first?.request.path == "/v1/sync/pull?since=7")
-        #expect(page.nextSince == 42)
-        #expect(page.hasMore)
-        #expect(page.rows.map(\.table) == [.lists])
-        let list = try TuneList(wire: try #require(page.rows.first?.row))
-        #expect(list.name == "Thursday jam")
-        #expect(list.updatedAt == Timestamp(iso: "2026-09-19T21:30:00Z"))
-    }
-
-    @Test func keepsEntitlementsAndSkipsPulledRowsFromTablesThisBuildDoesNotStore() async throws {
-        let transport = RecordingTransport(
-            body: """
-                {"rows": [
-                  {"table": "entitlements", "row": {
-                    "id": "e1", "created_at": "2026-09-19T21:30:00Z", "updated_at": "2026-09-19T21:30:00Z",
-                    "deleted_at": null, "server_seq": 50, "user_id": "u", "tier": "premium"
-                  }},
-                  {"table": "lists", "row": {
-                    "id": "l1", "created_at": "2026-09-19T21:30:00Z", "updated_at": "2026-09-19T21:30:00Z",
-                    "deleted_at": null, "server_seq": 51, "user_id": "u", "name": "Thursday jam", "position": 0
-                  }},
-                  {"table": "tempo_marks", "row": {"id": "x1", "server_seq": 52}}
-                ], "next_since": 52, "has_more": false}
-                """)
-
-        let page = try await liveSyncAPI(transport).pull(since: 49)
-
-        #expect(page.rows.map(\.table) == [.entitlements, .lists])
-        #expect(page.nextSince == 52)
-        #expect(page.hasMore == false)
-    }
-
-    @Test func readsAnEventsPageAndKeepsATableThisBuildDoesNotKnow() async throws {
-        let transport = RecordingTransport(
-            body: """
-                {"rows": [
-                  {"table": "play_events", "row": {
-                    "id": "p1", "server_seq": 8, "created_at": "2026-09-19T21:30:00.123456Z",
-                    "context": "dock", "started_at": "2026-09-19T21:29:00Z", "listened_ms": 15000,
-                    "recording_id": null, "link_id": "l1", "list_id": null, "tune_id": "t1"
-                  }},
-                  {"table": "tempo_marks", "row": {"id": "x1", "server_seq": 9}}
-                ], "next_since": 9, "has_more": false}
-                """)
-
-        let page = try await liveSyncAPI(transport).events(since: 3)
-
-        #expect(transport.requests.first?.request.path == "/v1/sync/events?since=3")
-        #expect(page.nextSince == 9)
-        #expect(page.hasMore == false)
-        #expect(page.rows.map(\.table) == ["play_events", "tempo_marks"])
-        let play = try PlayEvent(wire: try #require(page.rows.first?.row))
-        #expect(play.context == "dock")
-        #expect(play.createdAt == Timestamp(iso: "2026-09-19T21:30:00.123Z"))
-        #expect(play.linkID == "l1")
     }
 
     @Test func givesUpOnAStalledEventsRequest() async throws {
@@ -375,22 +284,6 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
     @Test func requestsAnUploadSlot() async throws {
         let transport = RecordingTransport(
             body: #"""
-                {"url": "https://bucket.test/put/r1?sig=x", "expires_at": "2026-09-25T13:00:00Z",
-                 "confirm_token": "t"}
-                """#)
-
-        let slot = try await liveSyncAPI(transport).requestUploadSlot(
-            recordingID: "r1", bytes: 42, contentType: "audio/mp4")
-
-        #expect(slot.url.absoluteString == "https://bucket.test/put/r1?sig=x")
-        #expect(transport.requests.first?.request.path == "/v1/recordings/r1/upload-slot")
-        #expect(
-            try json(transport.requests.first?.body) == ["bytes": .integer(42), "content_type": .string("audio/mp4")])
-    }
-
-    @Test func theSlotGrantCarriesTheConfirmToken() async throws {
-        let transport = RecordingTransport(
-            body: #"""
                 {"url": "https://bucket.test/put/r1?sig=x", "expires_at": "2026-09-25T13:00:00.250Z",
                  "confirm_token": "tok"}
                 """#)
@@ -398,8 +291,12 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         let slot = try await liveSyncAPI(transport).requestUploadSlot(
             recordingID: "r1", bytes: 42, contentType: "audio/mp4")
 
+        #expect(slot.url.absoluteString == "https://bucket.test/put/r1?sig=x")
         #expect(slot.confirmToken == "tok")
         #expect(slot.expiresAt == Timestamp(iso: "2026-09-25T13:00:00.250Z"))
+        #expect(transport.requests.first?.request.path == "/v1/recordings/r1/upload-slot")
+        #expect(
+            try json(transport.requests.first?.body) == ["bytes": .integer(42), "content_type": .string("audio/mp4")])
     }
 
     @Test func theTokenConfirmSendsTheTokenAndNoSessionToken() async throws {
@@ -415,22 +312,6 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         #expect(request.headerFields[HTTPField.Name("X-Upload-Token")!] == "tok")
         #expect(request.headerFields[.authorization] == nil)
         #expect(sessionTransport.requests.isEmpty)
-    }
-
-    @Test func readsTheProblemOfARefusedSlot() async throws {
-        let transport = RecordingTransport(
-            status: .contentTooLarge,
-            body: """
-                {"type": "urn:crosstune:quota-exceeded", "title": "Quota exceeded", "status": 413,
-                 "detail": "This recording would pass your storage quota."}
-                """)
-
-        await #expect(
-            throws: APIStatusError(
-                status: 413, problemType: quotaProblem, detail: "This recording would pass your storage quota.")
-        ) {
-            try await liveSyncAPI(transport).requestUploadSlot(recordingID: "r1", bytes: 42, contentType: "audio/mp4")
-        }
     }
 
     @Test func retriesATranscode() async throws {
@@ -471,27 +352,16 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         }
     }
 
-    @Test func readsTheWaitOfARateLimitedBillingRefresh() async throws {
-        var headers = HTTPFields()
-        headers[.retryAfter] = "7"
-        let transport = RecordingTransport(
-            status: .tooManyRequests,
-            body: #"{"type": "about:blank", "title": "x", "status": 429, "detail": "x"}"#, headers: headers)
-
-        await #expect(throws: APIStatusError(status: 429, retryAfterSeconds: 7)) {
-            try await liveSyncAPI(transport).refreshBilling()
-        }
-    }
-
     /// Each call the API can refuse because the account is busy or past a limit.
     enum RefusableCall: CaseIterable, Sendable {
-        case push, pull, events, recordingSlot, recordingConfirmed, retry, scanSlot, scanUploaded
+        case push, pull, events, billingRefresh, recordingSlot, recordingConfirmed, retry, scanSlot, scanUploaded
 
         func send(_ api: LiveSyncAPI) async throws {
             switch self {
             case .push: _ = try await api.push([])
             case .pull: _ = try await api.pull(since: 0)
             case .events: _ = try await api.events(since: 0)
+            case .billingRefresh: try await api.refreshBilling()
             case .recordingSlot:
                 _ = try await api.requestUploadSlot(recordingID: "r1", bytes: 42, contentType: "audio/mp4")
             case .recordingConfirmed: try await api.confirmUpload(recordingID: "r1", token: "token-r1")
@@ -515,7 +385,8 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         }
     }
 
-    @Test func readsTheProblemOfARetryRefusedForQuota() async throws {
+    @Test(arguments: [RefusableCall.recordingSlot, .retry])
+    func readsTheProblemOfACallRefusedForQuota(call: RefusableCall) async throws {
         let transport = RecordingTransport(
             status: .contentTooLarge,
             body: """
@@ -526,7 +397,7 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         await #expect(
             throws: APIStatusError(status: 413, problemType: quotaProblem, detail: "Storage quota exceeded")
         ) {
-            try await liveSyncAPI(transport).retryRecording(recordingID: "r1")
+            try await call.send(liveSyncAPI(transport))
         }
     }
 

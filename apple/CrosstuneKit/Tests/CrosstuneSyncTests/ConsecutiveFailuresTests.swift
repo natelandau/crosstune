@@ -139,27 +139,12 @@ func aConnectivityFailureIsNotReportable(_ code: URLError.Code) {
         #expect(state.persistent.isEmpty)
     }
 
-    @Test func offlineRunEndsTheConsecutiveFailures() async throws {
+    @Test(arguments: [Outcome.offline, .unreportable])
+    func aFailureThatIsNotReportedEndsTheConsecutiveFailures(outcome: Outcome) async throws {
         for seconds in stride(from: 0, through: 240, by: 60) {
             try await run(.failure, at: seconds)
         }
-        try await run(.offline, at: 270)
-        for seconds in stride(from: 300, through: 540, by: 60) {
-            try await run(.failure, at: seconds)
-        }
-        #expect(state.persistent.isEmpty)
-
-        try await run(.failure, at: 600)
-
-        #expect(state.persistent == [.error])
-        loop.cancelRetry()
-    }
-
-    @Test func unreportableFailureEndsTheConsecutiveFailures() async throws {
-        for seconds in stride(from: 0, through: 240, by: 60) {
-            try await run(.failure, at: seconds)
-        }
-        try await run(.unreportable, at: 270)
+        try await run(outcome, at: 270)
         for seconds in stride(from: 300, through: 540, by: 60) {
             try await run(.failure, at: seconds)
         }
