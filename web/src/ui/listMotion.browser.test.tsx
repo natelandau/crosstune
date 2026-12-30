@@ -38,13 +38,10 @@ async function mounted(): Promise<(update: (titles: string[]) => string[]) => Pr
   }
 }
 
-/** A removed row's last frame, which lies in the list while it fades. */
-const fading = () => document.querySelectorAll('[role="grid"] > [aria-hidden="true"]').length
-
 it('takes a removed row out of the page', async () => {
   const change = await mounted()
   await change((titles) => titles.filter((title) => title !== 'Angeline the Baker'))
-  await expect.poll(fading).toBe(0)
+  await expect.poll(() => page.getByText('Angeline the Baker').elements()).toHaveLength(0)
 })
 
 const MANY = Array.from({ length: 80 }, (_, i) => `Tune ${String(i).padStart(2, '0')}`)
@@ -106,12 +103,13 @@ it('keeps every row, with no gap, when a virtualized list changes its order', as
   const titles = MANY.slice(0, 12)
   const edit = await mountedMany(titles)
   edit((current) => [...current].reverse())
-  await expect.poll(anyMoving).toBe(false)
-  expect(
+  const shownKeys = () =>
     rowsOf(document.body)
-      .map((row) => row.dataset.key)
-      .sort(),
-  ).toEqual(titles)
+      .map((row) => ({ key: row.dataset.key, top: row.getBoundingClientRect().top }))
+      .sort((a, b) => a.top - b.top)
+      .map(({ key }) => key)
+  await expect.poll(shownKeys).toEqual([...titles].reverse())
+  await expect.poll(anyMoving).toBe(false)
   await expectNoGaps(titles)
 })
 

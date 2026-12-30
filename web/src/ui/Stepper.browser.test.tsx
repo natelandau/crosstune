@@ -93,7 +93,9 @@ it('repeats while held, faster as the hold goes on, and stops on release', async
     }
     hold('Up')
     // Past the wait before the first repeat, which would hide a rate that never rises.
-    while (onChange.mock.calls.length < 2) await vi.advanceTimersByTimeAsync(10)
+    for (let waited = 0; onChange.mock.calls.length < 2 && waited < 3000; waited += 10) {
+      await vi.advanceTimersByTimeAsync(10)
+    }
     const early = await stepsWithin(400)
     expect(early).toBeGreaterThan(0)
     await vi.advanceTimersByTimeAsync(2000)

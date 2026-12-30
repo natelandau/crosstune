@@ -8,6 +8,7 @@ import { contrastRatio, paintedBackground } from '../test/contrast'
 import { fire, longPress, swipeLeft } from '../test/gestures'
 import { emulateReducedMotion } from '../test/reducedMotion'
 import { renderWithProviders } from '../test/render'
+import { movements } from '../test/movement'
 import { rowGaps } from '../test/rowMotion'
 import { scrollerOf } from '../test/scroller'
 import { CANCEL } from './Confirm'
@@ -740,20 +741,6 @@ it.each(ROW_ENDS)(
   },
 )
 
-/** Every element a script moved with an animation, from the browser's own calls. */
-function watchSlides(): Element[] {
-  const slid: Element[] = []
-  const animate = Element.prototype.animate
-  Element.prototype.animate = function (this: Element, keyframes, options) {
-    if ((keyframes as PropertyIndexedKeyframes | null)?.transform) slid.push(this)
-    return animate.call(this, keyframes, options)
-  }
-  onTestFinished(() => {
-    Element.prototype.animate = animate
-  })
-  return slid
-}
-
 const MANY = Array.from({ length: 80 }, (_, i) => {
   const title = `Tune ${String(i).padStart(2, '0')}`
   // Half the rows have nothing after the title, so it reaches the row's end.
@@ -761,7 +748,6 @@ const MANY = Array.from({ length: 80 }, (_, i) => {
 })
 
 it('slides nothing under reduced motion', async () => {
-  const slid = watchSlides()
   const list = (selecting: boolean) => (
     <MotionConfig reducedMotion="always">
       <SelectableTunes selecting={selecting} control />
@@ -769,10 +755,12 @@ it('slides nothing under reduced motion', async () => {
   )
   const { rerender } = renderWithProviders(list(false), { density: 'pointer' })
   await expect.element(tuneRow('Angeline')).toBeVisible()
+  const grid = page.getByRole('grid')
   rerender(list(true))
+  expect(movements(grid.element())).toEqual([])
+  await expect.element(grid).toHaveAttribute('aria-multiselectable', 'true')
   await expect.poll(() => markOf('Angeline')).not.toBeNull()
-  await expect.element(page.getByRole('grid')).toHaveAttribute('aria-multiselectable', 'true')
-  expect(slid).toEqual([])
+  expect(movements(grid.element())).toEqual([])
 })
 
 it('gives focus on a hidden control to its row as selecting starts', async () => {

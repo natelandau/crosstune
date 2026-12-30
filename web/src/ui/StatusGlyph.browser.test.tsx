@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom'
 import { page } from 'vitest/browser'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { STATUS_LABELS } from '../constants'
+import { movements } from '../test/movement'
 import { renderWithProviders } from '../test/render'
 import { StatusGlyph } from './StatusGlyph'
 
@@ -25,12 +26,7 @@ function Glyph({ onSet }: { onSet: (set: Set) => void }) {
   return <StatusGlyph status={status} />
 }
 
-/**
- * Mounts the glyph and watches what animates. `set` lands a status, then renders once more so
- * the glyph's effect for it has run before the caller looks.
- */
-async function mountedWithReducedMotion() {
-  const animate = vi.spyOn(Element.prototype, 'animate')
+it('changes in place under reduced motion', async () => {
   let set: Set | null = null
   renderWithProviders(
     <MotionConfig reducedMotion="always">
@@ -40,22 +36,11 @@ async function mountedWithReducedMotion() {
   )
   await expect.element(page.getByRole('img', { name: STATUS_LABELS.learning })).toBeVisible()
   await expect.poll(() => set).not.toBeNull()
-  const shape = () => page.getByRole('img').element()
-  const popped = () => animate.mock.contexts.some((element) => element === shape())
-  return {
-    popped,
-    set: (status: Status) => {
-      flushSync(() => set!(status))
-      flushSync(() => set!(status))
-    },
-  }
-}
-
-it('changes in place under reduced motion', async () => {
-  const glyph = await mountedWithReducedMotion()
-  glyph.set('known')
-  await expect.element(page.getByRole('img', { name: STATUS_LABELS.known })).toBeVisible()
-  expect(glyph.popped()).toBe(false)
+  // The second render flushes the glyph's effect for the new status.
+  flushSync(() => set!('known'))
+  flushSync(() => set!('known'))
+  const glyph = page.getByRole('img', { name: STATUS_LABELS.known }).element()
+  expect(movements(glyph)).toEqual([])
 })
 
 it('mounts without a warning inside an inert column, as a list behind a pushed page', async () => {
