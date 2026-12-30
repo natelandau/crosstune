@@ -129,23 +129,13 @@ private struct GenericFailure: Error {}
         #expect(sink.reports.map(\.area) == [.export])
     }
 
-    @Test func offlineExportReportsNothing() async throws {
-        try await run(throwing: URLError(.notConnectedToInternet))
-        #expect(sink.reports.isEmpty)
-    }
-
-    @Test func expiredSessionExportReportsNothing() async throws {
-        try await run(throwing: ExportFetchFailed(underlying: APIStatusError(status: 401)))
-        #expect(sink.reports.isEmpty)
-    }
-
-    @Test func fullDiskExportReportsNothing() async throws {
-        try await run(throwing: CocoaError(.fileWriteOutOfSpace))
-        #expect(sink.reports.isEmpty)
-    }
-
-    @Test func cancelledExportReportsNothing() async throws {
-        try await run(throwing: CancellationError())
+    @Test(
+        arguments: [
+            URLError(.notConnectedToInternet), ExportFetchFailed(underlying: APIStatusError(status: 401)),
+            CocoaError(.fileWriteOutOfSpace), CancellationError(),
+        ] as [any Error])
+    func anExpectedFailureReportsNothing(error: any Error) async throws {
+        try await run(throwing: error)
         #expect(sink.reports.isEmpty)
     }
 }

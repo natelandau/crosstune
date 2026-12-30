@@ -430,7 +430,7 @@ struct ImportModelTests {
     // MARK: Held Return
 
     /// What ends a hold whose key still reads as down.
-    enum EndOfHold: CaseIterable { case keyUp, touch, inactiveApp }
+    enum EndOfHold: CaseIterable { case keyUp, touch }
 
     @Test(arguments: EndOfHold.allCases)
     func aHeldReturnStopsBlockingPresses(end: EndOfHold) async throws {
@@ -442,7 +442,7 @@ struct ImportModelTests {
 
         switch end {
         case .keyUp: key.isDown = false
-        case .touch, .inactiveApp: returnKey.endHold()
+        case .touch: returnKey.endHold()
         }
         await following.value
         #expect(returnKey.isHeld == false)

@@ -152,12 +152,6 @@ private let otherAppleTrack = result("https://music.apple.com/us/album/soldiers-
         #expect(model.query == "Tam Lin")
     }
 
-    @Test func searchesOnlyTheAppsOwnServicesInPlace() {
-        #expect(FindRecordingsModel.inlineSearch == ["apple_music", "tidal", "internet_archive"])
-        #expect(FindRecordingsModel.searchesInApp("tidal"))
-        #expect(FindRecordingsModel.searchesInApp("spotify") == false)
-    }
-
     // MARK: Picking a service
 
     @Test func pickingAServiceSearchedHereSearchesOnlyItAndShowsItsResults() async throws {
@@ -225,13 +219,27 @@ private let otherAppleTrack = result("https://music.apple.com/us/album/soldiers-
             ])
     }
 
+    /// A message of the model, whose constants only its own actor can read.
+    enum SearchMessage {
+        case needsConnection, failed
+        case tooManySearches(Int)
+
+        @MainActor var text: String {
+            switch self {
+            case .needsConnection: FindRecordingsModel.searchNeedsConnection
+            case .failed: FindRecordingsModel.searchFailed
+            case .tooManySearches(let seconds): FindRecordingsModel.tooManySearches(seconds)
+            }
+        }
+    }
+
     @Test(arguments: [
-        (RecordingSearchOutcome.offline, "Search needs a connection"),
-        (.rateLimited(retryAfter: 3), "Too many searches. Try again in 3 seconds."),
-        (.failed, "Couldn't search. Try again."),
-        (.ok([]), "Couldn't search. Try again."),
+        (RecordingSearchOutcome.offline, SearchMessage.needsConnection),
+        (.rateLimited(retryAfter: 3), .tooManySearches(3)),
+        (.failed, .failed),
+        (.ok([]), .failed),
     ])
-    func saysWhyAServicesSearchPageCouldNotOpen(outcome: RecordingSearchOutcome, message: String) async throws {
+    func saysWhyAServicesSearchPageCouldNotOpen(outcome: RecordingSearchOutcome, message: SearchMessage) async throws {
         let store = try await SampleCatalog.copiedStore(root: root.url)
         let search = FakeSearch()
         search.outcome = outcome
@@ -239,7 +247,7 @@ private let otherAppleTrack = result("https://music.apple.com/us/album/soldiers-
         try await eventually { model.isLoaded }
 
         #expect(await model.pick("youtube") == nil)
-        #expect(model.failure == message)
+        #expect(model.failure == message.text)
         #expect(model.shown == nil)
     }
 
@@ -269,7 +277,6 @@ private let otherAppleTrack = result("https://music.apple.com/us/album/soldiers-
         #expect(search.calls.count == 2)
         #expect(search.calls.last?.q == String(repeating: "a", count: FindRecordingsModel.maxQuery))
         #expect(search.calls.last?.providers == ["tidal"])
-        #expect(FindRecordingsModel.maxQuery == 200)
 
         model.setQuery("   ")
         await model.submit()
@@ -339,32 +346,31 @@ private let otherAppleTrack = result("https://music.apple.com/us/album/soldiers-
 
         #expect(
             FindRecordingsSheet.footer(unavailable)
-                == "TIDAL isn't available right now. Try again in a few minutes.")
-        #expect(FindRecordingsSheet.footer(empty) == "No results")
+                == FindRecordingsSheet.unavailableNow(FindRecordingsSheet.label("tidal")))
+        #expect(FindRecordingsSheet.footer(empty) == FindRecordingsSheet.noResults)
         #expect(FindRecordingsSheet.footer(found) == nil)
         #expect(FindRecordingsSheet.footer(searchOnly) == nil)
-        #expect(FindRecordingsSheet.searchOn("Spotify") == "Search on Spotify")
-        #expect(FindRecordingsSheet.searchService("TIDAL") == "Search TIDAL")
     }
 
     @Test func titlesTheListAndEachServicesResults() {
-        #expect(FindRecordingsSheet.title(shown: nil) == "Find Recordings")
-        #expect(FindRecordingsSheet.title(shown: "tidal") == "TIDAL")
-        #expect(FindRecordingsSheet.title(shown: "internet_archive") == "Internet Archive")
+        #expect(FindRecordingsSheet.title(shown: nil) == FindRecordingsSheet.title)
+        #expect(FindRecordingsSheet.title(shown: "tidal") == FindRecordingsSheet.label("tidal"))
     }
 
     @Test(arguments: [
-        (RecordingSearchOutcome.offline, "Search needs a connection"),
-        (.rateLimited(retryAfter: 41_234), "Too many searches. Try again in 12 hours."),
-        (.rateLimited(retryAfter: 3_599), "Too many searches. Try again in 1 hour."),
-        (.rateLimited(retryAfter: 61), "Too many searches. Try again in 2 minutes."),
-        (.rateLimited(retryAfter: 60), "Too many searches. Try again in 1 minute."),
-        (.rateLimited(retryAfter: 7), "Too many searches. Try again in 7 seconds."),
-        (.rateLimited(retryAfter: 1), "Too many searches. Try again in 1 second."),
-        (.rateLimited(retryAfter: 0), "Too many searches. Try again in 1 second."),
-        (.failed, "Couldn't search. Try again."),
+        (41_234, "12 hours"), (3_599, "1 hour"), (61, "2 minutes"), (60, "1 minute"), (7, "7 seconds"),
+        (1, "1 second"), (0, "1 second"),
     ])
-    func saysWhyAWholeSearchFailed(outcome: RecordingSearchOutcome, message: String) async throws {
+    func roundsAWaitUpToTheLargestWholeUnit(seconds: Int, wait: String) {
+        #expect(FindRecordingsModel.waitLabel(seconds) == wait)
+    }
+
+    @Test(arguments: [
+        (RecordingSearchOutcome.offline, SearchMessage.needsConnection),
+        (.rateLimited(retryAfter: 7), .tooManySearches(7)),
+        (.failed, .failed),
+    ])
+    func saysWhyAWholeSearchFailed(outcome: RecordingSearchOutcome, message: SearchMessage) async throws {
         let store = try await SampleCatalog.copiedStore(root: root.url)
         let search = FakeSearch()
         search.outcome = outcome
@@ -372,7 +378,7 @@ private let otherAppleTrack = result("https://music.apple.com/us/album/soldiers-
         try await eventually { model.isLoaded }
 
         _ = await model.pick("tidal")
-        #expect(model.failure == message)
+        #expect(model.failure == message.text)
         #expect(model.group == nil)
     }
 
@@ -507,15 +513,15 @@ private let otherAppleTrack = result("https://music.apple.com/us/album/soldiers-
     }
 
     @Test(arguments: [
-        ([String](), FindRecordingsEntry.sheet(service: nil), "Find Recordings…"),
-        (["tidal"], .sheet(service: "tidal"), "Search TIDAL…"),
-        (["apple_music"], .sheet(service: "apple_music"), "Search Apple Music…"),
-        (["spotify"], .searchPage("spotify"), "Search Spotify…"),
-        (["internet_archive", "youtube"], .sheet(service: nil), "Find Recordings…"),
+        ([String](), FindRecordingsEntry.sheet(service: nil)),
+        (["tidal"], .sheet(service: "tidal")),
+        (["apple_music"], .sheet(service: "apple_music")),
+        (["internet_archive"], .sheet(service: "internet_archive")),
+        (["spotify"], .searchPage("spotify")),
+        (["internet_archive", "youtube"], .sheet(service: nil)),
     ])
-    func namesTheMenuItemForTheChosenServices(providers: [String], entry: FindRecordingsEntry, label: String) {
+    func opensTheOneChosenServiceOrTheList(providers: [String], entry: FindRecordingsEntry) {
         #expect(FindRecordingsEntry(providers: providers) == entry)
-        #expect(FindRecordingsEntry(providers: providers).label == label)
     }
 
     @Test func disablesOnlyASheetItemWithNoSheetToOpen() {

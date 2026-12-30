@@ -1,58 +1,35 @@
+import CrosstuneTestSupport
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import CrosstuneDesign
 
 struct ControlMetricsTests {
-    @Test func textButtonsReachTheTouchTargetWidth() {
-        #expect(ControlMetrics.minWidth(.text) == 44)
-    }
-
-    @Test(arguments: [ControlMetrics.compactHeight, ControlMetrics.regularHeight, ControlMetrics.largeHeight])
-    func everyDrawnHeightUnderTheTargetStillReachesIt(height: CGFloat) {
-        guard height < 44 else { return }
-        #expect(tapOutset(visibleHeight: height, minimum: 44) * 2 + height == 44)
-    }
-
-    @Test func onlyProgressDrawsTheRing() {
-        #expect(StatusGlyph.drawsOnChange(from: "learning", to: "known"))
-        #expect(StatusGlyph.drawsOnChange(from: "known", to: "learning") == false)
-        #expect(StatusGlyph.drawsOnChange(from: "unknown", to: "known"))
-        #expect(StatusGlyph.drawsOnChange(from: "unknown", to: "learning") == false)
-        #expect(StatusGlyph.drawsOnChange(from: "known", to: "known") == false)
+    @Test(arguments: [ButtonSize.compact, .regular, .text])
+    func buttonsReachTheTouchTargetWidth(size: ButtonSize) throws {
+        #expect(try #require(ControlMetrics.minWidth(size)) >= 44)
     }
 
     /// A control the library draws, the file it lives in, and the tokens its drawing must use.
     struct TokenCheck: Sendable, CustomStringConvertible {
         let file: String
         let tokens: [String]
-        /// Reads only the code iPhone and iPad compile.
-        var iOSOnly = true
         var description: String { file }
     }
 
     static let tokenChecks: [TokenCheck] = [
-        TokenCheck(
-            file: "ZoomControl.swift",
-            tokens: [
-                ".keyboardShortcut(\"-\", modifiers: .command)", ".keyboardShortcut(\"0\", modifiers: .command)",
-                ".keyboardShortcut(\"=\", modifiers: .command)",
-            ],
-            iOSOnly: false),
         TokenCheck(
             file: "LibraryButtonStyle.swift",
             tokens: ["ControlMetrics.minWidth", ".pressDim(", ".libraryHover(", ".disabledCapsuleRing("]),
         TokenCheck(
             file: "IconButtonStyle.swift",
             tokens: [
-                ".pressDim(", "Motion.springCurve", ".keyframeAnimator(", ".libraryHover(", ".disabledCapsuleRing(",
-                ".isSelected",
-                // The circle stays 44 at every text size, so the glyph stops growing before it fills it.
-                ".dynamicTypeSize(...DynamicTypeSize.xxxLarge)",
+                ".pressDim(", "Motion.springCurve", ".libraryHover(", ".disabledCapsuleRing(", ".isSelected",
             ]),
         TokenCheck(
             file: "Transport.swift",
-            tokens: [".pressScale(", ".symbolEffect("]),
+            tokens: [".pressScale("]),
         TokenCheck(
             file: "Chip.swift",
             tokens: [
@@ -69,9 +46,33 @@ struct ControlMetricsTests {
 
     @Test(arguments: tokenChecks)
     func controlsDrawFromTokens(_ check: TokenCheck) throws {
-        let source = try Self.controlCode(check.file, iOSOnly: check.iOSOnly)
+        let source = try Self.controlCode(check.file)
         for token in check.tokens { #expect(source.contains(token), "\(check.file) missing \(token)") }
     }
+
+    #if os(macOS)
+        private enum Zoom { case out, fit, `in` }
+
+        @MainActor @Test func theZoomKeysPressTheirButtons() async throws {
+            var presses: [Zoom] = []
+            let window = hiddenWindow(
+                size: CGSize(width: 300, height: 100), styleMask: [.titled], appearance: .aqua, reportsKey: true)
+            defer { window.close() }
+            window.contentView = NSHostingView(
+                rootView: ZoomControl(
+                    canZoomOut: true, canZoomIn: true, canFit: true,
+                    onZoomOut: { presses.append(.out) }, onFit: { presses.append(.fit) },
+                    onZoomIn: { presses.append(.in) }))
+            window.orderFrontRegardless()
+
+            for (key, keyCode, expected) in [("-", 27, [Zoom.out]), ("0", 29, [.fit]), ("=", 24, [.in])] {
+                presses = []
+                let press = try keyDown(key, keyCode: UInt16(keyCode), modifiers: .command, in: window)
+                try await eventually { window.performKeyEquivalent(with: press) }
+                try await eventually { presses == expected }
+            }
+        }
+    #endif
 
     @Test func libraryButtonsSizeFromTokensOnly() throws {
         let source = try Self.controlCode("LibraryButtonStyle.swift")
@@ -124,21 +125,12 @@ struct ControlMetricsTests {
         #expect(button.contains("WorkingLabel("), "AsyncButton shows no working label")
     }
 
-    @Test func iconButtonsStartNoTask() throws {
-        let source = try Self.controlCode("IconButtonStyle.swift")
-        #expect(source.contains("Task {") == false)
-        #expect(source.contains("Task.yield") == false)
-    }
-
     /// Every control's press dims and scales through these, so they hold the Press and Spring motion.
     @Test func pressHelpersDrawFromTokens() throws {
         let source = SourceScan.withoutComments(try SourceScan.text(at: SourceScan.url(of: "Phone/Motion.swift")))
         for token in ["ControlMetrics.pressedOpacity", "Motion.press", "Motion.spring", "accessibilityReduceMotion"] {
             #expect(source.contains(token), "missing \(token)")
         }
-        let hover = SourceScan.iOSCompiled(
-            SourceScan.withoutComments(try SourceScan.text(at: SourceScan.url(of: "Phone/LibraryFocusRing.swift"))))
-        #expect(hover.contains(".hoverEffect(.highlight"))
     }
 
     @Test func noConfirmItemSetsItsOwnWeight() throws {

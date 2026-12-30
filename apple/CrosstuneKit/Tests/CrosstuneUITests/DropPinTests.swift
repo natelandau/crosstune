@@ -369,46 +369,29 @@ private func stored(_ store: CrosstuneStore, sourceLocation: SourceLocation = #_
 }
 
 struct PinStartTests {
-    private let recorded = Coordinate(lat: 1, lon: 1)
-    private let device = Coordinate(lat: 2, lon: 2, accuracyM: 10)
-    private let area = Coordinate(lat: 3, lon: 3)
-    private let latest = Coordinate(lat: 4, lon: 4)
-    private let country = Coordinate(lat: 5, lon: 5)
+    private static let recorded = Coordinate(lat: 1, lon: 1)
+    private static let device = Coordinate(lat: 2, lon: 2, accuracyM: 10)
+    private static let area = Coordinate(lat: 3, lon: 3)
+    private static let latest = Coordinate(lat: 4, lon: 4)
+    private static let country = Coordinate(lat: 5, lon: 5)
 
-    @Test func theRecordingComesFirst() {
+    /// The last row has no source, which opens on the whole world.
+    @Test(
+        arguments: [
+            (recorded, device, area, latest, country, recorded),
+            (nil, device, area, latest, country, device),
+            (nil, nil, area, latest, country, area),
+            (nil, nil, nil, latest, country, latest),
+            (nil, nil, nil, nil, country, country),
+            (nil, nil, nil, nil, nil, nil),
+        ] as [(Coordinate?, Coordinate?, Coordinate?, Coordinate?, Coordinate?, Coordinate?)])
+    func startsAtTheFirstSourceThereIs(
+        recording: Coordinate?, device: Coordinate?, searchArea: Coordinate?, latestPlaced: Coordinate?,
+        countryCenter: Coordinate?, expected: Coordinate?
+    ) {
         #expect(
             PinStart.pick(
-                recording: recorded, device: device, searchArea: area, latestPlaced: latest, countryCenter: country)
-                == recorded)
-    }
-
-    @Test func thenTheDevice() {
-        #expect(
-            PinStart.pick(
-                recording: nil, device: device, searchArea: area, latestPlaced: latest, countryCenter: country)
-                == device)
-    }
-
-    @Test func thenTheAreaOfTheSearch() {
-        #expect(
-            PinStart.pick(
-                recording: nil, device: nil, searchArea: area, latestPlaced: latest, countryCenter: country) == area)
-    }
-
-    @Test func thenTheLatestPlacedRecording() {
-        #expect(
-            PinStart.pick(
-                recording: nil, device: nil, searchArea: nil, latestPlaced: latest, countryCenter: country) == latest)
-    }
-
-    @Test func thenTheCountryCenter() {
-        #expect(
-            PinStart.pick(recording: nil, device: nil, searchArea: nil, latestPlaced: nil, countryCenter: country)
-                == country)
-    }
-
-    @Test func elseTheWholeWorld() {
-        #expect(
-            PinStart.pick(recording: nil, device: nil, searchArea: nil, latestPlaced: nil, countryCenter: nil) == nil)
+                recording: recording, device: device, searchArea: searchArea, latestPlaced: latestPlaced,
+                countryCenter: countryCenter) == expected)
     }
 }
