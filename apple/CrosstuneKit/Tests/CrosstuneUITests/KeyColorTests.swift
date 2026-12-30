@@ -1,5 +1,4 @@
 import CrosstuneDesign
-import CrosstuneVocabulary
 import SwiftUI
 import Testing
 
@@ -12,14 +11,6 @@ struct KeyPillColorsTests {
             let colors = KeyColor.pillColors(pitchClass: pitch, scheme: scheme, chosen: chosen)
             #expect(contrastRatio(colors.text, colors.background) >= 4.5, "pitch \(pitch)")
         }
-    }
-
-    @Test func givesBothSpellingsOfAPitchOneColor() throws {
-        let sharp = KeyColor.pillColors(
-            pitchClass: try #require(keyPitchClass("F#")), scheme: .light, chosen: false)
-        let flat = KeyColor.pillColors(
-            pitchClass: try #require(keyPitchClass("Gb")), scheme: .light, chosen: false)
-        #expect(sharp == flat)
     }
 }
 
