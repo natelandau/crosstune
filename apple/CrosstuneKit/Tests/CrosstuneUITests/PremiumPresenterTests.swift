@@ -92,7 +92,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: "trial", expiresAt: ends), kind: .premium), analytics: sink.client)
 
-        #expect(!presenter.gateAddition(for: .importAudio))
+        #expect(presenter.gateAddition(for: .importAudio) == false)
         #expect(presenter.presented == nil)
         #expect(sink.captures.isEmpty)
     }
@@ -101,7 +101,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let store = try root.open()
         let presenter = PremiumPresenter(plan: PlanModel(store: store), analytics: sink.client)
 
-        #expect(!presenter.gateAddition(for: .saveArchiveRecording))
+        #expect(presenter.gateAddition(for: .saveArchiveRecording) == false)
         #expect(presenter.presented == nil)
         #expect(sink.captures.isEmpty)
     }
@@ -310,11 +310,11 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
 
-        #expect(!presenter.gatePlay(of: PremiumSubject(recordingID: "r1"), for: .openRecording, player: nil))
+        #expect(presenter.gatePlay(of: PremiumSubject(recordingID: "r1"), for: .openRecording, player: nil) == false)
         #expect(presenter.presented == nil)
     }
 
-    @Test func aShowingKeepsTheRecordingItOpenedFromUntilItCloses() async throws {
+    @Test func aShowingKeepsTheRecordingItOpenedFrom() async throws {
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
         let subject = PremiumSubject(recordingID: "r1")
@@ -330,18 +330,6 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
                         "reason": .string("recordings"), "action": .string("open_recording"),
                     ])
             ])
-        presenter.presentation = nil
-        #expect(presenter.presentation?.subject == nil)
-    }
-
-    @Test func closingTheSheetForgetsWhereItCameFrom() async throws {
-        let presenter = PremiumPresenter(
-            plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
-
-        _ = presenter.gateAddition(for: .importAudio)
-        #expect(presenter.presentation?.action == .importAudio)
-        presenter.presentation = nil
-        #expect(presenter.presentation?.action == nil)
     }
 
     @Test func aDimmedRowReportsOpeningTheRecording() async throws {

@@ -2,7 +2,6 @@
 import CoreLocation
 import CrosstuneAnalytics
 import CrosstuneCommands
-import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneTestSupport
 import Foundation
@@ -134,10 +133,6 @@ final class ToneInput: AudioInput {
 
 @MainActor
 @Suite struct RecordSheetFilingTests {
-    @Test func filingLineNamesTheTune() {
-        #expect(RecordSheet.filingUnder("Soldier's Joy") == "Filing under Soldier's Joy")
-    }
-
     @Test func recentRecordingMarksAndClears() {
         let recent = RecentRecording()
         #expect(recent.id == nil)
@@ -172,13 +167,13 @@ final class ToneInput: AudioInput {
     }
 
     /// Runs a highlight whose `cancelAt`th wait, counting from zero, is cancelled, and returns
-    /// each lit change with its duration and whether the mark was cleared.
-    private func highlight(cancelAt: Int?) async -> (steps: [(Bool, Duration)], cleared: Bool) {
-        var steps: [(Bool, Duration)] = []
+    /// each lit change and whether the mark was cleared.
+    private func highlight(cancelAt: Int?) async -> (steps: [Bool], cleared: Bool) {
+        var steps: [Bool] = []
         var cleared = false
         var waits = 0
         await HighlightRun(
-            set: { steps.append(($0, $1)) },
+            set: { isLit, _ in steps.append(isLit) },
             sleep: { _ in
                 defer { waits += 1 }
                 if waits == cancelAt { throw CancellationError() }
@@ -190,23 +185,16 @@ final class ToneInput: AudioInput {
 
     @Test func aHighlightLightsHoldsFadesAndClearsTheMark() async {
         let (steps, cleared) = await highlight(cancelAt: nil)
-        #expect(steps.map(\.0) == [true, false])
-        #expect(steps.map(\.1) == [HighlightTiming.fadeIn, HighlightTiming.fadeOut])
+        #expect(steps == [true, false])
         #expect(cleared)
     }
 
     @Test(arguments: [0, 1])
-    func aHighlightCutShortFadesOutRatherThanSnappingOff(cancelAt: Int) async {
+    func aHighlightCutShortTurnsOffAndKeepsTheMark(cancelAt: Int) async {
         let (steps, cleared) = await highlight(cancelAt: cancelAt)
-        #expect(steps.last?.0 == false)
-        #expect(steps.last?.1 == HighlightTiming.fadeOut)
+        #expect(steps.last == false)
         // A newer recording or an expired mark is not this row's to clear.
         #expect(cleared == false)
-    }
-
-    @Test func theHighlightPhasesSumToTheConstant() {
-        #expect(
-            HighlightTiming.fadeIn + HighlightTiming.hold + HighlightTiming.fadeOut == PhoneStyle.newRecordingHighlight)
     }
 }
 

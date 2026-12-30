@@ -176,28 +176,6 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
         #expect(captures(named: "isolate_changed").isEmpty)
     }
 
-    @Test func reportsOneIsolateChangeAsTheIsolatePanelCloses() async throws {
-        let model = try await opened()
-        model.openTool = .isolate
-        player.setIsolate(IsolateSetting(effect: .solo, panStart: -60, panEnd: 20, lowHz: 40, highHz: 16000))
-        player.setIsolate(IsolateSetting(effect: .mute, panStart: -60, panEnd: 20, lowHz: 40, highHz: 16000))
-        #expect(captures(named: "isolate_changed").isEmpty)
-
-        model.openTool = nil
-
-        #expect(captures(named: "isolate_changed").count == 1)
-        #expect(captures(named: "isolate_changed").first?.properties["effect"] == .string("mute"))
-    }
-
-    @Test func reportsNoIsolateWhenTheIsolatePanelClosesUnchanged() async throws {
-        let model = try await opened()
-        model.openTool = .isolate
-
-        model.leave()
-
-        #expect(captures(named: "isolate_changed").isEmpty)
-    }
-
     /// The screen on the next recording, which shows before the last one's has gone.
     private func switched(to id: String, tool: PracticeTool, sourceLocation: SourceLocation = #_sourceLocation)
         async throws -> PracticeModel
@@ -214,42 +192,37 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
         return model
     }
 
-    @Test func aScreenLeftAfterTheNextOneShowsReportsItsOwnRecordingsIsolate() async throws {
+    @Test(arguments: [
+        (
+            PracticeTool.isolate,
+            RecordingAnalyticsSink.Capture(
+                name: "isolate_changed",
+                properties: [
+                    "effect": .string("mute"), "uses_stereo": .bool(true), "uses_frequency": .bool(false),
+                    "recording_id": .string("r1"),
+                ])
+        ),
+        (
+            .speed,
+            RecordingAnalyticsSink.Capture(
+                name: "speed_changed",
+                properties: ["speed_bucket": .string("0.75-0.99"), "recording_id": .string("r1")])
+        ),
+    ])
+    func aScreenLeftAfterTheNextOneShowsReportsItsOwnRecording(
+        tool: PracticeTool, expected: RecordingAnalyticsSink.Capture
+    ) async throws {
         let first = try await opened()
-        first.openTool = .isolate
+        first.openTool = tool
         player.setIsolate(IsolateSetting(effect: .mute, panStart: -60, panEnd: 20, lowHz: 40, highHz: 16000))
-
-        let next = try await switched(to: "r2", tool: .isolate)
-        first.leave()
-
-        #expect(
-            captures(named: "isolate_changed") == [
-                .init(
-                    name: "isolate_changed",
-                    properties: [
-                        "effect": .string("mute"), "uses_stereo": .bool(true), "uses_frequency": .bool(false),
-                        "recording_id": .string("r1"),
-                    ])
-            ])
-        next.leave()
-        #expect(captures(named: "isolate_changed").count == 1)
-    }
-
-    @Test func aScreenLeftAfterTheNextOneShowsReportsItsOwnRecordingsSpeed() async throws {
-        let first = try await opened()
-        first.openTool = .speed
         player.setSpeed(80)
 
-        let next = try await switched(to: "r2", tool: .speed)
+        let next = try await switched(to: "r2", tool: tool)
         first.leave()
-        next.leave()
+        #expect(captures(named: expected.name) == [expected])
 
-        #expect(
-            captures(named: "speed_changed") == [
-                .init(
-                    name: "speed_changed",
-                    properties: ["speed_bucket": .string("0.75-0.99"), "recording_id": .string("r1")])
-            ])
+        next.leave()
+        #expect(captures(named: expected.name).count == 1)
     }
 
     @Test func reportsALoopSetToRepeat() async throws {

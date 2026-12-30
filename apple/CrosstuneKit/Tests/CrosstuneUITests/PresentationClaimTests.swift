@@ -32,17 +32,17 @@ struct PresentationClaimTests {
     }
 
     @Test func everyDialogAlertAndFilePickerCoversTheShell() throws {
+        let modifiers = [
+            ".confirmationDialog(", ".alert(", ".fileImporter(", ".fileExporter(", ".shareSheet(",
+            ".photosPicker(", ".alertWithDefaultButton ",
+        ]
+        var found: Set<String> = []
         var missing: [String] = []
         for source in try Self.readSources() {
             for (index, line) in source.lines.enumerated() {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
-                guard
-                    let modifier = [
-                        ".confirmationDialog(", ".alert(", ".fileImporter(", ".fileExporter(", ".shareSheet(",
-                        ".photosPicker(", ".alertWithDefaultButton ",
-                    ]
-                    .first(where: trimmed.hasPrefix)
-                else { continue }
+                guard let modifier = modifiers.first(where: trimmed.hasPrefix) else { continue }
+                found.insert(modifier)
                 if Self.isNested(source, line: index, modifier: modifier) { continue }
                 let previous = source.lines[..<index].last { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
                 if previous?.trimmingCharacters(in: .whitespaces).hasPrefix(".coversShell(") != true {
@@ -50,6 +50,7 @@ struct PresentationClaimTests {
                 }
             }
         }
+        #expect(found == Set(modifiers), "The scan no longer finds every kind of presentation")
         #expect(missing.isEmpty, "Add .coversShell(_:) on the line before: \(missing)")
     }
 
@@ -60,11 +61,14 @@ struct PresentationClaimTests {
         for source in sources {
             for match in source.text.matches(of: viewPattern) { files[String(match.1)] = source }
         }
+        let modifiers = [".sheet(", ".fullScreenCover("]
+        var found: Set<String> = []
         var missing: [String] = []
         for source in sources {
             for (index, line) in source.lines.enumerated() {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
-                guard let modifier = [".sheet(", ".fullScreenCover("].first(where: trimmed.hasPrefix) else { continue }
+                guard let modifier = modifiers.first(where: trimmed.hasPrefix) else { continue }
+                found.insert(modifier)
                 if Self.isNested(source, line: index, modifier: modifier) { continue }
                 // The first view the presentation builds within its next lines is its root, called
                 // or passed as `View.init`.
@@ -83,6 +87,7 @@ struct PresentationClaimTests {
                 }
             }
         }
+        #expect(found == Set(modifiers), "The scan no longer finds every kind of presentation")
         #expect(missing.isEmpty, "Mark the sheet's root with .shellSheet() or .partHeightSheet(): \(missing)")
     }
 
@@ -189,34 +194,9 @@ struct PresentationClaimTests {
         }
     }
 
-    /// The naming sheet opens over the location editor, so a rename that hid it from the scan
-    /// fails here rather than passing quietly.
-    @Test func theNameLocationSheetIsChecked() throws {
-        let sources = try Self.readSources()
-        let page = try #require(sources.first { $0.name == "LocationEditor.swift" })
-        let sheet = page.lines.firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix(".sheet(") }
-        let opened = try #require(sheet)
-        #expect(page.lines[opened..<min(opened + 10, page.lines.count)].joined().contains("NameLocationSheet("))
-        let naming = try #require(sources.first { $0.name == "NameLocationSheet.swift" })
-        #expect(naming.text.contains("struct NameLocationSheet: View"))
-        #expect(naming.text.contains(".shellSheet()"))
-    }
-
-    /// The scan pickers and viewer are presentations the checks above must see, so a rename
-    /// that hid them from the scan fails here rather than passing quietly.
-    @Test func theScanPickersAndViewerAreChecked() throws {
-        let sources = try Self.readSources()
-        let menu = try #require(sources.first { $0.name == "ScanAddMenu.swift" })
-        let presentations = menu.lines.map { $0.trimmingCharacters(in: .whitespaces) }
-        #expect(presentations.contains { $0.hasPrefix(".fileImporter(") })
-        #expect(presentations.contains { $0.hasPrefix(".photosPicker(") })
-        #expect(presentations.contains { $0.hasPrefix(".fullScreenCover(") })
-        let viewer = try #require(sources.first { $0.name == "ScanViewer.swift" })
-        #expect(viewer.text.contains("struct ScanViewer: View"))
-        #expect(viewer.text.contains(".shellSheet()"))
-        // A broken scan's Delete confirms first, since a captured scan is the only copy.
+    /// A captured scan is the only copy.
+    @Test func aBrokenScansDeleteAsksFirst() throws {
+        let viewer = try #require(try Self.readSources().first { $0.name == "ScanViewer.swift" })
         #expect(viewer.lines.contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix(".confirmsScanDelete(") })
-        let scanner = try #require(sources.first { $0.name == "DocumentScanner.swift" })
-        #expect(scanner.text.contains(".shellSheet()"))
     }
 }

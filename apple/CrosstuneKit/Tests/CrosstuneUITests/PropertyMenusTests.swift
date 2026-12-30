@@ -241,7 +241,7 @@ struct PropertyMenusTests {
 
     @Test func eachTuningMenuItemIsDistinct() {
         let choices = TuningMenuItems.choices("guitar")
-        #expect(!choices.isEmpty)
+        #expect(choices.isEmpty == false)
         #expect(Set(choices.map(\.id)).count == choices.count)
     }
 }

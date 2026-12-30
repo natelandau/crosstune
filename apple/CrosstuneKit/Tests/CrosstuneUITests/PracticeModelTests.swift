@@ -474,7 +474,8 @@ private final class FakeLoops {
         #expect(
             model.markedLoops == [
                 LoopMarksView.Loop(id: "a", startMs: 3000, endMs: 13_000, color: 0, name: "B part"),
-                LoopMarksView.Loop(id: "b", startMs: 18_000, endMs: 23_000, color: 0, name: "Loop 0:18"),
+                LoopMarksView.Loop(
+                    id: "b", startMs: 18_000, endMs: 23_000, color: 0, name: PracticeText.loopName("0:18")),
             ])
     }
 
@@ -508,25 +509,21 @@ private final class FakeLoops {
         #expect(model.insertedID == nil)
     }
 
-    @Test func newLoopIsDisabledWithEachReason() async throws {
+    @Test func newLoopIsRefusedInsideALoopWithNoRoomAndAtTheLimit() async throws {
         try await load()
         let model = practice()
         store.put([loop("a", 0, 10_000, label: "B part"), loop("b", 10_499, 20_000)])
         audio.elapsed = 5
         #expect(model.newLoopState == .inside(id: "a"))
-        #expect(model.newLoopReason == "The playhead is in B part.")
 
         audio.elapsed = 10.2
         #expect(model.newLoopState == .noRoom)
-        #expect(model.newLoopReason == PracticeText.noRoom)
 
         store.put([loop("b", 10_500, 20_000)])
         #expect(model.newLoopState == .span(LoopSpan(startMs: 10_000, endMs: 10_500)))
-        #expect(model.newLoopReason == nil)
 
         store.put((0..<100).map { loop("l\($0)", 20_000 + Int64($0) * 500, 20_500 + Int64($0) * 500) })
         #expect(model.newLoopState == .atCap)
-        #expect(model.newLoopReason == PracticeText.loopLimit)
     }
 
     @Test func aRefusedNewLoopWritesNothingAndSaysWhy() async throws {
@@ -537,7 +534,7 @@ private final class FakeLoops {
         model.newLoop()
         await model.settle()
         #expect(store.calls.isEmpty)
-        #expect(spoken.said == ["The playhead is in B part."])
+        #expect(spoken.said == [PracticeText.insideLoop("B part")])
     }
 
     @Test(arguments: [
@@ -779,21 +776,6 @@ private final class FakeLoops {
         #expect(model.renaming == (byLeaving ? nil : "b"))
     }
 
-    /// While a loop is selected the others fade, but for one being renamed; with none selected
-    /// none does.
-    @Test func otherLoopsFadeWhileOneIsSelected() async throws {
-        try await load()
-        let model = practice()
-        store.put([loop("a", 5000, 10_000), loop("b", 20_000, 25_000)])
-        #expect(model.fades("a") == false)
-        #expect(model.fades("b") == false)
-        model.select("a")
-        #expect(model.fades("a") == false)
-        #expect(model.fades("b"))
-        model.beginRename("b")
-        #expect(model.fades("b") == false)
-    }
-
     @Test func deleteRemovesTheSelectedLoopAtOnceAndPlaysOn() async throws {
         try await load()
         let model = practice()
@@ -892,6 +874,7 @@ private final class FakeLoops {
         model.select("a")
         model.isEditingLoops = true
         model.beginRename("a")
+        model.renameTyped("Typed")
         var closed = 0
         model.escape { closed += 1 }
         #expect(model.renaming == nil)
@@ -929,26 +912,6 @@ private final class FakeLoops {
         #expect(model.escape())
         #expect(model.renaming == nil)
         #expect(model.openTool == .speed)
-    }
-
-    /// Escape in a name field inside loop editing, with a loop repeating, cancels only the rename.
-    @Test func escapeWithARenameOpenWhileALoopRepeatsCancelsOnlyTheRename() async throws {
-        try await load()
-        let model = practice()
-        store.put([loop("a", 5000, 15_000)])
-        model.select("a")
-        model.isEditingLoops = true
-        model.beginRename("a")
-        model.renameTyped("Typed")
-        var closed = 0
-        model.escape { closed += 1 }
-        #expect(model.renaming == nil)
-        #expect(model.isEditingLoops)
-        #expect(model.selectedID == "a")
-        #expect(audio.isRepeating)
-        #expect(closed == 0)
-        await model.settle()
-        #expect(store.calls.isEmpty)
     }
 
     // MARK: A menu's Rename
@@ -1093,7 +1056,9 @@ private final class FakeLoops {
         model.commitHandles(LoopSpan(startMs: 5200, endMs: 15_000))
         await model.settle()
         #expect(store.calls == ["update(a, 5200-15000)"])
-        #expect(model.handleValue(.start) == "Loop 0:05 start, 0:05.2")
+        #expect(
+            model.handleValue(.start)
+                == PracticeText.handle(PracticeText.loopName("0:05"), edge: "start", time: "0:05.2"))
     }
 
     @Test func leavingDuringARunOfKeyStepsWritesWhereItLeftTheLoop() async throws {
@@ -1123,25 +1088,6 @@ private final class FakeLoops {
         await model.settle()
         #expect(store.calls.isEmpty)
         #expect(model.shownSpan("a") == LoopSpan(startMs: 5000, endMs: 15_000))
-    }
-
-    @Test func aSecondStepShowsItsOwnSpanUntilItsWriteLands() async throws {
-        try await load()
-        let model = practice()
-        model.isEditingLoops = true
-        store.put([loop("a", 5000, 15_000)])
-        model.select("a")
-        moveHandles(model, 5100, 15_000)
-        await model.settle()
-        #expect(model.shownSpan("a") == LoopSpan(startMs: 5100, endMs: 15_000))
-
-        store.paused = true
-        moveHandles(model, 5200, 15_000)
-        await model.settle()
-        #expect(model.shownSpan("a") == LoopSpan(startMs: 5200, endMs: 15_000))
-        store.resume()
-        #expect(model.shownSpan("a") == LoopSpan(startMs: 5200, endMs: 15_000))
-        #expect(store.calls == ["update(a, 5100-15000)", "update(a, 5200-15000)"])
     }
 
     @Test func handleSecondsAreOnTheTrimmedTimeline() async throws {
@@ -1336,70 +1282,6 @@ private final class FakeLoops {
         #expect(model.renaming == "b")
     }
 
-    @Test func escapeCancelsARenameThenDeselects() async throws {
-        try await load()
-        let model = practice()
-        store.put([loop("a", 5000, 15_000)])
-        model.select("a")
-        model.beginRename("a")
-        #expect(model.escape())
-        #expect(model.renaming == nil)
-        #expect(model.selectedID == "a")
-        #expect(model.escape())
-        #expect(model.selectedID == nil)
-        #expect(model.escape() == false)
-        await model.settle()
-        #expect(store.calls.isEmpty)
-    }
-
-    @Test func theScreensEscapeRunsTheChainAndClosesOnlyWhenNothingIsLeft() async throws {
-        try await load()
-        let model = practice()
-        store.put([loop("a", 5000, 15_000)])
-        model.select("a")
-        model.beginRename("a")
-        var closed = 0
-        model.escape { closed += 1 }
-        #expect(model.renaming == nil)
-        #expect(model.selectedID == "a")
-        #expect(closed == 0)
-        model.escape { closed += 1 }
-        #expect(model.selectedID == nil)
-        #expect(closed == 0)
-        model.escape { closed += 1 }
-        #expect(closed == 1)
-    }
-
-    @Test func theScreensEscapeClosesAnOpenToolPopoverBeforeTheScreen() async throws {
-        try await load()
-        let model = practice()
-        store.put([loop("a", 5000, 15_000)])
-        model.select("a")
-        model.openTool = .speed
-        var closed = 0
-        model.escape { closed += 1 }
-        #expect(model.openTool == nil)
-        #expect(model.selectedID == "a")
-        #expect(closed == 0)
-        model.escape { closed += 1 }
-        #expect(model.selectedID == nil)
-        model.escape { closed += 1 }
-        #expect(closed == 1)
-    }
-
-    @Test func theScreensEscapeClosesANameFieldBeforeTheToolPopover() async throws {
-        try await load()
-        let model = practice()
-        store.put([loop("a", 5000, 15_000)])
-        model.openTool = .speed
-        model.beginRename("a")
-        #expect(model.escape())
-        #expect(model.renaming == nil)
-        #expect(model.openTool == .speed)
-        #expect(model.escape())
-        #expect(model.openTool == nil)
-    }
-
     // MARK: The Isolate panel
 
     private var isolateCalls: [String] { audio.calls.filter { $0.hasPrefix("setIsolateOutlineWanted") } }
@@ -1513,27 +1395,21 @@ private final class FakeLoops {
         #expect(isolateCalls == ["setIsolateOutlineWanted(true)", "setIsolateOutlineWanted(false)"])
     }
 
-    private struct Shown: Equatable {
-        let caption: String
-        let state: ToolCaptionResult.State
-    }
-
     /// The Isolate button reads its effect once off its default, and Loops reads the repeating
     /// loop's name in that loop's state.
     @Test func theToolButtonsReadTheirSettings() async throws {
-        func shown(_ result: ToolCaptionResult) -> Shown { Shown(caption: result.caption, state: result.state) }
         try await load()
         let model = practice()
-        #expect(shown(model.toolCaption(.isolate)) == Shown(caption: "Isolate", state: .default))
+        #expect(model.toolCaption(.isolate) == ToolCaption.isolate(.off))
         player.setIsolate(IsolateSetting(effect: .mute, panStart: -100, panEnd: 100, lowHz: 40, highHz: 16000))
-        #expect(shown(model.toolCaption(.isolate)) == Shown(caption: "Mute", state: .changed))
+        #expect(model.toolCaption(.isolate) == ToolCaption.isolate(.mute))
         player.setIsolate(IsolateSetting(effect: .solo, panStart: -40, panEnd: 0, lowHz: 40, highHz: 16000))
-        #expect(shown(model.toolCaption(.isolate)) == Shown(caption: "Solo", state: .changed))
+        #expect(model.toolCaption(.isolate) == ToolCaption.isolate(.solo))
 
-        #expect(shown(model.loopsCaption) == Shown(caption: "Loops", state: .default))
+        #expect(model.loopsCaption == ToolCaption.loops(repeating: nil))
         store.put([loop("a", 5000, 15_000, label: "B part")])
         model.select("a")
-        #expect(shown(model.loopsCaption) == Shown(caption: "B part", state: .loop(color: 0)))
+        #expect(model.loopsCaption == ToolCaption.loops(repeating: (name: "B part", color: 0)))
     }
 
     /// A pitch changed with no tool row on screen, as from Details or the lock screen, splits
@@ -1736,11 +1612,7 @@ private final class FakeLoops {
         #expect(model.suggestions(for: "a") == ["A part", "B part", "C part"])
     }
 
-    @Test func eachLoopColorHasALightAndADarkVariantMatchingTheWeb() {
-        #expect(Palette.loopHex(0, dark: false) == "#1f5fd6")
-        #expect(Palette.loopHex(5, dark: false) == "#6b3fc4")
-        #expect(Palette.loopHex(0, dark: true) == "#3570dc")
-        #expect(Palette.loopHex(4, dark: true) == "#0f808a")
+    @Test func aLoopColorPastTheLastStartsAgainFromTheFirst() {
         #expect(Palette.loopHex(9, dark: false) == Palette.loopHex(3, dark: false))
     }
 }

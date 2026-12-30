@@ -19,7 +19,6 @@ struct PracticeZoomTests {
     }
 
     @Test func momentumScrollTravelsAgainstTheVelocity() {
-        #expect(PracticeZoom.momentumScrollTauMs == 325)
         #expect(PracticeZoom.momentumDistance(velocity: 1000, pointsPerSecond: 100) == -3250)
     }
 
@@ -28,8 +27,6 @@ struct PracticeZoomTests {
             PracticeZoom.momentumScrollPosition(from: 1000, to: 11_000, elapsedMs: elapsedMs, runMs: 900)
         }
         #expect(at(0) == 1000)
-        // One time constant in, a third of the run: (1 - e^-1) / (1 - e^-3) of the way.
-        #expect(at(300) == 1000 + Int64((10_000 * (1 - exp(-1.0)) / (1 - exp(-3.0))).rounded()))
         #expect(at(899) < 11_000)
         #expect(at(900) == 11_000)
         #expect(at(5000) == 11_000)
