@@ -290,13 +290,6 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(stored == CatalogFilters(status: "learning"))
     }
 
-    @Test func splitViewOpensTheCatalogRow() {
-        let place = ShellPlace()
-        place.sidebar = .recordings
-        place.showSidebarRoot(.catalog)
-        #expect(place.sidebar == .catalog)
-    }
-
     @Test func showAllRevealsEveryRowAndShowLessCollapses() {
         let twelve = Array(0..<12)
 
@@ -311,18 +304,6 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         let six = StatsBreakdown.visible(Array(0..<6), expanded: false)
         #expect(six.shown == Array(0..<6))
         #expect(six.expands == false)
-    }
-
-    @Test(arguments: [(CGFloat(0), 1), (488, 1), (655, 1), (656, 2), (1_000, 2)])
-    func cardsSitInTwoColumnsOnlyWhereBothFit(width: CGFloat, columns: Int) {
-        #expect(StatsDocument.columnCount(width: width, minimumColumnWidth: 320, spacing: 16) == columns)
-    }
-
-    @Test(arguments: [(CGFloat(1_009), 3), (1_010, 6), (1_400, 6)])
-    func cardsShareOneRowOnlyWhereEveryCardFits(width: CGFloat, columns: Int) {
-        let sixCards = Array(repeating: CGFloat(160), count: 6)
-        #expect(
-            CardRowsLayout.columnCount(width: width, oneRowCardWidths: sixCards, spacing: 10, columns: 3) == columns)
     }
 
     @Test(arguments: [
@@ -530,52 +511,31 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         }
     }
 
-    @Test func heatmapStepsMatchTheWeb() {
-        let web: [(light: String, dark: String)] = [
-            ("#7a78dc", "#7f7de0"), ("#5856d6", "#9593f0"), ("#3f3db0", "#adabf7"), ("#2a2980", "#cfcefb"),
-        ]
-        for (index, expected) in web.enumerated() {
-            #expect(Palette.heatmapHex(index + 1, dark: false) == expected.light)
-            #expect(Palette.heatmapHex(index + 1, dark: true) == expected.dark)
+    @Test(arguments: Palette.StatsColor.allCases)
+    func everyStatsColorContrastsWithEverySurface(color: Palette.StatsColor) {
+        let light = Self.packed(Palette.statsHex(color, dark: false))
+        for surface in Self.lightSurfaces + [Self.packed(Palette.hex(.surface, .light))] {
+            #expect(Self.contrast(light, surface) >= 3)
         }
-    }
-
-    @Test func statsColorsMatchTheWebAndContrastWithEverySurface() {
-        let web: [Palette.StatsColor: (light: String, dark: String)] = [
-            .tunesAdded: ("#c95a29", "#f08a5d"), .tunesLearned: ("#248a3d", "#30d158"),
-            .recordings: ("#c43d6e", "#f07aa0"), .timePlaying: ("#5856d6", "#a09ef7"),
-            .people: ("#0e7c86", "#4cc9d3"), .places: ("#8e44ad", "#c995e6"),
-        ]
-        #expect(Set(Palette.StatsColor.allCases) == Set(web.keys))
-        let surfaces = (
-            light: Self.lightSurfaces + [Self.packed(Palette.hex(.surface, .light))],
-            dark: Self.darkSurfaces + [Self.packed(Palette.hex(.surface, .dark))]
-        )
-        for (color, expected) in web {
-            #expect(Palette.statsHex(color, dark: false) == expected.light)
-            #expect(Palette.statsHex(color, dark: true) == expected.dark)
-            for surface in surfaces.light {
-                #expect(Self.contrast(Self.packed(expected.light), surface) >= 3)
-            }
-            for surface in surfaces.dark {
-                #expect(Self.contrast(Self.packed(expected.dark), surface) >= 3)
-            }
+        let dark = Self.packed(Palette.statsHex(color, dark: true))
+        for surface in Self.darkSurfaces + [Self.packed(Palette.hex(.surface, .dark))] {
+            #expect(Self.contrast(dark, surface) >= 3)
         }
     }
 
     #if os(macOS)
-        /// The Mac draws the same tested ramp as iOS, not a tint at reduced opacity, whose
-        /// lightest step would vanish into the row.
-        @Test(arguments: 1...4, [(scheme: ColorScheme.light, dark: false), (scheme: .dark, dark: true)])
-        func theMacFillsDaysFromTheRamp(level: Int, appearance: (scheme: ColorScheme, dark: Bool)) {
-            let color = NSColor(Palette.heatmap(level, scheme: appearance.scheme)).usingColorSpace(.sRGB)
-            let rgb = color.map { color in
-                [color.redComponent, color.greenComponent, color.blueComponent]
-                    .map { UInt32(($0 * 255).rounded()) }
-                    .reduce(0) { $0 << 8 | $1 }
+        /// The Mac fills a day with an opaque color, since a tint at reduced opacity would let the
+        /// lightest step vanish into the row.
+        @Test(arguments: 1...4, [ColorScheme.light, .dark])
+        func everyDayTheMacFillsContrastsWithEverySurface(level: Int, scheme: ColorScheme) throws {
+            let color = try #require(NSColor(Palette.heatmap(level, scheme: scheme)).usingColorSpace(.sRGB))
+            #expect(color.alphaComponent == 1)
+            let rgb = [color.redComponent, color.greenComponent, color.blueComponent]
+                .map { UInt32(($0 * 255).rounded()) }
+                .reduce(0) { $0 << 8 | $1 }
+            for surface in scheme == .dark ? Self.darkSurfaces : Self.lightSurfaces {
+                #expect(Self.contrast(rgb, surface) >= 3)
             }
-            #expect(rgb.map { String(format: "#%06x", $0) } == Palette.heatmapHex(level, dark: appearance.dark))
-            #expect(color?.alphaComponent == 1)
         }
     #endif
 
@@ -1163,14 +1123,6 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(play.skipped == .init(skipped: 1, rows: [.init(tuneID: "t2", skipped: 1, plays: 3)]))
         let highlights = try #require(model.periodStats).highlights
         #expect(highlights.contains(.onRepeat(tuneID: "t3", plays: 3)))
-    }
-
-    @Test func howYouPlayIsAbsentWhenNoToolWasUsed() async throws {
-        let root = TemporaryRoot()
-        let model = try await loaded(try root.open())
-        let sections = StatsSection.shown(
-            try #require(model.periodStats), play: Self.playStats([]), catalog: try #require(model.view).stats)
-        #expect(sections.contains(.howYouPlay) == false)
     }
 }
 

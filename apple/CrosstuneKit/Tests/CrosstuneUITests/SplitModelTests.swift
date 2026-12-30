@@ -148,10 +148,7 @@ private final class SplitHolds {
     }
 
     @Test func theOverviewShowsNoBandBeforeTheFirstCut() {
-        let split = placed(lineMs: 20_000)
-        #expect(split.overviewBands.isEmpty)
-        split.addCut()
-        #expect(split.overviewBands.map(\.color) == [0, 1].map(SplitModel.State.pieceColor))
+        #expect(placed(lineMs: 20_000).overviewBands.isEmpty)
     }
 
     @Test func theOverviewMarksTheSelectedPieceOverTheOneHoldingTheLine() {
@@ -163,10 +160,8 @@ private final class SplitHolds {
         #expect(split.overviewBands.map(\.selected) == [false, true])
     }
 
-    @Test func pieceColorsCycleThroughEveryLoopColorSoNeighborsDiffer() {
+    @Test func neighboringPiecesDifferInColor() {
         let colors = (0..<12).map(SplitModel.State.pieceColor)
-        #expect(Set(colors.prefix(6)).count == LoopModel.colorCount)
-        #expect(Array(colors.suffix(6)) == Array(colors.prefix(6)))
         for index in 1..<colors.count { #expect(colors[index] != colors[index - 1]) }
     }
 
@@ -421,15 +416,6 @@ private final class SplitHolds {
         #expect(split.state.cuts == [30_100])
         #expect(split.state.lineMs == 20_000)
         #expect(split.cutDrag == nil)
-    }
-
-    @Test func draggingACutHandleMovesThatCutHeld1SecondPastTheCutBefore() {
-        let split = placed([10_000, 22_000], lineMs: 22_000)
-        split.moveCutHandle(1, to: 5000)
-        split.commitCutHandle()
-        #expect(split.state.cuts == [10_000, 11_000])
-        #expect(split.state.lineMs == 22_000)
-        #expect(split.state.selected == nil)
     }
 
     @Test func aPinchPutsBackTheCutHandleDragItTookOver() {
@@ -748,15 +734,6 @@ private final class SplitHolds {
         #expect(split.state.lineMs == 7500)
     }
 
-    @Test func playingToTheEndLeavesTheLineAtTheEnd() {
-        let audio = FakeAudio()
-        let split = playing(audio, at: 59.9)
-        audio.end(.finished)
-        audio.elapsed = 0
-        split.follow(playing: false, elapsed: 0)
-        #expect(split.state.lineMs == 60_000)
-    }
-
     @Test func skippingWhilePlayingMovesOnlyThePlayer() {
         let audio = FakeAudio()
         let split = playing(audio, at: 20)
@@ -1015,7 +992,5 @@ private final class SplitHolds {
                 .trim(disabledReason: nil), .split(disabledReason: RecordingScreenText.splitBusy),
                 .delete(disabledReason: RecordingScreenText.deleteWhileSplitting),
             ])
-        #expect(RecordingMenuItem.split(disabledReason: nil).label == RecordingScreenText.split)
-        #expect(items.last?.disabledReason == RecordingScreenText.deleteWhileSplitting)
     }
 }

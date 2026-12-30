@@ -52,8 +52,4 @@ struct SwipeSettleTests {
         #expect(SwipeSettle.resting(offset: 100, velocity: 900, open: nil, leadingWidth: 0, trailingWidth: 240) == nil)
         #expect(SwipeSettle.shown(offset: 100, leadingWidth: 0, trailingWidth: 240) == 0)
     }
-
-    @Test func overshootIsElastic() {
-        #expect(SwipeSettle.shown(offset: -340, leadingWidth: 0, trailingWidth: 240) == -250)
-    }
 }

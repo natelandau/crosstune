@@ -42,15 +42,10 @@ extension Palette {
 
     // MARK: Heatmap
 
-    /// `#rrggbb` for an active day at `level`, 1 through 4. Each step darkens in light mode and
+    /// The fill of an active day at `level`, 1 through 4. Each step darkens in light mode and
     /// lightens in dark mode, and holds at least 3:1 against every surface the grid can sit on:
     /// the grouped row and page in light (#FFFFFF down to #E5E5EA) and dark (#000000 up to
     /// #3A3A3C) on iOS and macOS. The web's `--heatmap-1` to `--heatmap-4` match.
-    package static func heatmapHex(_ level: Int, dark: Bool) -> String {
-        hex(of: heatmapValue(level, dark: dark))
-    }
-
-    /// The fill of an active day at `level`, 1 through 4.
     package static func heatmap(_ level: Int, scheme: ColorScheme) -> Color {
         color(of: heatmapValue(level, dark: scheme == .dark))
     }

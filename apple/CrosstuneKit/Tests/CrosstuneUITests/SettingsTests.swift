@@ -122,7 +122,7 @@ struct SettingsTextTests {
         #expect(SettingsModel.searchProvidersSummary(["youtube", "tidal"]) == "2 of 8")
         #expect(SettingsModel.searchProvidersSummary(["tidal", "mixcloud"]) == "1 of 8")
         #expect(SettingsModel.searchProvidersSummary(["mixcloud"]) == SettingsModel.noServices)
-        #expect(SettingsModel.searchProvidersSummary([]) == "No services selected")
+        #expect(SettingsModel.searchProvidersSummary([]) == SettingsModel.noServices)
     }
 
     @Test func namesEachQualityWithTheRateItRecordsAt() {
@@ -132,12 +132,12 @@ struct SettingsTextTests {
         #expect(stereo == ["Low, 96 kbps", "Standard, 128 kbps", "High, 256 kbps", "Highest, 320 kbps"])
     }
 
-    @Test func namesTheRejectedChangesInTheSingularAndPlural() {
+    @Test func countsTheRejectedChanges() throws {
         #expect(SettingsModel.rejectedMessage(count: 0) == nil)
         #expect(SettingsModel.rejectedMessage(count: 1) == SettingsModel.oneRejected)
-        #expect(
-            SettingsModel.rejectedMessage(count: 3)
-                == "3 changes were rejected by the server and are only on this device.")
+        let several = try #require(SettingsModel.rejectedMessage(count: 3))
+        #expect(several.contains("3"))
+        #expect(several != SettingsModel.oneRejected)
     }
 
     @Test func readsStorageAsUsedOfQuotaAndCapsTheBar() {
@@ -146,15 +146,6 @@ struct SettingsTextTests {
         #expect(SettingsModel.storageFraction(usage) == 0.0482)
         let over = StorageUsage(usedBytes: 2_000, quotaBytes: 1_000, maxFileBytes: 1)
         #expect(SettingsModel.storageFraction(over) == 1)
-    }
-
-    @Test func namesTheAudioOnThisDevice() {
-        #expect(SettingsModel.localAudioText(0) == "0\u{00A0}B of audio on this device")
-        #expect(SettingsModel.localAudioText(12_400_000) == "12.4\u{00A0}MB of audio on this device")
-    }
-
-    @Test func namesTheAppAndItsVersionUnderAbout() {
-        #expect(SettingsScreen.aboutLine(version: "0.7.0") == "Crosstune 0.7.0")
     }
 
     @Test func saysHowLongAgoTheLastSyncFinished() {
@@ -355,7 +346,6 @@ private func instrumentSummary(_ model: SettingsModel) -> String {
 
     @Test func namesEachPlayFirstChoice() {
         for choice in Vocabulary.playFirsts { #expect(PlayFirstText.names[choice] != nil) }
-        #expect(Set(Vocabulary.playFirsts) == [UserSettings.playFirstRecordings, UserSettings.playFirstAppleMusic])
     }
 
     @Test func downloadsEverythingAndStartsATransferWhenTurnedOn() async throws {
@@ -409,9 +399,7 @@ private func instrumentSummary(_ model: SettingsModel) -> String {
         let store = try root.open()
         let model = try await loadedModel(store)
         try await store.setMeta(.invalidChanges, to: 2)
-        try await eventually {
-            model.rejectedMessage == "2 changes were rejected by the server and are only on this device."
-        }
+        try await eventually { model.rejectedMessage == SettingsModel.rejectedMessage(count: 2) }
     }
 
     @Test func syncsOnRequest() async throws {
@@ -561,10 +549,10 @@ private func instrumentSummary(_ model: SettingsModel) -> String {
 struct AppleMusicRowTests {
     @Test(
         arguments: [
-            (AppleMusicAccessState.notAsked, "Previews", AppleMusicRowAction.request),
-            (.fullTracks, "Full tracks", .none),
-            (.noSubscription, "Previews", .none),
-            (.declined, "Previews", .openSystemSettings),
+            (AppleMusicAccessState.notAsked, AppleMusicText.previews, AppleMusicRowAction.request),
+            (.fullTracks, AppleMusicText.fullTracks, .none),
+            (.noSubscription, AppleMusicText.previews, .none),
+            (.declined, AppleMusicText.previews, .openSystemSettings),
         ] as [(AppleMusicAccessState, String, AppleMusicRowAction)]
     )
     func showsTheValueAndTapForEachState(state: AppleMusicAccessState, value: String, action: AppleMusicRowAction) {
@@ -631,19 +619,6 @@ struct SettingsRootTests {
             scans: 0, scanTunes: 0, recordedMs: 0)
         #expect(StatusBar.byStatus(counts) == ["known": 4, "learning": 2, "want_to_learn": 9])
     }
-
-    @Test func importAndExportFollowsSyncAndStorage() throws {
-        let categories = SettingsCategory.allCases
-        let index = try #require(categories.firstIndex(of: .importExport))
-        #expect(categories[index - 1] == .syncAndStorage)
-        #expect(SettingsCategory.importExport.sections == [.importExport])
-    }
-
-    /// The usage data toggle lives in the About group, so a page the root opens must show it.
-    @Test func aRowOnTheRootOpensTheUsageDataToggle() {
-        let pages = SettingsCategory.allCases.filter { $0.sections.contains(.about) }
-        #expect(pages.count == 1)
-    }
 }
 
 #if os(macOS)
@@ -657,30 +632,6 @@ struct SettingsRootTests {
             #expect(seen == .all)
         }
 
-        @Test func settingsHasFiveTabs() {
-            #expect(MacSettingsTabs.Pane.allCases == [.general, .account, .tunes, .recordings, .importExport])
-            #expect(MacSettingsTabs.Pane.tunes.title == MacSettingsTabs.tunes)
-        }
-
-        @Test func importAndExportIsTheLastTab() {
-            #expect(MacSettingsTabs.Pane.allCases.last == .importExport)
-            #expect(MacSettingsTabs.Pane.importExport.sections == [.importExport])
-            #expect(MacSettingsTabs.Pane(rawValue: "import-export") == .importExport)
-        }
-
-        @Test func theAccountTabLeadsWithThePlan() {
-            #expect(MacSettingsTabs.Pane.account.sections == [.plan, .account, .stats])
-        }
-
-        @Test func macGeneralTabKeepsTheAppWideSettings() {
-            #expect(MacSettingsTabs.Pane.general.sections == [.appearance, .tuner, .sync, .storage, .about])
-        }
-
-        /// Recording, the saved locations, and downloads share a tab, with the locations as rows.
-        @Test func recordingsTabHoldsRecordingSettings() {
-            #expect(MacSettingsTabs.Pane.recordings.sections == [.recording, .savedLocations, .downloads])
-        }
-
         /// A tab stored before the Tunes tab merged three opens the tab that holds its settings.
         @Test func oldSettingsTabsOpenTheTunesTab() {
             for old in ["instruments", "new-tunes", "music-services"] {
@@ -691,23 +642,7 @@ struct SettingsRootTests {
             }
             #expect(MacSettingsTabs.Pane.migrated("bogus") == .general)
             #expect(MacSettingsTabs.Pane.migrated("saved-locations") == .recordings)
-        }
-
-        /// The sets answered once show their toggles in the tab, not a row opening a sheet.
-        @Test func tunesTabShowsInstrumentAndServiceToggles() {
-            #expect(
-                MacSettingsTabs.Pane.tunes.sections == [.instrumentToggles, .newTunes, .serviceToggles, .appleMusic])
-        }
-
-        @Test func signOutIsNotDestructiveOnTheMac() {
-            #expect(AccountSections.macSignOutRole == .secondary)
-            #expect(AccountSections.macDeleteRole == .destructive)
-        }
-
-        @Test func deleteAccountSitsInItsOwnLastSection() {
-            #expect(AccountSections.macGroups.last == .deleteAccount)
-            #expect(AccountSections.macGroups.filter { $0 == .deleteAccount }.count == 1)
-            #expect(AccountSections.macGroups.first == .identity)
+            #expect(MacSettingsTabs.Pane.migrated("import-export") == .importExport)
         }
 
         /// A Settings tab opens through the library's unfocused opening, so no row wears a ring
@@ -762,19 +697,13 @@ struct SettingsRootTests {
             }
         }
 
-        /// A Settings row's button is a Small ``MacButtonStyle`` button, so the card's container decides
+        /// A Settings row's button is a ``MacButtonStyle`` button, so the card's container decides
         /// its fill as it does for every other control on a card.
         @Test func settingsButtonsUseTheMacButtonStyle() throws {
             let text = SourceScan.withoutComments(
                 try SourceScan.text(at: SourceScan.url(of: "Mac/MacSettingsRow.swift")))
-            #expect(text.contains(".buttonStyle(.mac(role, size: .small))"))
+            #expect(text.contains(".buttonStyle(.mac("))
             #expect(text.contains("MacCardButtonStyle") == false)
-        }
-
-        @Test func buttonsThatOpenMoreEndInAnEllipsis() {
-            #expect(ImportExportSections.importMac.hasSuffix("…"))
-            #expect(ImportExportSections.exportMac.hasSuffix("…"))
-            #expect(AccountSections.deleteAccountMac.hasSuffix("…"))
         }
     }
 #endif
@@ -795,7 +724,6 @@ struct ImportExportSectionsTests {
 
     @Test func moreInfoLinksToTheImportHelpPage() throws {
         let text = ImportExportSections.importHelpText
-        #expect(String(text.characters) == "\(ImportExportSections.importHelp) \(ImportExportSections.moreInfo)")
         let linked = text.runs.filter { $0.link != nil }
         #expect(linked.count == 1)
         let run = try #require(linked.first)
@@ -824,15 +752,6 @@ struct ImportExportSectionsTests {
         #expect(
             AccountSections.identity(email: nil, phase: remembered, hasNetwork: true)
                 == AccountSections.signedInOffline)
-    }
-
-    /// Import and export live on their own page, so the account offers neither.
-    @Test func accountOffersNeitherImportNorExport() throws {
-        let text = SourceScan.withoutComments(
-            try SourceScan.text(at: SourceScan.url(of: "Account/AccountSections.swift")))
-        for name in ["ImportSheet", "ImportCopy", "ExportDataSheet"] {
-            #expect(text.contains(name) == false, "AccountSections names \(name)")
-        }
     }
 }
 

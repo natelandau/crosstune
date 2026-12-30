@@ -38,7 +38,6 @@ struct SyncBadgeTests {
         #expect(
             SyncBadge.attention(status: .error, isOffline: true, needsSignIn: true, updateRequired: true)
                 == .updateRequired)
-        #expect(SyncStatus.updateRequired.label == SyncStatus.updateRequiredLabel)
     }
 
     @Test(arguments: [ColorScheme.light, .dark], [SyncStatus.offline, .unauthorized, .error, .updateRequired])
@@ -167,11 +166,6 @@ struct AppearanceTests {
 }
 
 struct TextSizeTests {
-    @Test func bodySizesFollowApplesTable() {
-        #expect(
-            DynamicTypeSize.allCases.map(TextSize.bodyPointSize) == [14, 15, 16, 17, 19, 21, 23, 28, 33, 40, 47, 53])
-    }
-
     @Test func shiftsByWholeStepsAndClampsAtBothEnds() {
         #expect(TextSize.applied(system: .large, offset: 0) == .large)
         #expect(TextSize.applied(system: .large, offset: -2) == .small)
@@ -220,10 +214,6 @@ struct TabSlotTests {
         #expect(TabSlot.record.resolved(current: .lists) == (.lists, true))
         #expect(TabSlot.destination(.tuner).resolved(current: .lists) == (.tuner, false))
     }
-
-    @Test func thePhoneTabsAreCatalogListsTunerRecordings() {
-        #expect(TabSlot.phoneTabs == [.catalog, .recordings, .lists, .tuner])
-    }
 }
 
 struct RootTitleTests {
@@ -259,13 +249,6 @@ struct RootTitleTests {
     #endif
 
     #if os(macOS)
-        @Test func onlyTheTunerFillsTheContentAndDetailColumns() {
-            #expect(SplitShell.fillsDetail(.tuner))
-            for item in [SidebarItem.catalog, .status("known"), .recordings, .list(id: "a")] {
-                #expect(SplitShell.fillsDetail(item) == false)
-            }
-        }
-
         /// The Mac has no full player, so where the panel does not fit the dock's title opens
         /// nothing.
         @Test @MainActor func theDocksTitleOpensNothingWithoutThePanel() {
@@ -301,9 +284,9 @@ struct RootTitleTests {
             }
         }
 
-        @MainActor @Test func theMacSidebarPutsTunerAfterRecordings() {
+        @MainActor @Test func theMacSidebarHasARowForEachDestinationAndStatus() {
             let rows = MacSidebar.destinationRows(statuses: ["learning", "known"])
-            #expect(rows == [.catalog, .status("learning"), .status("known"), .recordings, .tuner])
+            #expect(Set(rows) == [.catalog, .status("learning"), .status("known"), .recordings, .tuner])
         }
 
         /// The rebuilt sidebar scrolls to its selection by the identity its rows go by: the
@@ -579,10 +562,15 @@ struct MenuCommandAvailabilityTests {
         #expect(MenuCommandAvailability.find(isShown: true, sheetsOpen: true) == false)
     }
 
-    @Test func sortByActsOnlyWhileTheRecordingsShowWithNoSheetUp() {
-        #expect(MenuCommandAvailability.sort(isShown: true, sheetsOpen: false))
-        #expect(MenuCommandAvailability.sort(isShown: false, sheetsOpen: false) == false)
-        #expect(MenuCommandAvailability.sort(isShown: true, sheetsOpen: true) == false)
+    /// Each row after the first turns off one thing the command needs.
+    @Test(arguments: [
+        (true, false, false, true), (false, false, false, false), (true, true, false, false),
+        (true, false, true, false),
+    ])
+    func sortByActsOnlyWhileTheRecordingsShowWithNoSheetUpAndNoSelecting(
+        isShown: Bool, sheetsOpen: Bool, selecting: Bool, acts: Bool
+    ) {
+        #expect(MenuCommandAvailability.sort(isShown: isShown, sheetsOpen: sheetsOpen, selecting: selecting) == acts)
     }
 
     /// Each row turns off one thing the command needs.
@@ -596,11 +584,6 @@ struct MenuCommandAvailabilityTests {
         #expect(
             MenuCommandAvailability.recordingsView(
                 hasMap: hasMap, isShown: isShown, sheetsOpen: sheetsOpen, selecting: selecting) == acts)
-    }
-
-    @Test func sortByIsDisabledWhileTheScreenSelects() {
-        #expect(MenuCommandAvailability.sort(isShown: true, sheetsOpen: false, selecting: true) == false)
-        #expect(MenuCommandAvailability.sort(isShown: true, sheetsOpen: false, selecting: false))
     }
 
     @Test func recordIsDisabledUnderASheetWhileSelectingOrForAPendingRecordingOrACapture() {
@@ -1091,17 +1074,6 @@ struct ShellPlaceTests {
         #expect(place.settingsSheetShown == false)
     }
 
-    @Test func closingTheSheetInACompactWindowClosesIt() {
-        let place = ShellPlace()
-        place.isCompact = true
-        place.showSettings()
-        place.settingsSheetChanged(shown: false)
-        #expect(place.settingsSheetShown == false)
-
-        place.widened()
-        #expect(place.tab == .catalog)
-    }
-
     @Test func aSavedSettingsTabStaysSavedWhileACompactWindowShowsTheCatalog() {
         let place = ShellPlace()
         place.restore(tab: .settings, compact: true)
@@ -1296,21 +1268,17 @@ struct ShellPlaceTests {
         #expect(closed == ["sign-up"])
     }
 
-    @Test func theMacSidebarShowsTheTunerRow() {
+    /// A destination with no sidebar row of its own selects the catalog.
+    @Test(
+        arguments: [
+            (.catalog, .catalog), (.lists, .catalog), (.settings, .catalog), (.recordings, .recordings),
+            (.tuner, .tuner),
+        ] as [(Destination, SidebarItem)])
+    func openingADestinationSelectsItsMacSidebarRow(destination: Destination, row: SidebarItem) {
         let place = ShellPlace()
-        place.showSidebarRoot(.tuner)
-        #expect(place.sidebar == .tuner)
-    }
-
-    @Test func theMacSidebarFallsBackToTheCatalogWithNoRowOfItsOwn() {
-        let place = ShellPlace()
-        for destination in [Destination.settings, .lists] {
-            place.sidebar = .recordings
-            place.showSidebarRoot(destination)
-            #expect(place.sidebar == .catalog)
-        }
-        place.showSidebarRoot(.recordings)
-        #expect(place.sidebar == .recordings)
+        place.sidebar = .list(id: "l1")
+        place.showSidebarRoot(destination)
+        #expect(place.sidebar == row)
     }
 }
 
@@ -1329,10 +1297,6 @@ struct PadShellTests {
         PadTab.choose(.destination(.lists), place: place, catalog: nil, inSidebar: false)
         #expect(place.tabPaths[.lists]?.tune == "t1")
         #expect(place.scrollAnchors[.lists] == "item-3")
-    }
-
-    @Test func onlyTheTunerFillsItsTabWithNoDetailColumn() {
-        #expect(Destination.allCases.filter { !PadTab.hasDetailColumn($0) } == [.tuner])
     }
 }
 

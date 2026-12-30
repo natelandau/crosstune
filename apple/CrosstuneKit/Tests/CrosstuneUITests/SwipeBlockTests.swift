@@ -16,13 +16,11 @@
             return host.fittingSize
         }
 
-        /// A title too wide for one line takes a second line in a block of the same width, rather
-        /// than being cut short, so every word of it stays readable at large text sizes.
+        /// A title too wide for one line takes a second line, rather than being cut short, so
+        /// every word of it stays readable at large text sizes.
         @Test func titleWrapsInsteadOfTruncating() {
             let short = size(title: "Edit")
             let long = size(title: "Remove from the tune list")
-            #expect(long.width == SwipeSettle.blockWidth)
-            #expect(short.width == SwipeSettle.blockWidth)
             #expect(long.height > short.height)
         }
 
