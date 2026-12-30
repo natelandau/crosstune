@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -147,8 +147,6 @@ When you import from Google Sheets, your device talks to Google directly. The sh
 - Crosstune uses the Google sign-in for that import only and does not keep it. For the next import, you choose Continue with Google again.
 - Google's sign-in and file pages load from Google. Google can see your device's address, under [Google's privacy policy](https://policies.google.com/privacy).
 
-Your Google Account can still list Crosstune after the import. To remove it, open [your linked apps](https://myaccount.google.com/linkedapps) in your Google Account and select Access to your Google Account, then Crosstune. Select See details, then Remove access, and confirm.
-
 ### Apple Maps
 
 Apple Maps names the locations where your recordings were made, finds the locations you search for, and draws the maps in the app:
@@ -216,9 +214,8 @@ Without an account, the app sends this data off the device:
 Searches and imports carry a random ID that the app makes. Our server
 uses the ID to limit how many searches and imports one device can make,
 and to find and stop abuse. The ID is not linked to your name or email
-address. It is in our server logs for up to 30 days, and it is not in our
-database. The device keeps its own count of the AI reads that you
-used.
+address, and it is not in our database. The device keeps its own count
+of the AI reads that you used.
 
 Saving audio from a link needs an account, because our server downloads
 the file.
@@ -259,7 +256,6 @@ This site sets no cookies. The web app uses:
 - Your browser's storage for your offline catalog, your preferences, and, while Share Usage Data is on, PostHog's state.
 - Stripe's cookies during checkout, which help prevent fraud.
 - Cookies or storage set by a music service's player while it plays.
-- Cookies or storage that Google can set while you choose a sheet from Google Sheets.
 
 The iPhone, iPad, and Mac apps keep your sign-in in the device keychain and your catalog and preferences on the device.
 
@@ -330,7 +326,7 @@ Users from 13 to 17 need a parent or guardian to agree to our terms, and to agre
 
 ## Where your data is processed
 
-We are in the United States, and our service providers store and process your data in the United States, with one exception: Anthropic stores photos and lists in the United States, but its AI can read them in other countries. Fastmail is an Australian company. If you are outside the United States, your data is transferred there. For transfers from the European Union, the United Kingdom, and Switzerland, our providers rely on the EU-U.S. Data Privacy Framework and its UK and Swiss extensions, or on the European Commission's standard contractual clauses. You can ask us for a copy of these safeguards.
+We are in the United States, and our service providers store your data in the United States. Fastmail is an Australian company. If you are outside the United States, your data is transferred there. For transfers from the European Union, the United Kingdom, and Switzerland, our providers rely on the EU-U.S. Data Privacy Framework and its UK and Swiss extensions, or on the European Commission's standard contractual clauses. You can ask us for a copy of these safeguards.
 
 ## Security
 
