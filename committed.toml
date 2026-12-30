@@ -11,9 +11,9 @@ allowed_types = [
     "style",
     "test",
 ]
+hard_line_length = 70
 ignore_author_re = "(dependabot|renovate)"
-line_length = 60
-hard_line_length = 60
+line_length = 70
 merge_commit = false
 style = "conventional"
 subject_capitalized = false

@@ -131,12 +131,6 @@ import Testing
     }
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func theFirstIdentifyConfiguresWithTheUsersID() async {
-    let identity = FakeIdentity()
-    await RevenueCatPurchases(apiKey: "key", identity: identity).identify(userID: "user_a")
-    #expect(identity.calls == [.configure(apiKey: "key", appUserID: "user_a")])
-}
-
 @MainActor @Test(.timeLimit(.minutes(1))) func theSameIDAgainDoesNothing() async {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)

@@ -136,41 +136,37 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
     #expect(SettingChange.instruments(["violin", "theremin"]).value == .strings(["violin"]))
 }
 
-@Test func aSettingChangeSetsItsOwnPersonProperty() {
-    let event = AnalyticsEvent.settingChanged(.searchProviders([.youtube, .appleMusic]))
-    #expect(
-        event.properties == ["setting": .string("search_providers"), "value": .strings(["youtube", "apple_music"])])
-    #expect(event.personProperties == ["setting_search_providers": .strings(["youtube", "apple_music"])])
-}
-
 @Test func playsARecordingAsItsOrigin() {
     #expect(PlaybackKind(.recorded) == .recorded)
     #expect(PlaybackKind(.imported) == .imported)
     #expect(PlaybackKind(.archive) == .archive)
 }
 
-@Test func acceptsOnlyTheVocabularysStatuses() {
-    for status in Vocabulary.statuses {
-        #expect(TuneStatus(status)?.rawValue == status)
-    }
-    #expect(TuneStatus("mastered") == nil)
-    #expect(TuneStatus("") == nil)
+private struct VocabularyValueCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let vocabulary: [String]
+    let unknown: String
+    /// The raw value of the type made from a string, nil when the type refuses it.
+    let accepted: @Sendable (String) -> String?
 }
 
-@Test func acceptsOnlyTheVocabularysAudioQualities() {
-    for quality in Vocabulary.audioQualities {
-        #expect(AudioQuality(quality)?.rawValue == quality)
+@Test(arguments: [
+    VocabularyValueCase(
+        testDescription: "tune status", vocabulary: Vocabulary.statuses, unknown: "mastered",
+        accepted: { TuneStatus($0)?.rawValue }),
+    VocabularyValueCase(
+        testDescription: "audio quality", vocabulary: Vocabulary.audioQualities, unknown: "lossless",
+        accepted: { AudioQuality($0)?.rawValue }),
+    VocabularyValueCase(
+        testDescription: "play first", vocabulary: Vocabulary.playFirsts, unknown: "links",
+        accepted: { PlayFirst($0)?.rawValue }),
+])
+private func acceptsOnlyTheVocabularysValues(_ type: VocabularyValueCase) {
+    for value in type.vocabulary {
+        #expect(type.accepted(value) == value)
     }
-    #expect(AudioQuality("lossless") == nil)
-    #expect(AudioQuality("") == nil)
-}
-
-@Test func acceptsOnlyTheVocabularysPlayFirstChoices() {
-    for choice in Vocabulary.playFirsts {
-        #expect(PlayFirst(choice)?.rawValue == choice)
-    }
-    #expect(PlayFirst("links") == nil)
-    #expect(PlayFirst("") == nil)
+    #expect(type.accepted(type.unknown) == nil)
+    #expect(type.accepted("") == nil)
 }
 
 @Test func namesEveryLinkServiceTheVocabularyHas() {

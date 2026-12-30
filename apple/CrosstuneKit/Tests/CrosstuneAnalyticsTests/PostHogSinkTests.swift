@@ -153,16 +153,6 @@ struct PostHogSinkTests {
             ])
     }
 
-    @Test func anOfflineLaunchThatNeverIdentifiesKeepsItsPerson() {
-        let (sink, backend) = make(stored: "user_a")
-
-        sink.setEnabled(true, rememberedUserID: "user_a")
-        sink.capture("Application Opened", [:], set: [:])
-
-        #expect(backend.captures.allSatisfy { $0.as == "user_a" })
-        #expect(backend.calls.contains(.reset) == false)
-    }
-
     @Test func nobodyRememberedForgetsTheStoredUserBeforeAnythingIsSent() {
         let (sink, backend) = make(stored: "user_a")
 

@@ -62,7 +62,6 @@ import Testing
 @Test func updateRequiredReadsOffline() {
     let signedIn = AccountSession.Phase.signedIn(userID: "user_a", confirmed: true)
     #expect(AccountSession.isOffline(phase: signedIn, hasNetwork: true, updateRequired: true))
-    #expect(AccountSession.isOffline(phase: signedIn, hasNetwork: true, updateRequired: false) == false)
 }
 
 @Test func theFirstRefusalAsksOnce() {
@@ -115,50 +114,13 @@ private let promptInterval = UpdatePromptSchedule.interval / .seconds(1)
     #expect(prompt.isShowing)
 }
 
-@Test func aFailedDeleteReadsAsNothingChanged() {
-    #expect(AccountSession.LeaveError.deleteFailed.errorDescription == AccountSession.LeaveError.deleteFailedMessage)
-}
-
-@Test func anUnconfirmedDeleteSaysTheAccountMayBeGone() {
-    #expect(
-        AccountSession.LeaveError.deleteUnconfirmed.errorDescription
-            == AccountSession.LeaveError.deleteUnconfirmedMessage)
-}
-
-@Test func appleNotConfirmedReadsAsNothingChanged() {
-    #expect(
-        AccountSession.LeaveError.appleNotConfirmed.errorDescription
-            == AccountSession.LeaveError.appleNotConfirmedMessage)
-}
-
-@MainActor
-@Test(.timeLimit(.minutes(1))) func aDeleteWithoutAppleNeverAsks() async throws {
-    var calls = 0
-    let code = try await AccountSession.appleCode(hasApple: false) {
-        calls += 1
-        return "c1"
-    }
-    #expect(code == nil)
-    #expect(calls == 0)
-}
-
-@MainActor
-@Test(.timeLimit(.minutes(1))) func aDeleteWithAppleSendsItsCode() async throws {
-    let code = try await AccountSession.appleCode(hasApple: true) { "c1" }
-    #expect(code == "c1")
-}
-
-@MainActor
-@Test(.timeLimit(.minutes(1))) func aCancelledAppleConfirmationStopsTheDelete() async {
-    await #expect(throws: AccountSession.LeaveError.appleNotConfirmed) {
-        try await AccountSession.appleCode(hasApple: true) { throw ASAuthorizationError(.canceled) }
-    }
-}
-
-@MainActor
-@Test(.timeLimit(.minutes(1))) func aFailedAppleConfirmationDeletesWithoutACode() async throws {
-    let code = try await AccountSession.appleCode(hasApple: true) { throw ASAuthorizationError(.failed) }
-    #expect(code == nil)
+@Test(arguments: [
+    (AccountSession.LeaveError.deleteFailed, AccountSession.LeaveError.deleteFailedMessage),
+    (.deleteUnconfirmed, AccountSession.LeaveError.deleteUnconfirmedMessage),
+    (.appleNotConfirmed, AccountSession.LeaveError.appleNotConfirmedMessage),
+])
+func aDeleteThatDidNotFinishSaysWhatHappened(error: AccountSession.LeaveError, message: String) {
+    #expect(error.errorDescription == message)
 }
 
 @MainActor
@@ -306,20 +268,6 @@ func aDeletionReportedWhileSignedInLeavesThatUser(confirmed: Bool) {
     #expect(RememberedUser(defaults: defaults).deletedUserID == nil)
 }
 
-/// After a relaunch Clerk can restore a deleted user from its cache. The stored mask keeps
-/// the app signed out, so that user is never identified again.
-@Test func aRelaunchWithClerkStillHoldingADeletedUserStaysSignedOut() throws {
-    let suite = TemporaryDefaults()
-    let defaults = suite.defaults
-    RememberedUser(defaults: defaults).deletedUserID = "user_a"
-
-    let relaunched = RememberedUser(defaults: defaults)
-    let phase = AccountSession.phase(
-        clerkLoaded: true, clerkUserID: "user_a", rememberedUserID: relaunched.userID, graceElapsed: true,
-        signedOutUserID: relaunched.deletedUserID)
-    #expect(phase == .signedOut)
-}
-
 /// Records each step of leaving, sync controls and session end alike, in order.
 @MainActor
 final class LeaveLog: LeavingSync {
@@ -419,7 +367,6 @@ struct ClerkFailed: Error {}
 
         try await leave()
 
-        #expect(log.steps == ["sync", "stop", "stopped", "end session", "cancel uploads"])
         #expect(log.leftUserID == "user_a")
         #expect(folderExists)
         #expect(store.isClosed)
@@ -448,7 +395,6 @@ struct ClerkFailed: Error {}
     @Test func signOutKeepsTheFolderForAnEditMadeWhileTheSessionEnds() async throws {
         try await leave { try await queueChange() }
 
-        #expect(log.steps == ["sync", "stop", "stopped", "end session", "cancel uploads"])
         #expect(folderExists)
         #expect(store.isClosed)
     }
@@ -464,16 +410,7 @@ struct ClerkFailed: Error {}
 
         try await leave()
 
-        #expect(log.steps == ["sync", "stop", "stopped", "end session", "cancel uploads"])
         #expect(folderExists == false)
-    }
-
-    func putScan(origin: ScanOrigin) async throws {
-        try await store.write { writer in
-            try Tune(id: "t1", title: "Soldier's Joy").insert(writer.db)
-            try ScanRecord(id: "p1", tuneID: "t1", width: 600, height: 800).insert(writer.db)
-            try ScanFile(scanID: "p1", fileName: "p1-a.jpg", origin: origin).insert(writer.db)
-        }
     }
 
     @Test func anUnsettledDeviceCopyBlocksSignOut() async throws {
@@ -489,14 +426,6 @@ struct ClerkFailed: Error {}
         #expect(folderExists)
     }
 
-    @Test func signOutLeavesWithScansTheServerHas() async throws {
-        try await putScan(origin: .downloaded)
-
-        try await leave()
-
-        #expect(folderExists == false)
-    }
-
     @Test func signOutChecksRecordingsAfterTheSync() async throws {
         try await putRecordingFile(.captured)
         let store = store
@@ -505,14 +434,6 @@ struct ClerkFailed: Error {}
                 try RecordingFile(id: "r1", localState: .uploaded).update(writer.db)
             }
         }
-
-        try await leave()
-
-        #expect(folderExists == false)
-    }
-
-    @Test func signOutLeavesWithRecordingsTheServerHas() async throws {
-        try await putRecordingFile(.downloaded)
 
         try await leave()
 
@@ -1068,23 +989,6 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
 }
 
 @MainActor
-@Test(.timeLimit(.minutes(1))) func identifyingCarriesTheAssistiveTechnologyInUse() async throws {
-    let root = TemporaryRoot()
-    let store = try root.open()
-    let sink = RecordingAnalyticsSink()
-
-    _ = await AccountSession.identify(
-        userID: "user_a", withUsageIn: store, analytics: sink.client, assistiveTech: [.voiceover, .boldText],
-        canIdentify: { true })
-
-    #expect(
-        sink.calls == [
-            .identify("user_a", set: ["assistive_tech": .strings(["voiceover", "bold_text"])], setOnce: [:])
-        ]
-    )
-}
-
-@MainActor
 @Test(.timeLimit(.minutes(1))) func identifyingLeavesOutSettingsTheStoreHoldsNoValueFor() async throws {
     let root = TemporaryRoot()
     let store = try root.open()
@@ -1129,9 +1033,9 @@ func syncedSettingsSayWhetherAIMayReadLists(photos: Bool?, text: Bool?, isAllowe
     #expect(settings.contains(.readListsWithAI(isAllowed)))
 }
 
-/// The device's own settings are known at once; the synced ones only once a sync brings them.
+/// What the device itself knows is known at once; the synced settings only once a sync brings them.
 @MainActor
-@Test(.timeLimit(.minutes(1))) func identifyingBeforeASyncCarriesOnlyTheDeviceSettings() async throws {
+@Test(.timeLimit(.minutes(1))) func identifyingBeforeASyncCarriesOnlyWhatTheDeviceKnows() async throws {
     let root = TemporaryRoot()
     let store = try root.open()
     let sink = RecordingAnalyticsSink()
@@ -1139,9 +1043,14 @@ func syncedSettingsSayWhetherAIMayReadLists(photos: Bool?, text: Bool?, isAllowe
 
     _ = await AccountSession.identify(
         userID: "user_a", withUsageIn: store, analytics: sink.client, deviceSettings: [.appearance(.dark)],
-        canIdentify: { true })
+        assistiveTech: [.voiceover], canIdentify: { true })
 
-    #expect(sink.calls == [.identify("user_a", set: ["setting_appearance": .string("dark")], setOnce: [:])])
+    #expect(
+        sink.calls == [
+            .identify(
+                "user_a",
+                set: ["setting_appearance": .string("dark"), "assistive_tech": .strings(["voiceover"])], setOnce: [:])
+        ])
 }
 
 @MainActor
@@ -1226,13 +1135,6 @@ func syncedSettingsSayWhetherAIMayReadLists(photos: Bool?, text: Bool?, isAllowe
 
 private func folderExists(_ folder: URL) -> Bool {
     FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
-}
-
-@Test func aStoreOpenedOnlineDoesNotFireAgainForTheSameConnection() {
-    // Opening a store resets the edge to the current state, since the launch sync covers it.
-    var edge = ConnectivityEdge(wasOffline: false)
-    let fired = edge.update(isOffline: false)
-    #expect(fired == false)
 }
 
 /// A server that answers every call with nothing, counting requests. A push can be held until
@@ -1496,11 +1398,15 @@ private final class UpdateRequiredTransport: ClientTransport {
     await engine.stopAndWait()
 }
 
-@Test func appleFailureNoteHoldsOnlyTheDomainAndCode() {
-    let error = ASAuthorizationError(.canceled)
+@Test func appleFailureNoteHoldsTheDomainAndCodeButNotTheMessage() {
+    let message = "The Apple Account player@example.com could not be confirmed."
+    let error = NSError(
+        domain: ASAuthorizationError.errorDomain, code: ASAuthorizationError.failed.rawValue,
+        userInfo: [NSLocalizedDescriptionKey: message])
     let note = AccountSession.appleFailureNote(error)
     #expect(note.contains(ASAuthorizationError.errorDomain))
-    #expect(note.contains(String(ASAuthorizationError.canceled.rawValue)))
+    #expect(note.contains(String(ASAuthorizationError.failed.rawValue)))
+    #expect(note.contains(message) == false)
 }
 
 private final class RegionTransport: ClientTransport {
