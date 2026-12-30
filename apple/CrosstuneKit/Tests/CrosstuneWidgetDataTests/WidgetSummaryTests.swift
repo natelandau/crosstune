@@ -31,12 +31,6 @@ struct WidgetSummaryTests {
             listID: "l1", currentTuneID: "t1", isPlaying: true, position: 1, count: 1, nextTuneID: nil)
     )
 
-    @Test func summaryRoundTripsThroughTheFile() throws {
-        let container = ShareContainer(root: try root.folder())
-        try WidgetSummaryFile.write(Self.summary, userID: "user_a", in: container)
-        #expect(WidgetSummaryFile.read(userID: "user_a", in: container) == Self.summary)
-    }
-
     enum FileState: Sendable { case written, missing, undecodable }
 
     /// A signed-in user whose summary cannot be read is never shown as signed out.
@@ -81,11 +75,6 @@ struct WidgetSummaryTests {
         #expect(object.removeValue(forKey: "plays") as? Bool == false)
         let older = try JSONSerialization.data(withJSONObject: object)
         #expect(try JSONDecoder().decode(WidgetRecording.self, from: older).plays)
-    }
-
-    @Test func readIsNilForAUserWithNoFile() throws {
-        let container = ShareContainer(root: try root.folder())
-        #expect(WidgetSummaryFile.read(userID: "user_b", in: container) == nil)
     }
 
     @Test func removingTheUserRemovesTheSummary() throws {

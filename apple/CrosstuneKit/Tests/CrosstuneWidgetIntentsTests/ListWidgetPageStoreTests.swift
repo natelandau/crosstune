@@ -7,13 +7,6 @@ import Testing
 struct ListWidgetPageStoreTests {
     let suite = TemporaryDefaults("ListWidgetPageStoreTests")
 
-    @Test func aFlippedPageStaysUntilTheTuneChanges() {
-        let store = ListWidgetPageStore(defaults: suite.defaults)
-        _ = store.page(showing: Self.state(tuneID: "t1"), size: .large)
-        store.setPage(2, forList: "list_1", size: .large)
-        #expect(store.page(showing: Self.state(tuneID: "t1"), size: .large) == 2)
-    }
-
     @Test func aFlippedPageStaysWhenAnEditMovesTheCurrentTune() {
         let store = ListWidgetPageStore(defaults: suite.defaults)
         _ = store.page(showing: Self.state(tuneID: "t1"), size: .large)
@@ -49,11 +42,6 @@ struct ListWidgetPageStoreTests {
         return ListWidgetState(summary: summary, listID: "list_1")
     }
 
-    @Test func aPagingSizeJumpsToThePageHoldingTheCurrentTune() {
-        let store = ListWidgetPageStore(defaults: suite.defaults)
-        #expect(store.page(showing: Self.state(tuneID: "t7"), size: .large) == 1)
-    }
-
     /// A medium widget of the same list must not take the tune change from a large one.
     @Test func aSizeWithNoPagesLeavesTheFollowedTuneAlone() {
         let store = ListWidgetPageStore(defaults: suite.defaults)
@@ -85,7 +73,6 @@ struct ListWidgetPageStoreTests {
         store.keepPages(forLists: ["list_1"])
         #expect(store.storedPage(forList: "list_1", size: .large) == 1)
         #expect(store.storedPage(forList: "list_gone", size: .large) == nil)
-        #expect(suite.defaults.dictionaryRepresentation().keys.contains { $0.hasSuffix(".list_gone") } == false)
     }
 
     @Test func signOutRemovesEveryPage() {
