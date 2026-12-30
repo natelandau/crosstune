@@ -1,6 +1,12 @@
 import { act, renderHook } from '@testing-library/react'
-import { expect, it, onTestFinished, vi } from 'vitest'
-import { useWorking, WORK_SUPERSEDED, WORKING_DELAY_MS, type TrackWork } from './useWorking'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import {
+  DONE_HOLD_MS,
+  useWorking,
+  WORK_SUPERSEDED,
+  WORKING_DELAY_MS,
+  type TrackWork,
+} from './useWorking'
 
 it('returns to idle after a failure, once onFailed has run', async () => {
   const onFailed = vi.fn()
@@ -76,4 +82,68 @@ it('shows only the last work given to it, until that work ends', async () => {
   expect(result.current.state).toBe('working')
   await act(async () => second.end())
   expect(result.current.state).toBe('idle')
+})
+
+describe('over time', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  const settleAfter = (ms: number) => () =>
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, ms)
+    })
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+  it('never shows work that ends before the working delay', async () => {
+    const quick = WORKING_DELAY_MS - 100
+    const { result } = renderHook(() => useWorking(settleAfter(quick)))
+    act(() => result.current.press())
+    await advance(quick - 1)
+    expect(result.current.state).toBe('idle')
+    await advance(1)
+    expect(result.current.state).toBe('done')
+    await advance(DONE_HOLD_MS - 1)
+    expect(result.current.state).toBe('done')
+  })
+
+  it('ignores a press until the work and its check have ended', async () => {
+    const work = vi.fn(settleAfter(1000))
+    const { result } = renderHook(() => useWorking(work))
+    act(() => result.current.press())
+    await advance(400)
+    act(() => result.current.press())
+    await advance(600)
+    expect(result.current.state).toBe('done')
+    act(() => result.current.press())
+    expect(work).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips the check and takes another press when showDone is false', async () => {
+    const work = vi.fn(settleAfter(1000))
+    const { result } = renderHook(() => useWorking(work, { showDone: false }))
+    act(() => result.current.press())
+    await advance(WORKING_DELAY_MS)
+    expect(result.current.state).toBe('working')
+    await advance(1000 - WORKING_DELAY_MS)
+    expect(result.current.state).toBe('idle')
+    act(() => result.current.press())
+    expect(work).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows nothing while the person decides, then the work they confirmed', async () => {
+    let track!: TrackWork
+    const { result } = renderHook(() =>
+      useWorking((given: TrackWork) => {
+        track = given
+      }),
+    )
+    act(() => result.current.press())
+    await advance(2000)
+    expect(result.current.state).toBe('idle')
+    act(() => void track(settleAfter(1000)()))
+    await advance(WORKING_DELAY_MS)
+    expect(result.current.state).toBe('working')
+    await advance(1000 - WORKING_DELAY_MS)
+    expect(result.current.state).toBe('done')
+  })
 })

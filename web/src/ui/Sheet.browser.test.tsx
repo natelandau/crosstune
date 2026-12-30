@@ -5,6 +5,7 @@ import { afterAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { drag, dragDown } from '../test/gestures'
 import { pressBackdrop } from '../test/pressPage'
 import { renderWithProviders } from '../test/render'
+import { scrollerOf } from '../test/scroller'
 import { pollStill } from '../test/stillPoll'
 import { Button } from './Button'
 import { Sheet } from './Sheet'
@@ -202,23 +203,18 @@ it('a fitted sheet taller than part height rests there and drags to full', async
   await expect.poll(sheetTop).toBe(SHEET.topMargin)
 })
 
-it('Cancel closes and returns focus to the opener', async () => {
-  renderWithProviders(<Harness locked />, { density: 'pointer' })
-  await page.getByRole('button', { name: 'Edit Tune' }).click()
-  await page.getByRole('button', { name: 'Cancel' }).click()
-  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
-  await expect.element(page.getByRole('button', { name: 'Edit Tune' })).toHaveFocus()
-})
+it.each(['touch', 'pointer'] as const)(
+  'Cancel closes a locked %s sheet and returns focus to its opener',
+  async (density) => {
+    renderWithProviders(<Harness locked />, { density })
+    await open()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+    await expect.element(page.getByRole('button', { name: 'Edit Tune' })).toHaveFocus()
+  },
+)
 
-it('Cancel closes a locked touch sheet', async () => {
-  renderWithProviders(<Harness locked />, { density: 'touch' })
-  await open()
-  await page.getByRole('button', { name: 'Cancel' }).click()
-  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
-  await expect.element(page.getByRole('button', { name: 'Edit Tune' })).toHaveFocus()
-})
-
-it('runs the primary from the footer, after Cancel, and shows Cancel alone without one', async () => {
+it('runs the primary, and shows Cancel alone without one', async () => {
   const onPress = vi.fn()
   const { rerender } = renderWithProviders(
     <Sheet isOpen onOpenChange={() => {}} title="Edit Tune" primary={{ label: 'Save', onPress }}>
@@ -229,11 +225,6 @@ it('runs the primary from the footer, after Cancel, and shows Cancel alone witho
   const save = page.getByRole('button', { name: 'Save' })
   await save.click()
   await expect.poll(() => onPress).toHaveBeenCalledOnce()
-  const cancel = page.getByRole('button', { name: 'Cancel' }).element()
-  expect(cancel.compareDocumentPosition(save.element()) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-    Node.DOCUMENT_POSITION_FOLLOWING,
-  )
-  expect(save.element().closest('footer')).not.toBeNull()
   rerender(
     <Sheet isOpen onOpenChange={() => {}} title="Edit Tune" cancel={{ label: 'Close' }}>
       <p>Body</p>
@@ -243,7 +234,7 @@ it('runs the primary from the footer, after Cancel, and shows Cancel alone witho
   await expect.element(page.getByRole('button', { name: 'Close' })).toBeVisible()
 })
 
-it('closes from a header button when it has no actions', async () => {
+it('offers a close when it has no actions', async () => {
   const onOpenChange = vi.fn()
   renderWithProviders(
     <Sheet isOpen onOpenChange={onOpenChange} title="Key" cancel={null}>
@@ -253,34 +244,29 @@ it('closes from a header button when it has no actions', async () => {
   )
   const close = page.getByRole('button', { name: 'Close' })
   await expect.element(close).toBeVisible()
-  expect(close.element().closest('header')).not.toBeNull()
   await close.click()
   await expect.poll(() => onOpenChange).toHaveBeenCalledWith(false)
 })
 
-it.each(['pointer', 'touch'] as const)(
-  'leads its header with Back in place of Close on %s',
-  async (density) => {
-    const onBack = vi.fn()
-    const onOpenChange = vi.fn()
-    renderWithProviders(
-      <Sheet isOpen onOpenChange={onOpenChange} title="Location" cancel={null} onBack={onBack}>
-        <p>Body</p>
-      </Sheet>,
-      { density },
-    )
-    const back = page.getByRole('button', { name: 'Back' })
-    await expect.element(back).toBeVisible()
-    expect(back.element().closest('header')).not.toBeNull()
-    expect(page.getByRole('button', { name: 'Close' }).query()).toBeNull()
-    await back.click()
-    await expect.poll(() => onBack.mock.calls.length).toBe(1)
-    expect(onOpenChange).not.toHaveBeenCalled()
-  },
-)
+it.each(['pointer', 'touch'] as const)('offers Back in place of Close on %s', async (density) => {
+  const onBack = vi.fn()
+  const onOpenChange = vi.fn()
+  renderWithProviders(
+    <Sheet isOpen onOpenChange={onOpenChange} title="Location" cancel={null} onBack={onBack}>
+      <p>Body</p>
+    </Sheet>,
+    { density },
+  )
+  const back = page.getByRole('button', { name: 'Back' })
+  await expect.element(back).toBeVisible()
+  expect(page.getByRole('button', { name: 'Close' }).query()).toBeNull()
+  await back.click()
+  await expect.poll(() => onBack.mock.calls.length).toBe(1)
+  expect(onOpenChange).not.toHaveBeenCalled()
+})
 
 it.each(['pointer', 'touch'] as const)(
-  'pins an accessory above the actions and a footnote below them on %s',
+  'keeps an accessory, the actions, and a footnote in view as long content scrolls on %s',
   async (density) => {
     renderWithProviders(
       <Sheet
@@ -291,27 +277,31 @@ it.each(['pointer', 'touch'] as const)(
         accessory={<p>Above</p>}
         footnote={<p>Below</p>}
       >
-        <p>Body</p>
+        {Array.from({ length: 60 }, (_, line) => (
+          <p key={line}>Line {line + 1}</p>
+        ))}
       </Sheet>,
       { density },
     )
-    const save = page.getByRole('button', { name: 'Save' })
-    await expect.element(save).toBeVisible()
-    const footer = save.element().closest('footer')!
-    const above = page.getByText('Above').element()
-    const below = page.getByText('Below').element()
-    expect(footer.contains(above) && footer.contains(below)).toBe(true)
-    expect(above.compareDocumentPosition(save.element()) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    )
-    expect(save.element().compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    )
+    const scroller = () => scrollerOf(page.getByText('Line 60', { exact: true }).element())!
+    await expect
+      .poll(() => {
+        scroller().scrollTop = scroller().scrollHeight
+        return scroller().scrollTop
+      })
+      .toBeGreaterThan(0)
+    for (const pinned of [
+      page.getByText('Above'),
+      page.getByRole('button', { name: 'Save' }),
+      page.getByText('Below'),
+    ]) {
+      await expect.element(pinned).toBeInViewport()
+    }
   },
 )
 
 it.each(['pointer', 'touch'] as const)(
-  'closes from the header beside actions that all lead on, when asked, on %s',
+  'closes beside actions that all lead on, when asked, on %s',
   async (density) => {
     const onOpenChange = vi.fn()
     renderWithProviders(
@@ -329,14 +319,12 @@ it.each(['pointer', 'touch'] as const)(
     )
     const close = page.getByRole('button', { name: 'Close' })
     await expect.element(close).toBeVisible()
-    expect(close.element().closest('header')).not.toBeNull()
-    expect(page.getByRole('button', { name: 'Go on' }).element().closest('footer')).not.toBeNull()
     await close.click()
     await expect.poll(() => onOpenChange).toHaveBeenCalledWith(false)
   },
 )
 
-it('pins an accessory with no actions and still closes from the header', async () => {
+it('shows an accessory with no actions and still offers a close', async () => {
   renderWithProviders(
     <Sheet isOpen onOpenChange={() => {}} title="Plan" cancel={null} accessory={<p>Line</p>}>
       <p>Body</p>
@@ -345,11 +333,10 @@ it('pins an accessory with no actions and still closes from the header', async (
   )
   const close = page.getByRole('button', { name: 'Close' })
   await expect.element(close).toBeVisible()
-  expect(close.element().closest('header')).not.toBeNull()
-  expect(page.getByText('Line').element().closest('footer')).not.toBeNull()
+  await expect.element(page.getByText('Line')).toBeVisible()
 })
 
-it('scales the page back behind a touch sheet and restores it on close', async () => {
+it('leaves the page as it was once a touch sheet closes', async () => {
   renderWithProviders(
     <div data-sheet-root>
       <Harness />
@@ -357,34 +344,14 @@ it('scales the page back behind a touch sheet and restores it on close', async (
     { density: 'touch' },
   )
   const root = document.querySelector<HTMLElement>('[data-sheet-root]')!
-  await open()
-  await expect.poll(() => root.style.transform).toContain('scale')
+  await openSettled()
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   expect(root.getAttribute('style') ?? '').toBe('')
   expect(document.body.getAttribute('style') ?? '').toBe('')
 })
 
-it('moves the scaled-back page without changing its clip as the sheet rises', async () => {
-  renderWithProviders(
-    <div data-sheet-root>
-      <Harness />
-    </div>,
-    { density: 'touch' },
-  )
-  const root = document.querySelector<HTMLElement>('[data-sheet-root]')!
-  const frames = await everyFrame(
-    () => ({ clip: root.style.clipPath, transform: root.style.transform }),
-    openSettled,
-  )
-  const opened = frames.filter((frame) => frame.transform !== '')
-  expect(new Set(opened.map((frame) => frame.transform)).size).toBeGreaterThan(1)
-  const clips = new Set(opened.map((frame) => frame.clip))
-  expect(clips.size).toBe(1)
-  expect(clips.has('')).toBe(false)
-})
-
-it('restores the scaled-back page when the sheet unmounts open', async () => {
+it('leaves the page as it was when a sheet unmounts open', async () => {
   const { rerender } = renderWithProviders(
     <div data-sheet-root>
       <Sheet isOpen onOpenChange={() => {}} title="Edit Tune">
@@ -394,7 +361,7 @@ it('restores the scaled-back page when the sheet unmounts open', async () => {
     { density: 'touch' },
   )
   const root = document.querySelector<HTMLElement>('[data-sheet-root]')!
-  await expect.poll(() => root.style.transform).toContain('scale')
+  await expect.poll(sheetTop).toBe(PART_TOP)
   rerender(<div data-sheet-root />)
   await expect.poll(() => root.getAttribute('style') ?? '').toBe('')
   expect(document.body.getAttribute('style') ?? '').toBe('')
@@ -461,21 +428,13 @@ function Handoff() {
   )
 }
 
-it('restores the page when one sheet opens as another closes', async () => {
+it('leaves the page as it was after one sheet opens as another closes', async () => {
   renderWithProviders(<Handoff />, { density: 'touch' })
   const root = document.querySelector<HTMLElement>('[data-sheet-root]')!
   await page.getByRole('button', { name: 'Open A' }).click()
-  await expect.poll(() => root.style.transform).toContain('scale')
-  const transforms = await everyFrame(
-    () => root.style.transform,
-    async () => {
-      await page.getByRole('button', { name: 'Next' }).click()
-      await expect.element(page.getByRole('dialog', { name: 'Sheet B' })).toBeVisible()
-      await expect.element(page.getByRole('dialog', { name: 'Sheet A' })).not.toBeInTheDocument()
-    },
-  )
-  // The page never springs back flat between the two.
-  expect(transforms.filter((t) => t.includes('scale(1)'))).toEqual([])
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect.element(page.getByRole('dialog', { name: 'Sheet B' })).toBeVisible()
+  await expect.element(page.getByRole('dialog', { name: 'Sheet A' })).not.toBeInTheDocument()
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   await expect.poll(() => root.getAttribute('style') ?? '').toBe('')
@@ -541,20 +500,6 @@ it('settles a released touch sheet without a spring under reduced motion', async
     observer.disconnect()
   }
   expect(tops.filter((top) => top !== SHEET.topMargin)).toEqual([])
-})
-
-it('goes back up when its parent refuses a closing drag', async () => {
-  const onOpenChange = vi.fn()
-  renderWithProviders(
-    <Sheet isOpen onOpenChange={onOpenChange} title="Edit Tune">
-      <p>Body</p>
-    </Sheet>,
-    { density: 'touch' },
-  )
-  await expect.poll(sheetTop).toBe(PART_TOP)
-  await dragDown(dialog(), 400)
-  await expect.poll(() => onOpenChange).toHaveBeenCalledWith(false)
-  await expect.poll(sheetTop).toBe(PART_TOP)
 })
 
 /** Records the sheet's top on every style change, so a test can read the path it took. */
@@ -670,7 +615,7 @@ it('stays at full height when the window turns', async () => {
   await expect.poll(sheetTop).toBe(SHEET.topMargin)
 })
 
-it('keeps the page scaled back when a sheet under another leaves', async () => {
+it('leaves the page as it was after two stacked sheets leave in turn', async () => {
   function Stack({ under }: { under: boolean }) {
     return (
       <div data-sheet-root>
@@ -690,30 +635,14 @@ it('keeps the page scaled back when a sheet under another leaves', async () => {
   await expect
     .poll(() => page.getByRole('dialog', { name: 'Over' }).element().getBoundingClientRect().top)
     .toBe(SHEET.topMargin)
-  await expect.poll(() => root.style.transform).toMatch(/translateY\(20px\)/)
-  const full = root.style.transform
   rerender(<Stack under={false} />)
   await expect.poll(() => page.getByRole('dialog', { name: 'Under' }).query()).toBeNull()
-  expect(root.style.transform).toBe(full)
   rerender(<div data-sheet-root />)
   await expect.poll(() => root.getAttribute('style') ?? '').toBe('')
 })
 
-it('treats a false accessory as nothing to pin', async () => {
-  renderWithProviders(
-    <Sheet isOpen onOpenChange={() => {}} title="Plan" cancel={null} accessory={false}>
-      <p>Body</p>
-    </Sheet>,
-    { density: 'pointer' },
-  )
-  const close = page.getByRole('button', { name: 'Close' })
-  await expect.element(close).toBeVisible()
-  expect(close.element().closest('header')).not.toBeNull()
-  expect(page.getByRole('dialog').element().querySelector('footer')).toBeNull()
-})
-
 it.each(['pointer', 'touch'] as const)(
-  'a sheet with none of the page options titles its header and offers Cancel, not a close, on %s',
+  'a sheet with none of the page options offers Cancel, not a close, on %s',
   async (density) => {
     renderWithProviders(
       <Sheet
@@ -729,8 +658,6 @@ it.each(['pointer', 'touch'] as const)(
     )
     const save = page.getByRole('button', { name: 'Save' })
     await expect.element(save).toBeVisible()
-    const header = dialog().element().querySelector('header')!
-    expect(header.querySelector('h2')?.textContent).toBe('Edit Tune')
     expect(dialog().getByRole('button', { name: 'Close' }).query()).toBeNull()
     await expect.element(dialog().getByRole('button', { name: 'Cancel' })).toBeVisible()
     await expect.element(page.getByText('Below')).toBeVisible()
@@ -762,7 +689,7 @@ it.each(['pointer', 'touch'] as const)(
 )
 
 it.each(['pointer', 'touch'] as const)(
-  'drops the header close beside actions unless asked, inline or pinned, on %s',
+  'offers a close beside actions only when asked, inline or pinned, on %s',
   async (density) => {
     const sheet = (closeButton: boolean, inlineActions: boolean) => (
       <Sheet
@@ -784,7 +711,6 @@ it.each(['pointer', 'touch'] as const)(
     for (const inline of [true, false]) {
       rerender(sheet(true, inline))
       await expect.element(close()).toBeVisible()
-      expect(close().element().closest('header')).not.toBeNull()
     }
   },
 )

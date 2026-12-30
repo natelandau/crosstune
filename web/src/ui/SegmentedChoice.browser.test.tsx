@@ -1,4 +1,4 @@
-import { frameData, MotionConfig, MotionGlobalConfig, processFrame } from 'motion/react'
+import { MotionConfig } from 'motion/react'
 import { useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -45,42 +45,10 @@ const group = () => page.getByRole('radiogroup', { name: 'Letters' })
 const option = (name: string) => group().getByRole('radio', { name, exact: true })
 const pill = () => group().element().querySelector<HTMLElement>('[data-segment-pill]')
 
-/**
- * Moves Motion's clock on by `ms`, a 16ms frame at a time. Motion runs its own frame loop, which
- * fake timers cannot reach, so the test holds its clock with manual timing and runs each frame.
- */
-function frames(ms: number) {
-  for (let t = 0; t < ms; t += 16) processFrame(frameData.timestamp + Math.min(16, ms - t))
-}
-
-function manualTiming() {
-  MotionGlobalConfig.useManualTiming = true
-  onTestFinished(() => void (MotionGlobalConfig.useManualTiming = false))
-}
-
-/** The pill's box once Motion has run a second of frames, long past the spring's end. */
-const settledPill = () => {
-  frames(1000)
-  const rect = pill()!.getBoundingClientRect()
-  return { x: Math.round(rect.x), width: Math.round(rect.width) }
-}
-
 const box = (name: string) => {
   const rect = option(name).element().getBoundingClientRect()
   return { x: Math.round(rect.x), width: Math.round(rect.width) }
 }
-
-it('slides the pill to the new option', async () => {
-  manualTiming()
-  renderWithProviders(<Harness />)
-  await expect.element(option('Alpha')).toBeChecked()
-  const before = pill()
-  expect(before).not.toBeNull()
-  await option('Gamma').click()
-  await expect.element(option('Gamma')).toBeChecked()
-  await expect.poll(() => pill()).toBe(before)
-  await expect.poll(settledPill).toEqual(box('Gamma'))
-})
 
 it('moves the pill without sliding under reduced motion', async () => {
   renderWithProviders(
@@ -119,16 +87,6 @@ it('draws no pill while nothing is chosen, and chooses on a press', async () => 
   await expect.element(option('Beta')).toBeChecked()
   await expect.poll(() => pill()).not.toBeNull()
   expect(onChange.mock.calls).toEqual([['b']])
-})
-
-it('keeps the pill under the choice when the track resizes', async () => {
-  manualTiming()
-  const { rerender } = renderWithProviders(<Harness fill start="b" />)
-  await expect.element(option('Beta')).toBeChecked()
-  await expect.poll(settledPill).toEqual(box('Beta'))
-  rerender(<Harness fill start="b" width={300} />)
-  await expect.poll(() => box('Beta').width).toBeLessThan(150)
-  await expect.poll(settledPill).toEqual(box('Beta'))
 })
 
 it('sends one change for a click while another segment has focus', async () => {

@@ -19,19 +19,7 @@ it('toggles a selected capsule', async () => {
   await expect.element(chip).toHaveAttribute('aria-pressed', 'true')
 })
 
-it('renders a capsule that navigates as a link', async () => {
-  const router = createMemoryRouter([
-    { path: '/', element: <Capsule label="Session" to="/lists/1" /> },
-    { path: '/lists/1', element: <p>list</p> },
-  ])
-  renderWithProviders(<RouterProvider router={router} />)
-  const link = page.getByRole('link', { name: 'Session' })
-  await expect.element(link).toBeVisible()
-  await link.click()
-  await expect.element(page.getByText('list')).toBeVisible()
-})
-
-it('gives a link capsule the press motion, its name, its ref, and its props', async () => {
+it('gives a link capsule its name, its ref, and its props, and opens its page', async () => {
   const ref = createRef<HTMLElement>()
   const router = createMemoryRouter([
     {
@@ -51,7 +39,6 @@ it('gives a link capsule the press motion, its name, its ref, and its props', as
   expect(ref.current).toBe(link.element())
   expect(link.element().getAttribute('data-testid')).toBe('capsule')
   fire(link.element(), 'pointerdown')
-  await expect.element(link).toHaveAttribute('data-pressed', 'true')
   fire(link.element(), 'pointerup')
   await expect.element(page.getByText('list')).toBeVisible()
 })

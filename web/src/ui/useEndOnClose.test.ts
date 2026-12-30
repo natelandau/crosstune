@@ -1,11 +1,11 @@
+import { renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { renderHookWithProviders } from '../test/render'
 import { useEndOnClose } from './useEndOnClose'
 
 it('ends the session once each time closing starts, with the latest end', () => {
   const first = vi.fn()
   const latest = vi.fn()
-  const { rerender } = renderHookWithProviders(
+  const { rerender } = renderHook(
     ({ closing, end }: { closing: boolean; end: () => void }) => useEndOnClose(closing, end),
     { initialProps: { closing: false, end: first } },
   )

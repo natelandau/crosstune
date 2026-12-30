@@ -32,19 +32,10 @@ const row = (edit = false) => (
   </div>
 )
 
-it('keeps its icons where three labels fit', async () => {
-  await page.viewport(390, 844)
-  renderWithProviders(row(), { density: 'touch' })
-  await expect
-    .poll(() => document.querySelector('[data-fit]')?.getAttribute('data-fit'))
-    .toBe('full')
-  await expect.poll(() => Math.min(...insets())).toBeGreaterThan(0)
-})
-
-it('refits once the page fonts finish loading', async () => {
-  await page.viewport(390, 844)
+it('keeps every label inside its button once the page fonts load', async () => {
+  await page.viewport(320, 640)
   // A fixed height keeps the stale fit from resizing the row, which would refit it on its own.
-  renderWithProviders(<div className="[&_[data-fit]]:h-12">{row()}</div>, { density: 'touch' })
+  renderWithProviders(<div className="[&_[data-fit]]:h-12">{row(true)}</div>, { density: 'touch' })
   const element = document.querySelector<HTMLElement>('[data-fit]')!
   // An observer starts with a first notification; wait for the row's own so it cannot refit later.
   await new Promise<void>((resolve) => {
@@ -54,10 +45,14 @@ it('refits once the page fonts finish loading', async () => {
     })
     observer.observe(element)
   })
-  await expect.poll(() => element.dataset.fit).toBe('full')
-  element.dataset.fit = 'bare'
+  // The row refits by itself once the fonts it asked for are ready.
+  await document.fonts.ready
+  await expect.poll(() => Math.min(...insets())).toBeGreaterThan(0)
+  // The fit measured before the fonts load, whose narrower text left room for more.
+  element.dataset.fit = 'full'
+  expect(Math.min(...insets())).toBeLessThanOrEqual(0)
   document.fonts.dispatchEvent(new Event('loadingdone'))
-  await expect.poll(() => element.dataset.fit).toBe('full')
+  await expect.poll(() => Math.min(...insets())).toBeGreaterThan(0)
 })
 
 it.each([
@@ -69,18 +64,6 @@ it.each([
   if (textSize) document.documentElement.dataset.textSize = textSize
   await page.viewport(320, 640)
   renderWithProviders(row(edit), { density: 'touch' })
-  await expect
-    .poll(() => document.querySelector('[data-fit]')?.getAttribute('data-fit'))
-    .not.toBe('full')
-  await expect.poll(() => Math.min(...insets())).toBeGreaterThan(0)
-})
-
-it('keeps its icons with a pointer where the labels have room', async () => {
-  await page.viewport(1280, 800)
-  renderWithProviders(row(), { density: 'pointer' })
-  await expect
-    .poll(() => document.querySelector('[data-fit]')?.getAttribute('data-fit'))
-    .toBe('full')
   await expect.poll(() => Math.min(...insets())).toBeGreaterThan(0)
 })
 

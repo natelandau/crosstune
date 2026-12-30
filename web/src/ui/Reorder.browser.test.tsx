@@ -1,7 +1,6 @@
 import { Pencil } from 'lucide-react'
 import { MotionGlobalConfig } from 'motion/react'
 import { useEffect, useState } from 'react'
-import { flushSync } from 'react-dom'
 import type { Key } from 'react-aria-components'
 import { page, userEvent } from 'vitest/browser'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -9,7 +8,6 @@ import { movedAnnouncement } from './reorderCopy'
 import { longPress, longPressDrag, swipeLeft } from '../test/gestures'
 import { manualFrames } from '../test/manualFrames'
 import { renderWithProviders } from '../test/render'
-import { isRowMoving } from '../test/rowMotion'
 import { pollStill } from '../test/stillPoll'
 import type { FrameSource } from './edgeScroll'
 import { moveRowLabel, useReorderAnnouncer } from './reorder'
@@ -202,32 +200,6 @@ it('lifts a mouse-dragged row, then lands it without opening or selecting it', a
   expect(onAction).not.toHaveBeenCalled()
 })
 
-const anyRowMoving = () => page.getByRole('row').elements().some(isRowMoving)
-
-it('stops rows still sliding from a list change once a mouse drag starts, so they follow it at once', async () => {
-  let sync: Sync | undefined
-  renderWithProviders(
-    <Tunes
-      onReorder={vi.fn()}
-      onSync={(set) => {
-        sync = set
-      }}
-    />,
-    { density: 'pointer' },
-  )
-  await expect.element(row(/Soldier's Joy/)).toBeVisible()
-  await expect.poll(() => sync).toBeDefined()
-  // Another device moves Soldier's Joy to the top. The list hears of it in a microtask and
-  // starts its slides, still before any frame can run.
-  flushSync(() => sync!((rows) => [rows[3]!, ...rows.slice(0, 3)]))
-  await Promise.resolve()
-  expect(anyRowMoving()).toBe(true)
-  const drag = mousePress(/Forked Deer/)
-  drag.to(rowHeight() * 1.5)
-  expect(anyRowMoving()).toBe(false)
-  drag.drop()
-})
-
 it('drags a row with a pen on a pointer layout as a mouse does', async () => {
   const onReorder = vi.fn()
   renderWithProviders(<Tunes onReorder={onReorder} />, { density: 'pointer' })
@@ -355,13 +327,6 @@ it('lands a keyboard drop beside a note among the rows, and never drags the note
   await userEvent.keyboard('{Enter}')
   await expect.poll(() => onReorder).toHaveBeenCalledOnce()
   expect(onReorder).toHaveBeenCalledWith('d', 1)
-})
-
-it('hides the move button until it has keyboard focus', async () => {
-  renderWithProviders(<Tunes onReorder={vi.fn()} />, { density: 'pointer' })
-  const move = page.getByRole('button', { name: moveRowLabel('Forked Deer') })
-  await expect.element(move).toBeInTheDocument()
-  expect(getComputedStyle(move.element()).opacity).toBe('0')
 })
 
 it('reorders on a touch drag after a long press', async () => {

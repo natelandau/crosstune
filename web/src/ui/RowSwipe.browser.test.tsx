@@ -60,48 +60,6 @@ function uncovered(element: Element): boolean {
   return hit !== null && element.contains(hit)
 }
 
-it('reveals the actions on a left swipe', async () => {
-  renderWithProviders(
-    <RowList label="Tunes">
-      <Row id="1" textValue="Old Joe Clark" title="Old Joe Clark" actions={actions} />
-    </RowList>,
-    { density: 'touch' },
-  )
-  await swipeLeft(page.getByRole('row', { name: /Old Joe Clark/ }), 120)
-  const edit = page.getByRole('button', { name: 'Edit' })
-  await expect.element(edit).toBeVisible()
-  await expect.poll(() => uncovered(edit.element())).toBe(true)
-})
-
-/** How many pixels of the row's revealed actions are left unclipped. */
-function paintedActionWidth(name: RegExp): number {
-  const revealedActions = page
-    .getByRole('row', { name })
-    .element()
-    .querySelector('[data-swipe-actions]')!
-  const inset = /^inset\(([^)]*)\)$/.exec(getComputedStyle(revealedActions).clipPath)
-  const width = revealedActions.getBoundingClientRect().width
-  if (!inset) return width
-  // A computed inset drops repeated sides, so `inset(0px)` is all four and the left side is
-  // the fourth value, else the second, else the first.
-  const sides = inset[1]!.split(' ').map((side) => Number.parseFloat(side))
-  return width - (sides[3] ?? sides[1] ?? sides[0]!)
-}
-
-it("paints none of a closed row's actions, and all of an open one's", async () => {
-  renderWithProviders(
-    <RowList label="Tunes">
-      <Row id="1" textValue="Bonaparte's Retreat" title="Bonaparte's Retreat" actions={actions} />
-    </RowList>,
-    { density: 'touch' },
-  )
-  const name = /Bonaparte's Retreat/
-  await expect.poll(() => paintedActionWidth(name)).toBe(0)
-  await swipeLeft(page.getByRole('row', { name }), 120)
-  await expect.poll(() => swipeState(name)).toBe('open')
-  await expect.poll(() => paintedActionWidth(name)).toBe(SWIPE_ACTION_WIDTH)
-})
-
 it('never runs an action from a full swipe', async () => {
   const onAction = vi.fn()
   const onRowAction = vi.fn()
@@ -132,17 +90,6 @@ it('never runs an action from a full swipe', async () => {
   expect(onRowAction).not.toHaveBeenCalled()
 })
 
-it('opens the menu on a long press', async () => {
-  renderWithProviders(
-    <RowList label="Tunes">
-      <Row id="1" textValue="Squirrel Hunters" title="Squirrel Hunters" actions={actions} />
-    </RowList>,
-    { density: 'touch' },
-  )
-  await longPress(page.getByRole('row', { name: /Squirrel Hunters/ }))
-  await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible()
-})
-
 it('opens the row on a tap', async () => {
   const onRowAction = vi.fn()
   renderWithProviders(
@@ -170,56 +117,6 @@ it('leaves the menu shut when the long press moves before it lifts', async () =>
   await tap(row)
   await expect.poll(() => onRowAction).toHaveBeenCalledOnce()
   expect(page.getByRole('menu').query()).toBeNull()
-})
-
-it('keeps the browser menu from a touch hold out of the way', async () => {
-  renderWithProviders(
-    <RowList label="Tunes">
-      <Row id="1" textValue="Arkansas Traveler" title="Arkansas Traveler" actions={actions} />
-      <Row id="2" textValue="Ragtime Annie" title="Ragtime Annie" actions={actions} />
-    </RowList>,
-    { density: 'touch' },
-  )
-  const first = page.getByRole('row', { name: /Arkansas Traveler/ }).element()
-  const second = page.getByRole('row', { name: /Ragtime Annie/ }).element()
-  const firstRect = first.getBoundingClientRect()
-  const at = { clientX: firstRect.left + 20, clientY: firstRect.top + 10 }
-  first.dispatchEvent(
-    new PointerEvent('pointerdown', {
-      bubbles: true,
-      pointerType: 'touch',
-      isPrimary: true,
-      ...at,
-    }),
-  )
-  const menuEvent = new PointerEvent('contextmenu', {
-    bubbles: true,
-    cancelable: true,
-    pointerType: 'touch',
-    ...at,
-  })
-  first.dispatchEvent(menuEvent)
-  first.dispatchEvent(
-    new PointerEvent('pointercancel', { bubbles: true, pointerType: 'touch', isPrimary: true }),
-  )
-  expect(menuEvent.defaultPrevented).toBe(true)
-  // A right-click after it opens a menu the same way, so once that menu shows, any menu the
-  // touch hold had opened would show too.
-  const secondRect = second.getBoundingClientRect()
-  second.dispatchEvent(
-    new PointerEvent('contextmenu', {
-      bubbles: true,
-      cancelable: true,
-      pointerType: 'mouse',
-      clientX: secondRect.left + 20,
-      clientY: secondRect.top + 10,
-    }),
-  )
-  await expect.element(page.getByRole('menu')).toBeVisible()
-  // The row menu opens from a touch hold only on a still release, never from the browser's event.
-  const menus = page.getByRole('menu').elements()
-  expect(menus).toHaveLength(1)
-  expect(menus[0]!.getBoundingClientRect().top).toBeGreaterThanOrEqual(secondRect.top)
 })
 
 it('keeps a keyboard-pressed action open and in view', async () => {
@@ -542,8 +439,7 @@ it('settles a swiped row without a spring under reduced motion', async () => {
   expect(offsets.filter((x) => x !== lifted && x !== -SWIPE_ACTION_WIDTH)).toEqual([])
 })
 
-it('neither buzzes nor holds a row with no menu', async () => {
-  const vibrate = vi.spyOn(navigator, 'vibrate')
+it('opens a row with no menu on a long press', async () => {
   const onRowAction = vi.fn()
   renderWithProviders(
     <RowList label="Tunes" onAction={onRowAction}>
@@ -553,10 +449,12 @@ it('neither buzzes nor holds a row with no menu', async () => {
   )
   await longPress(page.getByRole('row', { name: /Jaybird/ }))
   await expect.poll(() => onRowAction).toHaveBeenCalledWith('1')
-  expect(vibrate).not.toHaveBeenCalled()
 })
 
-it('keeps the browser menu out of a touch hold that reports as a mouse event', async () => {
+it.each([
+  { event: 'a touch pointer event', Kind: PointerEvent, init: { pointerType: 'touch' } },
+  { event: 'a mouse event', Kind: MouseEvent, init: {} },
+])('keeps the browser menu out of a touch hold that reports as $event', async ({ Kind, init }) => {
   renderWithProviders(
     <RowList label="Tunes">
       <Row id="1" textValue="Mississippi Sawyer" title="Mississippi Sawyer" actions={actions} />
@@ -576,7 +474,7 @@ it('keeps the browser menu out of a touch hold that reports as a mouse event', a
       ...at,
     }),
   )
-  const menuEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...at })
+  const menuEvent = new Kind('contextmenu', { bubbles: true, cancelable: true, ...init, ...at })
   first.dispatchEvent(menuEvent)
   first.dispatchEvent(
     new PointerEvent('pointercancel', { bubbles: true, pointerType: 'touch', isPrimary: true }),

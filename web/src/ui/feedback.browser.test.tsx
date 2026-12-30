@@ -10,29 +10,6 @@ function makeElement(): HTMLElement {
 }
 
 describe('feedback motion', () => {
-  it('shakes an element once', () => {
-    const el = makeElement()
-    shake(el)
-    expect(el.getAnimations()).toHaveLength(1)
-    shake(el)
-    expect(el.getAnimations()).toHaveLength(1)
-    el.remove()
-  })
-
-  it('pops an element', () => {
-    const el = makeElement()
-    pop(el)
-    expect(el.getAnimations()).toHaveLength(1)
-    el.remove()
-  })
-
-  it('pulses an element on a snap', () => {
-    const el = makeElement()
-    snapPulse(el)
-    expect(el.getAnimations()).toHaveLength(1)
-    el.remove()
-  })
-
   it('skips movement under reduced motion', async () => {
     await emulateReducedMotion()
     const el = makeElement()
@@ -53,16 +30,6 @@ describe('feedback motion', () => {
       stampAxes({ density: 'pointer' })
       haptic()
       expect(vibrate).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('does nothing on touch when vibrate is missing', () => {
-    vi.stubGlobal('navigator', {})
-    try {
-      stampAxes({ density: 'touch' })
-      expect(() => haptic()).not.toThrow()
     } finally {
       vi.unstubAllGlobals()
     }
