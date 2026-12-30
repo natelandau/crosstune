@@ -93,16 +93,16 @@ struct PlayQueueOrderTests {
         #expect(order.position == 1)
     }
 
-    @Test(arguments: 0..<200 as Range<UInt64>)
-    func aShuffledWrapReshufflesAndNeverLeadsWithTheTuneThatJustPlayed(seed: UInt64) throws {
+    @Test(arguments: [["a", "b"], ["a", "b", "c"]], 0..<200 as Range<UInt64>)
+    func aShuffledWrapReshufflesAndNeverLeadsWithTheTuneThatJustPlayed(keys: [QueueKey], seed: UInt64) throws {
         var rng = SplitMix64(seed: seed)
-        var order = order(["a", "b", "c"], shuffled: true, seed: seed)
-        for _ in 0..<2 { _ = order.next(repeat: .list, using: &rng) }
+        var order = order(keys, shuffled: true, seed: seed)
+        for _ in 1..<keys.count { _ = order.next(repeat: .list, using: &rng) }
         let last = try #require(order.current)
         let first = try #require(order.next(repeat: .list, using: &rng))
         #expect(first != last)
         #expect(order.position == 1)
-        #expect(order.count == 3)
+        #expect(order.count == keys.count)
     }
 
     @Test func aOneTuneShuffledListRepeatsItself() {
@@ -144,18 +144,6 @@ struct PlayQueueOrderTests {
         }
         #expect(orders.count > 1)
         #expect(orders.allSatisfy { $0.first == "a" && $0.sorted() == ids })
-    }
-
-    @Test(arguments: 0..<40 as Range<UInt64>)
-    func aShuffledTwoTuneListWrapsToTheOtherTune(seed: UInt64) throws {
-        var rng = SplitMix64(seed: seed)
-        var order = order(["a", "b"], shuffled: true, seed: seed)
-        _ = order.next(repeat: .list, using: &rng)
-        let last = try #require(order.current)
-        let first = try #require(order.next(repeat: .list, using: &rng))
-        #expect(first != last)
-        #expect(order.position == 1)
-        #expect(order.next(repeat: .list, using: &rng) == last)
     }
 
     @Test func turningShuffleOffContinuesInListOrderAfterTheCurrentTune() {

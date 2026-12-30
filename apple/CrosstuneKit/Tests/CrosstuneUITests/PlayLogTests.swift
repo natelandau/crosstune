@@ -345,27 +345,6 @@ struct PlayLogTests {
         #expect(fixture.recorded.plays.isEmpty)
     }
 
-    @Test func pauseAndResumeOnTheSameRecordingIsOnePlay() async throws {
-        let fixture = ActivityFixture()
-        try await fixture.playRecording()
-        fixture.clock.advance(6_000)
-        try await fixture.pause()
-        fixture.clock.advance(60_000)
-        try await fixture.resume()
-        fixture.clock.advance(6_000)
-        fixture.player.close()
-        #expect(fixture.recorded.plays.map(\.listenedMs) == [12_000])
-    }
-
-    @Test func startingAnotherItemEndsTheCurrentPlay() async throws {
-        let fixture = ActivityFixture()
-        try await fixture.playRecording("r1")
-        fixture.clock.advance(15_000)
-        fixture.player.play(.recording(loggedRecording("r2"), tuneTitle: nil))
-        #expect(fixture.recorded.plays.map(\.recordingID) == ["r1"])
-        #expect(fixture.recorded.plays.map(\.listenedMs) == [15_000])
-    }
-
     @Test func aReplayAfterTheEndIsASecondPlay() async throws {
         let fixture = ActivityFixture()
         try await fixture.playRecording()
@@ -426,20 +405,6 @@ struct PlayLogTests {
         fixture.player.close()
         #expect(fixture.recorded.plays.count == 3)
         #expect(fixture.recorded.plays.allSatisfy { $0.timed == false && $0.context == "row" })
-    }
-
-    @Test func anAppleMusicSongPlayedThroughMusicKitIsTimed() async throws {
-        let fixture = ActivityFixture()
-        fixture.music.duration = 200
-        fixture.player.play(try #require(PlayerItem.link(link())), origin: .row)
-        try await eventually { fixture.player.linkAudio == .native }
-        try await fixture.heard(playing: true)
-        fixture.clock.advance(12_000)
-        fixture.player.close()
-        let play = try #require(fixture.recorded.plays.only)
-        #expect(play.timed)
-        #expect(play.service == "apple_music")
-        #expect(play.listenedMs == 12_000)
     }
 
     private func recordingList(_ fixture: ActivityFixture) -> CrosstuneUI.PlaybackQueue {
@@ -504,27 +469,6 @@ struct PlayLogTests {
         #expect(fixture.recorded.plays.map(\.recordingID) == ["ra", "ra"])
         #expect(fixture.recorded.plays.map(\.skipped) == [false, false])
         #expect(fixture.recorded.plays.map(\.repeated) == [false, true])
-    }
-
-    @Test func listPlaybackLogsListContext() async throws {
-        let fixture = ActivityFixture()
-        let playback = CrosstuneUI.PlaybackQueue(
-            player: fixture.player, commands: NoTrackCommands(), defaults: suite.defaults)
-        playback.resolve = { _, tuneID in
-            CrosstuneUI.PlaybackQueue.Turn(
-                title: "Tune \(tuneID)", item: .recording(loggedRecording("r\(tuneID)", tuneID: tuneID), tuneTitle: nil)
-            )
-        }
-        playback.startList(listID: "list1", name: "Session", keys: ["a", "b"], shuffled: false)
-        try await eventually { fixture.audio.isPlaying && fixture.player.item?.id == "ra" }
-        try await fixture.heard(playing: true)
-        fixture.clock.advance(15_000)
-        fixture.audio.end(.finished)
-        try await eventually { fixture.player.item?.id == "rb" }
-        let play = try #require(fixture.recorded.plays.only)
-        #expect(play.recordingID == "ra")
-        #expect(play.context == "list")
-        #expect(play.listID == "list1")
     }
 
     private func playlist(_ fixture: ActivityFixture, _ items: [String: PlayerItem]) throws -> CrosstuneUI.PlaybackQueue

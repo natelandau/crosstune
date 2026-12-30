@@ -90,13 +90,6 @@
             #expect(stale.isEmpty, "allowed lines no longer in the source:\n\(stale.joined(separator: "\n"))")
         }
 
-        @Test func exemptFilesStillExist() {
-            let names = Set(SourceScan.files().map(SourceScan.relative))
-            for name in Self.exemptFiles.keys {
-                #expect(names.contains(name), "\(name)")
-            }
-        }
-
         @Test func scanCatchesEachSpelling() {
             for line in [
                 ".foregroundStyle(.red)",

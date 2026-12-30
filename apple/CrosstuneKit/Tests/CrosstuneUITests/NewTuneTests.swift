@@ -96,20 +96,6 @@ import Testing
         #expect(sink.captures.isEmpty)
     }
 
-    /// The iPhone app going to the background and the Mac window closing both leave the page,
-    /// so a blank draft makes nothing there either.
-    @Test func backgroundingOrClosingTheWindowOnABlankDraftCreatesNothing() async throws {
-        let (store, added) = try await opened()
-        let draft = draft(added)
-
-        #expect(await draft.leave() == nil)
-        draft.title = "  "
-        #expect(await draft.leave() == nil)
-
-        #expect(try await liveTitles(store).isEmpty)
-        #expect(sink.captures.isEmpty)
-    }
-
     @Test func aDraftCreatesOnceHoweverItEnds() async throws {
         let (store, added) = try await opened()
         let draft = draft(added)

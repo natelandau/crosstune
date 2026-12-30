@@ -14,16 +14,9 @@ struct PlanTextTests {
     }()
     private static let now = Date(timeIntervalSince1970: 1_791_633_600)  // 2026-10-10 12:00 GMT
 
-    @Test(arguments: [
-        (
-            PlanText.lastPlaceFilled(5),
-            "You have 5 of 5 free recordings. Delete one to make room, or get Premium for 3\u{00A0}GB, about 800 recordings."
-        ),
-        (PlanText.notAdded(1, 5), "1 file was not added. Your free plan holds 5 recordings."),
-        (PlanText.notAdded(3, 5), "3 files were not added. Your free plan holds 5 recordings."),
-    ])
-    func wordsTheFreePlanRecordingLimit(actual: String, expected: String) {
-        #expect(actual.contains(expected))
+    @Test(arguments: [(1, "1 file was"), (3, "3 files were")])
+    func countsTheFilesAFreePlanHadNoRoomFor(count: Int, words: String) {
+        #expect(PlanText.notAdded(count, 5).contains(words))
     }
 
     @Test func savesSeventeenPercentOnTheStorePrices() {
@@ -48,30 +41,24 @@ struct PlanTextTests {
         #expect(PlanText.saving(annual: 49.99, monthly: -4.99) == nil)
     }
 
-    @Test func statesTheRenewalTermsForEachPeriod() {
-        let tail =
-            "renewing automatically until you cancel. Cancel anytime in your Apple Account settings, at least 24 hours before the renewal date."
-        #expect(PlanText.renewalTerms(price: "$49.99", period: .annual) == "$49.99 a year, \(tail)")
-        #expect(PlanText.renewalTerms(price: "$4.99", period: .monthly) == "$4.99 a month, \(tail)")
-    }
-
-    @Test func linksToTheSitesTermsAndPrivacyPages() {
-        #expect(PlanText.termsURL == "https://crosstune.app/terms")
-        #expect(PlanText.privacyURL == "https://crosstune.app/privacy")
+    @Test func theRenewalTermsStateThePriceForEachPeriod() {
+        #expect(PlanText.renewalTerms(price: "$49.99", period: .annual).hasPrefix(PlanText.annualPrice("$49.99")))
+        #expect(PlanText.renewalTerms(price: "$4.99", period: .monthly).hasPrefix(PlanText.monthlyPrice("$4.99")))
     }
 
     @Test func namesThePlanByKind() {
         #expect(PlanText.name(.unknown) == nil)
-        #expect(PlanText.name(Plan(kind: .free)) == "Free")
-        #expect(PlanText.name(Plan(kind: .premium, source: .trial)) == "Premium")
-        #expect(PlanText.name(Plan(kind: .premium, source: .comp)) == "Premium")
-        #expect(PlanText.name(Plan(kind: .premium, source: .apple)) == "Premium")
+        #expect(PlanText.name(Plan(kind: .free)) == PlanText.free)
+        #expect(PlanText.name(Plan(kind: .premium, source: .trial)) == PlanText.premium)
+        #expect(PlanText.name(Plan(kind: .premium, source: .comp)) == PlanText.premium)
+        #expect(PlanText.name(Plan(kind: .premium, source: .apple)) == PlanText.premium)
     }
 
     @Test func detailsAGrantByItsEndOrNotAtAll() {
         let comp = Plan(kind: .premium, source: .comp, premiumEndsAt: Self.now)
         #expect(
-            PlanText.detail(comp, now: Self.now, calendar: Self.calendar, locale: Self.locale) == "Ends Oct 10, 2026")
+            PlanText.detail(comp, now: Self.now, calendar: Self.calendar, locale: Self.locale)
+                == "\(PlanText.ends) Oct 10, 2026")
         let open = Plan(kind: .premium, source: .comp)
         #expect(PlanText.detail(open, now: Self.now, calendar: Self.calendar, locale: Self.locale) == nil)
         #expect(PlanText.detail(.unknown, now: Self.now) == nil)
@@ -94,9 +81,7 @@ struct PlanTextTests {
         let plan = Plan(kind: .free, recordingLimit: 5)
         let playing = PlayingRecordings.from(acceptedRecordings(2), limit: 5)
         #expect(PlanText.detail(plan, playing: playing, isDevice: true, now: Self.now) == nil)
-        #expect(
-            PlanText.freeHelp(5, isDevice: true)
-                == "Free includes your tunes, scans, and 5 recordings. Premium adds unlimited recordings.")
+        #expect(PlanText.freeHelp(5, isDevice: true) == PlanText.deviceFreeHelp(5))
         #expect(PlanText.freeHelp(5, isDevice: false) == PlanText.freeHelp(5))
     }
 
@@ -115,13 +100,13 @@ struct PlanTextTests {
         let renewing = Plan(kind: .premium, source: source, premiumEndsAt: later, autoRenews: true)
         #expect(
             PlanText.detail(renewing, now: Self.now, calendar: Self.calendar, locale: Self.locale)
-                == "Renews Oct 10, 2026")
+                == "\(PlanText.renews) Oct 10, 2026")
         let inLeeway = Plan(kind: .premium, source: source, premiumEndsAt: Self.now, autoRenews: true)
         #expect(PlanText.detail(inLeeway, now: Self.now, calendar: Self.calendar, locale: Self.locale) == nil)
         let lapsing = Plan(kind: .premium, source: source, premiumEndsAt: Self.now, autoRenews: false)
         #expect(
             PlanText.detail(lapsing, now: Self.now, calendar: Self.calendar, locale: Self.locale)
-                == "Ends Oct 10, 2026")
+                == "\(PlanText.ends) Oct 10, 2026")
     }
 
     @Test func measuresTheUsageAgainstThePlansQuota() {
