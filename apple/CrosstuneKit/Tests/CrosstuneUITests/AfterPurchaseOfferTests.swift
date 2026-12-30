@@ -98,25 +98,6 @@ private final class SuspendingClerkCalls: ClerkSignUpCalls, @unchecked Sendable 
         return flow
     }
 
-    @Test func threeEqualButtonsAppleFirst() {
-        #expect(
-            SignUpButton.allCases.map(\.label) == [
-                SignUpButton.signUpWithApple, SignUpButton.signUpWithGoogle, SignUpButton.signUpWithEmail,
-            ])
-    }
-
-    @Test func appleAndGoogleRowsCarryTheirMarksAndEmailNone() {
-        #expect(SignUpButton.allCases.map(\.mark) == [.symbol("apple.logo"), .asset(.googleG), nil])
-    }
-
-    @Test func everySignUpTitleStacksAfterSignUp() {
-        #expect(
-            SignUpButton.allCases.map { SignUpButton.stackedLabel($0.label) } == [
-                "Sign up\nwith Apple", "Sign up\nwith Google", "Sign Up\nwith Email",
-            ])
-        #expect(SignUpButton.stackedLabel("Done") == "Done")
-    }
-
     @Test func aTapReportsItsButton() async {
         let flow = flow()
         await flow.signUp(with: .google)

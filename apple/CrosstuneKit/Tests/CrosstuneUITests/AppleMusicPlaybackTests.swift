@@ -274,11 +274,12 @@ private func appleLink(url: String = songURL) -> RecordingLink {
     }
 
     @Test func fallsBackToTheEmbedWhenTheTrackIsNotFound() async throws {
-        let (player, _, _) = model(.fullTracks, found: false)
+        let (player, _, music) = model(.fullTracks, found: false)
         try await play(player)
         #expect(player.linkAudio == .embed)
         #expect(player.isExpanded)
         #expect(player.embed != nil)
+        #expect(music.calls == ["load", "stop"])
     }
 
     @Test func playsVideosAndPlaylistsInTheEmbedWithoutAsking() async throws {
@@ -333,14 +334,20 @@ private func appleLink(url: String = songURL) -> RecordingLink {
         #expect(music.calls.last == "stop")
     }
 
-    @Test func decidesAgainOnEachPlayTap() async throws {
-        let (player, access, _) = model(.fullTracks)
+    @Test(arguments: [
+        (AppleMusicAccessState.fullTracks, LinkAudio.native, AppleMusicAccessState.noSubscription, LinkAudio.embed),
+        (.noSubscription, .embed, .fullTracks, .native),
+    ])
+    func decidesAgainOnEachPlayTap(
+        first: AppleMusicAccessState, firstAudio: LinkAudio, second: AppleMusicAccessState, secondAudio: LinkAudio
+    ) async throws {
+        let (player, access, _) = model(first)
         try await play(player)
-        #expect(player.linkAudio == .native)
+        #expect(player.linkAudio == firstAudio)
         player.close()
-        access.state = .noSubscription
+        access.state = second
         try await play(player)
-        #expect(player.linkAudio == .embed)
+        #expect(player.linkAudio == secondAudio)
     }
 
     @Test func aPlayTapOnTheLoadedNativeLinkResumes() async throws {
@@ -427,23 +434,6 @@ private func appleLink(url: String = songURL) -> RecordingLink {
         await decision?.value
         #expect(music.calls.contains("load") == false)
         #expect(player.isLoaded == false)
-    }
-
-    @Test func aFailedLoadEmptiesTheQueueBeforeTheEmbed() async throws {
-        let (player, _, music) = model(.fullTracks, found: false)
-        try await play(player)
-        #expect(player.linkAudio == .embed)
-        #expect(music.calls == ["load", "stop"])
-    }
-
-    @Test func decidesAgainWhenASubscriptionStarts() async throws {
-        let (player, access, _) = model(.noSubscription)
-        try await play(player)
-        #expect(player.linkAudio == .embed)
-        player.close()
-        access.state = .fullTracks
-        try await play(player)
-        #expect(player.linkAudio == .native)
     }
 
     /// A subscription lookup that stalls counts as no full tracks once the deadline passes, so a

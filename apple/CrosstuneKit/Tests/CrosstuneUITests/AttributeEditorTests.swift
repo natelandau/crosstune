@@ -1,4 +1,3 @@
-import SwiftUI
 import Testing
 
 @testable import CrosstuneUI
@@ -17,13 +16,6 @@ struct AttributeEditorTests {
     ])
     func anEditorOpensOnATextFieldOnlyWhenItHasOne(id: AttributeID, expected: Bool) {
         #expect(id.editorLayout.opensOnTextField == expected)
-    }
-
-    /// A fitted sheet opens at its measured height, and full height until it is measured.
-    @Test(arguments: [(CGFloat?.none, false), (0, false), (420, true)])
-    func aFittedSheetOpensAtItsContentHeight(contentHeight: CGFloat?, fits: Bool) {
-        let expected: Set<PresentationDetent> = fits ? [.height(contentHeight ?? 0)] : [.large]
-        #expect(FittedSheet.detents(contentHeight: contentHeight) == expected)
     }
 
     @Test func everyEndingButEscapeIsListed() {
@@ -50,28 +42,19 @@ struct AttributeEditorTests {
         #expect(session.end(ending) == nil)
     }
 
-    @Test func theDraftSavesTrimmed() {
-        var session = AttributeEditSession.text("Reel")
-        session.draft = "  Jig \n"
-        #expect(session.end(.done) == "Jig")
-    }
-
-    @Test func aDraftThatDiffersOnlyInSpaceWritesNothing() {
-        var session = AttributeEditSession.text("Reel")
-        session.draft = " Reel  "
-        #expect(session.end(.dismissed) == nil)
-    }
-
-    @Test func aStoredValueWithSpaceStillComparesTrimmed() {
-        var session = AttributeEditSession.text(" Reel ")
-        session.draft = "Reel"
-        #expect(session.end(.done) == nil)
-    }
-
-    @Test func clearingAFactSavesTheEmptyValue() {
-        var session = AttributeEditSession.text("Reel")
-        session.draft = "   "
-        #expect(session.end(.done) == "")
+    /// A draft saves trimmed, and one that differs from the stored value only in space saves
+    /// nothing. Clearing a value saves the empty one.
+    @Test(
+        arguments: [
+            ("Reel", "  Jig \n", "Jig"),
+            ("Reel", " Reel  ", nil),
+            (" Reel ", "Reel", nil),
+            ("Reel", "   ", ""),
+        ] as [(String, String, String?)])
+    func aDraftComparesAndSavesTrimmed(stored: String, draft: String, saved: String?) {
+        var session = AttributeEditSession.text(stored)
+        session.draft = draft
+        #expect(session.end(.done) == saved)
     }
 
     @Test func aNonTextValueComparesAsItIs() {

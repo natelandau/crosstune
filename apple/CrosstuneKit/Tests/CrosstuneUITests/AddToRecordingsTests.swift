@@ -18,26 +18,28 @@ private func saved(url: String?, deleted: Bool = false) -> Recording {
 
 @MainActor
 struct AddToRecordingsTests {
-    @Test func offersAnImportableLinkWithARef() {
-        #expect(canAddToRecordings(link: link(), recordings: []))
-        #expect(FindRecordingsModel.importable == ["slippery_hill"])
+    struct OfferCase: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        let link: RecordingLink
+        var recordings: [Recording] = []
+        let offered: Bool
     }
 
-    @Test func skipsAProviderThatIsNotImportable() {
-        #expect(canAddToRecordings(link: link(provider: "youtube"), recordings: []) == false)
-    }
-
-    @Test func skipsALinkWithoutARef() {
-        #expect(canAddToRecordings(link: link(ref: nil), recordings: []) == false)
-    }
-
-    @Test func skipsALinkAlreadySaved() {
-        #expect(canAddToRecordings(link: link(), recordings: [saved(url: pageURL)]) == false)
-    }
-
-    @Test func offersALinkWhoseSavedRecordingIsGoneOrDifferent() {
-        #expect(canAddToRecordings(link: link(), recordings: [saved(url: pageURL, deleted: true)]))
-        let others = [saved(url: "https://slippery-hill.com/r/7"), saved(url: nil)]
-        #expect(canAddToRecordings(link: link(), recordings: others))
+    @Test(arguments: [
+        OfferCase(testDescription: "an importable link with a ref", link: link(), offered: true),
+        OfferCase(
+            testDescription: "a provider that is not importable", link: link(provider: "youtube"), offered: false),
+        OfferCase(testDescription: "a link without a ref", link: link(ref: nil), offered: false),
+        OfferCase(
+            testDescription: "a link already saved", link: link(), recordings: [saved(url: pageURL)], offered: false),
+        OfferCase(
+            testDescription: "a link whose saved recording is deleted", link: link(),
+            recordings: [saved(url: pageURL, deleted: true)], offered: true),
+        OfferCase(
+            testDescription: "a link beside other recordings", link: link(),
+            recordings: [saved(url: "https://slippery-hill.com/r/7"), saved(url: nil)], offered: true),
+    ])
+    func offersALinkThatCanBeImportedAndIsNotSaved(_ offer: OfferCase) {
+        #expect(canAddToRecordings(link: offer.link, recordings: offer.recordings) == offer.offered)
     }
 }

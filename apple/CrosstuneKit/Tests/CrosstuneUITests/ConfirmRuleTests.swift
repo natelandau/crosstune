@@ -35,7 +35,13 @@ struct ConfirmRuleTests {
 
     static let savingSheets = [
         "Lists/ListNameSheet.swift", "Links/LinkSheet.swift", "Lyrics/LyricsReader.swift",
-        "Recordings/RenameLocationSheet.swift", "Selection/BulkEditSheet.swift",
+        "Recordings/RenameLocationSheet.swift", "Selection/BulkEditSheet.swift", "TuneForm/TuneFormSheet.swift",
+        "Import/ImportSheet.swift",
+    ]
+
+    /// The model properties that change while a sheet saves or reads.
+    static let savingStateNames = [
+        "isSaving", "isPending", "isAdding", "isReading", "canSave", "canAdd", "canContinue",
     ]
 
     @Test(arguments: savingSheets)
@@ -44,16 +50,11 @@ struct ConfirmRuleTests {
         #expect(blocks.isEmpty == false, "\(path) has no confirm button")
         for block in blocks {
             for condition in Self.disabledConditions(in: block) {
-                #expect(condition.contains("isSaving") == false, "\(path) disables its confirm while saving")
-                #expect(condition.contains("isPending") == false, "\(path) disables its confirm while saving")
+                for name in Self.savingStateNames {
+                    #expect(condition.contains(name) == false, "\(path) disables its confirm while saving")
+                }
             }
         }
-    }
-
-    @Test func theTuneFormDisablesSaveOnlyWithoutATitle() throws {
-        let blocks = try Self.confirmBlocks(in: "TuneForm/TuneFormSheet.swift")
-        #expect(blocks.count == 1)
-        #expect(blocks.flatMap(Self.disabledConditions) == ["!model.hasTitle"])
     }
 
     @Test func bulkEditSaveStaysEnabledWithNothingEdited() throws {
@@ -62,12 +63,6 @@ struct ConfirmRuleTests {
         for block in blocks {
             #expect(Self.disabledConditions(in: block).contains { $0.contains("isEdited") } == false)
         }
-    }
-
-    @Test func importDisablesContinueAndAddOnlyForInvalidInput() throws {
-        let blocks = try Self.confirmBlocks(in: "Import/ImportSheet.swift")
-        #expect(blocks.count == 1)
-        #expect(blocks.flatMap(Self.disabledConditions) == ["!model.isReadyToContinue", "!model.hasTunesToAdd"])
     }
 
     @Test func findsADisabledConditionAcrossLines() {

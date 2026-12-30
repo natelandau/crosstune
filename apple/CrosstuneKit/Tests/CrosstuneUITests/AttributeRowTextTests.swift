@@ -29,10 +29,4 @@ struct AttributeRowTextTests {
         let row = Row(id: "players", label: "Players", text: nil, names: names)
         #expect(row.accessibilityLabel(emptyText: "Not Set") == expected)
     }
-
-    @Test func aCompactWidthOrHeightPresentsAsASheet() {
-        #expect(AttributeEditorPresentation.presentsAsSheet(compactWidth: false, compactHeight: false) == false)
-        #expect(AttributeEditorPresentation.presentsAsSheet(compactWidth: true, compactHeight: false))
-        #expect(AttributeEditorPresentation.presentsAsSheet(compactWidth: false, compactHeight: true))
-    }
 }

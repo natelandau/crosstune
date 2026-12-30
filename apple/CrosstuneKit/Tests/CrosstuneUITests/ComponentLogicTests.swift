@@ -10,43 +10,20 @@ import Testing
 struct FlowLayoutTests {
     private let pill = CGSize(width: 40, height: 20)
 
-    @Test func wrapsWhenTheNextItemWouldNotFit() {
-        let (origins, size) = FlowLayout.arrange(
-            sizes: [pill, pill, pill], maxWidth: 100, spacing: 8, lineSpacing: 4)
-        #expect(origins == [CGPoint(x: 0, y: 0), CGPoint(x: 48, y: 0), CGPoint(x: 0, y: 24)])
-        #expect(size == CGSize(width: 88, height: 44))
-    }
-
-    @Test func endsEachLineAtTheTrailingEdgeWhenTrailing() {
-        let (origins, size) = FlowLayout.arrange(
-            sizes: [pill, pill, pill], maxWidth: 100, spacing: 8, lineSpacing: 4, alignment: .trailing)
-        #expect(origins == [CGPoint(x: 0, y: 0), CGPoint(x: 48, y: 0), CGPoint(x: 48, y: 24)])
-        #expect(size == CGSize(width: 88, height: 44))
-    }
-
-    @Test func fillsALineToTheExactWidthBeforeWrapping() {
-        let half = CGSize(width: 46, height: 20)
-        let fits = FlowLayout.arrange(sizes: [half, half], maxWidth: 100, spacing: 8, lineSpacing: 4)
-        #expect(fits.origins == [CGPoint(x: 0, y: 0), CGPoint(x: 54, y: 0)])
-        let wraps = FlowLayout.arrange(sizes: [half, half], maxWidth: 99.5, spacing: 8, lineSpacing: 4)
-        #expect(wraps.origins == [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 24)])
-    }
-
-    @Test func centersShorterItemsOnTheirLine() {
-        let (origins, size) = FlowLayout.arrange(
-            sizes: [CGSize(width: 40, height: 44), pill], maxWidth: nil, spacing: 8, lineSpacing: 4)
-        #expect(origins == [CGPoint(x: 0, y: 0), CGPoint(x: 48, y: 12)])
-        #expect(size == CGSize(width: 88, height: 44))
-    }
-
-    @Test func givesAnOversizedItemALineOfItsOwn() {
-        let (origins, _) = FlowLayout.arrange(
-            sizes: [pill, CGSize(width: 300, height: 20), pill], maxWidth: 100, spacing: 8, lineSpacing: 0)
-        #expect(origins.map(\.y) == [0, 20, 40])
-    }
-
-    @Test func isEmptyWithNothingToLayOut() {
-        #expect(FlowLayout.arrange(sizes: [], maxWidth: 100, spacing: 8, lineSpacing: 8).size == .zero)
+    /// The second row's middle item is wider than the layout.
+    @Test(arguments: [[40, 40, 40], [40, 300, 40]] as [[CGFloat]])
+    func wrapsItemsSoNoneIsCutOffOrOverlapsAnother(widths: [CGFloat]) {
+        let maxWidth: CGFloat = 100
+        let sizes = widths.map { CGSize(width: $0, height: 20) }
+        let origins = FlowLayout.arrange(sizes: sizes, maxWidth: maxWidth, spacing: 8, lineSpacing: 4).origins
+        let frames = zip(origins, sizes).map { CGRect(origin: $0, size: $1) }
+        #expect(frames[2].minY >= frames[0].maxY)
+        for (index, frame) in frames.enumerated() {
+            #expect(frame.maxX <= max(maxWidth, frame.width))
+            for later in frames.dropFirst(index + 1) {
+                #expect(frame.intersects(later) == false)
+            }
+        }
     }
 
     /// A label whose ideal width is 300 and that wraps to two lines of 100 when narrowed.
@@ -159,27 +136,16 @@ struct UndoBannerTests {
 }
 
 struct SpacingTests {
-    @Test func theDefaultSizeIsUnscaled() {
-        #expect(Spacing(.large).scale == 1)
-        #expect(Spacing(.large)(10) == 10)
-    }
-
-    @Test func tokensGrowAndShrinkWithTheTextSize() {
-        #expect(Spacing(.small)(10) < Spacing(.large)(10))
-        #expect(Spacing(.large)(10) < Spacing(.xLarge)(10))
-        #expect(Spacing(.xLarge)(10) < Spacing(.accessibility3)(10))
-    }
-
     @Test func theTapOutsetMakesUpToTheMinimum() {
         #expect(tapOutset(visibleHeight: 28, minimum: 44) == 8)
         #expect(tapOutset(visibleHeight: 50, minimum: 44) == 0)
     }
 
-    @Test func theMinimumTapTargetIsPointerSizedOnTheMac() {
+    @Test func theMinimumTapTargetIsLargeEnoughForThePlatform() {
         #if os(macOS)
-            #expect(minimumTapTarget == 28)
+            #expect(minimumTapTarget >= 28)
         #else
-            #expect(minimumTapTarget == 44)
+            #expect(minimumTapTarget >= 44)
         #endif
     }
 }

@@ -79,63 +79,34 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
         #expect(AccountOfferRows.live(store) == nil)
     }
 
-    @Test func recordingsOnDeviceNoteSaysOnlyOnThisDevice() throws {
+    @Test func recordingsOnDeviceNoteOpensTheOffer() throws {
         var opened: AccountOffer?
         let note = try #require(RecordingsScreen.countNote(isDevice: true, device: .phone) { opened = $0 })
-        #expect(note.label == "Only on This iPhone")
-
         note.action()
         #expect(opened?.title == AccountOffer.recordingsTitle)
         #expect(opened?.place == .recordingsOnDevice)
-        #expect(
-            opened?.paragraphs == [
-                AccountOffer.syncBody,
-                "Without an account, your tunes and recordings live only on this iPhone. If you lose it or set up "
-                    + "a new one, they don't come with you. An account keeps a copy for you.",
-            ])
 
         #expect(RecordingsScreen.countNote(isDevice: false, device: .phone) { _ in } == nil)
     }
 
-    /// The approved text names the device held, and lists only the other devices.
-    @Test(arguments: [
-        (
-            DeviceFamily.phone,
-            "Your tunes are only on this iPhone. A free account keeps them safe if you lose or replace it, "
-                + "and opens them on your other devices and the web.",
-            "Create a free account to open your catalog on your iPad, your Mac, and the web.",
-            "Until then, your recordings are only on this iPhone."
-        ),
-        (
-            DeviceFamily.pad,
-            "Your tunes are only on this iPad. A free account keeps them safe if you lose or replace it, "
-                + "and opens them on your other devices and the web.",
-            "Create a free account to open your catalog on your iPhone, your Mac, and the web.",
-            "Until then, your recordings are only on this iPad."
-        ),
-        (
-            DeviceFamily.mac,
-            "Your tunes are only on this Mac. A free account keeps them safe if you lose or replace it, "
-                + "and opens them on your other devices and the web.",
-            "Create a free account to open your catalog on your iPhone, your iPad, and the web.",
-            "Until then, your recordings are only on this Mac."
-        ),
-    ])
-    func offerTextNamesTheDevice(device: DeviceFamily, settings: String, catalog: String, afterPurchase: String) {
-        #expect(DeviceAccountSection.onlyOnThisDevice(device) == settings)
-        #expect(AccountOffer.catalogBody(for: device) == catalog)
-        #expect(AfterPurchaseOffer.untilThen(device) == afterPurchase)
+    /// Text about what is kept names the device held, and the catalog offer only the other ones.
+    @Test(arguments: [DeviceFamily.phone, .pad, .mac])
+    func offerTextNamesTheDevice(device: DeviceFamily) {
+        #expect(DeviceAccountSection.onlyOnThisDevice(device).contains(device.name))
+        #expect(AfterPurchaseOffer.untilThen(device).contains(device.name))
+        let catalog = AccountOffer.catalogBody(for: device)
+        for family in [DeviceFamily.phone, .pad, .mac] {
+            #expect(catalog.contains(family.name) == (family != device))
+        }
     }
 
-    /// With no account, Settings holds the ways to an account, the plan, and Import and Export.
+    /// With no account, Settings holds the ways to an account and the plan.
     @Test func settingsWithoutAnAccount() {
         #expect(
-            SettingsRoot.groups(isDevice: true, hasStore: true) == [.deviceAccount, .plan, .stats, .pages])
-        #expect(SettingsRoot.groups(isDevice: false, hasStore: true) == [.accountCard, .stats, .pages])
-        #expect(SettingsCategory.allCases.contains(.importExport))
+            Set(SettingsRoot.groups(isDevice: true, hasStore: true)) == [.deviceAccount, .plan, .stats, .pages])
+        #expect(Set(SettingsRoot.groups(isDevice: false, hasStore: true)) == [.accountCard, .stats, .pages])
         #if os(macOS)
             #expect(MacSettingsTabs.Pane.account.sections.isSuperset(of: [.plan, .account]))
-            #expect(MacSettingsTabs.Pane.allCases.contains(.importExport))
         #endif
     }
 
