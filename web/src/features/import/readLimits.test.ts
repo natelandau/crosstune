@@ -24,17 +24,23 @@ const readEndOfList = (text: string) => {
 }
 const longText = 'a'.repeat(MOST_CELL_CHARACTERS)
 const wideRow = `a${','.repeat(MOST_CELLS / 10 - 1)}b\n`
+// In quotes, because the parser finds the end of a quoted cell much faster.
+const longRow = `"${longText}"\n`
 const rowsOfLongText = MOST_CHARACTERS / MOST_CELL_CHARACTERS
 const NAMES = '|Tune|Key|\n|--|--|\n'
-/** Tables whose names differ, so each adds a column to the joined table. */
-const manyTables = (count: number) =>
-  Array.from({ length: count }, (_, index) => `|Tune|n${index}|\n|--|--|\n|a|b|`).join('\n\n')
+/** Two small tables. Joined, each row of the second gets an empty cell for each name of the first. */
+const wideJoinedTables = [
+  `|Tune${Array.from({ length: 1_000 }, (_, index) => `|n${index}`).join('')}|`,
+  '|--'.repeat(1_001),
+  '',
+  `|Tune|Key|\n|--|--|\n${'|a|b|\n'.repeat(1_000)}`,
+].join('\n')
 
 it.each<[string, Reader, string]>([
   ['cells in a file', file, `${wideRow.repeat(10)}a,b`],
   ['cells in pasted cells', paste, `${wideRow.repeat(10)}a,b`.replaceAll(',', '\t')],
-  ['cells in joined Markdown tables', readMarkdownTable, manyTables(1_500)],
-  ['text in a file', file, `${longText}\n`.repeat(rowsOfLongText + 1)],
+  ['cells in joined Markdown tables', readMarkdownTable, wideJoinedTables],
+  ['text in a file', file, longRow.repeat(rowsOfLongText + 1)],
   ['text in one cell of a file', file, `${longText}a,b`],
   ['text in one pasted cell', paste, `${longText}a\tb`],
   ['text in one Markdown cell', readMarkdownTable, `${NAMES}|${longText}a|b|`],
@@ -73,7 +79,7 @@ it('reads as many cells as the limit allows', () => {
 })
 
 it('reads as many characters as the limit allows', () => {
-  expect(file(`${longText}\n`.repeat(rowsOfLongText))).toHaveLength(rowsOfLongText)
+  expect(file(longRow.repeat(rowsOfLongText))).toHaveLength(rowsOfLongText)
 })
 
 it.each<[string, Reader, string, unknown]>([
