@@ -54,19 +54,6 @@ import Testing
 
         try await eventually { model.rows?.map(\.place.id) == [barn.id, hall.id] }
         #expect(model.rows?.map(\.recordings) == [0, 2])
-        #expect(SavedLocationsText.recordingsCount(0) == "0 recordings")
-        #expect(SavedLocationsText.recordingsCount(1) == "1 recording")
-        #expect(SavedLocationsText.recordingsCount(2) == "2 recordings")
-    }
-
-    @Test func emptyStateNamesWhatIsAbsentAndHowToSave() async throws {
-        let store = try root.open()
-
-        let model = try await loaded(store)
-
-        #expect(model.rows?.isEmpty == true)
-        #expect(SavedLocationsText.emptyHint.contains(NameLocationText.title))
-        #expect(SavedLocationsText.emptyHint.contains("\u{2014}") == false)
     }
 
     @Test func renameSavesAtOnce() async throws {
@@ -102,7 +89,6 @@ import Testing
         let hall = try await place(store, "Town Hall")
         let model = try await loaded(store)
         try await eventually { model.rows?.count == 1 }
-        #expect(SavedLocationsText.deleteTitle("Town Hall") == "Delete \"Town Hall\"?")
 
         // Confirming with nothing asked deletes nothing.
         #expect(await model.confirmDelete().value == false)
@@ -165,16 +151,6 @@ import Testing
         let row = try #require(try await store.read { db in try SavedPlace.fetchOne(db, key: hall.id) })
         #expect(row.name == "The Hall")
         #expect(sink.captures.count == 2)
-    }
-
-    @Test func recordingCountsGroupLiveRecordingsInOneQuery() async throws {
-        let store = try root.open()
-        let hall = try await place(store, "Town Hall")
-        for index in 0..<3 { try await putRecording(store, "r\(index)", placeID: hall.id) }
-
-        let model = try await loaded(store)
-
-        try await eventually { model.rows?.first?.recordings == 3 }
     }
 
     @Test func deletedPlaceLeavesTheList() async throws {

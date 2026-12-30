@@ -42,7 +42,8 @@ private let preparedOnce = Result { () throws -> PreparedScan in
         }
     }
 
-    @Test func reportsEachScanStoredWithHowItCameIn() async throws {
+    @Test(arguments: [(ScanVia.documentScanner, "document_scanner"), (.photoLibrary, "photo_library")])
+    func reportsEachScanStoredWithHowItCameIn(via: ScanVia, sent: String) async throws {
         let store = try root.open()
         let tuneID = try await tune(store)
         let model = TuneModel(store: store, tuneID: tuneID, analytics: sink.client)
@@ -52,22 +53,10 @@ private let preparedOnce = Result { () throws -> PreparedScan in
                 ScanPick(name: "page 1") { try preparedOnce.get() },
                 ScanPick.data(name: "broken.heic") { Data([0x00, 0x01]) },
                 ScanPick(name: "page 2") { try preparedOnce.get() },
-            ], via: .documentScanner)
+            ], via: via)
 
-        let expected = try await added("document_scanner", tuneID: tuneID, in: store)
+        let expected = try await added(sent, tuneID: tuneID, in: store)
         #expect(expected.count == 2)
-        #expect(sink.captures == expected)
-    }
-
-    @Test func reportsAPhotoFromTheLibrary() async throws {
-        let store = try root.open()
-        let tuneID = try await tune(store)
-        let model = TuneModel(store: store, tuneID: tuneID, analytics: sink.client)
-
-        await model.scans.add([ScanPick(name: "Photo 1") { try preparedOnce.get() }], via: .photoLibrary)
-
-        let expected = try await added("photo_library", tuneID: tuneID, in: store)
-        #expect(expected.count == 1)
         #expect(sink.captures == expected)
     }
 
