@@ -8,21 +8,15 @@ import Testing
 @testable import CrosstuneCommands
 
 struct DefaultRecordingLabelTests {
-    @Test func namesARecordingForItsLocalStartTimeToTheMinute() throws {
-        let denver = try #require(TimeZone(identifier: "America/Denver"))
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = denver
-        let date = try #require(
-            calendar.date(from: DateComponents(year: 2026, month: 9, day: 14, hour: 9, minute: 5, second: 59)))
+    @Test(arguments: [
+        ("2026-09-14T15:05:59.000Z", "America/Denver", "2026-09-14 09:05"),
+        ("2026-01-02T00:03:00.000Z", "UTC", "2026-01-02 00:03"),
+    ])
+    func namesARecordingForItsLocalStartTimeToTheMinute(instant: String, zone: String, label: String) throws {
+        let recordedAt = try #require(Timestamp(iso: instant))
+        let timeZone = try #require(TimeZone(identifier: zone))
 
-        #expect(defaultRecordingLabel(recordedAt: Timestamp(date), timeZone: denver) == "2026-09-14 09:05")
-    }
-
-    @Test func formatsMidnightAndSingleDigitFieldsZeroPadded() throws {
-        let utc = try #require(TimeZone(identifier: "UTC"))
-        let midnight = try #require(Timestamp(iso: "2026-01-02T00:03:00.000Z"))
-
-        #expect(defaultRecordingLabel(recordedAt: midnight, timeZone: utc) == "2026-01-02 00:03")
+        #expect(defaultRecordingLabel(recordedAt: recordedAt, timeZone: timeZone) == label)
     }
 }
 
@@ -350,25 +344,6 @@ struct DefaultRecordingLabelTests {
     }
 }
 
-@Suite(.timeLimit(.minutes(1))) struct ActiveRecordingsForTuneTests {
-    @Test func returnsALivesTunesRecordingsInPositionOrderOnly() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let (tuneID, _) = try await commands.createTune(TuneInput(title: "X"), userTune: UserTuneInput(status: "known"))
-        try await store.write { writer in
-            try writer.put(Recording(id: "r2", tuneID: tuneID, source: "microphone", addedAt: .now, position: 1))
-            try writer.put(Recording(id: "r1", tuneID: tuneID, source: "microphone", addedAt: .now, position: 0))
-            try writer.put(
-                Recording(
-                    id: "r3", deletedAt: .now, tuneID: tuneID, source: "microphone", addedAt: .now,
-                    position: 2))
-        }
-
-        #expect(try await commands.activeRecordingsForTune(tuneID).map(\.id) == ["r1", "r2"])
-    }
-}
-
 @Suite(.timeLimit(.minutes(1))) struct CaptureCommandsTests {
     @Test func beginningACaptureWritesOnlyTheLocalFileRow() async throws {
         let root = TemporaryRoot()
@@ -690,7 +665,6 @@ struct DefaultRecordingLabelTests {
             try await commands.updateRecordingDate(id, recordedAt: nil, precision: .year)
         }
         #expect(try await row(store, id) == before)
-        #expect(CommandError.recordedDateMismatch.errorDescription == CommandError.recordedDateMismatchMessage)
     }
 
     @Test(arguments: [

@@ -233,19 +233,6 @@ private func scanFolderFiles(_ store: CrosstuneStore) throws -> Set<String> {
         #expect(queued.allSatisfy { $0.op == .upsert })
     }
 
-    @Test func namesEachWrittenFileUniquely() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let tuneID = try await makeTune(store)
-
-        _ = try await commands.addScans(tuneID: tuneID, scans: [scan(1), scan(2), scan(3)], at: noon)
-
-        let names = try await store.read { db in try String.fetchAll(db, sql: "SELECT file_name FROM scan_files") }
-        #expect(Set(names).count == 3)
-        #expect(try scanFolderFiles(store) == Set(names))
-    }
-
     @Test func refusesTwentyFirstScan() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

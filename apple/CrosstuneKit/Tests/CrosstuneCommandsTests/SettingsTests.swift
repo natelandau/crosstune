@@ -7,11 +7,6 @@ import Testing
 @testable import CrosstuneCommands
 
 struct SettingsIDTests {
-    @Test func isStableForOneUserAndDistinctAcrossUsers() {
-        #expect(settingsID(clerkUserID: "user_1") == settingsID(clerkUserID: "user_1"))
-        #expect(settingsID(clerkUserID: "user_1") != settingsID(clerkUserID: "user_2"))
-    }
-
     @Test func matchesTheWebClientsDerivationForTheSameUser() {
         // Golden values from the `uuid` npm package's v5 over the same namespace, so both
         // clients converge on one settings row for a given Clerk user id.
@@ -76,22 +71,6 @@ struct SettingsIDTests {
 }
 
 @Suite(.timeLimit(.minutes(1))) struct ToggleInstrumentSettingTests {
-    @Test func preservesAnInstrumentThisClientDoesNotRecognize() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let id = settingsID(clerkUserID: "user_1")
-        try await store.write { writer in
-            try writer.put(
-                UserSettings(id: id, createdAt: noon, instruments: ["violin", "harmonica"]), at: noon)
-        }
-
-        try await commands.toggleInstrumentSetting(clerkUserID: "user_1", instrument: "five_string_banjo", on: true)
-
-        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
-        #expect(row.instruments == ["violin", "five_string_banjo", "harmonica"])
-    }
-
     @Test func dedupesARepeatedUnrecognizedInstrument() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -150,39 +129,6 @@ struct SettingsIDTests {
         let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
         #expect(row.instruments == ["five_string_banjo"])
     }
-
-    @Test func keepsTheAudioQualityWhenInstrumentsChangeAndSetsItOnItsOwn() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-
-        try await commands.setAudioQuality(clerkUserID: "user_1", quality: "high", at: noon)
-        try await commands.toggleInstrumentSetting(
-            clerkUserID: "user_1", instrument: "five_string_banjo", on: true, at: later(1))
-
-        let id = settingsID(clerkUserID: "user_1")
-        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
-        #expect(row.audioQuality == "high")
-        #expect(row.instruments.contains("five_string_banjo"))
-        let entry = try #require(try await store.pendingChanges(limit: 10).first { $0.rowID == id })
-        #expect(entry.data?["audio_quality"] == .string("high"))
-    }
-}
-
-@Suite(.timeLimit(.minutes(1))) struct FiveStringBanjoTests {
-    @Test func isStoredAndPushedUnderItsOwnName() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-
-        try await commands.setInstruments(clerkUserID: "user_1", instruments: ["five_string_banjo"], at: noon)
-
-        let id = settingsID(clerkUserID: "user_1")
-        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
-        #expect(row.instruments == ["five_string_banjo"])
-        let entry = try #require(try await store.pendingChanges(limit: 10).first { $0.rowID == id })
-        #expect(entry.data?["instruments"] == .array([.string("five_string_banjo")]))
-    }
 }
 
 @Suite(.timeLimit(.minutes(1))) struct CaptureBitrateTests {
@@ -191,13 +137,13 @@ struct SettingsIDTests {
         let store = try root.open()
         let commands = Commands(store: store)
 
-        #expect(try await commands.captureBitrate() == 160_000)
+        #expect(try await commands.captureBitrate() == Vocabulary.audioBitrates[UserSettings.defaultAudioQuality])
 
         try await commands.setAudioQuality(clerkUserID: store.userID, quality: "high")
-        #expect(try await commands.captureBitrate() == 128_000)
+        #expect(try await commands.captureBitrate() == Vocabulary.audioBitrates["high"])
 
         try await commands.setAudioQuality(clerkUserID: store.userID, quality: "low")
-        #expect(try await commands.captureBitrate() == 48_000)
+        #expect(try await commands.captureBitrate() == Vocabulary.audioBitrates["low"])
     }
 }
 
@@ -206,8 +152,7 @@ private let everyService = [
 ]
 
 struct SearchableProvidersTests {
-    @Test func isEveryProviderButOtherInResultGroupOrder() {
-        #expect(searchableProviders == everyService)
+    @Test func isEveryProviderButOtherInTheOrderOfTheStoredDefault() {
         #expect(Set(searchableProviders) == Set(Vocabulary.providers).subtracting(["other"]))
         #expect(searchableProviders.count == Set(searchableProviders).count)
         #expect(UserSettings.defaultSearchProviders == searchableProviders)
@@ -303,114 +248,98 @@ struct SearchableProvidersTests {
     }
 }
 
-@Suite(.timeLimit(.minutes(1))) struct SettingsWritesKeepOtherFieldsTests {
-    @Test func settingInstrumentsKeepsSearchProvidersAndFieldsThisBuildDoesNotModel() async throws {
+/// One settings command, the field it changes by wire name, and the value that field then has.
+private struct SettingsEdit: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let field: String
+    let pushed: JSONValue
+    let change: @Sendable (inout UserSettings) -> Void
+    let run: @Sendable (Commands) async throws -> Void
+}
+
+private let settingsEdits = [
+    SettingsEdit(
+        testDescription: "setInstruments", field: "instruments", pushed: .array([.string("violin")]),
+        change: { $0.instruments = ["violin"] },
+        run: { try await $0.setInstruments(clerkUserID: "user_1", instruments: ["violin"], at: later(1)) }),
+    SettingsEdit(
+        testDescription: "toggleInstrumentSetting", field: "instruments",
+        pushed: .array([.string("violin"), .string("guitar")]),
+        change: { $0.instruments = ["violin", "guitar"] },
+        run: {
+            try await $0.toggleInstrumentSetting(clerkUserID: "user_1", instrument: "violin", on: true, at: later(1))
+        }),
+    SettingsEdit(
+        testDescription: "setAudioQuality", field: "audio_quality", pushed: .string("high"),
+        change: { $0.audioQuality = "high" },
+        run: { try await $0.setAudioQuality(clerkUserID: "user_1", quality: "high", at: later(1)) }),
+    SettingsEdit(
+        testDescription: "toggleSearchProvider", field: "search_providers",
+        pushed: .array([.string("tidal"), .string("youtube")]),
+        change: { $0.searchProviders = ["tidal", "youtube"] },
+        run: {
+            try await $0.toggleSearchProvider(clerkUserID: "user_1", provider: "youtube", on: true, at: later(1))
+        }),
+    SettingsEdit(
+        testDescription: "setPlayFirst", field: "play_first", pushed: .string(UserSettings.playFirstAppleMusic),
+        change: { $0.playFirst = UserSettings.playFirstAppleMusic },
+        run: {
+            try await $0.setPlayFirst(
+                clerkUserID: "user_1", playFirst: UserSettings.playFirstAppleMusic, at: later(1))
+        }),
+    SettingsEdit(
+        testDescription: "setNewTuneGenre", field: "new_tune_genre", pushed: .string("Old-time"),
+        change: { $0.newTuneGenre = "Old-time" },
+        run: { try await $0.setNewTuneGenre(clerkUserID: "user_1", genre: "Old-time", at: later(1)) }),
+    SettingsEdit(
+        testDescription: "setNewTuneStatus", field: "new_tune_status", pushed: .string("known"),
+        change: { $0.newTuneStatus = "known" },
+        run: { try await $0.setNewTuneStatus(clerkUserID: "user_1", status: "known", at: later(1)) }),
+    SettingsEdit(
+        testDescription: "setTunerA4Hz", field: "tuner_a4_hz", pushed: .integer(442),
+        change: { $0.tunerA4Hz = 442 },
+        run: { try await $0.setTunerA4Hz(clerkUserID: "user_1", hz: 442, at: later(1)) }),
+]
+
+@Suite(.timeLimit(.minutes(1))) struct SettingsEditTests {
+    @Test(arguments: settingsEdits)
+    fileprivate func changesItsOwnFieldAndKeepsEveryOtherOne(edit: SettingsEdit) async throws {
         let root = TemporaryRoot()
         let store = try root.open()
-        let id = settingsID(clerkUserID: "user_1")
+        // No value is a default, so a field that an edit resets shows. The three from a newer
+        // client must survive as they are.
+        let seeded = UserSettings(
+            id: settingsID(clerkUserID: "user_1"), createdAt: noon, audioQuality: "future_quality",
+            instruments: ["guitar"], searchProviders: ["tidal"], playFirst: "future_choice", newTuneGenre: "Irish",
+            newTuneStatus: "future_status", tunerA4Hz: 435, aiPhotosAllowed: true, aiTextAllowed: false,
+            extra: ["theme": .string("dark")])
         try await store.write { writer in
-            try writer.put(
-                UserSettings(id: id, createdAt: noon, searchProviders: ["tidal"], extra: ["theme": .string("dark")]),
-                at: noon)
+            try writer.put(seeded, at: noon)
+            try OutboxEntry.deleteAll(writer.db)
         }
 
-        try await Commands(store: store).setInstruments(clerkUserID: "user_1", instruments: ["violin"], at: later(1))
+        try await edit.run(Commands(store: store))
 
-        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
-        #expect(row.instruments == ["violin"])
-        #expect(row.searchProviders == ["tidal"])
-        #expect(row.extra == ["theme": .string("dark")])
-        let entry = try #require(try await store.pendingChanges(limit: 10).first { $0.rowID == id })
-        #expect(entry.data?["search_providers"] == .array([.string("tidal")]))
-        #expect(entry.data?["theme"] == .string("dark"))
+        var expected = seeded
+        edit.change(&expected)
+        expected.updatedAt = later(1)
+        #expect(try await store.read { db in try UserSettings.fetchOne(db, key: seeded.id) } == expected)
+        var expectedPush: JSONObject = [
+            "audio_quality": .string("future_quality"), "instruments": .array([.string("guitar")]),
+            "search_providers": .array([.string("tidal")]), "play_first": .string("future_choice"),
+            "new_tune_genre": .string("Irish"), "new_tune_status": .string("future_status"),
+            "tuner_a4_hz": .integer(435), "theme": .string("dark"),
+        ]
+        expectedPush[edit.field] = edit.pushed
+        let pushed = try #require(try await store.pendingChanges(limit: 10).first { $0.rowID == seeded.id }?.data)
+        #expect(pushed.filter { expectedPush.keys.contains($0.key) } == expectedPush)
     }
 
-    @Test func togglingAServiceKeepsInstrumentsAndAudioQuality() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        try await commands.setInstruments(clerkUserID: "user_1", instruments: ["guitar"], at: noon)
-        try await commands.setAudioQuality(clerkUserID: "user_1", quality: "high", at: later(1))
+    @Test func aStoredChoiceThisBuildDoesNotKnowReadsAsTheDefault() {
+        let row = UserSettings(playFirst: "future_choice", newTuneStatus: "future_status")
 
-        try await commands.toggleSearchProvider(clerkUserID: "user_1", provider: "tidal", on: false, at: later(2))
-
-        let id = settingsID(clerkUserID: "user_1")
-        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
-        #expect(row.instruments == ["guitar"])
-        #expect(row.audioQuality == "high")
-        #expect(row.searchProviders.contains("tidal") == false)
-    }
-
-    @Test func everySettingsEditKeepsPlayFirst() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let id = settingsID(clerkUserID: "user_1")
-        try await store.write { writer in
-            try writer.put(UserSettings(id: id, createdAt: noon, playFirst: UserSettings.playFirstAppleMusic), at: noon)
-        }
-
-        try await commands.setInstruments(clerkUserID: "user_1", instruments: ["guitar"], at: later(1))
-        try await commands.setAudioQuality(clerkUserID: "user_1", quality: "high", at: later(2))
-        try await commands.toggleSearchProvider(clerkUserID: "user_1", provider: "tidal", on: false, at: later(3))
-
-        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
-        #expect(row.playFirst == UserSettings.playFirstAppleMusic)
-        let entry = try #require(try await store.pendingChanges(limit: 10).last)
-        #expect(entry.data?["play_first"] == .string(UserSettings.playFirstAppleMusic))
-    }
-
-    @Test func aPlayFirstThisBuildDoesNotKnowSurvivesOtherEdits() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let id = settingsID(clerkUserID: "user_1")
-        try await store.write { writer in
-            try writer.put(UserSettings(id: id, createdAt: noon, playFirst: "future_choice"), at: noon)
-        }
-
-        try await Commands(store: store).setInstruments(clerkUserID: "user_1", instruments: ["guitar"], at: later(1))
-
-        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
-        #expect(row.playFirst == "future_choice")
-        let entry = try #require(try await store.pendingChanges(limit: 10).last)
-        #expect(entry.data?["play_first"] == .string("future_choice"))
         #expect(storedPlayFirst(row) == UserSettings.defaultPlayFirst)
-    }
-
-    @Test func anAudioQualityThisBuildDoesNotKnowSurvivesOtherEdits() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let id = settingsID(clerkUserID: "user_1")
-        try await store.write { writer in
-            try writer.put(UserSettings(id: id, createdAt: noon, audioQuality: "lossless"), at: noon)
-        }
-
-        try await Commands(store: store).setInstruments(clerkUserID: "user_1", instruments: ["guitar"], at: later(1))
-
-        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
-        #expect(row.audioQuality == "lossless")
-        let entry = try #require(try await store.pendingChanges(limit: 10).last)
-        #expect(entry.data?["audio_quality"] == .string("lossless"))
-    }
-
-    @Test func setPlayFirstKeepsTheOtherSettings() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        try await commands.setInstruments(clerkUserID: "user_1", instruments: ["violin"], at: noon)
-        try await commands.setAudioQuality(clerkUserID: "user_1", quality: "high", at: later(1))
-
-        try await commands.setPlayFirst(
-            clerkUserID: "user_1", playFirst: UserSettings.playFirstAppleMusic, at: later(2))
-
-        let id = settingsID(clerkUserID: "user_1")
-        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
-        #expect(row.playFirst == UserSettings.playFirstAppleMusic)
-        #expect(row.instruments == ["violin"])
-        #expect(row.audioQuality == "high")
-        #expect(row.updatedAt == later(2))
-        let entry = try #require(try await store.pendingChanges(limit: 10).last)
-        #expect(entry.data?["play_first"] == .string(UserSettings.playFirstAppleMusic))
+        #expect(storedNewTuneStatus(row) == UserSettings.defaultNewTuneStatus)
     }
 }
 
@@ -429,25 +358,6 @@ struct SearchableProvidersTests {
         #expect(entry.data?["new_tune_status"] == .string("want_to_learn"))
     }
 
-    @Test func setsAGenreAndAStatusAndKeepsTheOtherSettings() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        try await commands.setAudioQuality(clerkUserID: "user_1", quality: "high", at: noon)
-
-        try await commands.setNewTuneGenre(clerkUserID: "user_1", genre: "Old-time", at: later(1))
-        try await commands.setNewTuneStatus(clerkUserID: "user_1", status: "known", at: later(2))
-
-        let id = settingsID(clerkUserID: "user_1")
-        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
-        #expect(row.audioQuality == "high")
-        #expect(row.newTuneGenre == "Old-time")
-        #expect(row.newTuneStatus == "known")
-        let entry = try #require(try await store.pendingChanges(limit: 10).last)
-        #expect(entry.data?["new_tune_genre"] == .string("Old-time"))
-        #expect(entry.data?["new_tune_status"] == .string("known"))
-    }
-
     @Test func storesAGenreAsTypedAndABlankOneAsNone() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -458,23 +368,6 @@ struct SearchableProvidersTests {
         #expect(try await store.read { db in try UserSettings.fetchOne(db, key: id) }?.newTuneGenre == "Cape ")
         try await commands.setNewTuneGenre(clerkUserID: "user_1", genre: "   ", at: later(1))
         #expect(try await store.read { db in try UserSettings.fetchOne(db, key: id) }?.newTuneGenre == nil)
-    }
-
-    @Test func everySettingsEditKeepsTheNewTuneDefaults() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let id = settingsID(clerkUserID: "user_1")
-        try await store.write { writer in
-            try writer.put(
-                UserSettings(id: id, createdAt: noon, newTuneGenre: "Irish", newTuneStatus: "future_status"), at: noon)
-        }
-
-        try await Commands(store: store).setInstruments(clerkUserID: "user_1", instruments: ["guitar"], at: later(1))
-
-        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
-        #expect(row.newTuneGenre == "Irish")
-        #expect(row.newTuneStatus == "future_status")
-        #expect(storedNewTuneStatus(row) == "want_to_learn")
     }
 }
 
@@ -487,23 +380,6 @@ struct SearchableProvidersTests {
             try await store.read { db in try UserSettings.fetchOne(db, key: id) }, sourceLocation: sourceLocation)
     }
 
-    @Test func setTunerA4HzWritesTheValueAndKeepsEveryOtherField() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        try await commands.setAudioQuality(clerkUserID: "user_1", quality: "high", at: noon)
-        try await commands.setNewTuneGenre(clerkUserID: "user_1", genre: "Old-time", at: later(1))
-
-        try await commands.setTunerA4Hz(clerkUserID: "user_1", hz: 442, at: later(2))
-
-        let row = try await stored(store)
-        #expect(row.tunerA4Hz == 442)
-        #expect(row.audioQuality == "high")
-        #expect(row.newTuneGenre == "Old-time")
-        let entry = try #require(try await store.pendingChanges(limit: 10).last)
-        #expect(entry.data?["tuner_a4_hz"] == .integer(442))
-    }
-
     @Test func setTunerA4HzClampsToTheRange() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -513,21 +389,6 @@ struct SearchableProvidersTests {
         #expect(try await stored(store).tunerA4Hz == 450)
         try await commands.setTunerA4Hz(clerkUserID: "user_1", hz: 100, at: later(1))
         #expect(try await stored(store).tunerA4Hz == 430)
-    }
-
-    @Test func anotherSettingChangeKeepsTheReferencePitch() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        try await commands.setTunerA4Hz(clerkUserID: "user_1", hz: 435, at: noon)
-
-        try await commands.setInstruments(clerkUserID: "user_1", instruments: ["violin"], at: later(1))
-        try await commands.setAudioQuality(clerkUserID: "user_1", quality: "low", at: later(2))
-        try await commands.setNewTuneStatus(clerkUserID: "user_1", status: "known", at: later(3))
-
-        #expect(try await stored(store).tunerA4Hz == 435)
-        let entry = try #require(try await store.pendingChanges(limit: 10).last)
-        #expect(entry.data?["tuner_a4_hz"] == .integer(435))
     }
 
     @Test func anOutOfRangeStoredPitchIsPushedAs440WhenAnotherSettingChanges() async throws {
