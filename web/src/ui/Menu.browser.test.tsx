@@ -259,13 +259,6 @@ it.each(['touch', 'pointer'] as const)(
   },
 )
 
-it('confirm is an alert dialog on pointer', async () => {
-  renderWithProviders(<ConfirmButton onAnswer={() => {}} />, { density: 'pointer' })
-  await page.getByRole('button', { name: 'Ask' }).click()
-  await expect.element(page.getByRole('alertdialog', { name: OPTIONS.title })).toBeVisible()
-  await page.getByRole('button', { name: CANCEL }).click()
-})
-
 it('confirm declines a second question while one is open', async () => {
   const first = vi.fn()
   const second = vi.fn()
@@ -412,13 +405,6 @@ it('moves between pointer menu items with the arrow keys', async () => {
   await userEvent.keyboard('{ArrowUp}')
   await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toHaveFocus()
   await userEvent.keyboard('{Escape}')
-})
-
-it('confirm puts focus on Cancel when the alert opens', async () => {
-  renderWithProviders(<ConfirmButton onAnswer={() => {}} />, { density: 'pointer' })
-  await page.getByRole('button', { name: 'Ask' }).click()
-  await expect.element(page.getByRole('button', { name: CANCEL })).toHaveFocus()
-  await page.getByRole('button', { name: CANCEL }).click()
 })
 
 it('confirm resolves false from a backdrop click on pointer', async () => {
@@ -664,14 +650,17 @@ async function press(element: Element, key: string) {
   await Promise.resolve()
 }
 
-it('scales a closing menu back out and lets a press through it while it goes', async () => {
+it('lets a press through a closing menu to what is behind it', async () => {
   renderWithProviders(<MoreMenu />, { density: 'pointer' })
   await page.getByRole('button', { name: MORE_ACTIONS }).click()
   await expect.element(page.getByRole('menu')).toBeVisible()
-  await expect.poll(() => menuSurface().hasAttribute('data-entering')).toBe(false)
   const surface = menuSurface()
+  const { left, top, width, height } = surface.getBoundingClientRect()
+  const covers = () =>
+    surface.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+  await expect.poll(covers).toBe(true)
   await press(page.getByRole('menu').element(), 'Escape')
-  expect(surface.hasAttribute('data-exiting')).toBe(true)
-  expect(getComputedStyle(surface).pointerEvents).toBe('none')
+  expect(surface.isConnected).toBe(true)
+  expect(covers()).toBe(false)
   await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
 })

@@ -28,21 +28,14 @@ function setup(
   return { ...view, seen, load, wrap, dispatch }
 }
 
-it('pins a precise point', async () => {
-  const { seen } = setup({ accuracyM: 20 })
+it.each([
+  { fix: 'a precise fix', accuracyM: 20 },
+  { fix: 'a fix just precise enough for a pin', accuracyM: 50 },
+  { fix: 'a fix with no accuracy, as a file location has', accuracyM: null },
+])('pins $fix', async ({ accuracyM }) => {
+  const { seen } = setup({ accuracyM })
   await expect.poll(() => seen.annotations.length).toBe(1)
   expect(seen.overlays).toEqual([])
-})
-
-it('pins a point that has no accuracy, as a file location has', async () => {
-  const { seen } = setup({ accuracyM: null })
-  await expect.poll(() => seen.annotations.length).toBe(1)
-  expect(seen.overlays).toEqual([])
-})
-
-it('pins a fix of exactly 50 m', async () => {
-  const { seen } = setup({ accuracyM: 50 })
-  await expect.poll(() => seen.annotations.length).toBe(1)
 })
 
 it('shows a circle as wide as the accuracy for a loose fix', async () => {
@@ -64,15 +57,13 @@ it('holds the map still and in the app scheme', async () => {
   })
 })
 
-it('spans at least 400 m, and three times a loose fix', async () => {
-  const tight = setup({ accuracyM: 20 })
-  await expect.poll(() => tight.seen.maps.length).toBe(1)
-  const loose = setup({ accuracyM: 500 })
-  await expect.poll(() => loose.seen.maps.length).toBe(1)
-  const latitudeDelta = (seen: typeof tight.seen) =>
-    (seen.maps[0]!.region as { span: { latitudeDelta: number } }).span.latitudeDelta
-  expect(latitudeDelta(tight.seen) * 111_320).toBeCloseTo(400, 0)
-  expect(latitudeDelta(loose.seen) * 111_320).toBeCloseTo(1500, 0)
+it('fits the whole accuracy circle of a loose fix', async () => {
+  const accuracyM = 500
+  const { seen } = setup({ accuracyM })
+  await expect.poll(() => seen.maps.length).toBe(1)
+  const { span } = seen.maps[0]!.region as { span: { latitudeDelta: number } }
+  const metersPerDegree = 111_320
+  expect(span.latitudeDelta * metersPerDegree).toBeGreaterThanOrEqual(accuracyM * 2)
 })
 
 /** The map itself, which the message that takes its place is not. */

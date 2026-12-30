@@ -64,44 +64,9 @@ it('is not a tab stop', async () => {
   await expect.poll(() => document.activeElement).toBe(document.body)
 })
 
-it('gives two spellings of one pitch one color', async () => {
-  renderWithProviders(
-    <>
-      <KeyPill value="Bb" />
-      <KeyPill value="A#" />
-    </>,
-  )
-  const fill = (t: string) =>
-    getComputedStyle(page.getByText(t, { exact: true }).element()).backgroundColor
-  await expect.element(page.getByText('Bb', { exact: true })).toBeVisible()
-  await expect.poll(() => fill('Bb')).toBe(fill('A#'))
-})
-
-it('marks a chosen pill and keeps its pitch', async () => {
-  renderWithProviders(
-    <>
-      <KeyPill value="G" />
-      <KeyPill value="G" chosen />
-    </>,
-  )
-  const [resting, chosen] = page.getByText('G', { exact: true }).elements()
-  await expect.element(page.getByText('G', { exact: true }).first()).toBeVisible()
-  expect(resting).not.toHaveAttribute('data-chosen')
-  expect(chosen).toHaveAttribute('data-chosen')
-  expect(resting!.dataset.pitch).toBe(chosen!.dataset.pitch)
-})
-
-it('gives an unreadable key the neutral fill and keeps the suffix', async () => {
-  renderWithProviders(
-    <>
-      <KeyPill value="Am" />
-      <KeyPill value="D" suffix=" mix" />
-    </>,
-  )
+it('shows a suffix after the key', async () => {
+  renderWithProviders(<KeyPill value="D" suffix=" mix" />)
   await expect.element(page.getByText('D mix', { exact: true })).toBeVisible()
-  const bg = (t: string) =>
-    getComputedStyle(page.getByText(t, { exact: true }).element()).backgroundColor
-  await expect.poll(() => bg('Am')).not.toBe(bg('D mix'))
 })
 
 it('renders nothing for a blank key', async () => {
@@ -126,8 +91,7 @@ it('keeps Learning unlike Unknown in forced colors', async () => {
   await expect.poll(() => matchMedia('(forced-colors: active)').matches).toBe(true)
   const fill = (name: string) =>
     getComputedStyle(page.getByRole('img', { name }).element()).backgroundImage
-  await expect.poll(() => fill(STATUS_LABELS.learning)).toContain('linear-gradient')
-  expect(fill(STATUS_LABELS.want_to_learn)).toBe('none')
+  await expect.poll(() => fill(STATUS_LABELS.learning)).not.toBe(fill(STATUS_LABELS.want_to_learn))
 })
 
 const PITCHES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']

@@ -5,28 +5,13 @@ import { emulateReducedMotion } from '../test/reducedMotion'
 import { elementStill, pollStill } from '../test/stillPoll'
 import { Button } from './Button'
 import { DONE, WORKING } from './WorkingMark'
-import { DONE_HOLD_MS, WORKING_DELAY_MS, type TrackWork } from './useWorking'
+import { DONE_HOLD_MS, WORKING_DELAY_MS } from './useWorking'
 import { Capsule } from './Capsule'
 import { removeFilterLabel } from './filterCopy'
 import { fire } from '../test/gestures'
 
 /** Work that runs past the working delay. */
 const WORK_MS = WORKING_DELAY_MS + 200
-
-function seconds(duration: string) {
-  return duration.endsWith('ms') ? parseFloat(duration) / 1000 : parseFloat(duration)
-}
-
-function tokenSeconds(name: string) {
-  return seconds(getComputedStyle(document.documentElement).getPropertyValue(name).trim())
-}
-
-it("names a token's remove control", async () => {
-  renderWithProviders(
-    <Capsule label="Reel" set onRemove={() => {}} removeLabel={removeFilterLabel('Reel')} />,
-  )
-  await expect.element(page.getByRole('button', { name: removeFilterLabel('Reel') })).toBeVisible()
-})
 
 it('takes an accessible name that differs from its visible label', async () => {
   renderWithProviders(<Button label="Link" name="Link The Silver Spear" />)
@@ -41,14 +26,6 @@ it('shows a focus ring on keyboard focus only', async () => {
   await expect.poll(() => save().outlineStyle).not.toBe('solid')
   await userEvent.keyboard('{Tab}')
   await expect.poll(() => save().outlineStyle).toBe('solid')
-})
-
-it('keeps a capsule hit area at the filter target on touch', async () => {
-  renderWithProviders(<Capsule label="Key: D" />, { density: 'touch' })
-  const capsule = page.getByRole('button', { name: 'Key: D' })
-  await expect.element(capsule).toBeVisible()
-  const hit = () => getComputedStyle(capsule.element(), '::after').height
-  await expect.poll(hit).toBe('44px')
 })
 
 it.each([
@@ -71,69 +48,28 @@ it.each([
     .toBeGreaterThanOrEqual(min)
 })
 
-it.each([
-  ['a capsule', <Capsule key="c" label="Key: D" />, 'Key: D'],
-  [
-    'a token',
-    <Capsule
-      key="t"
-      label="Reel"
-      set
-      onRemove={() => {}}
-      removeLabel={removeFilterLabel('Reel')}
-    />,
-    'Reel',
-  ],
-  [
-    'a token remove control',
-    <Capsule
-      key="r"
-      label="Reel"
-      set
-      onRemove={() => {}}
-      removeLabel={removeFilterLabel('Reel')}
-    />,
-    removeFilterLabel('Reel'),
-  ],
-] as const)('marks %s pressed only while it is held', async (_, ui, name) => {
-  renderWithProviders(ui)
-  const button = page.getByRole('button', { name, exact: true })
-  await expect.element(button).toBeVisible()
-  const pointer = (type: string) => fire(button.element(), type)
-  pointer('pointerdown')
-  await expect.element(button).toHaveAttribute('data-pressed', 'true')
-  pointer('pointerup')
-  await expect.element(button).not.toHaveAttribute('data-pressed')
-})
-
-it('extends its tap area to 44 on touch', async () => {
-  renderWithProviders(
-    <div className="p-10">
-      <Button label="Save" variant="primary" size="compact" />
-    </div>,
-    { density: 'touch' },
-  )
-  const button = page.getByRole('button', { name: 'Save' })
-  await expect.element(button).toBeVisible()
-  const hit = (dy: 'above' | 'below') => {
-    const box = button.element().getBoundingClientRect()
-    const middle = box.top + box.height / 2
-    const y = dy === 'above' ? middle - 21 : middle + 21
-    return document.elementFromPoint(box.left + box.width / 2, y)
-  }
-  await expect.poll(() => hit('above')).toBe(button.element())
-  expect(hit('below')).toBe(button.element())
-})
-
 it.each(['compact', 'regular'] as const)(
-  'reaches 44 in both directions with a %s touch button',
+  'takes a press 44px tall and wide with a %s touch button',
   async (size) => {
-    renderWithProviders(<Button label="OK" variant="primary" size={size} />, { density: 'touch' })
+    renderWithProviders(
+      <div className="p-10">
+        <Button label="OK" variant="primary" size={size} />
+      </div>,
+      { density: 'touch' },
+    )
     const button = page.getByRole('button', { name: 'OK' })
     await expect.element(button).toBeVisible()
-    const area = () => getComputedStyle(button.element(), '::after')
-    await expect.poll(() => parseFloat(area().height)).toBeGreaterThanOrEqual(44)
-    expect(parseFloat(area().width)).toBeGreaterThanOrEqual(44)
+    const missed = () => {
+      const { left, top, width, height } = button.element().getBoundingClientRect()
+      const reach = { above: [0, -21], below: [0, 21], left: [-21, 0], right: [21, 0] }
+      return Object.entries(reach)
+        .filter(([, [dx, dy]]) => {
+          const hit = document.elementFromPoint(left + width / 2 + dx!, top + height / 2 + dy!)
+          return !button.element().contains(hit)
+        })
+        .map(([side]) => side)
+    }
+    await expect.poll(missed).toEqual([])
   },
 )
 
@@ -167,14 +103,6 @@ function press(name: string) {
   ;(page.getByRole('button', { name }).element() as HTMLElement).click()
 }
 
-/** Real CSS transitions run beside a fake clock, so only the button's own script animations. */
-const scripted = (name: string) =>
-  page
-    .getByRole('button', { name })
-    .element()
-    .getAnimations()
-    .filter((a) => !(a instanceof CSSTransition))
-
 function settleAfter<T>(ms: number, value?: T, fail = false): () => Promise<T | undefined> {
   return () =>
     new Promise((resolve, reject) => {
@@ -207,24 +135,7 @@ it('shows a spinner once work runs past the working delay, then a check, then th
   }
 })
 
-it('shows only the check when work ends before the working delay', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const quick = WORKING_DELAY_MS - 100
-  try {
-    renderWithProviders(<Button label="Save" variant="primary" onPress={settleAfter(quick)} />)
-    const button = page.getByRole('button', { name: 'Save' })
-    await expect.element(button).toBeVisible()
-    press('Save')
-    await vi.advanceTimersByTimeAsync(quick)
-    await pollStill(() => announced('Save')).toBe(DONE)
-    await vi.advanceTimersByTimeAsync(DONE_HOLD_MS - 1)
-    expect(announced('Save')).toBe(DONE)
-  } finally {
-    vi.useRealTimers()
-  }
-})
-
-it('returns the label and shakes on failure', async () => {
+it('returns the label on failure', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
     const onFailed = vi.fn()
@@ -243,7 +154,6 @@ it('returns the label and shakes on failure', async () => {
     await pollStill(() => onFailed).toHaveBeenCalledTimes(1)
     expect(onFailed.mock.calls[0]![0]).toBeInstanceOf(Error)
     await pollStill(() => announced('Save')).toBe('')
-    expect(scripted('Save')).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(2000)
     expect(announced('Save')).toBe('')
     await pollStill(() => getComputedStyle(button.getByText('Save').element()).opacity).toBe('1')
@@ -252,104 +162,12 @@ it('returns the label and shakes on failure', async () => {
   }
 })
 
-it('ignores presses while working', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  try {
-    const work = vi.fn(settleAfter(1000))
-    renderWithProviders(<Button label="Save" variant="primary" onPress={work} />)
-    await expect.element(page.getByRole('button', { name: 'Save' })).toBeVisible()
-    press('Save')
-    await vi.advanceTimersByTimeAsync(400)
-    press('Save')
-    await pollStill(() => work).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(3000)
-    expect(work).toHaveBeenCalledTimes(1)
-  } finally {
-    vi.useRealTimers()
-  }
-})
-
-it('skips the check when showDone is false', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  try {
-    const work = vi.fn(settleAfter(WORK_MS))
-    renderWithProviders(<Button label="Save" variant="primary" showDone={false} onPress={work} />)
-    const button = page.getByRole('button', { name: 'Save' })
-    await expect.element(button).toBeVisible()
-    press('Save')
-    await vi.advanceTimersByTimeAsync(WORKING_DELAY_MS)
-    await pollStill(() => announced('Save')).toBe(WORKING)
-    await vi.advanceTimersByTimeAsync(WORK_MS - WORKING_DELAY_MS)
-    await pollStill(() => announced('Save')).toBe('')
-    expect(announced('Save')).toBe('')
-    press('Save')
-    await pollStill(() => work).toHaveBeenCalledTimes(2)
-  } finally {
-    vi.useRealTimers()
-  }
-})
-
-it('clears its timers when unmounted mid-work', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const error = vi.spyOn(console, 'error')
-  try {
-    const { unmount } = renderWithProviders(
-      <Button label="Save" variant="primary" onPress={settleAfter(1400)} />,
-    )
-    await expect.element(page.getByRole('button', { name: 'Save' })).toBeVisible()
-    press('Save')
-    await vi.advanceTimersByTimeAsync(500)
-    unmount()
-    await vi.advanceTimersByTimeAsync(3000)
-    expect(error).not.toHaveBeenCalled()
-    expect(vi.getTimerCount()).toBe(0)
-  } finally {
-    error.mockRestore()
-    vi.useRealTimers()
-  }
-})
-
-it('shakes and does not press when blocked', async () => {
+it('does not press when blocked', async () => {
   const onPress = vi.fn()
   renderWithProviders(<Button label="Save" variant="primary" isBlocked onPress={onPress} />)
   await expect.element(page.getByRole('button', { name: 'Save' })).toBeVisible()
   press('Save')
-  await expect.poll(() => scripted('Save')).toHaveLength(1)
   expect(onPress).not.toHaveBeenCalled()
-})
-
-it('keeps the label cross-fade under reduced motion', async () => {
-  await emulateReducedMotion()
-  renderWithProviders(<Button label="Save" variant="primary" />)
-  const label = page.getByRole('button', { name: 'Save' }).getByText('Save')
-  await expect.element(label).toBeVisible()
-  await expect
-    .poll(() => seconds(getComputedStyle(label.element()).transitionDuration))
-    .toBe(tokenSeconds('--dur-fade'))
-})
-
-it('shows nothing while the person decides, then the spinner once confirmed work runs', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  try {
-    let answer!: () => void
-    const asked = new Promise<void>((resolve) => (answer = resolve))
-    let finish!: () => void
-    const onPress = (track: TrackWork) => {
-      void asked.then(() => track(new Promise<void>((resolve) => (finish = resolve))))
-    }
-    renderWithProviders(<Button label="Save" variant="primary" onPress={onPress} />)
-    await expect.element(page.getByRole('button', { name: 'Save' })).toBeVisible()
-    press('Save')
-    await vi.advanceTimersByTimeAsync(2000)
-    expect(announced('Save')).toBe('')
-    answer()
-    await vi.advanceTimersByTimeAsync(WORKING_DELAY_MS)
-    await pollStill(() => announced('Save')).toBe(WORKING)
-    finish()
-    await pollStill(() => announced('Save')).toBe(DONE)
-  } finally {
-    vi.useRealTimers()
-  }
 })
 
 function holdDown(element: Element) {

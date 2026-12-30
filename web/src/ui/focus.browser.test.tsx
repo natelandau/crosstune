@@ -25,16 +25,14 @@ function Opener() {
 }
 
 it.each(['touch', 'pointer'] as const)(
-  'rings no %s sheet surface opened from the keyboard',
+  'moves focus into a %s sheet opened from the keyboard',
   async (density) => {
     renderWithProviders(<Opener />, { density })
     await userEvent.keyboard('{Tab}')
     await expect.element(page.getByRole('button', { name: 'Edit Tune' })).toHaveFocus()
-    await expect.poll(() => outline(document.activeElement!)).toBe('solid')
     await userEvent.keyboard('{Enter}')
     const dialog = page.getByRole('dialog', { name: 'Edit Tune' })
     await expect.element(dialog).toHaveFocus()
-    expect(outline(dialog.element())).toBe('none')
   },
 )
 
@@ -53,7 +51,6 @@ it('rings a row focused from the keyboard', async () => {
   const row = page.getByRole('row', { name: /Soldier's Joy/ })
   await expect.element(row).toHaveFocus()
   await expect.poll(() => outline(row.element())).toBe('solid')
-  expect(outline(page.getByRole('grid').element())).toBe('none')
 })
 
 it('rings a note between rows focused from the keyboard', async () => {

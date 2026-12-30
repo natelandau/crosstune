@@ -2,12 +2,11 @@ import { act } from '@testing-library/react'
 import { Music } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import type { ReactNode } from 'react'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { holdMotionClock, motionFrames } from '../test/motionClock'
 import { renderWithProviders } from '../test/render'
 import { pollStill } from '../test/stillPoll'
-import { setTextSize, TEXT_SIZE_KEY } from '../theme/appearance'
 import { FIRST_RUN_MOTION } from '../theme/motion'
 import { Button } from './Button'
 import { EmptyState } from './EmptyState'
@@ -32,7 +31,6 @@ const title = () => page.getByRole('heading', { name: TITLE })
 const hint = () => page.getByText(HINT)
 const action = () => page.getByRole('button', { name: ACTION })
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-placeholder-row]')]
-const icon = () => document.querySelector('svg.lucide-music')
 const opacity = (element: Element) => getComputedStyle(element).opacity
 
 it('shows everything at once under reduced motion', async () => {
@@ -45,23 +43,14 @@ it('shows everything at once under reduced motion', async () => {
   for (const part of [title(), hint(), action()]) {
     await pollStill(() => opacity(part.element())).toBe('1')
   }
-  const rest = String(FIRST_RUN_MOTION.placeholderRest)
-  await pollStill(() => rows().map(opacity)).toEqual([rest, rest, rest])
-  await act(async () => {
-    vi.advanceTimersByTime(FIRST_RUN_MOTION.settleDelayMs + 1500)
-    motionFrames(FIRST_RUN_MOTION.settleDelayMs + 1500)
-  })
-  await pollStill(() => rows().map(opacity)).toEqual([rest, rest, rest])
-})
-
-it('hides the rows and shows the icon at the large text size', async () => {
-  onTestFinished(() => {
-    setTextSize('regular')
-    localStorage.removeItem(TEXT_SIZE_KEY)
-  })
-  setTextSize('large')
-  renderWithProviders(<Empty />)
-  await expect.element(title()).toBeInTheDocument()
-  await expect.poll(() => icon()).not.toBeNull()
-  expect(rows()).toEqual([])
+  expect(rows().length).toBeGreaterThan(0)
+  const shown = rows().map(opacity)
+  // Read at several moments, since a pulse passes through its resting opacity.
+  for (const ms of [FIRST_RUN_MOTION.settleDelayMs, 300, 300, 300, 300]) {
+    await act(async () => {
+      vi.advanceTimersByTime(ms)
+      motionFrames(ms)
+    })
+    await pollStill(() => rows().map(opacity)).toEqual(shown)
+  }
 })

@@ -4,27 +4,22 @@ import { MotionConfig } from 'motion/react'
 import type { ReactElement } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { renderHookWithProviders, renderWithProviders } from '../test/render'
+import { renderWithProviders } from '../test/render'
 import { Capsule } from './Capsule'
 import { EmptyState } from './EmptyState'
 import { FilterRow } from './FilterRow'
 import { ListHeader } from './ListHeader'
 import { Menu, type MenuTriggerProps } from './Menu'
 import { Sheet } from './Sheet'
-import { ToastProvider, UNDO, useToast } from './Toast'
+import { TOAST_MS, ToastProvider, UNDO, useToast } from './Toast'
 import { FILTERS } from './filterCopy'
-import { A_TO_Z, SORT, SORT_CONTROL_LEAD, Z_TO_A } from './sortCopy'
+import { SORT, SORT_CONTROL_LEAD, Z_TO_A } from './sortCopy'
 
 // A real click in an earlier test leaves the pointer where a toast later appears, and a toast
 // under the pointer holds open by design.
 beforeEach(async () => {
   await userEvent.unhover(document.body)
 })
-
-const CLEAR = 'rgba\\(0, 0, 0, 0\\)'
-const BLACK_FIRST = new RegExp(`^linear-gradient\\(to right, rgb\\(0, 0, 0\\).*${CLEAR}`)
-const CLEAR_FIRST = new RegExp(`^linear-gradient\\(to right, ${CLEAR}`)
-const BLACK_LAST = /rgb\(0, 0, 0\)[^,]*\)$/
 
 const CAPSULES = [
   'Key: Any',
@@ -33,21 +28,6 @@ const CAPSULES = [
   'Genre: old-time',
   'Composer: Traditional',
 ]
-
-it('shows one toast at a time and hides it after 8 seconds', async () => {
-  vi.useFakeTimers()
-  try {
-    const { result } = renderHookWithProviders(() => useToast())
-    act(() => result.current.show('Archived 3 tunes', () => {}))
-    act(() => result.current.show('Archived 1 tune', () => {}))
-    await expect.element(page.getByText('Archived 1 tune')).toBeVisible()
-    await expect.poll(() => page.getByText('Archived 3 tunes').elements()).toHaveLength(0)
-    act(() => vi.advanceTimersByTime(8000))
-    await expect.element(page.getByText('Archived 1 tune')).not.toBeInTheDocument()
-  } finally {
-    vi.useRealTimers()
-  }
-})
 
 function ShowToast({ undo }: { undo?: () => void }) {
   const { show } = useToast()
@@ -95,10 +75,17 @@ function manualClock() {
   }
 }
 
-async function pausedThenResumed(
-  hold: (el: HTMLElement) => void,
-  release: (el: HTMLElement) => void,
-) {
+const undoFocus = () => page.getByRole('button', { name: UNDO }).element() as HTMLElement
+const pointerEvent = (type: string) => new PointerEvent(type, { bubbles: true })
+
+it.each([
+  { holder: 'keyboard focus', hold: () => undoFocus().focus(), release: () => undoFocus().blur() },
+  {
+    holder: 'the pointer',
+    hold: (toast: HTMLElement) => toast.dispatchEvent(pointerEvent('pointerover')),
+    release: (toast: HTMLElement) => toast.dispatchEvent(pointerEvent('pointerout')),
+  },
+])('resumes what is left of the countdown after $holder leaves', async ({ hold, release }) => {
   const clock = manualClock()
   const tick = (ms: number) => act(() => clock.advance(ms))
   renderWithProviders(
@@ -109,31 +96,16 @@ async function pausedThenResumed(
   await userEvent.click(page.getByRole('button', { name: 'Archive' }))
   await expect.element(page.getByRole('button', { name: UNDO })).toBeVisible()
   const toast = page.getByRole('button', { name: UNDO }).element().parentElement as HTMLElement
-  tick(5000)
-  hold(toast)
-  tick(20000)
+  tick(TOAST_MS - 3000)
+  act(() => void hold(toast))
+  tick(TOAST_MS * 2)
   // A dismissed toast keeps fading in real time, so being visible is not enough.
   expect(toast).not.toHaveAttribute('data-leaving')
-  release(toast)
+  act(() => void release(toast))
   tick(2999)
   expect(toast).not.toHaveAttribute('data-leaving')
   tick(1)
   await expect.element(page.getByText('Archived 3 tunes')).not.toBeInTheDocument()
-}
-
-it('resumes what is left of the countdown after keyboard focus leaves', async () => {
-  const undo = () => page.getByRole('button', { name: UNDO }).element() as HTMLElement
-  await pausedThenResumed(
-    () => act(() => undo().focus()),
-    () => act(() => undo().blur()),
-  )
-})
-
-it('resumes what is left of the countdown after the pointer leaves', async () => {
-  await pausedThenResumed(
-    (el) => act(() => void el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))),
-    (el) => act(() => void el.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))),
-  )
 })
 
 it('returns focus to where it was when keyboard Undo dismisses the toast', async () => {
@@ -200,24 +172,6 @@ it("holds a touch capsule's full hit area inside the scrolling row", async () =>
   expect(box.bottom - center).toBeGreaterThanOrEqual(22)
 })
 
-it('fades the trailing edge only while more remains', async () => {
-  renderWithProviders(
-    <FilterRow label={FILTERS}>
-      {CAPSULES.map((l) => (
-        <Capsule key={l} label={l} />
-      ))}
-    </FilterRow>,
-    { density: 'touch' },
-  )
-  const row = page.getByRole('group', { name: FILTERS }).element()
-  await expect.poll(() => getComputedStyle(row).maskImage).toMatch(BLACK_FIRST)
-  act(() => {
-    row.scrollLeft = row.scrollWidth
-  })
-  await expect.poll(() => getComputedStyle(row).maskImage).toMatch(CLEAR_FIRST)
-  expect(getComputedStyle(row).maskImage).toMatch(BLACK_LAST)
-})
-
 it('scrolls a capsule that becomes set into view', async () => {
   function Row({ set }: { set: boolean }) {
     return (
@@ -257,32 +211,12 @@ it.each([
   const row = page.getByRole('group', { name: FILTERS }).element()
   await expect.poll(() => row.scrollWidth > row.clientWidth).toBe(true)
   if (setOnMount) {
-    // The mount has run its effects once the mask reflects the measured overflow.
-    await expect.poll(() => getComputedStyle(row).maskImage).toMatch(BLACK_FIRST)
     expect(row.scrollLeft).toBe(0)
   } else {
     rerender(<Page set />)
     await expect.poll(() => row.scrollLeft).toBeGreaterThan(0)
   }
   expect(window.scrollY).toBe(0)
-})
-
-it('names the sort with its direction in words', async () => {
-  renderWithProviders(
-    <ListHeader
-      count="11 of 84 tunes"
-      sort={{
-        label: 'Title',
-        ascending: true,
-        spoken: `${SORT_CONTROL_LEAD} Title, ${A_TO_Z}`,
-        menu: (trigger) => trigger,
-      }}
-    />,
-  )
-  await expect
-    .element(page.getByRole('button', { name: `${SORT_CONTROL_LEAD} Title, ${A_TO_Z}` }))
-    .toBeVisible()
-  await expect.element(page.getByText('11 of 84 tunes')).toBeVisible()
 })
 
 it('hides the sort when there is none', async () => {

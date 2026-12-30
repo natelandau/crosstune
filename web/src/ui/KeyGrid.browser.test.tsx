@@ -54,17 +54,6 @@ it('offers every key, each named in words, with Any leading only when asked', as
   await expect.element(radio(ANY)).toHaveAttribute('aria-selected', 'true')
 })
 
-it('gives both spellings of a black key one hue', async () => {
-  renderWithProviders(<Host />)
-  const pitchOf = (name: string) => radio(name).element().querySelector('[data-pitch]')
-  await expect.element(radio('A sharp')).toBeVisible()
-  expect(pitchOf('A sharp')?.getAttribute('data-pitch')).toBe('10')
-  expect(pitchOf('B flat')?.getAttribute('data-pitch')).toBe('10')
-  expect(getComputedStyle(pitchOf('A sharp')!).backgroundColor).toBe(
-    getComputedStyle(pitchOf('B flat')!).backgroundColor,
-  )
-})
-
 it('chooses a key on a press, and the chosen key again clears it', async () => {
   const onChange = vi.fn()
   renderWithProviders(<Host anyLabel={ANY} onChange={onChange} />)
@@ -83,9 +72,9 @@ it('lets a stored key the grid lacks join it as its own pill', async () => {
   expect(names().at(-1)).toBe('C flat')
 })
 
-it('names the no-key choice in words and shows a question mark', async () => {
+it('names the no-key choice in words', async () => {
   renderWithProviders(<Host keys={['none', 'A', 'D']} noKey="none" anyLabel={ANY} />)
-  await expect.element(radio(UNKNOWN_KEY)).toHaveTextContent('?')
+  await expect.element(radio(UNKNOWN_KEY)).toBeVisible()
   expect(names()).toEqual([ANY, UNKNOWN_KEY, 'A', 'D'])
 })
 

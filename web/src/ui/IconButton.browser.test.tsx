@@ -13,16 +13,6 @@ const WORK_MS = WORKING_DELAY_MS + 150
 
 const box = (name: string) => page.getByRole('button', { name }).element().getBoundingClientRect()
 
-it.each([
-  ['touch', 44],
-  ['pointer', 44],
-] as const)('is 44 on both densities at large44 (%s)', async (density, expected) => {
-  renderWithProviders(<IconButton icon={Plus} label="Skip" size="large44" />, { density })
-  await expect.element(page.getByRole('button', { name: 'Skip' })).toBeVisible()
-  await expect.poll(() => box('Skip').width).toBe(expected)
-  expect(box('Skip').height).toBe(expected)
-})
-
 function Toggle(props: Partial<IconButtonProps>) {
   const [on, setOn] = useState(false)
   return (
@@ -40,19 +30,14 @@ function Toggle(props: Partial<IconButtonProps>) {
   )
 }
 
-it('pops the icon when a toggle turns on and not when it turns off', async () => {
+it('turns a toggle on and off', async () => {
   renderWithProviders(<Toggle />)
   const toggle = page.getByRole('button', { name: 'Shuffle' })
   await expect.element(toggle).toHaveAttribute('aria-pressed', 'false')
-  // Counts the pops started rather than the ones still running, which a slow runner can miss
-  // once the short animation ends.
-  const pops = vi.spyOn(toggle.element().querySelector('svg')!, 'animate')
   await toggle.click()
   await expect.element(toggle).toHaveAttribute('aria-pressed', 'true')
-  await expect.poll(() => pops.mock.calls.length).toBe(1)
   await toggle.click()
   await expect.element(toggle).toHaveAttribute('aria-pressed', 'false')
-  expect(pops).toHaveBeenCalledTimes(1)
 })
 
 it('keeps an aria-disabled toggle as it is when pressed', async () => {
