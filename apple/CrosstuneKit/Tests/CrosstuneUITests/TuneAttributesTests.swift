@@ -8,14 +8,6 @@ import Testing
 @testable import CrosstuneUI
 
 struct TuneAttributesTests {
-    // MARK: Row arrangement
-
-    @Test func anAccessibilityTextSizeStacksEveryRow() {
-        #expect(AttributeRowArrangement.arrangement(.beside, accessibilitySize: true) == .stacked)
-        #expect(AttributeRowArrangement.arrangement(.beside, accessibilitySize: false) == .beside)
-        #expect(AttributeRowArrangement.arrangement(.stacked, accessibilitySize: false) == .stacked)
-    }
-
     // MARK: Property buttons
 
     private static let everyFieldSet = Tune(

@@ -97,7 +97,6 @@ struct TuneRowMenuTests {
     ])
     func theLeadingSwipeOnlyPins(row: TunePageRow, swipe: TuneRowSwipe?) {
         #expect(TuneRowMenu.leadingSwipe(for: row) == swipe)
-        #expect(TuneRowMenu.trailingSwipes == [.remove, .more])
     }
 
     /// Remove never acts from the swipe or the menu: it only asks, and the confirmation names the

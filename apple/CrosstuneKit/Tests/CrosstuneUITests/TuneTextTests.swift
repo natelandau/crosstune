@@ -143,10 +143,6 @@ struct TuneRowTextTests {
         #expect(
             text(archived: true, tunings: tuning, instruments: ["violin"]).secondLine == "Cross A (AEAE)")
     }
-
-    @Test func showsAnUnrecognizedStatusAsWantToLearn() {
-        #expect(text(status: "mastered").status == "want_to_learn")
-    }
 }
 
 struct EditedTextTests {

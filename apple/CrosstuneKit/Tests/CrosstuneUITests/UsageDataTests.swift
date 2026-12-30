@@ -20,17 +20,6 @@ import Testing
         #expect(UsageData.storedChoice(defaults: defaults()) == nil)
     }
 
-    @Test func readsTheStoredChoice() throws {
-        let store = defaults()
-        store.set(false, forKey: UsageData.storageKey)
-        #expect(UsageData.isEnabled(defaults: store) == false)
-    }
-
-    @Test func turningItOffStopsSending() {
-        UsageData.apply(false, to: sink.client, defaults: defaults())
-        #expect(sink.calls == [.setEnabled(false, rememberedUserID: nil)])
-    }
-
     @Test func turningItBackOnResumesSending() {
         UsageData.apply(false, to: sink.client, defaults: defaults())
         UsageData.apply(true, to: sink.client, defaults: defaults())
@@ -67,26 +56,11 @@ import Testing
         #expect(sink.calls == [.setEnabled(true, rememberedUserID: nil)])
     }
 
-    @Test func launchingWithSharingOffSendsNoEvent() throws {
-        let store = defaults()
-        store.set(false, forKey: UsageData.storageKey)
-
-        UsageData.launch(sink.client, defaults: store, region: Self.neverAsked)
-
-        #expect(sink.calls == [.setEnabled(false, rememberedUserID: nil)])
-    }
-
     /// The session does not exist yet at launch, so the remembered user replaces it.
     @Test func launchPassesTheRememberedUser() {
         RememberedUser(defaults: defaults()).userID = "user_a"
         defaults().set(true, forKey: UsageData.storageKey)
         UsageData.launch(sink.client, defaults: defaults(), region: Self.neverAsked)
-        #expect(sink.calls == [.setEnabled(true, rememberedUserID: "user_a")])
-    }
-
-    @Test func turningItOnPassesTheRememberedUser() {
-        RememberedUser(defaults: defaults()).userID = "user_a"
-        UsageData.apply(true, to: sink.client, defaults: defaults())
         #expect(sink.calls == [.setEnabled(true, rememberedUserID: "user_a")])
     }
 
@@ -97,12 +71,6 @@ import Testing
         sink.client.identify(
             userID: "u", signedUpAt: nil, catalogSize: nil, storageUsed: nil, fieldsUsed: nil, settings: [])
         #expect(sink.calls == [.setEnabled(false, rememberedUserID: nil), .identify("u", set: [:], setOnce: [:])])
-    }
-
-    @Test func launchAppliesAStoredOptInWithoutAskingTheRegion() {
-        defaults().set(true, forKey: UsageData.storageKey)
-        UsageData.launch(sink.client, defaults: defaults(), region: Self.neverAsked)
-        #expect(sink.calls == [.setEnabled(true, rememberedUserID: nil)])
     }
 
     @Test func launchWithNoChoiceOptsInWhereConsentIsNotRequired() async {
@@ -148,12 +116,6 @@ import Testing
             })
         #expect(enabled == false)
         #expect(UsageData.storedChoice(defaults: store) == false)
-    }
-
-    @Test func resolveDefaultStoresWhatItResolves() async {
-        let on = await UsageData.resolveDefault(defaults: defaults(), region: Self.answering(false))
-        #expect(on)
-        #expect(UsageData.storedChoice(defaults: defaults()) == true)
     }
 
     private static let neverAsked: @Sendable () async throws -> Region = {

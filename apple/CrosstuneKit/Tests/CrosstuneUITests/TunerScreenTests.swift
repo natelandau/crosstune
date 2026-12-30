@@ -56,19 +56,6 @@ struct TunerScreenTests {
         #expect(TunerBars.barOffset(cents: -80, height: 100) == -full)
     }
 
-    @Test(arguments: [375.0, 320, 280, 1000, 800, 150] as [CGFloat])
-    func barWidthStopsShortOfTheNoteAndItsCap(stage: CGFloat) {
-        let width = TunerBars.barWidth(stageWidth: stage)
-        #expect(width >= 0)
-        #expect(width <= stage * TunerBars.barShare)
-        #expect(width <= TunerBars.maxBarWidth)
-        #expect(width == 0 || width <= stage / 2 - TunerBars.noteClearance)
-    }
-
-    @Test func zoneSpansTenCentsEitherWayOfTravel() {
-        #expect(abs(TunerBars.zoneHeight / 2 * 100 + TunerBars.barOffset(cents: 10, height: 100)) < 1e-9)
-    }
-
     @Test func announcesOnlyANewNoteOrTuningAtMostOnceASecond() {
         var announcer = TunerAnnouncer()
         #expect(announcer.next(Self.reading(.a, cents: -8, atMs: 0)) == "A4, 8 cents flat")

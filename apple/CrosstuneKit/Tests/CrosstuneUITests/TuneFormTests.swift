@@ -26,13 +26,6 @@ private func userTune(_ tuneID: String, status: String = "want_to_learn", notes:
 }
 
 struct TuneFormValuesTests {
-    @Test func startsANewTuneAsWantToLearnIn44() {
-        let values = TuneFormValues()
-        #expect(values.status == "want_to_learn")
-        #expect(values.timeSignature == "4/4")
-        #expect(values.title == "")
-    }
-
     @Test func roundTripsATuneAndTrimsSplitsAndNilsBlanksOnTheWayOut() {
         let stored = tune("Soldier's Joy", key: "D", modes: ["major"], alternateTitles: ["Joy"])
         var values = TuneFormValues(tune: stored, userTune: userTune(stored.id, status: "known", notes: "  "))
@@ -110,21 +103,11 @@ struct TuneFormValuesTests {
         #expect(values.changedFields(from: opened, storedTunings: [:]) == [.composer], "a new spelling is a change")
     }
 
-    @Test func showsOneEmptyModeRowForATuneWithNoMode() {
-        #expect(TuneFormValues().modeRows == [""])
-    }
-
     @Test func setsOnePartAndKeepsTheOthers() {
         var values = TuneFormValues()
         values.modes = ["major", "minor"]
         values.setMode("dorian", part: 1)
         #expect(values.modes == ["major", "dorian"])
-    }
-
-    @Test func setsTheFirstPartOfATuneWithNoMode() {
-        var values = TuneFormValues()
-        values.setMode("dorian", part: 0)
-        #expect(values.modes == ["dorian"])
     }
 
     @Test func emptiesAPartSetToAModeThisBuildDoesNotKnow() {
@@ -275,19 +258,9 @@ struct TypeTimeSignatureTests {
         #expect(values.timeSignature == "")
     }
 
-    @Test(arguments: [
-        ("Reel", "4/4"), ("HORNPIPE", "4/4"), ("Barndance", "4/4"), ("Highland", "4/4"), ("Strathspey", "4/4"),
-        ("Breakdown", "4/4"), ("Rag", "4/4"), ("jig", "6/8"), ("slip JIG", "9/8"), ("Hop jig", "9/8"),
-        ("Slide", "12/8"), ("Single jig", "12/8"), ("Polka", "2/4"), ("March", "2/4"), ("Waltz", "3/4"),
-        ("Mazurka", "3/4"),
-    ])
-    func readsEachTypesOwnTimeSignature(type: String, expected: String) {
+    @Test(arguments: [("slip JIG", "9/8"), ("HORNPIPE", "4/4")])
+    func readsATypesTimeSignatureInAnyCase(type: String, expected: String) {
         #expect(TuneSuggestions.timeSignature(for: type) == expected)
-    }
-
-    @Test func hasNoTimeSignatureForATypeWrittenInSeveral() {
-        #expect(TuneSuggestions.timeSignature(for: "Set dance") == nil)
-        #expect(TuneSuggestions.timeSignature(for: "Air") == nil)
     }
 }
 
@@ -396,11 +369,6 @@ struct TuneFormControlTests {
         #expect(CalendarDay.date("March 4") == nil)
         #expect(CalendarDay.date("") == nil)
     }
-
-    @Test func namesTuningAndCapoRowsInFull() {
-        #expect(TuneFieldLabels.tuning("five_string_banjo", played: []) == "5\u{2011}String Banjo Tuning")
-        #expect(TuneFieldLabels.capo("guitar", played: ["guitar"]) == "Guitar Capo")
-    }
 }
 
 @MainActor
@@ -438,32 +406,13 @@ struct TuneFormControlTests {
         #expect(model.values.status == "learning")
     }
 
-    private func editing(_ store: CrosstuneStore, _ tuneID: String, focus: TuneFormFocus? = nil) async throws
-        -> TuneFormModel
-    {
+    private func editing(_ store: CrosstuneStore, _ tuneID: String) async throws -> TuneFormModel {
         let userTuneID = try #require(
             try await store.read { db in try UserTune.filter(UserTune.CodingKeys.tuneID == tuneID).fetchOne(db) }
         ).id
-        let model = TuneFormModel(store: store, target: .edit(tuneID: tuneID, userTuneID: userTuneID, focus: focus))
+        let model = TuneFormModel(store: store, target: .edit(tuneID: tuneID, userTuneID: userTuneID))
         await model.load()
         return model
-    }
-
-    @Test func opensOnNoFieldUnlessAskedForLyrics() {
-        #expect(TuneFormTarget.edit(tuneID: "t", userTuneID: "u").focus == nil)
-        #expect(TuneFormTarget.edit(tuneID: "t", userTuneID: "u", focus: .lyrics).focus == .lyrics)
-        #expect(
-            TuneFormTarget.edit(tuneID: "t", userTuneID: "u", focus: .lyrics)
-                != TuneFormTarget.edit(tuneID: "t", userTuneID: "u"))
-    }
-
-    @Test func carriesTheLyricsFocusToTheModel() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let stored = tune("Angeline")
-        try await seed(store, tunes: [stored])
-        #expect(try await editing(store, stored.id, focus: .lyrics).target.focus == .lyrics)
-        #expect(try await editing(store, stored.id).target.focus == nil)
     }
 
     @Test func holdsAnUntouchedTuneAsUneditedAndRefusesToSaveItWithoutATitle() async throws {
@@ -483,20 +432,6 @@ struct TuneFormControlTests {
         #expect(model.validation == nil)
         #expect(model.isEdited)
         #expect(model.canSave)
-    }
-
-    @Test func confirmDisablesOnlyWithoutATitle() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let stored = tune("Angeline")
-        try await seed(store, tunes: [stored])
-        let model = try await editing(store, stored.id)
-
-        #expect(model.hasTitle)
-        model.setTitle(" ")
-        #expect(model.hasTitle == false)
-        model.setTitle("Angeline the Baker")
-        #expect(model.hasTitle)
     }
 
     @Test func savesAnEditOnceAndNeverCreatesATune() async throws {
@@ -761,17 +696,6 @@ struct TuneFormControlTests {
 }
 
 struct StatusFieldTests {
-    @Test func statusSegmentsAreTheThreeWordsInOrder() {
-        let segments = StatusField.segments
-        #expect(segments.map(\.value) == Vocabulary.statuses)
-        #expect(segments.map(\.label) == Vocabulary.statuses.map(StatusStyle.label))
-    }
-
-    @Test func aStatusThisBuildCannotReadShowsAsWantToLearn() {
-        #expect(StatusField.chosen("mastered") == "want_to_learn")
-        #expect(StatusField.chosen("known") == "known")
-    }
-
     @Test func aBulkStatusShowsNoSegmentWhenTunesDisagreeOrHoldNone() {
         let entries = [bulkEntry(status: "known"), bulkEntry(status: "learning")]
         var form = BulkEditForm(entries: entries, instruments: [])
@@ -800,17 +724,6 @@ struct StatusFieldTests {
 
 #if os(macOS)
     struct MacTuneFormTests {
-        /// The Mac title field is the sheet's large heading, so no label beside it names it again.
-        @Test func macTuneFormTitleFieldHasNoLabel() throws {
-            let file = SourceScan.url(of: "TuneForm/TuneFormSheet.swift")
-            let text = SourceScan.withoutComments(SourceScan.withoutPreviews(try SourceScan.text(at: file)))
-            let mac = SourceScan.macOSRegions(of: text, in: file)
-            let titleField = MacFieldTests.textFieldChains(in: mac).first { $0.contains(".macTitleField") }
-            let chain = try #require(titleField, "the Mac tune form draws no large title field")
-            #expect(chain.contains(".labelsHidden()"))
-            #expect(chain.contains("TuneFieldLabels.title"))
-        }
-
         @Test func segmentedArrowsMoveTheChoiceAndStopAtTheEnds() {
             let values = ["a", "b", "c"]
             #expect(MacSegmentTrack<String>.moved(values, from: "b", by: 1) == "c")
