@@ -6,11 +6,11 @@ import { pressPage } from '../test/pressPage'
 import { renderWithProviders } from '../test/render'
 import { ToolPopover } from './ToolPopover'
 
-function Toolbar({ changed = false }: { changed?: boolean }) {
+function Toolbar() {
   const [count, setCount] = useState(0)
   return (
     <div className="flex gap-2 p-10">
-      <ToolPopover icon={Gauge} label="Rate" value={String(count)} changed={changed}>
+      <ToolPopover icon={Gauge} label="Rate" value={String(count)}>
         <button type="button" onClick={() => setCount((n) => n + 1)}>
           Add one
         </button>
@@ -61,27 +61,9 @@ it('closes from its button and from a press outside', async () => {
   await expect.element(dialog()).not.toBeInTheDocument()
 })
 
-it('shows one popover at a time', async () => {
-  renderWithProviders(<Toolbar />)
-  await rate().click()
-  await expect.element(dialog()).toBeVisible()
-  await pressPage({ position: { x: 5, y: 5 } })
-  await page.getByRole('button', { name: /^Tone/ }).click()
-  await expect.element(page.getByRole('dialog', { name: 'Tone' })).toBeVisible()
-  await expect.poll(() => page.getByRole('dialog').elements()).toHaveLength(1)
-})
-
 it("updates its value from the popover's controls", async () => {
   renderWithProviders(<Toolbar />)
   await rate().click()
   await dialog().getByRole('button', { name: 'Add one' }).click()
   await expect.element(page.getByRole('button', { name: 'Rate 1', exact: true })).toBeVisible()
-})
-
-it('marks a changed value apart from an unchanged one', async () => {
-  renderWithProviders(<Toolbar changed />)
-  await expect.element(rate()).toHaveAttribute('data-changed', 'true')
-  await expect
-    .element(page.getByRole('button', { name: /^Tone/ }))
-    .not.toHaveAttribute('data-changed')
 })

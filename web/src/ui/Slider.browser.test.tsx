@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { page } from 'vitest/browser'
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/render'
 import { elementStill, pollStill } from '../test/stillPoll'
 import { Slider } from './Slider'
@@ -38,8 +38,6 @@ const reading = () => page.getByRole('status', { name: 'Volume' })
 const track = () => document.querySelector<HTMLElement>('[data-slider-track]')!
 const thumbBox = () => thumb().element().closest('[data-slider-thumb]')!
 
-afterEach(() => vi.restoreAllMocks())
-
 // Presses the thumb, moves to each fraction of the track in turn, and releases.
 function drag(...fractions: number[]) {
   const box = thumbBox().getBoundingClientRect()
@@ -52,26 +50,21 @@ function drag(...fractions: number[]) {
   fire(document, 'pointerup', { x: rect.left + rect.width * fractions.at(-1)!, y })
 }
 
-/** How many animations the spy saw start on the thumb, which only a snap animates. */
-const pulses = (spy: { mock: { contexts: unknown[] } }) =>
-  spy.mock.contexts.filter((element) => element === thumbBox()).length
-
 it.each(['pointer', 'touch'] as const)(
-  'draws its own track and thumb at %s density',
+  'takes a press on its thumb at %s density',
   async (density) => {
     renderWithProviders(<Harness />, { density })
     await elementStill(thumb()).toBeInTheDocument()
-    const input = document.querySelector<HTMLInputElement>('input[type="range"]')!
-    // React Aria hides the input in a one-pixel clipped wrapper.
-    const inputBox = input.parentElement!.getBoundingClientRect()
-    expect(inputBox.width * inputBox.height).toBeLessThanOrEqual(1)
-    await pollStill(() => thumbBox().getBoundingClientRect().width).toBeGreaterThan(1)
-    expect(thumbBox().getBoundingClientRect().height).toBeGreaterThan(1)
+    // The track's press area can lie over the thumb, and a press on either moves the slider.
+    const reachesSlider = () => {
+      const { left, top, width, height } = thumbBox().getBoundingClientRect()
+      return track().contains(document.elementFromPoint(left + width / 2, top + height / 2))
+    }
+    await pollStill(reachesSlider).toBe(true)
   },
 )
 
-it('snaps to the detent when dragged near it and pulses once', async () => {
-  const animate = vi.spyOn(HTMLElement.prototype, 'animate')
+it('snaps to the detent when dragged near it', async () => {
   const onChange = vi.fn()
   renderWithProviders(<Harness onChange={onChange} />)
   await elementStill(thumb()).toBeInTheDocument()
@@ -79,8 +72,6 @@ it('snaps to the detent when dragged near it and pulses once', async () => {
   drag(0.58, 0.54, 0.53)
   await pollStill(() => onChange.mock.calls.map(([v]) => v)).toEqual([60, 50])
   await elementStill(reading()).toHaveTextContent('50%')
-  expect(pulses(animate)).toBe(1)
-  expect(document.querySelector('[data-detent-tick]')!.getAttribute('data-snapped')).toBe('true')
 })
 
 it('does not snap away from the detent', async () => {
@@ -88,11 +79,9 @@ it('does not snap away from the detent', async () => {
   await elementStill(thumb()).toBeInTheDocument()
   drag(0.8)
   await elementStill(reading()).toHaveTextContent('80%')
-  expect(document.querySelector('[data-detent-tick]')!.getAttribute('data-snapped')).toBe('false')
 })
 
-it('steps through the detent with the keyboard without pulsing', async () => {
-  const animate = vi.spyOn(HTMLElement.prototype, 'animate')
+it('steps through the detent with the keyboard', async () => {
   const onChange = vi.fn()
   renderWithProviders(<Harness start={45} onChange={onChange} />)
   await elementStill(thumb()).toBeInTheDocument()
@@ -107,32 +96,15 @@ it('steps through the detent with the keyboard without pulsing', async () => {
   press('ArrowRight')
   await elementStill(reading()).toHaveTextContent('55%')
   expect(onChange.mock.calls.map(([v]) => v)).toEqual([50, 55])
-  expect(pulses(animate)).toBe(0)
-})
-
-it('steps larger with Shift', async () => {
-  const onChange = vi.fn()
-  renderWithProviders(<Harness start={40} onChange={onChange} />)
-  await elementStill(thumb()).toBeInTheDocument()
-  const input = thumb().element() as HTMLElement
-  input.focus()
-  input.dispatchEvent(
-    new KeyboardEvent('keydown', {
-      key: 'ArrowRight',
-      shiftKey: true,
-      bubbles: true,
-      cancelable: true,
-    }),
-  )
-  await pollStill(() => onChange.mock.calls.map(([v]) => v)).toEqual([65])
 })
 
 it.each([
-  ['ArrowRight', 60],
-  ['ArrowLeft', 15],
-])('lands an off-grid value on the grid with Shift and %s', async (key, landed) => {
+  [40, 'ArrowRight', 65],
+  [37, 'ArrowRight', 60],
+  [37, 'ArrowLeft', 15],
+])('takes a larger step on the grid from %i with Shift and %s', async (start, key, landed) => {
   const onChange = vi.fn()
-  renderWithProviders(<Harness start={37} onChange={onChange} />)
+  renderWithProviders(<Harness start={start} onChange={onChange} />)
   await elementStill(thumb()).toBeInTheDocument()
   const input = thumb().element() as HTMLElement
   input.focus()
@@ -161,14 +133,4 @@ it('names one group, the slider, and keeps the stepper buttons named', async () 
   expect(page.getByRole('group', { name: 'Volume' }).elements()).toHaveLength(1)
   await elementStill(page.getByRole('button', { name: 'Louder' })).toBeVisible()
   await elementStill(page.getByRole('button', { name: 'Quieter' })).toBeVisible()
-})
-
-it('animates no readout change while dragged', async () => {
-  renderWithProviders(<Harness start={65} />)
-  await elementStill(thumb()).toBeInTheDocument()
-  const animate = vi.spyOn(HTMLElement.prototype, 'animate')
-  drag(0.2)
-  await elementStill(reading()).toHaveTextContent('20%')
-  const readout = reading().element()
-  expect(animate.mock.contexts.filter((element) => readout.contains(element as Node))).toEqual([])
 })

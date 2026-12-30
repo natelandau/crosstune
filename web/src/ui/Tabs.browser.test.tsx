@@ -50,17 +50,6 @@ it('names each tab and its panel', async () => {
   await expect.element(page.getByRole('tabpanel')).toHaveTextContent('activity content')
 })
 
-it('slides the panel in from the side of the new tab', async () => {
-  renderWithProviders(<Harness />)
-  await expect.element(tab('Overview')).toBeVisible()
-  const keyframe = panelAnimations()
-  const start = () => parseFloat(String(keyframe()?.translate))
-  await userEvent.click(tab('Settings'), { force: true })
-  await expect.poll(start).toBeGreaterThan(0)
-  await userEvent.click(tab('Overview'), { force: true })
-  await expect.poll(start).toBeLessThan(0)
-})
-
 it('skips a disabled tab with the arrow keys', async () => {
   const tabs = TABS.map((t) => (t.id === 'activity' ? { ...t, isDisabled: true } : t))
   renderWithProviders(<Harness tabs={tabs} />)

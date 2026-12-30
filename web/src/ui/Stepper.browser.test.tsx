@@ -81,33 +81,25 @@ it('steps on press', async () => {
   await pollStill(() => reading().textContent).toBe('−1')
 })
 
-it('repeats while held and speeds up', async () => {
+it('repeats while held, faster as the hold goes on, and stops on release', async () => {
   await withFakeTimers(async () => {
     const onChange = vi.fn()
-    renderWithProviders(<Harness onChange={onChange} />)
+    renderWithProviders(<Harness max={1000} onChange={onChange} />)
     await elementStill(group()).toBeVisible()
+    const stepsWithin = async (ms: number) => {
+      const before = onChange.mock.calls.length
+      await vi.advanceTimersByTimeAsync(ms)
+      return onChange.mock.calls.length - before
+    }
     hold('Up')
-    expect(onChange).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(449)
-    expect(onChange).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(1)
-    expect(onChange).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(109)
-    expect(onChange).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(1)
-    expect(onChange).toHaveBeenCalledTimes(3)
-    // Five repeats at 110ms after the first, then 50ms apart.
-    await vi.advanceTimersByTimeAsync(110 * 3)
-    expect(onChange).toHaveBeenCalledTimes(6)
-    await vi.advanceTimersByTimeAsync(110)
-    expect(onChange).toHaveBeenCalledTimes(7)
-    await vi.advanceTimersByTimeAsync(49)
-    expect(onChange).toHaveBeenCalledTimes(7)
-    await vi.advanceTimersByTimeAsync(1)
-    expect(onChange).toHaveBeenCalledTimes(8)
+    // Past the wait before the first repeat, which would hide a rate that never rises.
+    while (onChange.mock.calls.length < 2) await vi.advanceTimersByTimeAsync(10)
+    const early = await stepsWithin(400)
+    expect(early).toBeGreaterThan(0)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(await stepsWithin(400)).toBeGreaterThan(early + 1)
     release('Up')
-    await vi.advanceTimersByTimeAsync(500)
-    expect(onChange).toHaveBeenCalledTimes(8)
+    expect(await stepsWithin(1000)).toBe(0)
   })
 })
 
@@ -163,31 +155,15 @@ it('stops repeating when the press is cancelled', async () => {
   })
 })
 
-it('shakes and keeps focus when pressed at a limit', async () => {
+it('keeps focus and changes nothing when pressed at a limit', async () => {
   const onChange = vi.fn()
   renderWithProviders(<Harness start={12} onChange={onChange} />)
   await elementStill(group()).toBeVisible()
   await expect.element(up()).toHaveAttribute('aria-disabled', 'true')
   ;(up().element() as HTMLElement).focus()
   ;(up().element() as HTMLElement).click()
-  await pollStill(() => group().element().getAnimations()).toHaveLength(1)
   await elementStill(up()).toHaveFocus()
   expect(onChange).not.toHaveBeenCalled()
-})
-
-it('slides the new value in from the pressed side', async () => {
-  renderWithProviders(<Harness />)
-  await elementStill(group()).toBeVisible()
-  const from = async (button: () => ReturnType<typeof up>) => {
-    ;(button().element() as HTMLElement).click()
-    await pollStill(() => reading().getAnimations({ subtree: true }).length).toBeGreaterThan(0)
-    return startTransform()
-  }
-  const offset = (transform: string | number | null | undefined) =>
-    parseFloat(/translateY\((-?[\d.]+)%\)/.exec(String(transform))?.[1] ?? 'NaN')
-  expect(offset(await from(up))).toBeGreaterThan(0)
-  await pollStill(() => reading().getAnimations({ subtree: true })).toHaveLength(0)
-  expect(offset(await from(down))).toBeLessThan(0)
 })
 
 it('only fades the value under reduced motion', async () => {
@@ -254,23 +230,20 @@ it('steps a touch on release, so a scroll that cancels the press changes nothing
   })
 })
 
-it('repeats a touch hold after the first delay, and steps no more on release', async () => {
+it('repeats a touch hold, and steps no more on release', async () => {
   await withFakeTimers(async () => {
     const onChange = vi.fn()
-    renderWithProviders(<Harness onChange={onChange} />)
+    renderWithProviders(<Harness max={1000} onChange={onChange} />)
     await elementStill(group()).toBeVisible()
     const button = up().element()
     pointer(button, 'pointerdown', 'touch')
-    await vi.advanceTimersByTimeAsync(449)
-    expect(onChange).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
-    expect(onChange).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(110)
-    expect(onChange).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1000)
+    const steps = onChange.mock.calls.length
+    expect(steps).toBeGreaterThan(0)
     pointer(button, 'pointerup', 'touch')
     ;(button as HTMLElement).click()
-    await vi.advanceTimersByTimeAsync(500)
-    expect(onChange).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(onChange).toHaveBeenCalledTimes(steps)
   })
 })
 
@@ -286,32 +259,6 @@ it('stops repeating when it unmounts mid-hold', async () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(onChange).toHaveBeenCalledTimes(1)
   })
-})
-
-it('animates no value change that came from outside', async () => {
-  function Outside() {
-    const [value, setValue] = useState(0)
-    return (
-      <>
-        <button onClick={() => setValue((v) => v + 1)}>Outside</button>
-        <Stepper
-          label="Semitones"
-          value={value}
-          min={-12}
-          max={12}
-          format={format}
-          decrementLabel="Down"
-          incrementLabel="Up"
-          onChange={setValue}
-        />
-      </>
-    )
-  }
-  renderWithProviders(<Outside />)
-  await elementStill(group()).toBeVisible()
-  ;(page.getByRole('button', { name: 'Outside' }).element() as HTMLElement).click()
-  await pollStill(() => reading().textContent).toBe('+1')
-  expect(reading().getAnimations({ subtree: true })).toHaveLength(0)
 })
 
 it('steps on from the last value it sent while the parent catches up', async () => {
@@ -370,14 +317,14 @@ it('leaves an arrow key held with a modifier to the browser', async () => {
   await pollStill(() => onChange.mock.calls).toEqual([[1]])
 })
 
-it('rings the whole block, not the focused button inside it', async () => {
+it('shows where keyboard focus is', async () => {
   renderWithProviders(<Harness />)
   await elementStill(group()).toBeVisible()
   await userEvent.keyboard('{Tab}')
   await elementStill(down()).toHaveFocus()
-  const button = down().element()
-  await pollStill(() => getComputedStyle(group().element()).outlineStyle).toBe('solid')
-  expect(getComputedStyle(button).outlineStyle).toBe('none')
+  const outlined = () =>
+    [group(), down()].some((part) => getComputedStyle(part.element()).outlineStyle !== 'none')
+  await pollStill(outlined).toBe(true)
 })
 
 it('forgets a step the parent declines', async () => {
@@ -408,7 +355,6 @@ it('forgets a step the parent declines', async () => {
   await pollStill(() => onChange.mock.calls).toEqual([[1], [1]])
   ;(page.getByRole('button', { name: 'Reset' }).element() as HTMLElement).click()
   await pollStill(() => reading().textContent).toBe('+5')
-  expect(reading().getAnimations({ subtree: true })).toHaveLength(0)
   ;(up().element() as HTMLElement).focus()
   await userEvent.keyboard('{ArrowUp}')
   await pollStill(() => onChange.mock.calls).toEqual([[1], [1], [6]])

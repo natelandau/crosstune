@@ -49,7 +49,6 @@ export function ToolPopover({
     <DialogTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
       <AriaButton
         {...data}
-        data-changed={changed || undefined}
         className={`t-body bg-surface not-aria-expanded:hover:bg-field aria-expanded:bg-tint aria-expanded:border-tint-strong text-primary inline-flex h-(--size-regular) shrink-0 items-center gap-2 rounded-(--radius) border border-transparent px-3.5 font-medium whitespace-nowrap transition-colors duration-(--dur-color) ease-(--ease) select-none in-data-[density=pointer]:h-(--size-large) ${TAP_AREA} ${PRESS}`}
       >
         <Icon aria-hidden className={`size-4.5 ${accent}`} />
