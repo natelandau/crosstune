@@ -525,8 +525,8 @@ public enum ImportCopy {
     }
 
     /// The default name of a list made by an import: "Imported" and the local date.
-    public static func listName(on date: Date, calendar: Calendar = .current) -> String {
-        "Imported \(CalendarDay.day(date, calendar: calendar))"
+    public static func listName(on date: Date) -> String {
+        "Imported \(CalendarDay.day(date))"
     }
 }
 
