@@ -1,3 +1,4 @@
+import CrosstuneCommands
 import CrosstuneStore
 import Foundation
 import Testing
@@ -46,13 +47,12 @@ private func fixtureInput() throws -> ExportInput {
         return values.compactMap { if case .string(let value) = $0 { value } else { nil } }
     }
 
-    guard case .array(let instruments) = root["instruments"] ?? .null,
-        let timeZone = TimeZone(identifier: try string(root, "time_zone"))
-    else { throw FixtureError(message: "no instruments or time zone") }
+    guard let timeZone = TimeZone(identifier: try string(root, "time_zone")) else {
+        throw FixtureError(message: "no time zone")
+    }
 
     return ExportInput(
         timeZone: timeZone,
-        instruments: instruments.compactMap { if case .string(let value) = $0 { value } else { nil } },
         tunes: try objects("tunes").map(Tune.init(wire:)),
         userTunes: try objects("user_tunes").map(UserTune.init(wire:)),
         lists: try objects("lists").map(TuneList.init(wire:)),
@@ -68,7 +68,7 @@ private func fixtureInput() throws -> ExportInput {
 
 private func emptyInput() -> ExportInput {
     ExportInput(
-        timeZone: TimeZone(identifier: "America/New_York")!, instruments: [], tunes: [], userTunes: [], lists: [],
+        timeZone: TimeZone(identifier: "America/New_York")!, tunes: [], userTunes: [], lists: [],
         listItems: [], links: [], recordings: [], localAudio: [])
 }
 
@@ -120,6 +120,23 @@ struct BuildExportTests {
         #expect(Array(plan.recordingsCSV.utf8) == (try fixtureBytes("recordings.csv")))
         let paths = plan.audio.map(\.path) + plan.scans.map(\.path)
         #expect(Array((paths.joined(separator: "\n") + "\n").utf8) == (try fixtureBytes("paths.txt")))
+    }
+
+    /// A line of a note can hold more semicolons or tabs than its row has commas.
+    @Test(arguments: [";", "\t"])
+    func longNotesOfAnExportCanBeImportedAgain(sign: String) throws {
+        let line = ["bow", "slow", "shuffle"].joined(separator: sign)
+        let note = Array(repeating: line, count: 12).joined(separator: "\n")
+        var input = emptyInput()
+        input.tunes = [tune("t1", "Angeline"), tune("t2", "Bonaparte")]
+        input.userTunes = [userTune("u1", "t1"), userTune("u2", "t2")]
+        for index in input.userTunes.indices { input.userTunes[index].notes = note }
+
+        let file = Data(buildExport(input).tunesCSV.utf8)
+        let table = try ImportTable(rows: DelimitedText.rows(inFile: ImportText.decode(file)))
+        let tunes = try table.tunes(with: table.chooseColumns(played: []))
+        #expect(tunes.map(\.title) == ["Angeline", "Bonaparte"])
+        #expect(tunes.map(\.notes) == [note, note])
     }
 
     @Test func numbersEachTunesLiveOnDeviceScansFromOneInReadingOrder() throws {
@@ -212,43 +229,6 @@ struct BuildExportTests {
         input.recordings = [recording("r1")]
         input.localAudio = [LocalAudio(recordingID: "r1", fileExtension: "")]
         #expect(buildExport(input).audio.map(\.path) == ["recordings/Unfiled/2026-01-01.audio"])
-    }
-
-    @Test func writesEveryStoredTuningWhenNoInstrumentsAreSet() throws {
-        var input = emptyInput()
-        input.tunes = [
-            tune(
-                "t1", "Reel",
-                tunings: [
-                    "guitar": .object(["tuning": .string("DADGAD")]),
-                    "violin": .object(["tuning": .string("AEAE")]),
-                ])
-        ]
-        input.userTunes = [userTune("u1", "t1")]
-        #expect(try tuneRows(buildExport(input))[0][column("tunings")] == "Violin: AEAE; Guitar: DADGAD")
-    }
-
-    @Test func writesEveryStoredTuningWhenNoInstrumentSetIsKnown() throws {
-        var input = emptyInput()
-        input.instruments = ["harp", "hurdy_gurdy"]
-        input.tunes = [tune("t1", "Reel", tunings: ["guitar": .object(["tuning": .string("DADGAD")])])]
-        input.userTunes = [userTune("u1", "t1")]
-        #expect(try tuneRows(buildExport(input))[0][column("tunings")] == "Guitar: DADGAD")
-    }
-
-    @Test func namesTheOnlyBanjoTheAccountPlaysByItsShortName() throws {
-        let tunings: JSONObject = ["five_string_banjo": .object(["tuning": .string("Sawmill (gDGCD)")])]
-        var input = emptyInput()
-        input.instruments = ["violin", "five_string_banjo"]
-        input.tunes = [tune("t1", "Reel", tunings: tunings)]
-        input.userTunes = [userTune("u1", "t1")]
-        var tuned = recording("r1")
-        tuned.tunings = tunings
-        input.recordings = [tuned]
-        let plan = buildExport(input)
-        #expect(try tuneRows(plan)[0][column("tunings")] == "Banjo: Sawmill (gDGCD)")
-        #expect(plan.recordingsCSV.contains("Banjo: Sawmill (gDGCD)"))
-        #expect(!plan.recordingsCSV.contains("String Banjo"))
     }
 
     @Test func ordersTunesWithEqualTitlesAndDatesByUserTuneIDCodeUnits() {

@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-12-26
+Last updated: 2026-12-30
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -17,6 +17,7 @@ This policy covers this site (crosstune.app), the web app (my.crosstune.app), an
 
 - Your catalog is private to you. No other user can see it.
 - We use your data to run Crosstune for you. There are no ads, we do not sell your data, and we do not use it to train AI models.
+- If you allow it, Crosstune sends photos of your lists, and lists that it cannot read on your device, to Anthropic, an AI company, to find the tunes in them. We do not keep the photos or lists, and Anthropic does not use them to train its AI models. You can turn this off in Settings.
 - The apps send usage analytics to PostHog, never your content. You can turn this off with Share Usage Data. In the European Union and the rest of the European Economic Area (Iceland, Liechtenstein, and Norway), it starts off. It also starts off when the app cannot tell which country you are in.
 - The apps send crash and error reports to Sentry whether or not Share Usage Data is on. They carry no content you made and no account ID. Error reports from our server carry your account's internal ID.
 - You can export everything you made and delete your account from Settings at any time.
@@ -39,9 +40,9 @@ Everything you add to your catalog, which can include:
 
 - Tunes and their details: titles and other titles, key, mode, tunings, genre, type, time signature, part structure, composer, and lyrics.
 - Your relationship to each tune: its status, who or where you learned it from, when, and your notes. What you write here can name other people, such as a teacher.
-- Lists, links you paste, and what we read from each link's page: its title and, for Slippery-Hill, its key and tuning.
+- Lists, links you paste or import, and what we read from each link's page: its title and, for Slippery-Hill, its key and tuning.
 - Your saved locations: a name, an optional address, and coordinates for each location you save. They are stored with your account, and a recording can point to one.
-- Your settings, such as the instruments you play and the music services you search.
+- Your settings, such as the instruments you play, the music services you search, and whether you allow AI to read your photos and lists.
 
 ### Your recordings
 
@@ -58,6 +59,16 @@ If you do not allow location, a recording you make has no location, and we never
 
 The images you add to a tune from the camera, your photo library, or a file, such as written music, lyric sheets, or notes. Before an image leaves your device, the app removes its embedded details, such as location and camera data.
 
+### What you import
+
+When you import tunes, we store the tunes that you add to your catalog. What happens to the list they came from depends on where it is:
+
+- Photos of a list, and pasted lists or text files that need AI to read them, go through our server to Anthropic, only if you allow it. Before a photo leaves your device, the app removes its embedded details, such as location and camera data. We do not store the photo or the text. We store what the AI finds only in the tunes that you add. A list can name other people, such as a teacher. See AI providers.
+- The link to a playlist goes to our server, which reads the playlist from Apple Music or TIDAL. We do not store the link to the playlist, or the tracks that you do not add.
+- Your device reads spreadsheets, sheets from Google Sheets, and all other lists. We do not receive the list itself. In the web app, links to tracks in any list go to our server, which looks up their titles. In the iPhone, iPad, and Mac apps, your device looks up the links of tunes that have no title in a pasted list. Our server looks up any other link that has no title after it syncs. See Music services and links.
+
+We count how many photos and lists AI reads for your account, in total on the Free plan and for each day on every plan, so that we can apply the limits of your plan. The counts do not say what was in them.
+
 ### Your activity
 
 When you play recordings and links, how long you listen, your practice sessions, when you view a tune's scans, and changes to a tune's status. This history powers your stats.
@@ -72,7 +83,7 @@ If you email us, we keep the message and our reply.
 
 ### Technical data
 
-Every request to our servers carries your IP address and basic details about your device and app version. Our servers keep short-lived logs of these requests, without the text of your searches. Each log entry holds the IP address and the account that made the request, or, in the app without an account, a random ID for that install. We use these logs to find and stop abuse. See How long we keep it.
+Every request to our servers carries your IP address and basic details about your device and app version. Our servers keep short-lived logs of these requests, without the text of your searches or the photos, lists, and playlist links that you import. Each log entry holds the IP address and the account that made the request, or, in the app without an account, a random ID for that install. We use these logs to find and stop abuse. See How long we keep it.
 
 When a device syncs, we work out the country it is connecting from, using its IP address, and keep that country with your account. We keep only the latest country, never the IP address. We use it to count how many people use Crosstune in each country. Country lookups use [IP geolocation by DB-IP](https://db-ip.com), licensed under CC BY 4.0.
 
@@ -84,7 +95,8 @@ See Usage analytics below.
 
 The law in some places, such as the European Union and the United Kingdom, asks us to name the legal reason for each use. Ours are:
 
-- To provide Crosstune: your account, sync between your devices, storage of your catalog, recordings, and scans, export, and your stats. We need this data to perform our agreement with you.
+- To provide Crosstune: your account, sync between your devices, storage of your catalog, recordings, and scans, import, export, the limits of your plan, and your stats. We need this data to perform our agreement with you.
+- To read your photos and lists with AI: we rely on your consent, which you give by choosing Allow and Continue or by turning on Read Lists with AI. You can withdraw it by turning off Read Lists with AI.
 - To sell and manage Premium: purchases, renewals, refunds, and records the law requires us to keep. This performs our agreement with you and meets our legal obligations.
 - To keep Crosstune secure and working: logs, error reports, fraud and abuse prevention. This is in our legitimate interest in running a reliable and safe service, and we keep it to what that needs.
 - To contact you about your account: sign-in codes, warnings before we delete stored files, and changes to these terms or this policy. This performs our agreement with you.
@@ -102,6 +114,7 @@ We use these service providers to run Crosstune. Each one processes your data fo
 - Neon hosts the database that holds your account, your catalog, and your activity.
 - Railway runs the Crosstune API.
 - Cloudflare serves this site and the web app, passes every request from the web app and the apps to our servers, and stores your recordings and scans in its R2 storage. It sees each request's IP address and uses it to block abuse.
+- Anthropic reads the photos and lists that you allow Crosstune to send, and finds the tunes in them. Our server sends them without your name, email address, account ID, or IP address. Anthropic receives personal details only if they are in the photo or the list. See AI providers.
 - Fastmail receives email sent to support@crosstune.app.
 - Resend sends our emails about your account and your Premium subscription: purchase confirmations, yearly renewal reminders, refund confirmations, notices of significant changes to these terms or this policy, and the warnings that Crosstune may delete the recordings and scans of an account that is not on Premium and has not synced for a year. It receives your email address and the content of those emails.
 - Sentry receives error reports from the API and the web app, and how long some requests to the API take. Error reports from the API carry your account's internal ID, so that we can count the accounts an error affects. Reports and timings can name a site that our server contacted, such as the site of a link you pasted, but not the page. We set Sentry to leave out the content of requests, your search text, your email address, your IP address, and cookies.
@@ -112,7 +125,7 @@ We use these service providers to run Crosstune. Each one processes your data fo
 These companies receive data as independent companies under their own privacy policies, not on our behalf:
 
 - Apple sells Premium in the App Store. Apple holds your payment details, and Crosstune never receives them. If you sign in with Apple, Apple confirms who you are to us. See [Apple's privacy policy](https://www.apple.com/legal/privacy/).
-- Google confirms who you are to us if you sign in with Google. See [Google's privacy policy](https://policies.google.com/privacy).
+- Google confirms who you are to us if you sign in with Google. If you import from Google Sheets, Google also gives your device the sheet that you choose. See [Google's privacy policy](https://policies.google.com/privacy).
 - Link, a service of Stripe, takes the payment for Premium on the web. Link holds your name, email address, payment details, and billing address. Crosstune never receives your card number. See [Link's privacy policy](https://link.com/privacy).
 
 ### Music services and links
@@ -120,10 +133,19 @@ These companies receive data as independent companies under their own privacy po
 When you use these features, the service you use receives what that feature needs:
 
 - Find Recordings sends your search text from our server to Apple Music, TIDAL, or the Internet Archive. Our server's address is sent, not yours. For other services, the app opens that service's own search page with your search text, and the service sees your device as any visitor.
-- When you paste a link in the web app, our server fetches the page to read its title and other details, and the site sees our server, not you. In the iPhone, iPad, and Mac apps, your device fetches the page, and the site sees your device's address. If the app finds no title, our server fetches the page later, after the link syncs. Our server may also read the page of a Slippery-Hill link you already saved, to fill in its key and tuning.
+- When you import a playlist, the app sends its link to our server. Our server asks Apple Music or TIDAL for the name of the playlist and its tracks. The service sees our server's address, not yours.
+- When you paste a link in the web app, or import a list that has links, our server can fetch the page of each link to read its title and other details, and the site sees our server, not you. In the iPhone, iPad, and Mac apps, your device fetches the page, and the site sees your device's address. If a saved link has no title, our server fetches the page later, after the link syncs. Our server may also read the page of a Slippery-Hill link you already saved, to fill in its key and tuning.
 - When you save audio from a Slippery-Hill link, our server downloads the file from Slippery-Hill into your storage.
 - When a link plays in the app, the player comes from that service, such as YouTube, Spotify, Apple Music, TIDAL, SoundCloud, Bandcamp, or the Internet Archive. It loads from your device, and that service can see your IP address and set its own cookies under its own privacy policy. YouTube players use YouTube's API Services, so [Google's privacy policy](https://policies.google.com/privacy) applies to them.
 - On iPhone, iPad, and Mac, Apple Music plays through your own Apple Account.
+
+### Google Sheets
+
+When you import from Google Sheets, your device talks to Google directly. The sheet itself and your Google sign-in do not go to our servers or to an AI provider. If the sheet has links to tracks, our server looks up their titles. The web app sends the links during the import. The iPhone, iPad, and Mac apps send them when your tunes sync. The tunes that you add are then saved in your catalog.
+
+- Crosstune asks Google for one permission: to use the files that you choose for it. It can open only the sheets that you choose, not your other files. Google's permission also covers changes to those sheets, but Crosstune only reads them.
+- Crosstune uses the Google sign-in for that import only and does not keep it. For the next import, you choose Continue with Google again.
+- Google's sign-in and file pages load from Google. Google can see your device's address, under [Google's privacy policy](https://policies.google.com/privacy).
 
 ### Apple Maps
 
@@ -139,7 +161,21 @@ Apple Maps names the locations where your recordings were made, finds the locati
 
 ### AI providers
 
-Some features can send content you choose, such as an image, to a third-party AI provider to process it for you. Before a feature does this for the first time, it tells you what it sends and to whom, and asks your permission. You can turn it off in Settings. We only use AI providers whose contracts forbid them from using your content to train their models, and we name each one in this policy before any feature uses it. A user under 18 needs a parent or guardian's agreement to turn on an AI feature.
+Some features can send content you choose, such as an image, to a third-party AI provider to process it for you. Before a feature does this for the first time, it tells you what it sends and to whom, and asks your permission. We only use AI providers whose contracts forbid them from using your content to train their models, and we name each one in this policy before any feature uses it. A user under 18 needs a parent or guardian's agreement to turn on an AI feature.
+
+Our only AI provider is [Anthropic](https://www.anthropic.com), a company in the United States. Import Tunes uses it to find the tunes in:
+
+- Photos of a list that you take or choose.
+- A list that you paste, or open from a text file, when Crosstune cannot read it on your device.
+
+Crosstune asks about photos and lists separately, and sends nothing until you choose Allow and Continue or turn on Read Lists with AI in Settings. On the Free plan, it asks again for each list that needs AI. To turn this off, open Settings, then Import and Export, and turn off Read Lists with AI. The switch covers both photos and lists. While it is off, Crosstune sends nothing to Anthropic unless you allow it again.
+
+Our server passes each photo or list to Anthropic and does not keep it. Anthropic normally deletes it, and the answer, within 30 days. There are exceptions:
+
+- If Anthropic's automated systems flag the content as against its usage policy, Anthropic can keep it for up to 2 years, and the safety scores that it gave the content for up to 7 years.
+- Anthropic can keep content for longer if the law requires it, or if it needs the content to stop use that is against its policy.
+
+Anthropic's terms do not let it train its models on this content. See [how long Anthropic keeps data](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) and [its commercial terms](https://www.anthropic.com/legal/commercial-terms).
 
 ### Other people
 
@@ -160,10 +196,14 @@ you make one. If you lose the device and have no backup, you lose them.
 
 Without an account, the app sends this data off the device:
 
-- Find Recordings sends your search text to our server, with a random ID
-  that the app makes when you first use it. Our server uses the ID only to
-  limit how many searches one device can make. The ID is not linked to
-  you, and our server does not store it.
+- Find Recordings sends your search text to our server.
+- Import Tunes sends a photo or a list to our server, and from there to
+  Anthropic, only if you allow it. It sends the link when you import a
+  playlist, and it asks our server how many AI reads each plan includes.
+  An import from Google Sheets goes between the device and Google, as
+  described in Google Sheets.
+- When the app does not know yet if Share Usage Data starts on or off, it
+  asks our server which country you connect from.
 - Purchases and Restore purchases go to Apple and RevenueCat. RevenueCat
   gives the app a random customer ID that is not linked to an account.
 - Usage analytics and crash reports go to PostHog and Sentry, as described
@@ -171,12 +211,19 @@ Without an account, the app sends this data off the device:
 - Link titles and location names come from your device, as described in
   Music services and links and in Apple Maps.
 
+Searches and imports carry a random ID that the app makes. Our server
+uses the ID to limit how many searches and imports one device can make,
+and to find and stop abuse. The ID is not linked to your name or email
+address, and it is not in our database. The device keeps its own count
+of the AI reads that you used.
+
 Saving audio from a link needs an account, because our server downloads
 the file.
 
 If you create an account or sign in, the app copies your catalog,
 recordings, and scans from the device into the account, and the rest of
-this policy applies to them. A purchase that you made without an account
+this policy applies to them. The app also sends the number of free AI
+reads that you used on the device. A purchase that you made without an account
 moves to the account. If you sign in to an account that already holds
 tunes, the app asks first, and you can cancel.
 
@@ -189,11 +236,11 @@ This site, the web app, and the iPhone, iPad, and Mac apps send usage analytics 
 
 PostHog receives each request's IP address and uses it to estimate your approximate location, which is your country and city. It also receives which pages and features you use, and your device and software details. On this site, those details are your browser, operating system, screen size, time zone, and the page that referred you. In the web app, they are your browser, operating system, screen size, language, time zone, and the app version, and whether you use a phone, tablet, or computer and run the app installed or in a browser tab. In the iPhone, iPad, and Mac apps, they are your device model, operating system version, screen size, language, time zone, whether you are on Wi-Fi or cellular, and the app version. The apps also report whether assistive features, such as VoiceOver, are on. They never report what those features read. The apps also report when you install, update, open, and leave them.
 
-The web app and the apps also report counts and choices that describe your use without its content: when you signed up, your catalog size and storage used in rough ranges, which tune details you fill in, your settings, when you reach the Free plan's recording limit, and when you view Premium, start a purchase, or complete one.
+The web app and the apps also report counts and choices that describe your use without its content: when you signed up, your catalog size and storage used in rough ranges, which tune details you fill in, your settings, when you reach a limit for recordings, storage, or AI reads, where you import tunes from and about how many, why an import failed, whether you allow AI to read photos or lists, and when you view Premium, start a purchase, or complete one.
 
 On this site, visits are counted without cookies, and the analytics are not linked to an account. When you click a Create account button, the site records which button you clicked, with the page that referred you and any campaign tags from the link. That record is not linked to the account you create. The site also records your clicks and how fast its pages load. The site has no switch to turn them off, but a content blocker stops them.
 
-The web app and the apps link this data to your account. In the iPhone, iPad, and Mac apps without an account, the data is not linked to an account until you sign in. They never send your email address or name to PostHog. Events can carry the internal IDs of tunes, lists, recordings, links, and scans. They never send tune names, notes, lyrics, scans, or recordings. They never send where a recording was made, its location name, or what you search for to find a location. They report that you set or cleared a location, how you chose it (a search, a recent location, a nearby location, a saved location, your current location, or a dropped pin), and whether it replaced one.
+The web app and the apps link this data to your account. In the iPhone, iPad, and Mac apps without an account, the data is not linked to an account until you sign in. They never send your email address or name to PostHog. Events can carry the internal IDs of tunes, lists, recordings, links, and scans. They never send tune names, notes, lyrics, scans, recordings, or the photos, lists, and links that you import. They never send where a recording was made, its location name, or what you search for to find a location. They report that you set or cleared a location, how you chose it (a search, a recent location, a nearby location, a saved location, your current location, or a dropped pin), and whether it replaced one.
 
 The apps do not record your screen or your sessions.
 
@@ -216,11 +263,13 @@ We do not respond to browser Do Not Track signals, because there is no common st
 
 ## What we do not do
 
-There are no ads. We do not sell your data, or share it for advertising. We do not track you across other companies' apps and sites. We do not use your content to train AI models.
+There are no ads. We do not sell your data, or share it for advertising. We do not track you across other companies' apps and sites. We do not use your content to train AI models, and Anthropic's terms do not let it do so either.
 
 ## How long we keep it
 
 - Your account, catalog, recordings, and scans: until you delete them or your account, except as described in Deleting your data and Inactive accounts.
+- Photos and lists that AI reads: we do not keep them. Anthropic normally deletes them within 30 days, with the exceptions in AI providers.
+- The counts of AI reads: the total until you delete your account, and the count for each day for about 40 days.
 - Your activity history: until you delete your account.
 - The country we keep with your account: until you delete your account. Each sync replaces it with the latest one.
 - Database backups: deleted data can remain in our database's history for up to 30 days before it expires.
@@ -244,13 +293,13 @@ Open Settings in the app and delete your account. This deletes your account, you
 
 - Deleting your account cancels a web subscription at once. It does not cancel an App Store subscription, so cancel that in your Apple Account first.
 - If you signed in with Apple, we tell Apple to revoke Crosstune's access.
-- Copies can remain in database backups, logs, and error reports until they expire on the schedule above.
+- Copies can remain in database backups, logs, and error reports until they expire on the schedule above. Anthropic can also still hold photos and lists that it read, until it deletes them as described in AI providers.
 - Link and Apple keep their own records of your purchases, and we keep the record of any refund, as described in How long we keep it.
 - If our payment provider cannot be reached to cancel a web subscription, deletion waits, and the app asks you to try again later.
 
 ## Storage limit
 
-Premium accounts hold 3 GB of recordings and scans together. Free accounts hold 100 MB, and 5 recordings at a time. If an account holds more than its plan allows, we do not delete files because of that limit. New files that do not fit stay on your device until there is room or you subscribe.
+Premium accounts hold 3 GB of recordings and scans together. Free accounts hold 100 MB, and up to 5 recordings. If an account holds more than its plan allows, we do not delete files because of that limit. New files that do not fit stay on your device until there is room or you subscribe.
 
 ## Inactive accounts
 
@@ -263,7 +312,7 @@ Wherever you live, you can:
 - See and get a copy of your data. Export in Settings gives you your tunes, lists, recordings, and scans. For anything else, such as your activity history, email us.
 - Correct your data, in the app or by asking us.
 - Delete your data, in the app or by asking us.
-- Object to or limit how we use your data, and withdraw consent you gave, such as with Share Usage Data.
+- Object to or limit how we use your data, and withdraw consent you gave, such as with Share Usage Data or Read Lists with AI.
 
 Email [support@crosstune.app](mailto:support@crosstune.app) with your request from the email address on your account, so we know it is you. We answer within one month. If we refuse a request, we explain why, and you can ask us to reconsider by replying.
 
@@ -273,15 +322,15 @@ If you live in the European Union or the United Kingdom, you can also complain t
 
 Crosstune is not for children under 13, and we do not knowingly collect data from them. If you are a parent and believe your child under 13 has an account, email us and we will delete it.
 
-Users from 13 to 17 need a parent or guardian to agree to our terms. A parent or guardian can ask us to see or delete their teen's data, or turn off Share Usage Data in their teen's app.
+Users from 13 to 17 need a parent or guardian to agree to our terms, and to agree before they let AI read their photos or lists. A parent or guardian can ask us to see or delete their teen's data, or turn off Share Usage Data or Read Lists with AI in their teen's app.
 
 ## Where your data is processed
 
-We are in the United States, and our service providers store and process your data in the United States. Fastmail is an Australian company. If you are outside the United States, your data is transferred there. For transfers from the European Union, the United Kingdom, and Switzerland, our providers rely on the EU-U.S. Data Privacy Framework and its UK and Swiss extensions, or on the European Commission's standard contractual clauses. You can ask us for a copy of these safeguards.
+We are in the United States, and our service providers store your data in the United States. Fastmail is an Australian company. If you are outside the United States, your data is transferred there. For transfers from the European Union, the United Kingdom, and Switzerland, our providers rely on the EU-U.S. Data Privacy Framework and its UK and Swiss extensions, or on the European Commission's standard contractual clauses. You can ask us for a copy of these safeguards.
 
 ## Security
 
-Data travels between your devices and our servers over encrypted connections. Each account can reach only its own data. We limit each service provider's access to what it needs, and we remove embedded details from scans before they leave your device. No service is perfectly secure. If a breach affects your data, we will tell you and the authorities as the law requires.
+Data travels between your devices and our servers over encrypted connections. Each account can reach only its own data. We limit each service provider's access to what it needs, and we remove embedded details from scans and imported photos before they leave your device. No service is perfectly secure. If a breach affects your data, we will tell you and the authorities as the law requires.
 
 ## Changes
 

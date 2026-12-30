@@ -3,7 +3,7 @@ import { HOME_TITLE } from '../src/components/seo'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { dist, parseHtml, readDist, readPage } from './dist'
-import { APP_URL, SIGN_IN } from '../src/components/actions'
+import { ACKNOWLEDGEMENTS, APP_URL, SIGN_IN } from '../src/components/actions'
 
 describe('home page shell', () => {
   const doc = readPage('/')
@@ -37,6 +37,8 @@ describe('home page shell', () => {
       ]),
     )
     expect(links).toMatchObject({ Privacy: '/privacy', Terms: '/terms', Support: '/support' })
+    const licenses = links[ACKNOWLEDGEMENTS]
+    expect(licenses && readDist(licenses)).toBeTruthy()
   })
 })
 

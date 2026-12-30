@@ -1,0 +1,297 @@
+[
+  {
+    "name": "two-tabs",
+    "file": "two-tabs.xlsx",
+    "expected": {
+      "tabs": [
+        {"name": "Tunes", "rows": [["Tune", "Key"], ["Cluck Old Hen", "A"]]},
+        {"name": "Want to Learn", "rows": [["Forked Deer"]]},
+        {"name": "Blank", "rows": []}
+      ],
+      "date1904": false
+    }
+  },
+  {
+    "name": "hidden-and-chart-tabs",
+    "file": "hidden-and-chart-tabs.xlsx",
+    "expected": {"tabs": [{"name": "Tunes", "rows": [["Lost Girl"]]}], "date1904": false}
+  },
+  {
+    "name": "other-part-names",
+    "file": "other-part-names.xlsx",
+    "expected": {"tabs": [{"name": "Tunes", "rows": [["Lost Girl", "G"]]}], "date1904": false}
+  },
+  {
+    "name": "shared-strings",
+    "file": "shared-strings.xlsx",
+    "expected": {
+      "tabs": [
+        {
+          "name": "Tunes",
+          "rows": [
+            ["Tune", "Notes"],
+            ["Lost Girl", "From Rachel\nSlow & steady!"],
+            ["東京", " Learn soon "],
+            ["Old\ufffdHen", "Soon 😀"]
+          ]
+        }
+      ],
+      "date1904": false
+    }
+  },
+  {
+    "name": "inline-strings",
+    "file": "inline-strings.xlsx",
+    "expected": {
+      "tabs": [{"name": "Tunes", "rows": [["Tune", "Key"], ["Lost Girl", "G"]]}],
+      "date1904": false
+    }
+  },
+  {
+    "name": "learned-on-date",
+    "file": "learned-on-date.xlsx",
+    "expected": {
+      "tabs": [
+        {
+          "name": "Tunes",
+          "rows": [["Tune", "Learned On"], ["Lost Girl", "43586"], ["Lost John", "2019"]]
+        }
+      ],
+      "date1904": false
+    }
+  },
+  {
+    "name": "learned-on-date-1904",
+    "file": "learned-on-date-1904.xlsx",
+    "expected": {
+      "tabs": [
+        {
+          "name": "Tunes",
+          "rows": [["Tune", "Learned On"], ["Lost Girl", "43586"], ["Lost John", "2019"]]
+        }
+      ],
+      "date1904": true
+    }
+  },
+  {
+    "name": "date-formats",
+    "file": "date-formats.xlsx",
+    "expected": {
+      "tabs": [
+        {
+          "name": "Tunes",
+          "rows": [
+            [
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03",
+              "2023-02-03"
+            ],
+            ["44960.5", "44960.5", "44960.5", "44960.5", "44960.5", "44960.5", "44960.5"],
+            ["44960.5", "44960.5", "2019", "99999", "44960"]
+          ]
+        }
+      ],
+      "date1904": false
+    }
+  },
+  {
+    "name": "date-formats-1904",
+    "file": "date-formats-1904.xlsx",
+    "expected": {"tabs": [{"name": "Tunes", "rows": [["2023-05-02"]]}], "date1904": true}
+  },
+  {
+    "name": "broken-formats",
+    "file": "broken-formats.xlsx",
+    "expected": {"tabs": [{"name": "Tunes", "rows": [["43586"]]}], "date1904": false}
+  },
+  {
+    "name": "empty-first-row",
+    "file": "empty-first-row.xlsx",
+    "expected": {
+      "tabs": [{"name": "Tunes", "rows": [["Tune", "Key"], ["", "G"]]}],
+      "date1904": false
+    }
+  },
+  {
+    "name": "numbers",
+    "file": "numbers.xlsx",
+    "expected": {
+      "tabs": [
+        {
+          "name": "Numbers",
+          "rows": [
+            ["5"],
+            ["5"],
+            ["0.3"],
+            ["0.001"],
+            ["1500"],
+            ["0"],
+            ["-2.5"],
+            ["123456789012346000"],
+            ["0.123456789012345"],
+            ["five"]
+          ]
+        }
+      ],
+      "date1904": false
+    }
+  },
+  {
+    "name": "kinds-of-cells",
+    "file": "kinds-of-cells.xlsx",
+    "expected": {
+      "tabs": [
+        {
+          "name": "Cells",
+          "rows": [
+            ["TRUE", "", "FALSE", "", "Lost Girl", "2", "", "2019-05-01", "7"],
+            [
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "1", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+              "", "", "", "", "2"
+            ]
+          ]
+        }
+      ],
+      "date1904": false
+    }
+  },
+  {
+    "name": "backslash-part-names",
+    "file": "backslash-part-names.xlsx",
+    "expected": {"tabs": [{"name": "Tunes", "rows": [["Lost Girl", "G"]]}], "date1904": false}
+  },
+  {
+    "name": "shared-string-cells-with-no-number",
+    "file": "shared-string-cells-with-no-number.xlsx",
+    "expected": {
+      "tabs": [{"name": "Tunes", "rows": [["Lost Girl", "", "", "", "G"]]}],
+      "date1904": false
+    }
+  },
+  {
+    "name": "spaces-around-values",
+    "file": "spaces-around-values.xlsx",
+    "expected": {
+      "tabs": [{"name": "Cells", "rows": [["5", "7", "G", "TRUE", "FALSE", " Lost John "]]}],
+      "date1904": false
+    }
+  },
+  {
+    "name": "words-for-true-and-false",
+    "file": "words-for-true-and-false.xlsx",
+    "expected": {
+      "tabs": [{"name": "Cells", "rows": [["TRUE", "FALSE", "TRUE", "FALSE", "", "", "", "7"]]}],
+      "date1904": false
+    }
+  },
+  {
+    "name": "formatted-empty-rows",
+    "file": "formatted-empty-rows.xlsx",
+    "expected": {
+      "tabs": [{"name": "Tunes", "rows": [["Tune", "Key"], ["Lost Girl", "G"]]}],
+      "date1904": false
+    }
+  },
+  {
+    "name": "password-protected",
+    "file": "password-protected.xlsx",
+    "expected": {"error": "password_protected"}
+  },
+  {
+    "name": "old-excel-file",
+    "file": "old-excel-file.xls",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "not-a-workbook",
+    "file": "not-a-workbook.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "other-document",
+    "file": "other-document.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "only-a-chart",
+    "file": "only-a-chart.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "cut-off",
+    "file": "cut-off.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "missing-part",
+    "file": "missing-part.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "broken-xml",
+    "file": "broken-xml.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "doctype",
+    "file": "doctype.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "missing-shared-string",
+    "file": "missing-shared-string.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "other-compression",
+    "file": "other-compression.xlsx",
+    "expected": {"error": "not_a_workbook"}
+  },
+  {
+    "name": "too-many-cells-in-tabs-of-one-part",
+    "file": "too-many-cells-in-tabs-of-one-part.xlsx",
+    "expected": {"error": "too_large"}
+  },
+  {
+    "name": "too-many-cells-before-far-cells",
+    "file": "too-many-cells-before-far-cells.xlsx",
+    "expected": {"error": "too_large"}
+  },
+  {
+    "name": "too-much-text-in-shared-strings",
+    "file": "too-much-text-in-shared-strings.xlsx",
+    "expected": {"error": "too_large"}
+  },
+  {
+    "name": "too-much-text-in-one-cell",
+    "file": "too-much-text-in-one-cell.xlsx",
+    "expected": {"error": "too_large"}
+  },
+  {
+    "name": "too-large-in-total",
+    "file": "too-large-in-total.xlsx",
+    "expected": {"error": "too_large"}
+  },
+  {
+    "name": "too-large-with-a-false-size",
+    "file": "too-large-with-a-false-size.xlsx",
+    "expected": {"error": "too_large"}
+  }
+]

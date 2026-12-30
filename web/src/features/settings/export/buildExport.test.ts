@@ -28,7 +28,6 @@ import { csvDocument } from './csv'
 
 interface Fixture {
   time_zone: string
-  instruments: string[]
   tunes: TuneRow[]
   user_tunes: UserTuneRow[]
   lists: ListRow[]
@@ -46,7 +45,6 @@ const fixture = input as unknown as Fixture
 function fromFixture(data: Fixture): ExportInput {
   return {
     timeZone: data.time_zone,
-    instruments: data.instruments,
     tunes: data.tunes.map(stripOwnership),
     userTunes: data.user_tunes.map(stripOwnership),
     lists: data.lists.map(stripOwnership),
@@ -66,7 +64,6 @@ function fromFixture(data: Fixture): ExportInput {
 function emptyInput(): ExportInput {
   return {
     timeZone: 'America/New_York',
-    instruments: [],
     tunes: [],
     userTunes: [],
     lists: [],
@@ -205,63 +202,6 @@ test('writes a status or mode this client does not know as stored', () => {
   const [row] = tuneRows(plan)
   expect(row?.[TUNES_HEADER.indexOf('status')]).toBe('retired')
   expect(row?.[TUNES_HEADER.indexOf('modes')]).toBe('A: lydian; B: Major')
-})
-
-test('writes every stored tuning when no instruments are set', () => {
-  const plan = buildExport({
-    ...emptyInput(),
-    tunes: [
-      tuneRow('t1', 'Reel', {
-        tunings: {
-          guitar: { tuning: 'DADGAD' },
-          violin: { tuning: 'AEAE' },
-        },
-      }),
-    ],
-    userTunes: [userTuneRow('u1', 't1')],
-  })
-  const [row] = tuneRows(plan)
-  expect(row?.[TUNES_HEADER.indexOf('tunings')]).toBe('Violin: AEAE; Guitar: DADGAD')
-})
-
-test('writes every stored tuning when no instrument set is known', () => {
-  const plan = buildExport({
-    ...emptyInput(),
-    instruments: ['harp', 'hurdy_gurdy'],
-    tunes: [tuneRow('t1', 'Reel', { tunings: { guitar: { tuning: 'DADGAD' } } })],
-    userTunes: [userTuneRow('u1', 't1')],
-  })
-  const [row] = tuneRows(plan)
-  expect(row?.[TUNES_HEADER.indexOf('tunings')]).toBe('Guitar: DADGAD')
-})
-
-test("writes a recording's tunings for the account's instruments only", () => {
-  const plan = buildExport({
-    ...emptyInput(),
-    instruments: ['violin'],
-    recordings: [
-      recordingRow('r1', {
-        tunings: { violin: { tuning: 'AEAE' }, guitar: { tuning: 'DADGAD' } },
-      }),
-    ],
-  })
-  expect(plan.recordingsCsv).toContain('Violin: AEAE')
-  expect(plan.recordingsCsv).not.toContain('DADGAD')
-})
-
-test('names the only banjo the account plays by its short name', () => {
-  const tunings = { five_string_banjo: { tuning: 'Sawmill (gDGCD)' } }
-  const plan = buildExport({
-    ...emptyInput(),
-    instruments: ['violin', 'five_string_banjo'],
-    tunes: [tuneRow('t1', 'Reel', { tunings })],
-    userTunes: [userTuneRow('u1', 't1')],
-    recordings: [recordingRow('r1', { tunings })],
-  })
-  const [row] = tuneRows(plan)
-  expect(row?.[TUNES_HEADER.indexOf('tunings')]).toBe('Banjo: Sawmill (gDGCD)')
-  expect(plan.recordingsCsv).toContain('Banjo: Sawmill (gDGCD)')
-  expect(plan.recordingsCsv).not.toContain('String Banjo')
 })
 
 test('orders tunes with equal titles and dates by user-tune id', () => {

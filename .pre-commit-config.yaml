@@ -141,7 +141,9 @@ repos:
 
       - id: committed-branch
         name: committed (branch)
-        entry: bash -c 'uv run --quiet committed --fixup "$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF"' --
+        # Every commit not on the trunk, so one that --no-verify let through is still found.
+        # ^{commit} resolves an annotated tag, which committed cannot read.
+        entry: bash -c 'uv run --quiet committed --no-wip --no-fixup "origin/HEAD..${PRE_COMMIT_TO_REF:-HEAD}^{commit}"'
         language: system
         stages: [pre-push]
         pass_filenames: false
@@ -224,7 +226,7 @@ repos:
         entry: just site::tsc
         language: system
         pass_filenames: false
-        files: ^site/.*\.(ts|astro)$
+        files: ^(site/.*\.(ts|astro)|web/licenses/licenseFile\.ts)$
 
       - id: site-vitest
         name: vitest
@@ -234,7 +236,7 @@ repos:
         stages: [pre-push]
         include_deleted: true
         priority: push-tests
-        files: ^(site/|brand/|analytics/tracking-plan\.json$|web/src/features/plan/planCopy\.ts$|scripts/(gate-cache\.sh|settings\.just)$)
+        files: ^(site/|brand/|analytics/tracking-plan\.json$|web/src/features/plan/planCopy\.ts$|web/licenses/licenseFile\.ts$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: apple-swift-format
@@ -251,6 +253,14 @@ repos:
         language: system
         pass_filenames: false
         files: ^apple/(Config/Info\.plist|scripts/info_plist\.py)$
+
+      - id: apple-acknowledgements
+        groups: [module-lint]
+        name: apple acknowledgements
+        entry: just apple::acknowledgements-check
+        language: system
+        pass_filenames: false
+        files: ^apple/(CrosstuneKit/(Package\.(resolved|swift)|Sources/CrosstuneUI/Resources/Acknowledgements\.json)|scripts/(acknowledgements|source_packages)\.py)$
 
       - id: analytics-check
         groups: [module-lint]

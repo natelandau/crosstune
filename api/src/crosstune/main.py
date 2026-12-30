@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any, get_args
@@ -9,6 +10,7 @@ from typing import TYPE_CHECKING, Any, get_args
 import sentry_sdk
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
+from sentry_sdk.integrations.anthropic import AnthropicIntegration
 from sentry_sdk.integrations.logging import (
     LoggingIntegration,
     ignore_logger,
@@ -35,12 +37,17 @@ from crosstune.error_reports import (
 from crosstune.errors import install_error_handlers
 from crosstune.geo import load_reader
 from crosstune.http import public_only_client
+from crosstune.imports.allowance import ReadSlots, install_limiters
+from crosstune.imports.playlists import playlist_budget
+from crosstune.imports.reader import make_tune_reader
+from crosstune.imports.router import public_router as public_imports_router
+from crosstune.imports.router import router as imports_router
 from crosstune.jobs.media import hide_from_media_tools
 from crosstune.jobs.runner import JobRunner
 from crosstune.links.router import public_router as public_links_router
 from crosstune.links.router import router as links_router
 from crosstune.links.search.backoff import Backoff
-from crosstune.links.search.budget import OutboundBudget
+from crosstune.links.search.budget import OutboundBudget, TokenBucket
 from crosstune.links.search.registry import SearchTokens
 from crosstune.links.search.registry import adapters as search_adapters
 from crosstune.logging import configure_logging
@@ -69,7 +76,7 @@ from crosstune.users.clerk import ClerkBackendUsers
 from crosstune.users.router import router as users_router
 from crosstune.users.status_router import router as account_status_router
 from crosstune.version_gate import VersionGate
-from crosstune.vocabulary import TOMBSTONE_URL, VIOLIN_TUNINGS
+from crosstune.vocabulary import TOMBSTONE_URL, VIOLIN_TUNINGS, Provider
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -168,7 +175,12 @@ def _install_search(app: FastAPI, settings: Settings) -> None:
     """Build the music search state every request shares: credentials, holds, and budget."""
     app.state.search_tokens = SearchTokens.from_settings(settings)
     app.state.search_backoff = Backoff()
-    app.state.search_budget = OutboundBudget.from_settings(settings)
+    app.state.tidal_total = TokenBucket(
+        burst=settings.tidal_total_burst, per_second=settings.tidal_total_requests_per_second
+    )
+    app.state.search_budget = OutboundBudget.from_settings(
+        settings, tidal_total=app.state.tidal_total
+    )
     app.state.search_adapters = search_adapters(
         settings, app.state.search_tokens, app.state.search_backoff, app.state.search_budget
     )
@@ -180,12 +192,85 @@ def _install_search(app: FastAPI, settings: Settings) -> None:
     app.state.public_search_limiter = RateLimiter(
         limit=settings.public_searches_per_minute, window_seconds=60.0
     )
-    app.state.search_budget_public = OutboundBudget.from_public_settings(settings)
+    app.state.search_budget_public = OutboundBudget.from_public_settings(
+        settings, tidal_total=app.state.tidal_total
+    )
     app.state.search_adapters_public = search_adapters(
         settings,
         app.state.search_tokens,
         app.state.search_backoff,
         app.state.search_budget_public,
+    )
+
+
+def _install_ai_reads(app: FastAPI, settings: Settings) -> None:
+    """Build the limits of AI reads that live in memory: each install's day, and reads at once."""
+    app.state.import_install_limiters = install_limiters(settings)
+    app.state.import_account_read_slots = ReadSlots(
+        per_caller=settings.concurrent_import_reads_per_caller,
+        together=settings.concurrent_import_reads_with_account,
+    )
+    app.state.import_install_read_slots = ReadSlots(
+        per_caller=settings.concurrent_import_reads_per_caller,
+        together=settings.concurrent_import_reads_without_account,
+    )
+
+
+def _install_link_batches(app: FastAPI, settings: Settings) -> None:
+    """Build the limits of batch link lookups, per account and for all batches together."""
+    app.state.link_resolve_batch_limiter = RateLimiter(
+        limit=settings.link_resolve_batch_per_hour, window_seconds=3600.0
+    )
+    app.state.link_resolve_batch_slots = ConcurrencyLimiter(
+        limit=settings.concurrent_link_resolve_batches_per_user
+    )
+    app.state.link_resolve_batch_lookup_slots = asyncio.Semaphore(
+        settings.concurrent_link_resolve_batch_lookups
+    )
+
+
+def _install_playlist_reads(app: FastAPI, settings: Settings) -> None:
+    """Build the limits, holds, and budgets of playlist reads, after the search's.
+
+    They share the search's credentials and its count of all TIDAL requests.
+    """
+    # Apart from the search's holds, so a limited import never stops search.
+    app.state.import_playlist_backoff = Backoff()
+    app.state.import_playlist_limiter = RateLimiter(
+        limit=settings.import_playlist_reads_per_minute, window_seconds=60.0
+    )
+    app.state.import_playlist_install_limiter = RateLimiter(
+        limit=settings.import_playlist_reads_per_minute_per_install, window_seconds=60.0
+    )
+    # Every install shares it, since a caller can invent a new install ID for each request.
+    app.state.import_playlist_public_limiter = RateLimiter(
+        limit=settings.import_playlist_reads_per_minute_without_account, window_seconds=60.0
+    )
+    app.state.import_playlist_budget = playlist_budget(
+        {
+            Provider.APPLE_MUSIC: TokenBucket(
+                burst=settings.import_playlist_apple_music_burst,
+                per_second=settings.import_playlist_apple_music_requests_per_second,
+            ),
+            Provider.TIDAL: TokenBucket(
+                burst=settings.import_playlist_tidal_burst,
+                per_second=settings.import_playlist_tidal_requests_per_second,
+            ),
+        },
+        tidal_total=app.state.tidal_total,
+    )
+    app.state.import_playlist_budget_public = playlist_budget(
+        {
+            Provider.APPLE_MUSIC: TokenBucket(
+                burst=settings.public_import_playlist_apple_music_burst,
+                per_second=settings.public_import_playlist_apple_music_requests_per_second,
+            ),
+            Provider.TIDAL: TokenBucket(
+                burst=settings.public_import_playlist_tidal_burst,
+                per_second=settings.public_import_playlist_tidal_requests_per_second,
+            ),
+        },
+        tidal_total=app.state.tidal_total,
     )
 
 
@@ -336,6 +421,24 @@ def _add_middleware(app: FastAPI) -> None:
 
 
 @asynccontextmanager
+async def _tune_reader(app: FastAPI, settings: Settings) -> AsyncGenerator[None]:
+    """Set app.state.tune_reader for the block when a key is configured and nothing built it yet."""
+    if app.state.tune_reader is not None:
+        yield
+        return
+    reader = make_tune_reader(settings)
+    app.state.tune_reader = reader
+    if reader is None:
+        log.info("AI reading of tune lists is off: no Anthropic key configured")
+        yield
+        return
+    try:
+        yield
+    finally:
+        await reader.aclose()
+
+
+@asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings: Settings = app.state.settings
     # Tests inject these before startup; only build (and later tear down) what is absent,
@@ -378,7 +481,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     if built_engine:
         app.state.pool_closer.start()
     try:
-        yield
+        async with _tune_reader(app, settings):
+            yield
     finally:
         # An exception raised into this generator (a startup failure elsewhere,
         # a test tearing down early), or out of one teardown step, must still
@@ -423,6 +527,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # An ERROR record is an event and INFO ones are its breadcrumbs. `level=None` sends
             # no log lines to Sentry's own log store.
             integrations=[LoggingIntegration(level=None, event_level=logging.ERROR)],
+            # It turns itself on when `anthropic` is installed, and reports the SDK's errors
+            # itself, which hold the photo or the list.
+            disabled_integrations=[AnthropicIntegration],
             # A record logged without its exception leaves it out on purpose, and the logging
             # frame's locals would hold it.
             attach_stacktrace=False,
@@ -457,6 +564,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.analytics_persons = None
     app.state.object_store = None
     app.state.geo = None
+    app.state.tune_reader = None
     app.state.job_runner = None
     app.state.pool_closer = None
     app.state.link_resolve_limiter = RateLimiter(
@@ -491,6 +599,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.recorded_client_versions = RecordedClientVersions()
     _install_search(app, settings)
+    _install_link_batches(app, settings)
+    _install_ai_reads(app, settings)
+    _install_playlist_reads(app, settings)
 
     install_error_handlers(app)
     install_limit_logging(app)
@@ -502,6 +613,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sync_router,
         links_router,
         public_links_router,
+        imports_router,
+        public_imports_router,
         places_router,
         recordings_router,
         scans_router,

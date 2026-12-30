@@ -82,6 +82,12 @@ class Mode(StrEnum):
     OTHER = "other"
 
 
+ACCIDENTAL_KEYS: Final[frozenset[str]] = frozenset(
+    {"A#", "Ab", "Bb", "C#", "D#", "Db", "Eb", "F#", "G#", "Gb"}
+)
+"""Every sharp and flat the clients' key pickers offer. A picker cannot show any other."""
+
+
 class TimeSignature(StrEnum):
     """A tune's time signature."""
 
@@ -240,6 +246,32 @@ class MapsUsageKind(StrEnum):
     SNAPSHOT = "snapshot"
 
 
+class ImportReadKind(StrEnum):
+    """What an AI read reads."""
+
+    PHOTO = "photo"
+    TEXT = "text"
+
+
+class ImportReadFailure(StrEnum):
+    """Why an AI read gave no tunes."""
+
+    REFUSED = "refused"
+    TIMED_OUT = "timed_out"
+    UNREADABLE = "unreadable"
+    UNAVAILABLE = "unavailable"
+    NOT_CONFIGURED = "not_configured"
+
+
+class ImportUseScope(StrEnum):
+    """Whose AI reads one day's count holds."""
+
+    ACCOUNT = "account"
+    # Every install that reads with no account, together.
+    WITHOUT_ACCOUNT = "without_account"
+    EVERYONE = "everyone"
+
+
 class GrantKind(StrEnum):
     """What a grant entitles its user to."""
 
@@ -285,6 +317,13 @@ YEARLY_PERIOD_THRESHOLD: Final[timedelta] = timedelta(days=40)
 """A billing period longer than this is yearly, so the API never reads product IDs."""
 
 
+IMPORT_IMAGE_MAX_BYTES: Final[int] = 5 * 1024 * 1024
+"""The largest JPEG one AI read takes, before base64."""
+IMPORT_TEXT_MAX_BYTES: Final[int] = 50_000
+"""The longest text one AI read takes, in UTF-8."""
+PLAYLIST_POSITION_PATTERN: Final = r"^[A-Za-z0-9_=-]{1,1000}$"
+"""Where the next part of a playlist starts. It can never change the address the API calls."""
+MAX_RESOLVE_BATCH_URLS: Final[int] = 50
 SPEED_PERCENT_MIN: Final[int] = 50
 SPEED_PERCENT_MAX: Final[int] = 150
 PITCH_CENTS_MIN: Final[int] = -1200

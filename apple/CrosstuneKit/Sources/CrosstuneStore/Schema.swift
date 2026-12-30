@@ -680,6 +680,27 @@ enum Schema {
             // The server fills these on rows it already holds, so only it knows them.
             try repull(db)
         }
+        migrator.registerMigration("v34") { db in
+            // Null until this device knows the answer. The pull cursor stays: an answer set on
+            // another device is pulled as a changed row, or is already in `extra`.
+            let columns = ["ai_photos_allowed", "ai_text_allowed"]
+            try db.alter(table: SyncTable.userSettings.rawValue) { t in
+                for column in columns { t.add(column: column, .boolean) }
+            }
+            // A row pulled from a server that already had the fields kept them in `extra`.
+            for column in columns {
+                try db.execute(
+                    sql: """
+                        UPDATE user_settings SET \(column) = json_extract(extra, '$.\(column)')
+                        WHERE json_type(extra, '$.\(column)') IN ('true', 'false')
+                        """)
+                try db.execute(
+                    sql: """
+                        UPDATE user_settings SET extra = json_remove(extra, '$.\(column)')
+                        WHERE json_type(extra, '$.\(column)') IS NOT NULL
+                        """)
+            }
+        }
         return migrator
     }()
 

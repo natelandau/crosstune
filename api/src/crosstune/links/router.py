@@ -2,27 +2,40 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import uuid  # noqa: TC003 -- FastAPI resolves this annotation at route registration
 from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Depends, Header, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from crosstune.auth.deps import (
     CurrentUser,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
-from crosstune.client_version import APPLE_PLATFORMS, CLIENT_PLATFORM_HEADER
+from crosstune.client_version import require_apple_platform
 from crosstune.db.session import (
     DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
-from crosstune.errors import LimitReason, NotFoundError, TooManyRequestsError, problem_responses
+from crosstune.errors import (
+    LimitReason,
+    TooManyRequestsError,
+    problem_responses,
+)
 from crosstune.links.resolve import resolve_link
 from crosstune.links.search import service
 from crosstune.links.search.budget import search_cost
+from crosstune.ratelimit import concurrency_slot, hit_own_and_shared
 from crosstune.request_log import INSTALL_ID_STATE_KEY
 from crosstune.schemas.rows import Tunings
-from crosstune.vocabulary import SEARCHABLE_PROVIDERS, Mode, Provider, SearchStatus
+from crosstune.vocabulary import (
+    LIMITS,
+    MAX_RESOLVE_BATCH_URLS,
+    SEARCHABLE_PROVIDERS,
+    Mode,
+    Provider,
+    SearchStatus,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -34,12 +47,14 @@ if TYPE_CHECKING:
 router = APIRouter(prefix="/v1/links", tags=["links"])
 public_router = APIRouter(prefix="/v1/public/links", tags=["links"])
 INSTALL_ID_HEADER = "X-Install-ID"
+# How many of one batch's links are looked up at the same time.
+RESOLVE_BATCH_CONCURRENCY = 5
 
 
 class ResolveRequest(BaseModel):
     """Body of a resolve request: the URL the user just pasted."""
 
-    url: str = Field(min_length=1, max_length=2048)
+    url: str = Field(min_length=1, max_length=LIMITS["recording_links"]["url"])
 
 
 class ResolveResponse(BaseModel):
@@ -49,10 +64,26 @@ class ResolveResponse(BaseModel):
     provider: str
     provider_ref: str | None
     title: str | None
+    track_title: str | None
+    performer: str | None
     artwork_url: str | None
     key: str | None
     mode: Mode | None
     tunings: Tunings
+
+
+class ResolveBatchRequest(BaseModel):
+    """Body of a batch resolve request: the URLs the user pasted."""
+
+    urls: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=LIMITS["recording_links"]["url"])]
+    ] = Field(min_length=1, max_length=MAX_RESOLVE_BATCH_URLS)
+
+
+class ResolveBatchResponse(BaseModel):
+    """One resolved link for each URL of the request, in the same order."""
+
+    links: list[ResolveResponse]
 
 
 class SearchRequest(BaseModel):
@@ -125,6 +156,52 @@ async def resolve(
     return ResolveResponse(**dataclasses.asdict(link))
 
 
+@router.post("/resolve-batch", responses=problem_responses(429))
+async def resolve_batch(
+    body: ResolveBatchRequest,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+) -> ResolveBatchResponse:
+    """Look up many pasted links at once, answered in the order sent."""
+    state = request.app.state
+    with concurrency_slot(
+        state.link_resolve_batch_slots, user.id, reason=LimitReason.LINK_RESOLVE_BATCH_CONCURRENCY
+    ):
+        _charge(
+            state.link_resolve_batch_limiter, user, LimitReason.LINK_RESOLVE_BATCH, len(body.urls)
+        )
+        # Resolving the caller opened a transaction on a pooled connection. Commit it so the
+        # fan-out, which can wait out many timeouts, holds nothing from the pool.
+        await session.commit()
+        return ResolveBatchResponse(links=await _look_up_batch(request, body.urls))
+
+
+async def _look_up_batch(request: Request, urls: list[str]) -> list[ResolveResponse]:
+    state = request.app.state
+    batch_slots = asyncio.Semaphore(RESOLVE_BATCH_CONCURRENCY)
+
+    async def look_up(url: str) -> ResolveResponse:
+        # The batch's own slot first, so a batch queues at most that many lookups for the
+        # shared slots and never fills the queue ahead of other batches.
+        async with batch_slots, state.link_resolve_batch_lookup_slots:
+            link = await resolve_link(
+                url, state.http_client, state.settings.link_resolve_timeout_seconds
+            )
+        return ResolveResponse(**dataclasses.asdict(link))
+
+    # A link sent twice is fetched once and answered in both places. Keyed by position, since
+    # an error report scrubs values by their key and never a key itself.
+    positions = [urls.index(url) for url in urls]
+    # The task group cancels the other lookups if one raises.
+    async with asyncio.TaskGroup() as group:
+        lookups = {
+            position: group.create_task(look_up(urls[position]))
+            for position in dict.fromkeys(positions)
+        }
+    return [lookups[position].result() for position in positions]
+
+
 async def _run_search(
     body: SearchRequest,
     request: Request,
@@ -185,14 +262,6 @@ async def search(
     )
 
 
-def _require_apple_platform(
-    platform: Annotated[str | None, Header(alias=CLIENT_PLATFORM_HEADER)] = None,
-) -> None:
-    # The route exists for the Apple app alone. Any other caller is told it does not exist.
-    if platform not in APPLE_PLATFORMS:
-        raise NotFoundError
-
-
 def _hit_public_limits(
     request: Request, install_id: uuid.UUID, cost: int = 1
 ) -> tuple[float, LimitReason] | None:
@@ -203,16 +272,14 @@ def _hit_public_limits(
         wait and which limit refused.
     """
     state = request.app.state
-    install_limiter = state.public_search_install_limiter
-    # Each limit is checked before either counts, so a refusal by one spends neither.
-    wait = install_limiter.wait(install_id, cost)
-    if wait is not None:
-        return wait, LimitReason.PUBLIC_SEARCH_INSTALL
-    wait = state.public_search_limiter.hit("public", cost)
-    if wait is not None:
-        return wait, LimitReason.PUBLIC_SEARCH_ALL
-    install_limiter.hit(install_id, cost)
-    return None
+    return hit_own_and_shared(
+        state.public_search_install_limiter,
+        install_id,
+        state.public_search_limiter,
+        own_reason=LimitReason.PUBLIC_SEARCH_INSTALL,
+        shared_reason=LimitReason.PUBLIC_SEARCH_ALL,
+        cost=cost,
+    )
 
 
 @public_router.post(
@@ -220,7 +287,7 @@ def _hit_public_limits(
     # Named as the account route's operation with the public prefix, so the generated
     # Swift client calls it `searchV1PublicLinksSearchPost`.
     operation_id="search_v1_public_links_search_post",
-    dependencies=[Depends(_require_apple_platform)],
+    dependencies=[Depends(require_apple_platform)],
     responses=problem_responses(404, 429),
 )
 async def search_public(

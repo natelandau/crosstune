@@ -14,15 +14,20 @@ export function fakeEngine(overrides: Partial<SyncEngine> = {}): SyncEngine {
   const listeners = new Set<(status: SyncStatus) => void>()
   let started = 0
   let ended = 0
+  const sync = async () => {
+    started++
+    try {
+      await run()
+    } finally {
+      ended++
+      for (const listener of listeners) listener('idle')
+    }
+  }
   return {
-    sync: async () => {
-      started++
-      try {
-        await run()
-      } finally {
-        ended++
-        for (const listener of listeners) listener('idle')
-      }
+    sync,
+    pullLatest: async () => {
+      await sync()
+      return true
     },
     syncRunsStarted: () => started,
     syncRunsEnded: () => ended,
@@ -36,6 +41,10 @@ export function fakeEngine(overrides: Partial<SyncEngine> = {}): SyncEngine {
     transferStatus: () => 'idle',
     subscribeTransfer: () => () => {},
     resolveLink: async () => null,
+    resolveLinks: async () => ({ kind: 'failed' }),
+    readTunes: async () => ({ kind: 'failed' }),
+    readPlaylist: async () => ({ kind: 'failed' }),
+    readAllowance: async () => null,
     searchRecordings: async () => ({ kind: 'failed' }),
     searchPlaces: async () => ({ kind: 'failed' }),
     reversePlace: async () => ({ kind: 'failed' }),

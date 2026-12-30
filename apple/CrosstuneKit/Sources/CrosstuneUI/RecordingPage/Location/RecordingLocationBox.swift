@@ -1,5 +1,6 @@
 import CrosstuneDesign
 import CrosstuneStore
+import CrosstuneVocabulary
 import SwiftUI
 
 /// The recording's place in one outlined box: the map of the spot, then the place name and

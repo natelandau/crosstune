@@ -3,6 +3,7 @@ import { Button } from './Button'
 import { Capsule } from './Capsule'
 import { IconButton } from './IconButton'
 import { Menu } from './Menu'
+import { OutsideLink } from './OutsideLink'
 import { PageDots } from './PageDots'
 import { PressableRow } from './PressableRow'
 import { RangeHandles } from './RangeHandles'
@@ -30,6 +31,7 @@ export const CONTROLS = [
   Tabs,
   PageDots,
   PressableRow,
+  OutsideLink,
   SegmentedChoice,
   Capsule,
   Badge,
@@ -60,6 +62,8 @@ export const NOT_LIBRARY_CONTROLS: Readonly<Record<string, string>> = {
   ConfirmProvider: 'provider; the confirmation shows in the Menu section',
   ControlDescription: 'internal helper that describes a control',
   LeaveReport: 'internal helper that reports an overlay has left',
+  FeatureIcon: 'drawn icon tile that leads a row, not a control',
+  FileInput: 'hidden file picker that a Button opens',
   EmptyState: 'screen filler, not a control',
   EmptyStateSlot: 'exit wrapper for an empty state, not a control',
   PlaceholderRows: 'drawn rows of an empty state, shown in the Motion section',

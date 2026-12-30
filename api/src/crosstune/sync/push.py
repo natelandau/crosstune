@@ -15,7 +15,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm.util import identity_key
 
 from crosstune.billing.access import access_for
-from crosstune.db.base import all_uuid, any_uuid, next_server_seq, utc_now
+from crosstune.db.base import all_uuid, any_uuid, driver_error, next_server_seq, utc_now
 from crosstune.db.locks import lock_user
 from crosstune.db.session import request_runner_wake
 from crosstune.schemas.common import CHANGE_RESULTS, Change, ChangeResult
@@ -557,7 +557,7 @@ def _refused_data(exc: DBAPIError) -> BaseException | None:
     The asyncpg dialect wraps both a server data exception (SQLSTATE class 22) and a value
     the driver cannot encode, such as an int outside int32, in a generic DBAPIError.
     """
-    cause = exc.orig.__cause__ if exc.orig is not None else None
+    cause = driver_error(exc)
     # The driver's own encode error is a ValueError; asyncpg.DataError is the server's.
     if isinstance(cause, (asyncpg.exceptions.DataError, ValueError)):
         return cause
@@ -575,9 +575,10 @@ async def _upsert(
     rules = _rules(session, spec.name, user_id, change, resolved_links, access)
     outcome = await _upsert_row(session, spec, user_id, change, rules)
     result = await _with_newest_stamp(session, spec, user_id, change, outcome)
-    if result.status != "invalid":
-        await rules.answered(cast("Any", result).row)
-    return result
+    if result.status == "invalid":
+        return result
+    await rules.answered(cast("Any", result).row)
+    return result.model_copy(update=rules.result_fields())
 
 
 async def _upsert_row(

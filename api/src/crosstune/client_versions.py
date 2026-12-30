@@ -12,6 +12,7 @@ from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from crosstune.client_version import ClientVersion
+from crosstune.db.base import driver_error
 from crosstune.models import AccountClientVersion
 
 logger = logging.getLogger(__name__)
@@ -105,7 +106,7 @@ async def record_client_version(
             await session.commit()
     except DBAPIError as exc:
         # Losing to a sync's row lock is routine; the next due request records it.
-        if isinstance(exc.orig.__cause__ if exc.orig else None, LockNotAvailableError):
+        if isinstance(driver_error(exc), LockNotAvailableError):
             logger.debug("client version not recorded: account row locked")
         else:
             logger.warning("could not record the client version", exc_info=True)

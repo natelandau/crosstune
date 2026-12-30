@@ -23,6 +23,8 @@
         public static let pageTitle = Font.system(size: pageTitleSize, weight: .bold)
         public static let readout = Font.system(size: 20, weight: .semibold).monospacedDigit()
         public static let timer = Font.system(size: 64, weight: .light).monospacedDigit()
+        /// The symbol over what an area for dropped files says.
+        public static let dropAreaSymbol = Font.system(size: 36)
 
         nonisolated public static let bodySize: CGFloat = 13
         public static let sheetTitleSize: CGFloat = 20
@@ -73,6 +75,11 @@
         /// The width of each player tool button, so the tool row keeps one spacing and sits
         /// centered under the transport as one group rather than spreading across the pane.
         public static let toolButtonWidth: CGFloat = 72
+        /// The width of the steps that stand beside what a sheet asks for.
+        public static let guideWidth: CGFloat = 260
+        /// The width of the package names beside a license. It holds the longest name on one
+        /// line, also next to a scroll bar that always shows.
+        public static let packageListWidth: CGFloat = 220
         public static let recordPanelWidth: CGFloat = 360
         public static let stopDiameter: CGFloat = 72
         /// The inset around a sheet's content, as Mac sheets lay out.

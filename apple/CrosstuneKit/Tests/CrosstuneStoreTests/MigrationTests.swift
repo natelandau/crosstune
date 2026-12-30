@@ -1784,3 +1784,36 @@ private let v16Schema = """
         #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == nil)
     }
 }
+
+@Test func theV34MigrationMovesPulledAIPermissionsOutOfExtraAndLeavesOthersUnset() throws {
+    let queue = try DatabaseQueue()
+    try Schema.migrator.migrate(queue, upTo: "v33")
+    let time = "2026-12-27T12:00:00.000Z"
+    try queue.write { db in
+        // `s-2` was pulled from a server that already had the fields, so they sit in `extra`;
+        // `s-3` holds a value of a shape this build does not take.
+        try db.execute(
+            sql: """
+                INSERT INTO user_settings
+                    (id, created_at, updated_at, server_seq, audio_quality, instruments, extra)
+                VALUES
+                    ('s-1', ?, ?, 0, 'high', '["violin"]', '{}'),
+                    ('s-2', ?, ?, 3, 'high', '[]',
+                        '{"ai_photos_allowed":true,"ai_text_allowed":false,"theme":"dark"}'),
+                    ('s-3', ?, ?, 4, 'high', '[]', '{"ai_photos_allowed":"yes"}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 6)))
+        try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('pull_cursor', '40')")
+    }
+
+    try Schema.migrator.migrate(queue, upTo: "v34")
+
+    try queue.read { db in
+        let settings = try UserSettings.order(UserSettings.CodingKeys.id).fetchAll(db)
+        #expect(settings.map(\.aiPhotosAllowed) == [nil, true, nil])
+        #expect(settings.map(\.aiTextAllowed) == [nil, false, nil])
+        #expect(settings.map(\.instruments) == [["violin"], [], []])
+        #expect(settings.map(\.extra) == [[:], ["theme": .string("dark")], [:]])
+        #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == "40")
+    }
+}

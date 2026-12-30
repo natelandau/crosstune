@@ -38,6 +38,14 @@ describe('scrubBreadcrumbUrl', () => {
     expect(scrubBreadcrumbUrl(breadcrumb).data?.url).toBe('/v1/x')
   })
 
+  it("keeps only the host of a request for a person's Google sheet", () => {
+    const breadcrumb = {
+      category: 'fetch',
+      data: { url: 'https://sheets.googleapis.com/v4/spreadsheets/abc/values:batchGet' },
+    }
+    expect(scrubBreadcrumbUrl(breadcrumb).data?.url).toBe('https://sheets.googleapis.com')
+  })
+
   it('leaves a url with no query string untouched', () => {
     const breadcrumb = { category: 'fetch', data: { url: 'https://api.crosstune.app/v1/me' } }
     expect(scrubBreadcrumbUrl(breadcrumb)).toBe(breadcrumb)

@@ -32,8 +32,8 @@ import { BulkSheets } from '../selection/BulkSheets'
 import { SelectionBar } from '../selection/SelectionBar'
 import { useScreenSelection, useSelectionList } from '../selection/useScreenSelection'
 import { RootBar } from '../../layout/RootBar'
-import { ImportSheet } from '../import/ImportSheet'
 import { IMPORT_TUNES } from '../import/importCopy'
+import { useImportSheet } from '../import/useImportSheet'
 import { useTuneActions } from '../tune/useTuneActions'
 import { useAddTune } from '../tune/useAddTune'
 import { newTuneState } from '../tune/newTuneState'
@@ -80,13 +80,12 @@ export function CatalogScreen() {
   const wide = frame === 'wide'
   const confirm = useConfirmWithOption()
   const toast = useToast()
-  const { error, run } = useAction()
+  const { error, run, attempt } = useAction()
   const statusCounts = useStatusCounts()
   const playingTune = usePlayingTune()
   const titleRef = useRef<HTMLHeadingElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   useSearchTarget(searchRef)
-  const [importing, setImporting] = useState(false)
 
   // The one row whose title morphs into the page title. A transition name must be unique on
   // the page, every other row's title would also move, and on wide the list stays beside the
@@ -242,6 +241,7 @@ export function CatalogScreen() {
   )
 
   const empty = catalogEmpty(entries.length, query, outcome)
+  const tuneImport = useImportSheet('empty_catalog', listShown && ready && empty.noTunes)
   const ascending = !sort.descending
 
   // The same elements until a row's own content changes, so a change of selection alone never
@@ -407,9 +407,14 @@ export function CatalogScreen() {
               hint={empty.hint}
               placeholder="tune"
               action={
-                <div className="flex items-center gap-2">
-                  <Button variant="primary" label={ADD_TUNE} onPress={addNewTune} />
-                  <Button variant="text" label={IMPORT_TUNES} onPress={() => setImporting(true)} />
+                <div className="flex flex-col items-center gap-2">
+                  <Button
+                    variant="primary"
+                    label={IMPORT_TUNES}
+                    onPress={() => attempt(tuneImport.open)}
+                    showDone={false}
+                  />
+                  <Button variant="text" label={ADD_TUNE} onPress={addNewTune} />
                 </div>
               }
             />
@@ -467,7 +472,7 @@ export function CatalogScreen() {
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
-      <ImportSheet open={importing} entry="empty_catalog" onClosed={() => setImporting(false)} />
+      {tuneImport.sheet}
       {scans.viewer}
     </>
   )

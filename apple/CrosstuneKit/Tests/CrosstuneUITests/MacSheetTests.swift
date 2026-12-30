@@ -247,7 +247,7 @@
                 "saved places come first when there are any"
             ),
             ("Lyrics/LyricsReader.swift", "(reading: title", "the reader shows no field"),
-            ("Import/ImportSheet.swift", "primary: nil", "the loading sheet shows no field"),
+            ("Import/ImportSheet.swift", "opensInField ?", "only some pages, in files of their own, open in a field"),
         ]
 
         /// Shared views that draw a field, so a sheet that shows one through a shared row still
@@ -256,8 +256,8 @@
 
         /// A sheet opens with focus in its first text field when it shows one, and otherwise on an
         /// anchor that draws nothing. Every Mac sheet call in a file that shows a field opens on
-        /// it unless listed above with its reason, and no other call names an opening focus. No
-        /// button, a purchase included, ever opens holding focus.
+        /// it unless listed above with its reason, and no other call names an opening focus unless
+        /// listed above. No button, a purchase included, ever opens holding focus.
         @Test func sheetOpensOnAFieldOrNothing() throws {
             let files = try SourceScan.files().map { file in
                 (
@@ -275,7 +275,7 @@
                     let allowed = Self.opensElsewhere.contains { $0.file == path && call.contains($0.call) }
                     if showsField && !allowed {
                         #expect(call.contains("openingFocus: .firstField"), "\(path) shows a field: \(call.prefix(60))")
-                    } else if !showsField {
+                    } else if !showsField && !allowed {
                         #expect(call.contains("openingFocus:") == false, "\(path) shows no field: \(call.prefix(60))")
                     }
                     checked += 1

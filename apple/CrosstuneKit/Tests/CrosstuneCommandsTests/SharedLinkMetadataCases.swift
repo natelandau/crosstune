@@ -24,6 +24,8 @@ private struct Request: Decodable, Sendable, Equatable {
 private struct Expected: Decodable, Sendable, Equatable {
     let request: Request?
     let title: String?
+    let trackTitle: String?
+    let performer: String?
     let artworkURL: String?
     let providerRef: String?
     let key: String?
@@ -32,7 +34,8 @@ private struct Expected: Decodable, Sendable, Equatable {
     var tunings: JSONObject?
 
     enum CodingKeys: String, CodingKey {
-        case request, title, key, mode, tunings
+        case request, title, performer, key, mode, tunings
+        case trackTitle = "track_title"
         case artworkURL = "artwork_url"
         case providerRef = "provider_ref"
     }
@@ -54,8 +57,8 @@ private struct Expected: Decodable, Sendable, Equatable {
             request: request.map {
                 Request(url: $0.url.absoluteString, params: $0.params, kind: $0.kind.rawValue)
             },
-            title: read.title, artworkURL: read.artworkURL, providerRef: read.providerRef, key: read.key,
-            mode: read.mode, tunings: read.tunings)
+            title: read.title, trackTitle: read.trackTitle, performer: read.performer, artworkURL: read.artworkURL,
+            providerRef: read.providerRef, key: read.key, mode: read.mode, tunings: read.tunings)
         var expected = sharedCase.expected
         expected.tunings = expected.tunings ?? [:]
         #expect(actual == expected)

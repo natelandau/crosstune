@@ -72,11 +72,16 @@ describe('renameName', () => {
     'refuses to rename to %j and writes nothing',
     async (to) => {
       await db.recordings.put(recordingRow('rec-1', { players: 'Bruce', player_names: ['Bruce'] }))
-      await expect(renameName(db, 'Bruce', to)).rejects.toThrow(JSON.stringify(to))
+      await expect(renameName(db, 'Bruce', to)).rejects.toThrow()
       expect((await db.recordings.get('rec-1'))?.player_names).toEqual(['Bruce'])
       expect(await pendingFor(db, 'recordings', 'rec-1')).toBeUndefined()
     },
   )
+
+  it('leaves the typed names out of the error, which can be reported', async () => {
+    const renamed = renameName(db, 'Bruce', 'Bruce Molsky, Rayna Gellert')
+    await expect(renamed).rejects.toThrow(/^(?!.*(Bruce|Molsky|Rayna|Gellert))/s)
+  })
 })
 
 describe('name limits', () => {
@@ -117,7 +122,7 @@ describe('name limits', () => {
     },
   ])('refuses $write and writes nothing', async ({ run }) => {
     await db.recordings.put(recordingRow('rec-1', { players: 'Bruce', player_names: ['Bruce'] }))
-    await expect(run()).rejects.toThrow(/at most (200|50)/)
+    await expect(run()).rejects.toThrow(/at most (200|50) .*, got \d+$/)
     const lists = [
       ...(await db.recordings.toArray()).map((r) => r.player_names),
       ...(await db.tunes.toArray()).map((t) => t.composer_names),

@@ -97,9 +97,23 @@ const ARCHIVE_SOURCES = ['slippery_hill'] as const
 export const AUDIO_QUALITIES = ['low', 'standard', 'high', 'highest'] as const
 export const PLAY_FIRSTS = ['recordings', 'apple_music'] as const
 export const IMPORT_ENTRIES = ['settings', 'empty_catalog'] as const
-const IMPORT_READERS = ['plain'] as const
+const IMPORT_SOURCES = ['photo', 'google_sheets', 'paste', 'playlist', 'file'] as const
+const IMPORT_READERS = ['plain', 'table', 'ai', 'playlist', 'links'] as const
+const IMPORT_READ_FAILURES = [
+  'offline',
+  'refused',
+  'timed_out',
+  'not_configured',
+  'free_limit',
+  'daily_limit',
+  'monthly_limit',
+  'private_playlist',
+  'unreadable_file',
+  'other',
+] as const
+const AI_READING_KINDS = ['photos', 'text'] as const
 const IMPORT_LISTS = ['none', 'new', 'existing'] as const
-export const PREMIUM_REASONS = ['recordings', 'scans', 'plan'] as const
+export const PREMIUM_REASONS = ['recordings', 'scans', 'plan', 'ai_reads'] as const
 export const PREMIUM_ACTIONS = [
   'record',
   'import_audio',
@@ -176,6 +190,7 @@ export const SETTING_NAMES = [
   'download_all',
   'new_tune_status',
   'new_tune_genre_set',
+  'read_lists_with_ai',
 ] as const
 
 /** Each enum shared with the plan, keyed by the plan's name, so the contract test can compare them. */
@@ -213,7 +228,10 @@ export const ENUMS = {
   play_first: PLAY_FIRSTS,
   appearance: APPEARANCES,
   import_entry: IMPORT_ENTRIES,
+  import_source: IMPORT_SOURCES,
   import_reader: IMPORT_READERS,
+  import_read_failure: IMPORT_READ_FAILURES,
+  ai_reading_kind: AI_READING_KINDS,
   import_list: IMPORT_LISTS,
   premium_reason: PREMIUM_REASONS,
   premium_action: PREMIUM_ACTIONS,
@@ -257,7 +275,11 @@ export type ArchiveSource = (typeof ARCHIVE_SOURCES)[number]
 export type AudioQuality = (typeof AUDIO_QUALITIES)[number]
 export type PlayFirst = (typeof PLAY_FIRSTS)[number]
 export type ImportEntry = (typeof IMPORT_ENTRIES)[number]
+/** The kind of place that the tunes of an import come from. */
+export type ImportSource = (typeof IMPORT_SOURCES)[number]
 export type ImportReader = (typeof IMPORT_READERS)[number]
+export type ImportReadFailure = (typeof IMPORT_READ_FAILURES)[number]
+export type AIReadingKind = (typeof AI_READING_KINDS)[number]
 export type ImportList = (typeof IMPORT_LISTS)[number]
 /** The plan's `premium_reason` enum without `scans`, since every plan opens scans here. */
 export type PremiumReason = Exclude<(typeof PREMIUM_REASONS)[number], 'scans'>
@@ -287,6 +309,7 @@ export type SettingChange =
   | { setting: 'download_all'; value: boolean }
   | { setting: 'new_tune_status'; value: TuneStatus }
   | { setting: 'new_tune_genre_set'; value: boolean }
+  | { setting: 'read_lists_with_ai'; value: boolean }
 
 /** The plan's `text_size` value for a text size: the step from regular. */
 export function textSizeOffset(size: 'compact' | 'regular' | 'large'): number {
@@ -334,15 +357,21 @@ export interface EventProps {
   tunes_added_to_list: { list_id: string; count_bucket: CountBucket }
   tunes_removed_from_list: { list_id: string; count_bucket: CountBucket; source?: Source }
   import_started: { entry: ImportEntry }
+  import_source_chosen: { import_source: ImportSource }
+  import_read_failed: { import_source: ImportSource; reason: ImportReadFailure }
+  ai_reading_answered: { kind: AIReadingKind; allowed: boolean }
   import_reviewed: {
+    import_source: ImportSource
     reader: ImportReader
     count_bucket: CountBucket
     duplicate_bucket: CountBucket
     has_warnings: boolean
   }
   import_completed: {
+    import_source: ImportSource
     reader: ImportReader
     count_bucket: CountBucket
+    merged_bucket: CountBucket
     skipped_bucket: CountBucket
     list: ImportList
   }
@@ -485,5 +514,6 @@ export interface PersonProperties {
   setting_download_all?: boolean
   setting_new_tune_status?: TuneStatus
   setting_new_tune_genre_set?: boolean
+  setting_read_lists_with_ai?: boolean
   test_account?: boolean
 }

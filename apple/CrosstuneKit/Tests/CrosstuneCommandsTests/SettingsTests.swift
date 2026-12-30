@@ -559,3 +559,337 @@ struct SearchableProvidersTests {
         #expect(try await stored(store).tunerA4Hz == 440)
     }
 }
+
+@Suite(.timeLimit(.minutes(1))) struct AIPermissionTests {
+    private static let photos = "ai_photos_allowed"
+    private static let text = "ai_text_allowed"
+
+    /// The queued settings change, which holds one entry for the row whatever was written.
+    private func queued(_ store: CrosstuneStore) async throws -> JSONObject {
+        try #require(try await store.pendingChanges(limit: 10).last?.data)
+    }
+
+    /// A row of this account as the server sends it.
+    private func wire(photos: Bool, text: Bool, at time: Timestamp, serverSeq: Int64) -> JSONObject {
+        [
+            "id": .string(settingsID(clerkUserID: "user_1")), "created_at": .string(noon.iso),
+            "updated_at": .string(time.iso), "server_seq": .integer(serverSeq), "instruments": .array([]),
+            Self.photos: .bool(photos), Self.text: .bool(text),
+        ]
+    }
+
+    private func pull(_ row: JSONObject, into store: CrosstuneStore) async throws {
+        try await store.write { writer in try writer.applyPullPage(rows: [(.userSettings, row)], nextSince: 1) }
+    }
+
+    private func answerPush(
+        of sent: [OutboxEntry], _ status: PushResult.Status, with row: JSONObject, in store: CrosstuneStore
+    ) async throws {
+        let id = settingsID(clerkUserID: "user_1")
+        try await store.writeDroppingFiles { writer in
+            _ = try writer.applyPushResults(
+                sent: sent, results: [PushResult(table: .userSettings, id: id, status: status, row: row)],
+                at: later(90))
+        }
+    }
+
+    private func answers(_ store: CrosstuneStore) async throws -> [Bool?] {
+        let row = try await store.read { db in
+            try UserSettings.fetchOne(db, key: settingsID(clerkUserID: "user_1"))
+        }
+        return [row?.aiPhotosAllowed, row?.aiTextAllowed]
+    }
+
+    /// The waiting change holds an answer that either write changed, and no other one.
+    @Test(arguments: [false, true])
+    func anAnswerGoesOutWithAnotherSettingInAnyOrder(answerComesFirst: Bool) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        try await pull(wire(photos: true, text: true, at: noon, serverSeq: 1), into: store)
+
+        if !answerComesFirst {
+            try await commands.setAudioQuality(clerkUserID: "user_1", quality: "low", at: later(1))
+        }
+        try await commands.setAIAllowed(clerkUserID: "user_1", kind: .text, allowed: false, at: later(2))
+        if answerComesFirst {
+            try await commands.setAudioQuality(clerkUserID: "user_1", quality: "low", at: later(3))
+        }
+
+        let data = try await queued(store)
+        #expect(data["audio_quality"] == .string("low"))
+        #expect(data[Self.text] == .bool(false))
+        #expect(data.keys.contains(Self.photos) == false)
+    }
+
+    /// The person answers again, so the answer goes out also when this device holds the same one.
+    @Test func theSameAnswerGivenAgainGoesOut() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await pull(wire(photos: true, text: true, at: noon, serverSeq: 1), into: store)
+        try await Commands(store: store).setAIAllowed(clerkUserID: "user_1", kind: .text, allowed: true, at: later(1))
+        #expect(try await queued(store)[Self.text] == .bool(true))
+    }
+
+    /// Another device can have turned it off since, and this device does not know that yet.
+    @Test func anOlderYesDoesNotGoOutOnceTheNewOneIsTakenBack() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        try await pull(wire(photos: true, text: true, at: noon, serverSeq: 1), into: store)
+        let yes = try await commands.allowAI(clerkUserID: "user_1", kind: .text, at: later(1))
+        try await commands.withdrawAIYes(yes, clerkUserID: "user_1", at: later(2))
+        #expect(try await queued(store).keys.contains(Self.text) == false)
+        #expect(try await answers(store) == [true, true])
+    }
+
+    /// A no of another device counts here at once, also when the row waits with a newer change. A yes
+    /// that waits from before does not go out: the person gave it without knowing the no.
+    @Test(arguments: [false, true])
+    func aPulledNoReplacesTheYesHereWhileAnotherChangeWaits(yesWaits: Bool) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        try await pull(wire(photos: true, text: true, at: noon, serverSeq: 1), into: store)
+        try await commands.setAudioQuality(clerkUserID: "user_1", quality: "low", at: later(5))
+        if yesWaits {
+            try await commands.setAIAllowed(clerkUserID: "user_1", kind: .text, allowed: true, at: later(6))
+        }
+
+        try await pull(wire(photos: false, text: false, at: later(2), serverSeq: 2), into: store)
+
+        #expect(try await answers(store) == [false, false])
+        let row = try await store.read { db in
+            try UserSettings.fetchOne(db, key: settingsID(clerkUserID: "user_1"))
+        }
+        #expect(row?.audioQuality == "low")
+        let data = try await queued(store)
+        #expect(data["audio_quality"] == .string("low"))
+        #expect(data.keys.contains(Self.text) == false)
+    }
+
+    /// The person allowed it on another device, so Settings here no longer says that it is off here.
+    @Test func aPulledYesEndsTurnedOffHereWhileAnotherChangeWaits() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await pull(wire(photos: false, text: false, at: noon, serverSeq: 1), into: store)
+        try await store.setMeta(.aiReadingTurnedOff, to: true)
+        try await Commands(store: store).setAudioQuality(clerkUserID: "user_1", quality: "low", at: later(5))
+        try await pull(wire(photos: false, text: true, at: later(2), serverSeq: 2), into: store)
+        #expect(try await answers(store) == [false, true])
+        #expect(try await store.meta(.aiReadingTurnedOff, as: Bool.self) == false)
+    }
+
+    /// The person changes another setting while a push is out. What that push settled does not go out
+    /// again with a newer time, and what the server says of the answers holds here.
+    @Test(arguments: [PushResult.Status.applied, .stale], [false, true])
+    func theAnswerToAPushSettlesTheAnswersAboutAI(status: PushResult.Status, sendsAnswer: Bool) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        try await pull(wire(photos: true, text: false, at: noon, serverSeq: 1), into: store)
+        if sendsAnswer {
+            try await commands.setAIAllowed(clerkUserID: "user_1", kind: .text, allowed: true, at: later(1))
+        } else {
+            try await commands.setAudioQuality(clerkUserID: "user_1", quality: "low", at: later(1))
+        }
+        let sent = try await store.pendingChanges(limit: 10)
+        try await commands.setNewTuneStatus(clerkUserID: "user_1", status: "known", at: later(2))
+
+        let isYesStored = sendsAnswer && status == .applied
+        try await answerPush(
+            of: sent, status, with: wire(photos: false, text: isYesStored, at: later(1), serverSeq: 2), in: store)
+
+        #expect(try await answers(store) == [false, isYesStored])
+        let data = try await queued(store)
+        #expect(data["new_tune_status"] == .string("known"))
+        #expect(data.keys.contains(Self.photos) == false)
+        #expect(data.keys.contains(Self.text) == false)
+    }
+
+    @Test func aNoGivenWhileAYesIsSentStays() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        try await commands.setAIAllowed(clerkUserID: "user_1", kind: .text, allowed: true, at: later(1))
+        let sent = try await store.pendingChanges(limit: 10)
+        try await commands.setAIAllowed(clerkUserID: "user_1", kind: .text, allowed: false, at: later(2))
+        try await answerPush(
+            of: sent, .applied, with: wire(photos: false, text: true, at: later(1), serverSeq: 1), in: store)
+        #expect(try await answers(store)[1] == false)
+        #expect(try await queued(store)[Self.text] == .bool(false))
+    }
+
+    /// The server takes every no as an answer of the person, also from a push that is out of date.
+    @Test func theFirstSettingsRowHoldsNoAnswerThatNobodyGave() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await Commands(store: store).setInstruments(clerkUserID: "user_1", instruments: ["violin"], at: later(1))
+        let data = try await queued(store)
+        #expect(data["instruments"] == .array([.string("violin")]))
+        #expect(data.keys.contains(Self.photos) == false)
+        #expect(data.keys.contains(Self.text) == false)
+    }
+
+    /// The answer of this device can be older than one that another device gave since.
+    @Test(arguments: [nil, true, false] as [Bool?])
+    func aChangeOfAnotherSettingSendsNoAnswer(photosAnswer: Bool?) async throws {
+        let textAnswer = photosAnswer.map { !$0 }
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let id = settingsID(clerkUserID: "user_1")
+        var wire: JSONObject = [
+            "id": .string(id), "created_at": .string(noon.iso), "updated_at": .string(noon.iso),
+            "server_seq": .integer(1), "instruments": .array([]),
+        ]
+        wire[Self.photos] = photosAnswer.map(JSONValue.bool)
+        wire[Self.text] = textAnswer.map(JSONValue.bool)
+        try await store.write { [wire] writer in
+            try writer.applyPullPage(rows: [(.userSettings, wire)], nextSince: 1)
+        }
+
+        try await Commands(store: store).setAudioQuality(clerkUserID: "user_1", quality: "low", at: later(1))
+
+        let data = try await queued(store)
+        #expect(data["audio_quality"] == .string("low"))
+        // Absent, not null: the server refuses null, and keeps its own answer for a missing key
+        #expect(data.keys.contains(Self.photos) == false)
+        #expect(data.keys.contains(Self.text) == false)
+        // A field this build misnames would still be pushed from `extra`, so the row is read too
+        let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
+        #expect(row.aiPhotosAllowed == photosAnswer)
+        #expect(row.aiTextAllowed == textAnswer)
+    }
+
+    @Test(arguments: [(AIReadKind.photos, photos, text), (.text, text, photos)])
+    func anAnswerForOneKindSaysNothingAboutTheOther(kind: AIReadKind, key: String, otherKey: String) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+
+        for (allowed, start) in [(true, 0), (false, 2)] as [(Bool, Int64)] {
+            try await commands.setAIAllowed(clerkUserID: "user_1", kind: kind, allowed: allowed, at: later(start))
+            // An edit of another setting keeps the answer
+            try await commands.setInstruments(clerkUserID: "user_1", instruments: ["violin"], at: later(start + 1))
+
+            let data = try await queued(store)
+            #expect(data[key] == .bool(allowed))
+            #expect(data.keys.contains(otherKey) == false)
+        }
+    }
+
+    /// The server keeps its own answer for a missing key, so a yes that it can have must be followed by a no.
+    @Test(arguments: [nil, false, true] as [Bool?], [false, true])
+    func aWithdrawnYesIsNeverLeftToSync(earlier: Bool?, isSent: Bool) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        if let earlier {
+            try await store.write { writer in
+                try writer.setAIAllowed(clerkUserID: "user_1", allowed: earlier, at: later(0))
+            }
+        }
+
+        let yes = try await commands.allowAI(clerkUserID: "user_1", kind: .text, at: later(1))
+        let sent = try await store.pendingChanges(limit: 10)
+        #expect(sent.last?.data?[Self.text] == .bool(true))
+        try await commands.withdrawAIYes(yes, clerkUserID: "user_1", at: later(2))
+        if isSent {
+            // The server's answer to the yes comes after it was taken back.
+            let id = settingsID(clerkUserID: "user_1")
+            var stored = try #require(sent.last?.data)
+            stored["id"] = .string(id)
+            stored["updated_at"] = .string(later(1).iso)
+            stored["server_seq"] = .integer(1)
+            try await store.writeDroppingFiles { [stored] writer in
+                _ = try writer.applyPushResults(
+                    sent: sent, results: [PushResult(table: .userSettings, id: id, status: .applied, row: stored)],
+                    at: later(3))
+            }
+        }
+
+        let isAllowed = earlier == true
+        let row = try await store.read { db in
+            try UserSettings.fetchOne(db, key: settingsID(clerkUserID: "user_1"))
+        }
+        #expect(storedAIAllowed(row, kind: .text) == isAllowed)
+        // An older yes is what was sent already.
+        if !(isAllowed && isSent) { #expect(try await queued(store)[Self.text] == .bool(isAllowed)) }
+        #expect((try await store.meta(.aiReadingTurnedOff, as: Bool.self) ?? false) == (earlier == false))
+    }
+
+    /// Another device can say no before the yes or right after it. An older yes than that never comes back.
+    @Test(arguments: [false, true])
+    func takingBackAYesKeepsTheNoOfAnotherDevice(comesAfterTheYes: Bool) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let id = settingsID(clerkUserID: "user_1")
+        try await commands.setAIAllowed(clerkUserID: "user_1", kind: .text, allowed: true, at: later(0))
+        func turnOffElsewhere() async throws {
+            let sent = try await store.pendingChanges(limit: 10)
+            var row = try #require(sent.last?.data)
+            row["id"] = .string(id)
+            row["updated_at"] = .string(later(5).iso)
+            row["server_seq"] = .integer(1)
+            row[Self.text] = .bool(false)
+            try await store.writeDroppingFiles { [row] writer in
+                _ = try writer.applyPushResults(
+                    sent: sent, results: [PushResult(table: .userSettings, id: id, status: .applied, row: row)],
+                    at: later(5))
+            }
+        }
+
+        if !comesAfterTheYes { try await turnOffElsewhere() }
+        let yes = try await commands.allowAI(clerkUserID: "user_1", kind: .text, at: later(6))
+        if comesAfterTheYes { try await turnOffElsewhere() }
+        try await commands.withdrawAIYes(yes, clerkUserID: "user_1", at: later(7))
+        let row = try await store.read { db in try UserSettings.fetchOne(db, key: id) }
+        #expect(row?.aiTextAllowed == false)
+    }
+
+    enum Answer: Sendable {
+        /// The switch in Settings on this device.
+        case switchedTo(Bool)
+        /// An answer to the question before a send.
+        case answered(AIReadKind, Bool)
+        /// The row of another device.
+        case pulled(Bool)
+    }
+
+    /// Only the switch of this device can turn it off, and any yes ends that. The synced answer alone
+    /// cannot tell a no from a person who was never asked.
+    @Test(
+        arguments: [
+            ([], nil), ([.pulled(false)], nil), ([.answered(.text, false)], nil), ([.switchedTo(false)], true),
+            ([.switchedTo(false), .switchedTo(true)], false), ([.switchedTo(false), .answered(.text, true)], false),
+            ([.switchedTo(false), .answered(.photos, true)], false),
+            // The no still waits for a push, so it is newer to the account than the pulled yes.
+            ([.switchedTo(false), .pulled(true)], true),
+            ([.switchedTo(false), .pulled(false), .pulled(true)], false),
+            ([.switchedTo(false), .pulled(false)], true), ([.pulled(true), .switchedTo(false)], true),
+        ] as [([Answer], Bool?)])
+    func whetherItWasTurnedOffOnThisDevice(answers: [Answer], isTurnedOff: Bool?) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let id = settingsID(clerkUserID: "user_1")
+        for (step, answer) in answers.enumerated() {
+            let time = later(Int64(step))
+            try await store.write { writer in
+                switch answer {
+                case .switchedTo(let isOn): try writer.setAIAllowed(clerkUserID: "user_1", allowed: isOn, at: time)
+                case .answered(let kind, let allowed):
+                    try writer.setAIAllowed(clerkUserID: "user_1", kind: kind, allowed: allowed, at: time)
+                case .pulled(let allowed):
+                    let row: JSONObject = [
+                        "id": .string(id), "created_at": .string(noon.iso), "updated_at": .string(time.iso),
+                        "server_seq": .integer(Int64(step + 1)), "instruments": .array([]),
+                        Self.photos: .bool(allowed), Self.text: .bool(allowed),
+                    ]
+                    try writer.applyPullPage(rows: [(.userSettings, row)], nextSince: Int64(step + 1))
+                }
+            }
+        }
+        #expect(try await store.meta(.aiReadingTurnedOff, as: Bool.self) == isTurnedOff)
+    }
+}

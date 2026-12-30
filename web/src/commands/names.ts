@@ -71,10 +71,10 @@ export function nameFields<C extends NameColumn>(
   if (tidy.length > limits.count) {
     throw new Error(`Expected at most ${limits.count} ${column}, got ${tidy.length}`)
   }
-  const long = tidy.find((name) => [...name].length > limits.name)
-  if (long !== undefined) {
+  const longest = Math.max(0, ...tidy.map((name) => [...name].length))
+  if (longest > limits.name) {
     throw new Error(
-      `Expected each of ${column} to be at most ${limits.name} characters, got ${JSON.stringify(long)}`,
+      `Expected each of ${column} to be at most ${limits.name} characters, got ${longest}`,
     )
   }
   // A computed key widens to string, so the object is rebuilt to the column's own shape.
@@ -94,9 +94,9 @@ export async function renameName(
   from: string,
   to: string,
 ): Promise<{ recordings: number; tunes: number }> {
-  if (tidyNames([to]).length !== 1) {
-    throw new Error(`Expected one name to rename to, got ${JSON.stringify(to)}`)
-  }
+  const { length: count } = tidyNames([to])
+  // Without the names: a reported error must hold nothing that the person typed.
+  if (count !== 1) throw new Error(`Expected one name to rename to, got ${count}`)
   return writeTx(db, async () => {
     const at = now()
     const recordings = await renameInRows(db.recordings, 'player_names', from, to, (row) =>

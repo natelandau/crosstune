@@ -17,7 +17,7 @@ final class ExportRun<Output: Sendable> {
     private let diagnostics: DiagnosticsClient
     private let discard: @MainActor (Output) -> Void
 
-    private(set) var progress: ExportProgress?
+    private(set) var progress: CountedProgress?
     /// The finished output, while its hand-off has it.
     private(set) var output: Output?
     private(set) var isRunning = false
@@ -55,7 +55,7 @@ final class ExportRun<Output: Sendable> {
         progress = nil
         isRunning = true
         let (updates, continuation) = AsyncStream.makeStream(
-            of: ExportProgress.self, bufferingPolicy: .bufferingNewest(1))
+            of: CountedProgress.self, bufferingPolicy: .bufferingNewest(1))
         let task = Task { [self] in
             // Weak, so a watcher still winding down never keeps the run, and its output, alive.
             let watcher = Task { [weak self] in
@@ -67,7 +67,7 @@ final class ExportRun<Output: Sendable> {
             let result: Result<Output, any Error>
             do {
                 result = .success(
-                    try await work { done, total in continuation.yield(ExportProgress(done: done, total: total)) })
+                    try await work { done, total in continuation.yield(CountedProgress(done: done, total: total)) })
             } catch {
                 result = .failure(error)
             }

@@ -1,20 +1,38 @@
 import { ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
+import { useAuthSession } from '../../../auth/AuthContext'
+import { setAllAIAllowed } from '../../../commands/settings'
+import { useDb } from '../../../db/DbProvider'
+import { isAnyAIAllowed } from '../../../db/types'
 import { EXPORT_DATA } from '../export/exportCopy'
-import { EXPORT_HEADER, EXPORT_HELP, IMPORT_HEADER, IMPORT_HELP, MORE_INFO } from '../settingsCopy'
+import {
+  EXPORT_HEADER,
+  EXPORT_HELP,
+  IMPORT_HEADER,
+  IMPORT_HELP,
+  MORE_INFO,
+  READ_LISTS_WITH_AI,
+  READ_LISTS_WITH_AI_HELP,
+} from '../settingsCopy'
+import { useSettingsRow } from '../useSettingsRow'
 import { ButtonRow } from '../../../ui/form/ButtonRow'
 import { Group } from '../../../ui/form/Group'
-import { ImportSheet } from '../../import/ImportSheet'
+import { Switch } from '../../../ui/form/Switch'
+import { useAction } from '../../../ui/useAction'
+import { useAnalytics } from '../../../usage/AnalyticsProvider'
 import { IMPORT_HELP_URL, IMPORT_TUNES } from '../../import/importCopy'
+import { aiAnswersFor } from '../../import/sources/aiAnswers'
+import { useImportSheet } from '../../import/useImportSheet'
 import { ExportSheet } from './ExportSheet'
 
-/** Bringing tunes in and taking them out. Both use only the local store, so neither needs a connection. */
+/** Bringing tunes in and taking them out, and whether AI may read what is brought in. */
 export function ImportExportPage() {
-  const [importing, setImporting] = useState(false)
+  const tuneImport = useImportSheet('settings', true)
+  const { attempt, error } = useAction()
   const [exporting, setExporting] = useState(false)
   return (
     <>
-      <Group header={IMPORT_HEADER}>
+      <Group header={IMPORT_HEADER} error={error ?? undefined}>
         <ButtonRow
           description={
             <>
@@ -30,17 +48,41 @@ export function ImportExportPage() {
               </a>
             </>
           }
-          button={{ label: IMPORT_TUNES, onPress: () => setImporting(true) }}
+          button={{
+            label: IMPORT_TUNES,
+            onPress: () => attempt(tuneImport.open),
+            showDone: false,
+          }}
         />
       </Group>
+      <AIReadingGroup />
       <Group header={EXPORT_HEADER}>
         <ButtonRow
           description={EXPORT_HELP}
           button={{ label: EXPORT_DATA, onPress: () => setExporting(true) }}
         />
       </Group>
-      <ImportSheet open={importing} entry="settings" onClosed={() => setImporting(false)} />
+      {tuneImport.sheet}
       <ExportSheet open={exporting} onClosed={() => setExporting(false)} />
     </>
+  )
+}
+
+/** One switch for the answers that an import asks for photos and for text on their own. */
+function AIReadingGroup() {
+  const db = useDb()
+  const { userId } = useAuthSession()
+  const settings = useSettingsRow()
+  const analytics = useAnalytics()
+  const { attempt, error } = useAction()
+  const change = (allowed: boolean) =>
+    void attempt(
+      () => aiAnswersFor(db).replaceAll(() => setAllAIAllowed(db, userId, allowed)),
+      () => analytics.send('setting_changed', { setting: 'read_lists_with_ai', value: allowed }),
+    )
+  return (
+    <Group footer={READ_LISTS_WITH_AI_HELP} error={error ?? undefined}>
+      <Switch label={READ_LISTS_WITH_AI} isSelected={isAnyAIAllowed(settings)} onChange={change} />
+    </Group>
   )
 }

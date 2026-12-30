@@ -138,12 +138,12 @@ struct ReviewPromptTests {
         open(prompt, times: ReviewPrompt.opensNeeded)
         clock.now = clock.now.addingTimeInterval(8 * 86_400)
 
-        prompt.note(.importCompleted(reader: .plain, added: 0, skipped: 2, list: .none))
+        prompt.note(.importCompleted(source: .paste, reader: .plain, added: 0, merged: 0, skipped: 2, list: .none))
         prompt.note(.audioImported(fileCount: 1, format: .flac, via: .files))
         prompt.note(practiceEnded)
         #expect(prompt.isDue == false)
 
-        prompt.note(.importCompleted(reader: .plain, added: 4, skipped: 0, list: .none))
+        prompt.note(.importCompleted(source: .paste, reader: .plain, added: 4, merged: 0, skipped: 0, list: .none))
 
         #expect(prompt.isDue)
     }

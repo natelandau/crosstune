@@ -74,7 +74,8 @@ public enum EditValue: Hashable, Sendable {
 }
 
 /// What the selected tunes hold in one field that holds one value. A list of names has no
-/// summary: its row edits the names every tune shares, from ``BatchEdit/commonNames(_:)``.
+/// summary: its row edits the names every tune shares, from ``BatchEdit/commonNames(_:)``, and
+/// ``BulkEditForm/isMixed(_:)`` says when they differ.
 public enum EditSummary: Hashable, Sendable {
     /// Every tune holds this value.
     case shared(EditValue)
@@ -375,9 +376,13 @@ public struct BulkEditForm: Equatable, Sendable {
         return ""
     }
 
-    /// Whether the row still represents tunes that disagree.
+    /// Whether the row still represents tunes that disagree. A list of names is mixed while the row
+    /// shows no name and the edit leaves one on some tune.
     public func isMixed(_ field: EditField) -> Bool {
-        touched[field] == nil && summary(field) == .mixed
+        guard field.kind == .names else { return touched[field] == nil && summary(field) == .mixed }
+        guard names(field).isEmpty else { return false }
+        let removed = NameListChange(remove: commonNames[field] ?? [])
+        return (tuneNames[field] ?? []).contains { !Names.applying(removed, to: $0).isEmpty }
     }
 
     /// What the row says when it holds no value: Mixed for tunes that disagree, else Not set.

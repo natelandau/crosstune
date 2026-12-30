@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ApiError, NetworkError, NoTokenError, TransferError } from './client'
-import type { Change } from './types'
+import type { Change, SyncApi } from './types'
 import { sessionToken } from '../test/sessionToken'
 import { testApiClient } from '../test/testApiClient'
 
@@ -179,6 +179,29 @@ describe('createApiClient', () => {
     await expect(api.resolveLink('https://youtu.be/x')).rejects.toSatisfy(
       (error) => error instanceof ApiError && error.traceId === traceId,
     )
+  })
+
+  it.each<[string, (api: SyncApi, signal: AbortSignal) => Promise<unknown>]>([
+    ['a set of links', (api, signal) => api.resolveLinks(['https://youtu.be/x'], signal)],
+    ['an AI read', (api, signal) => api.readTunes({ text: 'x' }, signal)],
+    ['a part of a playlist', (api, signal) => api.readPlaylist('https://x', null, signal)],
+  ])('sends %s once, also after a gateway error', async (_, send) => {
+    const fetchMock = vi.fn<FetchMock>(async () => new Response('', { status: 502 }))
+    const api = testApiClient(fetchMock, { gatewayRetryDelaysMs: [0, 0] })
+    await expect(send(api, new AbortController().signal)).rejects.toMatchObject({ status: 502 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives an AI read longer than other requests, until it is stopped', async () => {
+    const fetchMock = vi.fn(stalledFetch)
+    const api = testApiClient(fetchMock, { apiTimeoutMs: 5 })
+    const stop = new AbortController()
+    const read = api.readTunes({ text: 'x' }, stop.signal)
+    await expect(api.pull(0)).rejects.toBeInstanceOf(NetworkError)
+    const sent = fetchMock.mock.calls.find(([request]) => request.url.endsWith('/read'))
+    expect(sent?.[0].signal.aborted).toBe(false)
+    stop.abort()
+    await expect(read).rejects.toBeInstanceOf(NetworkError)
   })
 
   it('searches with a JSON body and reads Retry-After from a 429', async () => {

@@ -49,6 +49,8 @@ struct RootView: View {
                 } else if let store = session.store {
                     AppShell(store: store, player: player, stage: stage, recorders: recorders, tuner: tuner)
                         .environment(session.syncEngine)
+                        // The view between two stores is not always drawn.
+                        .id(session.accountChangeCount)
                 } else if session.storeFailure == .updateRequired {
                     UpdateRequiredView()
                 } else if case .couldNotOpen(let failure) = session.storeFailure {

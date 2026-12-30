@@ -1,6 +1,7 @@
 ---
 import Lockup from './Lockup.astro'
-import { APP_STORE, APP_STORE_URL, APP_URL, SIGN_IN } from './actions'
+import { LICENSE_FILE } from '../../../web/licenses/licenseFile.ts'
+import { ACKNOWLEDGEMENTS, APP_STORE, APP_STORE_URL, APP_URL, SIGN_IN } from './actions'
 ---
 
 <footer class="footer">
@@ -15,6 +16,7 @@ import { APP_STORE, APP_STORE_URL, APP_URL, SIGN_IN } from './actions'
       <a href="/support">Support</a>
       <a href="/privacy">Privacy</a>
       <a href="/terms">Terms</a>
+      <a href={`/${LICENSE_FILE}`}>{ACKNOWLEDGEMENTS}</a>
     </nav>
   </div>
 </footer>

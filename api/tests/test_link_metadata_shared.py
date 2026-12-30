@@ -34,9 +34,18 @@ def test_reads_like_the_shared_case(case: SharedCase) -> None:
     assert {
         "request": asdict(request) if request else None,
         "title": read.title,
+        "track_title": read.track_title,
+        "performer": read.performer,
         "artwork_url": read.artwork_url,
         "provider_ref": read.provider_ref,
         "key": read.key,
         "mode": read.mode,
         "tunings": read.tunings,
-    } == {"key": None, "mode": None, "tunings": {}, **case.expected}
+    } == {
+        "track_title": None,
+        "performer": None,
+        "key": None,
+        "mode": None,
+        "tunings": {},
+        **case.expected,
+    }

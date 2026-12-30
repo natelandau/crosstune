@@ -379,6 +379,31 @@ private func instrumentSummary(_ model: SettingsModel) -> String {
         #expect(counter.count == 1)
     }
 
+    /// One switch stands for the two answers about AI, so it is on while anything can be sent.
+    @Test(arguments: [nil, false, true] as [Bool?], [nil, false, true] as [Bool?])
+    func theSwitchForAIStandsForBothAnswers(photos: Bool?, text: Bool?) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        for (kind, answer) in [(AIReadKind.photos, photos), (.text, text)] {
+            guard let answer else { continue }
+            try await commands.setAIAllowed(clerkUserID: store.userID, kind: kind, allowed: answer)
+        }
+        let model = try await loadedModel(store)
+        let isOn = photos == true || text == true
+        #expect(model.readsListsWithAI == isOn)
+
+        for change in [!isOn, isOn] {
+            model.setReadsListsWithAI(change)
+            #expect(model.readsListsWithAI == change)
+            await model.lastWrite?.value
+            let id = settingsID(clerkUserID: store.userID)
+            let row = try #require(try await store.read { db in try UserSettings.fetchOne(db, key: id) })
+            #expect(row.aiPhotosAllowed == change)
+            #expect(row.aiTextAllowed == change)
+        }
+    }
+
     @Test func namesTheChangesTheServerRefused() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

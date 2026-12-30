@@ -8,9 +8,13 @@ import {
   type TuneStatus,
   USER_SETTINGS_RANGES,
 } from '../api/vocabulary'
+import { setAITurnedOff } from '../db/meta'
+import { dropAnswers, pendingFor } from '../db/outbox'
 import { storedAudioQualityValue } from '../db/recordings'
 import type { CrosstuneDb } from '../db/schema'
 import {
+  AI_ANSWERS,
+  AI_PERMISSIONS,
   isInstrument,
   storedInstruments,
   storedNewTuneGenre,
@@ -19,6 +23,8 @@ import {
   SEARCHABLE_PROVIDERS,
   storedSearchProviderValues,
   storedTunerA4Hz,
+  type AIPermission,
+  type AIReadKind,
   type LocalUserSettings,
 } from '../db/types'
 import { now, putRow, writeTx } from './write'
@@ -52,11 +58,13 @@ async function writeSettings(
     new_tune_genre?: string | null
     new_tune_status?: TuneStatus
     tuner_a4_hz?: number
+    ai?: Partial<Record<AIPermission, boolean>>
   },
 ): Promise<void> {
   const at = now()
-  await putRow(db, 'user_settings', {
+  const row = {
     ...existing,
+    ...patch.ai,
     id,
     created_at: existing?.created_at ?? at,
     updated_at: at,
@@ -70,7 +78,9 @@ async function writeSettings(
       patch.new_tune_genre === undefined ? storedNewTuneGenre(existing) : patch.new_tune_genre,
     new_tune_status: patch.new_tune_status ?? storedNewTuneStatusValue(existing),
     tuner_a4_hz: patch.tuner_a4_hz ?? storedTunerA4Hz(existing),
-  })
+  }
+  const answered = AI_ANSWERS.filter((answer) => patch.ai?.[answer] !== undefined)
+  await putRow(db, 'user_settings', row, { answered })
 }
 
 export async function setInstruments(
@@ -102,6 +112,21 @@ export async function toggleInstrumentSetting(
     if (on) next.add(instrument)
     else next.delete(instrument)
     await writeSettings(db, id, existing, { instruments: [...next] })
+  })
+}
+
+/** Add instruments to the stored ones. Writes nothing when the row holds them all already. */
+export async function turnOnInstruments(
+  db: CrosstuneDb,
+  clerkUserId: string,
+  instruments: readonly Instrument[],
+): Promise<void> {
+  const id = settingsId(clerkUserId)
+  await writeTx(db, async () => {
+    const existing = await db.user_settings.get(id)
+    const stored = storedInstruments(existing) ?? []
+    if (instruments.every((instrument) => stored.includes(instrument))) return
+    await writeSettings(db, id, existing, { instruments: [...stored, ...instruments] })
   })
 }
 
@@ -161,6 +186,61 @@ export async function toggleSearchProvider(
     const unknown = [...next].filter((v) => !SEARCHABLE_PROVIDERS.some((p) => p === v))
     await writeSettings(db, id, existing, { search_providers: [...known, ...unknown] })
   })
+}
+
+/**
+ * Stores the answer to whether AI may read one kind. An answer that is stored already is written
+ * again, as the server can hold another one.
+ *
+ * @param wasTurnedOff - For a no that takes back a yes: whether the person had turned AI off on
+ *   this device before that yes, which cleared the mark.
+ */
+export async function setAIAllowed(
+  db: CrosstuneDb,
+  clerkUserId: string,
+  kind: AIReadKind,
+  allowed: boolean,
+  { wasTurnedOff = false }: { wasTurnedOff?: boolean } = {},
+): Promise<void> {
+  const id = settingsId(clerkUserId)
+  const permission = AI_PERMISSIONS[kind]
+  const write = async () => {
+    if (allowed) await setAITurnedOff(db, false)
+    else if (wasTurnedOff) await setAITurnedOff(db, true)
+    await writeSettings(db, id, await db.user_settings.get(id), { ai: { [permission]: allowed } })
+  }
+  await writeTx(db, write, [db.meta])
+}
+
+/**
+ * Leaves an answer that is not pushed yet out of the next push, for a person who takes back a yes
+ * when the row held one before it too. The server's answer then replaces the stored one.
+ */
+export async function withdrawAIAnswer(
+  db: CrosstuneDb,
+  clerkUserId: string,
+  kind: AIReadKind,
+): Promise<void> {
+  await writeTx(db, async () => {
+    const pending = await pendingFor(db, 'user_settings', settingsId(clerkUserId))
+    if (pending) await dropAnswers(db, pending, [AI_PERMISSIONS[kind]])
+  })
+}
+
+/** Stores the answer of the switch in Settings, for everything that AI may read. */
+export async function setAllAIAllowed(
+  db: CrosstuneDb,
+  clerkUserId: string,
+  allowed: boolean,
+): Promise<void> {
+  const id = settingsId(clerkUserId)
+  const write = async () => {
+    await setAITurnedOff(db, !allowed)
+    await writeSettings(db, id, await db.user_settings.get(id), {
+      ai: { ai_photos_allowed: allowed, ai_text_allowed: allowed },
+    })
+  }
+  await writeTx(db, write, [db.meta])
 }
 
 /** Sets the pitch the tuner takes A4 to be, a whole number held within the allowed range. */

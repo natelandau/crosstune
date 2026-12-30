@@ -1,12 +1,12 @@
 import { Fragment, useRef } from 'react'
 import type { Key, Selection } from 'react-aria-components'
 import { Link, useMatch, useNavigate, useParams } from 'react-router'
-import { SETTINGS_STATS_PATH, settingsPagePath } from './settingsPaths'
+import { LICENSES_PATH, SETTINGS_STATS_PATH, settingsPagePath } from './settingsPaths'
 import { storedAudioQuality } from '../../db/recordings'
 import { storedTunerA4Hz } from '../../db/types'
 import { useAppearance } from '../../theme/appearance'
 import { syncedLine } from './lastSynced'
-import { aboutLine, SETTINGS_CATEGORIES } from './settingsCopy'
+import { aboutLine, ACKNOWLEDGEMENTS, SETTINGS_CATEGORIES } from './settingsCopy'
 import { useAccountSettings } from './useAccountSettings'
 import { useInstrumentsSetting } from './useInstrumentsSetting'
 import { useSettingsRow } from './useSettingsRow'
@@ -25,6 +25,7 @@ import { useFrame } from '../../platform/frame'
 import { ColumnTitle } from '../../layout/ColumnTitle'
 import { BackLink, PaneBar } from '../../layout/PaneBar'
 import { SYNC_ATTENTION } from '../../layout/syncAttention'
+import { OutsideLink } from '../../ui/OutsideLink'
 import { Row } from '../../ui/Row'
 import { RowList } from '../../ui/RowList'
 import { StatusSplitBar } from '../../ui/StatusSplitBar'
@@ -120,7 +121,10 @@ export function SettingsRoot() {
         })}
       </RowList>
       <InstallGroup offer={offer} />
-      <p className="t-secondary text-secondary px-4 pt-6 pb-8">{aboutLine(APP_VERSION)}</p>
+      <p className="t-secondary text-secondary px-4 pt-6">{aboutLine(APP_VERSION)}</p>
+      <p className="t-secondary px-4 pt-2 pb-8">
+        <OutsideLink href={LICENSES_PATH}>{ACKNOWLEDGEMENTS}</OutsideLink>
+      </p>
     </>
   )
 }

@@ -56,6 +56,12 @@ const MotionModalOverlay = motion.create(ModalOverlay)
 // The body's top padding sits on its content, not on the box that scrolls, so a `SheetPinned`
 // sticks flush with that box's top edge and no content shows above it.
 const CONTENT_TOP = 'pt-1'
+/** The classes of the box that scrolls and of the content in it. */
+const BODY = { scroller: '', content: CONTENT_TOP }
+const FILLED_BODY = {
+  scroller: '[container-type:size]',
+  content: `${CONTENT_TOP} flex min-h-full flex-col`,
+}
 const MotionModal = motion.create(Modal)
 
 export interface SheetAction {
@@ -96,6 +102,15 @@ export interface SheetProps {
    * up to full height, for an editor whose every control must show without a drag or a scroll.
    */
   height?: 'part' | 'full' | 'fit' | 'content'
+  /** Pointer only: takes more of the window's width, for content that is a table. */
+  wide?: boolean
+  /**
+   * The body is at least as tall as the room between the header and the footer, for content
+   * placed in the middle of it. A pointer dialog then keeps one height, whatever it holds. The
+   * body is also a size container, so its content can ask how much room it has. Not for a sheet
+   * that fits its content.
+   */
+  fillsHeight?: boolean
   /** Refuse backdrop tap, drag down, and Escape, so typed work survives; Cancel still closes. */
   locked?: boolean
   /**
@@ -311,8 +326,10 @@ function SheetActions({
   touch: boolean
 }) {
   // A wrapper sizes each button: equal shares on touch, a floor on pointer so a short label such
-  // as OK still reads as a button.
-  const slot = primaryLarge ? 'flex w-full' : touch ? 'flex min-w-0 flex-1' : 'flex min-w-20'
+  // as OK still reads as a button. The floor gives way in a window too narrow for three buttons.
+  const isFull = Boolean(tertiary && primary && cancel !== null)
+  const floor = isFull ? 'min-w-[min(5rem,100vw-16rem)]' : 'min-w-20'
+  const slot = primaryLarge ? 'flex w-full' : touch ? 'flex min-w-0 flex-1' : `flex ${floor}`
   const actions = hasActions({ primary, cancel, tertiary })
   return (
     <>
@@ -426,8 +443,11 @@ function PointerDialog(props: SheetProps) {
     accessory,
     footnote,
     origin,
+    wide = false,
+    fillsHeight = false,
     children,
   } = props
+  const body = fillsHeight ? FILLED_BODY : BODY
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   const edges = useScrollEdges(content)
   const close = () => onOpenChange(false)
@@ -443,12 +463,15 @@ function PointerDialog(props: SheetProps) {
       backDismissable={!locked || asksOnBack}
       keepsPlayerKeys={props.keepsPlayerKeys}
       className="bg-page flex max-h-full max-w-full flex-col overflow-hidden rounded-(--radius) shadow-(--shadow-float)"
-      style={{ width: SHEET.width }}
+      style={{
+        width: wide ? SHEET.wideWidth : SHEET.width,
+        height: fillsHeight ? SHEET.filledHeight : undefined,
+      }}
     >
       <Dialog
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
-        className="flex max-h-full min-h-0 flex-col"
+        className="flex max-h-full min-h-0 grow flex-col"
       >
         {header ?? (
           <SheetHeader
@@ -458,8 +481,11 @@ function PointerDialog(props: SheetProps) {
             onBack={onBack}
           />
         )}
-        <div ref={setContent} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-          <div className={CONTENT_TOP}>
+        <div
+          ref={setContent}
+          className={`min-h-0 flex-1 overflow-y-auto px-4 pb-4 ${body.scroller}`}
+        >
+          <div className={body.content}>
             {children}
             {footer && inlineActions && (
               <InlineActions
@@ -528,8 +554,10 @@ function TouchSheet(props: SheetProps) {
     accessory,
     footnote,
     origin,
+    fillsHeight = false,
     children,
   } = props
+  const body = fillsHeight ? FILLED_BODY : BODY
   useOverlayClaim({
     coversShell: true,
     close: () => onOpenChange(false),
@@ -718,9 +746,9 @@ function TouchSheet(props: SheetProps) {
               data-sheet-content
               className={`min-h-0 flex-1 overflow-y-auto px-4 ${
                 pinned ? 'pb-4' : 'pb-[max(1rem,env(safe-area-inset-bottom))]'
-              } ${contentScrolls ? 'touch-pan-y' : 'touch-none'}`}
+              } ${contentScrolls ? 'touch-pan-y' : 'touch-none'} ${body.scroller}`}
             >
-              <div className={CONTENT_TOP}>
+              <div className={body.content}>
                 {children}
                 {footer && inlineActions && (
                   <InlineActions

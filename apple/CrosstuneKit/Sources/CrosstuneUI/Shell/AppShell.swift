@@ -97,6 +97,9 @@ public struct AppShell: View {
                     place.isSideways = heightClass == .compact
                     if next == .compact { place.narrowed() } else if next == .regular { place.widened() }
                 }
+                .modifier(SettingsSheetPresentation(place: place))
+                .modifier(ShellPresentedSheets(place: place, host: .window))
+                .environment(\.openShellSheet, ShellSheetOpener(place: place))
             #endif
             .modifier(NewTuneCommand(open: openNewTune))
             .modifier(ListSheets())
@@ -224,6 +227,7 @@ public struct AppShell: View {
                 // The shell's own layout rather than the size class, which turns a frame before it.
                 .environment(\.windowIsRegular, !place.showsCompactShell(windowIsCompact: sizeClass == .compact))
                 .environment(\.phoneIsSideways, heightClass == .compact)
+                .modifier(WindowSizeSupply())
                 .onAppear { place.restore(tab: savedTab, compact: sizeClass == .compact) }
                 .onChange(of: place.tabToSave(saved: savedTab)) { _, next in savedTab = next }
             #endif
@@ -421,8 +425,7 @@ extension AppShell: WidgetShellActions {
     func openList(id: String) {
         player.isExpanded = false
         #if os(iOS)
-            place.tabList = id
-            place.tab = .lists
+            place.openList(id)
         #else
             place.sidebar = .list(id: id)
         #endif

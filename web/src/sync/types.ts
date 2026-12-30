@@ -1,8 +1,12 @@
 import type {
+  AIFoundTune,
   DeleteAccountOptions,
   PlaceHint,
   PlaceResult,
+  PlaylistTrack,
+  ReadAllowance,
   ReadBody,
+  ReadRequest,
   ReversePlaceResponse,
   ResolveResponse,
   SearchGroup,
@@ -19,6 +23,63 @@ export type SearchOutcome =
   | { kind: 'offline' }
   | { kind: 'rate_limited'; retryAfterSeconds: number }
   | { kind: 'failed' }
+
+/** What a service calls a link. Each is null when the service does not say. */
+export type LinkNames = Pick<ResolveResponse, 'title' | 'track_title' | 'performer'>
+
+/**
+ * What a lookup of several links gave: the names of each link in the order sent. `waitSeconds` is
+ * null for a limit that a short wait does not end.
+ */
+export type LinksOutcome =
+  | { kind: 'ok'; links: LinkNames[] }
+  | { kind: 'rate_limited'; waitSeconds: number | null }
+  | { kind: 'offline' }
+  | { kind: 'failed' }
+
+/** The allowance of AI reads that is used up. Free reads never come back. */
+export type ReadLimit = 'free' | 'day' | 'month'
+
+/** Why a read of an import failed, where it is known: a time limit, or a connection that was lost. */
+export type FailedReadCause = 'timed_out' | 'offline'
+
+/** A read of an import that failed. */
+export interface FailedRead {
+  kind: 'failed'
+  cause?: FailedReadCause
+  /** Set when no response came from the API: offline, connection lost, or timed out on the device. */
+  hasNoResponse?: true
+}
+
+/**
+ * What one AI read gave. After `wait`, the same read can be sent again: `waitSeconds` is null when
+ * the server did not say when. `unavailable` is for a server where AI reading is off. `unusable`
+ * is an answer with no tunes to take, which is counted as a read, and `isRefused` one where AI
+ * refused to read. The server does not count a read that is `failed`.
+ */
+export type AIReadOutcome =
+  | { kind: 'ok'; tunes: AIFoundTune[] }
+  | { kind: 'unusable'; isRefused?: boolean }
+  | { kind: 'wait'; waitSeconds: number | null }
+  | { kind: 'limit'; limit: ReadLimit }
+  | { kind: 'unavailable' }
+  | { kind: 'offline' }
+  | FailedRead
+
+/**
+ * What one part of a playlist gave. `nextPosition` is where the next part starts, or null for the
+ * last part. `name` is the playlist's, which a part asked for with a position does not have.
+ * After `wait`, the same part can be asked for again. `not_found` is for a playlist that is
+ * private or missing, and `too_slow` for a music service that gave no answer in time.
+ */
+export type PlaylistOutcome =
+  | { kind: 'too_slow' }
+  | { kind: 'ok'; name: string | null; tracks: PlaylistTrack[]; nextPosition: string | null }
+  | { kind: 'wait'; waitSeconds: number | null }
+  | { kind: 'not_found' }
+  | { kind: 'unavailable' }
+  | { kind: 'offline' }
+  | FailedRead
 
 /** Like `SearchOutcome`, plus `unavailable` for a server with no place search configured. */
 export type PlaceSearchOutcome =
@@ -52,6 +113,12 @@ export type WithdrawOutcome =
 
 export interface SyncEngine {
   sync(): Promise<void>
+  /**
+   * Sync as `sync` does, and tell whether a pull that began after this call is stored. True as soon
+   * as it is, while the rest of the run goes on. False when the run failed or the engine is
+   * stopped. Set a time limit, as a slow server can hold it.
+   */
+  pullLatest(): Promise<boolean>
   status(): SyncStatus
   /** ISO timestamp of the last run that finished clean, or null before the first. */
   lastSyncedAt(): string | null
@@ -74,6 +141,14 @@ export interface SyncEngine {
    */
   pullEvents(): Promise<void>
   resolveLink(url: string): Promise<ResolveResponse | null>
+  /** Looks up the names of a few links in one request. Never rejects. */
+  resolveLinks(urls: string[], signal: AbortSignal): Promise<LinksOutcome>
+  /** Sends one photo page or one text to be read by AI, once. Never rejects. */
+  readTunes(request: ReadRequest, signal: AbortSignal): Promise<AIReadOutcome>
+  /** Reads one part of a playlist, from its start when `position` is null. Never rejects. */
+  readPlaylist(url: string, position: string | null, signal: AbortSignal): Promise<PlaylistOutcome>
+  /** The account's AI reads, or null offline or when the server does not say. */
+  readAllowance(): Promise<ReadAllowance | null>
   searchRecordings(q: string, providers: Provider[], country: string): Promise<SearchOutcome>
   searchPlaces(q: string, near?: PlaceHint): Promise<PlaceSearchOutcome>
   reversePlace(lat: number, lon: number): Promise<PlaceReverseOutcome>

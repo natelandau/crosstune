@@ -15,6 +15,8 @@ public enum SettingChange: Sendable, Equatable {
     case newTuneStatus(TuneStatus)
     /// Whether new tunes start with a genre. The genre is free text, so it is never reported.
     case newTuneGenreSet(Bool)
+    /// Whether AI may read photos, texts, or both.
+    case readListsWithAI(Bool)
 
     public var name: String {
         switch self {
@@ -29,6 +31,7 @@ public enum SettingChange: Sendable, Equatable {
         case .downloadAll: "download_all"
         case .newTuneStatus: "new_tune_status"
         case .newTuneGenreSet: "new_tune_genre_set"
+        case .readListsWithAI: "read_lists_with_ai"
         }
     }
 
@@ -46,6 +49,7 @@ public enum SettingChange: Sendable, Equatable {
         case .downloadAll(let on): .bool(on)
         case .newTuneStatus(let status): .string(status.rawValue)
         case .newTuneGenreSet(let isSet): .bool(isSet)
+        case .readListsWithAI(let isAllowed): .bool(isAllowed)
         }
     }
 

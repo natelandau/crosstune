@@ -1,4 +1,5 @@
 import Dexie from 'dexie'
+import { forceCloseDatabase } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it } from 'vitest'
 import openapi from '../../../api/openapi.json'
 import { SLIPPERY_HILL_SOURCE_NAME } from '../constants'
@@ -124,7 +125,6 @@ describe('schema', () => {
     expect(db.tables.map((t) => t.name)).toEqual(
       expect.arrayContaining(['recordings', 'recording_files', 'recording_chunks']),
     )
-    expect(db.verno).toBe(29)
   })
 
   const CURRENT_STORES = [
@@ -196,7 +196,6 @@ describe('schema', () => {
     const upgraded = new CrosstuneDb(name)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(29)
       expect(Array.from(upgraded.backendDB().objectStoreNames).sort()).toEqual(CURRENT_STORES)
       const kept = ['meta', 'recording_files', 'recording_chunks']
       for (const table of upgraded.tables) {
@@ -301,7 +300,6 @@ describe('schema', () => {
       ])
       expect(await getPullCursor(opened)).toBe(0)
       expect(await opened.recording_loops.count()).toBe(0)
-      expect(opened.verno).toBe(29)
     } finally {
       await opened.delete()
     }
@@ -1732,6 +1730,8 @@ describe('schema', () => {
       new_tune_genre: null,
       new_tune_status: 'want_to_learn',
       tuner_a4_hz: 440,
+      ai_photos_allowed: false,
+      ai_text_allowed: false,
     })
     await db.recording_chunks.put({ recording_id: 'rec-1', idx: 0, blob: new Blob(['abc']) })
     await db.scan_files.put(scanFile('scan-1', new Blob(['jpg'], { type: 'image/jpeg' })))
@@ -1789,13 +1789,14 @@ describe('schema', () => {
 
   it('refuses to open a database a newer client wrote and leaves its rows', async () => {
     const name = `crosstune-test-${crypto.randomUUID()}`
+    const older = new CrosstuneDb(name)
+    const newerVersion = older.verno + 1
     const newer = new Dexie(name)
-    newer.version(30).stores({ tunes: 'id, title', pieces: 'id', meta: 'key' })
+    newer.version(newerVersion).stores({ tunes: 'id, title', pieces: 'id', meta: 'key' })
     await newer.table('tunes').put({ id: tune.id, title: tune.title })
     await newer.table('meta').put({ key: META_PULL_CURSOR, value: 42 })
     newer.close()
 
-    const older = new CrosstuneDb(name)
     try {
       await expect(older.open()).rejects.toThrow(NewerDatabaseError)
       // A query auto-opens, the path the app takes, and must not hang.
@@ -1806,7 +1807,7 @@ describe('schema', () => {
     const survivor = new Dexie(name)
     try {
       await survivor.open()
-      expect(survivor.verno).toBe(30)
+      expect(survivor.verno).toBe(newerVersion)
       expect(await survivor.table('tunes').count()).toBe(1)
       expect(await survivor.table('meta').get(META_PULL_CURSOR)).toEqual({
         key: META_PULL_CURSOR,
@@ -1815,6 +1816,74 @@ describe('schema', () => {
     } finally {
       await survivor.delete()
     }
+  })
+
+  it('writes nothing more once a newer client upgrades the open database', async () => {
+    const name = `crosstune-test-${crypto.randomUUID()}`
+    const older = new CrosstuneDb(name)
+    await older.tunes.put(tune)
+    const newer = new Dexie(name)
+    newer.version(older.verno + 1).stores({ tunes: 'id, title' })
+    try {
+      const upgrade = newer.open()
+      await expect.poll(() => older.isOpen()).toBe(false)
+      // Before the upgrade ends, and after it.
+      await expect(older.tunes.put({ ...tune, id: 'late' })).rejects.toThrow(
+        Dexie.DatabaseClosedError,
+      )
+      await upgrade
+      await expect(older.tunes.put({ ...tune, id: 'later' })).rejects.toThrow(
+        Dexie.DatabaseClosedError,
+      )
+      await expect(older.open()).rejects.toThrow(NewerDatabaseError)
+      expect(await newer.table('tunes').toCollection().primaryKeys()).toEqual([tune.id])
+    } finally {
+      older.close()
+      await newer.delete()
+    }
+  })
+
+  it('refuses a database that a newer client upgraded after the browser closed it', async () => {
+    const name = `crosstune-test-${crypto.randomUUID()}`
+    const older = new CrosstuneDb(name)
+    await older.tunes.put(tune)
+    // The browser can close a connection itself, which then hears of no upgrade.
+    // The library's type asks for the class of the connection, not for the connection.
+    forceCloseDatabase(older.backendDB() as unknown as typeof IDBDatabase)
+    const newer = new Dexie(name)
+    newer.version(older.verno + 1).stores({ tunes: 'id, title' })
+    try {
+      await newer.open()
+      await expect(older.tunes.put({ ...tune, id: 'late' })).rejects.toThrow(
+        Dexie.DatabaseClosedError,
+      )
+      expect(await newer.table('tunes').toCollection().primaryKeys()).toEqual([tune.id])
+    } finally {
+      older.close()
+      await newer.delete()
+    }
+  })
+
+  it.each<[string, (db: CrosstuneDb) => Promise<unknown>, number]>([
+    ['is deleted', ({ name }) => Dexie.delete(name), 0],
+    [
+      'is changed by the same version',
+      ({ name, verno }) =>
+        new Promise<void>((resolve, reject) => {
+          // Dexie adds one to the native version when it changes a schema in place.
+          const request = indexedDB.open(name, verno * 10 + 1)
+          request.onerror = () => reject(request.error!)
+          request.onsuccess = () => {
+            request.result.close()
+            resolve()
+          }
+        }),
+      1,
+    ],
+  ])('opens again after the open database %s', async (_, change, kept) => {
+    await db.tunes.put(tune)
+    await change(db)
+    expect(await db.tunes.count()).toBe(kept)
   })
 
   it('does not recreate a database deleted while the newer check is pending', async () => {

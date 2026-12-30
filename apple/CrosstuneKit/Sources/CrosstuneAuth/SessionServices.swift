@@ -51,17 +51,22 @@ struct SessionServices {
     let ownerCheck: any DeviceOwnerCheck
     /// Sends every API request.
     let transport: any ClientTransport
+    /// Sends an AI read of an import, which takes longer than other requests. Nil uses `transport`.
+    var readTransport: (any ClientTransport)?
     /// Whether the session follows the device's network path. Without it the session counts as
     /// having a network.
     let watchesNetwork: Bool
     let removeExports: () -> Void
     /// Replaces the API that each account's sync engine talks to. Nil uses the live API.
     var syncAPI: ((_ userID: String) -> any SyncAPI)?
+    /// The AI reads made on this device without an account.
+    var deviceReads = DeviceReadCount(defaults: .standard)
 
     static var live: SessionServices {
         SessionServices(
             account: SharedClerkAccount(), tokens: ClerkTokens(), savedTokens: KeychainSessionTokens(),
-            ownerCheck: LocalAuthenticationCheck(), transport: URLSessionTransport.crosstune, watchesNetwork: true,
+            ownerCheck: LocalAuthenticationCheck(), transport: URLSessionTransport.crosstune,
+            readTransport: URLSessionTransport.crosstuneAIRead, watchesNetwork: true,
             removeExports: ExportWorkFolder.removeLeftovers)
     }
 }

@@ -1,7 +1,4 @@
-import CrosstuneAnalytics
-import CrosstuneAuth
 import CrosstuneDesign
-import CrosstuneDiagnostics
 import CrosstuneStore
 import SwiftUI
 
@@ -28,62 +25,101 @@ struct ImportExportSections: View {
         return AttributedString("\(importHelp) ") + link
     }
 
+    nonisolated static let readListsWithAI = "Read Lists with AI"
+    nonisolated static let readListsWithAIHelp =
+        "Crosstune sends photos and lists it can't read on this device to Anthropic, an AI company. If you are under 18, ask a parent or guardian first."
+
+    /// Nil until the settings are read, which leaves out the switch.
+    let model: SettingsModel?
+
     @Environment(\.store) private var store
-    @Environment(\.analytics) private var analytics
-    @Environment(\.diagnostics) private var diagnostics
-    @Environment(AccountSession.self) private var session: AccountSession?
-    @State private var showsImport = false
-    @State private var showsExport = false
+    #if os(macOS)
+        // The Settings window has no layout that changes, so this view presents its own sheets.
+        @State private var showsImport = false
+        @State private var exporting: ExportSheetItem?
+    #else
+        @Environment(\.openShellSheet) private var openShellSheet
+    #endif
 
     var body: some View {
         #if os(macOS)
             // One card: each row says what it does, and its button opens the sheet.
-            MacFormSection {
+            MacFormSection(failure: model?.readListsWithAIFailure) {
                 MacSettingsRow(ImportCopy.title, attributedHelp: Self.importHelpText) {
-                    importButton(MacSettingsButton(Self.importMac) { showsImport = true })
+                    importButton(MacSettingsButton(Self.importMac, action: showImport))
                 }
                 .tint(Palette.accent)
+                if let model {
+                    MacSettingsSwitchRow(
+                        Self.readListsWithAI, help: Self.readListsWithAIHelp, isOn: readsListsWithAI(model))
+                }
                 MacSettingsRow(ExportDataSheet.title, help: Self.exportHelp) {
-                    exportButton(MacSettingsButton(Self.exportMac) { showsExport = true })
+                    exportButton(MacSettingsButton(Self.exportMac, action: showExport))
                 }
             }
+            // On the card and never on a row. Allowing AI in the import changes the card's rows, and
+            // the sheet of a row that is made again loses the import.
+            .sheet(isPresented: $showsImport) {
+                ImportSheet(entry: .settings)
+            }
+            .exportSheet($exporting)
         #else
             Section {
-                importButton(Button(ImportCopy.title) { showsImport = true })
+                importButton(Button(ImportCopy.title, action: showImport))
             } header: {
                 SettingsHelp(attributed: Self.importHelpText, title: Self.importHeader)
                     .tint(Palette.accent)
             }
+            if let model {
+                Section {
+                    Toggle(Self.readListsWithAI, isOn: readsListsWithAI(model))
+                } header: {
+                    SettingsHelp(Self.readListsWithAIHelp)
+                } footer: {
+                    SettingsFailure(model.readListsWithAIFailure)
+                }
+            }
             Section {
-                exportButton(Button(ExportDataSheet.title) { showsExport = true })
+                exportButton(Button(ExportDataSheet.title, action: showExport))
             } header: {
                 SettingsHelp(Self.exportHelp, title: Self.exportHeader)
             }
         #endif
     }
 
+    private func readsListsWithAI(_ model: SettingsModel) -> Binding<Bool> {
+        Binding(get: { model.readsListsWithAI }, set: { model.setReadsListsWithAI($0) })
+    }
+
     private func importButton(_ button: some View) -> some View {
         button
             .disabled(store == nil)
-            .sheet(isPresented: $showsImport) {
-                ImportSheet(entry: .settings)
-            }
             #if DEBUG
-                .opensForSample(.importTunes, when: store != nil) { showsImport = true }
+                .opensForSample(.importTunes, when: store != nil, showImport)
             #endif
     }
 
     private func exportButton(_ button: some View) -> some View {
         button
             .disabled(store == nil)
-            .sheet(isPresented: $showsExport) {
-                ExportDataSheet(
-                    store: store, engine: session?.syncEngine,
-                    isOffline: { [session] in session?.isOffline ?? true },
-                    analytics: analytics, diagnostics: diagnostics)
-            }
             #if DEBUG
-                .opensForSample(.export, when: store != nil) { showsExport = true }
+                .opensForSample(.export, when: store != nil, showExport)
             #endif
+    }
+
+    private func showImport() {
+        #if os(macOS)
+            showsImport = true
+        #else
+            openShellSheet?(.importTunes(.settings))
+        #endif
+    }
+
+    private func showExport() {
+        #if os(macOS)
+            exporting = .everything
+        #else
+            openShellSheet?(.exportData)
+        #endif
     }
 }

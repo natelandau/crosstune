@@ -148,9 +148,9 @@ struct ScanImport: ViewModifier {
                         }, .photoLibrary)
                 }
                 .fullScreenCover(isPresented: shows(.scan)) {
-                    ScanSheet(onFinish: { images in
+                    ScanSheet(onFinish: { pages in
                         onPick(
-                            images.enumerated().map { offset, image in
+                            (0..<pages.count).compactMap(pages.image).enumerated().map { offset, image in
                                 let scanned = ScannedImage(image: image)
                                 return ScanPick(name: ScanImport.scannedPageName(offset)) {
                                     try PreparedScan.make(from: scanned.image)
@@ -162,8 +162,8 @@ struct ScanImport: ViewModifier {
     }
 
     /// A photo has no file name to quote, so it is named by its place in the pick.
-    static func photoName(_ offset: Int) -> String { "Photo \(offset + 1)" }
-    static func scannedPageName(_ offset: Int) -> String { "Scanned page \(offset + 1)" }
+    nonisolated static func photoName(_ offset: Int) -> String { "Photo \(offset + 1)" }
+    nonisolated static func scannedPageName(_ offset: Int) -> String { "Scanned page \(offset + 1)" }
 
     private func shows(_ option: ScanAddChoice) -> Binding<Bool> {
         Binding {

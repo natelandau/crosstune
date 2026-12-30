@@ -1,4 +1,5 @@
 #if os(macOS)
+    import AppKit
     import SwiftUI
 
     /// A Mac pop-up: its value on the control fill with an up-down chevron, the value in secondary
@@ -199,8 +200,22 @@
             Palette.rgb(isSet ? .textPrimary : .textSecondary, scheme)
         }
 
-        package static func font(_ size: MacButtonStyle.Size) -> Font {
-            size == .small ? .system(size: 12) : MacStyle.body
+        /// The space between the value and the chevron.
+        fileprivate static let spacing: CGFloat = 8
+        /// The size of the chevron's font, which is wider than the chevron.
+        fileprivate static let chevronSize: CGFloat = 10
+
+        private static func fontSize(_ size: MacButtonStyle.Size) -> CGFloat {
+            size == .small ? 12 : MacStyle.bodySize
+        }
+
+        package static func font(_ size: MacButtonStyle.Size) -> Font { .system(size: fontSize(size)) }
+
+        /// The width at which a pop-up shows all of `value`, up to ``maxWidth``.
+        package static func width(ofValue value: String, size: MacButtonStyle.Size = .small) -> CGFloat {
+            let text = NSAttributedString(
+                string: value, attributes: [.font: NSFont.systemFont(ofSize: fontSize(size))])
+            return min(text.size().width.rounded(.up) + spacing + chevronSize + 2 * horizontalInset, maxWidth)
         }
 
         package func makeBody(configuration: Configuration) -> some View {
@@ -220,14 +235,14 @@
         private var pointer = MacPointer()
 
         var body: some View {
-            HStack(spacing: 8) {
+            HStack(spacing: MacPopUpStyle.spacing) {
                 configuration.label
                     .font(MacPopUpStyle.font(style.size))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .foregroundStyle(MacPopUpStyle.valueRGB(isSet: style.isSet, scheme: scheme).color)
                 Image(systemName: style.kind.chevron)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: MacPopUpStyle.chevronSize, weight: .semibold))
                     .foregroundStyle(Palette.textSecondary)
                     .accessibilityHidden(true)
             }

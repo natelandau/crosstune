@@ -111,6 +111,7 @@ private let tuneNotYoursReason = "tune_id does not reference one of your tunes"
     try await device.write { writer in
         try writer.setMeta(.placesToName, to: [place])
         try writer.setMeta(.keepOffline, to: true)
+        try writer.setMeta(.aiReadingTurnedOff, to: true)
         try writer.setMeta(.listShowArchived, to: true)
     }
     try await account.setMeta(.listShowArchived, to: false)
@@ -159,6 +160,7 @@ private let tuneNotYoursReason = "tune_id does not reference one of your tunes"
     #expect(try await device.meta(.deviceCatalogBoundUser, as: String.self) == accountID)
     #expect(try await account.read { db in try StoreWriter.placesToName(in: db) } == [place])
     #expect(try await account.meta(.keepOffline, as: Bool.self) == true)
+    #expect(try await account.meta(.aiReadingTurnedOff, as: Bool.self) == true)
     #expect(try await account.meta(.listShowArchived, as: Bool.self) == false)
     #expect(try await CatalogCopy.isSettled(device: device, account: account) == false)
 }
@@ -233,11 +235,39 @@ private let tuneNotYoursReason = "tune_id does not reference one of your tunes"
     let accountSettings = UserSettings(
         id: UserSettings.rowID(clerkUserID: accountID), createdAt: noon, serverSeq: 3, tunerA4Hz: 440)
     try await account.write { writer in try accountSettings.insert(writer.db) }
+    try await device.setMeta(.aiReadingTurnedOff, to: true)
 
     try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
 
     #expect(try await account.read { db in try UserSettings.fetchAll(db) } == [accountSettings])
+    #expect(try await account.meta(.aiReadingTurnedOff, as: Bool.self) == nil)
     #expect(try await outboxRowIDs(account).contains(accountSettings.id) == false)
+}
+
+/// An answer about AI that the person gave without an account goes to the account, and one they never
+/// gave does not. Before the first pull, an account with its own answer looks like one with none, so a
+/// yes stays behind.
+@Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
+func copySendsOnlyTheAnswersAboutAIGivenOnThisDevice(isAllowed: Bool, hasPulled: Bool) async throws {
+    let root = TemporaryRoot()
+    let device = try root.open(CrosstuneStore.deviceStoreID)
+    let account = try root.open(accountID)
+    let settings = UserSettings(
+        id: UserSettings.rowID(clerkUserID: CrosstuneStore.deviceStoreID), createdAt: noon,
+        aiPhotosAllowed: isAllowed)
+    try await device.write { writer in
+        try writer.put(settings, changed: ["ai_photos_allowed"], at: noon)
+    }
+    if hasPulled { try await account.write { writer in try writer.applyPullPage(rows: [], nextSince: 0) } }
+
+    try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
+
+    let data = try #require(try await account.pendingChanges(limit: 1).first?.data)
+    let isCopied = hasPulled || !isAllowed
+    #expect(data["ai_photos_allowed"] == (isCopied ? .bool(isAllowed) : nil))
+    #expect(data.keys.contains("ai_text_allowed") == false)
+    let stored = try await account.read { db in try UserSettings.fetchAll(db) }
+    #expect(stored.map(\.aiPhotosAllowed) == [isCopied ? isAllowed : nil])
 }
 
 @Test(.timeLimit(.minutes(1))) func overLimitRecordingsStayOnTheDevice() async throws {

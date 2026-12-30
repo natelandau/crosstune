@@ -47,6 +47,8 @@ struct ContentMaskTests {
         "membership.value",
         // The location editor's list names: Nearby, Saved locations, Recent locations.
         "list.title",
+        // An open source package in the app.
+        "package.name",
         // The account offer's own words.
         "accountOffer.title",
     ]
@@ -70,6 +72,12 @@ struct ContentMaskTests {
     static let unmaskedSearchFields: Set = [
         "Catalog/CatalogScreen.swift", "Recordings/RecordingsScreen.swift", "Pickers/PickerSheet.swift",
         "Links/FindRecordingsSheet.swift", "RecordingPage/Location/LocationEditor.swift",
+    ]
+
+    /// Menus whose items name the musician's lists, which ship unmasked: a mask doubles the height
+    /// of a menu item. Replay must stay off while any is listed. Each marker names the items.
+    static let unmaskedMenuItems: [(file: String, marker: String)] = [
+        ("Import/SetForAllPage.swift", "ForEach([.none, .new]")
     ]
 
     struct Site: Equatable {
@@ -291,12 +299,14 @@ struct ContentMaskTests {
         ("Catalog/AddTypedTitle.swift", "Text(match.note)"),
         // The system picker shows a typed value as its own choice and as the row's selection.
         ("TuneForm/SuggestionPicker.swift", "Picker(selection: selection)"),
-        // An import row's second line, which can repeat the line it was read from, and the list
-        // picker, which shows the chosen list's name.
-        ("Import/ImportSheet.swift", "Text(note)"),
-        ("Import/ImportSheet.swift", "Picker(ImportCopy.listLabel"),
-        // A file read's failure, which can name the file.
-        ("Import/ImportSheet.swift", "Text(failure)"),
+        // An import row's lines, which hold what was read, a question's lines and its note, which name
+        // tunes, and the list menu, which shows the chosen list's name.
+        ("Import/FoundTuneRow.swift", "Text(line)"),
+        ("Import/SameNameQuestions.swift", "Text(line.text)"),
+        ("Import/SameNameQuestions.swift", "Text(candidate.text)"),
+        ("Import/SameNameQuestions.swift", "Text(note)"),
+        ("Import/TuningQuestion.swift", "Text(tunings.joined"),
+        ("Import/SetForAllPage.swift", "MenuRow(ImportCopy.listLabel"),
         // A page title and the recording page heading's second line, handed in by the page.
         ("Components/RenamableTitle.swift", "Text(title)"),
         ("RecordingPage/RecordingPageHeader.swift", "Text(subtitle)"),
@@ -323,6 +333,13 @@ struct ContentMaskTests {
             let masks = Self.masks(of: marker, in: text)
             #expect(masks.isEmpty == false, "\(file) no longer has \(marker)")
             #expect(masks.allSatisfy { $0 }, "\(file): add .contentMask() to every \(marker)")
+        }
+    }
+
+    @Test func everyListedMenuItemIsStillUnmasked() throws {
+        for (file, marker) in Self.unmaskedMenuItems {
+            let text = try SourceScan.text(at: SourceScan.url(of: file))
+            #expect(Self.masks(of: marker, in: text) == [false], "\(file): take \(marker) off the list")
         }
     }
 

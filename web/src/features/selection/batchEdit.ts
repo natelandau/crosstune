@@ -83,7 +83,10 @@ export type NamesField = Extract<EditField, 'composer' | 'learned_from'>
 export const isNamesField = (field: EditField): field is NamesField =>
   FIELD_KINDS[field] === 'names'
 
-/** What a field reads across the tunes; a names field reads the names every tune has. */
+/**
+ * What a field reads across the tunes. A names field reads the names every tune has; when there
+ * are none, `hasNamesLeft` tells Mixed from empty.
+ */
 export type Summary =
   | { kind: 'shared'; value: string | boolean }
   | { kind: 'mixed' }
@@ -199,6 +202,19 @@ function nameChange(shared: readonly string[], edited: readonly string[]): NameL
   }
 }
 
+/** The length of the fullest selected tune's list of `field` names, with `edit` applied. */
+function fullestCount(
+  entries: readonly CatalogEntry[],
+  field: NamesField,
+  edit: NamesEdit | undefined,
+): number {
+  const change = edit ? nameChange(edit.base, edit.names) : { add: [], remove: [] }
+  return entries.reduce(
+    (most, entry) => Math.max(most, applyNameChange(namesOf(entry, field), change).length),
+    0,
+  )
+}
+
 /**
  * How many more names `field` can take before the fullest selected tune's list, with `edit`
  * applied, passes the API's limit. Call it so the batch sheet never adds a name a tune cannot hold.
@@ -208,12 +224,19 @@ export function namesRoom(
   field: NamesField,
   edit: NamesEdit | undefined,
 ): number {
-  const change = edit ? nameChange(edit.base, edit.names) : { add: [], remove: [] }
-  const fullest = entries.reduce(
-    (most, entry) => Math.max(most, applyNameChange(namesOf(entry, field), change).length),
-    0,
-  )
-  return NAME_LIMITS.count - fullest
+  return NAME_LIMITS.count - fullestCount(entries, field, edit)
+}
+
+/**
+ * True when a selected tune still has a name once `edit` is applied. Call it for a row with no
+ * shared name, to tell Mixed from Not Set.
+ */
+export function hasNamesLeft(
+  entries: readonly CatalogEntry[],
+  field: NamesField,
+  edit: NamesEdit | undefined,
+): boolean {
+  return fullestCount(entries, field, edit) > 0
 }
 
 /**

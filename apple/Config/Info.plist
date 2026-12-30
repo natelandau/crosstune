@@ -10,12 +10,14 @@
 	<string>$(APP_STORE_ID)</string>
 	<key>CrosstuneStorageOrigin</key>
 	<string>$(CROSSTUNE_STORAGE_ORIGIN)</string>
+	<key>GoogleClientID</key>
+	<string>$(GOOGLE_CLIENT_ID)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Crosstune plays your Apple Music recordings in full.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Crosstune scans written music for your tunes.</string>
+	<string>Crosstune scans written music and lists of your tunes.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Crosstune uses Face ID to show recordings saved on this device from an account that is signed out.</string>
 	<key>NSLocationUsageDescription</key>

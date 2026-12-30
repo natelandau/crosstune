@@ -331,7 +331,9 @@
                 Toggle(configuration)
                     .macSwitch(isOn: configuration.isOn)
             } label: {
+                // The switch has the same label, and a screen reader would say both.
                 configuration.label
+                    .accessibilityHidden(true)
             }
         }
     }

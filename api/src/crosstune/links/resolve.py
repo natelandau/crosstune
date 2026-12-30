@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
 
 from crosstune.links.detect import detect_provider, normalize_url
-from crosstune.links.fetch import get_json, read_page_text
+from crosstune.links.fetch import get_json, read_page_text, sendable_text
 from crosstune.links.opengraph import parse_open_graph
 from crosstune.links.slippery_hill import page_details, parse_tune_page
 from crosstune.vocabulary import LIMITS
@@ -44,6 +44,9 @@ class ResolvedLink:
     key: str | None = None
     mode: str | None = None
     tunings: dict[str, dict[str, str]] = field(default_factory=dict)
+    # Each only as the service gives it apart from the other, never cut out of `title`.
+    track_title: str | None = None
+    performer: str | None = None
     # Whether the link's page was fetched and read as a tune page. Never sent to a client.
     page_read: bool = False
 
@@ -114,7 +117,9 @@ def read_metadata(link: ResolvedLink, body: object) -> ResolvedLink:
     title, artwork, ref = read.title, read.artwork_url, read.provider_ref
     return replace(
         read,
-        title=title[: LINK_LIMITS["title"]] if title else title,
+        title=_cut_to_title_limit(title),
+        track_title=_cut_to_title_limit(read.track_title),
+        performer=_cut_to_title_limit(read.performer),
         # A ref or artwork address cut short would point somewhere else, so one that
         # outgrows its column is dropped instead.
         artwork_url=artwork
@@ -122,6 +127,10 @@ def read_metadata(link: ResolvedLink, body: object) -> ResolvedLink:
         else None,
         provider_ref=ref if ref is None or len(ref) <= LINK_LIMITS["provider_ref"] else None,
     )
+
+
+def _cut_to_title_limit(text: str | None) -> str | None:
+    return text[: LINK_LIMITS["title"]] if text else text
 
 
 async def resolve_link(
@@ -151,9 +160,17 @@ async def resolve_link(
     except Exception:  # noqa: BLE001  -- any upstream failure degrades to an untitled link
         log.warning(
             "link resolution failed",
-            extra={"host": urlsplit(link.url).hostname, "provider": link.provider},
+            extra={"host": _host(link.url), "provider": link.provider},
         )
     return link
+
+
+def _host(url: str) -> str | None:
+    """Name the URL's host for a log line, or None for an address that cannot be parsed."""
+    try:
+        return urlsplit(url).hostname
+    except ValueError:
+        return None
 
 
 def _read(link: ResolvedLink, body: object) -> ResolvedLink:
@@ -164,6 +181,8 @@ def _read(link: ResolvedLink, body: object) -> ResolvedLink:
         return replace(
             link,
             title=tune_page.title,
+            track_title=tune_page.tune,
+            performer=tune_page.artist,
             provider_ref=tune_page.ref,
             key=details.key,
             mode=details.mode,
@@ -172,13 +191,31 @@ def _read(link: ResolvedLink, body: object) -> ResolvedLink:
         )
     if link.provider in OEMBED_ENDPOINTS:
         answer = _json_object(body)
+        title = sendable_text(answer.get("title"))
+        # Only Spotify names a track alone. YouTube gives a video's title and SoundCloud
+        # joins the uploader into its title.
+        is_spotify_track = link.provider == "spotify" and (link.provider_ref or "").startswith(
+            "track:"
+        )
         return replace(
-            link, title=_text(answer.get("title")), artwork_url=_text(answer.get("thumbnail_url"))
+            link,
+            title=title,
+            track_title=title if is_spotify_track else None,
+            artwork_url=sendable_text(answer.get("thumbnail_url")),
         )
     if link.provider == "apple_music" and link.provider_ref:
-        title, artwork = _itunes(_json_object(body))
-        return replace(link, title=title, artwork_url=artwork)
+        track, album, artist, artwork = _itunes(_json_object(body))
+        # An album has no track to name or to have performed.
+        return replace(
+            link,
+            title=_joined(track or album, artist),
+            track_title=track,
+            performer=artist if track else None,
+            artwork_url=artwork,
+        )
     if link.provider == "internet_archive" and link.provider_ref:
+        # An item can be a whole concert, and its creator a collector or uploader, so neither
+        # is taken for a track's name or performer.
         title, artwork = _internet_archive(_json_object(body), link.provider_ref)
         return replace(link, title=title, artwork_url=artwork)
     page = parse_open_graph(_page_text(body))
@@ -200,25 +237,29 @@ def _page_text(body: object) -> str:
     return body
 
 
-def _text(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
+def _joined(name: str | None, by: str | None) -> str | None:
+    return f"{name} - {by}" if name and by else name or by
 
 
-def _itunes(answer: dict[str, object]) -> tuple[str | None, str | None]:
+def _itunes(
+    answer: dict[str, object],
+) -> tuple[str | None, str | None, str | None, str | None]:
     results = answer.get("results")
     if not isinstance(results, list) or not results or not isinstance(results[0], dict):
-        return None, None
+        return None, None, None, None
     item = results[0]
-    name = _text(item.get("trackName")) or _text(item.get("collectionName"))
-    artist = _text(item.get("artistName"))
-    title = f"{name} - {artist}" if name and artist else name or artist
-    return title, _text(item.get("artworkUrl100"))
+    return (
+        sendable_text(item.get("trackName")),
+        sendable_text(item.get("collectionName")),
+        sendable_text(item.get("artistName")),
+        sendable_text(item.get("artworkUrl100")),
+    )
 
 
 def _first_text(value: object) -> str | None:
     if isinstance(value, list):
         value = value[0] if value else None
-    return _text(value)
+    return sendable_text(value)
 
 
 def _internet_archive(answer: dict[str, object], identifier: str) -> tuple[str | None, str | None]:
@@ -229,8 +270,7 @@ def _internet_archive(answer: dict[str, object], identifier: str) -> tuple[str |
         return None, None
     name = _first_text(meta.get("title"))
     creator = _first_text(meta.get("creator"))
-    title = f"{name} - {creator}" if name and creator else name or creator
-    return title, ARCHIVE_ARTWORK.format(identifier=identifier)
+    return _joined(name, creator), ARCHIVE_ARTWORK.format(identifier=identifier)
 
 
 async def read_page(

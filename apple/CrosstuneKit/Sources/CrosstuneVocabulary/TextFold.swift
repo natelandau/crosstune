@@ -30,11 +30,41 @@ public func trimmedText(_ text: String) -> String {
 public func foldText(_ text: String) -> String {
     var bare = String.UnicodeScalarView()
     bare.append(
-        contentsOf: trimmedText(text).decomposedStringWithCanonicalMapping.unicodeScalars.filter {
+        contentsOf: withFewerMarks(trimmedText(text)).decomposedStringWithCanonicalMapping.unicodeScalars.filter {
             $0.properties.generalCategory != .nonspacingMark
         })
     // NSString's lowercasing reads no locale, as JavaScript's toLowerCase does.
     return (String(bare) as NSString).lowercased.replacingOccurrences(of: "\u{3C2}", with: "\u{3C3}", options: .literal)
+}
+
+/// The text without the marks that folding removes, and with the others in the order that
+/// decomposing gives them. Foundation does both, but its time grows with the square of a long run of
+/// marks.
+private func withFewerMarks(_ text: String) -> String {
+    // The first combining mark is U+0300
+    guard text.unicodeScalars.contains(where: { $0.value >= 0x300 }) else { return text }
+    var scalars = String.UnicodeScalarView()
+    var marks: [(order: UInt8, scalar: Unicode.Scalar)] = []
+    func appendMarks() {
+        // By place too, because marks with the same order must stay as they are
+        let ordered = marks.enumerated().sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }
+        scalars.append(contentsOf: ordered.map(\.element.scalar))
+        marks.removeAll()
+    }
+    for scalar in text.unicodeScalars {
+        let order = scalar.properties.canonicalCombiningClass.rawValue
+        if order == 0 {
+            // This also keeps a nonspacing mark that others cannot move past
+            if !marks.isEmpty { appendMarks() }
+            // Foundation splits these three into marks that it then sorts. U+034F stops others in the
+            // same way, and has no parts.
+            scalars.append(["\u{F73}", "\u{F75}", "\u{F81}"].contains(scalar) ? "\u{34F}" : scalar)
+        } else if scalar.properties.generalCategory != .nonspacingMark {
+            marks.append((order, scalar))
+        }
+    }
+    appendMarks()
+    return String(scalars)
 }
 
 /// A value's ``foldText(_:)`` key as UTF-16 code units, folded once so it can be compared with

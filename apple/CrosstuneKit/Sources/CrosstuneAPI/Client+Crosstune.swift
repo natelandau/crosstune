@@ -11,6 +11,8 @@ extension Client {
     /// `onUpdateRequired` runs when the API refuses this build as too old.
     /// `onServerError` hears the status and API trace ID of every answer of 500 or above.
     /// `onTokenSent` hears every session token the client sends.
+    /// `sendsOnce` sends each request that has a body one time, with no retry, unless it is a PUT.
+    /// Every request then gets a new token.
     /// `transport` replaces URLSession in tests.
     public static func crosstune(
         origin: URL,
@@ -23,13 +25,14 @@ extension Client {
         onUpdateRequired: @escaping @Sendable () async -> Void = {},
         onServerError: @escaping @Sendable (Int, String?) async -> Void = { _, _ in },
         onTokenSent: @escaping @Sendable (String) -> Void = { _ in },
+        sendsOnce: Bool = false,
         transport: any ClientTransport = URLSessionTransport.crosstune
     ) -> Client {
         crosstune(
             origin: origin, userID: userID, tokens: tokens, clientVersion: clientVersion,
             onUnauthorized: onUnauthorized, onAccountDeleted: onAccountDeleted, onAccountCreated: onAccountCreated,
             onUpdateRequired: onUpdateRequired, onServerError: onServerError, onTokenSent: onTokenSent,
-            transport: transport, gatewayRetry: GatewayRetryMiddleware())
+            sendsOnce: sendsOnce, transport: transport, gatewayRetry: GatewayRetryMiddleware())
     }
 
     static func crosstune(
@@ -43,6 +46,7 @@ extension Client {
         onUpdateRequired: @escaping @Sendable () async -> Void = {},
         onServerError: @escaping @Sendable (Int, String?) async -> Void = { _, _ in },
         onTokenSent: @escaping @Sendable (String) -> Void = { _ in },
+        sendsOnce: Bool = false,
         transport: any ClientTransport,
         gatewayRetry: GatewayRetryMiddleware
     ) -> Client {
@@ -53,15 +57,16 @@ extension Client {
             // The first middleware is the outermost, so every gateway retry resends the request
             // auth already signed, and a 401 passes back out to auth's refresh. Account creation
             // sits outside the retries, so it reads only the response that came back last.
-            middlewares: [
+            middlewares: (sendsOnce ? [SendOnceMiddleware()] : []) + [
                 AuthMiddleware(
-                    userID: userID, tokens: tokens, clientVersion: clientVersion, onUnauthorized: onUnauthorized,
+                    userID: userID, tokens: sendsOnce ? FreshTokens(tokens: tokens) : tokens,
+                    clientVersion: clientVersion, onUnauthorized: onUnauthorized,
                     onAccountDeleted: onAccountDeleted, onUpdateRequired: onUpdateRequired, onTokenSent: onTokenSent),
                 AccountCreatedMiddleware(onAccountCreated: onAccountCreated),
                 // Outside the retries, so only the answer after the last retry is reported.
                 ServerErrorMiddleware(onServerError: onServerError),
                 gatewayRetry,
-            ]
+            ] + (sendsOnce ? [SendCheckMiddleware()] : [])
         )
     }
 
@@ -81,18 +86,28 @@ extension Client {
     /// client version and platform, and gateway retries while the API wakes from sleep. It
     /// carries no session token, so nothing it sends can be tied to an account.
     /// `onUpdateRequired` runs when the API refuses this build as too old.
+    /// `sendsOnce` sends each request that has a body one time, with no retry, unless it is a PUT.
     /// `transport` replaces URLSession in tests.
     public static func crosstunePublic(
         origin: URL, clientVersion: String, onUpdateRequired: @escaping @Sendable () async -> Void = {},
-        transport: any ClientTransport = URLSessionTransport.crosstune
+        sendsOnce: Bool = false, transport: any ClientTransport = URLSessionTransport.crosstune
+    ) -> Client {
+        crosstunePublic(
+            origin: origin, clientVersion: clientVersion, onUpdateRequired: onUpdateRequired, sendsOnce: sendsOnce,
+            transport: transport, gatewayRetry: GatewayRetryMiddleware())
+    }
+
+    static func crosstunePublic(
+        origin: URL, clientVersion: String, onUpdateRequired: @escaping @Sendable () async -> Void = {},
+        sendsOnce: Bool, transport: any ClientTransport, gatewayRetry: GatewayRetryMiddleware
     ) -> Client {
         Client(
             serverURL: origin, configuration: .crosstune, transport: transport,
-            middlewares: [
+            middlewares: (sendsOnce ? [SendOnceMiddleware()] : []) + [
                 PublicClientMiddleware(
                     version: ClientVersionHeaders(clientVersion: clientVersion, onUpdateRequired: onUpdateRequired)),
-                GatewayRetryMiddleware(),
-            ])
+                gatewayRetry,
+            ] + (sendsOnce ? [SendCheckMiddleware()] : []))
     }
 }
 

@@ -21,6 +21,10 @@ public enum MetaKey: String, Sendable {
     case listShowArchived = "list_show_archived"
     /// The Recordings screen's filters.
     case recordingsFilters = "recordings_filters"
+    /// Whether the person turned reading with AI off in Settings on this device, and has not allowed it
+    /// since. The synced answer cannot say so, as it is no for a person who was never asked too. It only
+    /// decides what an import says about a list, never whether something is sent or asked.
+    case aiReadingTurnedOff = "ai_reading_turned_off"
     /// When the last sync run finished.
     case lastSyncedAt = "last_synced_at"
     /// The recordings and scans whose upsert the server refused with ``premiumRequiredReason``. Their

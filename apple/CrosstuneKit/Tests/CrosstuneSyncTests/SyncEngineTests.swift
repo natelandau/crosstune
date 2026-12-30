@@ -337,6 +337,55 @@ import Testing
         #expect(api.pulls == [0, 0])
     }
 
+    /// Another device can have changed a row after the pull that runs was answered.
+    @Test func aPullThatRanAlreadyIsNotAPullFromNow() async throws {
+        var releases: [CheckedContinuation<Void, Never>] = []
+        api.onPull = { await withCheckedContinuation { releases.append($0) } }
+        let engine = engine()
+        let run = Task { await engine.sync() }
+        try await eventually { releases.count == 1 }
+
+        var hasPulled: Bool?
+        let asking = Task { hasPulled = await engine.pullFromNow() }
+        releases[0].resume()
+        try await eventually { releases.count == 2 }
+        #expect(hasPulled == nil)
+        releases[1].resume()
+        await asking.value
+        #expect(hasPulled == true)
+        await run.value
+    }
+
+    enum NoPull: CaseIterable { case pushFails, pullFails, offline, stopped, cancelled }
+
+    @Test(arguments: NoPull.allCases)
+    func aPullFromNowThatDoesNotEndIsReported(reason: NoPull) async throws {
+        try await createTune(store, title: "X")
+        var isPulling = false
+        var release: CheckedContinuation<Void, Never>?
+        switch reason {
+        case .pushFails: api.respondToPush = { _ in throw APIStatusError(status: 500) }
+        case .pullFails: api.onPull = { throw APIStatusError(status: 500) }
+        case .cancelled:
+            api.onPull = {
+                isPulling = true
+                await withCheckedContinuation { release = $0 }
+            }
+        case .offline, .stopped: break
+        }
+        let engine = engine(isOffline: { reason == .offline })
+        if reason == .stopped { engine.stop() }
+
+        let asking = Task { await engine.pullFromNow() }
+        if reason == .cancelled {
+            try await eventually { isPulling }
+            asking.cancel()
+        }
+        #expect(await asking.value == false)
+        release?.resume()
+        await engine.stopAndWait()
+    }
+
     @Test func stampsLastSyncedAtOnACleanRunAndKeepsItAcrossLaunches() async throws {
         let engine = engine()
         #expect(engine.lastSyncedAt == nil)

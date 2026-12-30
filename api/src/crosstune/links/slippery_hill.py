@@ -11,7 +11,13 @@ from urllib.parse import urljoin, urlsplit
 
 from crosstune.links.detect import SLIPPERY_HILL_ORIGIN, slippery_hill_ref
 from crosstune.places.names import whole_characters
-from crosstune.vocabulary import TUNING_LENGTH, VIOLIN_TUNINGS, Instrument, Mode
+from crosstune.vocabulary import (
+    ACCIDENTAL_KEYS,
+    TUNING_LENGTH,
+    VIOLIN_TUNINGS,
+    Instrument,
+    Mode,
+)
 
 if TYPE_CHECKING:
     from crosstune.models import Recording, RecordingLink
@@ -42,8 +48,6 @@ FIELDS = (
 )
 # No recording is older than this, so an earlier year is a typo.
 EARLIEST_YEAR = 1800
-# Every sharp and flat the clients' key pickers offer. A picker cannot show any other.
-_ACCIDENTAL_KEYS = frozenset({"A#", "Ab", "Bb", "C#", "D#", "Db", "Eb", "F#", "G#", "Gb"})
 # `other` is not a mode a page names.
 _NAMED_MODES = {mode.value: mode for mode in Mode if mode is not Mode.OTHER}
 # Only a lowercase "m" is minor, since "M" often means major.
@@ -68,6 +72,8 @@ class TunePage:
     """What a tune page says about its recording."""
 
     title: str | None = None
+    # The tune field alone, which `title` joins with the artist.
+    tune: str | None = None
     ref: str | None = None
     year: int | None = None
     artist: str | None = None
@@ -189,7 +195,7 @@ def parse_key(text: str | None) -> PageKey | None:
         return None
     letter, accidental, minor, mode_text = match.groups()
     key = letter.upper() + accidental.translate(_PLAIN_ACCIDENTALS)
-    if accidental and key not in _ACCIDENTAL_KEYS:
+    if accidental and key not in ACCIDENTAL_KEYS:
         return None
     if minor:
         return PageKey(key, Mode.MINOR)
@@ -270,13 +276,15 @@ def parse_tune_page(html: str) -> TunePage:
     # Without close, Python 3.13.6 and later hold back text after the last tag.
     parser.close()
     artist = parser.fields.get(SOURCE_FIELD) or parser.fields.get(SOURCE_TERM_FIELD)
-    parts = [text for text in (parser.fields.get(TUNE_FIELD), artist) if text]
+    tune = parser.fields.get(TUNE_FIELD)
+    parts = [text for text in (tune, artist) if text]
     title: str | None = " - ".join(parts) or None
     page_title = (parser.page_title or "").strip()
     if title is None:
         title = page_title.removesuffix(TITLE_SUFFIX).strip() or None
     return TunePage(
         title=title,
+        tune=tune,
         ref=parser.upload_ref or parser.any_ref,
         year=_year(parser.fields.get(YEAR_FIELD)),
         artist=artist or None,

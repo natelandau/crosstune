@@ -81,6 +81,13 @@ export function lastTabRoot(): string {
   return memory[tab] ?? destination(tab).root
 }
 
+/** Whoever signs in next in this tab must not be led to the previous user's places. */
+export function clearRememberedLocations(): void {
+  memory = {}
+  lastTabShown = null
+  writeStored(STORAGE_KEY, null, 'session')
+}
+
 export function resetDestinationsForTest() {
   memory = {}
   lastTabShown = null

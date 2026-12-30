@@ -168,8 +168,10 @@ struct ControlLibraryTests {
     /// Mac branch, so a new block fails and this list only shrinks.
     static let allowedForks: [String: (blocks: Int, reason: String)] = [
         "Account/AfterPurchaseOffer.swift": (1, "the offer: a Mac sheet, full screen on iPhone and iPad"),
-        "Import/ImportSheet.swift": (
-            2, "the Mac's review step, and its checkbox, whose style lives with the app's Mac views"
+        "Import/ImportSheet.swift": (1, "the sheet's buttons, drawn per platform"),
+        "Import/FoundTuneRow.swift": (1, "the Mac's checkbox, whose style lives with the app's Mac views"),
+        "Import/WideReviewTable.swift": (
+            1, "the review's table on a wide iPad, whose Mac table lives with the app's Mac views"
         ),
         "Links/FindRecordingsSheet.swift": (1, "the result sections, drawn per platform"),
         "Links/LinkSheet.swift": (1, "the sheet's fields and save, drawn per platform"),
@@ -417,7 +419,7 @@ struct ControlLibraryTests {
     /// A menu takes its look only from a plain button style or a system one, and ignores the
     /// library's primitive styles, so a menu given one draws the system's look. The library's
     /// `…MenuAppearance()` modifiers give a menu its look. Flags a primitive style in a `Menu`'s
-    /// chain, or after a `.menuStyle` in any chain.
+    /// chain, in the chain of a `Group` that holds one, or after a `.menuStyle` in any chain.
     static func menusGivenIgnoredStyles(in files: [ButtonStyleScan.File]) -> [String] {
         var primitive = Set<String>()
         for file in files {
@@ -459,6 +461,13 @@ struct ControlLibraryTests {
                 let end = ButtonStyleScan.closing(match.range.upperBound - 1, in: file)
                 chains.append((match.range.location, ButtonStyleScan.chain(after: end, in: file)))
             }
+            for match in nsMatches(#"(?<![\w.])Group\s*\{"#, in: file.code) {
+                let open = match.range.upperBound - 1
+                let close = ButtonStyleScan.closing(open, in: file)
+                guard !nsMatches(#"(?<![\w.])Menu\s*[({]"#, in: file.text(open..<close)).isEmpty else { continue }
+                let end = ButtonStyleScan.endOfCall(open, in: file)
+                chains.append((match.range.location, ButtonStyleScan.chain(after: end, in: file)))
+            }
             for (start, chain) in chains {
                 let styles = nsMatches(#"\.buttonStyle\(\s*\.?(\w+)"#, in: expanded(chain)).map {
                     (expanded(chain) as NSString).substring(with: $0.range(at: 1))
@@ -487,7 +496,8 @@ struct ControlLibraryTests {
             found.isEmpty,
             """
             A menu ignores the library's primitive button styles. Use `textButtonMenuAppearance()`, \
-            `iconButtonMenuAppearance(_:)`, or `rowLineMenuAppearance()`, or add one for the style.
+            `tintedButtonMenuAppearance()`, `iconButtonMenuAppearance(_:)`, or \
+            `rowLineMenuAppearance()`, or add one for the style.
             \(found.joined(separator: "\n"))
             """)
     }
@@ -518,6 +528,8 @@ struct ControlLibraryTests {
         #expect(flagged(modifier + "Button(x) {}\n.modifier(Look())") == false)
         #expect(flagged("Menu { items } label: { x }\n.buttonStyle(.borderless)") == false)
         #expect(flagged("Button(x) {}\n.buttonStyle(.words)") == false)
+        #expect(flagged("Group {\nMenu { items } label: { x }\n}\n.buttonStyle(.words)"))
+        #expect(flagged("Group {\nButton(x) {}\n}\n.buttonStyle(.words)") == false)
         #expect(flagged("accessory\n.menuStyle(.button)\n.textButtonMenuAppearance()") == false)
     }
 

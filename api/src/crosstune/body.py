@@ -20,6 +20,9 @@ if TYPE_CHECKING:
 
 WEBHOOK_MAX_BODY_BYTES = 65_536
 WEBHOOK_PREFIX = "/v1/webhooks/"
+# A photo of 5 MiB is 7 MB in base64. The rest covers JSON encoders that escape every slash.
+IMPORT_READ_MAX_BODY_BYTES = 8 * 1024 * 1024
+IMPORT_READ_PATHS = frozenset({"/v1/import/read", "/v1/public/import/read"})
 PUBLIC_PREFIX = "/v1/public/"
 API_PREFIX = "/v1/"
 ACCOUNT_STATUS_PATH = "/v1/account-status"
@@ -57,11 +60,7 @@ class RequestBodyLimit:
             await self._app(scope, receive, send)
             return
         path: str = scope["path"]
-        limit = (
-            WEBHOOK_MAX_BODY_BYTES
-            if path.startswith(WEBHOOK_PREFIX)
-            else request.app.state.settings.max_request_body_bytes
-        )
+        limit = _body_limit(path, default=request.app.state.settings.max_request_body_bytes)
         try:
             if declared > limit:
                 raise BodyTooLargeError
@@ -77,6 +76,14 @@ class RequestBodyLimit:
             await problem_response(exc)(scope, receive, send)
             return
         await self._app(scope, _capped(receive, limit), send)
+
+
+def _body_limit(path: str, *, default: int) -> int:
+    if path.startswith(WEBHOOK_PREFIX):
+        return WEBHOOK_MAX_BODY_BYTES
+    if path in IMPORT_READ_PATHS:
+        return min(IMPORT_READ_MAX_BODY_BYTES, default)
+    return default
 
 
 def _declared_length(request: Request) -> int:

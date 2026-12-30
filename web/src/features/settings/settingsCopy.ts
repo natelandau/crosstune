@@ -62,6 +62,9 @@ export const IMPORT_HEADER = 'Import'
 export const IMPORT_HELP =
   'Add many tunes at once. You will get a chance to review before Crosstune adds them.'
 export const MORE_INFO = 'More Info'
+export const READ_LISTS_WITH_AI = 'Read Lists with AI'
+export const READ_LISTS_WITH_AI_HELP =
+  "Crosstune sends photos and lists it can't read on this device to Anthropic, an AI company. If you are under 18, ask a parent or guardian first."
 export const EXPORT_HEADER = 'Export'
 export const EXPORT_HELP =
   'Save your tunes, recordings, and scans to your device in a single zip file.'
@@ -71,6 +74,9 @@ export const USAGE_DATA_HELP =
   'Sends which features you use, never your tunes, notes, or recordings.'
 
 export const aboutLine = (version: string) => `Crosstune ${version}`
+
+/** The link to the licenses of the open source code in the app. */
+export const ACKNOWLEDGEMENTS = 'Acknowledgements'
 
 export const SETTINGS_CATEGORIES = 'Settings categories'
 

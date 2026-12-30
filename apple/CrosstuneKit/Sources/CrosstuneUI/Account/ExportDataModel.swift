@@ -103,7 +103,7 @@ final class ExportDataModel {
         run = ExportRun(diagnostics: diagnostics, discard: ExportArchive.discard)
     }
 
-    var progress: ExportProgress? { run.progress }
+    var progress: CountedProgress? { run.progress }
     /// The finished zip, while the share sheet or save panel has it.
     var exported: URL? { run.output }
     var isRunning: Bool { run.isRunning }

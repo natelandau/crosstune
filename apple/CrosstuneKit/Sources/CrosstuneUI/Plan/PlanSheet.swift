@@ -404,17 +404,7 @@ struct PlanMark: View {
     }
 }
 
-/// Where a Plan sheet is presented from. A window already showing a sheet cannot present another,
-/// so over a compact window's Settings sheet only that sheet's content can.
-enum PlanSheetHost {
-    case window
-    case settingsSheet
-
-    /// Whether this host is the one that presents.
-    func presents(settingsSheetShown: Bool) -> Bool {
-        self == (settingsSheetShown ? .settingsSheet : .window)
-    }
-
+extension ShellSheetHost {
     /// The presenter's showing, for the host that presents: the other shows nothing, and its sheet
     /// leaving does not close the one that moved.
     @MainActor
@@ -434,7 +424,7 @@ struct PlanSheets: ViewModifier {
     let presenter: PremiumPresenter?
     /// Nil in a build that offers no purchase.
     let purchase: PurchaseModel?
-    var host = PlanSheetHost.window
+    var host = ShellSheetHost.window
     /// The shell's place, nil in a window that shows no Settings sheet.
     var place: ShellPlace?
 

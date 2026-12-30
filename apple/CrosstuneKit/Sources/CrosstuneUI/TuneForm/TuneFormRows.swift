@@ -80,21 +80,24 @@ enum BulkStatusField {
     static func choose(_ choice: String, in form: inout BulkEditForm) {
         form.touch(.status, .text(choice))
     }
+
+    static func selection(_ form: Binding<BulkEditForm>) -> Binding<String?> {
+        Binding {
+            chosen(form.wrappedValue)
+        } set: { choice in
+            if let choice { choose(choice, in: &form.wrappedValue) }
+        }
+    }
 }
 
+/// One status over many tunes, with no segment chosen while `status` is nil, as for tunes that
+/// disagree. It never sets nil.
 struct BulkStatusPicker: View {
-    @Binding var form: BulkEditForm
+    @Binding var status: String?
 
     var body: some View {
         #if os(macOS)
-            MacSegmentedPicker(
-                TuneFieldLabels.status,
-                selection: Binding<String?> {
-                    BulkStatusField.chosen(form)
-                } set: { choice in
-                    if let choice { BulkStatusField.choose(choice, in: &form) }
-                },
-                options: StatusField.segments)
+            MacSegmentedPicker(TuneFieldLabels.status, selection: $status, options: StatusField.segments)
         #else
             picker
         #endif
@@ -102,15 +105,7 @@ struct BulkStatusPicker: View {
 
     #if !os(macOS)
         private var picker: some View {
-            Picker(
-                TuneFieldLabels.status,
-                selection: Binding<String?> {
-                    BulkStatusField.chosen(form)
-                } set: { choice in
-                    // Every segment is tagged with a status, so the picker never sets none.
-                    if let choice { BulkStatusField.choose(choice, in: &form) }
-                }
-            ) {
+            Picker(TuneFieldLabels.status, selection: $status) {
                 ForEach(StatusField.segments, id: \.value) { segment in
                     Text(segment.label).tag(Optional(segment.value))
                 }

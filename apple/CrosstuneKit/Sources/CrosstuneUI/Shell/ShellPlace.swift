@@ -64,7 +64,7 @@ final class ShellPlace {
 
     /// Whether the window is compact, where Settings is a sheet rather than a tab. The shell picks
     /// its layout from this rather than the size class, so ``widened()`` runs before the compact
-    /// shell and its sheet are torn down.
+    /// shell is torn down.
     var isCompact = false
     /// Whether the window is an iPhone's held sideways, the only window with a compact height.
     var isSideways = false
@@ -72,6 +72,20 @@ final class ShellPlace {
     private(set) var knowsSize = false
     /// Whether the Settings sheet is up over a compact window.
     var settingsSheetShown = false
+    /// The ``ShellPresentedSheet`` that is open, and what presents it. Its host never changes while it
+    /// shows, since a sheet that moves is a new sheet and loses what was typed in it.
+    private var presented: (sheet: ShellPresentedSheet, host: ShellSheetHost)?
+    /// What the view that opened the ``ShellPresentedSheet`` does once it closes. A change of the
+    /// window can make that view again, so it cannot wait for this itself.
+    @ObservationIgnored private var onPresentedSheetClosed: (() -> Void)?
+    /// What becomes of the Settings sheet once the ``ShellPresentedSheet`` closes.
+    private enum SettingsSheetChange {
+        /// The window narrowed on the Settings tab under the other sheet, and can present only one.
+        case opens
+        /// The person went elsewhere, such as from a widget, while the other sheet lay over Settings.
+        case closes
+    }
+    @ObservationIgnored private var changeAfterPresentedSheet: SettingsSheetChange?
     /// Whether the catalog replaces a saved Settings tab, which a compact window lacks,
     /// until the musician closes the Settings sheet or the window widens.
     private(set) var catalogReplacesSettings = false
@@ -109,6 +123,14 @@ final class ShellPlace {
         }
         if destination == .lists { tabList = nil }
         tab = destination
+    }
+
+    /// Opens list `id` in the iPhone and iPad tabs, from outside the Lists tab.
+    func openList(_ id: String) {
+        tabList = id
+        tab = .lists
+        // The list can be the one that is open already.
+        closeSettingsSheet()
     }
 
     /// Opens a tune from outside any tab's own screens: in the Mac detail column, beside the
@@ -255,8 +277,16 @@ final class ShellPlace {
     /// tab path, and choosing its tab keeps the sheet. The sheet keeps its pages, so it reopens
     /// where it was left. Does nothing with no sheet up, which keeps a restored Settings tab saved
     /// as the scene's.
+    ///
+    /// A ``ShellPresentedSheet`` over it would be lost with it, so then it closes after that one.
     private func closeSettingsSheet() {
-        if settingsSheetShown { settingsSheetChanged(shown: false) }
+        changeAfterPresentedSheet = nil
+        guard settingsSheetShown else { return }
+        if presented?.host == .settingsSheet {
+            changeAfterPresentedSheet = .closes
+        } else {
+            settingsSheetChanged(shown: false)
+        }
     }
 
     /// Whether a tab's screen opens tunes: the catalog, the recordings, and an open list.
@@ -274,7 +304,7 @@ final class ShellPlace {
         if isCompact {
             settingsPage = page
             settingsPath = NavigationPath([page])
-            settingsSheetShown = true
+            showSettings()
         } else {
             showTabRoot(.settings)
             settingsPage = page
@@ -284,16 +314,67 @@ final class ShellPlace {
 
     /// Opens the Settings sheet over a compact window where it was left.
     func showSettings() {
+        changeAfterPresentedSheet = nil
         settingsSheetShown = true
     }
 
-    /// Takes the sheet's own show or dismiss. The compact shell outlasts ``widened()``, so a
-    /// dismissal that arrives once the window is no longer compact is the sheet's teardown, not a
-    /// close.
+    /// Takes the sheet's own show or dismiss. ``widened()`` takes the sheet down itself, so a
+    /// dismissal that arrives once the window is no longer compact is no close by the person.
     func settingsSheetChanged(shown: Bool) {
         guard shown || isCompact else { return }
         settingsSheetShown = shown
-        if !shown { catalogReplacesSettings = false }
+        guard !shown else { return }
+        catalogReplacesSettings = false
+        // The sheet over Settings goes with it.
+        if presented?.host == .settingsSheet {
+            presented = nil
+            reportPresentedSheetClosed()
+        }
+        changeAfterPresentedSheet = nil
+    }
+
+    /// Opens a sheet of the shell over what the window shows: the Settings sheet while that is
+    /// up, else the window itself. Does nothing while one is open, whose typed work would go.
+    ///
+    /// - Parameter onClosed: Runs once the sheet has closed, and never for a sheet that did not open.
+    func openSheet(_ sheet: ShellPresentedSheet, onClosed: @escaping () -> Void = {}) {
+        guard presented == nil else { return }
+        presented = (sheet, .presenting(settingsSheetShown: settingsSheetShown))
+        onPresentedSheetClosed = onClosed
+    }
+
+    /// Tells what opened the ``ShellPresentedSheet`` that it closed, once.
+    private func reportPresentedSheetClosed() {
+        let onClosed = onPresentedSheetClosed
+        onPresentedSheetClosed = nil
+        onClosed?()
+    }
+
+    /// The open ``ShellPresentedSheet``, for the host that presents it.
+    func presentedSheet(from host: ShellSheetHost) -> Binding<ShellPresentedSheet?> {
+        Binding { [self] in
+            presented?.host == host ? presented?.sheet : nil
+        } set: { [self] sheet in
+            if sheet == nil, presented?.host == host { presented = nil }
+        }
+    }
+
+    /// Puts Settings where the window's size wants it, or closes it when the person went elsewhere,
+    /// once the ``ShellPresentedSheet`` that held it back has gone.
+    func presentedSheetClosed() {
+        reportPresentedSheetClosed()
+        let change = changeAfterPresentedSheet
+        changeAfterPresentedSheet = nil
+        switch change {
+        case .opens: settingsSheetShown = true
+        case .closes:
+            settingsSheetShown = false
+            catalogReplacesSettings = false
+        case nil:
+            guard !isCompact, settingsSheetShown else { return }
+            settingsSheetShown = false
+            tab = .settings
+        }
     }
 
     /// The tab to save as the scene's, given the one saved now: a saved Settings while the catalog
@@ -330,7 +411,7 @@ final class ShellPlace {
         if tab == .settings {
             catalogReplacesSettings = true
             tab = .catalog
-            settingsSheetShown = true
+            if presented?.host == .window { changeAfterPresentedSheet = .opens } else { showSettings() }
         }
     }
 
@@ -342,9 +423,14 @@ final class ShellPlace {
         shownPage?.handOver()
     }
 
-    /// Moves Settings from the sheet to its tab as the window widens, since the sheet belongs to
-    /// the compact shell. Carries the page on show to the regular shell.
+    /// Moves Settings from the sheet to its tab as the window widens, since only a compact window
+    /// shows it as a sheet. Carries the page on show to the regular shell.
+    ///
+    /// A ``ShellPresentedSheet`` over that sheet keeps it up until ``presentedSheetClosed()``.
     func widened() {
+        // The writes to the tabs' paths below are not the person going elsewhere.
+        let change = changeAfterPresentedSheet
+        defer { changeAfterPresentedSheet = change == .closes ? .closes : nil }
         carry()
         knowsSize = true
         isCompact = false
@@ -353,10 +439,10 @@ final class ShellPlace {
             tabPaths[destination]?.pageTune = nil
         }
         catalogReplacesSettings = false
-        if settingsSheetShown {
-            settingsSheetShown = false
-            tab = .settings
-        }
+        if change == .opens { tab = .settings }
+        guard settingsSheetShown, presented?.host != .settingsSheet else { return }
+        settingsSheetShown = false
+        tab = .settings
     }
 
     /// Shows `destination`'s row in the Mac sidebar. The Lists root and Settings, which the Mac

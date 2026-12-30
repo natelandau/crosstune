@@ -23,11 +23,16 @@ import schemathesis
 from schemathesis.checks import not_a_server_error, response_schema_conformance
 
 from crosstune.client_version import CLIENT_PLATFORM_HEADER, CLIENT_VERSION_HEADER
-from tests.helpers import MAPS_REVERSE_URL, push, recording, uid
+from crosstune.imports.playlists import TIDAL_PLAYLIST_URL
+from crosstune.links.search.budget import UNLIMITED
+from crosstune.links.search.tokens import TIDAL_TOKEN_URL, TidalToken
+from tests.helpers import MAPS_REVERSE_URL, push, recording, tidal_items, uid
 from tests.test_scans_sync import scan, tune_change
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+
+    from fastapi import FastAPI
 
     from tests.conftest import MockHttp
 
@@ -48,6 +53,8 @@ ERROR_RESPONSES_ONLY: dict[str, str] = {
     "GET /v1/scans/{scan_id}/download": "needs a confirmed scan",
     "POST /v1/scans/{scan_id}/uploaded": "needs an image put under an open slot",
 }
+
+PLAYLIST_ID = "748d84d2-37dc-4900-9bc5-68d8ac89d354"
 
 # The Apple app names itself on every request; the account-free routes answer 404 without it.
 APPLE_CLIENT = {CLIENT_PLATFORM_HEADER: "ios", CLIENT_VERSION_HEADER: "1.0.0"}
@@ -90,6 +97,24 @@ def reverse_geocoding(mock_http: MockHttp) -> None:
     mock_http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [REVERSE_HIT]}))
 
 
+@pytest.fixture
+def tidal_playlists(app: FastAPI, mock_http: MockHttp) -> None:
+    app.state.search_tokens.tidal = TidalToken(client_id="id", client_secret="secret")
+    for budget in ("import_playlist_budget", "import_playlist_budget_public"):
+        setattr(app.state, budget, UNLIMITED)
+    mock_http.add(
+        TIDAL_TOKEN_URL, httpx2.Response(200, json={"access_token": "access", "expires_in": 86_400})
+    )
+    mock_http.add(
+        f"{TIDAL_PLAYLIST_URL.format(id=PLAYLIST_ID)}/relationships",
+        httpx2.Response(200, json=tidal_items(("1", "Sally Ann", None), cursor="next")),
+    )
+    mock_http.add(
+        TIDAL_PLAYLIST_URL.format(id=PLAYLIST_ID),
+        httpx2.Response(200, json={"data": {"attributes": {"name": "Kitchen Tunes"}}}),
+    )
+
+
 async def _seed_owned_ids(client: httpx2.AsyncClient, headers: dict[str, str]) -> dict[str, str]:
     """Create a recording and a scan waiting for upload, so a path ID can name a real row."""
     recording_id, tune_id, scan_id = uid(), uid(), uid()
@@ -105,7 +130,7 @@ def test_every_listed_route_is_in_the_contract() -> None:
 
 
 @SCHEMA.parametrize()
-@pytest.mark.usefixtures("maps", "reverse_geocoding")
+@pytest.mark.usefixtures("maps", "reverse_geocoding", "tune_reader", "tidal_playlists")
 async def test_every_response_matches_the_contract(
     case: schemathesis.Case,
     client: httpx2.AsyncClient,
@@ -121,6 +146,13 @@ async def test_every_response_matches_the_contract(
         case.path_parameters = {
             name: owned.get(name, value) for name, value in path_parameters.items()
         }
+    # Every other example names a playlist that exists, for the same reason.
+    if (
+        case.operation.path.endswith("/import/playlist")
+        and isinstance(case.body, dict)
+        and len(route_statuses.statuses) % 2 == 0
+    ):
+        case.body = {**case.body, "url": f"https://tidal.com/playlist/{PLAYLIST_ID}"}
     request = case.as_transport_kwargs(base_url=str(client.base_url), headers=headers)
     cookies = request.pop("cookies", None)
     if isinstance(request.get("data"), bytes | str):

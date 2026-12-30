@@ -2,13 +2,13 @@ import * as Sentry from '@sentry/react'
 import type { AnalyticsClient } from '../usage/client'
 import { syncFailureReason } from '../usage/failure'
 import { ApiError, NetworkError, NoTokenError } from '../api/client'
-import type { Change, DeleteAccountOptions, ResolveResponse } from '../api/types'
+import type { Change, DeleteAccountOptions, ReadAllowance, ResolveResponse } from '../api/types'
 import { readPlan } from '../billing/entitlement'
 import { countInvalidChanges, getEventsCursor, getPullCursor } from '../db/meta'
 import { isFirstPullPending } from '../db/firstPull'
 import { PUSH_BATCH_SIZE, type HeldRows, pendingBatch, readHeldRows } from '../db/outbox'
 import { readLocalAudio } from '../db/recordings'
-import type { CrosstuneDb } from '../db/schema'
+import { eventTables, syncTables, type CrosstuneDb } from '../db/schema'
 import { rowKey, type OutboxEntry, type TableName } from '../db/types'
 import { type BackgroundUploads, browserBackgroundUploads } from '../platform/backgroundSync'
 import { isQuotaError } from '../platform/storage'
@@ -30,8 +30,12 @@ import {
   uploadPass,
 } from './transfers'
 import type {
+  AIReadOutcome,
+  FailedRead,
   PlaceReverseOutcome,
+  LinksOutcome,
   PlaceSearchOutcome,
+  PlaylistOutcome,
   SearchOutcome,
   SyncApi,
   SyncEngine,
@@ -69,6 +73,17 @@ export function classifyFailure(error: unknown, isOnline: () => boolean): SyncSt
   if (error instanceof NoTokenError || error instanceof NetworkError) return 'offline'
   if (isAuthFailure(error)) return 'unauthorized'
   return 'error'
+}
+
+/** Say why a read of an import failed with no error answer from the API. */
+function failedRead(error: unknown, isOnline: () => boolean): FailedRead {
+  if (!isOnline()) return { kind: 'failed', cause: 'offline', hasNoResponse: true }
+  if (!(error instanceof NetworkError)) return { kind: 'failed' }
+  const { cause } = error
+  // WebKit reports a time limit as an AbortError.
+  const isTooSlow =
+    cause instanceof DOMException && (cause.name === 'TimeoutError' || cause.name === 'AbortError')
+  return { kind: 'failed', ...(isTooSlow && { cause: 'timed_out' }), hasNoResponse: true }
 }
 
 function reportInvalid({ table, id, reason }: InvalidChange): void {
@@ -270,13 +285,21 @@ export function createSyncEngine({
     const revivalPush = newRevivalPushState()
     for (;;) {
       if (stopped) return
-      const batch = await pendingBatch(db, batchSize, {
-        recordingLimit,
-        skip: keptLocalThisPush,
-        holdBack: heldBackRows(revivalPush),
-      })
+      // One read, so a pull in another tab cannot land between a change and the version it goes
+      // out with. The server would then take a yes to AI over a no that came after it.
+      const { batch, baseServerSeqs } = await db.transaction(
+        'r',
+        [...syncTables(db), ...eventTables(db), db.meta, db.outbox],
+        async () => {
+          const batch = await pendingBatch(db, batchSize, {
+            recordingLimit,
+            skip: keptLocalThisPush,
+            holdBack: heldBackRows(revivalPush),
+          })
+          return { batch, baseServerSeqs: await readBaseServerSeqs(db, batch) }
+        },
+      )
       if (batch.length === 0) return
-      const baseServerSeqs = await readBaseServerSeqs(db, batch)
       const changes: Change[] = batch.map((entry) => ({
         table: entry.table,
         op: entry.op,
@@ -326,12 +349,20 @@ export function createSyncEngine({
     }
   }
 
-  const pull = () =>
-    pullPages(
+  let pullsStarted = 0
+  /** The callers that wait for a pull whose number is over `after`. */
+  const pullWaiters = new Set<{ after: number; end: (isStored: boolean) => void }>()
+  async function pull(): Promise<void> {
+    const number = ++pullsStarted
+    await pullPages(
       getPullCursor,
       (since) => api.pull(since),
       (page) => applyPullPage(db, page.rows, page.next_since, page.has_more),
     )
+    // A stopped engine drops the page that lands.
+    if (stopped) return
+    for (const { after, end } of pullWaiters) if (number > after) end(true)
+  }
 
   /** The held rows as a push started now would judge them. */
   const judgeHeldRows = () =>
@@ -404,6 +435,7 @@ export function createSyncEngine({
     cancelUploadWake()
     syncing.cancelRetry()
     transfers.cancelRetry()
+    for (const { end } of pullWaiters) end(false)
   }
 
   /** Rethrows every failure, first stopping and telling listeners, once, of a deleted account. */
@@ -513,6 +545,20 @@ export function createSyncEngine({
 
   return {
     sync: syncing.trigger,
+    pullLatest: () =>
+      new Promise<boolean>((resolve) => {
+        const waiter = {
+          after: pullsStarted,
+          end: (isStored: boolean) => {
+            pullWaiters.delete(waiter)
+            resolve(isStored)
+          },
+        }
+        pullWaiters.add(waiter)
+        const endWithout = () => waiter.end(false)
+        // The sync loop reports its own failures.
+        syncing.trigger().then(endWithout, endWithout)
+      }),
     status: syncing.status,
     lastSyncedAt: () => syncedAt,
     syncRunsStarted: syncing.runsStarted,
@@ -532,6 +578,61 @@ export function createSyncEngine({
         return await api.resolveLink(url)
       } catch {
         return null
+      }
+    },
+    async resolveLinks(urls, signal): Promise<LinksOutcome> {
+      if (!isOnline()) return { kind: 'offline' }
+      try {
+        const { links } = await api.resolveLinks(urls, signal)
+        return { kind: 'ok', links }
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 429) return { kind: 'failed' }
+        // Only `wait` says that the same request can succeed in a moment.
+        const canWait = error.problem?.limit === 'wait'
+        return { kind: 'rate_limited', waitSeconds: canWait ? error.retryAfterSeconds : null }
+      }
+    },
+    async readTunes(request, signal): Promise<AIReadOutcome> {
+      if (!isOnline()) return { kind: 'offline' }
+      try {
+        const { tunes } = await api.readTunes(request, signal)
+        return { kind: 'ok', tunes }
+      } catch (error) {
+        if (!(error instanceof ApiError)) return failedRead(error, isOnline)
+        const { limit, read_failure } = error.problem ?? {}
+        if (read_failure === 'not_configured') return { kind: 'unavailable' }
+        if (read_failure === 'refused') return { kind: 'unusable', isRefused: true }
+        if (read_failure === 'unreadable') return { kind: 'unusable' }
+        if (read_failure === 'timed_out') return { kind: 'failed', cause: 'timed_out' }
+        if (error.status !== 429 || !limit) return { kind: 'failed' }
+        return limit === 'wait'
+          ? { kind: 'wait', waitSeconds: error.retryAfterSeconds }
+          : { kind: 'limit', limit }
+      }
+    },
+    async readPlaylist(url, position, signal): Promise<PlaylistOutcome> {
+      if (!isOnline()) return { kind: 'offline' }
+      try {
+        const { name, tracks, next_position } = await api.readPlaylist(url, position, signal)
+        return { kind: 'ok', name, tracks, nextPosition: next_position }
+      } catch (error) {
+        if (!(error instanceof ApiError)) return failedRead(error, isOnline)
+        if (error.status === 404) return { kind: 'not_found' }
+        if (error.status === 503) return { kind: 'unavailable' }
+        if (error.status === 504) return { kind: 'too_slow' }
+        return error.problem?.limit === 'wait'
+          ? { kind: 'wait', waitSeconds: error.retryAfterSeconds }
+          : { kind: 'failed' }
+      }
+    },
+    async readAllowance(): Promise<ReadAllowance | null> {
+      if (!isOnline()) return null
+      try {
+        return await api.readAllowance()
+      } catch (error) {
+        if (error instanceof ApiError || error instanceof NetworkError) return null
+        if (error instanceof NoTokenError) return null
+        throw error
       }
     },
     async searchRecordings(q, providers, country): Promise<SearchOutcome> {

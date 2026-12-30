@@ -104,6 +104,14 @@ public final class AccountSession {
     /// The open catalog: the signed-in user's, or the device catalog without an account. Nil while
     /// neither is open, or when it failed to open.
     public private(set) var store: CrosstuneStore?
+    /// The ID of the last store that opened. It stays while none is open.
+    @ObservationIgnored private var lastOpenedUserID: String?
+    /// How many times the catalog of an account gave way to another catalog. The screens of a catalog take
+    /// it as their identity, so none of them can keep what the person of the account before gave.
+    ///
+    /// The same account that opens again leaves it, and so does an account that takes the place of the
+    /// device catalog: both belong to the same person.
+    public private(set) var accountChangeCount = 0
     /// Why the store did not open.
     public private(set) var storeFailure: StoreFailure?
 
@@ -116,7 +124,10 @@ public final class AccountSession {
     /// Where a sign-in from the device catalog stands, nil when none is under way. See
     /// ``DeviceSignInStep``.
     public internal(set) var deviceSignIn: DeviceSignInStep? {
-        didSet { identifyPurchasesIfDecided() }
+        didSet {
+            identifyPurchasesIfDecided()
+            sendDeviceReadsIfDecided()
+        }
     }
     /// The copy of the device catalog into the signed-in account, nil when there is none.
     @ObservationIgnored var deviceCopy: DeviceCopy?
@@ -192,14 +203,67 @@ public final class AccountSession {
     }
     @ObservationIgnored private var madePublicSearch: PublicSearch?
 
+    /// Reads the photos, texts, and playlists of an import, for the account or without one. Nil while
+    /// neither is open, and until the person has chosen what a sign-in does with the device catalog.
+    public var importService: (any ImportService)? {
+        switch phase {
+        case .loading, .signedOut: nil
+        case .device: publicImport
+        case .signedIn(let userID, _): deviceSignIn?.isBeforeChoice == true ? nil : accountImport(for: userID)
+        }
+    }
+
+    private var publicImport: PublicImportAPI {
+        if let madePublicImport { return madePublicImport }
+        let client = { [weak self, apiOrigin, clientVersion] (transport: any ClientTransport) in
+            CrosstuneAPI.Client.crosstunePublic(
+                origin: apiOrigin, clientVersion: clientVersion,
+                onUpdateRequired: { [weak self] in await self?.updateRequiredByServer() }, sendsOnce: true,
+                transport: transport)
+        }
+        let made = PublicImportAPI(
+            client: client(services.transport), readClient: client(services.readTransport ?? services.transport),
+            installID: { PublicSearch.installID(in: .standard) }, deviceReads: services.deviceReads,
+            isPremium: { [weak self] in await self?.hasDevicePremium() ?? false },
+            isOffline: { [weak self] in self?.isOffline ?? true })
+        madePublicImport = made
+        return made
+    }
+    @ObservationIgnored private var madePublicImport: PublicImportAPI?
+
+    private func accountImport(for userID: String) -> AccountImportAPI {
+        if let madeAccountImport, madeAccountImport.userID == userID { return madeAccountImport.api }
+        let made = AccountImportAPI(
+            client: makeClient(for: userID, sendsOnce: true),
+            readClient: makeClient(for: userID, transport: services.readTransport, sendsOnce: true),
+            userID: userID, deviceReads: services.deviceReads,
+            isOffline: { [weak self] in self?.isOffline ?? true })
+        madeAccountImport = (userID, made)
+        return made
+    }
+    @ObservationIgnored private var madeAccountImport: (userID: String, api: AccountImportAPI)?
+
+    /// Whether the device catalog holds a Premium purchase that still counts. A catalog that cannot
+    /// be read counts as free.
+    private func hasDevicePremium() async -> Bool {
+        guard let store, store.isDevice else { return false }
+        do {
+            return try await store.read { try Plan.read($0, now: Date()).kind == .premium }
+        } catch {
+            logger.error("The plan of this device was not read: \(error, privacy: .private)")
+            return false
+        }
+    }
+
     /// Keeps the open store in step with the API. Nil while no store is open.
     public var syncEngine: SyncEngine? { sync?.engine }
 
     /// Makes the API client for `userID`'s requests: one per open store, and one per account delete.
     /// A request the API refuses even with a fresh token sets ``needsSignIn``.
-    /// `transport` replaces the session's own.
+    /// `transport` replaces the session's own, and `sendsOnce` sends each request that has a body
+    /// one time, unless it is a PUT.
     private func makeClient(
-        for userID: String, transport: (any ClientTransport)? = nil
+        for userID: String, transport: (any ClientTransport)? = nil, sendsOnce: Bool = false
     ) -> CrosstuneAPI.Client {
         Self.makeClient(
             origin: apiOrigin,
@@ -209,6 +273,7 @@ public final class AccountSession {
             clientVersion: clientVersion,
             analytics: analytics,
             diagnostics: diagnostics,
+            sendsOnce: sendsOnce,
             transport: transport ?? services.transport,
             onUnauthorized: { [weak self] in await self?.sessionRejected(userID) },
             onAccountDeleted: { [weak self] in await self?.startDeletionReport(of: userID) },
@@ -219,6 +284,7 @@ public final class AccountSession {
 
     /// An API client that sends only `userID`'s token and saves each new one it sends to `savedTokens`,
     /// reports a created account to `analytics`, and notes each server error for `diagnostics`.
+    /// `sendsOnce` sends each request that has a body one time, unless it is a PUT.
     /// `transport` replaces URLSession in tests.
     static func makeClient(
         origin: URL,
@@ -228,6 +294,7 @@ public final class AccountSession {
         clientVersion: String,
         analytics: AnalyticsClient,
         diagnostics: DiagnosticsClient = .noop,
+        sendsOnce: Bool = false,
         transport: any ClientTransport = URLSessionTransport.crosstune,
         onUnauthorized: @escaping @Sendable () async -> Void,
         onAccountDeleted: @escaping @Sendable () async -> Void,
@@ -252,7 +319,7 @@ public final class AccountSession {
                     logger.error("The session token was not saved: \(error, privacy: .private)")
                 }
             },
-            transport: transport)
+            sendsOnce: sendsOnce, transport: transport)
     }
 
     private let services: SessionServices
@@ -581,6 +648,8 @@ public final class AccountSession {
             if let playFirst = PlayFirst(row.playFirst) { settings.append(.playFirst(playFirst)) }
             if let status = TuneStatus(row.newTuneStatus) { settings.append(.newTuneStatus(status)) }
             settings.append(.newTuneGenreSet(isFilled(row.newTuneGenre)))
+            // One switch stands for both answers, and no answer is no.
+            settings.append(.readListsWithAI(row.aiPhotosAllowed == true || row.aiTextAllowed == true))
         }
         if let keepsOffline = try? MetaKey.keepOffline.value(in: db, as: Bool.self) {
             settings.append(.downloadAll(keepsOffline))
@@ -1859,9 +1928,14 @@ public final class AccountSession {
     }
 
     private func adopt(_ opened: CrosstuneStore) {
+        if let last = lastOpenedUserID, last != CrosstuneStore.deviceStoreID, last != opened.userID {
+            accountChangeCount += 1
+        }
+        lastOpenedUserID = opened.userID
         store = opened
         // Before anything for this store can buy, as the plan for it is made once it shows.
         identifyPurchasesIfDecided()
+        sendDeviceReadsIfDecided()
         recovering.register(Task { [storeOpened] in await storeOpened(opened) }, for: opened.userID)
         // The device catalog belongs to no account, so nothing syncs it.
         guard opened.userID != CrosstuneStore.deviceStoreID else { return }
@@ -1949,6 +2023,7 @@ public final class AccountSession {
 
     private func connectivityChanged() {
         sync?.connectivityChanged(isOffline: isOffline)
+        sendDeviceReadsIfDecided()
     }
 
     nonisolated static func isOffline(phase: Phase, hasNetwork: Bool, updateRequired: Bool) -> Bool {
@@ -1993,6 +2068,24 @@ extension AccountSession {
         // Before the sign-in is confirmed, the device catalog's binding is not read yet.
         if !confirmed, deviceCatalogExists { return }
         purchaseIdentity = (userID, Task.immediate { await identifyPurchases(userID) })
+    }
+
+    /// Adds the AI reads used on this device without an account to the signed-in account, unless the
+    /// person can still cancel the sign-in. Sends nothing once the account has them, so each change
+    /// that a failed send may have waited for calls it again.
+    func sendDeviceReadsIfDecided() {
+        guard case .signedIn(let userID, confirmed: true) = phase, store?.userID == userID, !isOffline,
+            deviceSignIn?.isBeforeChoice != true
+        else { return }
+        let api = accountImport(for: userID)
+        Task {
+            do {
+                try await api.sendDeviceReads()
+            } catch {
+                logger.error(
+                    "The AI reads of this device were not sent: \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 
     /// Returns once the purchase client holds the signed-in account, so a restore lands on it.

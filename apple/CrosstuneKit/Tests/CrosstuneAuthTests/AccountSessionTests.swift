@@ -1113,6 +1113,22 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
     #expect(settings.contains { $0.name == "new_tune_status" } == false)
 }
 
+/// The switch in Settings is on while AI may read either kind.
+@Test(
+    .timeLimit(.minutes(1)),
+    arguments: [(nil, nil, false), (false, true, true), (true, nil, true)] as [(Bool?, Bool?, Bool)])
+func syncedSettingsSayWhetherAIMayReadLists(photos: Bool?, text: Bool?, isAllowed: Bool) async throws {
+    let root = TemporaryRoot()
+    let store = try root.open()
+    try await store.write { writer in
+        try writer.put(UserSettings(aiPhotosAllowed: photos, aiTextAllowed: text))
+    }
+
+    let settings = try await store.read { try AccountSession.syncedSettings(in: $0) }
+
+    #expect(settings.contains(.readListsWithAI(isAllowed)))
+}
+
 /// The device's own settings are known at once; the synced ones only once a sync brings them.
 @MainActor
 @Test(.timeLimit(.minutes(1))) func identifyingBeforeASyncCarriesOnlyTheDeviceSettings() async throws {
@@ -1592,6 +1608,33 @@ private final class RegionTransport: ClientTransport {
         // Both folders go in one pass, so once the stale one is gone the device's had its chance.
         try await eventually { !folderExists(stale) }
         #expect(folderExists(try deviceFolder()))
+    }
+
+    /// The screens of a catalog start again only for another person. The same one could lose a recording.
+    @Test func onlyAnotherAccountChangesTheIdentityOfTheScreens() async throws {
+        let session = launch()
+        func signIn(_ userID: String?) {
+            account.user = userID.map { ClerkAccountUser(id: $0, createdAt: .distantPast) }
+            session.clerkUserChanged()
+            session.phaseChanged()
+        }
+        session.start()
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+        signIn("user_a")
+        try await eventually { session.store?.userID == "user_a" }
+        #expect(session.accountChangeCount == 0)
+
+        // As on a return to the app, and after the session ended.
+        session.phaseChanged()
+        signIn(nil)
+        try await eventually { session.store?.userID != "user_a" }
+        signIn("user_a")
+        try await eventually { session.store?.userID == "user_a" }
+        #expect(session.accountChangeCount == 0)
+
+        signIn("user_b")
+        try await eventually { session.store?.userID == "user_b" }
+        #expect(session.accountChangeCount == 1)
     }
 
     @Test func newerDeviceCatalogAsksForAnUpdate() async throws {

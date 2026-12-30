@@ -348,6 +348,8 @@ export function userSettingsRow(
     new_tune_genre: null,
     new_tune_status: 'want_to_learn',
     tuner_a4_hz: 440,
+    ai_photos_allowed: false,
+    ai_text_allowed: false,
     ...extra,
   }
 }

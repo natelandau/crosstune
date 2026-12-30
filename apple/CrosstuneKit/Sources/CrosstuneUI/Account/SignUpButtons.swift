@@ -157,11 +157,35 @@ struct SignUpButtons: View {
     }
 }
 
+/// A button that opens a page of Google for something other than a sign-up, with Google's mark in the
+/// look of the sign-up buttons.
+struct GoogleButton: View {
+    /// Google allows only its own words, such as "Continue with Google".
+    let label: String
+    let isRunning: Bool
+    let action: () -> Void
+
+    @Environment(\.spacing) private var spacing
+
+    var body: some View {
+        Button(action: action) {
+            SignUpButtonLabel(button: .google, isRunning: isRunning, otherLabel: label)
+        }
+        #if os(macOS)
+            .buttonStyle(SignUpButtonStyle(isRunning: isRunning))
+        #else
+            .buttonStyle(SignUpButtonStyle(isRunning: isRunning, padding: spacing(12)))
+        #endif
+    }
+}
+
 /// A sign-up button's title, behind the provider's mark where it has one, with a spinner
 /// after it while that button's flow runs.
 private struct SignUpButtonLabel: View {
     let button: SignUpButton
     let isRunning: Bool
+    /// The title of a button that does not sign up.
+    var otherLabel: String?
     /// Whether the title breaks after "Sign up", as every row's does when the longest does not
     /// fit on one line.
     var stacked = false
@@ -179,7 +203,7 @@ private struct SignUpButtonLabel: View {
             // overlay past its end would leave the row.
             HStack(alignment: .top, spacing: 8) {
                 markSlot
-                Text(stacked ? SignUpButton.stackedLabel(button.label) : button.label)
+                Text(stacked ? SignUpButton.stackedLabel(label) : label)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if isRunning { spinner }
@@ -196,6 +220,8 @@ private struct SignUpButtonLabel: View {
                 }
         }
     }
+
+    private var label: String { otherLabel ?? button.label }
 
     private var spinner: some View {
         ProgressView()
@@ -228,10 +254,10 @@ private struct SignUpButtonLabel: View {
     @ViewBuilder private var title: some View {
         switch button.mark {
         case .symbol(let symbol):
-            Label(button.label, systemImage: symbol)
+            Label(label, systemImage: symbol)
         case .asset(let resource):
             Label {
-                Text(button.label)
+                Text(label)
             } icon: {
                 Image(resource)
                     .resizable()
@@ -239,7 +265,7 @@ private struct SignUpButtonLabel: View {
                     .accessibilityHidden(true)
             }
         case nil:
-            Text(button.label)
+            Text(label)
         }
     }
 }

@@ -216,7 +216,7 @@ export function useDeleteAccount(open: boolean): DeleteAccount {
     countLines: counts ? linesFor(counts) : null,
     itemsOnDevice: itemsOnDevice ?? [],
     itemsOnDeviceError: itemsOnDevice === null ? SOMETHING_WENT_WRONG : null,
-    exportItemsOnDevice: () => exportAction.attempt(() => exportLocalFiles(db, userId)),
+    exportItemsOnDevice: () => exportAction.attempt(() => exportLocalFiles(db)),
     exportError: exportAction.error,
     loading,
     showsAppleLine: asksApple,

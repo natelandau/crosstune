@@ -112,7 +112,11 @@ export type LocalUserTune = Local<UserTuneRow>
 export type LocalRecordingLink = Local<RecordingLinkRow>
 export type LocalList = Local<ListRow>
 export type LocalListItem = Local<ListItemRow>
-export type LocalUserSettings = Local<UserSettingsRow>
+export type AIPermission = 'ai_photos_allowed' | 'ai_text_allowed'
+// A row stored before the server sent the AI answers, or made on this device, holds none. A
+// missing answer means not allowed.
+export type LocalUserSettings = Local<Omit<UserSettingsRow, AIPermission>> &
+  Partial<Local<Pick<UserSettingsRow, AIPermission>>>
 // Pull always carries both recorded fields, so the local row holds them, null when unknown.
 export type LocalRecording = Local<Omit<RecordingRow, 'recorded_at' | 'recorded_precision'>> &
   Local<Required<Pick<RecordingRow, 'recorded_at' | 'recorded_precision'>>>
@@ -130,6 +134,27 @@ export type LocalScanView = Unpushed<ScanViewRow>
 export type LocalStatusChange = Local<StatusChangeRow>
 /** An event this device records and pushes. */
 export type LocalEvent = LocalPlayEvent | LocalPracticeSession | LocalScanView
+
+/** What AI may read, each with an answer of its own. */
+export type AIReadKind = 'photos' | 'text'
+
+export const AI_PERMISSIONS: Readonly<Record<AIReadKind, AIPermission>> = {
+  photos: 'ai_photos_allowed',
+  text: 'ai_text_allowed',
+}
+
+/** The settings fields that hold an answer about AI. */
+export const AI_ANSWERS: readonly AIPermission[] = Object.values(AI_PERMISSIONS)
+
+/** Whether the person allowed AI to read this kind. A missing row or answer means no. */
+export function isAIAllowed(row: LocalUserSettings | null | undefined, kind: AIReadKind): boolean {
+  return !!row && !row.deleted_at && row[AI_PERMISSIONS[kind]] === true
+}
+
+/** Whether the person allowed AI to read at least one kind. */
+export function isAnyAIAllowed(row: LocalUserSettings | null | undefined): boolean {
+  return !!row && !row.deleted_at && AI_ANSWERS.some((answer) => row[answer] === true)
+}
 
 /** The instruments a settings row holds, or null when there is no usable row. */
 export function storedInstruments(
@@ -250,6 +275,10 @@ export interface OutboxEntry {
    * edit: it never brings a tune back, and a refusal of it is no lost edit. Sent as `resent`.
    * Any later write of the row replaces the entry and drops it. */
   resend?: boolean
+  /** On a settings upsert, when the person gave each AI answer in `data`, as the `updated_at` of
+   * that write. `data` holds no other answer: a push of an old one would replace an answer given
+   * on another device, and the server lets a no win even from an older push. */
+  answered_at?: Partial<Record<AIPermission, string>>
 }
 
 export interface MetaEntry {

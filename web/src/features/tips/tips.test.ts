@@ -4,17 +4,19 @@ import { TIP_RULES } from './tips'
 
 const ID = '3f0c1b52-8a7e-4d3a-9c11-2b6f5e0a7d44'
 
+const IMPORT = {
+  import_source: 'paste',
+  reader: 'plain',
+  merged_bucket: '1-9',
+  skipped_bucket: '1-9',
+  list: 'none',
+} as const
+
 /** One sample of every event a rule reads, and of near misses that must not count. */
 const EVENTS = {
   tuneCreated: ['tune_created', { source: 'catalog', fields_set: [], tune_id: ID }],
-  importAddedTunes: [
-    'import_completed',
-    { reader: 'plain', count_bucket: '1-9', skipped_bucket: '0', list: 'none' },
-  ],
-  importAddedNothing: [
-    'import_completed',
-    { reader: 'plain', count_bucket: '0', skipped_bucket: '1-9', list: 'none' },
-  ],
+  importAddedTunes: ['import_completed', { ...IMPORT, count_bucket: '1-9' }],
+  importAddedNothing: ['import_completed', { ...IMPORT, count_bucket: '0' }],
   tuneArchived: ['tune_archived', { tune_id: ID }],
   bulkArchived: ['bulk_edit_applied', { count_bucket: '1-9', action: 'archive', archived: true }],
   bulkUnarchived: [

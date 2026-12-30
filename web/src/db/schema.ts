@@ -85,16 +85,20 @@ export class NewerDatabaseError extends Error {
   }
 }
 
+/** The Dexie version of a native version, or null when it is not newer than `verno`. */
+function newerThan(verno: number, nativeVersion: number): number | null {
+  // Dexie stores version n as native version 10n, plus one when it patches a schema in place.
+  const version = Math.floor(nativeVersion / 10)
+  return version > verno ? version : null
+}
+
 /** The version a newer client wrote to the named database, or null when it is not newer. */
 async function newerStoredVersion(name: string, verno: number): Promise<number | null> {
   const factory = Dexie.dependencies.indexedDB
   // Firefox before 126 has no databases() and opens a newer database as it is.
   if (!('databases' in factory)) return null
   const stored = (await factory.databases()).find((info) => info.name === name)
-  // Dexie stores version n as native version 10n, plus one when it patches a schema in place.
-  if (stored?.version === undefined) return null
-  const storedVersion = Math.floor(stored.version / 10)
-  return storedVersion > verno ? storedVersion : null
+  return stored?.version === undefined ? null : newerThan(verno, stored.version)
 }
 
 /**
@@ -262,6 +266,13 @@ export class CrosstuneDb extends Dexie {
 
   constructor(name: string) {
     super(name)
+    // Dexie's own handler, which runs after this one, closes the connection, and the next query
+    // opens it again. The check of that open could run before the upgrade ends, and would let it
+    // write old rows into the upgraded database.
+    this.on('versionchange', (event) => {
+      const newerVersion = this.newerVersionOf(event)
+      if (newerVersion !== null) this.newerChecked = Promise.resolve(newerVersion)
+    })
     addCallerStacksToTransactionErrors(this)
     // Only keys used in where() clauses are indexed. Null is not indexable, so an index on
     // deleted_at holds only tombstones, and archived_at is filtered in memory.
@@ -614,20 +625,33 @@ export class CrosstuneDb extends Dexie {
             row.tunings ??= {}
           })
       })
+
+    // Queued settings changes gain the time of each AI answer that the person gave. No upgrader: a
+    // change without the field has no answer that the person gave.
+    this.version(30).stores({})
+  }
+
+  /** The version that a newer client is upgrading this database to, or null for any other change. */
+  newerVersionOf({ newVersion }: IDBVersionChangeEvent): number | null {
+    return newVersion === null ? null : newerThan(this.verno, newVersion)
   }
 
   // Dexie's auto-open on the first query calls this method too.
   override open() {
     // A failed check must not keep the app from opening its database.
     this.newerChecked ??= newerStoredVersion(this.name, this.verno).catch(() => null)
+    const checked = this.newerChecked
     const closesAtOpen = this.closes
-    return Dexie.Promise.resolve(this.newerChecked).then((newerVersion) => {
+    return Dexie.Promise.resolve(checked).then((newerVersion) => {
       // A close or delete during the check wins, or this open would recreate the database.
       if (this.closes !== closesAtOpen) throw new Dexie.DatabaseClosedError()
       if (newerVersion !== null) {
         this.rejectQueriesForNewerDatabase()
         throw new NewerDatabaseError(this.name, newerVersion, this.verno)
       }
+      // The next open checks again: a connection that the browser closed hears of no upgrade. A
+      // version that `versionchange` recorded since this check stays.
+      if (this.newerChecked === checked) this.newerChecked = undefined
       return super.open()
     })
   }

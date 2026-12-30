@@ -36,6 +36,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { IconButton } from '../ui/IconButton'
 import { InBar } from '../ui/inBar'
 import { Menu } from '../ui/Menu'
+import { OutsideLink } from '../ui/OutsideLink'
 import { PageDots } from '../ui/PageDots'
 import { PLACEHOLDER_KINDS } from '../ui/emptyStateEntrance'
 import { PressableList, PressableOption, PressableRow } from '../ui/PressableRow'
@@ -374,11 +375,12 @@ export function ActionsSection({ components }: { components: Record<string, { na
       </h2>
       <ControlSection
         control={components.Button!}
-        purpose="Any action with a label. Primary for the one main action in a view, Secondary for the others beside it, Text for low-weight actions, Destructive for deleting, Warning fill for a cautionary action."
+        purpose="Any action with a label. Primary for the one main action in a view, Secondary for the others beside it, Outline for another company's account, Text for low-weight actions, Destructive for deleting, Warning fill for a cautionary action."
       >
         <Demo label="Styles">
           <Button variant="primary" label="Save" />
           <Button variant="secondary" label="Share" />
+          <Button variant="outline" label="Continue with Google" />
           <Button variant="text" label="Edit" />
           <Button variant="destructive" label="Delete" />
           <Button variant="destructiveFill" label="Remove" />
@@ -530,6 +532,14 @@ export function NavigationSection({
         purpose="A row that opens a page or a sheet, picks an item from a list, or opens another site."
       >
         <PressableRowDemo />
+      </ControlSection>
+      <ControlSection
+        control={components.OutsideLink!}
+        purpose="A link on a line of its own that opens a page outside the app in a new tab."
+      >
+        <Demo label="Default">
+          <OutsideLink href="https://example.com">Example page</OutsideLink>
+        </Demo>
       </ControlSection>
     </section>
   )
@@ -1146,7 +1156,7 @@ function MenuDemo() {
         choiceMode="single"
         trigger={<Button variant="secondary" label="Sort By" />}
         items={[
-          choice('name', 'Name'),
+          { ...choice('name', 'Name'), header: 'Sort By' },
           choice('date', 'Date'),
           choice('size', 'Size'),
           {

@@ -20,11 +20,12 @@ DEFAULT_WAIT_SECONDS = 60.0
 MAX_WAIT_SECONDS = 300.0
 
 
-def wait_seconds(retry_after: str | None) -> float:
+def wait_seconds(retry_after: str | None, *, default: float = DEFAULT_WAIT_SECONDS) -> float:
     """Read a Retry-After header as seconds, kept within the default and the cap.
 
     Args:
         retry_after: The header's value, if any. Only the seconds form is read.
+        default: The seconds for a missing or unreadable header.
 
     Returns:
         float: Seconds to leave the service alone.
@@ -32,7 +33,7 @@ def wait_seconds(retry_after: str | None) -> float:
     value = (retry_after or "").strip()
     # isdigit alone passes digits such as "²" that float() refuses.
     if not (value.isascii() and value.isdigit()):
-        return DEFAULT_WAIT_SECONDS
+        return default
     return min(max(float(value), 1.0), MAX_WAIT_SECONDS)
 
 
@@ -51,22 +52,33 @@ class RateLimitHold:
         """Leave the service alone for the given number of seconds from now."""
         self._until = max(self._until, self._clock() + seconds)
 
-    def hold_if_limited(self, response: httpx2.Response) -> float | None:
+    def hold_if_limited(
+        self, response: httpx2.Response, *, default: float = DEFAULT_WAIT_SECONDS
+    ) -> float | None:
         """Hold the service for the response's Retry-After when it is a 429.
+
+        Args:
+            response: The service's answer.
+            default: The seconds for a missing or unreadable header.
 
         Returns:
             float | None: The seconds held, or None when the response is not a rate limit.
         """
         if response.status_code != httpx2.codes.TOO_MANY_REQUESTS:
             return None
-        seconds = wait_seconds(response.headers.get("Retry-After"))
+        seconds = wait_seconds(response.headers.get("Retry-After"), default=default)
         self.hold(seconds)
         return seconds
 
     @property
     def held(self) -> bool:
         """Whether the service is still waiting out a limit."""
-        return self._clock() < self._until
+        return self.seconds_left > 0
+
+    @property
+    def seconds_left(self) -> float:
+        """Seconds until the service may be called again, 0 when it may be now."""
+        return max(self._until - self._clock(), 0.0)
 
 
 async def send_bearer(  # noqa: PLR0913 -- one keyword per request part a client may send

@@ -103,26 +103,28 @@ async function recordingStates(page: Page): Promise<string[]> {
     .map((row) => row.state)
 }
 
+let userId: string | null = null
+
+// In a hook, which runs after a test timeout too. A `finally` in the test may not.
+test.afterEach(async () => {
+  if (userId !== null) await removeClerkUser(userId)
+})
+
 test('exports the library as a zip download', async ({ page }) => {
   const { id, emailAddress } = await createThrowawayUser()
-  try {
-    await signInAs(page, emailAddress, { newAccount: true })
-    await addTune(page, unique("Cooley's"), 'D')
+  userId = id
+  await signInAs(page, emailAddress, { newAccount: true })
+  await addTune(page, unique("Cooley's"), 'D')
 
-    await openSetting(page, IMPORT_AND_EXPORT)
-    await page.getByRole('button', { name: EXPORT_DATA }).click()
-    const download = page.waitForEvent('download')
-    await page
-      .getByRole('dialog', { name: EXPORT_TITLE })
-      .getByRole('button', { name: EXPORT_ACTION, exact: true })
-      .click()
+  await openSetting(page, IMPORT_AND_EXPORT)
+  await page.getByRole('button', { name: EXPORT_DATA }).click()
+  const download = page.waitForEvent('download')
+  await page
+    .getByRole('dialog', { name: EXPORT_TITLE })
+    .getByRole('button', { name: EXPORT_ACTION, exact: true })
+    .click()
 
-    expect((await download).suggestedFilename()).toMatch(
-      /^crosstune-export-\d{4}-\d{2}-\d{2}\.zip$/,
-    )
-  } finally {
-    await removeClerkUser(id)
-  }
+  expect((await download).suggestedFilename()).toMatch(/^crosstune-export-\d{4}-\d{2}-\d{2}\.zip$/)
 })
 
 test('an account whose Premium has ended exports, opens, and plays what it holds', async ({
@@ -131,92 +133,89 @@ test('an account whose Premium has ended exports, opens, and plays what it holds
 }) => {
   test.setTimeout(240_000)
   const { id, emailAddress } = await createThrowawayUser()
+  userId = id
+  await signInAs(page, emailAddress, { newAccount: true })
+  const first = unique('Sally Goodin')
+  await addTune(page, first, 'A')
+  const firstUrl = page.url()
+  await page.getByLabel(CHOOSE_SCAN_FILES).setInputFiles(SCAN)
+  await expect(tunePage(page).getByRole('button', { name: openScanName(0) })).toBeVisible()
+
+  await openTab(page, 'catalog')
+  await addTune(page, unique('Forked Deer'), 'D')
+  await page.getByLabel(CHOOSE_SCAN_FILES).setInputFiles(SCAN)
+  await expect(tunePage(page).getByRole('button', { name: openScanName(0) })).toBeVisible()
+
+  await page.goto(firstUrl)
+  await tunePage(page).getByRole('button', { name: RECORD, exact: true }).click()
+  const recorder = page.getByRole('dialog', { name: NEW_RECORDING })
+  await expect(recorder.getByRole('timer')).toHaveText(/^0:0[3-9]$/, { timeout: 15_000 })
+  await recorder.getByRole('button', { name: STOP, exact: true }).click()
+
+  const row = tunePage(page)
+    .getByRole('grid', { name: RECORDINGS_SECTION })
+    .getByRole('row')
+    .first()
+  await expect(row).toContainText(DEFAULT_LABEL)
+  // Scans upload ahead of recordings in each transfer pass, so a ready recording means
+  // both scans are stored too.
+  await waitForReady(page, row, {
+    timeout: 120_000,
+    restore: async () => {
+      await page.goto(firstUrl)
+      await expect(row).toBeVisible()
+    },
+  })
+
+  // A row with no busy label can still be mid-transcode on the server, and a new device can
+  // fetch only a ready recording.
+  await expect
+    .poll(
+      async () => {
+        const states = await recordingStates(page)
+        if (states.some((state) => state !== 'ready')) await syncNow(page)
+        return states
+      },
+      { timeout: 60_000, intervals: [3_000] },
+    )
+    .toEqual(['ready'])
+  endComp(id)
+
+  const freshDevice = await browser.newContext({ ...devices['Pixel 7'] })
   try {
-    await signInAs(page, emailAddress, { newAccount: true })
-    const first = unique('Sally Goodin')
-    await addTune(page, first, 'A')
-    const firstUrl = page.url()
-    await page.getByLabel(CHOOSE_SCAN_FILES).setInputFiles(SCAN)
-    await expect(tunePage(page).getByRole('button', { name: openScanName(0) })).toBeVisible()
-
-    await openTab(page, 'catalog')
-    await addTune(page, unique('Forked Deer'), 'D')
-    await page.getByLabel(CHOOSE_SCAN_FILES).setInputFiles(SCAN)
-    await expect(tunePage(page).getByRole('button', { name: openScanName(0) })).toBeVisible()
-
-    await page.goto(firstUrl)
-    await tunePage(page).getByRole('button', { name: RECORD, exact: true }).click()
-    const recorder = page.getByRole('dialog', { name: NEW_RECORDING })
-    await expect(recorder.getByRole('timer')).toHaveText(/^0:0[3-9]$/, { timeout: 15_000 })
-    await recorder.getByRole('button', { name: STOP, exact: true }).click()
-
-    const row = tunePage(page)
+    const page2 = await freshDevice.newPage()
+    await signInAs(page2, emailAddress)
+    await page2.goto(firstUrl)
+    const recordingRow = tunePage(page2)
       .getByRole('grid', { name: RECORDINGS_SECTION })
       .getByRole('row')
       .first()
-    await expect(row).toContainText(DEFAULT_LABEL)
-    // Scans upload ahead of recordings in each transfer pass, so a ready recording means
-    // both scans are stored too.
-    await waitForReady(page, row, {
-      timeout: 120_000,
-      restore: async () => {
-        await page.goto(firstUrl)
-        await expect(row).toBeVisible()
-      },
-    })
-
-    // A row with no busy label can still be mid-transcode on the server, and a new device can
-    // fetch only a ready recording.
+    await expect(recordingRow).toContainText(DEFAULT_LABEL)
+    // Every row has arrived and the audio has not, so the export can only get it by fetching.
     await expect
-      .poll(
-        async () => {
-          const states = await recordingStates(page)
-          if (states.some((state) => state !== 'ready')) await syncNow(page)
-          return states
-        },
-        { timeout: 60_000, intervals: [3_000] },
-      )
-      .toEqual(['ready'])
-    endComp(id)
+      .poll(() => deviceFiles(page2), { timeout: 30_000 })
+      .toEqual({ recordings: 1, audioOnDevice: 0, scans: 2 })
 
-    const freshDevice = await browser.newContext({ ...devices['Pixel 7'] })
-    try {
-      const page2 = await freshDevice.newPage()
-      await signInAs(page2, emailAddress)
-      await page2.goto(firstUrl)
-      const recordingRow = tunePage(page2)
-        .getByRole('grid', { name: RECORDINGS_SECTION })
-        .getByRole('row')
-        .first()
-      await expect(recordingRow).toContainText(DEFAULT_LABEL)
-      // Every row has arrived and the audio has not, so the export can only get it by fetching.
-      await expect
-        .poll(() => deviceFiles(page2), { timeout: 30_000 })
-        .toEqual({ recordings: 1, audioOnDevice: 0, scans: 2 })
+    const files = await exportZip(page2)
+    const audio = Object.keys(files).filter((path) => path.startsWith('recordings/'))
+    const scans = Object.keys(files).filter((path) => path.startsWith('scans/'))
+    expect(audio).toHaveLength(1)
+    expect(scans).toHaveLength(2)
+    for (const path of [...audio, ...scans]) expect(files[path]!.length).toBeGreaterThan(0)
 
-      const files = await exportZip(page2)
-      const audio = Object.keys(files).filter((path) => path.startsWith('recordings/'))
-      const scans = Object.keys(files).filter((path) => path.startsWith('scans/'))
-      expect(audio).toHaveLength(1)
-      expect(scans).toHaveLength(2)
-      for (const path of [...audio, ...scans]) expect(files[path]!.length).toBeGreaterThan(0)
+    await page2.goto(firstUrl)
+    await tunePage(page2)
+      .getByRole('button', { name: openScanName(0) })
+      .click()
+    const viewer = page2.getByRole('dialog', { name: scanViewerName(first) })
+    await expect(viewer.getByRole('img', { name: scanName(0) })).toBeVisible({ timeout: 30_000 })
+    await viewer.getByRole('button', { name: CLOSE, exact: true }).click()
+    await expectNoOverlay(page2)
 
-      await page2.goto(firstUrl)
-      await tunePage(page2)
-        .getByRole('button', { name: openScanName(0) })
-        .click()
-      const viewer = page2.getByRole('dialog', { name: scanViewerName(first) })
-      await expect(viewer.getByRole('img', { name: scanName(0) })).toBeVisible({ timeout: 30_000 })
-      await viewer.getByRole('button', { name: CLOSE, exact: true }).click()
-      await expectNoOverlay(page2)
-
-      await playRecording(recordingRow)
-      const player = page2.getByRole('region', { name: PLAYER_REGION })
-      await expect(player.getByRole('button', { name: PAUSE })).toBeVisible()
-    } finally {
-      await freshDevice.close()
-    }
+    await playRecording(recordingRow)
+    const player = page2.getByRole('region', { name: PLAYER_REGION })
+    await expect(player.getByRole('button', { name: PAUSE })).toBeVisible()
   } finally {
-    await removeClerkUser(id)
+    await freshDevice.close()
   }
 })

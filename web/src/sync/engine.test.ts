@@ -46,7 +46,15 @@ import {
 } from './errors'
 import type { Provider } from '../api/vocabulary'
 import type { Change, ChangeResult, EventRow, PullRow, RecordingRow } from '../api/types'
-import type { SyncApi, SyncEngine, SyncStatus } from './types'
+import type {
+  AIReadOutcome,
+  FailedReadCause,
+  LinksOutcome,
+  PlaylistOutcome,
+  SyncApi,
+  SyncEngine,
+  SyncStatus,
+} from './types'
 
 let db: CrosstuneDb
 let fake: ReturnType<typeof createFakeApi>
@@ -384,6 +392,81 @@ describe('createSyncEngine', () => {
     expect([engine.syncRunsStarted(), engine.syncRunsEnded()]).toEqual([2, 2])
     // Each end is counted before listeners hear the status change.
     expect(ends).toEqual([0, 1, 1, 2])
+  })
+
+  describe('pullLatest', () => {
+    const stored = async () => (await db.tunes.toArray()).map(({ id }) => id)
+    const page = (id: string, server_seq: number) => ({
+      rows: [{ table: 'tunes' as const, row: serverTune({ id, server_seq }) }],
+      next_since: server_seq,
+      has_more: false,
+    })
+    function setup() {
+      const engine = createSyncEngine({
+        analytics: noopAnalytics,
+        db,
+        api: fake.api,
+        isOnline: () => true,
+      })
+      onTestFinished(() => engine.stop())
+      return engine
+    }
+
+    it('says that the rows are stored, and that they are not after a failure or a stop', async () => {
+      const engine = setup()
+      fake.queuePull(page('a', 10))
+      expect(await engine.pullLatest()).toBe(true)
+      expect(await stored()).toEqual(['a'])
+      fake.fail(new NetworkError(new TypeError('Failed to fetch')))
+      expect(await engine.pullLatest()).toBe(false)
+      fake.fail(null)
+      engine.stop()
+      expect(await engine.pullLatest()).toBe(false)
+    })
+
+    it('ends as the pull is stored, before the account is read', async () => {
+      const engine = setup()
+      const { me } = fake.api
+      let readAccount = () => {}
+      vi.spyOn(fake.api, 'me').mockImplementation(
+        () => new Promise((resolve) => (readAccount = () => resolve(me()))),
+      )
+      fake.queuePull(page('a', 10))
+      const run = engine.sync()
+      expect(await engine.pullLatest()).toBe(true)
+      expect(await stored()).toEqual(['a'])
+      expect(engine.syncRunsEnded()).toBe(0)
+      engine.stop()
+      await expect.poll(() => vi.mocked(fake.api.me).mock.calls.length).toBe(1)
+      readAccount()
+      await run
+    })
+
+    it('ends when the engine stops, also during a fetch that gives no answer', async () => {
+      const engine = setup()
+      const pull = vi.spyOn(fake.api, 'pull').mockReturnValue(new Promise(() => {}))
+      const latest = engine.pullLatest()
+      await expect.poll(() => pull.mock.calls.length).toBe(1)
+      engine.stop()
+      expect(await latest).toBe(false)
+    })
+
+    it('does not count a pull that began before the call', async () => {
+      const engine = setup()
+      const pull = vi.spyOn(fake.api, 'pull')
+      let endFirst = () => {}
+      pull.mockImplementationOnce(
+        () => new Promise((resolve) => (endFirst = () => resolve(page('a', 10)))),
+      )
+      pull.mockRejectedValueOnce(new ApiError(500, null))
+      const first = engine.sync()
+      await expect.poll(() => pull.mock.calls.length).toBe(1)
+      const latest = engine.pullLatest()
+      endFirst()
+      expect(await latest).toBe(false)
+      await first
+      expect(await stored()).toEqual(['a'])
+    })
   })
 
   it('arms no retry when stop() lands during an in-flight failure', async () => {
@@ -1379,6 +1462,140 @@ describe('createSyncEngine', () => {
       isOnline: () => false,
     })
     await expect(offline.resolveLink('https://x')).resolves.toBeNull()
+  })
+
+  const RESOLVED = expect.objectContaining({ title: 'Resolved', track_title: null })
+  const limitedBy = (limit: Problem['limit'], retryAfter: number | null) =>
+    new ApiError(
+      429,
+      { type: 'about:blank', title: '', status: 429, detail: '', limit },
+      retryAfter,
+    )
+  it.each<[string, Error | null, boolean, LinksOutcome]>([
+    ['gives the names', null, true, { kind: 'ok', links: [RESOLVED, RESOLVED] }],
+    ['says that it is offline', null, false, { kind: 'offline' }],
+    ['says how long to wait', limitedBy('wait', 3), true, { kind: 'rate_limited', waitSeconds: 3 }],
+    // A date in the header reads as no number of seconds.
+    [
+      'has no wait without one',
+      limitedBy('wait', null),
+      true,
+      { kind: 'rate_limited', waitSeconds: null },
+    ],
+    [
+      'has no wait for a daily limit',
+      limitedBy('day', 3),
+      true,
+      { kind: 'rate_limited', waitSeconds: null },
+    ],
+    ['reports any other failure', new ApiError(500, null), true, { kind: 'failed' }],
+  ])('resolveLinks %s', async (_name, error, online, outcome) => {
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => online,
+    })
+    if (error) fake.fail(error)
+    const { signal } = new AbortController()
+    await expect(engine.resolveLinks(['https://x', 'https://y'], signal)).resolves.toEqual(outcome)
+  })
+
+  const readFailure = (status: number, read_failure: Problem['read_failure']) =>
+    new ApiError(status, { type: 'about:blank', title: '', status, detail: '', read_failure })
+  it.each<[string, Error | null, boolean, AIReadOutcome]>([
+    ['gives the tunes', null, true, { kind: 'ok', tunes: [] }],
+    ['says that it is offline', null, false, { kind: 'offline' }],
+    ['says how long to wait', limitedBy('wait', 3), true, { kind: 'wait', waitSeconds: 3 }],
+    ['names a used up free plan', limitedBy('free', 3), true, { kind: 'limit', limit: 'free' }],
+    ['names a daily limit', limitedBy('day', 3), true, { kind: 'limit', limit: 'day' }],
+    ['names a monthly limit', limitedBy('month', 3), true, { kind: 'limit', limit: 'month' }],
+    ['reports a limit it does not know', limitedBy(undefined, 3), true, { kind: 'failed' }],
+    ['says that reading is off', readFailure(503, 'not_configured'), true, { kind: 'unavailable' }],
+    [
+      'reports a read with no answer',
+      readFailure(504, 'timed_out'),
+      true,
+      { kind: 'failed', cause: 'timed_out' },
+    ],
+    ['reports a read that broke off', readFailure(502, 'unavailable'), true, { kind: 'failed' }],
+    [
+      'tells a refusal apart',
+      readFailure(502, 'refused'),
+      true,
+      { kind: 'unusable', isRefused: true },
+    ],
+    ['tells a bad answer apart', readFailure(502, 'unreadable'), true, { kind: 'unusable' }],
+    ['reports any other 503', new ApiError(503, null), true, { kind: 'failed' }],
+  ])('readTunes %s', async (_name, error, online, outcome) => {
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => online,
+    })
+    if (error) fake.fail(error)
+    const { signal } = new AbortController()
+    await expect(engine.readTunes({ text: 'x' }, signal)).resolves.toEqual(outcome)
+  })
+
+  it.each<[string, Error | null, boolean, PlaylistOutcome]>([
+    [
+      'gives the part',
+      null,
+      true,
+      { kind: 'ok', name: null, tracks: [], nextPosition: 'after p2' },
+    ],
+    ['says that it is offline', null, false, { kind: 'offline' }],
+    ['says how long to wait', limitedBy('wait', 3), true, { kind: 'wait', waitSeconds: 3 }],
+    ['waits for no other limit', limitedBy('day', 3), true, { kind: 'failed' }],
+    ['says that nobody can open it', new ApiError(404, null), true, { kind: 'not_found' }],
+    ['says that reading is off', new ApiError(503, null), true, { kind: 'unavailable' }],
+    ['reports a service that failed', new ApiError(502, null), true, { kind: 'failed' }],
+    ['tells a slow service apart', new ApiError(504, null), true, { kind: 'too_slow' }],
+    ['reports no session token', new NoTokenError(), true, { kind: 'failed' }],
+  ])('readPlaylist %s', async (_name, error, online, outcome) => {
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => online,
+    })
+    if (error) fake.fail(error)
+    const { signal } = new AbortController()
+    await expect(engine.readPlaylist('https://x', 'p2', signal)).resolves.toEqual(outcome)
+  })
+
+  const lost = (cause: Error) => new NetworkError(cause)
+  it.each<[string, Error, boolean, FailedReadCause | undefined]>([
+    ['its time limit', lost(new DOMException('', 'TimeoutError')), true, 'timed_out'],
+    ['its time limit in WebKit', lost(new DOMException('', 'AbortError')), true, 'timed_out'],
+    ['a lost connection', lost(new TypeError('Failed to fetch')), false, 'offline'],
+    ['its time limit offline', lost(new DOMException('', 'TimeoutError')), false, 'offline'],
+    ['no answer while online', lost(new TypeError('Failed to fetch')), true, undefined],
+  ])('an import read that %s ended says so', async (_name, error, isOnlineAfter, cause) => {
+    fake.fail(error)
+    const { signal } = new AbortController()
+    const reads = [
+      (engine: SyncEngine) => engine.readTunes({ text: 'x' }, signal),
+      (engine: SyncEngine) => engine.readPlaylist('https://x', null, signal),
+    ]
+    for (const read of reads) {
+      // Online as the request goes out.
+      const isOnline = vi.fn(() => isOnlineAfter).mockReturnValueOnce(true)
+      const engine = createSyncEngine({ analytics: noopAnalytics, db, api: fake.api, isOnline })
+      await expect(read(engine)).resolves.toEqual({ kind: 'failed', cause, hasNoResponse: true })
+    }
+  })
+
+  it.each<[string, Error]>([
+    ['an API failure', new ApiError(500, null)],
+    ['no connection', new NetworkError(new TypeError('Failed to fetch'))],
+    ['no session token', new NoTokenError()],
+  ])('readAllowance gives null for %s', async (_name, error) => {
+    const engine = createSyncEngine({ analytics: noopAnalytics, db, api: fake.api })
+    fake.fail(error)
+    await expect(engine.readAllowance()).resolves.toBeNull()
   })
 
   it('fetchFile reads a recording or a scan through its signed URL and stores neither', async () => {

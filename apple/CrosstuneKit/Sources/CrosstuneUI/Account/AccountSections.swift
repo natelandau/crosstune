@@ -15,6 +15,10 @@ public struct AccountView: View {
     let session: AccountSession
 
     @Environment(\.dismiss) private var dismiss
+    #if os(iOS)
+        /// Opens the sheets of the account, since no shell is under this one.
+        @State private var place = ShellPlace()
+    #endif
 
     public init(session: AccountSession) {
         self.session = session
@@ -43,6 +47,9 @@ public struct AccountView: View {
                     }
                 }
             }
+            .modifier(ShellPresentedSheets(place: place, host: .window))
+            .environment(\.openShellSheet, ShellSheetOpener(place: place))
+            .environment(session)
             .shellSheet()
         #endif
     }
@@ -75,14 +82,15 @@ public struct AccountSections: View {
     #if os(macOS)
         /// Cards shown between the account and the delete card, such as the catalog summary.
         private let extraCards: AnyView?
+        @State private var showsDeleteSheet = false
+    #else
+        @Environment(\.openShellSheet) private var openShellSheet
     #endif
 
     @State private var pending = false
     @State private var signOutFailure: String?
-    @State private var countsState: DeleteAccountSheet.CountsState = .loading
-    @State private var showsDeleteSheet = false
     #if DEBUG
-        /// The sample's store, which the counts read in place of a session's.
+        /// The sample's store, which a session has not.
         @Environment(\.store) private var sampleStore
     #endif
 
@@ -152,10 +160,10 @@ public struct AccountSections: View {
                     MacSettingsButton(Self.deleteAccountMac, role: Self.macDeleteRole) { openDeleteSheet() }
                         .disabled(pending || session.isOffline)
                         .sheet(isPresented: $showsDeleteSheet) {
-                            DeleteAccountSheet(session: session, counts: countsState)
+                            DeleteAccountSheet(session: session)
                         }
                         #if DEBUG
-                            .opensForSample(.deleteAccount, when: sampleStore != nil) { openSampleDeleteSheet() }
+                            .opensForSample(.deleteAccount, when: sampleStore != nil) { openDeleteSheet() }
                         #endif
                 }
             }
@@ -178,11 +186,8 @@ public struct AccountSections: View {
                     .onChange(of: session.clerkUserID) { signOutFailure = nil }
                 Button(DeleteAccountSheet.title, role: .destructive) { openDeleteSheet() }
                     .disabled(pending || session.isOffline)
-                    .sheet(isPresented: $showsDeleteSheet) {
-                        DeleteAccountSheet(session: session, counts: countsState)
-                    }
                     #if DEBUG
-                        .opensForSample(.deleteAccount, when: sampleStore != nil) { openSampleDeleteSheet() }
+                        .opensForSample(.deleteAccount, when: sampleStore != nil) { openDeleteSheet() }
                     #endif
             } header: {
                 Text(Self.title)
@@ -192,15 +197,6 @@ public struct AccountSections: View {
                 {
                     Text(footer)
                 }
-            }
-        }
-    #endif
-
-    #if DEBUG
-        private func openSampleDeleteSheet() {
-            showsDeleteSheet = true
-            Task {
-                countsState = (try? await sampleStore?.accountCounts()).map { .available($0) } ?? .unavailable
             }
         }
     #endif
@@ -230,24 +226,12 @@ public struct AccountSections: View {
         return signedInOffline
     }
 
-    /// Opens at once and counts in the background: the delete itself runs on the server, so a
-    /// missing store or a failed query never keeps the sheet from showing, only the count list.
     private func openDeleteSheet() {
-        countsState = .loading
-        showsDeleteSheet = true
-        Task {
-            guard let store = session.store else {
-                Self.logger.error("No open store to count for the delete sheet")
-                countsState = .unavailable
-                return
-            }
-            do {
-                countsState = .available(try await store.accountCounts())
-            } catch {
-                Self.logger.error("Could not count account data: \(error, privacy: .public)")
-                countsState = .unavailable
-            }
-        }
+        #if os(macOS)
+            showsDeleteSheet = true
+        #else
+            openShellSheet?(.deleteAccount)
+        #endif
     }
 
     private func signOut() {
@@ -290,7 +274,11 @@ struct DeviceAccountSection: View {
     @Environment(\.store) private var store
     @Environment(\.diagnostics) private var diagnostics
     @State private var model: AccountOfferModel?
-    @State private var authMode: AuthMode?
+    #if os(macOS)
+        @State private var authMode: AuthMode?
+    #else
+        @Environment(\.openShellSheet) private var openShellSheet
+    #endif
 
     var body: some View {
         content
@@ -306,7 +294,15 @@ struct DeviceAccountSection: View {
 
     private func createAccount() {
         model?.answered(.create)
-        authMode = .signUp
+        openSignIn(.signUp)
+    }
+
+    private func openSignIn(_ mode: AuthMode) {
+        #if os(macOS)
+            authMode = mode
+        #else
+            openShellSheet?(.signIn(mode))
+        #endif
     }
 
     @ViewBuilder private var content: some View {
@@ -325,7 +321,7 @@ struct DeviceAccountSection: View {
                     }
                     HStack(spacing: 8) {
                         MacSettingsButton(Self.createAccount, role: .primary) { createAccount() }
-                        MacSettingsButton(Self.alreadyHaveAccount) { authMode = .signIn }
+                        MacSettingsButton(Self.alreadyHaveAccount) { openSignIn(.signIn) }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -343,8 +339,7 @@ struct DeviceAccountSection: View {
                 }
                 .task { await showOffer() }
                 Button(Self.createAccount) { createAccount() }
-                    .sheet(item: $authMode) { SignInSheet(mode: $0) }
-                Button(Self.alreadyHaveAccount) { authMode = .signIn }
+                Button(Self.alreadyHaveAccount) { openSignIn(.signIn) }
             } header: {
                 Text(AccountSections.title)
             }

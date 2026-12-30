@@ -55,6 +55,8 @@ const PUT_BASE_TIMEOUT_MS = 60_000
 const PUT_BYTES_PER_MS = 16
 const GET_TIMEOUT_MS = 120_000
 const API_TIMEOUT_MS = 60_000
+// Past the API's own limit of 120 s for the model, so its answer always wins.
+const AI_READ_TIMEOUT_MS = 130_000
 
 /** Waits between attempts after a 502 or 504, about 15 s in all: enough for a sleeping API to wake. */
 export const GATEWAY_RETRY_DELAYS_MS: readonly number[] = [500, 1000, 2000, 4000, 8000]
@@ -120,23 +122,26 @@ export function createApiClient(options: ApiClientOptions): SyncApi {
     },
   }
 
+  // The timeout signal also bounds the body read that follows, and the caller's own signal still
+  // stops it.
+  const sendWithin = (request: Request, timeoutMs: number): Promise<Response> =>
+    baseFetch(
+      new Request(request, {
+        signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), request.signal]),
+      }),
+    )
+  const sendOnce = (request: Request) => sendWithin(request, apiTimeoutMs)
+
   // fetch consumes a request's body, so each attempt but the last sends a clone to keep the
-  // body intact for a resend. The timeout signal also bounds the body read that follows, and
-  // the caller's own signal still stops it.
+  // body intact for a resend.
   async function withGatewayRetries(input: Request): Promise<Response> {
-    const attempt = (request: Request) =>
-      baseFetch(
-        new Request(request, {
-          signal: AbortSignal.any([AbortSignal.timeout(apiTimeoutMs), request.signal]),
-        }),
-      )
     for (const delayMs of gatewayRetryDelaysMs) {
-      const response = await attempt(input.clone())
+      const response = await sendOnce(input.clone())
       if (!GATEWAY_STATUSES.has(response.status)) return response
       discardBody(response)
       await wait(delayMs, input.signal)
     }
-    return attempt(input)
+    return sendOnce(input)
   }
 
   const client = createClient<paths>({
@@ -189,6 +194,28 @@ export function createApiClient(options: ApiClientOptions): SyncApi {
     },
     async resolveLink(url) {
       return unwrap(client.POST('/v1/links/resolve', { body: { url } }))
+    },
+    async resolveLinks(urls, signal) {
+      return unwrap(
+        client.POST('/v1/links/resolve-batch', { body: { urls }, signal, fetch: sendOnce }),
+      )
+    },
+    async readTunes(request, signal) {
+      return unwrap(
+        client.POST('/v1/import/read', {
+          body: request,
+          signal,
+          fetch: (input) => sendWithin(input, AI_READ_TIMEOUT_MS),
+        }),
+      )
+    },
+    async readPlaylist(url, position, signal) {
+      return unwrap(
+        client.POST('/v1/import/playlist', { body: { url, position }, signal, fetch: sendOnce }),
+      )
+    },
+    async readAllowance() {
+      return unwrap(client.GET('/v1/import/allowance'))
     },
     async searchRecordings(q, providers, country) {
       return unwrap(client.POST('/v1/links/search', { body: { q, providers, country } }))

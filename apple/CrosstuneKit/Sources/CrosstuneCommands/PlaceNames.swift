@@ -13,7 +13,7 @@ public enum PlaceNames {
 
     /// The place's town, or its own name when it has no locality.
     public static func name(_ place: PlaceAddress) -> String? {
-        (town(place) ?? text(place.name)).flatMap(stored)
+        (town(place) ?? place.name?.nilIfBlank).flatMap(stored)
     }
 
     /// The name of the place a position falls in, as precisely as the position is known: a street
@@ -40,9 +40,9 @@ public enum PlaceNames {
     /// own language.
     public static func reverseAddress(_ place: PlaceAddress, homeCountryCode: String?) -> String? {
         guard let lines = place.formattedAddressLines else { return nil }
-        var parts = displayParts(lines.compactMap(text).joined(separator: ", "))
+        var parts = displayParts(lines.compactMap(\.nilIfBlank).joined(separator: ", "))
         let country = parts.last.flatMap { isCountry($0, place) ? parts.removeLast() : nil }
-        if let postCode = text(place.postCode) {
+        if let postCode = place.postCode?.nilIfBlank {
             // Some countries write the code before the town, others after it. The street line is
             // first and its house number can equal the code, so it keeps it.
             parts =
@@ -68,7 +68,7 @@ public enum PlaceNames {
     /// The name a search result stores once picked: a named place is `Name, street, town`, a street
     /// address `street, town`, and a town as ``name(_:)`` names it.
     public static func picked(_ place: PlaceAddress, isPointOfInterest: Bool) -> String? {
-        let own = text(place.name)
+        let own = place.name?.nilIfBlank
         let street = street(place)
         let town = town(place)
         if let own, isVenue(own, isPointOfInterest: isPointOfInterest, street: street) {
@@ -84,7 +84,7 @@ public enum PlaceNames {
     public static func savedLocation(
         _ place: PlaceAddress, isPointOfInterest: Bool
     ) -> (name: String, address: String?)? {
-        let own = text(place.name)
+        let own = place.name?.nilIfBlank
         let street = street(place)
         let town = town(place)
         if let own, isVenue(own, isPointOfInterest: isPointOfInterest, street: street) {
@@ -103,7 +103,7 @@ public enum PlaceNames {
     }
 
     private static func street(_ place: PlaceAddress) -> String? {
-        text(place.fullThoroughfare) ?? text(place.thoroughfare)
+        place.fullThoroughfare?.nilIfBlank ?? place.thoroughfare?.nilIfBlank
     }
 
     /// The `street, town` line, or nil when the place has no street.
@@ -116,8 +116,8 @@ public enum PlaceNames {
     private static func neighborhood(_ place: PlaceAddress) -> String? {
         guard let mailing = mailingTown(place), let town = town(place) else { return nil }
         let candidates = [
-            place.dependentLocalities?.first.flatMap(text), text(place.subLocality),
-            place.areasOfInterest?.first.flatMap(text),
+            place.dependentLocalities?.first?.nilIfBlank, place.subLocality?.nilIfBlank,
+            place.areasOfInterest?.first?.nilIfBlank,
         ]
         guard
             let neighborhood = candidates.compactMap(\.self).first(where: {
@@ -132,8 +132,9 @@ public enum PlaceNames {
     /// locality to New York and puts the borough, the town on its mail, in the sub-locality.
     /// Elsewhere a sub-locality is a neighborhood the address leaves out.
     private static func mailingTown(_ place: PlaceAddress) -> String? {
-        let locality = text(place.locality)
-        guard let sub = text(place.subLocality), let lines = place.formattedAddressLines else { return locality }
+        let locality = place.locality?.nilIfBlank
+        guard let sub = place.subLocality?.nilIfBlank, let lines = place.formattedAddressLines
+        else { return locality }
         let named = lines.contains { line in
             line.split(separator: ",").contains {
                 $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(sub) == .orderedSame
@@ -145,8 +146,8 @@ public enum PlaceNames {
     /// `locality, ST` in the US, `locality, Country` elsewhere, nil without a locality.
     private static func town(_ place: PlaceAddress) -> String? {
         guard let locality = mailingTown(place) else { return nil }
-        let qualifier = place.countryCode == "US" ? text(place.administrativeAreaCode) : text(place.country)
-        return qualifier.map { "\(locality), \($0)" } ?? locality
+        let qualifier = place.countryCode == "US" ? place.administrativeAreaCode : place.country
+        return qualifier?.nilIfBlank.map { "\(locality), \($0)" } ?? locality
     }
 
     // A US state and ZIP code, as `NY 10010`, which an address keeps as its state code.
@@ -164,7 +165,7 @@ public enum PlaceNames {
     /// address.
     private static func isCountry(_ part: String, _ place: PlaceAddress) -> Bool {
         guard !part.contains(where: \.isWholeNumber) else { return false }
-        return [place.fullThoroughfare, place.thoroughfare].compactMap(text)
+        return [place.fullThoroughfare, place.thoroughfare].compactMap { $0?.nilIfBlank }
             .allSatisfy { $0.caseInsensitiveCompare(part) != .orderedSame }
     }
 
@@ -185,10 +186,5 @@ public enum PlaceNames {
         var capped = Substring(text.cappedCodePoints(limit))
         while let last = capped.last, last == "," || last.isWhitespace { capped.removeLast() }
         return capped.isEmpty ? nil : String(capped)
-    }
-
-    private static func text(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

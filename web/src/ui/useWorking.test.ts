@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
-import { useWorking, WORK_SUPERSEDED, type TrackWork } from './useWorking'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { useWorking, WORK_SUPERSEDED, WORKING_DELAY_MS, type TrackWork } from './useWorking'
 
 it('returns to idle after a failure, once onFailed has run', async () => {
   const onFailed = vi.fn()
@@ -48,4 +48,32 @@ it('shows the check for tracked work that lands', async () => {
     result.current.press()
   })
   expect(result.current.state).toBe('done')
+})
+
+it('shows only the last work given to it, until that work ends', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const heldWork = () => {
+    let end = () => {}
+    const promise = new Promise<void>((resolve) => {
+      end = resolve
+    })
+    return { promise, end }
+  }
+  const first = heldWork()
+  const second = heldWork()
+  const { result, rerender } = renderHook(
+    ({ work }) => useWorking(undefined, { showDone: false, work }),
+    { initialProps: { work: first.promise } },
+  )
+  rerender({ work: second.promise })
+  act(() => {
+    vi.advanceTimersByTime(WORKING_DELAY_MS)
+  })
+  await act(async () => first.end())
+  expect(result.current.state).toBe('working')
+  await act(async () => second.end())
+  expect(result.current.state).toBe('idle')
 })

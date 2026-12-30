@@ -44,6 +44,7 @@ describe('planContext', () => {
     ['recordings', false, 0, null, PREMIUM_RECORDINGS_TITLE, PREMIUM_PITCH, null],
     ['plan', false, 0, null, PREMIUM_PLAN_TITLE, PREMIUM_PITCH, null],
     ['plan', true, 12, null, PREMIUM_PLAN_TITLE, PREMIUM_PITCH, null],
+    ['ai_reads', true, 12, null, PREMIUM_PLAN_TITLE, PREMIUM_PITCH, null],
   ] as const)(
     '%s, had Premium %s, %s recordings, subject %j',
     (reason, hadPremium, counted, subject, title, body, action) => {

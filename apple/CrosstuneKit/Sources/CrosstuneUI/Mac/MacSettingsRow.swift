@@ -37,8 +37,7 @@ import CrosstuneDesign
                     Text(help)
                 }
             }
-            // Air around a name with help under it, so two-line rows do not crowd the hairlines.
-            .padding(.vertical, help == nil ? 0 : 4)
+            .settingsRowPadding(hasHelp: help != nil)
         }
     }
 
@@ -59,19 +58,35 @@ import CrosstuneDesign
         }
     }
 
-    /// A Settings switch: the system switch at the small size, its label hidden for the row's.
-    struct MacSettingsSwitch: View {
+    /// A ``MacSettingsRow`` whose control is a switch. Use it for every switch in Settings: a screen
+    /// reader says the row's name and help once, as the switch's own.
+    struct MacSettingsSwitchRow: View {
         private let title: String
+        private let help: String?
         @Binding private var isOn: Bool
 
-        init(_ title: String, isOn: Binding<Bool>) {
+        init(_ title: String, help: String? = nil, isOn: Binding<Bool>) {
             self.title = title
+            self.help = help
             _isOn = isOn
         }
 
         var body: some View {
-            Toggle(title, isOn: $isOn)
-                .macSwitch(isOn: isOn)
+            Toggle(isOn: $isOn) {
+                Text(title)
+                if let help {
+                    Text(help)
+                }
+            }
+            .toggleStyle(.macFormSwitch)
+            .settingsRowPadding(hasHelp: help != nil)
+        }
+    }
+
+    extension View {
+        /// Air around a name with help under it, so two-line rows do not crowd the hairlines.
+        fileprivate func settingsRowPadding(hasHelp: Bool) -> some View {
+            padding(.vertical, hasHelp ? 4 : 0)
         }
     }
 

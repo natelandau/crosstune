@@ -80,6 +80,10 @@ where ID == String {
     /// Columns a pulled row may replace but never clear: a row that leaves one null keeps the
     /// stored value.
     static var stickyColumns: [String] { get }
+    /// Fields a push holds only when the person changed them here since the last push, keyed by wire
+    /// name. The server keeps its own value for a missing field, so a value that this device only
+    /// pulled never replaces a newer one. Every other field is always pushed.
+    static var pushedOnlyWhenChanged: Set<String> { get }
     var id: String { get }
     var updatedAt: Timestamp { get set }
     var deletedAt: Timestamp? { get set }
@@ -90,6 +94,7 @@ extension SyncedRecord {
     public static var databaseTableName: String { table.rawValue }
     public static var wireDefaults: JSONObject { [:] }
     public static var stickyColumns: [String] { [] }
+    public static var pushedOnlyWhenChanged: Set<String> { [] }
 
     public static func databaseJSONEncoder(for column: String) -> JSONEncoder {
         let encoder = JSONEncoder()
@@ -136,13 +141,15 @@ let keysNotInChanges: Set<String> = ownershipKeys.union([
 
 extension SyncedRecord {
     /// The client-editable fields of this row, the only thing a pushed upsert carries: every
-    /// known field, null included, merged over `extra`.
-    public func changeData() throws -> JSONObject {
+    /// known field, null included, merged over `extra`. Of ``pushedOnlyWhenChanged`` it holds only
+    /// the ones in `changed`.
+    public func changeData(changed: Set<String> = []) throws -> JSONObject {
         var data = extra
         let known = try JSONDecoder().decode(JSONObject.self, from: JSONEncoder().encode(self))
         for key in Self.CodingKeys.allCases.map(\.stringValue) where key != "extra" {
             data[key] = known[key] ?? .null
         }
+        for key in Self.pushedOnlyWhenChanged where known[key] == nil || !changed.contains(key) { data[key] = nil }
         for key in keysNotInChanges { data[key] = nil }
         return data
     }
@@ -902,6 +909,11 @@ public struct ScanRecord: SyncedRecord, Hashable {
 
 public struct UserSettings: SyncedRecord, Hashable {
     public static let table = SyncTable.userSettings
+    /// The answers about AI. A yes that another device turned to a no must not come back with a
+    /// change of another setting. The contract declares a default for these fields, but they stay
+    /// out of ``wireDefaults``: nil says that this device does not know the answer.
+    static let aiAnswers: [CodingKeys] = [.aiPhotosAllowed, .aiTextAllowed]
+    public static let pushedOnlyWhenChanged = Set(aiAnswers.map(\.rawValue))
 
     public var id: String
     public var createdAt: Timestamp
@@ -923,6 +935,11 @@ public struct UserSettings: SyncedRecord, Hashable {
     public var newTuneStatus: String
     /// The frequency the tuner takes A4 to be, in hertz.
     public var tunerA4Hz: Int
+    /// Whether the person agreed to send photos to be read with AI. Nil when this device does not
+    /// know the answer, as in a row stored before the field existed.
+    public var aiPhotosAllowed: Bool?
+    /// As ``aiPhotosAllowed``, for pasted text.
+    public var aiTextAllowed: Bool?
     public var extra: JSONObject
 
     public enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
@@ -932,6 +949,8 @@ public struct UserSettings: SyncedRecord, Hashable {
         case deletedAt = "deleted_at"
         case serverSeq = "server_seq"
         case tunerA4Hz = "tuner_a4_hz"
+        case aiPhotosAllowed = "ai_photos_allowed"
+        case aiTextAllowed = "ai_text_allowed"
         case audioQuality = "audio_quality"
         case searchProviders = "search_providers"
         case playFirst = "play_first"
@@ -968,7 +987,7 @@ public struct UserSettings: SyncedRecord, Hashable {
         instruments: [String] = [], searchProviders: [String] = defaultSearchProviders,
         playFirst: String = defaultPlayFirst, newTuneGenre: String? = nil,
         newTuneStatus: String = defaultNewTuneStatus, tunerA4Hz: Int = defaultTunerA4Hz,
-        extra: JSONObject = [:]
+        aiPhotosAllowed: Bool? = nil, aiTextAllowed: Bool? = nil, extra: JSONObject = [:]
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -982,6 +1001,8 @@ public struct UserSettings: SyncedRecord, Hashable {
         self.newTuneGenre = newTuneGenre
         self.newTuneStatus = newTuneStatus
         self.tunerA4Hz = tunerA4Hz
+        self.aiPhotosAllowed = aiPhotosAllowed
+        self.aiTextAllowed = aiTextAllowed
         self.extra = extra
     }
 }

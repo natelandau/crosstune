@@ -27,6 +27,23 @@ extension Components {
                 case deleted
             }
         }
+        /// The count of reads a device made before its person signed in.
+        ///
+        /// - Remark: Generated from `#/components/schemas/AllowanceUpdate`.
+        public struct AllowanceUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AllowanceUpdate/used`.
+            public var used: Swift.Int
+            /// Creates a new `AllowanceUpdate`.
+            ///
+            /// - Parameters:
+            ///   - used:
+            public init(used: Swift.Int) {
+                self.used = used
+            }
+            public enum CodingKeys: String, CodingKey {
+                case used
+            }
+        }
         /// A capture bitrate preset.
         ///
         /// - Remark: Generated from `#/components/schemas/AudioQuality`.
@@ -515,6 +532,99 @@ extension Components {
                 case rows
             }
         }
+        /// A tune found in a photo, a text, or a playlist, for the person to check.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FoundTune`.
+        public struct FoundTune: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FoundTune/genre`.
+            public var genre: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FoundTune/hard_to_read`.
+            public var hardToRead: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/FoundTune/key`.
+            public var key: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FoundTune/learned_from_names`.
+            public var learnedFromNames: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/FoundTune/modes`.
+            public var modes: [Components.Schemas.Mode]
+            /// Values that were written but could not be used, such as `Key H`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FoundTune/not_imported`.
+            public var notImported: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/FoundTune/performer`.
+            public var performer: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FoundTune/position`.
+            public var position: Components.Schemas.PagePosition?
+            /// - Remark: Generated from `#/components/schemas/FoundTune/status`.
+            public var status: Components.Schemas.TuneStatus?
+            /// - Remark: Generated from `#/components/schemas/FoundTune/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FoundTune/tune_type`.
+            public var tuneType: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FoundTune/tuning`.
+            public var tuning: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FoundTune/url`.
+            public var url: Swift.String?
+            /// Creates a new `FoundTune`.
+            ///
+            /// - Parameters:
+            ///   - genre:
+            ///   - hardToRead:
+            ///   - key:
+            ///   - learnedFromNames:
+            ///   - modes:
+            ///   - notImported: Values that were written but could not be used, such as `Key H`.
+            ///   - performer:
+            ///   - position:
+            ///   - status:
+            ///   - title:
+            ///   - tuneType:
+            ///   - tuning:
+            ///   - url:
+            public init(
+                genre: Swift.String? = nil,
+                hardToRead: Swift.Bool,
+                key: Swift.String? = nil,
+                learnedFromNames: [Swift.String],
+                modes: [Components.Schemas.Mode],
+                notImported: [Swift.String],
+                performer: Swift.String? = nil,
+                position: Components.Schemas.PagePosition? = nil,
+                status: Components.Schemas.TuneStatus? = nil,
+                title: Swift.String,
+                tuneType: Swift.String? = nil,
+                tuning: Swift.String? = nil,
+                url: Swift.String? = nil
+            ) {
+                self.genre = genre
+                self.hardToRead = hardToRead
+                self.key = key
+                self.learnedFromNames = learnedFromNames
+                self.modes = modes
+                self.notImported = notImported
+                self.performer = performer
+                self.position = position
+                self.status = status
+                self.title = title
+                self.tuneType = tuneType
+                self.tuning = tuning
+                self.url = url
+            }
+            public enum CodingKeys: String, CodingKey {
+                case genre
+                case hardToRead = "hard_to_read"
+                case key
+                case learnedFromNames = "learned_from_names"
+                case modes
+                case notImported = "not_imported"
+                case performer
+                case position
+                case status
+                case title
+                case tuneType = "tune_type"
+                case tuning
+                case url
+            }
+        }
         /// A fretted instrument's tuning, with the fret its capo sits at.
         ///
         /// - Remark: Generated from `#/components/schemas/FrettedTuning`.
@@ -544,6 +654,10 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/GrantSource`.
         public typealias GrantSource = Swift.String
+        /// Why an AI read gave no tunes.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ImportReadFailure`.
+        public typealias ImportReadFailure = Swift.String
         /// An instrument with a tuning. The order is the order the client lists them in.
         ///
         /// - Remark: Generated from `#/components/schemas/Instrument`.
@@ -1114,6 +1228,43 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case notice
+            }
+        }
+        /// Where a tune is written on a photo, each edge as a share of the page.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PagePosition`.
+        public struct PagePosition: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PagePosition/bottom`.
+            public var bottom: Swift.Double
+            /// - Remark: Generated from `#/components/schemas/PagePosition/left`.
+            public var left: Swift.Double
+            /// - Remark: Generated from `#/components/schemas/PagePosition/right`.
+            public var right: Swift.Double
+            /// - Remark: Generated from `#/components/schemas/PagePosition/top`.
+            public var top: Swift.Double
+            /// Creates a new `PagePosition`.
+            ///
+            /// - Parameters:
+            ///   - bottom:
+            ///   - left:
+            ///   - right:
+            ///   - top:
+            public init(
+                bottom: Swift.Double,
+                left: Swift.Double,
+                right: Swift.Double,
+                top: Swift.Double
+            ) {
+                self.bottom = bottom
+                self.left = left
+                self.right = right
+                self.top = top
+            }
+            public enum CodingKeys: String, CodingKey {
+                case bottom
+                case left
+                case right
+                case top
             }
         }
         /// One store still billing the account, judged by clients as the reported grant is.
@@ -1957,6 +2108,66 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/PlayFirst`.
         public typealias PlayFirst = Swift.String
+        /// A playlist link, and where in it to start.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PlaylistRequest`.
+        public struct PlaylistRequest: Codable, Hashable, Sendable {
+            /// The `next_position` of the last answer. Absent for the first part.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PlaylistRequest/position`.
+            public var position: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/PlaylistRequest/url`.
+            public var url: Swift.String
+            /// Creates a new `PlaylistRequest`.
+            ///
+            /// - Parameters:
+            ///   - position: The `next_position` of the last answer. Absent for the first part.
+            ///   - url:
+            public init(
+                position: Swift.String? = nil,
+                url: Swift.String
+            ) {
+                self.position = position
+                self.url = url
+            }
+            public enum CodingKeys: String, CodingKey {
+                case position
+                case url
+            }
+        }
+        /// Part of a playlist. A null `next_position` means this is the last part.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PlaylistResponse`.
+        public struct PlaylistResponse: Codable, Hashable, Sendable {
+            /// The playlist's name on the first part, and null when the request had a `position`. Keep the name from the first part.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PlaylistResponse/name`.
+            public var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/PlaylistResponse/next_position`.
+            public var nextPosition: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/PlaylistResponse/tracks`.
+            public var tracks: [Components.Schemas.FoundTune]
+            /// Creates a new `PlaylistResponse`.
+            ///
+            /// - Parameters:
+            ///   - name: The playlist's name on the first part, and null when the request had a `position`. Keep the name from the first part.
+            ///   - nextPosition:
+            ///   - tracks:
+            public init(
+                name: Swift.String? = nil,
+                nextPosition: Swift.String? = nil,
+                tracks: [Components.Schemas.FoundTune]
+            ) {
+                self.name = name
+                self.nextPosition = nextPosition
+                self.tracks = tracks
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case nextPosition = "next_position"
+                case tracks
+            }
+        }
         /// The outcome of pushing one practice session.
         ///
         /// - Remark: Generated from `#/components/schemas/PracticeSessionChangeResult`.
@@ -2320,6 +2531,21 @@ extension Components {
             public typealias ErrorsPayload = [Components.Schemas.Problem.ErrorsPayloadPayload]
             /// - Remark: Generated from `#/components/schemas/Problem/errors`.
             public var errors: Components.Schemas.Problem.ErrorsPayload?
+            /// On a 429, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again. Import routes and batch link lookups name their limits, and any route answers `wait` when other requests for the account are still running. Absent for every other limit.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Problem/limit`.
+            @frozen public enum LimitPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case free = "free"
+                case day = "day"
+                case month = "month"
+                case wait = "wait"
+            }
+            /// On a 429, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again. Import routes and batch link lookups name their limits, and any route answers `wait` when other requests for the account are still running. Absent for every other limit.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Problem/limit`.
+            public var limit: Components.Schemas.Problem.LimitPayload?
+            /// - Remark: Generated from `#/components/schemas/Problem/read_failure`.
+            public var readFailure: Components.Schemas.ImportReadFailure?
             /// - Remark: Generated from `#/components/schemas/Problem/reason`.
             public var reason: Components.Schemas.WithdrawalRefusal?
             /// - Remark: Generated from `#/components/schemas/Problem/status`.
@@ -2335,6 +2561,8 @@ extension Components {
             /// - Parameters:
             ///   - detail:
             ///   - errors:
+            ///   - limit: On a 429, what the caller ran out of: `free` reads, which never come back, the `day` or `month` allowance, or only time, so `wait` for `Retry-After` and try again. Import routes and batch link lookups name their limits, and any route answers `wait` when other requests for the account are still running. Absent for every other limit.
+            ///   - readFailure:
             ///   - reason:
             ///   - status:
             ///   - title:
@@ -2342,6 +2570,8 @@ extension Components {
             public init(
                 detail: Swift.String,
                 errors: Components.Schemas.Problem.ErrorsPayload? = nil,
+                limit: Components.Schemas.Problem.LimitPayload? = nil,
+                readFailure: Components.Schemas.ImportReadFailure? = nil,
                 reason: Components.Schemas.WithdrawalRefusal? = nil,
                 status: Swift.Int,
                 title: Swift.String,
@@ -2349,6 +2579,8 @@ extension Components {
             ) {
                 self.detail = detail
                 self.errors = errors
+                self.limit = limit
+                self.readFailure = readFailure
                 self.reason = reason
                 self.status = status
                 self.title = title
@@ -2357,6 +2589,8 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case detail
                 case errors
+                case limit
+                case readFailure = "read_failure"
                 case reason
                 case status
                 case title
@@ -2561,6 +2795,107 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case results
+            }
+        }
+        /// The AI reads a caller has used and may use. A null limit means Premium.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ReadAllowance`.
+        public struct ReadAllowance: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ReadAllowance/limit`.
+            public var limit: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/ReadAllowance/month_resets_on`.
+            public var monthResetsOn: Swift.String?
+            /// Null on the free plan with an account. Without an account the API cannot see the plan, so both limits are given and the device applies the one that fits.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReadAllowance/photo_pages_per_month`.
+            public var photoPagesPerMonth: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/ReadAllowance/photo_pages_this_month`.
+            public var photoPagesThisMonth: Swift.Int
+            /// Photo pages and texts together, ever.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReadAllowance/used`.
+            public var used: Swift.Int
+            /// Creates a new `ReadAllowance`.
+            ///
+            /// - Parameters:
+            ///   - limit:
+            ///   - monthResetsOn:
+            ///   - photoPagesPerMonth: Null on the free plan with an account. Without an account the API cannot see the plan, so both limits are given and the device applies the one that fits.
+            ///   - photoPagesThisMonth:
+            ///   - used: Photo pages and texts together, ever.
+            public init(
+                limit: Swift.Int? = nil,
+                monthResetsOn: Swift.String? = nil,
+                photoPagesPerMonth: Swift.Int? = nil,
+                photoPagesThisMonth: Swift.Int,
+                used: Swift.Int
+            ) {
+                self.limit = limit
+                self.monthResetsOn = monthResetsOn
+                self.photoPagesPerMonth = photoPagesPerMonth
+                self.photoPagesThisMonth = photoPagesThisMonth
+                self.used = used
+            }
+            public enum CodingKeys: String, CodingKey {
+                case limit
+                case monthResetsOn = "month_resets_on"
+                case photoPagesPerMonth = "photo_pages_per_month"
+                case photoPagesThisMonth = "photo_pages_this_month"
+                case used
+            }
+        }
+        /// One photo page or one pasted text to read. Exactly one of the two.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ReadRequest`.
+        public struct ReadRequest: Codable, Hashable, Sendable {
+            /// A JPEG of at most 5242880 bytes, in base64.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReadRequest/image_base64`.
+            public var imageBase64: Swift.String?
+            /// At most 50000 bytes in UTF-8.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReadRequest/text`.
+            public var text: Swift.String?
+            /// Creates a new `ReadRequest`.
+            ///
+            /// - Parameters:
+            ///   - imageBase64: A JPEG of at most 5242880 bytes, in base64.
+            ///   - text: At most 50000 bytes in UTF-8.
+            public init(
+                imageBase64: Swift.String? = nil,
+                text: Swift.String? = nil
+            ) {
+                self.imageBase64 = imageBase64
+                self.text = text
+            }
+            public enum CodingKeys: String, CodingKey {
+                case imageBase64 = "image_base64"
+                case text
+            }
+        }
+        /// The tunes one read found, and the allowance after it.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ReadResponse`.
+        public struct ReadResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ReadResponse/allowance`.
+            public var allowance: Components.Schemas.ReadAllowance
+            /// - Remark: Generated from `#/components/schemas/ReadResponse/tunes`.
+            public var tunes: [Components.Schemas.FoundTune]
+            /// Creates a new `ReadResponse`.
+            ///
+            /// - Parameters:
+            ///   - allowance:
+            ///   - tunes:
+            public init(
+                allowance: Components.Schemas.ReadAllowance,
+                tunes: [Components.Schemas.FoundTune]
+            ) {
+                self.allowance = allowance
+                self.tunes = tunes
+            }
+            public enum CodingKeys: String, CodingKey {
+                case allowance
+                case tunes
             }
         }
         /// The outcome of one change to a recording.
@@ -4369,6 +4704,40 @@ extension Components {
                 case country
             }
         }
+        /// Body of a batch resolve request: the URLs the user pasted.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ResolveBatchRequest`.
+        public struct ResolveBatchRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ResolveBatchRequest/urls`.
+            public var urls: [Swift.String]
+            /// Creates a new `ResolveBatchRequest`.
+            ///
+            /// - Parameters:
+            ///   - urls:
+            public init(urls: [Swift.String]) {
+                self.urls = urls
+            }
+            public enum CodingKeys: String, CodingKey {
+                case urls
+            }
+        }
+        /// One resolved link for each URL of the request, in the same order.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ResolveBatchResponse`.
+        public struct ResolveBatchResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ResolveBatchResponse/links`.
+            public var links: [Components.Schemas.ResolveResponse]
+            /// Creates a new `ResolveBatchResponse`.
+            ///
+            /// - Parameters:
+            ///   - links:
+            public init(links: [Components.Schemas.ResolveResponse]) {
+                self.links = links
+            }
+            public enum CodingKeys: String, CodingKey {
+                case links
+            }
+        }
         /// Body of a resolve request: the URL the user just pasted.
         ///
         /// - Remark: Generated from `#/components/schemas/ResolveRequest`.
@@ -4396,12 +4765,16 @@ extension Components {
             public var key: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/mode`.
             public var mode: Components.Schemas.Mode?
+            /// - Remark: Generated from `#/components/schemas/ResolveResponse/performer`.
+            public var performer: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/provider`.
             public var provider: Swift.String
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/provider_ref`.
             public var providerRef: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/title`.
             public var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ResolveResponse/track_title`.
+            public var trackTitle: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/tunings`.
             public var tunings: Components.Schemas.Tunings
             /// - Remark: Generated from `#/components/schemas/ResolveResponse/url`.
@@ -4412,27 +4785,33 @@ extension Components {
             ///   - artworkUrl:
             ///   - key:
             ///   - mode:
+            ///   - performer:
             ///   - provider:
             ///   - providerRef:
             ///   - title:
+            ///   - trackTitle:
             ///   - tunings:
             ///   - url:
             public init(
                 artworkUrl: Swift.String? = nil,
                 key: Swift.String? = nil,
                 mode: Components.Schemas.Mode? = nil,
+                performer: Swift.String? = nil,
                 provider: Swift.String,
                 providerRef: Swift.String? = nil,
                 title: Swift.String? = nil,
+                trackTitle: Swift.String? = nil,
                 tunings: Components.Schemas.Tunings,
                 url: Swift.String
             ) {
                 self.artworkUrl = artworkUrl
                 self.key = key
                 self.mode = mode
+                self.performer = performer
                 self.provider = provider
                 self.providerRef = providerRef
                 self.title = title
+                self.trackTitle = trackTitle
                 self.tunings = tunings
                 self.url = url
             }
@@ -4440,9 +4819,11 @@ extension Components {
                 case artworkUrl = "artwork_url"
                 case key
                 case mode
+                case performer
                 case provider
                 case providerRef = "provider_ref"
                 case title
+                case trackTitle = "track_title"
                 case tunings
                 case url
             }
@@ -5787,6 +6168,10 @@ extension Components {
             public var reason: Swift.String?
             /// - Remark: Generated from `#/components/schemas/UserSettingsChangeResult/row`.
             public var row: Components.Schemas.UserSettingsRow?
+            /// True when an upsert came from a client that held the latest settings: its base_server_seq covered the row stored before this change, or no row was stored. When this is not true, the row in this result can hold an answer from another device that this client never had, such as a refusal of AI. Do not send a yes that waits over such a refusal; ask the person again.
+            ///
+            /// - Remark: Generated from `#/components/schemas/UserSettingsChangeResult/saw_latest_row`.
+            public var sawLatestRow: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/UserSettingsChangeResult/status`.
             public var status: Swift.String
             /// - Remark: Generated from `#/components/schemas/UserSettingsChangeResult/table`.
@@ -5801,18 +6186,21 @@ extension Components {
             ///   - id:
             ///   - reason:
             ///   - row:
+            ///   - sawLatestRow: True when an upsert came from a client that held the latest settings: its base_server_seq covered the row stored before this change, or no row was stored. When this is not true, the row in this result can hold an answer from another device that this client never had, such as a refusal of AI. Do not send a yes that waits over such a refusal; ask the person again.
             ///   - status:
             ///   - table:
             public init(
                 id: Swift.String,
                 reason: Swift.String? = nil,
                 row: Components.Schemas.UserSettingsRow? = nil,
+                sawLatestRow: Swift.Bool? = nil,
                 status: Swift.String,
                 table: Components.Schemas.UserSettingsChangeResult.TablePayload
             ) {
                 self.id = id
                 self.reason = reason
                 self.row = row
+                self.sawLatestRow = sawLatestRow
                 self.status = status
                 self.table = table
             }
@@ -5820,6 +6208,7 @@ extension Components {
                 case id
                 case reason
                 case row
+                case sawLatestRow = "saw_latest_row"
                 case status
                 case table
             }
@@ -5857,6 +6246,10 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/UserSettingsRow`.
         public struct UserSettingsRow: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UserSettingsRow/ai_photos_allowed`.
+            public var aiPhotosAllowed: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/UserSettingsRow/ai_text_allowed`.
+            public var aiTextAllowed: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/UserSettingsRow/audio_quality`.
             public var audioQuality: Components.Schemas.AudioQuality?
             /// - Remark: Generated from `#/components/schemas/UserSettingsRow/created_at`.
@@ -5888,6 +6281,8 @@ extension Components {
             /// Creates a new `UserSettingsRow`.
             ///
             /// - Parameters:
+            ///   - aiPhotosAllowed:
+            ///   - aiTextAllowed:
             ///   - audioQuality:
             ///   - createdAt:
             ///   - deletedAt:
@@ -5903,6 +6298,8 @@ extension Components {
             ///   - userId:
             ///   - additionalProperties: A container of undocumented properties.
             public init(
+                aiPhotosAllowed: Swift.Bool? = nil,
+                aiTextAllowed: Swift.Bool? = nil,
                 audioQuality: Components.Schemas.AudioQuality? = nil,
                 createdAt: Foundation.Date,
                 deletedAt: Foundation.Date? = nil,
@@ -5918,6 +6315,8 @@ extension Components {
                 userId: Swift.String,
                 additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()
             ) {
+                self.aiPhotosAllowed = aiPhotosAllowed
+                self.aiTextAllowed = aiTextAllowed
                 self.audioQuality = audioQuality
                 self.createdAt = createdAt
                 self.deletedAt = deletedAt
@@ -5934,6 +6333,8 @@ extension Components {
                 self.additionalProperties = additionalProperties
             }
             public enum CodingKeys: String, CodingKey {
+                case aiPhotosAllowed = "ai_photos_allowed"
+                case aiTextAllowed = "ai_text_allowed"
                 case audioQuality = "audio_quality"
                 case createdAt = "created_at"
                 case deletedAt = "deleted_at"
@@ -5950,6 +6351,14 @@ extension Components {
             }
             public init(from decoder: any Swift.Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.aiPhotosAllowed = try container.decodeIfPresent(
+                    Swift.Bool.self,
+                    forKey: .aiPhotosAllowed
+                )
+                self.aiTextAllowed = try container.decodeIfPresent(
+                    Swift.Bool.self,
+                    forKey: .aiTextAllowed
+                )
                 self.audioQuality = try container.decodeIfPresent(
                     Components.Schemas.AudioQuality.self,
                     forKey: .audioQuality
@@ -6003,6 +6412,8 @@ extension Components {
                     forKey: .userId
                 )
                 additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [
+                    "ai_photos_allowed",
+                    "ai_text_allowed",
                     "audio_quality",
                     "created_at",
                     "deleted_at",
@@ -6020,6 +6431,14 @@ extension Components {
             }
             public func encode(to encoder: any Swift.Encoder) throws {
                 var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encodeIfPresent(
+                    self.aiPhotosAllowed,
+                    forKey: .aiPhotosAllowed
+                )
+                try container.encodeIfPresent(
+                    self.aiTextAllowed,
+                    forKey: .aiTextAllowed
+                )
                 try container.encodeIfPresent(
                     self.audioQuality,
                     forKey: .audioQuality

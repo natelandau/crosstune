@@ -17,7 +17,7 @@
         let window =
             reportsKey
             ? KeyReportingWindow(contentRect: rect, styleMask: styleMask, backing: .buffered, defer: false)
-            : NSWindow(contentRect: rect, styleMask: styleMask, backing: .buffered, defer: false)
+            : HiddenWindow(contentRect: rect, styleMask: styleMask, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         window.alphaValue = 0
@@ -26,8 +26,32 @@
         return window
     }
 
-    private final class KeyReportingWindow: NSWindow {
+    private class HiddenWindow: NSWindow {
+        private var ownFieldEditor: NSTextView?
+
+        /// SwiftUI's text fields in different windows can share one field editor, so focus in one can
+        /// end the typing in another. Suites run at the same time, so each window here has its own.
+        override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+            guard let field = object as? NSTextField, let shared = field.cell?.fieldEditor(for: field) else {
+                return super.fieldEditor(createFlag, for: object)
+            }
+            if ownFieldEditor == nil, createFlag { ownFieldEditor = type(of: shared).fieldEditor() }
+            return ownFieldEditor
+        }
+    }
+
+    private final class KeyReportingWindow: HiddenWindow {
+        var reportsKey = true
         override var canBecomeKey: Bool { true }
-        override var isKeyWindow: Bool { true }
+        override var isKeyWindow: Bool { reportsKey }
+    }
+
+    /// Makes a window that ``hiddenWindow(size:styleMask:appearance:reportsKey:)`` gave with
+    /// `reportsKey` tell its views that it is the key window, or that it no longer is.
+    @MainActor
+    func reportKey(_ isKey: Bool, of window: NSWindow) {
+        (window as? KeyReportingWindow)?.reportsKey = isKey
+        NotificationCenter.default.post(
+            name: isKey ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification, object: window)
     }
 #endif

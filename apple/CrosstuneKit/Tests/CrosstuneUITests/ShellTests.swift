@@ -1145,6 +1145,157 @@ struct ShellPlaceTests {
         #expect(place.settingsPage == .stats)
     }
 
+    /// Where a window is as its import opens.
+    enum ImportStart: CaseIterable {
+        case settingsTab, settingsSheet, emptyCatalog
+
+        var host: ShellSheetHost { self == .settingsSheet ? .settingsSheet : .window }
+
+        @MainActor func open(in place: ShellPlace) {
+            place.restore(tab: .catalog, compact: self == .settingsSheet)
+            if self != .emptyCatalog { place.showSettingsPage(.category(.importExport)) }
+            place.openSheet(.importTunes(self == .emptyCatalog ? .emptyCatalog : .settings))
+        }
+    }
+
+    /// A sheet that changes its presenter, or whose presenter leaves, is a new sheet, and what was
+    /// typed in the old one is gone.
+    @Test(arguments: ImportStart.allCases)
+    func aChangeOfTheWindowsSizeKeepsTheOpenImport(_ start: ImportStart) {
+        let place = ShellPlace()
+        start.open(in: place)
+        let sheet = place.presentedSheet(from: start.host).wrappedValue
+        #expect(sheet != nil)
+
+        for change in [place.narrowed, place.widened, place.narrowed] {
+            change()
+            #expect(place.presentedSheet(from: start.host).wrappedValue == sheet)
+            #expect(place.settingsSheetShown == (start == .settingsSheet))
+        }
+    }
+
+    @Test func settingsMovesToItsTabOnceTheImportOverItCloses() {
+        let place = ShellPlace()
+        // Widening writes this path, which is no step of the person.
+        place.tabPaths[.catalog] = PagePath(tune: "tune-1")
+        ImportStart.settingsSheet.open(in: place)
+        place.widened()
+
+        place.presentedSheet(from: .settingsSheet).wrappedValue = nil
+        place.presentedSheetClosed()
+
+        #expect(place.settingsSheetShown == false)
+        #expect(place.tab == .settings)
+        #expect(place.settingsPage == .category(.importExport))
+    }
+
+    @Test func settingsMovesToItsSheetOnceTheImportOverItCloses() {
+        let place = ShellPlace()
+        ImportStart.settingsTab.open(in: place)
+        place.narrowed()
+
+        place.presentedSheet(from: .window).wrappedValue = nil
+        place.presentedSheetClosed()
+
+        #expect(place.settingsSheetShown)
+        #expect(place.settingsPath == NavigationPath([SettingsPage.category(.importExport)]))
+        #expect(place.tabToSave(saved: .settings) == .settings)
+    }
+
+    @Test func aWindowThatIsWideAgainKeepsTheSettingsTabUnderTheImport() {
+        let place = ShellPlace()
+        ImportStart.settingsTab.open(in: place)
+        place.narrowed()
+        place.widened()
+
+        place.presentedSheet(from: .window).wrappedValue = nil
+        place.presentedSheetClosed()
+
+        #expect(place.tab == .settings)
+        #expect(place.settingsSheetShown == false)
+    }
+
+    /// A widget can lead to the list that is open under Settings.
+    @Test func openingTheListThatIsOpenClosesSettings() {
+        let place = ShellPlace()
+        place.restore(tab: .lists, compact: true)
+        place.openList("list-1")
+        place.showSettings()
+
+        place.openList("list-1")
+        #expect(place.settingsSheetShown == false)
+        #expect(place.tabList == "list-1")
+    }
+
+    /// A widget or a notification can lead elsewhere while the import lies over Settings.
+    @Test(arguments: [false, true], [false, true])
+    func goingElsewhereClosesSettingsOnlyAfterTheImportOverIt(widensBefore: Bool, widensAfter: Bool) {
+        let place = ShellPlace()
+        // Widening writes this path, which is no step of the person.
+        place.tabPaths[.catalog] = PagePath(tune: "tune-1")
+        ImportStart.settingsSheet.open(in: place)
+
+        if widensBefore { place.widened() }
+        // The tab alone, since a tab's path that is written closes Settings too.
+        place.tab = .tuner
+        if widensAfter { place.widened() }
+        #expect(place.presentedSheet(from: .settingsSheet).wrappedValue != nil)
+        #expect(place.settingsSheetShown)
+
+        place.presentedSheet(from: .settingsSheet).wrappedValue = nil
+        place.presentedSheetClosed()
+        #expect(place.settingsSheetShown == false)
+        #expect(place.tab == .tuner)
+    }
+
+    /// Settings that closes takes the sheet over it down, which must not come back with it.
+    @Test func closingSettingsClosesTheImportOverIt() {
+        let place = ShellPlace()
+        ImportStart.settingsSheet.open(in: place)
+
+        place.settingsSheetChanged(shown: false)
+        place.showSettings()
+
+        #expect(place.presentedSheet(from: .settingsSheet).wrappedValue == nil)
+    }
+
+    /// A turn can make the row that opened the sheet again, so the shell keeps what the row waits for.
+    @Test(arguments: [false, true])
+    func theOpenerOfASheetHearsOnceThatItClosed(closesWithSettings: Bool) {
+        let place = ShellPlace()
+        place.restore(tab: .catalog, compact: true)
+        if closesWithSettings { place.showSettings() }
+        var closedCount = 0
+        ShellSheetOpener(place: place)(.signIn(.signUp)) { closedCount += 1 }
+        place.widened()
+        place.narrowed()
+        #expect(closedCount == 0)
+
+        if closesWithSettings {
+            place.settingsSheetChanged(shown: false)
+        } else {
+            place.presentedSheet(from: .window).wrappedValue = nil
+        }
+        place.presentedSheetClosed()
+        place.openSheet(.exportData)
+        place.presentedSheet(from: .window).wrappedValue = nil
+        place.presentedSheetClosed()
+        #expect(closedCount == 1)
+    }
+
+    @Test func anOpenSheetIsNotReplacedByAnother() {
+        let place = ShellPlace()
+        place.restore(tab: .catalog, compact: true)
+        var closed: [String] = []
+        place.openSheet(.signIn(.signUp)) { closed.append("sign-up") }
+        place.openSheet(.exportData) { closed.append("export") }
+        #expect(place.presentedSheet(from: .window).wrappedValue == .signIn(.signUp))
+
+        place.presentedSheet(from: .window).wrappedValue = nil
+        place.presentedSheetClosed()
+        #expect(closed == ["sign-up"])
+    }
+
     @Test func theMacSidebarShowsTheTunerRow() {
         let place = ShellPlace()
         place.showSidebarRoot(.tuner)

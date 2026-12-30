@@ -77,6 +77,7 @@ public struct SettingsScreen: View {
         @State private var showsMusicServices = false
         /// The sheet's toggles report a refusal while it is up; the tab takes it once it is gone.
         @State private var musicServicesShowing = false
+        @State private var showsAcknowledgements = false
     #else
         /// The saved locations, read only while the form shows their group.
         @State private var savedLocations: SavedLocationsModel?
@@ -125,22 +126,30 @@ public struct SettingsScreen: View {
                 .sheet(isPresented: $showsStats) {
                     StatsSheet()
                 }
+                .sheet(isPresented: $showsAcknowledgements) {
+                    AcknowledgementsSheet()
+                }
             #endif
             #if DEBUG && os(macOS)
                 .opensForSample(.musicServices, when: sections.contains(.serviceToggles) && model?.isLoaded == true) {
                     showsMusicServices = true
                 }
                 .opensForSample(.stats, when: sections.contains(.stats) && opensStatsInSheet) { showsStats = true }
+                .opensForSample(.acknowledgements, when: sections.contains(.about)) { showsAcknowledgements = true }
             #endif
             .modifier(StatsDestination(isPushed: !opensStatsInSheet && registersStats))
             #if !os(macOS)
                 .navigationDestination(for: SavedLocationRoute.self) { savedLocation($0) }
-                    #if DEBUG
-                        .navigationDestination(item: $sampleLocation) { savedLocation($0) }
-                        .opensForSample(.savedLocations, when: savedLocations?.rows?.isEmpty == false) {
-                            sampleLocation = savedLocations?.rows?.first.map { SavedLocationRoute(id: $0.id) }
-                        }
-                    #endif
+                .navigationDestination(for: AcknowledgementsRoute.self) { _ in
+                    AcknowledgementsPage()
+                    .clearsPadBottomBar()
+                }
+                #if DEBUG
+                    .navigationDestination(item: $sampleLocation) { savedLocation($0) }
+                    .opensForSample(.savedLocations, when: savedLocations?.rows?.isEmpty == false) {
+                        sampleLocation = savedLocations?.rows?.first.map { SavedLocationRoute(id: $0.id) }
+                    }
+                #endif
             #endif
             .navigationTitle(title)
             .task(id: ModelKey(store: store, engine: engine)) {
@@ -231,7 +240,7 @@ public struct SettingsScreen: View {
                     if sections.contains(.storage) { storageSection(model) }
                 }
                 if sections.contains(.importExport) {
-                    ImportExportSections()
+                    ImportExportSections(model: model?.isLoaded == true ? model : nil)
                 }
                 if sections.contains(.plan) {
                     PlanSection(
@@ -258,6 +267,9 @@ public struct SettingsScreen: View {
                         Toggle(UsageData.title, isOn: UsageData.toggle($sharesUsageData, analytics: analytics))
                     } header: {
                         SettingsHelp(UsageData.help)
+                    }
+                    Section {
+                        NavigationLink(AcknowledgementsText.title, value: AcknowledgementsRoute())
                     }
                 }
             }
@@ -483,7 +495,7 @@ public struct SettingsScreen: View {
                 if sections.contains(.storage) { macStorage(model) }
             }
             if sections.contains(.importExport) {
-                ImportExportSections()
+                ImportExportSections(model: model?.isLoaded == true ? model : nil)
             }
             if sections.contains(.plan) {
                 PlanSection(
@@ -508,10 +520,9 @@ public struct SettingsScreen: View {
                 SettingsModel.instruments, subtitle: SettingsModel.instrumentsHelp, failure: model.instrumentsFailure
             ) {
                 ForEach(Vocabulary.instruments, id: \.self) { instrument in
-                    let label = InstrumentsChoices.label(instrument)
-                    MacSettingsRow(label) {
-                        MacSettingsSwitch(label, isOn: InstrumentsChoices.binding(instrument, model: model))
-                    }
+                    MacSettingsSwitchRow(
+                        InstrumentsChoices.label(instrument),
+                        isOn: InstrumentsChoices.binding(instrument, model: model))
                 }
             }
         }
@@ -598,11 +609,9 @@ public struct SettingsScreen: View {
 
         private func macDownloads(_ model: SettingsModel) -> some View {
             MacFormSection(Self.downloads, failure: model.keepOfflineFailure ?? model.removeDownloadsFailure) {
-                MacSettingsRow(SettingsModel.keepOffline, help: SettingsModel.keepOfflineHelp) {
-                    MacSettingsSwitch(
-                        SettingsModel.keepOffline,
-                        isOn: Binding(get: { model.keepsOffline }, set: { model.setKeepsOffline($0) }))
-                }
+                MacSettingsSwitchRow(
+                    SettingsModel.keepOffline, help: SettingsModel.keepOfflineHelp,
+                    isOn: Binding(get: { model.keepsOffline }, set: { model.setKeepsOffline($0) }))
                 MacSettingsRow(
                     SettingsModel.localAudioText(model.localAudioBytes), help: SettingsModel.removeDownloadsHelp
                 ) {
@@ -667,9 +676,10 @@ public struct SettingsScreen: View {
                 if let version {
                     MacSettingsRow(Self.aboutLine(version: version)) { EmptyView() }
                 }
-                MacSettingsRow(UsageData.title, help: UsageData.help) {
-                    MacSettingsSwitch(UsageData.title, isOn: UsageData.toggle($sharesUsageData, analytics: analytics))
-                }
+                MacSettingsSwitchRow(
+                    UsageData.title, help: UsageData.help,
+                    isOn: UsageData.toggle($sharesUsageData, analytics: analytics))
+                MacSettingsLinkRow(AcknowledgementsText.title, value: nil) { showsAcknowledgements = true }
             }
         }
     }

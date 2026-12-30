@@ -1,3 +1,5 @@
+import { isPageReloadHeld } from './pageReload'
+
 /** How long after one reload for a missing file the page will not reload for another. */
 export const MISSING_FILE_RELOAD_GUARD_MS = 30_000
 
@@ -16,11 +18,11 @@ export interface MissingFileReloadDeps {
  * across a deploy asks for files the new version removed, and a reload loads the new version.
  * Offline, the failure is the missing connection, so the screen's own error handling shows it.
  * A file still missing right after a reload is left to that handling too, so the page never
- * reloads in a loop. Call once, at startup.
+ * reloads in a loop, and so is one that fails during a `holdPageReload`. Call once, at startup.
  */
 export function reloadOnMissingFile(target: EventTarget, deps: MissingFileReloadDeps): void {
   target.addEventListener('vite:preloadError', () => {
-    if (!deps.online()) return
+    if (isPageReloadHeld() || !deps.online()) return
     const last = Number(deps.storage.getItem(LAST_RELOAD_KEY))
     const now = deps.now()
     if (now - last < MISSING_FILE_RELOAD_GUARD_MS) return

@@ -38,6 +38,7 @@ APPLE_RELEASE_GLOBS = (
     "apple/scripts/xcodebuild.sh",
     "apple/scripts/scrub-env.sh",
     "apple/scripts/source_packages.py",
+    "apple/scripts/acknowledgements.py",
 )
 
 

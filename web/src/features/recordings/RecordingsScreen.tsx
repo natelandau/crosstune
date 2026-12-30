@@ -46,6 +46,7 @@ import { useConfirm } from '../../ui/Confirm'
 import { Button } from '../../ui/Button'
 import { EmptyState, EmptyStateSlot } from '../../ui/EmptyState'
 import { ErrorLine } from '../../ui/ErrorLine'
+import { FileInput } from '../../ui/FileInput'
 import { FilterRow } from '../../ui/FilterRow'
 import { ListHeader } from '../../ui/ListHeader'
 import { Menu, type MenuEntry } from '../../ui/Menu'
@@ -525,20 +526,12 @@ function useAudioFilePicker({
   const open = () => {
     if (!refuseAtLimit()) picker.current?.click()
   }
-  // The native picker cannot be styled, so it hides behind the buttons, out of the tab order
-  // and the tree, which the buttons already name.
   const input = (
-    <input
+    <FileInput
       ref={picker}
-      type="file"
       accept="audio/*"
       multiple
-      hidden
-      aria-hidden
-      tabIndex={-1}
-      onChange={(event) => {
-        const files = [...(event.target.files ?? [])]
-        event.target.value = ''
+      onFiles={(files) => {
         if (files.length > 0) onFiles(files)
       }}
     />

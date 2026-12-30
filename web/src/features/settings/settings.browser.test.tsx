@@ -2,7 +2,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
-import { setInstruments } from '../../commands/settings'
+import { setAIAllowed, setInstruments, settingsId } from '../../commands/settings'
 import {
   AUDIO_QUALITY_NAMES,
   INSTRUMENT_LABELS,
@@ -10,6 +10,7 @@ import {
   STATUS_LABELS,
 } from '../../constants'
 import type { CrosstuneDb } from '../../db/schema'
+import { isAIAllowed } from '../../db/types'
 import { RECORDING } from '../../text/format'
 import { placeRow } from '../../test/rows'
 import { LOCATION_ACCESS_OFF, SAVED_LOCATIONS } from '../recordings/recordingsCopy'
@@ -28,12 +29,14 @@ import { KEEP_OFFLINE_LABEL } from './recordingCopy'
 import { MUSIC_SERVICES, SEARCHABLE_PROVIDERS } from './searchProviders'
 import {
   LEGACY_SETTINGS_PAGES,
+  LICENSES_PATH,
   SETTINGS_GROUPS,
   settingsGroupPath,
   settingsPagePath,
 } from './settingsPaths'
 import {
   ACCOUNT,
+  ACKNOWLEDGEMENTS,
   a4Label,
   APPEARANCE,
   TUNER_SETTINGS_TITLE,
@@ -48,6 +51,7 @@ import {
   MORE_INFO,
   NEW_TUNES,
   QUALITY_LABEL,
+  READ_LISTS_WITH_AI,
   RECORDINGS_SETTINGS,
   REMOVE_DOWNLOADS,
   SIGN_OUT,
@@ -65,6 +69,7 @@ import { fakeLocationPermissionForTest } from '../../test/fakeLocationPermission
 import { dataProviders, testSession } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
 import { IMPORT_HELP_URL, IMPORT_TUNES } from '../import/importCopy'
+import { aiAnswersFor } from '../import/sources/aiAnswers'
 import { EXPORT_ACTION, EXPORT_DATA, EXPORT_TITLE } from './export/exportCopy'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { destination } from '../../layout/destinations'
@@ -135,6 +140,13 @@ it('root lists Tunes, Recordings, Appearance, Tuner, Sync and storage, Import an
   await expect.element(account()).toBeVisible()
   // The phone has no detail column, so nothing takes the place of a page.
   await expect.element(page.getByText(NO_SETTING_SELECTED)).not.toBeInTheDocument()
+})
+
+it('opens the licenses in a new tab', async () => {
+  await mount('/settings')
+  const link = page.getByRole('link', { name: ACKNOWLEDGEMENTS })
+  await expect.element(link).toHaveAttribute('href', LICENSES_PATH)
+  await expect.element(link).toHaveAttribute('target', '_blank')
 })
 
 it('pushes a category on the phone, and Back returns to the categories', async () => {
@@ -483,6 +495,59 @@ it('shows the import and export groups on their own page', async () => {
   await expect
     .element(categories().getByRole('row', { name: new RegExp(`^${IMPORT_AND_EXPORT}`) }))
     .toHaveAttribute('aria-selected', 'true')
+})
+
+it('one switch shows either AI answer, changes both, and reports it', async () => {
+  const analytics = recordingAnalytics()
+  const db = openTestDb()
+  await setAIAllowed(db, testSession.userId, 'photos', true)
+  await renderApp({
+    path: '/settings/import-export',
+    db,
+    frame: WIDE,
+    wrap: (app) => <AnalyticsProvider client={analytics}>{app}</AnalyticsProvider>,
+  })
+  const reading = page.getByRole('switch', { name: READ_LISTS_WITH_AI })
+  const press = () => page.elementLocator(reading.element().closest('label')!).click()
+  const answers = async () => {
+    const row = await db.user_settings.get(settingsId(testSession.userId))
+    return [isAIAllowed(row, 'photos'), isAIAllowed(row, 'text')]
+  }
+  await expect.element(reading).toBeChecked()
+  await press()
+  await expect.poll(answers).toEqual([false, false])
+  await expect.element(reading).not.toBeChecked()
+  await press()
+  await expect.poll(answers).toEqual([true, true])
+  await expect
+    .poll(() => analytics.sends())
+    .toEqual(
+      [false, true].map((value) => ({
+        name: 'setting_changed',
+        props: { setting: 'read_lists_with_ai', value },
+      })),
+    )
+})
+
+it('keeps a yes from the switch when an older one was not taken back', async () => {
+  const { db } = await mount('/settings/import-export', WIDE)
+  const answers = aiAnswersFor(db)
+  await answers.allow(
+    { kind: 'photos' },
+    { read: async () => ({ isAllowed: false, isTurnedOff: false }), storeYes: async () => {} },
+  ).saved
+  const storeNo = vi.fn(async () => {})
+  storeNo.mockRejectedValueOnce(new Error('The disk is full.'))
+  const store = { storeNo, withdrawYes: async () => {} }
+  await expect(answers.refuse({ kind: 'photos' }, store).saved).rejects.toThrow()
+  storeNo.mockClear()
+
+  const reading = page.getByRole('switch', { name: READ_LISTS_WITH_AI })
+  await page.elementLocator(reading.element().closest('label')!).click()
+  await expect.element(reading).toBeChecked()
+  await expect.poll(() => answers.isTakenBack('photos')).toBe(false)
+  await answers.startImport(store)
+  expect(storeNo).not.toHaveBeenCalled()
 })
 
 it('opens import from the import and export page', async () => {

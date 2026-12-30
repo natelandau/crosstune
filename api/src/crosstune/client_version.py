@@ -3,6 +3,9 @@
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Annotated
+
+from fastapi import Header, HTTPException
 
 from crosstune.reportable import reportable
 
@@ -95,3 +98,16 @@ def is_blocked(client: ClientVersion | None, apple_min: Version | None) -> bool:
         True only for an Apple client whose version is below the floor.
     """
     return apple_min is not None and is_apple_below(client, apple_min)
+
+
+def require_apple_platform(
+    platform: Annotated[str | None, Header(alias=CLIENT_PLATFORM_HEADER)] = None,
+) -> None:
+    """Hide a route that exists for the Apple app alone from every other caller.
+
+    Raises:
+        HTTPException: 404, when the request does not name an Apple platform.
+    """
+    # An HTTPException, since `errors` imports this module by way of `error_reports`.
+    if platform not in APPLE_PLATFORMS:
+        raise HTTPException(404, "Not found")

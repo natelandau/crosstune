@@ -77,6 +77,7 @@ export function NamesEditorBody({
 export function NamesEditorRow({
   field,
   names,
+  emptyText = NOT_SET,
   roomFor,
   onOpen,
   onChange,
@@ -84,6 +85,8 @@ export function NamesEditorRow({
 }: {
   field: NamesAttribute
   names: readonly string[]
+  /** What the row reads with no names. */
+  emptyText?: string
   /** Runs as the editor opens, such as to keep the names it opened with. */
   onOpen?: () => void
   roomFor?: (names: readonly string[]) => number
@@ -101,7 +104,7 @@ export function NamesEditorRow({
     <AttributeRowEditor
       label={DETAIL_LABELS[field]}
       text={null}
-      emptyText={NOT_SET}
+      emptyText={emptyText}
       variant="grouped"
       names={names}
       isOpen={isOpen}

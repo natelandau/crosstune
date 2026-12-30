@@ -1,0 +1,93 @@
+[
+  {
+    "name": "long-lines-one-in-five",
+    "input": "Lost Girl xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nSally Ann\nLost John\nBetty Baker\nShady Grove",
+    "needsAI": false
+  },
+  {
+    "name": "long-lines-more-than-one-in-five",
+    "input": "Lost Girl xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nSally Ann\nLost John\nBetty Baker",
+    "needsAI": true
+  },
+  {
+    "name": "line-of-80-characters-is-not-long",
+    "input": "Lost Girl xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "needsAI": false
+  },
+  {
+    "name": "line-of-81-characters-is-long",
+    "input": "Lost Girl xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "needsAI": true
+  },
+  {
+    "name": "characters-are-code-points",
+    "input": "🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻🎻",
+    "needsAI": false
+  },
+  {
+    "name": "comma-lines-one-in-five",
+    "input": "Lost Girl, Forked Deer, Cherokee Shuffle\nSally Ann\nLost John\nBetty Baker\nShady Grove",
+    "needsAI": false
+  },
+  {
+    "name": "comma-lines-more-than-one-in-five",
+    "input": "Lost Girl, Forked Deer, Cherokee Shuffle\nSally Ann\nLost John\nBetty Baker",
+    "needsAI": true
+  },
+  {
+    "name": "six-titles-between-commas",
+    "input": "Lost Girl, Forked Deer, Cherokee Shuffle, Sally Ann, Lost John, Betty Baker",
+    "needsAI": true
+  },
+  {
+    "name": "two-titles-between-commas",
+    "input": "Lost Girl, Bruce Molsky",
+    "needsAI": false
+  },
+  {
+    "name": "key-tuning-and-article-are-not-titles",
+    "input": "Banshee, The, A minor, Cross A, 1952\nMaid Behind the Bar, The, D",
+    "needsAI": false
+  },
+  {
+    "name": "key-with-a-tuning-is-a-title",
+    "input": "Lost Girl, Forked Deer, G AEAE",
+    "needsAI": true
+  },
+  {
+    "name": "kinds-of-line-counted-apart",
+    "input": "Lost Girl xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nLost Girl, Forked Deer, Cherokee Shuffle\nSally Ann\nLost John\nBetty Baker\nShady Grove\nForked Deer\nElzic's Farewell\nBooth Shot Lincoln\nDuck River",
+    "needsAI": false
+  },
+  {
+    "name": "one-tune-from-21-lines",
+    "input": "Festival 2001:\nFestival 2002:\nFestival 2003:\nFestival 2004:\nFestival 2005:\nFestival 2006:\nFestival 2007:\nFestival 2008:\nFestival 2009:\nFestival 2010:\nFestival 2011:\nFestival 2012:\nFestival 2013:\nFestival 2014:\nFestival 2015:\nFestival 2016:\nFestival 2017:\nFestival 2018:\nFestival 2019:\nFestival 2020:\nSally Ann",
+    "needsAI": true
+  },
+  {
+    "name": "one-tune-from-20-lines",
+    "input": "Festival 2002:\nFestival 2003:\nFestival 2004:\nFestival 2005:\nFestival 2006:\nFestival 2007:\nFestival 2008:\nFestival 2009:\nFestival 2010:\nFestival 2011:\nFestival 2012:\nFestival 2013:\nFestival 2014:\nFestival 2015:\nFestival 2016:\nFestival 2017:\nFestival 2018:\nFestival 2019:\nFestival 2020:\nSally Ann",
+    "needsAI": false
+  },
+  {
+    "name": "two-tunes-from-22-lines",
+    "input": "Festival 2001:\nFestival 2002:\nFestival 2003:\nFestival 2004:\nFestival 2005:\nFestival 2006:\nFestival 2007:\nFestival 2008:\nFestival 2009:\nFestival 2010:\nFestival 2011:\nFestival 2012:\nFestival 2013:\nFestival 2014:\nFestival 2015:\nFestival 2016:\nFestival 2017:\nFestival 2018:\nFestival 2019:\nFestival 2020:\nSally Ann\nLost Girl",
+    "needsAI": false
+  },
+  {
+    "name": "markdown-list-of-long-links",
+    "input": "- [Sally Ann](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/0)\n- [Lost Girl](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/1)\n- [Betty Baker](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/2)\n- [Lost John](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/4), [Forked Deer](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/5), [Duck River](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/6)",
+    "needsAI": false
+  },
+  {
+    "name": "label-links-are-not-titles",
+    "input": "Lost Girl: [video](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/), [tab](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/), [audio](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/), [notation](https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/)",
+    "needsAI": false
+  },
+  {
+    "name": "titles-with-their-own-addresses",
+    "input": "Lost Girl https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/, Lost John https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/, Betty Baker https://example.com/recordings/a-very-long-address-that-goes-past-the-end-of-the-line/",
+    "needsAI": false
+  },
+  { "name": "empty", "input": "", "needsAI": false }
+]

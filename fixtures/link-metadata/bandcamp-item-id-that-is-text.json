@@ -11,6 +11,8 @@
       "kind": "html"
     },
     "title": "Tune",
+    "track_title": null,
+    "performer": null,
     "artwork_url": null,
     "provider_ref": null
   }

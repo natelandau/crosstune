@@ -2,6 +2,7 @@
     authors = [{ name = "Nate Landau" }]
     dependencies = [
         "alembic>=1.19.2",
+        "anthropic>=2.25.0,<3",
         "asyncpg>=0.31.0",
         "boto3>=1.43.94",
         "fastapi>=0.141.1",
@@ -103,6 +104,8 @@
     CROSSTUNE_SIGN_IN_WITH_APPLE_PRIVATE_KEY     = ""
     CROSSTUNE_TIDAL_CLIENT_ID                    = ""
     CROSSTUNE_TIDAL_CLIENT_SECRET                = ""
+    # Pinned empty so a developer's api/.env Anthropic key cannot leak into the suite.
+    CROSSTUNE_ANTHROPIC_API_KEY                  = ""
     # Pinned empty so a developer's api/.env DSN cannot leak into the suite.
     CROSSTUNE_SENTRY_DSN                         = ""
     # Pinned empty so a developer's api/.env storage settings cannot leak into the suite.

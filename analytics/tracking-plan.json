@@ -282,7 +282,8 @@
       "capture_channels",
       "download_all",
       "new_tune_status",
-      "new_tune_genre_set"
+      "new_tune_genre_set",
+      "read_lists_with_ai"
     ],
     "tune_status": [
       "known",
@@ -331,8 +332,35 @@
       "settings",
       "empty_catalog"
     ],
+    "import_source": [
+      "photo",
+      "google_sheets",
+      "paste",
+      "playlist",
+      "file"
+    ],
     "import_reader": [
-      "plain"
+      "plain",
+      "table",
+      "ai",
+      "playlist",
+      "links"
+    ],
+    "import_read_failure": [
+      "offline",
+      "refused",
+      "timed_out",
+      "not_configured",
+      "free_limit",
+      "daily_limit",
+      "monthly_limit",
+      "private_playlist",
+      "unreadable_file",
+      "other"
+    ],
+    "ai_reading_kind": [
+      "photos",
+      "text"
     ],
     "import_list": [
       "none",
@@ -342,7 +370,8 @@
     "premium_reason": [
       "recordings",
       "scans",
-      "plan"
+      "plan",
+      "ai_reads"
     ],
     "premium_action": [
       "record",
@@ -608,6 +637,15 @@
         "web"
       ]
     },
+    "setting_read_lists_with_ai": {
+      "type": "bool",
+      "description": "True when AI may read photos or pasted lists.",
+      "set": "always",
+      "clients": [
+        "apple",
+        "web"
+      ]
+    },
     "assistive_tech": {
       "type": "string_list",
       "enum": "assistive_tech",
@@ -671,6 +709,10 @@
     "new_tune_genre_set": {
       "type": "bool",
       "description": "True when new tunes get a genre. The genre itself is never sent."
+    },
+    "read_lists_with_ai": {
+      "type": "bool",
+      "description": "True when AI may read photos or pasted lists."
     }
   },
   "questions": {
@@ -2848,6 +2890,66 @@
         }
       }
     },
+    "import_source_chosen": {
+      "description": "The person chose where to import tunes from.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "feature_usage"
+      ],
+      "properties": {
+        "import_source": {
+          "type": "string",
+          "enum": "import_source",
+          "required": true
+        }
+      }
+    },
+    "import_read_failed": {
+      "description": "Reading tunes from the chosen source failed. `reason` says why.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "friction_and_churn"
+      ],
+      "properties": {
+        "import_source": {
+          "type": "string",
+          "enum": "import_source",
+          "required": true
+        },
+        "reason": {
+          "type": "string",
+          "enum": "import_read_failure",
+          "required": true
+        }
+      }
+    },
+    "ai_reading_answered": {
+      "description": "The person answered whether AI may read their photos or text. `kind` says which of the two, and `allowed` says whether they allowed it.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "feature_usage"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": "ai_reading_kind",
+          "required": true
+        },
+        "allowed": {
+          "type": "bool",
+          "required": true
+        }
+      }
+    },
     "import_reviewed": {
       "description": "The import review showed what was read.",
       "clients": [
@@ -2858,6 +2960,11 @@
         "feature_usage"
       ],
       "properties": {
+        "import_source": {
+          "type": "string",
+          "enum": "import_source",
+          "required": true
+        },
         "reader": {
           "type": "string",
           "enum": "import_reader",
@@ -2890,6 +2997,11 @@
         "feature_usage"
       ],
       "properties": {
+        "import_source": {
+          "type": "string",
+          "enum": "import_source",
+          "required": true
+        },
         "reader": {
           "type": "string",
           "enum": "import_reader",
@@ -2909,6 +3021,12 @@
           "type": "string",
           "enum": "import_list",
           "required": true
+        },
+        "merged_bucket": {
+          "type": "string",
+          "bucket": "count",
+          "required": true,
+          "description": "How many imported tunes were merged into tunes the person already had."
         }
       }
     }

@@ -1,7 +1,13 @@
 import type { Ref } from 'react'
 import { useObjectRef } from 'react-aria'
 import { shake } from './feedback'
-import { useBusyAttribute, useWorking, type TrackWork, type WorkingState } from './useWorking'
+import {
+  useBusyAttribute,
+  useWorking,
+  type WorkingOptions,
+  type TrackWork,
+  type WorkingState,
+} from './useWorking'
 import { FADE } from './WorkingMark'
 
 // Fades a control's own content out while the spinner or check covers it.
@@ -23,15 +29,12 @@ export function isAriaDisabled(value: boolean | 'true' | 'false' | undefined): b
  */
 export function useWorkingControl(
   onPress: ((track: TrackWork) => void | Promise<unknown>) | undefined,
-  {
-    showDone,
-    onFailed,
-    ref,
-  }: { showDone: boolean; onFailed?: (error: unknown) => void; ref?: Ref<HTMLButtonElement> },
+  { showDone, onFailed, work, ref }: WorkingOptions & { ref?: Ref<HTMLButtonElement> },
 ) {
   const element = useObjectRef(ref)
   const { state, press } = useWorking(onPress, {
     showDone,
+    work,
     onFailed: (error) => {
       if (element.current) shake(element.current)
       onFailed?.(error)

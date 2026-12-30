@@ -15,7 +15,14 @@ import { isAriaDisabled, useWorkingControl } from './useWorkingControl'
 import { WorkingMark, WorkingStatus } from './WorkingMark'
 
 export type ButtonVariant =
-  'primary' | 'secondary' | 'text' | 'add' | 'destructive' | 'destructiveFill' | 'warningFill'
+  | 'primary'
+  | 'secondary'
+  | 'outline'
+  | 'text'
+  | 'add'
+  | 'destructive'
+  | 'destructiveFill'
+  | 'warningFill'
 
 /** `hero` is for a page's main actions, in an `ActionButtonRow`. With a pointer it holds one width, whatever its label. */
 export type ButtonSize = ControlSize | 'hero'
@@ -43,6 +50,11 @@ export interface ButtonProps extends Omit<
   onFailed?: (error: unknown) => void
   /** False for a button that leaves the screen when its work ends, where leaving confirms it. */
   showDone?: boolean
+  /**
+   * Work that a press did not start, such as the read of a dropped file, shown as a press's work
+   * is. Null when there is none. Work given while a press's own work still shows is not shown.
+   */
+  work?: Promise<unknown> | null
   /** The press cannot go ahead, such as a form with errors: it shakes and does nothing. */
   isBlocked?: boolean
   /** Fills the glyph, for a transport glyph such as Play that reads as a solid shape. */
@@ -68,6 +80,7 @@ export interface ButtonProps extends Omit<
 const FILLED: Record<ButtonVariant, boolean> = {
   primary: true,
   secondary: true,
+  outline: false,
   text: false,
   add: false,
   destructive: false,
@@ -105,6 +118,7 @@ export function Button({
   onPress,
   onFailed,
   showDone = true,
+  work,
   isBlocked,
   solidIcon,
   glyph,
@@ -122,6 +136,7 @@ export function Button({
   const { element, state, press, content } = useWorkingControl(onPress, {
     showDone,
     onFailed,
+    work,
     ref,
   })
   const tone = BUTTON_TONE[variant]

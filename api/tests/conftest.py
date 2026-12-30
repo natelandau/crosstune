@@ -45,6 +45,7 @@ from tests.fakes import (
     FakeRevenueCat,
     FakeRunner,
     FakeStripe,
+    FakeTuneReader,
 )
 from tests.helpers import (
     DRIFT_RATIO,
@@ -763,6 +764,12 @@ def maps(app: FastAPI, mock_http: MockHttp) -> AppleMaps:
     )
     mock_http.add(MAPS_SEARCH_URL, httpx2.Response(200, json={"results": [GALAX_SEARCH_HIT]}))
     return maps
+
+
+@pytest.fixture
+def tune_reader(app: FastAPI) -> FakeTuneReader:
+    app.state.tune_reader = FakeTuneReader()
+    return app.state.tune_reader
 
 
 @pytest.fixture

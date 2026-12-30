@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -24,6 +24,8 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from crosstune.client_version import Version, parse_version
+
+type ModelEffort = Literal["low", "medium", "high", "xhigh", "max"]
 
 _LIBPQ_SCHEMES = {"postgres", "postgresql"}
 PRODUCTION_BUCKET = "crosstune-recordings"
@@ -262,6 +264,11 @@ class Settings(DatabaseSettings):
     # Internet Archive publish no limit; theirs let one account spend its whole minute at once.
     tidal_search_burst: int = 4
     tidal_search_requests_per_second: float = 1.5
+    # One count of every TIDAL request the app makes, search and playlists together. Search is
+    # counted on it and never refused by it. A playlist read goes out only when it has a token
+    # left, so no playlist read takes the app past 4 + 2.0 * 1.5 = 7 requests in 1.5 s.
+    tidal_total_burst: int = 4
+    tidal_total_requests_per_second: float = 2.0
     apple_music_search_burst: int = 20
     apple_music_search_requests_per_second: float = 5.0
     internet_archive_search_burst: int = 20
@@ -318,6 +325,56 @@ class Settings(DatabaseSettings):
     sign_in_with_apple_private_key: SecretStr = SecretStr("")
     tidal_client_id: str = ""
     tidal_client_secret: SecretStr = SecretStr("")
+    # Unset, both kinds of AI reading are unavailable.
+    anthropic_api_key: SecretStr = SecretStr("")
+    import_photo_model: str = "claude-sonnet-5-6"
+    import_photo_effort: ModelEffort = "low"
+    import_text_model: str = "claude-haiku-5-5"
+    import_text_effort: ModelEffort = "medium"
+    import_read_timeout_seconds: PositiveFloat = 120.0
+    # What a free account or install gets in total, ever, photos and texts together. A read that
+    # Claude did not answer is returned to it, and still counts toward the daily limits.
+    import_free_reads: NonNegativeInt = 3
+    # Daily limits reset at midnight UTC, the month's on the 1st. 0 turns that reading off. The
+    # daily limit of an account is for the free plan and Premium, the monthly one for Premium. A
+    # photo that Claude did not answer counts toward the daily limits, not the monthly one.
+    import_photo_pages_per_account_per_day: NonNegativeInt = 40
+    import_photo_pages_per_premium_account_per_month: NonNegativeInt = 100
+    import_photo_pages_per_install_per_day: NonNegativeInt = 40
+    import_photo_pages_without_account_per_day: NonNegativeInt = 150
+    import_photo_pages_per_day: NonNegativeInt = 500
+    import_texts_per_account_per_day: NonNegativeInt = 20
+    import_texts_per_install_per_day: NonNegativeInt = 20
+    import_texts_without_account_per_day: NonNegativeInt = 500
+    import_texts_per_day: NonNegativeInt = 2000
+    # The memory budget of AI reads: 560 MB, for the bodies being received and the reads that run.
+    # A read holds one slot from before its body is received until its answer is ready. It keeps
+    # its photo in memory as the request, the parsed text, and the request to Claude: at most
+    # about 40 MB. The two shared limits below add up to 14 slots.
+    # The apps send two pages at a time, so one caller has room for two devices. Anyone can
+    # invent an install ID, so installs share fewer than accounts do.
+    concurrent_import_reads_per_caller: PositiveInt = 4
+    concurrent_import_reads_with_account: PositiveInt = 8
+    concurrent_import_reads_without_account: PositiveInt = 6
+    import_playlist_reads_per_minute: int = 30
+    import_playlist_reads_per_minute_per_install: int = 10
+    # All installs together, since a caller with no account can invent an install ID.
+    import_playlist_reads_per_minute_without_account: int = 60
+    # Budgets of their own, so reading a playlist never spends what search needs. Apple gives
+    # 300 tracks in one request, so its rate never slows one person.
+    import_playlist_apple_music_burst: int = 5
+    import_playlist_apple_music_requests_per_second: float = 5.0
+    public_import_playlist_apple_music_burst: int = 2
+    public_import_playlist_apple_music_requests_per_second: float = 1.0
+    import_playlist_tidal_burst: int = 1
+    import_playlist_tidal_requests_per_second: float = 1.0
+    public_import_playlist_tidal_burst: int = 1
+    public_import_playlist_tidal_requests_per_second: float = 0.5
+    link_resolve_batch_per_hour: int = 500
+    # Lookups use the few threads that name lookups, page parsing, and storage share across the
+    # whole API, so batches together may take only some of them. A batch over that limit waits.
+    concurrent_link_resolve_batches_per_user: PositiveInt = 2
+    concurrent_link_resolve_batch_lookups: PositiveInt = 10
     pull_page_size: int = 500
     max_request_body_bytes: int = 33_554_432
     r2_account_id: str = ""

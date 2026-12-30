@@ -14,11 +14,9 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.anyio
 
 
-async def _chunks(total: int, size: int = 1024) -> AsyncIterator[bytes]:
-    sent = 0
-    while sent < total:
-        yield b" " * min(size, total - sent)
-        sent += size
+async def _chunks(total: int) -> AsyncIterator[bytes]:
+    for sent in range(0, total, 1024):
+        yield b" " * min(1024, total - sent)
 
 
 async def test_a_body_without_a_token_is_refused_before_it_is_read(client) -> None:

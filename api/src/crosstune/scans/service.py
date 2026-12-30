@@ -70,11 +70,14 @@ async def require_live(session: AsyncSession, scan: Scan) -> None:
 async def reread_live(session: AsyncSession, scan: Scan) -> None:
     """Re-read a scan under the user's lock, and 404 if it or its tune was deleted meanwhile.
 
+    An account's deletion removes the row, and a scan's own delete only marks it.
+
     Args:
         session: The transaction that holds the lock.
         scan: The row read before the lock.
     """
-    await session.refresh(scan)
+    if await session.get(Scan, scan.id, populate_existing=True) is None:
+        raise NotFoundError
     await require_live(session, scan)
 
 

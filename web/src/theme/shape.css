@@ -83,6 +83,26 @@
   --container-auth: 25rem;
 }
 
+/* The width of a page that asks for a permission, as `max-w-permission`. In px, like the page. */
+@theme {
+  --container-permission: 500px;
+}
+
+/* Set where the body of a sheet with `fillsHeight` is too short for a permission page with its
+   large icon, as `short-permission:`. In rem, so each limit grows with the text. Every limit is
+   just over the height that the longest page needs: touch has larger text, and narrow text takes
+   more lines. */
+@custom-variant short-permission {
+  @container (height < 27rem) or ((width < 28rem) and (height < 30rem)) or ((width < 21rem) and (height < 35rem)) {
+    @slot;
+  }
+  html:not([data-density='pointer']) & {
+    @container (height < 31rem) or ((width < 28rem) and (height < 35.5rem)) or ((width < 20.5rem) and (height < 41.5rem)) {
+      @slot;
+    }
+  }
+}
+
 /* The walkthrough's column: its width, as `max-w-walkthrough`, in px like the page; the least
    height it fills, so the controls sit low on a tall window; and its illustration's height, which
    grows with the window. */

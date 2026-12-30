@@ -181,12 +181,39 @@ struct BatchEditNamesTests {
         #expect(BatchEdit.commonNames(lists) == shared)
     }
 
-    @Test func showsTheCommonNamesAndNeverMixed() {
-        let form = BulkEditForm(
-            entries: [named("one", composers: ["A", "B"]), named("two", composers: ["A", "C"])], instruments: [])
-        #expect(form.names(.composer) == ["A"])
-        #expect(form.names(.learnedFrom) == [])
-        #expect(form.isMixed(.composer) == false)
+    /// The names of two tunes, what an edit makes of the names they share, and what the row then shows.
+    struct NamesRow: CustomTestStringConvertible {
+        let testDescription: String
+        let one: [String]
+        let two: [String]
+        var edited: [String]?
+        var shown: [String] = []
+        /// What the row says when it shows no name.
+        var emptyText = TuneFieldLabels.notSet
+
+        static let all = [
+            NamesRow(testDescription: "no tune has a name", one: [], two: []),
+            NamesRow(testDescription: "different names", one: ["A"], two: ["B"], emptyText: BulkEditForm.mixed),
+            NamesRow(testDescription: "a name and none", one: ["A"], two: [], emptyText: BulkEditForm.mixed),
+            NamesRow(
+                testDescription: "a shared name removed, others left", one: ["A", "B"], two: ["A", "C"], edited: [],
+                emptyText: BulkEditForm.mixed),
+            NamesRow(testDescription: "the only name of every tune removed", one: ["A"], two: ["A"], edited: []),
+            NamesRow(testDescription: "a shared name", one: ["A", "B"], two: ["A", "C"], shown: ["A"]),
+            NamesRow(testDescription: "a name added", one: ["A"], two: ["B"], edited: ["D"], shown: ["D"]),
+        ]
+    }
+
+    @Test(arguments: NamesRow.all, [EditField.composer, .learnedFrom])
+    func showsTheSharedNamesNotSetOrMixed(row: NamesRow, field: EditField) {
+        let entries = [("one", row.one), ("two", row.two)].map { id, names in
+            field == .composer ? named(id, composers: names) : named(id, learnedFrom: names)
+        }
+        var form = BulkEditForm(entries: entries, instruments: [])
+        if let edited = row.edited { form.setNames(edited, for: field) }
+        #expect(form.names(field) == row.shown)
+        #expect(form.isMixed(field) == (row.emptyText == BulkEditForm.mixed))
+        #expect(form.placeholder(field) == row.emptyText)
     }
 
     @Test(

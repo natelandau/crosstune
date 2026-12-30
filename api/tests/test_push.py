@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, NamedTuple
@@ -226,6 +227,37 @@ async def test_link_with_a_non_web_scheme_is_invalid(client, auth_headers) -> No
     )
     assert [r["status"] for r in results] == ["applied", "invalid", "applied"]
     assert "url" in results[1]["reason"]
+
+
+@pytest.mark.parametrize(
+    ("table", "fields"),
+    [
+        ("tunes", {"title": "Sally Ann \ud83d"}),
+        ("recording_links", {"provider": "other", "url": "https://example.com/a?x=\ud83d"}),
+        ("recording_links", {"provider": "other", "url": "https://example.com/\ud83d"}),
+    ],
+    ids=["tune title", "link query", "link path"],
+)
+async def test_text_with_half_an_emoji_does_not_reject_the_batch(
+    client, auth_headers, table: str, fields: dict[str, str]
+) -> None:
+    tune_id = uid()
+    if table == "recording_links":
+        fields = {**fields, "tune_id": tune_id}
+    changes = [
+        change("tunes", tune_id, T0, title="Soldier's Joy"),
+        change(table, uid(), T0, **fields),
+        change("tunes", uid(), T0, title="Forked Deer"),
+    ]
+    # `json.dumps` escapes the half, as a browser does. The client's own encoder refuses it.
+    response = await client.post(
+        "/v1/sync/push",
+        content=json.dumps({"changes": changes}),
+        headers={**auth_headers("user_a"), "Content-Type": "application/json"},
+    )
+    assert response.status_code == 200, response.text
+    statuses = [result["status"] for result in response.json()["results"]]
+    assert statuses == ["applied", "invalid", "applied"]
 
 
 HILL_PAGE = "https://www.slippery-hill.com/content/sally-ann"
@@ -1958,6 +1990,129 @@ async def test_push_user_settings_without_tuner_a4_hz_keeps_the_stored_value(
     rows = (await pull(client, headers))["rows"]
     stored = [r["row"] for r in rows if r["table"] == "user_settings"]
     assert [(r["audio_quality"], r["tuner_a4_hz"]) for r in stored] == [("high", 442)]
+
+
+async def test_push_without_ai_permissions_keeps_them(client, auth_headers) -> None:
+    headers = auth_headers("user_a")
+    id_ = USER_A_SETTINGS
+    await push(
+        client,
+        headers,
+        change("user_settings", id_, T0, ai_photos_allowed=True, ai_text_allowed=True),
+    )
+    results = await push(client, headers, change("user_settings", id_, T1, audio_quality="high"))
+    assert results[0]["status"] == "applied"
+    rows = (await pull(client, headers))["rows"]
+    stored = [r["row"] for r in rows if r["table"] == "user_settings"]
+    assert [(r["ai_photos_allowed"], r["ai_text_allowed"]) for r in stored] == [(True, True)]
+
+
+@pytest.mark.parametrize(
+    ("older", "expected"),
+    [
+        ({"ai_photos_allowed": False}, (False, True)),
+        ({"ai_photos_allowed": False, "ai_text_allowed": False}, (False, False)),
+        ({}, (True, True)),
+    ],
+    ids=["one refused", "both refused", "neither answered"],
+)
+async def test_an_older_push_still_takes_back_ai_permissions(
+    client, auth_headers, older: dict[str, bool], expected: tuple[bool, bool]
+) -> None:
+    headers = auth_headers("user_a")
+    id_ = USER_A_SETTINGS
+    await push(
+        client,
+        headers,
+        change("user_settings", id_, T0, ai_photos_allowed=True, ai_text_allowed=True),
+        change("user_settings", id_, T2, audio_quality="high"),
+    )
+    since = (await pull(client, headers))["next_since"]
+
+    older_push = change("user_settings", id_, T1, audio_quality="low", **older)
+    results = await push(client, headers, older_push)
+
+    assert results[0]["status"] == "stale"
+    answered = results[0]["row"]
+    assert (answered["ai_photos_allowed"], answered["ai_text_allowed"]) == expected
+    # The newer change of the other setting stays, and the other devices pull the refusal.
+    assert answered["audio_quality"] == "high"
+    pulled = [r["row"] for r in (await pull(client, headers, since=since))["rows"]]
+    answers = [(row["ai_photos_allowed"], row["ai_text_allowed"]) for row in pulled]
+    assert answers == ([expected] if older else [])
+
+
+@pytest.mark.parametrize(
+    ("saw", "expected"),
+    [("the refusal", True), ("only the yes", False), ("not sent", False)],
+)
+async def test_a_yes_to_ai_counts_only_from_a_client_that_saw_the_refusal(
+    client, auth_headers, saw: str, *, expected: bool
+) -> None:
+    headers = auth_headers("user_a")
+    id_ = USER_A_SETTINGS
+    yes = await push(client, headers, change("user_settings", id_, T0, ai_text_allowed=True))
+    no = change("user_settings", id_, T1, ai_text_allowed=False)
+    refusal = await push(client, headers, no)
+    seqs = {
+        "only the yes": yes[0]["row"]["server_seq"],
+        "the refusal": refusal[0]["row"]["server_seq"],
+    }
+    later = change("user_settings", id_, T2, audio_quality="high", ai_text_allowed=True)
+    if saw in seqs:
+        later["base_server_seq"] = seqs[saw]
+
+    results = await push(client, headers, later)
+
+    assert results[0]["status"] == "applied"
+    row = results[0]["row"]
+    assert (row["audio_quality"], row["ai_text_allowed"]) == ("high", expected)
+
+
+@pytest.mark.parametrize(
+    ("base", "pushed_at", "status", "saw_latest_row"),
+    [
+        ("no row stored", T2, "applied", True),
+        ("latest", T2, "applied", True),
+        ("latest", T0, "stale", True),
+        ("older", T2, "applied", False),
+        ("older", T0, "stale", False),
+        ("not sent", T2, "applied", False),
+        ("latest", None, "invalid", False),
+    ],
+)
+async def test_a_settings_result_says_if_the_client_held_the_latest_row(
+    client,
+    auth_headers,
+    base: str,
+    pushed_at: datetime | None,
+    status: str,
+    *,
+    saw_latest_row: bool,
+) -> None:
+    headers = auth_headers("user_a")
+    id_ = USER_A_SETTINGS
+    pushed = change("user_settings", id_, pushed_at or T2, audio_quality="high")
+    if pushed_at is None:
+        pushed["data"]["audio_quality"] = "unheard of"
+    if base != "no row stored":
+        older = await push(client, headers, change("user_settings", id_, T0))
+        latest = await push(client, headers, change("user_settings", id_, T1))
+        seqs = {"older": older, "latest": latest}
+        if base in seqs:
+            pushed["base_server_seq"] = seqs[base][0]["row"]["server_seq"]
+
+    [result] = await push(client, headers, pushed)
+
+    assert (result["status"], result["saw_latest_row"]) == (status, saw_latest_row)
+
+
+async def test_an_older_yes_never_restores_ai_permissions(client, auth_headers) -> None:
+    headers = auth_headers("user_a")
+    id_ = USER_A_SETTINGS
+    await push(client, headers, change("user_settings", id_, T1, ai_photos_allowed=False))
+    results = await push(client, headers, change("user_settings", id_, T0, ai_photos_allowed=True))
+    assert (results[0]["status"], results[0]["row"]["ai_photos_allowed"]) == ("stale", False)
 
 
 async def test_push_user_tune_pin_round_trips(client, auth_headers) -> None:

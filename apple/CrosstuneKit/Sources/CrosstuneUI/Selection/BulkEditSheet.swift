@@ -53,7 +53,7 @@ struct BulkEditSheet: View {
                     FailureText(failure)
                 }
                 MacFormSection(TuneFieldLabels.status, caption: mixedCaption(.status), card: false) {
-                    BulkStatusPicker(form: $form)
+                    BulkStatusPicker(status: BulkStatusField.selection($form))
                 }
                 MacFormSection(TuneFieldLabels.key, caption: mixedCaption(.key), card: false) {
                     KeyChooser(key: keyBinding, isMixed: form.isMixed(.key))
@@ -89,7 +89,7 @@ struct BulkEditSheet: View {
                         Text(BulkEditForm.footnote)
                     }
                     Section {
-                        BulkStatusPicker(form: $form)
+                        BulkStatusPicker(status: BulkStatusField.selection($form))
                     } header: {
                         Text(TuneFieldLabels.status)
                     } footer: {
@@ -146,13 +146,15 @@ struct BulkEditSheet: View {
         form.fields.filter { $0.kind == .names }
     }
 
-    /// A list of names over the names every selected tune has, with no Mixed: a name added goes
-    /// on every tune, a name removed comes off every tune, and a name only some hold stays.
+    /// A list of names over the names every selected tune has, or Mixed when they share none: a name
+    /// added goes on every tune, a name removed comes off every tune, and a name only some hold
+    /// stays.
     @ViewBuilder private func names(_ field: EditField) -> some View {
         if let editor = nameEditors.editor(field), let reported = reportedField(field) {
             NameListFormRow(
                 label: field.label(played: form.instruments),
                 names: $form[names: field],
+                emptyText: form.placeholder(field),
                 editor: editor, field: reported,
                 onChangedEverywhere: { rename in
                     form.renamedEverywhere(rename)

@@ -17,6 +17,7 @@ export const INHERIT_CORNERS = '*:rounded-[inherit]'
 export function Group({
   id,
   header,
+  action,
   footer,
   help,
   error,
@@ -29,6 +30,8 @@ export function Group({
   /** The section's id, for an address that lands on this group. */
   id?: string
   header?: string
+  /** A control for the whole group, such as a text button, trailing the header. */
+  action?: ReactNode
   footer?: string
   /** Help shown above the rows, for a settings group. */
   help?: ReactNode
@@ -45,6 +48,16 @@ export function Group({
 }) {
   const headerId = useId()
   const Header = `h${useSubheadingLevel()}` as const
+  const heading = header && (
+    <Header
+      id={headerId}
+      ref={headerRef}
+      tabIndex={headerRef ? -1 : undefined}
+      className={`t-secondary text-secondary px-4 ${action ? 'min-w-0 flex-1' : 'pb-2'}`}
+    >
+      {header}
+    </Header>
+  )
   return (
     <section
       id={id}
@@ -52,15 +65,13 @@ export function Group({
       // Clears the sticky pane bar when an address scrolls the group to the top.
       className={`scroll-mt-14 ${header ? 'pt-6' : 'pt-4'}`}
     >
-      {header && (
-        <Header
-          id={headerId}
-          ref={headerRef}
-          tabIndex={headerRef ? -1 : undefined}
-          className="t-secondary text-secondary px-4 pb-2"
-        >
-          {header}
-        </Header>
+      {action ? (
+        <div className="flex items-center gap-2 pe-1 pb-1">
+          {heading}
+          {action}
+        </div>
+      ) : (
+        heading
       )}
       {help && <p className="t-secondary text-secondary px-4 pb-2">{help}</p>}
       {plain ? (

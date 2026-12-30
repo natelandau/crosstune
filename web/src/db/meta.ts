@@ -13,6 +13,7 @@ const META_DOWNLOADS_HELD_FOR_SPACE = 'downloads_held_for_space'
 /** The filters the Recordings tab shows its recordings by. */
 export const META_RECORDINGS_FILTERS = 'recordings_filters'
 export const META_SCAN_INVERT = 'scan_invert'
+const META_AI_TURNED_OFF = 'ai_turned_off'
 /** Recordings and scans the server refused for the plan. Their changes wait in the outbox: a scan's
  * for the next push, a recording's until there is room or the account is Premium. */
 export const META_LOCAL_ONLY_ROWS = 'premium_holds'
@@ -103,6 +104,19 @@ export async function setDownloadsHeldForSpace(db: CrosstuneDb, held: boolean): 
   if ((await getDownloadsHeldForSpace(db)) !== held) {
     await setMeta(db, META_DOWNLOADS_HELD_FOR_SPACE, held)
   }
+}
+
+/**
+ * Whether the person turned Read Lists with AI off on this device, with no yes since from any
+ * device. The synced answers cannot tell that from a person who was never asked. It only decides
+ * what an import says. Never read it to decide whether to send or to ask: that is `isAIAllowed`.
+ */
+export function getAITurnedOff(db: CrosstuneDb): Promise<boolean> {
+  return getMeta(db, META_AI_TURNED_OFF, false)
+}
+
+export function setAITurnedOff(db: CrosstuneDb, isOff: boolean): Promise<void> {
+  return setMeta(db, META_AI_TURNED_OFF, isOff)
 }
 
 /** Whether this device shows scans as light ink on dark paper. */

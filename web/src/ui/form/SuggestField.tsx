@@ -147,7 +147,9 @@ export function SuggestField({
         placeholder={kept ? keep.label : undefined}
         className="t-body text-primary placeholder:text-secondary min-h-(--size-row) min-w-0 flex-1 truncate bg-transparent text-end in-[html[data-density=touch]]:text-[max(16px,1rem)]"
       />
-      <AriaButton className="text-secondary flex min-h-(--size-row) shrink-0 items-center pe-4">
+      {/* It reaches back over the row's gap, and past it when text is small, so its target is wide
+          enough with no change in the row. The 2rem are the icon and the inset at its end. */}
+      <AriaButton className="text-secondary -ms-(--reach) flex min-h-(--size-row) shrink-0 items-center ps-(--reach) pe-4 [--reach:max(0.75rem,var(--target)-2rem)]">
         <ChevronsUpDown className="size-4" aria-hidden />
       </AriaButton>
       <Popover ref={list} placement="bottom end" className={LISTBOX_SURFACE}>

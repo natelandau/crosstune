@@ -18,9 +18,10 @@ function precached(file: string): boolean {
 }
 
 describe('pwaOptions', () => {
-  it('never falls back to the shell for the API', () => {
+  it('never falls back to the shell for the API or the license file', () => {
     expect(NAVIGATION_DENYLIST.some((re) => re.test('/v1/tunes'))).toBe(true)
     expect(NAVIGATION_DENYLIST.some((re) => re.test('/v1/'))).toBe(true)
+    expect(NAVIGATION_DENYLIST.some((re) => re.test('/licenses.txt'))).toBe(true)
     expect(NAVIGATION_DENYLIST.some((re) => re.test('/tunes/abc'))).toBe(false)
   })
 
@@ -35,9 +36,12 @@ describe('pwaOptions', () => {
     expect(precached(file)).toBe(true)
   })
 
-  it('leaves the purchase library out of the precache', () => {
-    expect(precached(`assets/${PURCHASES_CHUNK}-abc123.js`)).toBe(false)
-  })
+  it.each([`assets/${PURCHASES_CHUNK}-abc123.js`, 'licenses.txt'])(
+    'leaves %s out of the precache',
+    (file) => {
+      expect(precached(file)).toBe(false)
+    },
+  )
 
   it('updates the shell in place and stays enabled', () => {
     expect(pwaOptions.registerType).toBe('autoUpdate')

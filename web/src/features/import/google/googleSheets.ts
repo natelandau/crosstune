@@ -1,0 +1,325 @@
+import { SHEETS_API_ORIGIN } from '../../../config'
+import { isBlankTable } from '../blankTable'
+import { ImportReadError } from '../importReadError'
+import { CellCounter, MOST_COLUMNS, refuseLongText } from '../readLimits'
+import { replaceUnstorableCharacters } from '../replaceUnstorableCharacters'
+import { readRows } from '../table/cells'
+import { numberText } from '../table/numberText'
+import type { Workbook, WorkbookTab } from '../table/workbook'
+import type { Google } from './googleApis'
+
+/** Lets the app open only the files that the person picks. */
+const PICKED_FILES_SCOPE = 'https://www.googleapis.com/auth/drive.file'
+
+/**
+ * The most cells of the grid that one request asks for, so a very large sheet is refused after a
+ * few of its rows. An ordinary tab fits in one request with others. One tab with the 10 million
+ * cells that Google allows takes 40 requests, under the 60 a minute that it answers.
+ */
+const CELLS_IN_REQUEST = 250_000
+
+/** How long one request gets. */
+const REQUEST_TIMEOUT_MS = 30_000
+
+/** What a cell shows in place of a value that its formula could not give. */
+const ERROR_VALUES: ReadonlySet<unknown> = new Set([
+  '#DIV/0!',
+  '#ERROR!',
+  '#N/A',
+  '#NAME?',
+  '#NULL!',
+  '#NUM!',
+  '#REF!',
+  '#VALUE!',
+])
+
+/** The public values that name this app to Google. */
+export interface GoogleSettings {
+  clientId: string
+  pickerKey: string
+  projectNumber: string
+}
+
+/** Read the settings of this build, or null when one is missing and no sheet can be opened. */
+export function googleSettings(env: ImportMetaEnv = import.meta.env): GoogleSettings | null {
+  const clientId = env.VITE_GOOGLE_CLIENT_ID
+  const pickerKey = env.VITE_GOOGLE_PICKER_KEY
+  const projectNumber = env.VITE_GOOGLE_PROJECT_NUMBER
+  return clientId && pickerKey && projectNumber ? { clientId, pickerKey, projectNumber } : null
+}
+
+/** Why no sheet was read. `blocked` is a sign-in window that the browser did not open. */
+export type SheetFailure = 'refused' | 'blocked' | 'too_large' | 'no_tunes' | 'unavailable'
+
+export type SheetAccess = { kind: 'given'; token: string } | SheetStop
+export type SheetPick = { kind: 'picked'; id: string } | SheetStop
+export type SheetRead = { kind: 'read'; workbook: Workbook; title: string } | SheetStop
+/** Why there is no sheet. `cause` is set when Google was too slow for the app or for itself. */
+export type SheetStop =
+  | { kind: Exclude<SheetFailure, 'unavailable'> | 'cancelled' }
+  | { kind: 'unavailable'; cause?: 'timed_out' }
+
+/** Settle `promise` as `cancelled` when the person leaves, as Google's windows then never answer. */
+function untilLeft<Answer>(signal: AbortSignal, promise: Promise<Answer>) {
+  return new Promise<Answer | SheetStop>((resolve, reject) => {
+    if (signal.aborted) resolve({ kind: 'cancelled' })
+    signal.addEventListener('abort', () => resolve({ kind: 'cancelled' }), { once: true })
+    promise.then(resolve, reject)
+  })
+}
+
+/**
+ * Open the window where the person signs in to Google and gives access to one sheet. Call it in a
+ * click: it opens the window before it returns, and browsers block one that opens later.
+ */
+export function askForAccess(
+  google: Google,
+  { clientId }: GoogleSettings,
+  signal: AbortSignal,
+): Promise<SheetAccess> {
+  const { oauth2 } = google.accounts
+  const answer = new Promise<SheetAccess>((resolve) => {
+    const client = oauth2.initTokenClient({
+      client_id: clientId,
+      scope: PICKED_FILES_SCOPE,
+      // The token must open the picked sheet and nothing else that the account ever allowed.
+      include_granted_scopes: false,
+      callback: (answer) => {
+        const token = answer.access_token
+        if (token && oauth2.hasGrantedAllScopes(answer, PICKED_FILES_SCOPE)) {
+          resolve({ kind: 'given', token })
+        } else {
+          const isRefused = token !== undefined || answer.error === 'access_denied'
+          resolve({ kind: isRefused ? 'refused' : 'unavailable' })
+        }
+      },
+      error_callback: ({ type }) => {
+        if (type === 'popup_closed') resolve({ kind: 'cancelled' })
+        else resolve({ kind: type === 'popup_failed_to_open' ? 'blocked' : 'unavailable' })
+      },
+    })
+    client.requestAccessToken()
+  })
+  return untilLeft(signal, answer)
+}
+
+/** Show the person's spreadsheets in Google's Picker, until they pick one or leave. */
+export async function pickSheet(
+  { picker }: Google,
+  { pickerKey, projectNumber }: GoogleSettings,
+  token: string,
+  signal: AbortSignal,
+): Promise<SheetPick> {
+  const { Action, DocsView, DocsViewMode, PickerBuilder, ViewId } = picker
+  let answered: (pick: SheetPick) => void = () => {}
+  const answer = new Promise<SheetPick>((resolve) => (answered = resolve))
+  const dialog = new PickerBuilder()
+    // The access gives no pictures of the files, which the other mode shows.
+    .addView(new DocsView(ViewId.SPREADSHEETS).setMode(DocsViewMode.LIST))
+    .setAppId(projectNumber)
+    .setDeveloperKey(pickerKey)
+    .setOAuthToken(token)
+    .setCallback(({ action, docs }) => {
+      const id = docs?.[0]?.id
+      if (action === Action.PICKED && id !== undefined) answered({ kind: 'picked', id })
+      else if (action === Action.CANCEL) answered({ kind: 'cancelled' })
+      else if (action === Action.ERROR) answered({ kind: 'unavailable' })
+    })
+    .build()
+  try {
+    dialog.setVisible(true)
+    return await untilLeft(signal, answer)
+  } finally {
+    dialog.dispose()
+  }
+}
+
+/** A request to Google that failed. It holds the status only, never what the sheet holds. */
+class SheetsRequestError extends Error {
+  /** Null when no whole answer came. */
+  readonly status: number | null
+  readonly isTimedOut: boolean
+
+  constructor(status: number | null, isTimedOut = false) {
+    super(`Expected Google Sheets to answer with 200, got ${status ?? 'no whole answer'}`)
+    this.name = 'SheetsRequestError'
+    this.status = status
+    this.isTimedOut = isTimedOut
+  }
+}
+
+async function requestJson<Body>(url: string, init: RequestInit): Promise<Body> {
+  try {
+    const response = await fetch(url, init)
+    if (!response.ok) throw new SheetsRequestError(response.status)
+    return (await response.json()) as Body
+  } catch (error) {
+    // WebKit reports a time limit as an AbortError. `readSheet` tells it from a person who left.
+    const isTooSlow =
+      error instanceof DOMException &&
+      (error.name === 'TimeoutError' || error.name === 'AbortError')
+    // The browser's own failure to send a request, and an answer that was cut off.
+    if (isTooSlow || error instanceof TypeError || error instanceof SyntaxError) {
+      throw new SheetsRequestError(null, isTooSlow)
+    }
+    throw error
+  }
+}
+
+interface TabProperties {
+  sheetId: number
+  title: string
+  sheetType?: string
+  hidden?: boolean
+  /** Only a tab of cells has them. */
+  gridProperties?: { rowCount: number; columnCount: number }
+}
+
+/** Some rows of a tab, from `startRowIndex` up to but not `endRowIndex`. */
+interface GridRange {
+  sheetId: number
+  startRowIndex: number
+  endRowIndex: number
+  startColumnIndex: number
+  endColumnIndex: number
+}
+
+interface SpreadsheetResponse {
+  properties: { title: string }
+  sheets?: { properties: TabProperties }[]
+}
+
+interface ValuesResponse {
+  valueRanges?: {
+    valueRange: { values?: unknown[][] }
+    // Google leaves out a number that is 0.
+    dataFilters: { gridRange: Partial<GridRange> }[]
+  }[]
+}
+
+const cellsIn = ({ startRowIndex, endRowIndex, endColumnIndex }: GridRange) =>
+  (endRowIndex - startRowIndex) * endColumnIndex
+
+/** Split the rows of the tabs, in order, into the ranges that each request asks for. */
+function rangesByRequest(tabs: readonly TabProperties[]): GridRange[][] {
+  const requests: GridRange[][] = []
+  let cells = Infinity
+  for (const { sheetId, gridProperties } of tabs) {
+    if (!gridProperties) continue
+    const { rowCount } = gridProperties
+    const columnCount = Math.min(gridProperties.columnCount, MOST_COLUMNS)
+    const mostRows = Math.floor(CELLS_IN_REQUEST / columnCount)
+    for (let row = 0; row < rowCount; row += mostRows) {
+      const range = {
+        sheetId,
+        startRowIndex: row,
+        endRowIndex: Math.min(row + mostRows, rowCount),
+        startColumnIndex: 0,
+        endColumnIndex: columnCount,
+      }
+      if (cells + cellsIn(range) > CELLS_IN_REQUEST) {
+        requests.push([])
+        cells = 0
+      }
+      cells += cellsIn(range)
+      requests.at(-1)?.push(range)
+    }
+  }
+  return requests
+}
+
+/** Read the visible tabs of a picked sheet, with the same rules and limits as for an Excel file. */
+export async function readSheet(
+  id: string,
+  token: string,
+  signal: AbortSignal,
+): Promise<SheetRead> {
+  const url = `${SHEETS_API_ORIGIN}/v4/spreadsheets/${encodeURIComponent(id)}`
+  const request = <Body>(path: string, init?: RequestInit) =>
+    requestJson<Body>(`${url}${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+    })
+  try {
+    const { properties, sheets = [] } = await request<SpreadsheetResponse>(
+      '?fields=properties.title,sheets.properties(sheetId,title,sheetType,hidden,gridProperties(rowCount,columnCount))',
+    )
+    const visible = sheets
+      .map((sheet) => sheet.properties)
+      .filter(({ sheetType, hidden }) => sheetType === 'GRID' && !hidden)
+    const rowsOfTab = new Map(visible.map(({ sheetId }): [number, string[][]] => [sheetId, []]))
+    // Counts between the requests, so the rows after a limit are never asked for.
+    const counter = new CellCounter('workbook')
+    for (const ranges of rangesByRequest(visible)) {
+      const { valueRanges = [] } = await request<ValuesResponse>('/values:batchGetByDataFilter', {
+        method: 'POST',
+        body: JSON.stringify({
+          // By id, as Google does not say how to write a tab's name that has a quotation mark.
+          dataFilters: ranges.map((gridRange) => ({ gridRange })),
+          valueRenderOption: 'UNFORMATTED_VALUE',
+          dateTimeRenderOption: 'SERIAL_NUMBER',
+        }),
+      })
+      for (const { sheetId, startRowIndex } of ranges) {
+        const found = valueRanges.find(({ dataFilters }) =>
+          dataFilters.some(
+            ({ gridRange }) =>
+              (gridRange.sheetId ?? 0) === sheetId &&
+              (gridRange.startRowIndex ?? 0) === startRowIndex,
+          ),
+        )
+        for (const row of textRows(found?.valueRange.values ?? [], counter)) {
+          rowsOfTab.get(sheetId)?.push(row)
+        }
+      }
+    }
+    const tabs = visible.map(({ sheetId, title }): WorkbookTab => ({
+      name: replaceUnstorableCharacters(title),
+      rows: rowsOfTab.get(sheetId) ?? [],
+    }))
+    if (tabs.every(({ rows }) => isBlankTable(rows))) return { kind: 'no_tunes' }
+    // The slow part of opening a tab, done while the person sees that the sheet is being read.
+    for (const { rows } of tabs) readRows(rows)
+    return { kind: 'read', title: properties.title, workbook: { tabs, date1904: false } }
+  } catch (error) {
+    if (signal.aborted) return { kind: 'cancelled' }
+    if (error instanceof ImportReadError) return { kind: 'too_large' }
+    if (error instanceof SheetsRequestError) {
+      if (error.isTimedOut || error.status === GATEWAY_TIMEOUT) {
+        return { kind: 'unavailable', cause: 'timed_out' }
+      }
+      return { kind: NO_ACCESS_STATUSES.has(error.status) ? 'refused' : 'unavailable' }
+    }
+    throw error
+  }
+}
+
+const GATEWAY_TIMEOUT = 504
+
+/** 404 is how Google answers for a sheet that the access does not cover. */
+const NO_ACCESS_STATUSES: ReadonlySet<number | null> = new Set([401, 403, 404])
+
+function cellText(value: unknown): string {
+  if (typeof value === 'number') return numberText(value)
+  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
+  if (typeof value !== 'string' || ERROR_VALUES.has(value) || value.trim() === '') return ''
+  return replaceUnstorableCharacters(value.replace(/\r\n?/g, '\n'))
+}
+
+/** The rows that hold any text, each up to its last cell with text. */
+function textRows(values: readonly unknown[][], counter: CellCounter): string[][] {
+  const rows: string[][] = []
+  for (const cells of values) {
+    const texts = cells.map(cellText)
+    const row = texts.slice(0, texts.findLastIndex((text) => text !== '') + 1)
+    if (row.length === 0) continue
+    for (const text of row) refuseLongText(text, 'workbook')
+    counter.add(
+      row.length,
+      row.reduce((length, text) => length + text.length, 0),
+    )
+    rows.push(row)
+  }
+  return rows
+}

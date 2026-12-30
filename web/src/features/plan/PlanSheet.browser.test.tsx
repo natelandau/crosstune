@@ -12,6 +12,7 @@ import { createTune } from '../../commands/tunes'
 import { DbContext } from '../../db/DbProvider'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalEntitlement, LocalRecording } from '../../db/types'
+import { reloadOnceFree } from '../../platform/pageReload'
 import { openTestDb } from '../../test/db'
 import { planSheet } from '../../test/planSheet'
 import { fakeMediaForTest } from '../../test/fakeMedia'
@@ -686,6 +687,22 @@ it('subscribe waits for the sheet to close before purchasing', async () => {
   })
 })
 
+it('a reload for a new version waits until the sheet and its checkout have ended', async () => {
+  let end = (_: 'cancelled') => {}
+  const purchase = vi.fn(() => new Promise<'cancelled'>((resolve) => (end = resolve)))
+  const reload = vi.fn()
+  await openPaywall({ store: fakeStore({ purchase }) })
+  await expect.element(planSheet()).toBeVisible()
+  reloadOnceFree(reload)
+  expect(reload).not.toHaveBeenCalled()
+  await planSheet().getByRole('button', { name: SUBSCRIBE }).click()
+  await expect.poll(() => purchase.mock.calls.length).toBe(1)
+  await expect.element(planSheet()).not.toBeInTheDocument()
+  expect(reload).not.toHaveBeenCalled()
+  end('cancelled')
+  await expect.poll(() => reload.mock.calls.length).toBe(1)
+})
+
 it('completed purchase refreshes, syncs, and shows the toast', async () => {
   const calls: string[] = []
   const engine = fakeEngine({
@@ -864,6 +881,37 @@ it('a reopen before the refresh lands already shows the settled line', async () 
 
   refresh.resolve()
   await expect.element(page.getByRole('status').getByText(SUBSCRIBED)).toBeVisible()
+})
+
+it.each<[string, { refresh?: Error; sync?: Error }]>([
+  ['has synced', {}],
+  ['could not be refreshed', { refresh: new Error('server down') }],
+  ['could not be synced', { sync: new Error('server down') }],
+])('a reload for a new version waits after a purchase until the plan %s', async (_, failures) => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const refresh = held()
+  const sync = held()
+  const engine = fakeEngine({
+    refreshBilling: () => refresh.promise,
+    sync: vi.fn(() => sync.promise),
+  })
+  const reload = vi.fn()
+  const { analytics } = await openPaywall({ engine })
+  await planSheet().getByRole('button', { name: SUBSCRIBE }).click()
+  await expect.poll(() => purchaseSends(analytics).length).toBe(2)
+  await expect.element(planSheet()).not.toBeInTheDocument()
+  reloadOnceFree(reload)
+  expect(reload).not.toHaveBeenCalled()
+
+  if (failures.refresh) refresh.reject(failures.refresh)
+  else refresh.resolve()
+  // The person is told before the sync ends.
+  await expect.element(page.getByText(SUBSCRIBED)).toBeVisible()
+  expect(reload).not.toHaveBeenCalled()
+
+  if (failures.sync) sync.reject(failures.sync)
+  else sync.resolve()
+  await expect.poll(() => reload.mock.calls.length).toBe(1)
 })
 
 /** The way out of the sheet: the header's Close alone, or a Cancel or Close among its actions. */

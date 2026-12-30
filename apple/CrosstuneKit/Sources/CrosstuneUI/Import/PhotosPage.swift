@@ -1,0 +1,94 @@
+import CrosstuneDesign
+import SwiftUI
+
+/// Where the person gives the photos of a list, before AI reads them.
+struct PhotosPage: View {
+    let model: ImportModel
+
+    #if os(macOS)
+        var body: some View {
+            MacSourceLayout(intro: ImportCopy.photosIntro, guide: .photos) {
+                VStack(spacing: 12) {
+                    if let note = model.photosNote {
+                        ImportNote(text: note, model: model)
+                    }
+                    MacDropArea {
+                        if model.photos.pages.isEmpty {
+                            DropAreaSymbol()
+                        } else {
+                            ScrollView {
+                                PhotoPagesGrid(model: model)
+                            }
+                        }
+                        Text(ImportCopy.dropPhotos)
+                            .font(MacStyle.body.weight(.semibold))
+                            .foregroundStyle(Palette.textPrimary)
+                        PhotosAdvice(model: model, advice: ImportCopy.addEveryPage)
+                        Button(ImportCopy.choosePhotosButton) { model.requestPicker(.library) }
+                            .buttonStyle(.macSecondary)
+                            .disabled(model.roomForPhotos == 0)
+                    }
+                }
+            }
+        }
+    #else
+        @Environment(\.windowIsRegular) private var windowIsRegular
+
+        var body: some View {
+            GroupedForm {
+                if let note = model.photosNote {
+                    ImportNoteSection(ImportNote(text: note, model: model))
+                }
+                if windowIsRegular { SourceIntroSection(ImportCopy.photosIntro) }
+                Section {
+                    if !model.photos.pages.isEmpty {
+                        PhotoPagesGrid(model: model)
+                            .padding(.vertical, 8)
+                    }
+                    if windowIsRegular {
+                        Text(ImportCopy.dropPhotos)
+                            .font(PageStyle.body.weight(.semibold))
+                        AddPhotosButtons(model: model)
+                    } else {
+                        AddPageButton(model: model)
+                    }
+                } footer: {
+                    PhotosAdvice(
+                        model: model, advice: windowIsRegular ? ImportCopy.addEveryPage : ImportCopy.includeEveryPage)
+                }
+                SourceHelpSection(guide: .photos)
+            }
+        }
+    #endif
+}
+
+/// What to photograph, and how many free reads that uses.
+private struct PhotosAdvice: View {
+    let model: ImportModel
+    let advice: String
+
+    var body: some View {
+        VStack(alignment: .platformAdvice, spacing: 2) {
+            Text(advice)
+            if let left = model.reads.freeReadsLeft, left > 0 {
+                Text(ImportCopy.freeReadsLeft(left, uses: model.freeReadsToUse))
+            }
+        }
+        #if os(macOS)
+            .font(MacStyle.secondary)
+            .foregroundStyle(Palette.textSecondary)
+        #endif
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension HorizontalAlignment {
+    /// The Mac centers the text of an area that takes a drop.
+    fileprivate static var platformAdvice: HorizontalAlignment {
+        #if os(macOS)
+            .center
+        #else
+            .leading
+        #endif
+    }
+}

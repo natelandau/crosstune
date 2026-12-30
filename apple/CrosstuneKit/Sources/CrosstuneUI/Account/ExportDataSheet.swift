@@ -63,7 +63,7 @@ public struct ExportDataSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let progress = model.progress, let text = model.progressText {
-                        ExportProgressView(text: text, progress: progress)
+                        CountedProgressView(text: text, progress: progress)
                     }
                     if let failure = model.failure {
                         FailureText(failure)
@@ -102,7 +102,7 @@ public struct ExportDataSheet: View {
                             Text(note)
                         }
                         if let progress = model.progress, let text = model.progressText {
-                            ExportProgressView(text: text, progress: progress)
+                            CountedProgressView(text: text, progress: progress)
                         }
                     } footer: {
                         if let failure = model.failure {

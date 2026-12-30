@@ -49,11 +49,14 @@ package struct ConfirmToolbarItem<Content: View>: ToolbarContent {
     }
 }
 
-/// The system switch on the accent track. A grouped form draws every toggle with it.
+/// The system switch on the accent track, for a toggle in a form. A grouped form draws every toggle
+/// with it. On the Mac a toggle outside a form is a checkbox.
 package struct AccentSwitchStyle: ToggleStyle {
     package func makeBody(configuration: Configuration) -> some View {
+        // The menus of a form inherit this style, and a menu disables an item that is a `.switch`.
+        // The automatic style is a switch in a form and an item with a check in a menu.
         Toggle(configuration)
-            .toggleStyle(.switch)
+            .toggleStyle(.automatic)
             .accentTrackTint()
     }
 }

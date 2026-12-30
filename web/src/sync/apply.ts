@@ -4,19 +4,24 @@ import {
   getLocalOnlyRows,
   addLocalOnlyRows,
   releaseLocalOnlyRows,
+  setAITurnedOff,
   setEventsCursor,
   setPullCursor,
 } from '../db/meta'
 import { isFirstPullPending, markFirstPull } from '../db/firstPull'
-import { dependentRecordingId, pendingByRow } from '../db/outbox'
+import { dependentRecordingId, dropAnswers, pendingByRow } from '../db/outbox'
 import { eventTables, rowsTable, syncTables, type CrosstuneDb } from '../db/schema'
 import {
+  AI_ANSWERS,
+  isAnyAIAllowed,
   isEventTable,
   isFileTable,
   isSyncTable,
   rowKey,
   stripOwnership,
+  type AIPermission,
   type LocalRow,
+  type LocalUserSettings,
   type OutboxEntry,
   type RowRef,
   type StoredTableName,
@@ -101,6 +106,67 @@ function storedAsSent(
 function storeFor(db: CrosstuneDb, table: StoredTableName): Table<object, string> {
   if (table === 'entitlements') return db.entitlements
   return isSyncTable(table) ? rowsTable(db, table) : db[table]
+}
+
+/** Forget that AI was turned off on this device once a stored row holds a yes, from any device. */
+async function clearAITurnedOffAfterYes(
+  db: CrosstuneDb,
+  stores: ReadonlyMap<TableName, readonly object[]>,
+): Promise<void> {
+  const rows = (stores.get('user_settings') ?? []) as readonly LocalUserSettings[]
+  if (rows.some(isAnyAIAllowed)) await setAITurnedOff(db, false)
+}
+
+/** The AI answers that a queued settings change turns off. */
+function queuedNos({ table, data, answered_at }: OutboxEntry): AIPermission[] {
+  if (table !== 'user_settings') return []
+  return AI_ANSWERS.filter((answer) => answered_at?.[answer] && data?.[answer] === false)
+}
+
+/**
+ * Whether a settings row from the server is an older version than the live local one. Another tab
+ * can store a newer row before this one stores its page or push result. A local row that never came
+ * from the server has `server_seq` 0, so no row is older.
+ */
+async function isOlderSettingsRow(
+  db: CrosstuneDb,
+  server: Pick<LocalUserSettings, 'id' | 'server_seq'>,
+): Promise<boolean> {
+  const stored = await db.user_settings.get(server.id)
+  return !!stored && !stored.deleted_at && server.server_seq < stored.server_seq
+}
+
+/**
+ * Give the stored settings row the AI answers of a row from the server, while a queued change keeps
+ * the rest of it. A no from another device must stop AI here at once, not after the next push. A
+ * queued no stays. A queued yes stays over the server's no only when `isNoKnown` says that this
+ * device had that no already, as the person did not know any other. The answers and the
+ * `server_seq` change together: the server takes a yes from a device whose `server_seq` covers its
+ * latest no. Call it only with a row that `isOlderSettingsRow` lets through.
+ */
+async function storeServerAnswers(
+  db: CrosstuneDb,
+  server: LocalUserSettings,
+  queued: OutboxEntry,
+  isNoKnown: boolean,
+): Promise<void> {
+  const waiting = AI_ANSWERS.filter((answer) => queued.answered_at?.[answer])
+  const kept = isNoKnown ? waiting : queuedNos(queued)
+  const taken = AI_ANSWERS.filter((answer) => answer in server && !kept.includes(answer))
+  await db.user_settings
+    .where('id')
+    .equals(server.id)
+    .modify((row) => {
+      for (const answer of taken) row[answer] = server[answer]
+      row.server_seq = server.server_seq
+      // The next write is stamped after this time. The server refuses a yes older than its row, which
+      // a device with its clock ahead can have written.
+      if (compareTimestamps(server.updated_at, row.updated_at) > 0) {
+        row.updated_at = server.updated_at
+      }
+    })
+  await dropAnswers(db, queued, taken)
+  if (taken.some((answer) => server[answer] === true)) await setAITurnedOff(db, false)
 }
 
 /** Whether the server refused a recording's or scan's upsert for the plan, which then waits in the
@@ -220,11 +286,32 @@ export async function applyPushResults(
         sameRefs(current.cascaded, entry.cascaded)
       if (!unchanged) {
         // The queued write keeps its data, but it builds on the version this push stored, so
-        // its own push may clear what that version holds.
-        if (isSyncTable(entry.table) && storedAsSent(entry, result)) {
+        // its own push may clear what that version holds. `storeServerAnswers` does it for settings.
+        if (
+          isSyncTable(entry.table) &&
+          entry.table !== 'user_settings' &&
+          storedAsSent(entry, result)
+        ) {
           const serverSeq = result.row.server_seq
           if (typeof serverSeq === 'number') {
             seenVersions.push({ table: entry.table, id: entry.row_id, serverSeq })
+          }
+        }
+        if (entry.table === 'user_settings' && current && result.status !== 'invalid') {
+          // An answer given again since has another time, and still waits.
+          const judged = AI_ANSWERS.filter(
+            (answer) =>
+              entry.answered_at?.[answer] !== undefined &&
+              entry.answered_at[answer] === current.answered_at?.[answer],
+          )
+          await dropAnswers(db, current, judged)
+          const queued = await db.outbox.get(entry.seq!)
+          if (result.row && queued) {
+            const server = toLocalRow(result.row) as LocalUserSettings
+            const isNoKnown = result.table === 'user_settings' && result.saw_latest_row === true
+            if (!(await isOlderSettingsRow(db, server))) {
+              await storeServerAnswers(db, server, queued, isNoKnown)
+            }
           }
         }
         continue
@@ -237,6 +324,16 @@ export async function applyPushResults(
       if (recordingId !== null) {
         // Judged once the whole batch is read, since its recording's result may come later.
         waiting.push({ entry, result, recordingId })
+        continue
+      }
+      // No await for the other tables: a transaction ends during a long run of awaits that read nothing.
+      if (
+        result.table === 'user_settings' &&
+        result.row &&
+        (await isOlderSettingsRow(db, result.row))
+      ) {
+        settledSeqs.push(entry.seq!)
+        settled++
         continue
       }
       if (isFileTable(entry.table)) released.push(entry.row_id)
@@ -253,6 +350,7 @@ export async function applyPushResults(
     }
 
     for (const [table, rows] of stores) await storeFor(db, table).bulkPut(rows)
+    await clearAITurnedOffAfterYes(db, stores)
     for (const { table, id, serverSeq } of seenVersions) {
       const store = storeFor(db, table) as Table<{ server_seq: number }, string>
       const row = await store.get(id)
@@ -270,9 +368,11 @@ export async function applyPushResults(
 
 /**
  * Store one page of the main pull and advance the pull cursor past it, together. A pulled row
- * overwrites the local one unless a newer local write is queued for it. A queued upsert it
- * overwrites leaves the outbox, since the pull carries what that upsert would have pushed. A
- * queued delete, or a queued upsert that names rows in `cascaded`, always stays queued for the
+ * overwrites the local one unless a newer local write is queued for it. Even then, a settings row
+ * gives its AI answers (see `storeServerAnswers`), and one that is older than the local row is left
+ * out (see `isOlderSettingsRow`). A queued upsert it overwrites leaves the
+ * outbox, since the pull carries what that upsert would have pushed, but not one that turns AI
+ * off. A queued delete, or a queued upsert that names rows in `cascaded`, always stays queued for the
  * server to judge: it carries rows tombstoned locally that only the server's answer to it
  * restores. While a queued edit brings back a tune the pull deletes, the tune's rows stay live
  * (see `rowKeptForRevival`), and the hold is stored with the page, or released once no such
@@ -293,10 +393,24 @@ export async function applyPullPage(
     const supersededSeqs: number[] = []
     const supersededHolds: string[] = []
     for (const pulled of rows) {
+      if (pulled.table === 'user_settings' && (await isOlderSettingsRow(db, pulled.row))) continue
       const key = rowKey(pulled.table, pulled.row.id)
       const entry = pending.get(key)
-      if (entry && compareTimestamps(entry.updated_at, pulled.row.updated_at) > 0) continue
-      const local = toLocalRow(pulled.row)
+      if (entry && compareTimestamps(entry.updated_at, pulled.row.updated_at) > 0) {
+        // The one exception to a newer queued change, see `storeServerAnswers`.
+        if (pulled.table === 'user_settings') {
+          const server = toLocalRow(pulled.row) as LocalUserSettings
+          const seenSeq = (await db.user_settings.get(server.id))?.server_seq ?? 0
+          // A newer row can hold a second no, given after the one that this device knew.
+          await storeServerAnswers(db, server, entry, server.server_seq <= seenSeq)
+        }
+        continue
+      }
+      const nos = entry ? queuedNos(entry) : []
+      const local = toLocalRow({
+        ...pulled.row,
+        ...Object.fromEntries(nos.map((answer) => [answer, false])),
+      })
       const row = readsForRevival(holds, pulled)
         ? await rowKeptForRevival(db, holds, pulled, local)
         : local
@@ -304,6 +418,12 @@ export async function applyPullPage(
       const stored = stores.get(pulled.table) ?? []
       stored.push(row)
       stores.set(pulled.table, stored)
+      if (entry && nos.length > 0) {
+        // The server takes a no from an older push too, so it still has to go out.
+        const others = AI_ANSWERS.filter((answer) => !nos.includes(answer))
+        await dropAnswers(db, entry, others)
+        continue
+      }
       if (entry?.seq !== undefined && entry.op !== 'delete' && !entry.cascaded?.length) {
         supersededSeqs.push(entry.seq)
         if (isFileTable(pulled.table)) supersededHolds.push(row.id)
@@ -314,6 +434,7 @@ export async function applyPullPage(
       // A table from a newer server has no store here; skipping it keeps the cursor moving.
       if (isSyncTable(table) || table === 'entitlements') await storeFor(db, table).bulkPut(stored)
     }
+    await clearAITurnedOffAfterYes(db, stores)
     await db.outbox.bulkDelete(supersededSeqs)
     await releaseLocalOnlyRows(db, supersededHolds)
     await storePullHolds(db, holds, pending)

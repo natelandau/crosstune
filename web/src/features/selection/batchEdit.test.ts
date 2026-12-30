@@ -4,6 +4,7 @@ import { tuneRow, userTuneRow } from '../../test/rows'
 import { DETAIL_LABELS } from '../tune/detailFields'
 import {
   commonNames,
+  hasNamesLeft,
   EDIT_FIELD_LABELS,
   isUnchanged,
   namesRoom,
@@ -40,7 +41,29 @@ describe('summarize', () => {
     expect(summary.is_crooked).toEqual({ kind: 'shared', value: false })
   })
 
-  it('reads the names every tune has, never Mixed', () => {
+  it.each([
+    ['no tune has a name', [[], []], undefined, false],
+    ['the tunes have different names', [['A'], ['B']], undefined, true],
+    ['one tune has a name and one has none', [['A'], []], undefined, true],
+    [
+      'a shared name is removed and others are left',
+      [
+        ['A', 'B'],
+        ['A', 'C'],
+      ],
+      { names: [], base: ['A'] },
+      true,
+    ],
+    ['the only name of every tune is removed', [['A'], ['A']], { names: [], base: ['A'] }, false],
+  ])('knows whether a name is left when %s', (_, lists, edit, left) => {
+    const entries = lists.map((composer_names) => ({
+      ...a,
+      tune: { ...a.tune, composer_names },
+    }))
+    expect(hasNamesLeft(entries, 'composer', edit)).toBe(left)
+  })
+
+  it('reads the names every tune has', () => {
     const named = (base: typeof a, names: string[]) => ({
       tune: { ...base.tune, composer_names: names },
       userTune: { ...base.userTune, learned_from_names: names },

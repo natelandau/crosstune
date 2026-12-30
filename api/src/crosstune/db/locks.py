@@ -11,6 +11,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from crosstune.db.base import driver_error
 from crosstune.errors import UserBusyError
 
 if TYPE_CHECKING:
@@ -74,14 +75,33 @@ async def _take(
     Raises:
         UserBusyError: When the lock is still held once `wait_seconds` runs out.
     """
-    if wait_seconds is None:
+    async with lock_timeout(executor, wait_seconds):
         return await executor.execute(select(lock))
-    await _set_timeout(executor, "lock_timeout", wait_seconds)
+
+
+@asynccontextmanager
+async def lock_timeout(
+    executor: AsyncSession | AsyncConnection, seconds: float | None
+) -> AsyncGenerator[None]:
+    """Bound each wait for a lock in the block, on a row or an advisory one.
+
+    The locks that the rest of the transaction takes are not bounded.
+
+    Args:
+        executor: The transaction that waits.
+        seconds: Seconds each wait may last, or None to wait as long as the holder keeps the
+            lock.
+
+    Raises:
+        UserBusyError: When a lock is still held once `seconds` runs out.
+    """
+    if seconds is None:
+        yield
+        return
+    await _set_timeout(executor, "lock_timeout", seconds)
     async with _busy_on(asyncpg.exceptions.LockNotAvailableError):
-        result = await executor.execute(select(lock))
-    # Only this wait is bounded; the row locks the rest of the transaction takes are not.
+        yield
     await executor.execute(text("set local lock_timeout to default"))
-    return result
 
 
 async def _set_timeout(
@@ -100,7 +120,7 @@ async def _busy_on(cause: type[Exception]) -> AsyncGenerator[None]:
     try:
         yield
     except DBAPIError as exc:
-        if isinstance(exc.orig.__cause__ if exc.orig is not None else None, cause):
+        if isinstance(driver_error(exc), cause):
             raise UserBusyError from exc
         raise
 

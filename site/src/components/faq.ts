@@ -10,7 +10,7 @@ export const FAQ = [
   {
     question: "Why isn't Crosstune free?",
     answer:
-      "Most of it is. Your song list and playback from the music services you link cost very little to run, so they're free for good. So are 5 recordings at a time, with 100 MB of synced storage. More recordings need more storage. Each one is stored on our servers and synced to every device you use, and that storage and those servers cost money every month. Premium pays for them, and for the time it takes to keep improving Crosstune. It also means Crosstune never needs ads or your data to pay its bills.",
+      "Most of it is. Your song list and playback from the music services you link cost very little to run, so they're free for good. So are up to 5 recordings, with 100 MB of synced storage. More recordings need more storage. Each one is stored on our servers and synced to every device you use, and that storage and those servers cost money every month. Premium pays for them, and for the time it takes to keep improving Crosstune. It also means Crosstune never needs ads or your data to pay its bills.",
   },
   {
     question: 'What happens when my Premium ends?',

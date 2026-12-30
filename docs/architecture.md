@@ -48,9 +48,9 @@
 - Nothing the tuner hears leaves the device.
 - A user action runs a command. A command writes the row and an outbox
   entry in one transaction.
-- Only the sync engine talks to the network. The one exception: files
-  move over presigned R2 URLs in a transfer pass of their own, so a large
-  upload never blocks a sync.
+- Only the sync engine sends or pulls rows. Files move over presigned R2
+  URLs in a transfer pass of their own, so a large upload never blocks a
+  sync.
 - A local row keeps every server field the client does not know, and a
   push sends it back unchanged, so an older client never erases a newer
   field.
@@ -74,7 +74,7 @@
 
 ### API requests
 
-- Every `/v1` route except a webhook and the public search requires a
+- Every `/v1` route except a webhook and the public routes requires a
   Clerk bearer token. No user ID in a URL or a body. The server sets
   ownership from the token and scopes every query to the caller.
 - One more exception: the recording upload confirm that takes the upload
@@ -84,7 +84,7 @@
   that slot and nothing more: no read, no other slot, no other recording.
   Every token or recording refusal is the same 404.
 - A request body is read only after its token verifies, and never past a
-  size limit. The public search has no token and keeps the size limit.
+  size limit. Public routes have no token and keep the size limit.
 - No CORS. Browsers reach the API on the same origin: through the Vite
   proxy locally, through the Worker when hosted.
 - Errors are problem-details documents (RFC 9457). An unhandled exception
@@ -98,8 +98,9 @@
   a sweep, runs inside `account_scope`, its error logging included.
   Otherwise its Sentry reports name no account.
 - The Apple app sends every API request and recording file through
-  `URLSession.crosstune`, never `URLSession.shared`. A response in the
-  shared URL cache stays on disk after sign-out.
+  `URLSession.crosstune`, or a session with the same configuration and a
+  longer timeout, never `URLSession.shared`. A response in the shared URL
+  cache stays on disk after sign-out.
 - An Apple link lookup goes through `URLSession.linkLookup`, which keeps
   no cache, cookies, or credentials, so one site's lookup carries
   nothing to another.
@@ -217,15 +218,19 @@
 
 ## Accounts and sign-in
 
-- Without an account, a feature that only the server can do, such as
-  saving audio from a link, offers an account instead. Never a sign-up
-  before a free feature or a purchase (`product.md`, Constraints).
+- Without an account, a feature that needs an account, such as saving
+  audio from a link, offers one instead. Never a sign-up before a free
+  feature or a purchase (`product.md`, Constraints).
 - Without an account, no location, link, or catalog data leaves the
-  device. The API gets only two requests, both without a token: the
-  region lookup, on a launch with no stored analytics choice, and the
-  public search (Links and playback). The search sends only its text,
-  providers, country, the random install ID, and the app's version and
-  platform.
+  device, except what a person sends in an import: a photo or a list that
+  they agreed to have read by AI, or a playlist link. The API gets only
+  these requests, all without a token: the region lookup, on a launch
+  with no stored analytics choice, the public search (Links and
+  playback), the public AI read, the public playlist read, and the import
+  limits. The search sends only its text, providers, country, the random
+  install ID, and the app's version and platform. The two import reads
+  send only their content, the same ID, and the same version and
+  platform. The API stores none of the content.
 - Without an account, the Apple app refuses a file the server would
   refuse, so every file can move to an account later.
 - Sign-in never loses device data.
@@ -267,20 +272,24 @@
 
 ## Links and playback
 
-- Every outbound fetch the API makes passes the address policy:
+- Every outbound fetch the API makes to an address from a person or a
+  page passes the address policy:
   - Public addresses only.
   - http and https only.
   - Every redirect hop checked.
   - The connection made to the checked address.
-- An import never downloads a media URL that a client sent. It reads the
-  source page again and downloads only from that source's host.
-- An import checks plan and room before it is queued and before it
-  downloads. The download stops at the room left, so an account with no
-  room cannot make the server fetch a file it will refuse.
+- An audio import from a link never downloads a media URL that a client
+  sent. It reads the source page again and downloads only from that
+  source's host.
+- An audio import from a link checks plan and room before it is queued
+  and before it downloads. The download stops at the room left, so an
+  account with no room cannot make the server fetch a file it will
+  refuse.
 - A failed link resolve gives an untitled link, never an error.
 - The Apple app looks up a pasted link on the device, https only, never
-  through the API, with or without an account. The web resolves through
-  the API. Both follow `fixtures/link-detection` and
+  through the API, with or without an account. A playlist link goes
+  through the API, because the services need the app's credentials. The
+  web resolves through the API. Both follow `fixtures/link-detection` and
   `fixtures/link-metadata`.
 - Every copy of URL cleanup stores an `http` link as `https`.
 - In-app search only for a service whose API allows a multi-user app on
@@ -289,11 +298,13 @@
   in the app. A service that gains or loses an API changes one adapter
   and no client.
 - All users share one credential per service. A 429 holds that service
-  until its `Retry-After`. A refused credential holds it too.
-- Every request to a search service spends that service's process-wide
-  budget first, retries, second lookups, and token requests included. A
-  search that the budget cannot cover reports the service unavailable
-  and does not call it.
+  until its `Retry-After`. A 429 to a playlist import holds playlist
+  imports only, never search. A refused credential holds the service
+  too.
+- Every request to a music service spends a process-wide budget for that
+  service first, retries and second lookups included. Imports have their
+  own budget, so an import never uses up search. A search that the budget
+  cannot cover reports the service unavailable and does not call it.
 - The public search, for the Apple app with no account, takes no token.
   It is limited per install ID and across all installs together. It
   spends its own budget per service, a fraction of the accounts', so

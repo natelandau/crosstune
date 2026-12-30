@@ -7,13 +7,18 @@ from collections import deque
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from crosstune.errors import UserBusyError
+from crosstune.errors import TooManyRequestsError, UserBusyError
 
 if TYPE_CHECKING:
     import uuid
     from collections.abc import Callable, Generator, Hashable
 
     from fastapi import Request
+
+    from crosstune.errors import LimitReason
+
+# How long a request refused for a slot is asked to wait, unless the slot's work takes longer.
+_SLOT_WAIT_SECONDS = 5.0
 
 
 class RateLimiter:
@@ -110,6 +115,43 @@ def _prune(hits: deque[float], cutoff: float) -> None:
         hits.popleft()
 
 
+def hit_own_and_shared(
+    own: RateLimiter,
+    key: Hashable,
+    shared: RateLimiter,
+    *,
+    own_reason: LimitReason,
+    shared_reason: LimitReason,
+    cost: int = 1,
+) -> tuple[float, LimitReason] | None:
+    """Count a caller's request against its own limit and the limit all callers share.
+
+    For a route open to callers with no account, where one caller's limit alone does not
+    bound what all of them spend.
+
+    Args:
+        own: The limit for each caller.
+        key: The caller, in `own`.
+        shared: The limit for all callers together.
+        own_reason: Why a request that `own` refuses is refused.
+        shared_reason: Why a request that `shared` refuses is refused.
+        cost: How many hits the request counts as.
+
+    Returns:
+        tuple[float, LimitReason] | None: None when both allow it, otherwise the seconds to
+        wait and which limit refused. A refused request counts against neither.
+    """
+    # Each limit is checked before either counts, so a refusal by one spends neither.
+    wait = own.wait(key, cost)
+    if wait is not None:
+        return wait, own_reason
+    wait = shared.hit("public", cost)
+    if wait is not None:
+        return wait, shared_reason
+    own.hit(key, cost)
+    return None
+
+
 class ConcurrencyLimiter:
     """Allow each key a fixed number of requests in flight at once, counted in process memory.
 
@@ -141,6 +183,34 @@ class ConcurrencyLimiter:
             self._held[key] = held
         else:
             self._held.pop(key, None)
+
+
+@contextmanager
+def concurrency_slot(
+    limiter: ConcurrencyLimiter,
+    key: Hashable,
+    *,
+    reason: LimitReason,
+    wait_seconds: float = _SLOT_WAIT_SECONDS,
+) -> Generator[None]:
+    """Hold one of `key`'s slots for slow work, and free it on every way out.
+
+    Args:
+        limiter: Counts the slots.
+        key: Who takes the slot, such as a user id.
+        reason: Why a request that finds no free slot is refused.
+        wait_seconds: How long a refused request is asked to wait. Fit it to how long the work
+            holds a slot, as a client tries again only a few times.
+
+    Raises:
+        TooManyRequestsError: When `key` already has as many in flight as it may.
+    """
+    if not limiter.try_acquire(key):
+        raise TooManyRequestsError(wait_seconds, reason=reason)
+    try:
+        yield
+    finally:
+        limiter.release(key)
 
 
 @contextmanager

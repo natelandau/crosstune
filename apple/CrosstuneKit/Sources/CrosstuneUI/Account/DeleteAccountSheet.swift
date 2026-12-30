@@ -33,7 +33,6 @@ public struct DeleteAccountSheet: View {
     static let confirmationText = "DELETE"
 
     let session: AccountSession
-    let counts: CountsState
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.spacing) private var spacing
@@ -41,6 +40,8 @@ public struct DeleteAccountSheet: View {
     @Environment(\.diagnostics) private var diagnostics
     @Environment(\.plan) private var planModel
     @Environment(\.purchases) private var purchases
+    @Environment(\.store) private var store
+    @State private var counts = CountsState.loading
     @State private var visit = AccountDeletionVisit()
     @State private var text = ""
     @State private var pending = false
@@ -56,9 +57,8 @@ public struct DeleteAccountSheet: View {
         return exportOnDevice.isRunning || exportOnDevice.exported != nil
     }
 
-    public init(session: AccountSession, counts: CountsState) {
+    public init(session: AccountSession) {
         self.session = session
-        self.counts = counts
     }
 
     /// Whether the count list is still loading, ready, or could not be read at all: the local
@@ -171,7 +171,25 @@ public struct DeleteAccountSheet: View {
             .interactiveDismissDisabled(pending)
             .onAppear { visit.opened(analytics) }
             .onDisappear { visit.closed(analytics) }
+            .task { await loadCounts() }
             .task { await listItemsOnDevice() }
+    }
+
+    /// Counts while the sheet shows: the delete itself runs on the server, so a missing store or a
+    /// failed query leaves out only the count list.
+    private func loadCounts() async {
+        // A sample has a store and no session that opened it.
+        guard let store = session.store ?? store else {
+            logger.error("No open store to count for the delete sheet")
+            counts = .unavailable
+            return
+        }
+        do {
+            counts = .available(try await store.accountCounts())
+        } catch {
+            logger.error("Could not count account data: \(error, privacy: .public)")
+            counts = .unavailable
+        }
     }
 
     private func listItemsOnDevice() async {

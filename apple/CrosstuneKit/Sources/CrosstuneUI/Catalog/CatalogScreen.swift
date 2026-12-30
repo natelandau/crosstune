@@ -101,7 +101,11 @@ private struct CatalogContent: View {
     @AppStorage(CatalogSortChoice.storageKey) private var sort = CatalogSortChoice.default
     @State private var pushed: String?
     @State private var showsFilters = false
-    @State private var showsImport = false
+    #if os(macOS)
+        @State private var showsImport = false
+    #else
+        @Environment(\.openShellSheet) private var openShellSheet
+    #endif
     @State private var isShown = false
     @State private var selection = TuneSelection()
     @State private var deleting: TuneDeleteQuestion?
@@ -191,7 +195,7 @@ private struct CatalogContent: View {
                 .columnTitled(macTitle)
                 .overlay {
                     if isEmptyCatalog {
-                        MacEmptyCatalog(room: emptyStateRoom, onAdd: newTune, onImport: { showsImport = true })
+                        MacEmptyCatalog(room: emptyStateRoom, onAdd: newTune, onImport: showImport)
                     }
                 }
             #else
@@ -257,9 +261,11 @@ private struct CatalogContent: View {
                     }
                 }
             #endif
-            .sheet(isPresented: $showsImport) {
-                ImportSheet(entry: .emptyCatalog)
-            }
+            #if os(macOS)
+                .sheet(isPresented: $showsImport) {
+                    ImportSheet(entry: .emptyCatalog)
+                }
+            #endif
             .task(id: store.map(ObjectIdentifier.init)) { offerRows = store.flatMap(AccountOfferRows.live) }
             .onAppear { isShown = true }
             .onDisappear { isShown = false }
@@ -600,10 +606,18 @@ private struct CatalogContent: View {
             Button(CatalogScreen.addTune, action: newTune)
                 .buttonStyle(.filled)
                 .emptyStatePart(2)
-            Button(ImportCopy.title) { showsImport = true }
+            Button(ImportCopy.title, action: showImport)
                 .buttonStyle(.tinted)
                 .emptyStatePart(3)
         }
+    }
+
+    private func showImport() {
+        #if os(macOS)
+            showsImport = true
+        #else
+            openShellSheet?(.importTunes(.emptyCatalog))
+        #endif
     }
 
     /// The empty state when a search or the filters match no tune.

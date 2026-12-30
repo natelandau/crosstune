@@ -106,6 +106,61 @@ struct PresentationClaimTests {
         #expect(host.contains("host: .settingsSheet, place: place"))
     }
 
+    /// A turn or a resize can make a layout, a page, or a row again, and a sheet that one of those
+    /// presents is lost with what the person typed in it. So these belong to the shell's own body.
+    @Test func theShellPresentsTheSheetsThatHoldTypedWork() throws {
+        let sources = try Self.readSources().map { source in
+            (
+                name: source.name,
+                text: SourceScan.iOSCompiled(SourceScan.withoutPreviews(SourceScan.withoutComments(source.text)))
+            )
+        }
+        func files(calling view: String) throws -> Set<String> {
+            let call = try Regex("\\b\(view)\\(")
+            return Set(sources.filter { $0.text.contains(call) }.map(\.name))
+        }
+        #expect(try files(calling: "ImportSheet") == ["ShellPresentedSheet.swift"])
+        // The export that the Plan sheet offers opens over the page of a recording.
+        #expect(
+            try files(calling: "ExportDataSheet") == ["ShellPresentedSheet.swift", "RecordingExportSheet.swift"])
+        #expect(try files(calling: "SettingsSheet") == ["SettingsSheetPresentation.swift"])
+        #expect(try files(calling: "DeleteAccountSheet") == ["ShellPresentedSheet.swift"])
+        // The offer after a purchase covers the window from the shell's own body.
+        #expect(
+            try files(calling: "SignInSheet") == ["ShellPresentedSheet.swift", "AfterPurchaseOffer.swift"])
+        let presenter = ".modifier(ShellPresentedSheets(place: place, host: .window))"
+        // With no opener, a button that opens one of these sheets does nothing and gives no error.
+        let opener = ".environment(\\.openShellSheet, ShellSheetOpener(place: place))"
+        let account = try #require(sources.first { $0.name == "AccountSections.swift" }).text
+        #expect(account.contains(".sheet(") == false)
+        #expect(account.contains(presenter) && account.contains(opener))
+
+        let shell = try #require(sources.first { $0.name == "AppShell.swift" }).text
+        let body = try #require(shell.firstRange(of: "var body: some View "))
+        let shellBody = SourceScan.call(in: shell, opening: body.upperBound)
+        #expect(shellBody.contains(".modifier(SettingsSheetPresentation(place: place))"))
+        #expect(shellBody.contains(presenter) && shellBody.contains(opener))
+        let settings = try #require(sources.first { $0.name == "SettingsSheet.swift" }).text
+        #expect(settings.contains(".modifier(ShellPresentedSheets(place: place, host: .settingsSheet))"))
+    }
+
+    /// Allowing AI in an import changes a row beside the one that opened it.
+    @Test func noRowOfTheSettingsWindowPresentsTheImport() throws {
+        let sources = try Self.readSources()
+        let presenters = sources.filter {
+            SourceScan.macCompiled(SourceScan.withoutComments($0.text)).contains(/\bImportSheet\(/)
+        }
+        #expect(Set(presenters.map(\.name)) == ["ImportExportSections.swift", "CatalogScreen.swift"])
+
+        let source = try #require(sources.first { $0.name == "ImportExportSections.swift" })
+        let chars = Array(SourceScan.macCompiled(SourceScan.withoutComments(source.text)))
+        let text = String(chars)
+        let card = try #require(text.firstRange(of: "MacFormSection("))
+        let open = text.distance(from: text.startIndex, to: card.upperBound) - 1
+        let onCard = SourceScan.modifiers(in: chars, after: SourceScan.matching(chars, from: open))
+        #expect(onCard.count { $0 == "sheet" } == text.ranges(of: ".sheet(").count)
+    }
+
     /// The update prompt's cover reads the shell's covers from the environment, so it sits inside
     /// the shell, above the lines that supply them; outside it the cover would claim nothing.
     @Test func theUpdatePromptCoversTheShellFromInsideIt() throws {
@@ -115,6 +170,23 @@ struct PresentationClaimTests {
         let openSheets = try #require(lines.firstIndex { $0.hasPrefix(".environment(\\.openSheets,") })
         let recordCover = try #require(lines.firstIndex { $0.hasPrefix(".environment(\\.recordCover,") })
         #expect(prompt < openSheets && prompt < recordCover)
+    }
+
+    /// Any page of the import can be closed or replaced, and the model waits for the answer. So the
+    /// question belongs to the whole sheet: on a page or a button, it would show nowhere once
+    /// another page is on screen.
+    @Test func everyPageOfTheImportCanAskBeforeItIsLost() throws {
+        let sources = try Self.readSources().map { (name: $0.name, text: SourceScan.withoutComments($0.text)) }
+        let places = sources.filter { $0.text.contains("DiscardQuestion(") }.map(\.name)
+        #expect(places == ["ImportSheet.swift"])
+
+        let sheet = try #require(sources.first { $0.name == "ImportSheet.swift" }).text
+        #expect(sheet.ranges(of: "DiscardQuestion(").count == 1)
+        for platform in [SourceScan.iOSCompiled(sheet), SourceScan.macCompiled(sheet)] {
+            #expect(platform.ranges(of: ".modifier(ImportLifecycle(").count == 1)
+            let lifecycle = try #require(platform.firstRange(of: "struct ImportLifecycle: ViewModifier "))
+            #expect(SourceScan.call(in: platform, opening: lifecycle.upperBound).contains("DiscardQuestion("))
+        }
     }
 
     /// The naming sheet opens over the location editor, so a rename that hid it from the scan

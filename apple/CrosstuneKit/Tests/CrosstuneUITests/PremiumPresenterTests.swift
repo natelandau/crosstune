@@ -279,11 +279,11 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
     }
 
     @Test(arguments: [
-        (settingsSheetShown: false, host: PlanSheetHost.window, other: PlanSheetHost.settingsSheet),
+        (settingsSheetShown: false, host: ShellSheetHost.window, other: ShellSheetHost.settingsSheet),
         (settingsSheetShown: true, host: .settingsSheet, other: .window),
     ])
     func onlyTheFrontmostHostShowsThePlanSheet(
-        settingsSheetShown: Bool, host: PlanSheetHost, other: PlanSheetHost
+        settingsSheetShown: Bool, host: ShellSheetHost, other: ShellSheetHost
     ) async throws {
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)

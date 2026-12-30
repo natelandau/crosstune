@@ -35,6 +35,11 @@ extension EnvironmentValues {
     /// Whether the shell's window is regular width. A sheet's own environment carries the
     /// presentation's size class rather than the window's, so the shell hands the window's down.
     @Entry var windowIsRegular = false
+    #if os(iOS)
+        /// The size of the shell's window, which a sheet over it cannot measure. Supplied by the shell;
+        /// zero outside it.
+        @Entry var windowSize = CGSize.zero
+    #endif
 }
 
 extension View {
@@ -42,12 +47,22 @@ extension View {
     /// commands that open sheets are disabled. In a regular-width iOS window the sheet is a
     /// centered form rather than page-sized.
     func shellSheet() -> some View {
-        claimsShellAsSheet()
-            #if os(iOS)
-                .modifier(FormSizing())
-                .presentationBackground(Palette.pageBackground)
-            #endif
+        #if os(iOS)
+            shellSheet(regularSize: .form)
+        #else
+            claimsShellAsSheet()
+        #endif
     }
+
+    #if os(iOS)
+        /// A ``shellSheet()`` with a size of its own in a regular-width window, for content that a
+        /// form is too narrow for.
+        func shellSheet(regularSize: ShellSheetSize) -> some View {
+            claimsShellAsSheet()
+                .modifier(ShellSheetSizing(size: regularSize))
+                .presentationBackground(Palette.pageBackground)
+        }
+    #endif
 
     /// A ``shellSheet()`` as tall as its content, `contentHeight` with its bars, so nothing in it
     /// sits below the fold. Full height where the screen is shorter than that, and until the
@@ -266,25 +281,59 @@ enum MenuCommandAvailability {
 }
 
 #if os(iOS)
-    /// Sizes a sheet as a centered form in a regular-width window; compact keeps the system's
-    /// full height. A full-screen cover ignores the sizing.
-    private struct FormSizing: ViewModifier {
-        @Environment(\.windowIsRegular) private var windowIsRegular
+    /// How large a sheet is in a regular-width window.
+    enum ShellSheetSize {
+        /// A centered form.
+        case form
+        /// The system's wider page.
+        case page
+    }
 
-        // One sizing that switches, rather than two branches, so a resize across the size
-        // classes keeps the sheet's content and what was typed in it.
+    /// Hands the size of the shell's window down as `windowSize`. A modifier of its own, so a resize
+    /// does not run the shell's whole body at each step.
+    struct WindowSizeSupply: ViewModifier {
+        @State private var windowSize = CGSize.zero
+
         func body(content: Content) -> some View {
-            content.presentationSizing(ShellFormSizing(isRegular: windowIsRegular))
+            content
+                .environment(\.windowSize, windowSize)
+                .onGeometryChange(for: CGSize.self) { geometry in
+                    // With the safe area, so the keyboard does not change it.
+                    let insets = geometry.safeAreaInsets
+                    return CGSize(
+                        width: geometry.size.width + insets.leading + insets.trailing,
+                        height: geometry.size.height + insets.top + insets.bottom)
+                } action: {
+                    windowSize = $0
+                }
         }
     }
 
-    private struct ShellFormSizing: PresentationSizing {
-        let isRegular: Bool
+    /// Sizes a sheet in a regular-width window; compact keeps the system's full height. A
+    /// full-screen cover ignores the sizing.
+    private struct ShellSheetSizing: ViewModifier {
+        let size: ShellSheetSize
+
+        @Environment(\.windowSize) private var windowSize
+
+        // The same sizing in every window. One that changes with the size class reaches a sheet too
+        // late when the window widens, and a second branch would lose what was typed in the sheet.
+        func body(content: Content) -> some View {
+            content.presentationSizing(WindowPresentationSizing(size: size, windowSize: windowSize))
+        }
+    }
+
+    private struct WindowPresentationSizing: PresentationSizing {
+        let size: ShellSheetSize
+        /// Not read. The system asks an open sheet for its size again only when its sizing is another
+        /// value, not when the window turns or changes its size.
+        let windowSize: CGSize
 
         func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
-            isRegular
-                ? FormPresentationSizing.form.proposedSize(for: root, context: context)
-                : AutomaticPresentationSizing.automatic.proposedSize(for: root, context: context)
+            switch size {
+            case .form: FormPresentationSizing.form.proposedSize(for: root, context: context)
+            case .page: PagePresentationSizing.page.proposedSize(for: root, context: context)
+            }
         }
     }
 #endif

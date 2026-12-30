@@ -43,7 +43,7 @@ export function TextField({
   /** A multiline field that grows with its text from `rows` tall, rather than scrolling. */
   grow?: boolean
   inputMode?: 'text' | 'numeric' | 'url'
-  enterKeyHint?: 'done' | 'next'
+  enterKeyHint?: 'done' | 'go' | 'next'
   isInvalid?: boolean
   /** The id of the message that describes the field, such as why it is refused. */
   describedBy?: string

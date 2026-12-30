@@ -74,6 +74,7 @@ function fakeEngine(): SyncEngine & { calls: number } {
     sync: vi.fn(async () => {
       engine.calls++
     }),
+    pullLatest: async () => true,
     status: () => 'idle' as const,
     lastSyncedAt: () => null,
     syncRunsStarted: () => 0,
@@ -83,6 +84,10 @@ function fakeEngine(): SyncEngine & { calls: number } {
     transferStatus: () => 'idle' as const,
     subscribeTransfer: () => () => {},
     resolveLink: async () => null,
+    resolveLinks: async () => ({ kind: 'failed' as const }),
+    readTunes: async () => ({ kind: 'failed' as const }),
+    readPlaylist: async () => ({ kind: 'failed' as const }),
+    readAllowance: async () => null,
     searchRecordings: async () => ({ kind: 'failed' as const }),
     searchPlaces: async () => ({ kind: 'failed' as const }),
     reversePlace: async () => ({ kind: 'failed' as const }),

@@ -61,6 +61,9 @@
         /// The first saved location: its sheet over the Mac Settings window's Recordings tab, and
         /// its page in Settings on iPhone and iPad.
         case savedLocations = "saved-locations"
+        /// The open source packages: their sheet over the Mac Settings window's General tab, and
+        /// the About page that opens them on iPhone and iPad.
+        case acknowledgements
         case welcome
         case signIn = "signin"
         /// The signed-out page with both notices: unsent work, and a deleted account's data.
@@ -265,6 +268,7 @@
                 case .deleteAccount: .account
                 case .stats: .stats
                 case .savedLocations: .category(.recordings)
+                case .acknowledgements: .category(.about)
                 default: nil
                 }
             }
@@ -280,6 +284,7 @@
                 case .deleteAccount, .stats: .account
                 case .musicServices: .tunes
                 case .savedLocations: .recordings
+                case .acknowledgements: .general
                 default: nil
                 }
             }

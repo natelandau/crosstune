@@ -121,8 +121,13 @@ class TidalToken:
             raise SearchAuthError(msg)
         response.raise_for_status()
         body = response.json()
+        try:
+            lifetime_seconds = float(body["expires_in"])
+        except OverflowError:
+            msg = "TIDAL gave a token lifetime too large for a number of seconds"
+            raise ValueError(msg) from None
         self._token = body["access_token"]
-        self._expires_at = self._clock() + float(body["expires_in"]) - _TIDAL_EARLY_RENEWAL_SECONDS
+        self._expires_at = self._clock() + lifetime_seconds - _TIDAL_EARLY_RENEWAL_SECONDS
         return self._token
 
     def invalidate(self) -> None:

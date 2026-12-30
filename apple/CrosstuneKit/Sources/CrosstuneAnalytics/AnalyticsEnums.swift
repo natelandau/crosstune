@@ -43,9 +43,46 @@ public enum ImportEntry: String, CaseIterable, Sendable {
     case emptyCatalog = "empty_catalog"
 }
 
-/// Which reader turned the pasted text into tunes.
+/// Where the person chose to import tunes from.
+public enum ImportSourceKind: String, CaseIterable, Sendable {
+    case photo
+    case googleSheets = "google_sheets"
+    /// Pasted text, also when it holds a link to a playlist.
+    case paste
+    case playlist
+    case file
+}
+
+/// What turned the source into tunes.
 public enum ImportReader: String, CaseIterable, Sendable {
+    /// The rules for a list, on this device.
     case plain
+    /// The columns of a table.
+    case table
+    case ai
+    case playlist
+    /// The lookup of links, for a list that holds nothing else.
+    case links
+}
+
+/// Why nothing could be read from a source.
+public enum ImportReadFailure: String, CaseIterable, Sendable {
+    case offline
+    case refused
+    case timedOut = "timed_out"
+    case notConfigured = "not_configured"
+    case freeLimit = "free_limit"
+    case dailyLimit = "daily_limit"
+    case monthlyLimit = "monthly_limit"
+    case privatePlaylist = "private_playlist"
+    case unreadableFile = "unreadable_file"
+    case other
+}
+
+/// What the person was asked to let AI read.
+public enum AIReadingKind: String, CaseIterable, Sendable {
+    case photos
+    case text
 }
 
 /// Where an import put its tunes.
@@ -316,6 +353,7 @@ public enum PremiumReason: String, CaseIterable, Sendable {
     case recordings
     case scans
     case plan
+    case aiReads = "ai_reads"
 }
 
 /// The action the plan held back, or the press that opened the Plan sheet.

@@ -105,6 +105,19 @@ async def test_apple_music_hits_are_normalized_links(
         assert hit.artwork_url == attributes["artwork"]["url"].replace("{w}x{h}", "300x300")
 
 
+async def test_a_title_that_cannot_be_sent_drops_only_its_own_hit(
+    mock_http: MockHttp, apple_token: AppleMusicToken
+) -> None:
+    body = _fixture("apple_music")
+    songs = body["results"]["songs"]["data"]
+    songs[0]["attributes"]["name"] = "Silver Spear \ud800"
+    mock_http.add(APPLE_SEARCH, httpx2.Response(200, content=json.dumps(body).encode()))
+    async with mock_http.client() as client:
+        hits = (await apple_music.adapter(apple_token)("silver spear", "US", client, TIMEOUT)).hits
+
+    assert [hit.provider_ref for hit in hits] == [song["id"] for song in songs[1:]]
+
+
 async def test_apple_music_uses_lowercase_storefront_and_bearer_token(
     mock_http: MockHttp, apple_token: AppleMusicToken
 ) -> None:

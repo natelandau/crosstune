@@ -86,11 +86,9 @@ struct MusicServicesChoices: View {
                 failure: showsFailure ? model.searchProvidersFailure : nil
             ) {
                 ForEach(searchableProviders, id: \.self) { provider in
-                    MacSettingsRow(MusicServicesChoices.label(provider)) {
-                        MacSettingsSwitch(
-                            MusicServicesChoices.label(provider),
-                            isOn: MusicServicesChoices.binding(provider, model: model))
-                    }
+                    MacSettingsSwitchRow(
+                        MusicServicesChoices.label(provider),
+                        isOn: MusicServicesChoices.binding(provider, model: model))
                 }
             }
         }

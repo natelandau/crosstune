@@ -12,4 +12,7 @@ interface ImportMetaEnv {
   readonly VITE_SITE_URL?: string
   readonly VITE_REVENUECAT_WEB_KEY?: string
   readonly VITE_STRIPE_PORTAL_URL?: string
+  readonly VITE_GOOGLE_CLIENT_ID?: string
+  readonly VITE_GOOGLE_PICKER_KEY?: string
+  readonly VITE_GOOGLE_PROJECT_NUMBER?: string
 }

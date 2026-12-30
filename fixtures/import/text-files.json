@@ -1,0 +1,47 @@
+[
+  {
+    "name": "utf-8-with-no-mark",
+    "bytes": "VHVuZSxOb3RlcwpSw6llbCBkdSBQcmludGVtcHMsbOKAmcOpdMOpCg==",
+    "text": "Tune,Notes\nRéel du Printemps,l’été\n"
+  },
+  {
+    "name": "utf-8-with-a-mark",
+    "bytes": "77u/VHVuZSxOb3RlcwpSw6llbCBkdSBQcmludGVtcHMsbOKAmcOpdMOpCg==",
+    "text": "Tune,Notes\nRéel du Printemps,l’été\n"
+  },
+  {
+    "name": "utf-16le-with-a-mark",
+    "bytes": "//5UAHUAbgBlACwATgBvAHQAZQBzAAoAUgDpAGUAbAAgAGQAdQAgAFAAcgBpAG4AdABlAG0AcABzACwAbAAZIOkAdADpAAoA",
+    "text": "Tune,Notes\nRéel du Printemps,l’été\n"
+  },
+  {
+    "name": "utf-16be-with-a-mark",
+    "bytes": "/v8AVAB1AG4AZQAsAE4AbwB0AGUAcwAKAFIA6QBlAGwAIABkAHUAIABQAHIAaQBuAHQAZQBtAHAAcwAsAGwgGQDpAHQA6QAK",
+    "text": "Tune,Notes\nRéel du Printemps,l’été\n"
+  },
+  {
+    "name": "windows-1252",
+    "bytes": "VHVuZSxOb3RlcwpS6WVsIGR1IFByaW50ZW1wcyxskul06Qo=",
+    "text": "Tune,Notes\nRéel du Printemps,l’été\n"
+  },
+  {
+    "name": "windows-1252-bytes-with-no-definition",
+    "bytes": "gIGNj5Cdn/8=",
+    "text": "€\u0081\u008d\u008f\u0090\u009dŸÿ"
+  },
+  {
+    "name": "one-wrong-byte-makes-the-file-windows-1252",
+    "bytes": "UsOpZWwg6XTp",
+    "text": "RÃ©el été"
+  },
+  {
+    "name": "wrong-byte-after-a-mark",
+    "bytes": "77u/UullbA==",
+    "text": "R\ufffdel"
+  },
+  {
+    "name": "empty-file",
+    "bytes": "",
+    "text": ""
+  }
+]

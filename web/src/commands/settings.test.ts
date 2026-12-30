@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { UserSettingsRow } from '../api/types'
+import { getAITurnedOff } from '../db/meta'
 import { pendingBatch, pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
+import { applyPullPage } from '../sync/apply'
 import { openTestDb } from '../test/db'
 import { PROVIDERS } from '../api/vocabulary'
 import {
+  isAIAllowed,
   SEARCHABLE_PROVIDERS,
   storedSearchProviders,
   storedTunerA4Hz,
   type LocalUserSettings,
 } from '../db/types'
 import {
+  setAIAllowed,
+  setAllAIAllowed,
   setAudioQuality,
   setInstruments,
   setNewTuneGenre,
@@ -120,6 +126,8 @@ describe('toggleInstrumentSetting', () => {
       new_tune_genre: null,
       new_tune_status: 'want_to_learn',
       tuner_a4_hz: 440,
+      ai_photos_allowed: false,
+      ai_text_allowed: false,
     })
     await toggleInstrumentSetting(db, 'user_1', 'five_string_banjo', true)
     const row = await db.user_settings.get(settingsId('user_1'))
@@ -139,6 +147,8 @@ describe('toggleInstrumentSetting', () => {
       new_tune_genre: null,
       new_tune_status: 'want_to_learn',
       tuner_a4_hz: 440,
+      ai_photos_allowed: false,
+      ai_text_allowed: false,
     })
     await toggleInstrumentSetting(db, 'user_1', 'five_string_banjo', true)
     const row = await db.user_settings.get(settingsId('user_1'))
@@ -211,6 +221,62 @@ describe('writeSettings', () => {
     expect((await pendingFor(db, 'user_settings', settingsId('user_1')))?.data).toMatchObject({
       future_field: 'kept',
     })
+  })
+})
+
+describe('the AI answers', () => {
+  const pushedAnswers = async () => {
+    const data = (await pendingFor(db, 'user_settings', settingsId('user_1')))?.data ?? {}
+    return Object.fromEntries(Object.entries(data).filter(([field]) => field.startsWith('ai_')))
+  }
+
+  it('setAIAllowed writes only the answer that was given', async () => {
+    await putStoredRow({ instruments: ['violin'] })
+    await setAIAllowed(db, 'user_1', 'photos', true)
+    const row = await db.user_settings.get(settingsId('user_1'))
+    expect(row?.instruments).toEqual(['violin'])
+    expect(isAIAllowed(row, 'photos')).toBe(true)
+    expect(isAIAllowed(row, 'text')).toBe(false)
+    expect(await pushedAnswers()).toEqual({ ai_photos_allowed: true })
+  })
+
+  it.each([true, false])('setAllAIAllowed writes both answers: %s', async (allowed) => {
+    await putStoredRow({ ai_photos_allowed: true })
+    await setAllAIAllowed(db, 'user_1', allowed)
+    expect(await pushedAnswers()).toEqual({ ai_photos_allowed: allowed, ai_text_allowed: allowed })
+  })
+
+  it('keeps on this device that the person turned AI off, until any yes', async () => {
+    const pullAnswer = async (allowed: boolean, updated_at: string) => {
+      // The answer here was pushed before, as one that waits is not replaced.
+      await db.outbox.clear()
+      const row = await db.user_settings.get(settingsId('user_1'))
+      const answers = { ai_photos_allowed: false, ai_text_allowed: allowed }
+      const pulled = { ...row, ...answers, updated_at, user_id: 'user_1' }
+      await applyPullPage(db, [{ table: 'user_settings', row: pulled as UserSettingsRow }], 1)
+    }
+    const yeses: (() => Promise<void>)[] = [
+      () => setAllAIAllowed(db, 'user_1', true),
+      () => setAIAllowed(db, 'user_1', 'text', true),
+      () => pullAnswer(true, '2026-09-12T10:00:00.000Z'),
+    ]
+    expect(await getAITurnedOff(db)).toBe(false)
+    for (const yes of yeses) {
+      await setAllAIAllowed(db, 'user_1', false)
+      expect(await getAITurnedOff(db)).toBe(true)
+      await yes()
+      expect(await getAITurnedOff(db)).toBe(false)
+    }
+    // A no from another device is not this person's answer here.
+    await pullAnswer(false, '2026-09-13T10:00:00.000Z')
+    expect(isAIAllowed(await db.user_settings.get(settingsId('user_1')), 'text')).toBe(false)
+    expect(await getAITurnedOff(db)).toBe(false)
+  })
+
+  it('allows nothing without a row, or with a deleted one', () => {
+    expect(isAIAllowed(null, 'photos')).toBe(false)
+    const deleted = { ai_photos_allowed: true, deleted_at: '2026-09-11T09:00:00.000Z' }
+    expect(isAIAllowed(deleted as LocalUserSettings, 'photos')).toBe(false)
   })
 })
 

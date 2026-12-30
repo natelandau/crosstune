@@ -7,7 +7,7 @@ const TIDAL_PATH = /^\/(?:browse\/)?(?:album\/\d+\/)?(track|album|playlist|video
 const ARCHIVE_PATH = /^\/details\/([A-Za-z0-9._-]+)/
 
 export const SLIPPERY_HILL_ORIGIN = 'https://www.slippery-hill.com'
-const SLIPPERY_HILL_FILES = '/system/files/'
+export const SLIPPERY_HILL_FILES = '/system/files/'
 const SLIPPERY_HILL_REF = /^(?:[A-Za-z0-9_~%()!*'+,.-]+\/)*[A-Za-z0-9_~%()!*'+,.-]+\.mp3$/i
 
 function typedRef(pattern: RegExp, url: URL): string | null {

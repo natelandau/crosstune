@@ -1,7 +1,7 @@
 // The pricing section: plan prices, bullets, and the chart that compares the plans.
 export const PRICING_TITLE = 'Free for every tune you play. Premium when you want more'
 export const PRICING_LEDE =
-  "Every account holds 5 recordings at a time for free. Premium adds unlimited recordings and 3 GB of storage. You don't need a card for a free account."
+  "Every account holds up to 5 recordings for free. Premium adds unlimited recordings and 3 GB of storage. You don't need a card for a free account."
 
 export const PRICES = { monthly: '$4.99', yearly: '$49.99', yearlySaving: '17%' }
 
@@ -24,7 +24,8 @@ export const PLAN_FREE = {
   bullets: [
     'Unlimited songs and lists, with lyrics, tunings, and filters',
     'Links to every music service, playing inside the app',
-    '5 recordings at a time',
+    'Import your existing tunes and recordings',
+    'Up to 5 recordings',
     'Offline use, sync to all your devices, and export',
     '100 MB of synced storage for recordings and scans',
   ],
@@ -36,6 +37,7 @@ export const PLAN_PREMIUM = {
   bullets: [
     'Everything in Free',
     'Unlimited recordings, within storage',
+    'Import handwritten or printed song lists from photos',
     '3 GB of storage, about 800 three-minute recordings',
   ],
 }
@@ -58,7 +60,7 @@ export const PLAN_CHART = {
     {
       name: 'Recordings',
       rows: [
-        { feature: 'Recordings', free: '5 at a time', premium: 'Unlimited, within storage' },
+        { feature: 'Recordings', free: 'Up to 5', premium: 'Unlimited, within storage' },
         { feature: 'Speed, pitch, loops, and Isolate', free: YES, premium: YES },
         { feature: 'Trim', free: YES, premium: YES },
       ],

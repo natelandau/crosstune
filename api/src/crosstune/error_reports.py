@@ -7,6 +7,7 @@ user's content, search text, coordinates, or a secret is dropped, scrubbed, or r
 from __future__ import annotations
 
 import re
+from asyncio import Future
 from collections import deque
 from collections.abc import Mapping, MappingView
 from contextlib import contextmanager
@@ -174,6 +175,7 @@ _SCRUBBED_KEYS = frozenset(
         # A search result's display lines, and the parts a picked name is built from.
         "displaylines",
         "title",
+        "track_title",
         "subtitle",
         "town",
         "lines",
@@ -184,6 +186,52 @@ _SCRUBBED_KEYS = frozenset(
         # The account's country, which place search leans toward.
         "country",
         "home",
+        # A photo or a list to import, and what could not be used from it.
+        "jpeg_base64",
+        "image_base64",
+        "text",
+        "not_imported",
+        # The parts of a found tune while its values are checked.
+        "words",
+        "word",
+        "word_indexes",
+        "tunes_by_title",
+        "unclear_urls",
+        "lowered",
+        "compact",
+        "after_name",
+        "key_text",
+        "mode_notes",
+        "names",
+        # A long text while it is split, and the lines above a part.
+        "line",
+        "line_start",
+        "headings",
+        "above",
+        "fitting",
+        "label",
+        "labels",
+        "piece",
+        "mark",
+        "markers",
+        "match",
+        # A playlist: its tracks as the service gives them, and where a part of it starts.
+        "included",
+        "included_tracks",
+        "playlist_entry",
+        "resource",
+        "track",
+        "tracks",
+        "track_id",
+        "artists",
+        "credited",
+        "performer",
+        "page_position",
+        "start_position",
+        "next_position",
+        # An outbound request's query and its answer, which hold search text or a playlist.
+        "params",
+        "chunks",
         # A pushed row's fields, as push validates and writes them.
         "data",
         "values",
@@ -208,8 +256,8 @@ _SCRUBBED_KEYS = frozenset(
 )
 # Request and response bodies, synced rows, and settings are all pydantic models, and their
 # fields hold user content or secrets; a selected row holds whatever its columns do. A repr
-# would print those fields where no key scrubber can reach them.
-_REDACTED_TYPES = (BaseModel, Row)
+# would print those fields where no key scrubber can reach them. A finished task prints its result.
+_REDACTED_TYPES = (BaseModel, Row, Future)
 # A repr turns the keys inside a container into text that no key scrubber can reach. Sentry asks
 # for the repr of a mapping, list, tuple, or set only past its depth limit, and of the others
 # at any depth.

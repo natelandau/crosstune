@@ -1,9 +1,11 @@
 """What the API sends to Sentry, and when."""
 
+import asyncio
 import json
 import logging
 import re
 import sys
+import uuid
 from collections import deque
 from datetime import UTC, datetime, timedelta
 
@@ -13,6 +15,8 @@ import sentry_sdk
 from fastapi import FastAPI
 from pydantic import BaseModel, ValidationError
 from sentry_sdk.envelope import Envelope
+from sentry_sdk.integrations.anthropic import AnthropicIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.transport import Transport
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,11 +34,22 @@ from crosstune.error_reports import (
     redacted_repr,
 )
 from crosstune.errors import install_error_handlers
+from crosstune.imports.allowance import InstallCaller, ReadLimits, reserve
+from crosstune.imports.found_values import check_found
+from crosstune.imports.playlists import PlaylistRef, read_playlist
+from crosstune.imports.prompt import TextTune
+from crosstune.imports.reader import ClaudeTuneReader, ReadFailedError
+from crosstune.imports.text_links import add_links
+from crosstune.imports.text_parts import split_text
 from crosstune.jobs.attempt import MAX_ATTEMPTS
 from crosstune.jobs.media import MediaError, Probe, run_media_tool
 from crosstune.jobs.runner import JobRunner
 from crosstune.links.resolve import ResolvedLink
 from crosstune.links.router import SearchResult
+from crosstune.links.search.backoff import Backoff
+from crosstune.links.search.budget import UNLIMITED
+from crosstune.links.search.registry import SearchTokens
+from crosstune.links.search.tokens import AppleMusicToken
 from crosstune.main import (
     API_TRACES_SAMPLE_RATE,
     SYNC_TRACES_SAMPLE_RATE,
@@ -44,11 +59,23 @@ from crosstune.main import (
 from crosstune.models import Job
 from crosstune.places.budget import DailyLimits, charge
 from crosstune.places.maps import PlaceHit
+from crosstune.ratelimit import RateLimiter
 from crosstune.sync.rules import RecordingRules
 from crosstune.trace_header import TraceIDHeader
-from crosstune.vocabulary import JobKind, MapsUsageKind
+from crosstune.vocabulary import ImportReadKind, JobKind, MapsUsageKind, Provider
 from tests.fakes import FakeMailer
-from tests.helpers import OEMBED, T1, change, fetch_user_id, og_html, push, recording, uid
+from tests.helpers import (
+    OEMBED,
+    T1,
+    change,
+    ec_pem,
+    fetch_user_id,
+    og_html,
+    push,
+    recording,
+    tidal_items,
+    uid,
+)
 
 DSN = "https://key@o1.ingest.sentry.io/1"
 # Kept out of the test body, whose source lines a report carries as context.
@@ -163,6 +190,7 @@ def _frame_report(local_variables: dict) -> dict:
                     "lat": "36.66",
                     "lon": "-80.92",
                     "params": {"loc": "36.66,-80.92"},
+                    "track_title": "silver spear",
                 }
             ),
             ["galax", "silver", "36.66", "80.92"],
@@ -473,6 +501,23 @@ async def test_an_unhandled_token_confirm_error_keeps_the_upload_token_out_of_se
     assert "upload-token-sentinel" not in _sent_event(live_sentry)
 
 
+@pytest.mark.anyio
+async def test_an_error_in_a_batch_lookup_keeps_the_links_out_of_sentry(
+    live_sentry, client, auth_headers, mocker
+) -> None:
+    mocker.patch("crosstune.links.router.resolve_link", side_effect=RuntimeError("boom"))
+    with pytest.raises(ExceptionGroup):
+        await client.post(
+            "/v1/links/resolve-batch",
+            json={"urls": ["https://private.example.com/privatewords"]},
+            headers=auth_headers("user_a"),
+        )
+    sentry_sdk.flush()
+
+    assert _frame(live_sentry, "_look_up_batch")["vars"]
+    _assert_kept_out(live_sentry, "privatewords")
+
+
 def test_sentry_drops_the_value_from_a_driver_encode_error() -> None:
     message = (
         "(sqlalchemy.dialects.postgresql.asyncpg.Error) <class 'asyncpg.exceptions.DataError'>: "
@@ -499,6 +544,238 @@ def test_sentry_drops_the_input_from_a_validation_error_message(live_sentry) -> 
     [exception] = _events(live_sentry)[0]["exception"]["values"]
     assert "input_value=<value redacted>, input_type=str]" in exception["value"]
     assert _UNKNOWN_PROVIDER_HIT["provider"] not in _sent_event(live_sentry)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["photo", "text"])
+async def test_an_error_while_reading_a_list_keeps_the_list_out_of_sentry(
+    live_sentry, mocker, kind
+) -> None:
+    mocker.patch("crosstune.imports.reader._found_tunes", side_effect=RuntimeError("boom"))
+    reader = ClaudeTuneReader(
+        Settings(anthropic_api_key="test-key"), http_client=httpx2.AsyncClient()
+    )
+    message = mocker.Mock(stop_reason="end_turn")
+    message.usage = mocker.Mock(input_tokens=1, output_tokens=1)
+    mocker.patch.object(reader, "_ask", return_value=message)
+    private = "privatewords"
+    try:
+        if kind == "photo":
+            await reader.read_photo(private)
+        else:
+            await reader.read_text(private)
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+    await reader.aclose()
+
+    # Only the reader's own frames: this test's locals hold the words on purpose.
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.reader"]
+    sent = json.dumps([frame["vars"] for frame in frames])
+    assert "answer_type" in sent
+    assert private not in sent
+
+
+@pytest.mark.parametrize("patched", ["_KEY_HEADING", "_kind_in_own_words", "_next_cut", "_labels"])
+def test_an_error_while_splitting_a_text_keeps_it_out_of_sentry(
+    live_sentry, mocker, patched: str
+) -> None:
+    broken = mocker.Mock(side_effect=RuntimeError("boom"))
+    broken.fullmatch.side_effect = RuntimeError("boom")
+    mocker.patch(f"crosstune.imports.text_parts.{patched}", broken)
+    try:
+        # A long line, so it is cut inside.
+        split_text("privatewords tunes\n" + "privatewords, " * 1000)
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.text_parts"]
+    assert frames
+    assert "privatewords" not in json.dumps([frame["vars"] for frame in frames])
+
+
+def test_a_finished_task_keeps_its_result_out_of_sentry(live_sentry) -> None:
+    async def fail() -> None:
+        async def find() -> str:
+            return "privatewords"
+
+        found = asyncio.create_task(find())
+        await found
+        raise RuntimeError
+
+    try:
+        asyncio.run(fail())
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+
+    assert "privatewords" not in json.dumps(_frame(live_sentry, "fail")["vars"])
+
+
+_UNREAD_TUNE = {
+    "key": None,
+    "modes": [],
+    "tuning": None,
+    "status": None,
+    "genre": None,
+    "tune_type": None,
+    "learned_from": None,
+    "hard_to_read": False,
+}
+
+
+@pytest.mark.parametrize(
+    ("tune", "patched", "results"),
+    [
+        pytest.param(
+            {"key": "privatewords", "modes": ["privatewords"]},
+            "parsed_key",
+            [RuntimeError("boom")],
+            id="key-and-modes",
+        ),
+        pytest.param(
+            {"tuning": "Cross A privatewords"},
+            "_compact_letters",
+            ["privatewords", RuntimeError("boom")],
+            id="tuning",
+        ),
+        pytest.param(
+            {"learned_from": f"privatewords, {'x' * 1000}"},
+            "_note",
+            [RuntimeError("boom")],
+            id="learned-from",
+        ),
+    ],
+)
+def test_an_error_while_checking_a_found_tune_keeps_it_out_of_sentry(
+    live_sentry, mocker, tune: dict, patched: str, results: list
+) -> None:
+    mocker.patch(f"crosstune.imports.found_values.{patched}", side_effect=results)
+    raw = TextTune.model_validate({**_UNREAD_TUNE, "title": "privatewords", **tune})
+    try:
+        check_found(raw)
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.found_values"]
+    assert len(frames) == 2
+    assert "privatewords" not in json.dumps([frame["vars"] for frame in frames]).lower()
+
+
+@pytest.mark.parametrize(
+    "patched",
+    ["_without_ending", "_opening_bracket", "_matched", "_only_tune", "_is_beside", "_with_links"],
+)
+def test_an_error_while_adding_links_keeps_the_list_out_of_sentry(
+    live_sentry, mocker, patched: str
+) -> None:
+    mocker.patch(f"crosstune.imports.text_links.{patched}", side_effect=RuntimeError("boom"))
+    raw = TextTune.model_validate({**_UNREAD_TUNE, "title": "privatewords"})
+    text = (
+        "[privatewords](https://privatewords.example) https://privatewords.example\n"
+        "privatewords\nhttps://privatewords.example"
+    )
+    try:
+        add_links([check_found(raw)], text)
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.text_links"]
+    assert frames
+    assert "privatewords" not in json.dumps([frame["vars"] for frame in frames]).lower()
+
+
+@pytest.mark.anyio
+async def test_an_error_in_an_import_read_keeps_the_list_out_of_sentry(
+    live_sentry, client, auth_headers, tune_reader
+) -> None:
+    tune_reader.error = RuntimeError("boom")
+    with pytest.raises(RuntimeError):
+        await client.post(
+            "/v1/import/read", json={"text": "privatewords"}, headers=auth_headers("user_a")
+        )
+    sentry_sdk.flush()
+
+    # Only the API's own frames: the fake reader's locals are not in production.
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.router"]
+    assert frames
+    assert "privatewords" not in json.dumps([frame["vars"] for frame in frames])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("patched", ["build_hit", "PlaylistResponse"])
+@pytest.mark.parametrize("provider", [Provider.APPLE_MUSIC, Provider.TIDAL])
+async def test_an_error_while_reading_a_playlist_keeps_it_out_of_sentry(
+    live_sentry, mocker, provider, patched
+) -> None:
+    mocker.patch(f"crosstune.imports.playlists.{patched}", side_effect=RuntimeError("boom"))
+    song = {"name": "privatewords", "artistName": "privatewords", "url": "privatewords"}
+    answers = {
+        Provider.APPLE_MUSIC: {
+            "data": [{"id": "privatewords", "type": "songs", "attributes": song}],
+            "next": "/privatewords?offset=234565432",
+        },
+        Provider.TIDAL: tidal_items(
+            ("privatewords", "privatewords", "privatewords"), cursor="privatewords_2"
+        ),
+    }
+    client = httpx2.AsyncClient(
+        transport=httpx2.MockTransport(lambda _: httpx2.Response(200, json=answers[provider]))
+    )
+    tokens = SearchTokens(
+        apple_music=AppleMusicToken(team_id="TEAM", key_id="KEY", private_key=ec_pem()),
+        tidal=mocker.AsyncMock(),
+    )
+    position = "123454321" if provider == Provider.APPLE_MUSIC else "privatewords"
+    try:
+        await read_playlist(
+            PlaylistRef(provider, "privatewords"),
+            position,
+            tokens=tokens,
+            client=client,
+            budget=UNLIMITED,
+            search_backoff=Backoff(),
+            playlist_backoff=Backoff(),
+            timeout=5.0,
+        )
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush()
+
+    frames = [f for f in _frames(live_sentry) if f["module"] == "crosstune.imports.playlists"]
+    assert len(frames) >= 2
+    sent = json.dumps([frame["vars"] for frame in frames])
+    assert not [text for text in ("privatewords", "123454321") if text in sent]
+
+
+def test_sentry_has_no_anthropic_integration(live_sentry) -> None:
+    client = sentry_sdk.get_client()
+    assert client.get_integration(LoggingIntegration) is not None
+    assert client.get_integration(AnthropicIntegration) is None
+
+
+@pytest.mark.anyio
+async def test_each_setup_error_of_the_claude_api_is_an_issue_of_its_own(live_sentry) -> None:
+    statuses = iter((400, 401, 401))
+    reader = ClaudeTuneReader(
+        Settings(anthropic_api_key="test-key"),
+        http_client=httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda _: httpx2.Response(next(statuses), json={}))
+        ),
+    )
+    for _ in range(3):
+        with pytest.raises(ReadFailedError):
+            await reader.read_text("Sally Ann")
+    sentry_sdk.flush()
+    await reader.aclose()
+
+    reports = [e for e in _events(live_sentry) if e.get("logger") == "crosstune.imports.reader"]
+    bad_photo, bad_key, bad_key_again = [report.get("fingerprint") for report in reports]
+    assert bad_photo != bad_key
+    assert bad_key == bad_key_again
 
 
 def test_sentry_scrubs_apple_maps_place_fields_from_frames() -> None:
@@ -706,6 +983,44 @@ async def test_each_maps_use_report_is_an_issue_of_its_own(
     assert len(reports) == 8
     assert len({tuple(report["fingerprint"]) for report in reports}) == 8
     assert "fingerprint" not in after
+
+
+@pytest.mark.anyio
+async def test_high_import_use_is_reported_for_installs_and_for_everyone(
+    live_sentry, engine, verify_session
+) -> None:
+    limits = ReadLimits(
+        free_total=1,
+        per_account=1,
+        per_account_month=None,
+        per_install=10,
+        without_account=5,
+        everyone=10,
+    )
+    install = InstallCaller(
+        install_id=uuid.uuid4(),
+        limiters={ImportReadKind.TEXT: RateLimiter(limit=10, window_seconds=60)},
+    )
+    # The sixth is refused by the limit of all installs, so it is not reported for everyone.
+    async with make_sessionmaker(engine)() as session, session.begin():
+        for _ in range(6):
+            await reserve(
+                session,
+                caller=install,
+                kind=ImportReadKind.TEXT,
+                limits=limits,
+                now=datetime(2026, 11, 14, 12, tzinfo=UTC),
+            )
+    sentry_sdk.flush()
+
+    reports = _events(live_sentry)
+    assert [(report["extra"]["callers"], report["extra"]["count"]) for report in reports] == [
+        ("without_account", 3),
+        ("without_account", 4),
+        ("everyone", 5),
+    ]
+    assert len({tuple(report["fingerprint"]) for report in reports}) == 3
+    assert str(install.install_id) not in str(reports)
 
 
 @pytest.mark.anyio

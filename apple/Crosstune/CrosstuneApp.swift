@@ -45,6 +45,7 @@ struct CrosstuneApp: App {
     /// Nil in a build with no RevenueCat key, which offers no purchase.
     private let purchases: (any PurchaseClient)?
     private let stripePortalURL: URL?
+    private let googleClientID: String?
     private let appStoreURL: URL?
     private let testFlightURL: URL?
     #if os(iOS)
@@ -98,6 +99,7 @@ struct CrosstuneApp: App {
         }
         self.purchases = purchases
         stripePortalURL = configuration.stripePortalURL
+        googleClientID = configuration.googleClientID
         appStoreURL = UpdatePromptText.appStoreURL(id: configuration.appStoreID)
         testFlightURL = UpdatePromptText.testFlightURL(id: configuration.appStoreID)
         // Before any window can start an export, so only files a past run left behind go.
@@ -165,6 +167,7 @@ struct CrosstuneApp: App {
                 .environment(\.updatePromptClaim, updatePromptClaim)
                 .environment(\.purchases, purchases)
                 .environment(\.stripePortalURL, stripePortalURL)
+                .environment(\.googleClientID, googleClientID)
                 .environment(\.appStoreURL, appStoreURL)
                 .environment(\.testFlightURL, testFlightURL)
                 .environment(\.placeSearch, MapKitPlaceSearch.self)
@@ -251,6 +254,7 @@ struct CrosstuneApp: App {
                     .environment(\.plan, plan)
                     .environment(\.purchases, purchases)
                     .environment(\.stripePortalURL, stripePortalURL)
+                    .environment(\.googleClientID, googleClientID)
                     .environment(\.store, session.store)
                     .environment(\.locationAccess, locationAccess)
                     .environment(session.syncEngine)

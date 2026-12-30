@@ -14,11 +14,12 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from crosstune.config import Settings
 from crosstune.db.engine import make_sessionmaker
+from crosstune.imports.reader import ClaudeTuneReader
 from crosstune.main import create_app
 from crosstune.storage.prefixed import PrefixedStore
 from crosstune.storage.r2 import R2Store
 from crosstune.users.apple import AppleRestSignIn
-from tests.fakes import FakeObjectStore
+from tests.fakes import FakeObjectStore, FakeTuneReader
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -87,6 +88,27 @@ async def test_lifespan_leaves_an_injected_http_client_open(database_url: str) -
 
     assert not client.is_closed
     await client.aclose()
+
+
+async def test_lifespan_builds_and_closes_its_own_tune_reader(database_url: str) -> None:
+    app = create_app(Settings(database_url=database_url, anthropic_api_key="test-key"))
+
+    async with app.router.lifespan_context(app):
+        reader = app.state.tune_reader
+        assert isinstance(reader, ClaudeTuneReader)
+        assert not reader._client.is_closed()
+
+    assert reader._client.is_closed()
+
+
+async def test_lifespan_leaves_an_injected_tune_reader_in_place(database_url: str) -> None:
+    app = create_app(Settings(database_url=database_url, anthropic_api_key="test-key"))
+    # It has no `aclose`, so closing it fails the test.
+    fake = FakeTuneReader()
+    app.state.tune_reader = fake
+
+    async with app.router.lifespan_context(app):
+        assert app.state.tune_reader is fake
 
 
 async def test_lifespan_leaves_object_store_none_without_r2_settings(database_url: str) -> None:

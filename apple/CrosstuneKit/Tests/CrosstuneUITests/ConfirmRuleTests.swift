@@ -67,7 +67,7 @@ struct ConfirmRuleTests {
     @Test func importDisablesContinueAndAddOnlyForInvalidInput() throws {
         let blocks = try Self.confirmBlocks(in: "Import/ImportSheet.swift")
         #expect(blocks.count == 1)
-        #expect(blocks.flatMap(Self.disabledConditions) == ["!model.hasTextToReview", "!model.hasTunesToAdd"])
+        #expect(blocks.flatMap(Self.disabledConditions) == ["!model.isReadyToContinue", "!model.hasTunesToAdd"])
     }
 
     @Test func findsADisabledConditionAcrossLines() {

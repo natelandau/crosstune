@@ -20,10 +20,13 @@ public struct PushResult: Sendable {
     /// On a stale user tune result: the deleted tune this edit is newer than, which the client
     /// can bring back by sending its copy of the tune again.
     public var revivableTuneID: String?
+    /// On a settings result: this device held the stored row when it pushed, so a no to AI in the
+    /// result is one that the person could know here. False when the server does not say.
+    public var sawLatestRow: Bool
 
     public init(
         table: SyncTable, id: String, status: Status, reason: String? = nil, row: JSONObject? = nil,
-        revived: Bool = false, revivableTuneID: String? = nil
+        revived: Bool = false, revivableTuneID: String? = nil, sawLatestRow: Bool = false
     ) {
         self.table = table
         self.id = id
@@ -32,6 +35,7 @@ public struct PushResult: Sendable {
         self.row = row
         self.revived = revived
         self.revivableTuneID = revivableTuneID
+        self.sawLatestRow = sawLatestRow
     }
 }
 
@@ -218,6 +222,10 @@ extension StoreWriter {
                     let kept = RevivalKeptRow(
                         table: entry.tableName, id: entry.rowID, keptUpdatedAt: stored.updatedAt, pulled: row)
                     keptFiled[tuneID, default: []].append(kept)
+                } else if entry.tableName == .userSettings {
+                    // A no that the server does not have yet stays queued.
+                    let isSettled = try applySettings(row, isWaitingChangeOlder: true, from: result)
+                    if !isSettled { return }
                 } else {
                     try decodeWireRow(table: entry.tableName, row).save()
                 }
@@ -237,7 +245,11 @@ extension StoreWriter {
                 current?.seq == entry.seq && current?.updatedAt == entry.updatedAt
                 && Set(current?.cascaded ?? []) == Set(entry.cascaded ?? [])
             guard unchanged else {
-                try advanceServerSeqIfStoredAsSent(entry, result)
+                if entry.tableName != .userSettings {
+                    try advanceServerSeqIfStoredAsSent(entry, result)
+                } else if result.status != .invalid, let row = result.row {
+                    _ = try applySettings(row, isWaitingChangeOlder: false, from: result)
+                }
                 continue
             }
 
@@ -335,8 +347,9 @@ extension StoreWriter {
 
     /// Applies one page of pulled rows: a row with no newer local write pending overwrites the
     /// local one with the server's (no re-enqueue, no re-stamping), and the cursor advances to
-    /// `nextSince` regardless. A pending upsert it overwrites is dropped, since the pull carries
-    /// what that upsert would have pushed. A pending delete, or a pending upsert that names rows
+    /// `nextSince` regardless. A settings row keeps to its own rules for the answers about AI (see
+    /// ``applySettings(_:isWaitingChangeOlder:from:)``). A pending upsert it overwrites is dropped, since
+    /// the pull carries what that upsert would have pushed. A pending delete, or a pending upsert that names rows
     /// in `cascaded`, always stays queued for the server to judge: it carries rows tombstoned
     /// locally that only the server's answer to it restores. While a queued edit brings back a
     /// tune the pull deletes, the tune's rows stay live (see ``heldTuneIDsForPull(_:pending:holds:)``),
@@ -352,7 +365,13 @@ extension StoreWriter {
         for (table, wire) in rows {
             var pulled = try decodeWireRow(table: table, wire)
             let key = RowKey(table: table, id: pulled.id)
-            if let entry = pending[key], entry.updatedAt > pulled.updatedAt { continue }
+            let isSkipped = pending[key].map { $0.updatedAt > pulled.updatedAt } ?? false
+            if table == .userSettings {
+                let isSettled = try applySettings(wire, isWaitingChangeOlder: !isSkipped)
+                if isSettled, let seq = pending[key]?.seq { supersededSeqs.append(seq) }
+                continue
+            }
+            if isSkipped { continue }
             if !held.isEmpty,
                 let kept = try rowKeptForRevival(
                     table, id: pulled.id, wire, pulledUpdatedAt: pulled.updatedAt, held: held)

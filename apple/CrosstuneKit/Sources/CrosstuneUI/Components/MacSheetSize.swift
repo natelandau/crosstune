@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import SwiftUI
 
 /// How big a sheet opens on the Mac, where a sheet sizes to its frame rather than the screen.
@@ -11,6 +12,9 @@ struct MacSheetSize {
     var idealHeight: CGFloat?
     /// The tallest a fitted sheet grows, nil for a sheet sized by its minimum and ideal.
     var maxHeight: CGFloat?
+    /// Opens the sheet at its ideal width and lets the person drag its edges. The system opens any
+    /// other sheet at its least width and fixes its size.
+    var isResizable = false
 
     var isFitted: Bool { maxHeight != nil }
 
@@ -55,6 +59,24 @@ struct MacSheetSize {
 
         /// The tallest a sheet over the Settings window may be, a little short of the window.
         private static var settingsTallest: CGFloat { MacSettingsTabs.size.height - 10 }
+
+        /// The import sheet over `window`: as large as the window has room for, up to a size that
+        /// holds the columns of a table beside the questions. The person can drag it to another size.
+        ///
+        /// The Settings window is too small for the columns, so a sheet from there takes its room
+        /// from the screen, as one with no window does.
+        @MainActor static func importing(from entry: ImportEntry, over window: NSWindow?) -> MacSheetSize {
+            let least = CGSize(width: 720, height: 440)
+            // Leaves some of the window or the screen in view around the sheet.
+            let margin: CGFloat = 80
+            // The screen without its menu bar and Dock.
+            let screenRoom = (window?.screen ?? NSScreen.main)?.visibleFrame.size
+            let room = (entry == .settings ? nil : window?.frame.size) ?? screenRoom ?? least
+            return MacSheetSize(
+                minWidth: least.width, idealWidth: min(max(room.width - margin, least.width), 1160),
+                minHeight: least.height, idealHeight: min(max(room.height - margin, least.height), 680),
+                isResizable: true)
+        }
     }
 #endif
 
@@ -68,9 +90,10 @@ extension View {
                         .frame(maxHeight: maxHeight)
                         .presentationSizing(.fitted)
                 } else {
-                    frame(
+                    let sized = frame(
                         minWidth: size.minWidth, idealWidth: size.idealWidth, minHeight: size.minHeight,
                         idealHeight: size.idealHeight)
+                    if size.isResizable { sized.presentationSizing(.fitted) } else { sized }
                 }
             }
         #else

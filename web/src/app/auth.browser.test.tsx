@@ -1,5 +1,5 @@
 import { act, renderHook, screen } from '@testing-library/react'
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import Dexie from 'dexie'
 import { page } from 'vitest/browser'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -42,7 +42,11 @@ import {
   KEPT_WORK_NOTICE,
   REVIEW,
 } from '../features/account/keptDataCopy'
+import { rememberedLocation, rememberLocation } from '../layout/destinations'
+import { clearSessionState } from '../ui/clearSessionState'
 import { AuthGate } from './AuthGate'
+import type { AppRouter } from './router'
+import { SignedInApp } from './SignedInApp'
 
 const clerk = vi.hoisted(() => ({
   isLoaded: true,
@@ -86,6 +90,36 @@ vi.mock('@clerk/react', () => ({
   },
 }))
 
+interface FirstDraw {
+  address: string
+  /** Where the entry is in the browser's history, which the router needs to hold Back. */
+  index: unknown
+  search: string
+  place: string | undefined
+  catalog: string | undefined
+}
+
+const app = vi.hoisted(() => ({
+  /** What each account's app could read when it was first drawn. */
+  firstDraws: new Map<string, FirstDraw>(),
+}))
+
+vi.mock('./AppData', () => ({
+  AppData: ({ router }: { router: AppRouter }) => {
+    const { userId } = useAuthSession()
+    const place = useOpenPlace()?.key
+    if (!app.firstDraws.has(userId))
+      app.firstDraws.set(userId, {
+        address: router.state.location.pathname,
+        index: (history.state as { idx?: unknown } | null)?.idx,
+        search: readSearchQuery('catalog'),
+        place,
+        catalog: rememberedLocation('catalog'),
+      })
+    return null
+  },
+}))
+
 const START_URL = location.href
 
 /** A clock the test advances by hand, so the grace period never waits on real time. */
@@ -120,6 +154,13 @@ function Child() {
       user:{session.userId} offline:{String(session.offline)}
     </p>
   )
+}
+
+/** Shows the account that it was first drawn for, like any state of the app under the gate. */
+function OpenedAs() {
+  const { userId } = useAuthSession()
+  const [openedAs] = useState(userId)
+  return <p>opened as {openedAs}</p>
 }
 
 function setOnline(online: boolean) {
@@ -408,6 +449,88 @@ describe('AuthGate', () => {
       </AuthGate>,
     )
     await expect.element(page.getByText('user:user_4 offline:true')).toBeVisible()
+  })
+
+  it('starts the app anew when Clerk loads with another account than the remembered one', async () => {
+    clerk.isLoaded = false
+    setOnline(false)
+    rememberUser('user_5')
+    const openedAs = (userId: string) => page.getByText(`opened as ${userId}`)
+    // A new element each time, as the same one is not drawn again.
+    const gate = () => (
+      <AuthGate>
+        <OpenedAs />
+      </AuthGate>
+    )
+    const { rerender } = renderWithProviders(gate())
+    await expect.element(openedAs('user_5')).toBeVisible()
+    clerk.isLoaded = true
+    clerk.userId = 'user_6'
+    rerender(gate())
+    await expect.element(openedAs('user_6')).toBeVisible()
+  })
+
+  describe('what the app first shows once Clerk loads', () => {
+    const TUNE = '/catalog/tune-of-the-remembered-one'
+    const INDEX = 3
+    const KEPT: FirstDraw = {
+      address: TUNE,
+      index: INDEX,
+      search: 'soldier',
+      place: 'name:the barn',
+      catalog: TUNE,
+    }
+    const CLEARED: FirstDraw = {
+      address: '/',
+      index: INDEX,
+      search: '',
+      place: undefined,
+      catalog: undefined,
+    }
+    // A new element each time, as the same one is not drawn again.
+    const gate = () => (
+      <AuthGate>
+        <SignedInApp />
+      </AuthGate>
+    )
+
+    beforeEach(() => {
+      app.firstDraws.clear()
+      history.replaceState({ idx: INDEX }, '', TUNE)
+      writeSearchQuery('catalog', 'soldier')
+      setOpenPlace({ key: 'name:the barn', recordingIds: ['r1'] })
+      rememberLocation('catalog', TUNE)
+      return clearSessionState
+    })
+
+    it.each([
+      ['another account, after the app opened offline', { isSame: false, isOffline: true }],
+      ['another account, before the app opened', { isSame: false, isOffline: false }],
+      ['the same account', { isSame: true, isOffline: true }],
+    ])('%s', async (_, { isSame, isOffline }) => {
+      const rememberedId = `user_${crypto.randomUUID()}`
+      const loadedId = isSame ? rememberedId : `user_${crypto.randomUUID()}`
+      rememberUser(rememberedId)
+      clerk.isLoaded = false
+      setOnline(!isOffline)
+      const { rerender } = renderWithProviders(gate())
+      if (isOffline) await expect.poll(() => app.firstDraws.get(rememberedId)).toEqual(KEPT)
+      clerk.isLoaded = true
+      clerk.userId = loadedId
+      rerender(gate())
+      await expect.poll(() => app.firstDraws.get(loadedId)).toEqual(isSame ? KEPT : CLEARED)
+      // The start page leads on to the catalog, which must happen before the next test.
+      if (!isSame) await expect.poll(() => location.pathname).toBe('/catalog')
+    })
+
+    it('the page of a link that was opened before the sign-in', async () => {
+      const userId = `user_${crypto.randomUUID()}`
+      const { rerender } = renderWithProviders(gate())
+      await expect.element(page.getByText(WELCOME_REASON)).toBeVisible()
+      clerk.userId = userId
+      rerender(gate())
+      await expect.poll(() => app.firstDraws.get(userId)?.address).toBe(TUNE)
+    })
   })
 
   it('keeps a locally signed-out user out and ends the session Clerk still holds', async () => {

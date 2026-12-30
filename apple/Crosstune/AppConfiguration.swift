@@ -16,6 +16,8 @@ struct AppConfiguration {
     let stripePortalURL: URL?
     /// The app's Apple ID, for its App Store page. Nil leaves the update prompt with no link.
     let appStoreID: String?
+    /// Nil shows the import from Google Sheets as coming soon.
+    let googleClientID: String?
 
     static let main = AppConfiguration(bundle: .main)
 
@@ -42,5 +44,6 @@ struct AppConfiguration {
         revenueCatAPIKey = optional("RevenueCatAPIKey")
         stripePortalURL = optional("StripePortalURL").flatMap(URL.init(string:))
         appStoreID = optional("CrosstuneAppStoreID")
+        googleClientID = optional("GoogleClientID")
     }
 }

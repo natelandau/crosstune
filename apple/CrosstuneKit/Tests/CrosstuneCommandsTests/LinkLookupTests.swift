@@ -9,10 +9,11 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
         case failure
         /// Never answers.
         case stall
-        /// Sends one byte at a time, often enough that no request times out, and never finishes.
+        /// Sends one byte at a time, and never finishes.
         case trickle
         /// Sends `body` in chunks, one at a time, until all are sent or the lookup stops reading.
         case page(Data)
+        case status(Int)
         /// Sends `head`, then filler in chunks, and never finishes, so a lookup ends only by
         /// stopping its read.
         case endlessPage(head: Data)
@@ -27,9 +28,12 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
     private static let chunk = 64 * 1024
     private let stopped = Mutex(false)
 
+    /// A session whose requests wait for data without a limit. That limit is always real time, and the
+    /// other tests can hold every thread for longer than any that a lookup sets.
     static func session(host: String, answer: Answer) -> URLSession {
         state.withLock { $0.answers[host] = answer }
         let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = .greatestFiniteMagnitude
         configuration.protocolClasses = [StubLinkSite.self]
         return URLSession(configuration: configuration)
     }
@@ -64,6 +68,12 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
             else { return }
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             send(body, from: 0)
+        case .status(let status):
+            guard let url = request.url,
+                let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
+            else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
         case .endlessPage(let head):
             guard let url = request.url,
                 let response = HTTPURLResponse(
@@ -176,7 +186,7 @@ final class ManualClock: Clock {
     }
 }
 
-struct LinkLookupTests {
+@Suite(.timeLimit(.minutes(1))) struct LinkLookupTests {
     @Test func unreachableSiteGivesUntitledLink() async {
         let raw = "https://unreachable.example/a?utm_source=x&b=1#top"
         let lookup = LinkLookup(session: StubLinkSite.session(host: "unreachable.example", answer: .failure))
@@ -187,13 +197,34 @@ struct LinkLookupTests {
         #expect(link.url == "https://unreachable.example/a?b=1")
     }
 
+    /// An import stops asking a service that does not work, and only such a one.
+    @Test(arguments: [
+        ("status404.example", StubLinkSite.Answer.status(404), true), ("status401.example", .status(401), true),
+        ("status403.example", .status(403), true), ("status429.example", .status(429), false),
+        ("status503.example", .status(503), false), ("failure.example", .failure, false),
+        // Apple's lookup says so when it gets too many requests.
+        ("itunes.apple.com", .status(403), false),
+    ])
+    func tellsALinkWithNoTitleFromAServiceThatDoesNotWork(
+        host: String, answer: StubLinkSite.Answer, isAnswer: Bool
+    ) async {
+        let raw =
+            host == "itunes.apple.com"
+            ? "https://music.apple.com/us/song/the-silver-spear/1440833090" : "https://\(host)/tune"
+        let lookup = LinkLookup(session: StubLinkSite.session(host: host, answer: answer), clock: ManualClock())
+
+        let link = try? await lookup.lookUp(raw)
+
+        #expect(link == (isAnswer ? unresolvedLink(raw) : nil))
+    }
+
     @Test(arguments: [
         ("stalled.example", StubLinkSite.Answer.stall), ("trickling.example", StubLinkSite.Answer.trickle),
     ])
     func siteThatNeverFinishesGivesUpAtTheDeadline(host: String, answer: StubLinkSite.Answer) async {
         let clock = ManualClock()
         let lookup = LinkLookup(
-            session: StubLinkSite.session(host: host, answer: answer), timeout: .milliseconds(50), clock: clock)
+            session: StubLinkSite.session(host: host, answer: answer), limit: .milliseconds(150), clock: clock)
         var deadlines = clock.deadlines.makeAsyncIterator()
 
         async let link = lookup.resolve("https://\(host)/page")
@@ -207,7 +238,8 @@ struct LinkLookupTests {
     @Test func readsAtMostThePageCap() async {
         let head = Data("<html><head><title>Bonaparte's Retreat</title></head><body>".utf8)
         let lookup = LinkLookup(
-            session: StubLinkSite.session(host: "large.example", answer: .endlessPage(head: head)))
+            session: StubLinkSite.session(host: "large.example", answer: .endlessPage(head: head)),
+            clock: ManualClock())
 
         let link = await lookup.resolve("https://large.example/tune")
 
@@ -215,14 +247,18 @@ struct LinkLookupTests {
         #expect(link.title == "Bonaparte's Retreat")
     }
 
+    /// The smaller answer shows that only the size takes the title away.
     @Test func answerOverTheJSONCapGivesUntitledLink() async {
-        let title = Data(#"{"title": "Bonaparte's Retreat", "pad": ""#.utf8)
-        let answer = title + Data(repeating: UInt8(ascii: "a"), count: 300_000) + Data(#""}"#.utf8)
-        let lookup = LinkLookup(session: StubLinkSite.session(host: "www.youtube.com", answer: .page(answer)))
+        for (size, title) in [(200_000, "Bonaparte's Retreat"), (300_000, nil)] as [(Int, String?)] {
+            let start = Data(#"{"title": "Bonaparte's Retreat", "pad": ""#.utf8)
+            let answer = start + Data(repeating: UInt8(ascii: "a"), count: size) + Data(#""}"#.utf8)
+            let lookup = LinkLookup(
+                session: StubLinkSite.session(host: "www.youtube.com", answer: .page(answer)), clock: ManualClock())
 
-        let link = await lookup.resolve("https://youtu.be/dQw4w9WgXcQ")
+            let link = await lookup.resolve("https://youtu.be/dQw4w9WgXcQ")
 
-        #expect(link == unresolvedLink("https://youtu.be/dQw4w9WgXcQ"))
+            #expect(link.title == title, "an answer of \(size) bytes")
+        }
     }
 
     @Test func requestsOnlyHTTPSAddresses() async {

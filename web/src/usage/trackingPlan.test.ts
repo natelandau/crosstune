@@ -106,13 +106,24 @@ const SAMPLES: { [N in EventName]: EventProps[N] } = {
   tunes_added_to_list: { list_id: ID_1, count_bucket: '200+' },
   tunes_removed_from_list: { list_id: ID_1, count_bucket: '1-9', source: 'player' },
   import_started: { entry: 'settings' },
+  import_source_chosen: { import_source: 'photo' },
+  import_read_failed: { import_source: 'playlist', reason: 'private_playlist' },
+  ai_reading_answered: { kind: 'photos', allowed: true },
   import_reviewed: {
+    import_source: 'paste',
     reader: 'plain',
     count_bucket: '10-49',
     duplicate_bucket: '1-9',
     has_warnings: true,
   },
-  import_completed: { reader: 'plain', count_bucket: '10-49', skipped_bucket: '0', list: 'new' },
+  import_completed: {
+    import_source: 'google_sheets',
+    reader: 'table',
+    count_bucket: '10-49',
+    merged_bucket: '1-9',
+    skipped_bucket: '0',
+    list: 'new',
+  },
   recording_started: { source: 'any_screen' },
   recording_page_opened: { recording_id: ID_2, layout: 'wide', source: 'recordings' },
   recording_saved: {
@@ -263,6 +274,7 @@ const SETTING_SAMPLES: SettingChange[] = [
   { setting: 'download_all', value: false },
   { setting: 'new_tune_status', value: 'learning' },
   { setting: 'new_tune_genre_set', value: true },
+  { setting: 'read_lists_with_ai', value: true },
 ]
 
 const FULL_PERSON: Required<PersonProperties> = {
@@ -279,6 +291,7 @@ const FULL_PERSON: Required<PersonProperties> = {
   setting_download_all: true,
   setting_new_tune_status: 'known',
   setting_new_tune_genre_set: false,
+  setting_read_lists_with_ai: true,
   test_account: false,
 }
 

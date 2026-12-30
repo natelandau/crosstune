@@ -41,7 +41,7 @@ TRACK_URL = "https://tidal.com/browse/track/{id}"
 _MAX_ARTIST_LOOKUP = 20
 # The artist lookup must finish inside the search's own budget, with room to return.
 _ARTIST_BUDGET = 0.9
-_JSON_API = "application/vnd.api+json"
+JSON_API = "application/vnd.api+json"
 
 
 def adapter(token: TidalToken, backoff: Backoff, budget: OutboundBudget = UNLIMITED) -> Adapter:
@@ -72,7 +72,7 @@ def adapter(token: TidalToken, backoff: Backoff, budget: OutboundBudget = UNLIMI
         with auth_errors(token):
             headers = {
                 "Authorization": f"Bearer {await token.get(client, timeout, budget)}",
-                "Accept": _JSON_API,
+                "Accept": JSON_API,
             }
             await budget.spend(Provider.TIDAL)
             with region_errors(country):
@@ -147,18 +147,38 @@ async def _artist_names(
         # No traceback: its frames hold the bearer token, and the hits are kept without artists.
         log.warning("TIDAL artist lookup failed", extra={"error": type(error).__name__})
         return {}
+    return credited_artists(items(field(body, "data")), items(field(body, "included")))
+
+
+def credited_artists(tracks: list[object], included: list[object]) -> dict[str, str]:
+    """Join the names of each track's artists, for the subtitle or the performer.
+
+    Args:
+        tracks: Track resources with their `artists` relationship.
+        included: The resources that came with them, the artists among them.
+
+    Returns:
+        dict[str, str]: The names by track ID. A track with no known artist is absent.
+    """
     names = {
         text(field(resource, "id")): text(field(field(resource, "attributes"), "name"))
-        for resource in items(field(body, "included"))
+        for resource in included
         if field(resource, "type") == "artists"
     }
-    found: dict[str, str] = {}
-    for track in items(field(body, "data")):
+    artists: dict[str, str] = {}
+    for track in tracks:
         refs = items(field(field(field(track, "relationships"), "artists"), "data"))
         credited = [name for ref in refs if (name := names.get(text(field(ref, "id"))))]
         if (track_id := text(field(track, "id"))) and credited:
-            found[track_id] = ", ".join(credited)
-    return found
+            artists[track_id] = ", ".join(credited)
+    return artists
+
+
+def track_title(attributes: object) -> str | None:
+    """Join a track's title and its version, such as `Silver Spear (Live)`."""
+    title = text(field(attributes, "title"))
+    version = text(field(attributes, "version"))
+    return f"{title} ({version})" if title and version else title
 
 
 def _search_result(body: object) -> object:
@@ -170,12 +190,9 @@ def _search_result(body: object) -> object:
 
 
 def _hit(track_id: str, tracks: dict[str | None, object], artists: str | None) -> SearchHit | None:
-    attributes = tracks[track_id]
-    title = text(field(attributes, "title"))
-    version = text(field(attributes, "version"))
     return build_hit(
         TRACK_URL.format(id=quote(track_id, safe="")),
         provider="tidal",
-        title=f"{title} ({version})" if title and version else title,
+        title=track_title(tracks[track_id]),
         subtitle=artists,
     )

@@ -1,0 +1,345 @@
+[
+  {
+    "name": "commas",
+    "from": "file",
+    "text": "Tune,Key\nLost Girl,G\nLost John,D\n",
+    "expected": [["Tune", "Key"], ["Lost Girl", "G"], ["Lost John", "D"]]
+  },
+  {
+    "name": "semicolons",
+    "from": "file",
+    "text": "Tune;Key;Notes\nLost Girl;G;slow, steady\nLost John;D;\"a;b\"\n",
+    "expected": [
+      ["Tune", "Key", "Notes"],
+      ["Lost Girl", "G", "slow, steady"],
+      ["Lost John", "D", "a;b"]
+    ]
+  },
+  {
+    "name": "tabs",
+    "from": "file",
+    "text": "Tune\tKey\nLost Girl\tG\nLost John; or Jon, once\tD",
+    "expected": [["Tune", "Key"], ["Lost Girl", "G"], ["Lost John; or Jon, once", "D"]]
+  },
+  {
+    "name": "commas-with-semicolons-in-cells",
+    "from": "file",
+    "text": "Tune,AKA\nLost Girl,One; Two\nLost John,Three; Four",
+    "expected": [["Tune", "AKA"], ["Lost Girl", "One; Two"], ["Lost John", "Three; Four"]]
+  },
+  {
+    "name": "commas-with-semicolons-and-line-breaks-in-quotes",
+    "from": "file",
+    "text": "Tune,Notes\nLost Girl,\"One; two\nthree; four\nfive; six\"\nLost John,\"Seven; eight\nnine; ten\"\n",
+    "expected": [
+      ["Tune", "Notes"],
+      ["Lost Girl", "One; two\nthree; four\nfive; six"],
+      ["Lost John", "Seven; eight\nnine; ten"]
+    ]
+  },
+  {
+    "name": "title-line-above-semicolons",
+    "from": "file",
+    "text": "My tunes\nTune;Key\nLost Girl;G\n",
+    "expected": [["My tunes"], ["Tune", "Key"], ["Lost Girl", "G"]]
+  },
+  {
+    "name": "same-number-takes-the-first-separator",
+    "from": "file",
+    "text": "a;b,c\nd;e,f\n",
+    "expected": [["a", "b,c"], ["d", "e,f"]]
+  },
+  {
+    "name": "tab-before-semicolon",
+    "from": "file",
+    "text": "a;b\tc",
+    "expected": [["a;b", "c"]]
+  },
+  {
+    "name": "commas-in-few-rows-are-text",
+    "from": "file",
+    "text": "Sally Ann\nJohnny, Don't Get Drunk\nLost Girl",
+    "expected": [["Sally Ann"], ["Johnny, Don't Get Drunk"], ["Lost Girl"]]
+  },
+  {
+    "name": "half-of-the-rows-is-not-enough",
+    "from": "file",
+    "text": "Lost Girl\nLost John, D\n\n",
+    "expected": [["Lost Girl"], ["Lost John, D"], [""]]
+  },
+  {
+    "name": "empty-rows-do-not-count",
+    "from": "file",
+    "text": ",,\nLost Girl,G\n , \n\n\nLost John",
+    "expected": [[",,"], ["Lost Girl,G"], [" , "], [""], [""], ["Lost John"]]
+  },
+  {
+    "name": "tab-in-few-rows-is-text",
+    "from": "file",
+    "text": "Lost Girl\tG\nLost John\nLost Boy",
+    "expected": [["Lost Girl\tG"], ["Lost John"], ["Lost Boy"]]
+  },
+  {
+    "name": "one-column-with-quotes",
+    "from": "file",
+    "text": "\"Lost Girl\"\n\"Lost, John\"\n",
+    "expected": [["Lost Girl"], ["Lost, John"]]
+  },
+  {
+    "name": "quotes",
+    "from": "file",
+    "text": "\"Tune\",\"Key\"\n\"Johnny, Don't Get Drunk\",G\nLost John,\"D\"",
+    "expected": [["Tune", "Key"], ["Johnny, Don't Get Drunk", "G"], ["Lost John", "D"]]
+  },
+  {
+    "name": "doubled-quotes",
+    "from": "file",
+    "text": "Tune,Notes\n\"The \"\"Big\"\" One\",\"\"\"slow\"\"\"\nLost Girl,\"\"\nLost \"\"John\"\",a\"\"b",
+    "expected": [
+      ["Tune", "Notes"],
+      ["The \"Big\" One", "\"slow\""],
+      ["Lost Girl", ""],
+      ["Lost \"\"John\"\"", "a\"\"b"]
+    ]
+  },
+  {
+    "name": "line-break-in-a-quoted-cell",
+    "from": "file",
+    "text": "Tune,Notes\r\n\"Lost Girl\",\"one\r\ntwo\rthree\n\nfour, five\"\r\nLost John,six",
+    "expected": [
+      ["Tune", "Notes"],
+      ["Lost Girl", "one\ntwo\nthree\n\nfour, five"],
+      ["Lost John", "six"]
+    ]
+  },
+  {
+    "name": "spaces-around-quotes",
+    "from": "file",
+    "text": "Tune, \"Key\" ,  \"Notes\"\nLost Girl , G,\"a\" b\n",
+    "expected": [["Tune", "Key", "Notes"], ["Lost Girl ", " G", "\"a\" b"]]
+  },
+  {
+    "name": "quotes-that-do-not-close-at-the-end-of-a-cell",
+    "from": "file",
+    "text": "Tune,Key\n\"Big\" Sandy River,G\nSally \"Ann\",D",
+    "expected": [["Tune", "Key"], ["\"Big\" Sandy River", "G"], ["Sally \"Ann\"", "D"]]
+  },
+  {
+    "name": "quote-with-no-closing-quote",
+    "from": "file",
+    "text": "Tune,Key\n\"Lost Girl,G\nLost John,D\n 7\" single,A",
+    "expected": [
+      ["Tune", "Key"],
+      ["\"Lost Girl", "G"],
+      ["Lost John", "D"],
+      [" 7\" single", "A"]
+    ]
+  },
+  {
+    "name": "quote-with-no-closing-quote-in-the-last-cell",
+    "from": "file",
+    "text": "Tune,Key\nLost Girl,\"G",
+    "expected": [["Tune", "Key"], ["Lost Girl", "\"G"]]
+  },
+  {
+    "name": "line-breaks-of-every-kind",
+    "from": "file",
+    "text": "Tune,Key\r\nLost Girl,G\rLost John,D\n\r\nLost Boy,A\r\n",
+    "expected": [
+      ["Tune", "Key"],
+      ["Lost Girl", "G"],
+      ["Lost John", "D"],
+      [""],
+      ["Lost Boy", "A"]
+    ]
+  },
+  {
+    "name": "byte-order-mark",
+    "from": "file",
+    "text": "﻿\"Tune\",Key\nLost Girl,G",
+    "expected": [["Tune", "Key"], ["Lost Girl", "G"]]
+  },
+  {
+    "name": "last-cell-empty",
+    "from": "file",
+    "text": "Tune,Key\nLost Girl,",
+    "expected": [["Tune", "Key"], ["Lost Girl", ""]]
+  },
+  {
+    "name": "rows-of-different-lengths",
+    "from": "file",
+    "text": "Tune,Key,Notes\nLost Girl\nLost John,D\nLost Boy,A,slow,x,",
+    "expected": [
+      ["Tune", "Key", "Notes"],
+      ["Lost Girl"],
+      ["Lost John", "D"],
+      ["Lost Boy", "A", "slow", "x", ""]
+    ]
+  },
+  {
+    "name": "empty-file",
+    "from": "file",
+    "text": "",
+    "expected": []
+  },
+  {
+    "name": "only-a-byte-order-mark",
+    "from": "file",
+    "text": "﻿",
+    "expected": []
+  },
+  {
+    "name": "pasted-cells",
+    "from": "paste",
+    "text": "Tune\tKey\tNotes\r\nLost Girl\tG\t\"one\ntwo \"\"three\"\"\"\r\nLost John\t\t\r\n",
+    "expected": [
+      ["Tune", "Key", "Notes"],
+      ["Lost Girl", "G", "one\ntwo \"three\""],
+      ["Lost John", "", ""]
+    ]
+  },
+  {
+    "name": "pasted-list",
+    "from": "paste",
+    "text": "Lost Girl\nLost John",
+    "expected": null
+  },
+  {
+    "name": "pasted-commas-are-a-list",
+    "from": "paste",
+    "text": "Tune,Key\nLost Girl,G",
+    "expected": null
+  },
+  {
+    "name": "pasted-semicolons-are-a-list",
+    "from": "paste",
+    "text": "Tune;Key\nLost Girl;G",
+    "expected": null
+  },
+  {
+    "name": "pasted-list-with-tabs-after-markers",
+    "from": "paste",
+    "text": "1.\tLost Girl\n2)\tLost John\n•\tLost Boy\n[x]\tLost Child\n #4 \tLost Goose",
+    "expected": null
+  },
+  {
+    "name": "pasted-list-with-tabs-at-the-start",
+    "from": "paste",
+    "text": "\tLost Girl\n\t\tLost John\n \tLost Boy\t ",
+    "expected": null
+  },
+  {
+    "name": "pasted-cells-with-numbers",
+    "from": "paste",
+    "text": "1\tLost Girl\n2\tLost John",
+    "expected": [["1", "Lost Girl"], ["2", "Lost John"]]
+  },
+  {
+    "name": "pasted-cells-with-numbers-and-keys",
+    "from": "paste",
+    "text": "1.\tLost Girl\tG\n2.\tLost John\tD",
+    "expected": [["1.", "Lost Girl", "G"], ["2.", "Lost John", "D"]]
+  },
+  {
+    "name": "pasted-text-with-a-tab-in-half-of-its-lines",
+    "from": "paste",
+    "text": "Lost Girl\tG\nLost John",
+    "expected": null
+  },
+  {
+    "name": "pasted-text-with-a-tab-in-most-lines",
+    "from": "paste",
+    "text": "Lost Girl\tG\nLost John\n\nLost Boy\tA",
+    "expected": [["Lost Girl", "G"], ["Lost John"], [""], ["Lost Boy", "A"]]
+  },
+  {
+    "name": "pasted-cells-with-few-notes",
+    "from": "paste",
+    "text": "Tune\tNotes\nLost Girl\tlearn the B part\nLost John\t\nSally Ann\t\nForked Deer\t\nCluck Old Hen\tslow",
+    "expected": [
+      ["Tune", "Notes"],
+      ["Lost Girl", "learn the B part"],
+      ["Lost John", ""],
+      ["Sally Ann", ""],
+      ["Forked Deer", ""],
+      ["Cluck Old Hen", "slow"]
+    ]
+  },
+  {
+    "name": "pasted-cells-with-few-keys",
+    "from": "paste",
+    "text": "Tune\tKey\nLost Girl\tG\nLost John\t\nSally Ann\t\nForked Deer\t",
+    "expected": [
+      ["Tune", "Key"],
+      ["Lost Girl", "G"],
+      ["Lost John", ""],
+      ["Sally Ann", ""],
+      ["Forked Deer", ""]
+    ]
+  },
+  {
+    "name": "pasted-list-with-a-heading-and-tabs",
+    "from": "paste",
+    "text": "Key of G:\n\tLost Girl\n\tLost John\tslow\n\tSally Ann",
+    "expected": null
+  },
+  {
+    "name": "pasted-cells-with-a-status-first",
+    "from": "paste",
+    "text": "Known\tLost Girl\nLearning\tLost John",
+    "expected": [["Known", "Lost Girl"], ["Learning", "Lost John"]]
+  },
+  {
+    "name": "pasted-list-with-a-column-name-as-its-title",
+    "from": "paste",
+    "text": "Songs\nKey of G:\n\tLost Girl\tslow\n\tLost John\tfast\n\tSally Ann\tslow",
+    "expected": null
+  },
+  {
+    "name": "pasted-cells-with-headings-above-the-names",
+    "from": "paste",
+    "text": "My Tunes:\t\nD tunes\t\nTune\tKey\nLost Girl\tG\nLost John\tD",
+    "expected": [
+      ["My Tunes:", ""],
+      ["D tunes", ""],
+      ["Tune", "Key"],
+      ["Lost Girl", "G"],
+      ["Lost John", "D"]
+    ]
+  },
+  {
+    "name": "pasted-cells-with-a-heading-below-the-names",
+    "from": "paste",
+    "text": "Tune\tHeard\nD tunes\t\nLost Girl\tat home\nLost John\tat a dance",
+    "expected": [
+      ["Tune", "Heard"],
+      ["D tunes", ""],
+      ["Lost Girl", "at home"],
+      ["Lost John", "at a dance"]
+    ]
+  },
+  {
+    "name": "pasted-cells-with-a-title-line-and-no-names",
+    "from": "paste",
+    "text": "My tunes\t\nLost Girl\tG\nLost John\tD",
+    "expected": [["My tunes", ""], ["Lost Girl", "G"], ["Lost John", "D"]]
+  },
+  {
+    "name": "pasted-cells-with-two-lines-in-a-cell",
+    "from": "paste",
+    "text": "\"Lost Girl\nor so:\"\t\nLost John\tD\nSally Ann\tA",
+    "expected": [["Lost Girl\nor so:", ""], ["Lost John", "D"], ["Sally Ann", "A"]]
+  },
+  {
+    "name": "pasted-empty-text",
+    "from": "paste",
+    "text": "",
+    "expected": null
+  },
+  {
+    "name": "null-character",
+    "from": "file",
+    "text": "Tune,Key\nLost\u0000Girl,G",
+    "expected": [["Tune", "Key"], ["Lost\ufffdGirl", "G"]]
+  }
+]

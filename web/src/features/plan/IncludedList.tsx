@@ -1,4 +1,4 @@
-import { FeatureIcon } from './FeatureIcon'
+import { FeatureIcon } from '../../ui/FeatureIcon'
 import { INCLUDED_FEATURES } from './included'
 import { INCLUDED } from './planCopy'
 import { GROUP_CARD } from '../../ui/form/Group'

@@ -11,8 +11,8 @@ keeps serving older clients. The rest of the system: `architecture.md`.
     that reports `applied`, so a replay is safe. The client stamps each
     write to a row strictly after the last.
   - `stale`: the stored row wins: it is newer, or a parent the change
-    names is deleted. The response carries it, and the client overwrites
-    its copy, whatever the timestamps.
+    names is deleted. The response carries it. The client never judges it
+    by timestamp.
   - `invalid`: only that change is refused. The client drops it and
     reports to Sentry.
 - A row with an unknown field, or with a required field missing, is
@@ -175,8 +175,8 @@ keeps serving older clients. The rest of the system: `architecture.md`.
     sign-in to that account.
 - A file that only the device holds stays in device backups. A file the
   server holds stays out.
-- A pulled row that is in the outbox with a newer local timestamp keeps the
-  local row. The next push settles it.
+- A pulled row never overwrites a change in the outbox with a newer local
+  timestamp. The next push settles it.
 - Every sync loop, file transfers included, checks before each request
   that its engine has not been stopped, so an engine stopped during
   sign-out never sends one account's request with the next account's
@@ -196,7 +196,9 @@ keeps serving older clients. The rest of the system: `architecture.md`.
 
 - `CROSSTUNE_APPLE_MIN_VERSION` is the lowest Apple version the API serves.
   A request below it gets 426 `urn:crosstune:update-required`.
-- The web is always current and has no lowest version.
+- The web has no lowest version. It loads a new version as soon as
+  nothing open holds the reload, so the API keeps serving the version
+  before it.
 - The API keeps each account's last-seen version per platform. Raise
   `CROSSTUNE_APPLE_MIN_VERSION` only after the last-seen versions show no
   active account below it.

@@ -1,8 +1,7 @@
-import { settingsId } from '../../../commands/settings'
 import { isComplete, type RecordingFile, withLocalAudioAll } from '../../../db/recordings'
 import type { ScanFile } from '../../../db/scans'
 import type { CrosstuneDb } from '../../../db/schema'
-import { storedInstruments, type LocalRecording, type LocalScan } from '../../../db/types'
+import type { LocalRecording, LocalScan } from '../../../db/types'
 import { buildExport, formatDate, selectExportFiles, type ExportInput } from './buildExport'
 import type { ReadBody } from '../../../api/types'
 import { withExportStaging, type ExportStaging } from './staging'
@@ -76,7 +75,6 @@ function availableFiles(
  */
 export async function readExportInput(
   db: CrosstuneDb,
-  userId: string,
   timeZone: string,
   { localOnly = false }: { localOnly?: boolean } = {},
 ): Promise<ExportSnapshot> {
@@ -93,7 +91,6 @@ export async function readExportInput(
       db.recording_chunks,
       db.scans,
       db.scan_files,
-      db.user_settings,
       db.places,
     ],
     async () => {
@@ -107,7 +104,6 @@ export async function readExportInput(
         files,
         scans,
         scanFiles,
-        settings,
         places,
       ] = await Promise.all([
         db.tunes.toArray(),
@@ -119,7 +115,6 @@ export async function readExportInput(
         db.recording_files.toArray().then((files) => withLocalAudioAll(db, files)),
         db.scans.toArray(),
         db.scan_files.toArray(),
-        db.user_settings.get(settingsId(userId)),
         db.places.toArray(),
       ])
       const { audio, scanIds, blobs, scanBlobs } = availableFiles(
@@ -132,7 +127,6 @@ export async function readExportInput(
       return {
         input: {
           timeZone,
-          instruments: storedInstruments(settings) ?? [],
           tunes,
           userTunes,
           lists,
@@ -214,11 +208,10 @@ export interface CreateExportOptions {
  */
 export async function createExport(
   db: CrosstuneDb,
-  userId: string,
   options: CreateExportOptions,
 ): Promise<{ fileName: string; blob: Blob }> {
   const { now, timeZone, fetchMissing, signal, onProgress, openStaging } = options
-  const { input, blobs, scanBlobs } = await readExportInput(db, userId, timeZone, {
+  const { input, blobs, scanBlobs } = await readExportInput(db, timeZone, {
     localOnly: fetchMissing === null,
   })
   // A local-only input lists no file this device lacks, so the export never asks for one.

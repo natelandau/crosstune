@@ -694,4 +694,23 @@ func aPushedFieldReadsAsStoredOnlyWithTheSameValue(sent: JSONValue, stored: JSON
         #expect(try await store.pendingChanges(limit: 10).contains { $0.rowID == tune.id })
         #expect(try await store.meta(.pullCursor, as: Int64.self) == 9)
     }
+
+    /// The server clears a value that its own job filled only for a change that names the version with
+    /// that value, so a recording never names a version that the waiting change was not made from.
+    @Test func aSkippedRecordingKeepsTheVersionThisDeviceHolds() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try writer.applyPullPage(rows: [(.recordings, serverRecording([:]))], nextSince: 2)
+            var recording = try #require(try Recording.fetchOne(writer.db, key: "r1"))
+            recording.label = "Mine"
+            try writer.put(recording, at: later(5))
+            let filled = serverRecording(["server_seq": .integer(3), "updated_at": .string(later(1).iso)])
+            try writer.applyPullPage(rows: [(.recordings, filled)], nextSince: 3)
+        }
+
+        let stored = try await store.read { db in try Recording.fetchOne(db, key: "r1") }
+        #expect(stored?.label == "Mine")
+        #expect(stored?.serverSeq == 2)
+    }
 }

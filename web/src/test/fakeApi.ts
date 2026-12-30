@@ -135,10 +135,30 @@ export function createFakeApi() {
         provider: 'other',
         provider_ref: null,
         title: 'Resolved',
+        track_title: null,
+        performer: null,
         artwork_url: null,
         key: null,
         mode: null,
         tunings: {},
+      }
+    },
+    async resolveLinks(urls) {
+      return { links: await Promise.all(urls.map((url) => impl.resolveLink(url))) }
+    },
+    async readTunes() {
+      return { tunes: [], allowance: await impl.readAllowance() }
+    },
+    async readPlaylist(_url, position) {
+      return { name: null, tracks: [], next_position: position && `after ${position}` }
+    },
+    async readAllowance() {
+      return {
+        used: 0,
+        limit: 3,
+        photo_pages_this_month: 0,
+        photo_pages_per_month: null,
+        month_resets_on: null,
       }
     },
     async searchRecordings() {

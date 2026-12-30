@@ -1,7 +1,8 @@
 import type { HiddenMatch, SearchOutcome } from './searchIntent'
 
 export const ADD_TUNE = 'Add Tune'
-export const NO_TUNES_HINT = 'Add the first tune you know, or import a list you already keep.'
+export const NO_TUNES_HINT =
+  'Already keep a list? Bring it in from paper, a spreadsheet, your notes, or a playlist.'
 export const NO_TUNES_TITLE = 'No tunes yet'
 export const NOTHING_MATCHES = 'Nothing matches'
 export const SEARCH_TUNES = 'Search Tunes'

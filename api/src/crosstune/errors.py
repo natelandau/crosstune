@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException
 
 from crosstune.error_reports import trace_id_headers
+from crosstune.vocabulary import ImportReadFailure
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -25,6 +26,11 @@ ACCOUNT_DELETED_PROBLEM = "urn:crosstune:account-deleted"
 UPDATE_REQUIRED_PROBLEM = "urn:crosstune:update-required"
 
 type WithdrawalRefusal = Literal["no_web_subscription", "window_closed", "already_withdrawn"]
+# A plain alias, so the contract inlines it rather than naming a schema.
+LimitKind = Literal["free", "day", "month", "wait"]
+
+# Routes whose bodies hold a user's photo, text, or links, which a refusal never sends back.
+_PRIVATE_BODY_PATHS = ("/v1/import/", "/v1/public/import/", "/v1/links/resolve-batch")
 
 
 class Problem(BaseModel):
@@ -53,6 +59,19 @@ class Problem(BaseModel):
     reason: WithdrawalRefusal | None = Field(
         default=None,
         description="Why a `urn:crosstune:withdrawal-refused` problem refused the withdrawal.",
+    )
+    limit: LimitKind | None = Field(
+        default=None,
+        description=(
+            "On a 429, what the caller ran out of: `free` reads, which never come back, the "
+            "`day` or `month` allowance, or only time, so `wait` for `Retry-After` and try "
+            "again. Import routes and batch link lookups name their limits, and any route "
+            "answers `wait` when other requests for the account are still running. Absent "
+            "for every other limit."
+        ),
+    )
+    read_failure: ImportReadFailure | None = Field(
+        default=None, description="On a failed read from an import read route, why it failed."
     )
 
 
@@ -187,6 +206,42 @@ class ServiceUnavailableError(AppError):
         super().__init__(503, "Service Unavailable", detail)
 
 
+_READ_FAILURE_STATUSES: dict[ImportReadFailure, HTTPStatus] = {
+    ImportReadFailure.REFUSED: HTTPStatus.BAD_GATEWAY,
+    ImportReadFailure.TIMED_OUT: HTTPStatus.GATEWAY_TIMEOUT,
+    ImportReadFailure.UNREADABLE: HTTPStatus.BAD_GATEWAY,
+    ImportReadFailure.UNAVAILABLE: HTTPStatus.BAD_GATEWAY,
+    ImportReadFailure.NOT_CONFIGURED: HTTPStatus.SERVICE_UNAVAILABLE,
+}
+
+
+class ImportReadError(AppError):
+    """An AI read gave no tunes; `read_failure` says why, for the client to branch on."""
+
+    def __init__(self, failure: ImportReadFailure) -> None:
+        status = _READ_FAILURE_STATUSES[failure]
+        super().__init__(
+            status,
+            status.phrase,
+            f"The list could not be read: {failure}",
+            extra={"read_failure": failure},
+        )
+
+
+class PlaylistReadError(AppError):
+    """The music service did not give a usable answer, so the playlist was not read."""
+
+    def __init__(self) -> None:
+        super().__init__(502, "Bad Gateway", "Could not read the playlist")
+
+
+class PlaylistTimeoutError(AppError):
+    """The music service did not answer in time, so the playlist was not read."""
+
+    def __init__(self) -> None:
+        super().__init__(504, "Gateway Timeout", "The music service did not answer in time")
+
+
 class BillingUnavailableError(AppError):
     """Purchases are not configured, or Stripe or RevenueCat did not confirm; trying later may work."""
 
@@ -248,6 +303,44 @@ class LimitReason(StrEnum):
     BILLING_REFRESH = "billing_refresh"
     UPSTREAM_HOLD = "upstream_hold"
     ACCOUNT_BUSY = "account_busy"
+    IMPORT_FREE_TOTAL = "import_free_total"
+    IMPORT_ACCOUNT_DAILY = "import_account_daily"
+    IMPORT_ACCOUNT_MONTHLY = "import_account_monthly"
+    IMPORT_INSTALL_DAILY = "import_install_daily"
+    IMPORT_WITHOUT_ACCOUNT_DAILY = "import_without_account_daily"
+    IMPORT_DAILY = "import_daily"
+    IMPORT_CALLER_CONCURRENCY = "import_caller_concurrency"
+    IMPORT_SHARED_CONCURRENCY = "import_shared_concurrency"
+    IMPORT_BODY_TIMEOUT = "import_body_timeout"
+    IMPORT_PLAYLIST = "import_playlist"
+    IMPORT_PLAYLIST_WITHOUT_ACCOUNT = "import_playlist_without_account"
+    IMPORT_PLAYLIST_BUDGET = "import_playlist_budget"
+    IMPORT_PLAYLIST_HOLD = "import_playlist_hold"
+    LINK_RESOLVE_BATCH = "link_resolve_batch"
+    LINK_RESOLVE_BATCH_CONCURRENCY = "link_resolve_batch_concurrency"
+
+
+# The limits whose refusal names its kind, so a client can choose its message. Every limit that
+# can refuse an import route or a batch link lookup is here.
+_LIMIT_KINDS: dict[LimitReason, LimitKind] = {
+    LimitReason.IMPORT_FREE_TOTAL: "free",
+    LimitReason.IMPORT_ACCOUNT_DAILY: "day",
+    LimitReason.IMPORT_ACCOUNT_MONTHLY: "month",
+    LimitReason.IMPORT_INSTALL_DAILY: "day",
+    LimitReason.IMPORT_WITHOUT_ACCOUNT_DAILY: "day",
+    LimitReason.IMPORT_DAILY: "day",
+    LimitReason.IMPORT_CALLER_CONCURRENCY: "wait",
+    LimitReason.IMPORT_SHARED_CONCURRENCY: "wait",
+    LimitReason.IMPORT_BODY_TIMEOUT: "wait",
+    LimitReason.IMPORT_PLAYLIST: "wait",
+    LimitReason.IMPORT_PLAYLIST_WITHOUT_ACCOUNT: "wait",
+    LimitReason.IMPORT_PLAYLIST_BUDGET: "wait",
+    # Not UPSTREAM_HOLD, which other routes answer with no kind.
+    LimitReason.IMPORT_PLAYLIST_HOLD: "wait",
+    LimitReason.LINK_RESOLVE_BATCH: "wait",
+    LimitReason.LINK_RESOLVE_BATCH_CONCURRENCY: "wait",
+    LimitReason.ACCOUNT_BUSY: "wait",
+}
 
 
 class TooManyRequestsError(AppError):
@@ -265,6 +358,7 @@ class TooManyRequestsError(AppError):
             "Too Many Requests",
             detail,
             headers={"Retry-After": str(max(1, math.ceil(retry_after_seconds)))},
+            extra={"limit": _LIMIT_KINDS[reason]} if reason in _LIMIT_KINDS else None,
         )
         self.retry_after_seconds = retry_after_seconds
         self.reason = reason
@@ -364,8 +458,11 @@ def install_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(RequestValidationError)
-    async def _validation(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
         # RFC 9457 detail is a string; the per-field failures ride in an extension member.
+        errors = exc.errors()
+        if request.url.path.startswith(_PRIVATE_BODY_PATHS):
+            errors = [{key: error[key] for key in ("type", "loc", "msg")} for error in errors]
         return _problem(
             422,
             "Unprocessable Content",
@@ -373,7 +470,7 @@ def install_error_handlers(app: FastAPI) -> None:
             # A body can hold NaN or Infinity, which the response's JSON cannot.
             extra={
                 "errors": jsonable_encoder(
-                    exc.errors(),
+                    errors,
                     custom_encoder={
                         float: lambda number: number if math.isfinite(number) else str(number)
                     },

@@ -1,16 +1,19 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// "What can I paste?", which opens the public help page so the rules live in one place.
+/// A link to a page of the public help, so the rules live in one place.
 struct ImportHelp: View {
-    static let destination = ImportCopy.helpURL
+    let label: String
+    let destination: URL
 
     var body: some View {
         #if os(macOS)
-            Link(ImportCopy.whatCanIPaste, destination: Self.destination)
+            Link(label, destination: destination)
                 .buttonStyle(.text)
         #else
-            Link(ImportCopy.whatCanIPaste, destination: Self.destination)
+            Link(label, destination: destination)
+                // The text color of the page around it would reach the link.
+                .foregroundStyle(Palette.accent)
         #endif
     }
 }

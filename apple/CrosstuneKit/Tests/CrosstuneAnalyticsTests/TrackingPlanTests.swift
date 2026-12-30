@@ -128,8 +128,11 @@ private let samples: [AnalyticsEvent] = [
     .tunesAddedToList(listID: listID, count: 5),
     .tunesRemovedFromList(listID: listID, count: 1, source: .player),
     .importStarted(entry: .settings),
-    .importReviewed(reader: .plain, count: 12, duplicates: 2, hasWarnings: true),
-    .importCompleted(reader: .plain, added: 10, skipped: 2, list: .new),
+    .importSourceChosen(source: .googleSheets),
+    .importReadFailed(source: .playlist, reason: .privatePlaylist),
+    .aiReadingAnswered(kind: .photos, allowed: false),
+    .importReviewed(source: .file, reader: .table, count: 12, duplicates: 2, hasWarnings: true),
+    .importCompleted(source: .photo, reader: .ai, added: 10, merged: 1, skipped: 2, list: .new),
     .recordingStarted(source: .player),
     .recordingPageOpened(recordingID: recordingID, layout: .wide, source: .recordings),
     .microphoneDenied(source: .tune),
@@ -211,8 +214,9 @@ private func hasASample(_ event: AnalyticsEvent) {
         .tuneEdited, .tuneStatusChanged, .tuneArchived, .tuneUnarchived, .tuneDeleted, .bulkEditApplied,
         .searchPerformed, .catalogFiltered, .catalogSorted, .lyricsOpened, .listCreated,
         .listRenamed,
-        .listDeleted, .listReordered, .tunesAddedToList, .tunesRemovedFromList, .importStarted, .importReviewed,
-        .importCompleted, .recordingStarted, .recordingPageOpened, .microphoneDenied, .recordingSaved,
+        .listDeleted, .listReordered, .tunesAddedToList, .tunesRemovedFromList, .importStarted,
+        .importSourceChosen, .importReadFailed, .aiReadingAnswered, .importReviewed, .importCompleted,
+        .recordingStarted, .recordingPageOpened, .microphoneDenied, .recordingSaved,
         .recordingDiscarded, .audioImported,
         .archiveRecordingSaved, .recordingFiled, .recordingUnfiled, .recordingRenamed, .recordingDetailsEdited,
         .nameRenamed, .recordingLocationSet,
@@ -245,6 +249,7 @@ private let settingSamples: [SettingChange] = [
     .downloadAll(true),
     .newTuneStatus(TuneStatus("learning")!),
     .newTuneGenreSet(true),
+    .readListsWithAI(true),
 ]
 
 private let plan = Plan.shared
@@ -343,6 +348,12 @@ private let pairedEnums: [(name: String, rawValues: [String])] = [
     ("account_offer_answer", AccountOfferAnswer.allCases.map(\.rawValue)),
     ("walkthrough_page", WalkthroughPageName.allCases.map(\.rawValue)),
     ("app_tip", AppTipName.allCases.map(\.rawValue)),
+    ("import_entry", ImportEntry.allCases.map(\.rawValue)),
+    ("import_source", ImportSourceKind.allCases.map(\.rawValue)),
+    ("import_reader", ImportReader.allCases.map(\.rawValue)),
+    ("import_read_failure", ImportReadFailure.allCases.map(\.rawValue)),
+    ("ai_reading_kind", AIReadingKind.allCases.map(\.rawValue)),
+    ("import_list", ImportList.allCases.map(\.rawValue)),
 ]
 
 @Test(arguments: pairedEnums)

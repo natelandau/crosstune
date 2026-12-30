@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { setAIAllowed } from '../commands/settings'
 import { setStorage } from '../db/meta'
 import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
 import { tuneRow, userTuneRow } from '../test/rows'
-import { personProperties, type WebSettings } from './personProperties'
+import { personProperties, readWebSettings, type WebSettings } from './personProperties'
 
 const settings: WebSettings = {
   instruments: ['violin'],
@@ -15,6 +16,7 @@ const settings: WebSettings = {
   downloadAll: false,
   newTuneStatus: 'want_to_learn',
   newTuneGenreSet: false,
+  readListsWithAI: false,
   tunerA4Hz: 440,
 }
 
@@ -48,6 +50,17 @@ describe('personProperties', () => {
     const unknown = await personProperties(db, { ...settings, newTuneStatus: 'mastered' })
     expect(unknown).not.toHaveProperty('setting_new_tune_status')
     expect(unknown.setting_new_tune_genre_set).toBe(false)
+  })
+
+  it.each([
+    ['photos', true],
+    ['text', true],
+    [null, false],
+  ] as const)('reads lists with AI when it may read %s', async (kind, reads) => {
+    const db = await storedDb()
+    if (kind) await setAIAllowed(db, 'user_1', kind, true)
+    const person = await personProperties(db, await readWebSettings(db, 'user_1'))
+    expect(person.setting_read_lists_with_ai).toBe(reads)
   })
 
   it('counts live tunes only', async () => {

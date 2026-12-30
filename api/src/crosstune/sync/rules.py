@@ -319,6 +319,10 @@ class RowRules:
         """Act on the row an upsert's result returns, for every result but an invalid one."""
         return
 
+    def result_fields(self) -> dict[str, Any]:
+        """The fields that only this table's upsert results have, for every result but an invalid one."""
+        return {}
+
     @classmethod
     def kept_by_cascade(cls) -> ColumnElement[bool] | None:
         """Match the rows a parent's cascade unfiles instead of deleting, or None for none.
@@ -1564,35 +1568,75 @@ def settings_id(clerk_user_id: str) -> uuid.UUID:
     return uuid.uuid5(SETTINGS_NAMESPACE, clerk_user_id)
 
 
+_AI_PERMISSIONS = ("ai_photos_allowed", "ai_text_allowed")
+
+
 class UserSettingsRules(RowRules):
-    """Holds a settings row to its account's derived id and keeps a stored reference pitch."""
+    """Holds a settings row to its account's derived id and keeps stored values a push omits."""
+
+    _saw_latest_row = False
+
+    def result_fields(self) -> dict[str, Any]:
+        """Tell the client whether it held the row that was stored before this change."""
+        return {"saw_latest_row": self._saw_latest_row}
 
     async def prepare(self, data: dict[str, Any]) -> str | None:
-        """Refuse any id but the account's derived one, and keep a stored omitted `tuner_a4_hz`.
+        """Refuse any id but the account's derived one, and keep the stored values a push omits.
 
         The id is derivable from a public namespace and a Clerk user id, so without the check
         another account could store a row under it first and own it for good.
 
-        A client that predates the tuner sends every other setting and no reference pitch,
-        which would otherwise write the default over the one another device set.
+        A client that predates a setting sends every other one and not that one, which would
+        otherwise write the default over what another device set.
+
+        A yes to AI counts only from a client that held the stored row. A client that predates
+        the question sends back the yes it once received with every other setting it changes,
+        and a yes given offline can be older than a refusal on another device.
         """
         clerk_user_id = (
             await self.session.execute(select(User.clerk_user_id).where(User.id == self.user_id))
         ).scalar_one()
         if self.change.id != settings_id(clerk_user_id):
             return "id is not this account's settings id"
-        if "tuner_a4_hz" in (self.change.data or {}):
-            return None
-        stored = (
-            await self.session.execute(
-                select(UserSettings.tuner_a4_hz).where(
-                    UserSettings.id == self.change.id, UserSettings.user_id == self.user_id
-                )
+        pushed = self.change.data or {}
+        stored = await self.session.scalar(
+            select(UserSettings).where(
+                UserSettings.id == self.change.id, UserSettings.user_id == self.user_id
             )
-        ).one_or_none()
-        if stored is not None:
-            _keep_omitted(data, self.change.data or {}, stored, ("tuner_a4_hz",))
+        )
+        self._saw_latest_row = (
+            stored is None or (self.change.base_server_seq or 0) >= stored.server_seq
+        )
+        if stored is None:
+            return None
+        kept = [column for column in ("tuner_a4_hz", *_AI_PERMISSIONS) if column not in pushed]
+        if not self._saw_latest_row:
+            kept += [column for column in _AI_PERMISSIONS if data[column]]
+        _keep_stored(data, stored, kept)
         return None
+
+    async def stale(self, row: UserSettings, data: dict[str, Any]) -> None:
+        """Take back each permission to use AI that a push older than the stored row refuses.
+
+        The newest row wins whole, so a later change of any other setting would otherwise undo
+        a refusal made offline. A client sends a permission only when the person answered. A
+        refusal older than a newer yes wins too: asking once more is better than sending what
+        a person refused.
+        """
+        pushed = self.change.data or {}
+        refused = [
+            column
+            for column in _AI_PERMISSIONS
+            if column in pushed and not data[column] and getattr(row, column)
+        ]
+        if not refused:
+            return
+        for column in refused:
+            setattr(row, column, False)
+        bump_server_seq(row)
+        # The result is serialized from this row, and server_seq is still a SQL expression.
+        await self.session.flush()
+        await self.session.refresh(row)
 
 
 RULES: dict[TableName, type[RowRules]] = {
