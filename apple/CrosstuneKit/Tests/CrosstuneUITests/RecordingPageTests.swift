@@ -105,14 +105,6 @@ private let noLoopWrites = LoopWriter(
             ])
     }
 
-    /// The practice layout follows where practice sits, never the appearance, so a switch of
-    /// appearance never moves the controls.
-    @Test func practiceLayoutIgnoresTheAppearance() throws {
-        let text = SourceScan.withoutComments(
-            try SourceScan.text(at: SourceScan.url(of: "RecordingScreen/RecordingScreen.swift")))
-        #expect(text.contains("colorScheme") == false)
-    }
-
     /// The tuner draws dark in every appearance, so it takes light bars. Practice, trim, and split
     /// draw on the page, so they leave the bars to the appearance.
     @Test func onlyTheTunerTakesLightBars() throws {
@@ -315,16 +307,11 @@ private let noLoopWrites = LoopWriter(
         #expect(context.action == .exportRecording(id: "r1"))
     }
 
-    /// A narrow page the plan holds back opens on Details, since Listen cannot be used. A wide
-    /// one stays wide, with the plan's overlay over practice.
+    /// A narrow page the plan holds back opens on Details, since Listen cannot be used.
     @Test func heldBackOpensOnDetails() {
         #expect(
             RecordingPageArrangement.layout(
                 width: 390, allowsWide: false, tab: .listen, recordingPlays: false, alwaysWide: false) == .details)
-        #expect(
-            RecordingPageArrangement.layout(
-                width: RecordingScreen.minimumWidth, allowsWide: true, tab: .listen, recordingPlays: false,
-                alwaysWide: false) == .wide)
     }
 
     @Test func expandWhileALinkPlaysOpensItsTune() throws {

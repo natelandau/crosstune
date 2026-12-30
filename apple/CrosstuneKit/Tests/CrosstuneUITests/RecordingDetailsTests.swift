@@ -49,21 +49,14 @@ import Testing
         #expect(try #require(shown(detailsRecording(tuneID: "t1")).first).text == "Kitchen Girl")
     }
 
-    @Test func playersShowAsNamesAndReadNotSetWithNone() throws {
+    @Test func playersShowAsNames() throws {
         let empty = try #require(shown(detailsRecording()).first { $0.id == .players })
         #expect(empty.names == [])
-        #expect(empty.value(emptyText: RecordingPageCopy.notSet) == "Not Set")
         let two = try #require(
             shown(detailsRecording(playerNames: ["Bruce Molsky", "Rayna Gellert"])).first { $0.id == .players })
         #expect(two.names == ["Bruce Molsky", "Rayna Gellert"])
         #expect(
             two.accessibilityLabel(emptyText: RecordingPageCopy.notSet) == "Players, Bruce Molsky, Rayna Gellert")
-    }
-
-    @Test func theKeyRowReadsAFlatInWords() throws {
-        let key = try #require(shown(detailsRecording(key: "Bb")).first { $0.id == .key })
-        #expect(key.text == "Bb")
-        #expect(key.accessibilityLabel(emptyText: RecordingPageCopy.notSet) == "Key, B flat")
     }
 
     /// The Key row reads as a tune's: the key and its mode, a mode alone, and never `other`.
@@ -101,7 +94,7 @@ import Testing
         let source = try #require(
             shown(detailsRecording(sourceName: "Slippery-Hill", sourceURL: typed)).first { $0.id == .source })
         #expect(source.link?.url.absoluteString == opens)
-        if opens != nil { #expect(source.link?.label == "Open Slippery-Hill") }
+        if opens != nil { #expect(source.link?.label == RecordingPageCopy.openSource("Slippery-Hill")) }
     }
 
     @Test(

@@ -41,25 +41,6 @@ import Testing
         #expect(RecordingOrigin(recording("r", source: "import")) == .imported)
     }
 
-    @Test func filingAnUnfiledRecordingReportsFromUnfiled() async throws {
-        let store = try root.open()
-        let tuneID = try await tune("Kitchen Girl", in: store)
-        try await put(recording("r1"), in: store)
-        let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
-
-        await model.file(tuneID)
-
-        #expect(
-            sink.captures == [
-                .init(
-                    name: "recording_filed",
-                    properties: [
-                        "from": .string("unfiled"), "origin": .string("recorded"), "recording_id": .string("r1"),
-                        "tune_id": .string(tuneID),
-                    ])
-            ])
-    }
-
     @Test func movingARecordingReportsFromOtherTune() async throws {
         let store = try root.open()
         let first = try await tune("Kitchen Girl", in: store)

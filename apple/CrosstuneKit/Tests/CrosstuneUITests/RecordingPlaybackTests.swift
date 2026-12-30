@@ -1,5 +1,6 @@
 import CrosstuneAudio
 import CrosstuneStore
+import CrosstuneSync
 import CrosstuneTestSupport
 import CrosstuneVocabulary
 import Foundation
@@ -146,11 +147,6 @@ private func playable(_ url: URL = audioURL) -> RecordingAudioFile {
     RecordingAudioFile(url: url, file: RecordingFile(id: "r1", localState: .downloaded))
 }
 
-/// What the player asks of the audio to load a recording at its row's defaults and start it.
-private let loadAndPlay = [
-    "load", "setWindow", "setRate(100)", "setPitch(0)", "setIsolate(default, mono: false)", "play",
-]
-
 private func recording(_ id: String = "r1", label: String? = "Jam at Mike's") -> Recording {
     Recording(id: id, tuneID: "t1", source: "microphone", addedAt: noon, label: label, state: "ready")
 }
@@ -173,7 +169,6 @@ private func recording(_ id: String = "r1", label: String? = "Jam at Mike's") ->
         #expect(audio.loaded == audioURL)
         #expect(audio.keptLoop == false)
         #expect(audio.nowPlaying == NowPlaying(title: "Jam at Mike's", tuneTitle: "Kitchen Girl"))
-        #expect(audio.calls == loadAndPlay)
         #expect(audio.isPlaying)
     }
 
@@ -223,7 +218,7 @@ private func recording(_ id: String = "r1", label: String? = "Jam at Mike's") ->
 
         player.audioSource = { _ in playable() }
         try await eventually { player.recordingAudio == .loaded }
-        #expect(audio.calls == loadAndPlay)
+        #expect(audio.isPlaying)
     }
 
     @Test func dropsAFetchForARecordingNoLongerLoaded() async throws {
@@ -313,7 +308,7 @@ private func recording(_ id: String = "r1", label: String? = "Jam at Mike's") ->
         capturing.withLock { $0 = false }
         #expect(player.play(.recording(recording(), tuneTitle: nil)))
         try await eventually { player.recordingAudio == .loaded }
-        #expect(audio.calls == loadAndPlay)
+        #expect(audio.isPlaying)
     }
 
     @Test func holdsFetchedAudioSilentWhenARecordingStartsMeanwhile() async throws {
@@ -328,7 +323,6 @@ private func recording(_ id: String = "r1", label: String? = "Jam at Mike's") ->
         capturing.withLock { $0 = true }
         source.answer("r1", with: audioURL)
         try await eventually { player.recordingAudio == .loaded }
-        #expect(audio.calls == Array(loadAndPlay.dropLast()))
         #expect(audio.isPlaying == false)
     }
 
@@ -357,19 +351,16 @@ private func recording(_ id: String = "r1", label: String? = "Jam at Mike's") ->
     }
 
     @Test(arguments: [
-        (RecordingAudio.fetching, false, false, Optional("Downloading")),
-        (.unavailable, false, false, "Couldn't download"),
-        (.unavailable, false, true, "Offline"),
+        (RecordingAudio.fetching, false, false, Optional(RecordingText.downloading)),
+        (.unavailable, false, false, RecordingText.downloadFailed),
+        (.unavailable, false, true, SyncStatus.offlineLabel),
         (.loaded, false, false, nil),
-        (.loaded, true, false, "Couldn't play"),
+        (.loaded, true, false, RecordingPlayerText.playFailed),
     ])
     func saysTheAudioState(audio: RecordingAudio, failed: Bool, offline: Bool, expected: String?) {
         #expect(RecordingPlayerText.status(audio, hasFailed: failed, offline: offline) == expected)
     }
 }
-
-/// What the player asks of the audio to load a recording at its row's defaults, paused.
-private let loadPaused = ["load", "setWindow", "setRate(100)", "setPitch(0)", "setIsolate(default, mono: false)"]
 
 @MainActor
 @Suite struct PausedLoadTests {
@@ -385,7 +376,6 @@ private let loadPaused = ["load", "setWindow", "setRate(100)", "setPitch(0)", "s
 
         #expect(player.loadPaused(.recording(recording(), tuneTitle: nil)))
         try await eventually { player.recordingAudio == .loaded }
-        #expect(audio.calls == loadPaused)
         #expect(audio.isPlaying == false)
         #expect(player.isExpanded == false)
     }

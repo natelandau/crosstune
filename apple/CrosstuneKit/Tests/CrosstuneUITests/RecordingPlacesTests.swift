@@ -136,7 +136,7 @@ import Testing
         #expect(places.banner == nil)
         #expect(reports == 0)
         #expect(diagnostics.reports.allSatisfy { $0.area == .plan && $0.error is ReadFailed })
-        #expect(!diagnostics.reports.isEmpty)
+        #expect(diagnostics.reports.isEmpty == false)
     }
 
     @Test func theBannersButtonOpensThePlanSheet() async throws {

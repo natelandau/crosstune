@@ -95,13 +95,13 @@ struct PositionFinderTests {
             let finder = PositionFinder()
             finder.noteClosed(byClick: 7)
             #expect(finder.isEndOfClosing(click: 7))
-            #expect(!finder.isEndOfClosing(click: 7))
+            #expect(finder.isEndOfClosing(click: 7) == false)
 
             finder.noteClosed(byClick: 8)
-            #expect(!finder.isEndOfClosing(click: 9))
+            #expect(finder.isEndOfClosing(click: 9) == false)
             // Closed by Escape, then a press from the keyboard.
             finder.noteClosed(byClick: nil)
-            #expect(!finder.isEndOfClosing(click: nil))
+            #expect(finder.isEndOfClosing(click: nil) == false)
         }
     #endif
 
@@ -562,7 +562,7 @@ struct PositionFinderTests {
             try await eventually { !shown.labels(naming: "Porch").isEmpty }
             #expect(shown.labels(naming: "Porch") == listed)
             #expect(shown.labels(naming: "Barn").isEmpty)
-            #expect(!shown.labels(naming: "Hall").isEmpty)
+            #expect(shown.labels(naming: "Hall").isEmpty == false)
         }
 
         /// MapKit draws no pins in a hidden window, and the stack's Back button is in the window's
