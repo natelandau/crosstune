@@ -164,7 +164,7 @@ def _frame_report(local_variables: dict) -> dict:
         ({"request": {"data": {"apple_authorization_code": "c1-secret"}}}, ["c1-secret"]),
         ({"request": {"headers": {"X-Upload-Token": "c1-secret"}}}, ["c1-secret"]),
         (_frame_report({"reply": {"refresh_token": "c1-secret"}}), ["c1-secret"]),
-        ({"extra": {"reply": {"password": "c1-secret"}}}, ["c1-secret"]),
+        ({"extra": {"reply": {"password": "c1-secret"}}}, ["c1-secret"]),  # betterleaks:allow
         (
             {
                 "threads": {
