@@ -82,7 +82,9 @@ def test_outbound_request_logs_keep_only_the_host(fresh_logging) -> None:
     logging.getLogger("httpx2").info(
         'HTTP Request: %s %s "%s %d %s"',
         "GET",
-        httpx2.URL("https://user:pw@www.dropbox.com:8443/s/abc123token/reel.mp3?dl=0"),
+        httpx2.URL(
+            "https://user:pw@www.dropbox.com:8443/s/abc123token/reel.mp3?dl=0"  # betterleaks:allow -- fixture
+        ),
         "HTTP/1.1",
         200,
         "OK",

@@ -58,7 +58,7 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: crosstune
-          POSTGRES_PASSWORD: crosstune
+          POSTGRES_PASSWORD: crosstune  # betterleaks:allow -- CI-only database
           POSTGRES_DB: crosstune
         ports: ["5432:5432"]
         options: >-

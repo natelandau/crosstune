@@ -71,7 +71,7 @@ if TYPE_CHECKING:
 
 # The test Postgres compose.yml starts, apart from the development one. Each run makes its
 # own databases on it, so suites in separate worktrees run at once without touching each other.
-POSTGRES_ADMIN_URL = "postgresql://crosstune:crosstune@localhost:5433/postgres"
+POSTGRES_ADMIN_URL = "postgresql://crosstune:crosstune@localhost:5433/postgres"  # betterleaks:allow -- local test database
 TEST_DATABASE_PREFIX = "crosstune_test_"
 
 # Every example signs in as a new account through the test's one client, so a function-scoped
