@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
 import { ImportReadError } from './importReadError'
-import { MOST_CELL_CHARACTERS, MOST_CELLS, MOST_CHARACTERS, MOST_LIST_ITEMS } from './readLimits'
+import {
+  ListCounter,
+  MOST_CELL_CHARACTERS,
+  MOST_CELLS,
+  MOST_CHARACTERS,
+  MOST_LIST_ITEMS,
+} from './readLimits'
 import { readList } from './readList'
 import { readMarkdownTable } from './table/markdownTable'
 import { parseDelimited } from './table/parseDelimited'
@@ -9,6 +15,13 @@ type Reader = (text: string) => unknown
 
 const file: Reader = (text) => parseDelimited(text, 'file')
 const paste: Reader = (text) => parseDelimited(text, 'paste')
+/** Read the end of a list that already has all the lines and tunes it may have but one. */
+const readEndOfList = (text: string) => {
+  const counter = new ListCounter()
+  counter.addLines(MOST_LIST_ITEMS - 1)
+  counter.addTunes(MOST_LIST_ITEMS - 1)
+  return readList(text, counter)
+}
 const longText = 'a'.repeat(MOST_CELL_CHARACTERS)
 const wideRow = `a${','.repeat(MOST_CELLS / 10 - 1)}b\n`
 const rowsOfLongText = MOST_CHARACTERS / MOST_CELL_CHARACTERS
@@ -20,7 +33,7 @@ const manyTables = (count: number) =>
 it.each<[string, Reader, string]>([
   ['cells in a file', file, `${wideRow.repeat(10)}a,b`],
   ['cells in pasted cells', paste, `${wideRow.repeat(10)}a,b`.replaceAll(',', '\t')],
-  ['cells in joined Markdown tables', readMarkdownTable, manyTables(2_000)],
+  ['cells in joined Markdown tables', readMarkdownTable, manyTables(1_500)],
   ['text in a file', file, `${longText}\n`.repeat(rowsOfLongText + 1)],
   ['text in one cell of a file', file, `${longText}a,b`],
   ['text in one pasted cell', paste, `${longText}a\tb`],
@@ -28,8 +41,9 @@ it.each<[string, Reader, string]>([
   // The parser takes minutes for this cell, so its length must be checked first.
   ['marks in one Markdown cell', readMarkdownTable, `${NAMES}|${'*a'.repeat(100_000)}|b|`],
   ['text in a line of a list', readList, `${longText}a`],
-  ['lines in a list', readList, 'a\n'.repeat(MOST_LIST_ITEMS + 1)],
-  ['tunes in a list', readList, `${'a / '.repeat(10_000)}\n`.repeat(MOST_LIST_ITEMS / 10_000 + 1)],
+  // Headings, so the lines give no tunes.
+  ['lines in a list', readEndOfList, 'Key of D\nKey of G'],
+  ['tunes in a list', readEndOfList, 'a / b'],
   [
     'lines beside Markdown tables',
     readMarkdownTable,
@@ -78,12 +92,7 @@ it.each<[string, Reader, string, unknown]>([
     },
   ],
   ['a list', (text) => readList(text).tunes.length, longText, 1],
-  [
-    'a list of many lines',
-    (text) => readList(text).lineCount,
-    'a\n'.repeat(MOST_LIST_ITEMS),
-    MOST_LIST_ITEMS,
-  ],
+  ['the last line of a long list', (text) => readEndOfList(text).tunes.length, 'a', 1],
 ])(
   'reads a cell or a list of the most that the limit allows: %s',
   async (_, read, text, expected) => {
