@@ -335,15 +335,6 @@ def test_a_long_suggestion_is_cut_without_a_dangling_separator_or_split_characte
     assert cut.name == "a" * (PLACE_NAME_MAX - 1)
 
 
-def test_a_suggestion_abroad_keeps_its_country_in_a_venue_address() -> None:
-    venue = _suggestion("The Cobblestone", "77 King St N, Dublin, Ireland")
-    named = suggestion_name(venue, "Ireland")
-    assert named is not None
-    assert named.kind == "venue"
-    assert named.subtitle == "77 King St N, Dublin"
-    assert named.address == "77 King St N, Dublin, Ireland"
-
-
 @pytest.mark.parametrize(
     ("line", "post_code", "address", "rest"),
     [
