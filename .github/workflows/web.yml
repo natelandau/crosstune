@@ -71,7 +71,7 @@ jobs:
   test:
     needs: changes
     if: needs.changes.outputs.relevant == 'true'
-    name: Web test ${{ matrix.shard }}/3
+    name: Web test ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The component tests run in real Chromium, because they measure
@@ -87,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: web
@@ -101,11 +101,11 @@ jobs:
       # Each shard sees only its share of the files, so the coverage job holds the merged
       # report to the thresholds.
       - run: >-
-          just test --shard=${{ matrix.shard }}/3 --coverage --project unit --project browser
+          just test --shard=${{ matrix.shard }}/4 --coverage --project unit --project browser
           --reporter=default --reporter=github-actions --reporter=blob
         env:
           COVERAGE_SHARD: "1"
-      - run: just test --shard=${{ matrix.shard }}/3 --project browser-webkit --passWithNoTests
+      - run: just test --shard=${{ matrix.shard }}/4 --project browser-webkit --passWithNoTests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: web-test-blob-${{ matrix.shard }}
