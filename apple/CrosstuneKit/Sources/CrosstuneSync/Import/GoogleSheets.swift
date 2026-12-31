@@ -37,8 +37,8 @@ public struct GoogleSheets: Sendable {
 
     private static let scope = "https://www.googleapis.com/auth/drive.file"
     private static let clientIDEnd = ".apps.googleusercontent.com"
-    /// For all answers about one sheet. A text of many bytes a character can reach it before the limit on
-    /// characters.
+    /// For the answers with the cells of one sheet, and again for its dates. A text of many bytes a
+    /// character can reach it before the limit on characters.
     private static let byteLimit = 20_000_000
     /// For the answer about several tabs, which is decoded whole before the limits on cells and characters
     /// can stop it. Tabs that are larger together are read one at a time.
@@ -208,6 +208,12 @@ public struct GoogleSheets: Sendable {
                 guard name.count >= 2, name.hasPrefix("'"), name.hasSuffix("'") else { return String(name) }
                 return String(name.dropFirst().dropLast()).replacing("''", with: "'")
             }
+
+            /// The letters of the first column.
+            var column: String {
+                let cells = range.lastIndex(of: "!").map { range[range.index(after: $0)...] } ?? ""
+                return String(cells.prefix(while: \.isLetter))
+            }
         }
         let valueRanges: [Range]?
     }
@@ -253,12 +259,12 @@ public struct GoogleSheets: Sendable {
         return GoogleSheet(name: sheet.properties.title, workbook: builder.workbook)
     }
 
-    /// Finds the numbers that the sheet shows as dates. Google names the format of a cell only by writing
-    /// a date or a time as a text. That text is in the language of the sheet, so the day comes from the
-    /// number.
+    /// Finds the numbers that the sheet shows as dates. Google writes a cell with the format of a date or a
+    /// time as a text here, and any other number as a number. The text is in the language of the sheet, so
+    /// the day comes from the number.
     private func showDates(in builder: inout WorkbookBuilder, at base: String, token: String) async throws {
-        let areas = builder.dateAreas
-        guard !areas.isEmpty else { return }
+        let columns = builder.dateColumns
+        guard !columns.isEmpty else { return }
         var request = URLRequest(
             url: try address(
                 "\(base)/values:batchGetByDataFilter",
@@ -266,38 +272,37 @@ public struct GoogleSheets: Sendable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(
-            ShownDatesRequest(dataFilters: areas.map { .init(a1Range: Self.range(of: $0)) }))
+            ShownDatesRequest(dataFilters: columns.map { .init(a1Range: Self.range(of: $0)) }))
         // Its own limit, so a sheet that was read whole is not refused for its dates.
         var bytesLeft = Self.byteLimit
         let answer: ShownDatesAnswer = try await answer(to: request, token: token, bytesLeft: &bytesLeft)
-        let shown = Dictionary((answer.valueRanges ?? []).map { ($0.valueRange.tab, $0.valueRange.values ?? []) }) {
-            first, _ in first
-        }
-        for area in areas {
-            guard let rows = shown[area.tab] else { continue }
-            try builder.showDates(in: area.tab) { row, column in
-                let (row, column) = (row - area.rows.lowerBound, column - area.columns.lowerBound)
-                guard rows.indices.contains(row), rows[row].indices.contains(column) else { return false }
-                if case .text = rows[row][column].cell { return true }
-                return false
+        // Google does not say that the parts are in the order of the request.
+        let shown = Dictionary(
+            (answer.valueRanges ?? []).map(\.valueRange).map { ([$0.tab, $0.column], $0.values ?? []) }
+        ) { first, _ in first }
+        for column in columns {
+            guard let rows = shown[[column.tab, Self.letters(of: column.column)]] else { continue }
+            try builder.showDates(in: column) { row in
+                let row = row - column.rows.lowerBound
+                guard rows.indices.contains(row), case .text = rows[row].first?.cell else { return false }
+                return true
             }
         }
     }
 
-    /// The cells as Google names them, such as `'Fall Jam'!B3:D5`.
-    private static func range(of area: WorkbookBuilder.DateArea) -> String {
-        let first = "\(columnLetters(area.columns.lowerBound))\(area.rows.lowerBound + 1)"
-        let last = "\(columnLetters(area.columns.upperBound))\(area.rows.upperBound + 1)"
-        return "\(quoted(area.tab))!\(first):\(last)"
+    /// The cells as Google names them, such as `'Fall Jam'!B3:B5`.
+    private static func range(of column: WorkbookBuilder.DateColumn) -> String {
+        let letters = letters(of: column.column)
+        return "\(quoted(column.tab))!\(letters)\(column.rows.lowerBound + 1):\(letters)\(column.rows.upperBound + 1)"
     }
 
     /// The name of a tab, as a range holds it.
     private static func quoted(_ tab: String) -> String { "'\(tab.replacing("'", with: "''"))'" }
 
     /// The letters that name a column, such as `AB` for 27.
-    private static func columnLetters(_ column: Int) -> String {
+    private static func letters(of column: Int) -> String {
         let letter = String(UnicodeScalar(UInt8(ascii: "A") + UInt8(column % 26)))
-        return column < 26 ? letter : columnLetters(column / 26 - 1) + letter
+        return column < 26 ? letter : letters(of: column / 26 - 1) + letter
     }
 
     /// Reads tabs in one request, and gives the rows of each by its name.

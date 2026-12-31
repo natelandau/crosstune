@@ -10,11 +10,11 @@ public struct WorkbookBuilder: Sendable {
         case empty
     }
 
-    /// The smallest part of a tab that holds every number in it that can be a date. Places count from 0.
-    public struct DateArea: Equatable, Sendable {
+    /// The part of one column that holds every number in it that can be a date. Places count from 0.
+    public struct DateColumn: Equatable, Sendable {
         public let tab: String
+        public let column: Int
         public let rows: ClosedRange<Int>
-        public let columns: ClosedRange<Int>
     }
 
     /// A number that is a date only if its cell is formatted as one.
@@ -22,7 +22,6 @@ public struct WorkbookBuilder: Sendable {
         /// The place of its row among the rows that are kept.
         let keptRow: Int
         let row: Int
-        let column: Int
         let date: String
     }
 
@@ -33,7 +32,7 @@ public struct WorkbookBuilder: Sendable {
 
     private static let dates = DateReader(dayOrder: nil, date1904: false)
 
-    private var tabs: [(name: String, rows: [[String]], possibleDates: [PossibleDate])] = []
+    private var tabs: [(name: String, rows: [[String]], possibleDates: [Int: [PossibleDate]])] = []
     private var size = TableSize()
 
     public init() {}
@@ -42,16 +41,13 @@ public struct WorkbookBuilder: Sendable {
         Workbook(tabs: tabs.map { Workbook.Tab(name: $0.name, rows: $0.rows) }, date1904: false)
     }
 
-    /// The parts of the tabs to look up the formats of, for ``showDates(in:where:)``. A tab with no number
-    /// that can be a date has none.
-    public var dateAreas: [DateArea] {
-        tabs.compactMap { tab in
-            guard let first = tab.possibleDates.first, let last = tab.possibleDates.last else { return nil }
-            var columns = first.column...first.column
-            for date in tab.possibleDates {
-                columns = min(columns.lowerBound, date.column)...max(columns.upperBound, date.column)
+    /// The cells to look up the formats of, for ``showDates(in:where:)``.
+    public var dateColumns: [DateColumn] {
+        tabs.flatMap { tab in
+            tab.possibleDates.sorted { $0.key < $1.key }.compactMap { column, dates in
+                guard let first = dates.first, let last = dates.last else { return nil }
+                return DateColumn(tab: tab.name, column: column, rows: first.row...last.row)
             }
-            return DateArea(tab: tab.name, rows: first.row...last.row, columns: columns)
         }
     }
 
@@ -60,7 +56,7 @@ public struct WorkbookBuilder: Sendable {
     /// - Throws: ``WorkbookError/tooLarge``, or `CancellationError` once the task is cancelled.
     public mutating func addTab(name: String, rows: [[Cell]]) throws {
         var kept: [[String]] = []
-        var possibleDates: [PossibleDate] = []
+        var possibleDates: [Int: [PossibleDate]] = [:]
         var check = CancellationCheck()
         for (rowIndex, row) in rows.enumerated() {
             try check.step()
@@ -71,28 +67,30 @@ public struct WorkbookBuilder: Sendable {
             for text in texts where !text.isEmpty { size.addText(text) }
             guard !size.isTooLarge else { throw WorkbookError.tooLarge }
             for (column, text) in texts.enumerated() {
-                guard case .number = row[column], let date = Self.dates.date(Array(text.unicodeScalars)[...]) else {
+                guard case .number = row[column], let date = Self.dates.serialDate(Array(text.unicodeScalars)[...])
+                else {
                     continue
                 }
-                possibleDates.append(PossibleDate(keptRow: kept.count, row: rowIndex, column: column, date: date))
+                possibleDates[column, default: []].append(
+                    PossibleDate(keptRow: kept.count, row: rowIndex, date: date.text))
             }
             kept.append(texts)
         }
         tabs.append((name, kept, possibleDates))
     }
 
-    /// Writes as `YYYY-MM-DD` each number of a tab whose cell is formatted as a date. `isDate` gets the row
-    /// and the column of the cell, inside the ``DateArea`` of the tab.
+    /// Writes as `YYYY-MM-DD` each number of a column whose cell is formatted as a date. `isDate` gets the
+    /// row of the cell in the tab.
     ///
     /// - Throws: ``WorkbookError/tooLarge``, or `CancellationError` once the task is cancelled.
-    public mutating func showDates(in tab: String, where isDate: (_ row: Int, _ column: Int) -> Bool) throws {
-        guard let index = tabs.firstIndex(where: { $0.name == tab }) else { return }
+    public mutating func showDates(in column: DateColumn, where isDate: (_ row: Int) -> Bool) throws {
+        guard let tab = tabs.firstIndex(where: { $0.name == column.tab }) else { return }
         var check = CancellationCheck()
-        for possible in tabs[index].possibleDates where isDate(possible.row, possible.column) {
+        for possible in tabs[tab].possibleDates[column.column] ?? [] where isDate(possible.row) {
             try check.step()
-            size.replaceText(tabs[index].rows[possible.keptRow][possible.column], with: possible.date)
+            size.replaceText(tabs[tab].rows[possible.keptRow][column.column], with: possible.date)
             guard !size.isTooLarge else { throw WorkbookError.tooLarge }
-            tabs[index].rows[possible.keptRow][possible.column] = possible.date
+            tabs[tab].rows[possible.keptRow][column.column] = possible.date
         }
     }
 

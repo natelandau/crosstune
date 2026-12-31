@@ -4,7 +4,7 @@ import { ImportReadError } from '../importReadError'
 import { CellCounter, MOST_COLUMNS, refuseLongText } from '../readLimits'
 import { replaceUnstorableCharacters } from '../replaceUnstorableCharacters'
 import { readRows } from '../table/cells'
-import { readDate } from '../table/dates'
+import { readDayCount } from '../table/dates'
 import { numberText } from '../table/numberText'
 import type { Workbook, WorkbookTab } from '../table/workbook'
 import type { Google } from './googleApis'
@@ -203,17 +203,22 @@ interface PossibleDate {
   /** The texts of the row that holds it. */
   row: string[]
   rowIndex: number
-  columnIndex: number
   /** The day that the number counts to. */
   date: string
+}
+
+/** The part of one column that holds its possible dates, which are in the order of their rows. */
+interface DateColumn {
+  range: GridRange
+  dates: PossibleDate[]
 }
 
 const cellsIn = ({ startRowIndex, endRowIndex, startColumnIndex, endColumnIndex }: GridRange) =>
   (endRowIndex - startRowIndex) * (endColumnIndex - startColumnIndex)
 
 /** Split the rows of the tabs, in order, into ranges that one request can ask for. */
-function rangesOfTabs(tabs: readonly TabProperties[]): GridRange[] {
-  const ranges: GridRange[] = []
+function rangesOfTabs(tabs: readonly TabProperties[]): { range: GridRange }[] {
+  const ranges: { range: GridRange }[] = []
   for (const { sheetId, gridProperties } of tabs) {
     if (!gridProperties) continue
     const { rowCount } = gridProperties
@@ -221,11 +226,13 @@ function rangesOfTabs(tabs: readonly TabProperties[]): GridRange[] {
     const mostRows = Math.floor(CELLS_IN_REQUEST / columnCount)
     for (let row = 0; row < rowCount; row += mostRows) {
       ranges.push({
-        sheetId,
-        startRowIndex: row,
-        endRowIndex: Math.min(row + mostRows, rowCount),
-        startColumnIndex: 0,
-        endColumnIndex: columnCount,
+        range: {
+          sheetId,
+          startRowIndex: row,
+          endRowIndex: Math.min(row + mostRows, rowCount),
+          startColumnIndex: 0,
+          endColumnIndex: columnCount,
+        },
       })
     }
   }
@@ -246,25 +253,6 @@ function groupByRequest<Item extends { range: GridRange }>(items: readonly Item[
     requests.at(-1)?.push(item)
   }
   return requests
-}
-
-/** The smallest range that holds every one of the dates, which are in the order of their rows. */
-function rangeAround(sheetId: number, dates: readonly PossibleDate[]): GridRange | null {
-  const first = dates[0]
-  const last = dates.at(-1)
-  if (!first || !last) return null
-  let [startColumnIndex, endColumnIndex] = [Infinity, 0]
-  for (const { columnIndex } of dates) {
-    startColumnIndex = Math.min(startColumnIndex, columnIndex)
-    endColumnIndex = Math.max(endColumnIndex, columnIndex + 1)
-  }
-  return {
-    sheetId,
-    startRowIndex: first.rowIndex,
-    endRowIndex: last.rowIndex + 1,
-    startColumnIndex,
-    endColumnIndex,
-  }
 }
 
 /** Read the visible tabs of a picked sheet, with the same rules and limits as for an Excel file. */
@@ -288,59 +276,54 @@ export async function readSheet(
       .map((sheet) => sheet.properties)
       .filter(({ sheetType, hidden }) => sheetType === 'GRID' && !hidden)
 
-    /** Read the values of each range, in the order of the ranges. */
-    const requestValues = async (
-      ranges: readonly GridRange[],
+    /** Add to each item the values of its range. */
+    const readValues = async <Item extends { range: GridRange }>(
+      items: readonly Item[],
       dateTimeRenderOption: 'SERIAL_NUMBER' | 'FORMATTED_STRING',
-    ): Promise<unknown[][][]> => {
+    ): Promise<(Item & { values: unknown[][] })[]> => {
       const { valueRanges = [] } = await request<ValuesResponse>('/values:batchGetByDataFilter', {
         method: 'POST',
         body: JSON.stringify({
           // By id, as Google does not say how to write a tab's name that has a quotation mark.
-          dataFilters: ranges.map((gridRange) => ({ gridRange })),
+          dataFilters: items.map(({ range }) => ({ gridRange: range })),
           valueRenderOption: 'UNFORMATTED_VALUE',
           dateTimeRenderOption,
         }),
       })
-      return ranges.map(({ sheetId, startRowIndex }) => {
+      return items.map((item) => {
+        const { sheetId, startRowIndex, startColumnIndex } = item.range
         const found = valueRanges.find(({ dataFilters }) =>
           dataFilters.some(
             ({ gridRange }) =>
               (gridRange.sheetId ?? 0) === sheetId &&
-              (gridRange.startRowIndex ?? 0) === startRowIndex,
+              (gridRange.startRowIndex ?? 0) === startRowIndex &&
+              (gridRange.startColumnIndex ?? 0) === startColumnIndex,
           ),
         )
-        return found?.valueRange.values ?? []
+        return { ...item, values: found?.valueRange.values ?? [] }
       })
     }
 
     const rowsOfTab = new Map(visible.map(({ sheetId }): [number, string[][]] => [sheetId, []]))
-    const dateParts: { range: GridRange; dates: PossibleDate[] }[] = []
+    const dateColumns: DateColumn[] = []
     // Counts between the requests, so the rows after a limit are never asked for.
     const counter = new CellCounter('workbook')
-    for (const parts of groupByRequest(rangesOfTabs(visible).map((range) => ({ range })))) {
-      const ranges = parts.map(({ range }) => range)
-      const valuesOfRanges = await requestValues(ranges, 'SERIAL_NUMBER')
-      for (const [index, { sheetId, startRowIndex }] of ranges.entries()) {
-        const { rows, dates } = textRows(valuesOfRanges[index] ?? [], startRowIndex, counter)
-        for (const row of rows) rowsOfTab.get(sheetId)?.push(row)
-        const range = rangeAround(sheetId, dates)
-        if (range) dateParts.push({ range, dates })
+    for (const items of groupByRequest(rangesOfTabs(visible))) {
+      for (const { range, values } of await readValues(items, 'SERIAL_NUMBER')) {
+        const read = textRows(values, range, counter)
+        for (const row of read.rows) rowsOfTab.get(range.sheetId)?.push(row)
+        dateColumns.push(...read.dateColumns)
       }
     }
-    // Google names the format of a cell only by writing a date or a time as a text. That text is in
-    // the language of the sheet, so the day comes from the number.
-    for (const parts of groupByRequest(dateParts)) {
-      const shownInParts = await requestValues(
-        parts.map(({ range }) => range),
-        'FORMATTED_STRING',
-      )
-      for (const [index, { range, dates }] of parts.entries()) {
-        for (const { row, rowIndex, columnIndex, date } of dates) {
-          const shownRow = shownInParts[index]?.[rowIndex - range.startRowIndex]
-          if (typeof shownRow?.[columnIndex - range.startColumnIndex] !== 'string') continue
-          counter.add(0, date.length - (row[columnIndex] ?? '').length)
-          row[columnIndex] = date
+    // Google writes a cell with the format of a date or a time as a text here, and any other number
+    // as a number. The text is in the language of the sheet, so the day comes from the number.
+    for (const items of groupByRequest(dateColumns)) {
+      for (const { range, dates, values } of await readValues(items, 'FORMATTED_STRING')) {
+        const column = range.startColumnIndex
+        for (const { row, rowIndex, date } of dates) {
+          if (typeof values[rowIndex - range.startRowIndex]?.[0] !== 'string') continue
+          counter.add(0, date.length - (row[column] ?? '').length)
+          row[column] = date
         }
       }
     }
@@ -378,16 +361,16 @@ function cellText(value: unknown): string {
 }
 
 /**
- * The rows that hold any text, each up to its last cell with text, and the numbers in them that can
- * be dates. The first of `values` is the row at `startRowIndex` of the tab.
+ * The rows that hold any text, each up to its last cell with text, and the columns with numbers that
+ * can be dates. `values` are the cells of `range`.
  */
 function textRows(
   values: readonly unknown[][],
-  startRowIndex: number,
+  range: GridRange,
   counter: CellCounter,
-): { rows: string[][]; dates: PossibleDate[] } {
+): { rows: string[][]; dateColumns: DateColumn[] } {
   const rows: string[][] = []
-  const dates: PossibleDate[] = []
+  const dateColumns = new Map<number, DateColumn>()
   for (const [index, cells] of values.entries()) {
     const texts = cells.map(cellText)
     const row = texts.slice(0, texts.findLastIndex((text) => text !== '') + 1)
@@ -398,10 +381,23 @@ function textRows(
       row.reduce((length, text) => length + text.length, 0),
     )
     rows.push(row)
-    for (const [columnIndex, text] of row.entries()) {
-      const date = typeof cells[columnIndex] === 'number' ? readDate(text, null, false) : null
-      if (date !== null) dates.push({ row, rowIndex: startRowIndex + index, columnIndex, date })
+    for (const [column, text] of row.entries()) {
+      const date = typeof cells[column] === 'number' ? readDayCount(text, false) : null
+      if (date === null) continue
+      const rowIndex = range.startRowIndex + index
+      let dateColumn = dateColumns.get(column)
+      if (!dateColumn) {
+        const { sheetId } = range
+        const place = { startColumnIndex: column, endColumnIndex: column + 1 }
+        dateColumn = {
+          range: { sheetId, startRowIndex: rowIndex, endRowIndex: rowIndex, ...place },
+          dates: [],
+        }
+        dateColumns.set(column, dateColumn)
+      }
+      dateColumn.range.endRowIndex = rowIndex + 1
+      dateColumn.dates.push({ row, rowIndex, date })
     }
   }
-  return { rows, dates }
+  return { rows, dateColumns: [...dateColumns.values()] }
 }
