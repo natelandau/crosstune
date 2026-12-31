@@ -214,13 +214,15 @@ extension StoreWriter {
         if !userTune.isEmpty { try updateUserTune(userTuneID, patch: userTune, at: time) }
     }
 
-    /// Archives or unarchives a user tune through `archivedAt`.
-    public func setArchived(_ userTuneID: String, archived: Bool, at time: Timestamp = .now) throws {
+    /// Archives or unarchives a user tune through `archivedAt`. Returns the time the row was saved
+    /// with, which is later than `time` when the row already held that time.
+    @discardableResult
+    public func setArchived(_ userTuneID: String, archived: Bool, at time: Timestamp = .now) throws -> Timestamp {
         guard var userTune = try UserTune.fetchOne(db, key: userTuneID), userTune.deletedAt == nil else {
             throw CommandError.tuneNotFound
         }
         userTune.archivedAt = archived ? time : nil
-        try put(userTune, at: time)
+        return try put(userTune, at: time).updatedAt
     }
 
     /// Pins the recording or link lists play first for a user tune, or clears the pin with nil.
@@ -286,7 +288,8 @@ extension Commands {
         }
     }
 
-    public func setArchived(_ userTuneID: String, archived: Bool, at time: Timestamp = .now) async throws {
+    @discardableResult
+    public func setArchived(_ userTuneID: String, archived: Bool, at time: Timestamp = .now) async throws -> Timestamp {
         try await store.write { writer in try writer.setArchived(userTuneID, archived: archived, at: time) }
     }
 
