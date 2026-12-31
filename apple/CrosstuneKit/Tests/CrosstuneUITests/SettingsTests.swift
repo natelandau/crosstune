@@ -629,7 +629,8 @@ struct SettingsRootTests {
                 #expect(seen.isDisjoint(with: pane.sections), "\(pane) repeats a section")
                 seen.formUnion(pane.sections)
             }
-            #expect(seen == .all)
+            // The Mac has no app lock.
+            #expect(seen == SettingsScreen.Sections.all.subtracting(.appLock))
         }
 
         /// A tab stored before the Tunes tab merged three opens the tab that holds its settings.

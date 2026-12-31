@@ -111,6 +111,16 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
         if method != current { method = current }
     }
 
+    /// Takes up a lock that is stored on but was not read at launch. The system can launch the app
+    /// before the device's first unlock, when the stored settings cannot be read yet.
+    private func readStoredLockIfOff() {
+        guard !isStoredOn, let storedDelay = Self.storedActiveDelay(in: defaults) else { return }
+        isStoredOn = true
+        delay = storedDelay
+        refreshMethod()
+        isLocked = isOn
+    }
+
     private func confirmChange() async -> Bool {
         refreshMethod()
         guard method != nil else { return false }
@@ -126,6 +136,7 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
 
     /// Call it before the first window comes back on screen, so a locked app never shows content.
     public func returned() {
+        readStoredLockIfOff()
         if isStoredOn { refreshMethod() }
         guard let leftAt else { return }
         self.leftAt = nil
@@ -135,6 +146,7 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
     /// Call it when the app becomes active. Asks once for a locked app, however often it is called.
     public func becameActive() async {
         isActive = true
+        readStoredLockIfOff()
         if isStoredOn { refreshMethod() }
         await askIfAllowed()
     }

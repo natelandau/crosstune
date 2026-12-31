@@ -50,6 +50,7 @@ private struct ViewCommands: Commands {
     @FocusedValue(\.recordingsSort) private var recordingsSort
     @FocusedValue(\.catalogSort) private var catalogSort
     @FocusedValue(\.selectAction) private var select
+    @FocusedValue(\.isAppLocked) private var isAppLocked
     #if os(macOS)
         @FocusedValue(\.recordingsView) private var recordingsView
         @FocusedValue(\.mapZoom) private var mapZoom
@@ -71,7 +72,7 @@ private struct ViewCommands: Commands {
                     SortChoices(choice: recordingsSort ?? .constant(.default))
                 }
             }
-            .disabled(recordingsSort == nil && catalogSort == nil)
+            .disabled((recordingsSort == nil && catalogSort == nil) || isAppLocked == true)
             #if os(macOS)
                 Menu(MenuCommand.showRecordingsAs) {
                     RecordingsViewChoices(choice: recordingsView ?? .constant(.list))
@@ -136,14 +137,16 @@ private struct FindCommands: Commands {
     }
 }
 
-/// A menu item that runs `action`, disabled while there is none.
+/// A menu item that runs `action`, disabled while there is none or the app is locked.
 private struct MenuItem: View {
     let title: String
     let action: MenuAction?
 
+    @FocusedValue(\.isAppLocked) private var isAppLocked
+
     var body: some View {
         Button(title) { action?() }
-            .disabled(action == nil)
+            .disabled(action == nil || isAppLocked == true)
     }
 }
 

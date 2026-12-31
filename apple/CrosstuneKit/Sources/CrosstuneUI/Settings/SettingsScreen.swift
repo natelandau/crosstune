@@ -44,7 +44,7 @@ public struct SettingsScreen: View {
 
         static let all: Sections = [
             .stats, .instrumentToggles, .newTunes, .serviceToggles, .appleMusic, .appearance, .recording,
-            .savedLocations, .downloads, .tuner, .sync, .storage, .importExport, .plan, .account, .about,
+            .savedLocations, .downloads, .tuner, .sync, .storage, .appLock, .importExport, .plan, .account, .about,
         ]
     }
 

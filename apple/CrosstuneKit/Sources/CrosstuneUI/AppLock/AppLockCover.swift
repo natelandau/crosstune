@@ -43,6 +43,8 @@
         func body(content: Content) -> some View {
             content
                 .environment(\.scenePhase, AppLockPhase.beneath(scenePhase, isLocked: lock.isLocked))
+                // The menu bar and its keyboard shortcuts reach the app beneath the cover.
+                .focusedSceneValue(\.isAppLocked, lock.isLocked)
                 // A launch draws the content before its window can be covered.
                 .opacity(lock.isLocked && cover == nil ? 0 : 1)
                 .background {
@@ -56,7 +58,12 @@
                     if isLocked { cover?.showLockScreen() } else { cover?.unlocked() }
                 }
                 .onChange(of: lock.isOn) { _, isOn in
-                    if isOn { makeCover() } else { cover = nil }
+                    if isOn {
+                        makeCover()
+                    } else {
+                        cover?.remove()
+                        cover = nil
+                    }
                 }
         }
 
@@ -168,7 +175,20 @@
         }
 
         func unlocked() {
+            // A window in the background keeps its cover for the app switcher until it is active.
+            guard window.windowScene?.activationState != .background else {
+                show(lockScreen: false)
+                return
+            }
             leave(grows: !UIAccessibility.isReduceMotionEnabled)
+        }
+
+        /// Uncovers the app at once, for a lock that turns off while its cover shows.
+        func remove() {
+            guard !window.isHidden else { return }
+            app?.accessibilityElementsHidden = false
+            app?.makeKey()
+            window.isHidden = true
         }
 
         /// iOS takes the app switcher's picture once this returns, so the cover is laid out here.

@@ -79,6 +79,18 @@ import Testing
         #expect(lock().isLocked)
     }
 
+    /// A launch before the device's first unlock cannot read the stored settings.
+    @Test func aSettingUnreadableAtLaunchLocksOnceItCanBeRead() async {
+        let launchedEarly = lock(ScriptedCheck([true]))
+        #expect(!launchedEarly.isLocked)
+        _ = await openedLock(delay: .oneHour)
+        launchedEarly.returned()
+        #expect(launchedEarly.isLocked)
+        #expect(launchedEarly.delay == .oneHour)
+        await launchedEarly.becameActive()
+        #expect(!launchedEarly.isLocked)
+    }
+
     @Test func theAppNeverLocksWhileTheLockIsOff() {
         let lock = lock()
         lock.leftForeground()

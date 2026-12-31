@@ -393,7 +393,7 @@ describe('tracking plan', () => {
     const missing = Object.keys(plan.settings).filter(
       (name) => !(SETTING_NAMES as readonly string[]).includes(name),
     )
-    expect(missing).toEqual(['play_first', 'capture_channels'])
+    expect(missing).toEqual(['play_first', 'capture_channels', 'app_lock'])
   })
 
   it("the super properties equal the plan's web set", () => {

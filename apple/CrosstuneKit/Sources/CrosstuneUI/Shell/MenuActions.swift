@@ -114,6 +114,9 @@ public struct MapZoomActions: Equatable {
 }
 
 extension FocusedValues {
+    /// Whether the lock screen covers the window, which disables every command that acts on it.
+    /// Published by the app lock's cover on iPhone and iPad.
+    @Entry public var isAppLocked: Bool?
     /// Opens the new-tune draft. Published by the shell.
     @Entry public var newTuneAction: MenuAction?
     /// Starts making a list. Published by the shell.
