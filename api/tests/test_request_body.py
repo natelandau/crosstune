@@ -114,14 +114,15 @@ async def test_a_public_route_refuses_a_body_over_the_public_limit(client) -> No
     assert response.headers["content-type"] == "application/problem+json"
 
 
+@pytest.mark.parametrize("url", [NEW_PUBLIC_URL, "/v1/webhooks/clerk"])
 @pytest.mark.usefixtures("new_public_route")
-async def test_a_public_route_refuses_a_body_that_keeps_arriving_too_slowly(
-    client, monkeypatch
+async def test_a_route_with_no_verified_caller_refuses_a_body_that_arrives_too_slowly(
+    client, monkeypatch, url: str
 ) -> None:
-    monkeypatch.setattr(request_body, "PUBLIC_BODY_TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr(request_body, "UNVERIFIED_BODY_TIMEOUT_SECONDS", 0.1)
     async with asyncio.timeout(5):
         response = await client.post(
-            NEW_PUBLIC_URL, content=_slow_chunks(), headers={"Content-Type": "application/json"}
+            url, content=_slow_chunks(), headers={"Content-Type": "application/json"}
         )
     assert response.status_code == 408
     assert response.headers["content-type"] == "application/problem+json"

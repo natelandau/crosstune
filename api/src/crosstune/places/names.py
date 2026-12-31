@@ -230,12 +230,11 @@ def suggestion_name(result: Mapping[str, object], home: str | None) -> PickedNam
 
 def _row(parts: list[str], country: str | None, home: str | None) -> str | None:
     """A list row's line: the parts and the country, without what the account's country implies."""
-    if home != _UK:
-        return _joined(*parts, _kept(country, home))
-    if country in _UK_NATIONS:
-        return _joined(*parts)
-    if country == _UK and len(parts) > 1 and parts[-1] in _UK_NATIONS:
-        parts = parts[:-1]
+    if home == _UK:
+        if country in _UK_NATIONS:
+            country = None
+        elif country == _UK and len(parts) > 1 and parts[-1] in _UK_NATIONS:
+            parts = parts[:-1]
     return _joined(*parts, _kept(country, home))
 
 

@@ -67,7 +67,6 @@ from crosstune.vocabulary import (
     MAX_SCANS_PER_TUNE,
     MAX_SPLIT_PIECES,
     MIN_LOOP_MS,
-    MIN_TRIM_MS,
     PREMIUM_REQUIRED,
     SPLIT_FULL,
     SPLIT_ID_NOT_V7,
@@ -808,15 +807,14 @@ class RecordingRules(RowRules):
         An edit from a device that has not pulled the split can leave the parent's trim over
         the pieces' audio until the first of them arrives and names where they begin.
         """
-        cut, end = piece.trim_start_ms, parent.trim_end_ms
-        if parent.split_id != piece.created_by_split_id or (end is not None and end <= cut):
+        end = parent.trim_end_ms
+        if parent.split_id != piece.created_by_split_id or (
+            end is not None and end <= piece.trim_start_ms
+        ):
             return
-        low = parent.source_offset_ms
-        # A client never cuts this close to the start. Such a piece would empty the parent's
-        # trim and delete its loops.
-        if cut - low < MIN_TRIM_MS:
-            return
-        await self._store_held_trim(parent, low=low, high=cut)
+        first_cut = await split_first_cut(self.session, parent)
+        if first_cut is not None:
+            await self._store_held_trim(parent, low=parent.source_offset_ms, high=first_cut)
 
     async def _store_held_trim(self, parent: Recording, *, low: int, high: int | None) -> None:
         """Hold a stored parent's trim to `[low, high]`, and let its file and loops follow.
@@ -1145,10 +1143,10 @@ class RecordingRules(RowRules):
             # expression.
             await self.session.flush()
             await self.session.refresh(row)
-            if revived and parent is not None:
-                await self.session.refresh(parent)
-                await reclamp_recording_loops(self.session, parent, parent.updated_at)
             if parent is not None:
+                if revived:
+                    await self.session.refresh(parent)
+                    await reclamp_recording_loops(self.session, parent, parent.updated_at)
                 await self._narrow_to_piece(parent, row)
         # Queued from the row as committed by the upsert, in the same transaction as the push.
         await ensure_trim_job(self.session, row)
