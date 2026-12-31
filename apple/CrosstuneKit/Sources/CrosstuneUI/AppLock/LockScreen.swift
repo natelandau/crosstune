@@ -13,7 +13,7 @@
         var body: some View {
             CenteredColumnPage {
                 VStack(spacing: spacing(24)) {
-                    BrandMarkHeader(headline: AppLockText.lockedTitle, entersInPlace: true)
+                    BrandMarkHeader(headline: AppLockText.lockedTitle, entrance: .inPlace)
                     Button(AppLockText.unlock, action: unlock)
                         .buttonStyle(.filled)
                         .controlSize(.large)
@@ -27,13 +27,8 @@
 
     /// The mark alone, which the app switcher shows in place of the app.
     struct AppSwitcherCover: View {
-        @ScaledMetric(relativeTo: .title2) private var markHeight = WalkthroughLayout.welcomeMarkHeight
-
         var body: some View {
-            Mark()
-                .frame(height: markHeight)
-                .foregroundStyle(Palette.brandSecondary)
-                .accessibilityHidden(true)
+            BrandMark()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .pageBackground()
         }

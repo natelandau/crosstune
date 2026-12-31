@@ -21,16 +21,15 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
 /// Decides when the app is locked behind the device owner check, and holds the setting that turns
 /// the lock on. Keep one for the app, so one unlock opens every window.
 @MainActor @Observable public final class AppLock {
-    public nonisolated static let onStorageKey = "crosstune.appLock"
-    public nonisolated static let delayStorageKey = "crosstune.appLockDelay"
+    nonisolated static let onStorageKey = "crosstune.appLock"
+    nonisolated static let delayStorageKey = "crosstune.appLockDelay"
 
-    /// How this device proves its owner, read again each time the app comes back. Nil with no passcode.
+    /// How this device proves its owner, nil with no passcode. Read as needed while the lock is on,
+    /// since each read asks the system. While it is off, call ``refreshMethod()`` before showing it.
     public private(set) var method: DeviceOwnerMethod?
     public private(set) var delay: AppLockDelay
     public private(set) var isLocked = false
-    /// Whether the last check ended without opening the app, so the person has to ask for the next.
-    public private(set) var offersUnlock = false
-    @ObservationIgnored private var isChecking = false
+    private var isChecking = false
     private var isStoredOn: Bool
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -45,7 +44,7 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
     @ObservationIgnored private var leftAt: ContinuousClock.Instant?
     /// Whether the next activation asks by itself. Only a launch or the background allows it, since
     /// the system prompt makes the app inactive and active again, and would otherwise reopen itself.
-    @ObservationIgnored private var asksWhenActive = true
+    private var asksWhenActive = true
     @ObservationIgnored private var isActive = false
 
     /// - Parameters:
@@ -64,8 +63,9 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
         self.now = now
         self.unlockReason = unlockReason
         self.changeReason = changeReason
-        self.method = method()
-        isStoredOn = defaults.bool(forKey: Self.onStorageKey)
+        let storedDelay = Self.storedActiveDelay(in: defaults)
+        isStoredOn = storedDelay != nil
+        self.method = storedDelay == nil ? nil : method()
         delay = Self.storedDelay(in: defaults)
         isLocked = isOn
     }
@@ -73,7 +73,18 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
     /// Whether the lock is on. A device with no passcode has nothing to unlock with, so it is off there.
     public var isOn: Bool { isStoredOn && method != nil }
 
-    public nonisolated static func storedDelay(in defaults: UserDefaults) -> AppLockDelay {
+    /// How long the app waits before it locks, or nil while the lock is off.
+    public var activeDelay: AppLockDelay? { isOn ? delay : nil }
+
+    /// Whether the last check ended without opening the app, so the person has to ask for the next.
+    public var offersUnlock: Bool { isLocked && !isChecking && !asksWhenActive }
+
+    /// The chosen time as this device stores it, nil while the switch is off.
+    public nonisolated static func storedActiveDelay(in defaults: UserDefaults) -> AppLockDelay? {
+        defaults.bool(forKey: onStorageKey) ? storedDelay(in: defaults) : nil
+    }
+
+    private nonisolated static func storedDelay(in defaults: UserDefaults) -> AppLockDelay {
         defaults.string(forKey: delayStorageKey).flatMap(AppLockDelay.init(rawValue:)) ?? .fifteenMinutes
     }
 
@@ -93,7 +104,15 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
         return true
     }
 
+    /// Reads the method again. Call it when a screen that names it shows, since the person can add
+    /// or remove a passcode while the app is away.
+    public func refreshMethod() {
+        let current = readMethod()
+        if method != current { method = current }
+    }
+
     private func confirmChange() async -> Bool {
+        refreshMethod()
         guard method != nil else { return false }
         return await check.confirm(reason: changeReason)
     }
@@ -102,22 +121,21 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
     public func leftForeground() {
         isActive = false
         asksWhenActive = true
-        offersUnlock = false
         if leftAt == nil { leftAt = now() }
     }
 
     /// Call it before the first window comes back on screen, so a locked app never shows content.
     public func returned() {
-        method = readMethod()
+        if isStoredOn { refreshMethod() }
         guard let leftAt else { return }
         self.leftAt = nil
         if isOn, now() - leftAt >= delay.duration { isLocked = true }
     }
 
-    /// Call it when a window becomes active. Asks once for a locked app, however many windows call.
+    /// Call it when the app becomes active. Asks once for a locked app, however often it is called.
     public func becameActive() async {
         isActive = true
-        method = readMethod()
+        if isStoredOn { refreshMethod() }
         await askIfAllowed()
     }
 
@@ -129,14 +147,12 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
             return
         }
         isChecking = true
-        offersUnlock = false
         let passed = await check.confirm(reason: unlockReason)
         isChecking = false
         if passed {
             isLocked = false
         } else {
             // The person left during the check and is already back, so the next check is still owed.
-            offersUnlock = !asksWhenActive
             await askIfAllowed()
         }
     }

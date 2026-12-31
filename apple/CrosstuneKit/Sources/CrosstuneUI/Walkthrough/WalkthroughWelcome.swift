@@ -5,7 +5,7 @@ import SwiftUI
 /// centered. It has no controls and ignores taps.
 struct WalkthroughWelcome: View {
     var body: some View {
-        BrandMarkHeader(headline: WalkthroughCopy.welcomeHeadline, isInPlaceUnderReduceMotion: true)
+        BrandMarkHeader(headline: WalkthroughCopy.welcomeHeadline, entrance: .risesUnlessReduceMotion)
             .padding(.horizontal, WalkthroughLayout.margin)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

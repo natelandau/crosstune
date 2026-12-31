@@ -117,19 +117,16 @@ struct SettingsRoot: View {
         }
     }
 
-    /// How long the app waits before it locks, or nil while the lock is off.
-    private var lockDelay: AppLockDelay? {
-        guard let appLock, appLock.isOn else { return nil }
-        return appLock.delay
-    }
-
     private var pagesCard: some View {
         Section {
             ForEach(SettingsCategory.allCases, id: \.self) { category in
                 SettingsPageLink(SettingsPage.category(category)) {
                     LabeledContent {
-                        Text(category.summary(summaries?.value ?? nil, appearance: appearance, appLock: lockDelay))
-                            .foregroundStyle(.textSecondary)
+                        Text(
+                            category.summary(
+                                summaries?.value ?? nil, appearance: appearance, appLock: appLock?.activeDelay)
+                        )
+                        .foregroundStyle(.textSecondary)
                     } label: {
                         Label {
                             Text(category.title)

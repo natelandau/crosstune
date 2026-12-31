@@ -15,9 +15,7 @@ public enum DeviceSettings {
             .captureChannels(ChannelChoice(channels)),
         ]
         #if os(iOS)
-            let appLock = AppLockChoice(
-                isOn: defaults.bool(forKey: AppLock.onStorageKey), delay: AppLock.storedDelay(in: defaults))
-            return settings + [.appLock(appLock)]
+            return settings + [.appLock(AppLockChoice(AppLock.storedActiveDelay(in: defaults)))]
         #else
             return settings
         #endif
@@ -36,10 +34,11 @@ extension AppearanceChoice {
 }
 
 extension AppLockChoice {
-    init(isOn: Bool, delay: AppLockDelay) {
+    /// - Parameter delay: The time chosen, nil while the lock is off.
+    init(_ delay: AppLockDelay?) {
         self =
             switch delay {
-            case _ where !isOn: .off
+            case nil: .off
             case .immediately: .immediately
             case .fifteenMinutes: .fifteenMinutes
             case .thirtyMinutes: .thirtyMinutes

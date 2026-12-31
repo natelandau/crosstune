@@ -5,7 +5,7 @@
     import UIKit
 
     extension AppLock {
-        /// Times how long the app is away. Call it once, at launch.
+        /// Times how long the app is away and asks for the check on return. Call it once, at launch.
         ///
         /// It listens to UIKit because SwiftUI can report a scene phase after the app is back on
         /// screen, which would show a locked app's content for a moment.
@@ -16,6 +16,9 @@
             }
             center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) {
                 [weak self] _ in MainActor.assumeIsolated { self?.returned() }
+            }
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) {
+                [weak self] _ in MainActor.assumeIsolated { _ = Task { await self?.becameActive() } }
             }
         }
     }
@@ -33,6 +36,8 @@
         let lock: AppLock
 
         @Environment(\.scenePhase) private var scenePhase
+        @State private var window = WeakWindow()
+        /// Made only while the lock is on, so an app that never locks carries no second window.
         @State private var cover: AppLockWindow?
 
         func body(content: Content) -> some View {
@@ -41,16 +46,29 @@
                 // A launch draws the content before its window can be covered.
                 .opacity(lock.isLocked && cover == nil ? 0 : 1)
                 .background {
-                    WindowReader { window in
-                        guard cover == nil, let scene = window.windowScene else { return }
-                        cover = AppLockWindow(scene: scene, content: window, lock: lock)
+                    WindowReader { found in
+                        window = WeakWindow(value: found)
+                        if lock.isOn { makeCover() }
                     }
                     .accessibilityHidden(true)
                 }
                 .onChange(of: lock.isLocked) { _, isLocked in
                     if isLocked { cover?.showLockScreen() } else { cover?.unlocked() }
                 }
+                .onChange(of: lock.isOn) { _, isOn in
+                    if isOn { makeCover() } else { cover = nil }
+                }
         }
+
+        private func makeCover() {
+            guard cover == nil, let app = window.value, let scene = app.windowScene else { return }
+            cover = AppLockWindow(scene: scene, content: app, lock: lock)
+        }
+    }
+
+    /// A window held weakly, since the window's own views hold this.
+    private struct WeakWindow {
+        weak var value: UIWindow?
     }
 
     /// Hands over the window a view lands in.
@@ -110,7 +128,6 @@
 
     /// One scene's cover: a window over the app's own, since only a window sits over open sheets.
     @MainActor private final class AppLockWindow: NSObject {
-        private let scene: UIWindowScene
         private weak var app: UIWindow?
         private let lock: AppLock
         private let window: UIWindow
@@ -119,7 +136,6 @@
         private var showing = 0
 
         init(scene: UIWindowScene, content app: UIWindow, lock: AppLock) {
-            self.scene = scene
             self.app = app
             self.lock = lock
             window = UIWindow(windowScene: scene)
@@ -143,8 +159,6 @@
                 self, selector: #selector(activated), name: UIScene.didActivateNotification, object: scene)
 
             if lock.isLocked { showLockScreen() }
-            // The scene can be active before its first view has a window.
-            if scene.activationState == .foregroundActive { activated() }
         }
 
         func showLockScreen() {
@@ -171,14 +185,11 @@
 
         @objc private func activated() {
             if !lock.isLocked { leave(grows: false) }
-            Task { await lock.becameActive() }
         }
 
         private func show(lockScreen: Bool) {
             showing += 1
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
+            withTransaction(\.disablesAnimations, true) {
                 content.showsLockScreen = lockScreen
                 content.isLeaving = false
             }

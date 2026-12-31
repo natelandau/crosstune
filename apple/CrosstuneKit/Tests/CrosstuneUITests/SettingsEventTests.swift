@@ -240,11 +240,9 @@ import Testing
     }
 
     @Test func theAppLockReportsItsDelayOnlyWhileItIsOn() {
-        for delay in AppLockDelay.allCases {
-            #expect(AppLockChoice(isOn: false, delay: delay) == .off)
-        }
+        #expect(AppLockChoice(nil) == .off)
         #expect(
-            AppLockDelay.allCases.map { AppLockChoice(isOn: true, delay: $0) } == [
+            AppLockDelay.allCases.map { AppLockChoice($0) } == [
                 .immediately, .fifteenMinutes, .thirtyMinutes, .oneHour,
             ])
     }

@@ -275,21 +275,9 @@ struct CrosstuneApp: App {
     #if os(iOS)
         private static func makeAppLock() -> AppLock {
             #if DEBUG
-                // Sample and marketing launches keep a lock of their own. No prompt guards it, unless
-                // `-SampleOwnerCheck` asks for the device's own, to check the lock over sample data.
-                if CommandLine.arguments.contains("-SampleShell") || CommandLine.arguments.contains("-MarketingShell") {
-                    let defaults = UserDefaults(suiteName: "app.crosstune.sample") ?? .standard
-                    guard !CommandLine.arguments.contains("-SampleOwnerCheck") else {
-                        return AppLock(
-                            defaults: defaults, unlockReason: AppLockText.unlockReason,
-                            changeReason: AppLockText.changeReason)
-                    }
-                    return AppLock(
-                        defaults: defaults, check: FixedDeviceOwnerCheck(answer: true), method: { .faceID },
-                        unlockReason: AppLockText.unlockReason, changeReason: AppLockText.changeReason)
-                }
+                if let sample = SampleAppLock.fromArguments() { return sample }
             #endif
-            return AppLock(unlockReason: AppLockText.unlockReason, changeReason: AppLockText.changeReason)
+            return AppLock()
         }
     #endif
 

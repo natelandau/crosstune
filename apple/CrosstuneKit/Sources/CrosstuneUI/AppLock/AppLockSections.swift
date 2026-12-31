@@ -10,6 +10,7 @@
         let lock: AppLock
 
         @Environment(\.analytics) private var analytics
+        @Environment(\.scenePhase) private var scenePhase
         /// The value a control shows while its check is on screen, nil otherwise.
         @State private var requestedOn: Bool?
         @State private var requestedDelay: AppLockDelay?
@@ -25,6 +26,9 @@
                 .disabled(lock.method == nil || isChanging)
             } header: {
                 SettingsHelp(AppLockText.help(lock.method))
+            }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase == .active { lock.refreshMethod() }
             }
             Section {
                 Picker(
@@ -42,23 +46,23 @@
         private func change(to isOn: Bool) {
             guard !isChanging, isOn != lock.isOn else { return }
             requestedOn = isOn
-            Task {
-                if await lock.setOn(isOn) { report() }
-                requestedOn = nil
-            }
+            apply { await lock.setOn(isOn) }
         }
 
         private func change(to delay: AppLockDelay) {
             guard !isChanging, delay != lock.delay else { return }
             requestedDelay = delay
-            Task {
-                if await lock.setDelay(delay) { report() }
-                requestedDelay = nil
-            }
+            apply { await lock.setDelay(delay) }
         }
 
-        private func report() {
-            analytics.send(.settingChanged(.appLock(AppLockChoice(isOn: lock.isOn, delay: lock.delay))))
+        private func apply(_ change: @escaping () async -> Bool) {
+            Task {
+                if await change() {
+                    analytics.send(.settingChanged(.appLock(AppLockChoice(lock.activeDelay))))
+                }
+                requestedOn = nil
+                requestedDelay = nil
+            }
         }
     }
 #endif

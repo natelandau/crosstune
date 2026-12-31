@@ -112,14 +112,14 @@ import Testing
     }
 
     /// The system can report the check it canceled only after the person is back.
-    @Test func leavingDuringACheckAsksAgainOnReturn() async {
+    @Test func leavingDuringACheckAsksAgainOnReturn() async throws {
         let (lock, check) = await openedLock(then: [false, true])
         let settled = check.calls
         lock.leftForeground()
         lock.returned()
         check.isHeld = true
         let first = Task { await lock.becameActive() }
-        while check.calls == settled { await Task.yield() }
+        try await eventually { check.calls > settled }
 
         lock.leftForeground()
         lock.returned()
@@ -131,14 +131,14 @@ import Testing
         #expect(!lock.isLocked)
     }
 
-    @Test func windowsActiveTogetherAskOnce() async {
+    @Test func windowsActiveTogetherAskOnce() async throws {
         let (lock, check) = await openedLock(then: [false, true])
         let settled = check.calls
         lock.leftForeground()
         lock.returned()
         check.isHeld = true
         let first = Task { await lock.becameActive() }
-        while check.calls == settled { await Task.yield() }
+        try await eventually { check.calls > settled }
         await lock.becameActive()
         check.release()
         await first.value
