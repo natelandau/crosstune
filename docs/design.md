@@ -85,10 +85,6 @@ Decide any case the rules below do not name.
 - Acts on several items: carry the count ("Archive 3 Tunes").
 - Title inside a message: straight double quotes, `Delete "Soldier's Joy"?`
 - Help text: one or two sentences, with a period. Label: no period.
-- Example placeholder: lowercase, ends in an ellipsis character
-  (`U+2026`), never three periods.
-- Opens more interface: the label ends in an ellipsis character
-  (`U+2026`).
 - Glyph-only control: named in words. Pointer platforms also show the name
   as a tooltip.
 - Accessible name of a control acting on one item in a list or row:
@@ -117,9 +113,6 @@ Decide any case the rules below do not name.
 - Never color alone: a state shown in color also shows in shape or
   words.
 - A failing color test means the change is wrong, never the test.
-- A gray fill marks only a place to type.
-- The leftmost column sits on `surface`: the sidebar where one shows,
-  otherwise the list. Every other column sits on `page-background`.
 
 ## Type
 
@@ -195,8 +188,9 @@ Decide any case the rules below do not name.
 
 ## Selection
 
-- On a list, Select is in the More menu and in every row's menu. Escape,
-  leaving the screen, or finishing an action ends selection.
+- A list whose items take bulk actions offers Select in its More menu and
+  in every row's menu.
+- Entering selection never moves a row up or down.
 - Selection holds only what the person can see. A row hidden by search
   or a filter leaves the selection, so a bulk action never touches rows
   out of view.

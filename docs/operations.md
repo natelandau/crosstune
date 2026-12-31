@@ -370,20 +370,10 @@ fails there at random.
   and each uv package inside its `pyproject.toml` range. A full update
   also compares both with the newest releases and the open Dependabot PRs.
   Report each major version left behind.
-- Dependabot's schedule and cooldown: `.github/dependabot.yml`.
-  - Decline one update in a grouped PR: comment
-    `@dependabot ignore <dependency>`. Closing a grouped PR declines all
-    of it.
-  - Run it off schedule: "Insights", "Dependency graph", "Dependabot",
-    then "Check for updates" beside a manifest.
-  - Build an open PR again against the newest releases:
-    `@dependabot recreate`.
-  - A change to `.github/dependabot.yml` closes every grouped PR that the
-    old config made. Merge the open ones first.
-- A pnpm version change in `web/package.json` or `site/package.json`,
-  Dependabot's `packageManager` PRs included, changes `PNPM_VERSION` in
-  that Worker's build variables in the same change. The Worker reads Node
-  from the module's `.node-version`.
+- Never change the pnpm version in `web/package.json` or
+  `site/package.json` without the owner's yes, Dependabot's
+  `packageManager` PRs included: the hosted build needs a change at the
+  same time.
 - After a change to the Apple packages: `just apple::acknowledgements`,
   and commit the list with it.
 - Code, a font, or icons that reach the browser outside the module list

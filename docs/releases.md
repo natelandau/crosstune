@@ -28,10 +28,6 @@ roll back. Setup, tests, and CI: `operations.md`.
   - Closing the PR deletes its environment. If the cleanup fails, run
     `Preview` from the Actions tab with the PR number. The preview
     bucket's lifecycle rule deletes what remains.
-- An idle Railway environment shows the API as sleeping after a few
-  minutes. If it never does, something holds outbound traffic open: a
-  connection, a timer, or telemetry. `railway logs --network` shows the
-  connections.
 
 ## Release
 
@@ -75,9 +71,6 @@ git push --follow-tags origin main
   for review. The App Store version equals the build's
   `MARKETING_VERSION`. An App Store release cannot be rolled back. A fix
   is a new build, after its own review.
-- A home-screen install keeps the icon it was installed with. A release
-  that changes the app icon says in its notes that home-screen installs
-  keep the old icon until reinstalled.
 
 ### Site release
 

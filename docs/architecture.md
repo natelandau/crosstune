@@ -20,10 +20,6 @@
 | Audio and images  | Cloudflare R2, Standard storage. RustFS in Docker locally                                            | A hosted bucket for local work                                                                                 |
 | Hosts             | API on Railway. Web client and site on Cloudflare Workers                                            |                                                                                                                |
 
-- Two UI stacks and two sync engines, TypeScript and Swift, with the same
-  behavior. A change to logic written in both follows "Logic written
-  twice".
-- Tailwind supplies tokens, spacing, and layout, never components.
 - A change to what the Apple app collects, or a new SDK in it, updates
   the `PrivacyInfo.xcprivacy` of every target it touches
   (`apple/Crosstune/`, `apple/Share/`) in the same change, so it and the
@@ -43,9 +39,9 @@
 
 ### Data flow
 
-- Screens read only the local copy, through live queries. They never call
-  the API.
-- Nothing the tuner hears leaves the device.
+- Screens read the catalog only from the local copy, through live
+  queries, never from the API.
+- Microphone audio leaves the device only as a recording the person made.
 - A user action runs a command. A command writes the row and an outbox
   entry in one transaction.
 - Only the sync engine sends or pulls rows. Files move over presigned R2
@@ -59,261 +55,117 @@
 
 - The API knows nothing about its clients. The contract is its OpenAPI
   schema, `api/openapi.json`.
-- Every validated list and field length is written once, in
-  `api/src/crosstune/vocabulary.py`. Never a database table of
-  vocabularies.
-- Both clients' types, and their copies of every validated value and
-  length, are generated from the contract by `just contract`. Run it after
-  any API change. CI fails on a stale copy.
-- A fixed value a client compares against, such as the URL a delete
-  writes over an address, is published in the contract as its own schema
-  and reaches each client through the generated vocabulary. Never a hand
-  copy in a client.
-- Display labels stay in each client, typed against the generated unions,
-  so a new server value fails the build until it has a label.
+- A value the API and a client must agree on (a validated list, a length,
+  a fixed value a client compares against) is written once, in
+  `api/src/crosstune/vocabulary.py`, and reaches clients through the
+  contract: run `just contract` after any API change. Never a hand copy
+  in a client, never a database table.
 
 ### API requests
 
-- Every `/v1` route except a webhook and the public routes requires a
-  Clerk bearer token. No user ID in a URL or a body. The server sets
-  ownership from the token and scopes every query to the caller.
-- One more exception: the recording upload confirm that takes the upload
-  slot's token, for a client upload that cannot sign in: the web service
-  worker, an Apple background wake. The slot's token
-  is the only key, and it expires with its slot. It grants the confirm of
-  that slot and nothing more: no read, no other slot, no other recording.
-  Every token or recording refusal is the same 404.
-- A request body is read only after its token verifies, and never past a
-  size limit. Public routes have no token and keep the size limit.
+- Ownership comes from the verified session token, never from a user ID
+  in a URL or a body, and every query is scoped to the caller. A route
+  that accepts anything else, such as a webhook's signature or an upload
+  slot's token, does only the one job that credential is for.
 - No CORS. Browsers reach the API on the same origin: through the Vite
   proxy locally, through the Worker when hosted.
-- Errors are problem-details documents (RFC 9457). An unhandled exception
-  is a 500 with no detail, and a Sentry report.
-- A Sentry report redacts every API dataclass unless the class is marked
-  `@reportable`. Mark a class only when every field is safe to report: no
-  address, link, place, or user text.
 - A Sentry report names an account only by its `users` row ID, never the
   Clerk ID, an email, or a name. A span names no account.
 - Background work for one account, such as a job or one account's turn in
   a sweep, runs inside `account_scope`, its error logging included.
   Otherwise its Sentry reports name no account.
-- The Apple app sends every API request and recording file through
-  `URLSession.crosstune`, or a session with the same configuration and a
-  longer timeout, never `URLSession.shared`. A response in the shared URL
-  cache stays on disk after sign-out.
-- An Apple link lookup goes through `URLSession.linkLookup`, which keeps
-  no cache, cookies, or credentials, so one site's lookup carries
-  nothing to another.
+- Never `URLSession.shared` on Apple: its cache stays on disk after
+  sign-out. An API request uses a session with no URL cache, such as
+  `URLSession.crosstune`. A request to any other service uses
+  `URLSessionConfiguration.withoutStorage`, which also keeps no cookies
+  or credentials.
 
 ### Client modules
 
-- Apple color tokens live in `CrosstunePalette`. A module an extension
-  links depends only on modules that hold plain data and pure functions,
-  never the store, sync, network, or screens, so every extension can
-  link it.
+- An app extension links only modules with no dependency on the store,
+  sync, network, audio, analytics, or screens. It never opens the
+  database or calls the API. It trades data and requests with the app
+  through files in the App Group, and the app does the work.
 - Apple styles, other tokens, and controls with no feature knowledge live
   in `CrosstuneDesign`.
-- The widget extension imports only `CrosstunePalette`,
-  `CrosstuneRecordingActivity`, `CrosstuneWidgetData`, and
-  `CrosstuneWidgetIntents`. Never the store, sync, or audio modules.
-- Widgets read only the per-user summary file the app writes to the App
-  Group. Never the database or the API.
-- A widget tap that starts something posts a request that the app's shell
-  carries out. The extension never starts playback or recording.
-- The share extension imports only `CrosstuneShare`, `CrosstunePalette`,
-  and `CrosstuneVocabulary`. Never the store, sync, commands, audio,
-  analytics, or design modules. It never writes the database. It writes
-  only to the share inbox in `CrosstuneShare`.
-- WidgetKit, ActivityKit, and widget and Live Activity intent code compile
-  only under `#if os(iOS)`, since the same modules build for the Mac.
-- An intent that starts a recording starts it on `RecorderHost`'s
-  recorder, as the record sheet does. The Live Activity watches only that
-  recorder.
-- Audio code that needs the store, a command, or a recording's row goes in
-  `CrosstuneRecording`, never `CrosstuneAudio`.
 - Web navigation is browser history, through React Router, never
   `window.location`. Never per-tab stacks apart from history: the
   browser's back and the app's back would disagree.
 
 ### Logic written twice
 
-- Every rule written in more than one place (web, Apple, API) has a
-  folder of shared cases under `fixtures/` and an entry in
-  `fixtures/manifest.json`. Look there for every copy of a rule.
-- A change to a listed source updates the shared cases and every other
-  listed source in the same change.
-- A new copy of a rule, or a new rule written twice, adds its folder and
-  manifest entry in the same change.
+- A rule written in more than one place (web, Apple, API) has shared
+  cases under `fixtures/` and an entry in `fixtures/manifest.json`, which
+  lists every copy. Change the cases and every copy together. A new rule
+  adds both in the same change.
 - An intended difference between copies is a `platform_overrides` entry
   with a reason. Never an adapter that transforms one platform's input or
   result.
 
 ## Sources of truth
 
-| Question                 | Answer                                                                                                                                                                                                          |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which write wins         | The client's `updated_at`, capped at server time plus a tolerance on push. Last write wins, per row. Never per-field merges.                                                                                    |
-| What to pull next        | `server_seq`, one Postgres sequence. Bumped only under `lock_user` (`sync.md`, Server writes and locks). A pull holds it shared. A cursor never skips a row.                                                    |
-| Who owns a row           | The token.                                                                                                                                                                                                      |
-| Is a row deleted         | `deleted_at`. Deletes are soft and tombstones are kept forever, so a deletion reaches every device. A delete clears the row's content.                                                                          |
-| History                  | Plays, practice sessions, scan views, and status changes: insert-only, on their own route and cursor (`GET /v1/sync/events`), out of the main pull.                                                             |
-| Which local database     | One per user, so two accounts on one device never share data. Sign-out keeps what the server lacks, hidden (Accounts and sign-in). On Apple without an account, the device catalog (`sync.md`, Local database). |
-| Partial date             | UTC midnight at the start of its period, always shown in UTC, so a year never moves a day west of UTC.                                                                                                          |
-| What an account can add  | Its grants, on the server (Entitlements).                                                                                                                                                                       |
-| Which version is running | Each side's package or bundle version, which is also its Sentry release. Clients send theirs in `X-Client-Version` and `X-Client-Platform`.                                                                     |
-| Host settings            | The host dashboards, never the repository. Configuration says how each deployable reads them.                                                                                                                   |
+| Question             | Answer                                                                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Which write wins     | The client's `updated_at`, capped at server time plus a tolerance on push. Last write wins, per row.                                   |
+| Is a row deleted     | `deleted_at`. Deletes are soft and tombstones are kept forever, so a deletion reaches every device. A delete clears the row's content. |
+| History              | Insert-only rows, out of the main pull, on a cursor of their own.                                                                      |
+| Which local database | One per user, so two accounts on one device never share data.                                                                          |
+| Partial date         | UTC midnight at the start of its period, always shown in UTC, so a year never moves a day west of UTC.                                 |
 
 ## Entitlements
 
 - Grants are the source of truth and never leave the server.
 - RevenueCat is the source for paid grants. Every path reads the account
   from RevenueCat again and never trusts a webhook payload.
-- A paid grant is keyed by RevenueCat's subscription ID. Never the store
-  identifier: it changes with each Apple transaction and each Stripe plan
-  change, so a renewal would become a second grant.
-- A sandbox `apple` grant counts on every API, since TestFlight and App
-  Review buy with sandbox money. A sandbox `stripe` grant counts only
-  where the API is configured to accept it.
-- The Apple app uses RevenueCat's anonymous customer until sign-in, then
-  identifies its customer by the Clerk user ID. A purchase made without an
-  account merges into the account at sign-in. The app then restores
-  purchases, only if this device bought or restored Premium without an
-  account, and only after the person's sign-in choice, so a cancelled
-  sign-in moves nothing.
-- A purchase or Restore without an account never takes an active
-  subscription from an account. One that finds only an account's
-  subscription unlocks nothing and says to sign in.
-- Without an account, the Apple app reads Premium only from RevenueCat on
-  the device, and keeps the last answer for offline use. Never from the
-  API, which has no account to answer for.
-- A step that moves money commits before the next step runs, so a retry
-  never pays or refunds twice. Money steps run under a per-user billing
-  lock (a session-level advisory lock), held across those commits.
-- The entitlements row is the grants' resolved copy: server-written,
-  read-only to clients.
-  - It changes only when a grant is written, never when one expires or a
-    deadline passes.
-  - A client judges expiry against its own clock, plus a grace period
-    when `auto_renews`, so an offline device neither keeps a comp
-    forever nor loses a renewal it has not pulled.
+- A step that moves money commits before the next step runs, under the
+  account's `billing_lock`, so a retry never pays or refunds twice.
+- The entitlements row is the server's resolved copy of the grants,
+  read-only to clients. Time alone never changes it: a client judges
+  expiry against its own clock, so it is right offline.
 - A one-time notice is a timestamp that the server sets once, never a
   settings field, so an older device cannot reset it.
-- One rule says which recordings an account plays
-  (`fixtures/playing-recordings`). The API and both clients share its
-  cases. A screen asks that rule about a recording, never whether the
-  account is Premium.
-- No plan check on a recording's download, export, or delete, on the
-  server or a client. No plan check on scans. Clients check the plan
-  before playback, a new recording, and recording edits.
-- The server refuses only additions. Edits and deletes always go through. A
-  refused new row (`premium required`) stays on the client, with its file
-  and outbox entry, and pushes again once the plan has room or the account
-  is Premium. A pull that makes a waiting row sendable starts a sync run.
+- A screen asks the shared rule (`fixtures/playing-recordings`) whether a
+  recording plays, never whether the account is Premium.
+- The plan never blocks a download, an export, a delete, or a scan. The
+  server refuses only additions: an edit past the plan keeps the stored
+  value and applies the rest. A client keeps an addition refused for the
+  plan, with its file, and sends it again later.
 
 ## Accounts and sign-in
 
-- Without an account, a feature that needs an account, such as saving
-  audio from a link, offers one instead. Never a sign-up before a free
-  feature or a purchase (`product.md`, Constraints).
-- Without an account, no location, link, or catalog data leaves the
-  device, except what a person sends in an import: a photo or a list that
-  they agreed to have read by AI, or a playlist link. The API gets only
-  these requests, all without a token: the region lookup, on a launch
-  with no stored analytics choice, the public search (Links and
-  playback), the public AI read, the public playlist read, and the import
-  limits. The search sends only its text, providers, country, the random
-  install ID, and the app's version and platform. The two import reads
-  send only their content, the same ID, and the same version and
-  platform. The API stores none of the content.
-- Without an account, the Apple app refuses a file the server would
-  refuse, so every file can move to an account later.
-- Sign-in never loses device data.
-- Sign-out keeps every recording, scan, and edit the server lacks, hidden,
-  until that account signs in again.
-- The API verifies Clerk tokens offline against the issuer's cached JWKS.
-  Only session tokens pass.
-- A failed JWKS fetch for an uncached key, or for cached keys past their
-  maximum age, is a 503, never a 401, so a Clerk outage never signs anyone
-  out.
+- Without an account, the API gets only what the person chose to search
+  or import, and stores none of that content. Never their catalog,
+  recordings, or location.
 - Only an email Clerk has verified claims a pending comp, replaces a
   stored email, or names an account to a command. A token's email goes
   through `verified_email` in `auth/deps.py`, never straight from the
   claims.
-- A browser token must carry an allowed `azp`. Native tokens carry none.
-  The API reads only the `Authorization` header, never a cookie.
-- Offline, or when Clerk does not load within the load grace
-  (`CLERK_LOAD_GRACE_MS` on the web, `AccountSession.loadGrace` on Apple),
-  the client opens the last user's local database. The Apple app's Clerk
-  restores its user from cache, so a loaded Clerk does not mean online.
-- Account deletion has two idempotent paths: `DELETE /v1/me` and Clerk's
-  webhook. Foreign keys cascade. `deleted_accounts` denylists the Clerk
-  ID, so a still-valid token never makes the row again, and its client
-  shows the account-deleted screen.
+- Account deletion reaches every table through a cascading foreign key,
+  and is safe to run twice. A new table of account data cascades from
+  `users`.
 - The Apple app's sign-up buttons call Clerk's Apple and Google sign-up
   directly. Neither method can be turned off in Clerk's dashboard without
   a release that removes its button.
-- Clerk never revokes Sign in with Apple. The API does, from a fresh
-  authorization code that the client sends with `DELETE /v1/me`.
-- Deletion queues repeated PostHog deletes, since PostHog deletes only
-  the events it already has.
 - A third-party cleanup failure never blocks a deletion.
-- `users.country` holds a country, never an IP address. No route returns
-  it. Only the request log holds an IP address, never the database,
-  Sentry, or PostHog.
-- A daily pass claims its due time in `scheduled_runs` with one upsert, so
-  one process runs it. A pass that sends warnings before it deletes does
-  nothing when it cannot send.
+- Only the request log holds an IP address. Never the database, Sentry,
+  or PostHog.
 
 ## Links and playback
 
-- Every outbound fetch the API makes to an address from a person or a
-  page passes the address policy:
-  - Public addresses only.
-  - http and https only.
-  - Every redirect hop checked.
-  - The connection made to the checked address.
-- An audio import from a link never downloads a media URL that a client
-  sent. It reads the source page again and downloads only from that
-  source's host.
-- An audio import from a link checks plan and room before it is queued
-  and before it downloads. The download stops at the room left, so an
-  account with no room cannot make the server fetch a file it will
-  refuse.
-- A failed link resolve gives an untitled link, never an error.
-- The Apple app looks up a pasted link on the device, https only, never
-  through the API, with or without an account. A playlist link goes
-  through the API, because the services need the app's credentials. The
-  web resolves through the API.
+- The API fetches an address from a person or a page only through the
+  client that `public_only_client` builds (`app.state.http_client`), so
+  it never reaches a private address.
 - In-app search only for a service whose API allows a multi-user app on
   the app's own credentials. Otherwise its search page only.
 - The API builds every search-page URL and decides which services search
   in the app. A service that gains or loses an API changes one adapter
   and no client.
-- All users share one credential per service. A 429 holds that service
-  until its `Retry-After`. A 429 to a playlist import holds playlist
-  imports only, never search. A refused credential holds the service
-  too.
-- Every request to a music service spends a process-wide budget for that
-  service first, retries and second lookups included. Imports have their
-  own budget, so an import never uses up search. A search that the budget
-  cannot cover reports the service unavailable and does not call it.
-- The public search, for the Apple app with no account, takes no token.
-  It is limited per install ID and across all installs together. It
-  spends its own budget per service, a fraction of the accounts', so
-  anonymous use cannot starve signed-in use. It answers only Apple
-  platforms.
-- The per-account search limit counts outbound requests, not searches,
-  so one account cannot spend a service's shared budget alone. A
-  request that the first charge does not cover, such as a region
-  fallback, is charged before it is sent, and is not sent when the limit
-  has no room.
-- Full Apple Music tracks play only on Apple, through MusicKit's
-  `ApplicationMusicPlayer`.
-  - Never `SystemMusicPlayer`: it replaces the Music app's queue and plays
-    after Crosstune closes.
-  - MusicKit JS on the web costs a second sign-in and a new script origin
-    in the CSP. Adding it is an owner decision.
-  - Nothing about MusicKit reaches the API.
+- All users share one credential per music service. Every search or
+  playlist request, retries included, spends a process-wide budget before
+  it is sent. Signed-in search, search without an account, and imports
+  each have their own budget, so none can use up another's.
+- MusicKit JS on the web costs a second sign-in and a new script origin
+  in the CSP. Adding it is an owner decision.
 - An embed cannot report a track's end, and it stops when an iPhone
   locks. A queue cannot move past one on its own.
 - One playback queue per client. Every view that shows or controls
@@ -323,23 +175,10 @@
 
 ### Uploads and storage
 
-- Upload: an upload slot (quota reserved, PUT signed for its key and
-  declared size), a PUT to R2, then a confirm. The server reads only
-  confirmed copies, so a reused URL writes where nothing reads.
-- A client's background uploader (the web service worker, the Apple
-  background session) owns the PUT and the confirm of a file it was
-  handed. A client's upload pass never takes a new slot for a file whose
-  hand-off is live.
-- A job that stores a recording file outside an upload slot (transcode,
-  trim, re-encode, split) checks it against the quota under the user's
-  lock, before its commit, and never commits a file past the quota. A
-  rewrite that stores no more bytes than the recording counted is never
-  refused.
+- A job that stores a file outside an upload slot checks the quota under
+  the user's lock before it commits (`files/quota.py`).
 - A new file version gets a new revisioned key. The old object is deleted
   only after the commit that stops pointing at it.
-- A signed download URL carries the revision it covers. A client records
-  that revision against the file and seeks by the file's own start
-  offset, never the row's, so a file from before a later trim still plays.
 - Recording originals are never served. Transcode, trim, and split read
   them.
 - Each database owns one storage space and holds credentials for no other.
@@ -365,60 +204,23 @@
 
 - A split never removes audio that a live piece or a later trim still
   needs.
-- A client creates `split_id` as a UUIDv7 stamped at the moment of the
-  split. The server orders splits by that time and refuses any other
-  version.
-- A push never clears a stored `split_id` or `split_size`. A pushed split
-  replaces the stored one only when made later, whatever the row's
-  `updated_at`. Any other push is rewritten in place, never refused,
-  since a device that has not pulled the split pushes the parent without
-  it.
-- A push never widens a split parent's trim past its stored start or its
-  split's first piece. Such a push is rewritten in place, never refused.
-- A recording longer than `MAX_RECORDING_MS` is accepted only as the
-  parent of a split whose trim range is at most `MAX_RECORDING_MS`, up to
-  `MAX_SPLIT_SOURCE_MS`. Its source is never decoded whole.
-- Clients hold an upload the server would refuse until it is split.
-- A parent recording holds its full original while a live piece split
-  from it is `processing`, unless the parent is `failed`, or deleted while
-  `pending_upload`. The purge sweep and the parent's trim job wait for
-  that hold. A held deleted parent counts against the quota until the
-  purge. A failed parent fails its waiting pieces and completes its split.
 
 ### Local deletes
 
-- A local delete of anything with files runs inside
-  `CrosstuneStore.writeDroppingFiles` on Apple, which removes files only
-  after the write commits.
-- Every local delete path keeps a parent recording's audio file while a
-  live piece split from it is `processing` and the parent is not
-  `failed`, since the piece plays from it:
-  - Delete is disabled.
-  - A tune delete that also deletes the tune's recordings leaves the
-    parent unfiled, unless the same delete removes every such piece.
-  - A pulled tombstone keeps the file until a later pass.
-- A local delete keeps every file the server lacks (an upload still
-  pending) until the server confirms that row's delete, since a refused
-  delete brings the row back. Only already-uploaded files drop at once.
-  Sign-out counts a kept file as unsent.
+- A local delete removes a file only after the delete commits, and only
+  when nothing still needs it: the server holds the file or confirmed the
+  delete, and no live piece plays from it. On Apple, every such delete
+  runs inside `writeDroppingFiles`.
 
 ### Local audio on the web
 
-- A finished capture keeps its chunks as its audio (`chunked`) until one
-  joined blob fits beside them. The join copies every byte, so a full
-  device would otherwise lose the save.
-- Code that reads a file's audio uses `withLocalAudio` or
-  `readLocalAudio`. Code that asks whether the device holds it uses
-  `hasLocalAudio`. Never `file.blob` alone.
-- A file from `withLocalAudio` is a view. Never written back: it stores
-  the copy that the chunks avoid.
-- Under low storage, audio the server can send again is removed first. A
-  local write refused for space first removes that audio, then retries,
-  before a recording stops.
-- A file an export fetches streams to disk through the export staging
-  reader (`openExportStaging`), never into memory. Code that wipes a
-  user's local data also calls `clearExportStaging`: staged files hold
-  that user's audio.
+- A stored file's `blob` can be null while the device holds the audio.
+  Read it with `withLocalAudio` or `readLocalAudio`, test for it with
+  `hasLocalAudio`, and never write the joined file back.
+- To free space, a client removes only audio the server can send again,
+  and does so before a recording stops for lack of space.
+- An export fetches files through `withExportStaging`, which streams them
+  to disk where the browser can.
 
 ## Location
 
@@ -428,80 +230,27 @@
   signed snapshot) charges the daily budgets in `places/budget.py` first,
   per account and for the team. The budgets live in Postgres: the
   per-minute limiters are in memory and reset when the API sleeps.
-- Location lookups: at most `place_lookups_per_minute` per account,
-  within the daily budgets. Over the limit: held until allowed, never
-  dropped or counted as attempts.
-- The Maps key never reaches the browser.
-- The web names a dropped pin through the API. The Apple app names
-  places on the device, in English, by the rule in `fixtures/place-names`,
-  so a point gets the same name on both.
-- The Apple app names only recordings whose location it set: a capture,
-  a late fix, or Use Current Location. Imported files' own locations stay
-  with the API. It never holds back a sync to wait for a name.
-
-## Delivery
-
-- The Worker's code runs only for `/v1/*`, and proxies it without the
-  site's cookie or any client-sent country or IP header. Every other path
-  is a static asset, with `index.html` for an unknown path.
-- A service worker precaches the shell, so an offline reload needs
-  nothing more. API responses are never cached. The service worker and
-  the manifest are `no-cache`, so a new build reaches an installed app on
-  its next load.
-- Railway's pre-deploy command runs the migrations. A failed migration
-  cancels the deploy.
 
 ## Environments
 
-| Environment  | API                         | Database                                    | Clerk instance | Web client                               | Recordings                                                                                        |
-| ------------ | --------------------------- | ------------------------------------------- | -------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Local        | uvicorn                     | Postgres in Docker, a database per worktree | Development    | Vite dev server, proxies `/v1`           | RustFS bucket `crosstune-local`, `crosstune-wt-<name>` in a worktree                              |
-| Development  | Railway, generated hostname | Neon development                            | Development    | Worker Preview at `main-crosstune-web`   | R2 bucket `crosstune-recordings-dev`                                                              |
-| Pull request | Railway `pr-<n>`, generated | Neon branch `pr-<n>`                        | Development    | Worker Preview at `<name>-crosstune-web` | R2 bucket `crosstune-recordings-preview`, prefix `pr-<n>/`, seeded from development on every push |
-| Production   | Railway, `api.<domain>`     | Neon production                             | Production     | Worker on `my.<domain>`                  | R2 bucket `crosstune-recordings`                                                                  |
-
-Development runs the head of `main`. Production runs the commit that the
-last version tag promoted.
+| Environment  | API           | Database                             | Clerk instance | Web client                   | Recordings                         |
+| ------------ | ------------- | ------------------------------------ | -------------- | ---------------------------- | ---------------------------------- |
+| Local        | This computer | Postgres in Docker, one per worktree | Development    | Vite dev server              | RustFS, one bucket per worktree    |
+| Development  | Railway       | Neon development                     | Development    | Worker Preview of `main`     | R2, a bucket of its own            |
+| Pull request | Railway       | Neon branch                          | Development    | Worker Preview of the branch | R2, a prefix in the preview bucket |
+| Production   | Railway       | Neon production                      | Production     | Worker                       | R2, a bucket of its own            |
 
 ## Configuration
 
-| Deployable     | Reads                                                      | From                                                                                             |
-| -------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| API            | `CROSSTUNE_*` environment variables, via pydantic-settings | Railway service variables. Locally `api/.env`. Names and defaults: `api/src/crosstune/config.py` |
-| Web client     | `VITE_*` variables at build time                           | Workers Builds variables through `web/scripts/hosted-build.sh`. Locally `web/.env`               |
-| Worker         | `vars` and the KV binding                                  | `web/wrangler.jsonc`, in the repository                                                          |
-| Site           | `PUBLIC_POSTHOG_TOKEN` at build time                       | Workers Builds variables through `site/scripts/hosted-build.sh`. Locally `site/.env`             |
-| GitHub Actions | `vars.*` and `secrets.*`                                   | Repository settings                                                                              |
-
-- Every name the code reads is in `api/.env.example`, `web/.env.example`,
-  or `site/.env.example`, with its explanation, names that only a host
-  sets included.
-- Prefixes:
-  - `LOCAL_` (`CROSSTUNE_LOCAL_` in the API): a name that only local work
-    and the end-to-end suite set.
-  - `E2E_`: an end-to-end credential.
-  - `STORAGE_`: a setting of any S3-compatible store.
-  - `R2_`: a value that only R2 has.
-- An environment qualifier comes last and is spelled out: `_PRODUCTION`,
+- Every variable a module reads is in its `.env.example` with an
+  explanation, including one that only a host sets.
+- Name a new variable like its neighbors in `.env.example`, with an
+  environment qualifier last and spelled out: `_PRODUCTION`,
   `_DEVELOPMENT`, `_PREVIEW`.
-- A GitHub variable or secret that feeds one app variable takes that
-  variable's name.
 
 ## When a system is unavailable
 
-| Down                 | Effect                                                                                                                                         |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phone network        | The installed app loads from the service worker. Reads and writes work. Sync continues later.                                                  |
-| Cloudflare           | An installed app loads, but sync fails, because `/v1` goes through the Worker. A first visit fails.                                            |
-| Clerk                | A remembered user is admitted after the load grace. Sync waits. New sign-ins fail.                                                             |
-| API                  | Reads and writes work. The outbox grows, and the engine retries with backoff.                                                                  |
-| API asleep           | The first request starts it. Clients retry a 502 or 504 long enough for the API to wake (web: `web/src/api/client.ts`), then treat it as down. |
-| R2                   | Audio already on the device works. Uploads wait and retry. A first download on another device fails.                                           |
-| Neon                 | The API returns 500s. The client acts as if the API were down.                                                                                 |
-| A streaming provider | New links save untitled. Embeds fail. Its search group offers only its own search page.                                                        |
-| Apple Maps           | Location jobs wait and retry. Web location search says so. A web map says why it cannot show.                                                  |
-| Sentry or GitHub     | Nothing visible. Errors are dropped, or deploys and checks wait.                                                                               |
-
-- Web: no screen opens until a device's first pull finishes, so an
-  empty or partial catalog never looks like the whole account. Until
-  then, a row above that says reads and writes work does not apply.
+Once a device holds its catalog, no outage stops a person from reading or
+changing the local copy, and none loses an unsent change or file. Work
+that needs the missing system waits and retries, or says that it is
+unavailable.

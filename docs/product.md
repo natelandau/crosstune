@@ -28,23 +28,6 @@ The tools they have do not fit that:
 - Musicians who learn by ear, in old-time, bluegrass, Irish, klezmer, and
   other folk traditions, alone and with other musicians.
 
-## Use cases
-
-The catalog is the hub. Every other use case starts from a tune in it, and
-none of them outranks the others.
-
-- Keep track of tunes. Each tune is known, learning, or want to learn. The
-  catalog answers what a musician can play and what to learn next.
-- Record. Capture one tune at a time, alone or with other musicians.
-  File the recording under a tune, or leave it unfiled for later. Split a
-  long recording into one recording per tune.
-- Learn and practice by ear. Play a recording slower or faster, shift its
-  pitch, and loop the hard part. Solo or mute a stereo range and a
-  frequency range to hear one part. Find and link other versions on
-  streaming services.
-- Keep lists. Ordered, named lists for a set list, a practice plan, a
-  playlist, or any grouping a musician wants.
-
 ## What it promises
 
 - A native app for iPhone, iPad, and Mac, and a native Android app, not
@@ -86,14 +69,6 @@ none of them outranks the others.
   opens the Plan sheet.
 - An account without Premium gets two warning emails after a period
   without syncing. The server never deletes its files on its own.
-
-## Designed for, not built
-
-Each has a place in the data model and no code:
-
-- A shared canonical catalog across users, with deduplication
-- Sharing tunes, lists, and recordings between users
-- Melody transcription
 
 ## Constraints for every release
 

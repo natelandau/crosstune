@@ -182,9 +182,6 @@ the code cannot say.
 - Before adding, removing, or merging a color role, changing a color
   value, adding an allowlist entry to a color test, or lowering a
   contrast threshold: ask the owner.
-- A ref that mirrors the latest render's value is `useLatest` from
-  `web/src/ui/useLatest.ts`, named `<name>Ref`. Never a hand-written ref plus
-  effect.
 - A commit to internal tooling, such as the screenshot captures, the
   marketing shell, or a recipe, is `build`, never `feat`. The changelog
   lists only what users see.

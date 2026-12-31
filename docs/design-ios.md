@@ -47,11 +47,6 @@ iPad: this page, then `design-ipad.md`. Mac: never this page.
 - A field that shows its own Done sits in a `TextFieldDoneGroup`, so the
   keyboard shows no second Done.
 
-## Sheets
-
-- A compact width or a compact height takes a sheet where a regular window
-  takes a popover, so an iPhone in landscape does too.
-
 ## Motion
 
 - A presentation opened from a visible item zooms out of it and back.
