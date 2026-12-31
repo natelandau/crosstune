@@ -388,12 +388,12 @@ describe('tracking plan', () => {
     expect([...SCREENS]).toEqual(plan.enums.screen)
   })
 
-  it("every web setting is in the plan, and the plan's other settings are Apple-only", () => {
-    for (const name of SETTING_NAMES) expect(plan.settings).toHaveProperty(name)
-    const missing = Object.keys(plan.settings).filter(
-      (name) => !(SETTING_NAMES as readonly string[]).includes(name),
-    )
-    expect(missing).toEqual(['play_first', 'capture_channels', 'app_lock'])
+  it('web reports a change to every setting the plan gives it', () => {
+    const planned = webOnly(plan.person_properties)
+      .map(([name]) => name.replace(/^setting_/, ''))
+      .filter((name) => name in plan.settings)
+    // Web sends play_first only with the person, never as a change.
+    expect([...SETTING_NAMES, 'play_first'].sort()).toEqual(planned.sort())
   })
 
   it("the super properties equal the plan's web set", () => {

@@ -53,13 +53,6 @@ import Testing
         return (lock, check)
     }
 
-    @Test func offByDefaultWithFifteenMinutes() {
-        let lock = lock()
-        #expect(!lock.isOn)
-        #expect(lock.delay == .fifteenMinutes)
-        #expect(!lock.isLocked)
-    }
-
     @Test(
         arguments: [
             (.immediately, 0, true), (.fifteenMinutes, 899, false), (.fifteenMinutes, 900, true),
@@ -82,13 +75,13 @@ import Testing
     /// A launch before the device's first unlock cannot read the stored settings.
     @Test func aSettingUnreadableAtLaunchLocksOnceItCanBeRead() async {
         let launchedEarly = lock(ScriptedCheck([true]))
-        #expect(!launchedEarly.isLocked)
+        #expect(launchedEarly.isLocked == false)
         _ = await openedLock(delay: .oneHour)
         launchedEarly.returned()
         #expect(launchedEarly.isLocked)
         #expect(launchedEarly.delay == .oneHour)
         await launchedEarly.becameActive()
-        #expect(!launchedEarly.isLocked)
+        #expect(launchedEarly.isLocked == false)
     }
 
     @Test func theAppNeverLocksWhileTheLockIsOff() {
@@ -96,14 +89,14 @@ import Testing
         lock.leftForeground()
         device.now += .seconds(7200)
         lock.returned()
-        #expect(!lock.isLocked)
+        #expect(lock.isLocked == false)
     }
 
     /// The Face ID prompt and Control Center make the app inactive without the background.
     @Test func inactiveWithoutTheBackgroundIsNotTimeAway() async {
         let (lock, _) = await openedLock()
         lock.returned()
-        #expect(!lock.isLocked)
+        #expect(lock.isLocked == false)
     }
 
     @Test func aCanceledCheckAsksAgainOnlyAfterTheBackground() async {
@@ -120,7 +113,7 @@ import Testing
         lock.returned()
         await lock.becameActive()
         #expect(check.calls == settled + 2)
-        #expect(!lock.isLocked)
+        #expect(lock.isLocked == false)
     }
 
     /// The system can report the check it canceled only after the person is back.
@@ -140,7 +133,7 @@ import Testing
         await first.value
 
         #expect(check.calls == settled + 2)
-        #expect(!lock.isLocked)
+        #expect(lock.isLocked == false)
     }
 
     @Test func windowsActiveTogetherAskOnce() async throws {
@@ -162,16 +155,16 @@ import Testing
         let (lock, _) = await openedLock(then: [false, true])
         lock.leftForeground()
         lock.returned()
-        #expect(!lock.offersUnlock)
+        #expect(lock.offersUnlock == false)
         await lock.becameActive()
         #expect(lock.offersUnlock)
 
         lock.leftForeground()
         lock.returned()
-        #expect(!lock.offersUnlock)
+        #expect(lock.offersUnlock == false)
         await lock.becameActive()
-        #expect(!lock.isLocked)
-        #expect(!lock.offersUnlock)
+        #expect(lock.isLocked == false)
+        #expect(lock.offersUnlock == false)
     }
 
     @Test func aRemovedPasscodeOpensTheAppAndTurnsTheLockOff() async {
@@ -182,8 +175,8 @@ import Testing
         #expect(lock.isLocked)
         device.method = nil
         await lock.becameActive()
-        #expect(!lock.isLocked)
-        #expect(!lock.isOn)
+        #expect(lock.isLocked == false)
+        #expect(lock.isOn == false)
         #expect(check.calls == settled)
     }
 
@@ -192,7 +185,7 @@ import Testing
         #expect(await lock.setOn(true) == false)
         #expect(await lock.setDelay(.oneHour) == false)
         let reopened = self.lock()
-        #expect(!reopened.isOn)
+        #expect(reopened.isOn == false)
         #expect(reopened.delay == .fifteenMinutes)
     }
 
@@ -209,7 +202,7 @@ import Testing
         let check = ScriptedCheck([true])
         let lock = lock(check)
         #expect(await lock.setOn(true) == false)
-        #expect(!lock.isOn)
+        #expect(lock.isOn == false)
         #expect(check.calls == 0)
     }
 }

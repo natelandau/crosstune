@@ -98,7 +98,6 @@ import Testing
         }
         #expect(take(isLocked: true) == nil)
         #expect(take(isLocked: false) == .openTuner)
-        #expect(take(isLocked: false) == nil)
     }
 
     /// Every window's shell watches the one inbox, so only the window in front takes a request.

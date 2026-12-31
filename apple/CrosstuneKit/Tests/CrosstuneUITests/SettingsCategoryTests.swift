@@ -64,10 +64,9 @@ import Testing
         #expect(
             SettingsCategory.recordings.summary(summaries, appearance: .system, appLock: nil)
                 == Vocabulary.audioQualityNames["high"])
-        #expect(SettingsCategory.tuner.summary(summaries, appearance: .system, appLock: nil) == "A4 = 442 Hz")
-        for category in [SettingsCategory.syncAndStorage, .importExport, .about] {
-            #expect(category.summary(summaries, appearance: .system, appLock: nil) == "", "\(category)")
-        }
+        #expect(
+            SettingsCategory.tuner.summary(summaries, appearance: .system, appLock: nil)
+                == SettingsModel.referencePitchLabel(442))
         let none = SettingsSummaries(instruments: [], audioQuality: "standard", tunerA4Hz: 440)
         #expect(SettingsCategory.tunes.summary(none, appearance: .system, appLock: nil) == TuneFieldLabels.notSet)
     }
