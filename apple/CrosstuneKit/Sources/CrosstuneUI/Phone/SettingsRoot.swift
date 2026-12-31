@@ -61,6 +61,7 @@ struct SettingsRoot: View {
     @State private var summaries: LiveQuery<SettingsSummaries?>?
     @Environment(\.settingsPageShown) private var pageShown
     @Environment(\.settingsPageOpener) private var opener
+    @Environment(AppLock.self) private var appLock: AppLock?
     @AppStorage(Appearance.storageKey) private var appearance: Appearance = .system
 
     /// - Parameter version: The app's marketing version, which the About page names.
@@ -121,8 +122,11 @@ struct SettingsRoot: View {
             ForEach(SettingsCategory.allCases, id: \.self) { category in
                 SettingsPageLink(SettingsPage.category(category)) {
                     LabeledContent {
-                        Text(category.summary(summaries?.value ?? nil, appearance: appearance))
-                            .foregroundStyle(.textSecondary)
+                        Text(
+                            category.summary(
+                                summaries?.value ?? nil, appearance: appearance, appLock: appLock?.activeDelay)
+                        )
+                        .foregroundStyle(.textSecondary)
                     } label: {
                         Label {
                             Text(category.title)

@@ -271,6 +271,13 @@
       "mono",
       "stereo"
     ],
+    "app_lock": [
+      "off",
+      "immediately",
+      "15_minutes",
+      "30_minutes",
+      "1_hour"
+    ],
     "setting": [
       "instruments",
       "audio_quality",
@@ -280,6 +287,7 @@
       "text_size",
       "tuner_a4_hz",
       "capture_channels",
+      "app_lock",
       "download_all",
       "new_tune_status",
       "new_tune_genre_set",
@@ -611,6 +619,14 @@
         "apple"
       ]
     },
+    "setting_app_lock": {
+      "type": "string",
+      "enum": "app_lock",
+      "set": "always",
+      "clients": [
+        "apple"
+      ]
+    },
     "setting_download_all": {
       "type": "bool",
       "set": "always",
@@ -698,6 +714,10 @@
     "capture_channels": {
       "type": "string",
       "enum": "capture_channels"
+    },
+    "app_lock": {
+      "type": "string",
+      "enum": "app_lock"
     },
     "download_all": {
       "type": "bool"

@@ -5,25 +5,23 @@ import SwiftUI
 /// welcome screen and the signed-out page, so both read as the same brand moment.
 struct BrandMarkHeader: View {
     let headline: String
-    /// Under Reduce Motion, show both in place from the first frame rather than fading them in.
-    var isInPlaceUnderReduceMotion = false
+    var entrance = Entrance.rises
+
+    enum Entrance {
+        case rises
+        /// Rises, but under Reduce Motion both are in place from the first frame instead of fading in.
+        case risesUnlessReduceMotion
+        /// In place from the first frame, for a page that must cover the app at once.
+        case inPlace
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.spacing) private var spacing
-    @ScaledMetric(relativeTo: .title2) private var markHeight = WalkthroughLayout.welcomeMarkHeight
     @State private var entered = false
 
     var body: some View {
         VStack(spacing: spacing(24)) {
-            Mark()
-                // The mark is decoration, so at the accessibility sizes it stops growing and
-                // leaves the room to the words.
-                .frame(
-                    height: dynamicTypeSize.isAccessibilitySize ? WalkthroughLayout.welcomeMarkHeight : markHeight
-                )
-                .foregroundStyle(Palette.brandSecondary)
-                .accessibilityHidden(true)
+            BrandMark()
                 .modifier(rise(0))
             Text(headline)
                 .walkthroughHeadlineStyle()
@@ -35,9 +33,15 @@ struct BrandMarkHeader: View {
         .onAppear { entered = true }
     }
 
+    private var startsInPlace: Bool {
+        switch entrance {
+        case .rises: false
+        case .risesUnlessReduceMotion: reduceMotion
+        case .inPlace: true
+        }
+    }
+
     private func rise(_ order: Int) -> SampleRise {
-        SampleRise(
-            order: order, isShown: entered || (isInPlaceUnderReduceMotion && reduceMotion),
-            reduceMotion: reduceMotion)
+        SampleRise(order: order, isShown: entered || startsInPlace, reduceMotion: reduceMotion)
     }
 }

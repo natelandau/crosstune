@@ -50,6 +50,7 @@ struct CrosstuneApp: App {
     private let testFlightURL: URL?
     #if os(iOS)
         @State private var shareHost: ShareHost
+        @State private var appLock: AppLock
         private let widgets: WidgetSession
     #endif
     @Environment(\.scenePhase) private var scenePhase
@@ -139,6 +140,9 @@ struct CrosstuneApp: App {
             let shareHost = ShareHost.appGroup(
                 resolve: LinkSheetModel.lookUpOnDevice, analytics: analytics,
                 diagnostics: diagnostics)
+            let appLock = Self.makeAppLock()
+            appLock.followsForeground()
+            _appLock = State(initialValue: appLock)
             let widgets = WidgetSession.appGroup()
             self.widgets = widgets
             // Before the first scene, because a widget or Live Activity button can launch the app.
@@ -176,6 +180,8 @@ struct CrosstuneApp: App {
                 .environment(\.locationProvider, deviceLocation)
                 #if os(iOS)
                     .environment(shareHost)
+                    .environment(appLock)
+                    .appLockCover(appLock)
                 #endif
                 .followsDisplaySettings()
                 .keyboardDismissal()
@@ -265,6 +271,15 @@ struct CrosstuneApp: App {
             }
         #endif
     }
+
+    #if os(iOS)
+        private static func makeAppLock() -> AppLock {
+            #if DEBUG
+                if let sample = SampleAppLock.fromArguments() { return sample }
+            #endif
+            return AppLock()
+        }
+    #endif
 
     private var appTint: Color { Palette.textPrimary }
 

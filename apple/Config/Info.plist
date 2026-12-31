@@ -19,7 +19,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Crosstune scans written music and lists of your tunes.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Crosstune uses Face ID to show recordings saved on this device from an account that is signed out.</string>
+	<string>Crosstune uses Face ID to unlock the app and to show recordings saved on this device from an account that is signed out.</string>
 	<key>NSLocationUsageDescription</key>
 	<string>Crosstune saves the location where you make a recording, so you can later find recordings by where you made them. On the map, it can also show where you are.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

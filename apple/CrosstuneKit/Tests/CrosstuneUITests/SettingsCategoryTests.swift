@@ -1,3 +1,4 @@
+import CrosstuneAuth
 import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneTestSupport
@@ -57,26 +58,37 @@ import Testing
     @Test func eachRootRowSumsUpItsPage() {
         let summaries = SettingsSummaries(
             instruments: ["five_string_banjo", "violin"], audioQuality: "high", tunerA4Hz: 442)
-        #expect(SettingsCategory.tunes.summary(summaries, appearance: .system) == "Violin, 5\u{2011}String Banjo")
         #expect(
-            SettingsCategory.recordings.summary(summaries, appearance: .system) == Vocabulary.audioQualityNames["high"])
-        #expect(SettingsCategory.tuner.summary(summaries, appearance: .system) == "A4 = 442 Hz")
-        for category in [SettingsCategory.syncAndStorage, .importExport, .about] {
-            #expect(category.summary(summaries, appearance: .system) == "", "\(category)")
-        }
+            SettingsCategory.tunes.summary(summaries, appearance: .system, appLock: nil)
+                == "Violin, 5\u{2011}String Banjo")
+        #expect(
+            SettingsCategory.recordings.summary(summaries, appearance: .system, appLock: nil)
+                == Vocabulary.audioQualityNames["high"])
+        #expect(
+            SettingsCategory.tuner.summary(summaries, appearance: .system, appLock: nil)
+                == SettingsModel.referencePitchLabel(442))
         let none = SettingsSummaries(instruments: [], audioQuality: "standard", tunerA4Hz: 440)
-        #expect(SettingsCategory.tunes.summary(none, appearance: .system) == TuneFieldLabels.notSet)
+        #expect(SettingsCategory.tunes.summary(none, appearance: .system, appLock: nil) == TuneFieldLabels.notSet)
     }
 
     /// Appearance is chosen on the device, so its row shows the choice without the stored settings.
     @Test(arguments: Appearance.allCases)
     func appearanceRowShowsTheChoice(appearance: Appearance) {
-        #expect(SettingsCategory.appearance.summary(nil, appearance: appearance) == appearance.label)
+        #expect(SettingsCategory.appearance.summary(nil, appearance: appearance, appLock: nil) == appearance.label)
     }
 
-    @Test(arguments: SettingsCategory.allCases.filter { $0 != .appearance })
+    /// The lock is this device's too, so its row needs no stored settings.
+    @Test func appLockRowShowsTheTimeOnlyWhileTheLockIsOn() {
+        #expect(SettingsCategory.appLock.summary(nil, appearance: .system, appLock: nil) == AppLockText.off)
+        for delay in AppLockDelay.allCases {
+            #expect(
+                SettingsCategory.appLock.summary(nil, appearance: .system, appLock: delay) == AppLockText.delay(delay))
+        }
+    }
+
+    @Test(arguments: SettingsCategory.allCases.filter { ![.appearance, .appLock].contains($0) })
     func rootRowsShowNothingUntilRead(category: SettingsCategory) {
-        #expect(category.summary(nil, appearance: .dark) == "")
+        #expect(category.summary(nil, appearance: .dark, appLock: nil) == "")
     }
 
     @Test @MainActor func rootSummariesFollowTheStoredSettings() async throws {
@@ -89,9 +101,10 @@ import Testing
 
         let summaries = try await store.read { try SettingsSummaries.fetch($0, settingsRow: row) }
 
-        #expect(SettingsCategory.tunes.summary(summaries, appearance: .system) == "Violin, Mandolin")
+        #expect(SettingsCategory.tunes.summary(summaries, appearance: .system, appLock: nil) == "Violin, Mandolin")
         #expect(
-            SettingsCategory.recordings.summary(summaries, appearance: .system) == Vocabulary.audioQualityNames["high"])
+            SettingsCategory.recordings.summary(summaries, appearance: .system, appLock: nil)
+                == Vocabulary.audioQualityNames["high"])
     }
 }
 

@@ -97,18 +97,20 @@ struct CatalogOverview: Sendable {
 private struct PendingArchive {
     /// Tells this change from a later one to the same tune.
     let number: Int
-    /// When the change was made. Its write stamps the row with this time or a later one.
+    /// When the change was made.
     let time: Timestamp
     let archived: Bool
-    var isWritten = false
+    /// The time its write saved the row with, nil until then. Later than `time` when an earlier
+    /// change took that time, so `time` alone cannot tell the two changes apart.
+    var writtenAt: Timestamp?
 
     var archivedAt: Timestamp? { archived ? time : nil }
 
     /// Whether `entry`, as read from the store, already holds this change. A row that is gone has
     /// nothing left to show it on.
     func isRead(in entry: CatalogEntry?) -> Bool {
-        guard isWritten else { return false }
-        return entry.map { $0.userTune.updatedAt >= time } ?? true
+        guard let writtenAt else { return false }
+        return entry.map { $0.userTune.updatedAt >= writtenAt } ?? true
     }
 }
 
@@ -162,7 +164,7 @@ public final class CatalogModel {
     @ObservationIgnored private var pendingArchives: [CatalogEntry.ID: PendingArchive] = [:]
     @ObservationIgnored private var archiveCount = 0
     /// The latest archive write, which the next one waits for.
-    @ObservationIgnored private var lastArchiveWrite: Task<Void, any Error>?
+    @ObservationIgnored private var lastArchiveWrite: Task<Timestamp, any Error>?
     /// The catalog narrowed by the filters, kept while only the query or the order changes.
     @ObservationIgnored private var narrowed: (revision: Int, filters: CatalogFilters, entries: [SearchableEntry])?
     @ObservationIgnored private var cachedResults: (key: ResultsKey, results: CatalogResults)?
@@ -493,12 +495,12 @@ public final class CatalogModel {
         let previous = lastArchiveWrite
         let write = Task { [store] in
             _ = await previous?.result
-            try await Commands(store: store).setArchived(entry.userTune.id, archived: archived, at: change.time)
+            return try await Commands(store: store).setArchived(entry.userTune.id, archived: archived, at: change.time)
         }
         lastArchiveWrite = write
         do {
-            try await write.value
-            if pendingArchives[entry.id]?.number == change.number { pendingArchives[entry.id]?.isWritten = true }
+            let writtenAt = try await write.value
+            if pendingArchives[entry.id]?.number == change.number { pendingArchives[entry.id]?.writtenAt = writtenAt }
             let tuneID = entry.tune.id
             analytics.send(archived ? .tuneArchived(tuneID: tuneID) : .tuneUnarchived(tuneID: tuneID))
         } catch {

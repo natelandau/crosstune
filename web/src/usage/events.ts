@@ -179,7 +179,7 @@ export const SCREENS = [
   'tuner',
 ] as const
 
-/** The plan's `setting` enum without `capture_channels` and `play_first`, which only the Apple apps send. */
+/** The plan's settings that web reports a change to. `play_first` goes only with the person. */
 export const SETTING_NAMES = [
   'instruments',
   'audio_quality',

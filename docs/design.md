@@ -168,10 +168,12 @@ Decide any case the rules below do not name.
 - A failed action says on the screen what went wrong.
 - Error placement: a field's error beside the field; a row action's
   error under its list; a screen action's error above the rows.
-- A system permission is asked the first time a feature needs it, after an
-  inline note saying why, with one button, Continue, that leads to the
-  system prompt. The note has no skip or close. Continue is the only way
-  on (App Review 5.1.1).
+- A system permission is asked the first time a feature needs it. A
+  control the person uses to turn on or start that feature opens the
+  system prompt directly. Any other request comes after an inline note
+  saying why, with one button, Continue, that leads to the system
+  prompt. The note has no skip or close. Continue is the only way on
+  (App Review 5.1.1).
 - A refused permission is said where its absence shows and on the
   feature's Settings page, with a control opening the system setting
   where the platform has one.

@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneAudio
+import CrosstuneAuth
 import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
@@ -236,6 +237,14 @@ import Testing
         for channels in CaptureChannels.allCases {
             #expect(ChannelChoice(channels).rawValue == channels.rawValue)
         }
+    }
+
+    @Test func theAppLockReportsItsDelayOnlyWhileItIsOn() {
+        #expect(AppLockChoice(nil) == .off)
+        #expect(
+            AppLockDelay.allCases.map { AppLockChoice($0) } == [
+                .immediately, .fifteenMinutes, .thirtyMinutes, .oneHour,
+            ])
     }
 
     @Test func deviceSettingsReadWhatTheDeviceHolds() throws {
