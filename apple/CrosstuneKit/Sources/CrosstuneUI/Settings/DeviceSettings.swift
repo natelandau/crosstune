@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneAudio
+import CrosstuneAuth
 import CrosstuneDesign
 import Foundation
 
@@ -9,10 +10,17 @@ public enum DeviceSettings {
     public static func current(defaults: UserDefaults = .standard) -> [SettingChange] {
         let appearance = defaults.string(forKey: Appearance.storageKey).flatMap(Appearance.init(rawValue:)) ?? .system
         let channels = CaptureChannels.stored(in: defaults)
-        return [
+        let settings: [SettingChange] = [
             .appearance(AppearanceChoice(appearance)), .textSize(defaults.integer(forKey: TextSize.storageKey)),
             .captureChannels(ChannelChoice(channels)),
         ]
+        #if os(iOS)
+            let appLock = AppLockChoice(
+                isOn: defaults.bool(forKey: AppLock.onStorageKey), delay: AppLock.storedDelay(in: defaults))
+            return settings + [.appLock(appLock)]
+        #else
+            return settings
+        #endif
     }
 }
 
@@ -23,6 +31,19 @@ extension AppearanceChoice {
             case .system: .system
             case .light: .light
             case .dark: .dark
+            }
+    }
+}
+
+extension AppLockChoice {
+    init(isOn: Bool, delay: AppLockDelay) {
+        self =
+            switch delay {
+            case _ where !isOn: .off
+            case .immediately: .immediately
+            case .fifteenMinutes: .fifteenMinutes
+            case .thirtyMinutes: .thirtyMinutes
+            case .oneHour: .oneHour
             }
     }
 }
