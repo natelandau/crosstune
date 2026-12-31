@@ -14,23 +14,123 @@ function read(tabs: readonly FakeTab[], status?: number) {
   return { fetch, result: readSheet('sheet/id', 'a-token', new AbortController().signal) }
 }
 
+/** The body of a request for values. */
+interface ValuesRequest {
+  dataFilters: {
+    gridRange: {
+      sheetId: number
+      startRowIndex: number
+      endRowIndex: number
+      startColumnIndex: number
+      endColumnIndex: number
+    }
+  }[]
+  dateTimeRenderOption: string
+}
+
+/**
+ * Read one sheet as Google gives it when `shown` holds the cells that it formats as a date or a
+ * time, by row and column, as it writes them in the language of the sheet.
+ */
+function readDated(tabs: readonly FakeTab[], shown: readonly Record<string, string>[]) {
+  const answerNumbers = fakeSheetsFetch(tabs)
+  const dateRequests: ValuesRequest[] = []
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    const request = init?.body ? (JSON.parse(String(init.body)) as ValuesRequest) : null
+    if (request?.dateTimeRenderOption !== 'FORMATTED_STRING') return answerNumbers(input, init)
+    dateRequests.push(request)
+    return Response.json({
+      valueRanges: request.dataFilters.map(({ gridRange }) => {
+        const { sheetId, startRowIndex, endRowIndex, startColumnIndex, endColumnIndex } = gridRange
+        const rows = tabs[sheetId]?.values?.slice(startRowIndex, endRowIndex) ?? []
+        const values = rows.map((row, index) =>
+          row
+            .map((value, column) => shown[sheetId]?.[`${startRowIndex + index},${column}`] ?? value)
+            .slice(startColumnIndex, endColumnIndex),
+        )
+        return { valueRange: { values }, dataFilters: [{ gridRange }] }
+      }),
+    })
+  })
+  return { dateRequests, result: readSheet('id', 'a-token', new AbortController().signal) }
+}
+
 describe('readSheet', () => {
-  it('reads the visible tabs of cells as a workbook of texts', async () => {
-    const { result } = read([
-      {
-        title: "Nate's Tunes",
-        values: [
-          ['Title', 'Key', 'Learned', 'Known'],
-          [],
-          ['Lost\r\nGirl', '', 45000, true, ' '],
-          [' ', 0.1 + 0.2, '#N/A', false],
+  it('shows only the cells that Google formats as a date as one', async () => {
+    const { dateRequests, result } = readDated(
+      [
+        {
+          title: 'Plain',
+          values: [
+            ['BPM', 'Year'],
+            [120, 2019],
+          ],
+        },
+        {
+          title: 'Dated',
+          values: [
+            [],
+            ['Title', 'ID', 'Learned', 'Played', 'Length'],
+            ['Lost Girl', 43586, 43586, 45000.75, 0.0625],
+            [],
+            ['Sally Ann', 43587, 43587],
+          ],
+        },
+      ],
+      [{}, { '2,2': '5/1/2019', '2,3': '15.03.2023 18:00', '2,4': '1:30:00', '4,2': '2 mai' }],
+    )
+    expect(await result).toMatchObject({
+      workbook: {
+        tabs: [
+          {
+            rows: [
+              ['BPM', 'Year'],
+              ['120', '2019'],
+            ],
+          },
+          {
+            rows: [
+              ['Title', 'ID', 'Learned', 'Played', 'Length'],
+              ['Lost Girl', '43586', '2019-05-01', '2023-03-15', '0.0625'],
+              ['Sally Ann', '43587', '2019-05-02'],
+            ],
+          },
         ],
       },
-      { title: 'Chart', sheetType: 'OBJECT' },
-      { title: 'Old', hidden: true, values: [['Sally Ann']] },
-      { title: 'Broken \ud83d', values: [['Cluck\ud83d Old Hen \ud83d\ude00']] },
-      { title: 'Empty' },
+    })
+    // Only the part of the sheet that can hold a date is read again.
+    expect(dateRequests.flatMap(({ dataFilters }) => dataFilters)).toEqual([
+      {
+        gridRange: {
+          sheetId: 1,
+          startRowIndex: 2,
+          endRowIndex: 5,
+          startColumnIndex: 1,
+          endColumnIndex: 4,
+        },
+      },
     ])
+  })
+
+  it('reads the visible tabs of cells as a workbook of texts', async () => {
+    const { result } = readDated(
+      [
+        {
+          title: "Nate's Tunes",
+          values: [
+            ['Title', 'Key', 'Learned', 'Known'],
+            [],
+            ['Lost\r\nGirl', '', 45000, true, ' '],
+            [' ', 0.1 + 0.2, '#N/A', false],
+          ],
+        },
+        { title: 'Chart', sheetType: 'OBJECT' },
+        { title: 'Old', hidden: true, values: [['Sally Ann']] },
+        { title: 'Broken \ud83d', values: [['Cluck\ud83d Old Hen \ud83d\ude00']] },
+        { title: 'Empty' },
+      ],
+      [],
+    )
     expect(await result).toEqual({
       kind: 'read',
       title: 'My Tunes',

@@ -212,6 +212,19 @@ public struct GoogleSheets: Sendable {
         let valueRanges: [Range]?
     }
 
+    /// Asks for cells in the body, since the names of many tabs are too long for an address.
+    private struct ShownDatesRequest: Encodable {
+        struct Filter: Encodable { let a1Range: String }
+        let dataFilters: [Filter]
+        let valueRenderOption = "UNFORMATTED_VALUE"
+        let dateTimeRenderOption = "FORMATTED_STRING"
+    }
+
+    private struct ShownDatesAnswer: Decodable {
+        struct Match: Decodable { let valueRange: ValuesAnswer.Range }
+        let valueRanges: [Match]?
+    }
+
     private func read(_ file: String, token: String) async throws -> GoogleSheet {
         let base = "https://sheets.googleapis.com/v4/spreadsheets/\(file)"
         var bytesLeft = Self.byteLimit
@@ -236,14 +249,62 @@ public struct GoogleSheets: Sendable {
                 }
             }
         }
+        try await showDates(in: &builder, at: base, token: token)
         return GoogleSheet(name: sheet.properties.title, workbook: builder.workbook)
+    }
+
+    /// Finds the numbers that the sheet shows as dates. Google names the format of a cell only by writing
+    /// a date or a time as a text. That text is in the language of the sheet, so the day comes from the
+    /// number.
+    private func showDates(in builder: inout WorkbookBuilder, at base: String, token: String) async throws {
+        let areas = builder.dateAreas
+        guard !areas.isEmpty else { return }
+        var request = URLRequest(
+            url: try address(
+                "\(base)/values:batchGetByDataFilter",
+                [("fields", "valueRanges.valueRange(range,values)"), Self.compactAnswer]))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(
+            ShownDatesRequest(dataFilters: areas.map { .init(a1Range: Self.range(of: $0)) }))
+        // Its own limit, so a sheet that was read whole is not refused for its dates.
+        var bytesLeft = Self.byteLimit
+        let answer: ShownDatesAnswer = try await answer(to: request, token: token, bytesLeft: &bytesLeft)
+        let shown = Dictionary((answer.valueRanges ?? []).map { ($0.valueRange.tab, $0.valueRange.values ?? []) }) {
+            first, _ in first
+        }
+        for area in areas {
+            guard let rows = shown[area.tab] else { continue }
+            try builder.showDates(in: area.tab) { row, column in
+                let (row, column) = (row - area.rows.lowerBound, column - area.columns.lowerBound)
+                guard rows.indices.contains(row), rows[row].indices.contains(column) else { return false }
+                if case .text = rows[row][column].cell { return true }
+                return false
+            }
+        }
+    }
+
+    /// The cells as Google names them, such as `'Fall Jam'!B3:D5`.
+    private static func range(of area: WorkbookBuilder.DateArea) -> String {
+        let first = "\(columnLetters(area.columns.lowerBound))\(area.rows.lowerBound + 1)"
+        let last = "\(columnLetters(area.columns.upperBound))\(area.rows.upperBound + 1)"
+        return "\(quoted(area.tab))!\(first):\(last)"
+    }
+
+    /// The name of a tab, as a range holds it.
+    private static func quoted(_ tab: String) -> String { "'\(tab.replacing("'", with: "''"))'" }
+
+    /// The letters that name a column, such as `AB` for 27.
+    private static func columnLetters(_ column: Int) -> String {
+        let letter = String(UnicodeScalar(UInt8(ascii: "A") + UInt8(column % 26)))
+        return column < 26 ? letter : columnLetters(column / 26 - 1) + letter
     }
 
     /// Reads tabs in one request, and gives the rows of each by its name.
     private func cells(
         of tabs: [String], at base: String, token: String, bytesLeft: inout Int
     ) async throws -> [String: [[WorkbookBuilder.Cell]]] {
-        let ranges = tabs.map { ("ranges", "'\($0.replacing("'", with: "''"))'") }
+        let ranges = tabs.map { ("ranges", Self.quoted($0)) }
         let answer: ValuesAnswer = try await answer(
             to: address(
                 "\(base)/values:batchGet",
@@ -262,7 +323,13 @@ public struct GoogleSheets: Sendable {
     private func answer<Answer: Decodable>(
         to address: URL, token: String, limit: Int = byteLimit, bytesLeft: inout Int
     ) async throws -> Answer {
-        var request = URLRequest(url: address)
+        try await answer(to: URLRequest(url: address), token: token, limit: limit, bytesLeft: &bytesLeft)
+    }
+
+    private func answer<Answer: Decodable>(
+        to request: URLRequest, token: String, limit: Int = byteLimit, bytesLeft: inout Int
+    ) async throws -> Answer {
+        var request = request
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let body = try await body(of: request, limit: limit, bytesLeft: &bytesLeft)
         return try JSONDecoder().decode(Answer.self, from: body)

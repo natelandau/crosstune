@@ -22,6 +22,8 @@ struct GoogleSheetsTests {
             #"{"properties": {"title": "Jam"}, "sheets": [{"properties": {"title": "Fall", "sheetType": "GRID"}}]}"#)
         var values = StubGoogle.Answer.json(
             #"{"valueRanges": [{"range": "Fall!A1:Z1000", "values": [["Sally Ann"]]}]}"#)
+        /// The cells that can be dates, as the sheet shows them.
+        var dates = StubGoogle.Answer.json(#"{"valueRanges": []}"#)
     }
 
     private let id = UUID().uuidString
@@ -34,7 +36,12 @@ struct GoogleSheetsTests {
         let session = StubGoogle.session(id: id) { url in
             switch url.host() {
             case "oauth2.googleapis.com": answers.token
-            case "sheets.googleapis.com": url.path().hasSuffix("values:batchGet") ? answers.values : answers.sheet
+            case "sheets.googleapis.com":
+                if url.path().hasSuffix("values:batchGetByDataFilter") {
+                    answers.dates
+                } else {
+                    url.path().hasSuffix("values:batchGet") ? answers.values : answers.sheet
+                }
             default: .failure(.badURL)
             }
         }
@@ -191,10 +198,53 @@ struct GoogleSheetsTests {
                 ["Title", "BPM", "Learned", "Known"], ["Lost\nGirl", "0.3", "45292", "TRUE"],
                 ["", "120", "100000000000000000000", "FALSE"], ["", "-2.5"],
             ])
-        let request = try #require(sent.last)
+        let request = try #require(sent.first { $0.url.path().hasSuffix("values:batchGet") })
         let values = Self.parameters(of: request.url)
         #expect(values["valueRenderOption"] == "UNFORMATTED_VALUE")
         #expect(values["dateTimeRenderOption"] == "SERIAL_NUMBER")
+    }
+
+    @Test func onlyTheCellsThatGoogleFormatsAsADateShowAsOne() async throws {
+        var answers = Answers()
+        answers.sheet = .json(
+            #"""
+            {"properties": {"title": "Jam"}, "sheets": [
+                {"properties": {"title": "Plain", "sheetType": "GRID"}},
+                {"properties": {"title": "Pete's", "sheetType": "GRID"}}
+            ]}
+            """#)
+        answers.values = .json(
+            #"""
+            {"valueRanges": [
+                {"range": "Plain!A1:Z1000", "values": [["BPM", "Year"], [120, 2019]]},
+                {"range": "'Pete''s'!A1:Z1000", "values": [
+                    [], ["Title", "ID", "Learned", "Played", "Length"],
+                    ["Lost Girl", 43586, 43586, 45000.75, 0.0625], [], ["Sally Ann", 43587, 43587]
+                ]}
+            ]}
+            """#)
+        // Google writes a date in the language of the sheet.
+        answers.dates = .json(
+            #"""
+            {"valueRanges": [{"valueRange": {"range": "'Pete''s'!B3:D5", "values": [
+                [43586, "5/1/2019", "15.03.2023 18:00"], [], [43587, "2 mai"]
+            ]}}]}
+            """#)
+        let sheet = try await sheets(answers, signIn: Self.chosen).pick()
+        #expect(
+            sheet?.workbook.tabs.map(\.rows) == [
+                [["BPM", "Year"], ["120", "2019"]],
+                [
+                    ["Title", "ID", "Learned", "Played", "Length"],
+                    ["Lost Girl", "43586", "2019-05-01", "2023-03-15", "0.0625"], ["Sally Ann", "43587", "2019-05-02"],
+                ],
+            ])
+        // Only the part of the sheet that can hold a date is read again.
+        let request = try #require(sent.last)
+        let body = try #require(try JSONSerialization.jsonObject(with: Data(request.body.utf8)) as? [String: Any])
+        #expect(body["dataFilters"] as? [[String: String]] == [["a1Range": "'Pete''s'!B3:D5"]])
+        #expect(body["dateTimeRenderOption"] as? String == "FORMATTED_STRING")
+        #expect(sent.count == 4)
     }
 
     @Test(arguments: [false, true])

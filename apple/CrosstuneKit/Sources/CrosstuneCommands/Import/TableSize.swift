@@ -25,6 +25,12 @@ struct TableSize {
         if characters > Self.characterLimitOfCell || self.characters > Self.characterLimit { isTooLarge = true }
     }
 
+    /// Counts a new text in place of one that was added.
+    mutating func replaceText(_ old: String, with new: String) {
+        characters -= old.utf16.count
+        addText(new)
+    }
+
     /// Whether these cells of a row that is not added yet are too many.
     func isTooLarge(withCells count: Int) -> Bool { cells + count > Self.cellLimit }
 
