@@ -1763,6 +1763,60 @@ async def test_a_split_and_a_newer_edit_without_it_agree_in_either_order(
         assert (stored_loop.start_ms, stored_loop.end_ms) == (50_000, 80_000)
 
 
+@pytest.mark.parametrize(
+    "arrivals",
+    [("parent", "piece", "edit"), ("parent", "edit", "piece"), ("edit", "parent", "piece")],
+    ids=" then ".join,
+)
+async def test_a_split_parent_trimmed_narrower_ends_the_same_whenever_its_piece_arrives(
+    client, premium_headers, verify_session, arrivals: tuple[str, ...]
+) -> None:
+    parent, split, loop = uid(), split_uid(T0), uid()
+    headers = await premium_headers("user_a")
+    await _ready_parent(client, headers, verify_session, parent)
+    await push(
+        client,
+        headers,
+        change(
+            "recording_loops",
+            loop,
+            T0,
+            recording_id=parent,
+            start_ms=30_000,
+            end_ms=80_000,
+            color=2,
+        ),
+    )
+    pushes = {
+        # The device that split the parent at 60_000 trimmed it narrower before it pushed.
+        "parent": recording(
+            parent, T1, split_id=split, split_size=2, trim_start_ms=1_000, trim_end_ms=40_000
+        ),
+        "piece": recording(
+            uid(),
+            T1,
+            split_from_id=parent,
+            created_by_split_id=split,
+            trim_start_ms=60_000,
+            trim_end_ms=180_000,
+        ),
+        # A device that has not pulled the split still holds the whole recording.
+        "edit": recording(parent, T2, label="Moved"),
+    }
+
+    for arrival in arrivals:
+        await push(client, headers, pushes[arrival])
+
+    verify_session.expire_all()
+    stored = await verify_session.get(Recording, uuid.UUID(parent))
+    stored_loop = await verify_session.get(RecordingLoop, uuid.UUID(loop))
+    assert (stored.label, stored.updated_at) == ("Moved", T2)
+    assert (stored.trim_start_ms, stored.trim_end_ms) == (1_000, 60_000)
+    assert stored_loop.deleted_at is None
+    assert stored_loop.end_ms <= stored.trim_end_ms
+    assert "split" in await _job_kinds(verify_session, parent)
+
+
 @pytest.mark.parametrize("split_first", [True, False], ids=["split first", "delete first"])
 async def test_a_split_and_a_tune_delete_that_named_its_parent_agree_in_either_order(
     client, premium_headers, verify_session, *, split_first: bool

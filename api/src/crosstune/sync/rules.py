@@ -67,6 +67,7 @@ from crosstune.vocabulary import (
     MAX_SCANS_PER_TUNE,
     MAX_SPLIT_PIECES,
     MIN_LOOP_MS,
+    MIN_TRIM_MS,
     PREMIUM_REQUIRED,
     SPLIT_FULL,
     SPLIT_ID_NOT_V7,
@@ -772,7 +773,8 @@ class RecordingRules(RowRules):
         """Keep a split parent's trim inside its stored start and its split's first piece.
 
         A device that has not pulled the split pushes the parent's full trim, which would
-        widen the parent over its pieces' audio.
+        widen the parent over its pieces' audio. Before any piece arrives the end stays as
+        pushed, and `_narrow_to_piece` holds it once one does.
 
         Returns:
             tuple[int, int | None]: The trim, narrowed where the push widened it.
@@ -781,8 +783,7 @@ class RecordingRules(RowRules):
         if stored is None or stored.split_id is None or data["split_id"] != stored.split_id:
             return start, end
         first_cut = await split_first_cut(self.session, stored)
-        high = first_cut if first_cut is not None else stored.trim_end_ms
-        return _held_inside_split(start, end, low=stored.trim_start_ms, high=high)
+        return _held_inside_split(start, end, low=stored.trim_start_ms, high=first_cut)
 
     async def stale(self, row: Recording, data: dict[str, Any]) -> None:
         """Store a split that lost the row to a newer edit but was made after the stored split.
@@ -798,18 +799,39 @@ class RecordingRules(RowRules):
             return
         row.split_id, row.split_size = data["split_id"], data["split_size"]
         first_cut = await split_first_cut(self.session, row)
-        high = first_cut if first_cut is not None else data["trim_end_ms"]
-        row.trim_start_ms, row.trim_end_ms = _held_inside_split(
-            row.trim_start_ms, row.trim_end_ms, low=data["trim_start_ms"], high=high
+        await self._store_held_trim(row, low=data["trim_start_ms"], high=first_cut)
+        await self._fail_pieces_of_other_splits(row)
+
+    async def _narrow_to_piece(self, parent: Recording, piece: Recording) -> None:
+        """Narrow a parent that reaches past the start of a new piece of its split.
+
+        An edit from a device that has not pulled the split can leave the parent's trim over
+        the pieces' audio until the first of them arrives and names where they begin.
+        """
+        cut, end = piece.trim_start_ms, parent.trim_end_ms
+        if parent.split_id != piece.created_by_split_id or (end is not None and end <= cut):
+            return
+        low = parent.source_offset_ms
+        # A client never cuts this close to the start. Such a piece would empty the parent's
+        # trim and delete its loops.
+        if cut - low < MIN_TRIM_MS:
+            return
+        await self._store_held_trim(parent, low=low, high=cut)
+
+    async def _store_held_trim(self, parent: Recording, *, low: int, high: int | None) -> None:
+        """Hold a stored parent's trim to `[low, high]`, and let its file and loops follow.
+
+        `updated_at` stays, so the hold never beats an edit a device has yet to push.
+        """
+        parent.trim_start_ms, parent.trim_end_ms = _held_inside_split(
+            parent.trim_start_ms, parent.trim_end_ms, low=low, high=high
         )
-        bump_server_seq(row)
+        bump_server_seq(parent)
         # The result is serialized from this row, and server_seq is still a SQL expression.
         await self.session.flush()
-        await self.session.refresh(row)
-        # The held trim is a trim change like an applied one, so its file and loops follow.
-        await ensure_trim_job(self.session, row)
-        await reclamp_recording_loops(self.session, row, row.updated_at)
-        await self._fail_pieces_of_other_splits(row)
+        await self.session.refresh(parent)
+        await ensure_trim_job(self.session, parent)
+        await reclamp_recording_loops(self.session, parent, parent.updated_at)
 
     async def _fail_pieces_of_other_splits(self, row: Recording) -> None:
         """Fail every waiting piece of a split made before the one the push left on its recording.
@@ -1126,6 +1148,8 @@ class RecordingRules(RowRules):
             if revived and parent is not None:
                 await self.session.refresh(parent)
                 await reclamp_recording_loops(self.session, parent, parent.updated_at)
+            if parent is not None:
+                await self._narrow_to_piece(parent, row)
         # Queued from the row as committed by the upsert, in the same transaction as the push.
         await ensure_trim_job(self.session, row)
         if self._place_may_need_name(row):
@@ -1234,6 +1258,8 @@ def _held_inside_split(
     start: int, end: int | None, *, low: int, high: int | None
 ) -> tuple[int, int | None]:
     """Narrow a split parent's trim to `[low, high]`, where `high` is its split's first cut.
+
+    `high` is None while no piece of the split is stored, which leaves the end as it is.
 
     A null end means the source end, which lies past the first cut, so it moves to `high`.
     """
