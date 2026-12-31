@@ -1,5 +1,4 @@
 import Dexie, { type Table } from 'dexie'
-import { API_ORIGIN } from '../config'
 import { DATABASE_NAME_PREFIX } from '../db/names'
 import {
   joinChunks,
@@ -135,7 +134,7 @@ async function runHandoff(
     }
     // No body: the API checks a bearer token on any request that declares one.
     const confirm = await deps.fetch(
-      `${API_ORIGIN}/v1/recordings/${encodeURIComponent(file.id)}/uploaded-with-token`,
+      `/v1/recordings/${encodeURIComponent(file.id)}/uploaded-with-token`,
       { method: 'POST', headers: { 'X-Upload-Token': handoff.confirm_token } },
     )
     const result = handoffAttemptResult(put, confirm.status)

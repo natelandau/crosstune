@@ -3,20 +3,18 @@ import { useNavigate } from 'react-router'
 import { usePlaybackEngine } from '../player/PlaybackEngineProvider'
 import { usePlaybackQueue } from '../player/usePlaybackQueue'
 import { usePlayer } from '../player/usePlayer'
-import { decideBack } from '../../platform/backStack'
 import { keyPlatform } from '../../platform/keyPlatform'
 import { createGoSequence } from './goSequence'
 import { matchShortcut, type ShortcutId } from './keymap'
 import { isControl, isRowTarget, isTextEntry } from '../../ui/keyTarget'
 import { useLatest } from '../../ui/useLatest'
-import { readBackEntries } from '../../ui/backEntries'
 import { useDestination } from '../../layout/useDestination'
 import { useStampedDensity } from '../../platform/density'
 import { useQuickFindLauncher } from '../quickFind/quickFindLauncher'
 import { useRecordLauncher } from '../../app/recordLauncher'
 import { newTuneState } from '../tune/newTuneState'
 import { NEW_TUNE_PATH } from '../../layout/tuneHome'
-import { useOverlayOpen, usePlayerKeysBlocked } from '../../ui/overlayClaim'
+import { leaveTopScreenState, useOverlayOpen, usePlayerKeysBlocked } from '../../ui/overlayClaim'
 import { useShortcutSheet } from './shortcutSheetLauncher'
 
 const PLAYER_KEYS: ReadonlySet<ShortcutId | null> = new Set<ShortcutId>([
@@ -151,10 +149,7 @@ export function useShortcuts(focusSearch: () => boolean): void {
     const onEscape = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
       if (isTextEntry(event.target) || matchShortcut(event, keyPlatform()) !== 'stepOut') return
-      const decision = decideBack(readBackEntries(), false)
-      if (decision.kind === 'entry' && decision.entry.layer === 'screen') {
-        void decision.entry.back()
-      }
+      leaveTopScreenState()
     }
     window.addEventListener('keydown', onEscape, true)
     return () => window.removeEventListener('keydown', onEscape, true)

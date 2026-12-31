@@ -113,11 +113,6 @@ export interface SheetProps {
   fillsHeight?: boolean
   /** Refuse backdrop tap, drag down, and Escape, so typed work survives; Cancel still closes. */
   locked?: boolean
-  /**
-   * While locked, a device back press still asks `onOpenChange` to close, for a sheet that asks
-   * before it loses work rather than refusing.
-   */
-  asksOnBack?: boolean
   /** The id of the element that describes the dialog, for assistive tech. */
   describedBy?: string
   /** The footer's trailing, filled action. */
@@ -430,7 +425,6 @@ function PointerDialog(props: SheetProps) {
     title,
     labelledBy,
     locked = false,
-    asksOnBack = false,
     describedBy,
     primary,
     cancel,
@@ -460,7 +454,6 @@ function PointerDialog(props: SheetProps) {
       onOpenChange={onOpenChange}
       isDismissable={!locked}
       isKeyboardDismissDisabled={locked}
-      backDismissable={!locked || asksOnBack}
       keepsPlayerKeys={props.keepsPlayerKeys}
       className="bg-page flex max-h-full max-w-full flex-col overflow-hidden rounded-(--radius) shadow-(--shadow-float)"
       style={{
@@ -541,7 +534,6 @@ function TouchSheet(props: SheetProps) {
     labelledBy,
     height = 'part',
     locked = false,
-    asksOnBack = false,
     describedBy,
     primary,
     cancel,
@@ -558,12 +550,7 @@ function TouchSheet(props: SheetProps) {
     children,
   } = props
   const body = fillsHeight ? FILLED_BODY : BODY
-  useOverlayClaim({
-    coversShell: true,
-    close: () => onOpenChange(false),
-    dismissable: !locked || asksOnBack,
-    keepsPlayerKeys: props.keepsPlayerKeys,
-  })
+  useOverlayClaim({ coversShell: true, keepsPlayerKeys: props.keepsPlayerKeys })
   const viewport = useViewport()
   const reduceMotion = useReducedMotionConfig() ?? false
   // Read once as it opens, so it closes back into the place it came from. The sheet rises as

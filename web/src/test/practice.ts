@@ -17,7 +17,6 @@ import { recordingFile, recordingRow, tuneRow, userTuneRow } from './rows'
 import { destination } from '../layout/destinations'
 import { RECORDING } from '../text/format'
 import type { Density } from '../platform/density'
-import type { AndroidBackForTest } from './androidBack'
 import { renderApp } from './renderApp'
 import { WAVEFORM_LABEL } from '../features/practice/practiceCopy'
 import { LOOPS_LABEL } from '../ui/player/playerToolCopy'
@@ -36,7 +35,6 @@ export interface PracticeSeed {
   /** More of the recording's row, such as its speed. */
   recording?: Partial<LocalRecording>
   playbackEngine?: ReturnType<typeof fakePlaybackEngine>
-  android?: AndroidBackForTest
   density?: Density
   /** Wraps the app, such as with an element a test needs beside it. */
   wrap?: (app: ReactElement) => ReactElement
@@ -79,7 +77,6 @@ export async function mountPlaying(
     db,
     frame,
     playbackEngine: engine,
-    android: options.android,
     density: options.density,
     wrap: options.wrap,
   })

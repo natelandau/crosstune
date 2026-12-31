@@ -97,7 +97,7 @@ export function ToolPanelPopover({
       offset={8}
       className={`${POPOVER_SURFACE} w-90 max-w-[calc(100vw-2rem)] p-3.5`}
     >
-      <OverlayClaim close={onOpenChange && (() => onOpenChange(false))} />
+      <OverlayClaim />
       <Dialog className="flex flex-col gap-2.5 outline-none">
         <Heading slot="title" level={level} className="t-secondary text-secondary font-semibold">
           {label}

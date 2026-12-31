@@ -20,7 +20,6 @@ export function TrimPanel({
   view,
   shown,
   isTop,
-  stepOutRef,
   onDone,
   onTrimmedElsewhere,
 }: RecordingEditorProps) {
@@ -60,7 +59,6 @@ export function TrimPanel({
           title={TRIM}
           saveLabel={SAVE_TRIM}
           isTop={isTop}
-          stepOutRef={stepOutRef}
           saving={saving}
           canSave={changed}
           onDone={onDone}

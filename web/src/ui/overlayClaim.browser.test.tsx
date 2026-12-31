@@ -8,8 +8,6 @@ import { SuggestField } from './form/SuggestField'
 import { renderHookWithProviders } from '../test/render'
 import { useOnTop, useOverlayClaim, useShellCovered } from './overlayClaim'
 
-const close = () => {}
-
 /** Shows a claimed overlay, and hands `onHide` the way to take it off the page. */
 function ClaimHost({ onHide }: { onHide: (hide: () => void) => void }) {
   const [shown, setShown] = useState(true)
@@ -18,7 +16,7 @@ function ClaimHost({ onHide }: { onHide: (hide: () => void) => void }) {
 }
 
 function Claimed() {
-  useOverlayClaim({ coversShell: true, close })
+  useOverlayClaim({ coversShell: true })
   return <div role="dialog" aria-label="Claimed" />
 }
 
@@ -44,11 +42,11 @@ it('lets go in the same commit that takes the overlay off the page', async () =>
 })
 
 it('is on top only while it is the latest claim still held', async () => {
-  const under = renderHookWithProviders(() => useOverlayClaim({ coversShell: true, close }))
+  const under = renderHookWithProviders(() => useOverlayClaim({ coversShell: true }))
   await expect.poll(() => under.result.current()).toBe(true)
 
   const over = renderHookWithProviders(
-    ({ active }: { active: boolean }) => useOverlayClaim({ active, close }),
+    ({ active }: { active: boolean }) => useOverlayClaim({ active }),
     {
       initialProps: { active: true },
     },
@@ -67,12 +65,12 @@ it('is on top only while it is the latest claim still held', async () => {
 it('keeps its place under a later claim when it stops covering the shell', async () => {
   const under = renderHookWithProviders(
     ({ coversShell }: { coversShell: boolean }) => ({
-      isTop: useOverlayClaim({ coversShell, close }),
+      isTop: useOverlayClaim({ coversShell }),
       covered: useShellCovered(),
     }),
     { initialProps: { coversShell: true } },
   )
-  const over = renderHookWithProviders(() => useOverlayClaim({ close }))
+  const over = renderHookWithProviders(() => useOverlayClaim())
   await expect.poll(() => over.result.current()).toBe(true)
 
   under.rerender({ coversShell: false })
@@ -83,12 +81,12 @@ it('keeps its place under a later claim when it stops covering the shell', async
 
 it('reports being on top as state, so an overlay can wait for one stacked over it', async () => {
   const under = renderHookWithProviders(() => {
-    const isTop = useOverlayClaim({ close })
+    const isTop = useOverlayClaim()
     return useOnTop(isTop)
   })
   await expect.poll(() => under.result.current).toBe(true)
 
-  const over = renderHookWithProviders(() => useOverlayClaim({ close }))
+  const over = renderHookWithProviders(() => useOverlayClaim())
   await expect.poll(() => under.result.current).toBe(false)
 
   over.unmount()

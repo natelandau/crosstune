@@ -11,8 +11,8 @@ const MotionModalOverlay = motion.create(ModalOverlay)
 /**
  * A dialog over the whole window on the page background, for content read at a distance, such
  * as lyrics or scans. It fades in and out; render it as the child of an `AnimatePresence`, which
- * keeps it through the fade out. Escape and a device back press call `onClose`, and focus
- * returns to the control that opened it.
+ * keeps it through the fade out. Escape calls `onClose`, and focus returns
+ * to the control that opened it.
  *
  * With `zoomName`, it zooms out of the `ZoomOrigin` of that name and back into it on close,
  * where the browser has view transitions. Its content leaves as the close starts, so the
@@ -31,7 +31,7 @@ export function FullScreenCover({
   zoomName?: string
   children: ReactNode
 }) {
-  useOverlayClaim({ coversShell: true, close: onClose })
+  useOverlayClaim({ coversShell: true })
   const present = useIsPresent()
   const overlay = useFocusableWhileExiting<HTMLDivElement>()
   const zooms = zoomName !== undefined && typeof document.startViewTransition === 'function'

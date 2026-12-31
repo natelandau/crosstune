@@ -2,7 +2,6 @@ import * as Sentry from '@sentry/react'
 import Dexie from 'dexie'
 import { ApiError, createApiClient, NetworkError, NoTokenError } from '../../api/client'
 import type { SyncApi } from '../../api/types'
-import { API_ORIGIN } from '../../config'
 import { rememberedUser } from '../../auth/session'
 import { keptAccountIds, listKeptAccountContents } from '../../db/localData'
 import { readAccountDeletedAt, readSessionToken, saveAccountDeletedAt } from '../../db/meta'
@@ -25,7 +24,6 @@ export type AccountStatusApiFor = (userId: string, token: string) => AccountStat
 
 const savedTokenApi: AccountStatusApiFor = (userId, token) =>
   createApiClient({
-    baseUrl: API_ORIGIN,
     getToken: () => Promise.resolve(token),
     userId,
     clientVersion: APP_VERSION,

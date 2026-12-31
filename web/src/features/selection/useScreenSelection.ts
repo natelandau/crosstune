@@ -12,10 +12,9 @@ import { useHoldShellBars } from '../../layout/shellBars'
 import { useScopeShown } from '../../ui/ShownScope'
 
 /**
- * Tells the shell while `mode` is on, and holds the mode on the back stack, so a device back or
- * Escape leaves it once every overlay over it has closed. The browser's Back leaves it too, and so
- * does a page that covers the list. Cmd-A or Ctrl-A selects every row, unless an overlay holds
- * the keyboard.
+ * Tells the shell while `mode` is on, and holds the mode on the back stack, so Escape leaves
+ * it once every overlay over it has closed. The browser's Back leaves it too, and so does a page
+ * that covers the list. Cmd-A or Ctrl-A selects every row, unless an overlay holds the keyboard.
  */
 export function useSelectionShell(mode: SelectionMode): void {
   const { active } = mode

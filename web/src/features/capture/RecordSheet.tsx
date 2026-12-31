@@ -113,13 +113,12 @@ function RecordingSheet({
       onOpenChange={(next) => {
         if (next) return
         if (live) void discard()
-        else if (!refuseDismiss) close(null)
+        else close(null)
       }}
       title={NEW_RECORDING}
       // Part height leaves Stop under a phone's bottom edge once the filing line or an alert shows.
       height="full"
       locked={refuseDismiss}
-      asksOnBack={live}
       origin={recordControl}
       cancel={ended ? null : { onPress: () => void discard(), isDisabled: !live }}
       primary={ended ? { label: DONE, onPress: () => close(null) } : undefined}

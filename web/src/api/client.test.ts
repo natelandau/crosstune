@@ -109,7 +109,7 @@ describe('createApiClient', () => {
 
   it('throws NoTokenError without calling fetch when there is no session', async () => {
     const fetchMock = vi.fn<FetchMock>()
-    const api = testApiClient(fetchMock, { baseUrl: '', getToken: async () => null })
+    const api = testApiClient(fetchMock, { getToken: async () => null })
     await expect(api.pull(0)).rejects.toBeInstanceOf(NoTokenError)
     expect(fetchMock).not.toHaveBeenCalled()
   })

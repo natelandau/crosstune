@@ -18,7 +18,6 @@ import { SORT_BY } from '../../ui/sortCopy'
 import { readBackEntries } from '../../ui/backEntries'
 
 import { WIDE } from '../../test/practice'
-import { useAndroidBackForTest } from '../../test/androidBack'
 import { renderWithProviders } from '../../test/render'
 import { renderApp } from '../../test/renderApp'
 import { TuneFormLauncherContext, type TuneFormLauncher } from '../tune/formLauncher'
@@ -335,27 +334,8 @@ it('offers Select tunes on a list page, without Sort by', async () => {
   expect(command(SORT_BY).query()).toBeNull()
 })
 
-it('closes on back, leaving the address and no overlay behind', async () => {
-  onPlatform('MacIntel')
-  const android = useAndroidBackForTest()
-  const { db } = await seeded()
-  const { router } = await renderApp({ path: '/catalog', db, frame: WIDE, android })
-  await expect.element(page.getByRole('grid', { name: TUNE_LIST })).toBeVisible()
-  focusBody()
-  await commandK()
-  await expect.element(field()).toHaveFocus()
-
-  expect(android.press()).toMatchObject({ kind: 'entry', entry: { layer: 'overlay' } })
-  await expect.element(quickFind()).not.toBeInTheDocument()
-  await expect.poll(overlays).toBe(0)
-  expect(router.state.location.pathname).toBe('/catalog')
-})
-
 /** Opens Quick Find on the catalog and goes into Sort by, after typing `sort`. */
-async function intoSortBy(
-  density: 'pointer' | 'touch',
-  android?: ReturnType<typeof useAndroidBackForTest>,
-) {
+async function intoSortBy(density: 'pointer' | 'touch') {
   onPlatform('MacIntel')
   const { db } = await seeded()
   const app = await renderApp({
@@ -363,7 +343,6 @@ async function intoSortBy(
     db,
     frame: density === 'pointer' ? WIDE : PHONE,
     density,
-    android,
   })
   await expect.element(page.getByRole('grid', { name: TUNE_LIST })).toBeVisible()
   focusBody()
@@ -395,21 +374,6 @@ it.each(['pointer', 'touch'] as const)(
     expect(router.state.location.pathname).toBe('/catalog')
   },
 )
-
-it('steps out of Sort by on back, then closes on the next', async () => {
-  const android = useAndroidBackForTest()
-  const { router, title } = await intoSortBy('touch', android)
-
-  expect(android.press()).toMatchObject({ kind: 'entry', entry: { layer: 'overlay' } })
-  await expect.element(title).not.toBeInTheDocument()
-  await expect.element(field()).toHaveValue('sort')
-  await expect.element(quickFind()).toBeVisible()
-
-  expect(android.press()).toMatchObject({ kind: 'entry', entry: { layer: 'overlay' } })
-  await expect.element(quickFind()).not.toBeInTheDocument()
-  await expect.poll(overlays).toBe(0)
-  expect(router.state.location.pathname).toBe('/catalog')
-})
 
 it.each(['pointer', 'touch'] as const)(
   'steps out of Sort by on Escape with focus on the dialog itself, at %s density',

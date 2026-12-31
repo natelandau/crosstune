@@ -64,7 +64,8 @@ export const GATEWAY_RETRY_DELAYS_MS: readonly number[] = [500, 1000, 2000, 4000
 const GATEWAY_STATUSES: ReadonlySet<number> = new Set([502, 504])
 
 export interface ApiClientOptions {
-  baseUrl: string
+  /** Override the page's own origin, where the API answers. Tests only. */
+  baseUrl?: string
   getToken: () => Promise<string | null>
   /** The account this client acts for, or null for one that never holds a token. A token whose
    * subject is any other user is never sent. */
@@ -145,11 +146,9 @@ export function createApiClient(options: ApiClientOptions): SyncApi {
   }
 
   const client = createClient<paths>({
-    // Unless a build supplies an origin, the client calls /v1 on its own: the
-    // Vite proxy locally, the Worker when hosted. A browser resolves an empty
-    // baseUrl against the page location on its own, but the fetch client needs
-    // an absolute URL, so mirror that resolution.
-    baseUrl: options.baseUrl || globalThis.location?.origin || '',
+    // The page's own origin serves /v1: the Vite proxy locally, the Worker when
+    // hosted. The fetch client needs an absolute URL.
+    baseUrl: options.baseUrl ?? location.origin,
     fetch: withGatewayRetries,
   })
   const accountSignals: Middleware = {

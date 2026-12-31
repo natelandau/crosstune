@@ -42,7 +42,7 @@ export function PopoverDialog({
       placement={placement}
       className={`${POPOVER_SURFACE} p-3 ${className}`}
     >
-      <OverlayClaim close={() => onOpenChange(false)} />
+      <OverlayClaim />
       <ClosedSignal isOpenRef={isOpenRef} onClosedRef={onClosedRef} />
       <Dialog aria-label={label} className="outline-none">
         <InBar value={false}>

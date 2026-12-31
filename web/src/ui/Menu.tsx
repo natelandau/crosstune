@@ -285,12 +285,12 @@ function MenuList({
   )
 }
 
-function MenuPopover({ children, onClose, ...props }: PopoverProps & { onClose: () => void }) {
+function MenuPopover({ children, ...props }: PopoverProps) {
   return (
     <Popover {...props} className={MENU_SURFACE}>
       {(renderProps) => (
         <>
-          <OverlayClaim close={onClose} />
+          <OverlayClaim />
           <LeaveReport onLeave={reportDialogLeft} />
           {typeof children === 'function' ? children(renderProps) : children}
         </>
@@ -409,7 +409,7 @@ export function Menu({
   return (
     <MenuTrigger isOpen={isOpen} onOpenChange={setOpen}>
       {trigger}
-      <MenuPopover placement="bottom end" onClose={close}>
+      <MenuPopover placement="bottom end">
         <MenuList
           label={label}
           items={items}
@@ -478,7 +478,6 @@ export function MenuAtPoint({
         }}
         triggerRef={triggerRef}
         placement="bottom start"
-        onClose={onClose}
       >
         <LeaveReport onLeave={onClosed} />
         <MenuList label={label} items={entries} onDone={onClose} autoFocus />
