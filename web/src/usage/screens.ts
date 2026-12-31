@@ -3,8 +3,8 @@ import { recordingsViewOf } from '../layout/recordingsView'
 import type { Screen } from './events'
 
 // The route strings of `app/routes.tsx` that name a screen. The tune routes end in `:tuneId`
-// under four parents, and the recording routes in `:recordingId` under four; every other screen
-// has a single address.
+// under four parents, and the recording routes in `:recordingId` under four. Settings has
+// several addresses, and every other screen has one.
 const SCREEN_PATTERNS: [pattern: string, screen: Screen][] = [
   ['/catalog', 'catalog'],
   ['/catalog/:tuneId', 'tune'],

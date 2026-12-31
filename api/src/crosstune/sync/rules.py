@@ -387,6 +387,9 @@ class RecordingLinkRules(RowRules):
     ) -> None:
         """Fill the key, mode, and tunings a push leaves empty, so it never clears them.
 
+        Clients never edit these fields. A client that lets a person clear one needs a new rule
+        here.
+
         The mode belongs to the key, so the two are kept or replaced together and an old
         mode never joins a new key.
         """

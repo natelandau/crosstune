@@ -20,7 +20,7 @@ final class ShellCover {
 }
 
 extension EnvironmentValues {
-    /// Covers the iPhone tab bar's record slot, which is disabled while a sheet or dialog is up
+    /// Covers the tab bar's record slot on iPhone and iPad, which is disabled while a sheet or dialog is up
     /// or a screen is selecting. Supplied by the shell; nil outside it.
     @Entry var recordCover: ShellCover?
     /// Counts the sheets, dialogs, and file pickers up over the shell, so a menu command that

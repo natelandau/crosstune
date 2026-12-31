@@ -46,7 +46,8 @@ struct ScanStrip: View {
     @Environment(\.tuneScreenActions) private var actions
     @Environment(\.scanZoom) private var scanZoom
     @Environment(\.spacing) private var spacing
-    /// The split's columns report a compact width even on a wide iPad.
+    /// Decides the thumbnails' height. The size class cannot: it is regular in every split column
+    /// and also on screens outside the split.
     @Environment(\.inPadSplit) private var inPadSplit
 
     var body: some View {
