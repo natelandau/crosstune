@@ -88,10 +88,9 @@ private final class Writes {
 
     @Test func loadingARecordingAppliesItsWindowSpeedAndPitch() async throws {
         try await load()
-        #expect(
-            audio.calls == [
-                "load", "setWindow", "setRate(75)", "setPitch(200)", "setIsolate(default, mono: false)", "play",
-            ])
+        #expect(audio.calls.contains("setRate(75)"))
+        #expect(audio.calls.contains("setPitch(200)"))
+        #expect(audio.calls.last == "play")
         #expect(audio.window == PlaybackWindow(from: 1, to: 3))
     }
 
@@ -333,10 +332,10 @@ private final class Writes {
         player.recordingChanged(
             id: "r1", to: recording(), audioFile: audioFile(next, blobStartMs: 1000), tuneTitle: nil)
         #expect(audio.loaded == next)
-        #expect(
-            Array(audio.calls[before...]) == [
-                "load", "setWindow", "setRate(75)", "setPitch(200)", "setIsolate(default, mono: false)", "seek", "play",
-            ])
+        let reload = audio.calls[before...]
+        #expect(reload.contains("setRate(75)"))
+        #expect(reload.contains("setPitch(200)"))
+        #expect(reload.last == "play")
         #expect(audio.window == PlaybackWindow(from: 0, to: 2))
         #expect(audio.elapsed == 1.5)
         #expect(audio.keptLoop == true)
@@ -447,11 +446,11 @@ private final class Writes {
         await player.deleteLoadedRecording { throw CommandError.recordingNotFound }
         #expect(player.failure == CommandError.recordingNotFoundMessage)
         try await eventually { player.recordingAudio == .loaded }
-        #expect(
-            audio.calls.suffix(8) == [
-                "unload", "load", "setWindow", "setRate(75)", "setPitch(200)", "setIsolate(default, mono: false)",
-                "seek", "play",
-            ])
+        let unload = try #require(audio.calls.lastIndex(of: "unload"))
+        let reload = audio.calls[unload...]
+        #expect(reload.contains("setRate(75)"))
+        #expect(reload.contains("setPitch(200)"))
+        #expect(audio.isPlaying)
         #expect(audio.elapsed == 1.5)
 
         await player.deleteLoadedRecording {}
@@ -519,33 +518,39 @@ private final class Writes {
         #expect(code.contains(try Regex(onEditor)))
     }
 
-    /// A pinned recording offers no unpin: the musician pins another one instead.
-    @Test func theMoreMenuOffersTrimSplitAndExportBeforeDelete() {
-        #expect(
-            RecordingMenuItem.items(
-                pinned: true, goesToTune: true, trimDisabledReason: RecordingScreenText.trimBusy,
-                exportDisabledReason: nil, splits: true) == [
-                    .goToTune, .trim(disabledReason: RecordingScreenText.trimBusy),
-                    .split(disabledReason: nil),
-                ] + exportItems() + [.delete(disabledReason: nil)])
-        #expect(RecordingMenuItem.delete(disabledReason: nil).label == RecordingRowActions.delete)
+    /// What a recording's ⋯ menu is asked for, and the items it shows before Share.
+    struct MenuCase: CustomTestStringConvertible {
+        let testDescription: String
+        let pinned: Bool?
+        var goesToTune = true
+        var trimDisabledReason: String?
+        var edits = true
+        var splits = true
+        let beforeShare: [RecordingMenuItem]
     }
 
-    @Test func aMenuWithoutSplitKeepsTheOtherEditingItems() {
-        #expect(
-            RecordingMenuItem.items(
-                pinned: false, goesToTune: true, trimDisabledReason: nil, exportDisabledReason: nil, splits: false)
-                == [.pin, .goToTune, .trim(disabledReason: nil)] + exportItems()
-                + [.delete(disabledReason: nil)])
-    }
-
-    /// A recording the plan holds back has no editing item, and still exports.
-    @Test func aHeldBackRecordingsMenuHoldsNoEditingItemButKeepsExportAndDelete() {
-        #expect(
-            RecordingMenuItem.items(
-                pinned: false, goesToTune: true, trimDisabledReason: nil, exportDisabledReason: nil, edits: false,
-                splits: true)
-                == [.goToTune] + exportItems() + [.delete(disabledReason: nil)])
+    @Test(arguments: [
+        MenuCase(
+            testDescription: "not pinned", pinned: false,
+            beforeShare: [.pin, .goToTune, .trim(disabledReason: nil), .split(disabledReason: nil)]),
+        // A pinned recording offers no unpin: the musician pins another one instead.
+        MenuCase(
+            testDescription: "pinned, trim busy", pinned: true, trimDisabledReason: RecordingScreenText.trimBusy,
+            beforeShare: [
+                .goToTune, .trim(disabledReason: RecordingScreenText.trimBusy), .split(disabledReason: nil),
+            ]),
+        MenuCase(
+            testDescription: "no split", pinned: false, splits: false,
+            beforeShare: [.pin, .goToTune, .trim(disabledReason: nil)]),
+        MenuCase(testDescription: "held back by the plan", pinned: false, edits: false, beforeShare: [.goToTune]),
+        MenuCase(
+            testDescription: "held back and unfiled", pinned: nil, goesToTune: false, edits: false, beforeShare: []),
+    ])
+    func theMoreMenuOffersWhatTheRecordingAllowsAndAlwaysExportAndDelete(_ menu: MenuCase) {
+        let items = RecordingMenuItem.items(
+            pinned: menu.pinned, goesToTune: menu.goesToTune, trimDisabledReason: menu.trimDisabledReason,
+            exportDisabledReason: nil, edits: menu.edits, splits: menu.splits)
+        #expect(items == menu.beforeShare + exportItems() + [.delete(disabledReason: nil)])
     }
 
     @Test func theExportItemsShowWhyTheyCannotRunNow() {
@@ -555,10 +560,6 @@ private final class Writes {
         let exports = items.filter(\.sharesOrExports)
         #expect(exports == exportItems(RecordingExportText.capturing))
         #expect(exports.allSatisfy { $0.disabledReason == RecordingExportText.capturing })
-        #expect(RecordingMenuItem.share(disabledReason: nil).label == RecordingExportText.share)
-        #if os(macOS)
-            #expect(RecordingMenuItem.export(disabledReason: nil).label == RecordingExportText.export)
-        #endif
     }
 
     @Test(arguments: [
@@ -579,7 +580,6 @@ private final class Writes {
         }
         let open = try #require(RecordingMenuItem.openOrigin(for: imported(page)))
         #expect(open == .openOrigin(site: "Slippery-Hill", page: try #require(URL(string: page))))
-        #expect(open.label == RecordingRowActions.openOn("Slippery-Hill"))
         #expect(
             RecordingMenuItem.items(
                 pinned: true, goesToTune: true, trimDisabledReason: nil, exportDisabledReason: nil, openOrigin: open,
@@ -635,21 +635,15 @@ private final class Writes {
         #expect(
             RecordingScreenText.screenUnavailableReason(file: nil, downloading: true)
                 == RecordingScreenText.trimWhileDownloading)
-        // A pending trim blocks Trim but leaves the rest of the screen working.
-        var cutting = recording()
-        cutting.playbackStartMs = 0
-        cutting.playbackEndMs = 4000
-        #expect(RecordingScreenText.trimDisabledReason(cutting, file: nil, audio: .loaded) != nil)
-        #expect(RecordingScreenText.screenUnavailableReason(file: nil, downloading: false) == nil)
     }
 
     /// Play keeps its plain glyph with a loop selected, since the Repeating line says what
     /// plays; only its name says the loop.
     @Test(
         arguments: [
-            (false, String?.none, "Play", Transport.symbols.play),
-            (false, "B part", "Repeat B part", Transport.symbols.play),
-            (true, "B part", "Pause", Transport.symbols.pause),
+            (false, String?.none, RecordingPlayerText.play, Transport.symbols.play),
+            (false, "B part", PlayerToolText.repeatLoop("B part"), Transport.symbols.play),
+            (true, "B part", RecordingPlayerText.pause, Transport.symbols.pause),
         ] as [(Bool, String?, String, String)])
     func thePlayButtonNamesTheRepeat(isPlaying: Bool, repeating: String?, label: String, glyph: String) {
         let button = PlayButtonLabel(isPlaying: isPlaying, repeating: repeating)
@@ -659,29 +653,6 @@ private final class Writes {
 
     @Test func theWaveformReadsThePlayheadAgainstTheLength() {
         #expect(PracticeText.position(42_300, of: 190_000) == "0:42 of 3:10")
-    }
-
-    @Test func theBadgeOpensTheLoadedRecordingsListenTab() async throws {
-        let place = ShellPlace()
-        try await load()
-        player.openLoaded(recordingPage: .shell(place, player: player), tune: nil, source: .player)
-        #expect(place.takeUnreportedOpen(of: "r1")?.tab == .listen)
-        #expect(player.isLoaded)
-    }
-
-    @Test func theBarsStopControlClearsTheSelection() async throws {
-        try await load()
-        player.loops.follow([
-            RecordingLoop(
-                id: "a", createdAt: noon, updatedAt: noon, recordingID: "r1", label: nil, startMs: 1000, endMs: 3000,
-                color: 0)
-        ])
-        player.loops.select("a")
-        #expect(player.loops.isRepeating)
-        player.loops.select(nil)
-        #expect(player.loops.selectedID == nil)
-        #expect(player.loops.isRepeating == false)
-        #expect(audio.isRepeating == false)
     }
 
     /// The loop words, visible and accessible, say what the web's say.

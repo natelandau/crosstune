@@ -182,16 +182,6 @@ private let regularFileAttributes: UInt32 = 0o100644 << 16
     #expect(early.date == 1 << 5 | 1)
 }
 
-@Test func reportsEachEntryWritten() throws {
-    let scratch = try ScratchFolder()
-    var calls: [Int] = []
-    try writeStoredZip(
-        [ZipEntry(path: "a", source: .data(Data("x".utf8))), ZipEntry(path: "b", source: .data(Data("y".utf8)))],
-        to: scratch.url.appending(path: "out.zip"), modified: anyTime, timeZone: utc
-    ) { calls.append($0) }
-    #expect(calls == [1, 2])
-}
-
 @Test(.timeLimit(.minutes(1))) func stopsBeforeTheNextEntryWhenCancelled() async throws {
     let scratch = try ScratchFolder()
     let second = try scratch.file("b", Data("y".utf8))
@@ -267,22 +257,14 @@ private let regularFileAttributes: UInt32 = 0o100644 << 16
     }
 #endif
 
-@Test func aFileThatChangesLengthBetweenPassesIsRejected() throws {
+/// The first replacement changes the file's length, the second only its content.
+@Test(arguments: [Data([1, 2, 3, 4]), Data([3, 2, 1])])
+func aFileThatChangesBetweenPassesIsRejected(replacement: Data) throws {
     let scratch = try ScratchFolder()
     let audio = try scratch.file("a.m4a", Data([1, 2, 3]))
     #expect(throws: StoredZipError.fileChanged("a.m4a")) {
         try writeStoredZip(
             [ZipEntry(path: "a.m4a", source: .file(audio))], to: scratch.url.appending(path: "out.zip"),
-            modified: anyTime, timeZone: utc, betweenPasses: { _ in try Data([1, 2, 3, 4]).write(to: audio) })
-    }
-}
-
-@Test func aFileThatChangesContentBetweenPassesIsRejected() throws {
-    let scratch = try ScratchFolder()
-    let audio = try scratch.file("a.m4a", Data([1, 2, 3]))
-    #expect(throws: StoredZipError.fileChanged("a.m4a")) {
-        try writeStoredZip(
-            [ZipEntry(path: "a.m4a", source: .file(audio))], to: scratch.url.appending(path: "out.zip"),
-            modified: anyTime, timeZone: utc, betweenPasses: { _ in try Data([3, 2, 1]).write(to: audio) })
+            modified: anyTime, timeZone: utc, betweenPasses: { _ in try replacement.write(to: audio) })
     }
 }

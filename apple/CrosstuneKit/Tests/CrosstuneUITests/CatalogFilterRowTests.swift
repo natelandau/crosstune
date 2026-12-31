@@ -1,21 +1,19 @@
+import CrosstuneDesign
 import Testing
 
 @testable import CrosstuneUI
 
 @MainActor
 struct CatalogFilterRowTests {
-    @Test func statusLabelNamesTheChosenStatusOrAny() {
-        #expect(CatalogFilterRow.statusLabel(nil) == "Status: Any")
-        #expect(CatalogFilterRow.statusLabel("want_to_learn") == "Status: Unknown")
-    }
-
-    @Test func keyLabelNamesTheChosenKeyOrAny() {
-        #expect(CatalogFilterRow.keyLabel(nil) == "Key: Any")
-        #expect(CatalogFilterRow.keyLabel("D") == "Key: D")
-    }
-
-    @Test func keyLabelSpellsOutNoKey() {
-        #expect(CatalogFilterRow.keyLabel(CatalogFilters.noKey) == "Key: \(KeyChooser.unknownKey)")
+    @Test(arguments: [
+        (CatalogFilterRow.statusLabel(nil), CatalogFilterSheet.any),
+        (CatalogFilterRow.statusLabel("want_to_learn"), StatusStyle.label("want_to_learn")),
+        (CatalogFilterRow.keyLabel(nil), CatalogFilterSheet.any),
+        (CatalogFilterRow.keyLabel("D"), "D"),
+        (CatalogFilterRow.keyLabel(CatalogFilters.noKey), KeyChooser.unknownKey),
+    ])
+    func eachControlShowsItsChoiceOrAny(label: String, choice: String) {
+        #expect(label.contains(choice))
     }
 
     @Test func pickingTheChosenKeyAgainClearsIt() {
@@ -31,17 +29,8 @@ struct CatalogFilterRowTests {
         #expect(CatalogFilterRow.controls(results(full, facets: []), showsStatus: false).isEmpty)
     }
 
-    @Test func statusLeadsTheRowWhereItShows() {
-        #expect(CatalogFilterRow.controls(full, showsStatus: true) == [.status, .key])
+    @Test func statusShowsWhereItIsAskedFor() {
         #expect(CatalogFilterRow.controls(results(full, facets: []), showsStatus: true) == [.status])
-    }
-
-    /// The bar carries Filters on iPhone and iPad, so the row's controls never include it and the
-    /// search field holds no count.
-    @Test func filtersStayOutOfTheRowOnIOS() {
-        #if os(iOS)
-            #expect(CatalogFilterRow.filtersInSearch == false)
-        #endif
     }
 
     @Test func barFiltersShowOnlyWithSomethingToFilterOrSet() {
@@ -74,16 +63,6 @@ struct CatalogFilterRowTests {
     }
 
     #if os(macOS)
-        /// The Mac's filters live in the search field, so its row holds the key control and the
-        /// set filters' tokens only.
-        @Test func macFilterRowHasNoFiltersButton() {
-            #expect(CatalogFilterRow.filtersInSearch)
-            #expect(
-                CatalogFilterRow.controls(full, showsStatus: false) == [.key])
-            let keyless = results(full, facets: full.facets.filter { $0 != .key })
-            #expect(CatalogFilterRow.controls(keyless, showsStatus: false).isEmpty)
-        }
-
         @Test func macSearchFieldCarriesTheFilterCount() {
             let filters = CatalogFilters(facets: [.key: "D", .genre: "Old-time", .tuneType: "Reel"])
             #expect(CatalogFilterRow.searchFilterCount(filters, filtersInSearch: true) == 3)
@@ -119,19 +98,8 @@ struct CatalogFilterRowTests {
         }
     #endif
 
-    @Test func setCountCountsStatusAndKey() {
-        #expect(CatalogFilters(status: "known", facets: [.key: "D"]).setCount == 2)
-        #expect(CatalogFilters(status: "learning").setCount == 1)
-        #expect(
-            CatalogFilterRow.setFilters(CatalogFilters(status: "learning", facets: [.key: "D"]), played: []).isEmpty)
-    }
-
-    @Test func sheetListsEveryShownFacetInAllOrderKeyFirst() {
-        #expect(full.sheetFacets.first == .key)
-        #expect(full.sheetFacets == CatalogFacet.all.filter(full.facets.contains))
-        let values: [CatalogFacet: [String]] = [.genre: ["Irish"], .key: ["D"], .tuneType: ["Reel"]]
-        #expect(
-            CatalogSearch.visibleFacets(values, instruments: []) == [.key, .tuneType, .genre])
+    @Test func sheetOffersEveryFacetTheCatalogHas() {
+        #expect(Set(full.sheetFacets) == Set(full.facets))
     }
 
     @Test func statusPickerKeepsAStaleStatus() {

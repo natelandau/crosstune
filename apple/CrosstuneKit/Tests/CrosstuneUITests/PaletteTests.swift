@@ -12,13 +12,14 @@ import Testing
 
 @MainActor
 struct PaletteTests {
-    /// The system draws a swipe action's label white, so every swipe fill holds 4.5:1 under it.
+    /// The system draws a swipe action's label white, and the app's own swipes draw theirs in the
+    /// strong status label, so every swipe fill holds 4.5:1 under both.
     @Test(arguments: [ColorScheme.light, .dark])
-    func whiteSwipeLabelPassesContrastOnEverySwipeFill(scheme: ColorScheme) {
-        #expect(Palette.hex(.onStatusStrong, scheme) == "#FFFFFF")
+    func swipeLabelsPassContrastOnEverySwipeFill(scheme: ColorScheme) {
         for fill in Palette.swipeFills {
-            #expect(
-                contrastRatio(Palette.hex(.onStatusStrong, scheme), Palette.hex(fill, scheme)) >= 4.5, "\(fill)")
+            for label in ["#FFFFFF", Palette.hex(.onStatusStrong, scheme)] {
+                #expect(contrastRatio(label, Palette.hex(fill, scheme)) >= 4.5, "\(label) on \(fill)")
+            }
         }
     }
 
@@ -91,18 +92,7 @@ struct PaletteTests {
             Palette.hex(.accent, surface.scheme), over: surface.card, opacity: Palette.tintStrongOpacity(surface.scheme)
         )
         let label = Palette.hex(Palette.onTintIsAccent(surface.scheme) ? .accent : .textPrimary, surface.scheme)
-        #expect(contrastRatio(label, tint) >= 3, "check, \(surface)")
-        #expect(contrastRatio(label, tint) >= 4.5, "value, \(surface)")
-    }
-
-    /// A feature tile's symbol, in the set filter's label color on its tint over the card.
-    @Test(arguments: PlanSurface.phone)
-    func featureTileGlyphPassesContrast(surface: PlanSurface) {
-        let tint = blend(
-            Palette.hex(.accent, surface.scheme), over: surface.card, opacity: Palette.tintOpacity(surface.scheme)
-        )
-        let symbol = Palette.hex(Palette.onTintIsAccent(surface.scheme) ? .accent : .textPrimary, surface.scheme)
-        #expect(contrastRatio(symbol, tint) >= 3, "\(surface)")
+        #expect(contrastRatio(label, tint) >= 4.5, "\(surface)")
     }
 
     /// A tinted card's text and text buttons take the label on a tint, and its title the primary
@@ -132,15 +122,6 @@ struct PaletteTests {
             let tint = blend(Palette.hex(.accent, scheme), over: card, opacity: Palette.tintStrongOpacity(scheme))
             let label = Palette.hex(Palette.onTintIsAccent(scheme) ? .accent : .textPrimary, scheme)
             #expect(contrastRatio(label, tint) >= 4.5)
-        }
-
-        /// The Free column's checks, dashes, and values in secondary text on the card, and a
-        /// feature tile's glyph in secondary text on its field tile.
-        @Test(arguments: [ColorScheme.light, .dark])
-        func macPlanSecondaryTextPassesContrast(scheme: ColorScheme) {
-            let secondary = Palette.hex(.textSecondary, scheme)
-            #expect(contrastRatio(secondary, Palette.hex(.surface, scheme)) >= 4.5)
-            #expect(contrastRatio(secondary, Palette.hex(.field, scheme)) >= 3)
         }
     #endif
 

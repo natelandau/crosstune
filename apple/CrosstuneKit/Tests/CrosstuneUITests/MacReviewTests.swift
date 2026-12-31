@@ -104,8 +104,7 @@
 
             // The cursor goes on from where the key left it.
             try type("n", in: page.window)
-            page.host.layoutSubtreeIfNeeded()
-            try #require(field.currentEditor() == nil)
+            try endTypingAsALayoutDoes(in: field, on: page)
             try await waitForLayout(of: page)
             #expect(field.currentEditor()?.selectedRange == NSRange(location: 9, length: 0))
 
@@ -119,8 +118,7 @@
             }
             let opening = try await ReviewSession.Opening.read(from: store)
             page.review.refresh(opening)
-            page.host.layoutSubtreeIfNeeded()
-            try #require(field.currentEditor() == nil)
+            try endTypingAsALayoutDoes(in: field, on: page)
             try await waitForLayout(of: page)
             #expect(field.currentEditor()?.selectedRange == selection)
         }
@@ -158,8 +156,7 @@
             try startTyping(in: field)
 
             try type("n", in: page.window)
-            page.host.layoutSubtreeIfNeeded()
-            try #require(field.currentEditor() == nil)
+            try endTypingAsALayoutDoes(in: field, on: page)
             switch focus {
             case .anotherField: #expect(page.window.makeFirstResponder(below))
             case .fieldInAnotherWindow: #expect(other.makeFirstResponder(otherField))
@@ -252,6 +249,14 @@
         private func type(_ text: String, in window: NSWindow) throws {
             let editor = try #require(window.firstResponder as? NSTextView)
             editor.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+
+        /// Lays out the page, and ends the typing as AppKit does when the layout hides the row. Whether
+        /// SwiftUI hides a row near the edge of the page depends on the version of macOS.
+        private func endTypingAsALayoutDoes(in field: NSTextField, on page: Page) throws {
+            page.host.layoutSubtreeIfNeeded()
+            page.window.makeFirstResponder(nil)
+            try #require(field.currentEditor() == nil)
         }
 
         /// Runs the main loop as an open menu does.

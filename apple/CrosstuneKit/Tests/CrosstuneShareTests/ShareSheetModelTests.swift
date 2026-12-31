@@ -262,7 +262,7 @@ struct ShareSheetModelTests {
         #expect(files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
     }
 
-    @Test(arguments: [(20, true), (21, false)])
+    @Test(arguments: [(ShareSheetModel.maxAudioFiles, true), (ShareSheetModel.maxAudioFiles + 1, false)])
     func refusesMoreFilesThanTheLimit(count: Int, accepted: Bool) throws {
         let model = model(try signedIn())
 

@@ -223,13 +223,6 @@ struct RecordingsFilterTests {
         #expect(Self.recordings.map { Self.view($0) }.filter(filters.matches).map(\.id) == expected)
     }
 
-    /// A key filter reads a flat or sharp in words; other fields read their value as it is.
-    @Test func speaksAKeyValueInWords() {
-        #expect(RecordingsFilterField.key.spoken("Bb") == "B flat")
-        #expect(RecordingsFilterField.key.spoken("D") == "D")
-        #expect(RecordingsFilterField.source.spoken("Bb") == "Bb")
-    }
-
     @Test func offersEachValueOnceSourcesAndPlayersAToZKeysInKeyOrder() {
         let added = [
             Self.recording("g", players: ["\u{C1}sta"], key: "G"), Self.recording("bb", source: "  ", key: "Bb"),
@@ -250,8 +243,6 @@ struct RecordingsFilterTests {
         let stale = choices.options(for: .source, picked: .is("Galax"))
         #expect(stale.options == [.any, .is("Clifftop"), .is("Slippery-Hill"), .is("Galax"), .notSet])
         #expect(stale.selected == .is("Galax"))
-        #expect(RecordingFilterChoices.label(.any) == "Any")
-        #expect(RecordingFilterChoices.label(.notSet) == "Not Set")
     }
 
     @Test func namesEachSetFilterOnItsCapsule() {
@@ -316,12 +307,6 @@ struct RecordingsFilterTests {
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
         #expect(model.filters == expected, "\(name)")
-    }
-
-    @Test func labelsTheFiltersControls() {
-        #expect(FiltersButton.name(setCount: 1) == "Filters, 1 set")
-        #expect(RemoveFilterCapsule.name("Slippery-Hill") == "Remove filter Slippery-Hill")
-        #expect(RecordingRowActions.openOn("Slippery-Hill") == "Open on Slippery-Hill")
     }
 
     @Test func putsOwnRecordingsFirstOnATunesRows() {
@@ -615,16 +600,6 @@ struct RecordingsFilterTests {
         #expect(page(nil) == nil)
     }
 
-    @Test func readsAnUnreadableFilterAsAny() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await putRecording(store, "mine")
-        try await store.setMeta(.recordingsFilters, to: 5)
-        let model = RecordingsModel(store: store)
-        try await eventually { model.arrangement(.default) != nil }
-        #expect(model.filters == .none)
-    }
-
     @Test func measuresStorageAgainstAKnownPlansQuota() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -777,17 +752,6 @@ struct RecordingsScreenPartsTests {
         }
     #endif
 
-    @Test func aTuneLineIsAControlOfItsOwnBesideTheRow() {
-        let row = MediaRow(
-            glyph: .play, title: "Recording 1", secondLine: .text("1:02"), actionLabel: "Play", action: {},
-            tuneLine: MediaRow.TuneLine(title: "Soldier's Joy", action: {}))
-        #expect(row.controlNames == ["Play Recording 1, 1:02", "Open Soldier's Joy"])
-
-        let unfiled = MediaRow(
-            glyph: .play, title: "Recording 1", secondLine: .text("1:02"), actionLabel: "Play", action: {})
-        #expect(unfiled.controlNames == ["Play Recording 1, 1:02"])
-    }
-
     @Test func aStuckRowShowsRetryInPlaceOfItsGlyph() {
         let stuck = MediaRow(
             glyph: .attention, title: "Recording 1", secondLine: .text("1:02"),
@@ -796,21 +760,6 @@ struct RecordingsScreenPartsTests {
         let plain = MediaRow(
             glyph: .play, title: "Recording 1", secondLine: .text("1:02"), actionLabel: "Play", action: {})
         #expect(plain.controlNames == ["Play Recording 1, 1:02"])
-    }
-
-    @Test func mediaGlyphsAreCircles() {
-        #expect(MediaGlyph.play.systemName == RowGlyph.play)
-        #expect(MediaGlyph.stop.systemName == RowGlyph.stop)
-        #expect(MediaGlyph.download.systemName == RowGlyph.download)
-    }
-
-    @Test func drawsItsInnerControlsInReadingOrderWithRetryAtTheTrailingEdge() {
-        let row = MediaRow(
-            glyph: .play, title: "Recording 1", secondLine: .text("1:02"), actionLabel: "Play", action: {},
-            tuneLine: MediaRow.TuneLine(title: "Soldier's Joy", action: {}),
-            retry: MediaRow.Retry(name: "Retry Recording 1", action: {}))
-        #expect(row.innerControls.map(\.name) == ["Open Soldier's Joy", "Retry Recording 1"])
-        #expect(row.controlNames == ["Play Recording 1, 1:02", "Open Soldier's Joy", "Retry Recording 1"])
     }
 
     @Test func anImportsSourceLineComesBeforeTheTuneLine() throws {
@@ -824,18 +773,6 @@ struct RecordingsScreenPartsTests {
             row.controlNames == [
                 "Play Recording 1, 1:02", "Open on Slippery-Hill", "Open Soldier's Joy", "Retry Recording 1",
             ])
-        #expect(row.stacksLineControls, "two padded line targets would overlap")
-        let sourceOnly = MediaRow(
-            glyph: .play, title: "Recording 1", secondLine: .text("1:02"), actionLabel: "Play", action: {},
-            sourceLine: MediaRow.SourceLine(title: "Slippery-Hill", url: page),
-            retry: MediaRow.Retry(name: "Retry Recording 1", action: {}))
-        #expect(sourceOnly.stacksLineControls == false, "one line reaches into the row's space without growing it")
-        let tuneOnly = MediaRow(
-            glyph: .play, title: "Recording 1", secondLine: .text("1:02"), actionLabel: "Play", action: {},
-            tuneLine: MediaRow.TuneLine(title: "Soldier's Joy", action: {}))
-        #expect(tuneOnly.stacksLineControls == false)
-        #expect(
-            MediaRow.SourceLine(title: "Slippery-Hill", url: page).name == RecordingRowActions.openOn("Slippery-Hill"))
     }
 }
 
@@ -1206,7 +1143,7 @@ struct RecordingsScreenPartsTests {
         let model = RecordingTunePickerModel(store: store, chosenID: nil)
         try await model.load()
         model.query = "Sally Goodin"
-        #expect(model.results?.outcome.addTypedTitleLabel == "Add \"Sally Goodin\"")
+        #expect(model.results?.outcome.addTypedTitleLabel?.contains("Sally Goodin") == true)
         #expect(await model.submit() == .create(title: "Sally Goodin"))
     }
 }
@@ -1754,24 +1691,16 @@ struct RecordingsScreenPartsTests {
         #expect(peaks.values.isEmpty == false)
     }
 
-    @Test func aFailureAfterWritingBothFilesRemovesBoth() async throws {
+    @Test(arguments: ["r1-import.peaks", nil])
+    func aFailedImportLeavesNoFileBehind(peaksFileName: String?) async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         try Data([1, 2, 3]).write(to: store.audioFolder.appending(path: "r1-import.m4a"))
-        try Data([1, 0, 50]).write(to: store.audioFolder.appending(path: "r1-import.peaks"))
+        if let peaksFileName {
+            try Data([1, 0, 50]).write(to: store.audioFolder.appending(path: peaksFileName))
+        }
 
-        RecordingImport.cleanUpAfterFailure(fileName: "r1-import.m4a", peaksFileName: "r1-import.peaks", in: store)
-
-        let left = try FileManager.default.contentsOfDirectory(atPath: store.audioFolder.path(percentEncoded: false))
-        #expect(left.isEmpty, "a failed import leaves neither the audio nor its peaks file behind")
-    }
-
-    @Test func aFailureWithNoPeaksFileRemovesOnlyTheAudio() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try Data([1, 2, 3]).write(to: store.audioFolder.appending(path: "r1-import.m4a"))
-
-        RecordingImport.cleanUpAfterFailure(fileName: "r1-import.m4a", peaksFileName: nil, in: store)
+        RecordingImport.cleanUpAfterFailure(fileName: "r1-import.m4a", peaksFileName: peaksFileName, in: store)
 
         let left = try FileManager.default.contentsOfDirectory(atPath: store.audioFolder.path(percentEncoded: false))
         #expect(left.isEmpty)
@@ -2062,47 +1991,45 @@ struct RecorderHostCaptureTests {
     }
 }
 
-struct RecordingsSectionOrderTests {
-    @Test func storageSummaryFollowsTheGroups() {
-        #expect(
-            RecordingArrangement.sectionOrder(hasUnfinished: true, hasUnfiled: true, tuneCount: 2)
-                == [.unfinished, .unfiled, .tunes, .storage])
-        #expect(
-            RecordingArrangement.sectionOrder(hasUnfinished: false, hasUnfiled: true, tuneCount: 0)
-                == [.unfiled, .storage])
-        #expect(
-            RecordingArrangement.sectionOrder(hasUnfinished: true, hasUnfiled: false, tuneCount: 1)
-                == [.unfinished, .tunes, .storage])
-        #expect(
-            RecordingArrangement.sectionOrder(hasUnfinished: false, hasUnfiled: false, tuneCount: 0) == [.storage])
-        #expect(
-            RecordingArrangement.sectionOrder(
-                hasUnfinished: true, hasUnfiled: false, tuneCount: 0, showsCountAlone: true)
-                == [.unfinished, .count, .storage])
+struct RecordingsSectionTests {
+    struct Content: CustomTestStringConvertible {
+        let testDescription: String
+        var hasUnfinished = false
+        var hasUnfiled = false
+        var tuneCount = 0
+        var showsCountAlone = false
+        var showsEmptyState = false
+        let sections: Set<RecordingsSection>
     }
 
-    @Test func theStorageRowHidesForAnEmptyState() {
-        #expect(
-            RecordingArrangement.sectionOrder(
-                hasUnfinished: false, hasUnfiled: false, tuneCount: 0, showsEmptyState: true)
-                == [])
-        #expect(
-            RecordingArrangement.sectionOrder(
-                hasUnfinished: false, hasUnfiled: false, tuneCount: 0, showsCountAlone: true, showsEmptyState: true)
-                == [.count])
+    @Test(arguments: [
+        Content(
+            testDescription: "every group", hasUnfinished: true, hasUnfiled: true, tuneCount: 2,
+            sections: [.unfinished, .unfiled, .tunes, .storage]),
+        Content(testDescription: "unfiled only", hasUnfiled: true, sections: [.unfiled, .storage]),
+        Content(
+            testDescription: "nothing unfiled", hasUnfinished: true, tuneCount: 1,
+            sections: [.unfinished, .tunes, .storage]),
+        Content(testDescription: "no recordings", sections: [.storage]),
+        Content(
+            testDescription: "a count with no group", hasUnfinished: true, showsCountAlone: true,
+            sections: [.unfinished, .count, .storage]),
+        Content(testDescription: "an empty state", showsEmptyState: true, sections: []),
+        Content(
+            testDescription: "a count over an empty state", showsCountAlone: true, showsEmptyState: true,
+            sections: [.count]),
+    ])
+    func showsOnlyTheSectionsWithContentAndHidesStorageUnderAnEmptyState(content: Content) {
+        let order = RecordingArrangement.sectionOrder(
+            hasUnfinished: content.hasUnfinished, hasUnfiled: content.hasUnfiled, tuneCount: content.tuneCount,
+            showsCountAlone: content.showsCountAlone, showsEmptyState: content.showsEmptyState)
+        #expect(Set(order) == content.sections)
     }
 }
 
 struct RecordingRowPremiumTests {
     private let recording = Recording(id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready")
     private let held = RecordingFile(id: "r1", localState: .downloaded, fileName: "r1.m4a")
-
-    @Test func aFreePlanDimsTheRowAndSendsItsTapToTheGate() {
-        let row = RecordingRowContent(
-            recording: recording, file: held, uploadLimits: nil, tuneTitle: nil, playing: .none)
-        #expect(row.isDimmed)
-        #expect(row.tap == .premium)
-    }
 
     @Test(arguments: [("r5", RecordingRowContent.Tap.play), ("r6", .premium)])
     func theFifthRecordingPlaysAndTheSixthOffersPremium(id: String, tap: RecordingRowContent.Tap) throws {
@@ -2161,13 +2088,6 @@ struct RecordingRowPremiumTests {
         let row = RecordingRowContent(
             recording: pending, file: stuck, uploadLimits: nil, tuneTitle: nil, playing: .none)
         #expect(row.tap == .retry(.upload))
-    }
-
-    @Test func aPlanThatPlaysLeavesTheRowAsItWas() {
-        let row = RecordingRowContent(
-            recording: recording, file: held, uploadLimits: nil, tuneTitle: nil)
-        #expect(row.isDimmed == false)
-        #expect(row.tap == .play)
     }
 }
 

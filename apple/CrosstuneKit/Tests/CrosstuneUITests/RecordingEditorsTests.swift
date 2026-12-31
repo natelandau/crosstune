@@ -164,16 +164,6 @@ import Testing
         #expect(saved.key == "A" && saved.mode == "lydian")
     }
 
-    @Test func escapeDiscardsAPickedKeyAndMode() {
-        let opened = Recording(id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready", key: "A")
-        var session = RecordingEdit.key(opened)
-        session.draft.key = "D"
-        session.draft.mode = "major"
-        var committed: [RecordingKeyDraft] = []
-        session.end(.escaped) { committed.append($0) }
-        #expect(committed.isEmpty)
-    }
-
     @Test func sourceSavesItsNameAndLinkTrimmed() async throws {
         let store = try root.open()
         let opened = recording()

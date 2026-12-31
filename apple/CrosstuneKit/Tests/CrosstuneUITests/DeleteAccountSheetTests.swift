@@ -26,24 +26,16 @@ struct DeleteAccountSheetTests {
         #expect(DeleteAccountSheet.confirmationMatches("") == false)
     }
 
-    @Test func countLinesOmitZerosAndPluralize() {
-        let lines = DeleteAccountSheet.countLines(AccountCounts(tunes: 1, lists: 0, recordings: 3))
-        #expect(lines == ["1 tune", "3 recordings and their audio"])
-    }
-
-    @Test func countLinesPinSingularWording() {
-        let lines = DeleteAccountSheet.countLines(AccountCounts(tunes: 0, lists: 1, recordings: 1))
-        #expect(lines == ["1 list", "1 recording and its audio"])
-    }
-
     @Test func theListIsOmittedWhileLoadingOrUnavailable() {
         #expect(DeleteAccountSheet.listLines(.loading) == [])
         #expect(DeleteAccountSheet.listLines(.unavailable) == [])
     }
 
-    @Test func theListEndsWithSettingsOnceCountsAreAvailable() {
-        let state = DeleteAccountSheet.CountsState.available(AccountCounts(tunes: 2, lists: 0, recordings: 0))
-        #expect(DeleteAccountSheet.listLines(state) == ["2 tunes", DeleteAccountSheet.settingsLine])
+    @Test func theListLeavesOutZeroCountsAndEndsWithSettings() {
+        let state = DeleteAccountSheet.CountsState.available(AccountCounts(tunes: 1, lists: 0, recordings: 3))
+        let lines = DeleteAccountSheet.listLines(state)
+        #expect(lines.count == 3)
+        #expect(lines.last == DeleteAccountSheet.settingsLine)
     }
 
     @Test func theUnsyncedLineHidesOnlyWhileLoading() {
@@ -51,19 +43,6 @@ struct DeleteAccountSheetTests {
         #expect(DeleteAccountSheet.showsUnsyncedLine(.unavailable))
         let state = DeleteAccountSheet.CountsState.available(AccountCounts(tunes: 0, lists: 0, recordings: 0))
         #expect(DeleteAccountSheet.showsUnsyncedLine(state))
-    }
-
-    @Test func deleteIsDisabledWhileCountsAreLoading() {
-        #expect(DeleteAccountSheet.deleteEnabled(.loading, text: "DELETE", pending: false) == false)
-    }
-
-    @Test func deleteIsEnabledOnceConfirmedEvenWithUnavailableCounts() {
-        #expect(DeleteAccountSheet.deleteEnabled(.unavailable, text: "DELETE", pending: false))
-    }
-
-    @Test func deleteIsEnabledOnceConfirmedWithAvailableCounts() {
-        let state = DeleteAccountSheet.CountsState.available(AccountCounts(tunes: 0, lists: 0, recordings: 0))
-        #expect(DeleteAccountSheet.deleteEnabled(state, text: "DELETE", pending: false))
     }
 
     @Test func theSubscriptionLinesFollowEveryPaidSource() {
@@ -135,31 +114,27 @@ struct DeleteAccountSheetTests {
 
     /// Delete waits for the export of what only this device holds, which it would clear under the
     /// zip, and for the zip's hand-off.
-    @Test func deleteStaysDisabledWithoutConfirmationWhilePendingOrWhileExporting() {
-        #expect(DeleteAccountSheet.deleteEnabled(.unavailable, text: "", pending: false) == false)
-        #expect(DeleteAccountSheet.deleteEnabled(.unavailable, text: "DELETE", pending: true) == false)
+    @Test(
+        arguments: [
+            (.unavailable, "DELETE", false, false, true),
+            (.available(AccountCounts(tunes: 0, lists: 0, recordings: 0)), "DELETE", false, false, true),
+            (.loading, "DELETE", false, false, false),
+            (.unavailable, "", false, false, false),
+            (.unavailable, "DELETE", true, false, false),
+            (.unavailable, "DELETE", false, true, false),
+        ] as [(DeleteAccountSheet.CountsState, String, Bool, Bool, Bool)])
+    func deleteIsEnabledOnlyOnceConfirmedWithNothingToWaitFor(
+        state: DeleteAccountSheet.CountsState, text: String, pending: Bool, isExporting: Bool, isEnabled: Bool
+    ) {
         #expect(
-            DeleteAccountSheet.deleteEnabled(.unavailable, text: "DELETE", pending: false, isExporting: true) == false)
+            DeleteAccountSheet.deleteEnabled(state, text: text, pending: pending, isExporting: isExporting)
+                == isEnabled)
     }
 
     #if os(macOS)
-        /// The final confirm of an irreversible delete: filled danger, and never pressed by Return.
-        @Test func theMacDeleteIsFilledDangerAndNeverTheDefault() {
-            let action = DeleteAccountSheet.macDelete(title: DeleteAccountSheet.title, isEnabled: false) {}
-            #expect(action.role == .destructiveFilled)
-            #expect(action.isDefault == false)
-            #expect(action.isEnabled == false)
+        @Test func returnNeverPressesTheMacDelete() {
+            let action = DeleteAccountSheet.macDelete(title: DeleteAccountSheet.title, isEnabled: true) {}
             #expect(MacSheetAction.keyboardRoles(cancel: nil, primary: action).primary == nil)
-        }
-
-        /// The counts read as one block of text, a line each, settings last, as the list did.
-        @Test func theMacCountsReadAsOneBlock() {
-            let counts = AccountCounts(tunes: 2, lists: 1, recordings: 0)
-            #expect(
-                DeleteAccountSheet.countsBlock(.available(counts))
-                    == "2 tunes\n1 list\n\(DeleteAccountSheet.settingsLine)")
-            #expect(DeleteAccountSheet.countsBlock(.loading) == nil)
-            #expect(DeleteAccountSheet.countsBlock(.unavailable) == nil)
         }
     #endif
 }

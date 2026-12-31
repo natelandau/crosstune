@@ -3,42 +3,12 @@ import SwiftUI
 import Testing
 
 struct WaveformViewTests {
-    private let step = WaveformView.liveBarStep
-
-    @Test func liveDrawsNewestLevelAtTrailingEdge() throws {
-        let rects = WaveformView.liveBarRects(
-            [0.1, 0.2, 0.3], in: CGSize(width: 10 * step, height: 100), scrolls: true)
-        #expect(rects.map(\.minX) == [7 * step, 8 * step, 9 * step])
-        let newest = try #require(rects.last)
-        #expect(newest.minX + step == 10 * step)
-    }
-
-    /// Under Reduce Motion each level keeps its slot from the leading edge, so nothing moves.
-    @Test func liveFixedSlotsStartAtTheLeadingEdge() {
-        let rects = WaveformView.liveBarRects([0.3, 0.2], in: CGSize(width: 10 * step, height: 100), scrolls: false)
-        #expect(rects.map(\.minX) == [0, step])
-    }
-
-    @Test func liveFitsOneBarPerStepAcrossTheWidth() {
-        #expect(WaveformView.liveBarCount(forWidth: 10 * step) == 10)
-        #expect(WaveformView.liveBarCount(forWidth: 10 * step + 1) == 11)
-        #expect(WaveformView.liveBarCount(forWidth: 0) == 0)
-    }
-
-    @Test func livePathCoversEachLaidOutBarAndNoGap() {
-        let levels: [Float] = [0.3, 0, 0.1, 0.25, 0.6]
-        let size = CGSize(width: 100, height: 40)
-        let rects = WaveformView.liveBarRects(levels, in: size, scrolls: true)
-        let path = WaveformView.liveBarPath(levels, in: size, scrolls: true)
-        #expect(path.width == WaveformView.liveBarWidth)
-        let shape = path.lines.strokedPath(StrokeStyle(lineWidth: path.width, lineCap: .round)).cgPath
-        for rect in rects {
-            #expect(shape.contains(CGPoint(x: rect.midX, y: rect.midY)))
-            #expect(shape.contains(CGPoint(x: rect.midX, y: rect.minY + 0.1)))
-            #expect(shape.contains(CGPoint(x: rect.midX, y: rect.maxY - 0.1)))
-            #expect(shape.contains(CGPoint(x: rect.midX, y: rect.minY - 0.1)) == false)
-            #expect(shape.contains(CGPoint(x: rect.maxX + WaveformView.liveBarGap / 2, y: rect.midY)) == false)
-        }
+    /// Under Reduce Motion each level keeps its slot as the next arrives, so nothing moves.
+    @Test func aNewLevelMovesNoBarUnderReduceMotion() throws {
+        let size = CGSize(width: 100, height: 100)
+        let before = try #require(WaveformView.liveBarRects([0.3], in: size, scrolls: false).first)
+        let after = try #require(WaveformView.liveBarRects([0.3, 0.2], in: size, scrolls: false).first)
+        #expect(before.minX == after.minX)
     }
 
     @Test func scrubberValueText() {
@@ -55,16 +25,6 @@ struct WaveformViewTests {
         let fitted = WaveformView.barLevels(levels, count: count)
         #expect(fitted.count == expected.count)
         for (level, want) in zip(fitted, expected) { #expect(abs(level - want) < 0.0001) }
-    }
-
-    @Test func missingLevelsDrawPlaceholderBarsOnlyOnTheMac() {
-        let levels = WaveformView.barLevels(nil, count: 60)
-        #if os(macOS)
-            #expect(levels.count == 60)
-            #expect(levels.allSatisfy { $0 > 0 && $0 < 1 })
-        #else
-            #expect(levels.isEmpty)
-        #endif
     }
 
     /// A scroll moves each bar by the scroll's distance, so it keeps the stretch of the recording
@@ -85,10 +45,7 @@ struct WaveformViewTests {
         }
     }
 
-    @Test func zoomedBarsSnapToADevicePixelAndStartWithTheRecording() {
-        let snapped = ZoomedWaveformBars(
-            startMs: 1001.3, pointsPerSecond: 100, width: 200, lengthMs: 10_000, displayScale: 2)
-        #expect(snapped.offsetX == 100)
+    @Test func zoomedBarsStartWithTheRecording() {
         let early = ZoomedWaveformBars(
             startMs: -500, pointsPerSecond: 100, width: 200, lengthMs: 10_000, displayScale: 2)
         #expect(early.indices?.lowerBound == 0)

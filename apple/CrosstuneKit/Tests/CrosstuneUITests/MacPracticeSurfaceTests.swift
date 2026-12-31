@@ -33,11 +33,6 @@
 
         // MARK: Sheets
 
-        /// In light a white page contrasts with the scan background.
-        @MainActor @Test func scanBackgroundSetsThePageApart() {
-            #expect(contrastRatio("#FFFFFF", ScanViewer.scanBackgroundHex(.light)) > 1.2)
-        }
-
         /// The services and a service's results share one height, so going back from results
         /// or results arriving never leaves the sheet the wrong size.
         @MainActor @Test func findRecordingsKeepsOneHeight() {

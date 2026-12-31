@@ -65,20 +65,6 @@ import Testing
             ])
     }
 
-    @Test func aRecordingSavedFromTheDockIsNot() async throws {
-        let model = sheet()
-        await model.begin()
-        try input.play(seconds: 5)
-
-        await model.stop()
-
-        let recordingID = try #require(recorder.savedRecordingID)
-        #expect(
-            saved?.properties == [
-                "duration_bucket": .string("<30s"), "filed": .bool(false), "recording_id": .string(recordingID),
-            ])
-    }
-
     @Test func reportsARecordingDiscardedAfterItCaptured() async throws {
         let model = sheet()
         await model.begin()

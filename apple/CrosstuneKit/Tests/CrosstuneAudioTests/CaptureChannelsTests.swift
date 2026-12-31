@@ -11,21 +11,11 @@ struct CaptureChannelsTests {
         body(suite.defaults)
     }
 
-    @Test func readsStereoWhenNothingIsStored() {
-        withDefaults { #expect(CaptureChannels.stored(in: $0) == .stereo) }
-    }
-
-    @Test func readsAStoredMonoChoice() {
+    @Test(arguments: [(nil, .stereo), ("mono", .mono), ("surround", .stereo)] as [(String?, CaptureChannels)])
+    func readsTheStoredChoiceOrStereoWhenNoneIsValid(stored: String?, expected: CaptureChannels) {
         withDefaults {
-            $0.set("mono", forKey: CaptureChannels.storageKey)
-            #expect(CaptureChannels.stored(in: $0) == .mono)
-        }
-    }
-
-    @Test func readsStereoForAnUnknownValue() {
-        withDefaults {
-            $0.set("surround", forKey: CaptureChannels.storageKey)
-            #expect(CaptureChannels.stored(in: $0) == .stereo)
+            $0.set(stored, forKey: CaptureChannels.storageKey)
+            #expect(CaptureChannels.stored(in: $0) == expected)
         }
     }
 
@@ -34,11 +24,6 @@ struct CaptureChannelsTests {
         #expect(CaptureChannels.resolve(.stereo, inputChannels: 1) == 1)
         #expect(CaptureChannels.resolve(.stereo, inputChannels: 2) == 2)
         #expect(CaptureChannels.resolve(.stereo, inputChannels: 4) == 2)
-    }
-
-    @Test func countsItsChannels() {
-        #expect(CaptureChannels.mono.count == 1)
-        #expect(CaptureChannels.stereo.count == 2)
     }
 
     @Test func doublesTheRateForStereo() {

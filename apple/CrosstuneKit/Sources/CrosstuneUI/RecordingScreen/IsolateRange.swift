@@ -14,12 +14,6 @@ struct IsolateSpan: Equatable {
 struct IsolateRangeSteps: Equatable {
     let step: Double
     let largeStep: Double
-
-    /// One step up or down, the large step when `large`.
-    func delta(up: Bool, large: Bool) -> Double {
-        let size = large ? largeStep : step
-        return up ? size : -size
-    }
 }
 
 /// Where an Isolate range may sit. A unit is a value on the linear scale and an octave on the log

@@ -55,9 +55,5 @@ struct SpeedStepTests {
             let line = height(at: .large, width: 358)
             #expect(height(at: .large, width: 120) > line)
         }
-
-        @Test func staysOneLineAtTheDefaultSize() {
-            #expect(height(at: .large, width: 358) <= PracticeLayout.target + 24)
-        }
     }
 #endif

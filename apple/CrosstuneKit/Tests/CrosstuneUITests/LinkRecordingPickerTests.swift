@@ -243,13 +243,6 @@ enum PickerRowControlCase: String, CaseIterable, Sendable {
         #expect(model.step(for: kept) == .undo)
     }
 
-    @Test func stepAsksBeforeMovingFromAnotherTune() async throws {
-        let model = try await picker(try await seeded())
-        let sally = try row("sally", in: model)
-        #expect(sally.origin == .otherTune(title: "Sally Ann"))
-        #expect(model.step(for: sally) == .askToMove(from: "Sally Ann"))
-    }
-
     @Test func movesAndReportsFromOtherTune() async throws {
         let seeded = try await seeded()
         let model = try await picker(seeded)
@@ -308,31 +301,6 @@ enum PickerRowControlCase: String, CaseIterable, Sendable {
         _ = await (firstUndo, secondUndo)
         #expect(sink.captures.map(\.name) == ["recording_filed", "recording_unfiled"])
         #expect(try await tuneID(of: "loose", in: seeded.store) == nil)
-    }
-
-    @Test func ignoresATapWhileTheRowsMoveRuns() async throws {
-        let seeded = try await seeded()
-        let model = try await picker(seeded)
-        let sally = try row("sally", in: model)
-        // Holds the store's writer, so the move waits behind it.
-        let release = DispatchSemaphore(value: 0)
-        var holder: Task<Void, any Error>?
-        await withCheckedContinuation { (entered: CheckedContinuation<Void, Never>) in
-            holder = Task.detached {
-                try await seeded.store.write { _ in
-                    entered.resume()
-                    release.wait()
-                }
-            }
-        }
-
-        let move = Task { await model.perform(sally) }
-        try await eventually { model.step(for: sally) == .busy }
-        release.signal()
-        try await holder?.value
-        await move.value
-
-        #expect(model.step(for: try row("sally", in: model)) == .undo)
     }
 
     /// The close is heard once the writes running at close have finished, so the page acts on a

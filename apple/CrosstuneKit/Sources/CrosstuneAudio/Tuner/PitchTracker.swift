@@ -47,9 +47,6 @@ public final class PitchTracker {
     private var useShortWindow = false
     private var reading: Reading?
 
-    /// Whether the short window is the one analyzed now.
-    var usesShortWindow: Bool { useShortWindow }
-
     public init(sampleRate: Double, a4: Double) {
         self.sampleRate = sampleRate
         self.a4 = a4

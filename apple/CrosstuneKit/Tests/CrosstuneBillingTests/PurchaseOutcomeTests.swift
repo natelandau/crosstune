@@ -6,25 +6,19 @@ import Testing
 
 @testable import CrosstuneBilling
 
-@Test func aCancelledPurchaseIsCancelled() {
-    #expect(purchaseResult(for: .purchaseCancelledError) == .cancelled)
-}
-
-@Test func aPendingPaymentIsPending() {
-    #expect(purchaseResult(for: .paymentPendingError) == .pending)
-}
-
-@Test func aReceiptInUseBelongsToAnotherAccount() {
-    #expect(purchaseResult(for: .receiptAlreadyInUseError) == .otherAccount)
-    #expect(restoreResult(for: .receiptAlreadyInUseError) == .otherAccount)
-}
-
-@Test(arguments: [
-    ErrorCode.networkError, .offlineConnectionError, .storeProblemError, .productAlreadyPurchasedError,
-])
-func everyOtherErrorFails(_ code: ErrorCode) {
-    #expect(purchaseResult(for: code) == .failed)
-    #expect(restoreResult(for: code) == .failed)
+@Test(
+    arguments: [
+        (.purchaseCancelledError, .cancelled, .failed),
+        (.paymentPendingError, .pending, .failed),
+        (.receiptAlreadyInUseError, .otherAccount, .otherAccount),
+        (.networkError, .failed, .failed),
+        (.offlineConnectionError, .failed, .failed),
+        (.storeProblemError, .failed, .failed),
+        (.productAlreadyPurchasedError, .failed, .failed),
+    ] as [(ErrorCode, PurchaseResult, RestoreResult)])
+func aStoreErrorBecomesItsOutcome(code: ErrorCode, purchase: PurchaseResult, restore: RestoreResult) {
+    #expect(purchaseResult(for: code) == purchase)
+    #expect(restoreResult(for: code) == restore)
 }
 
 @Test func readsTheCodeFromTheBridgedErrorTheSDKThrows() {
@@ -41,11 +35,6 @@ struct PurchaseDiagnosticsTests {
     @Test(arguments: [ErrorCode.purchaseCancelledError, .paymentPendingError, .receiptAlreadyInUseError])
     func aBuyersOutcomeReportsNothing(_ code: ErrorCode) {
         _ = failedPurchase(code, diagnostics: sink.client)
-        #expect(sink.reports.isEmpty)
-    }
-
-    @Test(arguments: [ErrorCode.purchaseCancelledError, .paymentPendingError, .receiptAlreadyInUseError])
-    func aRestoreOutcomeReportsNothing(_ code: ErrorCode) {
         _ = failedRestore(code, diagnostics: sink.client)
         #expect(sink.reports.isEmpty)
     }

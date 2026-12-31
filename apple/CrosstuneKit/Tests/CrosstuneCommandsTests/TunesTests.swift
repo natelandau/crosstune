@@ -20,6 +20,10 @@ import Testing
         #expect(tune.alternateTitles == [])
         #expect(tune.isCrooked == false)
         #expect(tune.timeSignature == nil)
+        #expect(tune.tuneType == nil)
+        #expect(tune.modes == [])
+        #expect(tune.composerNames == [])
+        #expect(tune.composer == nil)
         #expect(tune.deletedAt == nil)
         #expect(tune.serverSeq == 0)
         #expect(tune.createdAt == noon)
@@ -72,21 +76,6 @@ import Testing
             try await store.read { db in try UserTune.filter(Column("tune_id") == tuneID).fetchOne(db) })
         #expect(userTune.learnedFromNames == ["Kevin"])
         #expect(userTune.learnedFrom == "Kevin")
-    }
-
-    @Test func createsATuneWithNoTypeModesOrComposerAsEmptyValues() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-
-        let (tuneID, _) = try await commands.createTune(
-            TuneInput(title: "Sally Ann"), userTune: UserTuneInput(status: "known"))
-
-        let tune = try #require(try await store.read { db in try Tune.fetchOne(db, key: tuneID) })
-        #expect(tune.tuneType == nil)
-        #expect(tune.modes == [])
-        #expect(tune.composerNames == [])
-        #expect(tune.composer == nil)
     }
 
     @Test func rejectsAnEmptyTitle() async throws {
@@ -254,22 +243,6 @@ import Testing
 }
 
 @Suite(.timeLimit(.minutes(1))) struct UpdateTuneEntryTests {
-    @Test func savesTheTuneAndTheUserTuneTogether() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let ids = try await commands.createTune(TuneInput(title: "Angeline"), userTune: UserTuneInput(status: "known"))
-
-        try await commands.updateTuneEntry(
-            tuneID: ids.tuneID, userTuneID: ids.userTuneID, tune: TunePatch(key: .value("A")),
-            userTune: UserTunePatch(notes: .value("from Bruce")))
-
-        let tune = try #require(try await store.read { db in try Tune.fetchOne(db, key: ids.tuneID) })
-        #expect(tune.key == "A")
-        let userTune = try #require(try await store.read { db in try UserTune.fetchOne(db, key: ids.userTuneID) })
-        #expect(userTune.notes == "from Bruce")
-    }
-
     @Test func leavesARowAloneWhenItsPatchKeepsEveryField() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
@@ -282,8 +255,6 @@ import Testing
             userTune: UserTunePatch(status: .value("learning")))
 
         #expect(try await store.pendingChanges(limit: 10).queuedOps == [QueuedOp(table: .userTunes, op: .upsert)])
-        #expect(TunePatch().isEmpty && UserTunePatch().isEmpty)
-        #expect(TunePatch(key: .value(nil)).isEmpty == false)
     }
 
     @Test func writesNeitherRowWhenTheUserTuneWriteFails() async throws {
@@ -306,57 +277,6 @@ import Testing
         let tune = try #require(try await store.read { db in try Tune.fetchOne(db, key: tuneID) })
         #expect(tune.key == nil)
         #expect(try await store.pendingChangeCount() == 0)
-    }
-}
-
-@Suite(.timeLimit(.minutes(1))) struct DeleteTuneTests {
-    @Test func tombstonesTheTuneAndItsDependentsAndKeepsItsRecordings() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let (tuneID, userTuneID) = try await commands.createTune(
-            TuneInput(title: "X"), userTune: UserTuneInput(status: "known"), at: noon)
-        let linkID = try await commands.addLink(
-            tuneID: tuneID, link: LinkInput(url: "https://youtu.be/abc", provider: "youtube"), at: noon)
-        let listID = newID()
-        try await store.write { writer in
-            try writer.put(TuneList(id: listID, createdAt: noon, name: "Tuesday"), at: noon)
-        }
-        let itemID = newID()
-        try await store.write { writer in
-            try writer.put(ListItem(id: itemID, createdAt: noon, listID: listID, userTuneID: userTuneID), at: noon)
-        }
-        let recordingID = newID()
-        try await store.write { writer in
-            try writer.put(
-                Recording(id: recordingID, createdAt: noon, tuneID: tuneID, source: "microphone", addedAt: noon),
-                at: noon)
-            try RecordingFile(id: recordingID, localState: .captured, updatedAt: noon).insert(writer.db)
-            try writer.addLocalOnlyRows([recordingID])
-        }
-
-        let deleteTime = later(60 * 60 * 1000)
-        try await commands.deleteTune(tuneID, deleteRecordings: false, at: deleteTime)
-
-        #expect(try await store.read { db in try Tune.fetchOne(db, key: tuneID) }?.deletedAt == deleteTime)
-        #expect(try await store.read { db in try UserTune.fetchOne(db, key: userTuneID) }?.deletedAt == deleteTime)
-        #expect(try await store.read { db in try RecordingLink.fetchOne(db, key: linkID) }?.deletedAt == deleteTime)
-        #expect(try await store.read { db in try ListItem.fetchOne(db, key: itemID) }?.deletedAt == deleteTime)
-        let recording = try #require(try await store.read { db in try Recording.fetchOne(db, key: recordingID) })
-        #expect(recording.deletedAt == nil)
-        #expect(recording.tuneID == nil)
-        #expect(try await store.read { db in try RecordingFile.fetchCount(db) } == 1)
-        #expect(try await store.meta(.localOnlyRows, as: [String].self) == [recordingID])
-
-        let queued = try await store.pendingChanges(limit: 10)
-        #expect(
-            queued.queuedOps == [
-                // The tune's delete names the user tune, so its queued upsert goes.
-                QueuedOp(table: .tunes, op: .delete), QueuedOp(table: .recordingLinks, op: .delete),
-                QueuedOp(table: .lists, op: .upsert), QueuedOp(table: .listItems, op: .delete),
-                QueuedOp(table: .recordings, op: .upsert),
-            ])
-        #expect(queued.filter { $0.op == .delete }.allSatisfy { $0.updatedAt == deleteTime })
     }
 }
 

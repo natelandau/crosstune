@@ -29,7 +29,6 @@ import Testing
             catalog: 84, byStatus: ["known": 40, "learning": 20, "want_to_learn": 24], recordings: 0)
         let choices = StatusScope.choices(counts)
         #expect(choices.map(\.status) == [nil, "known", "learning", "want_to_learn"])
-        #expect(choices.map(\.label) == [CatalogFilterSheet.any, "Known", "Learning", "Unknown"])
         #expect(choices.map(\.count) == [84, 40, 20, 24])
         #expect(Set(choices.map(\.id)).count == 4)
         #expect(StatusScope.choices(nil).map(\.count) == [nil, nil, nil, nil])

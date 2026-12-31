@@ -58,13 +58,6 @@ struct IsolateRangeTests {
         #expect(step(frequency, .end, by: -1, start: 40, end: 16000) == IsolateSpan(start: 40, end: 8000))
     }
 
-    @MainActor @Test func thePanelStepsMatchTheWeb() {
-        #expect(IsolatePanel.stereoSteps == IsolateRangeSteps(step: 5, largeStep: 20))
-        #expect(IsolatePanel.frequencySteps == IsolateRangeSteps(step: 1.0 / 12, largeStep: 1))
-        #expect(IsolatePanel.stereoBounds == stereo)
-        #expect(IsolatePanel.frequencyBounds == frequency)
-    }
-
     @MainActor @Test func aMonoRecordingShowsTheNoticeInPlaceOfTheStereoRow() {
         func panel(isMono: Bool?) -> IsolatePanel {
             IsolatePanel(value: .standard, isMono: isMono, outline: { nil }, isLive: false, onChange: { _ in })
@@ -73,33 +66,6 @@ struct IsolateRangeTests {
         #expect(panel(isMono: false).showsMonoNotice == false)
         // Until the recording is measured, the stereo row shows.
         #expect(panel(isMono: nil).showsMonoNotice == false)
-    }
-
-    @MainActor @Test func aLargeStepMovesAnEdgeByTheLargeStepWithinTheEndsAndTheShortestSpan() {
-        let pan = IsolatePanel.stereoSteps
-        let hz = IsolatePanel.frequencySteps
-        #expect(
-            step(stereo, .start, by: pan.delta(up: true, large: true), start: -100, end: 100)
-                == IsolateSpan(start: -80, end: 100))
-        #expect(
-            step(stereo, .end, by: pan.delta(up: true, large: true), start: -100, end: 90)
-                == IsolateSpan(start: -100, end: 100))
-        #expect(
-            step(stereo, .start, by: pan.delta(up: true, large: true), start: 0, end: 15)
-                == IsolateSpan(start: 5, end: 15)
-        )
-        #expect(
-            step(frequency, .start, by: hz.delta(up: true, large: true), start: 200, end: 16000)
-                == IsolateSpan(start: 400, end: 16000))
-        #expect(
-            step(frequency, .start, by: hz.delta(up: false, large: true), start: 60, end: 16000)
-                == IsolateSpan(start: 40, end: 16000))
-        #expect(
-            step(frequency, .end, by: hz.delta(up: false, large: true), start: 1000, end: 1500)
-                == IsolateSpan(start: 1000, end: 1260))
-        #expect(
-            step(stereo, .start, by: pan.delta(up: false, large: false), start: 0, end: 50)
-                == IsolateSpan(start: -5, end: 50))
     }
 
     @MainActor

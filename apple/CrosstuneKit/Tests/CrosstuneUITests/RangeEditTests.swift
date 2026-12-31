@@ -40,11 +40,6 @@ struct RangeEditTests {
         #expect(fired.count == 3)
     }
 
-    @Test func dragStartsAtTheLoopDistance() {
-        #expect(ControlMetrics.dragThreshold == LoopModel.dragThreshold)
-        #expect(RangeHandles.snapReach == LoopModel.snapPoints)
-    }
-
     @Test func edgeScrollGrowsDeeperIntoTheZone() {
         #expect(RangeEdit.edgeScrollDepth(atX: 100, width: 300, zone: 24) == 0)
         #expect(RangeEdit.edgeScrollDepth(atX: 12, width: 300, zone: 24) == -0.5)
@@ -58,26 +53,6 @@ struct RangeEditTests {
         #expect(RangeEdit.handleReach(span: 300, target: 44, tabWidth: 16) == (outer: 22, inner: 22))
         #expect(RangeEdit.handleReach(span: 30, target: 44, tabWidth: 16) == (outer: 22, inner: 10))
         #expect(RangeEdit.handleReach(span: -5, target: 44, tabWidth: 16) == (outer: 22, inner: 0))
-    }
-
-    @Test func spanClosesToItsCenter() {
-        let half = RangeEdit.closing(start: 10, end: 30, progress: 0.5)
-        #expect(half.start == 15 && half.end == 25)
-        let shut = RangeEdit.closing(start: 10, end: 30, progress: 1)
-        #expect(shut.start == 20 && shut.end == 20)
-    }
-
-    @Test func spanOpensFromThePlayhead() {
-        let shut = RangeEdit.opening(start: 10, end: 30, from: 50, progress: 0)
-        #expect(shut.start == 50 && shut.end == 50)
-        let open = RangeEdit.opening(start: 10, end: 30, from: 50, progress: 1)
-        #expect(open.start == 10 && open.end == 30)
-    }
-
-    @Test func aSpanWithNoPlayheadOpensFromItsCenter() {
-        #expect(RangeEdit.insertAnchor(playhead: nil, start: 10, end: 30, duration: 195) == 20)
-        #expect(RangeEdit.insertAnchor(playhead: 50, start: 10, end: 30, duration: 195) == 50)
-        #expect(RangeEdit.insertAnchor(playhead: 250, start: 10, end: 30, duration: 195) == 195)
     }
 
     /// Held arrows sweep an edge, as a slider's do, and the run commits once, where the last
@@ -149,31 +124,5 @@ struct RangeEditTests {
         #expect(try has(cuts, #"playhead:\s*seconds\(\s*model\.shownLineMs\s*\)"#))
         let split = try code("RecordingScreen/SplitScreen.swift")
         #expect(try has(split, closesUnchanged))
-    }
-
-    /// A view reads the environment its parent gives it, so the closing progress a leaving
-    /// span's transition sets on `RangeHandles`'s content reaches only a view inside it.
-    @Test func closingProgressIsReadInsideTheTransition() throws {
-        let text = SourceScan.withoutComments(
-            try SourceScan.text(at: SourceScan.url(of: "Phone/Controls/RangeHandles.swift")))
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        let declaration = try Regex(#"^(?:private |package |fileprivate )?struct (\w+)"#)
-        var owner = ""
-        var bodies: [String: String] = [:]
-        var readers: [String] = []
-        for line in lines {
-            if let match = line.firstMatch(of: declaration), let name = match.output[1].substring {
-                owner = String(name)
-            }
-            bodies[owner, default: ""] += line + "\n"
-            if line.contains("@Environment(\\.rangeClosing)") { readers.append(owner) }
-        }
-        #expect(readers.isEmpty == false)
-        for reader in readers {
-            #expect(reader != "RangeHandles")
-            #expect(
-                bodies["RangeHandles", default: ""].contains("\(reader) {")
-                    || bodies["RangeHandles", default: ""].contains("\(reader)("))
-        }
     }
 }

@@ -34,34 +34,11 @@ struct PadBottomBarTests {
     @Test func bottomBarKeepsRecordWhenRecordIsNotATab() {
         #expect(PadBottomBar.isShown(showsRecord: true, PlayerModel(), nil, in: nil))
     }
-
-    @Test func columnsClearTheFootOnlyWhileItShows() {
-        #expect(PadStyle.bottomBarClearance(bottomBarShown: true) == PadStyle.bottomBarClearance)
-        #expect(PadStyle.bottomBarClearance(bottomBarShown: false) == 0)
-    }
 }
 
-/// The panel shows only where the detail page beside it keeps its least width; elsewhere the bar
-/// opens the full player. `room` is the width beside the sidebar.
-struct NowPlayingPanelWidthTests {
-    @Test(
-        arguments: [
-            (320, false),  // Split View, a third
-            (678, false),  // Split View, half of a 13-inch iPad
-            (744, false),  // iPad mini, portrait
-            (834, false),  // 11-inch iPad, portrait
-            (860, false),  // 11-inch iPad, landscape, beside the sidebar
-            (959, false),
-            (960, true),
-            (1024, true),  // 13-inch iPad, portrait
-            (1180, true),  // 11-inch iPad, landscape, sidebar hidden
-            (1366, true),  // 13-inch iPad, landscape, sidebar hidden
-        ] as [(CGFloat, Bool)])
-    func thePanelShowsOnlyWhereTheDetailPageKeepsItsWidth(room: CGFloat, fits: Bool) {
-        #expect(PadStyle.nowPlayingPanelFits(room: room) == fits)
-    }
-
-    #if os(macOS)
+#if os(macOS)
+    /// The panel shows only where the detail page and the dock beside it keep their least width.
+    struct NowPlayingPanelWidthTests {
         /// The dock's line for a link alone, a link in a list, a recording alone, and a recording
         /// in a list.
         private enum DockLine {
@@ -134,5 +111,5 @@ struct NowPlayingPanelWidthTests {
                 PlayerDockBar.Controls(player, nil)
                     == .init(tracks: false, shuffleAndRepeat: false, linkOut: true, scrubber: false))
         }
-    #endif
-}
+    }
+#endif

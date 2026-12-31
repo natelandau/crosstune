@@ -4,17 +4,6 @@ import SwiftUI
 import Testing
 
 struct GroupedFormTests {
-    /// A row's own background (the iPad's open Settings page draws `field`) must win over the
-    /// card's. Rebuilding the form's sections drops a row's own list modifiers, so `GroupedForm`
-    /// keeps its sections as written.
-    @Test func groupedFormKeepsItsSectionsAsWritten() throws {
-        let code = SourceScan.withoutComments(
-            try SourceScan.text(at: SourceScan.url(of: "Style/PaletteStyles.swift")))
-        #expect(code.contains("ForEach(sections:") == false)
-        #expect(code.contains("Group(sections:") == false)
-        #expect(code.contains("Group { content }"))
-    }
-
     /// On the page background a row the list does not select passes `Color.clear`: `nil` there falls
     /// back to the system cell color, a seam against the filter band. `nil` is allowed only as
     /// the selected branch of a ternary (`isSelected ? nil : ...`), so a selected row keeps the
@@ -89,13 +78,16 @@ struct GroupedFormTests {
 
     /// The Settings root's rows that a selection can fill draw their fixed colors through
     /// `selectionAware`: the account row's sync line and the stats card's status bar.
-    @Test func settingsRootFixedColorsTurnWhiteOnTheSelection() throws {
-        let root = SourceScan.withoutComments(
-            try SourceScan.text(at: SourceScan.url(of: "Phone/SettingsRoot.swift")))
-        #expect(root.contains(".foregroundStyle(.selectionAware(Palette.color(SyncBadge.tone(attention))))"))
-        let bar = SourceScan.withoutComments(
-            try SourceScan.text(at: SourceScan.url(of: "Phone/StatusBar.swift")))
-        #expect(bar.contains(".fill(.selectionAware(Self.color(segment.status)))"))
+    @Test(arguments: ["Phone/SettingsRoot.swift", "Phone/StatusBar.swift"])
+    func settingsRootFixedColorsTurnWhiteOnTheSelection(path: String) throws {
+        let source = SourceScan.withoutComments(try SourceScan.text(at: SourceScan.url(of: path)))
+        for modifier in [".foregroundStyle(", ".fill("] {
+            for range in source.ranges(of: modifier) {
+                let call = SourceScan.call(in: source, opening: source.index(before: range.upperBound))
+                let isFixed = call.contains("Palette.") || call.contains("Self.color(")
+                #expect(isFixed == false || call.contains(".selectionAware("), "\(path): \(call)")
+            }
+        }
     }
 
     /// Whether a `listRowBackground(...)` call, as written across its lines, passes `nil` for the

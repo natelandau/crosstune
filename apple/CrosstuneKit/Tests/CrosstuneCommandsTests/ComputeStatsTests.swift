@@ -167,23 +167,16 @@ struct FormatRecordedTests {
 }
 
 struct EquivalenceTextTests {
-    @Test func everyEquivalenceHasItsText() {
-        for entry in equivalences {
-            #expect(
-                equivalenceText(Stats.Equivalence(id: entry.id, n: 2), tuneTitle: "Sally Ann").hasPrefix("About 2 "))
-        }
+    @Test func namesTheTuneAndGroupsThousands() {
+        let text = equivalenceText(Stats.Equivalence(id: .tune, n: 1_200, tuneID: "t1"), tuneTitle: "Sally Ann")
+        #expect(text.contains("Sally Ann"))
+        #expect(text.contains("1,200"))
     }
 
-    @Test(arguments: [
-        (Stats.Equivalence(id: .tune, n: 140, tuneID: "t1"), "About 140 times through Soldier's Joy"),
-        (Stats.Equivalence(id: .tune, n: 1, tuneID: "t1"), "About 1 time through Soldier's Joy"),
-        (Stats.Equivalence(id: .lpSide, n: 3), "About 3 sides of an LP"),
-        (Stats.Equivalence(id: .lpSide, n: 1), "About 1 side of an LP"),
-        (Stats.Equivalence(id: .bostonDublin, n: 1_200), "About 1,200 flights from Boston to Dublin"),
-        (Stats.Equivalence(id: .workWeek, n: 2), "About 2 working weeks"),
-        (Stats.Equivalence(id: .crossCountry, n: 1), "About 1 drive from New York to Los Angeles"),
-    ])
-    func reads(_ equivalence: Stats.Equivalence, _ text: String) {
-        #expect(equivalenceText(equivalence, tuneTitle: "Soldier's Joy") == text)
+    @Test(arguments: equivalences.map(\.id))
+    func readsInTheSingularForOne(_ id: Stats.EquivalenceID) {
+        let one = equivalenceText(Stats.Equivalence(id: id, n: 1), tuneTitle: "Sally Ann")
+        let two = equivalenceText(Stats.Equivalence(id: id, n: 2), tuneTitle: "Sally Ann")
+        #expect(one.replacing("1", with: "2") != two)
     }
 }

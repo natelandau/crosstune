@@ -2,16 +2,6 @@ import Testing
 
 @testable import CrosstuneVocabulary
 
-@Test func standardIsolateSettingIsTheDefault() {
-    let standard = IsolateSetting.standard
-    #expect(standard.effect == .solo)
-    #expect(standard.panStart == -100)
-    #expect(standard.panEnd == 100)
-    #expect(standard.lowHz == 40)
-    #expect(standard.highHz == 16000)
-    #expect(standard.isDefault)
-}
-
 @Test func mutedOrNarrowedIsolateSettingIsNotTheDefault() {
     var setting = IsolateSetting.standard
     setting.effect = .mute

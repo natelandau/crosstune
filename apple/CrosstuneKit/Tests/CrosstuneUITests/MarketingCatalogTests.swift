@@ -166,21 +166,4 @@ private func count(_ table: SyncTable, in store: CrosstuneStore) async throws ->
             sourceLocation: sourceLocation)
         return ready
     }
-
-    @Test func everyFileExists() throws {
-        guard case .object(let files) = try fixtureObject()["files"] ?? .null else {
-            Issue.record("the fixture has no files map")
-            return
-        }
-        #expect(files.isEmpty == false)
-        for (id, value) in files {
-            guard case .string(let path) = value else {
-                Issue.record("\(id) has no path")
-                continue
-            }
-            let url = captureFolder.appending(path: path).standardizedFileURL
-            #expect(url.path.hasPrefix(captureFolder.path), "\(path)")
-            #expect(FileManager.default.fileExists(atPath: url.path), "\(path)")
-        }
-    }
 }

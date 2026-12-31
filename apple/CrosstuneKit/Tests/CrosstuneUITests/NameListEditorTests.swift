@@ -353,20 +353,21 @@ struct NameListEditorTests {
 
     // MARK: - Rename
 
-    @Test func renameNotesWhereTheNameIsUsed() {
+    @Test func renameNotesWhereTheNameIsUsed() throws {
         let model = NameListEditorModel(index: index(["Bruce Molsky", "Rayna Gellert"]))
+        let usage = try #require(NamesCopy.usedOn(recordings: 1, tunes: 0))
         model.beginRename("Bruce Molsky", in: ["Bruce Molsky", "Ed Haley"])
         #expect(model.renaming?.title == NamesCopy.renameTitle("Bruce Molsky"))
         #expect(model.renaming?.text == "Bruce Molsky")
-        #expect(model.renaming?.note == "Used on 1 recording. \(NamesCopy.everywhereNote)")
+        #expect(model.renaming?.note == "\(usage) \(NamesCopy.everywhereNote)")
         model.renaming?.text = "rayna gellert"
-        #expect(model.renaming?.note == "Used on 1 recording. \(NamesCopy.mergeNote("Rayna Gellert"))")
+        #expect(model.renaming?.note == "\(usage) \(NamesCopy.mergeNote("Rayna Gellert"))")
         // A name only this list holds is a merge too.
         model.renaming?.text = "ed haley"
-        #expect(model.renaming?.note == "Used on 1 recording. \(NamesCopy.mergeNote("Ed Haley"))")
+        #expect(model.renaming?.note == "\(usage) \(NamesCopy.mergeNote("Ed Haley"))")
         // A change of case is the same name, not a merge.
         model.renaming?.text = "BRUCE MOLSKY"
-        #expect(model.renaming?.note == "Used on 1 recording. \(NamesCopy.everywhereNote)")
+        #expect(model.renaming?.note == "\(usage) \(NamesCopy.everywhereNote)")
     }
 
     /// A zero count is left out, and a name used nowhere yet has no usage sentence.

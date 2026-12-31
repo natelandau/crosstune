@@ -143,8 +143,3 @@ func describesTheDeviceInEverySuperProperty(device: DeviceFamily, platform: Stri
             "product": "app", "platform": "macos", "form_factor": "desktop",
         ])
 }
-
-@Test(arguments: [Screen.catalog, .tune, .lists, .findRecordings])
-func namesTheScreenInItsOwnPropertySoEveryClientBreaksDownTheSame(screen: Screen) {
-    #expect(PostHogSink.screenProperties(for: screen) == ["screen": .string(screen.rawValue)])
-}

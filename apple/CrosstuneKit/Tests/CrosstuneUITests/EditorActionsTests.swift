@@ -1,4 +1,9 @@
+import CrosstuneDesign
+import CrosstuneTestSupport
+import SwiftUI
 import Testing
+
+@testable import CrosstuneUI
 
 /// The trim and split editors end through one library action bar, which draws each platform's
 /// place for Cancel and Save, so neither screen forks its actions by platform.
@@ -25,19 +30,54 @@ struct EditorActionsTests {
         }
     }
 
-    /// On the Mac, Escape presses Cancel and Return presses Save's own button. Return reaches
-    /// Save through the environment rather than wrapping the Save view, so a confirm dialog that
-    /// Save presents inherits no Return.
-    @Test func editorKeysReachOnlyCancelAndSaveButtons() throws {
+    #if os(macOS)
+        @MainActor @Observable
+        final class UnchangedEditor: RecordingEditorSaving {
+            var isConfirming = false
+            let isStale = false
+            func pressSave() -> TrimModel.SaveAction { .close }
+            func save() async throws -> Bool { true }
+        }
+
+        private enum Press { case cancel, save }
+
+        @MainActor private final class Presses {
+            var all: [Press] = []
+        }
+
+        @MainActor @Test func escapePressesCancelAndReturnPressesSave() async throws {
+            let presses = Presses()
+            let window = hiddenWindow(
+                size: CGSize(width: 600, height: 400), styleMask: [.titled], appearance: .aqua, reportsKey: true)
+            defer { window.close() }
+            window.contentView = NSHostingView(
+                rootView: Color.clear.editorActions {
+                    Button("Cancel") { presses.all.append(.cancel) }
+                } save: {
+                    EditorSaveButton(
+                        model: UnchangedEditor(), isDisabled: false, confirmTitle: "", confirmAction: "",
+                        confirmMessage: "", failure: .constant(nil), failureText: { _ in "" },
+                        onLeave: { presses.all.append(.save) }, onDone: {})
+                })
+            window.orderFrontRegardless()
+
+            let escape = try keyDown("\u{1B}", keyCode: 53, in: window)
+            try await eventually { window.performKeyEquivalent(with: escape) }
+            try await eventually { presses.all == [.cancel] }
+
+            let returnKey = try keyDown("\r", keyCode: 36, in: window)
+            try await eventually { window.performKeyEquivalent(with: returnKey) }
+            try await eventually { presses.all == [.cancel, .save] }
+        }
+    #endif
+
+    /// On the Mac, Return reaches Save through the environment rather than wrapping the Save view,
+    /// so a confirm dialog that Save presents inherits no Return.
+    @Test func theSaveDialogInheritsNoReturn() throws {
         let actions = SourceScan.macOSRegions(of: try Self.code("Phone/Controls/EditorActions.swift"))
-        let cancelKey = #"\bcancel\s*\.buttonStyle\(\.\w+\)\s*\.keyboardShortcut\(\.cancelAction\)"#
-        let saveKey = #"\bsave\s*\.buttonStyle\(\.\w+\)\s*\.environment\(\\\.editorSaveShortcut, \.defaultAction\)"#
-        #expect(actions.contains(try Regex(cancelKey)))
-        #expect(actions.contains(try Regex(saveKey)))
         #expect(actions.contains(".keyboardShortcut(.defaultAction)") == false)
 
         let save = try Self.code("RecordingScreen/EditorSaveButton.swift")
-        #expect(save.contains(try Regex(#"@Environment\(\\\.editorSaveShortcut\)\s*private\s+var\s+shortcut"#)))
         let button = try #require(save.range(of: "Button {"))
         let shortcut = try #require(save.range(of: ".keyboardShortcut(shortcut)"))
         let dialog = try #require(save.range(of: ".confirmationDialog("))

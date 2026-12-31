@@ -143,40 +143,30 @@ private struct RefreshFailed: Error {}
         #expect(sink.captures.last == purchaseCompleted)
     }
 
-    @Test func aCancelledPurchaseSaysNothing() async {
-        client.purchaseResult = .cancelled
-        let model = model()
-        await model.buy(for: .viewPlan)
-        #expect(model.line == nil)
-        #expect(calls.order.isEmpty)
-        #expect(sink.captures.last == event("purchase_failed", ["period": "annual", "reason": "cancelled"]))
+    /// A purchase or restore that gave nothing, with the line it leaves and what it reports.
+    /// Unchecked only because `PurchaseModel.Line` is not marked `Sendable`; every value is constant.
+    struct UnsuccessfulAttempt<Outcome: Sendable>: @unchecked Sendable, CustomTestStringConvertible {
+        let result: Outcome
+        let line: PurchaseModel.Line?
+        let reported: String
+
+        var testDescription: String { "\(result)" }
     }
 
-    @Test func aPendingPurchaseWaits() async {
-        client.purchaseResult = .pending
+    @Test(
+        arguments: [
+            UnsuccessfulAttempt(result: .cancelled, line: nil, reported: "cancelled"),
+            UnsuccessfulAttempt(result: .pending, line: .pending, reported: "pending"),
+            UnsuccessfulAttempt(result: .otherAccount, line: .otherAccount, reported: "error"),
+            UnsuccessfulAttempt(result: .failed, line: .failed, reported: "error"),
+        ] as [UnsuccessfulAttempt<PurchaseResult>])
+    func anUnfinishedPurchaseSaysWhyAndDoesNotRefresh(_ attempt: UnsuccessfulAttempt<PurchaseResult>) async {
+        client.purchaseResult = attempt.result
         let model = model()
         await model.buy(for: .viewPlan)
-        #expect(model.line == .pending)
+        #expect(model.line == attempt.line)
         #expect(calls.order.isEmpty)
-        #expect(sink.captures.last == event("purchase_failed", ["period": "annual", "reason": "pending"]))
-    }
-
-    @Test func aPurchaseOfAnotherAccountIsAnError() async {
-        client.purchaseResult = .otherAccount
-        let model = model()
-        await model.buy(for: .viewPlan)
-        #expect(model.line == .otherAccount)
-        #expect(calls.order.isEmpty)
-        #expect(sink.captures.last == event("purchase_failed", ["period": "annual", "reason": "error"]))
-    }
-
-    @Test func aFailedPurchaseFails() async {
-        client.purchaseResult = .failed
-        let model = model()
-        await model.buy(for: .viewPlan)
-        #expect(model.line == .failed)
-        #expect(calls.order.isEmpty)
-        #expect(sink.captures.last == event("purchase_failed", ["period": "annual", "reason": "error"]))
+        #expect(sink.captures.last == event("purchase_failed", ["period": "annual", "reason": attempt.reported]))
     }
 
     @Test func aNewActionClearsTheLine() async {
@@ -222,22 +212,19 @@ private struct RefreshFailed: Error {}
         #expect(sink.captures == [event("purchase_restored", ["outcome": "restored"])])
     }
 
-    @Test func aRestoreThatFindsNothingDoesNotRefresh() async {
-        client.restoreResult = .nothing
+    @Test(
+        arguments: [
+            UnsuccessfulAttempt(result: .nothing, line: .nothingToRestore, reported: "nothing"),
+            UnsuccessfulAttempt(result: .otherAccount, line: .otherAccount, reported: "other_account"),
+            UnsuccessfulAttempt(result: .failed, line: .restoreFailed, reported: "error"),
+        ] as [UnsuccessfulAttempt<RestoreResult>])
+    func anUnsuccessfulRestoreSaysWhyAndDoesNotRefresh(_ attempt: UnsuccessfulAttempt<RestoreResult>) async {
+        client.restoreResult = attempt.result
         let model = model()
         await model.restore()
-        #expect(model.line == .nothingToRestore)
+        #expect(model.line == attempt.line)
         #expect(calls.order.isEmpty)
-        #expect(sink.captures == [event("purchase_restored", ["outcome": "nothing"])])
-    }
-
-    @Test func aRestoreOfAnotherAccountDoesNotRefresh() async {
-        client.restoreResult = .otherAccount
-        let model = model()
-        await model.restore()
-        #expect(model.line == .otherAccount)
-        #expect(calls.order.isEmpty)
-        #expect(sink.captures == [event("purchase_restored", ["outcome": "other_account"])])
+        #expect(sink.captures == [event("purchase_restored", ["outcome": attempt.reported])])
     }
 
     @Test func purchaseWithoutAnAccountUnlocksPremium() async throws {
@@ -320,15 +307,6 @@ private struct RefreshFailed: Error {}
 
         #expect(try await store.read { db in try DevicePremium.current(db) } == nil)
         #expect(diagnostics.reports.isEmpty)
-    }
-
-    @Test func aFailedRestoreDoesNotRefresh() async {
-        client.restoreResult = .failed
-        let model = model()
-        await model.restore()
-        #expect(model.line == .restoreFailed)
-        #expect(calls.order.isEmpty)
-        #expect(sink.captures == [event("purchase_restored", ["outcome": "error"])])
     }
 
     @Test func aRestoreIsKeptWhenTheRefreshFails() async {

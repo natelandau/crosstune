@@ -4,9 +4,14 @@ import Testing
 @testable import CrosstuneUI
 
 struct KeepsScreenAwakeTests {
-    @Test(arguments: [ScenePhase.active, .inactive, .background], [true, false])
-    @MainActor func holdsOnlyWhileActiveInTheForeground(phase: ScenePhase, active: Bool) {
-        #expect(KeepsScreenAwake.holds(active: active, phase: phase) == (active && phase == .active))
+    @Test(arguments: [
+        (phase: ScenePhase.active, active: true, holds: true),
+        (phase: .active, active: false, holds: false),
+        (phase: .inactive, active: true, holds: false),
+        (phase: .background, active: true, holds: false),
+    ])
+    @MainActor func holdsOnlyWhileActiveInTheForeground(phase: ScenePhase, active: Bool, holds: Bool) {
+        #expect(KeepsScreenAwake.holds(active: active, phase: phase) == holds)
     }
 
     @MainActor

@@ -34,48 +34,49 @@
             return Self.seen
         }
 
-        private var menu: some View {
-            Menu {
-                Button("Item") {}
-            } label: {
-                FocusEffectProbe()
-            }
-        }
+        enum LibraryMenu: CaseIterable {
+            case text, icon, popUp, chip
 
-        @Test func textButtonMenuAndTheButtonsBesideItDrawNoSystemRing() {
-            let seen = focusEffects(
-                HStack {
-                    menu
-                    Button {
+            /// A text menu is drawn with a button beside it.
+            var probeCount: Int { self == .text ? 2 : 1 }
+
+            @MainActor @ViewBuilder var view: some View {
+                let menu = Menu {
+                    Button("Item") {}
+                } label: {
+                    FocusEffectProbe()
+                }
+                switch self {
+                case .text:
+                    HStack {
+                        menu
+                        Button {
+                        } label: {
+                            FocusEffectProbe()
+                        }
+                    }
+                    .textButtonMenuAppearance()
+                case .icon:
+                    menu.iconButtonMenuAppearance()
+                case .popUp:
+                    MacPopUpMenu(style: MacPopUpStyle()) {
+                        Button("Item") {}
+                    } label: {
+                        FocusEffectProbe()
+                    }
+                case .chip:
+                    ChipMenu(isSet: false) {
+                        Button("Item") {}
                     } label: {
                         FocusEffectProbe()
                     }
                 }
-                .textButtonMenuAppearance())
-            #expect(seen == [false, false])
-        }
-
-        @Test func iconButtonMenuDrawsNoSystemRing() {
-            #expect(focusEffects(menu.iconButtonMenuAppearance()) == [false])
-        }
-
-        /// The menu every pop-up and pull-down draws.
-        @Test func popUpMenuDrawsNoSystemRing() {
-            let popUp = MacPopUpMenu(style: MacPopUpStyle()) {
-                Button("Item") {}
-            } label: {
-                FocusEffectProbe()
             }
-            #expect(focusEffects(popUp) == [false])
         }
 
-        @Test func chipMenuDrawsNoSystemRing() {
-            let chip = ChipMenu(isSet: false) {
-                Button("Item") {}
-            } label: {
-                FocusEffectProbe()
-            }
-            #expect(focusEffects(chip) == [false])
+        @Test(arguments: LibraryMenu.allCases)
+        func aMenuDrawsNoSystemRing(_ menu: LibraryMenu) {
+            #expect(focusEffects(menu.view) == Array(repeating: false, count: menu.probeCount))
         }
     }
 #endif

@@ -57,7 +57,7 @@ final class Flag: Sendable {
 let request = HTTPRequest(method: .get, scheme: "https", authority: "api.example.test", path: "/v1/me")
 let baseURL = URL(string: "https://api.example.test")!
 
-@Test(.timeLimit(.minutes(1))) func signsTheRequestWithTheTokenAndTheClientVersion() async throws {
+@Test(.timeLimit(.minutes(1))) func signsTheRequestWithTheTokenTheClientVersionAndThePlatform() async throws {
     let server = ScriptedServer(.ok)
     let middleware = AuthMiddleware(userID: "user_a", tokens: CountingTokens(), clientVersion: "0.7.0")
 
@@ -66,6 +66,7 @@ let baseURL = URL(string: "https://api.example.test")!
     let sent = try #require(server.seen.first)
     #expect(sent.headerFields[.authorization] == "Bearer \(sessionToken("user_a"))")
     #expect(sent.headerFields[HTTPField.Name("X-Client-Version")!] == "0.7.0")
+    #expect(sent.headerFields[HTTPField.Name("X-Client-Platform")!] == AuthMiddleware.platform)
 }
 
 @Test(.timeLimit(.minutes(1))) func sendsNothingWithoutASignedInUser() async throws {
@@ -248,16 +249,6 @@ final class Counter: Sendable {
     private let value = Mutex(0)
     var count: Int { value.withLock { $0 } }
     func increment() { value.withLock { $0 += 1 } }
-}
-
-@Test(.timeLimit(.minutes(1))) func signsRequestsWithThePlatform() async throws {
-    let server = ScriptedServer(.ok)
-    let middleware = AuthMiddleware(userID: "user_a", tokens: CountingTokens(), clientVersion: "0.7.0")
-
-    _ = try await middleware.intercept(request, body: nil, baseURL: baseURL, operationID: "me", next: server.next)
-
-    let sent = try #require(server.seen.first)
-    #expect(sent.headerFields[HTTPField.Name("X-Client-Platform")!] == AuthMiddleware.platform)
 }
 
 @Test(.timeLimit(.minutes(1)), arguments: ["me", "searchLinks"])

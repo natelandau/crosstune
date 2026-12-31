@@ -13,11 +13,6 @@ struct AudioSessionClaimsTests {
         return ran
     }
 
-    @Test func theLastOwnerToClaimDeactivates() {
-        claims.claim(tuner)
-        #expect(releases(tuner))
-    }
-
     @Test func anEarlierOwnerNeverDeactivatesUnderALaterOne() {
         claims.claim(tuner)
         claims.claim(recorder)

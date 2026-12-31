@@ -1,5 +1,6 @@
 #if os(macOS)
     import AppKit
+    import Testing
 
     /// A see-through window below every other app's windows, so a test run never covers the
     /// developer's screen. An offscreen origin does not hold: AppKit moves a titled window, and a
@@ -44,6 +45,18 @@
         var reportsKey = true
         override var canBecomeKey: Bool { true }
         override var isKeyWindow: Bool { reportsKey }
+    }
+
+    /// A key press for `window`, to give to its `performKeyEquivalent(with:)`.
+    @MainActor
+    func keyDown(
+        _ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags = [], in window: NSWindow
+    ) throws -> NSEvent {
+        try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
     }
 
     /// Makes a window that ``hiddenWindow(size:styleMask:appearance:reportsKey:)`` gave with

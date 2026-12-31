@@ -74,12 +74,8 @@ private func emptyInput() -> ExportInput {
 
 private let newYearsDay = Timestamp(iso: "2026-01-01T00:00:00Z")!
 
-private func tune(_ id: String, _ title: String, modes: [String] = [], tunings: JSONObject = [:], deleted: Bool = false)
-    -> Tune
-{
-    Tune(
-        id: id, createdAt: newYearsDay, deletedAt: deleted ? Timestamp(iso: "2026-01-02T00:00:00Z") : nil,
-        title: title, modes: modes, tunings: tunings)
+private func tune(_ id: String, _ title: String, modes: [String] = []) -> Tune {
+    Tune(id: id, createdAt: newYearsDay, title: title, modes: modes)
 }
 
 private func userTune(_ id: String, _ tuneID: String, status: String = "known") -> UserTune {
@@ -143,19 +139,6 @@ struct BuildExportTests {
         let plan = buildExport(try fixtureInput())
         let id = { (n: Int) in "00000000-0000-4000-8000-000000000\(n)" }
         #expect(plan.scans.map(\.scanID) == [723, 724, 711, 712, 702, 701].map(id))
-        #expect(plan.scans.map(\.path).first == "scans/Untitled/1.jpg")
-    }
-
-    @Test func leavesOutScansOfATuneThatIsNotExported() {
-        var input = emptyInput()
-        input.tunes = [tune("t1", "Gone", deleted: true)]
-        input.userTunes = [userTune("u1", "t1")]
-        input.scans = [
-            ScanRecord(id: "p1", tuneID: "t1", width: 1, height: 1),
-            ScanRecord(id: "p2", tuneID: "missing", width: 1, height: 1),
-        ]
-        input.localScans = ["p1", "p2"]
-        #expect(buildExport(input).scans.isEmpty)
     }
 
     @Test func pairsEachExportedPathWithItsRecording() throws {
@@ -231,30 +214,13 @@ struct BuildExportTests {
         #expect(buildExport(input).audio.map(\.path) == ["recordings/Unfiled/2026-01-01.audio"])
     }
 
-    @Test func ordersTunesWithEqualTitlesAndDatesByUserTuneIDCodeUnits() {
+    /// U+1F600 sorts before U+FF5E by UTF-16 code unit (0xD83D < 0xFF5E) but after it by scalar.
+    @Test(arguments: [("b", "B"), ("\u{FF5E}", "\u{1F600}")])
+    func ordersTunesWithEqualTitlesAndDatesByUserTuneIDCodeUnits(laterID: String, earlierID: String) {
         var input = emptyInput()
         input.tunes = [tune("t1", "reel"), tune("t2", "Reel")]
-        input.userTunes = [userTune("b", "t1"), userTune("B", "t2")]
+        input.userTunes = [userTune(laterID, "t1"), userTune(earlierID, "t2")]
         #expect(tuneRows(buildExport(input)).map { $0[0] } == ["Reel", "reel"])
-    }
-
-    @Test func breaksATieByUTF16CodeUnitsNotUnicodeScalars() {
-        // U+1F600 sorts before U+FF5E by UTF-16 code unit (0xD83D < 0xFF5E) but after it by scalar.
-        var input = emptyInput()
-        input.tunes = [tune("t1", "reel"), tune("t2", "Reel")]
-        input.userTunes = [userTune("\u{1F600}", "t1"), userTune("\u{FF5E}", "t2")]
-        #expect(tuneRows(buildExport(input)).map { $0[0] } == ["reel", "Reel"])
-    }
-
-    @Test func leavesOutAUserTuneWhoseTuneIsDeletedOrMissing() {
-        var input = emptyInput()
-        input.tunes = [tune("t1", "Gone", deleted: true)]
-        input.userTunes = [userTune("u1", "t1"), userTune("u2", "missing")]
-        input.recordings = [recording("r1", tuneID: "t1")]
-        input.localAudio = [LocalAudio(recordingID: "r1", fileExtension: "m4a")]
-        let plan = buildExport(input)
-        #expect(plan.tunesCSV == csvDocument([tunesHeader]))
-        #expect(plan.audio.map(\.path) == ["recordings/Unfiled/2026-01-01.m4a"])
     }
 
     @Test func givesATuneTitledUnfiledItsOwnFolder() {

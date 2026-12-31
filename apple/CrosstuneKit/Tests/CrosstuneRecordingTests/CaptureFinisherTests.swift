@@ -173,24 +173,6 @@ private func beginTone(
         #expect(try await recording(store, id) == nil)
     }
 
-    @Test func anExportThatFinishedBeforeACrashIsRecordedAsItIs() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let id = try await beginTone(store)
-        let finisher = CaptureFinisher(store: store)
-        // As though the export and the capture's deletion ran, but not the write.
-        try await finisher.finish(id)
-        try await store.write { writer in
-            try writer.db.execute(sql: "DELETE FROM recordings")
-            try writer.db.execute(sql: "UPDATE recording_files SET local_state = 'capturing'")
-        }
-
-        await finisher.recoverLeftovers()
-
-        #expect(try await recording(store, id) != nil)
-        #expect(try await file(store, id)?.localState == .captured)
-    }
-
     @Test func aRecordingKilledAfterItsExportIsRecordedWhenTheStoreOpensAgain() async throws {
         let root = TemporaryRoot()
         let first = try root.open()

@@ -546,28 +546,18 @@ private let queuedNowPlaying = NowPlaying(title: "Jam", tuneTitle: "Kitchen Girl
         #expect(fixture.queue.ends == [.finished])
     }
 
-    @Test func aSyncedSongAddressKeepsAPausedQueuedSongPaused() async throws {
+    @Test(arguments: [true, false])
+    func aSyncedSongAddressKeepsAQueuedSongPlayingOrPaused(isPlaying: Bool) async throws {
         let fixture = fixture()
         try await queueSong(fixture)
-        fixture.music.pause()
+        if isPlaying == false { fixture.music.pause() }
         let moved = "https://music.apple.com/us/album/the-silver-spear/1440833081?i=1440833095"
         let row = RecordingLink(
             id: "l1", tuneID: "t1", url: moved, provider: "apple_music", providerRef: detectProvider(moved).providerRef)
         fixture.player.linkChanged(id: "l1", to: row)
         try await eventually { fixture.music.loaded.count == 2 && fixture.player.linkAudio == .native }
         #expect(fixture.music.guardedLoads == [true, true])
-        #expect(fixture.music.isPlaying == false)
-    }
-
-    @Test func aSyncedSongAddressKeepsAPlayingQueuedSongPlaying() async throws {
-        let fixture = fixture()
-        try await queueSong(fixture)
-        let moved = "https://music.apple.com/us/album/the-silver-spear/1440833081?i=1440833095"
-        let row = RecordingLink(
-            id: "l1", tuneID: "t1", url: moved, provider: "apple_music", providerRef: detectProvider(moved).providerRef)
-        fixture.player.linkChanged(id: "l1", to: row)
-        try await eventually { fixture.music.loaded.count == 2 && fixture.music.isPlaying }
-        #expect(fixture.music.guardedLoads == [true, true])
+        #expect(fixture.music.isPlaying == isPlaying)
     }
 
     @Test func aSyncedAddressThatIsNoLongerASongPlaysInItsEmbed() async throws {

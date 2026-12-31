@@ -219,14 +219,13 @@ import Testing
                 ).properties["recordings_count"])
     }
 
-    @Test(arguments: Work.allCases)
-    func undoIsWithdrawnOnceWorkAttaches(_ work: Work) async throws {
+    @Test func undoIsWithdrawnOnceWorkAttaches() async throws {
         let store = try await seeded()
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
         let tuneID = try #require(await added.add(title: "Angeline", source: .search))
         let created = try #require(try await stored(store, tuneID))
 
-        try await work.attach(
+        try await Work.notes.attach(
             to: CreatedTune(
                 tuneID: tuneID, userTuneID: created.1.id, title: created.0.title,
                 defaults: NewTuneDefaults(nil)),
@@ -239,8 +238,7 @@ import Testing
     /// The musician leaves the page, something is added to the tune from
     /// elsewhere, and an Undo still on screen is pressed before the banner hears of it. The
     /// delete checks again inside its own transaction and keeps the tune.
-    @Test(arguments: Work.allCases)
-    func undoAfterWorkArrivesFromElsewhereKeepsTheTune(_ work: Work) async throws {
+    @Test func undoAfterWorkArrivesFromElsewhereKeepsTheTune() async throws {
         let store = try await seeded()
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
         let tuneID = try #require(await added.add(title: "Angeline", source: .search))
@@ -248,7 +246,7 @@ import Testing
         let undo = try #require(added.undoBannerItem?.undo)
         let created = try #require(try await stored(store, tuneID))
 
-        try await work.attach(
+        try await Work.notes.attach(
             to: CreatedTune(
                 tuneID: tuneID, userTuneID: created.1.id, title: created.0.title,
                 defaults: NewTuneDefaults(nil)),

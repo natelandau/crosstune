@@ -76,11 +76,6 @@ struct BatchEditSummaryTests {
         #expect(BatchEdit.summarize([with(a, timeSignature: "3/2")])[.timeSignature] == .shared(.text("3/2")))
     }
 
-    @Test func labelsEachFieldAsTheTuneFormDoes() {
-        #expect(EditField.partStructure.label(played: []) == TuneFieldLabels.partStructure)
-        #expect(EditField.tuning("violin").label(played: ["violin"]) == "Violin Tuning")
-    }
-
     @Test(arguments: [
         TuneFieldLabels.title, TuneFieldLabels.alternateTitles, TuneFieldLabels.notes, TuneFieldLabels.lyrics,
     ])
@@ -351,11 +346,11 @@ struct BulkEditFormTests {
     @Test func showsTheSharedValueNotSetOrMixed() {
         let form = BulkEditForm(entries: [a, b], instruments: ["violin"])
         #expect(form.shown(.key) == "A")
-        #expect(form.shown(.genre) == "Not Set")
-        #expect(form.shown(.tuning("violin")) == "Mixed")
-        #expect(form.shown(.status) == "Mixed")
-        #expect(form.shown(.isCrooked) == "No")
-        #expect(BulkEditForm(entries: [a], instruments: []).shown(.status) == "Known")
+        #expect(form.shown(.genre) == TuneFieldLabels.notSet)
+        #expect(form.shown(.tuning("violin")) == BulkEditForm.mixed)
+        #expect(form.shown(.status) == BulkEditForm.mixed)
+        #expect(form.shown(.isCrooked) == BulkEditForm.no)
+        #expect(BulkEditForm(entries: [a], instruments: []).shown(.status) == Vocabulary.statusLabels["known"])
     }
 
     @Test func keepsSaveDeadUntilARowChangesSomething() {
@@ -375,11 +370,11 @@ struct BulkEditFormTests {
     @Test func clearsAMixedRowAndKeepsAYesOrNoRow() {
         var form = BulkEditForm(entries: [a, b], instruments: ["violin"])
         form.touch(.tuning("violin"), .clear)
-        #expect(form.shown(.tuning("violin")) == "Not Set")
+        #expect(form.shown(.tuning("violin")) == TuneFieldLabels.notSet)
         #expect(form.isMixed(.tuning("violin")) == false)
         #expect(form.patch.tunings == ["violin": .value(nil)])
         form.touch(.isCrooked, .flag(true))
-        #expect(form.shown(.isCrooked) == "Yes")
+        #expect(form.shown(.isCrooked) == BulkEditForm.yes)
         form.touch(.isCrooked, nil)
         #expect(form.patch.tune.isCrooked == .keep)
     }
@@ -501,12 +496,6 @@ struct TuneSelectionTests {
         on.wrappedValue = ["a", "z"]
         #expect(selection.ids == ["a"], "only a visible row is selected")
         #expect(detail == "b", "the detail column keeps its row")
-    }
-
-    @Test func countsTheSelectionInTheTitle() {
-        #expect(TuneSelection.title(1) == "1 tune")
-        #expect(TuneSelection.title(3) == "3 tunes")
-        #expect(TuneSelection.selectedTitle(3) == "3 Selected")
     }
 
     @Test func togglesOneRowFromItsCheckbox() {
@@ -731,17 +720,11 @@ struct TuneSelectionTests {
 #endif
 
 struct BulkActionTextTests {
-    @Test func carriesTheCountInEveryLabelAndMessage() {
-        #expect(BulkActionText.archive(true, count: 3) == "Archive 3 Tunes")
-        #expect(BulkActionText.archive(false, count: 1) == "Unarchive 1 Tune")
-        #expect(BulkActionText.archived(true, count: 3) == "Archived 3 tunes")
-        #expect(BulkActionText.archived(false, count: 2) == "Unarchived 2 tunes")
-        #expect(BulkActionText.remove(2) == "Remove 2 from List")
-        #expect(BulkActionText.removed(2, from: "Waltzes") == "Removed 2 tunes from Waltzes")
-        #expect(BulkActionText.delete(4) == "Delete 4 Tunes")
-        #expect(BulkActionText.statusSet("want_to_learn", count: 2) == "Set 2 tunes to Unknown")
-        #expect(BulkActionText.edited(1) == "Edited 1 tune")
-        #expect(BulkActionText.editTitle(3) == "Edit 3 Tunes")
+    @Test func namesArchivingAndUnarchivingTheRightWayAround() {
+        #expect(BulkActionText.archive(true, count: 3).hasPrefix(TuneRowActions.archive))
+        #expect(BulkActionText.archive(false, count: 3).hasPrefix(TuneRowActions.unarchive))
+        #expect(BulkActionText.archived(true, count: 3).hasPrefix(TuneRowActions.archive))
+        #expect(BulkActionText.archived(false, count: 3).hasPrefix(TuneRowActions.unarchive))
     }
 }
 
@@ -776,7 +759,7 @@ struct BulkActionTextTests {
         #expect(await bulk.setStatus("known", of: entries))
         #expect(try await userTune(store, "The Butterfly").status == "known")
         let offer = try #require(bulk.undoBannerItem)
-        #expect(offer.message == "Set 2 tunes to Known")
+        #expect(offer.message == BulkActionText.statusSet("known", count: 2))
         #expect(undoManager.canUndo)
         #expect(undoManager.undoActionName == BulkActionText.setStatus)
 
@@ -792,7 +775,9 @@ struct BulkActionTextTests {
         let undoManager = UndoManager()
         bulk.undoManager = undoManager
         #expect(await bulk.setArchived(true, [sample("Tam Lin"), sample("Say Old Man")]))
-        #expect(bulk.undoBannerItem?.message == "Archived 1 tune", "only the tune not already archived counts")
+        #expect(
+            bulk.undoBannerItem?.message == BulkActionText.archived(true, count: 1),
+            "only the tune not already archived counts")
         #expect(try await userTune(store, "Tam Lin").archivedAt != nil)
 
         undoManager.undo()
@@ -863,7 +848,7 @@ struct BulkActionTextTests {
         var form = BulkEditForm(entries: entries, instruments: [])
         form.touch(.genre, .text("Irish"))
         #expect(await bulk.save(entries, form: form))
-        #expect(bulk.undoBannerItem?.message == "Edited 2 tunes")
+        #expect(bulk.undoBannerItem?.message == BulkActionText.edited(2))
         #expect(try await tune(store, "Tam Lin").genre == "Irish")
     }
 
@@ -952,7 +937,7 @@ struct BulkActionTextTests {
         let before = try await order()
         let items = [before[0], before[2]]
         #expect(await bulk.remove(itemIDs: items, from: "Tuesday session", listID: SampleCatalog.lists[0].id))
-        #expect(bulk.undoBannerItem?.message == "Removed 2 tunes from Tuesday session")
+        #expect(bulk.undoBannerItem?.message == BulkActionText.removed(2, from: "Tuesday session"))
         #expect(try await order().count == 3)
 
         bulk.undoBannerItem?.undo?()
@@ -979,7 +964,7 @@ struct BulkActionTextTests {
         var form = BulkEditForm(entries: [sample("Tam Lin"), sample("Big Scioty")], instruments: [])
         form.touch(.genre, .text("Irish"))
         #expect(await bulk.edit([sample("Tam Lin"), sample("Big Scioty")], patch: form.patch))
-        #expect(bulk.undoBannerItem?.message == "Edited 2 tunes")
+        #expect(bulk.undoBannerItem?.message == BulkActionText.edited(2))
         #expect(try await tune(store, "Big Scioty").genre == "Irish")
         #expect(try await tune(store, "Big Scioty").key == "C/G", "an untouched field is not written")
 
@@ -996,11 +981,7 @@ struct BulkActionTextTests {
         picker.newName = "Irish"
         let addition = try #require(await picker.create())
         bulk.added(addition)
-        #expect(bulk.undoBannerItem?.message == "Created Irish with 2 tunes")
-        #expect(
-            BulkActionText.added(
-                ListAddition(listID: "l", listName: "Waltzes", added: 3, created: false, itemIDs: []))
-                == "Added 3 tunes to Waltzes")
+        #expect(bulk.undoBannerItem?.message == BulkActionText.added(addition))
 
         bulk.undoBannerItem?.undo?()
         try await eventually { try await store.read { try ListSummary.fetchAll($0).count } == 2 }

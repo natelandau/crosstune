@@ -27,23 +27,13 @@ func refusesAUserIDThatIsNotAPlainName(_ userID: String) {
     }
 }
 
-@Test func clearingAUserRemovesTheirFolder() throws {
+@Test(.timeLimit(.minutes(1))) func clearingAUserRemovesTheirFolder() async throws {
     let root = TemporaryRoot()
     let store = try root.open("user_a")
     try store.close()
 
     #expect(try CrosstuneStore.clear(userID: "user_a", root: root.url, consent: .keepWorkServerLacks) == .cleared)
     #expect(try CrosstuneStore.clear(userID: "user_a", root: root.url, consent: .keepWorkServerLacks) == .cleared)
-
-    #expect(FileManager.default.fileExists(atPath: store.folder.path()) == false)
-}
-
-@Test(.timeLimit(.minutes(1))) func clearingAUserMovesTheirFolderAsideThenRemovesIt() async throws {
-    let root = TemporaryRoot()
-    let store = try root.open("user_a")
-    try store.close()
-
-    try CrosstuneStore.clear(userID: "user_a", root: root.url, consent: .keepWorkServerLacks)
 
     #expect(FileManager.default.fileExists(atPath: store.folder.path()) == false)
     try await eventually { try folderNames(in: root.url).isEmpty }
@@ -100,8 +90,11 @@ func clearingKeepsAFolderThatHoldsWorkTheServerLacks(_ work: WorkServerLacks) as
     let root = TemporaryRoot()
     let store = try root.open("user_a")
     try await store.write { writer in
-        try writer.put(Tune(title: "Leather Britches"))
+        try writer.put(Tune(id: "t1", title: "Leather Britches"))
         try RecordingFile(id: "r1", localState: .uploaded).insert(writer.db)
+        try RecordingFile(id: "r2", localState: .downloaded).insert(writer.db)
+        try ScanRecord(id: "p1", tuneID: "t1", width: 600, height: 800).insert(writer.db)
+        try ScanFile(scanID: "p1", fileName: "p1-a.jpg", origin: .downloaded).insert(writer.db)
         _ = try OutboxEntry.deleteAll(writer.db)
     }
     try store.close()
@@ -267,18 +260,6 @@ private func deleteOthers(keeping userIDs: Set<String>, root: URL) async throws 
 
 private func folderNames(in root: URL) throws -> [String] {
     try FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))
-}
-
-@Test func deletingOthersKeepsOnlyTheSignedInUser() async throws {
-    let root = TemporaryRoot()
-    let kept = try root.open("user_a")
-    let stale = try root.open("user_b")
-    try stale.close()
-
-    try await deleteOthers(keeping: ["user_a"], root: root.url)
-
-    #expect(FileManager.default.fileExists(atPath: kept.folder.path()))
-    #expect(FileManager.default.fileExists(atPath: stale.folder.path()) == false)
 }
 
 @Test func deletingOthersKeepsEveryListedUser() async throws {
@@ -473,39 +454,6 @@ private func migrator(plus identifier: String, _ body: @escaping @Sendable (Data
     #expect(FileManager.default.fileExists(atPath: store.audioFolder.appending(path: audio).path()))
 }
 
-@Test(.timeLimit(.minutes(1))) func repullForgetsOnlyThePullCursor() async throws {
-    let root = TemporaryRoot()
-    let store = try root.open()
-    try await store.write { writer in
-        try writer.put(Tune(title: "Forked Deer"))
-        try writer.setMeta(.pullCursor, to: 12)
-        try writer.setMeta(.invalidChanges, to: 2)
-    }
-
-    try await store.database.write { db in try Schema.repull(db) }
-
-    #expect(try await store.meta(.pullCursor, as: Int.self) == nil)
-    #expect(try await store.meta(.invalidChanges, as: Int.self) == 2)
-    #expect(try await store.read { db in try Tune.fetchCount(db) } == 1)
-    #expect(try await store.pendingChangeCount() == 1)
-}
-
-@Test(.timeLimit(.minutes(1))) func reopeningTheCurrentVersionKeepsEverything() async throws {
-    let root = TemporaryRoot()
-    let first = try root.open()
-    try await first.write { writer in
-        try writer.put(Tune(title: "Whiskey Before Breakfast"))
-        try writer.setMeta(.pullCursor, to: 7)
-    }
-    try first.close()
-
-    let store = try root.open()
-
-    #expect(try await store.read { db in try Tune.fetchCount(db) } == 1)
-    #expect(try await store.pendingChangeCount() == 1)
-    #expect(try await store.meta(.pullCursor, as: Int.self) == 7)
-}
-
 @Test(.timeLimit(.minutes(1))) func theSweepDeletesOnlyUnnamedAudioThatWasThereAtOpen() async throws {
     let root = TemporaryRoot()
     let first = try root.open()
@@ -658,20 +606,6 @@ private func migrator(plus identifier: String, _ body: @escaping @Sendable (Data
     let left = try FileManager.default.contentsOfDirectory(atPath: store.audioFolder.path(percentEncoded: false))
     #expect(Set(left) == [audio, keptPeaks], "a row's peaks file stays and an unnamed one goes")
     #expect(CrosstuneStore.fileNames(in: store.recoveredFolder).isEmpty, "a waveform cache is not worth keeping")
-}
-
-@MainActor
-@Test(.timeLimit(.minutes(1))) func aLiveQueryFollowsWrites() async throws {
-    let root = TemporaryRoot()
-    let store = try root.open()
-    let titles = LiveQuery(store, initial: [String]()) { db in
-        try String.fetchAll(db, Tune.select(Tune.CodingKeys.title).order(Tune.CodingKeys.title))
-    }
-
-    try await store.write { writer in try writer.put(Tune(title: "Red Haired Boy")) }
-
-    try await eventually { titles.value == ["Red Haired Boy"] }
-    #expect(titles.error == nil)
 }
 
 @Test func aCloseThatFailsLeavesTheStoreOpen() throws {

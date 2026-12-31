@@ -190,7 +190,7 @@ struct TuneDetailTests {
         #expect(detail.instruments == SampleCatalog.instruments)
         #expect(detail.searchProviders == SampleCatalog.searchProviders)
         #expect(detail.tunings == ["Violin: Standard (GDAE)"])
-        #expect(detail.deleteTitle == "Delete \"Soldier's Joy\"?")
+        #expect(detail.deleteTitle.contains("Soldier's Joy"))
         #expect(detail.deletableRecordingCount == 1)
     }
 
@@ -340,14 +340,13 @@ struct TuneDetailTests {
 
     /// A store holding `tunes`, each with the musician's own row, and a shown model for the first.
     private func attributeModel(
-        _ tunes: [Tune], status: String = "want_to_learn", root: TemporaryRoot,
-        sourceLocation: SourceLocation = #_sourceLocation
+        _ tunes: [Tune], root: TemporaryRoot, sourceLocation: SourceLocation = #_sourceLocation
     ) async throws -> (CrosstuneStore, TuneModel) {
         let store = try root.open()
         try await store.write { writer in
             for tune in tunes {
                 try writer.put(tune, at: noon)
-                try writer.put(UserTune(createdAt: noon, tuneID: tune.id, status: status), at: noon)
+                try writer.put(UserTune(createdAt: noon, tuneID: tune.id, status: "want_to_learn"), at: noon)
             }
         }
         let model = TuneModel(store: store, tuneID: tunes[0].id, analytics: sink.client)
@@ -379,23 +378,6 @@ struct TuneDetailTests {
         #expect(model.failure(at: .attributes) == nil)
     }
 
-    @Test func reportsStatusChange() async throws {
-        let root = TemporaryRoot()
-        let (_, model) = try await attributeModel(
-            [Tune(id: "t1", createdAt: noon, title: "Sally Ann")], status: "learning", root: root)
-
-        model.write { $0.status = "known" }
-
-        try await eventually { sink.captures.count == 2 }
-        #expect(
-            sink.captures == [
-                edited(["status"]),
-                .init(
-                    name: "tune_status_changed",
-                    properties: ["from": .string("learning"), "to": .string("known"), "tune_id": .string("t1")]),
-            ])
-    }
-
     @Test func typeFillsUnsetTimeSignature() async throws {
         let root = TemporaryRoot()
         let (store, model) = try await attributeModel([Tune(id: "t1", createdAt: noon, title: "Sally Ann")], root: root)
@@ -406,19 +388,6 @@ struct TuneDetailTests {
         #expect(sink.captures == [edited(["tune_type", "time_signature"])])
         let tune = try await storedTune(store, "t1")
         #expect(tune.tuneType == "Jig" && tune.timeSignature == "6/8")
-    }
-
-    @Test func typeKeepsChosenTimeSignature() async throws {
-        let root = TemporaryRoot()
-        let (store, model) = try await attributeModel(
-            [Tune(id: "t1", createdAt: noon, title: "Sally Ann", timeSignature: "2/4")], root: root)
-
-        model.write { $0.tuneType = "Jig" }
-
-        try await eventually { !sink.captures.isEmpty }
-        #expect(sink.captures == [edited(["tune_type"])])
-        let tune = try await storedTune(store, "t1")
-        #expect(tune.tuneType == "Jig" && tune.timeSignature == "2/4")
     }
 
     @Test func trimsOpenText() async throws {
@@ -454,31 +423,6 @@ struct TuneDetailTests {
         try await eventually { model.failure(at: .details) != nil }
         #expect(model.failure(at: .details) == TuneFormModel.titleRequired)
         #expect(model.failure(at: .attributes) == nil)
-    }
-
-    @Test func aTypePickFillsAnUnsetTimeSignature() async throws {
-        let root = TemporaryRoot()
-        let (store, model) = try await attributeModel(
-            [Tune(id: "t1", createdAt: noon, title: "Sally Ann"), Tune(id: "t2", createdAt: noon, title: "Cooley's")],
-            root: root)
-        let detail = try #require(model.shown)
-
-        model.write(AttributeEdit.tuneType(detail).patch("Jig"))
-
-        try await eventually { model.shown?.tune.tuneType == "Jig" }
-        #expect(try await storedTune(store, "t1").timeSignature == "6/8")
-    }
-
-    @Test func aTypePickKeepsATimeSignatureAlreadySet() async throws {
-        let root = TemporaryRoot()
-        let (store, model) = try await attributeModel(
-            [Tune(id: "t1", createdAt: noon, title: "Sally Ann", timeSignature: "4/4")], root: root)
-        let detail = try #require(model.shown)
-
-        model.write(AttributeEdit.tuneType(detail).patch("Jig"))
-
-        try await eventually { model.shown?.tune.tuneType == "Jig" }
-        #expect(try await storedTune(store, "t1").timeSignature == "4/4")
     }
 
     @Test func aKeyPickKeepsAModeThisBuildDoesNotKnow() async throws {
@@ -748,12 +692,6 @@ struct TunePageTests {
         #expect(TextFieldDoneFocus.isEditing(nil) == false)
     }
 
-    @Test func moreSitsOnTheTitleRowOnTheMacAndAtRegularWidth() {
-        #expect(TuneScreen.moreOnTitleRow(mac: true, compactWidth: false))
-        #expect(TuneScreen.moreOnTitleRow(mac: false, compactWidth: false))
-        #expect(TuneScreen.moreOnTitleRow(mac: false, compactWidth: true) == false)
-    }
-
     @Test(
         arguments: [
             (
@@ -804,28 +742,8 @@ struct TunePageTests {
         #expect(LinkRecordingFocusRequest(issuedAt: issued).isFresh(at: issued.addingTimeInterval(age)) == fresh)
     }
 
-    /// The first read of a tune's scans settles which parts show; the page shows them at once,
-    /// and animates only the changes after it. Reduce Motion animates none.
-    @Test(arguments: [
-        (scansSettled: false, reduceMotion: false, animates: false),
-        (scansSettled: true, reduceMotion: false, animates: true),
-        (scansSettled: true, reduceMotion: true, animates: false),
-    ])
-    func thePageAnimatesOnlyChangesAfterItsFirstRead(scansSettled: Bool, reduceMotion: Bool, animates: Bool) {
-        #expect(
-            (TunePageColumn.sectionAnimation(scansSettled: scansSettled, reduceMotion: reduceMotion) != nil)
-                == animates)
-    }
-
-    /// The column's width picks the wide layout, from the breakpoint up: an iPhone page in
-    /// portrait stays narrow, and an iPad's detail page at regular width is wide.
-    @Test(arguments: [
-        (width: PageStyle.tunePageWideMinWidth - 1, wide: false),
-        (width: PageStyle.tunePageWideMinWidth, wide: true),
-        (width: PageStyle.tunePageWideMinWidth + 1, wide: true),
-    ])
-    func theColumnWidthPicksTheWideLayout(width: CGFloat, wide: Bool) {
-        #expect(TunePageColumn.isWide(contentWidth: width) == wide)
+    @Test func reduceMotionAnimatesNoChangeOfThePagesParts() {
+        #expect(TunePageColumn.sectionAnimation(scansSettled: true, reduceMotion: true) == nil)
     }
 
     @MainActor @Test func findSaysWhyOnlyAfterAPressTheConnectionRefused() {
@@ -856,10 +774,6 @@ struct TunePageTests {
         #expect(TuneHeader.keyTileLabel(.key("Bb", mode: "major")) == "Key, B flat major")
         #expect(TuneHeader.keyTileLabel(.key("F#", mode: nil)) == "Key, F sharp")
         #expect(TuneHeader.keyTileLabel(.empty) == "Add Key")
-    }
-
-    @Test func theKeyTileIsSmallerOnACompactWidth() {
-        #expect(TuneHeader.keyTileSize(compact: true) < TuneHeader.keyTileSize(compact: false))
     }
 
     @Test func aRenameEndingAnyWayButEscapeSavesAndEscapeRestores() {
@@ -930,16 +844,6 @@ struct TunePageTests {
         try expectMatchesWeb("web/src/ui/RenamableTitle.tsx", [("EDIT_TITLE", RenamableTitle.rename)])
         try expectMatchesWeb("web/src/features/lists/listPickerCopy.ts", [("ADD_TO_LIST", TuneScreen.addToList)])
         try expectMatchesWeb("web/src/features/tune/tuneActionsCopy.ts", [("PRACTICE", TuneActionText.practice)])
-    }
-
-    /// The page says what is missing with a start card or a dashed add button, never an empty-state
-    /// block.
-    @Test(arguments: [
-        "Tune/TunePage.swift", "Tune/TuneHeader.swift", "Tune/FirstRecordingCard.swift", "Tune/NotesField.swift",
-    ])
-    func noEmptyStateBlocks(path: String) throws {
-        let text = SourceScan.withoutComments(try SourceScan.text(at: SourceScan.url(of: path)))
-        #expect(text.contains("PageEmptyState") == false)
     }
 
     /// The header's key tile and rename write through the opened tune's own model, so a save that

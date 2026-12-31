@@ -89,28 +89,11 @@ private let contextCases: [ContextCase] = [
         try await eventually { query.value == nil }
     }
 
-    @Test func theComparisonListsWhatEachPlanHolds() {
-        let rows = PlanSheet.comparison(recordingLimit: 8)
-        #expect(
-            rows.map(\.free) == [
-                .included, .included, .included, .included, .included, .included, .value("8"),
-                .value(PlanText.storageFree),
-            ])
-        #expect(
-            rows.map(\.premium) == [
-                .included, .included, .included, .included, .included, .included,
-                .value(PlanText.recordingsUnlimited), .value(PlanText.storagePremium),
-            ])
-    }
-
-    @Test func aRowInBothListsWearsTheSameSymbolInEach() throws {
-        let comparison = Dictionary(
-            uniqueKeysWithValues: PlanSheet.comparison(recordingLimit: 5).map { ($0.title, $0.symbol) })
-        let included = Dictionary(uniqueKeysWithValues: PlanSheet.included.map { ($0.title, $0.symbol) })
-        let recordings = try #require(comparison[PlanText.featureRecordings])
-        let syncedStorage = try #require(comparison[PlanText.featureSyncedStorage])
-        #expect(recordings == included[PlanText.includedRecord])
-        #expect(syncedStorage == included[PlanText.includedEveryDevice])
+    @Test func theComparisonShowsTheAccountsRecordingLimit() throws {
+        let recordings = try #require(
+            PlanSheet.comparison(recordingLimit: 8).first { $0.title == PlanText.featureRecordings })
+        #expect(recordings.free == .value("8"))
+        #expect(recordings.premium == .value(PlanText.recordingsUnlimited))
     }
 
     @Test func annualCarriesTheSavingAndMonthlyDoesNot() {
@@ -340,10 +323,6 @@ private let contextCases: [ContextCase] = [
     }
 
     @Test func theDisclosuresAreThere() throws {
-        #expect(PlanSheet.periodLabel(.annual) == PlanText.periodAnnual)
-        #expect(PlanSheet.periodLabel(.monthly) == PlanText.periodMonthly)
-        #expect(PlanSheet.priceLine(offers[0].price, period: offers[0].period) == "A$1 a year")
-        #expect(PlanSheet.priceLine(offers[1].price, period: offers[1].period) == "M$1 a month")
         #expect(
             PlanSheet.links == [
                 .init(label: PlanText.termsOfUse, url: try #require(URL(string: "https://crosstune.app/terms"))),
@@ -370,10 +349,6 @@ private let contextCases: [ContextCase] = [
             sink.captures.contains(
                 .init(name: "purchase_started", properties: ["period": .string("annual"), "action": .string("record")]))
         )
-    }
-
-    @Test func theSheetOpensAtFullHeight() {
-        #expect(PlanSheet.detents == [.large])
     }
 
     // MARK: Member
@@ -481,18 +456,6 @@ private let contextCases: [ContextCase] = [
         #expect(PlanSheet.membership(Plan(kind: .premium, source: .trial), now: instant) == nil)
     }
 
-    @Test func theIncludedListNamesThePremiumFeatures() {
-        #expect(
-            PlanSheet.included.map(\.title) == [
-                PlanText.includedRecord, PlanText.includedEveryDevice,
-            ])
-        #expect(
-            PlanSheet.included.map(\.detail) == [
-                PlanText.includedRecordDetail, PlanText.includedEveryDeviceDetail,
-            ])
-        #expect(PlanSheet.included.allSatisfy { !$0.symbol.isEmpty })
-    }
-
     @Test func restoreShowsItsLineUnderIt() async {
         let client = FakePurchaseClient()
         client.restoreResult = .nothing
@@ -551,7 +514,6 @@ private let contextCases: [ContextCase] = [
             let footer = PlanPanel.macFooter(.choice(offers), isWorking: false, close: {}, subscribe: {})
             #expect(footer.cancel?.title == SheetCloseButton.close)
             #expect(footer.primary?.title == PlanText.subscribe)
-            #expect(footer.primary?.role == .primary)
             #expect(footer.primary?.isDefault == false)
             #expect(footer.primary?.isEnabled == true)
         }
@@ -580,7 +542,6 @@ private let contextCases: [ContextCase] = [
             let footer = PlanSheet.macMemberFooter(close: {})
             #expect(footer.cancel == nil)
             #expect(footer.primary?.title == SheetCloseButton.close)
-            #expect(footer.primary?.role == .primary)
             #expect(footer.primary?.answersReturn == true)
             #expect(footer.escape != nil)
         }

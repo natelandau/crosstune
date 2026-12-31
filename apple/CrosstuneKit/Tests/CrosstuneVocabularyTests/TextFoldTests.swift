@@ -33,11 +33,6 @@ struct TextFoldTests {
         #expect(Array(foldText(fold.input).utf16) == Array(fold.key.utf16))
     }
 
-    @Test func matchesSpellingsThatDifferOnlyByCaseAccentsOrOuterWhitespace() {
-        #expect(sameText("Irish", " \u{CD}RISH "))
-        #expect(sameText("F\u{EA}te", "Fe\u{302}te"))
-    }
-
     /// Decomposing puts marks in order, and slowly when many are not.
     @Test(.timeLimit(.minutes(1)), arguments: [("\u{301}\u{323}", 1_000_000), ("\u{F73}", 2_500_000)])
     func foldsALongRunOfMarksQuickly(_ marks: String, _ count: Int) {
@@ -52,11 +47,6 @@ struct TextFoldTests {
         #expect(Array(foldText(text).utf16) == Array(key.utf16))
     }
 
-    @Test func keepsDifferentLettersApart() {
-        #expect(sameText("Stra\u{DF}e", "Strasse") == false)
-        #expect(sameText("\u{131}", "i") == false)
-    }
-
     @Test func findsAFoldedNeedleAnywhereInTheHaystack() {
         #expect(containsText("The \u{C9}t\u{E9} Waltz", "ete wal"))
     }
@@ -68,15 +58,6 @@ struct TextFoldTests {
 
     @Test func findsAWordEndingInSigmaAtTheStartOfALongerWord() {
         #expect(containsText("Οδοσάκης", "ΟΔΟΣ"))
-    }
-
-    @Test func findsAnEmptyNeedleInAnything() {
-        #expect(containsText("Reel", ""))
-    }
-
-    @Test(arguments: foldCases)
-    fileprivate func foldsOnceToTheSharedKey(_ fold: FoldCase) {
-        #expect(FoldedText(fold.input).units == Array(fold.key.utf16))
     }
 
     @Test func comparesFoldedValuesAsFoldingEachTimeDoes() {

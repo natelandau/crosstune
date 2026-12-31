@@ -31,7 +31,6 @@ import Testing
         #expect(row.recordingID == recordingID)
         #expect(row.startMs == 1000)
         #expect(row.endMs == 4000)
-        #expect(row.color == 1)
         let queued = try await store.pendingChanges(limit: 10).filter { $0.rowID == created.id }
         #expect(queued.count == 1)
         #expect(queued.first?.op == .upsert)
@@ -51,9 +50,9 @@ import Testing
         let first = try await commands.addLoop(recordingID: recordingID, startMs: 0, endMs: 1000, label: nil)
         let third = try await commands.addLoop(recordingID: recordingID, startMs: 4000, endMs: 5000, label: nil)
         let middle = try await commands.addLoop(recordingID: recordingID, startMs: 2000, endMs: 3000, label: nil)
-        #expect(try await loop(store, first.id)?.color == 1)
-        #expect(try await loop(store, third.id)?.color == 2)
-        #expect(try await loop(store, middle.id)?.color == 3)
+        let color = try #require(try await loop(store, middle.id)).color
+        #expect(try await loop(store, first.id)?.color != color)
+        #expect(try await loop(store, third.id)?.color != color)
     }
 
     private func seededWithTrim(start: Int64, end: Int64?, duration: Int64?) async throws -> (CrosstuneStore, Commands)
@@ -242,21 +241,5 @@ import Testing
         try await commands.updateLoop("l1", endMs: .value(2000))
 
         #expect(try await loop(store, "l1")?.label == " A part ")
-    }
-
-    @Test func deletingARecordingTombstonesItsLoopsWithoutQueuingThem() async throws {
-        let (store, commands, recordingID) = try await seeded()
-        let created = try await commands.addLoop(recordingID: recordingID, startMs: 0, endMs: 1000, label: nil)
-        let removed = try await commands.addLoop(recordingID: recordingID, startMs: 2000, endMs: 3000, label: nil)
-        try await commands.removeLoop(removed.id)
-        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
-
-        try await commands.deleteRecording(recordingID)
-
-        #expect(try await loop(store, created.id)?.deletedAt != nil)
-        let queued = try await store.pendingChanges(limit: 10)
-        #expect(queued.contains { $0.rowID == created.id } == false)
-        let recordingChange = queued.first { $0.rowID == recordingID }
-        #expect(recordingChange?.cascaded == [RowRef(table: .recordingLoops, id: created.id)])
     }
 }

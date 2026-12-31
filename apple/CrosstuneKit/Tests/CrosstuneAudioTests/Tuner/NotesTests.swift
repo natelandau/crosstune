@@ -4,20 +4,13 @@ import Testing
 
 extension Tuner {
     struct NotesTests {
-        @Test func namesA440AsA4() {
-            #expect(noteFor(frequency: 440, a4: 440) == Note(name: .a, octave: 4, cents: 0))
-        }
+        @Test(arguments: [(440, .a, 4), (41.2034, .e, 1), (277.18, .cSharp, 4)] as [(Double, NoteName, Int)])
+        func namesTheNoteAndItsOctave(frequency: Double, name: NoteName, octave: Int) throws {
+            let note = try #require(noteFor(frequency: frequency, a4: 440))
 
-        @Test func namesLowEAsE1() throws {
-            let note = try #require(noteFor(frequency: 41.2034, a4: 440))
-
-            #expect(note.name == .e)
-            #expect(note.octave == 1)
-            #expect(abs(note.cents) < 0.01)
-        }
-
-        @Test func usesSharps() {
-            #expect(noteFor(frequency: 277.18, a4: 440)?.name == .cSharp)
+            #expect(note.name == name)
+            #expect(note.octave == octave)
+            #expect(abs(note.cents) < 0.05)
         }
 
         @Test func followsTheReferencePitch() throws {

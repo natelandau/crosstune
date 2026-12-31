@@ -34,12 +34,6 @@ private let presigned = "https://r2.example/a/b.m4a?X-Amz-Signature=abc&X-Amz-Da
     #expect(scrubbed.exceptions?.first?.value?.contains("X-Amz-Signature") == false)
 }
 
-@Test func scrubsASingleBreadcrumb() {
-    let crumb = Breadcrumb(level: .info, category: "navigation")
-    crumb.message = presigned
-    #expect((scrub(crumb).message ?? "").contains("X-Amz-Signature") == false)
-}
-
 @Test func keepsOnlyTheInstallID() {
     let event = Event()
     let user = User(userId: "install-1")
@@ -62,12 +56,6 @@ private let presigned = "https://r2.example/a/b.m4a?X-Amz-Signature=abc&X-Amz-Da
     user.email = "a@example.com"
     event.user = user
     #expect(scrub(event).user == nil)
-}
-
-@Test func keepsMessagesOtherwise() {
-    let event = Event()
-    event.exceptions = [Exception(value: "Index out of range", type: "Fatal error")]
-    #expect(scrub(event).exceptions?.first?.value == "Index out of range")
 }
 
 @Test func scrubsTheURLInAnErrorEventTheWayTheSDKBuildsIt() throws {

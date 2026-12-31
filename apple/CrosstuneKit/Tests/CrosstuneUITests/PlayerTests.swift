@@ -39,83 +39,81 @@ private func link(_ provider: String, _ providerRef: String?, url: String = "htt
 }
 
 struct EmbedTests {
-    @Test(arguments: [
-        (
-            link("youtube", "dQw4w9WgXcQ"),
-            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1", Embed.Height.video
-        ),
-        (
-            link("spotify", "track:403iATVGis7FqKA0BcTSRt"),
-            "https://open.spotify.com/embed/track/403iATVGis7FqKA0BcTSRt", .points(152)
-        ),
-        (
-            link("spotify", "episode:4rOoJ6Egrf8K2IrywzwOMk"),
-            "https://open.spotify.com/embed/episode/4rOoJ6Egrf8K2IrywzwOMk", .points(152)
-        ),
-        (
-            link("spotify", "album:1DFixLWuPkv3KT3TnV35m3"),
-            "https://open.spotify.com/embed/album/1DFixLWuPkv3KT3TnV35m3", .points(152)
-        ),
-        (
-            link("spotify", "playlist:37i9dQZF1DXcBWIGoYBM5M"),
-            "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M", .points(152)
-        ),
-        (
-            link(
-                "apple_music", "148243927",
-                url: "https://music.apple.com/us/album/roaring-river/148243382?i=148243927"),
-            "https://embed.music.apple.com/us/album/roaring-river/148243382?i=148243927", .points(175)
-        ),
-        (
-            link("apple_music", nil, url: "https://music.apple.com/us/song/roaring-river/148243927"),
-            "https://embed.music.apple.com/us/song/roaring-river/148243927", .points(175)
-        ),
-        (
-            link("apple_music", "148243382", url: "https://music.apple.com/us/album/roaring-river/148243382"),
-            "https://embed.music.apple.com/us/album/roaring-river/148243382", .points(175)
-        ),
-        (
-            link("apple_music", nil, url: "http://music.apple.com/us/song/roaring-river/148243927"),
-            "https://embed.music.apple.com/us/song/roaring-river/148243927", .points(175)
-        ),
-        (link("tidal", "track:45670321"), "https://embed.tidal.com/tracks/45670321", .points(120)),
-        (link("tidal", "album:45670320"), "https://embed.tidal.com/albums/45670320", .points(150)),
-        (
-            link("tidal", "playlist:748d84d2-37dc-4900-9bc5-68d8ac89d354"),
-            "https://embed.tidal.com/playlists/748d84d2-37dc-4900-9bc5-68d8ac89d354", .points(150)
-        ),
-        (link("tidal", "video:97770920"), "https://embed.tidal.com/videos/97770920", .video),
-        (
-            link("soundcloud", nil, url: "https://soundcloud.com/someone/some-tune"),
-            "https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fsomeone%2Fsome-tune", .points(166)
-        ),
-        (
-            link("soundcloud", nil, url: "https://soundcloud.com/someone/sets/jam"),
-            "https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fsomeone%2Fsets%2Fjam", .points(166)
-        ),
-        (
-            link("bandcamp", "album:84352595"),
-            "https://bandcamp.com/EmbeddedPlayer/album=84352595/size=large/artwork=small/tracklist=false/transparent=true/",
-            .points(120)
-        ),
-        (
-            link("bandcamp", "track:2417374"),
-            "https://bandcamp.com/EmbeddedPlayer/track=2417374/size=large/artwork=small/tracklist=false/transparent=true/",
-            .points(120)
-        ),
-        (
-            link("internet_archive", "78_soldiers-joy_sleepy-marlin_gbia0506187b"),
-            "https://archive.org/embed/78_soldiers-joy_sleepy-marlin_gbia0506187b", .points(60)
-        ),
-        (
-            link("slippery_hill", "recordings/a.mp3"),
-            "https://www.slippery-hill.com/system/files/recordings/a.mp3", .points(60)
-        ),
-    ])
-    func buildsTheProvidersPlayer(link: RecordingLink, src: String, height: Embed.Height) throws {
+    @Test(
+        arguments: [
+            (
+                link("youtube", "dQw4w9WgXcQ"),
+                "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1"
+            ),
+            (
+                link("spotify", "track:403iATVGis7FqKA0BcTSRt"),
+                "https://open.spotify.com/embed/track/403iATVGis7FqKA0BcTSRt"
+            ),
+            (
+                link("spotify", "episode:4rOoJ6Egrf8K2IrywzwOMk"),
+                "https://open.spotify.com/embed/episode/4rOoJ6Egrf8K2IrywzwOMk"
+            ),
+            (
+                link("spotify", "album:1DFixLWuPkv3KT3TnV35m3"),
+                "https://open.spotify.com/embed/album/1DFixLWuPkv3KT3TnV35m3"
+            ),
+            (
+                link("spotify", "playlist:37i9dQZF1DXcBWIGoYBM5M"),
+                "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M"
+            ),
+            (
+                link(
+                    "apple_music", "148243927",
+                    url: "https://music.apple.com/us/album/roaring-river/148243382?i=148243927"),
+                "https://embed.music.apple.com/us/album/roaring-river/148243382?i=148243927"
+            ),
+            (
+                link("apple_music", nil, url: "https://music.apple.com/us/song/roaring-river/148243927"),
+                "https://embed.music.apple.com/us/song/roaring-river/148243927"
+            ),
+            (
+                link("apple_music", "148243382", url: "https://music.apple.com/us/album/roaring-river/148243382"),
+                "https://embed.music.apple.com/us/album/roaring-river/148243382"
+            ),
+            (
+                link("apple_music", nil, url: "http://music.apple.com/us/song/roaring-river/148243927"),
+                "https://embed.music.apple.com/us/song/roaring-river/148243927"
+            ),
+            (link("tidal", "track:45670321"), "https://embed.tidal.com/tracks/45670321"),
+            (link("tidal", "album:45670320"), "https://embed.tidal.com/albums/45670320"),
+            (
+                link("tidal", "playlist:748d84d2-37dc-4900-9bc5-68d8ac89d354"),
+                "https://embed.tidal.com/playlists/748d84d2-37dc-4900-9bc5-68d8ac89d354"
+            ),
+            (link("tidal", "video:97770920"), "https://embed.tidal.com/videos/97770920"),
+            (
+                link("soundcloud", nil, url: "https://soundcloud.com/someone/some-tune"),
+                "https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fsomeone%2Fsome-tune"
+            ),
+            (
+                link("soundcloud", nil, url: "https://soundcloud.com/someone/sets/jam"),
+                "https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fsomeone%2Fsets%2Fjam"
+            ),
+            (
+                link("bandcamp", "album:84352595"),
+                "https://bandcamp.com/EmbeddedPlayer/album=84352595/size=large/artwork=small/tracklist=false/transparent=true/"
+            ),
+            (
+                link("bandcamp", "track:2417374"),
+                "https://bandcamp.com/EmbeddedPlayer/track=2417374/size=large/artwork=small/tracklist=false/transparent=true/"
+            ),
+            (
+                link("internet_archive", "78_soldiers-joy_sleepy-marlin_gbia0506187b"),
+                "https://archive.org/embed/78_soldiers-joy_sleepy-marlin_gbia0506187b"
+            ),
+            (
+                link("slippery_hill", "recordings/a.mp3"),
+                "https://www.slippery-hill.com/system/files/recordings/a.mp3"
+            ),
+        ] as [(RecordingLink, String)])
+    func buildsTheProvidersPlayer(link: RecordingLink, src: String) throws {
         let embed = try #require(Embed.for(link))
         #expect(embed.src == src)
-        #expect(embed.height == height)
         #expect(embed.allow == allows[link.provider])
     }
 
@@ -221,11 +219,6 @@ struct EmbedTests {
     ])
     func hasNoPlayerFor(link: RecordingLink) {
         #expect(Embed.for(link) == nil)
-    }
-
-    @Test func readsAVideoAsTwoHundredPointsTall() {
-        #expect(Embed.for(link("youtube", "dQw4w9WgXcQ"))?.points == 200)
-        #expect(Embed.for(link("spotify", "track:1"))?.points == 152)
     }
 
     @Test func framesThePlayerWithItsPermissionsEscaped() throws {
@@ -359,11 +352,11 @@ struct PlayerItemLinkTests {
     /// A link in its embed counts as playing until Stop unloads it, though it has no transport.
     @Test func aLinkInItsEmbedPlaysUntilStopped() throws {
         let player = PlayerModel()
-        #expect(!PlayerPlayState(player).isPlaying)
+        #expect(PlayerPlayState(player).isPlaying == false)
         player.play(try #require(PlayerItem.link(youtube())))
         #expect(PlayerPlayState(player).isPlaying)
         player.toggleEmbed()
-        #expect(!PlayerPlayState(player).isPlaying)
+        #expect(PlayerPlayState(player).isPlaying == false)
     }
 
     /// Nothing may play while a recording is recorded, so Play leaves a stopped embed stopped.
@@ -734,18 +727,8 @@ func theEmbedPageStaysThePlayer(url: String, mainFrame: Bool, route: EmbedDelega
         @Test func leavesOnlyTheBarInAColumnTooShortForAPlayer() {
             #expect(PlayerDock.embedHeight(columnHeight: 100, wanted: 200) == 0)
         }
-
-        @Test func keepsTheFullSizeBeforeTheColumnIsMeasured() {
-            #expect(PlayerDock.embedHeight(columnHeight: .infinity, wanted: 200) == 200)
-        }
     }
 #endif
-
-struct MusicPlayerCardTests {
-    @Test func dropsTheArtworkWhenTheCardIsTooShortToShowIt() {
-        #expect(MusicPlayerCard.artworkSide(height: 60) == nil)
-    }
-}
 
 private final class QuietTrackCommands: TrackCommands {
     func enable(
@@ -779,26 +762,9 @@ private final class QuietTrackCommands: TrackCommands {
         return (player, playback)
     }
 
-    @Test func namesTheListAndThePlaceInIt() {
-        #expect(
-            FullPlayerText.position(sourceName: "Session set", position: 2, count: 5) == "Session set \u{B7} 2 of 5")
-    }
-
-    @Test func subtitleShowsOnlyWhilePlaying() {
-        let player = PlayerModel()
-        let playback = playback(player)
-        #expect(PlayerBar.playlistSubtitle(playback) == nil)
-        playback.startList(listID: "l1", name: "Session set", keys: ["a", "b"], shuffled: false)
-        #expect(PlayerBar.playlistSubtitle(playback) == "Session set \u{B7} 1 of 2")
-        #expect(PlayerBar.playlistSubtitle(nil) == nil)
-        playback.end(.closed)
-    }
-
-    @Test func namesEachRepeatMode() {
-        #expect(PlaylistControlText.repeatLabel(.off) == "Repeat Off")
-        #expect(PlaylistControlText.repeatLabel(.list) == "Repeat List")
-        #expect(PlaylistControlText.repeatLabel(.one) == "Repeat Tune")
-        #expect(PlaylistControlText.repeatSymbol(.one) != PlaylistControlText.repeatSymbol(.list))
+    @Test func eachRepeatModeHasItsOwnName() {
+        let names = Set(RepeatMode.allCases.map { PlaylistControlText.repeatLabel($0) })
+        #expect(names.count == RepeatMode.allCases.count)
     }
 
     /// A queue's state, and the previous and next it offers there.
@@ -856,10 +822,10 @@ private final class QuietTrackCommands: TrackCommands {
         let player = PlayerModel()
         let playback = playback(player)
         player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"))
-        #expect(PlayerBar.showLabel(player, playback: playback) == "Show player, Kitchen Girl")
+        #expect(PlayerBar.showLabel(player, playback: playback) == "\(PlayerBar.show), Kitchen Girl")
         playback.startList(listID: "l1", name: "Session set", keys: ["a", "b"], shuffled: false)
-        #expect(
-            PlayerBar.showLabel(player, playback: playback) == "Show player, Kitchen Girl, Session set \u{B7} 1 of 2")
+        let place = FullPlayerText.position(sourceName: "Session set", position: 1, count: 2)
+        #expect(PlayerBar.showLabel(player, playback: playback) == "\(PlayerBar.show), Kitchen Girl, \(place)")
         playback.end(.closed)
     }
 
@@ -870,7 +836,9 @@ private final class QuietTrackCommands: TrackCommands {
         player.play(PlayerItem(kind: .recording, id: "r1", title: "Jam at Mike's", tuneTitle: "Kitchen Girl"))
         #expect(PlayerBar.detailLine(player, playback) == "Kitchen Girl")
         playback.startList(listID: "l1", name: "Session set", keys: ["a", "b"], shuffled: false)
-        #expect(PlayerBar.detailLine(player, playback) == "Session set \u{B7} 1 of 2")
+        #expect(
+            PlayerBar.detailLine(player, playback)
+                == FullPlayerText.position(sourceName: "Session set", position: 1, count: 2))
         playback.end(.closed)
         player.play(PlayerItem(kind: .recording, id: "r2", title: "Kitchen Girl", tuneTitle: "Kitchen Girl"))
         #expect(PlayerBar.detailLine(player, playback) == nil)

@@ -165,20 +165,6 @@ private let tuneNotYoursReason = "tune_id does not reference one of your tunes"
     #expect(try await CatalogCopy.isSettled(device: device, account: account) == false)
 }
 
-@Test(.timeLimit(.minutes(1))) func copyKeepsIDs() async throws {
-    let root = TemporaryRoot()
-    let device = try root.open(CrosstuneStore.deviceStoreID)
-    let account = try root.open(accountID)
-    let rows = DeviceCatalogRows()
-    try await rows.store(in: device)
-
-    try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
-
-    let queued = try await outboxRowIDs(account)
-    #expect(Set(queued) == rows.syncedIDs.union([UserSettings.rowID(clerkUserID: accountID)]))
-    #expect(queued.count == rows.syncedIDs.count + 1)
-}
-
 @Test(.timeLimit(.minutes(1))) func copyResumesAfterAStopWithoutDuplicates() async throws {
     let root = TemporaryRoot()
     let device = try root.open(CrosstuneStore.deviceStoreID)

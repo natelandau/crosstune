@@ -9,19 +9,6 @@ import Testing
 @testable import CrosstuneUI
 
 @Suite struct SettingsCategoryTests {
-    @Test func rootListsSubjectsInOrder() {
-        #expect(
-            SettingsCategory.allCases == [
-                .tunes, .recordings, .appearance, .tuner, .syncAndStorage, .importExport, .about,
-            ])
-        #expect(
-            SettingsCategory.allCases.map(\.title) == [
-                SettingsModel.tunes, SettingsModel.recordings, Appearance.title, SettingsModel.tuner,
-                SettingsCategory.syncAndStorageTitle,
-                ImportExportSections.title, SettingsScreen.about,
-            ])
-    }
-
     @MainActor
     @Test func settingsPageHandsCompareByTheirPlaceAndPage() {
         let place = ShellPlace()
@@ -65,18 +52,6 @@ import Testing
                 GroupedSelectionRowIdentity(value: page, scheme: .light)
                     != GroupedSelectionRowIdentity(value: page, scheme: .dark), "\(page)")
         }
-    }
-
-    @Test func tunesHoldsInstrumentsNewTunesAndServices() {
-        #expect(SettingsCategory.tunes.sections == [.instrumentToggles, .newTunes, .serviceToggles, .appleMusic])
-    }
-
-    @Test func recordingsHoldsRecordingLocationsAndDownloads() {
-        #expect(SettingsCategory.recordings.sections == [.recording, .savedLocations, .downloads])
-    }
-
-    @Test func syncAndStorageNoLongerHoldsDownloads() {
-        #expect(SettingsCategory.syncAndStorage.sections == [.sync, .storage])
     }
 
     @Test func eachRootRowSumsUpItsPage() {

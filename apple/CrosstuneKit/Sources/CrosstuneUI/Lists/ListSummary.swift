@@ -21,11 +21,6 @@ public struct ListSummary: Hashable, Sendable, Identifiable {
     public var id: String { list.id }
     public var name: String { list.name }
 
-    /// "5 tunes · Edited today", the row's second line.
-    public func details(now: Date = .now) -> String {
-        ListRow.detail(count: count, edited: lastEditedAt, now: now)
-    }
-
     /// Every live list in the musician's order.
     nonisolated static func fetchAll(_ db: Database) throws -> [ListSummary] {
         let lists = activeByPosition(try TuneList.fetchAll(db))

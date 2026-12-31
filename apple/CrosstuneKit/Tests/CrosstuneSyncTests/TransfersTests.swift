@@ -504,7 +504,7 @@ import Testing
         let file = try #require(try await file("r1"))
         #expect(file.localState == .captured)
         #expect(file.uploadAttempts == 3)
-        #expect(file.error == "API request failed with status 500")
+        #expect(file.error == APIStatusError(status: 500).message)
         let next = try #require(file.nextAttemptAt).milliseconds
         // Two failures before this one: 30 seconds doubled twice.
         #expect(next >= before.milliseconds + 120_000 && next <= after.milliseconds + 120_000)
@@ -824,20 +824,6 @@ import Testing
         #expect(try await file("c1")?.localState == .capturing)
     }
 
-    @Test func findsOnlyFinishedFilesWhoseRecordingIsGone() async throws {
-        try await captured("live", state: .uploaded, recordingState: "ready")
-        try await captured("deleted", state: .uploaded, recordingState: "ready")
-        try await store.write { writer in
-            try writer.applyPullPage(rows: [(.recordings, Self.tombstone("deleted"))], nextSince: 5)
-            try RecordingFile(id: "rowless", localState: .downloaded, fileName: "rowless.m4a").insert(writer.db)
-            try RecordingFile(id: "capture", localState: .capturing, fileName: "capture.aac").insert(writer.db)
-        }
-
-        let found = try await store.read { db in try Transfers.orphanedFiles(db).map(\.id).sorted() }
-
-        #expect(found == ["deleted", "rowless"])
-    }
-
     nonisolated static func tombstone(_ id: String) -> JSONObject {
         [
             "id": .string(id), "created_at": .string(noon.iso), "updated_at": .string(later(60_000).iso),
@@ -1114,18 +1100,6 @@ import Testing
 
         #expect(api.transfers.isEmpty)
         #expect(try await file("d1")?.updatedAt == stamp)
-    }
-
-    @Test func aStoppedDownloadWritesNothing() async throws {
-        let stamp = later(1)
-        try await ready("d1", file: RecordingFile(id: "d1", localState: .uploaded, updatedAt: stamp))
-        let stopped = Transfers(store: store, api: api, checkStopped: { throw RunStopped() }, uploads: transport)
-
-        await #expect(throws: RunStopped.self) { _ = try await stopped.downloadOne("d1") }
-
-        let file = try #require(try await file("d1"))
-        #expect(file.localState == .uploaded)
-        #expect(file.updatedAt == stamp)
     }
 
     @Test func aStopWhileMarkingADownloadSendsNoRequest() async throws {

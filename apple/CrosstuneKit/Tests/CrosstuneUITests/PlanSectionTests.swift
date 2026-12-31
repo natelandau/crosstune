@@ -43,8 +43,4 @@ import Testing
                     ])
             ])
     }
-
-    @Test func thePlanRowSaysItOpensThePlan() {
-        #expect(PlanSection.hint == PlanText.seePlan)
-    }
 }

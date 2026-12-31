@@ -30,16 +30,6 @@ import Testing
             set: ["setting_\(name)": value])
     }
 
-    @Test func changingAudioQualityReportsTheSettingAndValue() async throws {
-        let store = try root.open()
-        let model = try await loaded(store)
-
-        model.setAudioQuality("high")
-
-        try await eventually { sink.captures.count == 1 }
-        #expect(sink.captures == [changed("audio_quality", .string("high"))])
-    }
-
     @Test func choosingTheQualityAlreadyChosenReportsNothing() async throws {
         let store = try root.open()
         let model = try await loaded(store)

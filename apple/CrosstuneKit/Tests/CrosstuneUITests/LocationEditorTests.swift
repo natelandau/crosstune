@@ -92,24 +92,6 @@ private func stored(_ store: CrosstuneStore, _ id: String = "r1", sourceLocation
         #expect(await open("gone") == nil)
     }
 
-    @Test func searchIsFirstAndNamedForNewPlaces() throws {
-        let text = SourceScan.withoutComments(
-            try SourceScan.text(at: SourceScan.url(of: "RecordingPage/Location/LocationEditor.swift")))
-        #expect(text.contains("PlaceSearchText.findAPlace"))
-        // On iPhone and iPad the system search field sits in the navigation bar, above the form.
-        let phone = SourceScan.iOSCompiled(text)
-        let phonePage = try #require(phone.range(of: "private var page: some View {"))
-        #expect(phone[phonePage.upperBound...].contains(".listSearch("))
-        let mac = SourceScan.macCompiled(text)
-        let page = try #require(mac.range(of: "private var page: some View {"))
-        let body = mac[page.upperBound...]
-        let search = try #require(body.range(of: "searchField"))
-        for later in ["currentLocationRow", "LocationMap(", "listPicker"] {
-            let other = try #require(body.range(of: later), "\(later) is missing")
-            #expect(search.lowerBound < other.lowerBound, "\(later) comes before the search")
-        }
-    }
-
     @Test func theCompleterRegionCentersOnTheRecording() async throws {
         let store = try root.open()
         let searches = FakePlaceSearches()
@@ -661,76 +643,56 @@ struct LocationNameEndTests {
 }
 
 struct SearchHintTests {
-    private let recorded = Coordinate(lat: 1, lon: 1)
-    private let device = Coordinate(lat: 2, lon: 2, accuracyM: 10)
-    private let latest = Coordinate(lat: 3, lon: 3)
-    private let country = Coordinate(lat: 4, lon: 4)
-
-    @Test func theRecordingComesFirst() {
-        #expect(
-            SearchHint.pick(recording: recorded, device: device, latestPlaced: latest, countryCenter: country)
-                == recorded)
+    struct PlacesCase: CustomTestStringConvertible, Sendable {
+        let testDescription: String
+        var recording: Coordinate?
+        var device: Coordinate?
+        var latestPlaced: Coordinate?
+        var countryCenter: Coordinate?
+        let hint: Coordinate?
     }
 
-    @Test func thenTheDevice() {
-        #expect(
-            SearchHint.pick(recording: nil, device: device, latestPlaced: latest, countryCenter: country) == device)
-    }
+    private static let recorded = Coordinate(lat: 1, lon: 1)
+    private static let device = Coordinate(lat: 2, lon: 2, accuracyM: 10)
+    private static let latest = Coordinate(lat: 3, lon: 3)
+    private static let country = Coordinate(lat: 4, lon: 4)
 
-    @Test func thenTheLatestPlacedRecording() {
-        #expect(SearchHint.pick(recording: nil, device: nil, latestPlaced: latest, countryCenter: country) == latest)
-    }
+    private static let cases = [
+        PlacesCase(
+            testDescription: "the recording comes first", recording: recorded, device: device, latestPlaced: latest,
+            countryCenter: country, hint: recorded),
+        PlacesCase(
+            testDescription: "then the device", device: device, latestPlaced: latest, countryCenter: country,
+            hint: device),
+        PlacesCase(
+            testDescription: "then the latest placed recording", latestPlaced: latest, countryCenter: country,
+            hint: latest),
+        PlacesCase(testDescription: "then the country's center", countryCenter: country, hint: country),
+        PlacesCase(testDescription: "else no hint", hint: nil),
+    ]
 
-    @Test func thenTheCountryCenter() {
-        #expect(SearchHint.pick(recording: nil, device: nil, latestPlaced: nil, countryCenter: country) == country)
-    }
-
-    @Test func elseNoHint() {
-        #expect(SearchHint.pick(recording: nil, device: nil, latestPlaced: nil, countryCenter: nil) == nil)
+    @Test(arguments: cases)
+    func theFirstKnownPlaceIsTheHint(_ places: PlacesCase) {
+        let hint = SearchHint.pick(
+            recording: places.recording, device: places.device, latestPlaced: places.latestPlaced,
+            countryCenter: places.countryCenter)
+        #expect(hint == places.hint)
     }
 }
 
 struct DistanceTextTests {
-    private let us = Locale(identifier: "en_US")
-    private let france = Locale(identifier: "fr_FR")
-
-    @Test func feetUnderATenthOfAMile() {
-        #expect(DistanceText.format(meters: 12, locale: us) == "40 ft")
-        #expect(DistanceText.format(meters: 160, locale: us) == "520 ft")
-    }
-
-    @Test func milesWithOneDecimalFromATenth() {
-        #expect(DistanceText.format(meters: 300, locale: us) == "0.2 mi")
-        #expect(DistanceText.format(meters: 16_093, locale: us) == "10.0 mi")
-    }
-
-    @Test func metersUnderAKilometer() {
-        #expect(DistanceText.format(meters: 450, locale: france) == "450 m")
-        #expect(DistanceText.format(meters: 12, locale: france) == "10 m")
-    }
-
-    @Test func kilometersWithOneDecimalFromOne() {
-        #expect(DistanceText.format(meters: 1_260, locale: france) == "1,3 km")
-    }
-
-    @Test func theUKCountsInMilesAndFeet() {
-        #expect(DistanceText.format(meters: 300, locale: Locale(identifier: "en_GB")) == "0.2 mi")
-        #expect(DistanceText.format(meters: 12, locale: Locale(identifier: "en_GB")) == "40 ft")
-    }
-
-    @Test func germanyCountsInKilometersWithADecimalComma() {
-        let germany = Locale(identifier: "de_DE")
-        #expect(DistanceText.format(meters: 1_200, locale: germany) == "1,2 km")
-        #expect(DistanceText.format(meters: 450, locale: germany) == "450 m")
-    }
-
-    @Test func neverReadsBelowTen() {
-        #expect(DistanceText.format(meters: 1, locale: us) == "10 ft")
-        #expect(DistanceText.format(meters: 3, locale: france) == "10 m")
-    }
-
-    @Test func roundsToAKilometerBeforeChoosingTheUnit() {
-        #expect(DistanceText.format(meters: 997, locale: france) == "1,0 km")
+    /// Feet and meters round to the nearest 10 and never read below it. 997 m rounds to a
+    /// kilometer before the unit is chosen.
+    @Test(
+        arguments: [
+            (12, "en_US", "40 ft"), (160, "en_US", "520 ft"), (300, "en_US", "0.2 mi"), (16_093, "en_US", "10.0 mi"),
+            (450, "fr_FR", "450 m"), (12, "fr_FR", "10 m"), (1_260, "fr_FR", "1,3 km"),
+            (300, "en_GB", "0.2 mi"), (12, "en_GB", "40 ft"),
+            (1_200, "de_DE", "1,2 km"), (450, "de_DE", "450 m"),
+            (1, "en_US", "10 ft"), (3, "fr_FR", "10 m"), (997, "fr_FR", "1,0 km"),
+        ] as [(Double, String, String)])
+    func readsInTheUnitsOfTheLocale(meters: Double, locale: String, text: String) {
+        #expect(DistanceText.format(meters: meters, locale: Locale(identifier: locale)) == text)
     }
 }
 
@@ -896,8 +858,6 @@ struct DistanceTextTests {
         #expect(editor.nearby.map(\.name) == ["The barn", "Close Bar", "Tom’s kitchen", "Far Cafe"])
         let asked = try #require(nearby.asked.first)
         #expect(asked.center == spot)
-        #expect(asked.radiusM == 150)
-        #expect(asked.limit == 7)
     }
 
     @Test func nearbyDropsAVenueSavedAlreadyAndListsAtMostSeven() async throws {

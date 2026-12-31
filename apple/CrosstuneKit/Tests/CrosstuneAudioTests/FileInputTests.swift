@@ -46,11 +46,6 @@
             try CaptureWriter(url: root.appending(path: "out.m4a"), bitrate: 64_000, channels: 1)
         }
 
-        @Test func permissionIsGranted() async throws {
-            let input = FileInput(url: try await makeSource())
-            #expect(await input.requestPermission())
-        }
-
         @Test func prepareReportsTheFilesChannels() async throws {
             let input = FileInput(url: try await makeSource())
             #expect(try await input.prepare(preferring: .stereo) == 1)

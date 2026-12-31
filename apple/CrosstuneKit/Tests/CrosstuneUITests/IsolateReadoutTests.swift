@@ -4,29 +4,33 @@ import Testing
 
 struct IsolateReadoutTests {
     @Test(arguments: [
-        (-100, 100, "Everything"),
-        (-40, -10, "Left of center, medium"),
-        (-5, 5, "Center, narrow"),
-        (60, 100, "Right, medium"),
-        (-100, 0, "Left of center, wide"),
+        (-100, 100, RecordingScreenText.stereoEverything),
+        (-40, -10, "\(RecordingScreenText.stereoLeftOfCenter), \(RecordingScreenText.stereoMedium)"),
+        (-5, 5, "\(RecordingScreenText.stereoCenter), \(RecordingScreenText.stereoNarrow)"),
+        (60, 100, "\(RecordingScreenText.stereoRight), \(RecordingScreenText.stereoMedium)"),
+        (-100, 0, "\(RecordingScreenText.stereoLeftOfCenter), \(RecordingScreenText.stereoWide)"),
     ])
     func readsWhereTheStereoRangeSitsAndHowWideItIs(start: Int, end: Int, text: String) {
         #expect(IsolateReadout.stereo(start: start, end: end) == text)
     }
 
     @Test(arguments: [
-        (0, "Center"),
-        (9, "Center"),
-        (10, "Right of center"),
-        (-59, "Left of center"),
-        (-60, "Left"),
-        (100, "Right"),
+        (0, RecordingScreenText.stereoCenter),
+        (9, RecordingScreenText.stereoCenter),
+        (10, RecordingScreenText.stereoRightOfCenter),
+        (-59, RecordingScreenText.stereoLeftOfCenter),
+        (-60, RecordingScreenText.stereoLeft),
+        (100, RecordingScreenText.stereoRight),
     ])
     func readsAPlaceInTheStereoPicture(pan: Int, text: String) {
         #expect(IsolateReadout.position(Double(pan)) == text)
     }
 
-    @Test(arguments: [(-35, "Left of center, 35 left"), (35, "Right of center, 35 right"), (0, "Center")])
+    @Test(arguments: [
+        (-35, "\(RecordingScreenText.stereoLeftOfCenter), \(RecordingScreenText.stereoLeftBy(35))"),
+        (35, "\(RecordingScreenText.stereoRightOfCenter), \(RecordingScreenText.stereoRightBy(35))"),
+        (0, RecordingScreenText.stereoCenter),
+    ])
     func readsAStereoEdgeAsItsPlaceAndItsUnitsOffCenter(pan: Int, text: String) {
         #expect(IsolateReadout.stereoEdge(pan) == text)
     }

@@ -11,13 +11,9 @@ struct WrittenFailure: LocalizedError {
     #expect(failureMessage(WrittenFailure()) == "The list could not be saved.")
 }
 
-@MainActor @Test func aNetworkFailureShowsTheSystemsSentence() {
-    let error = URLError(.notConnectedToInternet)
-    #expect(failureMessage(error) == error.localizedDescription)
-}
-
-@MainActor @Test func aFileFailureShowsTheSystemsSentence() {
-    let error = CocoaError(.fileWriteOutOfSpace)
+@MainActor
+@Test(arguments: [URLError(.notConnectedToInternet), CocoaError(.fileWriteOutOfSpace)] as [any Error])
+func aNetworkOrFileFailureShowsTheSystemsSentence(error: any Error) {
     #expect(failureMessage(error) == error.localizedDescription)
 }
 

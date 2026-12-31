@@ -1,5 +1,4 @@
 import CrosstuneShare
-import CrosstuneVocabulary
 import Testing
 import UniformTypeIdentifiers
 
@@ -28,11 +27,6 @@ struct AudioFileCheckTests {
         try Data("This is text, not audio.".utf8).write(to: notAudio)
 
         #expect(await AudioFileCheck.isPlayable(notAudio) == false)
-        #expect(
-            AudioFileCheck.unplayable(device: DeviceFamily.phone.name)
-                == "This file can't be played on this iPhone, so it was not added.")
-        #expect(
-            AudioFileCheck.Reason.unplayable.message == AudioFileCheck.unplayable(device: DeviceFamily.current.name))
     }
 
     /// A name with no audio extension takes the sharing app's declared type, so the app's check,

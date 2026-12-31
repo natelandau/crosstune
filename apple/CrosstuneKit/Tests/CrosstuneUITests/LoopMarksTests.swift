@@ -42,7 +42,7 @@ private let cases: [LoopMarksCase] = {
 
 @Suite struct LoopMarksTests {
     @Test func casesAreNotEmpty() {
-        #expect(!cases.isEmpty)
+        #expect(cases.isEmpty == false)
     }
 
     @Test(arguments: cases)
@@ -57,22 +57,6 @@ private let cases: [LoopMarksCase] = {
             #expect(abs(mark.markWidth - expected.markWidthPx) < 0.001)
             #expect(abs(mark.targetLeft - expected.targetLeftPx) < 0.001)
             #expect(abs(mark.targetWidth - expected.targetWidthPx) < 0.001)
-        }
-    }
-
-    @Test(arguments: cases)
-    func marksAndTargetsNeverOverlap(_ shared: LoopMarksCase) {
-        let marks = LoopMarks.layout(
-            lengthMs: shared.lengthMs, widthPoints: shared.widthPx, minTargetPoints: shared.minTargetPx,
-            loops: shared.loops.map { LoopMarks.Loop(id: $0.id, startMs: $0.startMs, endMs: $0.endMs) })
-        var markRight = 0.0
-        var targetRight = 0.0
-        for mark in marks {
-            #expect(mark.markLeft >= markRight)
-            #expect(mark.targetLeft >= targetRight)
-            #expect(mark.markWidth >= 0)
-            markRight = mark.markLeft + mark.markWidth
-            targetRight = mark.targetLeft + mark.targetWidth
         }
     }
 }

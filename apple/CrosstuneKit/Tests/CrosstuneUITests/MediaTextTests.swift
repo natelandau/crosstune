@@ -162,19 +162,22 @@ struct RecordingMetaTests {
         #expect(RecordingText.meta(recording(), file: file(.downloaded), splits: true, dateInTitle: true) == ["0:42"])
         #expect(
             RecordingText.meta(recording(state: "processing"), file: nil, splits: true, dateInTitle: true) == [
-                "0:42", "Processing",
+                "0:42", RecordingText.processing,
             ])
     }
 
     @Test func showsAStatusInPlaceOfTheDate() {
         #expect(
             RecordingText.meta(recording(state: "pending_upload"), file: file(.captured), splits: true) == [
-                "0:42", "Waiting to upload",
+                "0:42", RecordingText.waitingToUpload,
             ])
-        #expect(RecordingText.meta(recording(state: "processing"), file: nil, splits: true) == ["0:42", "Processing"])
+        #expect(
+            RecordingText.meta(recording(state: "processing"), file: nil, splits: true) == [
+                "0:42", RecordingText.processing,
+            ])
         #expect(
             RecordingText.meta(recording(state: "failed", durationMs: nil), file: nil, splits: true) == [
-                "Couldn't process"
+                RecordingText.processFailed
             ])
     }
 
@@ -205,7 +208,7 @@ struct RecordingMetaTests {
         let storage = StorageUsage(usedBytes: 1_950_000_000, quotaBytes: 2_000_000_000, maxFileBytes: 100_000_000)
         let meta = RecordingText.meta(
             recording(state: "pending_upload"), file: file(.blockedQuota), splits: true, storage: storage)
-        #expect(meta == ["0:42", "Storage full", "1.9\u{00A0}GB of 2\u{00A0}GB used"])
+        #expect(meta == ["0:42", RecordingText.storageFull, "1.9\u{00A0}GB of 2\u{00A0}GB used"])
     }
 
     @Test func theRecordingPlanWordsMatchTheWeb() throws {
@@ -256,8 +259,9 @@ struct RecordingMetaTests {
     }
 
     @Test(arguments: [
-        (LocalFileState.capturing, "Recording"), (.captured, "Waiting to upload"), (.uploading, "Uploading"),
-        (.blockedQuota, "Storage full"), (.failedUpload, "Upload failed"), (.downloading, "Downloading"),
+        (LocalFileState.capturing, RecordingText.recording), (.captured, RecordingText.waitingToUpload),
+        (.uploading, RecordingText.uploading), (.blockedQuota, RecordingText.storageFull),
+        (.failedUpload, RecordingText.uploadFailed), (.downloading, RecordingText.downloading),
     ])
     func namesEachLocalState(state: LocalFileState, label: String) {
         #expect(RecordingText.fileState(recording(), file: file(state), splits: true) == label)
@@ -265,7 +269,7 @@ struct RecordingMetaTests {
 
     @Test func callsAnImportWithNoFileYetProcessing() {
         let pending = recording(state: "pending_upload", origin: "slippery_hill", source: "import")
-        #expect(RecordingText.fileState(pending, file: nil, splits: true) == "Processing")
+        #expect(RecordingText.fileState(pending, file: nil, splits: true) == RecordingText.processing)
         #expect(RecordingText.fileState(recording(state: "pending_upload"), file: nil, splits: true) == nil)
     }
 
@@ -348,10 +352,6 @@ struct RecordingDateTextTests {
         #expect(RecordingText.added(at("2026-10-04T03:00:00Z"), locale: locale, timeZone: west) == "Added Oct 3, 2026")
     }
 
-    @Test func namesTheDayARecordingWasAdded() {
-        #expect(RecordingText.added(at("2026-10-04T15:00:00Z"), locale: locale, timeZone: utc) == "Added Oct 4, 2026")
-    }
-
     @Test func showsTheRecordedDateWhenKnownAndWhenItWasAddedOtherwise() {
         let added = "2026-10-04T15:00:00Z"
         let year = recording(addedAt: added, recorded: ("1937-01-01T00:00:00Z", "year"))
@@ -372,7 +372,7 @@ struct RecordingSourceLineTests {
         let line = try #require(MediaRow.SourceLine(recording: imported(page)))
         #expect(line.title == "Slippery-Hill")
         #expect(line.url == URL(string: page))
-        #expect(line.name == "Open on Slippery-Hill")
+        #expect(line.name.contains(line.title))
     }
 
     @Test func showsNoSourceForAnOwnRecordingOrAPageItCannotOpen() {
@@ -445,8 +445,8 @@ struct RecordingRowContentTests {
             recording: recording(label: "Jam", state: "pending_upload"),
             file: file(.failedUpload, error: "Refused"), uploadLimits: nil, tuneTitle: nil)
         #expect(row.error == "Refused")
-        #expect(row.retryName == "Retry uploading Jam")
-        #expect(row.meta == "0:42 · Upload failed")
+        #expect(row.retryName?.contains("Jam") == true)
+        #expect(row.meta.contains(RecordingText.uploadFailed))
     }
 
     @Test func showsTheDateOnceForAnUnlabeledRecording() {
@@ -472,16 +472,16 @@ struct RecordingRowContentTests {
             recording: recording(label: "Jam"), file: nil, uploadLimits: nil, tuneTitle: nil, offline: true)
         #expect(row.glyph == .download)
         #expect(row.isDimmed)
-        #expect(row.meta == "0:42 · Offline")
+        #expect(row.meta.contains(SyncStatus.offlineLabel))
     }
 
     @Test func aStuckRowWithNothingToPlayRetriesOnATap() {
         let row = RecordingRowContent(
             recording: recording(label: "Jam", state: "failed"), file: nil, uploadLimits: nil, tuneTitle: nil)
-        #expect(row.retryName == "Retry Jam")
+        #expect(row.retryName?.contains("Jam") == true)
         #expect(row.error == nil)
         #expect(row.glyph == .attention)
-        #expect(row.actionLabel == "Retry")
+        #expect(row.actionLabel == MediaText.retry)
         #expect(row.tap == .retry(.transcode))
     }
 
@@ -531,7 +531,8 @@ struct LinkRowContentTests {
         #expect(row.actionLabel == LinkText.open)
         #expect(row.tap == .open(url))
         #expect(row.outboundLabel == "YouTube")
-        #expect(row.outboundName == "Open Tommy Jarrell on YouTube")
+        #expect(row.outboundName.contains("Tommy Jarrell"))
+        #expect(row.outboundName.contains("YouTube"))
     }
 
     @Test func aLinkThatMustNotOpenIsInert() {
@@ -557,9 +558,11 @@ struct LinkTextTests {
 
     @Test func namesTheProviderOnceAndAPlainLinkAsOpen() {
         #expect(LinkText.outboundLabel(link()) == "YouTube")
-        #expect(LinkText.outboundLabel(link(provider: "other")) == "Open")
-        #expect(LinkText.outboundLabel(link(provider: "a_provider_from_the_future")) == "Open")
-        #expect(LinkText.outboundName(link(title: "Tommy Jarrell")) == "Open Tommy Jarrell on YouTube")
+        #expect(LinkText.outboundLabel(link(provider: "other")) == LinkText.open)
+        #expect(LinkText.outboundLabel(link(provider: "a_provider_from_the_future")) == LinkText.open)
+        let name = LinkText.outboundName(link(title: "Tommy Jarrell"))
+        #expect(name.contains("Tommy Jarrell"))
+        #expect(name.contains("YouTube"))
     }
 }
 

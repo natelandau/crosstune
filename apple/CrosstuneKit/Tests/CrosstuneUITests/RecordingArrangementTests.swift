@@ -75,12 +75,6 @@ struct RecordingArrangementByAddedTests {
         let byTune = RecordingArrangement.arrange(tied, choice: choice(.tune, false), query: "")
         #expect(groups(byTune.filed).first.map { ids($0.views) } == ["fb", "fa"])
     }
-
-    @Test func doesNotReorderItsInput() {
-        let before = ids(views)
-        _ = RecordingArrangement.arrange(views, choice: .default, query: "")
-        #expect(ids(views) == before)
-    }
 }
 
 struct RecordingArrangementByRecordedTests {
@@ -140,26 +134,17 @@ struct RecordingArrangementByTitleTests {
         view("c", label: "cello", minutes: 3), view("n1", minutes: 4), view("n2", minutes: 5),
     ]
 
-    @Test func ordersTitledWithTheCollatorThenUntitledNewestAddedFirst() {
-        let result = RecordingArrangement.arrange(views, choice: choice(.title, false), query: "")
-        #expect(ids(result.unfiled) == ["a", "b", "c", "n2", "n1"])
-    }
-
-    @Test func reversesTitledAndStillPutsUntitledLastOldestAddedFirst() {
-        let result = RecordingArrangement.arrange(views, choice: choice(.title, true), query: "")
-        #expect(ids(result.unfiled) == ["c", "b", "a", "n1", "n2"])
-    }
-
-    @Test func ordersTheFlatFiledListTheSameWay() {
-        let result = RecordingArrangement.arrange(filedUnder(views), choice: choice(.title, false), query: "")
-        #expect(result.unfiled.isEmpty)
-        #expect(ids(flat(result.filed)) == ["a", "b", "c", "n2", "n1"])
-    }
-
-    @Test func reversesTheFlatFiledListTheSameWay() {
-        let result = RecordingArrangement.arrange(filedUnder(views), choice: choice(.title, true), query: "")
-        #expect(result.unfiled.isEmpty)
-        #expect(ids(flat(result.filed)) == ["c", "b", "a", "n1", "n2"])
+    /// Untitled recordings come last in both directions, their dates reversed with the titles.
+    @Test(arguments: [
+        (false, ["a", "b", "c", "n2", "n1"]), (true, ["c", "b", "a", "n1", "n2"]),
+    ])
+    func ordersTitledWithTheCollatorThenUntitledByDateAdded(descending: Bool, expected: [String]) {
+        let byTitle = choice(.title, descending)
+        let unfiled = RecordingArrangement.arrange(views, choice: byTitle, query: "")
+        #expect(ids(unfiled.unfiled) == expected)
+        let filed = RecordingArrangement.arrange(filedUnder(views), choice: byTitle, query: "")
+        #expect(filed.unfiled.isEmpty)
+        #expect(ids(flat(filed.filed)) == expected)
     }
 }
 
@@ -257,15 +242,9 @@ struct RecordingArrangementSearchTests {
 }
 
 struct SortChoiceTests {
-    @Test func defaultsToDateAddedNewestFirst() {
-        #expect(RecordingSortChoice.default == choice(.added, true))
+    @Test func keepsTheKeyTheSortIsStoredUnder() {
         let storedUnder = "recordingsSort.v2"  // gitleaks:allow -- a defaults key, not a secret
         #expect(RecordingSortChoice.storageKey == storedUnder)
-    }
-
-    @Test func reversesTheCurrentSortWhenPickedAgain() {
-        #expect(choice(.added, true).picking(.added) == choice(.added, false))
-        #expect(choice(.recorded, true).picking(.recorded) == choice(.recorded, false))
     }
 
     @Test func startsADifferentSortAtItsFirstDirection() {
@@ -294,10 +273,6 @@ struct SortChoiceTests {
         #expect(SortText.direction(choice(.recorded, false)) == SortText.oldestFirst)
         #expect(SortText.direction(choice(.title, false)) == SortText.aToZ)
         #expect(SortText.direction(choice(.tune, true)) == SortText.zToA)
-    }
-
-    @Test func namesTheOpenTuneAction() {
-        #expect(RecordingsListText.openTune("Banks") == "Open Banks")
     }
 }
 

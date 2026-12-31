@@ -238,15 +238,3 @@ private let pageURL = "https://slippery-hill.com/recording/42"
         await #expect(throws: CommandError.linkNotFound) { try await commands.addRecordingFromLink("nope") }
     }
 }
-
-struct ClippedRecordingLabelTests {
-    @Test func keepsAShortLabelWhole() {
-        #expect(clippedRecordingLabel("Sligo Session") == "Sligo Session")
-    }
-
-    @Test func countsScalarsNotCharacters() {
-        let clipped = clippedRecordingLabel(String(repeating: "e\u{301}", count: 150))
-        #expect(clipped.unicodeScalars.count == Vocabulary.Limits.Recording.label)
-        #expect(clipped.count == Vocabulary.Limits.Recording.label / 2)
-    }
-}

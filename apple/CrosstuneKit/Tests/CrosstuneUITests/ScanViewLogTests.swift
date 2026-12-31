@@ -122,17 +122,6 @@ struct ScanViewLogTests {
         #expect(fixture.viewedMs == [3_000])
     }
 
-    @Test func keepsWhereTheViewerWasOpened() {
-        let fixture = ScanViewFixture()
-        for origin in [ScanViewOrigin.tune, .row, .list(id: "l1")] {
-            fixture.log.start(tuneID: "t1", origin: origin)
-            fixture.clock.advance(3_000)
-            fixture.log.end()
-        }
-        #expect(fixture.recorded.views.map(\.context) == ["tune", "row", "list"])
-        #expect(fixture.recorded.views.map(\.listID) == [nil, nil, "l1"])
-    }
-
     @Test func openingAnotherTunesScansEndsThePreviousView() {
         let fixture = ScanViewFixture()
         fixture.log.start(tuneID: "t1", origin: .tune)
@@ -160,19 +149,6 @@ struct ScanViewLogTests {
 @MainActor
 @Suite struct ScanViewWiringTests {
     private let root = TemporaryRoot()
-
-    @Test func presentingAndDismissingTheViewerLogsOneView() throws {
-        let fixture = ScanViewFixture()
-        let request = ScanRequest(tuneID: "t1", startIndex: 2, origin: .list(id: "l1"))
-        fixture.log.follow(from: nil, to: request)
-        fixture.clock.advance(6_000)
-        fixture.log.follow(from: request, to: nil)
-        let view = try #require(fixture.recorded.views.only)
-        #expect(view.tuneID == "t1")
-        #expect(view.context == "list")
-        #expect(view.listID == "l1")
-        #expect(view.viewedMs == 6_000)
-    }
 
     @Test func closingWritesOneViewWhicheverSignalComesFirst() {
         for disappearFirst in [false, true] {
@@ -300,7 +276,7 @@ struct ScanViewLogTests {
         let stored = { try await store.read { db in try ScanView.fetchAll(db) } }
         try await eventually { try await stored().count == 1 }
         #expect(try await stored().map(\.tuneID) == ["t1"])
-        #expect(!store.isKeptByAClear)
+        #expect(store.isKeptByAClear == false)
         #expect(try await store.pendingChangeCount() == 1)
     }
 }

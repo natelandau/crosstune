@@ -20,13 +20,13 @@ struct RecordingBulkTextTests {
     }
 
     @Test(arguments: [
-        (1, false, 0, "It is removed from every device."),
-        (1, true, 0, "It has not been uploaded, so this cannot be undone."),
-        (3, false, 0, "They are removed from every device."),
-        (3, true, 0, "Some have not been uploaded, so this cannot be undone."),
-        (1, false, 2, "It is removed from every device. 2 are still splitting and will stay."),
-        (3, true, 1, "Some have not been uploaded, so this cannot be undone. 1 is still splitting and will stay."),
-        (0, false, 2, "2 are still splitting and will stay."),
+        (1, false, 0, RecordingsModel.deleteSyncedNote),
+        (1, true, 0, RecordingsModel.deleteUnsyncedNote),
+        (3, false, 0, RecordingsListText.deleteSyncedNoteMany),
+        (3, true, 0, RecordingsListText.deleteUnsyncedNoteMany),
+        (1, false, 2, "\(RecordingsModel.deleteSyncedNote) \(RecordingsListText.held(2))"),
+        (3, true, 1, "\(RecordingsListText.deleteUnsyncedNoteMany) \(RecordingsListText.held(1))"),
+        (0, false, 2, RecordingsListText.held(2)),
     ])
     func saysWhatTheDeleteCosts(deleting: Int, notUploaded: Bool, held: Int, message: String) {
         #expect(RecordingsListText.deleteMessage(deleting: deleting, notUploaded: notUploaded, held: held) == message)

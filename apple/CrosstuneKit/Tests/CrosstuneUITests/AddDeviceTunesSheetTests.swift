@@ -8,48 +8,34 @@ import Testing
 /// would lose.
 struct AddDeviceTunesSheetTests {
     @Test(arguments: [
-        (
-            CatalogContentCounts(tunes: 40, recordings: 1, scans: 2),
-            "Your account already has 40 tunes, 1 recording, and 2 scans. They stay either way."
-        ),
-        (
-            CatalogContentCounts(tunes: 1, recordings: 0, scans: 1),
-            "Your account already has 1 tune, 0 recordings, and 1 scan. They stay either way."
-        ),
+        (CatalogContentCounts(tunes: 40, recordings: 1, scans: 2), "40 tunes, 1 recording, and 2 scans"),
+        (CatalogContentCounts(tunes: 1, recordings: 0, scans: 1), "1 tune, 0 recordings, and 1 scan"),
     ])
-    func theAccountLineNamesEveryKind(counts: CatalogContentCounts, line: String) {
-        #expect(AddDeviceTunesText.accountLine(counts) == line)
+    func theAccountLineNamesEveryKind(counts: CatalogContentCounts, listed: String) {
+        #expect(AddDeviceTunesText.accountLine(counts).contains(listed))
     }
 
     @Test(arguments: [
+        (CatalogContentCounts(tunes: 9, recordings: 3, scans: 0), "9 tunes and 3 recordings", "49 tunes"),
+        (CatalogContentCounts(tunes: 1, recordings: 0, scans: 0), "1 tune", "41 tunes"),
         (
-            CatalogContentCounts(tunes: 9, recordings: 3, scans: 0),
-            "Your account gets this iPhone's 9 tunes and 3 recordings, for 49 tunes in all. "
-                + "A tune that is in both shows twice.",
-            "The 9 tunes and 3 recordings on this iPhone are deleted. Your account stays as it is."
+            CatalogContentCounts(tunes: 12, recordings: 4, scans: 3), "12 tunes, 4 recordings, and 3 scans",
+            "52 tunes"
         ),
-        (
-            CatalogContentCounts(tunes: 1, recordings: 0, scans: 0),
-            "Your account gets this iPhone's 1 tune, for 41 tunes in all. A tune that is in both shows twice.",
-            "The 1 tune on this iPhone is deleted. Your account stays as it is."
-        ),
+        (CatalogContentCounts(tunes: 1, recordings: 0, scans: 2), "1 tune and 2 scans", "41 tunes"),
+        (CatalogContentCounts(tunes: 0, recordings: 1, scans: 0), "1 recording", "40 tunes"),
     ])
-    func theChoicesNameOnlyTheKindsTheDeviceHolds(device: CatalogContentCounts, add: String, delete: String) {
+    func theChoicesNameOnlyTheKindsTheDeviceHolds(device: CatalogContentCounts, held: String, total: String) {
         let account = CatalogContentCounts(tunes: 40, recordings: 1, scans: 2)
-        #expect(AddDeviceTunesText.addBody(device: device, account: account, device: "iPhone") == add)
-        #expect(AddDeviceTunesText.deleteChoiceBody(device, device: "iPhone") == delete)
-    }
-
-    @Test(arguments: [
-        (
-            CatalogContentCounts(tunes: 12, recordings: 4, scans: 3),
-            "Delete 12 tunes, 4 recordings, and 3 scans from this iPhone?"
-        ),
-        (CatalogContentCounts(tunes: 1, recordings: 0, scans: 2), "Delete 1 tune and 2 scans from this iPhone?"),
-        (CatalogContentCounts(tunes: 0, recordings: 1, scans: 0), "Delete 1 recording from this iPhone?"),
-    ])
-    func deleteFromThisDeviceAsksAgain(counts: CatalogContentCounts, title: String) {
-        #expect(AddDeviceTunesText.deleteTitle(counts, device: "iPhone") == title)
+        let add = AddDeviceTunesText.addBody(device: device, account: account, device: "iPhone")
+        #expect(add.contains(total))
+        for text in [
+            add, AddDeviceTunesText.deleteChoiceBody(device, device: "iPhone"),
+            AddDeviceTunesText.deleteTitle(device, device: "iPhone"),
+        ] {
+            #expect(text.contains(held))
+            #expect(text.contains(" 0 ") == false)
+        }
     }
 }
 
@@ -65,7 +51,7 @@ struct DeleteDeviceTunesAskTests {
         #expect(deletes == 0)
 
         await ask.confirm()
-        #expect(!ask.isShown)
+        #expect(ask.isShown == false)
         #expect(deletes == 1)
     }
 

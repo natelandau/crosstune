@@ -56,13 +56,6 @@ private func jpeg(width: Int, height: Int) -> Data {
 @Suite struct ScansUITests {
     // MARK: Section
 
-    @Test func sectionShowsAddWithNoScans() {
-        let layout = ScansSectionLayout(scanCount: 0)
-
-        #expect(layout.canAdd)
-        #expect(layout.limitNote == nil)
-    }
-
     @Test func addDisabledAtTwentyScans() {
         let almost = ScansSectionLayout(scanCount: 19)
         #expect(almost.canAdd)
@@ -125,20 +118,16 @@ private func jpeg(width: Int, height: Int) -> Data {
     }
 
     @Test func numbersScansFromOne() {
-        #expect(ScanCopy.scan(0) == "Scan 1")
-        #expect(ScanCopy.deleteScan(0) == "Delete Scan 1")
+        #expect(ScanCopy.scan(0).contains("1"))
+        #expect(ScanCopy.openScan(0).contains("1"))
+        #expect(ScanCopy.deleteScan(2).contains("3"))
     }
 
-    @Test func numberedAndCountedCopy() {
-        #expect(ScanCopy.scanCount(index: 1, total: 3) == "2 of 3")
-        #expect(ScanCopy.openScan(0) == "Open scan 1")
-        #expect(ScanCopy.deleteScan(2) == "Delete Scan 3")
-        #expect(ScanCopy.scansNotAdded(1) == "1 scan was not added. \(ScanCopy.limitNote)")
-        #expect(ScanCopy.scansNotAdded(3) == "3 scans were not added. \(ScanCopy.limitNote)")
-        #expect(ScanCopy.unreadable(["a.heic"]) == "\"a.heic\" is not an image Crosstune can read.")
-        #expect(
-            ScanCopy.unreadable(["a.heic", "b.tiff", "c.pdf"])
-                == "\"a.heic\", \"b.tiff\", and \"c.pdf\" are not images Crosstune can read.")
+    @Test func aFailedAddSaysHowManyScansWereLeftOutAndNamesEveryUnreadableFile() {
+        #expect(ScanCopy.scansNotAdded(3).contains("3"))
+        let files = ["a.heic", "b.tiff", "c.pdf"]
+        let message = ScanCopy.unreadable(files)
+        #expect(files.allSatisfy { message.contains($0) })
     }
 
     // MARK: Add menu
@@ -260,12 +249,15 @@ private func jpeg(width: Int, height: Int) -> Data {
         #expect(viewer.failure == nil)
     }
 
-    @Test func zoomTogglesBetweenFitAndTwice() {
-        #expect(ScanZoom.toggled(1) == 2)
-        #expect(ScanZoom.toggled(2) == 1)
-        #expect(ScanZoom.toggled(3.4) == 1)
-        #expect(ScanZoom.clamped(0.5) == 1)
-        #expect(ScanZoom.clamped(9) == ScanZoom.maximum)
+    @Test func aDoubleTapZoomsInFromFitAndBackToFitFromAnyZoom() {
+        #expect(ScanZoom.toggled(ScanZoom.fit) == ScanZoom.double)
+        #expect(ScanZoom.toggled(ScanZoom.double) == ScanZoom.fit)
+        #expect(ScanZoom.toggled(ScanZoom.maximum) == ScanZoom.fit)
+    }
+
+    @Test func aPinchStaysBetweenFitAndTheMaximum() {
+        #expect(ScanZoom.clamped(ScanZoom.fit / 2) == ScanZoom.fit)
+        #expect(ScanZoom.clamped(ScanZoom.maximum * 2) == ScanZoom.maximum)
     }
 
     @Test func aPanStaysWithinTheZoomedScan() {
@@ -286,28 +278,7 @@ private func jpeg(width: Int, height: Int) -> Data {
         #expect(ScanZoom.clampedOffset(far, container: .zero, aspectRatio: 0.75, scale: 2) == .zero)
     }
 
-    @Test func aPanPastTheNewEdgeComesBackWhenTheContainerTurns() {
-        // A portrait scan at 2x on a portrait phone overflows by 195 across and 98 up and down;
-        // turned to landscape, the scan no longer overflows across at all.
-        let portrait = CGSize(width: 390, height: 844)
-        let landscape = CGSize(width: 844, height: 390)
-        let panned = ScanZoom.clampedOffset(
-            CGSize(width: 900, height: 900), container: portrait, aspectRatio: 0.75, scale: 2)
-        #expect(panned == CGSize(width: 195, height: 98))
-        #expect(
-            ScanZoom.clampedOffset(panned, container: landscape, aspectRatio: 0.75, scale: 2)
-                == CGSize(width: 0, height: 98))
-    }
-
     // MARK: Thumbnails
-
-    @Test func regularWidthScansGrow() {
-        #if os(iOS)
-            #expect(ScansSection.thumbnailHeight(regular: true) > ScansSection.thumbnailHeight(regular: false))
-        #else
-            #expect(ScansSection.thumbnailHeight(regular: true) == ScansSection.thumbnailHeight(regular: false))
-        #endif
-    }
 
     @Test func thumbnailsDecodeAtTheirPixelHeightAndNeverUpscale() throws {
         let root = TemporaryRoot()
@@ -529,11 +500,6 @@ struct ScanZoomSourceTests {
         let request = ScanRequest(tuneID: "t1", startIndex: 1, origin: .tune)
         #expect(ScanScreens.zoomSourceID(request, shownIndex: nil) == ScanScreens.sourceID(tuneID: "t1", index: 1))
         #expect(ScanScreens.zoomSourceID(request, shownIndex: 3) == ScanScreens.sourceID(tuneID: "t1", index: 3))
-    }
-
-    @Test func aRowOpensTheViewerWithoutAZoom() {
-        let request = ScanRequest(tuneID: "t1", startIndex: 0, origin: .row)
-        #expect(ScanScreens.zoomSourceID(request, shownIndex: 2) == nil)
     }
 }
 

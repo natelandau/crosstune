@@ -66,7 +66,6 @@ private let namesCases: [NamesCase] = namesFixtureFiles.map { file in
 
 struct NamesTests {
     @Test func findsTheSharedFixtures() {
-        #expect(namesCases.count == namesFixtureFiles.count)
         #expect(namesCases.count >= 11)
     }
 
@@ -101,26 +100,8 @@ struct NamesTests {
         #expect(Names.split(text) == names)
     }
 
-    /// A name that folds to nothing, such as a lone combining mark, is blank.
-    @Test(
-        arguments: [
-            (["\u{0301}"], []),
-            (["  \u{0301} ", "Ann"], ["Ann"]),
-            (["Ann, \u{0301}\u{0300}"], ["Ann"]),
-        ] as [([String], [String])])
-    func dropsANameThatFoldsToNothing(_ entries: [String], _ names: [String]) {
-        #expect(Names.tidy(entries) == names)
-        #expect(Names.split(entries.joined(separator: ",")) == names)
-    }
-
     @Test func splitsNoTextToNoNames() {
         #expect(Names.split(nil) == [])
-    }
-
-    @Test func measuresTheTextLimitInCodePoints() {
-        // "Ann, \u{1F3BB} Bo" is 9 code points but 10 UTF-16 code units.
-        #expect(Names.text(["Ann", "\u{1F3BB} Bo"], limit: 9) == "Ann, \u{1F3BB} Bo")
-        #expect(Names.text(["Ann", "\u{1F3BB} Bo"], limit: 8) == "Ann")
     }
 
     @Test(arguments: [

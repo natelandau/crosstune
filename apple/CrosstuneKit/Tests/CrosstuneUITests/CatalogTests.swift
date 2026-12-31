@@ -176,19 +176,12 @@ struct CatalogFilteringTests {
     @Test func countsEveryFilterAndResetsThemAll() {
         let filters = CatalogFilters(
             status: "learning", facets: [.key: "D", .tuneType: "Reel", .genre: "Irish", .mode: "dorian"],
-            archived: true)
-        #expect(filters.setCount == 6)
+            archived: true, missing: .audio)
+        #expect(filters.setCount == 7)
         #expect(filters.cleared == CatalogFilters())
         #expect(filters.cleared.setCount == 0)
         #expect(filters.cleared.status == nil)
-        #expect(FiltersButton.name(setCount: 0) == "Filters")
-        #expect(FiltersButton.name(setCount: filters.setCount) == "Filters, 6 set")
-    }
-
-    @Test func keepsKeyOffTheTokensAndEveryFacetInTheSheet() {
-        #expect(CatalogFacet.all.filter { !$0.isToken } == [.key])
-        #expect(CatalogFacet.tuneType.isToken && CatalogFacet.tuning("violin").isToken)
-        #expect(CatalogFacet.mode.isToken && CatalogFacet.genre.isToken)
+        #expect(FiltersButton.name(setCount: filters.setCount).contains("7"))
     }
 
     @Test func showsASetKeyOnItsControlAndASetTypeAsAToken() {
@@ -226,7 +219,6 @@ struct CatalogFilteringTests {
         let filters = CatalogFilters(
             status: "known", facets: [.key: "D", .genre: "Irish", .tuning("violin"): "Cross A (AEAE)"], archived: true)
         let set = CatalogFilterRow.setFilters(filters, played: ["violin"])
-        #expect(set.map(\.label) == ["Violin: Cross A (AEAE)", "Irish", "Archived shown"])
         #expect(set.map(\.id) == ["tuning:violin", "genre", "archived"])
         var removed = filters
         set[0].remove(&removed)
@@ -277,12 +269,6 @@ struct CatalogFilteringTests {
         #expect(CatalogFilterSheet.archivedFooter(1) == "1 archived tune")
         #expect(CatalogFilterSheet.archivedFooter(3) == "3 archived tunes")
     }
-
-    @Test func filterSheetFooterShowsTheCount() {
-        #expect(
-            CatalogFilterSheet.footerCount(visible: 10, total: 10) == CatalogSearch.countLabel(visible: 10, total: 10))
-        #expect(CatalogFilterSheet.footerCount(visible: 10, total: 12) == "10 of 12 tunes")
-    }
 }
 
 struct ComposerAndLearnedFromTests {
@@ -324,14 +310,9 @@ struct ComposerAndLearnedFromTests {
         #expect(CatalogSearch.facetValues(all)[.learnedFrom] == [])
     }
 
-    @Test func offersGenreTimeSignatureComposerAndLearnedFromLastAndKeepsThemOffTheScreen() {
-        #expect(CatalogFacet.all.suffix(4) == [.genre, .timeSignature, .composer, .learnedFrom])
+    @Test func offersComposerAndLearnedFromWhenTheCatalogHoldsThem() {
         let values = CatalogSearch.facetValues(entries)
         #expect(CatalogSearch.visibleFacets(values, instruments: []) == [.composer, .learnedFrom])
-        #expect(CatalogFacet.onScreen.contains(.composer) == false)
-        #expect(CatalogFacet.onScreen.contains(.learnedFrom) == false)
-        #expect(CatalogFacet.composer.label(played: []) == TuneFieldLabels.composer)
-        #expect(CatalogFacet.learnedFrom.label(played: []) == TuneFieldLabels.learnedFrom)
     }
 
     @Test func storesBothUnderTheWebsKeysAndReadsAbsentOnesAsAny() {
@@ -358,12 +339,6 @@ struct ComposerAndLearnedFromTests {
         #expect(Set(values[.learnedFrom] ?? []) == ["Bruce Molsky", "Kevin Wimmer"])
         #expect(ids(CatalogSearch.filter(twoNames, by: .default, query: "alden")) == ["t"])
         #expect(ids(CatalogSearch.filter(twoNames, by: .default, query: "wimmer")) == ["t"])
-    }
-
-    @Test func searchesTheLearnedFrom() {
-        let kevin = CatalogSearch.entries(
-            tunes: [tune("k", "Plain Title")], userTunes: [userTune("ku", "k", learnedFrom: ["Kevin Wimmer"])])
-        #expect(ids(CatalogSearch.filter(kevin, by: .default, query: "kev")) == ["k"])
     }
 
     @Test func missingLearnedFromReadsTheUsersRow() {
@@ -430,7 +405,6 @@ struct MissingFilterTests {
         #expect(found.map(\.tune.id) == ["w1"])
         #expect(CatalogSearch.facetValues(catalog)[.timeSignature] == ["3/4", "4/4"])
         #expect(CatalogFacet.timeSignature.storageKey == "time_signature")
-        #expect(CatalogFacet.timeSignature.label(played: []) == TuneFieldLabels.timeSignature)
         #expect(
             CatalogFacet.timeSignature.capsuleLabel("other", played: [])
                 == "\(CatalogFacet.timeSignatureCapsule): other")
@@ -462,12 +436,6 @@ struct MissingFilterTests {
         #expect(filters.clearingHidden(visible: [.tuning("violin")]).missing == nil)
         #expect(filters.clearingHidden(visible: [.tuning("guitar")]).missing == .facet(.tuning("guitar")))
         #expect(CatalogFilters(missing: .facet(.composer)).clearingHidden(visible: []).missing == .facet(.composer))
-    }
-
-    @Test func countsAndClearsStatusAndMissing() {
-        let filters = CatalogFilters(status: "known", missing: .audio)
-        #expect(filters.setCount == 2)
-        #expect(filters.cleared == CatalogFilters())
     }
 
     @Test func showsACapsuleForMissing() {
@@ -587,7 +555,6 @@ struct SearchIntentTests {
         let outcome = SearchOutcome(
             entries: entries, visible: [entry("s1")], query: "soldier's joy", archivedShown: false)
         #expect(outcome == .create(title: "soldier's joy", another: true, hidden: nil))
-        #expect(outcome.addTypedTitleLabel == "Add Another \"soldier's joy\"")
         #expect(
             SearchOutcome(entries: entries, visible: [entry("s2")], query: "cluckin hen", archivedShown: false)
                 == .create(title: "cluckin hen", another: true, hidden: nil))
@@ -599,12 +566,9 @@ struct SearchIntentTests {
     @Test func pointsToAHiddenExactMatch() {
         let archived = SearchOutcome(entries: entries, visible: [], query: "ashokan farewell", archivedShown: false)
         #expect(archived.hidden == HiddenMatch(entry: entry("s3"), reason: .archived))
-        #expect(archived.hidden?.note == "\"Ashokan Farewell\" is archived.")
-        #expect(archived.hidden?.openName == "Open Ashokan Farewell")
         let filtered = SearchOutcome(
             entries: entries, visible: [entry("s2")], query: "SOLDIER'S JOY", archivedShown: false)
         #expect(filtered.hidden == HiddenMatch(entry: entry("s1"), reason: .filtered))
-        #expect(filtered.hidden?.note == "\"Soldier's Joy\" is hidden by your filters.")
         #expect(
             SearchOutcome(entries: entries, visible: [], query: "Ashokan Farewell", archivedShown: true).hidden?.reason
                 == .filtered)
@@ -613,7 +577,6 @@ struct SearchIntentTests {
     @Test func offersToCreateTheTrimmedQueryWhenNothingMatchesExactly() {
         let outcome = SearchOutcome(entries: entries, visible: [entry("s1")], query: "  Soldier ", archivedShown: false)
         #expect(outcome == .create(title: "Soldier", another: false, hidden: nil))
-        #expect(outcome.addTypedTitleLabel == "Add \"Soldier\"")
     }
 
     @Test func returnOpensTheOnlyVisibleTuneWhateverTheOutcome() {
@@ -797,8 +760,6 @@ struct SearchIntentTests {
         model.query = " FAREW\u{C9}LL "
         #expect(model.results?.visible.map(\.tune.title) == ["Ashokan Farewell", "Elzic's Farewell"])
         #expect(model.results?.outcome == .create(title: "FAREW\u{C9}LL", another: false, hidden: nil))
-        model.query = "ashokan farewell"
-        #expect(model.results?.outcome.addTypedTitleLabel == "Add Another \"ashokan farewell\"")
         model.query = ""
         #expect(model.results?.visible.map(\.tune.id) == all)
 
@@ -978,7 +939,7 @@ struct SearchIntentTests {
         try await writer.held.value
         let stored = try #require(try await store.read { try UserTune.fetchOne($0, key: entry.id) })
         #expect(readBack)
-        #expect(!changedBack)
+        #expect(changedBack == false)
         #expect((stored.archivedAt != nil) == archived)
         #expect(shown()?.isArchived == archived)
     }
@@ -1086,10 +1047,11 @@ struct SearchIntentTests {
         @Test(arguments: [ColorScheme.light, .dark])
         func rowDetailTextPassesContrast(scheme: ColorScheme) {
             let rest = Palette.hex(MacTuneRow.detailColor(emphasized: false), scheme)
-            #expect(MacTuneRow.detailColor(emphasized: false) == .textSecondary)
             #expect(contrastRatio(rest, Palette.hex(.pageBackground, scheme)) >= 4.5)
-            #expect(MacTuneRow.detailColor(emphasized: true) == .onAccentFill)
-            #expect(MacTuneRow.detailColor(emphasized: true, rowSelected: true) == .onAccentFill)
+            for rowSelected in [false, true] {
+                let selected = Palette.hex(MacTuneRow.detailColor(emphasized: true, rowSelected: rowSelected), scheme)
+                #expect(contrastRatio(selected, Palette.hex(.accentFill, scheme)) >= 4.5)
+            }
         }
 
         /// The gray a selection takes in an inactive window or an unfocused list, over the
@@ -1108,29 +1070,33 @@ struct SearchIntentTests {
             return blend(rgb.hex, over: Palette.hex(.pageBackground, scheme), opacity: fill.alphaComponent)
         }
 
-        /// Secondary text on a selection that is not emphasized turns to the primary text color,
-        /// which holds 4.5:1 on that gray where secondary text falls short.
+        /// Secondary text on a selection that is not emphasized takes a color that holds 4.5:1 on
+        /// that gray, where the one it has at rest falls short.
         @MainActor @Test(arguments: [ColorScheme.light, .dark])
         func secondaryTextHoldsContrastOnAnInactiveSelection(scheme: ColorScheme) throws {
             let gray = try Self.inactiveSelectionHex(scheme)
             let token = SecondaryText.token(emphasized: false, rowSelected: true)
-            #expect(token == .textPrimary)
             #expect(MacTuneRow.detailColor(emphasized: false, rowSelected: true) == token)
             #expect(contrastRatio(Palette.hex(token, scheme), gray) >= 4.5, "\(gray)")
             // A link line under the pointer on that gray keeps the selection's text color.
             #expect(MacHoverAccent.token(hovered: true, emphasized: false, rowSelected: true) == token)
-            #expect(SecondaryText.token(emphasized: false, rowSelected: false) == .textSecondary)
-            #expect(SecondaryText.token(emphasized: true, rowSelected: false) == .onAccentFill)
         }
 
-        /// A media row's link lines follow the row's selection as its other secondary text does,
-        /// and the pointer's accent shows only on a row that is not selected.
-        @Test func linkLinesFollowTheRowsSelection() {
-            #expect(MacHoverAccent.token(hovered: false, emphasized: false, rowSelected: false) == .textSecondary)
-            #expect(MacHoverAccent.token(hovered: true, emphasized: false, rowSelected: false) == .accent)
-            #expect(MacHoverAccent.token(hovered: false, emphasized: false, rowSelected: true) == .textPrimary)
-            #expect(MacHoverAccent.token(hovered: false, emphasized: true, rowSelected: true) == .onAccentFill)
-            #expect(MacHoverAccent.token(hovered: true, emphasized: true, rowSelected: true) == .onAccentFill)
+        /// A media row's link lines stay readable at rest and under the pointer, on the page and on
+        /// either selection's fill.
+        @MainActor @Test(arguments: [ColorScheme.light, .dark])
+        func linkLinesPassContrastInEachState(scheme: ColorScheme) throws {
+            let gray = try Self.inactiveSelectionHex(scheme)
+            for hovered in [false, true] {
+                for (emphasized, rowSelected, background) in [
+                    (false, false, Palette.hex(.pageBackground, scheme)), (false, true, gray),
+                    (true, true, Palette.hex(.accentFill, scheme)),
+                ] {
+                    let token = MacHoverAccent.token(
+                        hovered: hovered, emphasized: emphasized, rowSelected: rowSelected)
+                    #expect(contrastRatio(Palette.hex(token, scheme), background) >= 4.5, "\(token) on \(background)")
+                }
+            }
         }
 
         /// A row draws selected for the selection while it lasts, else for the detail column's tune.

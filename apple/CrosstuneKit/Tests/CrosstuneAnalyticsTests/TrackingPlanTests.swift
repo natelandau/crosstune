@@ -295,6 +295,7 @@ func theScreenEventCarriesThePlansProperties(screen: Screen) throws {
     let properties = try #require(plan.events["$screen"]?.properties)
     let sent = PostHogSink.screenProperties(for: screen)
     #expect(Set(sent.keys) == Set(properties.keys))
+    #expect(sent["screen"] == .string(screen.rawValue))
     for (key, value) in sent {
         #expect(plan.allows(value, as: try #require(properties[key])))
     }

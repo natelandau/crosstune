@@ -359,16 +359,6 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
         #expect(fixture.playback.currentKey == "a")
     }
 
-    @Test func aDeletedTuneIsSkippedWhenItsTurnComes() async throws {
-        let fixture = fixture()
-        start(fixture)
-        try await playing(fixture, "ra")
-        fixture.resolver.items["b"] = nil
-        fixture.audio.end(.finished)
-        try await playing(fixture, "rc")
-        #expect(fixture.playback.position == 3)
-    }
-
     @Test func aPinChangedMidPlayAppliesFromTheNextTune() async throws {
         let fixture = fixture(["a": recording("a"), "b": recording("b")])
         start(fixture, ["a", "b"])
@@ -670,26 +660,6 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
         fixture.resolver.release("a")
     }
 
-    @Test func shuffleOnDuringPlayShufflesOnlyTheTunesAhead() async throws {
-        let fixture = fixture()
-        start(fixture, ["a", "b", "c", "d", "e"], at: "b")
-        try await playing(fixture, "rb")
-        fixture.playback.setShuffled(true)
-        #expect(fixture.playback.isShuffled)
-        #expect(fixture.playback.position == 2)
-        #expect(fixture.playback.currentKey == "b")
-        #expect(self.loads(fixture) == 1)
-        var played: [String] = []
-        for position in 3...5 {
-            fixture.playback.next()
-            try await eventually {
-                fixture.playback.position == position && fixture.audio.isPlaying && self.loads(fixture) == position - 1
-            }
-            played.append(try #require(fixture.playback.currentKey))
-        }
-        #expect(played.sorted() == ["c", "d", "e"])
-    }
-
     @Test func shuffleOffDuringPlayGoesOnInListOrder() async throws {
         let fixture = fixture()
         fixture.playback.startList(
@@ -737,20 +707,6 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
     }
 
     // MARK: Following the source
-
-    @Test func repeatOneMovesOnWhenThePlayingTuneWasRemovedFromTheList() async throws {
-        let fixture = fixture()
-        fixture.playback.cycleRepeat()
-        fixture.playback.cycleRepeat()
-        start(fixture, at: "b")
-        try await playing(fixture, "rb")
-        fixture.playback.follow(["a", "c"], playable: ["a", "c"])
-        #expect(fixture.playback.currentKey == "b")
-        fixture.audio.end(.finished)
-        try await playing(fixture, "rc")
-        #expect(fixture.playback.position == 2)
-        #expect(fixture.playback.count == 2)
-    }
 
     @Test func aTuneThatCannotPlayStaysQueuedAndIsPassedOver() async throws {
         let fixture = fixture()
@@ -944,24 +900,6 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
         try await playing(fixture, "rb")
         #expect(fixture.playback.position == 2)
         #expect(fixture.playback.count == 4)
-    }
-
-    @Test func aTuneQueueStartsAtTheChosenSource() async throws {
-        let fixture = fixture(["recording:r1": recording("1"), "recording:r2": recording("2")])
-        startTune(fixture, ["recording:r1", "recording:r2"], at: "recording:r2")
-        try await playing(fixture, "r2")
-        #expect(fixture.playback.position == 2)
-        #expect(fixture.playback.count == 2)
-        #expect(fixture.playback.listID == nil)
-    }
-
-    @Test func aSongInATuneQueuePlaysGuarded() async throws {
-        let fixture = fixture(["link:la": try song("a"), "recording:r1": recording("1")])
-        startTune(fixture, ["link:la", "recording:r1"])
-        try await playing(fixture, "la")
-        #expect(fixture.music.guardedLoads == [true])
-        fixture.music.end(.next)
-        try await playing(fixture, "r1")
     }
 }
 

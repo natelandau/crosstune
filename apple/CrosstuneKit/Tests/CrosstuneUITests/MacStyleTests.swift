@@ -65,15 +65,6 @@
             }
         }
 
-        /// A set filter's label on its accent tint, over the backgrounds a filter row sits on.
-        @Test(arguments: [ColorScheme.light, .dark], [Palette.Token.pageBackground, .surface])
-        func setLabelPassesContrastOnItsTint(scheme: ColorScheme, background: Palette.Token) {
-            let accent = Palette.hex(.accent, scheme)
-            let label = Palette.onTintIsAccent(scheme) ? accent : Palette.hex(.textPrimary, scheme)
-            let tint = blend(accent, over: Palette.hex(background, scheme), opacity: Palette.tintOpacity(scheme))
-            #expect(contrastRatio(label, tint) >= 4.5)
-        }
-
         /// The undo banner is the primary text color with the page background's color for its
         /// words and the other appearance's accent for Undo, each at 4.5:1.
         @Test(arguments: [ColorScheme.light, .dark])
@@ -81,7 +72,6 @@
             let fill = Palette.hex(.textPrimary, scheme)
             #expect(contrastRatio(Palette.hex(.pageBackground, scheme), fill) >= 4.5)
             #expect(contrastRatio(Palette.hex(.inverseAccent, scheme), fill) >= 4.5)
-            #expect(resolved(Palette.inverseAccent, in: scheme) == Palette.hex(.inverseAccent, scheme).lowercased())
         }
 
         /// The Mac scrubber draws in palette roles, never a system fill.

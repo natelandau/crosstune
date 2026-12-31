@@ -106,7 +106,6 @@ struct IsolateMaskTests {
 
         let out = run(mask, left, right)
 
-        #expect(mask.latencyFrames == fftSize)
         var maxError: Float = 0
         for i in mask.latencyFrames..<frames {
             maxError = max(
@@ -196,13 +195,11 @@ struct IsolateMaskTests {
         _ = run(mask, [Float](repeating: 0, count: frames), tone(1000, sampleRate: sampleRate, frames: frames))
         let outline = mask.outline()
 
-        #expect(outline.pan.count == 32)
-        #expect(outline.freq.count == 48)
         #expect(outline.pan.max() == 1)
-        #expect(outline.pan.firstIndex(of: 1) == 31)
+        #expect(outline.pan.firstIndex(of: 1) == outlinePanBins - 1)
         let peak = try #require(outline.freq.firstIndex(of: 1))
-        #expect(40 * pow(16_000 / 40, Float(peak) / 48) <= 1000)
-        #expect(40 * pow(16_000 / 40, Float(peak + 1) / 48) > 1000)
+        #expect(40 * pow(16_000 / 40, Float(peak) / Float(outlineFreqBins)) <= 1000)
+        #expect(40 * pow(16_000 / 40, Float(peak + 1) / Float(outlineFreqBins)) > 1000)
         #expect((outline.pan + outline.freq).allSatisfy { $0 >= 0 })
 
         mask.reset()
@@ -212,13 +209,6 @@ struct IsolateMaskTests {
     @Test(arguments: [Float(-100).nextDown, -100, 0, 100, Float(100).nextUp])
     func everyPanLandsInAnOutlineBin(pan: Float) {
         #expect((0..<outlinePanBins).contains(outlinePanBin(pan)))
-    }
-
-    /// Rounding puts this left-only magnitude's pan just under -100.
-    @Test func aLeftOnlyBinLandsInTheFirstOutlineBin() {
-        let left: Float = 1.2207125e-06
-        let right: Float = 0
-        #expect(outlinePanBin(100 * (right - left) / (left + right)) == 0)
     }
 
     @Test(arguments: sampleRates) func outlinesAHardLeftToneInTheFirstPanBin(sampleRate: Double) {

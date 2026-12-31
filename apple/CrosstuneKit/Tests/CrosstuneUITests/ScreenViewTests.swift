@@ -44,14 +44,6 @@ struct ScreenViewTests {
         #expect(wrong.isEmpty, "Add exactly one: \(wrong)")
     }
 
-    @Test func aCommentNamingTheModifierIsNotAUse() {
-        let text = """
-            // Not here: .screenView(.stats)
-            List {}.screenView(.catalog)  // nor .screenView(.tune)
-            """
-        #expect(Self.uses(text) == ["catalog"])
-    }
-
     @Test func noOtherFileReportsAScreen() throws {
         let known = Set(Self.expected.map(\.file) + ["Shell/ScreenView.swift"])
         var extra: [String] = []

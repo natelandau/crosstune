@@ -6,16 +6,17 @@ import Testing
 @testable import CrosstuneAudio
 
 @Suite(.timeLimit(.minutes(1))) struct CaptureWriterTests {
-    @Test func convertsAStereoInputToMono48kHzAAC() async throws {
+    @Test(arguments: [(1, 64_000), (2, 256_000)])
+    func convertsAStereoInputToAACWithTheChannelsAskedFor(channels: Int, bitrate: Int) async throws {
         let root = TemporaryRoot()
         let folder = try root.folder()
         let url = captureURL(in: folder)
 
-        let writer = try writeTone(to: url, seconds: 1)
+        let writer = try writeTone(to: url, seconds: 1, bitrate: bitrate, channels: channels)
 
         let file = try AVAudioFile(forReading: url)
         #expect(file.fileFormat.sampleRate == 48_000)
-        #expect(file.fileFormat.channelCount == 1)
+        #expect(Int(file.fileFormat.channelCount) == channels)
         #expect(file.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatMPEG4AAC)
         #expect(abs(writer.duration - 1) < 0.01)
         #expect(abs(try await duration(of: url) - 1) < 0.1)
@@ -32,19 +33,6 @@ import Testing
         try writeTone(to: url, seconds: 0.5, bitrate: bitrate, channels: channels)
 
         #expect(try await duration(of: url) > 0.4)
-    }
-
-    @Test func writesAStereoFileFromAStereoInput() throws {
-        let root = TemporaryRoot()
-        let folder = try root.folder()
-        let url = captureURL(in: folder)
-
-        try writeTone(to: url, seconds: 1, bitrate: 256_000, channels: 2)
-
-        let file = try AVAudioFile(forReading: url)
-        #expect(file.fileFormat.channelCount == 2)
-        #expect(file.fileFormat.sampleRate == 48_000)
-        #expect(file.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatMPEG4AAC)
     }
 
     @Test func fillsBothChannelsWhenAMonoInputFeedsAStereoFile() throws {
@@ -119,24 +107,24 @@ import Testing
 }
 
 struct InputLevelsTests {
-    @Test func measuresSixtyLevelsASecondAsRootMeanSquare() {
+    @Test func measuresEachLevelAsRootMeanSquare() {
         var meter = LevelMeter()
 
         let levels = meter.levels(of: sineBuffer(seconds: 1, sampleRate: 48_000, channels: 1))
 
-        #expect(levels.count == 60)
+        #expect(levels.count == InputLevels.perSecond)
         // A sine's RMS is its amplitude over the square root of two.
         #expect(levels.allSatisfy { abs($0 - 0.5 / Float(2).squareRoot()) < 0.01 })
     }
 
-    @Test func holdsSixtyASecondAcrossBuffersThatSplitASlice() {
+    @Test func holdsTheLevelRateAcrossBuffersThatSplitASlice() {
         var meter = LevelMeter()
         var count = 0
 
-        // 4096-frame buffers end partway through an 800-frame slice every time.
+        // 4096-frame buffers end partway through a slice.
         for _ in 0..<47 { count += meter.levels(of: sineBuffer(seconds: 4096 / 48_000, sampleRate: 48_000)).count }
 
-        #expect(count == 47 * 4096 / 800)
+        #expect(count == 47 * 4096 / (48_000 / InputLevels.perSecond))
     }
 
     @Test func takesTheLoudestChannel() {

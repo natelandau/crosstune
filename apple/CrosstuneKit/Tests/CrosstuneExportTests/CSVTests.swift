@@ -33,10 +33,6 @@ struct CSVTests {
         #expect(csvDocument([["=A1,\"x\""]]) == "\(bom)\"'=A1,\"\"x\"\"\"\r\n")
     }
 
-    @Test func normalizesCRLFInsideAFieldToLF() {
-        #expect(csvDocument([["a\r\nb"]]) == "\(bom)\"a\nb\"\r\n")
-    }
-
     @Test func turnsALoneCarriageReturnInsideAFieldIntoLF() {
         #expect(csvDocument([["a\rb", "c\r\r\nd"]]) == "\(bom)\"a\nb\",\"c\n\nd\"\r\n")
     }

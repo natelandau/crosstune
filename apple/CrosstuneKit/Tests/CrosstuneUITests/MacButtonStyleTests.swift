@@ -12,14 +12,6 @@
             .primary, .secondary, .neutral, .outlined, .destructiveFilled, .record,
         ]
 
-        /// An inactive window draws the same fills as a key one.
-        @Test func styleNeverReadsWindowActiveState() throws {
-            let file = SourceScan.files().first { $0.lastPathComponent == "MacButtonStyle.swift" }
-            let text = SourceScan.withoutComments(try SourceScan.text(at: try #require(file)))
-            #expect(text.contains("controlActiveState") == false)
-            #expect(text.contains("appearsActive") == false)
-        }
-
         private static let states: [MacPressState] = [.rest, .hover, .pressed]
 
         private static func rgb(_ token: Palette.Token, _ scheme: ColorScheme) -> KeyColor.RGB {
@@ -50,15 +42,6 @@
                     #expect(
                         contrastRatio(label, Self.rgb(container.fill, scheme)) >= 4.5, "\(role) on \(container)")
                 }
-            }
-        }
-
-        /// A disabled Filled button, plain or destructive, drops its fill for the outline; every
-        /// other role fades as a whole.
-        @Test func disabledFilledDrawsTheOutline() {
-            for role in MacButtonStyle.Role.allCases {
-                let filled = role == .primary || role == .destructiveFilled
-                #expect(MacButtonStyle.dropsFillWhenDisabled(role) == filled, "\(role)")
             }
         }
 

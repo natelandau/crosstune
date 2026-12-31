@@ -115,7 +115,7 @@ private struct DiskFull: Error {}
 
         #expect(model.finishHandOff(delivered: true) == .delivered(leftOut: nil))
         #expect(model.prepared == nil)
-        #expect(!exists(result.folder))
+        #expect(exists(result.folder) == false)
         #expect(sent.events.withLock { $0 } == [.recordingExported(method: .save, count: 1, fetched: 1, skipped: 0)])
     }
 
@@ -124,7 +124,7 @@ private struct DiskFull: Error {}
         let model = model(result)
         await model.start()?.value
         #expect(model.finishHandOff(delivered: false) == .backedOut)
-        #expect(!exists(result.folder))
+        #expect(exists(result.folder) == false)
         #expect(sent.events.withLock { $0 }.isEmpty)
     }
 
@@ -142,7 +142,7 @@ private struct DiskFull: Error {}
         #expect(sent.events.withLock { $0 }.isEmpty)
 
         done()
-        #expect(!exists(result.folder))
+        #expect(exists(result.folder) == false)
         #expect(sent.events.withLock { $0 } == [.recordingExported(method: .share, count: 1, fetched: 0, skipped: 0)])
     }
 
@@ -165,7 +165,7 @@ private struct DiskFull: Error {}
         writes.fails.withLock { $0 = false }
         #expect(await model.write(into: folder) == .delivered(leftOut: nil))
         #expect(writes.folders.withLock { $0 } == [folder])
-        #expect(!exists(result.folder))
+        #expect(exists(result.folder) == false)
         #expect(sent.events.withLock { $0 } == [.recordingExported(method: .save, count: 2, fetched: 0, skipped: 0)])
     }
 
@@ -191,7 +191,7 @@ private struct DiskFull: Error {}
         let model = model(result, request([item(), item()], delivery: .saveIntoFolder))
         await model.start()?.value
         #expect(await model.write(into: nil) == .backedOut)
-        #expect(!exists(result.folder))
+        #expect(exists(result.folder) == false)
         #expect(writes.folders.withLock { $0 }.isEmpty)
     }
 
@@ -205,7 +205,7 @@ private struct DiskFull: Error {}
         await model.start()?.value
         #expect(model.failure == RecordingText.downloadFailed)
         #expect(model.prepared == nil)
-        #expect(!exists(empty.folder))
+        #expect(exists(empty.folder) == false)
         #expect(sent.events.withLock { $0 }.isEmpty)
 
         model.retry()
@@ -245,8 +245,8 @@ private struct DiskFull: Error {}
         await gate.finish(result)
         await run?.value
         #expect(model.prepared == nil)
-        #expect(!model.isBusy)
-        #expect(!exists(result.folder))
+        #expect(model.isBusy == false)
+        #expect(exists(result.folder) == false)
     }
 
     @Test func theFileIsNamedForTheRecordingsTitleAndDateWithTheTuneAsAlbum() throws {

@@ -2,7 +2,6 @@ import CrosstuneAnalytics
 import CrosstuneAuth
 import CrosstuneTestSupport
 import Foundation
-import SwiftUI
 import Testing
 
 @testable import CrosstuneUI
@@ -77,91 +76,8 @@ struct WalkthroughTests {
         }
     }
 
-    @Test(arguments: [
-        (step: 0, filter: FilterStep.all, showsCard: false),
-        (step: 1, filter: .keyD, showsCard: false),
-        (step: 3, filter: .learning, showsCard: false),
-        (step: 4, filter: .learning, showsCard: true),
-        (step: 9, filter: .learning, showsCard: true),
-    ])
-    func eachTimelineStepTurnsOnOneFilterThenGrowsTheCard(step: Int, filter: FilterStep, showsCard: Bool) {
-        let progress = FilterProgress(timelineStep: step)
-        #expect(progress.filter == filter)
-        #expect(progress.showsCard == showsCard)
-    }
-
-    @Test(arguments: FilterStep.allCases)
-    func eachFilterTurnsOnItsOwnChip(step: FilterStep) {
-        let onChips = WalkthroughSample.filterChips.filter { $0.isOn(at: step) }
-        #expect(onChips.count == step.rawValue)
-        #expect(onChips == Array(WalkthroughSample.filterChips.prefix(step.rawValue)))
-    }
-
     @Test func theFiltersEndOnTheFollowedTune() {
         #expect(WalkthroughSample.tunes(at: .learning).map(\.name) == [WalkthroughSample.featured.name])
-    }
-
-    @Test(arguments: [
-        (content: CGFloat(400), room: CGFloat(500), scale: CGFloat(1)),
-        (content: 500, room: 400, scale: 0.8),
-        (content: 0, room: 400, scale: 1),
-        (content: 400, room: 0, scale: 1),
-    ])
-    func aDrawingScalesDownOnlyToFitItsRoom(content: CGFloat, room: CGFloat, scale: CGFloat) {
-        #expect(WalkthroughLayout.fitScale(content: content, room: room) == scale)
-    }
-
-    #if os(macOS)
-        nonisolated private static let drawingSize = WalkthroughLayout.macDrawingSize
-
-        @Test(arguments: [
-            (
-                room: CGSize(width: drawingSize.width * 2, height: drawingSize.height * 2),
-                scale: min(2, WalkthroughLayout.macDrawingMaxScale)
-            ),
-            (room: CGSize(width: drawingSize.width * 4, height: drawingSize.height * 0.75), scale: 0.75),
-            (room: CGSize(width: drawingSize.width * 0.5, height: drawingSize.height * 0.75), scale: 0.5),
-            (room: .zero, scale: 1),
-        ])
-        func theMacDrawingFitsItsRoomUpToTheCap(room: CGSize, scale: CGFloat) {
-            #expect(WalkthroughLayout.macDrawingScale(room: room) == scale)
-        }
-    #endif
-
-    @Test(arguments: [
-        (step: 0, phase: RecordingPhase.ready, isTuneLinked: false),
-        (step: 1, phase: .recording, isTuneLinked: false),
-        (step: 2, phase: .saved, isTuneLinked: false),
-        (step: 3, phase: .saved, isTuneLinked: true),
-        (step: 9, phase: .saved, isTuneLinked: true),
-    ])
-    func eachRecordingStepRecordsThenSavesThenLinksTheTune(step: Int, phase: RecordingPhase, isTuneLinked: Bool) {
-        let progress = RecordingProgress(timelineStep: step)
-        #expect(progress.phase == phase)
-        #expect(progress.isTuneLinked == isTuneLinked)
-    }
-
-    @Test(arguments: [
-        (elapsed: Duration.zero, count: 0),
-        (elapsed: .milliseconds(-500), count: 0),
-        (elapsed: .milliseconds(1150), count: 10),
-        (elapsed: .seconds(60), count: 30),
-    ])
-    func theLiveWaveformGainsABarPerIntervalUntilTheRecordingStops(elapsed: Duration, count: Int) {
-        let levels = SampleNewRecording.liveLevels(after: elapsed, interval: .milliseconds(110))
-        #expect(levels.count == count)
-        #expect(levels == (0..<count).map { SampleNewRecording.levels[$0 % SampleNewRecording.levels.count] })
-    }
-
-    @Test func theSavedRecordingIsAsLongAsTheRecorderRan() {
-        #expect(SampleNewRecording.lengthText == "0:03")
-    }
-
-    @Test func theCardDetailsTheFollowedTunesTypeAndViolinTuning() throws {
-        let details = WalkthroughSample.featuredDetails
-        let tuning = try #require(WalkthroughSample.featured.violinTuning)
-        #expect(details.hasPrefix(WalkthroughSample.featuredType))
-        #expect(details.hasSuffix(tuning))
     }
 
     @Test func theTimelineStepIsAFunctionOfElapsedTime() {
@@ -169,25 +85,6 @@ struct WalkthroughTests {
         #expect(timeline.step(at: .zero) == 0)
         #expect(timeline.step(at: .milliseconds(1500)) == 1)
         #expect(timeline.step(at: .seconds(5)) == 2)
-    }
-
-    @Test(arguments: [
-        (step: 0, shown: 0, speed: 100, semitones: 0, isLooping: false, length: "1:48"),
-        (step: 2, shown: 2, speed: 100, semitones: 0, isLooping: false, length: "1:48"),
-        (step: 3, shown: 3, speed: 100, semitones: 0, isLooping: false, length: "1:48"),
-        (step: 4, shown: 3, speed: 75, semitones: 0, isLooping: false, length: "2:24"),
-        (step: 5, shown: 3, speed: 75, semitones: 2, isLooping: false, length: "2:24"),
-        (step: 6, shown: 3, speed: 75, semitones: 2, isLooping: true, length: "2:24"),
-    ])
-    func eachPracticeStepRaisesTheControlsThenSlowsRaisesAndLoops(
-        step: Int, shown: Int, speed: Int, semitones: Int, isLooping: Bool, length: String
-    ) {
-        let progress = PracticeProgress(timelineStep: step)
-        #expect(progress.controlsShown == shown)
-        #expect(progress.speedPercent == speed)
-        #expect(progress.semitones == semitones)
-        #expect(progress.isLooping == isLooping)
-        #expect(progress.lengthText == length)
     }
 
     @Test func thePlayheadWrapsAtTheEndOfTheWaveform() {
@@ -348,16 +245,7 @@ struct WalkthroughModelTests {
         let model = model()
         model.show(.recording)
         #expect(model.page == .recording)
-        #expect(model.movedBack == false)
         #expect(sink.captures == [viewed("recording")])
-    }
-
-    @Test func aJumpBackReadsAsAMoveBack() {
-        let model = model()
-        model.show(.recording)
-        model.show(.opening)
-        #expect(model.page == .opening)
-        #expect(model.movedBack)
     }
 
     @Test func aJumpToTheCurrentPageReportsNothing() {

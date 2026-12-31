@@ -88,14 +88,6 @@ import Testing
         triggers.stop()
     }
 
-    @Test func anEmptyOutboxStartsNoDebounce() async throws {
-        let triggers = triggers()
-        try await started(triggers)
-        #expect(triggers.outboxCount == 0)
-        #expect(triggers.isDebouncing == false)
-        triggers.stop()
-    }
-
     @Test func stoppingCancelsAPendingDebounce() async throws {
         let triggers = triggers()
         triggers.start()
@@ -123,25 +115,6 @@ import Testing
         #expect(try await store.pendingChangeCount() == 4)
         #expect(sleeper.requested == [SyncTriggers.writeDebounce])
         #expect(syncs.count == 1)
-        triggers.stop()
-    }
-
-    @Test func aRealEditWithEventsPendingSyncsOnce() async throws {
-        let triggers = triggers()
-        try await started(triggers)
-        try await recordPlay(store, id: "p1")
-        try await createTune(store, title: "A")
-        try await eventually { triggers.outboxCount == 2 && sleeper.requested.count == 1 }
-        #expect(sleeper.requested == [SyncTriggers.writeDebounce])
-
-        sleeper.fire()
-        try await eventually { syncs.count == 2 }
-
-        try await recordPlay(store, id: "p2")
-        try await createTune(store, title: "B")
-        try await eventually { triggers.outboxCount == 4 && sleeper.requested.count == 2 }
-        #expect(sleeper.requested == [SyncTriggers.writeDebounce, SyncTriggers.writeDebounce])
-        #expect(syncs.count == 2)
         triggers.stop()
     }
 

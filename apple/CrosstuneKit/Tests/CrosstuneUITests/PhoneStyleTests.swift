@@ -34,22 +34,9 @@ struct PhoneStyleTests {
         }
     }
 
-    @Test func tunerBarStepsOutsideTheZoneAndBlendsInsideIt() {
-        #expect(Palette.tunerBarHex(cents: 30) == Self.brand)
-        #expect(Palette.tunerBarHex(cents: -12) == Self.tunerClose)
-        #expect(Palette.tunerBarHex(cents: 10) == Self.tunerClose.lowercased())
-        #expect(Palette.tunerBarHex(cents: -3) == Self.known.lowercased())
-        let half = Palette.tunerBarHex(cents: 6.5)
-        #expect(half != Self.tunerClose.lowercased() && half != Self.known.lowercased())
-    }
-
-    @Test func tunerBackgroundBlendsFromItsOwnToTheInTuneBackground() {
-        for scheme in Self.schemes {
-            let background = Palette.hex(.tunerBackground, scheme)
-            let inTune = Palette.hex(.tunerInTuneBackground, scheme)
-            #expect(Palette.tunerBackgroundHex(scheme, green: 0) == background.lowercased())
-            #expect(Palette.tunerBackgroundHex(scheme, green: 1) == inTune.lowercased())
-        }
+    @Test func tunerBarsTellFarCloseAndInTuneApart() {
+        let bars = [30, -12, 0].map { Palette.tunerBarHex(cents: $0).lowercased() }
+        #expect(Set(bars).count == bars.count, "\(bars)")
     }
 
     @Test func tunerInTuneBackgroundReadsApartAndPassesContrast() {

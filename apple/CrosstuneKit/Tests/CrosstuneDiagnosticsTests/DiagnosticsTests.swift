@@ -1,6 +1,4 @@
-import CrosstuneAnalytics
 @_spi(Testing) import CrosstuneTestSupport
-import Foundation
 import Sentry
 import Testing
 
@@ -11,28 +9,6 @@ import Testing
     #expect(Diagnostics.start(dsn: nil).isNoop)
     #expect(Diagnostics.start(dsn: "").isNoop)
     #expect(Diagnostics.start(dsn: "  \n").isNoop)
-}
-
-@Test func clientForwardsReportsAndScreens() {
-    let sink = RecordingDiagnosticsSink()
-    let client = sink.client
-
-    client.report(URLError(.badServerResponse), area: .sync)
-    client.screen(.tune)
-
-    #expect(sink.reports.count == 1)
-    #expect(sink.reports.first?.area == .sync)
-    #expect((sink.reports.first?.error as? URLError)?.code == .badServerResponse)
-    #expect(sink.screens == [.tune])
-}
-
-@Test func clientForwardsEvents() {
-    let sink = RecordingDiagnosticsSink()
-
-    sink.client.note(.sceneBackground)
-    sink.client.note(.playerClosed)
-
-    #expect(sink.events == [.sceneBackground, .playerClosed])
 }
 
 @Test func clientForwardsWarnings() {

@@ -1303,17 +1303,6 @@ private let v16Schema = """
     }
 }
 
-@Test func anOlderRowWithoutTheFieldDecodesAs440() throws {
-    let row = try UserSettings(
-        wire: [
-            "id": .string("s-1"), "created_at": .string("2026-10-22T12:00:00.000Z"),
-            "updated_at": .string("2026-10-22T12:00:00.000Z"), "server_seq": .integer(1),
-        ])
-    #expect(row.tunerA4Hz == 440)
-    #expect(row.tunerA4Hz == UserSettings.defaultTunerA4Hz)
-    #expect(row.extra["tuner_a4_hz"] == nil)
-}
-
 @Test func v23MovesSplitColumnsOutOfExtra() throws {
     let queue = try DatabaseQueue()
     try Schema.migrator.migrate(queue, upTo: "v22")

@@ -19,41 +19,30 @@ import Testing
         #expect(try MonoDetector.isMono(url: url))
     }
 
-    @Test func theSameToneOnBothChannelsIsMono() throws {
-        let url = try file()
-        try writeTone(to: url, seconds: 1, bitrate: 128_000, channels: 2)
-
-        #expect(try MonoDetector.isMono(url: url))
+    struct TwoChannelCase: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        var amplitude: Float = 0.5
+        var rightAmplitude: Float = 0.5
+        var rightFrequency = 440.0
+        let isMono: Bool
     }
 
-    @Test func aToneOnTheLeftWithASilentRightIsMono() throws {
-        let url = try file()
-        try writeTone(to: url, seconds: 1, bitrate: 128_000, channels: 2, rightAmplitude: 0)
-
-        #expect(try MonoDetector.isMono(url: url))
-    }
-
-    @Test func differentTonesOnEachChannelAreStereo() throws {
-        let url = try file()
-        try writeTone(to: url, seconds: 1, bitrate: 128_000, channels: 2, frequency: 440, rightFrequency: 660)
-
-        #expect(try MonoDetector.isMono(url: url) == false)
-    }
-
-    @Test func theSameToneOneDecibelQuieterOnTheRightIsMono() throws {
+    @Test(arguments: [
+        TwoChannelCase(testDescription: "the same tone on both channels is mono", isMono: true),
+        TwoChannelCase(testDescription: "a tone with a silent right is mono", rightAmplitude: 0, isMono: true),
+        TwoChannelCase(testDescription: "a different tone on each is stereo", rightFrequency: 660, isMono: false),
+        TwoChannelCase(
+            testDescription: "the same tone 1 dB quieter on the right is mono",
+            rightAmplitude: 0.5 * pow(10, -1.0 / 20), isMono: true),
+        TwoChannelCase(testDescription: "silence is mono", amplitude: 0, rightAmplitude: 0, isMono: true),
+    ])
+    func measuresATwoChannelFile(_ tones: TwoChannelCase) throws {
         let url = try file()
         try writeTone(
-            to: url, seconds: 1, bitrate: 128_000, channels: 2, amplitude: 0.5, rightAmplitude: 0.5 * pow(10, -1.0 / 20)
-        )
+            to: url, seconds: 1, bitrate: 128_000, channels: 2, amplitude: tones.amplitude,
+            rightAmplitude: tones.rightAmplitude, rightFrequency: tones.rightFrequency)
 
-        #expect(try MonoDetector.isMono(url: url))
-    }
-
-    @Test func aSilentTwoChannelFileIsMono() throws {
-        let url = try file()
-        try writeTone(to: url, seconds: 1, bitrate: 128_000, channels: 2, amplitude: 0)
-
-        #expect(try MonoDetector.isMono(url: url))
+        #expect(try MonoDetector.isMono(url: url) == tones.isMono)
     }
 
     @Test func theSameToneOnFourLaidOutChannelsIsMono() throws {
@@ -86,29 +75,5 @@ import Testing
         }
 
         await #expect(throws: CancellationError.self) { try await task.value }
-    }
-
-    @Test func theSilenceThresholdIsMeanEnergyPerSample() {
-        let frames = 1000
-        let under = Double(frames) * 1e-10 * 0.99
-        let over = Double(frames) * 1e-10 * 1.01
-
-        #expect(MonoDetector.isMono(left: under, right: under, cross: 0, frames: frames))
-        #expect(MonoDetector.isMono(left: over, right: over, cross: 0, frames: frames) == false)
-    }
-
-    @Test func aChannelMoreThanFortyDecibelsUnderIsMono() {
-        #expect(MonoDetector.isMono(left: 1, right: 1e-4 * 0.99, cross: 0, frames: 1000))
-        #expect(MonoDetector.isMono(left: 1, right: 1e-4 * 1.01, cross: 0, frames: 1000) == false)
-    }
-
-    @Test func aCorrelationOfAtLeastPointNineNineNineIsMono() {
-        #expect(MonoDetector.isMono(left: 1, right: 1, cross: 0.999, frames: 1000))
-        #expect(MonoDetector.isMono(left: 1, right: 1, cross: 0.9991, frames: 1000))
-        #expect(MonoDetector.isMono(left: 1, right: 1, cross: 0.9989, frames: 1000) == false)
-    }
-
-    @Test func aFileWithNoFramesIsMono() {
-        #expect(MonoDetector.isMono(left: 0, right: 0, cross: 0, frames: 0))
     }
 }

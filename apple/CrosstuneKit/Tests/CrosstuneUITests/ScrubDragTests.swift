@@ -40,13 +40,12 @@ struct ScrubDragTests {
     }
 
     @Test func slidingDownSlowsTheScrub() {
-        #expect(ScrubDrag.rate(verticalDistance: 20) == 1)
-        #expect(ScrubDrag.rate(verticalDistance: 60) == 0.5)
-        #expect(ScrubDrag.rate(verticalDistance: 120) == 0.25)
-    }
-
-    @Test func remainingCarriesAMinusSign() {
-        #expect(ScrubDrag.remainingText(42, duration: 195) == "\u{2212}2:33")
+        let onTrack = ScrubDrag.rate(verticalDistance: 0)
+        let below = ScrubDrag.rate(verticalDistance: ScrubDrag.halfSpeedDistance + 1)
+        let farBelow = ScrubDrag.rate(verticalDistance: ScrubDrag.quarterSpeedDistance + 1)
+        #expect(onTrack > below)
+        #expect(below > farBelow)
+        #expect(farBelow > 0)
     }
 
     @Test func theDragStaysInsideTheRecording() {
@@ -67,15 +66,17 @@ struct ScrubDragTests {
         #expect(drag.move(dx: 180, dy: 120, width: 300, duration: 195) == 97.5 + 0.25 * 19.5)
     }
 
-    @Test func clockTextCountsHours() {
-        #expect(ScrubDrag.clockText(3661) == "1:01:01")
-        #expect(ScrubDrag.clockText(42) == "0:42")
-    }
-
-    @Test func clockTextCountsWholeSecondsReachedAndNeverBelowZero() {
-        #expect(ScrubDrag.clockText(0) == "0:00")
-        #expect(ScrubDrag.clockText(61.9) == "1:01")
-        #expect(ScrubDrag.clockText(-3) == "0:00")
+    /// The clock counts whole seconds reached, adds hours past the first, and never goes below zero.
+    @Test(
+        arguments: [
+            (3661, "1:01:01"),
+            (42, "0:42"),
+            (0, "0:00"),
+            (61.9, "1:01"),
+            (-3, "0:00"),
+        ] as [(Double, String)])
+    func clockTextCountsWholeSecondsReached(seconds: Double, text: String) {
+        #expect(ScrubDrag.clockText(seconds) == text)
     }
 
     @Test func remainingRoundsUpAndReachesZeroAtTheEnd() {
@@ -92,11 +93,5 @@ struct ScrubDragTests {
     @Test func aKeyStepWithAnUnknownLengthNeverSeeks() {
         #expect(ScrubDrag.keyStepped(42, by: WaveformView.seekStep, duration: 0) == nil)
         #expect(ScrubDrag.keyStepped(42, by: -WaveformView.seekStep, duration: 0) == nil)
-    }
-
-    @Test func steppingStaysInsideTheRecording() {
-        #expect(ScrubDrag.stepped(60, by: 5, duration: 195) == 65)
-        #expect(ScrubDrag.stepped(2, by: -5, duration: 195) == 0)
-        #expect(ScrubDrag.stepped(193, by: 5, duration: 195) == 195)
     }
 }

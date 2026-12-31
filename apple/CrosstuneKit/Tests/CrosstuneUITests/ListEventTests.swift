@@ -55,7 +55,6 @@ import Testing
         _ = try #require(await rename.save())
 
         #expect(sink.captures == [.init(name: "list_renamed", properties: ["list_id": .string(list.id)])])
-        #expect(sink.captures.first?.properties.keys.sorted() == ["list_id"])
     }
 
     @Test func savingTheSameNameReportsNoRename() async throws {

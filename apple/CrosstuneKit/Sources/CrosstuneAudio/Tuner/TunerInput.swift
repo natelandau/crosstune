@@ -85,9 +85,6 @@ public final class TunerInput: TunerListening {
         TunerRegistry.shared.playbackDidNotStart()
     }
 
-    /// Whether this tuner holds the microphone, until it stops or yields to playback.
-    var holdsMicrophone: Bool { registry.listeners[ObjectIdentifier(self)] != nil }
-
     private let engine: any TunerEngine
     private let registry: TunerRegistry
     private let pitch = ReferencePitch(440)
