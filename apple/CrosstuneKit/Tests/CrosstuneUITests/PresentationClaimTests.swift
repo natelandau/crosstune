@@ -125,9 +125,8 @@ struct PresentationClaimTests {
             return Set(sources.filter { $0.text.contains(call) }.map(\.name))
         }
         #expect(try files(calling: "ImportSheet") == ["ShellPresentedSheet.swift"])
-        // The export that the Plan sheet offers opens over the page of a recording.
-        #expect(
-            try files(calling: "ExportDataSheet") == ["ShellPresentedSheet.swift", "RecordingExportSheet.swift"])
+        #expect(try files(calling: "ExportDataSheet") == ["ShellPresentedSheet.swift"])
+        #expect(try files(calling: "RecordingExportSheet") == ["ShellPresentedSheet.swift"])
         #expect(try files(calling: "SettingsSheet") == ["SettingsSheetPresentation.swift"])
         #expect(try files(calling: "DeleteAccountSheet") == ["ShellPresentedSheet.swift"])
         // The offer after a purchase covers the window from the shell's own body.

@@ -29,13 +29,18 @@ private struct RecordingSelectionMode: ViewModifier {
     let focusedRow: AccessibilityFocusState<String?>.Binding
 
     @Environment(\.store) private var store
-    @Environment(\.analytics) private var analytics
-    @Environment(\.diagnostics) private var diagnostics
+    #if os(macOS)
+        @Environment(\.analytics) private var analytics
+        @Environment(\.diagnostics) private var diagnostics
+        @State private var exporting: RecordingExportRequest?
+    #else
+        @Environment(\.openShellSheet) private var openShellSheet
+        @Environment(\.recordingsMap) private var map
+    #endif
     @Environment(PlayerModel.self) private var player: PlayerModel?
     @Environment(SyncEngine.self) private var engine: SyncEngine?
     @Environment(AccountSession.self) private var session: AccountSession?
     @State private var bulk: RecordingBulkActions?
-    @State private var exporting: RecordingExportRequest?
     @State private var linking: SelectedRows<RecordingView>?
     @State private var deleting: RecordingBulkDeleteQuestion?
 
@@ -47,14 +52,20 @@ private struct RecordingSelectionMode: ViewModifier {
                 $selection, visibleIDs: visibleIDs, title: RecordingsListText.recordings, runner: $bulk,
                 focusedRow: focusedRow, actions: actions
             )
-            .sheet(item: $exporting) { request in
-                RecordingExportSheet(
-                    request: request, engine: engine, analytics: analytics, diagnostics: diagnostics
-                ) { leftOut in
-                    selection.exit()
-                    if let leftOut { bulk?.undoBannerItem = UndoBannerItem(message: leftOut) }
+            #if os(macOS)
+                .sheet(item: $exporting) { request in
+                    RecordingExportSheet(
+                        request: request, engine: engine, analytics: analytics, diagnostics: diagnostics,
+                        onDelivered: exportDelivered)
                 }
-            }
+            #else
+                // The banner shows through `bulk`, so a delivery waits for it.
+                .onChange(of: bulk == nil ? nil : map?.model.deliveredSelectionExport, initial: true) { _, delivered in
+                    guard let delivered else { return }
+                    map?.model.deliveredSelectionExport = nil
+                    exportDelivered(leftOut: delivered.leftOut)
+                }
+            #endif
             .sheet(item: $linking) { sheet in
                 if let bulk {
                     RecordingsLinkSheet(views: sheet.rows, bulk: bulk) { selection.exit() }
@@ -120,13 +131,23 @@ private struct RecordingSelectionMode: ViewModifier {
             RecordingExportItem($0, readiness: ExportReadiness($0, store: store, engine: engine, session: session))
         }
         guard !items.isEmpty else { return }
+        let title = RecordingsListText.recordings(items.count)
         #if os(macOS)
-            let delivery = RecordingExportRequest.Delivery.saveIntoFolder
+            exporting = RecordingExportRequest(items: items, delivery: .saveIntoFolder, title: title)
         #else
-            let delivery = RecordingExportRequest.Delivery.share
+            let request = RecordingExportRequest(items: items, delivery: .share, title: title)
+            let model = map?.model
+            openShellSheet?(
+                .exportRecordings(
+                    PresentedRecordingExport(request: request) { leftOut in
+                        model?.deliveredSelectionExport = DeliveredSelectionExport(leftOut: leftOut)
+                    }))
         #endif
-        exporting = RecordingExportRequest(
-            items: items, delivery: delivery, title: RecordingsListText.recordings(items.count))
+    }
+
+    private func exportDelivered(leftOut: String?) {
+        selection.exit()
+        if let leftOut { bulk?.undoBannerItem = UndoBannerItem(message: leftOut) }
     }
 
     private func link() {

@@ -237,34 +237,56 @@ enum ExportSheetItem: Identifiable {
 }
 
 extension View {
-    /// Shows `item`'s export sheet over the view, exporting through the environment's store,
-    /// sync engine, and session.
+    /// Shows `item`'s export sheet, exporting through the environment's store, sync engine, and
+    /// session: over the view on the Mac, and from the shell on iPhone and iPad, where a turn can make
+    /// the view again.
     func exportSheet(_ item: Binding<ExportSheetItem?>) -> some View {
         modifier(ExportSheets(item: item))
     }
 }
 
-private struct ExportSheets: ViewModifier {
-    @Binding var item: ExportSheetItem?
+#if os(macOS)
+    private struct ExportSheets: ViewModifier {
+        @Binding var item: ExportSheetItem?
 
-    @Environment(\.store) private var store
-    @Environment(\.analytics) private var analytics
-    @Environment(\.diagnostics) private var diagnostics
-    @Environment(SyncEngine.self) private var engine: SyncEngine?
-    @Environment(AccountSession.self) private var session: AccountSession?
+        @Environment(\.store) private var store
+        @Environment(\.analytics) private var analytics
+        @Environment(\.diagnostics) private var diagnostics
+        @Environment(SyncEngine.self) private var engine: SyncEngine?
+        @Environment(AccountSession.self) private var session: AccountSession?
 
-    func body(content: Content) -> some View {
-        content
-            .sheet(item: $item) { shown in
-                switch shown {
-                case .recordings(let request):
-                    RecordingExportSheet(
-                        request: request, engine: engine, analytics: analytics, diagnostics: diagnostics)
-                case .everything:
-                    ExportDataSheet(
-                        store: store, engine: engine, isOffline: { [session] in session?.isOffline ?? true },
-                        analytics: analytics, diagnostics: diagnostics)
+        func body(content: Content) -> some View {
+            content
+                .sheet(item: $item) { shown in
+                    switch shown {
+                    case .recordings(let request):
+                        RecordingExportSheet(
+                            request: request, engine: engine, analytics: analytics, diagnostics: diagnostics)
+                    case .everything:
+                        ExportDataSheet(
+                            store: store, engine: engine, isOffline: { [session] in session?.isOffline ?? true },
+                            analytics: analytics, diagnostics: diagnostics)
+                    }
                 }
-            }
+        }
     }
-}
+#else
+    private struct ExportSheets: ViewModifier {
+        @Binding var item: ExportSheetItem?
+
+        @Environment(\.openShellSheet) private var openShellSheet
+
+        func body(content: Content) -> some View {
+            content
+                .onChange(of: item?.id) {
+                    guard let asked = item else { return }
+                    item = nil
+                    switch asked {
+                    case .recordings(let request):
+                        openShellSheet?(.exportRecordings(PresentedRecordingExport(request: request)))
+                    case .everything: openShellSheet?(.exportData)
+                    }
+                }
+        }
+    }
+#endif
