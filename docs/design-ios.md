@@ -3,92 +3,58 @@
 iPhone and compact iPad windows. Read `design.md` first. Regular-width
 iPad: this page, then `design-ipad.md`. Mac: never this page.
 
-- Follow Apple's Human Interface Guidelines: SF Symbols, system materials
-  and fonts, Dynamic Type, unless there's a better approach that follows
-  industry standards.
-
 ## Shared components
 
-- The library is `CrosstuneDesign/Phone/Controls/`, reviewed in its
-  gallery (`-SampleScreen controls`).
+- The library is `CrosstuneDesign`. Its gallery opens with
+  `-SampleShell -SampleScreen controls`.
 
 ## Tokens
 
-| Token set    | Holds                                                                                     |
-| ------------ | ----------------------------------------------------------------------------------------- |
-| `Primitive`  | Raw color values, named by hue and step                                                   |
-| `Palette`    | Every color role every Apple platform shares, and the data colors (`DataPalette.swift`)   |
-| `Elevation`  | Shadows, shared with the web                                                              |
-| `PageStyle`  | What a shared view draws with, resolved per platform: text styles, sizes, drawing choices |
-| `PhoneStyle` | iPhone and iPad waveform, touch sizes, timing                                             |
-
-- A value that differs by platform is a `PageStyle` value, never an
-  `#if os` branch in a shared view's body.
-- A list or vertical scroll root draws `pageBackground()`, never the system's
-  white or black. System bars, the tab bar, and the iPad sidebar keep
-  their system materials.
-- Glass for controls only. Never content, never behind a text field.
-
-## Pages and forms
-
-- A form keeps the native inset grouped style.
-- System undo (shake) plus a short banner with Undo replaces the toast.
+- Before an `#if os` branch for a size or a text style, look in
+  `PageStyle`, which holds one value per platform.
+- A list in a column draws `columnListBackground()`, and a scrolling page
+  draws `pageBackground()`. Never the system's white or black.
+- Glass only on controls and on what floats over the page. Never behind
+  page content or a text field.
 
 ## Keyboard
 
-- No screen adds its own gesture to close the keyboard. The window root's
-  `keyboardDismissal()` ends the edit on a tap outside a field, and a
-  second gesture conflicts with it.
+- No screen adds a gesture that closes the keyboard. The window has one,
+  and a second conflicts with it.
 - A view outside a field that focuses the field on a tap carries
   `keyboardFieldArea()`, or a tap there closes the keyboard.
 - A screen or sheet whose only job is typing opens with the keyboard up. A
   search over a list opens with it down, so the list stays in view.
 - A form of several text fields: Return moves to the next field. The last field's Return saves or ends the edit.
-- A field that shows its own Done sits in a `TextFieldDoneGroup`, so the
-  keyboard shows no second Done.
 
 ## Motion
 
 - A presentation opened from a visible item zooms out of it and back.
-- SwiftUI's `.animation`, `.transition`, and `withAnimation` ignore
-  Reduce Motion. Every animation comes from `Motion` or `PhoneMotion`,
-  which resolve it, or sits inside an explicit Reduce Motion branch.
+- SwiftUI animations and transitions ignore Reduce Motion, and so does a
+  plain `Motion` value. Use `phoneAnimation`, `phoneTransition`, or
+  `Motion.stateChange`, or check Reduce Motion in the view.
 
 ## Accessibility
 
-- Spacing scales with Dynamic Type. A control out of room wraps, never
-  clips.
+- Text that runs out of room wraps wherever it can, at every text size.
 
 ## Framework limits
 
 SwiftUI and UIKit behavior that a new screen runs into.
 
-- Search: `.listSearch(text:prompt:)`, never `.searchable`.
 - A `List` paints its own row background over the page. A row on the page
-  background clears it (`unselectedRowBackground`). A selected row keeps
-  the system fill.
-- Window or scene root carries `.tint(Palette.textPrimary)`, so toolbar
-  glyphs, menu pickers, and icon controls draw in primary text. A
-  `GroupedForm` gives its buttons the accent. Any other view that needs
-  the accent (a worded button, a link, a selected state) names
-  `Palette.accent`, never `.tint`. UIKit-drawn pieces (list selection,
-  focus rings, menus) ignore tint and take the `AccentColor` asset,
-  which carries the accent.
-- A system prominent style fills with the tint (primary text), not
-  `accentFill`, so it never draws a filled button.
+  background carries `unselectedRowBackground`.
+- The window's tint is primary text, so `.tint` is never the accent. A
+  view that needs the accent names `Palette.accent`.
 - The system fills a confirm toolbar button and a focused list selection
   with the tint behind white, which primary text makes unreadable in dark
   mode. So a confirm item is a `ConfirmToolbarItem`, and a list that
   takes a selection carries `.accentSelectionTint()`.
 - More is an explicit `Menu`. Loose overflow items lose a destructive
   item's separator and red role.
-- A confirmation dialog's popover points at the view that carries it. So
-  the dialog goes on the row, button, or menu that asked, never the
-  screen. A row among many reads the screen's item through
-  `matching(_:)`. A sidebar `Tab` cannot carry a dialog, so a sidebar
-  row's question comes from the shell.
-- A system picker shows the chosen value inline, so its options carry no
-  counts, which would read as part of the value.
+- A confirmation dialog's popover points at the view that carries it. Put
+  it on the button, menu, or list row that asked. A row among many
+  presents its own through `matching(_:)`.
 - A system segment shows an image or a word, never both.
 - A tab item cannot be a zoom source, so a sheet opened from the tab bar
   is a standard sheet.
