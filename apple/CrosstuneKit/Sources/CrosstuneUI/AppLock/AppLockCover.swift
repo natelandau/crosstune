@@ -96,7 +96,7 @@
         var body: some View {
             Group {
                 if content.showsLockScreen {
-                    LockScreen(isChecking: lock.isChecking) { Task { await lock.unlock() } }
+                    LockScreen(offersUnlock: lock.offersUnlock) { Task { await lock.unlock() } }
                 } else {
                     AppSwitcherCover()
                 }
@@ -148,7 +148,6 @@
         }
 
         func showLockScreen() {
-            app?.endEditing(true)
             app?.accessibilityElementsHidden = true
             show(lockScreen: true)
             window.makeKey()
@@ -161,9 +160,9 @@
         /// iOS takes the app switcher's picture once this returns, so the cover is laid out here.
         @objc private func enteredBackground() {
             guard lock.isOn else { return }
-            // The keyboard is a window of its own, over this one.
-            app?.endEditing(true)
             show(lockScreen: false)
+            // Layout alone leaves the mark undrawn in that picture.
+            CATransaction.flush()
         }
 
         @objc private func entersForeground() {

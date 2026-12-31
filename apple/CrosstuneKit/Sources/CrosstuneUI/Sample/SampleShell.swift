@@ -81,7 +81,7 @@
                     ControlGallery()
                 } else if screen == .locked {
                     #if os(iOS)
-                        LockScreen(isChecking: false) {}
+                        LockScreen(offersUnlock: true) {}
                     #endif
                 } else if screen?.isSignedOut == true {
                     WalkthroughView(history: sampleWalkthroughHistory)

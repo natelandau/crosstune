@@ -28,8 +28,9 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
     public private(set) var method: DeviceOwnerMethod?
     public private(set) var delay: AppLockDelay
     public private(set) var isLocked = false
-    /// Whether an unlock check is on screen.
-    public private(set) var isChecking = false
+    /// Whether the last check ended without opening the app, so the person has to ask for the next.
+    public private(set) var offersUnlock = false
+    @ObservationIgnored private var isChecking = false
     private var isStoredOn: Bool
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -101,6 +102,7 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
     public func leftForeground() {
         isActive = false
         asksWhenActive = true
+        offersUnlock = false
         if leftAt == nil { leftAt = now() }
     }
 
@@ -127,12 +129,14 @@ public enum AppLockDelay: String, CaseIterable, Sendable {
             return
         }
         isChecking = true
+        offersUnlock = false
         let passed = await check.confirm(reason: unlockReason)
         isChecking = false
         if passed {
             isLocked = false
         } else {
             // The person left during the check and is already back, so the next check is still owed.
+            offersUnlock = !asksWhenActive
             await askIfAllowed()
         }
     }

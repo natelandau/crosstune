@@ -145,6 +145,23 @@ import Testing
         #expect(check.calls == settled + 1)
     }
 
+    /// Unlock shows only once a check has ended without opening the app, never while one is due.
+    @Test func unlockIsOfferedOnlyAfterACheckFails() async {
+        let (lock, _) = await openedLock(then: [false, true])
+        lock.leftForeground()
+        lock.returned()
+        #expect(!lock.offersUnlock)
+        await lock.becameActive()
+        #expect(lock.offersUnlock)
+
+        lock.leftForeground()
+        lock.returned()
+        #expect(!lock.offersUnlock)
+        await lock.becameActive()
+        #expect(!lock.isLocked)
+        #expect(!lock.offersUnlock)
+    }
+
     @Test func aRemovedPasscodeOpensTheAppAndTurnsTheLockOff() async {
         let (lock, check) = await openedLock()
         let settled = check.calls
