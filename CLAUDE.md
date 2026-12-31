@@ -46,17 +46,24 @@ the code cannot say.
 - A doc holds guardrails, constraints, boundaries, sources of truth, and
   rules every screen or module obeys. "Every list filters by every facet
   of its items", not "the catalog filters by key".
-- A line stays only if all five are true. Framework gotchas are the one
-  exception, in a section of their own.
-    1. It binds screens or modules not built yet. A decision for one
-       feature or screen fails.
-    2. A design rule holds with no exception. A design rule that needs an
-       exception or an edge case is not a rule. An architecture rule names
-       an exception the code has on purpose, so no one removes it.
-    3. A future change can break it.
-    4. No code, token, test, or lint enforces it, and reading the code
-       does not show it.
-    5. Breaking it is likely and costly.
+- Fewer, more meaningful lines. A line states a principle to follow,
+  never how the code works.
+- A line stays only if it is one of these:
+    - A rule, with all five true:
+        1. It binds screens or modules not built yet. A decision for one
+           feature or screen fails.
+        2. It holds with no exception. A rule that needs one is worded
+           wrong: reword it to the wider principle when that principle
+           still tells a session what to do, or drop it.
+        3. A future change can break it.
+        4. No code, token, test, or lint enforces it, and reading the code
+           does not show it.
+        5. Breaking it is likely and costly.
+    - A trap: a mistake that the code does not warn about, and that loses
+      data, money, or privacy, or meets a framework limit. Framework
+      limits go in a section of their own.
+    - A procedure or a fact that a session gets wrong without the line,
+      and that no recipe, config, or code shows.
 - A decision made while building one feature never becomes a rule on its
   own. A new rule enters a doc only when the owner states it as a rule
   for all future work.
@@ -70,7 +77,9 @@ the code cannot say.
     - Anything about one release. That goes in the pull request.
     - A value: a size, a width, a duration.
     - How the platforms differ in behavior. The code holds that.
-    - In a design page: an edge case, or an exception to another rule.
+    - An edge case, or an exception to another rule.
+    - A line that contradicts another page. A platform page adds to
+      `docs/design.md`, never overrides it.
 - What holds now, in the present tense.
 - Written for agents: fragments, bullets, and tables in plain words. A
   reason only when it stops a future change from undoing the rule.

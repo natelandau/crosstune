@@ -1,8 +1,7 @@
 # Crosstune iOS design rules
 
-iPhone and compact iPad windows. Read `design.md` first. Where they
-differ, this page wins for iPhone and compact iPad. Regular-width iPad:
-this page, then `design-ipad.md`. Mac: never this page.
+iPhone and compact iPad windows. Read `design.md` first. Regular-width
+iPad: this page, then `design-ipad.md`. Mac: never this page.
 
 - Follow Apple's Human Interface Guidelines: SF Symbols, system materials
   and fonts, Dynamic Type, unless there's a better approach that follows

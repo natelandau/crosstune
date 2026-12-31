@@ -2,7 +2,7 @@
 
 The rules every screen follows, on every platform, so the app behaves the
 same everywhere for the people who use it. A platform page adds to this
-page and wins where the two differ:
+page and never contradicts it:
 
 - [Web](design-web.md)
 - [Mac](design-macos.md)

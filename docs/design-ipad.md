@@ -1,9 +1,8 @@
 # Crosstune iPad design rules
 
-iPad at regular width. Read `design.md`, then `design-ios.md`. This page
-wins at regular width. A compact-width iPad window reads `design.md` and
-`design-ios.md`, never this page. The Mac and iPhone never take a rule
-from here.
+iPad at regular width. Read `design.md`, then `design-ios.md`. A
+compact-width iPad window reads `design.md` and `design-ios.md`, never
+this page. The Mac and iPhone never take a rule from here.
 
 ## Principles
 

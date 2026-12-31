@@ -1,7 +1,7 @@
 # Crosstune Mac design rules
 
-Mac only. Read `design.md` first. This page wins on the Mac where they
-differ. iPhone and iPad never take a rule from here.
+Mac only. Read `design.md` first. iPhone and iPad never take a rule from
+here.
 
 - Follow Apple's Human Interface Guidelines: SF Symbols, system
   materials and fonts.
