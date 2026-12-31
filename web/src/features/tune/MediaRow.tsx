@@ -30,6 +30,7 @@ import {
 } from '../../ui/rowGlyphs'
 import type { Source } from '../../usage/events'
 import { keepPress } from '../../ui/keepPress'
+import { TAP_AREA_ABOVE } from '../../ui/tapArea'
 import { useLatest } from '../../ui/useLatest'
 import { useNewRecording } from '../capture/useNewRecording'
 import { Button } from '../../ui/Button'
@@ -372,7 +373,7 @@ export function RecordingRow({
               target="_blank"
               rel="noopener noreferrer"
               aria-label={openOn(origin.site)}
-              className={`${LINE} min-h-(--target)`}
+              className={`${LINE} ${TAP_AREA_ABOVE}`}
             >
               <span className="truncate">{origin.site}</span>
               <ExternalLink className="size-4 shrink-0" aria-hidden />
@@ -449,7 +450,7 @@ export function LinkRow({
               target="_blank"
               rel="noreferrer"
               aria-label={openOnProviderName(title, provider)}
-              className={`${LINE} text-primary min-h-(--target)`}
+              className={`${LINE} text-primary ${TAP_AREA_ABOVE}`}
             >
               {linkOutText(provider)}
               <ArrowUpRight className="size-4 shrink-0" aria-hidden />
