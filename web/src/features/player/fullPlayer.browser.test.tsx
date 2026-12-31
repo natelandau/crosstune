@@ -244,19 +244,23 @@ it('Open Recording ends the list and opens the recording page with nothing playi
 it.each([
   ['the full player', () => fullPlayer(FIRST), true],
   ['the phone bar', bar, false],
-] as const)('Next Tune in %s keeps focus on Next Tune', async (_, where, expand) => {
-  await mount('/lists/l1', seedList)
-  await startList()
-  if (expand) await openFullPlayer(FIRST)
-  await where().getByRole('button', { name: NEXT_TUNE }).click()
-  await expect
-    .element(bar().getByRole('button', { name: OPEN_RECORDING('Forked Deer recording') }))
-    .toBeInTheDocument()
-  const next = (expand ? fullPlayer('Forked Deer recording') : bar()).getByRole('button', {
-    name: NEXT_TUNE,
-  })
-  await expect.poll(() => document.activeElement).toBe(next.element())
-})
+] as const)(
+  'Next Tune in %s keeps focus on Next Tune, on the last tune too',
+  async (_, where, expand) => {
+    await mount('/lists/l1', seedList)
+    await startList()
+    if (expand) await openFullPlayer(FIRST)
+    await where().getByRole('button', { name: NEXT_TUNE }).click()
+    for (const title of ['Forked Deer recording', "Soldier's Joy recording"]) {
+      await expect
+        .element(bar().getByRole('button', { name: OPEN_RECORDING(title) }))
+        .toBeInTheDocument()
+      const next = (expand ? fullPlayer(title) : bar()).getByRole('button', { name: NEXT_TUNE })
+      await expect.poll(() => document.activeElement).toBe(next.element())
+      await userEvent.keyboard('{Enter}')
+    }
+  },
+)
 
 /** Waits until a finger at the bar item's center lands on it, once the bar has risen into
  * place and nothing covers it. */

@@ -334,12 +334,14 @@ function QueueTransport({
 }) {
   const queue = usePlaybackQueue()
   const { active } = queue
+  // A control that turns off, such as Next Tune on the last tune, keeps its focus.
+  const transport = { ...play, disabled, disabledStaysFocusable: true }
   // A queue of one item plays as one item does.
   if (!isMultiItemQueueRunning(active)) {
     return onSkip ? (
-      <Transport {...play} disabled={disabled} sides="skip15" onSkip={onSkip} />
+      <Transport {...transport} sides="skip15" onSkip={onSkip} />
     ) : (
-      <Transport {...play} disabled={disabled} sides="none" />
+      <Transport {...transport} sides="none" />
     )
   }
   return (
@@ -347,8 +349,7 @@ function QueueTransport({
       <ListToggle kind="shuffle" />
       <div className="min-w-0 flex-1">
         <Transport
-          {...play}
-          disabled={disabled}
+          {...transport}
           sides="tunes"
           onPrevious={queue.previous}
           onNext={queue.next}
