@@ -24,6 +24,8 @@ struct GoogleSheetsTests {
             #"{"valueRanges": [{"range": "Fall!A1:Z1000", "values": [["Sally Ann"]]}]}"#)
         /// The cells of each tab with its dates as the sheet shows them, each cell in JSON.
         var shownCells: [String: [[String]]] = [:]
+        /// The answer about the dates in place of the one from `shownCells`.
+        var dates: StubGoogle.Answer?
     }
 
     private let id = UUID().uuidString
@@ -39,7 +41,7 @@ struct GoogleSheetsTests {
             case "oauth2.googleapis.com": answers.token
             case "sheets.googleapis.com":
                 if url.path().hasSuffix("values:batchGetByDataFilter") {
-                    Self.shownDates(sent.body, in: answers.shownCells)
+                    answers.dates ?? Self.shownDates(sent.body, in: answers.shownCells)
                 } else {
                     url.path().hasSuffix("values:batchGet") ? answers.values : answers.sheet
                 }
@@ -274,6 +276,14 @@ struct GoogleSheetsTests {
                 ["Lost Girl", "43586", "2019-05-01", "0.0625"] + Array(repeating: "", count: 23) + ["2023-03-15"],
                 ["Sally Ann", "43587", "2019-05-02"],
             ])
+    }
+
+    @Test func aSheetWithTooMuchTextInItsDatesOpensWithNumbers() async throws {
+        var answers = Answers()
+        answers.values = .json(#"{"valueRanges": [{"range": "Fall!A1:Z1000", "values": [["Sally Ann", 43586]]}]}"#)
+        answers.dates = .bytes(20_000_001)
+        let sheet = try await sheets(answers, signIn: Self.chosen).pick()
+        #expect(sheet?.workbook.tabs.map(\.rows) == [[["Sally Ann", "43586"]]])
     }
 
     @Test(arguments: [false, true])

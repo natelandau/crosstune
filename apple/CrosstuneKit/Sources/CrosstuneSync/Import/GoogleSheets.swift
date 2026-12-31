@@ -273,9 +273,14 @@ public struct GoogleSheets: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(
             ShownDatesRequest(dataFilters: columns.map { .init(a1Range: Self.range(of: $0)) }))
-        // Its own limit, so a sheet that was read whole is not refused for its dates.
         var bytesLeft = Self.byteLimit
-        let answer: ShownDatesAnswer = try await answer(to: request, token: token, bytesLeft: &bytesLeft)
+        let answer: ShownDatesAnswer
+        do {
+            answer = try await self.answer(to: request, token: token, bytesLeft: &bytesLeft)
+        } catch GoogleSheetsError.tooLarge {
+            // The cells are read and within the limits, so the sheet opens with its dates as numbers.
+            return
+        }
         // Google does not say that the parts are in the order of the request.
         let shown = Dictionary(
             (answer.valueRanges ?? []).map(\.valueRange).map { ([$0.tab, $0.column], $0.values ?? []) }
