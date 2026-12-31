@@ -353,6 +353,24 @@ def test_a_long_suggestion_is_cut_without_a_dangling_separator_or_split_characte
             id="after the town",
         ),
         pytest.param(
+            "Toronto ON M5V 2T6, Canada",
+            "M5V 2T6",
+            {
+                "locality": "Toronto",
+                "administrativeAreaCode": "ON",
+                "fullThoroughfare": "301 Front St W",
+            },
+            "Toronto ON, Canada",
+            id="after the town and province with no street in the line",
+        ),
+        pytest.param(
+            "12010 Ring, 2010, Sydney, Australia",
+            "2010",
+            {"locality": "Sydney", "fullThoroughfare": "12010 Ring"},
+            "12010 Ring, Sydney, Australia",
+            id="inside a longer house number",
+        ),
+        pytest.param(
             "Museumstraat 1, 1071 XX Amsterdam, Netherlands",
             "1071 XX",
             {"locality": "Amsterdam", "fullThoroughfare": "Museumstraat 1"},
@@ -386,6 +404,13 @@ def test_a_long_suggestion_is_cut_without_a_dangling_separator_or_split_characte
             {"locality": "Wien", "fullThoroughfare": "1010 Ring"},
             "Block 4, 1010 Ring, Wien, Austria",
             id="only as a house number after a building",
+        ),
+        pytest.param(
+            "Block 4, 1010 Ring, Wien, Austria",
+            "1010",
+            {"locality": "Wien"},
+            "Block 4, 1010 Ring, Wien, Austria",
+            id="only as a house number after a building with no street named",
         ),
         pytest.param(
             "Ring 5, 1010 Wien, Austria",
@@ -431,6 +456,17 @@ def test_only_the_rows_of_an_account_in_the_uk_leave_out_the_uk_nation(
     assert one_line is not None
     assert one_line.name == f"Town, {whole}"
     assert one_line.title == f"Town{in_rows}"
+
+    town = suggestion_name(_suggestion("Town", whole), home)
+    assert town is not None
+    assert town.name == f"Town, {whole}"
+    assert town.subtitle == (None if home == "United Kingdom" else whole)
+
+
+def test_a_one_line_suggestion_of_a_uk_nation_keeps_it_in_the_uk() -> None:
+    named = suggestion_name(_suggestion("England, United Kingdom"), "United Kingdom")
+    assert named is not None
+    assert named.title == "England"
 
 
 def test_a_suggestion_whose_title_is_its_street_is_an_address() -> None:

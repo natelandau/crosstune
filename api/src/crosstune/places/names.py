@@ -208,7 +208,8 @@ def suggestion_name(result: Mapping[str, object], home: str | None) -> PickedNam
         parts = _parts(lines[0])
         country = parts.pop() if len(parts) > 1 and _is_country(parts[-1], result) else None
         parts = _without_post_code(parts, address)
-        title = _row(parts, country, home)
+        # A search for a UK nation itself still names it.
+        title = _row(parts, country, home) or _joined(*parts)
         name = _joined(*parts, _kept(country, _US))
         return _picked(name, title, None, "town")
     title = lines[0]
@@ -233,7 +234,7 @@ def _row(parts: list[str], country: str | None, home: str | None) -> str | None:
     if home == _UK:
         if country in _UK_NATIONS:
             country = None
-        elif country == _UK and len(parts) > 1 and parts[-1] in _UK_NATIONS:
+        elif country == _UK and parts and parts[-1] in _UK_NATIONS:
             parts = parts[:-1]
     return _joined(*parts, _kept(country, home))
 
@@ -242,31 +243,40 @@ def _without_post_code(parts: list[str], address: Mapping[str, object]) -> list[
     """A suggestion's parts without the postal code its structured address names.
 
     A house number can equal the code, and the street comes before it. So only the last part
-    that holds the code loses it, never the street, and the first part only when what is left
-    is the town. A suggestion with no structured code keeps its text, since no pattern tells
-    every country's codes from house numbers.
+    that holds the code loses it, never the street. When the part comes first, or its number may
+    be a house number, what is left must be the town, alone or with its state or province. A
+    suggestion with no structured code keeps its text, since no pattern tells every country's
+    codes from house numbers.
     """
-    code = _text(address.get("postCode"))
-    if not code:
+    post_code = _text(address.get("postCode"))
+    if not post_code:
         return parts
     street = (_street(address) or "").casefold()
+    regions = (
+        "",
+        _text(address.get("administrativeAreaCode")),
+        _text(address.get("administrativeArea")),
+    )
     towns = {
-        town.casefold()
+        f"{town} {region}".strip().casefold()
         for town in (_text(address.get("locality")), _text(address.get("subLocality")))
-        if town
+        for region in regions
+        if town and region is not None
     }
+    may_be_house_number = post_code.isdigit() and (not street or f" {post_code} " in f" {street} ")
     for index in reversed(range(len(parts))):
         part = parts[index]
-        if part.casefold() in street:
-            continue
         # Padded, so the code matches whole words only.
         padded = f" {part} "
-        rest = padded.removeprefix(f" {code} ").removesuffix(f" {code} ").strip()
+        rest = padded.removeprefix(f" {post_code} ").removesuffix(f" {post_code} ").strip()
         if rest == part:
             continue
-        if index > 0 or not rest or rest.casefold() in towns:
-            kept = [*parts[:index], rest, *parts[index + 1 :]]
-            return [part for part in kept if part] or parts
+        # A bare code can sit inside a longer house number, so it matches the street by whole words.
+        in_street = part.casefold() in street if rest else padded.casefold() in f" {street} "
+        if in_street:
+            continue
+        if not rest or rest.casefold() in towns or (index > 0 and not may_be_house_number):
+            return [part for part in (*parts[:index], rest, *parts[index + 1 :]) if part] or parts
     return parts
 
 
@@ -294,12 +304,12 @@ def _opens_on_street(parts: list[str], post_code: str | None) -> bool:
     A lone part, or one that opens on the structured postal code, is a postal code and its town,
     as in `10115 Berlin`.
     """
-    first, *rest = parts or [""]
+    part, *rest = parts or [""]
     if not rest:
         return False
-    if post_code and first.startswith(post_code):
+    if post_code and part.startswith(post_code):
         return False
-    return bool(_HOUSE_FIRST.match(first) or _HOUSE_LAST.search(first))
+    return bool(_HOUSE_FIRST.match(part) or _HOUSE_LAST.search(part))
 
 
 def _parts(line: str) -> list[str]:
