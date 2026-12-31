@@ -1,4 +1,4 @@
-"""Request body limits: who may send one, and how large.
+"""Request body limits: who may send one, how large, and how slowly.
 
 FastAPI reads and parses a route's whole body before any dependency runs, so the
 bearer token dependency alone would let an anonymous caller make the API buffer a
@@ -7,6 +7,7 @@ body of any size. This middleware checks the token and the size first.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 from starlette.exceptions import HTTPException
@@ -19,6 +20,9 @@ if TYPE_CHECKING:
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 WEBHOOK_MAX_BODY_BYTES = 65_536
+# A public body holds a search or one link, at most 26 KB with every character escaped.
+PUBLIC_MAX_BODY_BYTES = 65_536
+PUBLIC_BODY_TIMEOUT_SECONDS = 30.0
 WEBHOOK_PREFIX = "/v1/webhooks/"
 # A photo of 5 MiB is 7 MB in base64. The rest covers JSON encoders that escape every slash.
 IMPORT_READ_MAX_BODY_BYTES = 8 * 1024 * 1024
@@ -27,6 +31,7 @@ PUBLIC_PREFIX = "/v1/public/"
 API_PREFIX = "/v1/"
 ACCOUNT_STATUS_PATH = "/v1/account-status"
 TOO_LARGE_DETAIL = "Request body is too large"
+TOO_SLOW_DETAIL = "Request body took too long to arrive"
 
 
 class BodyTooLargeError(AppError):
@@ -39,7 +44,8 @@ class BodyTooLargeError(AppError):
 class RequestBodyLimit:
     """Refuse a body from an unverified caller, and any body over its route's limit.
 
-    A public route has no caller to verify, so it keeps only the size limit. The
+    A public route has no caller to verify, so its body has a small size limit and a time
+    limit instead. The import read holds larger bodies and sets its own time limit. The
     account-status route skips the bearer check too, since it accepts an expired token
     and verifies the caller itself; the size limit still applies.
     """
@@ -75,7 +81,10 @@ class RequestBodyLimit:
         except AppError as exc:
             await problem_response(exc)(scope, receive, send)
             return
-        await self._app(scope, _capped(receive, limit), send)
+        capped = _capped(receive, limit)
+        if path.startswith(PUBLIC_PREFIX) and path not in IMPORT_READ_PATHS:
+            capped = _timed(capped, PUBLIC_BODY_TIMEOUT_SECONDS)
+        await self._app(scope, capped, send)
 
 
 def _body_limit(path: str, *, default: int) -> int:
@@ -83,6 +92,8 @@ def _body_limit(path: str, *, default: int) -> int:
         return WEBHOOK_MAX_BODY_BYTES
     if path in IMPORT_READ_PATHS:
         return min(IMPORT_READ_MAX_BODY_BYTES, default)
+    if path.startswith(PUBLIC_PREFIX):
+        return min(PUBLIC_MAX_BODY_BYTES, default)
     return default
 
 
@@ -109,3 +120,25 @@ def _capped(receive: Receive, limit: int) -> Receive:
         return message
 
     return capped
+
+
+def _timed(receive: Receive, seconds: float) -> Receive:
+    """Wrap `receive` so the whole body must arrive within `seconds`, however it is split."""
+    deadline = asyncio.get_running_loop().time() + seconds
+    is_whole = False
+
+    async def timed() -> Message:
+        nonlocal is_whole
+        # After the body, a route waits here for the caller to disconnect.
+        if is_whole:
+            return await receive()
+        try:
+            async with asyncio.timeout_at(deadline):
+                message = await receive()
+        except TimeoutError:
+            # An HTTPException for the reason `_capped` raises one.
+            raise HTTPException(408, TOO_SLOW_DETAIL, headers={"Connection": "close"}) from None
+        is_whole = not message.get("more_body", False)
+        return message
+
+    return timed
