@@ -34,6 +34,13 @@ package enum Motion {
     /// How long `entrance` runs. Wait this long for an arrival to land before the next step.
     package static let entranceDuration: Duration = .milliseconds(800)
 
+    /// The lock screen leaving once the person unlocks the app: it grows a little as it fades, as
+    /// the system's own unlock does, so the app seems to come forward from beneath it.
+    package static let unlock: Animation = .easeOut(duration: 0.35)
+
+    /// How large the lock screen gets as it fades out.
+    package static let unlockScale: CGFloat = 1.08
+
     /// A short ease-in for content leaving the screen. Use it for departures so they finish
     /// before the next arrival starts.
     package static let exit: Animation = .timingCurve(0.5, 0, 0.75, 0, duration: exitDuration.seconds)

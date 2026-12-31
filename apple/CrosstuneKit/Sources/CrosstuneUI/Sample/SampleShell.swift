@@ -79,6 +79,10 @@
                 Color.clear
                 if screen == .controls {
                     ControlGallery()
+                } else if screen == .locked {
+                    #if os(iOS)
+                        LockScreen(isChecking: false) {}
+                    #endif
                 } else if screen?.isSignedOut == true {
                     WalkthroughView(history: sampleWalkthroughHistory)
                 } else if let screen, screen.isKeptData {

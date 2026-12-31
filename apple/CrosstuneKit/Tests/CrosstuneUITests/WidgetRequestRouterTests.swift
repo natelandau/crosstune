@@ -88,6 +88,19 @@ import Testing
             ])
     }
 
+    /// A tap that opens a locked app runs once the person unlocks it.
+    @Test func aRequestWaitsWhileTheAppIsLocked() {
+        let inbox = WidgetRequestInbox()
+        inbox.post(.openTuner)
+        func take(isLocked: Bool) -> WidgetRequest? {
+            let phase = AppLockPhase.beneath(.active, isLocked: isLocked)
+            return WidgetRequestRouter.takeRequest(from: inbox, planLoaded: true, sceneActive: phase == .active)
+        }
+        #expect(take(isLocked: true) == nil)
+        #expect(take(isLocked: false) == .openTuner)
+        #expect(take(isLocked: false) == nil)
+    }
+
     /// Every window's shell watches the one inbox, so only the window in front takes a request.
     @Test func aRequestWaitsForTheLoadedPlanAndTheWindowInFront() {
         let inbox = WidgetRequestInbox()

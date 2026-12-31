@@ -7,6 +7,8 @@ struct BrandMarkHeader: View {
     let headline: String
     /// Under Reduce Motion, show both in place from the first frame rather than fading them in.
     var isInPlaceUnderReduceMotion = false
+    /// Show both in place from the first frame, for a page that must cover the app at once.
+    var entersInPlace = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -37,7 +39,7 @@ struct BrandMarkHeader: View {
 
     private func rise(_ order: Int) -> SampleRise {
         SampleRise(
-            order: order, isShown: entered || (isInPlaceUnderReduceMotion && reduceMotion),
+            order: order, isShown: entered || entersInPlace || (isInPlaceUnderReduceMotion && reduceMotion),
             reduceMotion: reduceMotion)
     }
 }

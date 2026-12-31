@@ -141,6 +141,7 @@ struct CrosstuneApp: App {
                 resolve: LinkSheetModel.lookUpOnDevice, analytics: analytics,
                 diagnostics: diagnostics)
             let appLock = Self.makeAppLock()
+            appLock.followsForeground()
             _appLock = State(initialValue: appLock)
             let widgets = WidgetSession.appGroup()
             self.widgets = widgets
@@ -180,6 +181,7 @@ struct CrosstuneApp: App {
                 #if os(iOS)
                     .environment(shareHost)
                     .environment(appLock)
+                    .appLockCover(appLock)
                 #endif
                 .followsDisplaySettings()
                 .keyboardDismissal()

@@ -66,6 +66,8 @@
         case acknowledgements
         /// The App Lock page, iPhone and iPad only.
         case appLock = "app-lock"
+        /// The lock screen in place of the shell, iPhone and iPad only.
+        case locked
         case welcome
         case signIn = "signin"
         /// The signed-out page with both notices: unsent work, and a deleted account's data.
@@ -117,7 +119,7 @@
         }
 
         /// Shows a surface of its own in place of the shell, with no sample store.
-        var replacesShell: Bool { isSignedOut || isKeptData || self == .controls }
+        var replacesShell: Bool { isSignedOut || isKeptData || self == .controls || self == .locked }
 
         /// Opens a store with no tunes, lists, or recordings.
         var isEmpty: Bool { self == .emptyCatalog }
