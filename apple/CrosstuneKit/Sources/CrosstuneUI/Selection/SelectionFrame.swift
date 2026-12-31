@@ -131,6 +131,7 @@ private struct SelectionFrame<Runner: BulkActionRunner, Actions: SelectionAction
     }
 
     #if os(iOS)
+        // No bulk actions here: a content column has no room for them, and iPadOS then drops Done.
         @ToolbarContentBuilder private var toolbar: some ToolbarContent {
             ToolbarItem(placement: .topBarLeading) {
                 let allSelected = selection.allSelected(visible: visibleIDs)
