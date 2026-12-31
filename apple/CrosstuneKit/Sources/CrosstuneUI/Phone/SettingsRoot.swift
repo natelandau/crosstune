@@ -61,6 +61,7 @@ struct SettingsRoot: View {
     @State private var summaries: LiveQuery<SettingsSummaries?>?
     @Environment(\.settingsPageShown) private var pageShown
     @Environment(\.settingsPageOpener) private var opener
+    @Environment(AppLock.self) private var appLock: AppLock?
     @AppStorage(Appearance.storageKey) private var appearance: Appearance = .system
 
     /// - Parameter version: The app's marketing version, which the About page names.
@@ -116,12 +117,18 @@ struct SettingsRoot: View {
         }
     }
 
+    /// How long the app waits before it locks, or nil while the lock is off.
+    private var lockDelay: AppLockDelay? {
+        guard let appLock, appLock.isOn else { return nil }
+        return appLock.delay
+    }
+
     private var pagesCard: some View {
         Section {
             ForEach(SettingsCategory.allCases, id: \.self) { category in
                 SettingsPageLink(SettingsPage.category(category)) {
                     LabeledContent {
-                        Text(category.summary(summaries?.value ?? nil, appearance: appearance))
+                        Text(category.summary(summaries?.value ?? nil, appearance: appearance, appLock: lockDelay))
                             .foregroundStyle(.textSecondary)
                     } label: {
                         Label {

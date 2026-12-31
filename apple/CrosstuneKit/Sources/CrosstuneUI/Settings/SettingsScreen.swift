@@ -20,6 +20,8 @@ public struct SettingsScreen: View {
         let rawValue: Int
 
         static let stats = Sections(rawValue: 1 << 0)
+        /// The switch that locks the app, iPhone and iPad only.
+        static let appLock = Sections(rawValue: 1 << 2)
         static let appleMusic = Sections(rawValue: 1 << 3)
         static let appearance = Sections(rawValue: 1 << 4)
         static let recording = Sections(rawValue: 1 << 5)
@@ -79,6 +81,7 @@ public struct SettingsScreen: View {
         @State private var musicServicesShowing = false
         @State private var showsAcknowledgements = false
     #else
+        @Environment(AppLock.self) private var appLock: AppLock?
         /// The saved locations, read only while the form shows their group.
         @State private var savedLocations: SavedLocationsModel?
         #if DEBUG
@@ -238,6 +241,9 @@ public struct SettingsScreen: View {
                     if sections.contains(.tuner) { tunerSection(model) }
                     if sections.contains(.sync) { syncSection(model) }
                     if sections.contains(.storage) { storageSection(model) }
+                }
+                if sections.contains(.appLock), let appLock {
+                    AppLockSections(lock: appLock)
                 }
                 if sections.contains(.importExport) {
                     ImportExportSections(model: model?.isLoaded == true ? model : nil)

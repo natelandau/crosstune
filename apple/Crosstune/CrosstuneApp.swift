@@ -50,6 +50,7 @@ struct CrosstuneApp: App {
     private let testFlightURL: URL?
     #if os(iOS)
         @State private var shareHost: ShareHost
+        @State private var appLock: AppLock
         private let widgets: WidgetSession
     #endif
     @Environment(\.scenePhase) private var scenePhase
@@ -139,6 +140,8 @@ struct CrosstuneApp: App {
             let shareHost = ShareHost.appGroup(
                 resolve: LinkSheetModel.lookUpOnDevice, analytics: analytics,
                 diagnostics: diagnostics)
+            let appLock = Self.makeAppLock()
+            _appLock = State(initialValue: appLock)
             let widgets = WidgetSession.appGroup()
             self.widgets = widgets
             // Before the first scene, because a widget or Live Activity button can launch the app.
@@ -176,6 +179,7 @@ struct CrosstuneApp: App {
                 .environment(\.locationProvider, deviceLocation)
                 #if os(iOS)
                     .environment(shareHost)
+                    .environment(appLock)
                 #endif
                 .followsDisplaySettings()
                 .keyboardDismissal()
@@ -265,6 +269,27 @@ struct CrosstuneApp: App {
             }
         #endif
     }
+
+    #if os(iOS)
+        private static func makeAppLock() -> AppLock {
+            #if DEBUG
+                // Sample and marketing launches keep a lock of their own. No prompt guards it, unless
+                // `-SampleOwnerCheck` asks for the device's own, to check the lock over sample data.
+                if CommandLine.arguments.contains("-SampleShell") || CommandLine.arguments.contains("-MarketingShell") {
+                    let defaults = UserDefaults(suiteName: "app.crosstune.sample") ?? .standard
+                    guard !CommandLine.arguments.contains("-SampleOwnerCheck") else {
+                        return AppLock(
+                            defaults: defaults, unlockReason: AppLockText.unlockReason,
+                            changeReason: AppLockText.changeReason)
+                    }
+                    return AppLock(
+                        defaults: defaults, check: FixedDeviceOwnerCheck(answer: true), method: { .faceID },
+                        unlockReason: AppLockText.unlockReason, changeReason: AppLockText.changeReason)
+                }
+            #endif
+            return AppLock(unlockReason: AppLockText.unlockReason, changeReason: AppLockText.changeReason)
+        }
+    #endif
 
     private var appTint: Color { Palette.textPrimary }
 

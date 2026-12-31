@@ -64,6 +64,8 @@
         /// The open source packages: their sheet over the Mac Settings window's General tab, and
         /// the About page that opens them on iPhone and iPad.
         case acknowledgements
+        /// The App Lock page, iPhone and iPad only.
+        case appLock = "app-lock"
         case welcome
         case signIn = "signin"
         /// The signed-out page with both notices: unsent work, and a deleted account's data.
@@ -269,6 +271,7 @@
                 case .stats: .stats
                 case .savedLocations: .category(.recordings)
                 case .acknowledgements: .category(.about)
+                case .appLock: .category(.appLock)
                 default: nil
                 }
             }
