@@ -112,9 +112,7 @@
   never the store, sync, network, or screens, so every extension can
   link it.
 - Apple styles, other tokens, and controls with no feature knowledge live
-  in `CrosstuneDesign`. `CrosstuneUI` depends on it, never the reverse, so
-  the compiler rejects a style that reaches into a screen. A type that
-  needs a feature's type, string, or sample data stays in `CrosstuneUI`.
+  in `CrosstuneDesign`.
 - The widget extension imports only `CrosstunePalette`,
   `CrosstuneRecordingActivity`, `CrosstuneWidgetData`, and
   `CrosstuneWidgetIntents`. Never the store, sync, or audio modules.
@@ -131,12 +129,8 @@
 - An intent that starts a recording starts it on `RecorderHost`'s
   recorder, as the record sheet does. The Live Activity watches only that
   recorder.
-- `CrosstuneAudio` holds the audio engine, playback, input, the tuner, and
-  MusicKit. It depends on no store, command, or database module. Audio
-  code that needs the store, a command, or a recording's row goes in
-  `CrosstuneRecording`.
-- `web/src/platform/` owns the frame, the pointer, reduced motion,
-  haptics, the wake lock, the audio session, and the back button.
+- Audio code that needs the store, a command, or a recording's row goes in
+  `CrosstuneRecording`, never `CrosstuneAudio`.
 - Web navigation is browser history, through React Router, never
   `window.location`. Never per-tab stacks apart from history: the
   browser's back and the app's back would disagree.
@@ -289,9 +283,7 @@
 - The Apple app looks up a pasted link on the device, https only, never
   through the API, with or without an account. A playlist link goes
   through the API, because the services need the app's credentials. The
-  web resolves through the API. Both follow `fixtures/link-detection` and
-  `fixtures/link-metadata`.
-- Every copy of URL cleanup stores an `http` link as `https`.
+  web resolves through the API.
 - In-app search only for a service whose API allows a multi-user app on
   the app's own credentials. Otherwise its search page only.
 - The API builds every search-page URL and decides which services search
@@ -315,7 +307,6 @@
   request that the first charge does not cover, such as a region
   fallback, is charged before it is sent, and is not sent when the limit
   has no room.
-- A search result is linked through the paste path.
 - Full Apple Music tracks play only on Apple, through MusicKit's
   `ApplicationMusicPlayer`.
   - Never `SystemMusicPlayer`: it replaces the Music app's queue and plays
@@ -364,8 +355,6 @@
 - A media tool's output holds the upload's tags, its location among them.
   A variable that holds it takes a name on the Sentry scrub list in
   `error_reports.py`.
-- A recording longer than `MAX_RECORDING_MS` fails unless it is a split
-  parent (Splits).
 - Bound an encode by decoded length, never file size, within the ffmpeg
   time limit.
 - Every position (trim, loops, playback range) is on the source timeline.
@@ -430,13 +419,6 @@
   reader (`openExportStaging`), never into memory. Code that wipes a
   user's local data also calls `clearExportStaging`: staged files hold
   that user's audio.
-
-### Isolate and mono
-
-- The server sets `is_mono` for every playback file, including recordings
-  that predate the field. The Apple app sets it while it is unknown. A
-  split piece takes the parent's value. The web client never measures.
-- A push never clears a stored `is_mono`.
 
 ## Location
 
