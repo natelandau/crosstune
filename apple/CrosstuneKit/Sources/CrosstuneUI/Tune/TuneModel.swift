@@ -89,7 +89,7 @@ public final class TuneModel {
     private var deletingTitle: String?
     /// The last attribute write or notes step queued. Each waits for the one before, so writes land in
     /// the order they were made and a notes session ends after its last keystroke has landed.
-    private var attributeSteps: Task<Void, Never>?
+    private var attributeSteps: (@MainActor () async -> Void)?
     private var notesSessionOpen = false
     /// The stored notes when the open session began, or nil when they could not be read.
     private var notesAtSessionStart: String??
@@ -367,10 +367,10 @@ public final class TuneModel {
     ) -> Task<Outcome, Never> {
         let previous = attributeSteps
         let next = Task {
-            await previous?.value
+            await previous?()
             return await step()
         }
-        attributeSteps = Task { _ = await next.value }
+        attributeSteps = { _ = await next.value }
         return next
     }
 

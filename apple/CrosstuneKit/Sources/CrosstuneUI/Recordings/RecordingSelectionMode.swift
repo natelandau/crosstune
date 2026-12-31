@@ -1,7 +1,5 @@
-import CrosstuneAnalytics
 import CrosstuneAuth
 import CrosstuneDesign
-import CrosstuneDiagnostics
 import CrosstuneExport
 import CrosstuneStore
 import CrosstuneSync
@@ -29,18 +27,14 @@ private struct RecordingSelectionMode: ViewModifier {
     let focusedRow: AccessibilityFocusState<String?>.Binding
 
     @Environment(\.store) private var store
-    #if os(macOS)
-        @Environment(\.analytics) private var analytics
-        @Environment(\.diagnostics) private var diagnostics
-        @State private var exporting: RecordingExportRequest?
-    #else
-        @Environment(\.openShellSheet) private var openShellSheet
+    #if os(iOS)
         @Environment(\.recordingsMap) private var map
     #endif
     @Environment(PlayerModel.self) private var player: PlayerModel?
     @Environment(SyncEngine.self) private var engine: SyncEngine?
     @Environment(AccountSession.self) private var session: AccountSession?
     @State private var bulk: RecordingBulkActions?
+    @State private var exporting: ExportSheetItem?
     @State private var linking: SelectedRows<RecordingView>?
     @State private var deleting: RecordingBulkDeleteQuestion?
 
@@ -53,12 +47,11 @@ private struct RecordingSelectionMode: ViewModifier {
                 focusedRow: focusedRow, actions: actions
             )
             #if os(macOS)
-                .sheet(item: $exporting) { request in
-                    RecordingExportSheet(
-                        request: request, engine: engine, analytics: analytics, diagnostics: diagnostics,
-                        onDelivered: exportDelivered)
-                }
+                .exportSheet($exporting, onDelivered: exportDelivered)
             #else
+                .exportSheet($exporting) { [model = map?.model] leftOut in
+                    model?.deliveredSelectionExport = DeliveredSelectionExport(leftOut: leftOut)
+                }
                 // The banner shows through `bulk`, so a delivery waits for it.
                 .onChange(of: bulk == nil ? nil : map?.model.deliveredSelectionExport, initial: true) { _, delivered in
                     guard let delivered else { return }
@@ -133,16 +126,11 @@ private struct RecordingSelectionMode: ViewModifier {
         guard !items.isEmpty else { return }
         let title = RecordingsListText.recordings(items.count)
         #if os(macOS)
-            exporting = RecordingExportRequest(items: items, delivery: .saveIntoFolder, title: title)
+            let delivery = RecordingExportRequest.Delivery.saveIntoFolder
         #else
-            let request = RecordingExportRequest(items: items, delivery: .share, title: title)
-            let model = map?.model
-            openShellSheet?(
-                .exportRecordings(
-                    PresentedRecordingExport(request: request) { leftOut in
-                        model?.deliveredSelectionExport = DeliveredSelectionExport(leftOut: leftOut)
-                    }))
+            let delivery = RecordingExportRequest.Delivery.share
         #endif
+        exporting = .recordings(RecordingExportRequest(items: items, delivery: delivery, title: title))
     }
 
     private func exportDelivered(leftOut: String?) {

@@ -57,7 +57,7 @@ struct AttributeEditSession<Value: Equatable> {
         willEnd?(&draft, how.saves)
         guard how.saves else { return nil }
         let value = normalize(draft)
-        return isChange(value, from: stored) ? value : nil
+        return value == normalize(stored) ? nil : value
     }
 
     /// Saves `value` with the editor left open, for a choice that writes while the rest of the
@@ -69,7 +69,7 @@ struct AttributeEditSession<Value: Equatable> {
         draft = value
         let normalized = normalize(value)
         defer { stored = value }
-        return isChange(value, from: stored) ? normalized : nil
+        return normalized == normalize(stored) ? nil : normalized
     }
 
     /// Whether `value` saves as anything other than `stored` does.
@@ -128,15 +128,15 @@ final class AttributeEditorModel<Value: Equatable> {
     func end(
         _ how: AttributeEditSession<Value>.Ending, picked: Value? = nil, commit: @escaping AttributeCommit<Value>
     ) {
-        var saved: Value?
-        session.end(how, picked: picked) { saved = $0 }
-        // Never inside the closure: the write reads the session, which `end` is still changing there.
-        if let saved { write(saved, commit: commit) }
+        if let picked { session.draft = picked }
+        // Never through the session's own `commit`: the write reads the session, which `end` is still
+        // changing there.
+        if let saved = session.end(how) { write(saved, commit: commit) }
     }
 
     /// Waits until every save so far is written or has failed.
     func settleWrites() async {
-        while writesLeft > 0, let lastWrite { await lastWrite.value }
+        await lastWrite?.value
     }
 
     /// Each write waits for the one before it, since what it must carry depends on whether that one

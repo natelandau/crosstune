@@ -22,7 +22,7 @@ enum ShellPresentedSheet: Hashable, Identifiable {
 /// view that asked again, so `onDelivered` must reach nothing that belongs to that view.
 struct PresentedRecordingExport: Hashable {
     let request: RecordingExportRequest
-    var onDelivered: @MainActor (_ leftOut: String?) -> Void = { _ in }
+    let onDelivered: @MainActor (_ leftOut: String?) -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.request.id == rhs.request.id }
 
@@ -76,7 +76,7 @@ extension EnvironmentValues {
                         ImportSheet(entry: entry)
                     case .exportData:
                         ExportDataSheet(
-                            store: store, engine: session?.syncEngine,
+                            store: store, engine: engine,
                             isOffline: { [session] in session?.isOffline ?? true },
                             analytics: analytics, diagnostics: diagnostics)
                     case .exportRecordings(let export):

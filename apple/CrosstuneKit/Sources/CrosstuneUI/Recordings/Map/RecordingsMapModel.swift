@@ -334,6 +334,4 @@ final class RecordingsMapModel {
 /// The selected recordings that were handed off, and the line that says how many were left out, if any.
 struct DeliveredSelectionExport: Equatable {
     let leftOut: String?
-    /// Tells two exports apart.
-    let id = UUID()
 }

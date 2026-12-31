@@ -240,14 +240,21 @@ extension View {
     /// Shows `item`'s export sheet, exporting through the environment's store, sync engine, and
     /// session: over the view on the Mac, and from the shell on iPhone and iPad, where a turn can make
     /// the view again.
-    func exportSheet(_ item: Binding<ExportSheetItem?>) -> some View {
-        modifier(ExportSheets(item: item))
+    ///
+    /// - Parameter onDelivered: Runs once recordings are handed off, with the line that says how many
+    ///   were left out, if any. On iPhone and iPad it must reach nothing that belongs to the view.
+    func exportSheet(
+        _ item: Binding<ExportSheetItem?>,
+        onDelivered: @escaping @MainActor (_ leftOut: String?) -> Void = { _ in }
+    ) -> some View {
+        modifier(ExportSheets(item: item, onDelivered: onDelivered))
     }
 }
 
 #if os(macOS)
     private struct ExportSheets: ViewModifier {
         @Binding var item: ExportSheetItem?
+        let onDelivered: @MainActor (_ leftOut: String?) -> Void
 
         @Environment(\.store) private var store
         @Environment(\.analytics) private var analytics
@@ -261,7 +268,8 @@ extension View {
                     switch shown {
                     case .recordings(let request):
                         RecordingExportSheet(
-                            request: request, engine: engine, analytics: analytics, diagnostics: diagnostics)
+                            request: request, engine: engine, analytics: analytics, diagnostics: diagnostics,
+                            onDelivered: onDelivered)
                     case .everything:
                         ExportDataSheet(
                             store: store, engine: engine, isOffline: { [session] in session?.isOffline ?? true },
@@ -273,6 +281,7 @@ extension View {
 #else
     private struct ExportSheets: ViewModifier {
         @Binding var item: ExportSheetItem?
+        let onDelivered: @MainActor (_ leftOut: String?) -> Void
 
         @Environment(\.openShellSheet) private var openShellSheet
 
@@ -283,7 +292,8 @@ extension View {
                     item = nil
                     switch asked {
                     case .recordings(let request):
-                        openShellSheet?(.exportRecordings(PresentedRecordingExport(request: request)))
+                        openShellSheet?(
+                            .exportRecordings(PresentedRecordingExport(request: request, onDelivered: onDelivered)))
                     case .everything: openShellSheet?(.exportData)
                     }
                 }
