@@ -11,7 +11,6 @@ import { useAnalytics } from '../usage/AnalyticsProvider'
 import { reportDeviceStorage } from '../usage/deviceStorage'
 import { createApiClient } from '../api/client'
 import { useAuthSession } from '../auth/AuthContext'
-import { API_ORIGIN } from '../config'
 import { useDb } from '../db/DbProvider'
 import { APP_VERSION } from '../version'
 import { createSyncEngine } from './engine'
@@ -39,7 +38,6 @@ export function SyncProvider({
       createSyncEngine({
         db,
         api: createApiClient({
-          baseUrl: API_ORIGIN,
           getToken,
           userId,
           clientVersion: APP_VERSION,

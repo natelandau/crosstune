@@ -23,7 +23,6 @@ export function PointerOverlay({
   onOpenChange,
   isDismissable = true,
   isKeyboardDismissDisabled = false,
-  backDismissable = !isKeyboardDismissDisabled,
   className,
   style,
   origin,
@@ -34,8 +33,6 @@ export function PointerOverlay({
   onOpenChange: (open: boolean) => void
   isDismissable?: boolean
   isKeyboardDismissDisabled?: boolean
-  /** Whether a device back press closes it; by default, whenever Escape does. */
-  backDismissable?: boolean
   /** Classes for the surface. */
   className: string
   style?: CSSProperties
@@ -47,12 +44,7 @@ export function PointerOverlay({
   keepsPlayerKeys?: boolean
   children: ReactNode
 }) {
-  useOverlayClaim({
-    coversShell: true,
-    close: () => onOpenChange(false),
-    dismissable: backDismissable,
-    keepsPlayerKeys,
-  })
+  useOverlayClaim({ coversShell: true, keepsPlayerKeys })
   const transition = { duration: DURATION.base, ease: EASE }
   const reduceMotion = useReducedMotionConfig() ?? false
   // Read once as it opens, so it closes back into the place it came from.

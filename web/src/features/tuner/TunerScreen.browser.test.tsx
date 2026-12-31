@@ -21,7 +21,7 @@ import {
   userTuneRow,
 } from '../../test/rows'
 import { CANCEL } from '../../ui/confirmCopy'
-import { OverlayClaim } from '../../ui/overlayClaim'
+import { OverlayClaim, useOverlayClaim } from '../../ui/overlayClaim'
 import type { Player } from '../player/usePlayer'
 import { LOCATION_NOTE_TITLE, NEW_RECORDING } from '../capture/recordCopy'
 import { PLAYER_REGION } from '../player/playerCopy'
@@ -211,7 +211,8 @@ it('shows no tap prompt behind a sheet', async () => {
   function Cover() {
     const [on, setOn] = useState(false)
     cover = setOn
-    return on ? <OverlayClaim coversShell close={() => setOn(false)} /> : null
+    useOverlayClaim({ coversShell: true, active: on })
+    return null
   }
   await mount({ contextState: 'suspended', beside: <Cover /> })
   await expect.element(tuner().getByText(TAP_TO_LISTEN)).toBeVisible()
@@ -258,7 +259,7 @@ it('shows the reference label only off 440', async () => {
 })
 
 it('keeps listening behind a popover or menu', async () => {
-  const { fake } = await mount({ beside: <OverlayClaim close={() => {}} /> })
+  const { fake } = await mount({ beside: <OverlayClaim /> })
   await expect.poll(() => fake.openTracks()).toBe(1)
   await expect.poll(() => stage()?.dataset.status).toBe('listening')
 })

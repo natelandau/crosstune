@@ -222,8 +222,8 @@ function FinderBody({
   markPick: (pointer: boolean) => void
 }) {
   const { query, setQuery, sections, ready, step, run, leaveStep } = finder
-  // A second step sits over the first, so Escape and back step out of it before closing.
-  const stepOnTop = useOverlayClaim({ close: leaveStep, active: step !== null })
+  // A second step sits over the first, so Escape steps out of it before closing.
+  const stepOnTop = useOverlayClaim({ active: step !== null })
   // Heard at window capture, ahead of the field, which hands Escape on to the dialog, and of
   // the dialog itself, which closes on it and takes focus from a click on its padding.
   useEscapeCapture(leaveStep, {

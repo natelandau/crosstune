@@ -121,8 +121,8 @@ export function useBulkEdit({
   const [closing, setClosing] = useState(false)
   const [session, setSession] = useState(0)
   // The session the sheet was presented for. Every way out ends here, including Escape, a
-  // backdrop tap, a drag to the bottom, and the Android back button, which dismiss with the
-  // backdrop role rather than through `closing`.
+  // backdrop tap, and a drag to the bottom, which dismiss with the backdrop role rather
+  // than through `closing`.
   const presentedFor = useRef<number | null>(null)
   // Two submits in one tick both read the same committed `pending`, so the guard is a ref.
   const applied = useRef(false)

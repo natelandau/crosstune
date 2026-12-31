@@ -540,9 +540,7 @@ function Editor({
 }
 
 function EditorPanel({ state, view }: { state: RecordingPageView; view: RecordingView }) {
-  // A device back steps out as Escape does, through whichever editor is showing.
-  const stepOutRef = useRef<(() => void) | null>(null)
-  const isTop = useOverlayClaim({ coversShell: true, close: () => stepOutRef.current?.() })
+  const isTop = useOverlayClaim({ coversShell: true })
   useHoldShellBars('none')
   const { recording } = view
   useTrimHold(recording.id, true, {
@@ -563,7 +561,6 @@ function EditorPanel({ state, view }: { state: RecordingPageView; view: Recordin
         view={view}
         shown={state.peaks}
         isTop={isTop}
-        stepOutRef={stepOutRef}
         onDone={state.leaveEditor}
         onTrimmedElsewhere={state.trimmedElsewhere}
       />

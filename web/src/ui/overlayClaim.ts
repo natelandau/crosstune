@@ -1,5 +1,4 @@
-import { useContext, useSyncExternalStore } from 'react'
-import { OverlayTriggerStateContext } from 'react-aria-components'
+import { useSyncExternalStore } from 'react'
 // The instance React Aria Components itself reads, so a react-aria upgrade must keep this path.
 import { useIsHidden } from 'react-aria/private/collections/Hidden'
 import {
@@ -12,10 +11,6 @@ import {
 export interface OverlayClaimOptions {
   coversShell?: boolean
   active?: boolean
-  /** Closes the overlay on a device back press, as Escape or Cancel would. */
-  close: () => void | Promise<void>
-  /** False refuses a device back press, as a locked sheet refuses Escape. */
-  dismissable?: boolean
   /** The overlay is the player itself, so the player's own keys (play and pause, next,
    * previous) keep working while it is open. */
   keepsPlayerKeys?: boolean
@@ -33,14 +28,9 @@ export interface OverlayClaimOptions {
 export function useOverlayClaim({
   coversShell = false,
   active = true,
-  close,
-  dismissable = true,
   keepsPlayerKeys = false,
-}: OverlayClaimOptions): () => boolean {
-  return useBackEntry(
-    { layer: 'overlay', back: close, dismissable, coversShell, keepsPlayerKeys },
-    active,
-  )
+}: OverlayClaimOptions = {}): () => boolean {
+  return useBackEntry({ layer: 'overlay', coversShell, keepsPlayerKeys }, active)
 }
 
 /**
@@ -51,26 +41,12 @@ export function useOnTop(isTop: () => boolean): boolean {
   return useSyncExternalStore(subscribeBackEntries, isTop)
 }
 
-/**
- * A claim as a component, for overlay content that renders only while its overlay is open.
- * Inside a React Aria trigger, such as a select's or a combo box's, back closes it through the
- * trigger unless `close` is given.
- */
-export function OverlayClaim({
-  coversShell = false,
-  close,
-}: {
-  coversShell?: boolean
-  close?: () => void
-}): null {
-  const trigger = useContext(OverlayTriggerStateContext)
+/** A claim as a component, for overlay content that renders only while its overlay is open. */
+export function OverlayClaim(): null {
   // React Aria also renders a select's or combo box's popover content, closed, in a hidden tree
   // that builds its collection; a claim there would hold for as long as the field is mounted.
   const hidden = useIsHidden()
-  if (import.meta.env.DEV && !hidden && !close && !trigger) {
-    throw new Error('OverlayClaim needs a close or a React Aria trigger, or back goes dead')
-  }
-  useOverlayClaim({ coversShell, active: !hidden, close: close ?? (() => trigger?.close()) })
+  useOverlayClaim({ active: !hidden })
   return null
 }
 
@@ -81,6 +57,14 @@ const shellCovered = () =>
 /** Whether any overlay holds a claim now, for a key listener that reads it at each press. */
 export function isOverlayOpen(): boolean {
   return overlayOpen()
+}
+
+/** Leaves the newest screen state, as Escape does, unless an overlay is open above it. */
+export function leaveTopScreenState(): void {
+  if (overlayOpen()) return
+  readBackEntries()
+    .findLast((entry) => entry.layer === 'screen')
+    ?.back()
 }
 
 /** Whether any overlay holds a claim. */

@@ -7,7 +7,7 @@ import GRDB
 /// A merged migration never changes: a store that applied it never runs it again, so an edit
 /// reaches only new installs and leaves every other store in the old shape. Its identifier never
 /// changes either: a store holding an identifier this build does not register reads as written
-/// by a newer build, and ``CrosstuneStore`` deletes it.
+/// by a newer build, and ``CrosstuneStore`` refuses to open it.
 ///
 /// A schema change appends a migration that keeps every row, every queued change, and every
 /// recording the server does not have yet with its audio. It rewrites queued changes' `data`

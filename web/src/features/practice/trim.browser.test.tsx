@@ -318,7 +318,7 @@ it('returns focus to More once, so a later overlay on practice leaves focus alon
   await expect.poll(() => document.activeElement).toBe(other)
   // Mounting and unmounting run in act, so the page has seen the claim come and go by the time
   // each returns.
-  const stacked = renderHookWithProviders(() => useOverlayClaim({ close: () => {} }))
+  const stacked = renderHookWithProviders(() => useOverlayClaim())
   stacked.unmount()
   expect(document.activeElement).toBe(other)
 })

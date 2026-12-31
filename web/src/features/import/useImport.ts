@@ -244,8 +244,6 @@ export interface ImportSession {
   restart: () => void
   /** Close, after a question when there is something to lose. */
   cancel: () => void
-  /** Answer a tap outside, Escape, or a device back press. */
-  dismiss: () => void
   closing: boolean
 }
 
@@ -1463,10 +1461,6 @@ export function useImport(open: boolean, entry: ImportEntry): ImportSession {
     refusalId: refusal?.id ?? 0,
     restart: () => move(() => START),
     cancel: () => void cancel(),
-    dismiss: () => {
-      if (hasData && canGoBack) back()
-      else void cancel()
-    },
     closing,
   }
 }

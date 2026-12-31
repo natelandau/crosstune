@@ -1,6 +1,5 @@
 import { registerSW } from 'virtual:pwa-register'
 import { createApiClient } from '../api/client'
-import { API_ORIGIN } from '../config'
 import { APP_VERSION } from '../version'
 import { startAnalytics, type AnalyticsClient } from '../usage/client'
 import { startErrorReporting } from '../errorReporting'
@@ -29,7 +28,6 @@ export function startServices(): AnalyticsClient {
   const key = import.meta.env.PROD ? import.meta.env.VITE_POSTHOG_KEY : undefined
   // The region call needs no session, so this client never holds a token.
   const api = createApiClient({
-    baseUrl: API_ORIGIN,
     getToken: () => Promise.resolve(null),
     userId: null,
     clientVersion: APP_VERSION,

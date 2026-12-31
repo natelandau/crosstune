@@ -35,8 +35,8 @@ extension EnvironmentValues {
     /// detail column and a switch back pushes them again. Nil in the split view and on a screen
     /// pushed over the tab's own.
     @Entry var stackPath: ShellValue<PagePath>?
-    /// The recording page the Mac detail column shows, by id, which the recordings list reads as
-    /// its open row. Nil elsewhere.
+    /// The recording page the detail column shows on Mac and iPad, by id, which the recordings
+    /// list reads as its open row. Nil elsewhere.
     @Entry var detailRecording: ShellValue<String?>?
     /// Pushes a list onto the Lists tab's stack through the shell's place, which keeps the open
     /// list. Nil outside the Lists tab.

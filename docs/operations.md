@@ -2,8 +2,7 @@
 
 - Every recipe: `just --list`. A recipe's arguments:
   `just --usage <recipe>`.
-- How each deployable reads its settings: `architecture.md`,
-  Configuration.
+- How each deployable reads its settings: its module's `.env.example`.
 - Deploys, releases, and rollback: `releases.md`.
 
 ## Prerequisites
@@ -28,17 +27,13 @@ the publishable key (`pk_test_...`).
 In the main checkout:
 
 1. Start Docker.
-2. Run `just dev-setup`. It installs dependencies and the git hooks,
-   creates each module's `.env` from its example, and starts Postgres and
-   RustFS with their buckets.
+2. Run `just dev-setup`.
 3. In `api/.env`, set `CROSSTUNE_CLERK_ISSUER` to the Frontend API URL.
 4. In `web/.env`, set `VITE_CLERK_PUBLISHABLE_KEY` to the publishable key.
 5. In Xcode > Settings > Locations, set Derived Data to Relative,
    `.build/DerivedData`, so removing a worktree removes its build.
 6. Optional: shell completion for recipe and module names. For zsh,
    `just --completions zsh > ~/.zfunc/_just`, with `~/.zfunc` on `fpath`.
-
-Migrations run each time `just dev` starts. Nothing is created by hand.
 
 ## Worktrees
 
@@ -66,27 +61,18 @@ When to use each recipe: `CLAUDE.md`, Worktrees.
 
 ## Run
 
-- Start at `localhost:4321`. Sign in leads to the app on 5173. The API
-  answers `{"status":"ok"}` at `localhost:8000/healthz`.
 - `just api::testdata <account>` seeds a local account and sets its
   billing state. Needs `CROSSTUNE_TESTDATA_ENABLED=true` in `api/.env`.
-- `just api::testdata-accounts` resets the shared dev accounts. Also needs
-  `CROSSTUNE_TESTDATA_EMAIL_DOMAIN`. A device shows an account's one-time
-  notices again only after it signs out.
-- Browsers reach RustFS through the dev server's `/storage` proxy. The
-  RustFS console: `localhost:9001`, `crosstune` / `crosstune-local-secret`.
+- After `just api::testdata-accounts`, sign the device out and in: only
+  then does it show the account's one-time notices again.
 - The API's recipes, `just dev` included, put `scripts/media-tools.sh`
   first on `PATH`. It runs ffmpeg and ffprobe inside the API image's
   `media` stage, so local runs, CI, and production use one ffmpeg build.
-- An API start sweeps the local bucket: it deletes every object with no
-  user, recording, or scan row.
-- `just dev-down` keeps the Postgres and RustFS volumes.
-  `docker compose down -v` deletes them.
 
 ### Apple app
 
-- Recordings need `just dev`. The local API signs recording URLs as
-  `/storage/...`, which go through the web dev server's proxy on 5173.
+- Recordings in a local build need `just dev`, not the API alone: their
+  files go through the web dev server.
 - A device build reaches the Mac through Tailscale Serve:
   1. Run `just dev`, then `tailscale serve 5173`.
   2. In `web/.env`, add `.ts.net` to `LOCAL_ALLOWED_HOSTS`.
@@ -132,25 +118,20 @@ developer: `CLAUDE.md`, Apple app.
     `AXShowMenu` need `--foreground`, so no check presses a button. To see
     another state, start the app in it, such as with a temporary change to
     a `@State` default, and undo the change after.
-  - Wait: `verify`.
   - Screenshot behind other windows:
     `peekaboo see --pid <pid> --no-elements --path <file>`.
-- Maestro: `--udid`, from `xcrun simctl list devices booted`, and
-  `--test-output-dir` set to a folder the check reads. Without it,
-  screenshots go to Maestro's folder in the home folder.
+- Maestro: the `--udid` value comes from
+  `xcrun simctl list devices booted`. Set `--test-output-dir` to a folder
+  the check reads, or screenshots go to Maestro's folder in the home
+  folder.
 - Before a tap near a Record button, read the accessibility tree and
   tap by ID. Stop an unplanned recording at once. Make no recording the
   plan does not call for, and never open or play an earlier recording.
 
 ## Review shots
 
-`just shots [--platform P] NAME...` captures the branch and its merge
-base with main on each platform that the branch changed, or on
-`--platform`. It writes a page of the shots that differ to
-`.cache/shots/review/`.
-
-- A name is a `SampleScreen` case. A screen with no case cannot be
-  captured, so a new Apple screen needs one.
+- Every new Apple screen gets a `SampleScreen` case. `just shots` cannot
+  capture a screen without one.
 - The base runs in `.worktrees/shots-base`, a detached checkout that the
   script owns and resets on each run. Never work in it.
 - A new `SampleScreen` case or capture stops anything that moves on its
@@ -173,69 +154,36 @@ Every platform: web, site, and Apple.
   radius, duration, alignment, position, which layout a view uses, a
   class name, or a label. A layout or style change fails no test.
   Screenshots and review check how things look.
-- Never a test that restates code: a constant's value, a copy string,
-  or source text that repeats the implementation. A source scan that
-  enforces a design-token or shared-control rule is the one exception.
+- Never a test that restates code: a constant's value or a copy string. A
+  test reads source text only to enforce a rule that every file must
+  follow, such as a design token, a shared control, or a module boundary.
 - Never read a drawn view's pixels or text with text recognition. The
   CI runner cannot run it, and the large text checks find cut-off text.
 - A test's name says the behavior it checks, not a value.
 
 ### Gate cache
 
-A lint or test recipe that runs long enough for a skip to save time runs
-through [gate-cache](https://github.com/natelandau/gate-cache). It records a pass
-against the files under the gate's paths, or the whole tree for a gate
-with none, committed or not, ignored files left out. A second run on the
-same content skips.
-Hooks, people, and agents share the passes, in every worktree. Off when
-`CI` is set.
-
-- A pass on uncommitted work also covers its commit.
-- `just gate status`: what passed and failed, with no run.
 - After a change to an input that no gate is keyed on:
   `GATE_CACHE_DISABLE=1 just <recipe>` once, then add that input to the
   gate with `--path`, `--file`, or `--tool`.
 - Never `just gate clear` unless the owner asks. It deletes every pass in
   every worktree.
-- A recipe run with arguments always runs and records nothing.
-- Adding or changing a gate: `just gate --skill`, then the usage comment
-  in `scripts/gate-cache.sh` (`--argc`, `--path`, `--file`, `--tool`,
-  `--junit`).
-- A gated recipe runs through `{{ gate }}` under a name that no other
-  gate uses.
-- The API test gate runs first, alone: it uses every core, and its
-  tests with time limits fail on a loaded machine. Every other pre-push
-  test gate shares one prek `priority`, so those run at the same time. A
-  new pre-push test gate joins them. A hook that writes files never does.
-- A gate's `--path` list starts from its module's `{{ paths }}` and adds
-  every config, lockfile, fixture, or contract it reads outside it. A
-  missing path hides a real failure, so add a path you are unsure of. No
-  `--path` only when the command reads every file. A moved or renamed
-  path: update every list that names it.
-- A gate's `--path` list leaves out files its command never reads, so an
-  edit to one never reruns it. README.md and CLAUDE.md:
-  `notes_exclusion_paths` in `scripts/settings.just`, which every
-  module's `{{ paths }}` includes. A gate whose command reads them drops
-  it.
+- Before you add or change a gate: `just gate --skill`. A gated recipe
+  runs through `{{ gate }}` under a name that no other gate uses. Its
+  options: the usage comment in `scripts/gate-cache.sh`.
+- A gate's `--path` list names every file its command reads, in its
+  module or outside it, and no file it never reads. Unsure: add the path,
+  because a missing one hides a real failure. A moved or renamed path:
+  update every list that names it.
 - A gate's result depends only on what gate-cache keys it on. A gate
   that needs a service builds that service's state from the tree on each
   run, as `api-test` creates and migrates its own databases.
 
 ### End-to-end suite
 
-- `just e2e` starts Postgres, its own API on :8001, and its own preview
-  server against its own `crosstune_e2e` database. It signs in against
-  the shared Clerk development instance and spends its usage limits.
-- Needs no `just dev`, and runs beside it: its ports, database, and
-  bucket are its own.
-- Needs `CLERK_SECRET_KEY` and `E2E_CLERK_USER_EMAILS` in `web/.env`, and
-  the same development key as `CROSSTUNE_CLERK_SECRET_KEY` in `api/.env`.
-- One worker per address in `E2E_CLERK_USER_EMAILS`, each signed in as its
-  own user, so workers never share data.
 - A spec that deletes or changes the account makes its own user with
   `createThrowawayUser` and removes it with `removeClerkUser`
   (`web/e2e/helpers.ts`).
-- The recording specs run only here.
 - To keep the database after a failure: `just api::run-e2e`, then
   `just web::e2e` in a second terminal. `just api::e2e-db-reset` empties
   it.
@@ -252,39 +200,29 @@ Hooks, people, and agents share the passes, in every worktree. Off when
 Browser tests share a slow CI runner. A race that a fast Mac never loses
 fails there at random.
 
-- An assertion on anything still settling retries:
-  `expect.element(locator)` or `expect.poll(() => value)`.
-- A plain `expect` only for a value that cannot change any more: a pure
-  function's result, or a mock call's arguments after a poll saw the call.
-- `expect.poll` stops after 1 s by default. To wait for an element to
-  appear: `expect.element`, which waits for the full test timeout.
+- An assertion on anything still settling retries: `expect.element` for
+  an element, `expect.poll` for another value. `expect.poll` gives up
+  sooner, so never use it to wait for an element. A plain `expect` only
+  for a value that cannot change any more.
 - Under fake timers:
-  - A poll advances the clock by its interval on each miss, so it can
-    fire a timer the test holds. Poll with `pollStill` and `elementStill`
-    from `web/src/test/stillPoll.ts`.
-  - A browser action such as `fill` or `click` advances the clock while it
-    runs. Type with `fillStill` from the same file. Another action that
-    must not move the clock gets a still helper there.
+  - Where the clock must not move, poll, type, and click only through the
+    helpers in `web/src/test/stillPoll.ts`. Every poll and browser action
+    advances the fake clock. An action with no helper gets one there.
   - Spy on a timer only before `vi.useFakeTimers()`, or call
     `vi.restoreAllMocks()` before `vi.useRealTimers()`. Otherwise the
     config mock restore puts the fake timer back for the next test.
 - Behavior driven by elapsed time or animation frames takes its clock or
   frame source as an input, or the test uses fake timers. No assertion
   depends on how many frames a runner draws.
-- A test passes alone and in any order.
-  - It awaits every write it starts.
-  - It leaves no timer, listener, overlay, or module-level state.
-  - A test database comes from `openTestDb()`, which deletes it after the
-    tree unmounts. Never delete it in an `afterEach`, which runs while the
-    tree is still mounted.
-  - A hover test moves the pointer to its target and never relies on
-    where an earlier test left it.
+- A test passes alone and in any order. It awaits every write it starts,
+  and leaves no timer, listener, overlay, database, or module-level
+  state. For a fresh database: `openTestDb()`, never a delete in an
+  `afterEach`.
 - A stress recipe, such as `just web::stress`, runs only to reproduce or
   fix a flaky test. Arguments: `just --usage web::stress`.
-- Never raise a timeout or add a retry to make a test pass. CI reruns a
-  failed browser or Playwright test, and a test that passes only on a
-  rerun leaves the job green. The `Web` job summary and the `E2E`
-  `playwright-report` artifact name it. A named test is a bug to fix.
+- Never raise a timeout or add a retry to make a test pass. A test that
+  passes only on a CI rerun is a bug to fix, though the job is green. The
+  `Web` job summary and the `E2E` `playwright-report` artifact name it.
 
 ### Swift tests
 
@@ -293,37 +231,24 @@ fails there at random.
 
 ## CI
 
-- `API`, `Web`, `Site`, `Analytics`, and `Scripts` start on every PR and
-  skip the jobs for what the PR does not change, so they can be required
-  checks. Each filter names only what that module's checks read.
-- A module's inputs are listed once, in `AREAS` in
-  `scripts/tests/test_change_filters.py`. Its tests fail when a
-  workflow's `paths`, its `changes` regex, or the pre-push test hook
-  differs from that list.
-- `Repo` runs the repo-wide hooks (`just lint-repo`) on every PR, with no
-  filter. Its zizmor runs offline.
-- `Actions audit` runs zizmor's online audits (`just audit-actions`) on a
-  change under `.github/`, and weekly for advisories.
 - A check that can fail for a reason the PR did not cause, such as a slow
   runner, a shared service, or a new advisory, is not required.
 - A GitHub token goes only on the step that needs it. Never on
   `just lint-repo`, which runs every hook.
-- Every third-party action: `owner/action@<commit hash>  # vX.Y.Z`. The
-  version comment comes first so Dependabot updates it. A zizmor ignore
-  goes on another line of the step: zizmor reads one only at the start of
-  a comment.
+- On a third-party action's line, the only comment is its version, which
+  Dependabot updates. A zizmor ignore goes on another line of the step:
+  zizmor reads one only at the start of a comment.
 - A job that holds deploy or signing secrets, and every action it calls,
   installs packages with `ignore-scripts`, so no dependency's install
   script runs beside the secrets.
-- An API test that uses RustFS skips locally when RustFS is down. In CI it
-  always runs, and fails without RustFS.
 
 ## Recipes and tooling
 
 - A recipe goes in its module's justfile, with a `[group(...)]` that
-  matches its neighbors. A root aggregate calls every module.
-- Operator commands that read or change accounts go in the `ops` module
-  (`api/ops.just`), never in `api`.
+  matches its neighbors. A root aggregate calls every module that has the
+  recipe.
+- A command that reads or changes real people's accounts goes in the
+  `ops` module (`api/ops.just`), never in `api`.
 - A recipe body is a few lines. Anything longer is a script that the
   recipe calls:
   - A decision worth a test, such as parsing, choosing, or comparing:
@@ -340,73 +265,33 @@ fails there at random.
 
 ## Commit
 
-- Conventional commits. Every `cz` command runs from the root, where
-  `.cz.toml` is.
-- A model change: `just api::makemigrations "message"`, read the file,
-  then `just api::migrate`.
-- An API change: `just contract` makes the OpenAPI file and every
-  generated client and vocabulary copy again.
-  Then `just api::breaking`, which CI also runs.
-- A validated value or length:
-  1. Edit `api/src/crosstune/vocabulary.py`.
-  2. Write the migration for its check constraint or column.
-  3. Run `just contract`.
-  4. Give a new value its label in each client: `web/src/constants.ts`
-     and `apple/CrosstuneKit/Sources/CrosstuneVocabulary/Labels.swift`.
+- A changed value in `api/src/crosstune/vocabulary.py`: write the
+  migration for its check constraint by hand. `just api::makemigrations`
+  does not see that change.
 - Squash merges only. The PR title and body become the commit message, so
   a breaking change needs `!` in the PR title and a `BREAKING CHANGE:`
   paragraph in the PR body. The footers of the branch commits are lost.
 
 ## Dependencies
 
-- `just update` upgrades the uv, pnpm, and Swift packages and the hook
-  versions. It leaves the Docker images in `api/Dockerfile`,
-  `compose.yml`, and `api/justfile` and the GitHub Actions versions as
-  they are. Dependabot does not see the `api/justfile` image.
-- A full update: `just update`, then raise those images and actions by
-  hand or merge their Dependabot PRs. An image pinned by digest takes the
-  digest of its new tag, also when the tag stays the same.
-- `just update` keeps each Swift package inside its `Package.swift` range
-  and each uv package inside its `pyproject.toml` range. A full update
-  also compares both with the newest releases and the open Dependabot PRs.
-  Report each major version left behind.
-- Dependabot's schedule and cooldown: `.github/dependabot.yml`.
-  - Decline one update in a grouped PR: comment
-    `@dependabot ignore <dependency>`. Closing a grouped PR declines all
-    of it.
-  - Run it off schedule: "Insights", "Dependency graph", "Dependabot",
-    then "Check for updates" beside a manifest.
-  - Build an open PR again against the newest releases:
-    `@dependabot recreate`.
-  - A change to `.github/dependabot.yml` closes every grouped PR that the
-    old config made. Merge the open ones first.
-- A pnpm version change in `web/package.json` or `site/package.json`,
-  Dependabot's `packageManager` PRs included, changes `PNPM_VERSION` in
-  that Worker's build variables in the same change. The Worker reads Node
-  from the module's `.node-version`.
-- After a change to the Apple packages: `just apple::acknowledgements`,
-  and commit the list with it.
+- A full update is `just update` plus what it leaves: the GitHub Actions,
+  the Docker images in `api/Dockerfile`, `compose.yml`, and
+  `api/justfile`, and any Swift or uv release outside its declared range.
+  Raise the images and actions by hand or merge their Dependabot PRs.
+  Dependabot does not see the `api/justfile` image. An image pinned by
+  digest takes the digest of its new tag, also when the tag stays the
+  same. Report each major version left behind.
+- Never change the pnpm version in `web/package.json` or
+  `site/package.json` without the owner's yes, Dependabot's
+  `packageManager` PRs included: the hosted build needs a change at the
+  same time.
 - Code, a font, or icons that reach the browser outside the module list
   (CSS, build-time drawing, inside another package's file): add an entry
   to `web/licenses/webLicenses.ts` or `site/licenses.ts`.
-- After an update of `@revenuecat/purchases-js`: compare its imports with
-  its entries there.
 
 ## App Store captures
 
-Store screenshots and the App Preview come from XCTest recordings over one
-fixture, `apple/Marketing/catalog.json`. The site uses no captures.
-
-- A capture name is a test method without its `test` prefix. A run
-  replaces every earlier capture, so run all of a set in one call.
-- A run that needs the iPhone Duo folded or unfolded waits for a person
-  to do it in DeviceHub.
-- Order: `just apple::capture-test`, then `just apple::capture-mac`, then
+- Order: `just apple::capture-test`, `just apple::capture-mac`, then
   `just apple::store-frames` and `just apple::store-preview`.
-  `capture-test` empties the folder that the Mac stills go in.
-  `capture-mac` needs the screen unlocked.
-- `store-frames` draws HTML in Google Chrome with the site's font, so it
-  needs Chrome and `just setup`. `store-preview` needs ffmpeg.
-- Never sign a capture simulator in to an Apple Account: a system alert
-  would cover the capture. Location stays refused, so a recording never
-  opens on the location note.
+  `capture-test` deletes every earlier capture, the Mac stills included,
+  so run all of a set in one call.

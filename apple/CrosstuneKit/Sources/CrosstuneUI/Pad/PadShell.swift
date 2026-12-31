@@ -160,6 +160,8 @@ import CrosstuneDesign
                 PadBottomBarSlot(player: player, recordPulses: recordPulse.plays, onRecord: onRecord)
             }
             .confirmsListDelete($deleting)
+            // No zoom: a sheet cannot zoom out of an overlay, and the system accessory, which can
+            // be a zoom source, crashes on iPadOS 26.5.
             .modifier(PlayerPresentations(player: player, stage: stage))
             .task(id: store?.userID) {
                 lists = store.map { store in LiveQuery(store, initial: nil) { try ListSummary.fetchAll($0) } }

@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 def accepted(subscriptions: list[PaidSubscription], settings: Settings) -> list[PaidSubscription]:
     """Drop sandbox Stripe subscriptions unless this API accepts them; sandbox Apple always counts.
 
+    Sandbox Apple counts in production too, since TestFlight and App Review buy with sandbox money.
+
     A dropped subscription reads as gone, so the sync also ends any grant it had.
     """
     if settings.billing_accept_sandbox_stripe:

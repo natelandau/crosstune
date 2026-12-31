@@ -1,105 +1,39 @@
 # Analytics
 
-The rules for every analytics event, on every client. The plan file
-`analytics/tracking-plan.json` lists the events, properties, enums, and
-buckets. This page never lists them.
+`analytics/tracking-plan.json` is the source of truth for every event,
+property, enum, and bucket.
 
 ## Site and app
 
-One PostHog Cloud project, production only, receives the public site and
-the app. No other environment has a token.
-
-- `product` and `platform`, super properties on every event, separate
-  the site from the app.
-- The app sends `$screen` on every platform, the web app included. Only the
-  site sends `$pageview`.
-
-Filter every chart by `product`. A chart with no `product` filter mixes
-two audiences.
-
-- The site is anonymous. The app identifies a person by Clerk user ID
-  once signed in, never by email or name.
-- Events leave through PostHog's managed reverse proxy on a product
-  subdomain, so a blocker that lists PostHog's host does not drop them.
-  Never a proxy of our own.
+- One PostHog project holds the site and the app. Filter every chart by
+  `product`, or it mixes two audiences.
+- Identify a person only by Clerk user ID, never by email or name.
 
 ## Rules
 
-- **Names.** An event name is `object_verb` in snake_case and past tense.
-- **Words.** Every event, property, and enum value names what the person
-  did, a glossary noun, or a value of the `screen` enum. Never the control
-  the person used (a row, the dock, a toolbar), the text of a button or
+- **Names.** An event name is in the past tense and names the exact
+  object, if it has one: `tune_deleted` and `list_deleted`, never
+  `item_deleted`.
+- **Words.** Name what the person did, never the control they used, its
   label, or a term coined in code. Labels and layouts change, and the
   analytics value outlives them.
 - **Stored values.** An enum that copies a stored field, such as
   `tune_status` or `service`, uses the stored value, not its label.
-- **Frozen once shipped.** Never rename a shipped event, property, or
-  enum value. PostHog keeps old events under the old string, so every
-  chart and funnel splits at the rename. A renamed label, or a renamed
-  Swift or TypeScript case, keeps its analytics string. A value that no
-  longer fits: add a value, stop sending the old one, and list the old
-  one in `retired` with what replaced it, keyed `event`,
-  `event.property`, or `property=value`. Never remove a `retired`
-  entry.
-- **One event per object and action.** Write `tune_deleted` and
-  `list_deleted`, never `item_deleted`. `setting_changed` is the one
-  exception. It covers many small switches, and its `setting` property
-  names the switch.
-- **Content rule.** An event never carries free text, a title, a name, a
-  URL, a file name, or search text. An ID never travels in an event that
-  carries one of these.
-- **ID rule.** An event can carry the random UUID of a tune, list,
-  recording, link, or scan. PostHog cannot resolve a UUID to content.
-- **Person properties.** Each person property in the plan lists the
-  `clients` that set it. A client sets only the properties that list it.
-- **Properties.** A property is an enum, a boolean, a bucket, a number,
-  or an ID. The plan lists every allowed value. A value that is not in
-  the plan is a bug. A number is a small setting or offset, such as
-  `semitones`, never a count, a duration, or a size.
-- **Setting values.** The `value` of `setting_changed` takes its type
-  from the `settings` section, by the setting it names.
-- **Free format.** `$referrer`, `$referring_domain`, and the `utm_*`
-  properties on the site's `create_account_clicked` and
-  `app_store_clicked` are free text, the one exception to the content
-  rule. PostHog reads them from the page the visitor clicked on.
-- **Buckets.** A count, duration, or size travels as a fixed range. The
-  `buckets` section of the plan defines each range once. Never send the
-  raw number.
+- **Frozen once shipped.** Never rename an event, property, or enum value
+  because a label or a name in code changed. PostHog keeps old events
+  under the old string, so every chart splits at the rename.
+- **Content.** A property that a client sets never carries free text, a
+  title, a name, a URL, a file name, or search text. Identify an item
+  only by its random UUID.
+- **Buckets.** Send a count, a duration, or a size as a bucket from the
+  plan, never as the raw number.
 - **Web URLs.** A new web route word that is not an ID goes in
   `KEPT_SEGMENTS` in `web/src/usage/scrub.ts`, or charts show it as
   `:id`.
-- **No milestone events.** A device cannot know that an action is the
-  first one for a person. Build "first time" in a PostHog funnel. The one
-  exception is `account_created`: the API decides it and tells the client in
-  the response that created the account, so it is sent at most once per account.
-- **No session replay** on any platform.
-- **Share usage data starts from the region.** Until the user chooses,
-  `/v1/region` sets the default: off where consent is required or the
-  country is unknown, on elsewhere. A client holds its calls in memory
-  until the default loads. A stored choice always wins.
-- **Named events only in the app.** Autocapture is off in the app on every
-  platform.
-
-## Add or change an event
-
-1. Edit `analytics/tracking-plan.json`. Give the event a description, the
-   clients that send it, its properties, and its `answers`: the keys of
-   the questions it answers, from the `questions` section.
-2. Run `just analytics::check`. A renamed or removed name: also run
-   `just analytics::test`, which compares the plan with `main`.
-3. Add the code to each client that sends the event. On Apple, a model
-   receives the `AnalyticsClient` as an init parameter, and a view reads
-   it from the environment. On the web, a component reads the client
-   with `useAnalytics()`, code outside React takes it as an argument, and
-   nothing in `web/src/commands/` sends.
-4. Run each client's contract test: `web/src/usage/trackingPlan.test.ts`,
-   `apple/CrosstuneKit/Tests/CrosstuneAnalyticsTests/TrackingPlanTests.swift`,
-   `site/test/tracking-plan.test.ts`. A new client: add
-   `analytics/tracking-plan.json` to its workflow's `paths`.
-5. Merge. CI runs `just analytics::sync` on a push to `main` that changes
-   `analytics/`. To sync before merging: run it by hand.
-
-`just analytics::audit`: compare PostHog with the plan.
-
-`sync` and `audit` read a PostHog key from `analytics/.env`, which Git
-ignores.
+- **First time.** A client never decides that an action is a person's
+  first: it cannot see their other devices. Build "first time" in a
+  PostHog funnel.
+- **No autocapture in the app.** It reads the text of controls, which
+  holds the person's own titles and names.
+- **Web commands never send.** Nothing in `web/src/commands/` sends an
+  event. The code that calls the command does.

@@ -29,8 +29,6 @@ import { StoreProvider } from '../billing/StoreProvider'
 import type { Store } from '../billing/store'
 import { PlayingRecordingsProvider } from '../billing/PlayingRecordingsProvider'
 import { ToastProvider } from '../ui/Toast'
-import type { BackAdapter } from '../platform/backHandler'
-import { BackStackProvider } from './BackStackProvider'
 import { ScreenCommandsProvider } from './screenCommands'
 import type { AppRouter } from './router'
 import { AppRouterContext } from '../layout/appRouterContext'
@@ -42,7 +40,6 @@ export function App({
   tuneFormLauncher,
   player,
   playbackEngine,
-  backAdapter,
   shortcutSheet,
   store,
 }: {
@@ -53,8 +50,6 @@ export function App({
   player?: Player
   /** Replaces the playback engine, for a test that drives what plays. */
   playbackEngine?: PlaybackEngine
-  /** The device's back, such as Android's; the web's by default. */
-  backAdapter?: BackAdapter
   /** Replaces the shortcut sheet, for a test that watches what opens it. */
   shortcutSheet?: ShortcutSheetLauncher
   /** Replaces the web store; null means purchasing is unavailable. */
@@ -104,30 +99,28 @@ export function App({
     <PlayerProvider>{listed}</PlayerProvider>
   )
   return (
-    <BackStackProvider adapter={backAdapter}>
-      <AppMotion>
-        <ConfirmProvider>
-          <ToastProvider>
-            <StoreProvider store={store}>
-              {/* Above the Plan sheet too, which says how many recordings play. */}
-              <PlayingRecordingsProvider>
-                <PremiumSheetProvider>
-                  {/* Outside the router, so a loaded item keeps playing across every navigation.
-                      The player reaches the engine to prime it inside a play tap. */}
-                  {playbackEngine ? (
-                    <PlaybackEngineContext.Provider value={playbackEngine}>
-                      {played}
-                    </PlaybackEngineContext.Provider>
-                  ) : (
-                    <PlaybackEngineProvider>{played}</PlaybackEngineProvider>
-                  )}
-                </PremiumSheetProvider>
-              </PlayingRecordingsProvider>
-            </StoreProvider>
-          </ToastProvider>
-        </ConfirmProvider>
-      </AppMotion>
-    </BackStackProvider>
+    <AppMotion>
+      <ConfirmProvider>
+        <ToastProvider>
+          <StoreProvider store={store}>
+            {/* Above the Plan sheet too, which says how many recordings play. */}
+            <PlayingRecordingsProvider>
+              <PremiumSheetProvider>
+                {/* Outside the router, so a loaded item keeps playing across every navigation.
+                    The player reaches the engine to prime it inside a play tap. */}
+                {playbackEngine ? (
+                  <PlaybackEngineContext.Provider value={playbackEngine}>
+                    {played}
+                  </PlaybackEngineContext.Provider>
+                ) : (
+                  <PlaybackEngineProvider>{played}</PlaybackEngineProvider>
+                )}
+              </PremiumSheetProvider>
+            </PlayingRecordingsProvider>
+          </StoreProvider>
+        </ToastProvider>
+      </ConfirmProvider>
+    </AppMotion>
   )
 }
 

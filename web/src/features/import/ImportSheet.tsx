@@ -231,14 +231,13 @@ export function ImportSheet({
     <Sheet
       isOpen={open && !session.closing && !session.sheets.isAway}
       onOpenChange={(next) => {
-        if (!next) session.dismiss()
+        if (!next) session.cancel()
       }}
       title={titleOf(page)}
       height="full"
       wide={WIDE_PAGES.has(page.name)}
       fillsHeight={page.name === 'permission'}
       locked={hasData || pending}
-      asksOnBack={hasData}
       // The question's two answers fill the footer.
       onBack={page.name === 'permission' ? session.back : undefined}
       tertiary={

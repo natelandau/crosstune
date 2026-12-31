@@ -1,50 +1,28 @@
 # Crosstune iPad design rules
 
-iPad at regular width. Read `design.md`, then `design-ios.md`. This page
-wins at regular width. A compact-width iPad window reads `design.md` and
-`design-ios.md`, never this page. The Mac and iPhone never take a rule
-from here.
-
-## Principles
-
-- iPhone's rows, zones, and tokens.
+iPad at regular width. Read `design.md`, then `design-ios.md`.
 
 ## Tokens
 
-- iPad-only size tokens: `PadStyle`. The iPad adds no color.
-- Layout reads size class, available width, and the shell's environment,
-  never `userInterfaceIdiom`.
+- A size only the iPad uses is a `PadStyle` token.
 
 ## Columns
 
-- Choosing a row never pushes over the content column. It replaces the
-  detail page.
+- From the content column, a page the detail column can show opens there,
+  in place of the page on show. It is never pushed over the content
+  column.
 
 ## Rows and selection
 
 - Row controls stay visible with a pointer, since a control waiting for
   hover is invisible without one.
-- The row whose page shows in the detail column is the list's selected
-  row.
-
-## Pages
-
-- Images decode at their drawn size.
 
 ## Framework limits
 
 SwiftUI and iPadOS behavior that a new screen runs into.
 
 - A column in the split carries the window's size class, regular however
-  narrow the column. A view that draws larger in the split reads
-  `inPadSplit`, and one that fits the column reads its width.
+  narrow the column. A view that must fit the column reads the column's
+  width.
 - A sheet's environment carries the presentation's size class, not the
   window's. The shell hands the window's width down as `windowIsRegular`.
-- Never `NavigationSplitView`: in a narrow portrait window it floats the
-  content column over the detail behind a scrim, and the tab view's
-  sidebar is the one sidebar.
-- Selecting: bulk actions never go in the top bar. A content column has
-  no room, and iPadOS then drops Done.
-- Nothing zooms out of the bottom bar: a cover or sheet cannot grow from an
-  overlay capsule, and the system accessory, which can, crashes on iPadOS
-  26.5.

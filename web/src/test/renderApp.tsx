@@ -13,7 +13,6 @@ import { createAppRouter, type AppRouter } from '../app/router'
 import type { ShortcutSheetLauncher } from '../features/keyboard/shortcutSheetLauncher'
 import type { Density } from '../platform/density'
 import type { TuneFormLauncher } from '../features/tune/formLauncher'
-import type { AndroidBackForTest } from './androidBack'
 import { stampAxes } from './render'
 
 interface RenderAppOptions {
@@ -32,8 +31,6 @@ interface RenderAppOptions {
   player?: Player
   /** Replaces the playback engine. */
   playbackEngine?: PlaybackEngine
-  /** Hears back as Android does, from `useAndroidBackForTest`. */
-  android?: AndroidBackForTest
   /** Replaces the shortcut sheet. */
   shortcutSheet?: ShortcutSheetLauncher
   /** Replaces the web store; null by default, so no test reaches RevenueCat. */
@@ -58,7 +55,6 @@ export async function renderApp({
   launcher,
   player,
   playbackEngine,
-  android,
   shortcutSheet,
   store = null,
 }: RenderAppOptions): Promise<RenderResult & { router: AppRouter }> {
@@ -80,7 +76,6 @@ export async function renderApp({
         tuneFormLauncher={launcher}
         player={player}
         playbackEngine={playbackEngine}
-        backAdapter={android?.adapterFor(router)}
         shortcutSheet={shortcutSheet}
         store={store}
       />,

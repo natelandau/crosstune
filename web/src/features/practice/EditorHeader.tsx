@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef } from 'react'
 import { Heading } from 'react-aria-components'
 import { Button } from '../../ui/Button'
 import { CANCEL } from '../../ui/confirmCopy'
 import { useOnTop } from '../../ui/overlayClaim'
 import { useEscapeCapture } from '../../ui/useEscapeCapture'
-import { useLatest } from '../../ui/useLatest'
 import type { TrackWork } from '../../ui/useWorking'
 import type { RecordingView } from '../recordings/useRecordings'
 import type { ShownPeaks } from '../../ui/player/peaks'
@@ -16,8 +15,6 @@ export interface RecordingEditorProps {
   shown: ShownPeaks | null
   /** True while nothing sits over the editor. */
   isTop: () => boolean
-  /** Takes the editor's Escape, for a device back to step out the same way. */
-  stepOutRef?: RefObject<(() => void) | null>
   /** Saved, or cancelled. */
   onDone: () => void
   /** The row's trim changed while the editor was open, so its marks no longer line up. */
@@ -38,7 +35,6 @@ export function EditorHeader({
   title,
   saveLabel,
   isTop,
-  stepOutRef,
   saving,
   canSave,
   onDone,
@@ -48,8 +44,6 @@ export function EditorHeader({
   saveLabel: string
   /** True while nothing sits over the editor. */
   isTop: () => boolean
-  /** Takes the editor's Escape, for a device back to step out the same way. */
-  stepOutRef?: RefObject<(() => void) | null>
   saving: boolean
   canSave: boolean
   /** Cancelled. */
@@ -66,14 +60,9 @@ export function EditorHeader({
     cancel.current?.focus()
   }, [top])
 
-  const onDoneRef = useLatest(onDone)
-  const savingRef = useLatest(saving)
-  const stepOut = useCallback(() => {
-    if (!savingRef.current) onDoneRef.current()
-  }, [onDoneRef, savingRef])
-  useEffect(() => {
-    if (stepOutRef) stepOutRef.current = stepOut
-  }, [stepOut, stepOutRef])
+  const stepOut = () => {
+    if (!saving) onDone()
+  }
   useEscapeCapture(stepOut, { when: isTop })
 
   return (

@@ -45,7 +45,6 @@ export function SplitPanel({
   view,
   shown,
   isTop,
-  stepOutRef,
   onDone,
   onTrimmedElsewhere,
 }: RecordingEditorProps) {
@@ -76,7 +75,6 @@ export function SplitPanel({
           title={SPLIT}
           saveLabel={SAVE_SPLIT}
           isTop={isTop}
-          stepOutRef={stepOutRef}
           saving={saving}
           canSave={canSave(split)}
           onDone={onDone}

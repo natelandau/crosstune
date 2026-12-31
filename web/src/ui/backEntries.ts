@@ -1,16 +1,22 @@
-import { useCallback, useId, useLayoutEffect, useState } from 'react'
-import type { BackEntry } from '../platform/backStack'
+import { useCallback, useLayoutEffect, useState } from 'react'
 import { useLatest } from './useLatest'
 
-/** An entry as it is held, with whether it hides the shell's controls. */
-export interface HeldEntry extends BackEntry {
+/**
+ * One thing Escape can step back out of: an overlay, such as a sheet or a menu, or a screen
+ * state, such as selection mode. Every overlay sits above every screen state.
+ */
+export interface BackEntry {
+  layer: 'overlay' | 'screen'
+  /** Whether an overlay hides the shell's controls. */
   coversShell: boolean
   /** The overlay is the player, so the player's keys still reach it; see `useOverlayClaim`. */
   keepsPlayerKeys: boolean
+  /** Leaves a screen state. An overlay hears its own Escape, so it gives none. */
+  back(): void
 }
 
 // Entries in the order they were registered, so the latest of a layer is the one on top.
-let held: HeldEntry[] = []
+let held: BackEntry[] = []
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -23,48 +29,31 @@ export function subscribeBackEntries(onChange: () => void): () => void {
 }
 
 /** The open entries, oldest first. */
-export function readBackEntries(): HeldEntry[] {
+export function readBackEntries(): BackEntry[] {
   return held
 }
 
 export interface BackEntryOptions {
   layer: BackEntry['layer']
-  /** Runs on a back press while this entry is on top, as its Escape or Cancel would. */
-  back?: () => void | Promise<void>
-  dismissable?: boolean
+  /** Leaves the screen state on Escape, while no overlay is open and it is the newest. */
+  back?: () => void
   coversShell?: boolean
   keepsPlayerKeys?: boolean
 }
 
 /**
  * Holds an entry on the app's back stack while `active`. Returns whether it is the latest entry
- * of its layer still held. Its place follows `active` alone, so a sheet that locks or stops
- * covering the shell keeps its place under whatever opened over it.
+ * of its layer still held. `coversShell` and `keepsPlayerKeys` keep their first value.
  */
 export function useBackEntry(
-  {
-    layer,
-    back,
-    dismissable = true,
-    coversShell = false,
-    keepsPlayerKeys = false,
-  }: BackEntryOptions,
+  { layer, back, coversShell = false, keepsPlayerKeys = false }: BackEntryOptions,
   active = true,
 ): () => boolean {
-  const id = useId()
   const backRef = useLatest(back)
-  const dismissableRef = useLatest(dismissable)
-  const coversShellRef = useLatest(coversShell)
-  const [entry] = useState<HeldEntry>(() => ({
-    id,
+  const [entry] = useState<BackEntry>(() => ({
     layer,
     keepsPlayerKeys,
-    get coversShell() {
-      return coversShellRef.current
-    },
-    get dismissable() {
-      return dismissableRef.current
-    },
+    coversShell,
     back: () => backRef.current?.(),
   }))
 
@@ -80,10 +69,6 @@ export function useBackEntry(
       notify()
     }
   }, [active, entry])
-
-  useLayoutEffect(() => {
-    if (held.includes(entry)) notify()
-  }, [entry, coversShell])
 
   return useCallback(
     () => held.includes(entry) && held.findLast((other) => other.layer === entry.layer) === entry,

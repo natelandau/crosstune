@@ -1,10 +1,7 @@
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { BackStackProvider } from '../../app/BackStackProvider'
 import { AuthProvider } from '../../auth/AuthContext'
-import type { BackAdapter } from '../../platform/backHandler'
-import type { BackDecision } from '../../platform/backStack'
 import { testSession } from '../../test/providers'
 import { elementStill, pollStill } from '../../test/stillPoll'
 import { emulateReducedMotion } from '../../test/reducedMotion'
@@ -37,28 +34,6 @@ import {
 
 const USER = testSession.userId
 
-/** A device back button, as Android's, that the test presses. */
-function deviceBack() {
-  let handler: ((canGoBack: boolean) => BackDecision) | null = null
-  const adapter: BackAdapter = {
-    onBack: (next) => {
-      handler = next
-      return () => {
-        if (handler === next) handler = null
-      }
-    },
-    historyBack: () => {},
-    exit: () => {},
-  }
-  return {
-    adapter,
-    press: (): BackDecision => {
-      if (!handler) throw new Error('No back handler is installed; expected BackStackProvider')
-      return handler(false)
-    },
-  }
-}
-
 /**
  * Mounts the gate with the walkthrough pending, for a signed-in account that is not new, so the
  * catalog is never held. Each mount starts where a reload would.
@@ -75,22 +50,18 @@ function renderGate({ reloadedWhileShowing = false }: { reloadedWhileShowing?: b
   }
   markWalkthroughPending(USER)
   const analytics = recordingAnalytics()
-  const back = deviceBack()
   const tree = () => (
     <AnalyticsProvider client={analytics}>
       <AuthProvider value={{ ...testSession, createdAt: null }}>
-        <BackStackProvider adapter={back.adapter}>
-          <WalkthroughGate>
-            <p>The catalog</p>
-          </WalkthroughGate>
-        </BackStackProvider>
+        <WalkthroughGate>
+          <p>The catalog</p>
+        </WalkthroughGate>
       </AuthProvider>
     </AnalyticsProvider>
   )
   const mounted = render(tree())
   return {
     analytics,
-    pressBack: back.press,
     stateBefore,
     unmount: () => mounted.unmount(),
     remount: () => render(tree()),
@@ -200,17 +171,12 @@ describe('Walkthrough', () => {
   it.each([
     ['Skip', async () => button(SKIP).click()],
     ['the browser Back button', async () => history.back()],
-    [
-      'a device back',
-      async (pressBack: () => BackDecision) =>
-        expect(pressBack()).toMatchObject({ kind: 'entry', entry: { layer: 'overlay' } }),
-    ],
   ])('%s closes it and reports the page', async (_name, leave) => {
-    const { analytics, pressBack, stateBefore } = renderGate()
+    const { analytics, stateBefore } = renderGate()
     await pastWelcome(analytics)
     await button(CONTINUE).click()
     await expect.element(heading(HEADLINES.keyAndTuning)).toHaveFocus()
-    await leave(pressBack)
+    await leave()
     await expect.element(walkthrough()).not.toBeInTheDocument()
     await expect.poll(() => history.state).toEqual(stateBefore)
     expect(isWalkthroughPending(USER)).toBe(false)

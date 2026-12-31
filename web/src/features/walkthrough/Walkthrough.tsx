@@ -58,7 +58,7 @@ const THROW_SECONDS = 0.2
 /**
  * The first-run walkthrough: the welcome screen, then the pages with Skip, the dots, and Continue
  * or Start. Over the whole window on a phone; on a desktop window, a dialog card over the dimmed
- * app, with Back as well. Start and Skip, and a device back as Skip, end it for `userId`. On a
+ * app, with Back as well. Start and Skip end it for `userId`. On a
  * desktop window Escape ends it as Skip or Start would, and Enter presses Continue or Start; on a
  * phone Escape does nothing.
  */
@@ -121,7 +121,7 @@ export function Walkthrough({
     finish()
   }
 
-  useOverlayClaim({ coversShell: true, close: skip })
+  useOverlayClaim({ coversShell: true })
 
   const markFirstPageArrived = () => {
     if (firstPageArrived || step.kind !== 'page') return

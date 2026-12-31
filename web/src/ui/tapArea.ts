@@ -15,6 +15,14 @@ export const TAP_AREA_BELOW =
   "relative after:absolute after:-top-0.5 after:left-1/2 after:-translate-x-1/2 after:content-[''] in-data-[density=touch]:after:h-[max(100%,var(--target))] in-data-[density=touch]:after:w-[max(100%,var(--target))]"
 
 /**
+ * For a link under a line of plain text: the area reaches up over that line to the target, and
+ * never down, where another control can sit. A link that comes first in its box has no such line,
+ * so it keeps its own height: what sits above the box answers its own taps.
+ */
+export const TAP_AREA_ABOVE =
+  "relative after:absolute after:inset-x-0 after:bottom-0 after:content-[''] in-data-[density=touch]:not-first:after:h-(--target)"
+
+/**
  * For the input inside a field of the regular height: it fills the field and reaches past its
  * top and bottom to the target, where an ::after on the field would cover the input.
  */
