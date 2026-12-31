@@ -165,13 +165,13 @@ private struct RecordingEditing: ViewModifier {
 
     private func editing<Value: Equatable & Sendable, Body: View>(
         _ content: Content, _ session: AttributeEditSession<Value>, layout: AttributeEditorLayout = .textField,
-        commit: @escaping @MainActor (RecordingAttributeModel, _ value: Value, _ stored: Value) async -> Void,
+        commit: @escaping @MainActor (RecordingAttributeModel, _ value: Value, _ stored: Value) async -> Bool,
         @ViewBuilder body: @escaping (AttributeEditorControls<Value>) -> Body
     ) -> some View {
         let model = model
         return content.attributeEditor(
             isPresented: $isPresented, label: label, session: session, layout: layout,
-            onCommit: { value, stored in Task { await commit(model, value, stored) } },
+            onCommit: { value, stored in await commit(model, value, stored) },
             content: { controls in AttributeEditorStack { body(controls) } })
     }
 }
@@ -190,7 +190,7 @@ private struct PlayersEditing: ViewModifier {
         let model = model
         content.attributeEditor(
             isPresented: $isPresented, label: label, session: RecordingEdit.players(recording, editor: editor),
-            onCommit: { names, _ in Task { await model.setPlayerNames(names) } },
+            onCommit: { names, _ in await model.setPlayerNames(names) },
             content: { controls in
                 AttributeEditorStack {
                     NameListEditor(label: label, names: controls.draft, model: editor, onRenamed: model.reportRename)

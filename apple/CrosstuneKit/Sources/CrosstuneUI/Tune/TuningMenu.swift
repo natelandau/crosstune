@@ -152,7 +152,8 @@ struct TuningMenu<Label: View>: View {
     let name: String
     /// The value the label shows, nil while there is none.
     let value: String?
-    let write: @MainActor (TuningChange) -> Void
+    /// The task's value is true when the change is stored.
+    let write: @MainActor (TuningChange) -> Task<Bool, Never>
     @ViewBuilder let label: Label
 
     @State private var editing = false
@@ -164,7 +165,7 @@ struct TuningMenu<Label: View>: View {
                 instrument: instrument, tunings: tunings,
                 write: { change in
                     picks += 1
-                    write(change)
+                    _ = write(change)
                 },
                 openEditor: { editing = true })
         } editor: {
@@ -173,7 +174,9 @@ struct TuningMenu<Label: View>: View {
                     .attributeEditor(
                         isPresented: $editing, label: TuneFieldLabels.tuning(instrument, played: played),
                         session: AttributeEditSession(stored: TuningValues(tunings, instrument: instrument)),
-                        onCommit: { [instrument, write] in write($0.change(from: $1, instrument: instrument)) },
+                        onCommit: { [instrument, write] in
+                            await write($0.change(from: $1, instrument: instrument)).value
+                        },
                         content: { controls in
                             AttributeEditorStack {
                                 TuningEditor(instrument: instrument, played: played, controls: controls)

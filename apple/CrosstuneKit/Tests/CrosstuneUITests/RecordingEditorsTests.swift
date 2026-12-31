@@ -291,6 +291,97 @@ import Testing
         #expect(saved == part.saved)
     }
 
+    /// What follows a tuning whose write failed while the editor stays open, and what is stored after.
+    struct AfterFailedTuning: Sendable {
+        /// The fret picked next, nil when the editor closes with nothing more changed.
+        let pickedCapo: Int64?
+        /// The fret that a sync stores in between.
+        let syncedCapo: Int64
+        let savedCapo: Int64
+    }
+
+    @Test(
+        arguments: TuningOwner.allCases,
+        [
+            AfterFailedTuning(pickedCapo: 4, syncedCapo: 2, savedCapo: 4),
+            AfterFailedTuning(pickedCapo: nil, syncedCapo: 5, savedCapo: 5),
+        ])
+    func aTuningWhoseWriteFailedIsSavedAsTheEditorCloses(_ owner: TuningOwner, _ next: AfterFailedTuning) async throws {
+        let store = try root.open()
+        let opened = setTuning([:], instrument: banjo, tuning: "Open G", capo: 2)
+        let synced = setTuning([:], instrument: banjo, tuning: "Open G", capo: next.syncedCapo)
+        let table: String
+        let write: @MainActor (TuningChange) async -> Bool
+        let sync: () async throws -> Void
+        let tunings: () async throws -> JSONObject?
+        switch owner {
+        case .recording:
+            table = "recordings"
+            var recording = recording()
+            recording.tunings = opened
+            try await put(recording, in: store)
+            recording.tunings = synced
+            sync = { [recording] in try await put(recording, in: store) }
+            let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
+            write = { await model.setTuning($0) }
+            tunings = { try await stored(in: store)?.tunings }
+        case .tune:
+            table = "tunes"
+            var tune = Tune(id: "t1", createdAt: noon, title: "T", tunings: opened)
+            let userTune = UserTune(createdAt: noon, tuneID: "t1", status: "known")
+            try await store.write { [tune] writer in
+                try writer.put(tune, at: noon)
+                try writer.put(userTune, at: noon)
+            }
+            tune.tunings = synced
+            sync = { [tune] in try await store.write { writer in try writer.put(tune, at: noon) } }
+            let model = TuneModel(store: store, tuneID: "t1", analytics: sink.client)
+            write = { change in await model.write { $0.apply(change) }.value }
+            tunings = { try await store.read { db in try Tune.fetchOne(db, key: "t1") }?.tunings }
+        }
+        let editor = AttributeEditorModel(
+            session: AttributeEditSession(stored: TuningValues(opened, instrument: banjo)))
+        let commit: AttributeCommit<TuningValues> = { [banjo] in
+            await write($0.change(from: $1, instrument: banjo))
+        }
+
+        try await store.write { writer in
+            try writer.db.execute(
+                sql: "CREATE TRIGGER refuse BEFORE UPDATE ON \(table) BEGIN SELECT RAISE(ABORT, 'refused'); END")
+        }
+        editor.save(TuningValues(tuning: "Sawmill", capo: 2), commit: commit)
+        await editor.settleWrites()
+        try await store.write { writer in try writer.db.execute(sql: "DROP TRIGGER refuse") }
+        #expect(TuningValues(try #require(try await tunings()), instrument: banjo).tuning == "Open G")
+
+        try await sync()
+        if let capo = next.pickedCapo { editor.session.draft.capo = capo }
+        editor.end(.dismissed, commit: commit)
+        await editor.settleWrites()
+
+        #expect(
+            TuningValues(try #require(try await tunings()), instrument: banjo)
+                == TuningValues(tuning: "Sawmill", capo: next.savedCapo))
+    }
+
+    /// The editor can close before the failure of its last save is known.
+    @Test func aSaveMadeDuringAWriteThatFailsCarriesItsValueToo() async {
+        let editor = AttributeEditorModel(session: AttributeEditSession(stored: TuningValues(tuning: "Open G")))
+        var changes: [TuningChange] = []
+        let commit: AttributeCommit<TuningValues> = { [banjo] value, stored in
+            await Task.yield()
+            changes.append(value.change(from: stored, instrument: banjo))
+            return changes.count > 1
+        }
+
+        editor.save(TuningValues(tuning: "Sawmill"), commit: commit)
+        editor.session.draft.capo = 4
+        editor.end(.dismissed, commit: commit)
+        await editor.settleWrites()
+
+        #expect(changes.last == TuningChange(instrument: banjo, tuning: .value("Sawmill"), capo: .value(4)))
+    }
+
     @Test func aRenameReportsItsScopeAndTheList() throws {
         let store = try root.open()
         let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
