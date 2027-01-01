@@ -389,6 +389,7 @@ private struct RecordingsContent: View {
             .accentSelectionTint()
             .swipeGroup()
             .rootTitleList(isSelecting: selection.isActive)
+            .fadesPushedHeadings()
         #endif
         #if os(macOS)
             // Inside the pane bar, so the outline frames the rows and never crosses the search.

@@ -276,6 +276,7 @@ private struct UpNextList<Header: View>: View {
         .pageBackground()
         #if os(iOS)
             .swipeGroup()
+            .fadesPushedHeadings()
         #endif
         .onChange(of: model?.announcement) { _, announcement in
             if let announcement { AccessibilityNotification.Announcement(announcement.text).post() }
@@ -292,10 +293,15 @@ private struct UpNextSections: View {
         let isEditable = model.isEditable
         let reorder: ((IndexSet, Int) -> Void)? = isEditable ? { model.move(fromOffsets: $0, toOffset: $1) } : nil
         if let nowPlaying = model.nowPlaying {
-            Section(UpNextText.nowPlaying) {
+            Section {
                 UpNextRow(item: nowPlaying, instruments: model.instruments, isEditable: false)
                     .listItemRow()
                     .playingRowBackground(isPlaying: true)
+            } header: {
+                Text(UpNextText.nowPlaying)
+                    #if os(iOS)
+                        .fadesWhenPushed()
+                    #endif
             }
         }
         Section {

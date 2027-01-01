@@ -48,7 +48,7 @@ struct RecordingsGroup<Rows: View, Header: View>: View {
                 Section {
                     rows
                 } header: {
-                    header
+                    header.fadesWhenPushed()
                 }
             }
         #endif
