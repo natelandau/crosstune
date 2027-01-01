@@ -375,6 +375,24 @@ import Testing
         #expect(try await stored(store, first) != nil)
     }
 
+    /// Writes are locked once the second tune is in, so each later write fails.
+    @Test func aFailedAddAndAFailedUndoAskForAnAlertAndLeaveAnotherBannersUndo() async throws {
+        let store = try await seeded()
+        let failures = FailureAlerts()
+        let added = AddedTuneUndo.held(store: store, failures: failures)
+        let first = try #require(await added.add(title: "Angeline", source: .search))
+        let pressedAt = added.shownCount
+        _ = try #require(await added.add(title: "Cluck Old Hen", source: .search))
+        try await store.lockWrites()
+
+        #expect(await added.add(title: "Rove Riley", source: .search) == nil)
+        await added.undo(tuneID: first, title: "Angeline", pressedAt: pressedAt)
+
+        #expect(failures.takeAll() == [AddedTuneUndo.notAdded("Rove Riley"), AddedTuneUndo.notDeleted("Angeline")])
+        #expect(added.undoBannerItem?.message == AddedTuneUndo.added("Cluck Old Hen"))
+        #expect(added.undoBannerItem?.undo != nil)
+    }
+
     @Test func aSecondAddWhileOneRunsCreatesNothingMore() async throws {
         let store = try await seeded()
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)

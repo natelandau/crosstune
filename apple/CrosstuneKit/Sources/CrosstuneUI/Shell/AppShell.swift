@@ -53,8 +53,7 @@ public struct AppShell: View {
     @State private var premium: PremiumPresenter?
     /// Made again for each plan, as `premium` is, and only in a build that offers purchases.
     @State private var purchase: PurchaseModel?
-    /// Why the recording or list a widget tap asked for could not be read.
-    @State private var widgetFailure: String?
+    @State private var failures = FailureAlerts()
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var sizeClass
         /// Compact on an iPhone held sideways and nowhere else.
@@ -120,11 +119,7 @@ public struct AppShell: View {
                 .opensForSample(.planMember, when: premium != nil) { premium?.present(.plan, for: .viewPlan) }
                 .opensSampleSettingsPage(place)
             #endif
-            .coversShell(widgetFailure != nil)
-            .alert(CatalogModel.actionFailed, item: $widgetFailure) { _ in
-            } message: { failure in
-                Text(failure)
-            }
+            .showsFailureAlerts(failures)
             .modifier(LyricsScreens())
             .modifier(ScanScreens())
             .modifier(RecordingTransfers(store: store, player: player))
@@ -145,6 +140,7 @@ public struct AppShell: View {
             .environment(catalog)
             .environment(recordings)
             .environment(addedTune)
+            .environment(failures)
             .environment(places)
             .environment(tuner)
             .environment(\.tunerSelected, tunerSelected)
@@ -188,7 +184,7 @@ public struct AppShell: View {
                 places.premium = premium
                 self.places = places
                 recordings = RecordingsModel(store: store, analytics: analytics, places: places)
-                addedTune = AddedTuneUndo(store: store, analytics: analytics)
+                addedTune = AddedTuneUndo(store: store, analytics: analytics, failures: failures)
                 addedTune?.undoManager = undoManager
                 addedTune?.voiceOverRunning = voiceOver
                 counts = LiveQuery(store, initial: nil) { try CatalogCounts.fetch($0) }
@@ -378,7 +374,7 @@ extension AppShell: WidgetShellActions {
             } catch {
                 WidgetRequestRouter.logger.error(
                     "Recording \(id, privacy: .public) could not be read: \(error, privacy: .public)")
-                widgetFailure = Self.widgetRecordingFailed
+                failures.report(Self.widgetRecordingFailed)
             }
         }
     }
@@ -393,7 +389,7 @@ extension AppShell: WidgetShellActions {
             } catch {
                 WidgetRequestRouter.logger.error(
                     "Recording \(id, privacy: .public) could not be read: \(error, privacy: .public)")
-                widgetFailure = Self.widgetRecordingFailed
+                failures.report(Self.widgetRecordingFailed)
             }
         }
     }
@@ -417,7 +413,7 @@ extension AppShell: WidgetShellActions {
             } catch {
                 WidgetRequestRouter.logger.error(
                     "List \(id, privacy: .public) could not be read: \(error, privacy: .public)")
-                widgetFailure = Self.widgetListFailed
+                failures.report(Self.widgetListFailed)
             }
         }
     }

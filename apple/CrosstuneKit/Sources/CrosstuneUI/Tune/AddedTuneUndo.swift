@@ -36,7 +36,7 @@ extension CreatedTune {
 
 /// The window's "Added" banner for a tune made from its title, whose Undo deletes the tune. The
 /// shell owns it, so the banner outlasts the screen that made the tune and follows the musician
-/// onto the tune's page.
+/// onto the tune's page. A failed add or Undo shows in the window's alert instead.
 ///
 /// Undo never deletes work: it is taken from the banner the moment anything is added to the
 /// tune, wherever that happens, and the delete itself checks again in the same transaction, so
@@ -53,6 +53,14 @@ public final class AddedTuneUndo {
     /// The notice after an Undo that kept the tune, since something was added to it meanwhile.
     nonisolated public static func kept(_ title: String) -> String {
         "Kept \(title), since something was added to it"
+    }
+
+    nonisolated public static func notAdded(_ title: String) -> String {
+        "“\(title)” could not be added. Try again."
+    }
+
+    nonisolated public static func notDeleted(_ title: String) -> String {
+        "“\(title)” could not be deleted."
     }
 
     /// The Edit menu's name for the Undo.
@@ -81,6 +89,7 @@ public final class AddedTuneUndo {
 
     private let store: CrosstuneStore
     private let analytics: AnalyticsClient
+    private let failures: FailureAlerts
     private let waitOut: @MainActor (_ voiceOver: Bool) async throws -> Void
     private let create: @MainActor (_ title: String, _ source: ActionSource) async throws -> CreatedTune
     /// True from an add until it lands or fails, so a second press creates nothing more.
@@ -105,12 +114,12 @@ public final class AddedTuneUndo {
 
     /// - Parameter waitOut: Returns once a banner's time is up, given whether VoiceOver runs.
     public convenience init(
-        store: CrosstuneStore, analytics: AnalyticsClient = .noop,
+        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts = FailureAlerts(),
         waitOut: @escaping @MainActor (_ voiceOver: Bool) async throws -> Void = {
             try await Task.sleep(for: UndoBanner.timeout(voiceOver: $0))
         }
     ) {
-        self.init(store: store, analytics: analytics, waitOut: waitOut) { title, source in
+        self.init(store: store, analytics: analytics, failures: failures, waitOut: waitOut) { title, source in
             try await CrosstuneCommands.Commands(store: store).createTitleOnly(
                 title: title, source: source, analytics: analytics)
         }
@@ -118,7 +127,7 @@ public final class AddedTuneUndo {
 
     /// - Parameter create: Makes the tune from its title, reported as made from `source`.
     init(
-        store: CrosstuneStore, analytics: AnalyticsClient = .noop,
+        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts = FailureAlerts(),
         waitOut: @escaping @MainActor (_ voiceOver: Bool) async throws -> Void = {
             try await Task.sleep(for: UndoBanner.timeout(voiceOver: $0))
         },
@@ -126,6 +135,7 @@ public final class AddedTuneUndo {
     ) {
         self.store = store
         self.analytics = analytics
+        self.failures = failures
         self.waitOut = waitOut
         self.create = create
     }
@@ -136,7 +146,7 @@ public final class AddedTuneUndo {
     }
 
     /// Creates a tune from its title and shows its Undo in the banner. The new tune's id, or nil
-    /// when another add is running or the create failed, whose reason the banner shows.
+    /// when another add is running or the create failed, which the window's alert says.
     public func add(title: String, source: ActionSource) async -> String? {
         guard !isAdding else { return nil }
         isAdding = true
@@ -153,7 +163,7 @@ public final class AddedTuneUndo {
             return created.tuneID
         } catch {
             Self.logger.warning("A tune could not be added from its title: \(error)")
-            show(UndoBannerItem(message: failureMessage(error)))
+            failures.report(Self.notAdded(title))
             return nil
         }
     }
@@ -257,7 +267,6 @@ public final class AddedTuneUndo {
     /// - Parameter pressedAt: ``shownCount`` when Undo was pressed. A banner shown since is
     ///   newer, and this Undo's notice never replaces it.
     func undo(tuneID: String, title: String, pressedAt: Int) async {
-        var isLatest: Bool { shownCount == pressedAt }
         do {
             switch try await CrosstuneCommands.Commands(store: store).deleteTuneUnlessItHasWork(tuneID) {
             case .deleted:
@@ -269,11 +278,11 @@ public final class AddedTuneUndo {
                 // Deleted already, here or elsewhere, which reported it then.
                 break
             case .kept:
-                if isLatest { show(UndoBannerItem(message: Self.kept(title))) }
+                if shownCount == pressedAt { show(UndoBannerItem(message: Self.kept(title))) }
             }
         } catch {
             Self.logger.warning("An added tune could not be undone: \(error)")
-            if isLatest { show(UndoBannerItem(message: failureMessage(error))) }
+            failures.report(Self.notDeleted(title))
         }
     }
 }

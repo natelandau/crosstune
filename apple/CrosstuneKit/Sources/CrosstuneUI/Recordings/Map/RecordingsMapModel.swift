@@ -115,9 +115,9 @@ final class RecordingsMapModel {
 
     /// The recordings selected in the list, which the Recordings screen writes as it selects them.
     @ObservationIgnored var selection = TuneSelection()
-    /// The end of an export of the selected recordings, until the Recordings screen takes it. A turn
-    /// during the export makes that screen again.
-    var deliveredSelectionExport: DeliveredSelectionExport?
+    /// Whether the selected recordings were handed off, until the Recordings screen hears of it and
+    /// ends the selection. A turn during the export makes that screen again.
+    var isSelectionExportDelivered = false
 
     /// Where the musician is, until the map takes it to move there. Nothing keeps it after.
     private(set) var positionToShow: Coordinate?
@@ -329,9 +329,4 @@ final class RecordingsMapModel {
         }
         return best?.place
     }
-}
-
-/// The selected recordings that were handed off, and the line that says how many were left out, if any.
-struct DeliveredSelectionExport: Equatable {
-    let leftOut: String?
 }

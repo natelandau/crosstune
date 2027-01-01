@@ -34,6 +34,7 @@ public final class RecordingBulkActions: BulkActionRunner {
     /// The last failed action, cleared by the next.
     public internal(set) var failure: String?
     public internal(set) var isPending = false
+    @ObservationIgnored var isOnScreen = true
     /// The last action's undo, for the banner.
     public var undoBannerItem: UndoBannerItem?
     /// The window's undo manager, which carries each action's undo for Command-Z, the Edit menu,
@@ -42,10 +43,14 @@ public final class RecordingBulkActions: BulkActionRunner {
 
     let store: CrosstuneStore
     private let analytics: AnalyticsClient
+    let failures: FailureAlerts
 
-    public init(store: CrosstuneStore, analytics: AnalyticsClient = .noop) {
+    public init(
+        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts = FailureAlerts()
+    ) {
         self.store = store
         self.analytics = analytics
+        self.failures = failures
     }
 
     /// Files every recording under `tuneID`, moving one filed under another tune. Undo puts each
@@ -103,7 +108,7 @@ public final class RecordingBulkActions: BulkActionRunner {
             held = try await Commands(store: store).recordingsHeldByDelete(views.map(\.id))
         } catch {
             BulkActions.logger.warning("Could not read the recordings a delete keeps: \(error)")
-            failure = failureMessage(error)
+            say(error, in: \.failure)
             return nil
         }
         return RecordingBulkDeleteQuestion(

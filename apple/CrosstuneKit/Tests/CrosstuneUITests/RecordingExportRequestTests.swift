@@ -20,8 +20,8 @@ struct RecordingExportTextTests {
     }
 
     @Test(arguments: [
-        (1, "1 recording could not be downloaded and was left out."),
-        (3, "3 recordings could not be downloaded and were left out."),
+        (1, "1 recording could not be downloaded."),
+        (3, "3 recordings could not be downloaded."),
     ])
     func theLeftOutLineCountsInTheSingularAtOne(count: Int, line: String) {
         #expect(RecordingExportText.leftOut(count) == line)

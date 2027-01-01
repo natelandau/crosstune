@@ -57,7 +57,7 @@ extension View {
     }
 
     /// Asks before deleting `list`, naming what stays, then deletes it. A failed delete shows in
-    /// an alert, since the row that asked has no line of its own to show it on. On a row, pass
+    /// the window's alert, since the row that asked has no line of its own to show it on. On a row, pass
     /// `list` narrowed to that row, so the question points at it.
     func confirmsListDelete(_ list: Binding<ListSummary?>) -> some View {
         modifier(ConfirmsListDelete(list: list))
@@ -100,7 +100,7 @@ private struct ConfirmsListDelete: ViewModifier {
 
     @Environment(\.commands) private var commands
     @Environment(\.analytics) private var analytics
-    @State private var failure: String?
+    @Environment(FailureAlerts.self) private var failures: FailureAlerts?
 
     func body(content: Content) -> some View {
         content
@@ -114,11 +114,6 @@ private struct ConfirmsListDelete: ViewModifier {
             } message: { _ in
                 Text(DeleteListMessage.message)
             }
-            .coversShell(failure != nil)
-            .alert(CatalogModel.actionFailed, item: $failure) { _ in
-            } message: { failure in
-                Text(failure)
-            }
     }
 
     private func delete(_ list: ListSummary) async {
@@ -127,7 +122,7 @@ private struct ConfirmsListDelete: ViewModifier {
             try await commands.deleteList(list.id)
             analytics.send(.listDeleted(listID: list.id, count: list.count))
         } catch {
-            failure = failureMessage(error)
+            failures?.report(failureMessage(error))
         }
     }
 }

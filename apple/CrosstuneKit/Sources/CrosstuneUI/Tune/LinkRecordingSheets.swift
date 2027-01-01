@@ -72,30 +72,27 @@ private struct LinkRecordingVisit {
 /// The Link Recording picker the tune screen asks for, presented once, over the whole shell.
 struct LinkRecordingSheets: ViewModifier {
     @State private var linking: LinkRecordingRequest?
-    /// A write that failed after both the sheet and the page that opened it had gone.
-    @State private var orphanedFailure: String?
     @State private var source = UUID()
     @Environment(\.tuneScreenActions) private var tuneScreenActions
     @Environment(\.store) private var store
     @Environment(\.analytics) private var analytics
+    @Environment(FailureAlerts.self) private var failures: FailureAlerts?
 
     func body(content: Content) -> some View {
         // Read during the body: the environment reads its default once the body has returned.
         let store = store
         let analytics = analytics
+        let failures = failures
         content
             .environment(\.tuneScreenActions, withLinkRecording)
             .pickerSheet(
                 request: $linking,
-                makeModel: { request in store.map { visit(for: request, store: $0, analytics: analytics) } },
+                makeModel: { request in
+                    store.map { visit(for: request, store: $0, analytics: analytics, failures: failures) }
+                },
                 close: closed,
                 sheet: { LinkRecordingSheet(model: $0.picker, uploadLimits: $0.request.uploadLimits) }
             )
-            .coversShell(orphanedFailure != nil)
-            .alert(CatalogModel.actionFailed, item: $orphanedFailure) { _ in
-            } message: { failure in
-                Text(failure)
-            }
     }
 
     /// The tune screen's actions as set further out, with Link Recording opening its picker.
@@ -106,12 +103,13 @@ struct LinkRecordingSheets: ViewModifier {
     }
 
     private func visit(
-        for request: LinkRecordingRequest, store: CrosstuneStore, analytics: AnalyticsClient
+        for request: LinkRecordingRequest, store: CrosstuneStore, analytics: AnalyticsClient, failures: FailureAlerts?
     ) -> LinkRecordingVisit {
         let picker = LinkRecordingPickerModel(
             store: store, tuneID: request.tuneID, tuneTitle: request.tuneTitle, analytics: analytics,
             onLateFailure: { message in
-                if !request.reportLateFailure(message) { orphanedFailure = message }
+                // Both the sheet and the page that opened it can have gone.
+                if !request.reportLateFailure(message) { failures?.report(message) }
             })
         return LinkRecordingVisit(request: request, picker: picker)
     }

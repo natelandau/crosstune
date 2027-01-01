@@ -33,6 +33,7 @@ private struct RecordingSelectionMode: ViewModifier {
     @Environment(PlayerModel.self) private var player: PlayerModel?
     @Environment(SyncEngine.self) private var engine: SyncEngine?
     @Environment(AccountSession.self) private var session: AccountSession?
+    @Environment(FailureAlerts.self) private var failures: FailureAlerts?
     @State private var bulk: RecordingBulkActions?
     @State private var exporting: ExportSheetItem?
     @State private var linking: SelectedRows<RecordingView>?
@@ -47,16 +48,19 @@ private struct RecordingSelectionMode: ViewModifier {
                 focusedRow: focusedRow, actions: actions
             )
             #if os(macOS)
-                .exportSheet($exporting, onDelivered: exportDelivered)
+                .exportSheet($exporting) { leftOut in
+                    reportLeftOut(leftOut)
+                    selection.exit()
+                }
             #else
                 .exportSheet($exporting) { [model = map?.model] leftOut in
-                    model?.deliveredSelectionExport = DeliveredSelectionExport(leftOut: leftOut)
+                    reportLeftOut(leftOut)
+                    model?.isSelectionExportDelivered = true
                 }
-                // The banner shows through `bulk`, so a delivery waits for it.
-                .onChange(of: bulk == nil ? nil : map?.model.deliveredSelectionExport, initial: true) { _, delivered in
-                    guard let delivered else { return }
-                    map?.model.deliveredSelectionExport = nil
-                    exportDelivered(leftOut: delivered.leftOut)
+                .onChange(of: map?.model.isSelectionExportDelivered == true, initial: true) { _, isDelivered in
+                    guard isDelivered else { return }
+                    map?.model.isSelectionExportDelivered = false
+                    selection.exit()
                 }
             #endif
             .sheet(item: $linking) { sheet in
@@ -133,9 +137,8 @@ private struct RecordingSelectionMode: ViewModifier {
         exporting = .recordings(RecordingExportRequest(items: items, delivery: delivery, title: title))
     }
 
-    private func exportDelivered(leftOut: String?) {
-        selection.exit()
-        if let leftOut { bulk?.undoBannerItem = UndoBannerItem(message: leftOut) }
+    private func reportLeftOut(_ leftOut: String?) {
+        if let leftOut { failures?.report(leftOut, title: RecordingExportText.leftOutTitle) }
     }
 
     private func link() {
