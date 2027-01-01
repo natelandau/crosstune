@@ -219,22 +219,6 @@ import Testing
                 ).properties["recordings_count"])
     }
 
-    @Test func undoIsWithdrawnOnceWorkAttaches() async throws {
-        let store = try await seeded()
-        let added = AddedTuneUndo.held(store: store, analytics: sink.client)
-        let tuneID = try #require(await added.add(title: "Angeline", source: .search))
-        let created = try #require(try await stored(store, tuneID))
-
-        try await Work.notes.attach(
-            to: CreatedTune(
-                tuneID: tuneID, userTuneID: created.1.id, title: created.0.title,
-                defaults: NewTuneDefaults(nil)),
-            in: store)
-
-        try await eventually { added.undoBannerItem != nil && added.undoBannerItem?.undo == nil }
-        #expect(added.undoBannerItem?.message == AddedTuneUndo.added("Angeline"))
-    }
-
     /// The musician leaves the page, something is added to the tune from
     /// elsewhere, and an Undo still on screen is pressed before the banner hears of it. The
     /// delete checks again inside its own transaction and keeps the tune.
@@ -290,6 +274,7 @@ import Testing
             in: store)
 
         try await eventually { added.undoBannerItem?.undo == nil }
+        #expect(added.undoBannerItem?.message == AddedTuneUndo.added("Angeline"))
         #expect(undoManager.canUndo == false)
     }
 
