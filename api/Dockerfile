@@ -9,7 +9,7 @@ RUN uv sync --locked --no-dev --no-cache
 
 # The DB-IP country database is fetched at build time. A failed download leaves the
 # directory empty, and the API then runs without country lookups.
-FROM curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 AS geo
+FROM curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c AS geo
 USER root
 # Unused by the script, but a new value per deploy misses the layer cache, so each deploy
 # fetches the current file. Unset in a local build, which then caches as before.
