@@ -770,20 +770,13 @@ struct ImportPhotosTests {
         }
         try await eventually { isAskingAboutAI(model) }
 
-        // Keeps the yes from the store until Not Now was pressed.
-        let isWriting = Mutex(false)
-        let canWrite = DispatchSemaphore(value: 0)
-        let writer = Task.detached { [store] in
-            try await store.write { _ in
-                isWriting.withLock { $0 = true }
-                if !isStored { canWrite.wait() }
-            }
-        }
-        try await eventually { isWriting.withLock { $0 } }
+        let canWrite = try await holdWrites()
         model.readyMainButton(after: model.mainButtonWait)
         let allowing = Task { await model.allowAI() }
         while !model.isReading { await Task.yield() }
         if isStored {
+            // Only now, as Allow goes on once the yes is stored and the main actor is free.
+            canWrite.signal()
             let hasYes = Mutex(false)
             Task.detached { [store] in
                 while await AIPermission.isGiven(for: kind, in: store) == false {}
@@ -792,8 +785,7 @@ struct ImportPhotosTests {
             stayOnThread { hasYes.withLock { $0 } }
         }
         model.declineAI()
-        canWrite.signal()
-        try await writer.value
+        if !isStored { canWrite.signal() }
         await allowing.value
 
         try await eventually { model.page == (kind == .photos ? .source : .review) }
@@ -924,10 +916,12 @@ struct ImportPhotosTests {
                     """)
         }
         let model = try await askingAboutText(service)
+        let canWrite = try await holdWrites()
         model.readyMainButton(after: model.mainButtonWait)
         let allowing = Task { await model.allowAI() }
         while !model.isReading { await Task.yield() }
         model.declineAI()
+        canWrite.signal()
         await allowing.value
         try await eventually { model.page == .review }
         #expect(try await answer(.text) == true)
@@ -2266,11 +2260,13 @@ struct ImportPhotosTests {
         try await makePress()
         if time != .afterContinue {
             try await eventually { isAskingAboutAI(model) }
+            let canWrite = isBehindQuestion ? try await holdWrites() : nil
             model.readyMainButton(after: model.mainButtonWait)
             let allowing = Task { await model.allowAI() }
             if isBehindQuestion {
                 while !model.isReading { await Task.yield() }
                 model.requestClose()
+                canWrite?.signal()
                 #expect(model.confirmsDiscard)
             } else {
                 await allowing.value
