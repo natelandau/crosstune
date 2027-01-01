@@ -67,7 +67,7 @@ async function setStartAt(ms: number) {
 async function expectBackOnMore() {
   await expect.element(more()).toBeVisible()
   await expect.element(page.getByRole('slider', { name: START_HANDLE })).not.toBeInTheDocument()
-  await expect.poll(() => document.activeElement).toBe(more().element())
+  await expect.element(more()).toHaveFocus()
 }
 
 const trimStart = async (db: CrosstuneDb) => (await db.recordings.get('r1'))?.trim_start_ms
@@ -315,7 +315,7 @@ it('returns focus to More once, so a later overlay on practice leaves focus alon
 
   const other = practice()!.querySelector<HTMLElement>('[data-player-transport] button')!
   other.focus()
-  await expect.poll(() => document.activeElement).toBe(other)
+  await expect.element(other).toHaveFocus()
   // Mounting and unmounting run in act, so the page has seen the claim come and go by the time
   // each returns.
   const stacked = renderHookWithProviders(() => useOverlayClaim())

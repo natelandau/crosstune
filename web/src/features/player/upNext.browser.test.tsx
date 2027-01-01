@@ -100,9 +100,9 @@ it('dragging in Up Next reorders the list', async () => {
   const move = upNextList().getByRole('button', { name: moveRowLabel("Soldier's Joy") })
   ;(upNextRow("Soldier's Joy").element() as HTMLElement).focus()
   for (let step = 0; step < 4 && document.activeElement !== move.element(); step++) {
-    const before = document.activeElement
+    const before = document.activeElement as HTMLElement
     await userEvent.keyboard('{ArrowRight}')
-    await expect.poll(() => document.activeElement).not.toBe(before)
+    await expect.element(before).not.toHaveFocus()
   }
   await expect.element(move).toHaveFocus()
   const dropTarget = () => document.activeElement?.getAttribute('aria-label')
@@ -223,7 +223,7 @@ it('Up Next hides a playing embed until Back, and keeps it playing', async () =>
   )
   await renderApp({ path: '/catalog/t1', db, frame: PHONE, playbackEngine: fakePlaybackEngine() })
   await page.getByRole('row', { name: /Old Joe Clark on YouTube/ }).click()
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
   const frame = document.querySelector('iframe')!
   const layer = () => getComputedStyle(document.querySelector('[data-embed-host]')!).visibility
   await page

@@ -41,7 +41,7 @@ async function mounted(): Promise<(update: (titles: string[]) => string[]) => Pr
 it('takes a removed row out of the page', async () => {
   const change = await mounted()
   await change((titles) => titles.filter((title) => title !== 'Angeline the Baker'))
-  await expect.poll(() => page.getByText('Angeline the Baker').elements()).toHaveLength(0)
+  await expect.element(page.getByText('Angeline the Baker')).not.toBeInTheDocument()
 })
 
 const MANY = Array.from({ length: 80 }, (_, i) => `Tune ${String(i).padStart(2, '0')}`)

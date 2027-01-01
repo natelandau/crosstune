@@ -112,7 +112,7 @@ export const nowPlayingPanel = () => page.getByRole('complementary', { name: NOW
 export async function openFromBar(title: string = RECORDING_LABEL) {
   const panelButton = player().getByRole('button', { name: NOW_PLAYING, exact: true })
   const barItem = player().getByRole('button', { name: OPEN_RECORDING(title) })
-  await expect.poll(() => panelButton.query() !== null || barItem.query() !== null).toBe(true)
+  await expect.element(panelButton.or(barItem).first()).toBeInTheDocument()
   // On wide the bar's title opens the panel, so it is named for the panel, not the page.
   if (!barItem.query()) {
     if (!nowPlayingPanel().query()) await panelButton.click()
@@ -132,7 +132,15 @@ export async function openFromBar(title: string = RECORDING_LABEL) {
   const opened = () =>
     recordingPage().getByRole('heading', { level: 1 }).query()?.textContent?.includes(title) ??
     false
-  await expect.poll(() => opened() || openFromFullPlayer.query() !== null).toBe(true)
+  await expect
+    .element(
+      recordingPage()
+        .getByRole('heading', { level: 1 })
+        .filter({ hasText: title })
+        .or(openFromFullPlayer)
+        .first(),
+    )
+    .toBeInTheDocument()
   if (!opened()) {
     await openFromFullPlayer.click()
     // Shortcuts and the page's layout wait for the sheet to finish leaving.
@@ -144,14 +152,8 @@ export async function openFromBar(title: string = RECORDING_LABEL) {
 export async function openPractice() {
   await openFromBar()
   await expect
-    .poll(() =>
-      Number(
-        practice()
-          ?.querySelector(`[role="slider"][aria-label="${WAVEFORM_LABEL}"]`)
-          ?.getAttribute('aria-valuemax'),
-      ),
-    )
-    .toBeGreaterThan(0)
+    .element(page.getByCss(`[data-practice] [role="slider"][aria-label="${WAVEFORM_LABEL}"]`))
+    .toHaveAttribute('aria-valuemax', expect.stringMatching(/[1-9]/))
 }
 
 /** Opens loop editing from the Loops tool, once its zoomed waveform has a scale. */
@@ -159,5 +161,7 @@ export async function openLoopEditing() {
   await recordingPage()
     .getByRole('button', { name: new RegExp(`^${LOOPS_LABEL}`) })
     .click()
-  await expect.poll(() => waveform()?.dataset.pxPerS).toBeTruthy()
+  await expect
+    .element(page.getByCss('[data-practice] [data-practice-waveform]'))
+    .toHaveAttribute('data-px-per-s', expect.stringMatching(/./))
 }

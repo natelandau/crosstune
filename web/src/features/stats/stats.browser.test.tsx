@@ -198,14 +198,14 @@ it('shows a breakdown’s top 6, expands it in place with Show all, and collapse
     for (const [i, genre] of genres.entries()) await addTune(db, `t${i}`, `Tune ${i}`, { genre })
   })
   const block = page.getByRole('region', { name: FACET_LABELS.genre })
-  const rows = () => block.getByRole('button', { name: /^Genre / }).elements().length
-  await expect.poll(rows).toBe(6)
+  const rows = block.getByRole('button', { name: /^Genre / })
+  await expect.element(rows).toHaveLength(6)
   await block.getByRole('button', { name: SHOW_ALL, exact: true }).click()
-  await expect.poll(rows).toBe(8)
+  await expect.element(rows).toHaveLength(8)
   const showLess = block.getByRole('button', { name: SHOW_LESS, exact: true })
   await expect.element(showLess).toHaveFocus()
   await showLess.click()
-  await expect.poll(rows).toBe(6)
+  await expect.element(rows).toHaveLength(6)
 })
 
 it('keeps a tuning breakdown expanded when a second banjo renames it', async () => {
@@ -1117,5 +1117,5 @@ it('shows a How you play tile with no list to open as plain text', async () => {
   await expect.element(howYouPlay().getByRole('button')).not.toBeInTheDocument()
   await label.click()
   // Only the tiles' own list: no ranked list opened under them.
-  await expect.poll(() => howYouPlay().getByRole('list').elements().length).toBe(1)
+  await expect.element(howYouPlay().getByRole('list')).toHaveLength(1)
 })

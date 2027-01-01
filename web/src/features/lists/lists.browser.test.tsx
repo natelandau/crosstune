@@ -281,9 +281,9 @@ async function moveToTopByKeyboard(title: string) {
   ).focus()
   // The arrows walk the row's controls in order, the status glyph's tip first.
   for (let step = 0; step < 4 && document.activeElement !== move.element(); step++) {
-    const before = document.activeElement
+    const before = document.activeElement as HTMLElement
     await userEvent.keyboard('{ArrowRight}')
-    await expect.poll(() => document.activeElement).not.toBe(before)
+    await expect.element(before).not.toHaveFocus()
   }
   await expect.element(move).toHaveFocus()
   const dropTarget = () => document.activeElement?.getAttribute('aria-label')
@@ -671,7 +671,7 @@ it.each([
     const play = page.getByRole('button', { name: PLAY, exact: true })
     await expect.element(play).toBeVisible()
     // The line wraps a row on a phone, and loads apart from Play.
-    await expect.poll(() => tuneRows().getByText(NOT_PLAYABLE).elements().length).toBe(2)
+    await expect.element(tuneRows().getByText(NOT_PLAYABLE)).toHaveLength(2)
     const tops = () =>
       tuneRows()
         .getByRole('row')

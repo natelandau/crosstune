@@ -181,7 +181,7 @@ it("the bar's Filters button opens the sheet and names what is set on the phone"
     { learned_from_names: [], status: 'learning' },
   )
   await mountPhone(db)
-  await expect.poll(rootBar).not.toBeNull()
+  await expect.element(page.getByCss('[data-root-bar]')).toBeInTheDocument()
   const button = barButton(filtersLabel(1))
   await expect.element(button).toBeVisible()
   expect(rootBar()!.querySelector('[data-set]')).not.toBeNull()
@@ -193,7 +193,7 @@ it("the bar's Filters button carries no dot while nothing is set", async () => {
   const db = openTestDb()
   await seed(db)
   await mountPhone(db)
-  await expect.poll(rootBar).not.toBeNull()
+  await expect.element(page.getByCss('[data-root-bar]')).toBeInTheDocument()
   await expect.element(barButton(FILTERS)).toBeVisible()
   expect(rootBar()!.querySelector('[data-set]')).toBeNull()
 })
@@ -205,7 +205,7 @@ it.each([
   const db = openTestDb()
   await seed(db)
   await mountPhone(db)
-  await expect.poll(rootBar).not.toBeNull()
+  await expect.element(page.getByCss('[data-root-bar]')).toBeInTheDocument()
   const button = barButton(FILTERS)
   await button.click()
   const dialog = page.getByRole('dialog', { name: FILTERS })
@@ -241,7 +241,7 @@ it.each(FRAMES.slice(1))('no Filters button in the bar on %s', async (_, frame, 
   await seed(db)
   await renderApp({ path: '/catalog', db, frame, density, launcher: { open: () => {} } })
   await expect.element(filterRow()).toBeVisible()
-  await expect.poll(paneBar).not.toBeNull()
+  await expect.element(page.getByCss('[data-pane-bar]')).toBeInTheDocument()
   const names = [...paneBar()!.querySelectorAll('button')].map((el) =>
     el.getAttribute('aria-label'),
   )
@@ -316,7 +316,7 @@ it("the sheet sets Status and Key, and the row's capsules show them", async () =
     { learned_from_names: [], status: 'learning' },
   )
   await mount(db, 'pointer', PHONE)
-  await expect.poll(rootBar).not.toBeNull()
+  await expect.element(page.getByCss('[data-root-bar]')).toBeInTheDocument()
   await barButton(FILTERS).click()
   const sheet = page.getByRole('dialog', { name: FILTERS })
   await sheet.getByRole('button', { name: new RegExp(STATUS_SCOPE) }).click()

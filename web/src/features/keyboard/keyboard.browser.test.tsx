@@ -477,7 +477,8 @@ it('steps out of a loop, then nothing, one per Escape, on the recording page', a
 
   // The key opened loop editing, so the first Escape leaves it with the loop still repeating.
   await userEvent.keyboard('{Escape}')
-  await expect.poll(() => practice()?.querySelector('[data-zoom-control]')).toBeNull()
+  await expect.element(page.getByCss('[data-practice] [data-zoom-control]')).not.toBeInTheDocument()
+  expect(practice()).not.toBeNull()
   expect(engine.getState().loop).not.toBeNull()
 
   await userEvent.keyboard('{Escape}')

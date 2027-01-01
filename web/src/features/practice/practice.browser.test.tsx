@@ -149,7 +149,7 @@ it("goes to the recording's tune from More, leaving the page", async () => {
   await openPractice()
   await recordingPage().getByRole('button', { name: MORE_ACTIONS }).click()
   await page.getByRole('menuitem', { name: GO_TO_TUNE }).click()
-  await expect.poll(practice).toBeNull()
+  await expect.element(page.getByCss('[data-practice]')).not.toBeInTheDocument()
   await expect.poll(() => router.state.location.pathname).toBe('/catalog/t1')
 })
 
@@ -171,7 +171,8 @@ it('leaves the locked-screen notice out elsewhere', async () => {
   await openPractice()
   press('n')
   await expect.poll(() => engine.getState().loop).not.toBeNull()
-  await expect.poll(() => practice()!.querySelector('[data-locked-loops]')).toBeNull()
+  await expect.element(page.getByCss('[data-practice] [data-locked-loops]')).not.toBeInTheDocument()
+  expect(practice()).not.toBeNull()
 })
 
 it('says pitch-shifted playback pauses when the screen locks, on an iPhone or iPad only', async () => {
@@ -196,6 +197,9 @@ it('closes an open tool panel when the recording becomes unplayable, and leaves 
   await expect.element(panel).not.toBeInTheDocument()
   await expect.element(speed).toHaveAttribute('aria-expanded', 'false')
   await db.recording_files.update('r1', { local_state: state })
-  await expect.poll(() => practice()!.querySelector('[data-player-tools] [inert]')).toBeNull()
+  await expect
+    .element(page.getByCss('[data-practice] [data-player-tools] [inert]'))
+    .not.toBeInTheDocument()
+  expect(practice()).not.toBeNull()
   expect(panel.query()).toBeNull()
 })

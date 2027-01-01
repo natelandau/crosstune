@@ -152,7 +152,7 @@ it('keeps the tune open and the list in place when a wide window narrows to spli
   expect(router.state.historyAction).toBe('POP')
   expect(catalog().element()).toBe(list)
   await expect.poll(() => listColumn().scrollTop).toBe(top)
-  await expect.poll(() => document.activeElement).toBe(row)
+  await expect.element(row).toHaveFocus()
 })
 
 it('fills the detail column with the empty state when split widens with the list showing', async () => {
@@ -305,7 +305,7 @@ it('shows the pane bar title only once the column title scrolls away', async () 
   await expect.element(catalog().getByRole('heading', { name: CATALOG })).toBeVisible()
   await allListed(60)
   const barTitle = () => listColumn().querySelector<HTMLElement>('[data-pane-title]')!
-  await expect.poll(() => barTitle()).not.toBeNull()
+  await expect.element(page.getByCss('[data-column="list"] [data-pane-title]')).toBeInTheDocument()
   await expect.poll(() => getComputedStyle(barTitle()).opacity).toBe('0')
   expect(barTitle()).toHaveAttribute('aria-hidden', 'true')
   await scrollList(600)
@@ -395,7 +395,9 @@ it('docks now playing across the foot of the detail column on wide, and keeps it
   expect(node.closest('[data-column="detail"]')).not.toBeNull()
 
   await page.viewport(SPLIT.width, SPLIT.height)
-  await expect.poll(() => node.closest('[data-column]')).toBeNull()
+  await expect
+    .element(page.getByCss('[data-column]').getByText('Playing Angeline'))
+    .not.toBeInTheDocument()
   expect(node.closest('[data-columns]')).not.toBeNull()
 
   await page.viewport(PHONE.width, PHONE.height)
@@ -415,7 +417,7 @@ it.each([
     expect(aboveTabBar(node)).toBe(true)
 
     await page.viewport(frame.width, frame.height)
-    await expect.poll(() => node.closest(place)).not.toBeNull()
+    await expect.element(page.getByCss(place).getByText('Playing Angeline')).toBeInTheDocument()
     await expect.element(page.getByText('Playing Angeline')).toBeVisible()
     expect(page.getByText('Playing Angeline').element()).toBe(node)
 
@@ -545,7 +547,9 @@ it('shows a pane bar title outright in a pane with no column title', async () =>
     },
   ])
   const title = () => detailColumn().querySelector<HTMLElement>('[data-pane-title]')
-  await expect.poll(title).not.toBeNull()
+  await expect
+    .element(page.getByCss('[data-column="detail"] [data-pane-title]'))
+    .toBeInTheDocument()
   await expect.poll(() => getComputedStyle(title()!).opacity).toBe('1')
   expect(title()).not.toHaveAttribute('aria-hidden')
 })

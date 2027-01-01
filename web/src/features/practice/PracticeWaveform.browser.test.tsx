@@ -387,13 +387,14 @@ describe('PracticeWaveform', () => {
     pointer(surface(), 'pointerdown', xAt(18_500, 20_000))
     pointer(surface(), 'pointerup', xAt(18_500, 20_000))
     await expect.poll(() => spies.onTap.mock.lastCall).toEqual([18_500])
-    await expect.poll(() => page.getByRole('slider', { name: LOOP_END }).elements()).toHaveLength(0)
+    await expect.element(page.getByRole('slider', { name: LOOP_END })).not.toBeInTheDocument()
     expect(seek).not.toHaveBeenCalled()
   })
 
   it('draws a visible playhead line at the center', async () => {
     setup()
-    const line = await vi.waitUntil(() => waveform().querySelector<HTMLElement>('[data-playhead]'))
+    await expect.element(page.getByCss('[data-playhead]')).toBeInTheDocument()
+    const line = waveform().querySelector<HTMLElement>('[data-playhead]')!
     await expect.poll(() => getComputedStyle(line).backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
     await expect.poll(() => getComputedStyle(line).backgroundColor).not.toBe('transparent')
   })
@@ -414,7 +415,7 @@ describe('PracticeWaveform', () => {
     pointer(handle, 'pointerdown', xAt(18_900, 20_000))
     pointer(handle, 'pointerup', xAt(18_900, 20_000))
     await expect.poll(() => spies.onTap.mock.lastCall).toEqual([18_900])
-    await expect.poll(() => page.getByRole('slider', { name: LOOP_END }).elements()).toHaveLength(0)
+    await expect.element(page.getByRole('slider', { name: LOOP_END })).not.toBeInTheDocument()
     expect(spies.onCommit).not.toHaveBeenCalled()
   })
 
@@ -541,12 +542,12 @@ describe('PracticeWaveform', () => {
     await field.fill('Intro')
     await userEvent.keyboard('{Enter}')
     await expect.poll(() => spies.onRenameCommit.mock.calls).toEqual([['a', 'Intro']])
-    await expect.poll(() => page.getByRole('textbox').elements()).toHaveLength(0)
+    await expect.element(page.getByRole('textbox')).not.toBeInTheDocument()
 
     await page.getByRole('button', { name: 'A part' }).click()
     await field.fill('Outro')
     await userEvent.keyboard('{Escape}')
-    await expect.poll(() => page.getByRole('textbox').elements()).toHaveLength(0)
+    await expect.element(page.getByRole('textbox')).not.toBeInTheDocument()
     await expect.poll(() => spies.onRenameCancel.mock.calls.length).toBe(1)
     expect(spies.onRenameCommit).toHaveBeenCalledTimes(1)
   })

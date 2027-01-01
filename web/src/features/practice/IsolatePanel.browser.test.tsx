@@ -151,10 +151,10 @@ it('draws the outline on canvases hidden from assistive technology', async () =>
       onChange={vi.fn()}
     />,
   )
-  await expect.poll(() => document.querySelectorAll('canvas').length).toBe(2)
+  await expect.element(page.getByCss('canvas')).toHaveLength(2)
   expect(document.querySelectorAll('canvas[data-outline]').length).toBe(0)
   feed.push({ pan: new Float32Array(32).fill(0.5), freq: new Float32Array(48).fill(0.5) })
-  await expect.poll(() => document.querySelectorAll('canvas[data-outline]').length).toBe(2)
+  await expect.element(page.getByCss('canvas[data-outline]')).toHaveLength(2)
   for (const canvas of document.querySelectorAll('canvas')) {
     expect(canvas.getAttribute('aria-hidden')).toBe('true')
   }

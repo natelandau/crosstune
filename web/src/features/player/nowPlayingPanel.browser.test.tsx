@@ -147,7 +147,7 @@ it.each([
     await control().click()
     await panel().getByRole('button', { name: HIDE_NOW_PLAYING, exact: true }).click()
     await expect.element(panel()).not.toBeInTheDocument()
-    await expect.poll(() => document.activeElement).toBe(panelButton().element())
+    await expect.element(panelButton()).toHaveFocus()
     expect(engine.getState().playing).toBe(true)
   },
 )
@@ -168,7 +168,7 @@ it('Close Player in the panel ends the list like the bar does, and returns focus
         props: { ended_by: 'closed', count_bucket: expect.any(String), list_id: 'l1' },
       },
     ])
-  await expect.poll(() => document.activeElement).toBe(listPlay().element())
+  await expect.element(listPlay()).toHaveFocus()
 })
 
 it('the dock title and the panel button disclose the panel', async () => {
@@ -232,7 +232,7 @@ it('the panel shows the playing item and Up Next', async () => {
 it('opening and closing the panel keeps the same embed iframe', async () => {
   const { db } = await mount('/catalog/t9', seedLink)
   await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
   const frame = document.querySelector('iframe')!
   const parent = frame.parentElement
   const src = frame.src

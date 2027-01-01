@@ -151,18 +151,18 @@ it('closes at once and leaves an inert, hidden copy that slides out and goes', a
     expect(copy.querySelector('section')!.hasAttribute('aria-label')).toBe(false)
     expect(copy.querySelectorAll('[id]')).toHaveLength(0)
   })
-  await expect.poll(() => copies[0]!.isConnected).toBe(false)
+  await expect.element(copies[0]!).not.toBeInTheDocument()
 })
 
 it("leaves no live embed in a closing link's copy", async () => {
   await mount(PHONE)
   await open(linkRowOnPage())
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
   const copies = watchLeaving()
   await closeFromBarMenu()
   await expect.poll(() => copies.length).toBe(1)
   expect(copies[0]!.querySelectorAll('iframe, video, audio')).toHaveLength(0)
-  await expect.poll(() => copies[0]!.isConnected).toBe(false)
+  await expect.element(copies[0]!).not.toBeInTheDocument()
 })
 
 it('clears a closing copy still on its way out when the player opens again', async () => {
@@ -175,7 +175,7 @@ it('clears a closing copy still on its way out when the player opens again', asy
     expect(copies[0]!.isConnected).toBe(true)
     await playControl(SLOW).click()
     await expect.element(player()).toBeVisible()
-    await expect.poll(() => copies[0]!.isConnected).toBe(false)
+    await expect.element(copies[0]!).not.toBeInTheDocument()
   })
 })
 

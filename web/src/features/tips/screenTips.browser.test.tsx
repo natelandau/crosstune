@@ -178,9 +178,9 @@ it.each<[string, (target: string) => boolean]>([
     ;(listRow(title).element() as HTMLElement).focus()
     const move = page.getByRole('button', { name: moveRowLabel(title) })
     for (let step = 0; step < 4 && document.activeElement !== move.element(); step++) {
-      const before = document.activeElement
+      const before = document.activeElement as HTMLElement
       await userEvent.keyboard('{ArrowRight}')
-      await expect.poll(() => document.activeElement).not.toBe(before)
+      await expect.element(before).not.toHaveFocus()
     }
     await expect.element(move).toHaveFocus()
     const dropTarget = () => document.activeElement?.getAttribute('aria-label') ?? ''

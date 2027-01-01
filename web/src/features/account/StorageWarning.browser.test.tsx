@@ -119,7 +119,7 @@ describe('StorageWarning', () => {
     stubOnline(false)
     stubPrimaryPointer('mouse')
     await renderWarning({ work })
-    await vi.waitFor(() => expect(document.body.textContent).not.toContain(STORAGE_WARNING_DESKTOP))
+    await expect.element(page.getByText(STORAGE_WARNING_DESKTOP)).not.toBeInTheDocument()
   })
 
   it('hides once the browser agrees to keep storage', async () => {

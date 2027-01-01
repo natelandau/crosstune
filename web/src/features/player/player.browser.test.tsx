@@ -250,7 +250,7 @@ it.each([
     await openMenu()
     await page.getByRole('menuitem', { name: CLOSE_PLAYER }).click()
     await expect.element(player()).not.toBeInTheDocument()
-    await expect.poll(() => document.activeElement).toBe(opener)
+    await expect.element(opener).toHaveFocus()
   },
 )
 
@@ -275,7 +275,7 @@ it('lets the last catalog row scroll fully above the bar', async () => {
   const grid = page.getByRole('grid', { name: TUNE_LIST })
   await expect.element(grid).toBeVisible()
   const last = () => [...grid.element().querySelectorAll('[role="row"]')].at(-1)!
-  await expect.poll(() => grid.element().querySelectorAll('[role="row"]').length).toBe(31)
+  await expect.element(grid.getByCss('[role="row"]')).toHaveLength(31)
   // Every scroller the row sits in, scrolled as far as it goes.
   for (let el = last().parentElement; el; el = el.parentElement) el.scrollTop = el.scrollHeight
   await expect.poll(() => box(last()).bottom <= box(player().element()).top + 0.5).toBe(true)
@@ -285,7 +285,7 @@ it('lets the last catalog row scroll fully above the bar', async () => {
 it('keeps the same embed as the window crosses from phone to wide', async () => {
   await mount('/catalog/t1', PHONE, seedLink)
   await playLink()
-  await expect.poll(embedFrame).not.toBeNull()
+  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
   const before = embedFrame()
 
   await page.viewport(WIDE.width, WIDE.height)
@@ -305,12 +305,12 @@ it('keeps the same embed as the window crosses from phone to wide', async () => 
 it("Stop unloads a link's embed through frame and panel changes, and Play loads it again", async () => {
   const { db } = await mount('/catalog/t1', PHONE, seedLink)
   await playLink()
-  await expect.poll(embedFrame).not.toBeNull()
+  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
   const room = document.querySelector('[data-embed-box]')!
   const roomHeight = box(room).height
 
   await player().getByRole('button', { name: STOP, exact: true }).click()
-  await expect.poll(embedFrame).toBeNull()
+  await expect.element(page.getByCss('iframe')).not.toBeInTheDocument()
   // The link stays loaded, its room held where the embed was.
   await expect.element(player().getByRole('button', { name: PLAY, exact: true })).toBeVisible()
   expect(box(room).height).toBe(roomHeight)
@@ -323,7 +323,9 @@ it("Stop unloads a link's embed through frame and panel changes, and Play loads 
   expect(embedFrame()).toBeNull()
 
   await player().getByRole('button', { name: PLAY, exact: true }).click()
-  await expect.poll(() => embedFrame()?.src).toContain('autoplay=1')
+  await expect
+    .element(page.getByCss('iframe'))
+    .toHaveAttribute('src', expect.stringContaining('autoplay=1'))
   await expect.element(player().getByRole('button', { name: STOP, exact: true })).toBeVisible()
   await expect.poll(() => db.play_events.count()).toBe(2)
 })

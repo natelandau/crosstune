@@ -228,8 +228,8 @@ it('wide page shows practice then Details without tabs', async () => {
   await expect
     .element(details.getByRole('heading', { level: 2, name: DETAILS, exact: true }))
     .toBeVisible()
-  await expect.poll(() => document.querySelector(PAGE_TABLIST)).toBeNull()
-  await expect.poll(practice).not.toBeNull()
+  await expect.element(page.getByCss(PAGE_TABLIST)).not.toBeInTheDocument()
+  await expect.element(page.getByCss('[data-practice]')).toBeInTheDocument()
   expect(
     practice()!.compareDocumentPosition(details.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
@@ -481,7 +481,7 @@ it("trims another recording's page without touching what plays", async () => {
 it('folds by its own width in the split frame', async () => {
   await mount(recordingPath(TUNE_PATH, 'rA'), { width: 1050, height: 800 })
   await expect.element(wideDetails()).toBeVisible()
-  await expect.poll(() => document.querySelector(PAGE_TABLIST)).toBeNull()
+  await expect.element(page.getByCss(PAGE_TABLIST)).not.toBeInTheDocument()
 })
 
 /** A row of the catalog list beside the page, holding focus. */
@@ -490,7 +490,7 @@ async function focusCatalogRow() {
   await expect.element(row.first()).toBeVisible()
   const element = row.first().element() as HTMLElement
   element.focus()
-  await expect.poll(() => document.activeElement).toBe(element)
+  await expect.element(element).toHaveFocus()
 }
 
 it('leaves a key pressed in the list beside it to the list', async () => {
@@ -529,7 +529,7 @@ it('leaves Delete and digits pressed on an attribute row to the row', async () =
 
 it("lets N from the list beside it reach the app's new tune", async () => {
   const { db, router } = await mount(recordingPath(TUNE_PATH, 'rA'), WIDE)
-  await expect.poll(() => document.querySelector('[data-player-layout]')).not.toBeNull()
+  await expect.element(page.getByCss('[data-player-layout]')).toBeInTheDocument()
   await focusCatalogRow()
   await userEvent.keyboard('n')
   await expect.poll(() => router.state.location.pathname).toBe(NEW_TUNE_PATH)

@@ -272,7 +272,7 @@ it("the phone's filter row holds only the set filters, never a Filters capsule",
   await expect.element(filterRow()).not.toBeInTheDocument()
   await storeFilters(SOURCE_SET)
   await expect.element(filterRow()).toBeVisible()
-  await expect.poll(() => filterRow().getByRole('button').elements()).toHaveLength(1)
+  await expect.element(filterRow().getByRole('button')).toHaveLength(1)
   await expect
     .element(filterRow().getByRole('button', { name: removeFilterLabel(SOURCE_TOKEN) }))
     .toBeVisible()
@@ -411,9 +411,9 @@ it('moves between rows with the arrows and leaves the open tune alone on wide', 
   const [first, second] = rows
   first!.focus()
   await userEvent.keyboard('{ArrowDown}')
-  await expect.poll(() => document.activeElement).toBe(second)
+  await expect.element(second!).toHaveFocus()
   await userEvent.keyboard('{ArrowUp}')
-  await expect.poll(() => document.activeElement).toBe(first)
+  await expect.element(first!).toHaveFocus()
   await expect.poll(() => router.state.location.pathname).toBe(`${RECORDINGS.root}/joy`)
   await expect.element(detailTitle).toHaveTextContent("Soldier's Joy")
 })
@@ -545,7 +545,7 @@ it('draws recording rows on an empty screen, with an import that opens the audio
   const input = column().element().querySelector<HTMLInputElement>('input[type="file"]')!
   const picked = vi.spyOn(input, 'click').mockImplementation(() => {})
   const imports = column().getByRole('button', { name: IMPORT_AUDIO })
-  await expect.poll(() => imports.elements().length).toBe(2)
+  await expect.element(imports).toHaveLength(2)
   await imports.last().click()
   await expect.poll(() => picked).toHaveBeenCalledOnce()
 })

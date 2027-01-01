@@ -6,7 +6,7 @@ import { drag, dragDown } from '../test/gestures'
 import { pressBackdrop } from '../test/pressPage'
 import { renderWithProviders } from '../test/render'
 import { scrollerOf } from '../test/scroller'
-import { pollStill } from '../test/stillPoll'
+import { elementStill, pollStill } from '../test/stillPoll'
 import { Button } from './Button'
 import { Sheet } from './Sheet'
 import { releaseTarget, SHEET } from './sheetGeometry'
@@ -555,7 +555,7 @@ it('never springs back when its parent closes after the close window opens', asy
     // The exit has begun, so the parent's answer has rendered and cancelled the pending return.
     await pollStill(sheetTop).toBeGreaterThan(releasedAt + 2)
     await vi.advanceTimersByTimeAsync(SHEET.closeAnswerMs)
-    await pollStill(() => dialog().query()).toBeNull()
+    await elementStill(dialog()).not.toBeInTheDocument()
     // The exit only moves down from the release point; a return toward the detent would rise.
     expect(Math.min(...tops.slice(from))).toBeGreaterThanOrEqual(releasedAt)
   } finally {
@@ -636,7 +636,7 @@ it('leaves the page as it was after two stacked sheets leave in turn', async () 
     .poll(() => page.getByRole('dialog', { name: 'Over' }).element().getBoundingClientRect().top)
     .toBe(SHEET.topMargin)
   rerender(<Stack under={false} />)
-  await expect.poll(() => page.getByRole('dialog', { name: 'Under' }).query()).toBeNull()
+  await expect.element(page.getByRole('dialog', { name: 'Under' })).not.toBeInTheDocument()
   rerender(<div data-sheet-root />)
   await expect.poll(() => root.getAttribute('style') ?? '').toBe('')
 })

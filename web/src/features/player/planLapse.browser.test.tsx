@@ -57,13 +57,13 @@ it('stops a playing recording and hands focus back to its play control when Prem
   await expect.element(pause).toBeVisible()
   await expect.poll(() => engine.getState().playing).toBe(true)
   pause.element().focus()
-  await expect.poll(() => document.activeElement).toBe(pause.element())
+  await expect.element(pause).toHaveFocus()
 
   act(() => setNow(Date.parse(PREMIUM_END) + 1000))
   await expect.element(player).not.toBeInTheDocument()
   await expect.poll(() => engine.getState().playing).toBe(false)
   await expect.poll(() => element.src).toBe('')
-  await expect.poll(() => document.activeElement).toBe(controlElement)
+  await expect.element(controlElement).toHaveFocus()
   await expect
     .element(page.getByRole('button', { name: playName('Jam recording'), exact: true }))
     .toHaveFocus()

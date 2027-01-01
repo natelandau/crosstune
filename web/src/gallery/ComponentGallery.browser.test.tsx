@@ -105,7 +105,7 @@ it('shows the size guides from one toggle', async () => {
   renderWithProviders(<ComponentGallery />, { density: 'pointer' })
   expect(document.querySelector('[data-size-guide]')).toBeNull()
   await page.getByRole('button', { name: 'Show size guides' }).click()
-  await expect.poll(() => document.querySelector('[data-size-guide]')).not.toBeNull()
+  await expect.element(page.getByCss('[data-size-guide]').first()).toBeInTheDocument()
 })
 
 it('shows a button working, then done', async () => {

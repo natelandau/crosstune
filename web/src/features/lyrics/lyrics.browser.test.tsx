@@ -36,6 +36,8 @@ async function seedTune(db: CrosstuneDb) {
 const reader = () => page.getByRole('dialog', { name: lyricsTitle('Uncle Joe') })
 const openButton = () => page.getByRole('button', { name: OPEN_LYRICS, exact: true })
 const size = () => reader().element().querySelector<HTMLElement>('[data-lyrics-size]')
+const expectLyricsSize = (step: string) =>
+  expect.element(reader().getByCss('[data-lyrics-size]')).toHaveAttribute('data-lyrics-size', step)
 
 async function openReader(frame = PHONE) {
   const db = openTestDb()
@@ -61,7 +63,7 @@ it.each([
     await expect.element(reader().getByRole('heading', { name: 'Uncle Joe' })).toBeVisible()
     await expect.element(reader().getByText('Did you ever go to meeting')).toBeVisible()
     await expect.element(reader().getByText('Don’t mind the weather')).toBeVisible()
-    await expect.poll(() => reader().element().querySelectorAll('[data-verse]').length).toBe(2)
+    await expect.element(reader().getByCss('[data-verse]')).toHaveLength(2)
     await expect
       .poll(() => {
         const box = reader().element().getBoundingClientRect()
@@ -85,17 +87,17 @@ it('closes on Escape and from Close, handing focus back to the reader button', a
 it('steps the text up, and holds Larger text disabled at the largest', async () => {
   await openReader()
   const larger = reader().getByRole('button', { name: LARGER_TEXT, exact: true })
-  await expect.poll(() => size()?.dataset.lyricsSize).toBe(String(DEFAULT_LYRICS_STEP))
+  await expectLyricsSize(String(DEFAULT_LYRICS_STEP))
   const before = () => parseFloat(getComputedStyle(size()!).fontSize)
   const start = before()
   await larger.click()
-  await expect.poll(() => size()?.dataset.lyricsSize).toBe(String(DEFAULT_LYRICS_STEP + 1))
+  await expectLyricsSize(String(DEFAULT_LYRICS_STEP + 1))
   await expect.poll(before).toBeGreaterThan(start)
   await expect
     .element(reader().getByRole('status'))
     .toHaveTextContent(`Text size ${DEFAULT_LYRICS_STEP + 1} of ${LYRICS_STEPS}`)
   await larger.click()
-  await expect.poll(() => size()?.dataset.lyricsSize).toBe(String(LYRICS_STEPS))
+  await expectLyricsSize(String(LYRICS_STEPS))
   await expect.element(larger).toHaveAttribute('aria-disabled', 'true')
   // Out of scale but still focused, so the next Tab goes on from it.
   await expect.element(larger).toHaveFocus()
@@ -162,7 +164,7 @@ it('leaves the tune alone while the form edits its words, until the form saves',
 it('holds a step at one size whatever the text size setting', async () => {
   await openReader()
   const fontSize = () => getComputedStyle(size()!).fontSize
-  await expect.poll(() => size()?.dataset.lyricsSize).toBe(String(DEFAULT_LYRICS_STEP))
+  await expectLyricsSize(String(DEFAULT_LYRICS_STEP))
   const at = fontSize()
   const html = document.documentElement
   const pageSize = parseFloat(getComputedStyle(html).fontSize)

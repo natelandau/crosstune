@@ -237,7 +237,7 @@ describe('files', () => {
     const { db } = await mount()
     await source(CHOOSE_FILE).click()
     const bytes = new Uint8Array([0xff, 0xfe, ...[...'Fête'].flatMap((c) => [c.charCodeAt(0), 0])])
-    await expect.poll(() => document.querySelector('input[type="file"]')).not.toBeNull()
+    await expect.element(page.getByCss('input[type="file"]')).toBeInTheDocument()
     await userEvent.upload(
       document.querySelector<HTMLInputElement>('input[type="file"]')!,
       new File([bytes], 'TUNES.TXT', { type: '' }),

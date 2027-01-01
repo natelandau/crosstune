@@ -31,5 +31,5 @@ it('is gone once the drag leaves', async () => {
   show(true)
   await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe('1')
   show(false)
-  await expect.poll(overlay).toBeNull()
+  await expect.element(page.getByCss('[data-drop-overlay]')).not.toBeInTheDocument()
 })

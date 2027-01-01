@@ -199,7 +199,7 @@ it('keeps the title and every control inside a 280px phone at the large size', a
   await db.recordings.put(recordingRow('r1', { label: 'Jam recording' }))
   await renderApp({ path: '/recordings', db, frame: NARROW_PHONE, density: 'touch' })
   const title = () => rootBar()!.querySelector<HTMLElement>('h1')!
-  await expect.poll(rootBar).not.toBeNull()
+  await expect.element(page.getByCss('[data-root-bar]')).toBeInTheDocument()
   await expect.element(account()).toBeVisible()
   expect(title().getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
   const box = account().element().getBoundingClientRect()

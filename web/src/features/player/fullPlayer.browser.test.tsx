@@ -187,7 +187,7 @@ it('the full player shows no practice tools', async () => {
 it('opening the full player keeps the same embed iframe', async () => {
   const { db } = await mount('/catalog/t9', seedLink)
   await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
   const frame = document.querySelector('iframe')!
   const parent = frame.parentElement
   const src = frame.src
@@ -211,9 +211,9 @@ it('opening the full player keeps the same embed iframe', async () => {
 it("a single link's full player keeps the bar's Stop, plays and stops its embed, with no skips", async () => {
   await mount('/catalog/t9', seedLink)
   await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
   await bar().getByRole('button', { name: STOP, exact: true }).click()
-  await expect.poll(() => document.querySelector('iframe')).toBeNull()
+  await expect.element(page.getByCss('iframe')).not.toBeInTheDocument()
 
   const sheet = await openFullPlayer(YOUTUBE_TITLE)
   // An embed's place belongs to its service, so nothing here can skip through it.
@@ -223,9 +223,11 @@ it("a single link's full player keeps the bar's Stop, plays and stops its embed,
   expect(document.querySelector('iframe')).toBeNull()
 
   await sheet.getByRole('button', { name: PLAY, exact: true }).click()
-  await expect.poll(() => document.querySelector('iframe')?.src).toContain('autoplay=1')
+  await expect
+    .element(page.getByCss('iframe'))
+    .toHaveAttribute('src', expect.stringContaining('autoplay=1'))
   await sheet.getByRole('button', { name: STOP, exact: true }).click()
-  await expect.poll(() => document.querySelector('iframe')).toBeNull()
+  await expect.element(page.getByCss('iframe')).not.toBeInTheDocument()
 })
 
 it('Open Recording ends the list and opens the recording page with nothing playing', async () => {
@@ -256,7 +258,7 @@ it.each([
         .element(bar().getByRole('button', { name: OPEN_RECORDING(title) }))
         .toBeInTheDocument()
       const next = (expand ? fullPlayer(title) : bar()).getByRole('button', { name: NEXT_TUNE })
-      await expect.poll(() => document.activeElement).toBe(next.element())
+      await expect.element(next).toHaveFocus()
       await userEvent.keyboard('{Enter}')
     }
   },
@@ -376,7 +378,7 @@ it.each([
   const close = page.getByRole('menuitem', { name: CLOSE_PLAYER })
   await expect.element(close).toBeVisible()
   // The press React Aria makes after the hold leaves focus in the sheet.
-  await expect.poll(() => document.activeElement).toBe(close.element())
+  await expect.element(close).toHaveFocus()
   // The menu's sheet is the one dialog: the full player stays down.
   expect(page.getByRole('dialog').elements()).toHaveLength(1)
   unchanged()
@@ -469,7 +471,7 @@ it('Hide Player lowers the sheet and keeps the list playing', async () => {
 it('the embed follows its box when content above it grows', async () => {
   await mount('/catalog/t9', seedLink)
   await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
   const frame = document.querySelector('iframe')!
   const sheet = await openFullPlayer(YOUTUBE_TITLE)
   const box = sheet.element().querySelector('[data-embed-box]')!
@@ -493,7 +495,7 @@ it('the embed follows its box when content above it grows', async () => {
 it('the embed follows its box while the sheet is dragged', async () => {
   await mount('/catalog/t9', seedLink, { density: 'touch' })
   await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
   const frame = document.querySelector('iframe')!
   const sheet = await openFullPlayer(YOUTUBE_TITLE)
   const box = sheet.element().querySelector('[data-embed-box]')!

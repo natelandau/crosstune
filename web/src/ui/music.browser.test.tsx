@@ -61,7 +61,7 @@ it('is not a tab stop', async () => {
   renderWithProviders(<StatusGlyph status="known" />, { density: 'pointer' })
   await expect.element(page.getByRole('img', { name: STATUS_LABELS.known })).toBeVisible()
   await userEvent.tab()
-  await expect.poll(() => document.activeElement).toBe(document.body)
+  await expect.element(document.body).toHaveFocus()
 })
 
 it('shows a suffix after the key', async () => {

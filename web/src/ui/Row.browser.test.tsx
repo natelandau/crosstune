@@ -61,7 +61,7 @@ it.each([
   await userEvent.keyboard('{Tab}{ArrowRight}')
   await expect.element(page.getByRole('button', { name: 'Pin' })).toHaveFocus()
   await userEvent.keyboard('{Enter}')
-  await expect.poll(() => page.getByRole('button', { name: 'Pin' }).query()).toBeNull()
+  await expect.element(page.getByRole('button', { name: 'Pin' })).not.toBeInTheDocument()
   const target = more ? page.getByRole('button', { name: MORE }) : page.getByRole('row')
   await expect.element(target).toHaveFocus()
 })
@@ -183,7 +183,7 @@ it('returns focus to the row when a long-press menu is cancelled', async () => {
   await longPress(row)
   await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible()
   await page.getByRole('button', { name: CANCEL }).click()
-  await expect.poll(() => page.getByRole('dialog').query()).toBeNull()
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   await expect.element(row).toHaveFocus()
 })
 
@@ -195,7 +195,7 @@ it('returns focus to the row after a sheet opened from its long-press menu', asy
   const sheet = page.getByRole('dialog', { name: 'Edit Tune' })
   await expect.element(sheet).toBeVisible()
   await sheet.getByRole('button', { name: CANCEL }).click()
-  await expect.poll(() => page.getByRole('dialog').query()).toBeNull()
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   await expect.element(row).toHaveFocus()
 })
 
@@ -759,7 +759,7 @@ it('slides nothing under reduced motion', async () => {
   rerender(list(true))
   expect(movements(grid.element())).toEqual([])
   await expect.element(grid).toHaveAttribute('aria-multiselectable', 'true')
-  await expect.poll(() => markOf('Angeline')).not.toBeNull()
+  await expect.element(tuneRow('Angeline').getByCss('[data-selection-mark]')).toBeInTheDocument()
   expect(movements(grid.element())).toEqual([])
 })
 

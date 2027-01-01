@@ -109,25 +109,25 @@ it("shows Play on a stopped link's row and main button, and each plays it again"
   await mount({ pinsLink: true })
   const tunePage = page.getByRole('main')
   const linkSourceRow = page.getByRole('grid').getByRole('row', { name: new RegExp(LINK_TITLE) })
-  const embedFrame = () => document.querySelector('iframe')
+  const embedFrame = page.getByCss('iframe')
   const stop = () =>
     page
       .getByRole('region', { name: PLAYER_REGION })
       .getByRole('button', { name: STOP, exact: true })
       .click()
   // The link's embed loads again, as after the bar's Play.
-  const playsAgain = () => expect.poll(embedFrame).not.toBeNull()
+  const playsAgain = () => expect.element(embedFrame).toBeInTheDocument()
   await tunePage.getByRole('button', { name: PLAY, exact: true }).click()
-  await expect.poll(embedFrame).not.toBeNull()
+  await expect.element(embedFrame).toBeInTheDocument()
 
   await stop()
-  await expect.poll(embedFrame).toBeNull()
+  await expect.element(embedFrame).not.toBeInTheDocument()
   await tunePage.getByRole('button', { name: PLAY, exact: true }).click()
   await playsAgain()
   await expect.element(linkSourceRow).toHaveAttribute('data-playing')
 
   await stop()
-  await expect.poll(embedFrame).toBeNull()
+  await expect.element(embedFrame).not.toBeInTheDocument()
   // The row is named for what a press on it does.
   await page
     .getByRole('grid')

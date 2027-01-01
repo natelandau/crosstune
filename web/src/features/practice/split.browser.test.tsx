@@ -42,6 +42,7 @@ const splitDialog = () => page.getByRole('dialog', { name: SPLIT })
 const more = () => practiceDialog().getByRole('button', { name: MORE_ACTIONS })
 const mainButton = () => splitDialog().getByRole('button', { name: /^(Split at|Remove Cut)/ })
 const cuts = () => [...(practice()?.querySelectorAll<HTMLElement>('[data-split-cut]') ?? [])]
+const cutMarks = page.getByCss('[data-practice] [data-split-cut]')
 const zoomed = () => page.elementLocator(practice()!.querySelector('[data-split-strip]')!)
 
 async function mountSplit(seed: PracticeSeed = {}) {
@@ -66,7 +67,7 @@ async function openSplit(engine: { getState: () => { lengthMs: number } }) {
 async function expectBackOnMore() {
   await expect.element(more()).toBeVisible()
   await expect.element(splitDialog()).not.toBeInTheDocument()
-  await expect.poll(() => document.activeElement).toBe(more().element())
+  await expect.element(more()).toHaveFocus()
 }
 
 const pieceCount = (db: CrosstuneDb) =>
@@ -93,7 +94,7 @@ it('dragging the zoomed strip moves the time readout; Split at adds a cut', asyn
   await expect.element(mainButton()).toBeEnabled()
   await mainButton().click()
 
-  await expect.poll(() => cuts().length).toBe(1)
+  await expect.element(cutMarks).toHaveLength(1)
   await expect.element(mainButton()).toHaveAccessibleName(REMOVE_CUT)
   await expect.element(splitDialog().getByRole('button', { name: SAVE_SPLIT })).toBeEnabled()
 })
@@ -103,10 +104,10 @@ it('Save asks to split into 3 recordings and writes the rows', async () => {
   await openSplit(engine)
   for (let i = 0; i < 10; i++) press('ArrowRight', { shiftKey: true })
   press('s')
-  await expect.poll(() => cuts().length).toBe(1)
+  await expect.element(cutMarks).toHaveLength(1)
   await splitDialog().getByRole('button', { name: SKIP_FORWARD }).click()
   press('s')
-  await expect.poll(() => cuts().length).toBe(2)
+  await expect.element(cutMarks).toHaveLength(2)
 
   await splitDialog().getByRole('button', { name: SAVE_SPLIT }).click()
   const question = page.getByRole('alertdialog', { name: SPLIT_CONFIRM_TITLE(3) })
@@ -154,14 +155,14 @@ it('keeps a cut chosen with Next cut while playing selected once playback stops'
   await openSplit(playbackEngine)
   for (let i = 0; i < 10; i++) press('ArrowRight', { shiftKey: true })
   press('s')
-  await expect.poll(() => cuts().length).toBe(1)
+  await expect.element(cutMarks).toHaveLength(1)
   await splitDialog().getByRole('button', { name: SKIP_BACK }).click()
-  await expect.poll(() => cuts()[0]?.getAttribute('aria-pressed')).toBe('false')
+  await expect.element(cutMarks.first()).toHaveAttribute('aria-pressed', 'false')
   await playInSplit(playbackEngine)
 
   await splitDialog().getByRole('button', { name: NEXT_CUT }).click()
   await expect.poll(() => playbackEngine.getState().playing).toBe(false)
-  await expect.poll(() => cuts()[0]?.getAttribute('aria-pressed')).toBe('true')
+  await expect.element(cutMarks.first()).toHaveAttribute('aria-pressed', 'true')
   await expect.element(line()).toHaveAttribute('aria-valuenow', '10000')
 })
 
@@ -256,7 +257,7 @@ async function cutAt(...ms: number[]) {
     for (let i = 0; i < Math.abs(steps); i++) press(key, { shiftKey: true })
     lineMs = at
     press('s')
-    await expect.poll(() => cuts().length).toBe(index + 1)
+    await expect.element(cutMarks).toHaveLength(index + 1)
   }
 }
 
@@ -265,8 +266,12 @@ const colors = (elements: HTMLElement[]) => elements.map((element) => element.da
 it('tints no piece before the first cut, then every piece in its own color', async () => {
   const { engine } = await mountSplit()
   await openSplit(engine)
-  await expect.poll(() => bands().length).toBe(0)
-  await expect.poll(() => overviewBands().length).toBe(0)
+  await expect
+    .element(page.getByCss('[data-practice] [data-split-strip] [data-band]'))
+    .not.toBeInTheDocument()
+  await expect
+    .element(page.getByCss('[data-practice] [data-overview] .loop-color'))
+    .not.toBeInTheDocument()
 
   await cutAt(10_000)
   const both = [String(pieceColor(0)), String(pieceColor(1))]

@@ -122,7 +122,7 @@ describe('AccountDeletedScreen', () => {
     renderWithProviders(
       <AccountDeletedScreen userId={userId} showTitles onDeleted={() => {}} onClose={() => {}} />,
     )
-    await expect.poll(() => page.getByRole('listitem').all().length).toBe(2)
+    await expect.element(page.getByRole('listitem')).toHaveLength(2)
     await page.getByRole('button', { name: exportItemsLabel(2) }).click()
     await expect.poll(() => zipped.length).toBe(1)
     const files = Object.values(unzipSync(new Uint8Array(await zipped[0]!.arrayBuffer())))

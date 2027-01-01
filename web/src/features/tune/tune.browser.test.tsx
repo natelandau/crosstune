@@ -821,8 +821,8 @@ it.each([
     await expect
       .element(row.getByRole('button', { name: retryName('upload', 'Fast recording') }))
       .toBeVisible()
-    await expect.poll(() => row.element().querySelector('[data-media-glyph]')).toBeNull()
-    await expect.poll(() => row.element().querySelector('[data-row-ring]')).toBeNull()
+    await expect.element(row.getByCss('[data-media-glyph]')).not.toBeInTheDocument()
+    await expect.element(row.getByCss('[data-row-ring]')).not.toBeInTheDocument()
     await row.getByText('Fast recording', { exact: true }).click()
     await expect.poll(() => router.state.location.pathname).toBe('/catalog/t1/recordings/r1')
   },
@@ -886,11 +886,11 @@ it("folds a tune's recordings into one line that opens to dimmed rows when none 
   await expect.element(line).toHaveAttribute('aria-expanded', 'false')
   const recordingRows = section.getByRole('row', { name: /Recording \d/ })
   await expect.element(section.getByRole('row', { name: /Henry Reed/ })).toBeVisible()
-  await expect.poll(() => recordingRows.elements().length).toBe(0)
+  await expect.element(recordingRows).toHaveLength(0)
 
   await line.click()
   await expect.element(line).toHaveAttribute('aria-expanded', 'true')
-  await expect.poll(() => recordingRows.elements().length).toBe(3)
+  await expect.element(recordingRows).toHaveLength(3)
   for (const row of recordingRows.elements()) {
     await expect.element(row).toHaveAttribute('data-dimmed')
   }
