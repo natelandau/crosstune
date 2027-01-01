@@ -7,13 +7,15 @@ struct LyricsEditor: View {
     @Binding var lyrics: String
 
     @FocusState private var focused: Bool
+    @State private var selection: TextSelection?
 
     var body: some View {
         // The field scrolls its own text once it reaches the keyboard, so the cursor stays in
         // view while the lyrics grow; an outer scroll view would leave it under the keyboard.
         VStack(spacing: 0) {
             TextField(
-                TuneFieldLabels.lyrics, text: $lyrics, prompt: Text(TuneFieldLabels.lyricsPlaceholder), axis: .vertical
+                TuneFieldLabels.lyrics, text: $lyrics, selection: $selection,
+                prompt: Text(TuneFieldLabels.lyricsPlaceholder), axis: .vertical
             )
             .contentMask()
             .textEntry(.prose)
@@ -22,12 +24,15 @@ struct LyricsEditor: View {
             .textFieldStyle(.filledMultiline)
             .focused($focused)
             .layoutPriority(1)
-            // The page under short lyrics is part of the editor, so a tap there starts typing.
+            // The page under short lyrics is part of the editor, so a tap there types after them.
             // It sits below the field, so a tap in the text places the cursor where it lands.
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(.rect)
-                .onTapGesture { focused = true }
+                .onTapGesture {
+                    selection = TextSelection(insertionPoint: lyrics.endIndex)
+                    focused = true
+                }
                 .keyboardFieldArea()
                 .accessibilityHidden(true)
         }
@@ -36,5 +41,10 @@ struct LyricsEditor: View {
         #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
         #endif
+        .onAppear {
+            // Focus alone puts the cursor at the end, which scrolls long lyrics past their first line.
+            selection = TextSelection(insertionPoint: lyrics.startIndex)
+            focused = true
+        }
     }
 }
