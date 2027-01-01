@@ -38,12 +38,19 @@ describe('scrubBreadcrumbUrl', () => {
     expect(scrubBreadcrumbUrl(breadcrumb).data?.url).toBe('/v1/x')
   })
 
-  it("keeps only the host of a request for a person's Google sheet", () => {
-    const breadcrumb = {
-      category: 'fetch',
-      data: { url: 'https://sheets.googleapis.com/v4/spreadsheets/abc/values:batchGet' },
-    }
-    expect(scrubBreadcrumbUrl(breadcrumb).data?.url).toBe('https://sheets.googleapis.com')
+  it.each([
+    {
+      names: "the person's Google sheet",
+      url: 'https://sheets.googleapis.com/v4/spreadsheets/abc/values:batchGet',
+      origin: 'https://sheets.googleapis.com',
+    },
+    {
+      names: 'the account to the store',
+      url: 'https://api.revenuecat.com/v1/subscribers/user_1/offerings',
+      origin: 'https://api.revenuecat.com',
+    },
+  ])('keeps only the host of a request whose path names $names', ({ url, origin }) => {
+    expect(scrubBreadcrumbUrl({ category: 'fetch', data: { url } }).data?.url).toBe(origin)
   })
 
   it('leaves a url with no query string untouched', () => {
