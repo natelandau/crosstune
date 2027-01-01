@@ -106,6 +106,15 @@ struct RootTitleListRows<Content: View>: View {
             }
         }
 
+        /// Whether the bar has no large title to open.
+        private var isHeldSmall: Bool {
+            switch placement {
+            case .tab: !collapse.holds.isEmpty
+            case .column: true
+            case .columnOwnLine: false
+            }
+        }
+
         func body(content: Content) -> some View {
             // One view structure for every mode: a branch here would rebuild the screen, and
             // with it the selection that changed the mode.
@@ -114,7 +123,7 @@ struct RootTitleListRows<Content: View>: View {
             content
                 .toolbarTitleDisplayMode(displayMode)
                 .toolbarVisibility(hidesBar ? .hidden : .automatic, for: .navigationBar)
-                .background { LargeTitleOpener(collapse: collapse, isHeld: isInColumn || !collapse.holds.isEmpty) }
+                .background { LargeTitleOpener(collapse: collapse, isHeld: isHeldSmall) }
                 .toolbar {
                     if !isInColumn, !isSelecting {
                         // In place of the system's centered collapsed title, so the large title
@@ -143,7 +152,7 @@ struct RootTitleListRows<Content: View>: View {
             guard wasHeld, !isHeld else { return }
             // A turn later, once the bar has the large display mode again.
             Task {
-                guard !collapse.isSmall else { return }
+                guard !controller.isHeld, !collapse.isCollapsed else { return }
                 controller.navigationController?.navigationBar.sizeToFit()
             }
         }
