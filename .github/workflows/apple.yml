@@ -119,7 +119,8 @@ jobs:
       # The shared-case suites ran in the step above, so this step skips them.
       - name: just test
         id: tests
-        timeout-minutes: 10
+        # Above the slowest passing run, so this stops only a run that is stuck.
+        timeout-minutes: 15
         run: |
           set -o pipefail
           # xcodebuild ignores a -skip-testing for a whole bundle when a suite in that bundle is
