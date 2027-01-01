@@ -8,7 +8,7 @@ import { useListActions } from './useListActions'
 /**
  * Takes one tune out of a list, then offers Undo in a toast named for the list, so every screen
  * that removes a tune behaves the same. A second press on an item still being removed does
- * nothing. Each failure, the undo's included, goes to `onError`, which a new removal clears.
+ * nothing. A failed removal goes to `onError`, which a new removal clears.
  */
 export function useRemoveFromList({
   source,
@@ -37,8 +37,6 @@ export function useRemoveFromList({
     }
     // A list not yet read has no name for the toast.
     if (listName === undefined) return
-    toast.show(removedFromListToast(1, listName), () => {
-      undo().catch((caught: unknown) => onError(messageFor(caught)))
-    })
+    toast.show(removedFromListToast(1, listName), undo)
   }
 }

@@ -10,6 +10,7 @@ import { openTestDb } from '../../test/db'
 import { fakeEngine, heldSync } from '../../test/fakeSync'
 import { dataProviders } from '../../test/providers'
 import type { SyncEngine } from '../../sync/types'
+import { ConfirmProvider } from '../../ui/Confirm'
 import { ToastProvider } from '../../ui/Toast'
 import { SHOW_ARCHIVED } from '../catalog/catalogCopy'
 import { DELETE_LIST_MESSAGE } from './deleteListMessage'
@@ -51,7 +52,9 @@ function setup(id = listId, answer = true, engine?: SyncEngine) {
   const view = renderHook(() => useListScreen(id, { confirm, leave }), {
     wrapper: ({ children }: { children: ReactNode }) => (
       <Data>
-        <ToastProvider>{children}</ToastProvider>
+        <ConfirmProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </ConfirmProvider>
       </Data>
     ),
   })
