@@ -36,8 +36,8 @@ export function AddTuneProvider({ children }: { children: ReactNode }) {
         return false
       })
       if (kept) toast.show(keptMessage(title))
-    } catch {
-      void reportFailure({ message: tuneNotDeletedMessage(title) })
+    } catch (caught) {
+      void reportFailure({ message: tuneNotDeletedMessage(title), cause: caught })
     }
   }
   const addTune: AddTune = async (options) => {

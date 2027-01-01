@@ -199,7 +199,9 @@ describe('useTunePicker', () => {
     act(() => start(result.current))
     act(() => void result.current.dismissed())
     rerender({ open: false })
-    await expect.poll(() => report.mock.calls).toEqual([[{ message: LIST_NOT_CHANGED }]])
+    await expect
+      .poll(() => report.mock.calls)
+      .toEqual([[{ message: LIST_NOT_CHANGED, cause: new Error('Disk full') }]])
     expect(result.current.error).toBeNull()
   })
 

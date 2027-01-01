@@ -79,7 +79,11 @@ export function useRecordingBulkActions({
   const recordingExport = useRecordingExportSheet({
     onDone: (leftOut) => {
       if (leftOut > 0) {
-        void reportFailure({ message: exportLeftOut(leftOut), alertTitle: EXPORT_LEFT_OUT_TITLE })
+        void reportFailure({
+          message: exportLeftOut(leftOut),
+          alertTitle: EXPORT_LEFT_OUT_TITLE,
+          cause: null,
+        })
       }
       onExit()
     },

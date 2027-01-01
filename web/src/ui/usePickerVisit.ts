@@ -20,7 +20,7 @@ export interface PickerVisit<V extends object> {
     key: string | symbol,
     options: {
       work: (at: V & PickerVisitState) => Promise<void>
-      lateFailure: Failure
+      lateFailure: Omit<Failure, 'cause'>
       settled?: (at: V & PickerVisitState) => void
     },
   ) => void
@@ -71,7 +71,7 @@ export function usePickerVisit<V extends object>(
         await work(at)
       } catch (caught) {
         if (!at.gone && isCurrent(at)) throw caught
-        void report(lateFailure)
+        void report({ ...lateFailure, cause: caught })
       } finally {
         changing.current.delete(key)
         settled?.(at)

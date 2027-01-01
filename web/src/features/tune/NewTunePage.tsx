@@ -41,9 +41,13 @@ export function NewTunePage() {
     setError(null)
     try {
       return await addTune({ title: typed, source })
-    } catch {
+    } catch (caught) {
       submitted.current = false
-      void reportFailure({ message: TUNE_NOT_ADDED, alertMessage: tuneNotAddedMessage(typed) })
+      void reportFailure({
+        message: TUNE_NOT_ADDED,
+        alertMessage: tuneNotAddedMessage(typed),
+        cause: caught,
+      })
       return null
     }
   }

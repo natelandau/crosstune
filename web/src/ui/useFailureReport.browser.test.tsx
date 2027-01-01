@@ -1,7 +1,10 @@
+import * as Sentry from '@sentry/react'
 import { render, type RenderResult } from '@testing-library/react'
 import { useState } from 'react'
-import { expect, it } from 'vitest'
+import Dexie from 'dexie'
+import { expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
+import { TUNE_NOT_FOUND } from '../commands/messages'
 import { stampAxes } from '../test/render'
 import { ConfirmProvider } from './Confirm'
 import { OK } from './confirmCopy'
@@ -9,7 +12,13 @@ import { ErrorLine } from './ErrorLine'
 import { ShownScope } from './ShownScope'
 import { useFailureReport, type ReportFailure } from './useFailureReport'
 
-const FAILURE = { message: 'It was not saved.', alertMessage: 'The note was not saved.' }
+vi.mock('@sentry/react', { spy: true })
+
+const FAILURE = {
+  message: 'It was not saved.',
+  alertMessage: 'The note was not saved.',
+  cause: null,
+}
 
 function Screen({ onReport }: { onReport: (report: ReportFailure) => void }) {
   const [error, setError] = useState<string | null>(null)
@@ -30,7 +39,10 @@ function setup() {
     </ConfirmProvider>
   )
   const view: RenderResult = render(tree('open'))
-  return { move: (place: Place) => view.rerender(tree(place)), report: () => report(FAILURE) }
+  return {
+    move: (place: Place) => view.rerender(tree(place)),
+    report: (cause: unknown = null) => report({ ...FAILURE, cause }),
+  }
 }
 
 const line = () => page.getByRole('alert')
@@ -63,4 +75,23 @@ it('shows a failure inline again once its screen is back', async () => {
   move('open')
   await report()
   await expect.element(line()).toHaveTextContent(FAILURE.message)
+})
+
+it.each([
+  { cause: new Error('Disk full'), recorded: 1, name: 'an error nobody expects' },
+  { cause: new Error(TUNE_NOT_FOUND), recorded: 0, name: 'a row that is gone' },
+  { cause: new Dexie.DatabaseClosedError(), recorded: 0, name: 'a database closed by sign-out' },
+  { cause: null, recorded: 0, name: 'a result with no error' },
+])('records $name $recorded times', async ({ cause, recorded }) => {
+  const capture = vi.mocked(Sentry.captureException).mockReturnValue('')
+  const { move, report } = setup()
+  await report(cause)
+  expect(capture.mock.calls).toEqual(recorded ? [[cause]] : [])
+
+  // An alert records as the line does.
+  capture.mockClear()
+  move('gone')
+  void report(cause)
+  await expect.element(alert()).toBeVisible()
+  expect(capture.mock.calls).toEqual(recorded ? [[cause]] : [])
 })

@@ -1,4 +1,6 @@
+import * as Sentry from '@sentry/react'
 import { useCallback, useEffect, useRef } from 'react'
+import { isExpectedFailure } from '../commands/expectedFailure'
 import { useFailureAlert } from './Confirm'
 import { useScopeShown } from './ShownScope'
 import { SOMETHING_WENT_WRONG } from './useAction'
@@ -11,9 +13,14 @@ export interface Failure {
   alertMessage?: string
   /** The alert's title, for a result that is not a plain failure. */
   alertTitle?: string
+  /**
+   * The caught error, which the message replaces on screen, so error reports still hold it. Null
+   * for a result that no error caused.
+   */
+  cause: unknown
 }
 
-/** Shows a failure. Resolves once the musician closes its alert, or at once when inline. */
+/** Shows a failure and records its cause. Resolves once the musician closes its alert, or at once when inline. */
 export type ReportFailure = (failure: Failure) => Promise<void>
 
 /**
@@ -34,7 +41,8 @@ export function useFailureReport(showInline?: (message: string) => void): Report
     }
   }, [shown])
   return useCallback(
-    async ({ message, alertMessage = message, alertTitle = SOMETHING_WENT_WRONG }) => {
+    async ({ message, alertMessage = message, alertTitle = SOMETHING_WENT_WRONG, cause }) => {
+      if (cause !== null && !isExpectedFailure(cause)) Sentry.captureException(cause)
       if (onScreen.current && inlineRef.current) inlineRef.current(message)
       else await alert({ title: alertTitle, message: alertMessage })
     },

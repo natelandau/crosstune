@@ -129,7 +129,7 @@ export function useTunePicker(
     visit.change(CREATE, {
       work: async () => {
         const { filingError } = await createTune({ title, source: 'list', listId })
-        if (filingError !== undefined) throw new Error(filingError)
+        if (filingError) throw filingError
       },
       lateFailure: LATE_FAILURE,
     })

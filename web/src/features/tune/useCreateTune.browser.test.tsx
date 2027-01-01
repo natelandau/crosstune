@@ -103,7 +103,7 @@ describe('useCreateTune', () => {
     vi.mocked(lists.addToList).mockRejectedValueOnce(new Error('List is gone'))
     const { result } = setup()
     const created = await result.current({ title: 'Banshee', source: 'search', listId: 'l' })
-    expect(created.filingError).toBe('List is gone')
+    expect(created.filingError?.message).toBe('List is gone')
     expect(await db.tunes.get(created.tuneId)).toBeDefined()
   })
 

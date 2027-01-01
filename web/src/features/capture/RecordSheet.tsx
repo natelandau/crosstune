@@ -91,6 +91,7 @@ function RecordingSheet({
       await reportFailure({
         message: notice,
         alertTitle: notice === PARTIAL_SAVE ? undefined : RECORDING_STOPPED,
+        cause: null,
       })
     }
     // After the alert closes, since an open one covers the toast while its time runs out.

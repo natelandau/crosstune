@@ -55,7 +55,7 @@ export function usePracticeSettings({
   // A write refused because the row is gone needs no word: practice goes with the row.
   const reportSetting = (message: string) => (error: unknown) => {
     if (error instanceof Error && error.message === RECORDING_NOT_FOUND) return
-    void reportFailure({ message })
+    void reportFailure({ message, cause: error })
   }
   const writing = useRef(new Set<Promise<void>>())
   const write = (

@@ -305,7 +305,9 @@ describe('useLinkRecordingPicker', () => {
       const row = await rowFor(picker, 'loose')
       act(() => picker.current.toggle(row))
       reopen(false)
-      await expect.poll(() => report.mock.calls).toEqual([[{ message }]])
+      await expect
+        .poll(() => report.mock.calls)
+        .toEqual([[{ message, cause: new Error('Disk full') }]])
       expect(picker.current.error).toBeNull()
     },
   )

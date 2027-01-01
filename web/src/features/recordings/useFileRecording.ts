@@ -31,9 +31,9 @@ export function useFileRecording(
   const create = (title: string) => {
     createTune({ title, source, recordingId }).then(
       ({ filingError }) => {
-        if (filingError) void report({ message: RECORDING_NOT_LINKED })
+        if (filingError) void report({ message: RECORDING_NOT_LINKED, cause: filingError })
       },
-      () => void report({ message: tuneNotAddedMessage(title) }),
+      (caught: unknown) => void report({ message: tuneNotAddedMessage(title), cause: caught }),
     )
   }
 
