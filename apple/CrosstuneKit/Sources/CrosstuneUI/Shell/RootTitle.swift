@@ -65,9 +65,14 @@ struct RootTitleListRows<Content: View>: View {
         /// once `collapse` reports the large title gone, instead of the system's centered title.
         /// Inline while selecting, so the selection count never shows as a large title.
         /// `isInColumn` true gives the title of an iPad's column instead, for a screen that changes
-        /// between the two and must stay the same view.
-        func rootTitle(_ title: String, collapse: RootTitleCollapse, isInColumn: Bool = false) -> some View {
-            modifier(RootTitleModifier(title: title, collapse: collapse, isInColumn: isInColumn))
+        /// between the two and must stay the same view. A column's title shares the line of the
+        /// toolbar buttons, or has its own line under them where `isOnOwnLine` is true.
+        func rootTitle(
+            _ title: String, collapse: RootTitleCollapse, isInColumn: Bool = false, isOnOwnLine: Bool = false
+        ) -> some View {
+            modifier(
+                RootTitleModifier(
+                    title: title, collapse: collapse, isInColumn: isInColumn, isOnOwnLine: isOnOwnLine))
         }
 
         /// Marks this list as the scroll view under a phone tab's title: it reports to the tab
@@ -83,6 +88,12 @@ struct RootTitleListRows<Content: View>: View {
         let title: String
         let collapse: RootTitleCollapse
         let isInColumn: Bool
+        let isOnOwnLine: Bool
+
+        private var displayMode: ToolbarTitleDisplayMode {
+            if isInColumn { return isOnOwnLine ? .large : .inlineLarge }
+            return collapse.holds.isEmpty ? .large : .inline
+        }
 
         func body(content: Content) -> some View {
             // One view structure for every mode: a branch here would rebuild the screen, and
@@ -90,7 +101,7 @@ struct RootTitleListRows<Content: View>: View {
             let isSelecting = collapse.holds.contains(.selection)
             let hidesBar = !isInColumn && collapse.isDrawnByScreen && !isSelecting
             content
-                .toolbarTitleDisplayMode(isInColumn ? .inlineLarge : collapse.holds.isEmpty ? .large : .inline)
+                .toolbarTitleDisplayMode(displayMode)
                 .toolbarVisibility(hidesBar ? .hidden : .automatic, for: .navigationBar)
                 .background { LargeTitleOpener(collapse: collapse, isHeld: isInColumn || !collapse.holds.isEmpty) }
                 .toolbar {

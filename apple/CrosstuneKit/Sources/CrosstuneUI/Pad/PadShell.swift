@@ -39,6 +39,7 @@ import CrosstuneDesign
         /// What the Recordings screen pushes, and its title, while it fills its tab.
         @State private var recordingsPath: ShellValue<PagePath>
         @State private var recordingsTitle = RootTitleCollapse()
+        @Environment(\.legibilityWeight) private var legibilityWeight
 
         init(
             player: PlayerModel, stage: EmbedStage, place: ShellPlace, recordingsShown: Int,
@@ -248,6 +249,13 @@ import CrosstuneDesign
             destination == .recordings && place.recordingsFillSidewaysTab
         }
 
+        /// Whether the text size leaves no room for the whole Recordings title beside its column's
+        /// buttons. At the accessibility sizes the column is wide enough for both.
+        private var recordingsTitleNeedsOwnLine: Bool {
+            guard !dynamicTypeSize.isAccessibilitySize else { return false }
+            return dynamicTypeSize >= (legibilityWeight == .bold ? .xLarge : .xxLarge)
+        }
+
         /// The content column beside the detail column, or the content alone for a destination
         /// with no detail. A fixed pair rather than a `NavigationSplitView`, which in a narrow
         /// portrait window floats the content column over the detail behind a scrim and, with its
@@ -296,8 +304,11 @@ import CrosstuneDesign
                 // the list is and what is searched.
                 let fillsTab = fillsTab(destination)
                 screen
-                    .rootTitle(destination.title, collapse: recordingsTitle, isInColumn: !fillsTab)
-                    .environment(fillsTab ? recordingsTitle : nil)
+                    .rootTitle(
+                        destination.title, collapse: recordingsTitle, isInColumn: !fillsTab,
+                        isOnOwnLine: recordingsTitleNeedsOwnLine
+                    )
+                    .environment(fillsTab || recordingsTitleNeedsOwnLine ? recordingsTitle : nil)
                     .environment(\.stackPath, fillsTab ? recordingsPath : nil)
                     .environment(
                         \.recordingsMap, RecordingsScreenMap(place, drawnBy: fillsTab ? .screen : .detailColumn))
