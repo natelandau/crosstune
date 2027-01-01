@@ -267,6 +267,7 @@ it('the account button reopens Settings where it was left, and Back still reache
     .click()
   await expect.poll(at(router)).toBe(LISTS.root)
   await account().click()
+  await expect.element(main(APPEARANCE)).toBeVisible()
   await expect.poll(at(router)).toBe('/settings/appearance')
   await main(APPEARANCE).getByRole('link', { name: SETTINGS.label, exact: true }).click()
   await expect.poll(at(router)).toBe(SETTINGS.root)

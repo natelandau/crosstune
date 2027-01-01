@@ -305,14 +305,15 @@ it('shows the pane bar title only once the column title scrolls away', async () 
   await expect.element(catalog().getByRole('heading', { name: CATALOG })).toBeVisible()
   await allListed(60)
   const barTitle = () => listColumn().querySelector<HTMLElement>('[data-pane-title]')!
-  await expect.element(page.getByCss('[data-column="list"] [data-pane-title]')).toBeInTheDocument()
-  await expect.poll(() => getComputedStyle(barTitle()).opacity).toBe('0')
+  const titleInBar = page.getByCss('[data-column="list"] [data-pane-title]')
+  await expect.element(titleInBar).toBeInTheDocument()
+  await expect.element(titleInBar).toHaveStyle({ opacity: '0' })
   expect(barTitle()).toHaveAttribute('aria-hidden', 'true')
   await scrollList(600)
-  await expect.poll(() => getComputedStyle(barTitle()).opacity).toBe('1')
+  await expect.element(titleInBar).toHaveStyle({ opacity: '1' })
   expect(barTitle()).not.toHaveAttribute('aria-hidden')
   listColumn().scrollTop = 0
-  await expect.poll(() => getComputedStyle(barTitle()).opacity).toBe('0')
+  await expect.element(titleInBar).toHaveStyle({ opacity: '0' })
 })
 
 it('shows Offline beside the catalog title on the phone', async () => {
@@ -550,7 +551,9 @@ it('shows a pane bar title outright in a pane with no column title', async () =>
   await expect
     .element(page.getByCss('[data-column="detail"] [data-pane-title]'))
     .toBeInTheDocument()
-  await expect.poll(() => getComputedStyle(title()!).opacity).toBe('1')
+  await expect
+    .element(page.getByCss('[data-column="detail"] [data-pane-title]'))
+    .toHaveStyle({ opacity: '1' })
   expect(title()).not.toHaveAttribute('aria-hidden')
 })
 

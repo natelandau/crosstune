@@ -473,11 +473,13 @@ it('steps out of a loop, then nothing, one per Escape, on the recording page', a
   await openPractice()
   const seen = visits(router)
   press('n')
+  const zoomControl = page.getByCss('[data-practice] [data-zoom-control]')
+  await expect.element(zoomControl).toBeInTheDocument()
   await expect.poll(() => engine.getState().loop).not.toBeNull()
 
   // The key opened loop editing, so the first Escape leaves it with the loop still repeating.
   await userEvent.keyboard('{Escape}')
-  await expect.element(page.getByCss('[data-practice] [data-zoom-control]')).not.toBeInTheDocument()
+  await expect.element(zoomControl).not.toBeInTheDocument()
   expect(practice()).not.toBeNull()
   expect(engine.getState().loop).not.toBeNull()
 

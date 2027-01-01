@@ -113,9 +113,9 @@ it('Save asks to split into 3 recordings and writes the rows', async () => {
   const question = page.getByRole('alertdialog', { name: SPLIT_CONFIRM_TITLE(3) })
   await question.getByRole('button', { name: SPLIT_CONFIRM_ACTION }).click()
 
+  await expectBackOnMore()
   await expect.poll(() => pieceCount(db)).toBe(2)
   await expect.poll(async () => (await db.recordings.get('r1'))?.trim_end_ms).toBe(10_000)
-  await expectBackOnMore()
   await expect
     .poll(() => analytics.sends().filter((send) => send.name === 'recording_split'))
     .toEqual([

@@ -219,7 +219,7 @@ describe('Review', () => {
       await expect.element(page.getByText('Clerk sign-in form')).toBeVisible()
       // The sign-in form can render before the database delete finishes
       await expect.poll(() => Dexie.exists(databaseName(userId))).toBe(false)
-      expect(page.getByRole('button', { name: REVIEW }).query()).toBeNull()
+      await expect.element(page.getByRole('button', { name: REVIEW })).not.toBeInTheDocument()
     })
   })
 })
