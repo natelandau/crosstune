@@ -720,9 +720,7 @@ it('shows the key and tunings of each recording and link, also while one plays',
   await row('Keyed take')
     .getByRole('button', { name: playName('Keyed take'), exact: true })
     .click()
-  await expect
-    .poll(() => row('Keyed take').element().textContent)
-    .toMatch(/of 0:03.*F#m Standard \(GDAE\)/)
+  await expect.element(row('Keyed take')).toMatchTextContent(/of 0:03.*F#m Standard \(GDAE\)/)
 })
 
 it.each([

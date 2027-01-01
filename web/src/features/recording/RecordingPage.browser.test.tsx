@@ -49,7 +49,7 @@ import { PLAY_FIRST_IN_LISTS } from '../tune/playSourceText'
 import { playName } from '../recordings/recordingNames'
 import { TUNE } from '../tune/tunePageCopy'
 import { liveLoops } from '../../test/recordings'
-import { practice, press } from '../../test/practice'
+import { practice, practiceArea, press } from '../../test/practice'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { NEW_TUNE_PATH } from '../../layout/tuneHome'
 import { TRIM } from '../practice/trimCopy'
@@ -229,7 +229,7 @@ it('wide page shows practice then Details without tabs', async () => {
     .element(details.getByRole('heading', { level: 2, name: DETAILS, exact: true }))
     .toBeVisible()
   await expect.element(page.getByCss(PAGE_TABLIST)).not.toBeInTheDocument()
-  await expect.element(page.getByCss('[data-practice]')).toBeInTheDocument()
+  await expect.element(practiceArea()).toBeInTheDocument()
   expect(
     practice()!.compareDocumentPosition(details.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
@@ -610,20 +610,14 @@ it('back still returns to the tune in Recordings after its row reopens the page'
 
 const waveformScaled = () =>
   expect
-    .poll(() => document.querySelector<HTMLElement>('[data-practice-waveform]')?.dataset.pxPerS)
-    .toBeTruthy()
+    .element(page.getByCss('[data-practice-waveform]'))
+    .toHaveAttribute('data-px-per-s', expect.stringMatching(/./))
 
 /** Waits for Listen's scrubber to know the recording's length. */
 const playerShown = () =>
   expect
-    .poll(() =>
-      Number(
-        document
-          .querySelector(`[role="slider"][aria-label="${WAVEFORM_LABEL}"]`)
-          ?.getAttribute('aria-valuemax'),
-      ),
-    )
-    .toBeGreaterThan(0)
+    .element(page.getByCss(`[role="slider"][aria-label="${WAVEFORM_LABEL}"]`))
+    .toHaveAttribute('aria-valuemax', expect.stringMatching(/[1-9]/))
 
 const pxPerS = () => document.querySelector<HTMLElement>('[data-practice-waveform]')?.dataset.pxPerS
 const repeatNewLoop = () =>
@@ -1103,7 +1097,7 @@ it.each([
     before: (db) => db.recordings.update('rA', { label: null }),
   })
   const title = page.getByRole('main').getByRole('heading', { level: 1 })
-  await expect.poll(() => title.query()?.textContent).toBeTruthy()
+  await expect.element(title).toMatchTextContent(/./)
   const titleElement = title.element()
   const shown = titleElement.textContent!
   await title.click()

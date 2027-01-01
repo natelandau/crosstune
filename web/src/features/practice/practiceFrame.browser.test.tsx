@@ -7,19 +7,15 @@ import {
   openPractice,
   PHONE,
   practice,
+  practiceArea,
   recordingPage,
+  scrubber,
   WIDE,
 } from '../../test/practice'
 import { SIDEBAR } from '../../app/Sidebar'
 
 import { DONE } from '../../ui/confirmCopy'
-import {
-  DELETE_LOOP,
-  LOOP_NAME_SUGGESTIONS,
-  NEW_LOOP,
-  NEXT_LOOP,
-  WAVEFORM_LABEL,
-} from './practiceCopy'
+import { DELETE_LOOP, LOOP_NAME_SUGGESTIONS, NEW_LOOP, NEXT_LOOP } from './practiceCopy'
 import { TAB_BAR } from '../../layout/tabs'
 import { ISOLATE_LABEL, PITCH_LABEL, SPEED_LABEL } from '../../ui/player/playerToolCopy'
 
@@ -46,10 +42,9 @@ it.each([
     await openPractice()
     await openLoopEditing()
     await dialog().getByRole('button', { name: NEW_LOOP, exact: true }).click()
-    await expect
-      .element(page.getByCss('[data-practice] button[data-name-tab]').first())
-      .toBeInTheDocument()
-    practice()!.querySelector<HTMLElement>('button[data-name-tab]')!.click()
+    const nameTab = practiceArea().getByCss('button[data-name-tab]').first()
+    await expect.element(nameTab).toBeInTheDocument()
+    ;(nameTab.element() as HTMLElement).click()
     const chips = dialog().getByRole('group', { name: LOOP_NAME_SUGGESTIONS })
     await expect.element(chips.getByRole('button', { name: 'A part' })).toBeVisible()
 
@@ -116,14 +111,12 @@ it('holds the screen awake while practice shows', async () => {
   await openPractice()
   await expect.poll(() => request.mock.calls.length).toBe(1)
   await router.navigate(-1)
-  await expect.element(page.getByCss('[data-practice]')).not.toBeInTheDocument()
+  await expect.element(practiceArea()).not.toBeInTheDocument()
   await expect.poll(() => release.mock.calls.length).toBe(1)
   expect(request).toHaveBeenCalledTimes(1)
 })
 
 const shellNav = (name: string) => page.getByCss(`nav[aria-label="${name}"]`)
-const scrubber = () =>
-  page.getByCss(`[data-practice] [role="slider"][aria-label="${WAVEFORM_LABEL}"]`)
 
 it('keeps playing in place across a frame change, with practice showing', async () => {
   const { engine } = await mountPlaying(WIDE)

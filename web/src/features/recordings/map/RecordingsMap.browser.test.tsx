@@ -428,9 +428,7 @@ it.each([
     expect(geolocation.requests()).toBe(0)
     await act(async () => answer())
     await expect.poll(geolocation.requests).toBe(requests)
-    await expect
-      .poll(() => page.getByText(MAP_LOCATION_ACCESS_OFF).elements())
-      .toHaveLength(1 - requests)
+    await expect.element(page.getByText(MAP_LOCATION_ACCESS_OFF)).toHaveLength(1 - requests)
     expect(note().query()).toBeNull()
   },
 )

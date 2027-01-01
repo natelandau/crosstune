@@ -304,16 +304,14 @@ it('shows the pane bar title only once the column title scrolls away', async () 
   await renderApp({ path: '/catalog', db, frame: SPLIT })
   await expect.element(catalog().getByRole('heading', { name: CATALOG })).toBeVisible()
   await allListed(60)
-  const barTitle = () => listColumn().querySelector<HTMLElement>('[data-pane-title]')!
-  const titleInBar = page.getByCss('[data-column="list"] [data-pane-title]')
-  await expect.element(titleInBar).toBeInTheDocument()
-  await expect.element(titleInBar).toHaveStyle({ opacity: '0' })
-  expect(barTitle()).toHaveAttribute('aria-hidden', 'true')
+  const barTitle = page.getByCss('[data-column="list"] [data-pane-title]')
+  await expect.element(barTitle).toHaveStyle({ opacity: '0' })
+  expect(barTitle.element()).toHaveAttribute('aria-hidden', 'true')
   await scrollList(600)
-  await expect.element(titleInBar).toHaveStyle({ opacity: '1' })
-  expect(barTitle()).not.toHaveAttribute('aria-hidden')
+  await expect.element(barTitle).toHaveStyle({ opacity: '1' })
+  expect(barTitle.element()).not.toHaveAttribute('aria-hidden')
   listColumn().scrollTop = 0
-  await expect.element(titleInBar).toHaveStyle({ opacity: '0' })
+  await expect.element(barTitle).toHaveStyle({ opacity: '0' })
 })
 
 it('shows Offline beside the catalog title on the phone', async () => {
@@ -547,14 +545,9 @@ it('shows a pane bar title outright in a pane with no column title', async () =>
       ),
     },
   ])
-  const title = () => detailColumn().querySelector<HTMLElement>('[data-pane-title]')
-  await expect
-    .element(page.getByCss('[data-column="detail"] [data-pane-title]'))
-    .toBeInTheDocument()
-  await expect
-    .element(page.getByCss('[data-column="detail"] [data-pane-title]'))
-    .toHaveStyle({ opacity: '1' })
-  expect(title()).not.toHaveAttribute('aria-hidden')
+  const title = page.getByCss('[data-column="detail"] [data-pane-title]')
+  await expect.element(title).toHaveStyle({ opacity: '1' })
+  expect(title.element()).not.toHaveAttribute('aria-hidden')
 })
 
 it('rings no pushed page title it hands focus to', async () => {

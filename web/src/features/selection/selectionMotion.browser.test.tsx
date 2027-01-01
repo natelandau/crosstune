@@ -29,8 +29,8 @@ async function mount() {
 const row = (title: string) =>
   page.getByRole('grid', { name: TUNE_LIST }).getByRole('row', { name: new RegExp(title) })
 // By the page, not by role: a tab bar on its way out is inert, which hides it from roles.
-const tabBar = () => document.querySelector<HTMLElement>(`nav[aria-label="${CSS.escape(TAB_BAR)}"]`)
-const tabBarNav = page.getByCss(`nav[aria-label="${CSS.escape(TAB_BAR)}"]`)
+const tabBar = page.getByCss(`nav[aria-label="${CSS.escape(TAB_BAR)}"]`)
+const tabBarElement = () => tabBar.element() as HTMLElement
 const actions = () => page.getByRole('toolbar', { name: SELECTION_ACTIONS })
 /** How far down, in percent of its height, an element is drawn; NaN when it is gone. */
 const sunk = (element: HTMLElement | null) =>
@@ -78,30 +78,30 @@ it('sinks the tab bar and raises the action bar as selecting starts on the phone
   await holdingMotion(async () => {
     await mount()
     // Nothing moves on load.
-    expect(tabBar()!.style.transform).toBe('none')
+    expect(tabBarElement().style.transform).toBe('none')
     await startSelecting()
     // On its way out, and inert, so nothing in it takes a press or focus.
-    expect(tabBar()!.inert).toBe(true)
+    expect(tabBarElement().inert).toBe(true)
     expect(sunk(actionsSlide())).toBeGreaterThan(0)
     // Halfway through its time, the tab bar is partway down below the screen's foot.
     frameData.timestamp += (DURATION.base * 1000) / 2
-    await expect.poll(() => sunk(tabBar())).toBeGreaterThan(0)
+    await expect.poll(() => sunk(tabBarElement())).toBeGreaterThan(0)
   })
-  await expect.element(tabBarNav).not.toBeInTheDocument()
+  await expect.element(tabBar).not.toBeInTheDocument()
   await expect.poll(() => actionsSlide().style.transform).toBe('none')
 })
 
 it('raises the tab bar back as selecting ends on the phone', async () => {
   await mount()
   await startSelecting()
-  await expect.element(tabBarNav).not.toBeInTheDocument()
+  await expect.element(tabBar).not.toBeInTheDocument()
   await holdingMotion(async () => {
     await userEvent.keyboard('{Escape}')
-    await expect.element(tabBarNav).toBeInTheDocument()
-    expect(tabBar()!.inert).toBe(false)
-    expect(sunk(tabBar())).toBeGreaterThan(0)
+    await expect.element(tabBar).toBeInTheDocument()
+    expect(tabBarElement().inert).toBe(false)
+    expect(sunk(tabBarElement())).toBeGreaterThan(0)
   })
-  await expect.poll(() => tabBar()!.style.transform).toBe('none')
+  await expect.poll(() => tabBarElement().style.transform).toBe('none')
   await expect.element(actions()).not.toBeInTheDocument()
 })
 

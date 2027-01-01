@@ -338,8 +338,8 @@ it.each([
   await setup({ title: 'Reel', composer_names: [], ...tune }, 'wide', {}, [...instruments])
   for (const [name, text] of want)
     await expect
-      .poll(() => buttons().getByRole('button', { name }).element().textContent)
-      .toBe(text)
+      .element(buttons().getByRole('button', { name }))
+      .toMatchTextContent(new RegExp(`^${text}$`))
 })
 
 it('offers only None for a capo stored on an instrument that takes none', async () => {

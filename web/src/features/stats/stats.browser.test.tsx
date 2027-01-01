@@ -177,7 +177,7 @@ it('shows the tune total and a legend row per status with its count', async () =
   })
   await expect.element(page.getByRole('heading', { level: 1, name: STATS_TITLE })).toBeVisible()
   await expect.element(catalog().getByText(TODAY, { exact: true })).toBeVisible()
-  await expect.poll(() => catalog().query()?.textContent).toMatch(new RegExp(`4\\s*${TUNES_LABEL}`))
+  await expect.element(catalog()).toMatchTextContent(new RegExp(`4\\s*${TUNES_LABEL}`))
   for (const [status, n] of [
     ['known', 2],
     ['learning', 1],
@@ -1095,9 +1095,7 @@ it('shows no tile or headline for a tool the musician never used', async () => {
     await expect.element(playTile(label)).not.toBeInTheDocument()
   }
   // With only Keys used, the headline names the key count, as the Keys tile's value does.
-  await expect
-    .poll(() => howYouPlay().getByText(countKeys(1), { exact: true }).elements().length)
-    .toBe(2)
+  await expect.element(howYouPlay().getByText(countKeys(1), { exact: true })).toHaveLength(2)
 })
 
 it('shows a How you play tile with no list to open as plain text', async () => {

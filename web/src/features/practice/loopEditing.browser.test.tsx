@@ -13,10 +13,12 @@ import { openTestDb } from '../../test/db'
 import { fire } from '../../test/gestures'
 import { LONG_PRESS_MS } from '../../ui/useLongPress'
 import {
+  expectGoneFromPractice,
   mountPlaying,
   openLoopEditing,
   openPractice,
   practice,
+  practiceArea,
   press,
   recordingPage,
   waveform,
@@ -58,10 +60,10 @@ const loopsTool = () => recordingPage().getByRole('button', { name: new RegExp(`
 const detail = () => recordingPage().getByRole('slider', { name: WAVEFORM_LABEL })
 const layout = () =>
   practice()?.querySelector('[data-player-layout]')?.getAttribute('data-player-layout')
-const expectLayout = (layout: string) =>
+const expectLayout = (expected: string) =>
   expect
-    .element(page.getByCss('[data-practice] [data-player-layout]'))
-    .toHaveAttribute('data-player-layout', layout)
+    .element(practiceArea().getByCss('[data-player-layout]'))
+    .toHaveAttribute('data-player-layout', expected)
 
 /** The page on loop editing, paused at `atMs` with the seeded loops read. */
 async function openPaused(
@@ -151,10 +153,7 @@ it.each([
   await expect.element(loopsTool()).toHaveAttribute('aria-pressed', 'false')
   await expect.element(button(NEW_LOOP)).not.toBeInTheDocument()
   await expect.element(button(DONE)).not.toBeInTheDocument()
-  await expect
-    .element(page.getByCss('[data-practice] [data-loop-editing-row]'))
-    .not.toBeInTheDocument()
-  expect(practice()).not.toBeNull()
+  await expectGoneFromPractice('[data-loop-editing-row]')
 })
 
 it('puts the switcher, the loop times, and the loop buttons on one line on a wide page', async () => {
@@ -162,7 +161,7 @@ it('puts the switcher, the loop times, and the loop buttons on one line on a wid
   await button(NEXT_LOOP).click()
   await expect.poll(() => engine.getState().loop?.id).toBe(ids[0])
   const times = () => practice()!.querySelector('[data-loop-times]')
-  await expect.element(page.getByCss('[data-practice] [data-loop-times]')).toBeInTheDocument()
+  await expect.element(practiceArea().getByCss('[data-loop-times]')).toBeInTheDocument()
   const shareLine = (a: Element, b: Element) => {
     const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()]
     return p.top < q.bottom && q.top < p.bottom
@@ -261,8 +260,8 @@ it('the switcher steps through each loop and No loop', async () => {
   await button(NEXT_LOOP).click()
   await expect.poll(shown).toBeNull()
   await expect
-    .poll(() => practice()!.querySelector('[data-loop-switcher]')?.textContent)
-    .toBe(NO_LOOP)
+    .element(practiceArea().getByCss('[data-loop-switcher]'))
+    .toMatchTextContent(new RegExp(`^${NO_LOOP}$`))
   await button(PREVIOUS_LOOP).click()
   await expect.poll(shown).toBe(ids[1])
 })
@@ -315,8 +314,8 @@ it('N with the playhead inside a loop says which loop it is in', async () => {
   const { db } = await openPaused([A_PART], { atMs: 15_000 })
   press('n')
   await expect
-    .poll(() => practice()?.querySelector('[data-practice-announcer]')?.textContent)
-    .toBe(INSIDE_LOOP(A_PART.label))
+    .element(practiceArea().getByCss('[data-practice-announcer]'))
+    .toMatchTextContent(new RegExp(`^${INSIDE_LOOP(A_PART.label)}$`))
   expect(await liveLoops(db, 'r1')).toHaveLength(1)
 })
 

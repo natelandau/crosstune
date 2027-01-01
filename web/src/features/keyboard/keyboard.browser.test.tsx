@@ -24,10 +24,12 @@ import { destination } from '../../layout/destinations'
 import type { AppRouter } from '../../app/router'
 import { SIDEBAR } from '../../app/Sidebar'
 import {
+  expectGoneFromPractice,
   mountPlaying,
   openPractice,
   player,
   practice,
+  practiceArea,
   press,
   recordingPage,
   WIDE,
@@ -473,14 +475,13 @@ it('steps out of a loop, then nothing, one per Escape, on the recording page', a
   await openPractice()
   const seen = visits(router)
   press('n')
-  const zoomControl = page.getByCss('[data-practice] [data-zoom-control]')
+  const zoomControl = practiceArea().getByCss('[data-zoom-control]')
   await expect.element(zoomControl).toBeInTheDocument()
   await expect.poll(() => engine.getState().loop).not.toBeNull()
 
   // The key opened loop editing, so the first Escape leaves it with the loop still repeating.
   await userEvent.keyboard('{Escape}')
-  await expect.element(zoomControl).not.toBeInTheDocument()
-  expect(practice()).not.toBeNull()
+  await expectGoneFromPractice('[data-zoom-control]')
   expect(engine.getState().loop).not.toBeNull()
 
   await userEvent.keyboard('{Escape}')

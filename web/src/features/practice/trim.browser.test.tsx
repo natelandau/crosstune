@@ -33,8 +33,9 @@ import {
   PHONE,
   player,
   practice,
-  recordingPage,
+  practiceArea,
   press,
+  recordingPage,
   WIDE,
 } from '../../test/practice'
 
@@ -79,11 +80,9 @@ it('opens from More in place of practice, with a grip on each handle', async () 
   const lines = [...practice()!.querySelectorAll<HTMLElement>('[data-handle] > span:first-child')]
   expect(lines.length).toBeGreaterThan(0)
   await expect
-    .poll(() => practice()!.querySelectorAll('[data-handle] [data-grip]').length)
-    .toBe(lines.length)
-  await expect
-    .poll(() => document.activeElement)
-    .toBe(trimDialog().getByRole('button', { name: CANCEL }).element())
+    .element(practiceArea().getByCss('[data-handle] [data-grip]'))
+    .toHaveLength(lines.length)
+  await expect.element(trimDialog().getByRole('button', { name: CANCEL })).toHaveFocus()
 })
 
 /** The recording page of another recording, so the bar for the one playing shows beside it. */

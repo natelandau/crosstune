@@ -35,6 +35,7 @@ import { removedFromListToast, selectedTitle } from '../selection/selectionCopy'
 import { listTunePath } from '../../layout/tuneHome'
 import { EDIT_TUNE } from '../tune/tuneScreenCopy'
 import { applyPullPage } from '../../sync/apply'
+import { arrowTo } from '../../test/arrowTo'
 import { openTestDb } from '../../test/db'
 import { tap } from '../../test/gestures'
 import { fakePlayer } from '../../test/providers'
@@ -280,12 +281,7 @@ async function moveToTopByKeyboard(title: string) {
       .element() as HTMLElement
   ).focus()
   // The arrows walk the row's controls in order, the status glyph's tip first.
-  for (let step = 0; step < 4 && document.activeElement !== move.element(); step++) {
-    const before = document.activeElement as HTMLElement
-    await userEvent.keyboard('{ArrowRight}')
-    await expect.element(before).not.toHaveFocus()
-  }
-  await expect.element(move).toHaveFocus()
+  await arrowTo(move)
   const dropTarget = () => document.activeElement?.getAttribute('aria-label')
   await userEvent.keyboard('{Enter}')
   await expect.poll(dropTarget).toMatch(/^Insert /)
@@ -530,7 +526,7 @@ it('draws no visible position, and holds it in the row text content', async () =
   expect(tuneRows().element().querySelector('[data-position]')).toBeNull()
   // The position leads the row's content, not its accessible name.
   await expect.element(row.getByText('1,', { exact: true })).toBeInTheDocument()
-  await expect.poll(() => row.element().textContent).toMatch(/^1, .*Soldier's Joy/)
+  await expect.element(row).toMatchTextContent(/^1, .*Soldier's Joy/)
 })
 
 it('says when a tune in the list has nothing to play, and leaves its slot empty', async () => {

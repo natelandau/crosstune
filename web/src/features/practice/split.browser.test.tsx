@@ -8,14 +8,16 @@ import { recordingFile, recordingRow } from '../../test/rows'
 import { destination } from '../../layout/destinations'
 import { FakeAudioElement, fakePlaybackEngine } from '../../test/providers'
 import {
+  expectGoneFromPractice,
   mountPlaying,
   openPractice,
   practice,
-  recordingPage,
+  practiceArea,
   press,
   RECORDING_LABEL,
-  WIDE,
+  recordingPage,
   type PracticeSeed,
+  WIDE,
 } from '../../test/practice'
 import { CANCEL } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
@@ -41,8 +43,7 @@ const practiceDialog = () => recordingPage()
 const splitDialog = () => page.getByRole('dialog', { name: SPLIT })
 const more = () => practiceDialog().getByRole('button', { name: MORE_ACTIONS })
 const mainButton = () => splitDialog().getByRole('button', { name: /^(Split at|Remove Cut)/ })
-const cuts = () => [...(practice()?.querySelectorAll<HTMLElement>('[data-split-cut]') ?? [])]
-const cutMarks = page.getByCss('[data-practice] [data-split-cut]')
+const cuts = practiceArea().getByCss('[data-split-cut]')
 const zoomed = () => page.elementLocator(practice()!.querySelector('[data-split-strip]')!)
 
 async function mountSplit(seed: PracticeSeed = {}) {
@@ -76,9 +77,7 @@ const pieceCount = (db: CrosstuneDb) =>
 it('Split opens from the More menu and Cancel returns to practice', async () => {
   const { engine } = await mountSplit()
   await openSplit(engine)
-  await expect
-    .poll(() => document.activeElement)
-    .toBe(splitDialog().getByRole('button', { name: CANCEL }).element())
+  await expect.element(splitDialog().getByRole('button', { name: CANCEL })).toHaveFocus()
   await splitDialog().getByRole('button', { name: CANCEL }).click()
   await expectBackOnMore()
 })
@@ -94,7 +93,7 @@ it('dragging the zoomed strip moves the time readout; Split at adds a cut', asyn
   await expect.element(mainButton()).toBeEnabled()
   await mainButton().click()
 
-  await expect.element(cutMarks).toHaveLength(1)
+  await expect.element(cuts).toHaveLength(1)
   await expect.element(mainButton()).toHaveAccessibleName(REMOVE_CUT)
   await expect.element(splitDialog().getByRole('button', { name: SAVE_SPLIT })).toBeEnabled()
 })
@@ -104,10 +103,10 @@ it('Save asks to split into 3 recordings and writes the rows', async () => {
   await openSplit(engine)
   for (let i = 0; i < 10; i++) press('ArrowRight', { shiftKey: true })
   press('s')
-  await expect.element(cutMarks).toHaveLength(1)
+  await expect.element(cuts).toHaveLength(1)
   await splitDialog().getByRole('button', { name: SKIP_FORWARD }).click()
   press('s')
-  await expect.element(cutMarks).toHaveLength(2)
+  await expect.element(cuts).toHaveLength(2)
 
   await splitDialog().getByRole('button', { name: SAVE_SPLIT }).click()
   const question = page.getByRole('alertdialog', { name: SPLIT_CONFIRM_TITLE(3) })
@@ -155,14 +154,14 @@ it('keeps a cut chosen with Next cut while playing selected once playback stops'
   await openSplit(playbackEngine)
   for (let i = 0; i < 10; i++) press('ArrowRight', { shiftKey: true })
   press('s')
-  await expect.element(cutMarks).toHaveLength(1)
+  await expect.element(cuts).toHaveLength(1)
   await splitDialog().getByRole('button', { name: SKIP_BACK }).click()
-  await expect.element(cutMarks.first()).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(cuts.first()).toHaveAttribute('aria-pressed', 'false')
   await playInSplit(playbackEngine)
 
   await splitDialog().getByRole('button', { name: NEXT_CUT }).click()
   await expect.poll(() => playbackEngine.getState().playing).toBe(false)
-  await expect.element(cutMarks.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect.element(cuts.first()).toHaveAttribute('aria-pressed', 'true')
   await expect.element(line()).toHaveAttribute('aria-valuenow', '10000')
 })
 
@@ -257,7 +256,7 @@ async function cutAt(...ms: number[]) {
     for (let i = 0; i < Math.abs(steps); i++) press(key, { shiftKey: true })
     lineMs = at
     press('s')
-    await expect.element(cutMarks).toHaveLength(index + 1)
+    await expect.element(cuts).toHaveLength(index + 1)
   }
 }
 
@@ -266,12 +265,8 @@ const colors = (elements: HTMLElement[]) => elements.map((element) => element.da
 it('tints no piece before the first cut, then every piece in its own color', async () => {
   const { engine } = await mountSplit()
   await openSplit(engine)
-  await expect
-    .element(page.getByCss('[data-practice] [data-split-strip] [data-band]'))
-    .not.toBeInTheDocument()
-  await expect
-    .element(page.getByCss('[data-practice] [data-overview] .loop-color'))
-    .not.toBeInTheDocument()
+  await expectGoneFromPractice('[data-split-strip] [data-band]')
+  await expectGoneFromPractice('[data-overview] .loop-color')
 
   await cutAt(10_000)
   const both = [String(pieceColor(0)), String(pieceColor(1))]
@@ -293,7 +288,9 @@ it('dragging a cut handle moves that cut, held 1 second past the cut before it',
   pointerAt(handle, 'pointermove', to)
   pointerAt(handle, 'pointerup', to)
 
-  await expect.poll(() => cuts().map((cut) => cut.textContent)).toEqual(['0:10.0', '0:11.0'])
+  await expect
+    .poll(() => cuts.elements().map((cut) => cut.textContent))
+    .toEqual(['0:10.0', '0:11.0'])
   // The line stays where it was, and the moved cut is no longer the selected one.
   await expect.element(line()).toHaveAttribute('aria-valuenow', '22000')
   await expect.element(mainButton()).toHaveAccessibleName(SPLIT_AT(22_000))
@@ -306,12 +303,12 @@ it('the arrows on a cut handle nudge that cut alone, held 1 second inside the ra
   const handle = cutHandle(1).element()
 
   keyOn(handle, 'ArrowRight')
-  await expect.poll(() => cuts()[0]?.textContent).toBe('0:58.1')
+  await expect.element(cuts).toMatchTextContent(/^0:58\.1$/)
   await expect.element(line()).toHaveAttribute('aria-valuenow', '58000')
 
   keyOn(handle, 'ArrowRight', { shiftKey: true })
   keyOn(handle, 'ArrowRight', { shiftKey: true })
-  await expect.poll(() => cuts()[0]?.textContent).toBe('0:59.0')
+  await expect.element(cuts).toMatchTextContent(/^0:59\.0$/)
   await expect.element(cutHandle(1)).toHaveAttribute('aria-valuenow', '59000')
   await expect.element(line()).toHaveAttribute('aria-valuenow', '58000')
 })

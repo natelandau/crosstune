@@ -93,6 +93,16 @@ export const player = () => page.getByRole('region', { name: PLAYER_REGION })
 /** The recording page, as the detail's landmark names it. */
 export const recordingPage = () => page.getByRole('main', { name: RECORDING })
 export const practice = () => document.querySelector<HTMLElement>('[data-practice]')
+/** The player area of the recording page, for a wait on it. */
+export const practiceArea = () => page.getByCss('[data-practice]')
+/** Waits until nothing in the player area matches `selector`, with the area itself still shown. */
+export async function expectGoneFromPractice(selector: string) {
+  await expect.element(practiceArea().getByCss(selector)).not.toBeInTheDocument()
+  expect(practice()).not.toBeNull()
+}
+/** The waveform that seeks, in the player area. */
+export const scrubber = () =>
+  practiceArea().getByCss(`[role="slider"][aria-label="${WAVEFORM_LABEL}"]`)
 export const waveform = () => practice()?.querySelector<HTMLElement>('[data-practice-waveform]')
 
 /** A key pressed with focus on nothing in particular, cancelable as a real press is. */
@@ -129,19 +139,11 @@ export async function openFromBar(title: string = RECORDING_LABEL) {
   const openFromFullPlayer = page
     .getByRole('dialog')
     .getByRole('button', { name: OPEN_RECORDING_PAGE, exact: true })
-  const opened = () =>
-    recordingPage().getByRole('heading', { level: 1 }).query()?.textContent?.includes(title) ??
-    false
-  await expect
-    .element(
-      recordingPage()
-        .getByRole('heading', { level: 1 })
-        .filter({ hasText: title })
-        .or(openFromFullPlayer)
-        .first(),
-    )
-    .toBeInTheDocument()
-  if (!opened()) {
+  const openedHeading = recordingPage()
+    .getByRole('heading', { level: 1 })
+    .filter({ hasText: title })
+  await expect.element(openedHeading.or(openFromFullPlayer).first()).toBeInTheDocument()
+  if (!openedHeading.query()) {
     await openFromFullPlayer.click()
     // Shortcuts and the page's layout wait for the sheet to finish leaving.
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
@@ -151,9 +153,7 @@ export async function openFromBar(title: string = RECORDING_LABEL) {
 /** Opens the recording's page on Listen from the bar, once its scrubber knows the length. */
 export async function openPractice() {
   await openFromBar()
-  await expect
-    .element(page.getByCss(`[data-practice] [role="slider"][aria-label="${WAVEFORM_LABEL}"]`))
-    .toHaveAttribute('aria-valuemax', expect.stringMatching(/[1-9]/))
+  await expect.element(scrubber()).toHaveAttribute('aria-valuemax', expect.stringMatching(/[1-9]/))
 }
 
 /** Opens loop editing from the Loops tool, once its zoomed waveform has a scale. */
@@ -162,6 +162,6 @@ export async function openLoopEditing() {
     .getByRole('button', { name: new RegExp(`^${LOOPS_LABEL}`) })
     .click()
   await expect
-    .element(page.getByCss('[data-practice] [data-practice-waveform]'))
+    .element(practiceArea().getByCss('[data-practice-waveform]'))
     .toHaveAttribute('data-px-per-s', expect.stringMatching(/./))
 }

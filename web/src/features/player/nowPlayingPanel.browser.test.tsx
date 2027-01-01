@@ -7,6 +7,7 @@ import { destination } from '../../layout/destinations'
 import { COLUMN_DEFAULT } from '../../layout/listColumnWidth'
 import type { Density } from '../../platform/density'
 import { setTextSize, TEXT_SIZES } from '../../theme/appearance'
+import { embedFrame } from '../../test/embed'
 import { openTestDb } from '../../test/db'
 import { recordingPage } from '../../test/practice'
 import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
@@ -232,7 +233,7 @@ it('the panel shows the playing item and Up Next', async () => {
 it('opening and closing the panel keeps the same embed iframe', async () => {
   const { db } = await mount('/catalog/t9', seedLink)
   await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
-  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
+  await expect.element(embedFrame()).toBeInTheDocument()
   const frame = document.querySelector('iframe')!
   const parent = frame.parentElement
   const src = frame.src

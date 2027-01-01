@@ -174,6 +174,9 @@ it('a second tap on a destination opens its root before the first tap has render
 })
 
 it('a quick switch back keeps the place the screen still shows', async () => {
+  // The address reaches Settings only once its code has loaded, and the held screen shows nothing
+  // to wait for, so the code loads first.
+  await import('../features/settings/SettingsLayout')
   const router = await mount('/catalog/t1')
   await expect.element(page.getByRole('main', { name: TUNE })).toBeVisible()
   holdRender('/settings')
@@ -227,11 +230,11 @@ it('a second tap lands on the root while the first tap is still loading', async 
 })
 
 /**
- * Waits for Settings. Its code loads on first visit, and the address changes only once it has
- * loaded.
+ * Waits for a page. Some load on first visit, and the address changes only once they have, so a
+ * test waits for the page before it reads the address.
  */
-const settingsShown = () =>
-  expect.element(page.getByRole('main', { name: SETTINGS.label, exact: true })).toBeVisible()
+const mainShown = (name: string) =>
+  expect.element(page.getByRole('main', { name, exact: true })).toBeVisible()
 
 it('the account button opens Settings and Back returns to the last tab', async () => {
   const { router } = await renderApp({ path: '/lists', db: await seededDb() })
@@ -240,7 +243,7 @@ it('the account button opens Settings and Back returns to the last tab', async (
     .getByRole('main', { name: LISTS.label, exact: true })
     .getByRole('link', { name: ACCOUNT_BUTTON, exact: true })
     .click()
-  await settingsShown()
+  await mainShown(SETTINGS.label)
   await expect.poll(at(router)).toBe(SETTINGS.root)
   await page
     .getByRole('main', { name: SETTINGS.label, exact: true })
@@ -255,7 +258,7 @@ it('the account button reopens Settings where it was left, and Back still reache
   const main = (name: string) => page.getByRole('main', { name, exact: true })
   const account = () => main(LISTS.label).getByRole('link', { name: ACCOUNT_BUTTON, exact: true })
   await account().click()
-  await settingsShown()
+  await mainShown(SETTINGS.label)
   await expect.poll(at(router)).toBe(SETTINGS.root)
   await main(SETTINGS.label)
     .getByRole('row', { name: new RegExp(`^${APPEARANCE}(,|$)`) })
@@ -267,7 +270,7 @@ it('the account button reopens Settings where it was left, and Back still reache
     .click()
   await expect.poll(at(router)).toBe(LISTS.root)
   await account().click()
-  await expect.element(main(APPEARANCE)).toBeVisible()
+  await mainShown(APPEARANCE)
   await expect.poll(at(router)).toBe('/settings/appearance')
   await main(APPEARANCE).getByRole('link', { name: SETTINGS.label, exact: true }).click()
   await expect.poll(at(router)).toBe(SETTINGS.root)
@@ -288,7 +291,7 @@ it('Back from Settings opened on the tuner returns to the tuner', async () => {
     .getByRole('main', { name: TUNER.label, exact: true })
     .getByRole('link', { name: ACCOUNT_BUTTON, exact: true })
     .click()
-  await settingsShown()
+  await mainShown(SETTINGS.label)
   await expect.poll(at(router)).toBe(SETTINGS.root)
   await page
     .getByRole('main', { name: SETTINGS.label, exact: true })

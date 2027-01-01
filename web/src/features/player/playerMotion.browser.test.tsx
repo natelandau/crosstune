@@ -6,6 +6,7 @@ import type { LocalRecording } from '../../db/types'
 import { PLAYER_REGION } from './playerCopy'
 import { CLOSE_PLAYER } from './transportCopy'
 import { playName } from '../recordings/recordingNames'
+import { embedFrame } from '../../test/embed'
 import { emulateReducedMotion } from '../../test/reducedMotion'
 import { openTestDb } from '../../test/db'
 import { fakePlaybackEngine } from '../../test/providers'
@@ -157,7 +158,7 @@ it('closes at once and leaves an inert, hidden copy that slides out and goes', a
 it("leaves no live embed in a closing link's copy", async () => {
   await mount(PHONE)
   await open(linkRowOnPage())
-  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
+  await expect.element(embedFrame()).toBeInTheDocument()
   const copies = watchLeaving()
   await closeFromBarMenu()
   await expect.poll(() => copies.length).toBe(1)

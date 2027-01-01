@@ -21,6 +21,7 @@ import {
 import { CLOSE_PLAYER, PAUSE, PLAY, STOP } from '../player/transportCopy'
 import { NOW_PLAYING, OPEN_RECORDING_PAGE, QUEUE_PLACE } from '../player/fullPlayerCopy'
 import { pauseName, playName } from '../recordings/recordingNames'
+import { embedFrame, expectEmbedPlaying } from '../../test/embed'
 import { openTestDb } from '../../test/db'
 import { fakeMediaForTest } from '../../test/fakeMedia'
 import { FakeAudioElement, fakePlaybackEngine } from '../../test/providers'
@@ -304,28 +305,25 @@ it('holds Pause for the list and its tune in place, disabled, while a link plays
 it('Stop on a link keeps the list in place, Play loads it again, and Next Tune plays the next link', async () => {
   await mount(PHONE, TWO_EMBEDS)
   await startList()
-  const embedFrame = page.getByCss('iframe')
-  await expect.element(embedFrame).toBeInTheDocument()
+  await expect.element(embedFrame()).toBeInTheDocument()
   const listPage = page.getByRole('main')
   const stop = () => player().getByRole('button', { name: STOP, exact: true }).click()
-  const playsAgain = () =>
-    expect.element(embedFrame).toHaveAttribute('src', expect.stringContaining('autoplay=1'))
   await stop()
-  await expect.element(embedFrame).not.toBeInTheDocument()
+  await expect.element(embedFrame()).not.toBeInTheDocument()
   await expect.element(row('t1')).toHaveAttribute('data-playing')
   // The list's Play and the tune's own play each load the stopped link again, like the bar's.
   await listPage.getByRole('button', { name: PLAY, exact: true }).click()
-  await playsAgain()
+  await expectEmbedPlaying()
   await stop()
-  await expect.element(embedFrame).not.toBeInTheDocument()
+  await expect.element(embedFrame()).not.toBeInTheDocument()
   await row('t1')
     .getByRole('button', { name: playName(TITLES.t1) })
     .click()
-  await playsAgain()
+  await expectEmbedPlaying()
 
   await player().getByRole('button', { name: NEXT_TUNE }).click()
   await expect.element(row('t2')).toHaveAttribute('data-playing')
-  await expect.element(embedFrame).toHaveAttribute('src', expect.stringContaining('autoplay=1'))
+  await expectEmbedPlaying()
   await expect.element(player().getByRole('button', { name: STOP, exact: true })).toBeVisible()
 })
 

@@ -3,6 +3,7 @@ import { page, userEvent } from 'vitest/browser'
 import { expect, it, vi } from 'vitest'
 import type { CrosstuneDb } from '../../db/schema'
 import type { Density } from '../../platform/density'
+import { embedFrame, expectEmbedPlaying } from '../../test/embed'
 import { longPress } from '../../test/gestures'
 import type { LocalList, LocalListItem, LocalRecording } from '../../db/types'
 import { REMOVE } from '../lists/listsCopy'
@@ -96,8 +97,6 @@ async function seedList(db: CrosstuneDb) {
   await db.lists.put(list)
   await db.list_items.bulkPut([item('i1', 't1', 0), item('i2', 't2', 1)])
 }
-
-const embedFrame = () => document.querySelector('iframe')
 
 async function mount(
   path: string,
@@ -285,13 +284,13 @@ it('lets the last catalog row scroll fully above the bar', async () => {
 it('keeps the same embed as the window crosses from phone to wide', async () => {
   await mount('/catalog/t1', PHONE, seedLink)
   await playLink()
-  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
-  const before = embedFrame()
+  await expect.element(embedFrame()).toBeInTheDocument()
+  const before = embedFrame().query()
 
   await page.viewport(WIDE.width, WIDE.height)
   const detail = () => document.querySelector('[data-column="detail"]')
   await expect.poll(() => !!detail()?.contains(player().element())).toBe(true)
-  await expect.poll(embedFrame).toBe(before)
+  await expect.poll(() => embedFrame().query()).toBe(before)
   // Still shown, now over the dock's room for it.
   await expect
     .poll(() => {
@@ -305,12 +304,12 @@ it('keeps the same embed as the window crosses from phone to wide', async () => 
 it("Stop unloads a link's embed through frame and panel changes, and Play loads it again", async () => {
   const { db } = await mount('/catalog/t1', PHONE, seedLink)
   await playLink()
-  await expect.element(page.getByCss('iframe')).toBeInTheDocument()
+  await expect.element(embedFrame()).toBeInTheDocument()
   const room = document.querySelector('[data-embed-box]')!
   const roomHeight = box(room).height
 
   await player().getByRole('button', { name: STOP, exact: true }).click()
-  await expect.element(page.getByCss('iframe')).not.toBeInTheDocument()
+  await expect.element(embedFrame()).not.toBeInTheDocument()
   // The link stays loaded, its room held where the embed was.
   await expect.element(player().getByRole('button', { name: PLAY, exact: true })).toBeVisible()
   expect(box(room).height).toBe(roomHeight)
@@ -320,12 +319,10 @@ it("Stop unloads a link's embed through frame and panel changes, and Play loads 
   await expect.poll(() => !!detail()?.contains(player().element())).toBe(true)
   await player().getByRole('button', { name: NOW_PLAYING, exact: true }).click()
   await expect.element(page.getByRole('complementary', { name: NOW_PLAYING })).toBeVisible()
-  expect(embedFrame()).toBeNull()
+  expect(embedFrame().query()).toBeNull()
 
   await player().getByRole('button', { name: PLAY, exact: true }).click()
-  await expect
-    .element(page.getByCss('iframe'))
-    .toHaveAttribute('src', expect.stringContaining('autoplay=1'))
+  await expectEmbedPlaying()
   await expect.element(player().getByRole('button', { name: STOP, exact: true })).toBeVisible()
   await expect.poll(() => db.play_events.count()).toBe(2)
 })

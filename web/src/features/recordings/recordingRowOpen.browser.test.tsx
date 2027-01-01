@@ -116,6 +116,7 @@ const row = (title: string) => page.getByRole('row', { name: new RegExp(`^${titl
 const tapRow = (title: string) => row(title).getByText(title, { exact: true }).click()
 // The page's code loads on first visit, and the address changes only once it has loaded, so a
 // test waits for the page before it reads the address.
+const pageShown = () => expect.element(recordingPage()).toBeVisible()
 const opened = (analytics: ReturnType<typeof recordingAnalytics>) =>
   analytics.sends().filter((send) => send.name === 'recording_page_opened')
 
@@ -127,7 +128,7 @@ it.each([
   const player = fakePlayer()
   const { router, analytics } = await mount(path, { player })
   await tapRow(HELD)
-  await expect.element(recordingPage()).toBeVisible()
+  await pageShown()
   await expect.poll(() => router.state.location.pathname).toBe(to)
   await expect
     .poll(() => opened(analytics).map((send) => send.props))
@@ -156,7 +157,7 @@ it('Enter on a focused row opens the recording page', async () => {
   ;(row(HELD).element() as HTMLElement).focus()
   await expect.element(row(HELD)).toHaveFocus()
   await userEvent.keyboard('{Enter}')
-  await expect.element(recordingPage()).toBeVisible()
+  await pageShown()
   await expect.poll(() => router.state.location.pathname).toBe(`${TUNE_PATH}/recordings/rA`)
   expect(player.play).not.toHaveBeenCalled()
 })
