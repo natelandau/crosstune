@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react'
 import { useMemo } from 'react'
 import type { PurchasePeriod } from '../../billing/store'
 import { useStore } from '../../billing/StoreProvider'
@@ -34,7 +35,8 @@ export function usePurchase(): Purchase {
           let outcome
           try {
             outcome = await store.purchase(period)
-          } catch {
+          } catch (caught) {
+            Sentry.captureException(caught)
             analytics.send('purchase_failed', { period, reason: 'error' })
             void alert({ title: SUBSCRIBE_FAILED_TITLE, message: SUBSCRIBE_FAILED_MESSAGE })
             return false
