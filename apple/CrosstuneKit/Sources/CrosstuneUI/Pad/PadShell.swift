@@ -305,8 +305,8 @@ import CrosstuneDesign
                 let fillsTab = fillsTab(destination)
                 screen
                     .rootTitle(
-                        destination.title, collapse: recordingsTitle, isInColumn: !fillsTab,
-                        isOnOwnLine: recordingsTitleNeedsOwnLine
+                        destination.title, collapse: recordingsTitle,
+                        placement: fillsTab ? .tab : recordingsTitleNeedsOwnLine ? .columnOwnLine : .column
                     )
                     .environment(fillsTab || recordingsTitleNeedsOwnLine ? recordingsTitle : nil)
                     .environment(\.stackPath, fillsTab ? recordingsPath : nil)

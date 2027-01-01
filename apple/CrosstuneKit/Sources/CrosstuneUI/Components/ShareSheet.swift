@@ -52,8 +52,8 @@ import SwiftUI
                 guard !urls.isEmpty, urls != shown else { return }
                 shown = urls
                 let activity = UIActivityViewController(activityItems: urls, applicationActivities: nil)
-                // iPad shows the share sheet as a popover, which needs an anchor.
                 self.activity = activity
+                // iPad shows the share sheet as a popover, which needs an anchor.
                 centerAnchor(in: view)
                 let popover = activity.popoverPresentationController
                 popover?.sourceView = anchor

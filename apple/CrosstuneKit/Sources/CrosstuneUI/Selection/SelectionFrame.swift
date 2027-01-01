@@ -233,8 +233,8 @@ struct SelectedRows<Row: Identifiable>: Identifiable where Row.ID == String {
 #if os(iOS)
     /// The selection's actions on iOS, spread evenly across a bar on `surface` with a rule on
     /// top, in the place the tab bar leaves. An action whose words need more than its even share
-    /// takes the room from the others. Once the words no longer fit side by side, the actions wrap
-    /// instead, as words without glyphs.
+    /// takes the room from the others, except at the accessibility text sizes, which keep the
+    /// shares even. Once the words no longer fit, the actions wrap instead, as words without glyphs.
     struct SelectionActionBar<Actions: View>: View {
         @ViewBuilder let actions: Actions
 

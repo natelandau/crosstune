@@ -60,19 +60,26 @@ struct RootTitleListRows<Content: View>: View {
 }
 
 #if os(iOS)
+    /// Where a root screen's title shows.
+    enum RootTitlePlacement {
+        /// Large under the toolbar buttons of a tab, and small in the bar once scrolled.
+        case tab
+        /// On the line of the toolbar buttons of an iPad's column.
+        case column
+        /// On its own line under the toolbar buttons of an iPad's column.
+        case columnOwnLine
+    }
+
     extension View {
         /// Shows `title` large under the toolbar buttons, and small at the leading edge of the bar
         /// once `collapse` reports the large title gone, instead of the system's centered title.
         /// Inline while selecting, so the selection count never shows as a large title.
-        /// `isInColumn` true gives the title of an iPad's column instead, for a screen that changes
-        /// between the two and must stay the same view. A column's title shares the line of the
-        /// toolbar buttons, or has its own line under them where `isOnOwnLine` is true.
+        /// A column `placement` gives the title of an iPad's column instead, for a screen that
+        /// changes between the two and must stay the same view.
         func rootTitle(
-            _ title: String, collapse: RootTitleCollapse, isInColumn: Bool = false, isOnOwnLine: Bool = false
+            _ title: String, collapse: RootTitleCollapse, placement: RootTitlePlacement = .tab
         ) -> some View {
-            modifier(
-                RootTitleModifier(
-                    title: title, collapse: collapse, isInColumn: isInColumn, isOnOwnLine: isOnOwnLine))
+            modifier(RootTitleModifier(title: title, collapse: collapse, placement: placement))
         }
 
         /// Marks this list as the scroll view under a phone tab's title: it reports to the tab
@@ -87,12 +94,16 @@ struct RootTitleListRows<Content: View>: View {
     private struct RootTitleModifier: ViewModifier {
         let title: String
         let collapse: RootTitleCollapse
-        let isInColumn: Bool
-        let isOnOwnLine: Bool
+        let placement: RootTitlePlacement
+
+        private var isInColumn: Bool { placement != .tab }
 
         private var displayMode: ToolbarTitleDisplayMode {
-            if isInColumn { return isOnOwnLine ? .large : .inlineLarge }
-            return collapse.holds.isEmpty ? .large : .inline
+            switch placement {
+            case .tab: collapse.holds.isEmpty ? .large : .inline
+            case .column: .inlineLarge
+            case .columnOwnLine: .large
+            }
         }
 
         func body(content: Content) -> some View {
