@@ -1,5 +1,5 @@
 import { addLoop, removeLoop } from '../../commands/loops'
-import { LOOP_LIMIT, NO_ROOM, RECORDING_NOT_FOUND } from '../../commands/messages'
+import { LOOP_LIMIT, NO_ROOM, RowGoneError } from '../../commands/messages'
 import { useDb } from '../../db/DbProvider'
 import type { LocalRecordingLoop } from '../../db/types'
 import {
@@ -90,7 +90,7 @@ export function useLoopActions({
 
   const report = (error: unknown) => {
     // Practice goes with its recording, so a write refused for that reason needs no word.
-    if (error instanceof Error && error.message === RECORDING_NOT_FOUND) return
+    if (error instanceof RowGoneError) return
     const message = error instanceof Error ? error.message : null
     onError(message === LOOP_LIMIT || message === NO_ROOM ? message : LOOP_NOT_SAVED)
   }

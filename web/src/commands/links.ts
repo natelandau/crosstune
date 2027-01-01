@@ -2,7 +2,7 @@ import type { Provider } from '../api/vocabulary'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecordingLink } from '../db/types'
 import type { TuningsMap } from '../domain/instruments'
-import { TUNE_NOT_FOUND } from './messages'
+import { RowGoneError, TUNE_NOT_FOUND } from './messages'
 import { deleteCascading } from './cascade'
 import { activeByPosition, newId, nextPosition, now, putRow, writeTx } from './write'
 
@@ -30,7 +30,7 @@ export async function addLink(db: CrosstuneDb, tuneId: string, link: LinkInput):
   const id = newId()
   await writeTx(db, async () => {
     const tune = await db.tunes.get(tuneId)
-    if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+    if (!tune || tune.deleted_at) throw new RowGoneError(TUNE_NOT_FOUND)
     const existing = await db.recording_links.where('tune_id').equals(tuneId).toArray()
     const active = existing.filter((l) => !l.deleted_at)
     await putRow(db, 'recording_links', {

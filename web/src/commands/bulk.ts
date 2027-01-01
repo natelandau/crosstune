@@ -4,7 +4,7 @@ import type { CrosstuneDb } from '../db/schema'
 import type { LocalTune, LocalUserTune } from '../db/types'
 import { activeItems, createList, deleteList, itemIdsOfSameTunes, restoreListItems } from './lists'
 import { setTuning, tuningEntry, tuningsMap } from '../domain/instruments'
-import { LIST_NOT_FOUND, TUNE_NOT_FOUND, TUNE_NOT_IN_LIST } from './messages'
+import { LIST_NOT_FOUND, TUNE_NOT_FOUND, TUNE_NOT_IN_LIST, RowGoneError } from './messages'
 import { deleteCascading } from './cascade'
 import { nameFields } from './names'
 import { sameList } from '../text/lists'
@@ -64,7 +64,7 @@ async function liveRows<T extends { deleted_at: string | null }>(
 ): Promise<T[]> {
   const rows = await table.bulkGet([...ids])
   return rows.map((row) => {
-    if (!row || row.deleted_at) throw new Error(missing)
+    if (!row || row.deleted_at) throw new RowGoneError(missing)
     return row
   })
 }
@@ -134,9 +134,9 @@ export async function updateTunes(
     const at = now()
     for (const userTuneId of unique(userTuneIds)) {
       const userTune = await db.user_tunes.get(userTuneId)
-      if (!userTune || userTune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+      if (!userTune || userTune.deleted_at) throw new RowGoneError(TUNE_NOT_FOUND)
       const tune = await db.tunes.get(userTune.tune_id)
-      if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+      if (!tune || tune.deleted_at) throw new RowGoneError(TUNE_NOT_FOUND)
 
       let rowPatch: Partial<LocalTune> = composerChange
         ? {
@@ -244,7 +244,7 @@ export async function addTunesToList(
   const created: string[] = []
   await writeTx(db, async () => {
     const list = await db.lists.get(listId)
-    if (!list || list.deleted_at) throw new Error(LIST_NOT_FOUND)
+    if (!list || list.deleted_at) throw new RowGoneError(LIST_NOT_FOUND)
     const items = await activeItems(db, listId)
     const members = new Set(items.map((item) => item.user_tune_id))
     let position = nextPosition(items)

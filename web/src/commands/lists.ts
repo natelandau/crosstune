@@ -1,7 +1,7 @@
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalListItem } from '../db/types'
 import { moveBeside } from '../domain/order'
-import { LIST_NAME_REQUIRED, LIST_NOT_FOUND } from './messages'
+import { LIST_NAME_REQUIRED, LIST_NOT_FOUND, RowGoneError } from './messages'
 import { deleteCascading } from './cascade'
 import { activeByPosition, newId, nextPosition, now, putRow, recordingTx, writeTx } from './write'
 
@@ -35,7 +35,7 @@ export async function renameList(db: CrosstuneDb, listId: string, name: string):
   if (!trimmed) throw new Error(LIST_NAME_REQUIRED)
   await writeTx(db, async () => {
     const list = await db.lists.get(listId)
-    if (!list || list.deleted_at) throw new Error(LIST_NOT_FOUND)
+    if (!list || list.deleted_at) throw new RowGoneError(LIST_NOT_FOUND)
     await putRow(db, 'lists', { ...list, name: trimmed, updated_at: now() })
   })
 }
@@ -69,7 +69,7 @@ async function appendItem(
   at: string,
 ): Promise<string> {
   const list = await db.lists.get(listId)
-  if (!list || list.deleted_at) throw new Error(LIST_NOT_FOUND)
+  if (!list || list.deleted_at) throw new RowGoneError(LIST_NOT_FOUND)
   const id = newId()
   await putRow(db, 'list_items', {
     id,

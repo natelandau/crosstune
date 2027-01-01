@@ -2,7 +2,7 @@ import type { Mode, TuneStatus, TimeSignature } from '../api/vocabulary'
 import type { CrosstuneDb } from '../db/schema'
 import type { PlayerItem } from '../domain/playerItem'
 import type { TuningsMap } from '../domain/instruments'
-import { TUNE_NOT_FOUND } from './messages'
+import { RowGoneError, TUNE_NOT_FOUND } from './messages'
 import { clearRevivalHolds } from '../sync/revivalHolds'
 import { deleteCascading } from './cascade'
 import { nameFields } from './names'
@@ -92,7 +92,7 @@ export async function updateTune(
   }
   await writeTx(db, async () => {
     const tune = await db.tunes.get(tuneId)
-    if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+    if (!tune || tune.deleted_at) throw new RowGoneError(TUNE_NOT_FOUND)
     await putRow(db, 'tunes', {
       ...tune,
       ...changes,
@@ -110,7 +110,7 @@ export async function updateUserTune(
   const changes = defined(patch)
   await writeTx(db, async () => {
     const userTune = await db.user_tunes.get(userTuneId)
-    if (!userTune || userTune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+    if (!userTune || userTune.deleted_at) throw new RowGoneError(TUNE_NOT_FOUND)
     await putRow(db, 'user_tunes', {
       ...userTune,
       ...changes,
@@ -143,7 +143,7 @@ export async function setArchived(
   const at = now()
   await writeTx(db, async () => {
     const userTune = await db.user_tunes.get(userTuneId)
-    if (!userTune || userTune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+    if (!userTune || userTune.deleted_at) throw new RowGoneError(TUNE_NOT_FOUND)
     await putRow(db, 'user_tunes', {
       ...userTune,
       archived_at: archived ? at : null,
@@ -160,7 +160,7 @@ export async function setPlaySource(
 ): Promise<void> {
   await writeTx(db, async () => {
     const userTune = await db.user_tunes.get(userTuneId)
-    if (!userTune || userTune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+    if (!userTune || userTune.deleted_at) throw new RowGoneError(TUNE_NOT_FOUND)
     await putRow(db, 'user_tunes', {
       ...userTune,
       play_recording_id: source?.kind === 'recording' ? source.id : null,

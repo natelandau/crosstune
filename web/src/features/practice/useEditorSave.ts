@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { RECORDING_NOT_FOUND } from '../../commands/messages'
+import { RowGoneError } from '../../commands/messages'
 import type { LocalRecording } from '../../db/types'
 import type { ConfirmQuestion } from '../../ui/confirmQuestion'
 import { useLatest } from '../../ui/useLatest'
@@ -82,7 +82,7 @@ export function useEditorSave({
       writing.current = false
       setSaving(false)
       // A row that is gone takes practice with it, so there is nothing to report.
-      if (caught instanceof Error && caught.message === RECORDING_NOT_FOUND) return
+      if (caught instanceof RowGoneError) return
       setError(failure)
     }
   }

@@ -2,7 +2,12 @@ import type { Instrument } from '../../api/vocabulary'
 import { addTunesToList } from '../../commands/bulk'
 import { activeLinksForTune, addLink, type LinkInput } from '../../commands/links'
 import { createList } from '../../commands/lists'
-import { LIST_NOT_FOUND, NOTHING_TO_IMPORT, TUNE_NOT_FOUND } from '../../commands/messages'
+import {
+  LIST_NOT_FOUND,
+  NOTHING_TO_IMPORT,
+  RowGoneError,
+  TUNE_NOT_FOUND,
+} from '../../commands/messages'
 import { turnOnInstruments } from '../../commands/settings'
 import {
   createTune,
@@ -65,7 +70,7 @@ export interface ImportResult {
 }
 
 /** A merge names a tune that is no longer in the catalog, so its row needs a new answer. */
-export class TuneGoneError extends Error {
+export class TuneGoneError extends RowGoneError {
   readonly rows: string[]
   readonly isListGone: boolean
 
@@ -82,7 +87,7 @@ export class TuneGoneError extends Error {
 }
 
 /** The list to add to no longer exists, so the person needs to choose again. */
-export class ListGoneError extends Error {
+export class ListGoneError extends RowGoneError {
   constructor() {
     super(LIST_NOT_FOUND)
     this.name = 'ListGoneError'

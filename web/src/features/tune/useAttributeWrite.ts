@@ -1,5 +1,5 @@
 import type { Instrument } from '../../api/vocabulary'
-import { TUNE_NOT_FOUND } from '../../commands/messages'
+import { RowGoneError, TUNE_NOT_FOUND } from '../../commands/messages'
 import { updateTuneEntry, type TuneInput, type UserTuneInput } from '../../commands/tunes'
 import { writeTx } from '../../commands/write'
 import { changedTunings, type TuningPatch } from '../../domain/instruments'
@@ -75,7 +75,7 @@ export function useAttributeWrite(tuneId: string): AttributeWrite {
           const tune = await db.tunes.get(mine)
           const userTune = await db.user_tunes.where('tune_id').equals(mine).first()
           if (!tune || tune.deleted_at || !userTune || userTune.deleted_at) {
-            throw new Error(TUNE_NOT_FOUND)
+            throw new RowGoneError(TUNE_NOT_FOUND)
           }
           let values: TuneFormValues = { ...valuesFromRows(tune, userTune), ...patch }
           if (patch.time_signature !== undefined) {

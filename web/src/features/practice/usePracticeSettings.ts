@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { speedBucket } from '../../usage/buckets'
-import { RECORDING_NOT_FOUND } from '../../commands/messages'
+import { RowGoneError } from '../../commands/messages'
 import { updateRecording } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
 import type { LocalRecording } from '../../db/types'
@@ -54,7 +54,7 @@ export function usePracticeSettings({
   const reportFailure = useFailureReport(onError)
   // A write refused because the row is gone needs no word: practice goes with the row.
   const reportSetting = (message: string) => (error: unknown) => {
-    if (error instanceof Error && error.message === RECORDING_NOT_FOUND) return
+    if (error instanceof RowGoneError) return
     void reportFailure({ message, cause: error })
   }
   const writing = useRef(new Set<Promise<void>>())

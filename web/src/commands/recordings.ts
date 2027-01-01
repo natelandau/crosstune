@@ -31,6 +31,7 @@ import {
   RECORDING_HELD,
   RECORDING_NOT_FOUND,
   TUNE_NOT_FOUND,
+  RowGoneError,
 } from './messages'
 import { deleteCascading } from './cascade'
 import { nameFields } from './names'
@@ -319,7 +320,7 @@ export async function addRecordingFromLink(db: CrosstuneDb, linkId: string): Pro
   let id = newId()
   await recordingTx(db, async () => {
     const link = await db.recording_links.get(linkId)
-    if (!link || link.deleted_at) throw new Error(LINK_NOT_FOUND)
+    if (!link || link.deleted_at) throw new RowGoneError(LINK_NOT_FOUND)
     // A second tap, or another device's push, must not queue a second import of one page.
     const saved = (await activeRecordingsForTune(db, link.tune_id)).find(
       (recording) => recording.origin_url === link.url,
@@ -378,11 +379,11 @@ export async function updateRecording(
   checkRecordedDate(patch)
   await recordingTx(db, async () => {
     const row = await db.recordings.get(id)
-    if (!row || row.deleted_at) throw new Error(RECORDING_NOT_FOUND)
+    if (!row || row.deleted_at) throw new RowGoneError(RECORDING_NOT_FOUND)
     let position = row.position
     if (patch.tune_id !== undefined && patch.tune_id !== row.tune_id && patch.tune_id) {
       const tune = await db.tunes.get(patch.tune_id)
-      if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+      if (!tune || tune.deleted_at) throw new RowGoneError(TUNE_NOT_FOUND)
       position = nextPosition(await activeRecordingsForTune(db, patch.tune_id))
     }
     const changes = defined<typeof patch>(patch)
@@ -419,7 +420,7 @@ export async function updateRecordingTuning(
 ): Promise<LocalRecording | null> {
   return recordingTx(db, async () => {
     const row = await db.recordings.get(recordingId)
-    if (!row || row.deleted_at) throw new Error(RECORDING_NOT_FOUND)
+    if (!row || row.deleted_at) throw new RowGoneError(RECORDING_NOT_FOUND)
     const tunings = changedTunings(row.tunings, instrument, patch)
     if (!tunings) return null
     await putRow(db, 'recordings', { ...row, tunings, updated_at: now() })

@@ -42,7 +42,7 @@ import { useResetOnChange } from '../../ui/useResetOnChange'
 import { LINK_RECORDING_ITEM } from './linkRecordingCopy'
 import { LINK_COPIED, RECORD, removeRowQuestion, SEARCH_ONLINE } from './tuneMediaCopy'
 import { tuneRowActions, type TuneRow } from './tuneRowMenu'
-import { TUNE_NOT_FOUND } from '../../commands/messages'
+import { RowGoneError, TUNE_NOT_FOUND } from '../../commands/messages'
 import { useLastPlaceReport } from '../plan/useLastPlaceReport'
 import { useRecordingLimitGate } from '../plan/useRecordingLimitGate'
 import { useUserTune } from './useUserTune'
@@ -221,7 +221,7 @@ export function useTuneMedia(
         return
       }
       if (title === undefined) {
-        run(() => Promise.reject(new Error(TUNE_NOT_FOUND)))
+        run(() => Promise.reject(new RowGoneError(TUNE_NOT_FOUND)))
         return
       }
       // The last row's menu held focus, so once that row is gone the start card takes it.
