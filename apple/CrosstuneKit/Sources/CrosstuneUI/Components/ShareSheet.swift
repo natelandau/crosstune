@@ -33,6 +33,7 @@ import SwiftUI
         final class Controller: UIViewController {
             var onDismiss: @MainActor (Bool) -> Void
             private var shown: [URL] = []
+            private weak var popover: UIPopoverPresentationController?
 
             init(onDismiss: @escaping @MainActor (Bool) -> Void) {
                 self.onDismiss = onDismiss
@@ -49,11 +50,10 @@ import SwiftUI
                 shown = urls
                 let activity = UIActivityViewController(activityItems: urls, applicationActivities: nil)
                 // iPad shows the share sheet as a popover, which needs an anchor.
-                if let popover = activity.popoverPresentationController {
-                    popover.sourceView = view
-                    popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
-                    popover.permittedArrowDirections = []
-                }
+                popover = activity.popoverPresentationController
+                popover?.sourceView = view
+                popover?.permittedArrowDirections = []
+                centerPopover()
                 // Held strongly so the shared files are still cleaned up if this controller goes first.
                 let onDismiss = onDismiss
                 activity.completionWithItemsHandler = { [weak self, weak activity] type, completed, _, _ in
@@ -70,6 +70,16 @@ import SwiftUI
                     }
                 }
                 presentAfterAnyDismissal(activity)
+            }
+
+            // A window resized under the open share sheet changes the middle of this view.
+            override func viewDidLayoutSubviews() {
+                super.viewDidLayoutSubviews()
+                centerPopover()
+            }
+
+            private func centerPopover() {
+                popover?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
             }
 
             /// Presents `activity` once a presentation on its way out, such as the menu that chose
