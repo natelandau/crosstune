@@ -58,7 +58,8 @@ jobs:
     # The image with the Xcode the app is built and shipped with. The `macos-*` images
     # default to an older Xcode.
     runs-on: xcode-27
-    timeout-minutes: 40
+    # Longer than the limits of the build and test steps together, so a stuck step stops first.
+    timeout-minutes: 50
     defaults:
       run:
         working-directory: apple
