@@ -250,10 +250,9 @@ import CrosstuneDesign
         }
 
         /// Whether the text size leaves no room for the whole Recordings title beside its column's
-        /// buttons. At the accessibility sizes the column is wide enough for both.
+        /// buttons in the narrowest column.
         private var recordingsTitleNeedsOwnLine: Bool {
-            guard !dynamicTypeSize.isAccessibilitySize else { return false }
-            return dynamicTypeSize >= (legibilityWeight == .bold ? .xLarge : .xxLarge)
+            dynamicTypeSize >= (legibilityWeight == .bold ? .xLarge : .xxLarge)
         }
 
         /// The content column beside the detail column, or the content alone for a destination
