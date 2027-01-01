@@ -44,7 +44,7 @@ repos:
         args: [--strict, --config-file, .yamllint.yml]
 
   - repo: "https://github.com/astral-sh/ruff-pre-commit"
-    rev: v0.17.6
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         groups: [module-lint]
