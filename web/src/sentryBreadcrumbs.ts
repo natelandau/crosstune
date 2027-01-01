@@ -8,8 +8,8 @@ const PRIVATE_PATH_ORIGINS = [SHEETS_API_ORIGIN, STORE_API_ORIGIN]
 
 /**
  * Drop the query string from a fetch or xhr breadcrumb's url, and the path of a request to a host
- * whose paths name the person's own data. Query strings carry search text and presigned-URL credentials, and none of
- * these belongs in an error report.
+ * whose paths name the person's own data. Query strings carry search text and presigned-URL
+ * credentials, and none of these belongs in an error report.
  */
 export function scrubBreadcrumbUrl(breadcrumb: Breadcrumb): Breadcrumb {
   if (breadcrumb.category !== 'fetch' && breadcrumb.category !== 'xhr') return breadcrumb
