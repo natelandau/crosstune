@@ -1,5 +1,6 @@
 import { addLoop, removeLoop } from '../../commands/loops'
-import { LOOP_LIMIT, NO_ROOM, RECORDING_NOT_FOUND } from '../../commands/messages'
+import { LOOP_LIMIT, LoopRefusedError, NO_ROOM, RowGoneError } from '../../commands/messages'
+import { captureDatabaseFailure } from '../../db/captureDatabaseFailure'
 import { useDb } from '../../db/DbProvider'
 import type { LocalRecordingLoop } from '../../db/types'
 import {
@@ -37,7 +38,10 @@ export interface LoopActions {
   create: (atMs: number) => NewLoop
   /** Deletes the loop `id`, the selected one by default. */
   remove: (id?: string) => void
-  /** Shows a refused loop write in the loop's own words. */
+  /**
+   * Shows a failed loop write, a refusal in its own words, and records a failure nobody expects.
+   * Every loop write reports here.
+   */
   report: (error: unknown) => void
 }
 
@@ -90,9 +94,13 @@ export function useLoopActions({
 
   const report = (error: unknown) => {
     // Practice goes with its recording, so a write refused for that reason needs no word.
-    if (error instanceof Error && error.message === RECORDING_NOT_FOUND) return
-    const message = error instanceof Error ? error.message : null
-    onError(message === LOOP_LIMIT || message === NO_ROOM ? message : LOOP_NOT_SAVED)
+    if (error instanceof RowGoneError) return
+    if (error instanceof LoopRefusedError) {
+      onError(error.message)
+      return
+    }
+    captureDatabaseFailure(error)
+    onError(LOOP_NOT_SAVED)
   }
 
   const create = (atMs: number): NewLoop => {

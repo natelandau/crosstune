@@ -7,6 +7,7 @@ import { useOnline } from '../../sync/SyncProvider'
 import { localTimeZone } from '../../text/localDate'
 import { DELETE } from '../../ui/confirmCopy'
 import type { ConfirmQuestion } from '../../ui/confirmQuestion'
+import type { ToastUndo } from '../../ui/Toast'
 import { useAction } from '../../ui/useAction'
 import { useFailureReport } from '../../ui/useFailureReport'
 import { useLatest } from '../../ui/useLatest'
@@ -35,7 +36,7 @@ export interface RecordingBulkActionsOptions {
   views: readonly RecordingView[]
   onExit: () => void
   confirm: (question: ConfirmQuestion) => Promise<boolean>
-  toast: (message: string, undo?: () => void) => void
+  toast: (message: string, undo?: ToastUndo) => void
 }
 
 export interface RecordingBulkActions {

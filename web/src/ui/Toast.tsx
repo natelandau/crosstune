@@ -13,7 +13,8 @@ import { createPortal } from 'react-dom'
 import { isCommandHeld } from '../platform/keyPlatform'
 import { isTextEntry } from './keyTarget'
 import { useOverlayOpen } from './overlayClaim'
-import { UNDO } from './toastCopy'
+import { UNDO, UNDO_FAILED } from './toastCopy'
+import { useFailureReport } from './useFailureReport'
 import { useLatest } from './useLatest'
 import { Button } from './Button'
 
@@ -21,10 +22,13 @@ import { Button } from './Button'
 export const TOAST_MS = 8000
 export { UNDO } from './toastCopy'
 
+/** Takes back what a toast reports. An error it throws or rejects with shows in an alert. */
+export type ToastUndo = () => void | Promise<void>
+
 interface ToastState {
   id: number
   message: string
-  undo?: () => void
+  undo?: ToastUndo
   action?: ToastAction
 }
 
@@ -38,7 +42,7 @@ export interface ToastAction {
 
 interface ToastApi {
   /** Returns the toast's id, which `dropUndo` takes. */
-  show: (message: string, undo?: () => void) => number
+  show: (message: string, undo?: ToastUndo) => number
   /** Offers what to do about the message, for an action that is not an undo. */
   showWithAction: (message: string, action: ToastAction) => void
   /** Removes Undo from the toast with this id; a newer toast is left alone. */
@@ -160,7 +164,7 @@ export function ToastProvider({
     [start, restoreFocus],
   )
   const show = useCallback(
-    (message: string, undo?: () => void) => present({ message, undo }),
+    (message: string, undo?: ToastUndo) => present({ message, undo }),
     [present],
   )
   const showWithAction = useCallback(
@@ -195,10 +199,18 @@ export function ToastProvider({
   }, [leaving, toast?.id])
 
   const undoRef = useLatest(leaving ? undefined : toast?.undo)
+  const reportFailure = useFailureReport()
   const undo = useCallback(() => {
-    undoRef.current?.()
+    const run = async () => {
+      try {
+        await undoRef.current?.()
+      } catch (caught) {
+        await reportFailure({ message: UNDO_FAILED, cause: caught })
+      }
+    }
+    void run()
     dismiss()
-  }, [undoRef, dismiss])
+  }, [undoRef, dismiss, reportFailure])
 
   const actionRef = useLatest(leaving ? undefined : toast?.action)
   const act = useCallback(() => {

@@ -15,7 +15,7 @@ import {
   type TuneInput,
   type UserTuneInput,
 } from './tunes'
-import { newId, nextPosition, now, putRow, recordingTx, writeTx } from './write'
+import { liveRow, newId, nextPosition, now, putRow, recordingTx, writeTx } from './write'
 
 export type Undo = () => Promise<void>
 
@@ -63,10 +63,7 @@ async function liveRows<T extends { deleted_at: string | null }>(
   missing: string,
 ): Promise<T[]> {
   const rows = await table.bulkGet([...ids])
-  return rows.map((row) => {
-    if (!row || row.deleted_at) throw new Error(missing)
-    return row
-  })
+  return rows.map((row) => liveRow(row, missing))
 }
 
 /** Equal values, comparing arrays such as a tune's modes element by element. */
@@ -133,10 +130,8 @@ export async function updateTunes(
   await writeTx(db, async () => {
     const at = now()
     for (const userTuneId of unique(userTuneIds)) {
-      const userTune = await db.user_tunes.get(userTuneId)
-      if (!userTune || userTune.deleted_at) throw new Error(TUNE_NOT_FOUND)
-      const tune = await db.tunes.get(userTune.tune_id)
-      if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+      const userTune = liveRow(await db.user_tunes.get(userTuneId), TUNE_NOT_FOUND)
+      const tune = liveRow(await db.tunes.get(userTune.tune_id), TUNE_NOT_FOUND)
 
       let rowPatch: Partial<LocalTune> = composerChange
         ? {
@@ -243,8 +238,7 @@ export async function addTunesToList(
 ): Promise<{ undo: Undo; added: number }> {
   const created: string[] = []
   await writeTx(db, async () => {
-    const list = await db.lists.get(listId)
-    if (!list || list.deleted_at) throw new Error(LIST_NOT_FOUND)
+    liveRow(await db.lists.get(listId), LIST_NOT_FOUND)
     const items = await activeItems(db, listId)
     const members = new Set(items.map((item) => item.user_tune_id))
     let position = nextPosition(items)

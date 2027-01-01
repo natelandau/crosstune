@@ -9,6 +9,7 @@ import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
 import { dataProviders } from '../../test/providers'
 import { entitlementRow, oldestRecordings, recordingRow } from '../../test/rows'
+import { ConfirmProvider } from '../../ui/Confirm'
 import { ToastProvider } from '../../ui/Toast'
 import { notAdded } from '../plan/planCopy'
 import { EMPTY_FILE_ERROR, NOT_AUDIO_ERROR, refusedFile } from './addAudioFiles'
@@ -29,9 +30,11 @@ function setup() {
   const Data = dataProviders({ db, analytics })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Data>
-      <ToastProvider>
-        <PlayingRecordingsProvider>{children}</PlayingRecordingsProvider>
-      </ToastProvider>
+      <ConfirmProvider>
+        <ToastProvider>
+          <PlayingRecordingsProvider>{children}</PlayingRecordingsProvider>
+        </ToastProvider>
+      </ConfirmProvider>
     </Data>
   )
   const { result, unmount } = renderHook(

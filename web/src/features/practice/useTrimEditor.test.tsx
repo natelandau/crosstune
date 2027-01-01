@@ -1,6 +1,8 @@
+import * as Sentry from '@sentry/react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { recordingAnalytics } from '../../usage/testing'
+import { RECORDING_NOT_FOUND, RowGoneError } from '../../commands/messages'
 import { updateRecording } from '../../commands/recordings'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
@@ -18,6 +20,7 @@ import { TRIM_CONFIRM_TITLE } from './trimViewCopy'
 import type { TrackWork } from '../../ui/useWorking'
 import { useTrimEditor } from './useTrimEditor'
 
+vi.mock('@sentry/react', { spy: true })
 vi.mock('../../commands/recordings', { spy: true })
 
 let db: CrosstuneDb
@@ -237,5 +240,22 @@ describe('useTrimEditor', () => {
     await act(() => failing.result.current.save())
     await waitFor(() => expect(failing.result.current.error).not.toBeNull())
     expect(failing.analytics.sends()).toEqual([])
+  })
+
+  it.each([
+    { name: 'records a failed save', cause: new Error('Disk full'), recorded: true },
+    {
+      name: 'records nothing when the recording is gone',
+      cause: new RowGoneError(RECORDING_NOT_FOUND),
+      recorded: false,
+    },
+  ])('$name', async ({ cause, recorded }) => {
+    const capture = vi.mocked(Sentry.captureException).mockReturnValue('')
+    const { result } = await setup()
+    vi.mocked(updateRecording).mockRejectedValueOnce(cause)
+    act(() => result.current.dispatch({ type: 'drag', handle: 'start', ms: 5000 }))
+    await act(() => result.current.save())
+    await waitFor(() => expect(result.current.saving).toBe(false))
+    expect(capture.mock.calls).toEqual(recorded ? [[cause]] : [])
   })
 })

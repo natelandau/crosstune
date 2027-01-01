@@ -3,7 +3,7 @@ import { useState } from 'react'
 import Dexie from 'dexie'
 import { expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { TUNE_NOT_FOUND } from '../commands/messages'
+import { RowGoneError, TUNE_NOT_FOUND } from '../commands/messages'
 import { renderWithProviders } from '../test/render'
 import { OK } from './confirmCopy'
 import { ErrorLine } from './ErrorLine'
@@ -74,7 +74,7 @@ it('shows a failure inline again once its screen is back', async () => {
 
 it.each([
   { cause: new Error('Disk full'), recorded: 1, name: 'an error nobody expects' },
-  { cause: new Error(TUNE_NOT_FOUND), recorded: 0, name: 'a row that is gone' },
+  { cause: new RowGoneError(TUNE_NOT_FOUND), recorded: 0, name: 'a row that is gone' },
   { cause: new Dexie.DatabaseClosedError(), recorded: 0, name: 'a database closed by sign-out' },
   { cause: null, recorded: 0, name: 'a result with no error' },
 ])('records $name $recorded times', async ({ cause, recorded }) => {

@@ -4,7 +4,7 @@ import type { LocalRecordingLink } from '../db/types'
 import type { TuningsMap } from '../domain/instruments'
 import { TUNE_NOT_FOUND } from './messages'
 import { deleteCascading } from './cascade'
-import { activeByPosition, newId, nextPosition, now, putRow, writeTx } from './write'
+import { activeByPosition, liveRow, newId, nextPosition, now, putRow, writeTx } from './write'
 
 /** A tune's live links in position order, as the tune screen shows them. */
 export async function activeLinksForTune(
@@ -29,8 +29,7 @@ export async function addLink(db: CrosstuneDb, tuneId: string, link: LinkInput):
   const at = now()
   const id = newId()
   await writeTx(db, async () => {
-    const tune = await db.tunes.get(tuneId)
-    if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+    liveRow(await db.tunes.get(tuneId), TUNE_NOT_FOUND)
     const existing = await db.recording_links.where('tune_id').equals(tuneId).toArray()
     const active = existing.filter((l) => !l.deleted_at)
     await putRow(db, 'recording_links', {

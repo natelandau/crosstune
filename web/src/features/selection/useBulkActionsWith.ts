@@ -17,6 +17,7 @@ import { useDb } from '../../db/DbProvider'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import type { ConfirmAnswer, ConfirmQuestion } from '../../ui/confirmQuestion'
 import type { MenuItem } from '../../ui/menuTypes'
+import type { ToastUndo } from '../../ui/Toast'
 import { useAction, type Action } from '../../ui/useAction'
 import { ADD_TO_LIST } from '../lists/listPickerCopy'
 import type { ListAddition } from '../lists/useListPicker'
@@ -60,7 +61,7 @@ export interface BulkActionsOptions {
   context: SelectionContext
   onExit: () => void
   confirm: (question: ConfirmQuestion) => Promise<ConfirmAnswer>
-  toast: (message: string, undo?: () => void) => void
+  toast: (message: string, undo?: ToastUndo) => void
 }
 
 export interface BulkActionsState {

@@ -10,6 +10,7 @@ import { holdSettingsRead } from '../../test/holdSettingsRead'
 import { dataProviders, fakePlayer } from '../../test/providers'
 import { recordingRow } from '../../test/rows'
 import { PlayerContext } from '../player/usePlayer'
+import { ConfirmProvider } from '../../ui/Confirm'
 import { ToastProvider } from '../../ui/Toast'
 import { NOT_AUDIO_ERROR } from './addAudioFiles'
 import { DELETE } from '../../ui/confirmCopy'
@@ -27,9 +28,11 @@ function setup() {
   const player = fakePlayer()
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Data>
-      <ToastProvider>
-        <PlayerContext.Provider value={player}>{children}</PlayerContext.Provider>
-      </ToastProvider>
+      <ConfirmProvider>
+        <ToastProvider>
+          <PlayerContext.Provider value={player}>{children}</PlayerContext.Provider>
+        </ToastProvider>
+      </ConfirmProvider>
     </Data>
   )
   const confirm = vi.fn().mockResolvedValue(true)

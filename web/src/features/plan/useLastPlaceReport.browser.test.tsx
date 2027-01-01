@@ -8,6 +8,7 @@ import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
 import { dataProviders } from '../../test/providers'
 import { entitlementRow, oldestRecordings, recordingRow } from '../../test/rows'
+import { ConfirmProvider } from '../../ui/Confirm'
 import { ToastProvider } from '../../ui/Toast'
 import { recordingAnalytics } from '../../usage/testing'
 import { useLastPlaceReport } from './useLastPlaceReport'
@@ -28,7 +29,9 @@ async function setup() {
   const Data = dataProviders({ db, analytics })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Data>
-      <ToastProvider>{children}</ToastProvider>
+      <ConfirmProvider>
+        <ToastProvider>{children}</ToastProvider>
+      </ConfirmProvider>
     </Data>
   )
   const { result } = renderHook(

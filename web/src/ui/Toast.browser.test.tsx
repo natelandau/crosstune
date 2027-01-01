@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react'
 import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
@@ -5,6 +6,8 @@ import { keyPlatform } from '../platform/keyPlatform'
 import { renderHookWithProviders, renderWithProviders } from '../test/render'
 import { Button } from './Button'
 import { UNDO, useToast } from './Toast'
+
+vi.mock('@sentry/react', { spy: true })
 
 const undoButton = () => page.getByRole('button', { name: UNDO })
 
@@ -78,6 +81,16 @@ it('presses Undo on Cmd-Z or Ctrl-Z', async () => {
   await commandZ()
   await expect.poll(() => undo.mock.calls.length).toBe(1)
   await expect.element(undoButton()).not.toBeInTheDocument()
+})
+
+it('says in an alert that an Undo failed, and records why', async () => {
+  const capture = vi.mocked(Sentry.captureException).mockReturnValue('')
+  const { result } = renderHookWithProviders(() => useToast(), { density: 'pointer' })
+  const cause = new Error('Disk full')
+  act(() => void result.current.show('Archived Old Joe', () => Promise.reject(cause)))
+  await undoButton().click()
+  await expect.element(page.getByRole('alertdialog')).toBeVisible()
+  expect(capture.mock.calls).toEqual([[cause]])
 })
 
 it.each(['an action replaces Undo', 'Undo replaces an action'])(

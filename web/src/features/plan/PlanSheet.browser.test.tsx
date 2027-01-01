@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react'
 import { useContext, useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { page } from 'vitest/browser'
@@ -89,6 +90,7 @@ import {
 } from './PremiumSheetProvider'
 
 vi.mock('@clerk/react', () => import('../../fixture/clerkStub'))
+vi.mock('@sentry/react', { spy: true })
 
 const config = vi.hoisted(() => ({ portalUrl: '' }))
 
@@ -759,7 +761,8 @@ it('a failed refresh still syncs and shows the toast', async () => {
   expect(storeAlert(SUBSCRIBE_FAILED_TITLE).query()).toBeNull()
 })
 
-it('cancelled purchase shows nothing', async () => {
+it('cancelled purchase shows and records nothing', async () => {
+  const capture = vi.mocked(Sentry.captureException).mockReturnValue('')
   const { analytics } = await openPaywall({
     store: fakeStore({ purchase: async () => 'cancelled' }),
   })
@@ -773,11 +776,14 @@ it('cancelled purchase shows nothing', async () => {
     ])
   expect(page.getByText(SUBSCRIBED).query()).toBeNull()
   expect(storeAlert(SUBSCRIBE_FAILED_TITLE).query()).toBeNull()
+  expect(capture).not.toHaveBeenCalled()
 })
 
-it('failed purchase shows the failure alert', async () => {
+it('failed purchase shows the failure alert and records why', async () => {
+  const capture = vi.mocked(Sentry.captureException).mockReturnValue('')
+  const cause = new Error('declined')
   const { analytics } = await openPaywall({
-    store: fakeStore({ purchase: () => Promise.reject(new Error('declined')) }),
+    store: fakeStore({ purchase: () => Promise.reject(cause) }),
   })
   await planSheet().getByRole('button', { name: SUBSCRIBE }).click()
 
@@ -788,6 +794,7 @@ it('failed purchase shows the failure alert', async () => {
     { name: 'purchase_started', props: { period: 'annual', action: 'record' } },
     { name: 'purchase_failed', props: { period: 'annual', reason: 'error' } },
   ])
+  expect(capture.mock.calls).toEqual([[cause]])
 })
 
 it('labels the period choice', async () => {

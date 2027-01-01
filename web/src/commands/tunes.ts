@@ -7,7 +7,7 @@ import { clearRevivalHolds } from '../sync/revivalHolds'
 import { deleteCascading } from './cascade'
 import { nameFields } from './names'
 import { deleteRecordings } from './recordings'
-import { defined, newId, now, putRow, recordingTx, writeTx } from './write'
+import { defined, liveRow, newId, now, putRow, recordingTx, writeTx } from './write'
 
 export interface TuneInput {
   title: string
@@ -91,8 +91,7 @@ export async function updateTune(
     if (!changes.title) throw new Error('A tune needs a title')
   }
   await writeTx(db, async () => {
-    const tune = await db.tunes.get(tuneId)
-    if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+    const tune = liveRow(await db.tunes.get(tuneId), TUNE_NOT_FOUND)
     await putRow(db, 'tunes', {
       ...tune,
       ...changes,
@@ -109,8 +108,7 @@ export async function updateUserTune(
 ): Promise<void> {
   const changes = defined(patch)
   await writeTx(db, async () => {
-    const userTune = await db.user_tunes.get(userTuneId)
-    if (!userTune || userTune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+    const userTune = liveRow(await db.user_tunes.get(userTuneId), TUNE_NOT_FOUND)
     await putRow(db, 'user_tunes', {
       ...userTune,
       ...changes,
@@ -142,8 +140,7 @@ export async function setArchived(
 ): Promise<void> {
   const at = now()
   await writeTx(db, async () => {
-    const userTune = await db.user_tunes.get(userTuneId)
-    if (!userTune || userTune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+    const userTune = liveRow(await db.user_tunes.get(userTuneId), TUNE_NOT_FOUND)
     await putRow(db, 'user_tunes', {
       ...userTune,
       archived_at: archived ? at : null,
@@ -159,8 +156,7 @@ export async function setPlaySource(
   source: PlayerItem | null,
 ): Promise<void> {
   await writeTx(db, async () => {
-    const userTune = await db.user_tunes.get(userTuneId)
-    if (!userTune || userTune.deleted_at) throw new Error(TUNE_NOT_FOUND)
+    const userTune = liveRow(await db.user_tunes.get(userTuneId), TUNE_NOT_FOUND)
     await putRow(db, 'user_tunes', {
       ...userTune,
       play_recording_id: source?.kind === 'recording' ? source.id : null,

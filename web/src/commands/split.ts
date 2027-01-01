@@ -9,7 +9,7 @@ import {
 } from '../domain/recordingLimits'
 import { RECORDING_NOT_FOUND, SPLIT_INVALID, SPLIT_OPEN } from './messages'
 import { deleteCascading } from './cascade'
-import { activeByPosition, newId, nextPosition, now, putRow, recordingTx } from './write'
+import { activeByPosition, liveRow, newId, nextPosition, now, putRow, recordingTx } from './write'
 
 /**
  * Split a recording at `cutsMs`, positions on its source timeline. The parent keeps the first
@@ -21,8 +21,7 @@ export async function splitRecording(
   cutsMs: number[],
 ): Promise<string[]> {
   return recordingTx(db, async () => {
-    const parent = await db.recordings.get(parentId)
-    if (!parent || parent.deleted_at) throw new Error(RECORDING_NOT_FOUND)
+    const parent = liveRow(await db.recordings.get(parentId), RECORDING_NOT_FOUND)
     if (splitIncomplete(parent)) throw new Error(SPLIT_OPEN)
 
     const start = parent.trim_start_ms

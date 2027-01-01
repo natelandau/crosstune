@@ -3,8 +3,8 @@ import type { PurchasePeriod } from '../../billing/store'
 import { useStore } from '../../billing/StoreProvider'
 import { holdPageReload } from '../../platform/pageReload'
 import { useSyncEngine } from '../../sync/SyncProvider'
-import { useAlert } from '../../ui/Confirm'
 import { useToast } from '../../ui/Toast'
+import { useFailureReport } from '../../ui/useFailureReport'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { PremiumAction } from '../../usage/events'
 import { SUBSCRIBE_FAILED_MESSAGE, SUBSCRIBE_FAILED_TITLE, SUBSCRIBED } from './planCopy'
@@ -23,7 +23,7 @@ export function usePurchase(): Purchase {
   const store = useStore()
   const engine = useSyncEngine()
   const toast = useToast()
-  const alert = useAlert()
+  const reportFailure = useFailureReport()
   const analytics = useAnalytics()
   return useMemo<Purchase>(
     () => ({
@@ -34,9 +34,13 @@ export function usePurchase(): Purchase {
           let outcome
           try {
             outcome = await store.purchase(period)
-          } catch {
+          } catch (caught) {
             analytics.send('purchase_failed', { period, reason: 'error' })
-            void alert({ title: SUBSCRIBE_FAILED_TITLE, message: SUBSCRIBE_FAILED_MESSAGE })
+            void reportFailure({
+              alertTitle: SUBSCRIBE_FAILED_TITLE,
+              message: SUBSCRIBE_FAILED_MESSAGE,
+              cause: caught,
+            })
             return false
           }
           if (outcome === 'cancelled') {
@@ -67,6 +71,6 @@ export function usePurchase(): Purchase {
         })()
       },
     }),
-    [store, engine, toast, alert, analytics],
+    [store, engine, toast, reportFailure, analytics],
   )
 }

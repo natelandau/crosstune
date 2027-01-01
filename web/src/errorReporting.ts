@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/react'
 import { ApiError } from './api/client'
-import { scrubBreadcrumbUrl } from './sentryBreadcrumbs'
+import { scrubBreadcrumb } from './sentryBreadcrumbs'
 import { APP_VERSION } from './version'
 
 interface ReportingEnv {
@@ -17,7 +17,7 @@ export function sentryOptions(env: ReportingEnv): Sentry.BrowserOptions | null {
     dsn: env.VITE_SENTRY_DSN,
     release: APP_VERSION,
     environment: env.VITE_SENTRY_ENVIRONMENT ?? 'development',
-    beforeBreadcrumb: scrubBreadcrumbUrl,
+    beforeBreadcrumb: scrubBreadcrumb,
     beforeSend: linkApiTrace,
     // A click breadcrumb copies the clicked control's aria-label, and labels carry list and
     // tune names, which the privacy policy keeps out of error reports.

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { ConfirmAnswer, ConfirmQuestion } from '../../ui/confirmQuestion'
+import type { ToastUndo } from '../../ui/Toast'
 import {
   useBulkActionsWith,
   type BulkActionsState,
@@ -50,7 +51,7 @@ export function useListSelection({
   visible: readonly ListItemView[]
   closeOpenRow?: () => void
   confirm: (question: ConfirmQuestion) => Promise<ConfirmAnswer>
-  toast: (message: string, undo?: () => void) => void
+  toast: (message: string, undo?: ToastUndo) => void
 }): ListSelection {
   const visibleIds = useStableIds(visible.map((view) => view.item.id))
   const mode = useSelectionMode(visibleIds, { onEnter: closeOpenRow })

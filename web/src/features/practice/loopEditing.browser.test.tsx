@@ -1,8 +1,9 @@
+import * as Sentry from '@sentry/react'
 import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { addLoop, removeLoop } from '../../commands/loops'
-import { LOOP_LIMIT, NO_ROOM } from '../../commands/messages'
+import { LOOP_LIMIT, LoopRefusedError, NO_ROOM } from '../../commands/messages'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalRecordingLoop } from '../../db/types'
 import { DONE } from '../../ui/confirmCopy'
@@ -47,6 +48,7 @@ import {
 } from './practiceCopy'
 import type { LoopPlayback } from './useLoopPlayback'
 
+vi.mock('@sentry/react', { spy: true })
 vi.mock('../../commands/loops', { spy: true })
 
 afterEach(() => {
@@ -627,26 +629,28 @@ describe('the editing row', () => {
     expect(made).toMatchObject({ start_ms: 36_000, end_ms: 44_000 })
   })
 
-  it('reports a failed create as not saved', async () => {
-    vi.mocked(addLoop).mockRejectedValueOnce(new Error('disk full'))
+  it('reports a failed create as not saved, and records why', async () => {
+    const capture = vi.mocked(Sentry.captureException).mockReturnValue('')
+    const cause = new Error('disk full')
+    vi.mocked(addLoop).mockRejectedValueOnce(cause)
     const t = setup()
     renderInPractice(t.ui('rec'), { db })
     await rowButton(NEW_LOOP).click()
     await expect.poll(() => t.onError.mock.calls.length).toBe(1)
     expect(t.onError).toHaveBeenCalledWith(LOOP_NOT_SAVED)
+    expect(capture.mock.calls).toEqual([[cause]])
   })
 
-  it.each([NO_ROOM, LOOP_LIMIT])(
-    'reports a create refused with %s in its own words',
-    async (why) => {
-      vi.mocked(addLoop).mockRejectedValueOnce(new Error(why))
-      const t = setup()
-      renderInPractice(t.ui('rec'), { db })
-      await rowButton(NEW_LOOP).click()
-      await expect.poll(() => t.onError.mock.calls.length).toBe(1)
-      expect(t.onError).toHaveBeenCalledWith(why)
-    },
-  )
+  it('reports a refused create in its own words, and records nothing', async () => {
+    const capture = vi.mocked(Sentry.captureException).mockReturnValue('')
+    vi.mocked(addLoop).mockRejectedValueOnce(new LoopRefusedError(NO_ROOM))
+    const t = setup()
+    renderInPractice(t.ui('rec'), { db })
+    await rowButton(NEW_LOOP).click()
+    await expect.poll(() => t.onError.mock.calls.length).toBe(1)
+    expect(t.onError).toHaveBeenCalledWith(NO_ROOM)
+    expect(capture).not.toHaveBeenCalled()
+  })
 
   it('reports a failed delete as not saved', async () => {
     vi.mocked(removeLoop).mockRejectedValueOnce(new Error('disk full'))

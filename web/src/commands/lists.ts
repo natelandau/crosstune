@@ -3,7 +3,16 @@ import type { LocalListItem } from '../db/types'
 import { moveBeside } from '../domain/order'
 import { LIST_NAME_REQUIRED, LIST_NOT_FOUND } from './messages'
 import { deleteCascading } from './cascade'
-import { activeByPosition, newId, nextPosition, now, putRow, recordingTx, writeTx } from './write'
+import {
+  activeByPosition,
+  liveRow,
+  newId,
+  nextPosition,
+  now,
+  putRow,
+  recordingTx,
+  writeTx,
+} from './write'
 
 export async function activeItems(db: CrosstuneDb, listId: string): Promise<LocalListItem[]> {
   return activeByPosition(await db.list_items.where('list_id').equals(listId).toArray())
@@ -34,8 +43,7 @@ export async function renameList(db: CrosstuneDb, listId: string, name: string):
   const trimmed = name.trim()
   if (!trimmed) throw new Error(LIST_NAME_REQUIRED)
   await writeTx(db, async () => {
-    const list = await db.lists.get(listId)
-    if (!list || list.deleted_at) throw new Error(LIST_NOT_FOUND)
+    const list = liveRow(await db.lists.get(listId), LIST_NOT_FOUND)
     await putRow(db, 'lists', { ...list, name: trimmed, updated_at: now() })
   })
 }
@@ -68,8 +76,7 @@ async function appendItem(
   items: LocalListItem[],
   at: string,
 ): Promise<string> {
-  const list = await db.lists.get(listId)
-  if (!list || list.deleted_at) throw new Error(LIST_NOT_FOUND)
+  liveRow(await db.lists.get(listId), LIST_NOT_FOUND)
   const id = newId()
   await putRow(db, 'list_items', {
     id,
