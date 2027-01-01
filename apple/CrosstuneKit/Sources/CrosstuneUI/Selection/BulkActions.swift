@@ -59,6 +59,7 @@ public enum BulkActionText {
     }
 
     public static let undoFailed = "The change could not be undone."
+    public static let redoFailed = "The change could not be redone."
 
     /// "Added 3 tunes to Waltzes", or "Created Waltzes with 3 tunes" for a new list.
     public static func added(_ addition: ListAddition) -> String {
@@ -387,11 +388,10 @@ private final class UndoChain {
     }
 
     func redo(_ undoable: BulkUndoable) {
-        run(undoable.redo)
+        run(undoable.redo, failure: BulkActionText.redoFailed)
     }
 
-    /// - Parameter failure: What the alert says when the step fails, or nil for the error's own words.
-    private func run(_ step: @escaping @MainActor (Commands) async throws -> Void, failure: String? = nil) {
+    private func run(_ step: @escaping @MainActor (Commands) async throws -> Void, failure: String) {
         let previous = last
         last = Task { @MainActor [store, failures] in
             await previous?.value
@@ -399,7 +399,7 @@ private final class UndoChain {
                 try await step(Commands(store: store))
             } catch {
                 BulkActions.logger.warning("An undo or redo failed: \(error)")
-                failures?.report(failure ?? failureMessage(error))
+                failures?.report(failure)
             }
         }
     }
