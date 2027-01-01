@@ -48,13 +48,13 @@ private struct RecordingSelectionMode: ViewModifier {
                 focusedRow: focusedRow, actions: actions
             )
             #if os(macOS)
-                .exportSheet($exporting) { leftOut in
-                    reportLeftOut(leftOut)
+                .exportSheet($exporting) { [failures] leftOut in
+                    Self.reportLeftOut(leftOut, in: failures)
                     selection.exit()
                 }
             #else
-                .exportSheet($exporting) { [model = map?.model] leftOut in
-                    reportLeftOut(leftOut)
+                .exportSheet($exporting) { [model = map?.model, failures] leftOut in
+                    Self.reportLeftOut(leftOut, in: failures)
                     model?.isSelectionExportDelivered = true
                 }
                 .onChange(of: map?.model.isSelectionExportDelivered == true, initial: true) { _, isDelivered in
@@ -137,7 +137,7 @@ private struct RecordingSelectionMode: ViewModifier {
         exporting = .recordings(RecordingExportRequest(items: items, delivery: delivery, title: title))
     }
 
-    private func reportLeftOut(_ leftOut: String?) {
+    private static func reportLeftOut(_ leftOut: String?, in failures: FailureAlerts?) {
         if let leftOut { failures?.report(leftOut, title: RecordingExportText.leftOutTitle) }
     }
 

@@ -6,7 +6,8 @@ import SwiftUI
 /// press OK. The shell owns it, so a failure still shows once the screen that caused it has gone.
 ///
 /// They show one at a time, and wait while a sheet, a dialog, or another alert is up, since the
-/// system drops an alert asked for over one.
+/// system drops an alert asked for over one. One that it still drops waits again, so only OK ends
+/// a failure.
 @MainActor
 @Observable
 public final class FailureAlerts {
@@ -39,8 +40,18 @@ public final class FailureAlerts {
         shown = waiting.removeFirst()
     }
 
-    func close() {
-        shown = nil
+    /// The musician pressed OK.
+    func close(_ failure: Failure) {
+        if shown?.id == failure.id { shown = nil }
+        // The system can report the alert gone before the press.
+        waiting.removeAll { $0.id == failure.id }
+    }
+
+    /// The alert went, or never came, with no press of OK.
+    func showAgain() {
+        guard let shown else { return }
+        waiting.insert(shown, at: 0)
+        self.shown = nil
     }
 }
 
@@ -56,6 +67,7 @@ private struct FailureAlertPresenter: ViewModifier {
     let failures: FailureAlerts
 
     @Environment(\.openSheets) private var openSheets
+    @State private var window = PresentingWindow()
 
     func body(content: Content) -> some View {
         let canShowNext = failures.hasNext && openSheets?.isCovered != true
@@ -66,15 +78,81 @@ private struct FailureAlertPresenter: ViewModifier {
                 item: Binding {
                     failures.shown
                 } set: { next in
-                    if next == nil { failures.close() }
+                    if next == nil { failures.showAgain() }
                 }
-            ) { _ in
+            ) { failure in
+                Button(Self.ok) { failures.close(failure) }
             } message: { failure in
                 // A message can name a tune.
                 Text(failure.message).contentMask()
             }
-            .onChange(of: canShowNext, initial: true) {
-                if canShowNext { failures.showNext() }
+            .background(PresentationProbe(window: window))
+            .task(id: canShowNext) {
+                guard canShowNext else { return }
+                // The covers miss a menu, and a sheet or an alert on its way in or out. The wait
+                // comes first, since the system drops an alert asked for as another closes.
+                repeat {
+                    guard (try? await Task.sleep(for: Self.recheck)) != nil else { return }
+                } while !window.isFree
+                failures.showNext()
+            }
+            .task(id: failures.shown?.id) {
+                guard failures.shown != nil, (try? await Task.sleep(for: Self.arrival)) != nil else { return }
+                if window.isFree { failures.showAgain() }
             }
     }
+
+    private static let ok = "OK"
+    /// How often a window with something over it is read again, since no event tells when it is free.
+    private static let recheck: Duration = .milliseconds(200)
+    /// Long enough for an alert to be on screen once asked for.
+    private static let arrival: Duration = .seconds(1)
 }
+
+/// The window an alert shows in, and whether the system can present one there now.
+@MainActor
+private final class PresentingWindow {
+    #if os(macOS)
+        weak var view: NSView?
+
+        var isFree: Bool {
+            guard let window = view?.window else { return false }
+            return window.attachedSheet == nil
+        }
+    #else
+        weak var view: UIView?
+
+        var isFree: Bool {
+            guard let root = view?.window?.rootViewController else { return false }
+            return root.presentedViewController == nil
+        }
+    #endif
+}
+
+/// An empty view that hands over the window it is in.
+private struct PresentationProbe {
+    let window: PresentingWindow
+}
+
+#if os(macOS)
+    extension PresentationProbe: NSViewRepresentable {
+        func makeNSView(context: Context) -> NSView {
+            let view = NSView()
+            window.view = view
+            return view
+        }
+
+        func updateNSView(_ view: NSView, context: Context) {}
+    }
+#else
+    extension PresentationProbe: UIViewRepresentable {
+        func makeUIView(context: Context) -> UIView {
+            let view = UIView()
+            view.isUserInteractionEnabled = false
+            window.view = view
+            return view
+        }
+
+        func updateUIView(_ view: UIView, context: Context) {}
+    }
+#endif
