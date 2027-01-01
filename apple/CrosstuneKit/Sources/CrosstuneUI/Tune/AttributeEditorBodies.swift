@@ -186,7 +186,7 @@ extension View {
     func attributeEditor(
         for id: AttributeID, detail: TuneDetail, isPresented: Binding<Bool>,
         anchor: PopoverAttachmentAnchor = .rect(.bounds),
-        label: String, write: @escaping @MainActor (@escaping AttributePatch) -> Void
+        label: String, write: @escaping AttributeWriter
     ) -> some View {
         modifier(
             AttributeEditing(
@@ -200,7 +200,7 @@ private struct AttributeEditing: ViewModifier {
     @Binding var isPresented: Bool
     let anchor: PopoverAttachmentAnchor
     let label: String
-    let write: @MainActor (@escaping AttributePatch) -> Void
+    let write: AttributeWriter
 
     @ViewBuilder func body(content: Content) -> some View {
         switch id {
@@ -260,7 +260,7 @@ private struct AttributeEditing: ViewModifier {
         let write = write
         return content.attributeEditor(
             isPresented: $isPresented, anchor: anchor, label: label, session: edit.session,
-            layout: id.editorLayout, onCommit: { write(edit.patch($0, from: $1)) },
+            layout: id.editorLayout, onCommit: { await write(edit.patch($0, from: $1)).value },
             content: { controls in AttributeEditorStack { body(controls) } })
     }
 }
@@ -274,14 +274,14 @@ private struct NameListEditing: ViewModifier {
     @Binding var isPresented: Bool
     let anchor: PopoverAttachmentAnchor
     let label: String
-    let write: @MainActor (@escaping AttributePatch) -> Void
+    let write: AttributeWriter
 
     @Environment(\.analytics) private var analytics
     @State private var editor: NameListEditorModel
 
     init(
         id: AttributeID, field: NameListField, detail: TuneDetail, isPresented: Binding<Bool>,
-        anchor: PopoverAttachmentAnchor, label: String, write: @escaping @MainActor (@escaping AttributePatch) -> Void
+        anchor: PopoverAttachmentAnchor, label: String, write: @escaping AttributeWriter
     ) {
         self.id = id
         self.field = field
@@ -301,7 +301,7 @@ private struct NameListEditing: ViewModifier {
         let field = field
         content.attributeEditor(
             isPresented: $isPresented, anchor: anchor, label: label, session: edit.session,
-            layout: id.editorLayout, onCommit: { write(edit.patch($0, from: $1)) },
+            layout: id.editorLayout, onCommit: { await write(edit.patch($0, from: $1)).value },
             content: { controls in
                 AttributeEditorStack {
                     NameListEditor(

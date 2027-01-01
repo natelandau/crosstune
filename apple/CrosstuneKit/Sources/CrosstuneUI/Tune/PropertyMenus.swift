@@ -240,7 +240,7 @@ struct TunePropertyMenu<Label: View>: View {
     let name: String
     /// The field's value, nil while the tune holds none.
     let value: String?
-    let write: @MainActor (@escaping AttributePatch) -> Void
+    let write: AttributeWriter
     @ViewBuilder let label: Label
 
     var body: some View {
@@ -260,7 +260,7 @@ struct TunePropertyMenu<Label: View>: View {
         }
     }
 
-    private func writeTuning(_ change: TuningChange) {
+    private func writeTuning(_ change: TuningChange) -> Task<Bool, Never> {
         write { $0.apply(change) }
     }
 }
@@ -273,7 +273,7 @@ private struct TuneFieldMenu<Label: View>: View {
     let style: PropertyMenuStyle
     let name: String
     let value: String?
-    let write: @MainActor (@escaping AttributePatch) -> Void
+    let write: AttributeWriter
     @ViewBuilder let label: Label
 
     @Environment(\.store) private var store
@@ -287,7 +287,7 @@ private struct TuneFieldMenu<Label: View>: View {
         PropertyMenuControl(style: style, name: name, value: value, picks: picks) {
             PropertyMenuItems(
                 field: field, values: TuneFormValues(tune: detail.tune, userTune: detail.userTune), types: types,
-                write: write, openEditor: { editing = $0 }, onPick: { picks += 1 })
+                write: { _ = write($0) }, openEditor: { editing = $0 }, onPick: { picks += 1 })
         } editor: {
             if let editing {
                 Color.clear

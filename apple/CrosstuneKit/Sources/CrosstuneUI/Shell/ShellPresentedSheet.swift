@@ -2,6 +2,7 @@ import CrosstuneAnalytics
 import CrosstuneAuth
 import CrosstuneDiagnostics
 import CrosstuneStore
+import CrosstuneSync
 import SwiftUI
 
 /// A sheet that holds work of the person, so the shell presents it on iPhone and iPad.
@@ -10,10 +11,22 @@ import SwiftUI
 enum ShellPresentedSheet: Hashable, Identifiable {
     case importTunes(ImportEntry)
     case exportData
+    case exportRecordings(PresentedRecordingExport)
     case signIn(AuthMode)
     case deleteAccount
 
     var id: Self { self }
+}
+
+/// The export of some recordings, and what follows once the files are handed off. A turn can make the
+/// view that asked again, so `onDelivered` must reach nothing that belongs to that view.
+struct PresentedRecordingExport: Hashable {
+    let request: RecordingExportRequest
+    let onDelivered: @MainActor (_ leftOut: String?) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.request.id == rhs.request.id }
+
+    func hash(into hasher: inout Hasher) { hasher.combine(request.id) }
 }
 
 /// Opens a ``ShellPresentedSheet`` over one window. Compared by the place's identity, so a body pass
@@ -53,6 +66,7 @@ extension EnvironmentValues {
         @Environment(\.analytics) private var analytics
         @Environment(\.diagnostics) private var diagnostics
         @Environment(AccountSession.self) private var session: AccountSession?
+        @Environment(SyncEngine.self) private var engine: SyncEngine?
 
         func body(content: Content) -> some View {
             content
@@ -62,9 +76,13 @@ extension EnvironmentValues {
                         ImportSheet(entry: entry)
                     case .exportData:
                         ExportDataSheet(
-                            store: store, engine: session?.syncEngine,
+                            store: store, engine: engine,
                             isOffline: { [session] in session?.isOffline ?? true },
                             analytics: analytics, diagnostics: diagnostics)
+                    case .exportRecordings(let export):
+                        RecordingExportSheet(
+                            request: export.request, engine: engine, analytics: analytics, diagnostics: diagnostics,
+                            onDelivered: export.onDelivered)
                     case .signIn(let mode):
                         SignInSheet(mode: mode)
                     case .deleteAccount:

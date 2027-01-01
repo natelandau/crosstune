@@ -9,7 +9,8 @@ import os
 /// The writes a recording page's rows make, one field at a time. Each reads the recording as
 /// stored, writes only a value that differs from it, and reports the change once it lands. A
 /// blank name, key, source, link, or notes clears the field. The page's title never sends a
-/// blank name: an emptied title restores the stored one instead.
+/// blank name: an emptied title restores the stored one instead. An editor's write returns whether
+/// the recording then holds the value.
 @MainActor
 @Observable
 final class RecordingAttributeModel {
@@ -112,7 +113,8 @@ final class RecordingAttributeModel {
         }
     }
 
-    func setPlayerNames(_ names: [String]) async {
+    @discardableResult
+    func setPlayerNames(_ names: [String]) async -> Bool {
         await write(
             when: { $0.playerNames != names },
             { writer, id, time in try writer.updateRecording(id, playerNames: .value(names), at: time) },
@@ -121,17 +123,19 @@ final class RecordingAttributeModel {
 
     /// Sets the key and its mode, or clears either with an empty one. A change to either reports
     /// the key, as its row shows them together.
-    func setKey(_ draft: RecordingKeyDraft) async {
+    @discardableResult
+    func setKey(_ draft: RecordingKeyDraft) async -> Bool {
         let key = draft.key.nilIfBlank
         let mode = draft.mode.nilIfBlank
-        await write(
+        return await write(
             when: { $0.key != key || $0.mode != mode },
             { writer, id, time in try writer.updateRecording(id, key: .value(key), mode: .value(mode), at: time) },
             reported: { analytics, before in analytics.recordingDetailsEdited(before, fields: [.key]) })
     }
 
     /// Sets one instrument's tuning, capo, or both, leaving the fields `change` keeps.
-    func setTuning(_ change: TuningChange) async {
+    @discardableResult
+    func setTuning(_ change: TuningChange) async -> Bool {
         await write(
             when: {
                 let entry = tuningEntry($0.tunings, instrument: change.instrument)
@@ -144,13 +148,14 @@ final class RecordingAttributeModel {
 
     /// Sets the source and its link together, as the Source editor saves them, reporting each
     /// that changed.
-    func setSource(_ source: RecordingSourceDraft) async {
+    @discardableResult
+    func setSource(_ source: RecordingSourceDraft) async -> Bool {
         let name = source.name.nilIfBlank
         let link = source.link.nilIfBlank
         func changed(_ recording: Recording) -> [RecordingDetailField] {
             (recording.sourceName != name ? [.source] : []) + (recording.sourceURL != link ? [.sourceLink] : [])
         }
-        await write(
+        return await write(
             when: { !changed($0).isEmpty },
             { writer, id, time in
                 try writer.updateRecording(id, sourceName: .value(name), sourceURL: .value(link), at: time)
@@ -191,24 +196,28 @@ final class RecordingAttributeModel {
 
     /// Writes the recorded date as `draft` resolves it. A draft left as it opened writes nothing,
     /// so a recording's exact time survives an editor opened and closed.
-    func setRecorded(_ draft: RecordingDateDraft) async {
+    @discardableResult
+    func setRecorded(_ draft: RecordingDateDraft) async -> Bool {
         setFailure(nil, at: .details)
         let id = recordingID
-        guard draft.isChanged, await read() != nil else { return }
+        guard draft.isChanged else { return true }
+        guard await read() != nil else { return false }
         let resolved: (at: Timestamp?, precision: RecordingPrecision?)
         do {
             resolved = try draft.resolved(now: now())
         } catch {
             setFailure(failureMessage(error), at: .details)
-            return
+            return false
         }
         let time = now()
         do {
             try await store.write { writer in
                 try writer.updateRecordingDate(id, recordedAt: resolved.at, precision: resolved.precision, at: time)
             }
+            return true
         } catch {
             fail(error)
+            return false
         }
     }
 
@@ -232,22 +241,27 @@ final class RecordingAttributeModel {
     }
 
     /// One write of the recording, made only when `changed` holds for it as stored, then reported
-    /// with the recording as it was before. A failure shows at `place`.
+    /// with the recording as it was before. A failure shows at `place`. True when the recording then
+    /// holds what `apply` writes.
+    @discardableResult
     private func write(
         at place: Place = .details,
         when changed: (Recording) -> Bool,
         _ apply: @escaping @Sendable (StoreWriter, String, Timestamp) throws -> Void,
         reported: ((AnalyticsClient, Recording) -> Void)? = nil
-    ) async {
+    ) async -> Bool {
         setFailure(nil, at: place)
-        guard let before = await read(failingAt: place), changed(before) else { return }
+        guard let before = await read(failingAt: place) else { return false }
+        guard changed(before) else { return true }
         let id = recordingID
         let time = now()
         do {
             try await store.write { writer in try apply(writer, id, time) }
             reported?(analytics, before)
+            return true
         } catch {
             fail(error, at: place)
+            return false
         }
     }
 

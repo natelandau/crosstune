@@ -72,6 +72,17 @@ struct AttributeEditSession<Value: Equatable> {
         return normalized == normalize(stored) ? nil : normalized
     }
 
+    /// Whether `value` saves as anything other than `stored` does.
+    func isChange(_ value: Value, from stored: Value) -> Bool {
+        normalize(value) != normalize(stored)
+    }
+
+    /// Goes back to `stored`, the value still in the database after the last save failed, so the
+    /// next save or ending returns the draft again.
+    mutating func saveFailed(keeping stored: Value) {
+        self.stored = stored
+    }
+
     /// Ends the edit, taking `picked` as the draft when given, and hands a value to save to
     /// `commit`. The editor ends every way through here, so a later ending commits nothing.
     mutating func end(_ how: Ending, picked: Value? = nil, commit: (Value) -> Void) {
@@ -84,6 +95,67 @@ extension AttributeEditSession where Value == String {
     /// A typed attribute, compared and saved after the trim the tune form applies.
     static func text(_ stored: String) -> Self {
         Self(stored: stored) { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+}
+
+/// Writes one save of an attribute. True once the value is in the database.
+///
+/// `stored` is the value the last successful write left, or the one the editor opened on, so a write
+/// can keep the parts left alone.
+typealias AttributeCommit<Value> = @MainActor (_ value: Value, _ stored: Value) async -> Bool
+
+/// One opening of an attribute's editor: its session, and the writes its saves make, one at a time. A
+/// save whose write fails goes out again with the next save or as the editor closes.
+@MainActor @Observable
+final class AttributeEditorModel<Value: Equatable> {
+    var session: AttributeEditSession<Value>
+    /// The value the last successful write left, or the one the editor opened on.
+    @ObservationIgnored private var written: Value
+    @ObservationIgnored private var lastWrite: Task<Void, Never>?
+    @ObservationIgnored private var writesLeft = 0
+
+    init(session: AttributeEditSession<Value>) {
+        self.session = session
+        written = session.stored
+    }
+
+    /// Saves `value` with the editor left open.
+    func save(_ value: Value, commit: @escaping AttributeCommit<Value>) {
+        if let saved = session.save(value) { write(saved, commit: commit) }
+    }
+
+    /// Ends the edit, taking `picked` as the draft when given.
+    func end(
+        _ how: AttributeEditSession<Value>.Ending, picked: Value? = nil, commit: @escaping AttributeCommit<Value>
+    ) {
+        if let picked { session.draft = picked }
+        // Never through the session's own `commit`: the write reads the session, which `end` is still
+        // changing there.
+        if let saved = session.end(how) { write(saved, commit: commit) }
+    }
+
+    /// Waits until every save so far is written or has failed.
+    func settleWrites() async {
+        await lastWrite?.value
+    }
+
+    /// Each write waits for the one before it, since what it must carry depends on whether that one
+    /// succeeded.
+    private func write(_ value: Value, commit: @escaping AttributeCommit<Value>) {
+        let previous = lastWrite
+        writesLeft += 1
+        // Immediate, so a form row that sets its own value has it before the editor is gone.
+        lastWrite = Task.immediate {
+            if let previous { await previous.value }
+            // The value can be back to the stored one after a failed write.
+            let isWritten = session.isChange(value, from: written) ? await commit(value, written) : true
+            writesLeft -= 1
+            if isWritten {
+                written = value
+            } else if writesLeft == 0 {
+                session.saveFailed(keeping: written)
+            }
+        }
     }
 }
 
@@ -161,15 +233,14 @@ extension View {
     ///     is open saves the draft as `.unmounted` and reopens on this value, so build it from
     ///     the model's current stored value rather than one captured earlier.
     ///   - layout: How the editor's body asks to be presented, as the body declares it.
-    ///   - onCommit: Runs for each save that changes the value, with the normalized value and the
-    ///     one the edit held as stored before it, so a write can keep the parts left alone.
+    ///   - onCommit: Writes each save that changes the value, with the normalized value.
     func attributeEditor<Value: Equatable, Body: View>(
         isPresented: Binding<Bool>,
         anchor: PopoverAttachmentAnchor = .rect(.bounds),
         label: String,
         session: AttributeEditSession<Value>,
         layout: AttributeEditorLayout = .textField,
-        onCommit: @escaping (_ value: Value, _ stored: Value) -> Void,
+        onCommit: @escaping AttributeCommit<Value>,
         @ViewBuilder content: @escaping (AttributeEditorControls<Value>) -> Body
     ) -> some View {
         modifier(
@@ -185,7 +256,7 @@ private struct AttributeEditorPresenter<Value: Equatable, Body: View>: ViewModif
     let label: String
     let session: AttributeEditSession<Value>
     let layout: AttributeEditorLayout
-    let onCommit: (_ value: Value, _ stored: Value) -> Void
+    let onCommit: AttributeCommit<Value>
     let editorBody: (AttributeEditorControls<Value>) -> Body
 
     #if os(iOS)
@@ -244,10 +315,10 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
     @Binding var isPresented: Bool
     let label: String
     let layout: AttributeEditorLayout
-    let onCommit: (_ value: Value, _ stored: Value) -> Void
+    let onCommit: AttributeCommit<Value>
     let editorBody: (AttributeEditorControls<Value>) -> Body
 
-    @State private var session: AttributeEditSession<Value>
+    @State private var model: AttributeEditorModel<Value>
     @FocusState private var firstFieldFocused: Bool
     /// The editor's own height, and the navigation bar's over it, for a fitted sheet.
     @State private var editorHeight: CGFloat?
@@ -257,7 +328,7 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
 
     init(
         style: Style, isPresented: Binding<Bool>, label: String, session: AttributeEditSession<Value>,
-        layout: AttributeEditorLayout, onCommit: @escaping (_ value: Value, _ stored: Value) -> Void,
+        layout: AttributeEditorLayout, onCommit: @escaping AttributeCommit<Value>,
         editorBody: @escaping (AttributeEditorControls<Value>) -> Body
     ) {
         self.style = style
@@ -266,7 +337,7 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
         self.layout = layout
         self.onCommit = onCommit
         self.editorBody = editorBody
-        _session = State(initialValue: session)
+        _model = State(initialValue: AttributeEditorModel(session: session))
     }
 
     var body: some View {
@@ -372,7 +443,7 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
     private var editor: some View {
         editorBody(
             AttributeEditorControls(
-                draft: $session.draft, firstField: $firstFieldFocused, finish: finish, stay: stay)
+                draft: $model.session.draft, firstField: $firstFieldFocused, finish: finish, stay: stay)
         )
         .contentMask()
     }
@@ -384,8 +455,7 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
     #endif
 
     private func stay(_ value: Value) {
-        let stored = session.stored
-        if let saved = session.save(value) { onCommit(saved, stored) }
+        model.save(value, commit: onCommit)
     }
 
     /// Ends the edit and closes; the disappearance that follows finds the session ended.
@@ -395,7 +465,6 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
     }
 
     private func end(_ how: AttributeEditSession<Value>.Ending, picked: Value? = nil) {
-        let stored = session.stored
-        session.end(how, picked: picked) { onCommit($0, stored) }
+        model.end(how, picked: picked, commit: onCommit)
     }
 }

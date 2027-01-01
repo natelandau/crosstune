@@ -11,6 +11,9 @@ import os
 /// write runs.
 public typealias AttributePatch = @Sendable (inout TuneFormValues) -> Void
 
+/// Queues the write of an attribute's change. The task's value is true when the change is stored.
+typealias AttributeWriter = @MainActor (@escaping AttributePatch) -> Task<Bool, Never>
+
 /// The tune screen's state: the live tune with its media and lists, and the writes the screen
 /// makes against it.
 @MainActor
@@ -86,7 +89,7 @@ public final class TuneModel {
     private var deletingTitle: String?
     /// The last attribute write or notes step queued. Each waits for the one before, so writes land in
     /// the order they were made and a notes session ends after its last keystroke has landed.
-    private var attributeSteps: Task<Void, Never>?
+    private var attributeSteps: (@MainActor () async -> Void)?
     private var notesSessionOpen = false
     /// The stored notes when the open session began, or nil when they could not be read.
     private var notesAtSessionStart: String??
@@ -300,13 +303,19 @@ public final class TuneModel {
     /// Writes one attribute to this tune under the tune form's rules: a type fills an unset time
     /// signature, a title never empties, and only a whole learned-on date saves. Reports the
     /// fields it changed once it lands, leaving notes typed in an open session to that session.
-    public func write(_ change: @escaping AttributePatch) {
+    ///
+    /// - Returns: The queued write, whose value is true when the change is stored.
+    @discardableResult
+    public func write(_ change: @escaping AttributePatch) -> Task<Bool, Never> {
         write(change, at: .attributes)
     }
 
     /// Writes one Details field, reporting a refusal in the Details section, which sits apart from
     /// the property buttons.
-    public func writeDetail(_ change: @escaping AttributePatch) {
+    ///
+    /// - Returns: The queued write, whose value is true when the change is stored.
+    @discardableResult
+    public func writeDetail(_ change: @escaping AttributePatch) -> Task<Bool, Never> {
         write(change, at: .details)
     }
 
@@ -315,22 +324,24 @@ public final class TuneModel {
         write({ $0.notes = notes }, at: .notes)
     }
 
-    private func write(_ change: @escaping AttributePatch, at place: Place) {
+    @discardableResult
+    private func write(_ change: @escaping AttributePatch, at place: Place) -> Task<Bool, Never> {
         let tuneID = tuneID
         let inNotesSession = notesSessionOpen
-        enqueueAttributeStep { [self] in
+        return enqueueAttributeStep { [self] in
             var landed: AttributeWrite?
             await run(place) { _ in
                 landed = try await store.write { writer in
                     try Self.applyAttribute(writer, tuneID: tuneID, change: change)
                 }
             }
-            guard let landed else { return }
+            guard let landed else { return false }
             var after = landed.after
             if inNotesSession { after.notes = landed.before.notes }
             reportEdit(
                 analytics: analytics, before: landed.before, after: after, storedTunings: landed.storedTunings,
                 tuneID: tuneID)
+            return true
         }
     }
 
@@ -350,12 +361,17 @@ public final class TuneModel {
         }
     }
 
-    private func enqueueAttributeStep(_ step: @escaping @MainActor () async -> Void) {
+    @discardableResult
+    private func enqueueAttributeStep<Outcome: Sendable>(
+        _ step: @escaping @MainActor () async -> Outcome
+    ) -> Task<Outcome, Never> {
         let previous = attributeSteps
-        attributeSteps = Task {
-            await previous?.value
-            await step()
+        let next = Task {
+            await previous?()
+            return await step()
         }
+        attributeSteps = { _ = await next.value }
+        return next
     }
 
     /// The tune's stored notes, or nil when they could not be read.

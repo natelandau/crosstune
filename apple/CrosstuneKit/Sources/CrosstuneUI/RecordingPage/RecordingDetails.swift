@@ -94,7 +94,7 @@ struct RecordingDetails: View {
         .animation(Motion.stateChange(phone: Motion.state, reduceMotion: reduceMotion), value: detailRows.map(\.id))
     }
 
-    private func writeTuning(_ change: TuningChange) {
+    private func writeTuning(_ change: TuningChange) -> Task<Bool, Never> {
         Task { await fields.setTuning(change) }
     }
 

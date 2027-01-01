@@ -99,7 +99,6 @@ public struct AppShell: View {
                 }
                 .modifier(SettingsSheetPresentation(place: place))
                 .modifier(ShellPresentedSheets(place: place, host: .window))
-                .environment(\.openShellSheet, ShellSheetOpener(place: place))
             #endif
             .modifier(NewTuneCommand(open: openNewTune))
             .modifier(ListSheets())
@@ -224,6 +223,7 @@ public struct AppShell: View {
                 stage.onOpened = { [player] in player.embedOpened($0) }
             }
             #if os(iOS)
+                .environment(\.openShellSheet, ShellSheetOpener(place: place))
                 // The shell's own layout rather than the size class, which turns a frame before it.
                 .environment(\.windowIsRegular, !place.showsCompactShell(windowIsCompact: sizeClass == .compact))
                 .environment(\.phoneIsSideways, heightClass == .compact)
