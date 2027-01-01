@@ -222,6 +222,48 @@ it.each(['touch', 'pointer'] as const)(
   },
 )
 
+/** Runs `next` once the first alert has started its exit and not ended it. */
+function AlertThen({ next }: { next: 'question' | 'failure' }) {
+  const confirm = useConfirm()
+  const alertFailure = useFailureAlert()
+  return (
+    <Button
+      label="Fail"
+      onPress={async () => {
+        await alertFailure({ title: 'It failed', message: 'First failure.' })
+        await new Promise(requestAnimationFrame)
+        await new Promise(requestAnimationFrame)
+        if (next === 'question') {
+          void confirm({ title: 'Delete a?', message: 'It goes.', action: DELETE })
+          return
+        }
+        void alertFailure({ title: 'It failed', message: 'Second failure.' })
+        await new Promise(requestAnimationFrame)
+        // The second press of a double press, which Playwright would hold until the exit ends.
+        ;(page.getByRole('button', { name: OK }).query() as HTMLElement | null)?.click()
+      }}
+    />
+  )
+}
+
+it.each([
+  { density: 'touch', next: 'question', text: 'It goes.' },
+  { density: 'pointer', next: 'question', text: 'It goes.' },
+  { density: 'touch', next: 'failure', text: 'Second failure.' },
+  { density: 'pointer', next: 'failure', text: 'Second failure.' },
+] as const)(
+  'shows a $next raised while an alert closes, unanswered by a double press, on $density',
+  async ({ density, next, text }) => {
+    renderWithProviders(<AlertThen next={next} />, { density })
+    await page.getByRole('button', { name: 'Fail' }).click()
+    await expect.element(page.getByText('First failure.')).toBeVisible()
+    await page.getByRole('button', { name: OK }).click()
+    await expect.element(page.getByText(text)).toBeInViewport()
+    await page.getByRole('button', { name: next === 'question' ? CANCEL : OK }).click()
+    await expect.element(page.getByText(text)).not.toBeInTheDocument()
+  },
+)
+
 it('keeps a failure on screen after the component that raised it is gone', async () => {
   renderWithProviders(<FailingPage />)
   await page.getByRole('button', { name: 'Fail and leave' }).click()

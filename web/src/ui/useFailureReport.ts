@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { isRowGone } from '../commands/messages'
 import { captureDatabaseFailure } from '../db/captureDatabaseFailure'
 import { useFailureAlert } from './Confirm'
@@ -34,7 +34,8 @@ export function useFailureReport(showInline?: (message: string) => void): Report
   const inlineRef = useLatest(showInline)
   const shown = useScopeShown()
   const onScreen = useRef(shown)
-  useEffect(() => {
+  // A passive effect can run a task later, and a failure landing in that gap would be lost.
+  useLayoutEffect(() => {
     onScreen.current = shown
     return () => {
       onScreen.current = false

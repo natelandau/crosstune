@@ -261,6 +261,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<{ options: Shown; open: boolean } | null>(null)
   const owner = useRef<Owner | null>(null)
   const waiting = useRef<WaitingAlert[]>([])
+  // True from a dialog's first render until its exit has ended.
+  const onPage = useRef(false)
 
   const present = useCallback(({ options, resolve }: WaitingAlert, token?: Token) => {
     const mine: Owner = {
@@ -286,14 +288,24 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   // alert unread.
   const presentNext = useCallback(() => {
     if (owner.current) return
+    onPage.current = false
     const next = waiting.current.shift()
     if (next) present(next)
   }, [present])
 
+  // A question withdrawn before it rendered has no exit to wait for.
+  useEffect(() => {
+    if (shown?.open) onPage.current = true
+    else if (!onPage.current) presentNext()
+  }, [shown, presentNext])
+
+  // A density change swaps the overlay, and one removed during its exit never reports leaving.
+  useEffect(() => presentNext(), [density, presentNext])
+
   const ask = useCallback<ConfirmApi['ask']>(
     (options, token) => {
       if (options.signal?.aborted) return Promise.resolve(DECLINED)
-      if (options.waits && (owner.current || waiting.current.length > 0)) {
+      if (options.waits && (owner.current || onPage.current)) {
         return new Promise((resolve) => waiting.current.push({ options, resolve }))
       }
       // A second call before the first is answered is one impatient double press, not a second
