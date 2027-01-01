@@ -9,6 +9,7 @@ import {
   type RowRef,
   type SyncTableName,
 } from '../db/types'
+import { RowGoneError } from './messages'
 
 export function now(): string {
   return new Date().toISOString()
@@ -42,6 +43,20 @@ export function writeTx<T>(
  * as the synced tables, such as a delete that cascades to recordings or scans. */
 export function recordingTx<T>(db: CrosstuneDb, fn: () => Promise<T>): Promise<T> {
   return writeTx(db, fn, [db.recording_files, db.recording_chunks, db.scan_files, db.meta])
+}
+
+/**
+ * The row a read found, for a command that cannot go on without it.
+ *
+ * @param missing - The message that says what is gone.
+ * @throws RowGoneError when the row is absent or deleted.
+ */
+export function liveRow<T extends { deleted_at: string | null }>(
+  row: T | undefined,
+  missing: string,
+): T {
+  if (!row || row.deleted_at) throw new RowGoneError(missing)
+  return row
 }
 
 /** Rows that have not been tombstoned, in position order. */

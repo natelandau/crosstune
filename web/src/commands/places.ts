@@ -2,10 +2,10 @@ import { PLACE_LIMITS } from '../api/vocabulary'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalPlace, LocalRecording } from '../db/types'
 import { byDistance, isPrecise, MATCH_RADIUS_M, metersFrom } from '../domain/placeDistances'
-import { PLACE_NAME_REQUIRED, PLACE_NOT_FOUND, RECORDING_NOT_FOUND, RowGoneError } from './messages'
+import { PLACE_NAME_REQUIRED, PLACE_NOT_FOUND, RECORDING_NOT_FOUND } from './messages'
 import { requeueFailedUpload, updateRecording, type RecordingPlace } from './recordings'
 import { deleteCascading } from './cascade'
-import { newId, now, putRow, recordingTx, writeTx } from './write'
+import { liveRow, newId, now, putRow, recordingTx, writeTx } from './write'
 
 /** How a recording's place is chosen. */
 export type PlacePick =
@@ -29,9 +29,7 @@ function cleaned(text: string | null | undefined, limit: number): string | null 
 
 /** The live saved place; call inside writeTx. */
 async function livePlace(db: CrosstuneDb, id: string): Promise<LocalPlace> {
-  const place = await db.places.get(id)
-  if (!place || place.deleted_at) throw new RowGoneError(PLACE_NOT_FOUND)
-  return place
+  return liveRow(await db.places.get(id), PLACE_NOT_FOUND)
 }
 
 export async function createSavedPlace(
@@ -158,8 +156,7 @@ async function placeRecording(
   read: () => Promise<ReadPick>,
 ): Promise<void> {
   await recordingTx(db, async () => {
-    const row = await db.recordings.get(recordingId)
-    if (!row || row.deleted_at) throw new RowGoneError(RECORDING_NOT_FOUND)
+    const row = liveRow(await db.recordings.get(recordingId), RECORDING_NOT_FOUND)
     const pick = await read()
     const next = { ...row, place_origin: 'picked', updated_at: now() }
     if (pick.kind === 'search') {
@@ -207,8 +204,7 @@ export async function setCurrentPlace(
   place: RecordingPlace,
 ): Promise<void> {
   await recordingTx(db, async () => {
-    const row = await db.recordings.get(recordingId)
-    if (!row || row.deleted_at) throw new RowGoneError(RECORDING_NOT_FOUND)
+    const row = liveRow(await db.recordings.get(recordingId), RECORDING_NOT_FOUND)
     const saved = savedPlaceAt(await db.places.toArray(), place)
     await putRow(db, 'recordings', {
       ...row,

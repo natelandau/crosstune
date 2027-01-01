@@ -1,7 +1,7 @@
 import type { Instrument } from '../../api/vocabulary'
-import { RowGoneError, TUNE_NOT_FOUND } from '../../commands/messages'
+import { TUNE_NOT_FOUND } from '../../commands/messages'
 import { updateTuneEntry, type TuneInput, type UserTuneInput } from '../../commands/tunes'
-import { writeTx } from '../../commands/write'
+import { liveRow, writeTx } from '../../commands/write'
 import { changedTunings, type TuningPatch } from '../../domain/instruments'
 import { useDb } from '../../db/DbProvider'
 import type { CatalogEntry } from '../../db/types'
@@ -72,11 +72,11 @@ export function useAttributeWrite(tuneId: string): AttributeWrite {
         // The read and the write share one transaction, so a notes keystroke or a sync pull
         // between them is never written over with the values read before it.
         edit = await writeTx(db, async () => {
-          const tune = await db.tunes.get(mine)
-          const userTune = await db.user_tunes.where('tune_id').equals(mine).first()
-          if (!tune || tune.deleted_at || !userTune || userTune.deleted_at) {
-            throw new RowGoneError(TUNE_NOT_FOUND)
-          }
+          const tune = liveRow(await db.tunes.get(mine), TUNE_NOT_FOUND)
+          const userTune = liveRow(
+            await db.user_tunes.where('tune_id').equals(mine).first(),
+            TUNE_NOT_FOUND,
+          )
           let values: TuneFormValues = { ...valuesFromRows(tune, userTune), ...patch }
           if (patch.time_signature !== undefined) {
             values = timeSignatureChanged(values, patch.time_signature)

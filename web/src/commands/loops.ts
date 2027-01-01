@@ -9,9 +9,9 @@ import {
   type Bounds,
   type PlacedLoop,
 } from '../domain/loopModel'
-import { LOOP_LIMIT, NO_ROOM, RECORDING_NOT_FOUND, RowGoneError } from './messages'
+import { LOOP_LIMIT, NO_ROOM, RECORDING_NOT_FOUND } from './messages'
 import { deleteCascading } from './cascade'
-import { defined, newId, now, putRow, writeTx } from './write'
+import { defined, liveRow, newId, now, putRow, writeTx } from './write'
 
 export interface LoopSpan {
   start_ms: number
@@ -22,8 +22,7 @@ const cleanLabel = (label: string | null | undefined): string | null => label?.t
 
 /** The recording's live loops, sorted by start, and its trimmed range on the source timeline. */
 async function loopsAndBounds(db: CrosstuneDb, recordingId: string) {
-  const recording = await db.recordings.get(recordingId)
-  if (!recording || recording.deleted_at) throw new RowGoneError(RECORDING_NOT_FOUND)
+  const recording = liveRow(await db.recordings.get(recordingId), RECORDING_NOT_FOUND)
   const rows = await db.recording_loops.where('recording_id').equals(recordingId).toArray()
   const live: PlacedLoop[] = rows
     .filter((l) => !l.deleted_at)

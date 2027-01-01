@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react'
 import type { RecordingRow } from '../../api/types'
 import type { Instrument } from '../../api/vocabulary'
-import { RECORDING_NOT_FOUND, RowGoneError } from '../../commands/messages'
+import { RECORDING_NOT_FOUND } from '../../commands/messages'
+import { liveRow } from '../../commands/write'
 import { same } from '../../commands/bulk'
 import {
   updateRecording,
@@ -107,8 +108,7 @@ export function useRecordingAttributeWrite(recordingId: string): RecordingAttrib
     (patch: RecordingPatch) =>
       run(async () => {
         // Read first, since the reports classify by the row the write replaces.
-        const before = await db.recordings.get(recordingId)
-        if (!before || before.deleted_at) throw new RowGoneError(RECORDING_NOT_FOUND)
+        const before = liveRow(await db.recordings.get(recordingId), RECORDING_NOT_FOUND)
         await updateRecording(db, recordingId, patch)
         reportPatch(analytics, before, patch)
       }),
