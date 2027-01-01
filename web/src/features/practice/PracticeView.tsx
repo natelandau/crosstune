@@ -38,7 +38,6 @@ import { ToolRow } from '../../ui/player/ToolRow'
 import type { RecordingView } from '../recordings/useRecordings'
 import { isAppleTouch } from '../../platform/appleTouch'
 import { useHadContent } from '../../ui/useHadContent'
-import { useToast } from '../../ui/Toast'
 import { unusableWhen } from '../../ui/unusable'
 import type { MarkedLoop } from '../../ui/player/LoopMarkRow'
 import { ListenView, type ListenLoops } from './ListenView'
@@ -132,11 +131,9 @@ function PracticeBody({
   // from a place heard while it plays.
   const hasPlayed = useHadContent(timeline.playing)
 
-  const toast = useToast()
   const { speed, pitch, isolate, changeSpeed, changePitch, changeIsolate } = usePracticeSettings({
     recording,
     onError,
-    toast: (message) => toast.show(message),
   })
 
   // Speed, Pitch, or Isolate open in a panel, and whether the Loops tool has loop editing open.

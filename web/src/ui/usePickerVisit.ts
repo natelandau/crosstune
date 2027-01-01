@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
-import { messageFor, useAction } from './useAction'
+import { useAction } from './useAction'
+import type { Failure, ReportFailure } from './useFailureReport'
 import { useLatest } from './useLatest'
 
 /** What every picker visit tracks, beside the caller's own fields. */
@@ -12,12 +13,16 @@ export interface PickerVisit<V extends object> {
   /**
    * Runs `work` for the open visit, unless work for the same `key` still runs, since two taps in
    * one tick both read the same state. A refusal shows inline while the visit that made it is
-   * open, and as a toast once it has closed. `settled` runs after the work, whatever its end.
+   * open, and goes to the page as `lateFailure` once it has closed. `settled` runs after the
+   * work, whatever its end.
    */
   change: (
     key: string | symbol,
-    work: (at: V & PickerVisitState) => Promise<void>,
-    settled?: (at: V & PickerVisitState) => void,
+    options: {
+      work: (at: V & PickerVisitState) => Promise<void>
+      lateFailure: Omit<Failure, 'cause'>
+      settled?: (at: V & PickerVisitState) => void
+    },
   ) => void
   /** Whether `at` is still the open visit, so its results may change what the sheet shows. */
   isCurrent: (at: V & PickerVisitState) => boolean
@@ -30,16 +35,16 @@ export interface PickerVisit<V extends object> {
 
 /**
  * Track one visit to a picker that applies each pick at once and closes on Done whatever is in
- * flight, so a pick that outlives its visit reports as a toast rather than landing inline on a
- * later one. A visit starts whenever `open` turns true, and ends whenever it turns false, also
- * when the sheet closes with no Done, such as when browser Back leaves the page.
+ * flight, so a pick that outlives its visit reports to the page rather than landing inline on a
+ * later one. A visit starts whenever `open` turns true, and ends whenever it turns false or the
+ * picker unmounts, such as when browser Back leaves the page with the sheet open.
  * @param start The caller's own fields for a new visit.
- * @param toast Shows a refusal that outlived its visit.
+ * @param report The page's `useFailureReport`, for a refusal that outlived its visit.
  */
 export function usePickerVisit<V extends object>(
   open: boolean,
   start: () => V,
-  toast: (message: string) => void,
+  report: ReportFailure,
 ): PickerVisit<V> {
   const { error, run, clear } = useAction()
   const changing = useRef(new Set<string | symbol>())
@@ -47,13 +52,17 @@ export function usePickerVisit<V extends object>(
   const visit = useRef<V & PickerVisitState>({ ...start(), gone: false })
 
   useLayoutEffect(() => {
-    if (open) visit.current = { ...startRef.current(), gone: false }
-    else visit.current.gone = true
+    if (!open) return
+    const opened = { ...startRef.current(), gone: false }
+    visit.current = opened
+    return () => {
+      opened.gone = true
+    }
   }, [open, startRef])
 
   const isCurrent = (at: V & PickerVisitState) => at === visit.current
 
-  const change: PickerVisit<V>['change'] = (key, work, settled) => {
+  const change: PickerVisit<V>['change'] = (key, { work, lateFailure, settled }) => {
     if (changing.current.has(key)) return
     changing.current.add(key)
     const at = visit.current
@@ -61,8 +70,8 @@ export function usePickerVisit<V extends object>(
       try {
         await work(at)
       } catch (caught) {
-        if (!at.gone && isCurrent(at)) throw caught
-        toast(messageFor(caught))
+        if (!at.gone) throw caught
+        void report({ ...lateFailure, cause: caught })
       } finally {
         changing.current.delete(key)
         settled?.(at)

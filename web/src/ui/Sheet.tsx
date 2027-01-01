@@ -619,17 +619,19 @@ function TouchSheet(props: SheetProps) {
     else animate(y, target, { ...SPRING, velocity })
   }
 
+  const isPresent = useIsPresent()
+  // Runs again for a sheet reopened during its exit, which otherwise stays off screen.
   useEffect(() => {
+    if (!isPresent) return
     // The keyboard covers most of a part-height sheet, so typing raises it to full.
     if (keyboard > 0 && canRiseFull) detent.current = 'full'
     const target = detent.current === 'full' && canRiseFull ? 0 : openY
     if (reduceMotion) y.jump(target)
     else animate(y, target, { duration: DURATION.long, ease: EASE })
-  }, [y, openY, reduceMotion, keyboard, canRiseFull])
+  }, [y, openY, reduceMotion, keyboard, canRiseFull, isPresent])
 
   // A parent may refuse to close; a sheet still here once it has had time to answer a closing
   // release goes back up. An answer after an await would otherwise spring up before it exits.
-  const isPresent = useIsPresent()
   const [closeAsks, setCloseAsks] = useState(0)
   const settleRef = useLatest(settle)
   const reopenAt = useLatest(() => releaseTarget(y.get(), 0, detents))

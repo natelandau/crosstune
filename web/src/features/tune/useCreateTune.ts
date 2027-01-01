@@ -31,7 +31,7 @@ export interface CreatedTune {
   /** The title as stored, trimmed and held to its limit. */
   title: string
   /** Why the list or recording refused a tune that was created all the same. */
-  filingError?: string
+  filingError?: Error
 }
 
 /**
@@ -44,9 +44,9 @@ export async function fileNewTune(
   analytics: AnalyticsClient,
   ids: { tuneId: string; userTuneId: string },
   filing: { listId?: string; recordingId?: string },
-): Promise<string | undefined> {
+): Promise<Error | undefined> {
   const { listId, recordingId } = filing
-  let filingError: string | undefined
+  let filingError: Error | undefined
   // Read before the write, because the report classifies by the tune it leaves. A failed
   // read costs the report, never the filing.
   const before = recordingId
@@ -66,7 +66,8 @@ export async function fileNewTune(
   ]
   for (const file of filings) {
     await file?.().catch((caught: unknown) => {
-      filingError ??= messageFor(caught)
+      filingError ??=
+        caught instanceof Error ? caught : new Error(messageFor(caught), { cause: caught })
     })
   }
   return filingError

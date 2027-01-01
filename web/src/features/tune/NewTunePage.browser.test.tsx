@@ -22,7 +22,13 @@ import { attributeRowName, PROPERTY_BUTTONS_LABEL } from './attributeCopy'
 import { clearFresh } from './freshTune'
 import { TUNE_TITLE_LABEL } from './tuneFormCopy'
 import { TUNE } from './tunePageCopy'
-import { addedMessage, KEY_TILE_EMPTY } from './tuneScreenCopy'
+import {
+  addedMessage,
+  KEY_TILE_EMPTY,
+  TUNE_NOT_ADDED,
+  tuneNotAddedMessage,
+  tuneNotDeletedMessage,
+} from './tuneScreenCopy'
 
 vi.mock('@clerk/react', () => import('../../fixture/clerkStub'))
 vi.mock('../../commands/tunes', async (original) => {
@@ -223,6 +229,30 @@ it('Undo after creating from the page leaves no dead address behind', async () =
   expect(router.state.location.pathname).not.toBe(dead)
 })
 
+it('keeps the page and its title when the create fails, so Enter tries again', async () => {
+  const { db } = await setup()
+  await page.getByRole('button', { name: ADD_TUNE }).first().click()
+  await title().fill('Soldier’s Joy')
+  vi.mocked(tunes.createTune).mockRejectedValueOnce(new Error('Disk full'))
+  await userEvent.keyboard('{Enter}')
+  await expect.element(page.getByRole('alert')).toHaveTextContent(TUNE_NOT_ADDED)
+  await expect.element(title()).toHaveValue('Soldier’s Joy')
+  await userEvent.keyboard('{Enter}')
+  await expect.poll(() => count(db)).toBe(2)
+})
+
+it('names the tune in an alert when the page was left before the create failed', async () => {
+  const { router } = await setup()
+  await page.getByRole('button', { name: ADD_TUNE }).first().click()
+  await title().fill('Soldier’s Joy')
+  vi.mocked(tunes.createTune).mockRejectedValueOnce(new Error('Disk full'))
+  await page.getByRole('main', { name: TUNE }).getByRole('link', { name: CATALOG.label }).click()
+  await expect
+    .element(page.getByRole('alertdialog').getByText(tuneNotAddedMessage('Soldier’s Joy')))
+    .toBeVisible()
+  expect(router.state.location.pathname).toBe(CATALOG.root)
+})
+
 it('shows a message when Undo cannot delete the tune', async () => {
   const { db, router } = await setup()
   vi.mocked(tunes.deleteTune).mockRejectedValueOnce(new Error('Delete refused'))
@@ -232,7 +262,9 @@ it('shows a message when Undo cannot delete the tune', async () => {
   await expect.poll(() => count(db)).toBe(2)
   await page.getByRole('status').getByText(addedMessage('Soldier’s Joy')).hover()
   await page.getByRole('status').getByRole('button', { name: UNDO }).click()
-  await expect.element(page.getByRole('status').getByText('Delete refused')).toBeVisible()
+  await expect
+    .element(page.getByRole('alertdialog').getByText(tuneNotDeletedMessage('Soldier’s Joy')))
+    .toBeVisible()
   expect(router.state.location.pathname).not.toBe(CATALOG.root)
 })
 

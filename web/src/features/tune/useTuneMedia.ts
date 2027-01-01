@@ -73,6 +73,7 @@ export interface TuneMediaData {
   empty: boolean
   /** One line for every refusal a row action, a share, or a retry reports. */
   error: string | null
+  setError: (message: string) => void
   /** True while a row action is in flight. */
   pending: boolean
   retry: (view: RecordingView, kind: 'upload' | 'transcode') => void
@@ -138,12 +139,6 @@ export function useTuneMedia(
   const [linking, setLinkingOpen] = useState(false)
   const [focusAfterLinking, setFocusAfterLinking] = useState(false)
   const focusedAfterLinking = useCallback(() => setFocusAfterLinking(false), [])
-  // Closing the sheet may leave the control that opened it gone, replaced by the add button or
-  // by a start card drawn again, so focus goes to whichever shows.
-  const setLinking = useCallback((open: boolean) => {
-    setLinkingOpen(open)
-    if (!open) setFocusAfterLinking(true)
-  }, [])
   const [startCardTakesFocus, setStartCardTakesFocus] = useState(false)
   const startCardFocused = useCallback(() => setStartCardTakesFocus(false), [])
   // The pin is read here rather than passed down, beside the link rows that change it. A pin
@@ -155,6 +150,13 @@ export function useTuneMedia(
     confirm,
     subject: tuneId,
   })
+  // Closing the sheet may leave the control that opened it gone, replaced by the add button or
+  // by a start card drawn again, so focus goes to whichever shows.
+  const setLinking = (open: boolean) => {
+    setLinkingOpen(open)
+    if (open) setUploadError(null)
+    else setFocusAfterLinking(true)
+  }
   useResetOnChange(tuneId, () => {
     setPasting(false)
     setFinding(false)
@@ -318,6 +320,7 @@ export function useTuneMedia(
     }),
     empty: recordings.length === 0 && links.length === 0,
     error: error ?? recordingExport.error,
+    setError: setUploadError,
     pending,
     retry,
     addItems: [

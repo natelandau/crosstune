@@ -8,6 +8,7 @@ import { useDb } from '../../db/DbProvider'
 import { formatDuration } from '../../text/format'
 import { recordingPlace } from '../plan/planCopy'
 import { useLastPlaceReport } from '../plan/useLastPlaceReport'
+import { PARTIAL_SAVE } from './recordingSession'
 import { LiveWaveform } from './LiveWaveform'
 import { savedRecordingPath } from './savedRecordingPath'
 import {
@@ -17,6 +18,7 @@ import {
   LOCATION_NOTE_BODY,
   LOCATION_NOTE_TITLE,
   NEW_RECORDING,
+  RECORDING_STOPPED,
   STOP,
 } from './recordCopy'
 import { type RecordTarget, useRecordState } from './RecordState'
@@ -24,6 +26,7 @@ import { type RecordSession, type SavedRecording, useRecordSession } from './use
 import { LocationNote } from './LocationNote'
 import { useLocationNote } from './useLocationNote'
 import { useBackGuard } from '../../layout/backGuard'
+import { useFailureReport } from '../../ui/useFailureReport'
 import { useLatest } from '../../ui/useLatest'
 import { useConfirm } from '../../ui/Confirm'
 import { ErrorLine } from '../../ui/ErrorLine'
@@ -79,7 +82,21 @@ function RecordingSheet({
   const pathRef = useLatest(useLocation().pathname)
   const confirm = useConfirm()
   const reportLastPlace = useLastPlaceReport()
+  // The sheet closes as it saves, so what the save has to say has no line here.
+  const reportFailure = useFailureReport()
   const { tuneId, source } = target
+
+  const onSaved = async (recordingId: string, notice: string | null) => {
+    if (notice) {
+      await reportFailure({
+        message: notice,
+        alertTitle: notice === PARTIAL_SAVE ? undefined : RECORDING_STOPPED,
+        cause: null,
+      })
+    }
+    // After the alert closes, since an open one covers the toast while its time runs out.
+    await reportLastPlace([recordingId])
+  }
 
   const onDone = useCallback(
     (saved: SavedRecording | null) => {
@@ -95,7 +112,7 @@ function RecordingSheet({
     tuneId,
     source,
     confirm,
-    onSaved: (recordingId, notice) => void reportLastPlace([recordingId], notice),
+    onSaved: (recordingId, notice) => void onSaved(recordingId, notice),
     onDone,
     onSaving: saving,
     armed: note.armed,

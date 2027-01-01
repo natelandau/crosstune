@@ -8,6 +8,7 @@ import { openTestDb } from '../../test/db'
 import { dataProviders, fakePlayer } from '../../test/providers'
 import { recordingRow } from '../../test/rows'
 import { recordingAnalytics } from '../../usage/testing'
+import { ConfirmProvider } from '../../ui/Confirm'
 import type { ConfirmQuestion } from '../../ui/confirmQuestion'
 import { PlayerContext } from '../player/usePlayer'
 import { useRecordingBulkActions } from './useRecordingBulkActions'
@@ -42,7 +43,9 @@ it('links past a recording deleted since it was selected and reports only the mo
   const Data = dataProviders({ db, analytics })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Data>
-      <PlayerContext.Provider value={fakePlayer()}>{children}</PlayerContext.Provider>
+      <ConfirmProvider>
+        <PlayerContext.Provider value={fakePlayer()}>{children}</PlayerContext.Provider>
+      </ConfirmProvider>
     </Data>
   )
   const onExit = vi.fn()
@@ -74,7 +77,9 @@ it('withdraws an open Delete question when the mode ends, after a double press t
   const Data = dataProviders({ db, analytics: recordingAnalytics() })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Data>
-      <PlayerContext.Provider value={fakePlayer()}>{children}</PlayerContext.Provider>
+      <ConfirmProvider>
+        <PlayerContext.Provider value={fakePlayer()}>{children}</PlayerContext.Provider>
+      </ConfirmProvider>
     </Data>
   )
   const confirm = vi.fn((_question: ConfirmQuestion) => new Promise<boolean>(() => {}))
@@ -100,7 +105,9 @@ it.each(['link', 'download'])('closes the %s sheet when the mode ends', (button)
   const Data = dataProviders({ db, analytics: recordingAnalytics() })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Data>
-      <PlayerContext.Provider value={fakePlayer()}>{children}</PlayerContext.Provider>
+      <ConfirmProvider>
+        <PlayerContext.Provider value={fakePlayer()}>{children}</PlayerContext.Provider>
+      </ConfirmProvider>
     </Data>
   )
   // Still processing, so the download sheet waits on what it leaves out.

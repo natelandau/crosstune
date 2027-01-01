@@ -16,7 +16,8 @@ export const exportSkipped = (skipped: number, selected: number) =>
     ? `1 of ${formatCount(selected)} recordings can't be exported. It is still recording, still processing, or not on this device while offline.`
     : `${formatCount(skipped)} of ${formatCount(selected)} recordings can't be exported. They are still recording, still processing, or not on this device while offline.`
 
+export const EXPORT_LEFT_OUT_TITLE = 'Some recordings were left out'
 export const exportLeftOut = (failed: number) =>
   failed === 1
-    ? '1 recording could not be downloaded and was left out.'
-    : `${formatCount(failed)} recordings could not be downloaded and were left out.`
+    ? '1 recording could not be downloaded.'
+    : `${formatCount(failed)} recordings could not be downloaded.`

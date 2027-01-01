@@ -11,6 +11,7 @@ export const ALL_ARCHIVED_HINT = `Turn on ${SHOW_ARCHIVED} to see them.`
 export const HIDE_ARCHIVED = 'Hide Archived'
 export const DELETE_LIST = 'Delete List'
 export const LIST_GONE = 'This list is gone'
+export const LIST_NOT_CHANGED = 'The list could not be changed. Try again.'
 export const LIST_NAME_LABEL = 'List name'
 export const LIST_NAME_PLACEHOLDER = 'Tuesday jam, square dance set, …'
 export const NEW_LIST_TITLE = 'New List'

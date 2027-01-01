@@ -8,6 +8,7 @@ import { localTimeZone } from '../../text/localDate'
 import { DELETE } from '../../ui/confirmCopy'
 import type { ConfirmQuestion } from '../../ui/confirmQuestion'
 import { useAction } from '../../ui/useAction'
+import { useFailureReport } from '../../ui/useFailureReport'
 import { useLatest } from '../../ui/useLatest'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { recordingOrigin } from '../../usage/origin'
@@ -16,7 +17,7 @@ import { DELETE_WHILE_SPLITTING } from '../practice/splitCopy'
 import type { SelectionButton } from '../selection/selectionButton'
 import { useActiveSignal } from '../selection/useActiveSignal'
 import { useCreateTune } from '../tune/useCreateTune'
-import { exportLeftOut, SHARE } from './export/exportCopy'
+import { EXPORT_LEFT_OUT_TITLE, exportLeftOut, SHARE } from './export/exportCopy'
 import { exportReadiness } from './export/readiness'
 import { canShareSelection } from './export/runRecordingExport'
 import type { RecordingExportSheetProps } from './export/RecordingExportSheet'
@@ -57,7 +58,7 @@ export interface RecordingBulkActions {
  * mode, while a failure keeps both so it can be tried again. Link to tune toasts with Undo.
  * Delete asks first, since no undo brings a recording back, and leaves a split parent whose piece
  * still plays from its audio. Download first says which recordings it must leave out; an export
- * ends the mode once delivered, and a cancel keeps it.
+ * ends the mode once delivered, saying in an alert how many it left out, and a cancel keeps it.
  */
 export function useRecordingBulkActions({
   active,
@@ -71,12 +72,19 @@ export function useRecordingBulkActions({
   const player = usePlayer()
   const createTune = useCreateTune()
   const bar = useAction()
+  const reportFailure = useFailureReport()
   const [linkOpen, setLinkOpen] = useState(false)
   const ids = useMemo(() => views.map((view) => view.recording.id), [views])
   const online = useOnline()
   const recordingExport = useRecordingExportSheet({
     onDone: (leftOut) => {
-      if (leftOut > 0) toast(exportLeftOut(leftOut))
+      if (leftOut > 0) {
+        void reportFailure({
+          message: exportLeftOut(leftOut),
+          alertTitle: EXPORT_LEFT_OUT_TITLE,
+          cause: null,
+        })
+      }
       onExit()
     },
   })

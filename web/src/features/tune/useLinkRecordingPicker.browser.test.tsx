@@ -11,7 +11,7 @@ import { renderWithProviders } from '../../test/render'
 import { recordingRow } from '../../test/rows'
 import { CANCEL } from '../../ui/Confirm'
 import { recordingAnalytics } from '../../usage/testing'
-import { MOVE } from './linkRecordingCopy'
+import { MOVE, RECORDING_NOT_LINKED, RECORDING_NOT_UNLINKED } from './linkRecordingCopy'
 import type { LinkRecordingRow } from './linkRecordingGroups'
 import { useLinkRecordingPicker, type LinkRecordingPicker } from './useLinkRecordingPicker'
 
@@ -74,9 +74,10 @@ beforeEach(async () => {
 function setup() {
   const analytics = recordingAnalytics()
   const Data = dataProviders({ db, analytics })
+  const report = vi.fn(async () => {})
   const picker: { current: LinkRecordingPicker } = { current: null as never }
   function Probe({ open }: { open: boolean }) {
-    picker.current = useLinkRecordingPicker(open, forkedDeer)
+    picker.current = useLinkRecordingPicker(open, forkedDeer, report)
     return null
   }
   const view = renderWithProviders(
@@ -90,7 +91,7 @@ function setup() {
         <Probe open={open} />
       </Data>,
     )
-  return { picker, analytics, reopen }
+  return { picker, analytics, reopen, report }
 }
 
 type Picker = { current: LinkRecordingPicker }
@@ -284,13 +285,30 @@ describe('useLinkRecordingPicker', () => {
     expect(await tuneOf('loose')).toBe(forkedDeer.id)
   })
 
-  it('reports a failure that ends after the sheet closes as a toast', async () => {
-    const { picker, reopen } = setup()
-    const row = await rowFor(picker, 'loose')
-    vi.mocked(linkRecordings).mockRejectedValueOnce(new Error('Disk full'))
-    act(() => picker.current.toggle(row))
-    reopen(false)
-    await expect.element(page.getByRole('status')).toHaveTextContent('Disk full')
-    expect(picker.current.error).toBeNull()
-  })
+  it.each([
+    { change: 'link', undoes: false, message: RECORDING_NOT_LINKED },
+    { change: 'undo', undoes: true, message: RECORDING_NOT_UNLINKED },
+  ])(
+    'reports a failed $change that ends after the sheet closes to the page',
+    async ({ undoes, message }) => {
+      const { picker, reopen, report } = setup()
+      const refused = () => Promise.reject(new Error('Disk full'))
+      if (undoes) {
+        vi.mocked(linkRecordings).mockResolvedValueOnce({
+          moved: [(await db.recordings.get('loose'))!],
+          undo: refused,
+        })
+        const row = await rowFor(picker, 'loose')
+        act(() => picker.current.toggle(row))
+        await expect.poll(async () => (await rowFor(picker, 'loose')).added).toBe(true)
+      } else vi.mocked(linkRecordings).mockImplementationOnce(refused)
+      const row = await rowFor(picker, 'loose')
+      act(() => picker.current.toggle(row))
+      reopen(false)
+      await expect
+        .poll(() => report.mock.calls)
+        .toEqual([[{ message, cause: new Error('Disk full') }]])
+      expect(picker.current.error).toBeNull()
+    },
+  )
 })

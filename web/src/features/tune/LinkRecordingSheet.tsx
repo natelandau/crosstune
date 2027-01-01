@@ -1,6 +1,7 @@
 import type { StorageUsage } from '../../db/meta'
 import { PickerSheet } from '../../ui/PickerSheet'
 import { RowListHeading } from '../../ui/RowList'
+import type { ReportFailure } from '../../ui/useFailureReport'
 import { NOTHING_MATCHES } from '../catalog/catalogCopy'
 import { TuneQueueStartContext } from '../player/usePlaybackQueue'
 import { SEARCH_RECORDINGS } from '../recordings/recordingsCopy'
@@ -26,6 +27,7 @@ export function LinkRecordingSheet({
   onClose,
   storage,
   localOnlyRows,
+  report,
 }: {
   tune: { id: string; title: string }
   isOpen: boolean
@@ -34,8 +36,10 @@ export function LinkRecordingSheet({
   storage: StorageUsage | null
   /** `useLocalOnlyRows`, read once by the page. */
   localOnlyRows: ReadonlySet<string> | undefined
+  /** The page's `useFailureReport`, for a link that fails once the sheet has closed. */
+  report: ReportFailure
 }) {
-  const picker = useLinkRecordingPicker(isOpen, tune)
+  const picker = useLinkRecordingPicker(isOpen, tune, report)
   const { groups, query } = picker
   const idle = !query.trim()
   const notLinked = groups?.notLinked ?? []

@@ -5,6 +5,7 @@ import { RECORDING_NOT_FOUND } from '../../commands/messages'
 import { updateRecording } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
 import type { LocalRecording } from '../../db/types'
+import { useFailureReport } from '../../ui/useFailureReport'
 import { useLatest } from '../../ui/useLatest'
 import {
   DEFAULT_ISOLATE,
@@ -17,13 +18,10 @@ import {
 } from '../player/isolate/isolateSetting'
 import { useRowIsolate } from '../player/isolate/useRowIsolate'
 import { usePlaybackEngine } from '../player/PlaybackEngineProvider'
+import { ISOLATE_NOT_SAVED, PITCH_NOT_SAVED, SPEED_NOT_SAVED } from './practiceCopy'
 import { usePracticeHolds, type HeldSettings } from './practiceHolds'
 import { useStartPractice } from './practiceStart'
 import { useSettledWrite } from './useSettledWrite'
-
-const SPEED_NOT_SAVED = 'The speed could not be saved.'
-const PITCH_NOT_SAVED = 'The pitch could not be saved.'
-const ISOLATE_NOT_SAVED = 'The isolate setting could not be saved.'
 
 /**
  * The recording's speed, pitch, and isolate setting as practice plays them: applied to the
@@ -33,13 +31,10 @@ const ISOLATE_NOT_SAVED = 'The isolate setting could not be saved.'
 export function usePracticeSettings({
   recording,
   onError,
-  toast,
 }: {
   recording: LocalRecording
   /** A refused write while practice shows; null clears it. */
   onError: (message: string | null) => void
-  /** A refused write that lands after practice has closed. */
-  toast: (message: string) => void
 }): {
   speed: number
   pitch: number
@@ -56,19 +51,11 @@ export function usePracticeSettings({
   const rowPitch = recording.pitch_cents
   const rowIsolate = useRowIsolate(recording).setting
   const rowRef = useLatest(recording)
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-  // A write refused because the row is gone needs no word: practice goes with the row. Any
-  // other refusal shows in practice, or as a toast once practice has closed.
+  const reportFailure = useFailureReport(onError)
+  // A write refused because the row is gone needs no word: practice goes with the row.
   const reportSetting = (message: string) => (error: unknown) => {
     if (error instanceof Error && error.message === RECORDING_NOT_FOUND) return
-    if (mounted.current) onError(message)
-    else toast(message)
+    void reportFailure({ message, cause: error })
   }
   const writing = useRef(new Set<Promise<void>>())
   const write = (

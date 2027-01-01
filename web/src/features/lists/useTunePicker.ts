@@ -4,10 +4,12 @@ import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { countBucket } from '../../usage/buckets'
 import { setTuneInList } from '../../commands/lists'
 import { useDb } from '../../db/DbProvider'
+import type { ReportFailure } from '../../ui/useFailureReport'
 import { usePickerVisit, type PickerVisitState } from '../../ui/usePickerVisit'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import { useTuneMatches, type TuneMatches } from '../catalog/useTuneMatches'
 import { useCreateTune } from '../tune/useCreateTune'
+import { LIST_NOT_CHANGED } from './listsCopy'
 
 export interface TunePicker {
   query: string
@@ -39,6 +41,9 @@ interface VisitCounts {
   removed: number
 }
 
+/** A change that fails once the sheet has closed. */
+const LATE_FAILURE = { message: LIST_NOT_CHANGED }
+
 const newVisit = (): VisitCounts => ({ running: 0, added: 0, removed: 0 })
 
 // The key of a create in flight, so a second press or Enter cannot make the tune twice.
@@ -49,10 +54,11 @@ export function useTunePicker(
   open: boolean,
   listId: string,
   {
-    toast,
+    report,
     taken: given,
   }: {
-    toast: (message: string) => void
+    /** The list page's `useFailureReport`. */
+    report: ReportFailure
     /** The caller's own read of the list's tunes; without it the picker reads them itself. */
     taken?: ReadonlySet<string>
   },
@@ -62,7 +68,7 @@ export function useTunePicker(
   const createTune = useCreateTune()
   const [query, setQuery] = useState('')
   // A pick keeps the visit it was made in, so its add counts toward that visit's report.
-  const visit = usePickerVisit(open, newVisit, toast)
+  const visit = usePickerVisit(open, newVisit, report)
 
   // Reset during render, not an effect, so the next open already starts clean instead of
   // flashing the previous visit's search for a frame.
@@ -102,9 +108,8 @@ export function useTunePicker(
 
   const pick = (id: string) => {
     const adds = !taken.has(id)
-    visit.change(
-      id,
-      async (at) => {
+    visit.change(id, {
+      work: async (at) => {
         at.running += 1
         // The press asks for the state the row showed; a list that already had it counts nothing.
         if (await setTuneInList(db, listId, id, adds)) {
@@ -112,17 +117,21 @@ export function useTunePicker(
           else at.removed += 1
         }
       },
-      (at) => {
+      lateFailure: LATE_FAILURE,
+      settled: (at) => {
         at.running -= 1
         reportIfDone(at)
       },
-    )
+    })
   }
 
   const create = (title: string) => {
-    visit.change(CREATE, async () => {
-      const { filingError } = await createTune({ title, source: 'list', listId })
-      if (filingError !== undefined) throw new Error(filingError)
+    visit.change(CREATE, {
+      work: async () => {
+        const { filingError } = await createTune({ title, source: 'list', listId })
+        if (filingError) throw filingError
+      },
+      lateFailure: LATE_FAILURE,
     })
   }
 

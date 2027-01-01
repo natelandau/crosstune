@@ -44,6 +44,8 @@ export interface RecordingAttributeWrite {
   run: (save: () => Promise<unknown>) => Promise<void>
   /** The last write's refusal. */
   error: string | null
+  /** Puts another failure on the write's error line, or clears it. */
+  setError: (message: string | null) => void
 }
 
 /**
@@ -127,5 +129,5 @@ export function useRecordingAttributeWrite(recordingId: string): RecordingAttrib
     [db, analytics, recordingId, run],
   )
 
-  return { write, writeTuning, run, error }
+  return { write, writeTuning, run, error, setError }
 }

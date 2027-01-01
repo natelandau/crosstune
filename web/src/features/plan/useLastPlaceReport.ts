@@ -10,13 +10,9 @@ import { usePremiumSheet } from './PremiumSheetProvider'
 
 /**
  * Tell the musician when the recordings just saved took the free plan's last place. Call the
- * returned report once per save. `notice` is what the save has to say for itself, shown with the
- * report or alone, since a second toast would replace the first. The promise never rejects.
+ * returned report once per save. The promise never rejects.
  */
-export function useLastPlaceReport(): (
-  savedIds: readonly string[],
-  notice?: string | null,
-) => Promise<void> {
+export function useLastPlaceReport(): (savedIds: readonly string[]) => Promise<void> {
   const db = useDb()
   const analytics = useAnalytics()
   const toast = useToast()
@@ -25,7 +21,7 @@ export function useLastPlaceReport(): (
   // Saving a link twice answers with the recording it already made.
   const reportedId = useRef<string | null>(null)
   return useCallback(
-    async (savedIds, notice = null) => {
+    async (savedIds) => {
       const limit = limitRef.current
       const lastPlaced =
         limit === null ? null : (await readPlayingRecordings(db, limit))?.lastPlaceId
@@ -35,13 +31,11 @@ export function useLastPlaceReport(): (
         !savedIds.includes(lastPlaced) ||
         lastPlaced === reportedId.current
       ) {
-        if (notice) toast.show(notice)
         return
       }
       reportedId.current = lastPlaced
       analytics.send('recording_limit_reached', {})
-      const message = lastPlaceFilled(limit)
-      toast.showWithAction(notice ? `${notice} ${message}` : message, {
+      toast.showWithAction(lastPlaceFilled(limit), {
         label: BUY_PREMIUM,
         prominent: true,
         onPress: () => premium.open('recordings', 'view_plan'),

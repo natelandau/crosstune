@@ -52,6 +52,7 @@ import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { useConfirm, useConfirmWithOption } from '../../ui/Confirm'
 import { useToast } from '../../ui/Toast'
+import { useFailureReport } from '../../ui/useFailureReport'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { Menu } from '../../ui/Menu'
 import { menuEntries } from '../../ui/sharedActions'
@@ -211,6 +212,8 @@ function TuneDocument({
     confirm,
     startRecording: record.start,
   })
+  // A page held while the next one reads is about to go, so its line is no place for a failure.
+  const reportLinkFailure = useFailureReport(current ? media.setError : undefined)
   const scans = useTuneScans(tuneId)
   // Read once for the Recordings section and the Link Recording sheet, rather than by each row.
   const storage = useStorage() ?? null
@@ -338,6 +341,7 @@ function TuneDocument({
         onClose={() => media.setLinking(false)}
         storage={storage}
         localOnlyRows={localOnlyRows}
+        report={reportLinkFailure}
       />
       <FindRecordingsSheet
         tuneId={tuneId}

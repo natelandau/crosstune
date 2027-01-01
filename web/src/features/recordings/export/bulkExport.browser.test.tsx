@@ -252,7 +252,7 @@ it('leaves out a recording whose download fails and says so at the end', async (
   await button(DOWNLOAD).click()
   await expect.poll(() => vi.mocked(downloadBlob).mock.calls.length).toBe(1)
   expect(vi.mocked(downloadBlob).mock.calls[0]![0]).toBe(fetched)
-  await expect.element(page.getByText(exportLeftOut(1))).toBeVisible()
+  await expect.element(page.getByRole('alertdialog').getByText(exportLeftOut(1))).toBeVisible()
   await expect.element(title(2)).not.toBeInTheDocument()
 })
 

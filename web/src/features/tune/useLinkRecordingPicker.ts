@@ -5,13 +5,19 @@ import { linkRecordings } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
 import { useConfirm } from '../../ui/Confirm'
 import type { PickerSubmit } from '../../ui/PickerSheet'
-import { useToast } from '../../ui/Toast'
+import type { ReportFailure } from '../../ui/useFailureReport'
 import { usePickerVisit, type PickerVisitState } from '../../ui/usePickerVisit'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { reportRecordingFiled, reportRecordingUnfiled } from '../recordings/reportRecordingFiled'
 import { readRecordingsWithFiles } from '../recordings/useRecordings'
-import { MOVE, moveRecordingMessage, moveToTuneTitle } from './linkRecordingCopy'
+import {
+  MOVE,
+  moveRecordingMessage,
+  moveToTuneTitle,
+  RECORDING_NOT_LINKED,
+  RECORDING_NOT_UNLINKED,
+} from './linkRecordingCopy'
 import {
   groupLinkRecordingRows,
   linkRecordingRows,
@@ -54,15 +60,16 @@ const newVisit = (): VisitLinks => ({ undos: new Map() })
 export function useLinkRecordingPicker(
   open: boolean,
   tune: { id: string; title: string },
+  /** The tune page's `useFailureReport`. */
+  report: ReportFailure,
 ): LinkRecordingPicker {
   const db = useDb()
   const analytics = useAnalytics()
   const confirm = useConfirm()
-  const toast = useToast()
   const [query, setQuery] = useState('')
   const [added, setAdded] = useState(NOTHING_ADDED)
   // A toggle keeps the visit it was made in, so its undo and its mark stay with that visit.
-  const visit = usePickerVisit(open, newVisit, toast.show)
+  const visit = usePickerVisit(open, newVisit, report)
 
   // Reset during render, not an effect, so the next open starts clean instead of flashing the
   // previous visit's search and checks for a frame.
@@ -131,7 +138,10 @@ export function useLinkRecordingPicker(
   }
 
   const toggle = (row: LinkRecordingRow) => {
-    visit.change(row.view.recording.id, (at) => (row.added ? unlink(row, at) : link(row, at)))
+    visit.change(row.view.recording.id, {
+      work: (at) => (row.added ? unlink(row, at) : link(row, at)),
+      lateFailure: { message: row.added ? RECORDING_NOT_UNLINKED : RECORDING_NOT_LINKED },
+    })
   }
 
   const submit = (): PickerSubmit => {

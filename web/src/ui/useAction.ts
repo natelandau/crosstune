@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react'
 /** What a failure says when it has no words of its own to show. */
 export const SOMETHING_WENT_WRONG = 'Something went wrong'
 
-/** The one wording for a rejection, so an inline error and a toast read the same. */
+/** The one wording for a rejection, so every inline error reads the same. */
 export function messageFor(error: unknown): string {
   return error instanceof Error ? error.message : SOMETHING_WENT_WRONG
 }

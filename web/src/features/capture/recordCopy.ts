@@ -9,6 +9,8 @@ export const NOT_SAVED_MESSAGE = 'The recording is not saved.'
 export const DISCARD = 'Discard'
 export const STOP = 'Stop'
 export const DONE = 'Done'
+/** The alert's title when a recording stopped on its own and was saved. */
+export const RECORDING_STOPPED = 'Recording stopped'
 export const INTERRUPTED_MESSAGE =
   'Recording interrupted. The phone locked or another app took the microphone. Stop to keep what you have, or wait for it to resume.'
 export const FILING_UNDER = 'Filing under'

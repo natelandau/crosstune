@@ -59,3 +59,8 @@ export function STEREO_EDGE_VALUE(band: string, pan: number): string {
   if (pan === 0) return band
   return `${band}, ${Math.abs(pan)} ${pan < 0 ? STEREO_EDGE_LEFT : STEREO_EDGE_RIGHT}`
 }
+
+/** A setting change that could not be stored. */
+export const SPEED_NOT_SAVED = 'The speed could not be saved.'
+export const PITCH_NOT_SAVED = 'The pitch could not be saved.'
+export const ISOLATE_NOT_SAVED = 'The isolate setting could not be saved.'
