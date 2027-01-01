@@ -1,14 +1,21 @@
 import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { page } from 'vitest/browser'
 import { recordingAnalytics } from '../../usage/testing'
+import { updateRecording } from '../../commands/recordings'
 import type { LocalRecording } from '../../db/types'
 import { openTestDb } from '../../test/db'
 import { dataProviders, fakePlaybackEngine } from '../../test/providers'
+import { renderWithProviders } from '../../test/render'
 import { recordingRow } from '../../test/rows'
 import { DEFAULT_ISOLATE, isolateFromRow } from '../player/isolate/isolateSetting'
 import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
+import { ConfirmProvider } from '../../ui/Confirm'
+import { SPEED_NOT_SAVED } from './practiceCopy'
 import { usePracticeSettings } from './usePracticeSettings'
+
+vi.mock('../../commands/recordings', { spy: true })
 
 async function mount(overrides: Partial<LocalRecording> = {}) {
   const db = openTestDb()
@@ -18,19 +25,18 @@ async function mount(overrides: Partial<LocalRecording> = {}) {
   const engine = fakePlaybackEngine()
   onTestFinished(() => engine.dispose())
   const data = dataProviders({ db, analytics })
-  const hook = renderHook(
-    () => usePracticeSettings({ recording, onError: () => {}, toast: () => {} }),
-    {
-      wrapper: ({ children }: { children: ReactNode }) =>
-        data({
-          children: (
+  const hook = renderHook(() => usePracticeSettings({ recording, onError: () => {} }), {
+    wrapper: ({ children }: { children: ReactNode }) =>
+      data({
+        children: (
+          <ConfirmProvider>
             <PlaybackEngineContext.Provider value={engine}>
               {children}
             </PlaybackEngineContext.Provider>
-          ),
-        }),
-    },
-  )
+          </ConfirmProvider>
+        ),
+      }),
+  })
   return { db, analytics, hook, engine }
 }
 
@@ -172,4 +178,31 @@ it('isolate_changed reports no stereo range on a mono recording', async () => {
         props: { effect: 'mute', uses_stereo: false, uses_frequency: true, recording_id: 'rec-1' },
       },
     ])
+})
+
+it('says in an alert that the speed was not saved once practice has closed', async () => {
+  const engine = fakePlaybackEngine()
+  onTestFinished(() => engine.dispose())
+  const Data = dataProviders({ db: openTestDb() })
+  let changeSpeed!: (percent: number) => void
+  function Practice() {
+    ;({ changeSpeed } = usePracticeSettings({
+      recording: recordingRow('rec-1'),
+      onError: () => {},
+    }))
+    return null
+  }
+  const tree = (open: boolean) => (
+    <Data>
+      <PlaybackEngineContext.Provider value={engine}>
+        {open && <Practice />}
+      </PlaybackEngineContext.Provider>
+    </Data>
+  )
+  const view = renderWithProviders(tree(true))
+  vi.mocked(updateRecording).mockRejectedValueOnce(new Error('Disk full'))
+  act(() => changeSpeed(80))
+  // Leaving writes the value still settling at once.
+  view.rerender(tree(false))
+  await expect.element(page.getByRole('alertdialog').getByText(SPEED_NOT_SAVED)).toBeVisible()
 })

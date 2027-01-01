@@ -6,14 +6,14 @@ import { BackLink, PaneBar } from '../../layout/PaneBar'
 import { tuneHomePath } from '../../layout/tuneHome'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { TextField } from '../../ui/form/TextField'
-import { useToast } from '../../ui/Toast'
-import { messageFor, useAction } from '../../ui/useAction'
+import { useFailureReport } from '../../ui/useFailureReport'
 import { useLatest } from '../../ui/useLatest'
 import { onPageLeave } from '../player/activity'
 import { markKeyFocus } from './freshTune'
 import { newTuneSource } from './newTuneState'
 import { TUNE_TITLE_LABEL } from './tuneFormCopy'
 import { TUNE_COLUMN } from './tuneColumn'
+import { TUNE_NOT_ADDED, tuneNotAddedMessage } from './tuneScreenCopy'
 import { useAddTune } from './useAddTune'
 
 const CATALOG = destination('catalog')
@@ -27,32 +27,37 @@ const CATALOG = destination('catalog')
 export function NewTunePage() {
   const navigate = useNavigate()
   const source = newTuneSource(useLocation().state)
-  const { error, run } = useAction()
   const addTune = useAddTune()
-  const toast = useToast()
+  const [error, setError] = useState<string | null>(null)
+  const reportFailure = useFailureReport(setError)
   const [title, setTitle] = useState('')
   // Settled once a create starts, by Enter or by leaving, so nothing creates the tune twice.
   const submitted = useRef(false)
   const mounted = useRef(true)
 
+  /** Creates the tune, resolving to its id, or to null once a failure is reported. */
+  const add = async (typed: string): Promise<string | null> => {
+    submitted.current = true
+    setError(null)
+    try {
+      return await addTune({ title: typed, source })
+    } catch {
+      submitted.current = false
+      void reportFailure({ message: TUNE_NOT_ADDED, alertMessage: tuneNotAddedMessage(typed) })
+      return null
+    }
+  }
+
   // Closing or hiding the tab leaves the page too. The tune is made as the tab goes, best effort
   // since the browser may stop the write, and takes the page's place if the tab comes back.
-  const hide = () => {
+  const hide = async () => {
     const next = title.trim()
     if (!next || submitted.current) return
-    submitted.current = true
-    addTune({ title: next, source }).then(
-      (tuneId) => {
-        if (mounted.current) void navigate(tuneHomePath(tuneId), { replace: true })
-      },
-      (caught: unknown) => {
-        submitted.current = false
-        toast.show(messageFor(caught))
-      },
-    )
+    const tuneId = await add(next)
+    if (tuneId && mounted.current) void navigate(tuneHomePath(tuneId), { replace: true })
   }
   const hideRef = useLatest(hide)
-  useEffect(() => onPageLeave(() => hideRef.current()), [hideRef])
+  useEffect(() => onPageLeave(() => void hideRef.current()), [hideRef])
 
   useEffect(() => {
     mounted.current = true
@@ -61,34 +66,25 @@ export function NewTunePage() {
     }
   }, [])
 
-  const latest = useLatest({ title, source, addTune })
+  const latest = useLatest({ title, add })
   useEffect(
     () => () => {
-      const { title: typed, source: from, addTune: add } = latest.current
-      const next = typed.trim()
+      const next = latest.current.title.trim()
       if (!next || submitted.current) return
       // Leaving the page creates what was typed, and the navigation that left it stays.
-      add({ title: next, source: from }).catch((caught: unknown) => toast.show(messageFor(caught)))
+      void latest.current.add(next)
     },
-    [latest, toast],
+    [latest],
   )
 
-  const create = () => {
+  const create = async () => {
     const next = title.trim()
     if (!next || submitted.current) return
-    submitted.current = true
-    run(async () => {
-      try {
-        const tuneId = await addTune({ title: next, source })
-        // Left while the tune was made: wherever the musician went is kept.
-        if (!mounted.current) return
-        markKeyFocus(tuneId)
-        void navigate(tuneHomePath(tuneId), { replace: true })
-      } catch (caught) {
-        submitted.current = false
-        throw caught
-      }
-    })
+    const tuneId = await add(next)
+    // Left while the tune was made: wherever the musician went is kept.
+    if (!tuneId || !mounted.current) return
+    markKeyFocus(tuneId)
+    void navigate(tuneHomePath(tuneId), { replace: true })
   }
 
   return (
@@ -100,7 +96,7 @@ export function NewTunePage() {
             className={`flex flex-col gap-2 ${TUNE_COLUMN}`}
             onSubmit={(event) => {
               event.preventDefault()
-              create()
+              void create()
             }}
           >
             <TextField

@@ -3,7 +3,6 @@ import { renderHook } from '@testing-library/react'
 import Dexie from 'dexie'
 import type { ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
 import { usePlanOrUnknown } from '../../billing/usePlan'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
@@ -11,8 +10,6 @@ import { dataProviders } from '../../test/providers'
 import { entitlementRow, oldestRecordings, recordingRow } from '../../test/rows'
 import { ToastProvider } from '../../ui/Toast'
 import { recordingAnalytics } from '../../usage/testing'
-import { SIZE_LIMIT } from '../capture/recordingSession'
-import { BUY_PREMIUM, lastPlaceFilled } from './planCopy'
 import { useLastPlaceReport } from './useLastPlaceReport'
 
 vi.mock('@sentry/react', { spy: true })
@@ -45,23 +42,11 @@ async function setup() {
 it.each([
   { error: new Dexie.DatabaseClosedError(), captured: 0 },
   { error: new Error('read failed'), captured: 1 },
-])(
-  'still shows what a save has to say when the recordings cannot be read ($error.message)',
-  async ({ error, captured }) => {
-    const { report } = await setup()
-    vi.spyOn(db.recordings, 'toArray').mockRejectedValue(error)
-    await report(['r1'], SIZE_LIMIT)
-    await expect.element(page.getByText(SIZE_LIMIT)).toBeVisible()
-    expect(Sentry.captureException).toHaveBeenCalledTimes(captured)
-  },
-)
-
-it('joins what a save has to say with the last place it took', async () => {
-  await db.recordings.bulkPut([...oldestRecordings(4), recordingRow('r1')])
+])('settles when the recordings cannot be read ($error.message)', async ({ error, captured }) => {
   const { report } = await setup()
-  await report(['r1'], SIZE_LIMIT)
-  await expect.element(page.getByText(`${SIZE_LIMIT} ${lastPlaceFilled(5)}`)).toBeVisible()
-  await expect.element(page.getByRole('button', { name: BUY_PREMIUM })).toBeVisible()
+  vi.spyOn(db.recordings, 'toArray').mockRejectedValue(error)
+  await report(['r1'])
+  expect(Sentry.captureException).toHaveBeenCalledTimes(captured)
 })
 
 it.each([

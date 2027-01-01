@@ -2,7 +2,7 @@ import { page, userEvent } from 'vitest/browser'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { PullRow } from '../../api/types'
 import type * as ListsModule from '../../commands/lists'
-import { deleteList, moveItem } from '../../commands/lists'
+import { deleteList, moveItem, setTuneInList } from '../../commands/lists'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem } from '../../db/types'
 import { SEARCH_TUNES, TUNE_LIST, SELECT_TUNES, addTypedTitleLabel } from '../catalog/catalogCopy'
@@ -16,6 +16,7 @@ import {
   EMPTY_LIST_TITLE,
   LIST_GONE,
   LIST_NAME_LABEL,
+  LIST_NOT_CHANGED,
   NEW_LIST_TITLE,
   NO_LISTS_TITLE,
   NOT_PLAYABLE,
@@ -437,6 +438,24 @@ it('adds tunes from the picker, and takes one in the list back out', async () =>
   await expect.element(dialog).not.toBeInTheDocument()
   await expect.poll(rowTitles).toContain('Big Sciota')
   await expect.poll(rowTitles).not.toContain('Cluck Old Hen')
+})
+
+it('says on the list when a tune picked before Done could not be added', async () => {
+  await mount('/lists/l1', WIDE)
+  let refuse = () => {}
+  vi.mocked(setTuneInList).mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        refuse = () => reject(new Error('Disk full'))
+      }),
+  )
+  await page.getByRole('button', { name: ADD_TUNES }).click()
+  const dialog = page.getByRole('dialog', { name: ADD_TUNES })
+  await dialog.getByRole('row', { name: addTuneName('Big Sciota'), exact: true }).click()
+  await dialog.getByRole('button', { name: DONE }).click()
+  await expect.element(dialog).not.toBeInTheDocument()
+  refuse()
+  await expect.element(page.getByRole('alert')).toHaveTextContent(LIST_NOT_CHANGED)
 })
 
 it('the list picker adds a new tune and stays open', async () => {

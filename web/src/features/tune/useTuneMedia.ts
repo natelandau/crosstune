@@ -73,6 +73,7 @@ export interface TuneMediaData {
   empty: boolean
   /** One line for every refusal a row action, a share, or a retry reports. */
   error: string | null
+  setError: (message: string) => void
   /** True while a row action is in flight. */
   pending: boolean
   retry: (view: RecordingView, kind: 'upload' | 'transcode') => void
@@ -299,6 +300,10 @@ export function useTuneMedia(
     })
   }
 
+  const openLinking = () => {
+    setUploadError(null)
+    setLinking(true)
+  }
   const findItem: MenuItem = { ...find, refused: online ? undefined : SEARCH_NEEDS_CONNECTION }
 
   return {
@@ -318,6 +323,7 @@ export function useTuneMedia(
     }),
     empty: recordings.length === 0 && links.length === 0,
     error: error ?? recordingExport.error,
+    setError: setUploadError,
     pending,
     retry,
     addItems: [
@@ -326,7 +332,7 @@ export function useTuneMedia(
         icon: CircleDot,
         onPress: () => startRecording({ tuneId, source: 'tune' }),
       },
-      { label: LINK_RECORDING_ITEM, icon: AudioWaveform, onPress: () => setLinking(true) },
+      { label: LINK_RECORDING_ITEM, icon: AudioWaveform, onPress: openLinking },
       { label: PASTE_LINK, icon: Link, onPress: () => setPasting(true) },
       findItem,
     ],

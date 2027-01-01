@@ -1,6 +1,7 @@
 import type { CalendarDay } from '../../ui/form/calendarDay'
 import { expect, it, vi } from 'vitest'
 import { page, userEvent, type Locator } from 'vitest/browser'
+import { updateRecording } from '../../commands/recordings'
 import { createTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
 import { recordingPath } from '../../layout/tuneHome'
@@ -47,8 +48,13 @@ import {
   SOURCE_LABEL,
 } from './recordingPageCopy'
 import { ADD_DETAIL } from '../tune/attributeCopy'
+import { RECORDING_NOT_LINKED } from '../tune/linkRecordingCopy'
+import { tuneNotAddedMessage } from '../tune/tuneScreenCopy'
 import { KEY, spokenKey } from '../../ui/keyName'
 import { NAME_LABEL, renameTitle } from '../names/namesCopy'
+
+vi.mock('../../commands/recordings', { spy: true })
+vi.mock('../../commands/tunes', { spy: true })
 
 const TUNE_PATH = '/catalog/t1'
 const FAST = 'Fast version'
@@ -187,6 +193,31 @@ it('files under a tune made from the typed title, staying on the page', async ()
     .toMatchObject({ source: 'recording' })
   await expect.poll(() => sent(analytics, 'recording_filed')).toHaveLength(1)
   await expect.element(title()).toBeVisible()
+})
+
+it.each([
+  {
+    refused: 'the tune is',
+    refuse: () => vi.mocked(createTune).mockRejectedValueOnce(new Error('Disk full')),
+    message: tuneNotAddedMessage('Sally Goodin'),
+  },
+  {
+    refused: 'only its link is',
+    refuse: () => vi.mocked(updateRecording).mockRejectedValueOnce(new Error('Disk full')),
+    message: RECORDING_NOT_LINKED,
+  },
+])('says in Details when a tune made there cannot be used: $refused refused', async (refusal) => {
+  await mount()
+  refusal.refuse()
+  await row(LINKED_TUNE_LABEL, 'Old Joe Clark').click()
+  const picker = editor(LINKED_TUNE_LABEL)
+  await picker.getByRole('searchbox', { name: SEARCH_TUNES }).fill('Sally Goodin')
+  await picker
+    .getByRole('button', {
+      name: addTypedTitleLabel({ kind: 'create', title: 'Sally Goodin', another: false }),
+    })
+    .click()
+  await expect.element(attributes().getByRole('alert')).toHaveTextContent(refusal.message)
 })
 
 it('unfiles from the Linked Tune row', async () => {

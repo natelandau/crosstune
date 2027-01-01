@@ -49,6 +49,8 @@ type Alert = (options: AlertOptions) => Promise<void>
 /** A question, or with `alert` a failure the musician acknowledges with OK alone. */
 interface Shown extends ConfirmOptions {
   alert?: boolean
+  /** Waits for its turn behind an open dialog, where a question is declined. */
+  waits?: boolean
   option?: ConfirmOption
 }
 
@@ -57,6 +59,13 @@ type Token = object
 interface Owner {
   token: Token
   settle: (answer: ConfirmAnswer) => void
+}
+
+/** A failure alert held until the dialogs before it have closed. */
+interface WaitingAlert {
+  options: Shown
+  token: Token
+  resolve: (answer: ConfirmAnswer) => void
 }
 
 const DECLINED: ConfirmAnswer = { confirmed: false, optionChosen: false }
@@ -104,10 +113,31 @@ export function useAlert(): Alert {
   )
 }
 
-function useAsk(hook: string): (options: Shown) => Promise<ConfirmAnswer> {
+/**
+ * Like `useAlert`, for a failure that must be read whatever else happens: it waits while another
+ * dialog is open, and stays when the component that raised it unmounts. Screens report through
+ * `useFailureReport`, which picks between this and their own error line.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useFailureAlert(): (options: Omit<AlertOptions, 'signal'>) => Promise<void> {
+  const { ask } = useConfirmApi('useFailureAlert')
+  return useCallback(
+    async (options) => {
+      // A token of its own, so no unmounting component withdraws it.
+      await ask({ ...options, action: OK, alert: true, waits: true }, {})
+    },
+    [ask],
+  )
+}
+
+function useConfirmApi(hook: string): ConfirmApi {
   const api = useContext(ConfirmContext)
   if (!api) throw new Error(`${hook} needs a ConfirmProvider`)
-  const { ask, withdraw } = api
+  return api
+}
+
+function useAsk(hook: string): (options: Shown) => Promise<ConfirmAnswer> {
+  const { ask, withdraw } = useConfirmApi(hook)
   // One token per hook instance, so a declined repeat call still withdraws the open question.
   const [token] = useState<Token>(() => ({}))
   // A question whose asker has gone has no target left to act on, so it answers no.
@@ -232,39 +262,59 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<{ options: Shown; open: boolean } | null>(null)
   const owner = useRef<Owner | null>(null)
 
-  const ask = useCallback<ConfirmApi['ask']>((options, token) => {
-    // A second call before the first is answered is one impatient double press, not a second
-    // question, so it declines at once instead of stacking another dialog.
-    if (owner.current || options.signal?.aborted) return Promise.resolve(DECLINED)
-    return new Promise<ConfirmAnswer>((resolve) => {
-      const mine: Owner = {
-        token,
-        settle: (answer) => {
-          options.signal?.removeEventListener('abort', withdrawMine)
-          owner.current = null
-          setShown((current) => current && { ...current, open: false })
-          resolve(answer)
-        },
-      }
-      // Compared by identity, so a later question from the same asker is never closed by an
-      // earlier question's signal.
-      function withdrawMine() {
-        if (owner.current === mine) mine.settle(DECLINED)
-      }
-      options.signal?.addEventListener('abort', withdrawMine, { once: true })
-      owner.current = mine
-      setShown({ options, open: true })
-    })
+  const waiting = useRef<WaitingAlert[]>([])
+
+  const present = useCallback(({ options, token, resolve }: WaitingAlert) => {
+    const mine: Owner = {
+      token,
+      settle: (answer) => {
+        options.signal?.removeEventListener('abort', withdrawMine)
+        owner.current = null
+        setShown((current) => current && { ...current, open: false })
+        resolve(answer)
+      },
+    }
+    // Compared by identity, so a later question from the same asker is never closed by an
+    // earlier question's signal.
+    function withdrawMine() {
+      if (owner.current === mine) mine.settle(DECLINED)
+    }
+    options.signal?.addEventListener('abort', withdrawMine, { once: true })
+    owner.current = mine
+    setShown({ options, open: true })
   }, [])
+
+  // Run once a dialog has left the page, so a double press on its button never closes the next
+  // alert unread.
+  const presentNext = useCallback(() => {
+    if (owner.current) return
+    const next = waiting.current.shift()
+    if (next) present(next)
+  }, [present])
+
+  const ask = useCallback<ConfirmApi['ask']>(
+    (options, token) => {
+      if (options.signal?.aborted) return Promise.resolve(DECLINED)
+      if (options.waits && (owner.current || waiting.current.length > 0)) {
+        return new Promise((resolve) => waiting.current.push({ options, token, resolve }))
+      }
+      // A second call before the first is answered is one impatient double press, not a second
+      // question, so it declines at once instead of stacking another dialog.
+      if (owner.current) return Promise.resolve(DECLINED)
+      return new Promise((resolve) => present({ options, token, resolve }))
+    },
+    [present],
+  )
 
   const withdraw = useCallback<ConfirmApi['withdraw']>((token) => {
     if (owner.current?.token === token) owner.current.settle(DECLINED)
   }, [])
 
-  // A provider that goes takes its open question with it, answered no.
+  // A provider that goes takes its open question and its waiting alerts with it, answered no.
   useEffect(
     () => () => {
       owner.current?.settle(DECLINED)
+      for (const { resolve } of waiting.current.splice(0)) resolve(DECLINED)
     },
     [],
   )
@@ -284,6 +334,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           onOpenChange={(open) => {
             if (!open) onAnswer(false)
           }}
+          onClosed={presentNext}
           title={options?.title ?? ''}
           height="fit"
           describedBy={messageId}
@@ -308,7 +359,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           )}
         </Sheet>
       ) : (
-        <AnimatePresence>
+        <AnimatePresence onExitComplete={presentNext}>
           {shown?.open && <PointerAlert key="alert" options={shown.options} onAnswer={onAnswer} />}
         </AnimatePresence>
       )}

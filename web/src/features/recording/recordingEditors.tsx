@@ -21,6 +21,7 @@ import { useClosingEditor } from '../../ui/attributes/useClosingEditor'
 import { useFocusWhenReplaced } from '../../ui/useFocusWhenReplaced'
 import { Button } from '../../ui/Button'
 import { ErrorLine } from '../../ui/ErrorLine'
+import { useFailureReport, type ReportFailure } from '../../ui/useFailureReport'
 import { deviceToday, type CalendarDay } from '../../ui/form/calendarDay'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { Group } from '../../ui/form/Group'
@@ -124,6 +125,7 @@ export function RecordingDetails({
   const db = useDb()
   const recordingId = view.recording.id
   const write = useRecordingAttributeWrite(recordingId)
+  const reportNewTuneFailure = useFailureReport(write.setError)
   // Its own, so a refused location shows under the location rather than under the rows.
   const locationWrite = useRecordingAttributeWrite(recordingId)
   const editing = useClosingEditor<'tune' | 'location'>()
@@ -139,6 +141,10 @@ export function RecordingDetails({
     () => locationBox.current ?? addLocationButton.current,
     hasPlace,
   )
+  const openTune = () => {
+    write.setError(null)
+    editing.open('tune')
+  }
   const openLocation = () => {
     locationFocus.arm(locationBox.current ?? addLocationButton.current)
     editing.open('location')
@@ -146,7 +152,7 @@ export function RecordingDetails({
   const adding = useClosingEditor<AddableRecordingDetail>()
   const loadedInstruments = useInstruments()
   const rows = recordingRows(view, {
-    openTune: () => editing.open('tune'),
+    openTune,
     played: loadedInstruments,
   })
   const instruments = loadedInstruments ?? NO_INSTRUMENTS
@@ -199,7 +205,7 @@ export function RecordingDetails({
             fullWidth
             onPress={() => {
               tuneFocus.arm(linkButton.current)
-              editing.open('tune')
+              openTune()
             }}
           />
         </div>
@@ -294,6 +300,7 @@ export function RecordingDetails({
           isOpen={editing.editor.open}
           onClose={() => editing.onOpenChange(false)}
           onClosed={editing.onClosed}
+          reportCreateFailure={reportNewTuneFailure}
           onFile={(tuneId) => {
             // Opened from the tune row, which an unfiling then replaces with Link to Tune….
             if (tuneRow.current) tuneFocus.arm(tuneRow.current)
@@ -394,14 +401,17 @@ function RecordingTuneSheet({
   onClose,
   onClosed,
   onFile,
+  reportCreateFailure,
 }: {
   view: RecordingView
   isOpen: boolean
   onClose: () => void
   onClosed: () => void
   onFile: (tuneId: string | null) => void
+  /** The page's own, since a create outlives this sheet. */
+  reportCreateFailure: ReportFailure
 }) {
-  const file = useFileRecording(view.recording.id, 'recording')
+  const file = useFileRecording(view.recording.id, 'recording', reportCreateFailure)
   return (
     <TunePickerSheet
       title={LINKED_TUNE_LABEL}

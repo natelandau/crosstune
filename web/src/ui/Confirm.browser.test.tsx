@@ -4,7 +4,15 @@ import { page, userEvent } from 'vitest/browser'
 import { useDeleteAndLeave } from './useDeleteAndLeave'
 import { renderWithProviders } from '../test/render'
 import { Button } from './Button'
-import { CANCEL, DELETE, OK, useAlert, useConfirm, useConfirmWithOption } from './Confirm'
+import {
+  CANCEL,
+  DELETE,
+  OK,
+  useAlert,
+  useConfirm,
+  useConfirmWithOption,
+  useFailureAlert,
+} from './Confirm'
 import type { ActionTone } from './buttonTone'
 import type { ConfirmAnswer } from './confirmQuestion'
 
@@ -163,4 +171,61 @@ it.each<[ActionTone, string]>([
   renderWithProviders(<TonePage tone={tone} />, { density: 'pointer' })
   await page.getByRole('button', { name: 'Ask' }).click()
   await expect.element(page.getByRole('button', { name: focused })).toHaveFocus()
+})
+
+/** A page whose press asks a question and raises two failures, then leaves the screen. */
+function FailingPage() {
+  const [open, setOpen] = useState(true)
+  return open ? <Failing onLeave={() => setOpen(false)} /> : <p>Left</p>
+}
+
+function Failing({ onLeave }: { onLeave: () => void }) {
+  const confirm = useConfirm()
+  const alertFailure = useFailureAlert()
+  return (
+    <>
+      <Button
+        label="Ask and fail"
+        onPress={() => {
+          void confirm({ title: 'Delete a?', message: 'It goes.', action: DELETE })
+          void alertFailure({ title: 'It failed', message: 'First failure.' })
+          void alertFailure({ title: 'It failed', message: 'Second failure.' })
+        }}
+      />
+      <Button
+        label="Fail and leave"
+        onPress={() => {
+          void alertFailure({ title: 'It failed', message: 'First failure.' })
+          onLeave()
+        }}
+      />
+    </>
+  )
+}
+
+it.each(['touch', 'pointer'] as const)(
+  'shows each failure in turn after the dialog before it on %s',
+  async (density) => {
+    renderWithProviders(<FailingPage />, { density })
+    await page.getByRole('button', { name: 'Ask and fail' }).click()
+    await expect.element(page.getByText('It goes.')).toBeVisible()
+    expect(page.getByText('First failure.').query()).toBeNull()
+
+    await page.getByRole('button', { name: CANCEL }).click()
+    await expect.element(page.getByText('First failure.')).toBeVisible()
+    expect(page.getByText('Second failure.').query()).toBeNull()
+
+    await page.getByRole('button', { name: OK }).click()
+    await expect.element(page.getByText('Second failure.')).toBeVisible()
+    await page.getByRole('button', { name: OK }).click()
+    await expect.element(page.getByText('Second failure.')).not.toBeInTheDocument()
+  },
+)
+
+it('keeps a failure on screen after the component that raised it is gone', async () => {
+  renderWithProviders(<FailingPage />)
+  await page.getByRole('button', { name: 'Fail and leave' }).click()
+  // An open dialog hides the page from roles, never from text.
+  await expect.element(page.getByText('Left')).toBeInTheDocument()
+  await expect.element(page.getByText('First failure.')).toBeVisible()
 })

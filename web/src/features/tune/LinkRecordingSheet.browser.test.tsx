@@ -84,6 +84,7 @@ async function mount() {
             onClose={onClose}
             storage={null}
             localOnlyRows={undefined}
+            report={async () => {}}
           />
         </TuneQueueStartContext>
       </PlayerContext.Provider>

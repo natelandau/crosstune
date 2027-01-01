@@ -33,7 +33,13 @@ async function mountPicker(tunes: { title: string; archived?: boolean }[], inLis
   renderWithProviders(
     <Data>
       <TuneFormProvider>
-        <AddTunesSheet listId={listId} taken={taken} isOpen onOpenChange={() => {}} />
+        <AddTunesSheet
+          listId={listId}
+          taken={taken}
+          isOpen
+          onOpenChange={() => {}}
+          report={async () => {}}
+        />
       </TuneFormProvider>
     </Data>,
   )

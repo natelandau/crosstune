@@ -1,6 +1,6 @@
 import { page, userEvent } from 'vitest/browser'
 import type { ReactElement } from 'react'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
 import { RECORD_LABEL, RECORD_TEXT, TAB_BAR } from '../../layout/tabs'
@@ -14,7 +14,8 @@ import {
   NEW_RECORDING,
   STOP,
 } from './recordCopy'
-import { recordingPlace } from '../plan/planCopy'
+import { lastPlaceFilled, recordingPlace } from '../plan/planCopy'
+import { PARTIAL_SAVE } from './recordingSession'
 import { RECORDINGS_SECTION } from '../tune/tuneScreenCopy'
 import { RECORD } from '../tune/tuneMediaCopy'
 import { emulateReducedMotion } from '../../test/reducedMotion'
@@ -24,13 +25,13 @@ import {
   fakeLocationPermissionForTest,
   type FakeLocationPermission,
 } from '../../test/fakeLocationPermission'
-import { CANCEL, CONTINUE } from '../../ui/confirmCopy'
+import { CANCEL, CONTINUE, OK } from '../../ui/confirmCopy'
 import { dragDown } from '../../test/gestures'
 
 import { seen } from '../../test/events'
 import { pressBackdrop } from '../../test/pressPage'
 import { renderApp } from '../../test/renderApp'
-import { entitlementRow } from '../../test/rows'
+import { entitlementRow, oldestRecordings } from '../../test/rows'
 import { TUNE } from '../tune/tunePageCopy'
 
 const PHONE = { width: 390, height: 844 }
@@ -255,6 +256,28 @@ it("saves on Stop and slides the new recording into the tune's recordings", asyn
   await expect.element(recordings.getByRole('row')).toHaveAttribute('data-new')
   // Already on the tune's page, so nothing was pushed.
   expect(path(router)()).toBe(`/catalog/${tuneId}`)
+})
+
+it('says what a partly saved recording lost, then that it took the last free place', async () => {
+  fakeMediaForTest()
+  const db = openTestDb()
+  await db.entitlements.put(entitlementRow())
+  await db.recordings.bulkPut(oldestRecordings(4))
+  await renderApp({ path: '/catalog', db, frame: PHONE, density: 'touch' })
+  await page.getByRole('button', { name: RECORD_LABEL }).click()
+  await expect.element(sheet().getByRole('timer')).toBeVisible()
+  FakeRecorder.instances[0]!.emit('first')
+  await expect.poll(() => db.recording_chunks.count()).toBe(1)
+  vi.spyOn(db.recording_chunks, 'put').mockRejectedValueOnce(new Error('Disk full'))
+
+  await sheet().getByRole('button', { name: STOP }).click()
+
+  await expect.element(page.getByText(PARTIAL_SAVE)).toBeVisible()
+  await expect.element(sheet()).not.toBeInTheDocument()
+  const lastPlace = page.getByText(lastPlaceFilled(5))
+  expect(lastPlace.query()).toBeNull()
+  await page.getByRole('button', { name: OK, exact: true }).click()
+  await expect.element(lastPlace).toBeVisible()
 })
 
 it('records from the sidebar capsule at 1280 and goes to Recordings once saved', async () => {

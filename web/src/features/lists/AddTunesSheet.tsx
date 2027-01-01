@@ -1,7 +1,7 @@
 import { TunePickerSheet } from '../catalog/TunePickerSheet'
 import { ADD_TUNES, addTuneName, PICKER_HINT, removeTuneName } from './listsCopy'
 import { useTunePicker } from './useTunePicker'
-import { useToast } from '../../ui/Toast'
+import type { ReportFailure } from '../../ui/useFailureReport'
 
 /**
  * Adds tunes to one list, several in one visit. A press on a tune already in the list takes it
@@ -12,15 +12,17 @@ export function AddTunesSheet({
   taken,
   isOpen,
   onOpenChange,
+  report,
 }: {
   listId: string
   /** The user tune ids already in the list, from the screen's own read of it. */
   taken?: ReadonlySet<string>
   isOpen: boolean
   onOpenChange: (open: boolean) => void
+  /** The page's `useFailureReport`, for a change that fails once the sheet has closed. */
+  report: ReportFailure
 }) {
-  const toast = useToast()
-  const picker = useTunePicker(isOpen, listId, { toast: toast.show, taken })
+  const picker = useTunePicker(isOpen, listId, { report, taken })
 
   return (
     <TunePickerSheet

@@ -1,5 +1,6 @@
 import { page, userEvent } from 'vitest/browser'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { linkRecordings } from '../../commands/recordings'
 import { deleteTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalTune } from '../../db/types'
@@ -74,7 +75,12 @@ import {
   RECORD,
   REMOVE,
 } from './tuneMediaCopy'
-import { LINK_RECORDING_ITEM, LINK_RECORDING_TITLE, linkRecordingName } from './linkRecordingCopy'
+import {
+  LINK_RECORDING_ITEM,
+  LINK_RECORDING_TITLE,
+  linkRecordingName,
+  RECORDING_NOT_LINKED,
+} from './linkRecordingCopy'
 import { SEARCH_NEEDS_CONNECTION } from '../links/findRecordingsCopy'
 import { destination } from '../../layout/destinations'
 import { renderApp } from '../../test/renderApp'
@@ -88,6 +94,8 @@ vi.mock('../scans/prepareImage', async (original) => {
   const actual = await original<typeof images>()
   return { ...actual, prepareImage: vi.fn(actual.prepareImage) }
 })
+
+vi.mock('../../commands/recordings', { spy: true })
 
 const PHONE = { width: 390, height: 844 }
 const WIDE = { width: 1280, height: 800 }
@@ -253,6 +261,30 @@ it.each([
   }
   await dialog.getByRole('button', { name: DONE, exact: true }).click()
   await expect.element(opener).toHaveFocus()
+})
+
+it('says on the tune page when a recording picked before Done could not be linked', async () => {
+  const db = openTestDb()
+  await seedTune(db, 't1', 'Cluck Old Hen')
+  await db.recordings.put(recordingRow('loose', { label: 'Porch jam' }))
+  let refuse = () => {}
+  vi.mocked(linkRecordings).mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        refuse = () => reject(new Error('Disk full'))
+      }),
+  )
+  await renderApp({ path: '/catalog/t1', db, frame: PHONE })
+  await tunePage().getByRole('button', { name: LINK_RECORDING_ITEM, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: LINK_RECORDING_TITLE })
+  await dialog
+    .getByRole('row', { name: /Porch jam/ })
+    .getByText('Porch jam')
+    .click()
+  await dialog.getByRole('button', { name: DONE, exact: true }).click()
+  await expect.element(dialog).not.toBeInTheDocument()
+  refuse()
+  await expect.element(tunePage().getByRole('alert')).toHaveTextContent(RECORDING_NOT_LINKED)
 })
 
 it('the add menu opens Link Recording…', async () => {

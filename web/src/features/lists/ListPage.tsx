@@ -47,6 +47,7 @@ import { useReorderAnnouncer } from '../../ui/reorder'
 import { RowList } from '../../ui/RowList'
 import { menuEntries } from '../../ui/sharedActions'
 import { useToast } from '../../ui/Toast'
+import { useFailureReport } from '../../ui/useFailureReport'
 import { ListNameSheet } from './ListNameSheet'
 import { ListPlayRow } from './ListPlayRow'
 import { ListTuneRow } from './ListTuneRow'
@@ -75,6 +76,11 @@ export function ListPage({ listId }: { listId: string }) {
     leave: () => leaveTo(LISTS.root),
   })
   const { list, items, deletingName, showArchived, instruments, notFound, error, setError } = screen
+  const reportFailure = useFailureReport(setError)
+  const openPicker = () => {
+    setError(null)
+    screen.setPicking(true)
+  }
   const { announce, region } = useReorderAnnouncer()
   const loaded = Boolean(list && items && showArchived !== undefined && instruments !== undefined)
   const hadTunes = useHadContent(loaded && screen.emptyKind === null)
@@ -145,7 +151,7 @@ export function ListPage({ listId }: { listId: string }) {
             list &&
             screen.settingsRead && (
               <>
-                <IconButton icon={Plus} label={ADD_TUNES} onPress={() => screen.setPicking(true)} />
+                <IconButton icon={Plus} label={ADD_TUNES} onPress={openPicker} />
                 <Menu
                   label={MORE_ACTIONS}
                   trigger={<IconButton ref={moreRef} icon={Ellipsis} label={MORE_ACTIONS} />}
@@ -178,13 +184,7 @@ export function ListPage({ listId }: { listId: string }) {
               icon={ListMusic}
               title={EMPTY_LIST_TITLE}
               hint={EMPTY_LIST_HINT}
-              action={
-                <Button
-                  variant="primary"
-                  label={ADD_TUNES}
-                  onPress={() => screen.setPicking(true)}
-                />
-              }
+              action={<Button variant="primary" label={ADD_TUNES} onPress={openPicker} />}
             />
           ) : screen.emptyKind === 'allArchived' ? (
             <EmptyState
@@ -224,6 +224,7 @@ export function ListPage({ listId }: { listId: string }) {
             taken={screen.taken}
             isOpen={screen.picking}
             onOpenChange={screen.setPicking}
+            report={reportFailure}
           />
           <BulkSheets
             actions={selecting.bulk}

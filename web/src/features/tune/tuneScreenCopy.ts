@@ -28,6 +28,12 @@ export function addedMessage(title: string): string {
   return `Added ${title}`
 }
 
+/** On the new tune page, which shows the title it could not add. */
+export const TUNE_NOT_ADDED = 'The tune could not be added. Try again.'
+export const tuneNotAddedMessage = (title: string) => `“${title}” could not be added. Try again.`
+/** After an Undo that could not delete the tune just added. */
+export const tuneNotDeletedMessage = (title: string) => `“${title}” could not be deleted.`
+
 /** The toast after an Undo that kept the tune, since something was added to it meanwhile. */
 export function keptMessage(title: string): string {
   return `Kept ${title}, since something was added to it`

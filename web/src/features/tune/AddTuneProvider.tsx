@@ -2,17 +2,17 @@ import type { ReactNode } from 'react'
 import { recordingTx } from '../../commands/write'
 import { useDb } from '../../db/DbProvider'
 import { useToast } from '../../ui/Toast'
-import { messageFor } from '../../ui/useAction'
+import { useFailureReport } from '../../ui/useFailureReport'
 import { markFresh } from './freshTune'
 import { tuneHasWork } from './tuneHasWork'
-import { addedMessage, keptMessage } from './tuneScreenCopy'
+import { addedMessage, keptMessage, tuneNotDeletedMessage } from './tuneScreenCopy'
 import { AddTuneContext, type AddTune } from './useAddTune'
 import { useCreateTune } from './useCreateTune'
 import { useTuneActions } from './useTuneActions'
 
 /**
  * Owns the create-with-Undo for the catalog's screens. It stays mounted across the new-tune
- * page and the tune pages, so a failed Undo has a toast to land on. Undo leaves the musician
+ * page and the tune pages, and no one page has a line for a failed Undo. Undo leaves the musician
  * where they are: the tune's own page leaves for the catalog once the tune is gone, and any
  * other page has nothing to do with it.
  */
@@ -20,6 +20,7 @@ export function AddTuneProvider({ children }: { children: ReactNode }) {
   const db = useDb()
   const tuneActions = useTuneActions()
   const toast = useToast()
+  const reportFailure = useFailureReport()
   const createTune = useCreateTune()
   const undoAdd = async (id: string, title: string) => {
     try {
@@ -35,8 +36,8 @@ export function AddTuneProvider({ children }: { children: ReactNode }) {
         return false
       })
       if (kept) toast.show(keptMessage(title))
-    } catch (caught) {
-      toast.show(messageFor(caught))
+    } catch {
+      void reportFailure({ message: tuneNotDeletedMessage(title) })
     }
   }
   const addTune: AddTune = async (options) => {

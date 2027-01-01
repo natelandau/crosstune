@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { useToast } from '../../ui/Toast'
-import { messageFor } from '../../ui/useAction'
+import type { ReportFailure } from '../../ui/useFailureReport'
 import type { Source } from '../../usage/events'
 import { useTuneMatches, type TuneMatches } from '../catalog/useTuneMatches'
+import { RECORDING_NOT_LINKED } from '../tune/linkRecordingCopy'
+import { tuneNotAddedMessage } from '../tune/tuneScreenCopy'
 import { useCreateTune } from '../tune/useCreateTune'
 
 export interface FileRecording {
@@ -16,20 +17,24 @@ export interface FileRecording {
 
 /**
  * Search for the tune a recording belongs to, or start a new one to file it under. A create
- * outlives the picker that asked for it, so a refusal shows as a toast.
+ * outlives the picker that asked for it, so a refusal goes to the page's `report`.
  */
-export function useFileRecording(recordingId: string, source: Source): FileRecording {
-  const toast = useToast()
+export function useFileRecording(
+  recordingId: string,
+  source: Source,
+  report: ReportFailure,
+): FileRecording {
   const createTune = useCreateTune()
   const [query, setQuery] = useState('')
   const matches = useTuneMatches(query)
 
   const create = (title: string) => {
-    createTune({ title, source, recordingId })
-      .then(({ filingError }) => {
-        if (filingError) toast.show(filingError)
-      })
-      .catch((caught: unknown) => toast.show(messageFor(caught)))
+    createTune({ title, source, recordingId }).then(
+      ({ filingError }) => {
+        if (filingError) void report({ message: RECORDING_NOT_LINKED })
+      },
+      () => void report({ message: tuneNotAddedMessage(title) }),
+    )
   }
 
   return { query, setQuery, matches, create }
