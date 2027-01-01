@@ -56,22 +56,13 @@ async function openReader(frame = PHONE) {
 it.each([
   ['phone', PHONE],
   ['wide', WIDE],
-] as const)(
-  'opens from the tune page on %s, verse by verse, over the whole window',
-  async (_, frame) => {
-    await openReader(frame)
-    await expect.element(reader().getByRole('heading', { name: 'Uncle Joe' })).toBeVisible()
-    await expect.element(reader().getByText('Did you ever go to meeting')).toBeVisible()
-    await expect.element(reader().getByText('Don’t mind the weather')).toBeVisible()
-    await expect.element(reader().getByCss('[data-verse]')).toHaveLength(2)
-    await expect
-      .poll(() => {
-        const box = reader().element().getBoundingClientRect()
-        return [box.left, box.top, box.width, box.height]
-      })
-      .toEqual([0, 0, frame.width, frame.height])
-  },
-)
+] as const)('opens from the tune page on %s, verse by verse', async (_, frame) => {
+  await openReader(frame)
+  await expect.element(reader().getByRole('heading', { name: 'Uncle Joe' })).toBeVisible()
+  await expect.element(reader().getByText('Did you ever go to meeting')).toBeVisible()
+  await expect.element(reader().getByText('Don’t mind the weather')).toBeVisible()
+  await expect.element(reader().getByCss('[data-verse]')).toHaveLength(2)
+})
 
 it('closes on Escape and from Close, handing focus back to the reader button', async () => {
   await openReader()

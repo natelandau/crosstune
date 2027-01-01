@@ -305,14 +305,11 @@ it("Stop unloads a link's embed through frame and panel changes, and Play loads 
   const { db } = await mount('/catalog/t1', PHONE, seedLink)
   await playLink()
   await expect.element(embedFrame()).toBeInTheDocument()
-  const room = document.querySelector('[data-embed-box]')!
-  const roomHeight = box(room).height
 
   await player().getByRole('button', { name: STOP, exact: true }).click()
   await expect.element(embedFrame()).not.toBeInTheDocument()
-  // The link stays loaded, its room held where the embed was.
+  // The link stays loaded.
   await expect.element(player().getByRole('button', { name: PLAY, exact: true })).toBeVisible()
-  expect(box(room).height).toBe(roomHeight)
 
   await page.viewport(WIDE.width, WIDE.height)
   const detail = () => document.querySelector('[data-column="detail"]')

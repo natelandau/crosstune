@@ -236,21 +236,30 @@ it('a second tap lands on the root while the first tap is still loading', async 
 const mainShown = (name: string) =>
   expect.element(page.getByRole('main', { name, exact: true })).toBeVisible()
 
-it('the account button opens Settings and Back returns to the last tab', async () => {
-  const { router } = await renderApp({ path: '/lists', db: await seededDb() })
-  const LISTS = destination('lists')
-  await page
-    .getByRole('main', { name: LISTS.label, exact: true })
-    .getByRole('link', { name: ACCOUNT_BUTTON, exact: true })
-    .click()
-  await mainShown(SETTINGS.label)
-  await expect.poll(at(router)).toBe(SETTINGS.root)
-  await page
-    .getByRole('main', { name: SETTINGS.label, exact: true })
-    .getByRole('link', { name: LISTS.label, exact: true })
-    .click()
-  await expect.poll(at(router)).toBe(LISTS.root)
-})
+it.each(['lists', 'tuner'] as const)(
+  'the account button opens Settings from %s and Back returns there',
+  async (from) => {
+    const { label, root } = destination(from)
+    const { router } = await renderApp({
+      path: root,
+      db: await seededDb(),
+      wrap: (app) => (
+        <TunerMicContext.Provider value={fakeTunerMic().deps}>{app}</TunerMicContext.Provider>
+      ),
+    })
+    await page
+      .getByRole('main', { name: label, exact: true })
+      .getByRole('link', { name: ACCOUNT_BUTTON, exact: true })
+      .click()
+    await mainShown(SETTINGS.label)
+    await expect.poll(at(router)).toBe(SETTINGS.root)
+    await page
+      .getByRole('main', { name: SETTINGS.label, exact: true })
+      .getByRole('link', { name: label, exact: true })
+      .click()
+    await expect.poll(at(router)).toBe(root)
+  },
+)
 
 it('the account button reopens Settings where it was left, and Back still reaches the tab', async () => {
   const { router } = await renderApp({ path: '/lists', db: await seededDb() })
@@ -276,28 +285,6 @@ it('the account button reopens Settings where it was left, and Back still reache
   await expect.poll(at(router)).toBe(SETTINGS.root)
   await main(SETTINGS.label).getByRole('link', { name: LISTS.label, exact: true }).click()
   await expect.poll(at(router)).toBe(LISTS.root)
-})
-
-it('Back from Settings opened on the tuner returns to the tuner', async () => {
-  const { router } = await renderApp({
-    path: '/tuner',
-    db: await seededDb(),
-    wrap: (app) => (
-      <TunerMicContext.Provider value={fakeTunerMic().deps}>{app}</TunerMicContext.Provider>
-    ),
-  })
-  const TUNER = destination('tuner')
-  await page
-    .getByRole('main', { name: TUNER.label, exact: true })
-    .getByRole('link', { name: ACCOUNT_BUTTON, exact: true })
-    .click()
-  await mainShown(SETTINGS.label)
-  await expect.poll(at(router)).toBe(SETTINGS.root)
-  await page
-    .getByRole('main', { name: SETTINGS.label, exact: true })
-    .getByRole('link', { name: TUNER.label, exact: true })
-    .click()
-  await expect.poll(at(router)).toBe(TUNER.root)
 })
 
 it('a refresh on /settings goes Back to the catalog', async () => {

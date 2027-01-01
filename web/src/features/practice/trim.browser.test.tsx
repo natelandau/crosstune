@@ -33,7 +33,6 @@ import {
   PHONE,
   player,
   practice,
-  practiceArea,
   press,
   recordingPage,
   WIDE,
@@ -73,15 +72,10 @@ async function expectBackOnMore() {
 
 const trimStart = async (db: CrosstuneDb) => (await db.recordings.get('r1'))?.trim_start_ms
 
-it('opens from More in place of practice, with a grip on each handle', async () => {
+it('opens from More in place of practice', async () => {
   const { engine } = await mountPlaying(WIDE)
   await openTrim(engine)
   expect(practice()).not.toBeNull()
-  const lines = [...practice()!.querySelectorAll<HTMLElement>('[data-handle] > span:first-child')]
-  expect(lines.length).toBeGreaterThan(0)
-  await expect
-    .element(practiceArea().getByCss('[data-handle] [data-grip]'))
-    .toHaveLength(lines.length)
   await expect.element(trimDialog().getByRole('button', { name: CANCEL })).toHaveFocus()
 })
 

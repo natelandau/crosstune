@@ -541,10 +541,9 @@ it('draws no placeholder rows when a search matches no recording', async () => {
   expect(placeholderRows()).toBe(0)
 })
 
-it('draws recording rows on an empty screen, with an import that opens the audio picker', async () => {
+it('an import on an empty screen opens the audio picker', async () => {
   await show()
   await expect.element(column().getByText(NO_RECORDINGS_HINT)).toBeVisible()
-  await expect.poll(placeholderRows).toBeGreaterThan(0)
   const input = column().element().querySelector<HTMLInputElement>('input[type="file"]')!
   const picked = vi.spyOn(input, 'click').mockImplementation(() => {})
   const imports = column().getByRole('button', { name: IMPORT_AUDIO })

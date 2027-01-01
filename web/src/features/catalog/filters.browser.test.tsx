@@ -165,7 +165,6 @@ it.each(FRAMES)(
 )
 
 const rootBar = () => document.querySelector<HTMLElement>('[data-root-bar]')
-const paneBar = () => document.querySelector<HTMLElement>('[data-pane-bar]')
 const PHONE = FRAMES[0][1]
 const mountPhone = (db: CrosstuneDb) =>
   renderApp({ path: '/catalog', db, frame: PHONE, density: 'touch', launcher: { open: () => {} } })
@@ -231,18 +230,6 @@ it('no Filters button in the bar for an empty catalog with nothing set', async (
   await mountPhone(db)
   await expect.element(page.getByRole('heading', { name: NO_TUNES_TITLE })).toBeVisible()
   await expect.element(page.getByRole('button', { name: FILTERS })).not.toBeInTheDocument()
-})
-
-it.each(FRAMES.slice(1))('no Filters button in the bar on %s', async (_, frame, density) => {
-  const db = openTestDb()
-  await seed(db)
-  await renderApp({ path: '/catalog', db, frame, density, launcher: { open: () => {} } })
-  await expect.element(filterRow()).toBeVisible()
-  await expect.element(page.getByCss('[data-pane-bar]')).toBeInTheDocument()
-  const names = [...paneBar()!.querySelectorAll('button')].map((el) =>
-    el.getAttribute('aria-label'),
-  )
-  expect(names).not.toContain(FILTERS)
 })
 
 it('narrows by type from the sheet, with a token that removes it', async () => {

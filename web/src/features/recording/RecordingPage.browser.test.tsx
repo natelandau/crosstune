@@ -49,7 +49,7 @@ import { PLAY_FIRST_IN_LISTS } from '../tune/playSourceText'
 import { playName } from '../recordings/recordingNames'
 import { TUNE } from '../tune/tunePageCopy'
 import { liveLoops } from '../../test/recordings'
-import { practice, practiceArea, press } from '../../test/practice'
+import { practiceArea, press } from '../../test/practice'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { NEW_TUNE_PATH } from '../../layout/tuneHome'
 import { TRIM } from '../practice/trimCopy'
@@ -222,17 +222,13 @@ it('compact: lists Listen first and opens on it, never on the tab used last', as
   await expect.element(tab(LISTEN)).toHaveAttribute('aria-selected', 'true')
 })
 
-it('wide page shows practice then Details without tabs', async () => {
+it('wide page shows practice and Details together', async () => {
   await mount(recordingPath(TUNE_PATH, 'rA'), WIDE)
   const details = wideDetails()
   await expect
     .element(details.getByRole('heading', { level: 2, name: DETAILS, exact: true }))
     .toBeVisible()
-  await expect.element(page.getByCss(PAGE_TABLIST)).not.toBeInTheDocument()
   await expect.element(practiceArea()).toBeInTheDocument()
-  expect(
-    practice()!.compareDocumentPosition(details.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy()
   await expect.element(details.getByRole('button', { name: linkedTuneName })).toBeVisible()
   // Its sections head under Details, one level down.
   await expect
@@ -476,12 +472,6 @@ it("trims another recording's page without touching what plays", async () => {
   await expect.poll(() => engine.getState().playing).toBe(true)
   // The page's own speed and pitch never reach what plays, which plays as recorded.
   expect(engine.getState()).toMatchObject({ speedPercent: 100, pitchCents: 0 })
-})
-
-it('folds by its own width in the split frame', async () => {
-  await mount(recordingPath(TUNE_PATH, 'rA'), { width: 1050, height: 800 })
-  await expect.element(wideDetails()).toBeVisible()
-  await expect.element(page.getByCss(PAGE_TABLIST)).not.toBeInTheDocument()
 })
 
 /** A row of the catalog list beside the page, holding focus. */

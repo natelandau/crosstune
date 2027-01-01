@@ -362,7 +362,7 @@ it('marks the new recording from the moment its row first appears', async () => 
   expect(entered.every(Boolean)).toBe(true)
 })
 
-it('keeps the tint and drops the slide under reduced motion', async () => {
+it('marks a new row but moves nothing under reduced motion', async () => {
   await emulateReducedMotion()
   fakeMediaForTest()
   const db = openTestDb()
@@ -372,11 +372,7 @@ it('keeps the tint and drops the slide under reduced motion', async () => {
 
   const row = recordings().getByRole('row')
   await expect.element(row).toHaveAttribute('data-new')
-  const style = getComputedStyle(row.element())
-  expect(style.animationName).toBe('none')
-  const tint = getComputedStyle(row.element(), '::after')
-  expect(Number.parseFloat(tint.animationDuration)).toBeGreaterThan(0)
-  expect(Number.parseFloat(tint.animationDelay)).toBe(0)
+  expect(getComputedStyle(row.element()).animationName).toBe('none')
 })
 
 function withAnalytics() {

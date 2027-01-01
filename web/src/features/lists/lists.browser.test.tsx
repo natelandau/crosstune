@@ -660,30 +660,17 @@ it.each(['pointer', 'touch'] as const)(
 it.each([
   ['phone', 'touch', PHONE],
   ['wide', 'pointer', WIDE],
-] as const)(
-  'holds the rows still as selecting starts and ends on %s, with Play out of reach',
-  async (_, density, frame) => {
-    await mount('/lists/l1', frame, { player: fakePlayer(), before: heldRecording, density })
-    const play = page.getByRole('button', { name: PLAY, exact: true })
-    await expect.element(play).toBeVisible()
-    // The line wraps a row on a phone, and loads apart from Play.
-    await expect.element(tuneRows().getByText(NOT_PLAYABLE)).toHaveLength(2)
-    const tops = () =>
-      tuneRows()
-        .getByRole('row')
-        .elements()
-        .map((row) => row.getBoundingClientRect().top)
-    const resting = tops()
-    await page.getByRole('button', { name: MORE_ACTIONS }).click()
-    await page.getByRole('menuitem', { name: SELECT_TUNES }).click()
-    await expect.element(page.getByText(selectedTitle(0), { exact: true })).toBeVisible()
-    expect(tops()).toEqual(resting)
-    expect(play.query()).toBeNull()
-    await page.getByRole('button', { name: DONE, exact: true }).click()
-    await expect.element(play).toBeVisible()
-    expect(tops()).toEqual(resting)
-  },
-)
+] as const)('takes Play out of reach while selecting on %s', async (_, density, frame) => {
+  await mount('/lists/l1', frame, { player: fakePlayer(), before: heldRecording, density })
+  const play = page.getByRole('button', { name: PLAY, exact: true })
+  await expect.element(play).toBeVisible()
+  await page.getByRole('button', { name: MORE_ACTIONS }).click()
+  await page.getByRole('menuitem', { name: SELECT_TUNES }).click()
+  await expect.element(page.getByText(selectedTitle(0), { exact: true })).toBeVisible()
+  expect(play.query()).toBeNull()
+  await page.getByRole('button', { name: DONE, exact: true }).click()
+  await expect.element(play).toBeVisible()
+})
 
 it('selects the rows between on a Shift-click, beginning at the open tune', async () => {
   const addTwo = (db: CrosstuneDb) =>

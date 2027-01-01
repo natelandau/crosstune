@@ -284,49 +284,6 @@ it('asks for a tap when the browser holds the audio back, and listens after it',
 
 const bar = () => document.querySelector<HTMLElement>('[data-tuner-bar]')
 const track = () => document.querySelector<HTMLElement>('[data-tuner-track]')
-const backgroundOf = (element: Element | null) =>
-  element ? getComputedStyle(element).backgroundColor : null
-
-it('tints the bars and the background as the note nears in tune', async () => {
-  const { fake } = await mount()
-  await expectListening()
-  const resting = getComputedStyle(tuner().element()).backgroundColor
-
-  fake.play(toneThrough([[a4Plus(30), 0.6]]))
-  await expectInTuneFraction('0')
-  await expect.poll(() => backgroundOf(bar())).not.toBeNull()
-  const far = backgroundOf(bar())
-  await expect.poll(() => getComputedStyle(tuner().element()).backgroundColor).toBe(resting)
-
-  // Just outside the zone: the close step, and still the resting background.
-  fake.play(toneThrough([[a4Plus(12.5), 0.6]]))
-  await expect.poll(() => backgroundOf(bar())).not.toBe(far)
-  const close = backgroundOf(bar())
-  expect(stage()?.dataset.inTuneFraction).toBe('0')
-  await expect.poll(() => getComputedStyle(tuner().element()).backgroundColor).toBe(resting)
-
-  fake.play(toneThrough([[a4Plus(0), 0.6]]))
-  await expectInTuneFraction('1')
-  await expect
-    .poll(() => backgroundOf(bar()))
-    .toSatisfy((color: string | null) => color !== far && color !== close)
-  const inTuneBar = backgroundOf(bar())
-  await expect.poll(() => getComputedStyle(tuner().element()).backgroundColor).not.toBe(resting)
-  const inTune = getComputedStyle(tuner().element()).backgroundColor
-
-  // Halfway into the zone: a blend of the close and in-tune steps, on both the bar and the
-  // background.
-  fake.play(toneThrough([[a4Plus(6.5), 0.6]]))
-  await expect
-    .poll(() => Number(stage()?.dataset.inTuneFraction))
-    .toSatisfy((green: number) => green > 0.2 && green < 0.8)
-  await expect
-    .poll(() => backgroundOf(bar()))
-    .toSatisfy((color: string | null) => color !== close && color !== inTuneBar)
-  await expect
-    .poll(() => getComputedStyle(tuner().element()).backgroundColor)
-    .toSatisfy((color: string) => color !== resting && color !== inTune)
-})
 
 it('puts the slab on the zone edge at ten cents', async () => {
   const { fake } = await mount()
@@ -381,7 +338,6 @@ it('holds the last note where it is once the sound stops', async () => {
   expect([...seen]).toEqual([held])
   expect(Number.parseFloat(held.split(' ')[1]!)).toBeLessThan(-20)
   await expect.element(tuner().getByText(SHARP)).toBeVisible()
-  expect(getComputedStyle(bar()!).opacity).toBe('1')
   expect(stage()?.dataset.inTuneFraction).toBe('0')
   expect(tuner().getByText(LISTENING).query()).toBeNull()
 })

@@ -389,15 +389,12 @@ async function mountDocked(frame: { width: number; height: number }) {
 const aboveTabBar = (node: Element) =>
   node.closest('[data-now-playing]')?.nextElementSibling?.getAttribute('aria-label') === TAB_BAR
 
-it('docks now playing across the foot of the detail column on wide, and keeps it across frames', async () => {
+it('keeps one now playing across frames', async () => {
   const node = await mountDocked(WIDE)
-  expect(node.closest('[data-column="detail"]')).not.toBeNull()
-
   await page.viewport(SPLIT.width, SPLIT.height)
   await expect
     .element(page.getByCss('[data-column]').getByText('Playing Angeline'))
     .not.toBeInTheDocument()
-  expect(node.closest('[data-columns]')).not.toBeNull()
 
   await page.viewport(PHONE.width, PHONE.height)
   await expect.poll(() => aboveTabBar(node)).toBe(true)

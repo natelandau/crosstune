@@ -223,18 +223,24 @@ function ConfirmButton({
   return <Button label="Ask" onPress={() => void confirm(options).then(onAnswer)} />
 }
 
-it.each(['touch', 'pointer'] as const)(
-  'confirm resolves false from Cancel on %s',
-  async (density) => {
-    const onAnswer = vi.fn()
-    renderWithProviders(<ConfirmButton onAnswer={onAnswer} />, { density })
-    await page.getByRole('button', { name: 'Ask' }).click()
-    await expect.element(page.getByText(OPTIONS.message)).toBeVisible()
-    await page.getByRole('button', { name: CANCEL }).click()
-    await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(false)
-    await expect.element(page.getByText(OPTIONS.message)).not.toBeInTheDocument()
-  },
-)
+const cancel = () => page.getByRole('button', { name: CANCEL }).click()
+const escape = () => userEvent.keyboard('{Escape}')
+
+it.each([
+  ['Cancel', 'touch', cancel],
+  ['Cancel', 'pointer', cancel],
+  ['Escape', 'touch', escape],
+  ['Escape', 'pointer', escape],
+  ['a backdrop click', 'pointer', () => pressPage({ position: { x: 10, y: 10 } })],
+] as const)('confirm resolves false from %s on %s', async (_way, density, decline) => {
+  const onAnswer = vi.fn()
+  renderWithProviders(<ConfirmButton onAnswer={onAnswer} />, { density })
+  await page.getByRole('button', { name: 'Ask' }).click()
+  await expect.element(page.getByText(OPTIONS.message)).toBeVisible()
+  await decline()
+  await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(false)
+  await expect.element(page.getByText(OPTIONS.message)).not.toBeInTheDocument()
+})
 
 it.each(['touch', 'pointer'] as const)(
   'confirm resolves true only from the named action on %s',
@@ -244,18 +250,6 @@ it.each(['touch', 'pointer'] as const)(
     await page.getByRole('button', { name: 'Ask' }).click()
     await page.getByRole('button', { name: DELETE }).click()
     await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(true)
-  },
-)
-
-it.each(['touch', 'pointer'] as const)(
-  'confirm resolves false from Escape on %s',
-  async (density) => {
-    const onAnswer = vi.fn()
-    renderWithProviders(<ConfirmButton onAnswer={onAnswer} />, { density })
-    await page.getByRole('button', { name: 'Ask' }).click()
-    await expect.element(page.getByText(OPTIONS.message)).toBeVisible()
-    await userEvent.keyboard('{Escape}')
-    await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(false)
   },
 )
 
@@ -405,16 +399,6 @@ it('moves between pointer menu items with the arrow keys', async () => {
   await userEvent.keyboard('{ArrowUp}')
   await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toHaveFocus()
   await userEvent.keyboard('{Escape}')
-})
-
-it('confirm resolves false from a backdrop click on pointer', async () => {
-  const onAnswer = vi.fn()
-  renderWithProviders(<ConfirmButton onAnswer={onAnswer} />, { density: 'pointer' })
-  await page.getByRole('button', { name: 'Ask' }).click()
-  await expect.element(page.getByRole('alertdialog')).toBeVisible()
-  await pressPage({ position: { x: 10, y: 10 } })
-  await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(false)
-  await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument()
 })
 
 it('tells assistive tech the touch trigger opens a sheet, and whether it is open', async () => {

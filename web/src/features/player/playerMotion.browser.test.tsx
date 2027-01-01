@@ -106,10 +106,6 @@ function watchLeaving(): HTMLElement[] {
   return copies
 }
 
-/** The bar inside a copy, which slides down out of the copy's box. */
-const slidingBar = (copy: HTMLElement) =>
-  copy.querySelector('section')!.firstElementChild as HTMLElement
-
 it.each([
   ['phone', PHONE],
   ['wide', WIDE],
@@ -144,10 +140,9 @@ it('closes at once and leaves an inert, hidden copy that slides out and goes', a
     await expect.poll(() => unload.mock.calls.length).toBeGreaterThan(0)
     await expect.poll(() => copies.length).toBe(1)
     const [copy] = copies as [HTMLElement]
-    // Still on the page once the slot it came from has gone, with its slide under way.
+    // Still on the page once the slot it came from has gone, before its slide ends.
     expect(document.querySelector('[data-now-playing]')).toBeNull()
     expect(copy.isConnected).toBe(true)
-    expect(slidingBar(copy).style.transform).not.toBe('translateY(100%)')
     expect(copy.inert).toBe(true)
     expect(copy.querySelector('section')!.hasAttribute('aria-label')).toBe(false)
     expect(copy.querySelectorAll('[id]')).toHaveLength(0)

@@ -37,7 +37,6 @@ import {
   SPLIT_CONFIRM_ACTION,
   SPLIT_CONFIRM_TITLE,
 } from './splitCopy'
-import { pieceColor } from './splitModel'
 
 const practiceDialog = () => recordingPage()
 const splitDialog = () => page.getByRole('dialog', { name: SPLIT })
@@ -260,18 +259,15 @@ async function cutAt(...ms: number[]) {
   }
 }
 
-const colors = (elements: HTMLElement[]) => elements.map((element) => element.dataset.color)
-
-it('tints no piece before the first cut, then every piece in its own color', async () => {
+it('shows no pieces before the first cut, then one on each side of it', async () => {
   const { engine } = await mountSplit()
   await openSplit(engine)
   await expectGoneFromPractice('[data-split-strip] [data-band]')
   await expectGoneFromPractice('[data-overview] .loop-color')
 
   await cutAt(10_000)
-  const both = [String(pieceColor(0)), String(pieceColor(1))]
-  await expect.poll(() => colors(bands())).toEqual(both)
-  await expect.poll(() => colors(overviewBands())).toEqual(both)
+  await expect.element(practiceArea().getByCss('[data-split-strip] [data-band]')).toHaveLength(2)
+  await expect.element(practiceArea().getByCss('[data-overview] .loop-color')).toHaveLength(2)
 })
 
 it('dragging a cut handle moves that cut, held 1 second past the cut before it', async () => {

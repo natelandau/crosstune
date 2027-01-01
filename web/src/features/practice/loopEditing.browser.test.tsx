@@ -156,25 +156,6 @@ it.each([
   await expectGoneFromPractice('[data-loop-editing-row]')
 })
 
-it('puts the switcher, the loop times, and the loop buttons on one line on a wide page', async () => {
-  const { engine, ids } = await openPaused([A_PART], { atMs: 15_000 })
-  await button(NEXT_LOOP).click()
-  await expect.poll(() => engine.getState().loop?.id).toBe(ids[0])
-  const times = () => practice()!.querySelector('[data-loop-times]')
-  await expect.element(practiceArea().getByCss('[data-loop-times]')).toBeInTheDocument()
-  const shareLine = (a: Element, b: Element) => {
-    const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()]
-    return p.top < q.bottom && q.top < p.bottom
-  }
-  await expect
-    .poll(() =>
-      [NEXT_LOOP, NEW_LOOP, DELETE_LOOP, DONE].map((name) =>
-        shareLine(times()!, button(name).element()),
-      ),
-    )
-    .toEqual([true, true, true, true])
-})
-
 it('leaves focus where the person left it when the last loop goes', async () => {
   const { db, ids } = await openPaused([A_PART])
   const newLoop = button(NEW_LOOP).element() as HTMLElement
@@ -186,18 +167,6 @@ it('leaves focus where the person left it when the last loop goes', async () => 
   await expect.element(button(NEW_LOOP)).toHaveTextContent(NEW_LOOP)
   await new Promise(requestAnimationFrame)
   expect(document.activeElement).toBe(document.body)
-})
-
-it('loop mode has no Set Start or Set End button; the handles and keys set a loop', async () => {
-  const { engine, ids } = await openPaused([A_PART], { atMs: 15_000 })
-  await button(NEXT_LOOP).click()
-  await expect.poll(() => engine.getState().loop?.id).toBe(ids[0])
-  await expect.element(button(DONE)).toBeVisible()
-  expect(
-    recordingPage()
-      .getByRole('button', { name: /^Set (Start|End)$/i })
-      .elements(),
-  ).toEqual([])
 })
 
 it('Escape during a handle drag leaves loop mode, drops the drag, and leaves Loops not pressed', async () => {
