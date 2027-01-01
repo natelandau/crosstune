@@ -43,10 +43,10 @@ public final class RecordingBulkActions: BulkActionRunner {
 
     let store: CrosstuneStore
     private let analytics: AnalyticsClient
-    let failures: FailureAlerts
+    let failures: FailureAlerts?
 
     public init(
-        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts = FailureAlerts()
+        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts? = nil
     ) {
         self.store = store
         self.analytics = analytics

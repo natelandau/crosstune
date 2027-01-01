@@ -89,7 +89,7 @@ public final class AddedTuneUndo {
 
     private let store: CrosstuneStore
     private let analytics: AnalyticsClient
-    private let failures: FailureAlerts
+    private let failures: FailureAlerts?
     private let waitOut: @MainActor (_ voiceOver: Bool) async throws -> Void
     private let create: @MainActor (_ title: String, _ source: ActionSource) async throws -> CreatedTune
     /// True from an add until it lands or fails, so a second press creates nothing more.
@@ -114,7 +114,7 @@ public final class AddedTuneUndo {
 
     /// - Parameter waitOut: Returns once a banner's time is up, given whether VoiceOver runs.
     public convenience init(
-        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts = FailureAlerts(),
+        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts? = nil,
         waitOut: @escaping @MainActor (_ voiceOver: Bool) async throws -> Void = {
             try await Task.sleep(for: UndoBanner.timeout(voiceOver: $0))
         }
@@ -127,7 +127,7 @@ public final class AddedTuneUndo {
 
     /// - Parameter create: Makes the tune from its title, reported as made from `source`.
     init(
-        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts = FailureAlerts(),
+        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts? = nil,
         waitOut: @escaping @MainActor (_ voiceOver: Bool) async throws -> Void = {
             try await Task.sleep(for: UndoBanner.timeout(voiceOver: $0))
         },
@@ -163,7 +163,7 @@ public final class AddedTuneUndo {
             return created.tuneID
         } catch {
             Self.logger.warning("A tune could not be added from its title: \(error)")
-            failures.report(Self.notAdded(title))
+            failures?.report(Self.notAdded(title))
             return nil
         }
     }
@@ -282,7 +282,7 @@ public final class AddedTuneUndo {
             }
         } catch {
             Self.logger.warning("An added tune could not be undone: \(error)")
-            failures.report(Self.notDeleted(title))
+            failures?.report(Self.notDeleted(title))
         }
     }
 }

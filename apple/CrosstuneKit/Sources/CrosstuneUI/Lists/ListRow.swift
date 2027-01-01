@@ -3,6 +3,7 @@ import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
 import SwiftUI
+import os
 
 /// The one list row, wherever lists are listed: the name, then how many tunes it holds and when
 /// it was last edited.
@@ -116,12 +117,15 @@ private struct ConfirmsListDelete: ViewModifier {
             }
     }
 
+    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "list")
+
     private func delete(_ list: ListSummary) async {
         guard let commands else { return }
         do {
             try await commands.deleteList(list.id)
             analytics.send(.listDeleted(listID: list.id, count: list.count))
         } catch {
+            Self.logger.warning("A list could not be deleted: \(error)")
             failures?.report(failureMessage(error))
         }
     }

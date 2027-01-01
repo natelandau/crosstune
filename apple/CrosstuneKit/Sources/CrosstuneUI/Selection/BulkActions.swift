@@ -110,11 +110,11 @@ public final class BulkActions: BulkActionRunner {
 
     let store: CrosstuneStore
     private let analytics: AnalyticsClient
-    let failures: FailureAlerts
+    let failures: FailureAlerts?
     static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "bulk")
 
     public init(
-        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts = FailureAlerts()
+        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts? = nil
     ) {
         self.store = store
         self.analytics = analytics
@@ -276,14 +276,14 @@ protocol BulkActionRunner: AnyObject {
     var store: CrosstuneStore { get }
     var isPending: Bool { get set }
     var failure: String? { get set }
-    /// Whether the screen that draws ``failure`` shows now.
+    /// False once the screen that draws ``failure`` has gone, which ends this runner's use there.
     var isOnScreen: Bool { get set }
     var undoBannerItem: UndoBannerItem? { get set }
     var undoManager: UndoManager? { get set }
     /// The window's alert, for a failed undo or redo, and for any failure once the screen has gone.
-    var failures: FailureAlerts { get }
+    var failures: FailureAlerts? { get }
 
-    init(store: CrosstuneStore, analytics: AnalyticsClient, failures: FailureAlerts)
+    init(store: CrosstuneStore, analytics: AnalyticsClient, failures: FailureAlerts?)
 }
 
 extension BulkActionRunner {
@@ -312,7 +312,7 @@ extension BulkActionRunner {
         if isOnScreen {
             self[keyPath: keyPath] = failureMessage(error)
         } else {
-            failures.report(failureMessage(error))
+            failures?.report(failureMessage(error))
         }
     }
 
@@ -374,26 +374,24 @@ private func registerUndo(
 @MainActor
 private final class UndoChain {
     private let store: CrosstuneStore
-    private let failures: FailureAlerts
+    private let failures: FailureAlerts?
     private var last: Task<Void, Never>?
 
-    init(store: CrosstuneStore, failures: FailureAlerts) {
+    init(store: CrosstuneStore, failures: FailureAlerts?) {
         self.store = store
         self.failures = failures
     }
 
     func undo(_ undoable: BulkUndoable) {
-        run(undoable.undo) { _ in BulkActionText.undoFailed }
+        run(undoable.undo, failure: BulkActionText.undoFailed)
     }
 
     func redo(_ undoable: BulkUndoable) {
-        run(undoable.redo, message: failureMessage)
+        run(undoable.redo)
     }
 
-    private func run(
-        _ step: @escaping @MainActor (Commands) async throws -> Void,
-        message: @escaping @MainActor (any Error) -> String
-    ) {
+    /// - Parameter failure: What the alert says when the step fails, or nil for the error's own words.
+    private func run(_ step: @escaping @MainActor (Commands) async throws -> Void, failure: String? = nil) {
         let previous = last
         last = Task { @MainActor [store, failures] in
             await previous?.value
@@ -401,7 +399,7 @@ private final class UndoChain {
                 try await step(Commands(store: store))
             } catch {
                 BulkActions.logger.warning("An undo or redo failed: \(error)")
-                failures.report(message(error))
+                failures?.report(failure ?? failureMessage(error))
             }
         }
     }

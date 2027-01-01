@@ -17,11 +17,14 @@ public final class FailureAlerts {
         let message: String
     }
 
-    /// The failure in the alert now.
-    private(set) var shown: Failure?
-    private var waiting: [Failure] = []
+    /// The failures the musician has still to close, the oldest first.
+    private var unread: [Failure] = []
+    private var isShowing = false
 
-    var hasNext: Bool { shown == nil && !waiting.isEmpty }
+    /// The failure in the alert now.
+    var shown: Failure? { isShowing ? unread.first : nil }
+
+    var hasNext: Bool { !isShowing && !unread.isEmpty }
 
     public init() {}
 
@@ -29,29 +32,25 @@ public final class FailureAlerts {
     /// as a save tried again by itself, adds nothing.
     /// - Parameter title: For a result that is not a plain failure.
     func report(_ message: String, title: String = CatalogModel.actionFailed) {
-        let isRepeat = ([shown].compactMap(\.self) + waiting).contains { $0.title == title && $0.message == message }
-        guard !isRepeat else { return }
-        waiting.append(Failure(title: title, message: message))
+        guard !unread.contains(where: { $0.title == title && $0.message == message }) else { return }
+        unread.append(Failure(title: title, message: message))
     }
 
     /// Puts the next failure in the alert, unless one is there.
     func showNext() {
-        guard hasNext else { return }
-        shown = waiting.removeFirst()
+        if hasNext { isShowing = true }
     }
 
     /// The musician pressed OK.
     func close(_ failure: Failure) {
-        if shown?.id == failure.id { shown = nil }
+        if shown?.id == failure.id { isShowing = false }
         // The system can report the alert gone before the press.
-        waiting.removeAll { $0.id == failure.id }
+        unread.removeAll { $0.id == failure.id }
     }
 
     /// The alert went, or never came, with no press of OK.
     func showAgain() {
-        guard let shown else { return }
-        waiting.insert(shown, at: 0)
-        self.shown = nil
+        isShowing = false
     }
 }
 
@@ -86,7 +85,7 @@ private struct FailureAlertPresenter: ViewModifier {
                 // A message can name a tune.
                 Text(failure.message).contentMask()
             }
-            .background(PresentationProbe(window: window))
+            .background(PresentationProbe(window: window).accessibilityHidden(true))
             .task(id: canShowNext) {
                 guard canShowNext else { return }
                 // The covers miss a menu, and a sheet or an alert on its way in or out. The wait
@@ -97,8 +96,13 @@ private struct FailureAlertPresenter: ViewModifier {
                 failures.showNext()
             }
             .task(id: failures.shown?.id) {
-                guard failures.shown != nil, (try? await Task.sleep(for: Self.arrival)) != nil else { return }
-                if window.isFree { failures.showAgain() }
+                guard failures.shown != nil else { return }
+                // What is over the window can be a sheet that the alert was dropped for, so this
+                // reads until the window is free. The press of OK ends the task first.
+                repeat {
+                    guard (try? await Task.sleep(for: Self.arrival)) != nil else { return }
+                } while !window.isFree
+                failures.showAgain()
             }
     }
 
