@@ -1,12 +1,10 @@
 import * as Sentry from '@sentry/react'
-import { render, type RenderResult } from '@testing-library/react'
 import { useState } from 'react'
 import Dexie from 'dexie'
 import { expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { TUNE_NOT_FOUND } from '../commands/messages'
-import { stampAxes } from '../test/render'
-import { ConfirmProvider } from './Confirm'
+import { renderWithProviders } from '../test/render'
 import { OK } from './confirmCopy'
 import { ErrorLine } from './ErrorLine'
 import { ShownScope } from './ShownScope'
@@ -29,16 +27,13 @@ function Screen({ onReport }: { onReport: (report: ReportFailure) => void }) {
 type Place = 'open' | 'covered' | 'gone'
 
 function setup() {
-  stampAxes({ density: 'pointer' })
   let report!: ReportFailure
   const tree = (place: Place) => (
-    <ConfirmProvider>
-      <ShownScope shown={place !== 'covered'}>
-        {place !== 'gone' && <Screen onReport={(given) => (report = given)} />}
-      </ShownScope>
-    </ConfirmProvider>
+    <ShownScope shown={place !== 'covered'}>
+      {place !== 'gone' && <Screen onReport={(given) => (report = given)} />}
+    </ShownScope>
   )
-  const view: RenderResult = render(tree('open'))
+  const view = renderWithProviders(tree('open'))
   return {
     move: (place: Place) => view.rerender(tree(place)),
     report: (cause: unknown = null) => report({ ...FAILURE, cause }),

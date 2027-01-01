@@ -1,4 +1,4 @@
-import { captureReadFailure } from '../db/captureReadFailure'
+import { captureDatabaseFailure } from '../db/captureDatabaseFailure'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecording } from '../db/types'
 import { compareCreation } from '../sync/timestamps'
@@ -109,7 +109,7 @@ export async function readPlayingRecordings(
   try {
     return playingRecordings(await db.recordings.toArray(), limit)
   } catch (error) {
-    captureReadFailure(error)
+    captureDatabaseFailure(error)
     return null
   }
 }

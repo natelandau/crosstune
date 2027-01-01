@@ -139,12 +139,6 @@ export function useTuneMedia(
   const [linking, setLinkingOpen] = useState(false)
   const [focusAfterLinking, setFocusAfterLinking] = useState(false)
   const focusedAfterLinking = useCallback(() => setFocusAfterLinking(false), [])
-  // Closing the sheet may leave the control that opened it gone, replaced by the add button or
-  // by a start card drawn again, so focus goes to whichever shows.
-  const setLinking = useCallback((open: boolean) => {
-    setLinkingOpen(open)
-    if (!open) setFocusAfterLinking(true)
-  }, [])
   const [startCardTakesFocus, setStartCardTakesFocus] = useState(false)
   const startCardFocused = useCallback(() => setStartCardTakesFocus(false), [])
   // The pin is read here rather than passed down, beside the link rows that change it. A pin
@@ -156,6 +150,13 @@ export function useTuneMedia(
     confirm,
     subject: tuneId,
   })
+  // Closing the sheet may leave the control that opened it gone, replaced by the add button or
+  // by a start card drawn again, so focus goes to whichever shows.
+  const setLinking = (open: boolean) => {
+    setLinkingOpen(open)
+    if (open) setUploadError(null)
+    else setFocusAfterLinking(true)
+  }
   useResetOnChange(tuneId, () => {
     setPasting(false)
     setFinding(false)
@@ -300,10 +301,6 @@ export function useTuneMedia(
     })
   }
 
-  const openLinking = () => {
-    setUploadError(null)
-    setLinking(true)
-  }
   const findItem: MenuItem = { ...find, refused: online ? undefined : SEARCH_NEEDS_CONNECTION }
 
   return {
@@ -332,7 +329,7 @@ export function useTuneMedia(
         icon: CircleDot,
         onPress: () => startRecording({ tuneId, source: 'tune' }),
       },
-      { label: LINK_RECORDING_ITEM, icon: AudioWaveform, onPress: openLinking },
+      { label: LINK_RECORDING_ITEM, icon: AudioWaveform, onPress: () => setLinking(true) },
       { label: PASTE_LINK, icon: Link, onPress: () => setPasting(true) },
       findItem,
     ],

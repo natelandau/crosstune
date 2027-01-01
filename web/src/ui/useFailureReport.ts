@@ -1,6 +1,6 @@
-import * as Sentry from '@sentry/react'
 import { useCallback, useEffect, useRef } from 'react'
-import { isExpectedFailure } from '../commands/expectedFailure'
+import { isRowGone } from '../commands/messages'
+import { captureDatabaseFailure } from '../db/captureDatabaseFailure'
 import { useFailureAlert } from './Confirm'
 import { useScopeShown } from './ShownScope'
 import { SOMETHING_WENT_WRONG } from './useAction'
@@ -42,7 +42,8 @@ export function useFailureReport(showInline?: (message: string) => void): Report
   }, [shown])
   return useCallback(
     async ({ message, alertMessage = message, alertTitle = SOMETHING_WENT_WRONG, cause }) => {
-      if (cause !== null && !isExpectedFailure(cause)) Sentry.captureException(cause)
+      // A row deleted meanwhile is no defect.
+      if (cause !== null && !isRowGone(cause)) captureDatabaseFailure(cause)
       if (onScreen.current && inlineRef.current) inlineRef.current(message)
       else await alert({ title: alertTitle, message: alertMessage })
     },

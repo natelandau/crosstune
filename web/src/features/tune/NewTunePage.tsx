@@ -35,8 +35,13 @@ export function NewTunePage() {
   const submitted = useRef(false)
   const mounted = useRef(true)
 
-  /** Creates the tune, resolving to its id, or to null once a failure is reported. */
-  const add = async (typed: string): Promise<string | null> => {
+  /**
+   * Creates the tune from the title typed, resolving to its id. Resolves to null with nothing to
+   * create, or once a failure is reported.
+   */
+  const add = async (): Promise<string | null> => {
+    const typed = title.trim()
+    if (!typed || submitted.current) return null
     submitted.current = true
     setError(null)
     try {
@@ -55,9 +60,7 @@ export function NewTunePage() {
   // Closing or hiding the tab leaves the page too. The tune is made as the tab goes, best effort
   // since the browser may stop the write, and takes the page's place if the tab comes back.
   const hide = async () => {
-    const next = title.trim()
-    if (!next || submitted.current) return
-    const tuneId = await add(next)
+    const tuneId = await add()
     if (tuneId && mounted.current) void navigate(tuneHomePath(tuneId), { replace: true })
   }
   const hideRef = useLatest(hide)
@@ -70,21 +73,17 @@ export function NewTunePage() {
     }
   }, [])
 
-  const latest = useLatest({ title, add })
+  const addRef = useLatest(add)
   useEffect(
     () => () => {
-      const next = latest.current.title.trim()
-      if (!next || submitted.current) return
       // Leaving the page creates what was typed, and the navigation that left it stays.
-      void latest.current.add(next)
+      void addRef.current()
     },
-    [latest],
+    [addRef],
   )
 
   const create = async () => {
-    const next = title.trim()
-    if (!next || submitted.current) return
-    const tuneId = await add(next)
+    const tuneId = await add()
     // Left while the tune was made: wherever the musician went is kept.
     if (!tuneId || !mounted.current) return
     markKeyFocus(tuneId)

@@ -70,7 +70,7 @@ export function usePickerVisit<V extends object>(
       try {
         await work(at)
       } catch (caught) {
-        if (!at.gone && isCurrent(at)) throw caught
+        if (!at.gone) throw caught
         void report({ ...lateFailure, cause: caught })
       } finally {
         changing.current.delete(key)

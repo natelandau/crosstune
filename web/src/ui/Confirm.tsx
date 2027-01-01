@@ -57,21 +57,21 @@ interface Shown extends ConfirmOptions {
 type Token = object
 
 interface Owner {
-  token: Token
+  token?: Token
   settle: (answer: ConfirmAnswer) => void
 }
 
 /** A failure alert held until the dialogs before it have closed. */
 interface WaitingAlert {
   options: Shown
-  token: Token
   resolve: (answer: ConfirmAnswer) => void
 }
 
 const DECLINED: ConfirmAnswer = { confirmed: false, optionChosen: false }
 
 interface ConfirmApi {
-  ask: (options: Shown, token: Token) => Promise<ConfirmAnswer>
+  /** Without a `token`, no unmounting component withdraws the dialog. */
+  ask: (options: Shown, token?: Token) => Promise<ConfirmAnswer>
   /** Answers no and closes the dialog if `token` still owns it. */
   withdraw: (token: Token) => void
 }
@@ -123,8 +123,7 @@ export function useFailureAlert(): (options: Omit<AlertOptions, 'signal'>) => Pr
   const { ask } = useConfirmApi('useFailureAlert')
   return useCallback(
     async (options) => {
-      // A token of its own, so no unmounting component withdraws it.
-      await ask({ ...options, action: OK, alert: true, waits: true }, {})
+      await ask({ ...options, action: OK, alert: true, waits: true })
     },
     [ask],
   )
@@ -261,10 +260,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const density = useStampedDensity()
   const [shown, setShown] = useState<{ options: Shown; open: boolean } | null>(null)
   const owner = useRef<Owner | null>(null)
-
   const waiting = useRef<WaitingAlert[]>([])
 
-  const present = useCallback(({ options, token, resolve }: WaitingAlert) => {
+  const present = useCallback(({ options, resolve }: WaitingAlert, token?: Token) => {
     const mine: Owner = {
       token,
       settle: (answer) => {
@@ -296,12 +294,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     (options, token) => {
       if (options.signal?.aborted) return Promise.resolve(DECLINED)
       if (options.waits && (owner.current || waiting.current.length > 0)) {
-        return new Promise((resolve) => waiting.current.push({ options, token, resolve }))
+        return new Promise((resolve) => waiting.current.push({ options, resolve }))
       }
       // A second call before the first is answered is one impatient double press, not a second
       // question, so it declines at once instead of stacking another dialog.
       if (owner.current) return Promise.resolve(DECLINED)
-      return new Promise((resolve) => present({ options, token, resolve }))
+      return new Promise((resolve) => present({ options, resolve }, token))
     },
     [present],
   )
