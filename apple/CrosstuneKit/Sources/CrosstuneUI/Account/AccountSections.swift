@@ -347,15 +347,13 @@ struct DeviceAccountSection: View {
     }
 }
 
-#if os(iOS)
-    /// The account's identity in a row, wrapping an email address too long for one line after its
-    /// "@" or a dot, since the system would split it inside a word.
-    struct IdentityText: View {
-        let identity: String
+/// The account's identity in a row, wrapping an email address too long for one line after its
+/// "@" or a dot, since the system would split it inside a word.
+struct IdentityText: View {
+    let identity: String
 
-        var body: some View {
-            Text(identity.replacing(/[@.]/) { "\($0.output)\u{200B}" })
-                .accessibilityLabel(identity)
-        }
+    var body: some View {
+        Text(identity.replacing(/[@.]/) { "\($0.output)\u{200B}" })
+            .accessibilityLabel(identity)
     }
-#endif
+}
