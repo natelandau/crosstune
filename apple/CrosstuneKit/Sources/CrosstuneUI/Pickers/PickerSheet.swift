@@ -242,6 +242,7 @@ private struct PickerSheetContent<Model: PickerSource, Header: View, Content: Vi
                 content(model, rowAction)
             }
             .listStyle(.plain)
+            .fadesPushedHeadings()
             .modifier(question(model, rowAction))
             .sensoryFeedback(.impact(weight: .light), trigger: toggles)
             .pageBackground()
@@ -315,7 +316,7 @@ struct PickerSection<Content: View>: View {
             Section {
                 content
             } header: {
-                Text(heading)
+                Text(heading).fadesWhenPushed()
             }
         #endif
     }
