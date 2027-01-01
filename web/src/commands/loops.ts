@@ -9,7 +9,7 @@ import {
   type Bounds,
   type PlacedLoop,
 } from '../domain/loopModel'
-import { LOOP_LIMIT, NO_ROOM, RECORDING_NOT_FOUND } from './messages'
+import { LOOP_LIMIT, LoopRefusedError, NO_ROOM, RECORDING_NOT_FOUND } from './messages'
 import { deleteCascading } from './cascade'
 import { defined, liveRow, newId, now, putRow, writeTx } from './write'
 
@@ -39,7 +39,7 @@ async function loopsAndBounds(db: CrosstuneDb, recordingId: string) {
 function within(span: LoopSpan, room: Bounds): LoopSpan {
   const start_ms = Math.max(span.start_ms, room.startMs)
   const end_ms = Math.min(span.end_ms, room.endMs)
-  if (end_ms - start_ms < MIN_LOOP_MS) throw new Error(NO_ROOM)
+  if (end_ms - start_ms < MIN_LOOP_MS) throw new LoopRefusedError(NO_ROOM)
   return { start_ms, end_ms }
 }
 
@@ -53,9 +53,9 @@ export async function addLoop(
   const id = newId()
   await writeTx(db, async () => {
     const { live, bounds } = await loopsAndBounds(db, recordingId)
-    if (live.length >= MAX_LOOPS) throw new Error(LOOP_LIMIT)
+    if (live.length >= MAX_LOOPS) throw new LoopRefusedError(LOOP_LIMIT)
     const gap = freeGap(span.start_ms, live, bounds)
-    if (!gap) throw new Error(NO_ROOM)
+    if (!gap) throw new LoopRefusedError(NO_ROOM)
     const placed = within(span, gap)
     const color = pickColor(rowSpan(placed), live)
     await putRow(db, 'recording_loops', {

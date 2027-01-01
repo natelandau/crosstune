@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { RowGoneError } from '../../commands/messages'
+import { captureDatabaseFailure } from '../../db/captureDatabaseFailure'
 import type { LocalRecording } from '../../db/types'
 import type { ConfirmQuestion } from '../../ui/confirmQuestion'
 import { useLatest } from '../../ui/useLatest'
@@ -83,6 +84,7 @@ export function useEditorSave({
       setSaving(false)
       // A row that is gone takes practice with it, so there is nothing to report.
       if (caught instanceof RowGoneError) return
+      captureDatabaseFailure(caught)
       setError(failure)
     }
   }

@@ -1,6 +1,6 @@
 /**
- * The messages a command rejects with, and the error for a row that is gone. A leaf module, so no
- * command imports another for either.
+ * The messages a command rejects with, and the errors for a refusal that is expected. A leaf
+ * module, so no command imports another for either.
  */
 export const TUNE_NOT_FOUND = 'Tune not found'
 export const LIST_NOT_FOUND = 'List not found'
@@ -25,6 +25,15 @@ export const LIST_NAME_REQUIRED = 'A list needs a name'
 export const PLACE_NAME_REQUIRED = 'A location needs a name'
 export const LOOP_LIMIT = 'This recording has 100 loops.'
 export const NO_ROOM = 'No room for a loop here.'
+
+/** A loop that does not fit the recording. Check for it to show its message, which is for people. */
+export class LoopRefusedError extends Error {
+  constructor(message: typeof LOOP_LIMIT | typeof NO_ROOM) {
+    super(message)
+    this.name = 'LoopRefusedError'
+  }
+}
+
 /** Split and Delete refusals the screens prevent, so no screen shows them. */
 export const SPLIT_OPEN = 'This recording has a split still being cut'
 export const SPLIT_INVALID = 'These cuts do not make a valid split'
