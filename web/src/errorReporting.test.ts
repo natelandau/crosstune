@@ -2,7 +2,7 @@ import type { ErrorEvent } from '@sentry/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from './api/client'
 import { sentryOptions } from './errorReporting'
-import { scrubBreadcrumbUrl } from './sentryBreadcrumbs'
+import { scrubBreadcrumb } from './sentryBreadcrumbs'
 import { APP_VERSION } from './version'
 
 describe('sentryOptions', () => {
@@ -18,7 +18,7 @@ describe('sentryOptions', () => {
     expect(options?.dsn).toBe('https://key@o1.ingest.sentry.io/1')
     expect(options?.release).toBe(APP_VERSION)
     expect(options?.environment).toBe('production')
-    expect(options?.beforeBreadcrumb).toBe(scrubBreadcrumbUrl)
+    expect(options?.beforeBreadcrumb).toBe(scrubBreadcrumb)
   })
 
   it('names the environment development when the build sets none', () => {
