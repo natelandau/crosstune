@@ -14,6 +14,11 @@ const TOKEN = 'fake-access-token'
 export interface FakeTab {
   title: string
   values?: unknown[][]
+  /**
+   * The text of each cell that is formatted as a date or a time, in the language of the sheet. The
+   * keys are the row and the column, from 0, such as `2,3`.
+   */
+  shownDates?: Readonly<Record<string, string>>
   sheetType?: string
   hidden?: boolean
   columnCount?: number
@@ -21,11 +26,28 @@ export interface FakeTab {
   rowCount?: number
 }
 
-/** The rows of one tab that a request asks for. */
+/** The cells of one tab that a request asks for. */
 interface AskedRange {
   sheetId: number
   startRowIndex: number
   endRowIndex: number
+  startColumnIndex: number
+  endColumnIndex: number
+}
+
+/** The values of a range alone, without the empty cells and rows at its end. */
+function valuesInRange(tab: FakeTab | undefined, range: AskedRange, showsDates: boolean) {
+  const rows = tab?.values?.slice(range.startRowIndex, range.endRowIndex) ?? []
+  const values = rows.map((row, index) => {
+    const cells = row
+      .map((value, column) => {
+        const shown = tab?.shownDates?.[`${range.startRowIndex + index},${column}`]
+        return showsDates && shown !== undefined ? shown : value
+      })
+      .slice(range.startColumnIndex, range.endColumnIndex)
+    return cells.slice(0, cells.findLastIndex((cell) => cell !== '') + 1)
+  })
+  return values.slice(0, values.findLastIndex((row) => row.length > 0) + 1)
 }
 
 const json = (body: unknown, status = 200) =>
@@ -51,21 +73,28 @@ export function fakeSheetsFetch(tabs: readonly FakeTab[], status = 200) {
         }),
       })
     }
-    const { dataFilters } = JSON.parse(String(init?.body)) as {
+    const { dataFilters, dateTimeRenderOption } = JSON.parse(String(init?.body)) as {
       dataFilters: { gridRange: AskedRange }[]
+      dateTimeRenderOption: string
     }
     return json({
       // In another order than the request's, and with no zeros, as Google leaves them out.
       valueRanges: dataFilters.toReversed().map(({ gridRange }) => {
-        const { sheetId, startRowIndex, endRowIndex } = gridRange
+        const { sheetId, startRowIndex, startColumnIndex } = gridRange
+        const values = valuesInRange(
+          tabs[sheetId],
+          gridRange,
+          dateTimeRenderOption === 'FORMATTED_STRING',
+        )
         return {
-          valueRange: { values: tabs[sheetId]?.values?.slice(startRowIndex, endRowIndex) },
+          valueRange: { values: values.length > 0 ? values : undefined },
           dataFilters: [
             {
               gridRange: {
+                ...gridRange,
                 sheetId: sheetId || undefined,
                 startRowIndex: startRowIndex || undefined,
-                endRowIndex,
+                startColumnIndex: startColumnIndex || undefined,
               },
             },
           ],

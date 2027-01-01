@@ -15,6 +15,53 @@ function read(tabs: readonly FakeTab[], status?: number) {
 }
 
 describe('readSheet', () => {
+  it('shows only the cells that Google formats as a date as one', async () => {
+    const { result } = read([
+      {
+        title: 'Plain',
+        values: [
+          ['BPM', 'Year'],
+          [120, 2019],
+        ],
+      },
+      {
+        title: 'Dated',
+        values: [
+          [],
+          ['Title', 'ID', 'Learned', 'Played', 'Length'],
+          ['Lost Girl', 43586, 43586, 45000.75, 0.0625],
+          [],
+          ['Sally Ann', 43587, 43587],
+        ],
+        shownDates: {
+          '2,2': '5/1/2019',
+          '2,3': '15.03.2023 18:00',
+          '2,4': '1:30:00',
+          '4,2': '2 mai',
+        },
+      },
+    ])
+    expect(await result).toMatchObject({
+      workbook: {
+        tabs: [
+          {
+            rows: [
+              ['BPM', 'Year'],
+              ['120', '2019'],
+            ],
+          },
+          {
+            rows: [
+              ['Title', 'ID', 'Learned', 'Played', 'Length'],
+              ['Lost Girl', '43586', '2019-05-01', '2023-03-15', '0.0625'],
+              ['Sally Ann', '43587', '2019-05-02'],
+            ],
+          },
+        ],
+      },
+    })
+  })
+
   it('reads the visible tabs of cells as a workbook of texts', async () => {
     const { result } = read([
       {

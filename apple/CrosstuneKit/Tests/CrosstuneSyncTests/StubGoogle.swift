@@ -20,7 +20,7 @@ final class StubGoogle: URLProtocol {
         let body: String
     }
 
-    typealias Reply = @Sendable (URL) -> Answer
+    typealias Reply = @Sendable (Sent) -> Answer
 
     private struct State {
         var replies: [String: Reply] = [:]
@@ -56,7 +56,7 @@ final class StubGoogle: URLProtocol {
             state.sent[id, default: []].append(sent)
             return state.replies[id]
         }
-        switch reply?(url) ?? .failure(.badURL) {
+        switch reply?(sent) ?? .failure(.badURL) {
         case .json(let text, let status): answer(url, status: status, body: Data(text.utf8))
         case .bytes(let count): answer(url, status: 200, body: Data(repeating: UInt8(ascii: " "), count: count))
         case .redirect(let address):

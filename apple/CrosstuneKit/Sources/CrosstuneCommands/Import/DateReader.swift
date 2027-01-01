@@ -42,7 +42,7 @@ struct DateReader {
     }
 
     /// A number of days, as spreadsheets store a date. The part after the point is the time.
-    private func serialDate(_ text: ScalarText) -> PlainDate? {
+    func serialDate(_ text: ScalarText) -> PlainDate? {
         var scanner = DateScanner(text)
         guard let days = scanner.number(digits: 5...5) else { return nil }
         if scanner.take(["."]) != nil {

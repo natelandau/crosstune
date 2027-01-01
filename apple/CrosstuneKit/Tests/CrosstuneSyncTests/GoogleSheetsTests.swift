@@ -22,6 +22,10 @@ struct GoogleSheetsTests {
             #"{"properties": {"title": "Jam"}, "sheets": [{"properties": {"title": "Fall", "sheetType": "GRID"}}]}"#)
         var values = StubGoogle.Answer.json(
             #"{"valueRanges": [{"range": "Fall!A1:Z1000", "values": [["Sally Ann"]]}]}"#)
+        /// The cells of each tab with its dates as the sheet shows them, each cell in JSON.
+        var shownCells: [String: [[String]]] = [:]
+        /// The answer about the dates in place of the one from `shownCells`.
+        var dates: StubGoogle.Answer?
     }
 
     private let id = UUID().uuidString
@@ -31,10 +35,16 @@ struct GoogleSheetsTests {
     private func sheets(
         _ answers: Answers = Answers(), signIn answer: @escaping @Sendable ([String: String]) -> [String: String]?
     ) throws -> GoogleSheets {
-        let session = StubGoogle.session(id: id) { url in
-            switch url.host() {
+        let session = StubGoogle.session(id: id) { sent in
+            let url = sent.url
+            return switch url.host() {
             case "oauth2.googleapis.com": answers.token
-            case "sheets.googleapis.com": url.path().hasSuffix("values:batchGet") ? answers.values : answers.sheet
+            case "sheets.googleapis.com":
+                if url.path().hasSuffix("values:batchGetByDataFilter") {
+                    answers.dates ?? Self.shownDates(sent.body, in: answers.shownCells)
+                } else {
+                    url.path().hasSuffix("values:batchGet") ? answers.values : answers.sheet
+                }
             default: .failure(.badURL)
             }
         }
@@ -46,6 +56,34 @@ struct GoogleSheetsTests {
             return try Self.callback(scheme, parameters)
         }
         return try #require(sheets)
+    }
+
+    /// The cells that each range of the request names and no others, as Google answers.
+    private static func shownDates(_ body: String, in tabs: [String: [[String]]]) -> StubGoogle.Answer {
+        struct Request: Decodable {
+            struct Filter: Decodable { let a1Range: String }
+            let dataFilters: [Filter]
+            let dateTimeRenderOption: String
+        }
+        func column(_ letters: Substring) -> Int {
+            letters.utf8.reduce(0) { $0 * 26 + Int($1 - UInt8(ascii: "A")) + 1 } - 1
+        }
+        guard let request = try? JSONDecoder().decode(Request.self, from: Data(body.utf8)),
+            request.dateTimeRenderOption == "FORMATTED_STRING"
+        else { return .json("{}", status: 400) }
+        var matches: [String] = []
+        for range in request.dataFilters.map(\.a1Range) {
+            guard let match = range.wholeMatch(of: /'(.+)'!([A-Z]+)(\d+):([A-Z]+)(\d+)/),
+                let firstRow = Int(match.3), let lastRow = Int(match.5)
+            else { return .json("{}", status: 400) }
+            let rows = tabs[String(match.1).replacing("''", with: "'")] ?? []
+            let values = rows.prefix(lastRow).dropFirst(firstRow - 1).map { row in
+                "[\(row.prefix(column(match.4) + 1).dropFirst(column(match.2)).joined(separator: ","))]"
+            }
+            matches.append(
+                #"{"valueRange": {"range": "\#(range)", "values": [\#(values.joined(separator: ","))]}}"#)
+        }
+        return .json(#"{"valueRanges": [\#(matches.joined(separator: ","))]}"#)
     }
 
     private static func callback(_ scheme: String, _ parameters: [String: String]) throws -> URL {
@@ -191,10 +229,61 @@ struct GoogleSheetsTests {
                 ["Title", "BPM", "Learned", "Known"], ["Lost\nGirl", "0.3", "45292", "TRUE"],
                 ["", "120", "100000000000000000000", "FALSE"], ["", "-2.5"],
             ])
-        let request = try #require(sent.last)
+        let request = try #require(sent.first { $0.url.path().hasSuffix("values:batchGet") })
         let values = Self.parameters(of: request.url)
         #expect(values["valueRenderOption"] == "UNFORMATTED_VALUE")
         #expect(values["dateTimeRenderOption"] == "SERIAL_NUMBER")
+    }
+
+    @Test func onlyTheCellsThatGoogleFormatsAsADateShowAsOne() async throws {
+        // The last date is in column AB.
+        let cells = [
+            [], [#""Title""#, #""ID""#, #""Learned""#, #""Length""#],
+            [#""Lost Girl""#, "43586", "43586", "0.0625"] + Array(repeating: #""""#, count: 23) + ["45000.75"], [],
+            [#""Sally Ann""#, "43587", "43587"],
+        ]
+        var answers = Answers()
+        answers.sheet = .json(
+            #"""
+            {"properties": {"title": "Jam"}, "sheets": [
+                {"properties": {"title": "Plain", "sheetType": "GRID"}},
+                {"properties": {"title": "Pete's", "sheetType": "GRID"}}
+            ]}
+            """#)
+        answers.values = .json(
+            #"""
+            {"valueRanges": [
+                {"range": "Plain!A1:Z1000", "values": [["BPM", "Year"], [120, 2019]]},
+                {"range": "'Pete''s'!A1:AB1000", "values": [\#(
+                    cells.map { "[\($0.joined(separator: ","))]" }.joined(separator: ","))]}
+            ]}
+            """#)
+        // Google writes a date in the language of the sheet.
+        var shown = cells
+        shown[2][2] = #""5/1/2019""#
+        shown[2][3] = #""1:30:00""#
+        shown[2][27] = #""15.03.2023 18:00""#
+        shown[4][2] = #""2 mai""#
+        answers.shownCells = ["Pete's": shown]
+
+        let sheet = try await sheets(answers, signIn: Self.chosen).pick()
+        let tabs = try #require(sheet?.workbook.tabs)
+        try #require(tabs.count == 2)
+        #expect(tabs[0].rows == [["BPM", "Year"], ["120", "2019"]])
+        #expect(
+            tabs[1].rows == [
+                ["Title", "ID", "Learned", "Length"],
+                ["Lost Girl", "43586", "2019-05-01", "0.0625"] + Array(repeating: "", count: 23) + ["2023-03-15"],
+                ["Sally Ann", "43587", "2019-05-02"],
+            ])
+    }
+
+    @Test func aSheetWithTooMuchTextInItsDatesOpensWithNumbers() async throws {
+        var answers = Answers()
+        answers.values = .json(#"{"valueRanges": [{"range": "Fall!A1:Z1000", "values": [["Sally Ann", 43586]]}]}"#)
+        answers.dates = .bytes(20_000_001)
+        let sheet = try await sheets(answers, signIn: Self.chosen).pick()
+        #expect(sheet?.workbook.tabs.map(\.rows) == [[["Sally Ann", "43586"]]])
     }
 
     @Test(arguments: [false, true])
@@ -241,7 +330,8 @@ struct GoogleSheetsTests {
             #"{"properties": {"title": "Jam"}, "sheets": [\#(tabs.joined(separator: ","))]}"#)
         let first = answers
         let id = id
-        let session = StubGoogle.session(id: id) { url in
+        let session = StubGoogle.session(id: id) { sent in
+            let url = sent.url
             if url.host() == "oauth2.googleapis.com" { return first.token }
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let ranges = query.filter { $0.name == "ranges" }.compactMap(\.value)
@@ -270,7 +360,8 @@ struct GoogleSheetsTests {
             ]}
             """#)
         let (first, id) = (answers, id)
-        let session = StubGoogle.session(id: id) { url in
+        let session = StubGoogle.session(id: id) { sent in
+            let url = sent.url
             if url.host() == "oauth2.googleapis.com" { return first.token }
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let ranges = query.filter { $0.name == "ranges" }.compactMap(\.value)
