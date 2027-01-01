@@ -20,11 +20,13 @@ public enum RecordingExportText {
             : "\(groupedThousands(count)) of \(groupedThousands(selected)) recordings can't be exported. They are still recording, still processing, or not on this device while offline."
     }
 
+    nonisolated public static let leftOutTitle = "Some recordings were left out"
+
     /// After a bulk export: how many recordings it left out because their download failed.
     nonisolated public static func leftOut(_ count: Int) -> String {
         count == 1
-            ? "1 recording could not be downloaded and was left out."
-            : "\(groupedThousands(count)) recordings could not be downloaded and were left out."
+            ? "1 recording could not be downloaded."
+            : "\(groupedThousands(count)) recordings could not be downloaded."
     }
 
     /// Why a recording cannot be exported now, or nil when it can.

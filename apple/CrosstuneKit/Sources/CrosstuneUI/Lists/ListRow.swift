@@ -3,6 +3,7 @@ import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
 import SwiftUI
+import os
 
 /// The one list row, wherever lists are listed: the name, then how many tunes it holds and when
 /// it was last edited.
@@ -57,7 +58,7 @@ extension View {
     }
 
     /// Asks before deleting `list`, naming what stays, then deletes it. A failed delete shows in
-    /// an alert, since the row that asked has no line of its own to show it on. On a row, pass
+    /// the window's alert, since the row that asked has no line of its own to show it on. On a row, pass
     /// `list` narrowed to that row, so the question points at it.
     func confirmsListDelete(_ list: Binding<ListSummary?>) -> some View {
         modifier(ConfirmsListDelete(list: list))
@@ -100,7 +101,7 @@ private struct ConfirmsListDelete: ViewModifier {
 
     @Environment(\.commands) private var commands
     @Environment(\.analytics) private var analytics
-    @State private var failure: String?
+    @Environment(FailureAlerts.self) private var failures: FailureAlerts?
 
     func body(content: Content) -> some View {
         content
@@ -114,12 +115,9 @@ private struct ConfirmsListDelete: ViewModifier {
             } message: { _ in
                 Text(DeleteListMessage.message)
             }
-            .coversShell(failure != nil)
-            .alert(CatalogModel.actionFailed, item: $failure) { _ in
-            } message: { failure in
-                Text(failure)
-            }
     }
+
+    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "list")
 
     private func delete(_ list: ListSummary) async {
         guard let commands else { return }
@@ -127,7 +125,8 @@ private struct ConfirmsListDelete: ViewModifier {
             try await commands.deleteList(list.id)
             analytics.send(.listDeleted(listID: list.id, count: list.count))
         } catch {
-            failure = failureMessage(error)
+            Self.logger.warning("A list could not be deleted: \(error)")
+            failures?.report(failureMessage(error))
         }
     }
 }

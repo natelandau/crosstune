@@ -58,6 +58,9 @@ public enum BulkActionText {
         "Edited \(CatalogSearch.tunes(count))"
     }
 
+    public static let undoFailed = "The change could not be undone."
+    public static let redoFailed = "The change could not be redone."
+
     /// "Added 3 tunes to Waltzes", or "Created Waltzes with 3 tunes" for a new list.
     public static func added(_ addition: ListAddition) -> String {
         addition.created
@@ -87,7 +90,8 @@ public struct BulkDeleteQuestion: Identifiable, Sendable {
 /// writes, what the banner says, and how it is undone. Every action but delete applies at once
 /// and shows its undo in a banner and through the system undo manager; delete asks first and
 /// shows nothing, because the recordings it takes cannot come back. A failure keeps the
-/// selection, so the action can be tried again.
+/// selection, so the action can be tried again. A failed undo shows in the window's alert, since
+/// it can land after the screen has gone.
 @MainActor
 @Observable
 public final class BulkActions: BulkActionRunner {
@@ -96,6 +100,7 @@ public final class BulkActions: BulkActionRunner {
     /// The last failed save of the edit sheet, which stays open with it.
     public private(set) var editFailure: String?
     public internal(set) var isPending = false
+    @ObservationIgnored var isOnScreen = true
     /// Whether the open edit sheet's edit has saved.
     public private(set) var isEditSaved = false
     /// The last action's undo, for the banner.
@@ -106,11 +111,15 @@ public final class BulkActions: BulkActionRunner {
 
     let store: CrosstuneStore
     private let analytics: AnalyticsClient
+    let failures: FailureAlerts?
     static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "bulk")
 
-    public init(store: CrosstuneStore, analytics: AnalyticsClient = .noop) {
+    public init(
+        store: CrosstuneStore, analytics: AnalyticsClient = .noop, failures: FailureAlerts? = nil
+    ) {
         self.store = store
         self.analytics = analytics
+        self.failures = failures
     }
 
     /// Sets every tune's status.
@@ -223,7 +232,7 @@ public final class BulkActions: BulkActionRunner {
             files = try await store.read { db in try Self.recordingFiles(db, tuneIDs: tuneIDs) }
         } catch {
             Self.logger.warning("Could not read the recordings a delete takes: \(error)")
-            failure = failureMessage(error)
+            say(error, in: \.failure)
             return nil
         }
         let only = entries.count == 1 ? entries.first : nil
@@ -268,15 +277,20 @@ protocol BulkActionRunner: AnyObject {
     var store: CrosstuneStore { get }
     var isPending: Bool { get set }
     var failure: String? { get set }
+    /// False once the screen that draws ``failure`` has gone, which ends this runner's use there.
+    var isOnScreen: Bool { get set }
     var undoBannerItem: UndoBannerItem? { get set }
     var undoManager: UndoManager? { get set }
+    /// The window's alert, for a failed undo or redo, and for any failure once the screen has gone.
+    var failures: FailureAlerts? { get }
 
-    init(store: CrosstuneStore, analytics: AnalyticsClient)
+    init(store: CrosstuneStore, analytics: AnalyticsClient, failures: FailureAlerts?)
 }
 
 extension BulkActionRunner {
     /// Runs `write` unless another is under way, then offers its undo. A failure's reason lands
-    /// in `keyPath`, and the selection stays so it can be tried again.
+    /// in `keyPath`, or in the window's alert once the screen has gone, and the selection stays so
+    /// it can be tried again.
     func run(
         failure keyPath: ReferenceWritableKeyPath<Self, String?> = \.failure,
         _ write: (Commands) async throws -> BulkUndoable?
@@ -290,27 +304,33 @@ extension BulkActionRunner {
             return true
         } catch {
             BulkActions.logger.warning("A bulk action failed: \(error)")
-            self[keyPath: keyPath] = failureMessage(error)
+            say(error, in: keyPath)
             return false
+        }
+    }
+
+    func say(_ error: any Error, in keyPath: ReferenceWritableKeyPath<Self, String?>) {
+        if isOnScreen {
+            self[keyPath: keyPath] = failureMessage(error)
+        } else {
+            failures?.report(failureMessage(error))
         }
     }
 
     /// Shows the banner and registers the same undo with the undo manager. Whichever is used
     /// first withdraws the other, so one action is never undone twice: the banner withdraws the
     /// registered undo, and the undo manager's run takes the banner down. The undo and redo
-    /// writes hold only the store, so they still run after the screen that made the action has
-    /// gone.
+    /// writes hold only the store and the window's alert, so they still run, and say a failure,
+    /// after the screen that made the action has gone.
     func showUndo(_ undoable: BulkUndoable) {
-        let chain = UndoChain()
-        let store = store
+        let chain = UndoChain(store: store, failures: failures)
         let manager = undoManager
-        let onFailure: @MainActor (String) -> Void = { [weak self] message in self?.failure = message }
         let shown = UndoBannerItem(message: undoable.message) {
             manager?.removeAllActions(withTarget: chain)
-            chain.run(undoable.undo, store: store, onFailure: onFailure)
+            chain.undo(undoable)
         }
         let shownID = shown.id
-        registerUndo(undoable, chain: chain, manager: manager, store: store, onFailure: onFailure) { [weak self] in
+        registerUndo(undoable, chain: chain, manager: manager) { [weak self] in
             if self?.undoBannerItem?.id == shownID { self?.undoBannerItem = nil }
         }
         undoBannerItem = shown
@@ -330,17 +350,16 @@ struct BulkUndoable {
 /// the menu steps back and forth through the action.
 @MainActor
 private func registerUndo(
-    _ undoable: BulkUndoable, chain: UndoChain, manager: UndoManager?, store: CrosstuneStore,
-    onFailure: @escaping @MainActor (String) -> Void, onUndo: @escaping @MainActor () -> Void = {}
+    _ undoable: BulkUndoable, chain: UndoChain, manager: UndoManager?, onUndo: @escaping @MainActor () -> Void = {}
 ) {
     manager?.registerUndo(withTarget: chain) { [weak manager] _ in
         MainActor.assumeIsolated {
             onUndo()
-            chain.run(undoable.undo, store: store, onFailure: onFailure)
+            chain.undo(undoable)
             manager?.registerUndo(withTarget: chain) { [weak manager] _ in
                 MainActor.assumeIsolated {
-                    chain.run(undoable.redo, store: store, onFailure: onFailure)
-                    registerUndo(undoable, chain: chain, manager: manager, store: store, onFailure: onFailure)
+                    chain.redo(undoable)
+                    registerUndo(undoable, chain: chain, manager: manager)
                 }
             }
             manager?.setActionName(undoable.actionName)
@@ -355,20 +374,32 @@ private func registerUndo(
 /// registered handlers hold it.
 @MainActor
 private final class UndoChain {
+    private let store: CrosstuneStore
+    private let failures: FailureAlerts?
     private var last: Task<Void, Never>?
 
-    func run(
-        _ step: @escaping @MainActor (Commands) async throws -> Void, store: CrosstuneStore,
-        onFailure: @escaping @MainActor (String) -> Void
-    ) {
+    init(store: CrosstuneStore, failures: FailureAlerts?) {
+        self.store = store
+        self.failures = failures
+    }
+
+    func undo(_ undoable: BulkUndoable) {
+        run(undoable.undo, failure: BulkActionText.undoFailed)
+    }
+
+    func redo(_ undoable: BulkUndoable) {
+        run(undoable.redo, failure: BulkActionText.redoFailed)
+    }
+
+    private func run(_ step: @escaping @MainActor (Commands) async throws -> Void, failure: String) {
         let previous = last
-        last = Task { @MainActor in
+        last = Task { @MainActor [store, failures] in
             await previous?.value
             do {
                 try await step(Commands(store: store))
             } catch {
                 BulkActions.logger.warning("An undo or redo failed: \(error)")
-                onFailure(failureMessage(error))
+                failures?.report(failure)
             }
         }
     }

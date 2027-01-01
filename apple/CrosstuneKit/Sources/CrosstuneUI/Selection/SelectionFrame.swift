@@ -51,6 +51,7 @@ private struct SelectionFrame<Runner: BulkActionRunner, Actions: SelectionAction
     @Environment(\.store) private var store
     @Environment(\.analytics) private var analytics
     @Environment(\.undoManager) private var undoManager
+    @Environment(FailureAlerts.self) private var failures: FailureAlerts?
     @Environment(\.spacing) private var spacing
 
     func body(content: Content) -> some View {
@@ -108,15 +109,17 @@ private struct SelectionFrame<Runner: BulkActionRunner, Actions: SelectionAction
             .onChange(of: visibleIDs) { _, visible in
                 selection.prune(visible: visible)
             }
-            // Leaving the screen ends the mode.
+            // Leaving the screen ends the mode. The runner stays off screen for good, since the
+            // task below makes another when the screen shows again.
             .onDisappear {
                 selection.exit()
+                runner?.isOnScreen = false
             }
             .undoBanner(undoBanner)
             .claimsUndoBanner(runner?.undoBannerItem != nil)
             .task(id: store.map(ObjectIdentifier.init)) {
                 guard let store else { return }
-                runner = Runner(store: store, analytics: analytics)
+                runner = Runner(store: store, analytics: analytics, failures: failures)
                 runner?.undoManager = undoManager
             }
             .onChange(of: undoManager) { runner?.undoManager = undoManager }

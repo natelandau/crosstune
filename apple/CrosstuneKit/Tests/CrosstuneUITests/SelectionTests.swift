@@ -958,6 +958,35 @@ struct BulkActionTextTests {
         try await eventually { try await userTune(store, "Tam Lin").archivedAt == nil }
     }
 
+    /// An undo can land after the screen that offered it has gone.
+    @Test func aFailedUndoAsksForAnAlertAfterTheScreenHasGone() async throws {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let failures = FailureAlerts()
+        let undoManager = UndoManager()
+        var bulk: BulkActions? = BulkActions(store: store, failures: failures)
+        bulk?.undoManager = undoManager
+        #expect(await bulk?.setArchived(true, [sample("Tam Lin")]) == true)
+        bulk = nil
+        try await store.lockWrites()
+
+        undoManager.undo()
+
+        try await eventually { failures.hasNext }
+        #expect(failures.takeAll() == [BulkActionText.undoFailed])
+    }
+
+    @Test func anActionThatFailsOnceItsScreenHasGoneAsksForAnAlert() async throws {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let failures = FailureAlerts()
+        let bulk = BulkActions(store: store, failures: failures)
+        bulk.isOnScreen = false
+
+        #expect(await bulk.setStatus("known", of: [entry("gone")]) == false)
+
+        #expect(bulk.failure == nil)
+        #expect(failures.takeAll().count == 1)
+    }
+
     @Test func writesTheEditSheetsPatchAndKeepsAFailureForTheSheet() async throws {
         let store = try await SampleCatalog.copiedStore(root: root.url)
         let bulk = BulkActions(store: store)

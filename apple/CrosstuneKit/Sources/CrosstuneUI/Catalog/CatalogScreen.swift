@@ -119,6 +119,9 @@ private struct CatalogContent: View {
     #endif
     @AccessibilityFocusState private var focusedRow: String?
     @FocusState private var searchFocused: Bool
+    #if os(iOS)
+        @State private var searchIsOpen = false
+    #endif
     @Namespace private var zoom
     @Environment(\.catalogCounts) private var counts
     @Environment(\.store) private var store
@@ -199,7 +202,7 @@ private struct CatalogContent: View {
                     }
                 }
             #else
-                .listSearch(text: $model.query, prompt: CatalogScreen.searchPrompt)
+                .listSearch(text: $model.query, isOpen: $searchIsOpen, prompt: CatalogScreen.searchPrompt)
                 .searchFocused($searchFocused)
                 .onSubmit(of: .search, submitSearch)
                 .navigationTitle(title)
@@ -661,6 +664,11 @@ private struct CatalogContent: View {
     private func createFromSearch(_ title: String) {
         guard let addedTune else { return }
         model.typedTitleAdded()
+        #if os(iOS)
+            // An open search takes the first tap anywhere to close itself, so the alert of a failed
+            // add would need two presses of OK.
+            searchIsOpen = false
+        #endif
         Task {
             if let tuneID = await addedTune.addAfterAnyRunning(title: title, source: .search) { open(tuneID) }
         }
