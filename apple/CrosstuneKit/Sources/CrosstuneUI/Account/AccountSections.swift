@@ -180,7 +180,7 @@ public struct AccountSections: View {
 
         private var accountSection: some View {
             Section {
-                Text(Self.identity(session))
+                IdentityText(identity: Self.identity(session))
                 Button(Self.signOut, role: .destructive) { signOut() }
                     .disabled(pending || session.isOffline)
                     .onChange(of: session.clerkUserID) { signOutFailure = nil }
@@ -346,3 +346,16 @@ struct DeviceAccountSection: View {
         #endif
     }
 }
+
+#if os(iOS)
+    /// The account's identity in a row, wrapping an email address too long for one line after its
+    /// "@" or a dot, since the system would split it inside a word.
+    struct IdentityText: View {
+        let identity: String
+
+        var body: some View {
+            Text(identity.replacing(/[@.]/) { "\($0.output)\u{200B}" })
+                .accessibilityLabel(identity)
+        }
+    }
+#endif
