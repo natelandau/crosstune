@@ -25,7 +25,7 @@ const IN_DEXIE = "Dexie ships it inside its own file, as that file's source map 
 const IN_STRETCH = 'It is compiled into the WebAssembly file, and the package does not name it.'
 
 const PURCHASES_CHECKED: CheckedVersion = {
-  version: '1.84.2',
+  version: '1.85.0',
   compare:
     "compare the entries that are part of it in webLicenses.ts, and their versions, with the packages that RevenueCat's source imports at the tag of the installed version, and with the packages inside the file of @payrails/web-sdk",
 }

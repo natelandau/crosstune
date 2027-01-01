@@ -3,6 +3,9 @@ rules:
   # Every third-party action is pinned by commit hash, with its version in a comment that
   # Dependabot updates. A tag can be moved to other code; a hash cannot.
   unpinned-uses:
+    # Hooks are pinned by tag, because sync-with-uv writes a version tag to their `rev`.
+    ignore:
+      - .pre-commit-config.yaml
     config:
       policies:
         "*": hash-pin

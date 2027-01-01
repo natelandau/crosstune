@@ -139,7 +139,7 @@ FILE_HEADERS: dict[str, tuple[FileHeader, ...]] = {
         # The app holds this data as JSON, which has no room for the notice.
         FileHeader(
             library="libphonenumber",
-            package_version="5.0.15",
+            package_version="5.1.1",
             file="Sources/PhoneNumberKit/Resources/Original/PhoneNumberMetadata.xml",
             first="Copyright (C) 2009 The Libphonenumber Authors",
             last="limitations under the License.",
