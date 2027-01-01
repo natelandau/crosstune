@@ -92,6 +92,7 @@ import {
 import { destination } from '../../layout/destinations'
 import { SIDEBAR } from '../../app/Sidebar'
 import { TUNE } from '../tune/tunePageCopy'
+import { recordingPage } from '../../test/practice'
 import { renderApp } from '../../test/renderApp'
 import { fakeMapKit } from '../../test/fakeMapKit'
 import type { MapKit } from '../../platform/mapkit'
@@ -318,6 +319,7 @@ it('opens the longest recording with the stats as its source', async () => {
   await page
     .getByRole('button', { name: new RegExp(`^${HIGHLIGHT_LABELS.longest_recording} `) })
     .click()
+  await expect.element(recordingPage()).toBeVisible()
   await expect.poll(at(router)).toBe(`${statsTunePath('t1')}/recordings/r1`)
   await expect
     .poll(() =>

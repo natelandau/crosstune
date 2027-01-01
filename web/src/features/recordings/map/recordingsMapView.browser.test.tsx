@@ -8,7 +8,7 @@ import { openTestDb } from '../../../test/db'
 import { APPLE_LEGAL_LINK, APPLE_MAPS_MARK, type fakeMapKit } from '../../../test/fakeMapKit'
 import { drag, dragDown } from '../../../test/gestures'
 import { fakePlaybackEngine, fakePlayer } from '../../../test/providers'
-import { PHONE, player, WIDE } from '../../../test/practice'
+import { PHONE, player, recordingPage, WIDE } from '../../../test/practice'
 import {
   at,
   CLIFFTOP,
@@ -101,6 +101,7 @@ it('keeps the place, its rows, and their scroll position after a recording and B
     { capture: true, once: true },
   )
   await last.click()
+  await expect.element(recordingPage()).toBeVisible()
   await expect
     .poll(address)
     .toMatch(new RegExp(`^${RECORDINGS.root}/recording/more-\\d+\\?view=map$`))
@@ -322,6 +323,7 @@ it.each<[string, () => Promise<unknown>]>([
   const { address } = await show({ density: 'pointer' })
   await openPlace(JALOPY)
   await rowIn(JALOPY, 'Porch jam').click()
+  await expect.element(recordingPage()).toBeVisible()
   await expect.poll(address).toBe(`${RECORDINGS.root}/recording/r1?view=map`)
   await choose()
   await expect.poll(address).toBe(MAP_ADDRESS)

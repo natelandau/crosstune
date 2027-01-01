@@ -29,7 +29,7 @@ import {
   tuneRow,
   userTuneRow,
 } from '../../test/rows'
-import { MUST_SPLIT } from '../../text/format'
+import { MUST_SPLIT, RECORDING } from '../../text/format'
 import { PREMIUM_RECORDINGS_TITLE } from '../plan/planCopy'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
@@ -458,6 +458,9 @@ it.each<[string, string, (line: DOMRect) => { x: number; y: number }]>([
   const line = row('Joy recording').getByRole('button', { name: openTuneName("Soldier's Joy") })
   await expect.element(line).toBeVisible()
   await tapAt(at(line.element().getBoundingClientRect()))
+  await expect
+    .element(page.getByRole('main', { name: opened === 'the tune' ? TUNE : RECORDING }))
+    .toBeVisible()
   await expect
     .poll(() => router.state.location.pathname)
     .toBe(opened === 'the tune' ? `${RECORDINGS.root}/line` : `${RECORDINGS.root}/recording/r2`)

@@ -83,6 +83,7 @@ import {
 } from './linkRecordingCopy'
 import { SEARCH_NEEDS_CONNECTION } from '../links/findRecordingsCopy'
 import { destination } from '../../layout/destinations'
+import { recordingPage } from '../../test/practice'
 import { renderApp } from '../../test/renderApp'
 import { DELETE } from '../../ui/Confirm'
 import { swipeLeft } from '../../test/gestures'
@@ -824,6 +825,7 @@ it.each([
     await expect.element(row.getByCss('[data-media-glyph]')).not.toBeInTheDocument()
     await expect.element(row.getByCss('[data-row-ring]')).not.toBeInTheDocument()
     await row.getByText('Fast recording', { exact: true }).click()
+    await expect.element(recordingPage()).toBeVisible()
     await expect.poll(() => router.state.location.pathname).toBe('/catalog/t1/recordings/r1')
   },
 )

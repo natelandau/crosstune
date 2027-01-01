@@ -226,6 +226,13 @@ it('a second tap lands on the root while the first tap is still loading', async 
   await expect.element(page.getByText('settings', { exact: true })).toBeVisible()
 })
 
+/**
+ * Waits for Settings. Its code loads on first visit, and the address changes only once it has
+ * loaded.
+ */
+const settingsShown = () =>
+  expect.element(page.getByRole('main', { name: SETTINGS.label, exact: true })).toBeVisible()
+
 it('the account button opens Settings and Back returns to the last tab', async () => {
   const { router } = await renderApp({ path: '/lists', db: await seededDb() })
   const LISTS = destination('lists')
@@ -233,6 +240,7 @@ it('the account button opens Settings and Back returns to the last tab', async (
     .getByRole('main', { name: LISTS.label, exact: true })
     .getByRole('link', { name: ACCOUNT_BUTTON, exact: true })
     .click()
+  await settingsShown()
   await expect.poll(at(router)).toBe(SETTINGS.root)
   await page
     .getByRole('main', { name: SETTINGS.label, exact: true })
@@ -247,6 +255,7 @@ it('the account button reopens Settings where it was left, and Back still reache
   const main = (name: string) => page.getByRole('main', { name, exact: true })
   const account = () => main(LISTS.label).getByRole('link', { name: ACCOUNT_BUTTON, exact: true })
   await account().click()
+  await settingsShown()
   await expect.poll(at(router)).toBe(SETTINGS.root)
   await main(SETTINGS.label)
     .getByRole('row', { name: new RegExp(`^${APPEARANCE}(,|$)`) })
@@ -278,6 +287,7 @@ it('Back from Settings opened on the tuner returns to the tuner', async () => {
     .getByRole('main', { name: TUNER.label, exact: true })
     .getByRole('link', { name: ACCOUNT_BUTTON, exact: true })
     .click()
+  await settingsShown()
   await expect.poll(at(router)).toBe(SETTINGS.root)
   await page
     .getByRole('main', { name: SETTINGS.label, exact: true })

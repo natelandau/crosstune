@@ -177,6 +177,7 @@ it('steps back through two recordings opened in a row, then to the map', async (
   const { router, address } = await show()
   await openPlace(JALOPY)
   await rowIn(JALOPY, 'Second set').click()
+  await expect.element(recordingMain()).toBeVisible()
   await expect.poll(address).toBe(`${RECORDINGS.root}/recording/r2?view=map`)
   await rowIn(JALOPY, 'Last call').click()
   await expect.poll(address).toBe(`${RECORDINGS.root}/recording/r3?view=map`)
